@@ -9,7 +9,9 @@
 
 #include "GeomInvariants.h"
 
+#include "core/Benchmark.h"
 #include "core/BrushRecipe.h"
+#include "core/Micro.h"
 #include "core/Primitives.h"
 #include "core/Sculpt.h"
 
@@ -235,3 +237,266 @@ TEST(stroke_across_two_overlapping_shells_flatten) {
     for (float gap : {0.9f, 0.5f}) acrossMatchesVisibleOnly(Kind::Flatten, gap, false, false);
     acrossMatchesVisibleOnly(Kind::Flatten, 0.9f, true, false);
 }
+
+// ---- Two shells of different size, stacked (a member's second report: a bowl under a ball, the stroke dragged DOWN across the
+// crease where they cross), every brush that builds or cuts along a plane, Add and Sub. Brushes work on the active Part, so
+// "two Parts" that overlap reach the brush as one mesh of two shells (a Merge, a Boolean's result, a Split Parts' mesh).
+// What the artist sees must be what the same stroke makes on the visible surface alone.
+namespace stack {
+
+struct Shell { glm::vec3 c; float r; };
+constexpr Shell kA{{0.0f, 0.45f, 0.0f}, 1.0f}, kB{{0.0f, -0.55f, 0.0f}, 1.3f}; // (the crease is the circle where they cross)
+
+Mesh sphereAt(int level, const Shell& s) {
+    Mesh m = makeIcosphere(level, s.r);
+    for (glm::vec3& p : m.positions) p += s.c;
+    return m;
+}
+Mesh twoShells(int level, int levelB = -1) {
+    Mesh a = sphereAt(level, kA);
+    const Mesh b = sphereAt(levelB < 0 ? level + 1 : levelB, kB);
+    const uint32_t off = a.vertexCount();
+    for (const glm::vec3& p : b.positions) a.positions.push_back(p);
+    for (const glm::uvec3& t : b.triangles) a.triangles.push_back(t + glm::uvec3(off));
+    a.normals.clear();
+    a.uvs.clear();
+    a.rebuildTopology();
+    a.recomputeAllNormals();
+    return a;
+}
+bool inside(const glm::vec3& p, const Shell& s, float margin = 0.0f) { return glm::distance(p, s.c) < s.r - margin; }
+// Height of the nearest surface towards a viewer on +Z at (0, y).
+float frontZ(float y) {
+    float z = -1e9f;
+    for (const Shell* s : {&kA, &kB}) {
+        const float dy = y - s->c.y;
+        if (std::abs(dy) < s->r) z = std::max(z, std::sqrt(s->r * s->r - dy * dy));
+    }
+    return z;
+}
+// The shells with every triangle inside the other shell left out.
+Mesh visibleOnly(const Mesh& m, int level = 6) {
+    Mesh out;
+    std::vector<uint32_t> remap(m.vertexCount(), ~0u);
+    const uint32_t nA = makeIcosphere(level, 1.0f).vertexCount();
+    for (const glm::uvec3& t : m.triangles) {
+        const glm::vec3 c = (m.positions[t.x] + m.positions[t.y] + m.positions[t.z]) / 3.0f;
+        const bool ofA = t.x < nA;
+        if (inside(c, ofA ? kB : kA)) continue;
+        glm::uvec3 n;
+        for (int k = 0; k < 3; ++k) {
+            uint32_t& r = remap[t[k]];
+            if (r == ~0u) r = uint32_t(out.positions.size()), out.positions.push_back(m.positions[t[k]]);
+            n[k] = r;
+        }
+        out.triangles.push_back(n);
+    }
+    out.rebuildTopology();
+    out.recomputeAllNormals();
+    return out;
+}
+
+enum class Brush { ClayBlock, Standard, Inflate, Clay, Slab };
+const char* brushName(Brush b) {
+    switch (b) {
+    case Brush::ClayBlock: return "Clay Block";
+    case Brush::Standard: return "Standard";
+    case Brush::Inflate: return "Inflate";
+    case Brush::Clay: return "Clay";
+    case Brush::Slab: return "Clay Slab";
+    }
+    return "";
+}
+
+struct Out {
+    std::vector<glm::vec3> before, after;
+    std::vector<glm::vec3> centers;
+};
+// A stroke straight down the front (x = 0), from y0 to y1, the camera on +Z (as the app: each dab centred on the surface under the cursor).
+Out strokeDown(Brush b, bool sub, float radius, Mesh mesh, bool perspective, bool visible, bool fused = false, size_t* fusedVerts = nullptr) {
+    Document doc;
+    doc.setMesh(std::move(mesh));
+    if (fused) doc.sculptor.adaptiveDabs = doc.sculptor.analyticNormals = true; // (a big brush on a dense mesh: the fused batches)
+    Out o;
+    o.before = doc.mesh.positions;
+    BrushRecipe slab;
+    for (const BrushRecipe& r : builtinBrushRecipes())
+        if (r.name == "Clay Slab") slab = r;
+    doc.sculptor.beginStroke(doc.mesh, "stroke");
+    const float step = 0.15f * radius;
+    int dab = 0;
+    for (float y = 0.9f; y >= -0.9f - 1e-4f; y -= step, ++dab) {
+        if (fused && dab % 4 == 0) doc.sculptor.endBatch(doc.mesh, doc.bvh), doc.sculptor.beginBatch(); // (the solver's batches)
+        DabParams p;
+        p.center = glm::vec3(0.0f, y, frontZ(y));
+        p.viewDir = glm::vec3(0, 0, -1);
+        p.radius = radius;
+        p.strength = 0.5f;
+        p.invert = sub;
+        p.visibleOnly = visible;
+        p.frontFacesOnly = !fused; // (a fused batch takes neither Front faces nor Visible only)
+        p.strokeDelta = glm::vec3(0, -step, 0);
+        if (perspective) {
+            p.hasEye = true;
+            p.eye = glm::vec3(0.0f, 0.0f, 4.0f);
+            p.viewDir = glm::normalize(p.center - p.eye);
+        }
+        o.centers.push_back(p.center);
+        switch (b) {
+        case Brush::Slab: doc.sculptor.dabRecipe(doc.mesh, doc.bvh, slab, p, kNoSym); break;
+        case Brush::ClayBlock: doc.sculptor.dab(doc.mesh, doc.bvh, BrushType::ClayBlock, p, kNoSym); break;
+        case Brush::Standard: doc.sculptor.dab(doc.mesh, doc.bvh, BrushType::Standard, p, kNoSym); break;
+        case Brush::Inflate: doc.sculptor.dab(doc.mesh, doc.bvh, BrushType::Inflate, p, kNoSym); break;
+        case Brush::Clay: doc.sculptor.dab(doc.mesh, doc.bvh, BrushType::Clay, p, kNoSym); break;
+        }
+    }
+    doc.sculptor.endBatch(doc.mesh, doc.bvh);
+    if (fusedVerts) *fusedVerts = size_t(doc.sculptor.timings.vertices / std::max<uint64_t>(1, doc.sculptor.timings.dabs));
+    doc.undo.push(doc.sculptor.endStroke());
+    o.after = doc.mesh.positions;
+    return o;
+}
+
+// The visible height along the stroke's line, per bin of y, before and after.
+std::vector<float> depthAlongY(const Out& o, float bin = 0.02f, float strip = 0.04f) {
+    const int n = int(2.0f / bin);
+    std::vector<float> zb(size_t(n), -1e9f), za(size_t(n), -1e9f);
+    for (size_t v = 0; v < o.before.size(); ++v) {
+        const glm::vec3 b = o.before[v], a = o.after[v];
+        if (std::abs(b.x) > strip || b.z < 0.0f) continue;
+        const int k = int((b.y + 1.0f) / bin);
+        if (k < 0 || k >= n) continue;
+        zb[size_t(k)] = std::max(zb[size_t(k)], b.z);
+        za[size_t(k)] = std::max(za[size_t(k)], a.z);
+    }
+    std::vector<float> d(size_t(n), 0.0f);
+    for (int k = 0; k < n; ++k)
+        if (zb[size_t(k)] > -1e8f && za[size_t(k)] > -1e8f) d[size_t(k)] = zb[size_t(k)] - za[size_t(k)];
+    return d;
+}
+
+void checkStack(Brush b, bool sub, bool perspective) {
+    const float radius = 0.25f;
+    const Mesh mesh = twoShells(6);
+    const Mesh ref = visibleOnly(mesh);
+    const float edge = meanEdge(mesh);
+    const Out full = strokeDown(b, sub, radius, mesh, perspective, false);
+    const Out only = strokeDown(b, sub, radius, ref, perspective, false);
+    const std::vector<float> da = depthAlongY(full), db = depthAlongY(only);
+    float worst = 0.0f, maxD = 0.0f;
+    for (size_t i = 0; i < da.size(); ++i) worst = std::max(worst, std::abs(da[i] - db[i])), maxD = std::max(maxD, std::abs(db[i]));
+    CHECK(maxD > 0.0f);
+    // (Clay Block's square tip raises its slab over the crease a little differently with a visible-only mesh's cut edge: 2 edges at most)
+    CHECK(worst < (b == Brush::ClayBlock ? 0.25f * maxD + 0.5f * edge : 0.5f * edge));
+    // What the brush cannot see stays: a vertex deep inside the other shell, facing the viewer, does not move.
+    float farthest = 0.0f;
+    for (size_t v = 0; v < full.before.size(); ++v) {
+        static const size_t nA = makeIcosphere(6, 1.0f).vertexCount();
+        const bool ofA = v < nA;
+        if (inside(full.before[v], ofA ? kB : kA, 0.15f) && full.before[v].z > 0.2f && glm::distance(full.after[v], full.before[v]) > 1e-6f)
+            farthest = std::max(farthest, glm::distance(full.after[v], full.before[v]));
+    }
+    // (the rim: a vertex a hair inside the other shell, whose own shell's raised surface covers it, rises with it. Not the body of the cover.)
+    CHECK(farthest <= (b == Brush::ClayBlock ? 0.07f : 0.01f) * maxD);
+}
+
+} // namespace stack
+
+TEST(stack_stroke_down_across_crease_clay_block) {
+    for (bool sub : {true, false}) stack::checkStack(stack::Brush::ClayBlock, sub, false), stack::checkStack(stack::Brush::ClayBlock, sub, true);
+}
+TEST(stack_stroke_down_across_crease_standard) {
+    for (bool sub : {true, false}) stack::checkStack(stack::Brush::Standard, sub, false), stack::checkStack(stack::Brush::Standard, sub, true);
+}
+TEST(stack_stroke_down_across_crease_inflate) {
+    for (bool sub : {true, false}) stack::checkStack(stack::Brush::Inflate, sub, false), stack::checkStack(stack::Brush::Inflate, sub, true);
+}
+TEST(stack_stroke_down_across_crease_clay) {
+    for (bool sub : {true, false}) stack::checkStack(stack::Brush::Clay, sub, false), stack::checkStack(stack::Brush::Clay, sub, true);
+}
+TEST(stack_stroke_down_across_crease_clay_slab) {
+    for (bool sub : {true, false}) stack::checkStack(stack::Brush::Slab, sub, false), stack::checkStack(stack::Brush::Slab, sub, true);
+}
+
+// Fused batches (a big brush on a dense model: millions of vertices a dab, Sculptor::beginBatch): the same promise. Two level-8 shells
+// (1.3M vertices), a brush a unit wide: each dab's region is over the adaptive threshold, so the dabs go through in batches.
+namespace stack {
+void checkFused(Brush b, bool sub) {
+    const float radius = 1.0f;
+    const Mesh mesh = twoShells(8, 8);
+    const Mesh ref = visibleOnly(mesh, 8);
+    size_t perDab = 0;
+    const Out fused = strokeDown(b, sub, radius, mesh, false, false, true, &perDab);
+    const Out exact = strokeDown(b, sub, radius, mesh, false, false, false); // (the same stroke dab by dab, the exact path)
+    const Out only = strokeDown(b, sub, radius, ref, false, false, false);   // (and on the visible surface alone)
+    const std::vector<float> df = depthAlongY(fused), de = depthAlongY(exact), dv = depthAlongY(only);
+    float vsExact = 0.0f, vsRef = 0.0f, maxD = 0.0f;
+    for (size_t i = 0; i < df.size(); ++i) {
+        vsExact = std::max(vsExact, std::abs(df[i] - de[i])), vsRef = std::max(vsRef, std::abs(df[i] - dv[i]));
+        maxD = std::max(maxD, std::abs(dv[i]));
+    }
+    CHECK(maxD > 0.0f);
+    CHECK(vsExact < 0.2f * maxD);  // (the fused plane is an even sample's, and where the shells cross which is on top is decided once a batch)
+    CHECK(vsRef < 0.2f * maxD);    // (no pull of the hidden shell: 0.27 without the test; a brush a unit wide on the cut-open reference differs at the cut edge)
+    float farthest = 0.0f;
+    static const size_t nA = makeIcosphere(8, 1.0f).vertexCount();
+    for (size_t v = 0; v < fused.before.size(); ++v)
+        if (inside(fused.before[v], v < nA ? kB : kA, 0.35f) && fused.before[v].z > 0.2f) // (deeper than the stroke cuts: .18)
+            farthest = std::max(farthest, glm::distance(fused.after[v], fused.before[v]));
+    CHECK(farthest <= 0.01f * maxD);
+}
+} // namespace stack
+
+TEST(stack_fused_batches_clay_add) { stack::checkFused(stack::Brush::Clay, false); }
+TEST(stack_fused_batches_standard_sub) { stack::checkFused(stack::Brush::Standard, true); }
+
+// Micro levels: a dab smaller than 16 base edges works the displacement grid (core/MicroSculpt.cpp), which had no notion of what is
+// covered: the inside of the other shell under the cursor tilted its plane. Two shells divided to a micro level, a stroke down the
+// crease: the surface seen along the stroke matches the same stroke on the visible shells alone.
+namespace stack {
+std::vector<float> microHeights(const Document& doc) { // (the surface's height along x = 0, per 0.02 of y, from the camera)
+    std::vector<float> h;
+    for (float y = -0.9f; y <= 0.9f; y += 0.02f) {
+        RayHit hit;
+        h.push_back(microRaycast(doc.mesh, doc.bvh, glm::vec3(0.0f, y, 5.0f), glm::vec3(0, 0, -1), hit) ? hit.position.z : -1e9f);
+    }
+    return h;
+}
+void checkMicro(BrushType type, bool sub) {
+    const float radius = 0.2f;
+    Document docs[2] = {makeDoc(twoShells(5, 5)), makeDoc(visibleOnly(twoShells(5, 5), 5))};
+    std::vector<float> before[2], after[2];
+    for (int k = 0; k < 2; ++k) {
+        Document& doc = docs[k];
+        std::string err;
+        CHECK(microDivide(doc.mesh, 3, err));
+        before[k] = microHeights(doc);
+        doc.sculptor.beginStroke(doc.mesh, "stroke");
+        const float step = 0.15f * radius;
+        for (float y = 0.9f; y >= -0.9f - 1e-4f; y -= step) {
+            DabParams p;
+            p.center = glm::vec3(0.0f, y, frontZ(y));
+            p.viewDir = glm::vec3(0, 0, -1);
+            p.radius = radius;
+            p.strength = 0.5f;
+            p.invert = sub;
+            p.strokeDelta = glm::vec3(0, -step, 0);
+            doc.sculptor.dab(doc.mesh, doc.bvh, type, p, kNoSym);
+        }
+        doc.undo.push(doc.sculptor.endStroke());
+        after[k] = microHeights(doc);
+    }
+    float worst = 0.0f, maxD = 0.0f;
+    for (size_t i = 0; i < before[0].size(); ++i) {
+        if (before[0][i] < -1e8f || after[0][i] < -1e8f || before[1][i] < -1e8f || after[1][i] < -1e8f) continue;
+        if (std::abs(before[0][i] - before[1][i]) > 0.01f || std::abs(after[0][i] - after[1][i]) > 0.5f) continue; // (the cut-open reference has a gap at the crease: the ray goes through)
+        const float a = after[0][i] - before[0][i], b = after[1][i] - before[1][i];
+        worst = std::max(worst, std::abs(a - b)), maxD = std::max(maxD, std::abs(b));
+    }
+    CHECK(maxD > 0.0f);
+    CHECK(worst < 0.08f * maxD + 0.004f);
+}
+} // namespace stack
+
+TEST(stack_micro_level_clay_add) { stack::checkMicro(BrushType::Clay, false); }
+TEST(stack_micro_level_standard_sub) { stack::checkMicro(BrushType::Standard, true); }
