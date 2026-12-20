@@ -2927,6 +2927,7 @@ private:
     static std::string appVersionLabel();   // "0.11.0 Beta 1": About and the update check
     static ShownVersion appShownVersion();  // "0.11.0" + "beta.1" / "dev 1a2b3c4": window title and top bar
     void drawUpdateBanner();
+    void drawSoloChip(); // "Solo: <Part>  [Exit Solo]" over the canvas top centre while Solo is on (PanelProject.cpp)
     void drawUpdatesSection(); // Preferences > Updates
     bool checkUpdates_ = true;
     int64_t updateCheckedAt_ = 0;   // unix time of the last automatic check

@@ -2121,6 +2121,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(parts_eye_multi_1440 parts_eye_multi --size 1440x900) # drag down the eyes, Alt+click solo
     sculptforge_ui_test(parts_eye_multi_2880 parts_eye_multi_2x --size 2880x1800)
     sculptforge_ui_test(parts_eye_multi_scaled_1440 parts_eye_multi_scaled --size 1440x900) # the same drag at Menu size 85%
+    sculptforge_ui_test(parts_solo_sticky_1440 parts_solo_sticky --size 1440x900) # Solo follows the Part picked; Exit Solo chip; Alt+S
+    sculptforge_ui_test(parts_solo_sticky_2880 parts_solo_sticky --size 2880x1800)
     sculptforge_ui_test(stop_at_mesh_depth_1440 stop_at_mesh_depth --size 1440x900) # Crease Line ten laps over one line: no sawtooth; Stop at mesh depth
     sculptforge_ui_test(stop_at_mesh_depth_2880 stop_at_mesh_depth --size 2880x1800)
     sculptforge_ui_test(surface_distance_1440 surface_distance --size 1440x900) # Brush > Surface distance: the row in both setups, on and off, a Move and an Elastic Grab stroke with it on

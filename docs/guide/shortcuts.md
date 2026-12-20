@@ -224,6 +224,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Sculpt the Part under the cursor | <kbd>Alt</kbd>+<kbd>Q</kbd> | Make the Part under the pointer the one you sculpt, without moving the view (each Part keeps its mask). The same key as Blender's; Preferences > Hotkeys changes it. |
 | Sharp corner | <kbd>Shift</kbd>+<kbd>K</kbd> | Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point. |
 | Shrink visible | <kbd>Ctrl</kbd>+<kbd>[</kbd> | Hide the outermost ring of faces of the shown part (Ctrl+[); press again to keep walking inwards (takes back what Grow visible added). With symmetry on, the mirrored side shrinks too. One undo step. |
+| Solo | <kbd>Alt</kbd>+<kbd>S</kbd> | Show only the active Part (again: show the others). |
 
 ### Transform
 

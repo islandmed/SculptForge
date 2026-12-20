@@ -845,12 +845,8 @@ void App::registerShellActions() {
          [this] { renderSettings_.showSplats = !renderSettings_.showSplats; },
          [this] { return renderSettings_.showSplats; }, [this] { return !doc_.splats.empty(); }});
     add({"part.solo", "Solo", ICON_LC_SCAN_EYE, "Show only the active Part (again: show the others).",
-         "Tool > Parts", "", "part_solo", [this] { runCommand("part_solo"); },
-         [this] {
-             int visible = 0;
-             for (const auto& s : doc_.parts) visible += s.visible ? 1 : 0;
-             return doc_.partCount() > 1 && visible == 1 && doc_.activePartInfo().visible;
-         },
+         "Tool > Parts", "Alt+S", "part_solo", [this] { runCommand("part_solo"); },
+         [this] { return doc_.soloOn(); },
          [this] { return doc_.partCount() > 1; }});
     add({"nav.move", "Move", ICON_LC_HAND, "Drag on this button to pan the view (or Alt+drag the background).",
          "Transform", "", "", nullptr, nullptr, nullptr});

@@ -337,6 +337,9 @@ struct Document {
     int findPart(const std::string& name) const;
     // Index of the Part with this id, or -1.
     int partIndex(uint32_t id) const;
+    // Solo is on: two or more Parts and only the active one is shown (the Solo button, the chip over the canvas and
+    // part_select, which hands the solo to the Part picked next, read this).
+    bool soloOn() const;
     // Undoes or redoes a PartStep: takes the Part out of the list into the step, or puts it back. False
     // when there was nothing to do (the Part was deleted since, or it's the active or the last one).
     bool applyPartStep(PartStep& step);

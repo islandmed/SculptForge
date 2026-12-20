@@ -228,7 +228,10 @@ You can also add files as Parts from elsewhere:
   **Show all**.
 - The eye on a folder's row shows or hides every Part in the folder.
 - **Solo** shows only the active Part. Click it again to bring the others back. The **Solo** button on the right
-  shelf does the same.
+  shelf does the same, and so does <kbd>Alt</kbd>+<kbd>S</kbd> (**Edit > Preferences > Input** rebinds it; it is
+  also in the command search, <kbd>F3</kbd>). While Solo is on it stays on when you pick another Part: the Part you
+  pick becomes the solo one. A label at the top of the canvas, **Solo: <Part name>**, has an **Exit Solo**
+  button that brings back what was shown before Solo.
 - **X-Ray**, next to **Solo**, shows the active Part through the others: the other Parts turn see-through and only
   their nearest surface shows. When only the active Part is shown, it is see-through itself. Click **X-Ray** again
   to make them solid. **View > X-Ray** does the same.

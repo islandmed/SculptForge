@@ -969,13 +969,20 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, out};
              }});
 
-    reg.add({"part_select", "Make a Part the active one: brushes and commands work on it.", {indexParam, nameParam},
+    reg.add({"part_select",
+             "Make a Part the active one: brushes and commands work on it. While Solo is on (only the active Part shown) "
+             "the Part picked becomes the solo one; otherwise it is shown.",
+             {indexParam, nameParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  if (!a.contains("index") && !a.contains("name")) return {false, "Give index= or name="};
                  const int i = targetPart(doc, a);
                  if (i < 0) return notFound(a);
+                 const bool solo = doc.soloOn(); // (asked before the active Part changes)
                  doc.selectPart(i);
                  doc.parts[size_t(i)].visible = true; // you can't sculpt what you can't see
+                 if (solo) // Solo stays on: the Part picked is the one shown, the one before it goes back out (its memory of what was shown stays)
+                     for (int k = 0; k < doc.partCount(); ++k)
+                         if (k != i) doc.parts[size_t(k)].visible = false;
                  return {true, "Active Part: " + doc.parts[size_t(i)].name};
              }});
 

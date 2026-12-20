@@ -976,7 +976,7 @@ void App::drawPartsContents() {
     // Solo and X-Ray as wide as their words (never clipped, at any UI scale); Unhide all takes the rest.
     const float pad = 2.0f * style.FramePadding.x + 4.0f * uiScale_;
     const float soloW = std::ceil(ImGui::CalcTextSize(tr("Solo")).x + pad), xrayW = std::ceil(ImGui::CalcTextSize(tr("X-Ray")).x + pad);
-    const bool solo = count > 1 && visibleCount == 1 && doc_.activePartInfo().visible;
+    const bool solo = doc_.soloOn();
     ImGui::BeginDisabled(count < 2);
     if (solo) ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonActive]);
     if (ImGui::Button(tr("Solo"), ImVec2(soloW, 0))) runCommand("part_solo");

@@ -675,6 +675,7 @@ constexpr Entry kGerman[] = {
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
      "Modus Alle: Die Spitzen der Verschieben-Pfeile stehen am Ende jeder Achse außerhalb der Ringe statt innerhalb (standardmäßig aus). Gegriffen wird, was gezeichnet ist."},
     {"All Parts", "Alle Teile"},
+    {"Exit Solo", "Solo beenden"},
     {"Solo", "Solo"},
     {"Sphere", "Kugel"},
     {"Cube", "Würfel"},

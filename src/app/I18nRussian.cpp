@@ -671,6 +671,7 @@ constexpr Entry kRussian[] = {
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
      "Режим «Все»: наконечники стрелок перемещения располагаются снаружи колец, на конце каждой оси, а не внутри (по умолчанию выключено). Захватывается то, что нарисовано."},
     {"All Parts", "Все Части"},
+    {"Exit Solo", "Выйти из изоляции"},
     {"Solo", "Изолировать"},
     {"Sphere", "Сфера"},
     {"Cube", "Куб"},

@@ -639,6 +639,7 @@ constexpr Entry kSpanish[] = {
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
      "Modo Todo: las puntas de las flechas de mover quedan fuera de los anillos, al final de cada eje, en vez de dentro (desactivado por defecto). Se agarra lo que se ve dibujado."},
     {"All Parts", "Todas las piezas"},
+    {"Exit Solo", "Salir de Solo"},
     {"Solo", "Solo"},
     {"Sphere", "Esfera"},
     {"Cube", "Cubo"},

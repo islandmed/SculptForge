@@ -644,6 +644,7 @@ constexpr Entry kKorean[] = {
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
      "모두 모드: 이동 화살표의 머리가 고리 안쪽이 아니라 각 축의 끝, 고리 바깥쪽에 놓입니다(기본값은 꺼짐). 그려진 위치를 그대로 잡습니다."},
     {"All Parts", "모든 파트"},
+    {"Exit Solo", "솔로 끝내기"},
     {"Solo", "솔로"},
     {"Sphere", "구체"},
     {"Cube", "큐브"},

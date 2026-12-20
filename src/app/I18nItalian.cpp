@@ -577,6 +577,7 @@ constexpr Entry kItalian[] = {
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
      "Modalità Tutto: le punte delle frecce di spostamento stanno fuori dagli anelli, all'estremità di ogni asse, invece che dentro (disattivato per impostazione predefinita). Si afferra ciò che è disegnato."},
     {"All Parts", "Tutte le Parti"},
+    {"Exit Solo", "Esci da Solo"},
     {"Solo", "Solo"},
     {"Sphere", "Sfera"},
     {"Cube", "Cubo"},

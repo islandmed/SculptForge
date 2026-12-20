@@ -221,6 +221,13 @@ int Document::movePartTo(int i, int target, bool below) {
     return t;
 }
 
+bool Document::soloOn() const {
+    if (partCount() < 2 || !activePartInfo().visible) return false;
+    for (int i = 0; i < partCount(); ++i)
+        if (i != activePart && parts[size_t(i)].visible) return false;
+    return true;
+}
+
 int Document::partIndex(uint32_t id) const {
     for (int i = 0; i < partCount(); ++i)
         if (parts[size_t(i)].id == id) return i;
