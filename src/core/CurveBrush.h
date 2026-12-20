@@ -14,8 +14,15 @@
 // the new line, all one undo step. That is exact for every brush (positions are restored, not subtracted). It only
 // happens when the surface is still exactly as that stroke left it: a stroke over it since, a remesh, dynamic topology,
 // sculpt layers or a micro level drop the link (the new stroke is then simply added, and the message says so).
+//
+// The alpha's options turn each stamp as they do a stroke in the viewport: Follow stroke direction turns its top along
+// the curve (the line's own direction, lying on the surface), otherwise it keeps one direction (up, the world's +Y
+// laid on the surface); Angle turns it by a fixed amount either way, Angle jitter by a random amount per stamp (from a
+// seed, so the same curve strokes the same again and a re-applied stroke is the one it replaces).
+// `fit` spaces the stamps so a whole number of them covers the curve end to end (the spacing is then the nearest that fits).
 #pragma once
 
+#include "core/AlphaOptions.h"
 #include "core/Sculpt.h"
 
 #include <cstddef>
@@ -30,6 +37,13 @@ struct CommandResult;
 
 constexpr size_t kCurveBrushMaxDabs = 20000; // a longer line is dabbed with a wider spacing
 
+// (what a stroke made before the alpha options existed did: stamps turned along the curve)
+inline AlphaOptions followingCurve() {
+    AlphaOptions a;
+    a.followStroke = true;
+    return a;
+}
+
 struct CurveBrushOptions {
     int curve = -1;          // the Curve or Tube Part (index in doc.parts); not the active Part
     float width = 1.0f;      // dab radius = the curve's radius there times this
@@ -38,6 +52,9 @@ struct CurveBrushOptions {
     bool invert = false;
     bool followThickness = false; // pressure = radius there / the thickest point's
     float spacing = -1.0f;   // in dab radii; < 0: the recipe's (0.15 for built-ins)
+    bool fit = false;        // a whole number of stamps over the curve's length, `spacing` rounded to what fits
+    AlphaOptions alpha = followingCurve(); // Follow stroke direction (here: along the curve), Angle, Angle jitter
+    uint32_t alphaSeed = 1;  // the random turns' seed
     Symmetry symmetry{false, false, false}; // (a curve with a mirror copy also strokes across X)
     bool reapply = true;     // put back the last stroke from this curve first, when it can
 };
@@ -46,6 +63,7 @@ struct CurveBrushResult {
     int dabs = 0;            // dabs that reached the surface
     bool replaced = false;   // the last stroke from this curve was put back first
     bool linked = false;     // this stroke can be re-applied (see above)
+    float spacing = 0.0f;    // the distance between stamps used, in dab radii (the nearest that fits, with `fit`)
     std::string note;        // why an earlier stroke was kept (empty when nothing to say)
 };
 

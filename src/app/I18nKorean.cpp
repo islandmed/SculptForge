@@ -5890,6 +5890,8 @@ constexpr Entry kKorean[] = {
     {"Curve brush width", "커브 브러시 너비"},
     {"Spacing: brush's own", "간격: 브러시 기본값"},
     {"Curve brush spacing", "커브 브러시 간격"},
+    {"Whole stamps", "스탬프 개수 맞춤"},
+    {"Spaces the stamps so a whole number of them covers the curve from end to end: the pattern starts and ends clean, with the Spacing above rounded to what fits.", "스탬프가 정수 개로 커브 끝에서 끝까지 채워지도록 간격을 맞춥니다. 패턴이 깔끔하게 시작하고 끝나며, 위의 간격은 맞는 값으로 반올림됩니다."},
     {"How far apart the stamps are, in brush radii. Left at the start, the brush's own spacing is used: stamps overlap and blur into a line. 2 puts one stamp after another, edge to edge, so an alpha repeats as a pattern.", "스탬프 사이의 간격입니다(브러시 반지름 단위). 처음에는 브러시 자체 간격을 사용하므로 스탬프가 겹쳐 선처럼 번집니다. 2로 하면 스탬프가 가장자리끼리 이어져 알파가 무늬로 반복됩니다."},
     {"Curve to follow", "따라갈 커브"},
     {"Follow thickness", "두께 따르기"},

@@ -1274,6 +1274,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return n;
     }
     if (name == "tube_menu") return app_.tubeMenuShown_ ? 1.0 : 0.0; // the right-click menu on a tube point is open
+    if (name == "curve_brush_fit") return app_.curveBrushFit_ ? 1.0 : 0.0; // Brush along curve: Whole stamps
     if (name == "tube_straight") return m.tube.straight ? 1.0 : 0.0; // ... a polyline (straight spans)
     if (name == "tube_selected_count") return double(app_.tubeSelectedPoints().size()); // points selected (Shift+click)
     if (name == "tube_points_style") return app_.tubePoints_ ? 1.0 : 0.0; // Draw > Points (click to place points)

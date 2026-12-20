@@ -6688,6 +6688,8 @@ constexpr Entry kJapanese[] = {
     {"Curve brush width", "カーブブラシ幅"},
     {"Spacing: brush's own", "間隔：ブラシ標準"},
     {"Curve brush spacing", "カーブブラシの間隔"},
+    {"Whole stamps", "スタンプを整数個に"},
+    {"Spaces the stamps so a whole number of them covers the curve from end to end: the pattern starts and ends clean, with the Spacing above rounded to what fits.", "スタンプの数が整数になるよう間隔を調整し、カーブの端から端まできれいに並べます。上の間隔は収まる値に丸められます。"},
     {"How far apart the stamps are, in brush radii. Left at the start, the brush's own spacing is used: stamps overlap and blur into a line. 2 puts one stamp after another, edge to edge, so an alpha repeats as a pattern.", "スタンプどうしの間隔です（ブラシ半径が単位）。初期状態ではブラシ自身の間隔が使われ、スタンプが重なって線にぼやけます。2 にするとスタンプが端どうしで順に並び、アルファが模様として繰り返されます。"},
     {"Curve to follow", "追従するカーブ"},
     {"Follow thickness", "太さに追従"},

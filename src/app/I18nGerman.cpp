@@ -6758,6 +6758,8 @@ constexpr Entry kGerman[] = {
     {"Curve brush width", "Kurvenpinsel-Breite"},
     {"Spacing: brush's own", "Abstand: wie der Pinsel"},
     {"Curve brush spacing", "Kurvenpinsel-Abstand"},
+    {"Whole stamps", "Ganze Stempel"},
+    {"Spaces the stamps so a whole number of them covers the curve from end to end: the pattern starts and ends clean, with the Spacing above rounded to what fits.", "Verteilt die Stempel so, dass eine ganze Zahl davon die Kurve von Ende zu Ende abdeckt: Das Muster beginnt und endet sauber, der Abstand oben wird passend gerundet."},
     {"How far apart the stamps are, in brush radii. Left at the start, the brush's own spacing is used: stamps overlap and blur into a line. 2 puts one stamp after another, edge to edge, so an alpha repeats as a pattern.", "Wie weit die Stempel auseinanderliegen, in Pinselradien. Am Anfang gilt der eigene Abstand des Pinsels: Die Stempel überlappen sich und verschwimmen zu einer Linie. Bei 2 folgt ein Stempel dem anderen Rand an Rand, sodass sich ein Alpha als Muster wiederholt."},
     {"Curve to follow", "Zu folgende Kurve"},
     {"Follow thickness", "Dicke folgen"},

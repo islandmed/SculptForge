@@ -3641,6 +3641,8 @@ constexpr Entry kPortuguese[] = {
     {"Curve brush width", "Largura do pincel de curva"},
     {"Spacing: brush's own", "Espaçamento: o do pincel"},
     {"Curve brush spacing", "Espaçamento do pincel de curva"},
+    {"Whole stamps", "Carimbos inteiros"},
+    {"Spaces the stamps so a whole number of them covers the curve from end to end: the pattern starts and ends clean, with the Spacing above rounded to what fits.", "Distribui os carimbos para que um número inteiro deles cubra a curva de ponta a ponta: o padrão começa e termina limpo, com o espaçamento acima arredondado para o que cabe."},
     {"How far apart the stamps are, in brush radii. Left at the start, the brush's own spacing is used: stamps overlap and blur into a line. 2 puts one stamp after another, edge to edge, so an alpha repeats as a pattern.", "Distância entre os carimbos, em raios do pincel. No início usa-se o espaçamento do próprio pincel: os carimbos se sobrepõem e viram uma linha borrada. Com 2, um carimbo vem logo após o outro, borda com borda, e o alpha se repete como padrão."},
     {"Curve to follow", "Curva a seguir"},
     {"Follow thickness", "Seguir espessura"},

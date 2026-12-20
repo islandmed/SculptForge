@@ -6868,6 +6868,8 @@ constexpr Entry kFrench[] = {
     {"Curve brush width", "Largeur du pinceau courbe"},
     {"Spacing: brush's own", "Espacement : celui du pinceau"},
     {"Curve brush spacing", "Espacement du pinceau courbe"},
+    {"Whole stamps", "Tampons entiers"},
+    {"Spaces the stamps so a whole number of them covers the curve from end to end: the pattern starts and ends clean, with the Spacing above rounded to what fits.", "Espace les tampons pour qu'un nombre entier d'entre eux couvre la courbe d'un bout à l'autre : le motif commence et finit proprement, avec l'espacement ci-dessus arrondi à ce qui convient."},
     {"How far apart the stamps are, in brush radii. Left at the start, the brush's own spacing is used: stamps overlap and blur into a line. 2 puts one stamp after another, edge to edge, so an alpha repeats as a pattern.", "Distance entre les tampons, en rayons de pinceau. Au départ, l'espacement propre au pinceau est utilisé : les tampons se chevauchent et forment une ligne floue. Avec 2, les tampons se suivent bord à bord et l'alpha se répète comme un motif."},
     {"Curve to follow", "Courbe à suivre"},
     {"Follow thickness", "Suivre l'épaisseur"},

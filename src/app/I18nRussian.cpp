@@ -6611,6 +6611,8 @@ constexpr Entry kRussian[] = {
     {"Curve brush width", "Ширина кисти по кривой"},
     {"Spacing: brush's own", "Шаг: как у кисти"},
     {"Curve brush spacing", "Шаг кисти по кривой"},
+    {"Whole stamps", "Целые штампы"},
+    {"Spaces the stamps so a whole number of them covers the curve from end to end: the pattern starts and ends clean, with the Spacing above rounded to what fits.", "Распределяет штампы так, чтобы целое их число покрывало кривую от края до края: узор начинается и заканчивается чисто, а шаг выше округляется до подходящего."},
     {"How far apart the stamps are, in brush radii. Left at the start, the brush's own spacing is used: stamps overlap and blur into a line. 2 puts one stamp after another, edge to edge, so an alpha repeats as a pattern.", "Расстояние между штампами в радиусах кисти. Вначале используется собственный шаг кисти: штампы перекрываются и сливаются в линию. При значении 2 штампы идут один за другим край к краю, и альфа повторяется как узор."},
     {"Curve to follow", "Кривая для следования"},
     {"Follow thickness", "Учитывать толщину"},
