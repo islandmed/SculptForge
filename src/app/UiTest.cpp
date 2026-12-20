@@ -106,6 +106,10 @@
 //   member_card MOMENT [days=N] [sculpt_seconds=S]   a good moment for the small membership card (sculpted, render,
 //                            updated, challenge, none); member_sign_in ok|fail ends the GitHub sign-in it started
 //   wait SECONDS / wait_idle [TIMEOUT] (AI requests, thumbnails, update checks and other background jobs) / wait_for LABEL [TIMEOUT]
+//   watch_layout S           for S seconds of frames count the frames My Panel's rects (labelled items, its windows) differ from the frame before
+//                            (layout_flips) and the frames equal to two frames ago (layout_pingpong); layout_variants / layout_frames; a flip is logged
+//   mypanel_resize DX DY [SECONDS] [keep] / resize_window "NAME" DX DY [SECONDS] [keep]   drag the key window's corner / any window's (ImGui name)
+//   mypanel_fill N           the first N actions with a shortcut become My Panel buttons (a panel taller than its window)
 //   wait_value NAME OP N [TIMEOUT]  wait (real time, default 30 s) until expect_value NAME OP N would pass
 //   expect LABEL / expect_not LABEL
 //   expect_text TEXT / expect_no_text TEXT   any text drawn this frame contains TEXT
@@ -180,7 +184,7 @@
 //                            edited_parts (Parts with undo history), user_brushes (brushes in the
 //                            user library), library_files (.sfbrush files in it; UI tests get an empty
 //                            one in --ui-out/brush-library), ui_config (1 once ui.json is written: the preferences save themselves, or Save Layout),
-//                            console_open, command_palette_open, customize, shelves_visible,
+//                            selection_pressed (a Ctrl+Shift press waits to be a click or a drag), console_open, command_palette_open, customize, shelves_visible,
 //                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), left_handed, right_tray_drawn_w / left_tray_drawn_w / right_tray_x / left_tray_x (as drawn, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, touch_layout, dropdown_clearance (window px under the open drop-down's bottom edge), title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other),  timeline_covers_windows (floating windows the Timeline strip is drawn over), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items / offscreen_items@SCOPE (past the window edge; @##render_bridge: that window only), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
@@ -619,7 +623,7 @@ namespace {
 bool hasEditStep(const UndoStack& s) {
     for (size_t k = 0; k < s.undoCount(); ++k) {
         const UndoRecord& r = *s.undoStep(k);
-        const bool listStep = r.part && !r.part->isTransform && !r.part->isArray && !r.part->isGlass && !r.part->isOrder && !r.mesh &&
+        const bool listStep = r.part && !r.part->isTransform && !r.part->isArray && !r.part->isGlass && !r.part->isFollow && !r.part->isOrder && !r.mesh &&
                               r.positions.empty();
         if (!listStep) return true;
     }
@@ -783,6 +787,18 @@ bool compare(double a, const std::string& op, double b) {
     return false;
 }
 
+// Where the pointer is and what it hovers, for a failure that depends on it (a tooltip that should not be there): the flake
+// on shelf_chips_slim (a tray item's tooltip at the folded edge) went unexplained for want of this.
+std::string pointerWhere() {
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    char buf[320];
+    std::snprintf(buf, sizeof buf, " (pointer at %.0f,%.0f over window \"%s\" [%.0f,%.0f %.0fx%.0f], hovered id %u)", double(g.IO.MousePos.x),
+                  double(g.IO.MousePos.y), g.HoveredWindow ? g.HoveredWindow->Name : "none", g.HoveredWindow ? double(g.HoveredWindow->Pos.x) : 0.0,
+                  g.HoveredWindow ? double(g.HoveredWindow->Pos.y) : 0.0, g.HoveredWindow ? double(g.HoveredWindow->Size.x) : 0.0,
+                  g.HoveredWindow ? double(g.HoveredWindow->Size.y) : 0.0, unsigned(g.HoveredId));
+    return buf;
+}
+
 std::string notFound(const std::string& label) {
     std::string msg = "no UI item labelled \"" + label + "\"";
     const auto similar = Demo::similarItems(label);
@@ -895,6 +911,10 @@ double Demo::query(const std::string& name, bool& known) const {
         const std::string kind = name.substr(0, name.find('@'));
         return kind == "mypanel_cell_col" ? double(at->second.col) : kind == "mypanel_cell_row" ? double(at->second.row) : double(at->second.col * 100 + at->second.row);
     }
+    if (name == "layout_flips") return double(layoutFlips_);
+    if (name == "layout_variants") return double(layoutSeen_.size());
+    if (name == "layout_pingpong") return double(layoutPingPong_);
+    if (name == "layout_frames") return double(layoutFrames_);
     if (name == "mypanel_size_w") return double(app_.layout_.myPanelW); // the kept floating size, logical px (0: none kept)
     if (name == "mypanel_size_h") return double(app_.layout_.myPanelH);
     // The "Remove from My Panel" menus drawn in the last frame that drew any: one right-click, one menu (0 once it has closed).
@@ -1379,6 +1399,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "insert_preview_max_ms") return app_.insertPreviewMaxMs_;
     if (name == "insert_preview_tris") return double(app_.insertPreviewTriangles_); // what the ghost drew last frame (0: none)
     if (name == "visible_surface_only") return app_.uiPrefs_.visibleOnly ? 1.0 : 0.0;
+    if (name == "blend_parts") return app_.uiPrefs_.blendParts ? 1.0 : 0.0;
     if (name == "smooth_remesh") return std::round(app_.doc_.sculptor.dyntopo.smoothRemesh * 100.0f);
     if (name == "invert_zoom") return app_.uiPrefs_.invertZoom ? 1.0 : 0.0;
     if (name == "invert_twist") return app_.uiPrefs_.invertTwist ? 1.0 : 0.0;
@@ -1555,6 +1576,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "help_search_broken") return double(app_.helpSearch_.brokenTargets(app_).size()); // synonym targets no longer in the registry or guide
     if (name == "help_search_rows") return double(app_.helpSearch_.rowCount("quickmenu"));
     if (name == "help_search_focus") return app_.helpSearch_.fieldHasKeyboard("quickmenu") ? 1.0 : 0.0; // the cursor is in the QuickMenu's box
+    if (name == "help_search_focus_help") return app_.helpSearch_.fieldHasKeyboard("help") ? 1.0 : 0.0; // the cursor is in the Help menu's box
     if (name == "quickmenu_top") { // the open Quick Menu's top edge, px (-1 when it is not drawn)
         ImGuiWindow* w = ImGui::FindWindowByName(tr("Quick Menu##quickmenu"));
         return app_.quickMenu_.open && w ? std::round(w->Pos.y) : -1.0;
@@ -2576,6 +2598,35 @@ double Demo::query(const std::string& name, bool& known) const {
         return v / 6.0;
     }
     if (name == "linked_parts") return double(app_.doc_.linkCount(app_.doc_.activePart)); // (#94: 1 = not linked)
+    if (name == "mirror_follow") { // 1 = the active Part's Mirror Copy pair follows, 0 = posed apart, -1 = not part of a pair
+        const Document& d = app_.doc_;
+        const int partner = d.mirrorPartner(d.activePart);
+        if (partner < 0) return -1.0;
+        const Part& copy = d.parts[size_t(d.parts[size_t(d.activePart)].mirrorOf ? d.activePart : partner)];
+        return !copy.mirrorData || copy.mirrorData->follow ? 1.0 : 0.0;
+    }
+    if (name == "local_mirror_error") {
+        // How far the active mesh is from mirror-symmetric about its own centre and axes (Symmetry X, Local), in permille of its
+        // size: each vertex's mirror image against the nearest vertex. A stroke that honoured Local on a symmetric mesh leaves ~0.
+        const Mesh& m = app_.doc_.mesh;
+        if (m.vertexCount() == 0) return 0.0;
+        const glm::vec3 pivot = symmetryPivot(m);
+        const glm::mat3 f = m.frame.axes;
+        const glm::mat3 mirror = f * glm::mat3(glm::vec3(-1, 0, 0), glm::vec3(0, 1, 0), glm::vec3(0, 0, 1)) * glm::transpose(f);
+        const float diag = std::max(glm::length(m.bounds().extent()), 1e-6f);
+        const float cap = diag * 0.05f;
+        float worst = 0.0f;
+        for (const glm::vec3& p : m.positions) {
+            const glm::vec3 r = pivot + mirror * (p - pivot);
+            const uint32_t v = app_.doc_.bvh.nearestVertex(m, r, cap);
+            worst = std::max(worst, v == UINT32_MAX ? cap : glm::length(m.positions[v] - r));
+        }
+        return double(worst / diag * 1000.0f);
+    }
+    if (name == "partner_x") { // the X of the centre of the active Part's mirror partner (-1e9 when it has none)
+        const int partner = app_.doc_.mirrorPartner(app_.doc_.activePart);
+        return partner < 0 ? -1.0e9 : double(app_.doc_.partBounds(partner).center().x);
+    }
     if (name == "part_moved") return app_.doc_.activePartInfo().moved() ? 1.0 : 0.0;
     if (name == "array_items") return double(app_.doc_.activePartInfo().array.items()); // (core/PartArray.h: 1 = no array)
     // Primitive settings (core/PrimitiveKit.h): 1 while the active Part is still exactly the primitive Append made.
@@ -2667,6 +2718,7 @@ double Demo::query(const std::string& name, bool& known) const {
         for (float v : m.mask) n += v > 0.01f && v < 0.99f;
         return double(n);
     }
+    if (name == "selection_pressed") return app_.drag_ == App::Drag::Select ? 1.0 : 0.0; // a Ctrl+Shift / Ctrl press is waiting to become a click or a drag
     if (name == "selection_shown") return app_.drag_ == App::Drag::Select && app_.selectMoved_ ? 1.0 : 0.0;
     if (name == "selection_x0") return app_.selectPath_.empty() ? 0.0 : double(app_.selectPath_.front().x); // the shape's first point
     if (name == "selection_y0") return app_.selectPath_.empty() ? 0.0 : double(app_.selectPath_.front().y);
@@ -3443,37 +3495,64 @@ double Demo::rememberedNumber(int line, const std::string& text, bool* found) {
                                    : it->second - k;
 }
 
+Demo::Reach Demo::reachItem(int line, const std::string& label, ImVec2& to, float t, ScrollProbe& probe, ImVec4* clipOut) {
+    bool visible = false;
+    ImVec4 clip;
+    if (!findItem(label, to, &visible, &clip)) { // (give the UI a moment to appear)
+        if (t <= 3.0f) return Reach::Wait;
+        fail(line, notFound(label));
+        return Reach::Failed;
+    }
+    if (visible) {
+        if (clipOut) *clipOut = clip;
+        return Reach::Seen;
+    }
+    // Hidden: a layout still settling may bring it in, so wait a second before judging; then wheel its panel towards it.
+    const bool panel = clip.z > clip.x && clip.w > clip.y;
+    const bool sideways = panel && to.y >= clip.y && to.y < clip.w && (to.x < clip.x || to.x >= clip.z); // (the rows fit; it is its columns that are out)
+    if (panel && !sideways) {
+        // The item has not moved since the last notch (the panel is at its end, or another window takes the wheel): stuck.
+        if (probe.notches > 0 && std::abs(to.y - probe.lastY) < 0.5f) probe.stuck++;
+        else probe.stuck = 0;
+        probe.lastY = to.y;
+        if (probe.stuck < 6 && probe.notches < 600) {
+            mouseMotion((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
+            SDL_Event e{};
+            e.type = SDL_EVENT_MOUSE_WHEEL;
+            e.wheel.windowID = SDL_GetWindowID(app_.window_);
+            e.wheel.y = to.y >= clip.w ? -1.0f : 1.0f;
+            e.wheel.mouse_x = mouse_.x;
+            e.wheel.mouse_y = mouse_.y;
+            app_.handleEvent(e);
+            probe.notches++;
+            return Reach::Wait;
+        }
+    }
+    if (t <= 1.0f && probe.notches == 0) return Reach::Wait;
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(app_.window_, &ww, &wh);
+    char where[320];
+    if (!panel)
+        std::snprintf(where, sizeof where, "it sits at (%.0f, %.0f) in a %dx%d window and no panel scrolls it into view", double(to.x), double(to.y), ww, wh);
+    else if (sideways)
+        std::snprintf(where, sizeof where, "it sits at x=%.0f but its panel shows x %.0f..%.0f (a sideways scroll, which a click step does not do)", double(to.x), double(clip.x), double(clip.z));
+    else
+        std::snprintf(where, sizeof where, "it sits at y=%.0f but its panel shows y %.0f..%.0f; %d wheel notches moved it %s", double(to.y), double(clip.y), double(clip.w),
+                      probe.notches, probe.stuck >= 6 ? "no closer (the panel is at its end, or another window takes the wheel)" : "and it is still hidden");
+    fail(line, "\"" + label + "\" is not visible: " + where);
+    return Reach::Failed;
+}
+
 void Demo::testClick(int line, const std::string& label, int button, bool doubleClick) {
     // Find the item (give the UI a moment to appear), glide there, press and release.
     const auto clipAt = std::make_shared<ImVec4>(); // the item's panel when the mouse glided there
     const auto last = std::make_shared<ImVec2>(-1.0f, -1.0f); // where the item was a frame ago (-1: not seen yet)
     const auto moved = std::make_shared<bool>(false);          // logged once: it moved after it was first seen
-    steps_.push_back([this, line, label, clipAt, last, moved](float t) {
+    const auto probe = std::make_shared<ScrollProbe>();
+    steps_.push_back([this, line, label, clipAt, last, moved, probe](float t) {
         ImVec2 to;
-        bool visible = false;
-        if (!findItem(label, to, &visible)) {
-            if (t > 3.0f) fail(line, notFound(label));
-            return t > 3.0f;
-        }
-        if (!visible) {
-            // Scrolled out of its panel: wheel the panel towards it, as a person would.
-            ImVec4 clip;
-            findItem(label, to, &visible, &clip);
-            if (clip.z > clip.x && clip.w > clip.y && t <= 2.0f) {
-                mouseMotion((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
-                SDL_Event e{};
-                e.type = SDL_EVENT_MOUSE_WHEEL;
-                e.wheel.windowID = SDL_GetWindowID(app_.window_);
-                e.wheel.y = to.y > clip.w ? -1.0f : 1.0f;
-                e.wheel.mouse_x = mouse_.x;
-                e.wheel.mouse_y = mouse_.y;
-                app_.handleEvent(e);
-                return false;
-            }
-            // Off the screen, or the panel won't scroll: a person couldn't click it either.
-            if (t > 1.0f) fail(line, "\"" + label + "\" is not visible (off screen or scrolled out of view)");
-            return t > 1.0f;
-        }
+        const Reach r = reachItem(line, label, to, t, *probe); // (scrolled out of its panel: wheeled into view, as a person would)
+        if (r != Reach::Seen) return r == Reach::Failed;
         // The step before (a run, a click that opened something) may still be moving the layout: a group that appears
         // in the next frame pushes everything under it down, and a press at the old spot would land on another item
         // (or off the panel, where the re-follow at press time can't see it). Take the item only once it has stayed
@@ -3490,6 +3569,7 @@ void Demo::testClick(int line, const std::string& label, int button, bool double
             if (t > 3.0f) fail(line, "\"" + label + "\" kept moving (the layout never settled)");
             return t > 3.0f;
         }
+        bool visible = false;
         findItem(label, to, &visible, clipAt.get());
         mouseMotion(to.x, to.y);
         return true;
@@ -3533,6 +3613,16 @@ void Demo::testClick(int line, const std::string& label, int button, bool double
 void Demo::testKey(int line, const std::string& combo, int phase, int repeats) {
     std::string keyName;
     const SDL_Keymod mods = parseMods(combo, &keyName);
+    // "key NAME@SCANCODE": another layout's key, the keycode NAME on the physical key SCANCODE (key .@/ is the slash key of a layout that types '.' there)
+    SDL_Scancode scancodeOf = SDL_SCANCODE_UNKNOWN;
+    if (const size_t at = keyName.find('@', 1); at != std::string::npos) {
+        scancodeOf = SDL_GetScancodeFromName(keyName.substr(at + 1).c_str());
+        keyName.resize(at);
+        if (scancodeOf == SDL_SCANCODE_UNKNOWN) {
+            run([this, line, combo] { fail(line, "unknown scancode in \"" + combo + "\""); });
+            return;
+        }
+    }
     std::string lower = keyName;
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     if (lower == "enter") keyName = "Return"; // SDL's name for it
@@ -3552,14 +3642,14 @@ void Demo::testKey(int line, const std::string& combo, int phase, int repeats) {
         run([this, line, keyName] { fail(line, "unknown key \"" + keyName + "\""); });
         return;
     }
-    steps_.push_back([this, mods, key, phase, repeats](float) {
+    steps_.push_back([this, mods, key, phase, repeats, scancodeOf](float) {
         const SDL_Keymod before = SDL_GetModState();
         SDL_SetModState(mods | held_);
         SDL_Event e{};
         e.type = SDL_EVENT_KEY_DOWN;
         e.key.windowID = SDL_GetWindowID(app_.window_);
         e.key.key = key;
-        e.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+        e.key.scancode = scancodeOf != SDL_SCANCODE_UNKNOWN ? scancodeOf : SDL_GetScancodeFromKey(key, nullptr);
         e.key.mod = mods | held_;
         e.key.down = true;
         if (phase == 3) { // key_repeat: the OS's auto-repeat of a key already held (the key stays down: no key-up)
@@ -3589,7 +3679,7 @@ enum class StepVerb { None,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, SetLeftHanded, Restart,
-    RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
+    RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
@@ -3694,6 +3784,10 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"member_key", StepVerb::MemberKey},
         {"wait", StepVerb::Wait},
         {"wait_real", StepVerb::WaitReal},
+        {"watch_layout", StepVerb::WatchLayout},
+        {"mypanel_resize", StepVerb::MyPanelResize},
+        {"resize_window", StepVerb::ResizeWindow},
+        {"mypanel_fill", StepVerb::MyPanelFill},
         {"wait_idle", StepVerb::WaitIdle},
         {"wait_for", StepVerb::WaitFor},
         {"wait_file", StepVerb::WaitFile},
@@ -3990,17 +4084,15 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::JumpClick: {
         if (!need(1)) return false;
         const std::string label = w[1];
-        steps_.push_back([this, line, label](float t) {
+        auto probe = std::make_shared<ScrollProbe>();
+        steps_.push_back([this, line, label, probe](float t) {
             ImVec2 to;
-            bool visible = false;
-            if (findItem(label, to, &visible) && visible) {
-                mouseMotion(to.x, to.y);
-                mouseButton(true, SDL_BUTTON_LEFT);
-                mouseButton(false, SDL_BUTTON_LEFT);
-                return true;
-            }
-            if (t > 3.0f) fail(line, notFound(label));
-            return t > 3.0f;
+            const Reach r = reachItem(line, label, to, t, *probe);
+            if (r != Reach::Seen) return r == Reach::Failed;
+            mouseMotion(to.x, to.y);
+            mouseButton(true, SDL_BUTTON_LEFT);
+            mouseButton(false, SDL_BUTTON_LEFT);
+            return true;
         });
         wait(0.1f);
         break;
@@ -4024,28 +4116,13 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::Hover: {
         if (!need(1)) return false;
         const std::string label = w[1];
-        steps_.push_back([this, line, label](float t) {
+        auto probe = std::make_shared<ScrollProbe>();
+        steps_.push_back([this, line, label, probe](float t) {
             ImVec2 to;
-            bool visible = false;
-            ImVec4 clip;
-            if (findItem(label, to, &visible, &clip)) {
-                // Scrolled out of its panel: wheel the panel towards it first (as click does).
-                if (!visible && clip.z > clip.x && clip.w > clip.y && t <= 2.0f) {
-                    mouseMotion((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
-                    SDL_Event e{};
-                    e.type = SDL_EVENT_MOUSE_WHEEL;
-                    e.wheel.windowID = SDL_GetWindowID(app_.window_);
-                    e.wheel.y = to.y > clip.w ? -1.0f : 1.0f;
-                    e.wheel.mouse_x = mouse_.x;
-                    e.wheel.mouse_y = mouse_.y;
-                    app_.handleEvent(e);
-                    return false;
-                }
-                mouseMotion(to.x, to.y);
-                return true;
-            }
-            if (t > 3.0f) fail(line, notFound(label));
-            return t > 3.0f;
+            const Reach r = reachItem(line, label, to, t, *probe); // (scrolled out of its panel: wheel the panel towards it first, as click does)
+            if (r != Reach::Seen) return r == Reach::Failed;
+            mouseMotion(to.x, to.y);
+            return true;
         });
         wait(0.6f); // tooltips appear after a short delay
         break;
@@ -4758,31 +4835,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const bool keep = w.back() == "keep"; // leave the button down (a check mid-drag), then `release`
         const float dx = num(2, 0), dy = num(3, 0), seconds = w.size() > 4 && w[4] != "keep" ? num(4, 0.4f) : 0.4f;
         auto from = std::make_shared<ImVec2>();
-        steps_.push_back([this, line, label, from](float t) {
+        auto probe = std::make_shared<ScrollProbe>();
+        steps_.push_back([this, line, label, from, probe](float t) {
             // Find the item; scrolled out of its panel, wheel the panel towards it first, as click does (a slider
             // below the fold of a long section: Tool > Polygon with every op's settings).
-            bool visible = false;
-            if (!findItem(label, *from, &visible)) {
-                if (t > 3.0f) fail(line, notFound(label));
-                return t > 3.0f;
-            }
-            if (!visible) {
-                ImVec4 clip;
-                findItem(label, *from, &visible, &clip);
-                if (clip.z > clip.x && clip.w > clip.y && t <= 2.0f) {
-                    mouseMotion((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
-                    SDL_Event e{};
-                    e.type = SDL_EVENT_MOUSE_WHEEL;
-                    e.wheel.windowID = SDL_GetWindowID(app_.window_);
-                    e.wheel.y = from->y > clip.w ? -1.0f : 1.0f;
-                    e.wheel.mouse_x = mouse_.x;
-                    e.wheel.mouse_y = mouse_.y;
-                    app_.handleEvent(e);
-                    return false;
-                }
-                if (t > 1.0f) fail(line, "\"" + label + "\" is not visible (off screen or scrolled out of view)");
-                return t > 1.0f;
-            }
+            const Reach r = reachItem(line, label, *from, t, *probe);
+            if (r != Reach::Seen) return r == Reach::Failed;
             mouseMotion(from->x, from->y);
             return true;
         });
@@ -4801,32 +4859,32 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::DragTo: {
-        // drag_to "from" "to" [dx dy] [seconds]: press on one item, glide to the middle of another (plus an offset) and
+        // drag_to "from" "to" [dx dy] [seconds] [keep]: press on one item, glide to the middle of another (plus an offset) and
         // let go: a drag and drop between two panels (My Panel).
         if (!need(2)) return false;
         const std::string from = w[1], to = w[2];
-        const float dx = num(3, 0), dy = num(4, 0), seconds = num(5, 0.5f);
+        const bool keep = w.back() == "keep"; // the button stays down at the end (then `release`)
+        const float dx = num(3, 0), dy = num(4, 0), seconds = w.size() > 5 && w[5] != "keep" ? num(5, 0.5f) : 0.5f;
         auto a = std::make_shared<ImVec2>(), b = std::make_shared<ImVec2>();
-        steps_.push_back([this, line, from, a](float t) {
-            if (findItem(from, *a)) {
-                mouseMotion(a->x, a->y);
-                return true;
-            }
-            if (t > 3.0f) fail(line, notFound(from));
-            return t > 3.0f;
+        auto probeA = std::make_shared<ScrollProbe>();
+        steps_.push_back([this, line, from, a, probeA](float t) { // (the source is wheeled into view; the drop target is not: wheeling over it would move the pointer off the source)
+            const Reach r = reachItem(line, from, *a, t, *probeA);
+            if (r != Reach::Seen) return r == Reach::Failed;
+            mouseMotion(a->x, a->y);
+            return true;
         });
         steps_.push_back([this, line, to, b](float t) {
             if (findItem(to, *b)) return true;
             if (t > 3.0f) fail(line, notFound(to));
             return t > 3.0f;
         });
-        steps_.push_back([this, a, b, dx, dy, seconds](float t) {
+        steps_.push_back([this, a, b, dx, dy, seconds, keep](float t) {
             if (t == 0.0f) return false;
             if (!buttonDown_) mouseButton(true, SDL_BUTTON_LEFT);
             const float u = std::min(t / seconds, 1.0f);
             mouseMotion(a->x + (b->x + dx - a->x) * u, a->y + (b->y + dy - a->y) * u);
             if (t >= seconds + 0.1f) {
-                mouseButton(false, SDL_BUTTON_LEFT);
+                if (!keep) mouseButton(false, SDL_BUTTON_LEFT);
                 return true;
             }
             return false;
@@ -6079,6 +6137,69 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         wait(num(1, 0));
         break;
     }
+    case StepVerb::MyPanelFill: { // mypanel_fill N: the first N actions that have a shortcut become My Panel buttons (a panel taller than its window)
+        if (!need(1)) return false;
+        const int count = int(num(1, 0));
+        run([this, count] {
+            int added = 0;
+            for (const auto& a : app_.actions_.all()) {
+                if (added >= count) break;
+                if (a.shortcut.empty() || a.label.empty()) continue;
+                if (app_.myPanelAdd("action:" + a.id, -1)) ++added;
+            }
+        });
+        break;
+    }
+    case StepVerb::MyPanelResize:
+    case StepVerb::ResizeWindow: { // mypanel_resize DX DY [SECONDS] [keep]: drag the key window's bottom-right corner (its resize grip) by DX, DY window px
+        // resize_window "###float.mypanel" DX DY [SECONDS] [keep]: the same for any window by its ImGui name
+        const bool named = w[0] == "resize_window";
+        const size_t o = named ? 1 : 0;
+        if (!need(2 + o)) return false;
+        const std::string winName = named ? w[1] : "###mypanel.floating";
+        const float dx = num(1 + o, 0), dy = num(2 + o, 0), secs = w.size() > 3 + o && w[3 + o] != "keep" ? num(3 + o, 0.4f) : 0.4f;
+        const bool keep = w.back() == "keep"; // the button stays down (then `release`)
+        auto from = std::make_shared<ImVec2>();
+        steps_.push_back([this, line, from, winName](float t) {
+            const ImGuiWindow* win = ImGui::FindWindowByName(winName.c_str());
+            if (!win || !(win->Active || win->WasActive)) {
+                if (t > 2.0f) {
+                    std::string known;
+                    for (const ImGuiWindow* o : ImGui::GetCurrentContext()->Windows)
+                        if (!o->ParentWindow && (o->Active || o->WasActive)) known += std::string(known.empty() ? "" : ", ") + o->Name;
+                    fail(line, "no window " + winName + " (open: " + known + ")");
+                }
+                return t > 2.0f;
+            }
+            *from = ImVec2(win->Pos.x + win->Size.x - 4.0f, win->Pos.y + win->Size.y - 4.0f);
+            mouseMotion(from->x, from->y);
+            return true;
+        });
+        steps_.push_back([this, from, dx, dy, keep, secs](float t) {
+            if (t == 0.0f) return false; // a frame of hover first
+            if (!buttonDown_ && t < secs) mouseButton(true, SDL_BUTTON_LEFT), sampleLayout(true); // (layout_pingpong counts the drag's frames)
+            else sampleLayout(false);
+            const float u = std::min(t / secs, 1.0f);
+            mouseMotion(from->x + dx * u, from->y + dy * u);
+            if (t >= secs) {
+                if (!keep) mouseButton(false, SDL_BUTTON_LEFT);
+                return true;
+            }
+            return false;
+        });
+        wait(0.1f);
+        break;
+    }
+    case StepVerb::WatchLayout: { // watch_layout S: for S seconds (frame time) count the frames where My Panel's rects differ from the frame before
+        // (layout_flips) and how many different layouts it showed (layout_variants): a panel that settles has 0 flips and 1 variant.
+        if (!need(1)) return false;
+        const float seconds = num(1, 1.0f);
+        steps_.push_back([this, seconds](float t) {
+            sampleLayout(t == 0.0f);
+            return t >= seconds;
+        });
+        break;
+    }
     case StepVerb::WaitReal: { // wait_real S: S seconds of the clock (the app's timers run on it; "wait" is frame time)
         if (!need(1)) return false;
         const Uint64 ns = Uint64(num(1, 0) * 1e9f);
@@ -6258,7 +6379,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 return true;
             }
             if (t > 5.0f) // (the hover delay is frame time too: the tooltip may take a few frames)
-                fail(line, "the tooltip says \"" + shown.substr(0, 120) + "\", expected \"" + text + "\"");
+                fail(line, "the tooltip says \"" + shown.substr(0, 120) + "\", expected \"" + text + "\"" + pointerWhere());
             return t > 5.0f;
         });
         break;
@@ -7420,13 +7541,12 @@ bool Demo::parseDragItemTo(int line, const std::vector<std::string>& w, std::str
     const float seconds = w.size() > 3 && w[3] != "keep" ? std::strtof(w[3].c_str(), nullptr) : 0.6f;
     auto from = std::make_shared<ImVec2>(), to = std::make_shared<ImVec2>();
     auto press = std::make_shared<std::string>();
-    steps_.push_back([this, line, label, from](float t) {
-        if (findItem(label, *from)) {
-            mouseMotion(from->x, from->y);
-            return true;
-        }
-        if (t > 3.0f) fail(line, notFound(label));
-        return t > 3.0f;
+    auto probe = std::make_shared<ScrollProbe>();
+    steps_.push_back([this, line, label, from, probe](float t) {
+        const Reach r = reachItem(line, label, *from, t, *probe); // (scrolled out of its panel: wheeled into view first)
+        if (r != Reach::Seen) return r == Reach::Failed;
+        mouseMotion(from->x, from->y);
+        return true;
     });
     wait(0.15f); // hover first, as a person does
     steps_.push_back([this, line, label, target, to, from, seconds, keep, press](float t) {

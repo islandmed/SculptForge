@@ -108,6 +108,32 @@ key ctrl+z
 expect_value triangles == $tris
 expect_value undo_steps == $base
 
+# Close bottom: a side deleted leaves an open patch (the five other sides); every face extruded with Close bottom off
+# stays a hollow open shell, with it on (the default) the old faces stay behind the walls and the result is closed.
+click_part Box 0.5 0.5 2
+click "Polygon/Delete"
+expect_status "Deleted"
+expect_value open_edges > 0
+remember triangles open
+click "Polygon/Faces"
+click "Polygon/All"
+click "Polygon/Close bottom"
+click "Polygon/Extrude"
+expect_status "Extruded"
+expect_value open_edges > 0
+key ctrl+z
+click "Polygon/Close bottom"
+click "Polygon/Extrude"
+expect_status "back closed"
+expect_value triangles > $open
+expect_value open_edges == 0
+expect_mesh_valid
+shot polygon-extrude-close-bottom
+key ctrl+z
+key ctrl+z
+expect_value triangles == $tris
+expect_value undo_steps == $base
+
 # Points can't be extruded: the status line points to Faces or Edges, nothing changes.
 click "Polygon/Faces"
 click_part Box 0.5 0.5 1

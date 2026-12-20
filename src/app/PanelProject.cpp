@@ -805,6 +805,7 @@ void App::storeProjectSettings() {
     brush.set("surface_distance", uiPrefs_.surfaceDistance);
     brush.set("contact_facing", uiPrefs_.contactFacing);
     brush.set("visible_surface_only", uiPrefs_.visibleOnly);
+    if (uiPrefs_.blendParts) brush.set("blend_parts", true); // (off is the default: projects stay as they were)
     brush.set("facing_angle", double(uiPrefs_.facingAngle));
     brush.set("pressure_strength", pressureStrength_);
     brush.set("pressure_size", pressureSize_);
@@ -1010,6 +1011,8 @@ void App::applyProjectSettings() {
         readBool(b, "surface_distance", uiPrefs_.surfaceDistance);
         readBool(b, "contact_facing", uiPrefs_.contactFacing);
         readBool(b, "visible_surface_only", uiPrefs_.visibleOnly);
+        uiPrefs_.blendParts = false;
+        readBool(b, "blend_parts", uiPrefs_.blendParts);
         readFloat(b, "facing_angle", uiPrefs_.facingAngle);
         uiPrefs_.facingAngle = std::clamp(uiPrefs_.facingAngle, 30.0f, 180.0f);
         readBool(b, "pressure_strength", pressureStrength_);
