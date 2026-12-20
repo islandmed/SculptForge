@@ -1202,3 +1202,45 @@ TEST(sharp_crease_after_undo_moves_only_its_dabs_and_mirror) {
         CHECK(d.mesh.positions == top);
     });
 }
+
+// Crease drawn exactly on the X mirror line with symmetry on (artist-qa, the #244 family): the two copies' dabs sit on one
+// spot and each cut the same vertices, the second working on what the first moved, so the seam crumpled before any Smooth.
+// Copies that overlap at the plane are one dab: the groove along x = 0 is no deeper than the same stroke without symmetry,
+// stays mirror-symmetric, and no triangle folds against its neighbours.
+TEST(crease_on_the_mirror_line_is_one_clean_groove) {
+    guarded("crease_on_the_mirror_line_is_one_clean_groove", [] {
+      for (const BrushType type : {BrushType::Crease}) {
+        constexpr float kRadius = 0.05f;
+        auto run = [&](Symmetry sym, std::vector<glm::vec3>* beforeOut, Document& d) {
+            *beforeOut = d.mesh.positions;
+            d.sculptor.beginStroke(d.mesh, "Crease");
+            d.sculptor.holdTopology();
+            for (int i = 0; i < 24; ++i) {
+                DabParams p;
+                p.center = glm::normalize(glm::vec3(0.0f, 0.5f - 0.04f * float(i), 1.0f));
+                p.viewDir = -p.center;
+                p.radius = kRadius, p.strength = 0.6f, p.pressure = 0.8f;
+                p.strokeDelta = glm::vec3(0.0f, -0.04f, 0.0f);
+                d.sculptor.dab(d.mesh, d.bvh, type, p, sym);
+            }
+            d.undo.push(d.sculptor.endStroke());
+        };
+        Document one = denseSphere(), two = denseSphere();
+        std::vector<glm::vec3> b1, b2;
+        run(kNoSymmetry, &b1, one);
+        run(kMirrorX, &b2, two);
+        const std::vector<glm::vec3> normals = denseSphereFixture().mesh.normals;
+        const float sinkOne = maxSink(b1, one.mesh, normals), sinkTwo = maxSink(b2, two.mesh, normals);
+        const size_t foldedOne = foldedFaces(b1, one.mesh), foldedTwo = foldedFaces(b2, two.mesh);
+        const size_t invOne = invertedFaces(b1, one.mesh), invTwo = invertedFaces(b2, two.mesh);
+        const float sym = symmetryError(two.mesh, sphereMirror());
+        std::printf("    %s on x=0: groove %.4f deep with symmetry vs %.4f without; folded %zu vs %zu, inverted %zu vs %zu, "
+                    "mirror error %.2g\n", brushName(type), double(sinkTwo), double(sinkOne), foldedTwo, foldedOne, invTwo, invOne, double(sym));
+        expect(sinkOne > 0.0f, "%s cut nothing", brushName(type));
+        expect(sinkTwo <= sinkOne * 1.05f, "%s: groove %.4f deep with symmetry, %.4f without: the mirror dabs cut the seam twice", brushName(type), double(sinkTwo), double(sinkOne));
+        expect(foldedTwo <= foldedOne, "%s: %zu triangles folded over a neighbour on the seam (%zu without symmetry)", brushName(type), foldedTwo, foldedOne);
+        expect(invTwo <= invOne, "%s: %zu triangles turned inside out on the seam (%zu without symmetry)", brushName(type), invTwo, invOne);
+        expect(sym < 1e-4f, "%s: the seam drifted %.2g off mirror symmetry", brushName(type), double(sym));
+      }
+    });
+}
