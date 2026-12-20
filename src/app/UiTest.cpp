@@ -3372,6 +3372,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name.rfind("touch_taps_", 0) == 0 && name.size() == 12 && name[11] >= '2' && name[11] <= '4')
         return double(app_.touchTapsRun_[name[11] - '0']);
+    if (name == "two_key_shortcuts") return app_.uiPrefs_.twoKeyShortcuts ? 1.0 : 0.0;
     if (name == "touch_drag_size") return app_.uiPrefs_.touchDragSize ? 1.0 : 0.0;
     if (name == "touch_fingers") return double(app_.touch_.fingers());
     if (name == "touch_finger_nav") return app_.touchFingersNavigate() ? 1.0 : 0.0;
@@ -3576,7 +3577,7 @@ enum class StepVerb { None,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, SetLeftHanded, Restart,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
@@ -3665,6 +3666,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"key_nav_speed", StepVerb::KeyNavSpeed},
         {"mouse_orbit_speed", StepVerb::MouseOrbitSpeed},
         {"two_key_window", StepVerb::TwoKeyWindow},
+        {"two_key_shortcuts", StepVerb::TwoKeyShortcuts},
         {"input_style", StepVerb::InputStyle},
         {"set_nav_drag", StepVerb::SetNavDrag},
         {"set_left_handed", StepVerb::SetLeftHanded},
@@ -5682,6 +5684,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::TwoKeyWindow: { // two_key_window X: Preferences > Input's two-key window (seconds)
         if (!need(1)) return false;
         run([this, v = num(1, 0.4f)] { app_.uiPrefs_.twoKeyWindow = v; });
+        break;
+    }
+    case StepVerb::TwoKeyShortcuts: { // two_key_shortcuts on|off (or 1|0): Preferences > Input's switch
+        if (!need(1)) return false;
+        run([this, on = w[1] == "on" || w[1] == "1"] { app_.uiPrefs_.twoKeyShortcuts = on; });
         break;
     }
     case StepVerb::InputStyle: {

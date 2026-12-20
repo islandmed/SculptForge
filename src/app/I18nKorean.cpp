@@ -4235,6 +4235,9 @@ constexpr Entry kKorean[] = {
      "Hotkeys에서 재지정). 1x는 약 2초에 한 화면입니다."},
     {"Pan and zoom key speed", "화면 이동 및 줌 키 속도"},
     {"Two-key window", "두 키 대기 시간"},
+    {"Two-key shortcuts", "두 키 단축키"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "켜짐: 두 키 단축키에 속한 키는 짝이 되는 키를 두 키 대기 시간 동안 기다립니다. 꺼짐: 자체 동작이 있는 모든 키는 누르는 즉시 실행되며, 두 키 단축키는 혼자서는 아무 동작도 하지 않는 키에서만 작동합니다."},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.", "두 키 바로가기(\"C 누른 후 V\")에서 두 키를 함께 누르든(어느 쪽이든 먼저) 연속으로 탭하든, 첫 번째 키 입력 후 두 번째 키를 누를 때까지 허용되는 "
      "시간입니다. 두 키 바로가기의 일부인 키는 이 시간이 지나면 해당 동작을 실행하며, 다른 모든 키는 즉시 실행됩니다."},
     {"It also works with both keys pressed together.", "두 키를 동시에 눌러도 작동합니다."},

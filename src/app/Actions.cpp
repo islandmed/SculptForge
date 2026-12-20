@@ -466,9 +466,14 @@ bool ActionRegistry::handleKey(SDL_Keycode key, SDL_Keymod mods, bool repeat) {
         }
         flushPending(); // not the second key (or too late): the first key alone, then this key as usual
     }
-    if (isSequenceStart(chord) || isSequenceEnd(chord)) { // (the ending key waits for a key that begins it, pressed with it)
-        const Action* alone = actionForKey(key, mods);
-        pending_ = {true, chord, true, clock_ + double(window_), alone && alone->run ? alone->id : std::string()};
+    // A key waits for its partner (either one first, so the ending key waits too) only when that costs nothing or is
+    // wanted: a key with no action of its own (waiting delays nothing), or one that is part of a two-key shortcut
+    // while Two-key shortcuts is on. With the switch off, every key with an action of its own runs at once; a key no
+    // two-key shortcut uses never waits.
+    const Action* alone = actionForKey(key, mods);
+    const bool hasAlone = alone && alone->run;
+    if (hasAlone ? (twoKey_ && (isSequenceStart(chord) || isSequenceEnd(chord))) : (isSequenceStart(chord) || isSequenceEnd(chord))) {
+        pending_ = {true, chord, true, clock_ + double(window_), hasAlone ? alone->id : std::string()};
         return true;
     }
     return runAction(actionForKey(key, mods));

@@ -38,8 +38,11 @@ keys.
   hold down is one press, and so is its repeat. <kbd>A</kbd> then <kbd>Shift</kbd>+<kbd>A</kbd> is not a sequence.
 - A key that is part of a two-key shortcut and is also bound on its own still works: it waits that window and runs by
   itself when its partner does not come. A key with no shortcut of its own does nothing alone. Keys that are in no
-  two-key shortcut run at once. The wait is the Two-key window, so keys you press alone all day answer a little late when they
-  are part of a two-key shortcut (the help of the key in Hotkeys says so): pick other keys for those, or set the window to its shortest.
+  two-key shortcut run at once. The wait is the Two-key window: if keys you press alone all day answer a little late,
+  turn **Two-key shortcuts** off (below) or pick other keys for them.
+- **Two-key shortcuts** (**Edit > Preferences > Input**, also in Search (F3) and bindable in Hotkeys) turns the wait off.
+  Off, every key with an action of its own runs the moment you press it; two-key shortcuts then work only on keys that
+  do nothing alone (the key's help in Hotkeys says when a key still waits). On is the default.
 - Either key can carry <kbd>Ctrl</kbd>, <kbd>Shift</kbd> or <kbd>Alt</kbd>.
 
 On macOS, <kbd>Cmd</kbd> works wherever a shortcut says <kbd>Ctrl</kbd>, and <kbd>Option</kbd> wherever it says

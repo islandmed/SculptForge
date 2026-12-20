@@ -4935,6 +4935,9 @@ constexpr Entry kGerman[] = {
      "entspricht einem Bildschirm in etwa zwei Sekunden."},
     {"Pan and zoom key speed", "Tastentempo Schwenken/Zoom"},
     {"Two-key window", "Zwei-Tasten-Zeitfenster"},
+    {"Two-key shortcuts", "Zwei-Tasten-Kürzel"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "An: Eine Taste, die zu einem Zwei-Tasten-Kürzel gehört, wartet im Zwei-Tasten-Zeitfenster auf ihre Partnertaste. Aus: Jede Taste mit einer eigenen Aktion läuft sofort beim Drücken, und Zwei-Tasten-Kürzel funktionieren nur auf Tasten, die allein nichts tun."},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.", "Wie viel Zeit die zweite Taste eines Zwei-Tasten-Kürzels (\"C dann V\") nach der ersten hat, "
      "egal ob beide zusammen (eine zuerst) gedrückt oder nacheinander angetippt werden. Eine Taste, "
      "die Teil eines Zwei-Tasten-Kürzels ist, führt ihre eigene Aktion aus, sobald diese Zeit "

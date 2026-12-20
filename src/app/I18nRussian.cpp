@@ -4814,6 +4814,9 @@ constexpr Entry kRussian[] = {
      "переназначьте их в Hotkeys). 1x соответствует экрану примерно за две секунды."},
     {"Pan and zoom key speed", "Скорость клавиш: сдвиг и зум"},
     {"Two-key window", "Интервал для двух клавиш"},
+    {"Two-key shortcuts", "Сочетания из двух клавиш"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "Вкл.: клавиша, входящая в сочетание из двух клавиш, ждёт парную клавишу в течение интервала для двух клавиш. Выкл.: каждая клавиша с собственным действием срабатывает сразу при нажатии, а сочетания из двух клавиш работают только на клавишах, которые сами по себе ничего не делают."},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.", "Время на нажатие второй клавиши сочетания («C, затем V») после первой, независимо от того, "
      "нажимаются ли они вместе (в любом порядке) или последовательно. Клавиша, входящая в состав "
      "двухклавишного сочетания, выполняет собственное действие по истечении этого времени; любая "

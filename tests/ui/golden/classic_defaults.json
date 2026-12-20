@@ -231,6 +231,7 @@
     "touchDragSize": false,
     "touchDragIntensity": false,
     "keyNavSpeed": 1,
+    "twoKeyShortcuts": true,
     "twoKeyWindow": 0.400000006,
     "quickRemesh": false,
     "remeshAfterStroke": false,

@@ -577,3 +577,54 @@ TEST(key_nav_eases_and_is_frame_rate_independent) {
     for (int i = 0; i < 144; ++i) many *= std::pow(0.88f, kKeyNavZoomSteps / 144.0f);
     CHECK(std::abs(one - many) < 1e-4f);
 }
+
+// Two-key shortcuts switch (a member: single keys waited the window for a partner that never came). On: a key that is
+// part of a sequence waits (the ending key too: the two pressed together work in either order); a key no sequence uses
+// never does. Off: every key with an action runs at once, and a sequence still works on keys that do nothing alone.
+TEST(action_two_key_shortcuts_switch) {
+    int pick = 0, fill = 0, other = 0, seq = 0, endAlone = 0;
+    ActionRegistry reg;
+    reg.add({"tool.pick", "Pick", nullptr, "", "Tool", "C", "", [&] { ++pick; }, nullptr, nullptr});
+    reg.add({"tool.fill", "Fill", nullptr, "", "Tool", "C then V", "", [&] { ++fill; }, nullptr, nullptr});
+    reg.add({"tool.v", "Vee", nullptr, "", "Tool", "V", "", [&] { ++endAlone; }, nullptr, nullptr});
+    reg.add({"tool.x", "Ex", nullptr, "", "Tool", "X", "", [&] { ++other; }, nullptr, nullptr});
+    reg.add({"tool.q", "Cue", nullptr, "", "Tool", "Q then W", "", [&] { ++seq; }, nullptr, nullptr});
+    const Chord c{SDLK_C}, v{SDLK_V}, x{SDLK_X};
+    CHECK(reg.twoKeyShortcuts());
+
+    // On: C and V (part of C then V) wait; X (in no sequence) runs at once.
+    CHECK(reg.waitsForSequence(c) && reg.waitsForSequence(v) && !reg.waitsForSequence(x));
+    reg.handleKey(SDLK_X, SDL_KMOD_NONE);
+    CHECK(other == 1 && !reg.sequenceWaiting());
+    reg.handleKey(SDLK_C, SDL_KMOD_NONE);
+    CHECK(pick == 0 && reg.sequenceWaiting());
+    reg.handleKey(SDLK_V, SDL_KMOD_NONE);
+    CHECK(fill == 1 && pick == 0 && endAlone == 0); // the sequence still runs
+    reg.keyUp(SDLK_C);
+    reg.keyUp(SDLK_V);
+    reg.handleKey(SDLK_V, SDL_KMOD_NONE); // V first, then C together: still the sequence
+    CHECK(endAlone == 0 && reg.sequenceWaiting());
+    reg.handleKey(SDLK_C, SDL_KMOD_NONE);
+    CHECK(fill == 2 && endAlone == 0);
+    reg.keyUp(SDLK_C);
+    reg.keyUp(SDLK_V);
+    reg.handleKey(SDLK_C, SDL_KMOD_NONE);
+    reg.tick(kKeySequenceSeconds + 0.01f);
+    CHECK(pick == 1); // the wait is the window
+    reg.keyUp(SDLK_C);
+
+    // Off: C runs the instant it is pressed, nothing waits, and the sequence on keys with no action of their own still works.
+    reg.setTwoKeyShortcuts(false);
+    CHECK(!reg.twoKeyShortcuts() && !reg.waitsForSequence(c));
+    reg.handleKey(SDLK_C, SDL_KMOD_NONE);
+    CHECK(pick == 2 && !reg.sequenceWaiting());
+    reg.keyUp(SDLK_C);
+    reg.handleKey(SDLK_V, SDL_KMOD_NONE);
+    CHECK(endAlone == 1 && fill == 2 && !reg.sequenceWaiting());
+    reg.keyUp(SDLK_V);
+    reg.handleKey(SDLK_Q, SDL_KMOD_NONE);
+    CHECK(reg.sequenceWaiting() && seq == 0); // Q does nothing alone: waiting costs nothing
+    reg.handleKey(SDLK_W, SDL_KMOD_NONE);
+    CHECK(seq == 1);
+    reg.setTwoKeyShortcuts(true);
+}
