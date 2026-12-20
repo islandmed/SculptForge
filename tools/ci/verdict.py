@@ -45,7 +45,7 @@ def finish(out, result, stage, regex, build_s, test_s, total_s, base, failed, ti
     r["full"] = full is True  # (never from a file)
     json.dump(r, open(f"{out}/result.json", "w"), indent=1)
     # (a push-tier green is the per-push smoke, never the READY verdict: its title says so; a notes-tier green says what it did not run)
-    lines = [f"## T0 {result}" + ("" if result == "green" else f" ({stage})") + (" (push tier: not a READY verdict)" if tier == "push" else "")
+    lines = [f"## T0 {result}" + ("" if result == "green" else f" ({stage})") + (" (push tier: not a READY verdict)" if tier == "push" else " (filter tier: a targeted test run, not a READY verdict)" if tier == "filter" else "")
              + (" (notes tier: no build, no tests)" if tier == "notes" else ""), "",
              f"- commit `{r['sha'][:8]}`, base `{base[:8]}`; build {build_s} s, tests {test_s} s, {total_s} s in all",
              f"- tests: `{regex or 'none'}`" + (f", {tests_run} run in {shards} runner(s)" if tests_run else "")]

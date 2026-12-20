@@ -44,6 +44,7 @@ fi
 if [ $mode = iwyu ] || [ $mode = test ]; then plan=$1; out=${2:-t0-$mode}; else out=${1:-t0-build}; fi
 mkdir -p "$out"
 start=$(date +%s); build_s=0; test_s=0; stage=marks; regex=""; failed=""; result=red; base=""; tier=ready
+case "${GITHUB_REF_NAME:-}" in t0/filter/*) tier=filter ;; esac # (a targeted test run: every verdict it writes, red ones too, says so)
 
 # The build phase ended the run (red, or green with nothing to test): result.json + summary.md, and a plan.json saying so.
 finish() {
@@ -55,7 +56,7 @@ finish() {
   final=false
   if [ -n "$SF_T0_FINAL" ] && [ $mode = build ]; then python3 -I tools/ci/verdict.py merge t0-result "$out" > /dev/null && final=true; fi
   [ -n "$GITHUB_OUTPUT" ] && printf 'shards=[]\niwyu=false\nearly=true\nfinal=%s\n' "$final" >> "$GITHUB_OUTPUT"
-  echo "T0 $result${failed:+: $failed}$([ "$tier" = push ] && echo ' (push tier: not a READY verdict)')$([ "$tier" = notes ] && echo ' (notes tier: only changes/, docs/, website/ changed; no build, no tests)')"
+  echo "T0 $result${failed:+: $failed}$([ "$tier" = push ] && echo ' (push tier: not a READY verdict)')$([ "$tier" = filter ] && echo ' (filter tier: a targeted test run, not a READY verdict)')$([ "$tier" = notes ] && echo ' (notes tier: only changes/, docs/, website/ changed; no build, no tests)')"
   exit 0
 }
 
@@ -141,7 +142,18 @@ if [ $mode = build ] || [ $mode = warm ]; then
   stage=test
   # Tier (docs/testing-flow.md "Tiers"): a t0/push/<branch> ref (t0-ci.sh with SF_T0_TIER=push) or SF_T0_TIER=push is the per-push
   # smoke: impacted.py's direct picks and PUSH_SMOKE. Any other ref is the READY T0 (smoke, areas, mode matrix, monkey).
-  case "${GITHUB_REF_NAME:-}" in t0/push/*) tier=push ;; esac; [ "${SF_T0_TIER:-}" = push ] && tier=push
+  case "${GITHUB_REF_NAME:-}" in t0/push/*) tier=push ;; t0/filter/*) tier=filter ;; esac; [ "${SF_T0_TIER:-}" = push ] && tier=push
+  # The filter tier (tools/ci/t0_filter.py, docs/testing-flow.md "Filter runs"): a t0/filter/<branch> ref carries a ctest -R (and -E) in
+  # .t0-filter, added by one extra commit that is not in the branch. No test selection, no iwyu: exactly the tests it names, and never a READY verdict.
+  fexclude=""
+  if [ "$tier" = filter ]; then
+    mapfile -t files < /dev/null; iwyu=false; unit_areas=""
+    mapfile -t fsel < <(python3 -I tools/ci/t0_filter.py pick --build build --file .t0-filter 2> "$out/filter.err")
+    cat "$out/filter.err"
+    regex=${fsel[0]:-}; fexclude=${fsel[1]:-}
+    if [ -z "$regex" ]; then failed=filter; stage=filter; cp "$out/filter.err" "$out/output.txt"; finish; fi
+    echo "T0 (filter): -R '$regex'${fexclude:+ -E '$fexclude'}"
+  else
   tierarg=(); grep -q -- '--tier' tools/test/impacted.py && tierarg=(--tier "$tier")
   mapfile -t files < <(git diff --name-only "$base" "$tip")
   # Without the precompiled standard headers, on the packages' standard library (tools/ci/iwyu_lite.py): the build has the
@@ -164,14 +176,15 @@ if [ $mode = build ] || [ $mode = warm ]; then
         unit_areas=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["unit_areas"])' <<< "$plan_json"); }
   fi
   echo "T0 ($tier): ${#files[@]} changed file(s) -> ${regex:-no tests}${unit_areas:+ (unit cases of: $unit_areas)}"
+  fi # (not the filter tier)
   if [ -z "$regex" ] && [ "$iwyu" = false ]; then result=green; finish; fi
   # "[t0 full]" in the branch tip's subject runs every test (proof that a full run completes here).
   # (t0-ci tests a branch that is behind its base merged with it: the subject to read is the branch commit's, the merge's first parent.)
   subj=$(git log -1 --format=%s "$tip"); case "$subj" in "t0-ci: "*" merged with "*) subj=$(git log -1 --format=%s "$tip^1") ;; esac
   forced_full=false
-  grep -qF '[t0 full]' <<< "$subj" && { forced_full=true; regex=.; unit_areas=""; echo "T0: [t0 full] in the commit subject: every test (every unit case too: no SF_TEST_AREA)"; }
+  [ "$tier" != filter ] && grep -qF '[t0 full]' <<< "$subj" && { forced_full=true; regex=.; unit_areas=""; echo "T0: [t0 full] in the commit subject: every test (every unit case too: no SF_TEST_AREA)"; }
   # "full" (tools/ci/t0_reuse.py): every test ran, none left to the changed areas: the stage's Linux x86_64 shards may stand on this verdict.
-  full=false; [ "$regex" = . ] && [ -z "$unit_areas" ] && [ "$tier" != push ] && full=true
+  full=false; [ "$regex" = . ] && [ -z "$unit_areas" ] && [ "$tier" != push ] && [ "$tier" != filter ] && full=true
   n=0
   # Runners for the tests: at most 3 (the fast tier), 8 for `[t0 full]` and a release batch's T0 (t0/release/**). An explicit
   # SF_T0_MAX_SHARDS (1 on a laptop) wins. A small set (SF_T0_INLINE_S) runs in this job: only a final-verdict run (t0.yml), only
@@ -180,6 +193,7 @@ if [ $mode = build ] || [ $mode = warm ]; then
   if [ -z "${SF_T0_MAX_SHARDS:-}" ]; then
     [ "$forced_full" = true ] && maxs=8
     case "${GITHUB_REF_NAME:-}" in t0/release/*) maxs=8 ;; esac
+    [ "$tier" = filter ] && maxs=4 # (a targeted set: as many runners as its estimate needs, at most 4)
   fi
   # The tests, the build and iwyu must fit the job's 26 minutes (setup ~2, iwyu ~2): the build and the tests together stay within
   # SF_T0_INLINE_TOTAL_S (1020), so a slow cold build leaves less room and a set that is only seconds long still runs inline.
@@ -189,7 +203,7 @@ if [ $mode = build ] || [ $mode = warm ]; then
     [ "$inline_s" -lt 0 ] && inline_s=0
   fi
   if [ -n "$regex" ]; then
-    python3 -I tools/ci/shard.py plan --build build --regex "$regex" --out "$out/shards.json" --max "$maxs" --inline-s "$inline_s" || {
+    python3 -I tools/ci/shard.py plan --build build --regex "$regex" --out "$out/shards.json" --max "$maxs" --inline-s "$inline_s" ${fexclude:+--exclude "$fexclude"} || {
       python3 -I -c 'import json,sys; json.dump({"regex": sys.argv[1], "tests": 0, "n": 1, "shards": [[]]}, open(sys.argv[2], "w"))' "$regex" "$out/shards.json"; }
     n=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["n"])' "$out/shards.json")
   fi
