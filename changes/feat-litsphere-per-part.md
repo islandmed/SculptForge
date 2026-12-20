@@ -13,5 +13,6 @@ testers:
   - Any OS: with This Part on, hover materials in the picker; only the active Part previews them; Esc puts it back.
   - Any OS: Render > Materials > Viewport Shading > PBR: Parts shade PBR as before (Lit Spheres don't apply); back on Lit Sphere the Part's own material returns.
 member_request: true
+tour: none (a toggle in the existing material picker, no slide)
 ---
 Scene | This Part is a session toggle that starts on Scene (Classic defaults unchanged); the Library's Material tab keeps setting the scene's material.
