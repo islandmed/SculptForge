@@ -35,7 +35,6 @@ bool touchOnPanel(float x, float y) {
 namespace {
 
 constexpr float kTouchTwistStart = 0.17f; // radians (10 degrees) of twist before it rolls: a pinch alone doesn't
-constexpr float kTouchPinchStart = 0.05f; // log scale a trackpad pinch must reach before its scroll is dropped
 constexpr float kTrackpadAspect = 1.5f;   // a trackpad's width over its height (its coordinates are 0..1 each way;
                                           // Demo touch_pinch assumes the same)
 
@@ -74,11 +73,14 @@ void App::touchEvent(const SDL_Event& e) {
         if (e.type == SDL_EVENT_PINCH_BEGIN) ++penDiag_.pinches;
         if (e.type == SDL_EVENT_PINCH_UPDATE && !ImGui::GetIO().WantCaptureMouse &&
             canvasRect().contains(mouseX_, mouseY_)) {
-            navLearned_ |= 2;
-            camera_.zoom(pinchZoomSteps(e.pinch.scale));
+            // The model under the pointer grows with the fingers' spread (1:1 in apparent size) and stays under it.
+            zoomAt(mouseX_, mouseY_, pinchZoomSteps(pinchEventScale(e.pinch.scale)), true);
             touchPinching_ = true;
         }
-        if (e.type == SDL_EVENT_PINCH_END) touchPinching_ = false;
+        if (e.type == SDL_EVENT_PINCH_END) {
+            touchPinching_ = false;
+            preciseWheel_.pinchEnded(touchTime(e)); // (its fingers' last scroll doesn't zoom again)
+        }
         return;
     }
 #endif
@@ -119,7 +121,10 @@ void App::touchEvent(const SDL_Event& e) {
         if (e.type == SDL_EVENT_FINGER_CANCELED) touchPalm_ = false; // (no mouse release comes for it)
         if (touch_.fingers() == 0) {
             touchTwisting_ = touchPinching_ = false;
-            touchTwistSum_ = touchZoomSum_ = 0.0f;
+            touchTwistSum_ = 0.0f;
+            if (touchPadLock_.state() == TrackpadPinchLock::State::Pinch) // (a pinch's last scroll doesn't zoom again)
+                preciseWheel_.pinchEnded(touchTime(e));
+            touchPadLock_.reset();
             touchSwallowMouse_ = false; // (its mouse release came first; this one is for a release SDL never sent)
         }
         return;
@@ -233,10 +238,14 @@ void App::touchApply(const TwoFingerStep& step) {
         const float h = canvasHeight();
         camera_.pan(step.pan.x, step.pan.y, h);
     }
-    if (step.scale != 1.0f && (touchDirect_ || !touchNativePinch_)) {
+    if (touchDirect_ && step.scale != 1.0f) {
         navLearned_ |= 2;
         camera_.zoom(pinchZoomSteps(step.scale));
-        touchZoomSum_ += std::log(step.scale);
+    } else if (!touchDirect_ && !touchNativePinch_) {
+        // A trackpad's fingers zoom only once their touch is clearly a pinch, not a two-finger scroll (whose wheel
+        // zooms): TrackpadPinchLock. Then the model under the pointer follows their spread and stays under it.
+        const float s = touchPadLock_.step(step);
+        if (s != 1.0f) zoomAt(mouseX_, mouseY_, pinchZoomSteps(std::clamp(s, 0.5f, 2.0f)), true);
     }
     // A twist rolls the view once it is clearly meant (a pinch's fingers turn a little on their own): then the
     // whole twist so far, so the view stays under the fingers.
@@ -262,14 +271,15 @@ void App::touchApply(const TwoFingerStep& step) {
         camera_.setOrientation(camera_.orientation() * glm::angleAxis(uiPrefs_.invertTwist ? -roll : roll, glm::vec3(0, 0, 1)));
         orbitStarted_ = false;
     }
-    if (!touchDirect_ && (touchTwisting_ || std::abs(touchZoomSum_) > kTouchPinchStart)) touchPinching_ = true;
+    if (!touchDirect_ && (touchTwisting_ || touchPadLock_.state() == TrackpadPinchLock::State::Pinch)) touchPinching_ = true;
 }
 
 // Fingers that were down when the window lost focus, rotated or resized never report their lift here.
 void App::touchReset() {
     touch_.clear();
     touchTwisting_ = touchPinching_ = false;
-    touchTwistSum_ = touchZoomSum_ = 0.0f;
+    touchTwistSum_ = 0.0f;
+    touchPadLock_.reset();
     touchSwallowMouse_ = false;
     touchPalm_ = false;
     touchPress_.held = false;
