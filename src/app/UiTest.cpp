@@ -1399,6 +1399,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "insert_preview_max_ms") return app_.insertPreviewMaxMs_;
     if (name == "insert_preview_tris") return double(app_.insertPreviewTriangles_); // what the ghost drew last frame (0: none)
     if (name == "visible_surface_only") return app_.uiPrefs_.visibleOnly ? 1.0 : 0.0;
+    if (name == "blend_parts") return app_.uiPrefs_.blendParts ? 1.0 : 0.0;
     if (name == "smooth_remesh") return std::round(app_.doc_.sculptor.dyntopo.smoothRemesh * 100.0f);
     if (name == "invert_zoom") return app_.uiPrefs_.invertZoom ? 1.0 : 0.0;
     if (name == "invert_twist") return app_.uiPrefs_.invertTwist ? 1.0 : 0.0;
