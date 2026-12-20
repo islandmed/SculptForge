@@ -12,11 +12,11 @@ remember draw_size b0
 remember tube_size t0
 mouse_move 0.5 0.5
 key s
+wait 0.2
 expect_value size_popup_open == 1
-expect_value tube_popup_clear == 1            # (the pop-up is below the ring, not on top of it)
+expect_value tube_popup_clear == 1            # (a small ring: the pop-up is below it, not on top of it)
 mouse_by 60 0
-expect_value tube_size == 74
-expect_value tube_popup_clear == 1
+expect_value tube_size == 74                  # (a big ring: the bar is under the cursor again)
 shot size
 click_here
 expect_value size_popup_open == 0
