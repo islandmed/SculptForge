@@ -33,7 +33,7 @@ std::string whyNotClosed(const Mesh& m) {
 
 } // namespace
 
-TEST(voxel_coarse_closed_manifold) {
+TEST(voxel_coarse_invariant_closed_manifold) {
     struct Shape {
         const char* name;
         Mesh mesh;
@@ -54,7 +54,7 @@ TEST(voxel_coarse_closed_manifold) {
         }
 }
 
-TEST(voxel_coarse_thin_part_is_kept_or_said) {
+TEST(voxel_coarse_invariant_thin_part_is_kept_or_said) {
     Mesh slab = makeCube(4, 2.0f);
     for (auto& p : slab.positions) p.y *= 0.02f; // far thinner than a voxel at 4, 8 and 16
     slab.rebuildTopology();
@@ -68,7 +68,7 @@ TEST(voxel_coarse_thin_part_is_kept_or_said) {
     }
 }
 
-TEST(voxel_coarse_estimate_within_15_percent) {
+TEST(voxel_coarse_invariant_estimate_within_15_percent) {
     const Mesh shapes[] = {makeIcosphere(5), makeTorus(48)};
     for (const Mesh& s : shapes)
         for (int r : {16, 32, 64, 128}) {
@@ -80,7 +80,7 @@ TEST(voxel_coarse_estimate_within_15_percent) {
         }
 }
 
-TEST(voxel_high_resolution_cancels) {
+TEST(voxel_coarse_invariant_high_resolution_cancels) {
     // Resolution 640 is above the dense grid (the brick grid, the same path as 1024 to 4096): Cancel pressed at the 4th progress report
     // is answered promptly (the app shows progress and Cancel for the whole run), with the cancel message and nothing made.
     const Mesh sphere = makeIcosphere(5);
@@ -106,7 +106,7 @@ TEST(voxel_high_resolution_cancels) {
     CHECK(latency < 2.0);
 }
 
-TEST(voxel_coarse_says_what_it_lost) {
+TEST(voxel_coarse_invariant_says_what_it_lost) {
     // A Part with a speck far smaller than a voxel beside it: at Resolution 16 the speck can't be held and the note says so; at 200 it stays.
     Mesh body = makeIcosphere(4);
     Mesh speck = makeIcosphere(1, 0.01f);
