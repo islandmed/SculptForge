@@ -2123,6 +2123,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(parts_eye_multi_scaled_1440 parts_eye_multi_scaled --size 1440x900) # the same drag at Menu size 85%
     sculptforge_ui_test(parts_solo_sticky_1440 parts_solo_sticky --size 1440x900) # Solo follows the Part picked; Exit Solo chip; Alt+S
     sculptforge_ui_test(parts_solo_sticky_2880 parts_solo_sticky --size 2880x1800)
+    sculptforge_ui_test(parts_solo_chip_note_1440 parts_solo_chip_note --size 1440x900) # the chip clears the symmetry note and the update banner
+    sculptforge_ui_test(parts_solo_chip_note_2880 parts_solo_chip_note --size 2880x1800)
+    sculptforge_ui_test(parts_solo_chip_note_ipad parts_solo_chip_note --size 2388x1668)
+    sculptforge_ui_test(parts_solo_chip_note_phone parts_solo_chip_note --size 1080x2400)
+    sculptforge_ui_test(parts_solo_chip_banner_1440 parts_solo_chip_banner --size 1440x900)
+    sculptforge_ui_test(parts_solo_chip_banner_2880 parts_solo_chip_banner --size 2880x1800)
     sculptforge_ui_test(stop_at_mesh_depth_1440 stop_at_mesh_depth --size 1440x900) # Crease Line ten laps over one line: no sawtooth; Stop at mesh depth
     sculptforge_ui_test(stop_at_mesh_depth_2880 stop_at_mesh_depth --size 2880x1800)
     sculptforge_ui_test(surface_distance_1440 surface_distance --size 1440x900) # Brush > Surface distance: the row in both setups, on and off, a Move and an Elastic Grab stroke with it on

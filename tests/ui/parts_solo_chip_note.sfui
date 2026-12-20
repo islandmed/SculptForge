@@ -1,0 +1,22 @@
+# The Exit Solo chip stacks under the yellow "Symmetry is on, but this Part is off the mirror plane" note instead of sitting
+# on it (the soloed Part is the one beside the model). Driven by commands and the hotkey, so it runs on every layout.
+run new_sphere subdivisions=3 ; part_rename to=Head
+run part_append type=sphere ; part_rename to=Side
+wait_idle
+wait 0.3
+expect_value symmetry_off_plane == 1
+key alt+s
+expect_value visible_parts == 1
+wait 0.5
+expect_text "Exit Solo"
+expect_text "Center on origin"
+expect_clear "Exit Solo" "Center on origin"
+expect_clear "Exit Solo" "Don't show again"
+shot solo-chip-note
+# The note's button still works with the chip up, and the chip stays.
+click "Center on origin"
+wait_idle
+expect_value symmetry_off_plane == 0
+expect_text "Exit Solo"
+key alt+s
+expect_value visible_parts == 2

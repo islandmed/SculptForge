@@ -1412,9 +1412,17 @@ void App::pollUpdateCheck() {
 void App::drawSoloChip() {
     if (!doc_.soloOn()) return;
     const CanvasRect c = wholeCanvasRect();
-    // Top centre, clear of the view cube at the left and the shelves; below the update banner when that shows.
-    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + timelineTopInset_ + (updateAvailable_ ? 170.0f : 12.0f) * uiScale_),
-                            ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    // Top centre, clear of the view cube at the left and the shelves; below whatever else sits there: the update banner and
+    // the viewport hints (the symmetry note, ...), measured from their windows (as last drawn), not guessed.
+    float top = c.y + timelineTopInset_ + 12.0f * uiScale_;
+    if (const ImGuiContext* g = ImGui::GetCurrentContext())
+        for (const ImGuiWindow* w : g->Windows) {
+            if (!(w->Active || w->WasActive) || w->Hidden) continue;
+            if (std::strcmp(w->Name, "##update_banner") != 0 && std::strncmp(w->Name, "##hint.", 7) != 0) continue;
+            if (w->Pos.y > c.y + 0.5f * c.h) continue; // (a hint anchored to the bottom)
+            top = std::max(top, w->Pos.y + w->Size.y + 6.0f * uiScale_);
+        }
+    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, top), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowBgAlpha(0.92f);
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
