@@ -38,3 +38,8 @@ key ctrl+z
 expect_value hidden == $ring2
 action visibility.shrink_ring
 expect_value hidden > $ring2
+
+# Ctrl+Shift+X is Grow visible too (a habit from other sculpting apps); Ctrl+Shift+S stays Save As.
+remember hidden afterShrink
+key ctrl+shift+x
+expect_value hidden < $afterShrink

@@ -1321,6 +1321,8 @@ constexpr Entry kPortuguese[] = {
     {"Colour intensity at cursor", "Intensidade de cor no cursor"},
     {"Falloff at cursor", "Atenuação no cursor"},
     {"Last stroke", "Último traço"},
+    {"Both sides (average)", "Ambos os lados (média)"},
+    {"Make Symmetric blends the two sides: each point moves halfway to where the other side mirrors it, then the result is copied across. Use it when neither side is the one to keep. The two sides may have different topology.", "Tornar simétrico mistura os dois lados: cada ponto vai até a metade do caminho para onde o outro lado o espelha, e depois o resultado é copiado para o outro lado. Use quando nenhum dos lados é o que você quer manter. Os dois lados podem ter topologia diferente."},
     {"To Surface", "Para a superfície"},
     {"Crop Box", "Recortar para caixa"},
     {"Make Mesh", "Criar malha"},

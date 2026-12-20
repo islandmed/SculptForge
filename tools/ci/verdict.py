@@ -23,6 +23,9 @@ result.json keeps the fields ~/Work/.sf/t0-ci.sh and ready.sh read ({result, sta
 test_s, total_s, tier}); tests_run and shards are new. `full` is true for a green run of every test (no areas, not the push tier):
 tools/ci/t0_reuse.py lets the stage skip its Linux x86_64 shards on the same tree for it. test_s is the slowest shard's, total_s the run from the build job's
 start to this verdict.
+The fast tier's cost is in result.json too: `jobs` (runner jobs this push used: 1 when the build job ran the tests itself and wrote
+the verdict, tools/ci/t0.sh SF_T0_FINAL; else build + test jobs + iwyu + verdict) and `wall_min` (total_s in minutes, from the
+build job's start: the queue before it is not in it).
 """
 import json
 import os
@@ -35,7 +38,7 @@ def finish(out, result, stage, regex, build_s, test_s, total_s, base, failed, ti
     os.makedirs(out, exist_ok=True)
     r = {"result": result, "stage": stage, "sha": os.environ.get("GITHUB_SHA", ""), "base": base, "regex": regex,
          "failed": failed.split(), "build_s": int(build_s), "test_s": int(test_s), "total_s": int(total_s), "tier": tier,
-         "tests_run": int(tests_run), "shards": int(shards), "full": full is True}
+         "tests_run": int(tests_run), "shards": int(shards), "full": full is True, "wall_min": round(int(total_s) / 60, 1)}
     ex = read_json(f"{out}/extra.json") or {}  # (the compiler cache and notes-tier lines t0.sh left in this folder)
     r.update(ex.get("fields") or {})
     r.update(fields or {})
@@ -108,6 +111,9 @@ def merge(out, plan_dir, shard_dirs):
             if name not in ("plan.json",) and os.path.isfile(f"{plan_dir}/{name}"):  # (result.json, summary.md, output.txt, failed.txt)
                 shutil.copy(f"{plan_dir}/{name}", f"{out}/{name}")
         r["total_s"] = elapsed
+        r["wall_min"] = round(elapsed / 60, 1)
+        if plan.get("jobs"):
+            r["jobs"] = plan["jobs"]
         json.dump(r, open(f"{out}/result.json", "w"), indent=1)
         return 0
     shards, iw, iw_dir = {}, None, ""
@@ -158,7 +164,8 @@ def merge(out, plan_dir, shard_dirs):
     green = not failed and all(r == "green" for *_, r in rows)
     finish(out, "green" if green else "red", "test" if green else stage, plan.get("regex", ""), plan.get("build_s", 0),
            max([s.get("test_s", 0) for _, s in shards.values()] or [0]), elapsed, plan.get("base", ""), " ".join(failed),
-           plan.get("tier", "ready"), ran, n, extra, full=plan.get("full") is True and green, fields=plan.get("fields"))
+           plan.get("tier", "ready"), ran, n, extra, full=plan.get("full") is True and green,
+           fields={**(plan.get("fields") or {}), **({"jobs": plan["jobs"]} if plan.get("jobs") else {})})
     if plan.get("lines"):  # (the compiler cache line: after the run's own lines, before the tables)
         t = read_text(f"{out}/summary.md")
         head, sep, tail = t.partition("\n\n| test job")
@@ -186,6 +193,12 @@ def self_test():
         merge(o, pl, [f"{d}/s0", f"{d}/s1"])
         r = json.load(open(f"{o}/result.json"))
         assert r["result"] == "green" and r["total_s"] >= 90 and r["full"] is False, r  # (the plan did not say full)
+        assert r["wall_min"] >= 1.5 and "jobs" not in r, r  # (a plan without a jobs count says none)
+        json.dump({"n": 2, "regex": "x", "build_s": 5, "base": "b" * 40, "tier": "ready", "started": time.time() - 600, "jobs": 4}, open(f"{pl}/plan.json", "w"))
+        merge(o, pl, [f"{d}/s0", f"{d}/s1"])
+        r = json.load(open(f"{o}/result.json"))
+        assert r["jobs"] == 4 and 10 <= r["wall_min"] < 11, r
+        json.dump({"n": 2, "regex": "x", "build_s": 5, "base": "b" * 40, "tier": "ready", "started": time.time() - 90}, open(f"{pl}/plan.json", "w"))
         json.dump({"n": 2, "regex": ".", "full": True, "build_s": 5, "base": "b" * 40, "tier": "ready", "started": time.time()}, open(f"{pl}/plan.json", "w"))
         merge(o, pl, [f"{d}/s0", f"{d}/s1"])
         assert json.load(open(f"{o}/result.json"))["full"] is True, "a green run of the full plan is full"
@@ -210,6 +223,10 @@ def self_test():
         finish(pl, "red", "build", "x", 5, 0, 5, "b" * 40, "", "ready")
         merge(o, pl, [])
         assert json.load(open(f"{o}/result.json"))["stage"] == "build"
+        json.dump({"early": True, "started": time.time() - 120, "jobs": 1}, open(f"{pl}/plan.json", "w"))
+        merge(o, pl, [])  # the build job's own final verdict: one job
+        r = json.load(open(f"{o}/result.json"))
+        assert r["jobs"] == 1 and 2 <= r["wall_min"] < 3, r
         # retro 113: a forced build-step failure (test_timing_guard) whose t0-plan artifact was unpacked flat into parts/
         flat, o2 = f"{d}/parts", f"{d}/out2"
         os.makedirs(f"{flat}/t0-plan-missing")

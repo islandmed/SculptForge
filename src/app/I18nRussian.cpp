@@ -1624,6 +1624,8 @@ constexpr Entry kRussian[] = {
     {"Colour intensity at cursor", "Интенсивность цвета у курсора"},
     {"Falloff at cursor", "Спад у курсора"},
     {"Last stroke", "Последний мазок"},
+    {"Both sides (average)", "Обе стороны (среднее)"},
+    {"Make Symmetric blends the two sides: each point moves halfway to where the other side mirrors it, then the result is copied across. Use it when neither side is the one to keep. The two sides may have different topology.", "«Сделать симметричным» смешивает обе стороны: каждая точка смещается на полпути к тому месту, куда её отражает другая сторона, затем результат копируется на другую сторону. Используйте, когда ни одну из сторон не нужно сохранять как есть. У сторон может быть разная топология."},
     {"To Surface", "На поверхность"},
     {"Crop Box", "Область обрезки"},
     {"Make Mesh", "Создать сетку"},
