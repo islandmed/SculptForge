@@ -569,7 +569,8 @@ float surfaceOverlapFraction(const Mesh& a, const Mesh& b, float tolerance, int 
     }
     if (total <= 0.0) return 0.0f;
     TriangleBVH tree;
-    if (!tree.build(b)) return 0.0f;
+    tree.build(b);
+    if (tree.empty()) return 0.0f;
     int near = 0;
     size_t t = 0;
     for (int s = 0; s < samples; ++s) { // evenly spaced through the area: the same answer every time
@@ -586,7 +587,8 @@ float surfaceOverlapFraction(const Mesh& a, const Mesh& b, float tolerance, int 
 size_t nudgeApart(Mesh& mover, const Mesh& other, float tolerance, float distance) {
     if (mover.triangleCount() == 0 || other.triangleCount() == 0) return 0;
     TriangleBVH tree;
-    if (!tree.build(other)) return 0;
+    tree.build(other);
+    if (tree.empty()) return 0;
     std::vector<glm::vec3> normal(mover.positions.size(), glm::vec3(0.0f)); // (area-weighted, from the triangles)
     for (const glm::uvec3& f : mover.triangles) {
         const glm::vec3 n = glm::cross(mover.positions[f.y] - mover.positions[f.x], mover.positions[f.z] - mover.positions[f.x]);
