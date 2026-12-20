@@ -96,6 +96,34 @@ MeshTransform MeshTransform::evenScale() const {
     return out;
 }
 
+MeshTransform mirroredTransform(const MeshTransform& t, int axis, float plane) {
+    axis = std::clamp(axis, 0, 2);
+    glm::mat3 R(1.0f);
+    R[axis][axis] = -1.0f;
+    MeshTransform out = t;
+    out.pivot[axis] = 2.0f * plane - t.pivot[axis];
+    out.translate = R * t.translate;
+    out.rotate = glm::normalize(glm::quat_cast(R * glm::mat3_cast(t.rotate) * R)); // (a proper rotation again)
+    out.frame = R * t.frame;
+    out.frame[0] = -out.frame[0]; // (right-handed again; a scale along an axis doesn't care which way it points)
+    return out;
+}
+
+glm::vec2 extentAlong(const Mesh& mesh, const std::vector<float>& weights, const glm::mat4& place, const glm::vec3& dir) {
+    // dot(dir, A p + b) = dot(A^T dir, p) + dot(dir, b): one dot per vertex.
+    const glm::vec3 d = glm::transpose(glm::mat3(place)) * dir;
+    const float off = glm::dot(dir, glm::vec3(place[3]));
+    const bool weighted = weights.size() == mesh.vertexCount();
+    float lo = std::numeric_limits<float>::max(), hi = -lo;
+    for (size_t v = 0; v < mesh.vertexCount(); ++v) {
+        if (weighted && !(weights[v] > 0.0f)) continue;
+        const float k = glm::dot(d, mesh.positions[v]);
+        lo = std::min(lo, k);
+        hi = std::max(hi, k);
+    }
+    return lo <= hi ? glm::vec2(lo + off, hi + off) : glm::vec2(0.0f);
+}
+
 glm::quat eulerRotation(const glm::vec3& degrees, const glm::mat3& axes) {
     const glm::quat qx = glm::angleAxis(glm::radians(degrees.x), axes[0]);
     const glm::quat qy = glm::angleAxis(glm::radians(degrees.y), axes[1]);
@@ -475,6 +503,40 @@ void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
     moved_ = !t.identity();
 }
 
+void TransformSession::applyDisplace(Mesh& mesh, const std::function<glm::vec3(const glm::vec3&, const glm::vec3&)>& to) {
+    if (!active_) return;
+    displace_ = true;
+    if (turnsFrame_) mesh.frame = frame0_; // (no rigid move: the Part's frame stays)
+    if (displaced_.size() != verts_.size()) displaced_.assign(verts_.size(), 0);
+    std::vector<glm::vec3>& target = layered_ ? mesh.base : mesh.positions;
+    std::vector<glm::vec3>* layerDelta = layer_ >= 0 ? &mesh.layers[size_t(layer_)].delta : nullptr;
+    std::vector<uint8_t> touched(verts_.size(), 0); // off the original now, or until now
+    parallelRange(verts_.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const float w = level_[i] == kLevels ? 1.0f : float(level_[i]) / float(kLevels);
+            const glm::vec3 p = base_[i] + w * (to(base_[i], normals_[i]) - base_[i]);
+            const bool off = p != base_[i];
+            if (!off && !displaced_[i]) continue;
+            touched[i] = 1;
+            displaced_[i] = off ? 1 : 0;
+            const uint32_t v = verts_[i];
+            if (layerDelta) (*layerDelta)[v] = deltas_[0][i] + (p - base_[i]) * invWeight_;
+            else target[v] = p; // (the other layers' offsets stay as they were)
+        }
+    });
+    std::vector<uint32_t> changed;
+    bool any = false;
+    for (size_t i = 0; i < verts_.size(); ++i) {
+        if (touched[i]) changed.push_back(verts_[i]);
+        any = any || displaced_[i];
+    }
+    moved_ = any;
+    if (changed.empty()) return;
+    if (layered_) mesh.evaluate(changed);
+    mesh.updateNormals(changed);
+    mesh.markDirtyRange(changed.front(), changed.back() + 1);
+}
+
 void TransformSession::writeBack(Mesh& mesh) {
     if (turnsFrame_) mesh.frame = frame0_;
     if (layer_ >= 0) {
@@ -514,7 +576,7 @@ UndoRecord TransformSession::finish(Mesh& mesh, BVH& bvh, std::string label) {
     r.label = std::move(label);
     r.positions.indices = verts_;
     if (turnsFrame_ && mesh.frame != frame0_) r.frame = std::make_unique<PartFrame>(frame0_);
-    if (keepOp_) {
+    if (keepOp_ && !displace_) {
         auto op = std::make_shared<TransformOp>();
         op->transform = last_;
         op->mirror = mirror_;

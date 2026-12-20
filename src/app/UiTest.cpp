@@ -2586,6 +2586,15 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "open_edges") return double(boundaryEdges(app_.doc_.mesh.triangles).size()); // 0 = closed (Solidify)
     if (name == "part_x") return double(app_.doc_.partBounds(app_.doc_.activePart).center().x);
+    if (name == "part_y") return double(app_.doc_.partBounds(app_.doc_.activePart).center().y);
+    if (name == "part_min_x") return double(app_.doc_.partBounds(app_.doc_.activePart).min.x); // (Alt+drag Scale keeps that side)
+    if (name == "part_max_x") return double(app_.doc_.partBounds(app_.doc_.activePart).max.x);
+    if (name == "part_min_y") return double(app_.doc_.partBounds(app_.doc_.activePart).min.y); // (Ctrl+Alt+drag Scale clips it)
+    if (name == "part_max_y") return double(app_.doc_.partBounds(app_.doc_.activePart).max.y); // (Ctrl+drag Scale clips it)
+    if (name == "twin_y") { // the active Part's Mirror twin's centre height (-1000: no twin)
+        const int k = app_.doc_.twinPartner(app_.doc_.activePart);
+        return k < 0 ? -1000.0 : double(app_.doc_.partBounds(k).center().y);
+    }
     if (name == "part_z_mm") return std::round(double(app_.doc_.partBounds(app_.doc_.activePart).center().z) * 1000.0);
     if (name == "mirror_weld_side") return double(app_.mirrorWeldSide_); // Make Symmetric's direction: 0 + to -, 1 - to +, 2 last stroke
     if (name == "mirror_visible_parts") return app_.mirrorVisibleParts() ? 1.0 : 0.0; // Symmetry > Mirror's choice in force

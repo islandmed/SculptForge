@@ -100,6 +100,12 @@ struct Part {
     };
     std::unique_ptr<MirrorData> mirrorData; // set while mirrorOf is
     const glm::mat4& mirrorPlane() const { static const glm::mat4 none(1.0f); return mirrorData ? mirrorData->plane : none; }
+    // Mirror twin (Parts panel, the part_twin command): the Part (its id, 0 = none) that stands as this one's mirror image
+    // across the world plane through the origin normal to `twinAxis` (0 X, 1 Y, 2 Z), each with its own mesh (a left and a
+    // right ear). Set on both Parts, only by the user (never guessed): while Symmetry is on along that axis, a Gizmo move,
+    // turn or scale of one takes the other along, mirrored, as one undo step (Gizmo.cpp). Saved in projects.
+    uint32_t twin = 0;
+    uint8_t twinAxis = 0;
     // Array (core/PartArray.h): copies of this Part placed by a rule, drawn from its mesh until Apply. Not shared by
     // its linked copies; saved in projects (optional key).
     ArraySpec array;
@@ -302,6 +308,11 @@ struct Document {
     bool applyMirror(int i);
     // The Part `i` mirrors, or that mirrors Part `i` (the other end of a mirror pair), -1 for none.
     int mirrorPartner(int i) const;
+    // Mirror twin: the other Part of Part `i`'s twin pair (both ends must name each other), -1 for none. setTwin links
+    // Parts `a` and `b` across `axis` (each one's earlier twin lets go); false for a Part with itself. clearTwin unlinks both.
+    int twinPartner(int i) const;
+    bool setTwin(int a, int b, int axis);
+    void clearTwin(int i);
     // Puts mirror copies back in step with the Parts they mirror (after a move, an undo, a load) and lets go of those whose Part
     // is gone or no longer shares their mesh. Cheap: a loop over the Parts, nothing when there is no mirror copy.
     void syncMirrors();

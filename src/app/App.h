@@ -4213,6 +4213,8 @@ private:
     void gizmoDragTo(float x, float y);
     void flushGizmoDrag(); // the newest pointer position of a drag, once a frame (gizmo_.pending)
     void gizmoRelease();
+    MeshTransform gizmoTransformFor(size_t k, bool whole) const; // the drag as session k (or wholeParts k) takes it: mirrored for a twin
+    std::string gizmoScaleEdit(float s);                        // Ctrl+drag Scale: clip / inflate at drag amount s; the readout
     bool gizmoCancel(); // Esc during a drag: put back, no undo step (Gizmo.cpp)
     // The Parts a drag moves by the gizmo's matrix (gizmo_.gpu: their vertices move at the release), with that matrix.
     std::vector<std::pair<uint32_t, glm::mat4>> gizmoMatrixDrags() const;
@@ -4265,6 +4267,13 @@ private:
         // The drag in progress.
         GizmoHandle handle = GizmoHandle::None;
         bool pivotOnly = false;     // Alt: move the pivot / turn the axes, not the model
+        // A scale ball's modifiers (wacom on Discord): Alt scales from the opposite side (it stays put), Ctrl clips flat
+        // from the ball's end (Ctrl+Alt: from the far end), Ctrl+Shift (any scale handle) inflates along the normals.
+        enum class ScaleKind : uint8_t { Plain, OneSide, Clip, ClipFar, Inflate } scaleKind = ScaleKind::Plain;
+        glm::vec2 extent{0.0f};     // OneSide / Clip: how far what moves reaches along the axis at the press (world, lo / hi)
+        std::vector<int8_t> twin;   // parallel to sessions: the axis of the Mirror twin plane it takes the drag across, -1 none
+        std::vector<int8_t> wholeTwin; // the same for wholeParts
+        double hoverSince = 0.0;    // ImGui time the pointer has rested on `hover` since (its tooltip waits a moment)
         glm::vec3 startPivot{0.0f};
         glm::mat3 startFrame{1.0f};
         glm::vec3 grab{0.0f};       // where the drag started on the handle's line / plane

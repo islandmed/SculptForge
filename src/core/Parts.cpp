@@ -1323,6 +1323,36 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, "Renamed to " + to};
              }});
 
+    reg.add({"part_twin",
+             "Link a Part with its Mirror twin: another Part, with its own mesh, standing across the symmetry plane (a left and a "
+             "right ear). While Symmetry is on along that axis, a Gizmo move, turn or scale of one takes the other along, mirrored, "
+             "as one undo step. clear=true unlinks. (A Mirror Copy pair always follows: it shares its mesh.)",
+             {{"with", T::String, "The other Part's name.", false},
+              {"axis", T::String, "The mirror plane's axis: x (default), y or z.", false},
+              {"clear", T::Bool, "true: unlink the Part from its twin.", false},
+              indexParam, nameParam},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const int i = targetPart(doc, a);
+                 if (i < 0) return notFound(a);
+                 const std::string name = doc.parts[size_t(i)].name;
+                 if (argBool(a, "clear", false)) {
+                     const int k = doc.twinPartner(i);
+                     if (k < 0) return {true, name + " has no Mirror twin"};
+                     const std::string other = doc.parts[size_t(k)].name;
+                     doc.clearTwin(i);
+                     return {true, name + " and " + other + " are no longer Mirror twins"};
+                 }
+                 const std::string with = argString(a, "with");
+                 const int k = doc.findPart(with);
+                 if (k < 0) return {false, with.empty() ? "Name the other Part: with=..." : "No Part named '" + with + "'"};
+                 if (k == i) return {false, "A Part can't be its own Mirror twin"};
+                 const std::string ax = argString(a, "axis", "x");
+                 const int axis = ax == "x" || ax == "X" ? 0 : ax == "y" || ax == "Y" ? 1 : ax == "z" || ax == "Z" ? 2 : -1;
+                 if (axis < 0) return {false, "Unknown axis '" + ax + "' (x, y, z)"};
+                 doc.setTwin(i, k, axis);
+                 return {true, name + " and " + doc.parts[size_t(k)].name + " are Mirror twins across " + std::string(1, "XYZ"[axis])};
+             }});
+
     reg.add({"part_visibility", "Show or hide a Part. Hidden Parts aren't drawn, picked or exported.",
              {{"visible", T::Bool, "true to show, false to hide. Default: toggle.", false}, indexParam, nameParam},
              [](Document& doc, const Args& a) -> CommandResult {

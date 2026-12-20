@@ -26,6 +26,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -52,6 +53,14 @@ struct MeshTransform {
     // With one scale along every axis (the mean): a linked copy's transform stays a similarity.
     MeshTransform evenScale() const;
 };
+
+// The same transform seen in the mirror across the world plane normal to `axis` (0 X, 1 Y, 2 Z) through `plane` on that axis:
+// M t M. A Mirror twin's share of a gizmo drag (the Part across the symmetry plane gets the mirrored move, turn or scale).
+MeshTransform mirroredTransform(const MeshTransform& t, int axis, float plane = 0.0f);
+// The smallest (x) and largest (y) of dot(dir, place * p) over the vertices with weight > 0 (every vertex for empty
+// weights): how far what moves reaches along a gizmo axis (Alt+drag Scale keeps the far side, Ctrl+drag Scale clips).
+// (0, 0) when nothing moves.
+glm::vec2 extentAlong(const Mesh& mesh, const std::vector<float>& weights, const glm::mat4& place, const glm::vec3& dir);
 
 // Rotation by Euler angles in degrees about axes[0], then axes[1], then axes[2] (the splat_rotate order).
 glm::quat eulerRotation(const glm::vec3& degrees, const glm::mat3& axes = glm::mat3(1.0f));
@@ -104,6 +113,11 @@ public:
     // decides (a move along it needs no mirror), and a turn or scale takes the + side. Call after begin().
     void towards(const glm::vec3& dir);
     void apply(Mesh& mesh, const MeshTransform& t);
+    // A per-vertex edit instead of a transform (the gizmo's Ctrl+drag Scale clips flat, Ctrl+Shift+drag inflates): every
+    // moving vertex goes from where it was at begin (p, normal n) toward to(p, n) by its weight, in the mesh's space. The
+    // symmetry sides are not used (the edit is the same everywhere); finish() makes the same undo step. Don't mix it with
+    // apply() in one session. `to` runs on several threads at once: no side effects.
+    void applyDisplace(Mesh& mesh, const std::function<glm::vec3(const glm::vec3& p, const glm::vec3& n)>& to);
     void restore(Mesh& mesh); // back to the originals (the session stays open)
     // Refits the BVH and returns the undo step (empty when nothing moved). Ends the session.
     UndoRecord finish(Mesh& mesh, BVH& bvh, std::string label);
@@ -146,6 +160,8 @@ private:
     std::vector<Level> table_;                        // codes_.size() * (kLevels + 1)
     bool moved_ = false;
     bool keepOp_ = false;
+    bool displace_ = false;          // applyDisplace was used (finish keeps no TransformOp)
+    std::vector<uint8_t> displaced_; // per moving vertex: off its original after the last applyDisplace
     bool whole_ = false; // every vertex at full weight, one mirror (begin)
     // A whole, unmasked transform of the base mesh also moves Mesh::frame (the Part follows what moves it: Local symmetry's
     // planes, a triplanar projection): `frame0_` is what it was at begin; the step keeps it for undo.
