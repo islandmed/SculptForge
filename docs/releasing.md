@@ -303,7 +303,7 @@ fails the check), cleanup, the fail-open `publish` and the ordering in it.
 .dmg of a Packages run and publishes nothing:
 `gh workflow run release.yml --ref v0.0.0-signtest.1 -f tag=<a stable commit sha> -f dry_run=true -f promote_run=<Packages run id> -f mac_sign_test=true`
 `locate` refuses it unless it is a dry run on a `v*` tag ref with a `promote_run`, of a stable commit, and unless that run is a
-Packages run of a push or dispatch on `main`, `staging` or `ci/**` of this repository (never a pull request or a fork's head: our
+Packages run of a push or dispatch on `main`, `staging` or `ci/**` of this repository, and the commit signed must already be on `main` or `staging` (never a pull request or a fork's head: our
 signature never goes on those). The .dmg is the run's, its sums unchecked, so it carries that run's version. A `-signtest` tag
 starts no release, Android or iOS run (their tag triggers exclude it) and a non-dry run on it is refused; delete the tag afterwards.
 The run's `mac-result` job fails if the signing did not work; the notarize job's log has the `spctl` output; the signed .dmg is the

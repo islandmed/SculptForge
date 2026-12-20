@@ -102,6 +102,17 @@ jobs:
           fi
           sha=$(git rev-parse HEAD)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [ "$MAC_SIGN_TEST" = true ]; then
+            # the commit the test signs must already be on main or staging (the compare API: the checkout is shallow): a test
+            # never signs code that exists only on a side branch, whatever `tag` names
+            on=""
+            for br in main staging; do
+              st=$(gh api "repos/$REPO/compare/$br...$sha" --jq .status 2>/dev/null || true)
+              case "$st" in behind|identical) on=$br ;; esac
+            done
+            [ -n "$on" ] || { echo "::error::mac_sign_test: $sha is on neither main nor staging"; exit 1; }
+            echo "mac_sign_test: $sha is on $on"
+          fi
           version=$(sed -n 's/^project(SculptForge VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           pre=$(sed -n 's/^set(SCULPTFORGE_PRERELEASE "\([^"]*\)")$/\1/p' CMakeLists.txt)
           version=$version${pre:+-$pre} # a beta: 0.11.0-beta.1

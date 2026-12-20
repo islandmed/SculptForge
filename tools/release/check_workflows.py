@@ -875,7 +875,7 @@ def check_mac_test(rj):
         errs.append("release.yml: job locate must read `MAC_SIGN_TEST: ${{ inputs.mac_sign_test }}` (it refuses a test that signs what it must not)")
     if not re.search(r'"\$MAC_SIGN_TEST" = true \]; then\s*\n\s*\[ "\$DRY_RUN" = true \] \|\| \{[^\n]*exit 1', loc):
         errs.append("release.yml: job locate must refuse mac_sign_test unless dry_run is true (`[ \"$DRY_RUN\" = true ] || { ...; exit 1; }`)")
-    for tok, why in (("packages.yml", "a Packages run"), ("head_repository.full_name", "of this repository (never a fork's head)"),
+    for tok, why in (("compare/$br...$sha", "the commit to sign is on main or staging (the compare API)"), ("packages.yml", "a Packages run"), ("head_repository.full_name", "of this repository (never a fork's head)"),
                      (".event == \"push\"", "a push"), ("workflow_dispatch", "or a dispatch (never a pull request)"),
                      ("head_branch == \"main\"", "on main"), ("head_branch == \"staging\"", "or staging"), ('startswith("ci/")', "or ci/**")):
         if tok not in loc:
@@ -1320,6 +1320,9 @@ LOCATE_MAC = """  locate:
             [ "$DRY_RUN" = true ] || { echo "::error::mac_sign_test needs dry_run=true"; exit 1; }
           fi
           python3 tools/release/staged_run.py --sha "$sha"
+          if [ "$MAC_SIGN_TEST" = true ]; then
+            st=$(gh api "repos/$REPO/compare/$br...$sha" --jq .status)
+          fi
           if [ "$MAC_SIGN_TEST" = true ]; then
             ok=$(gh api "repos/$REPO/actions/runs/$run" --jq 'select(.path == ".github/workflows/packages.yml"
                   and (.event == "push" or .event == "workflow_dispatch") and .head_repository.full_name == "'"$REPO"'"
@@ -1834,6 +1837,7 @@ def self_test():
         "mac: notarize on self-hosted": ({"release.yml": GOOD_MAC.replace("    runs-on: macos-15\n    environment: testflight", "    runs-on: ${{ vars.SF_RUNNER_MAC }}\n    environment: testflight")}, 1),
         "mac: notarize reads the certificate": ({"release.yml": GOOD_MAC.replace("      - name: notarize\n        env:\n          ASC_KEY_P8", "      - name: notarize\n        env:\n          P: ${{ secrets.MAC_DEVID_P12_PASSWORD }}\n          ASC_KEY_P8")}, 1),
         "mac: sign reads the notarization key": ({"release.yml": GOOD_MAC.replace("          P12_PASSWORD: ${{ secrets.MAC_DEVID_P12_PASSWORD }}", "          P12_PASSWORD: ${{ secrets.MAC_DEVID_P12_PASSWORD }}\n          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}")}, 1),
+        "mac: test signs a side branch": ({"release.yml": GOOD_MAC.replace("compare/$br...$sha", "commits/$sha")}, 1),
         "mac: test without dry run allowed": ({"release.yml": GOOD_MAC.replace('[ "$DRY_RUN" = true ] || { echo "::error::mac_sign_test needs dry_run=true"; exit 1; }', 'true')}, 1),
         "mac: test promote_run from a pull request": ({"release.yml": GOOD_MAC.replace('(.event == "push" or .event == "workflow_dispatch")', '.event != "x"')}, 2),
         "mac: test promote_run from a fork": ({"release.yml": GOOD_MAC.replace(' and .head_repository.full_name == "\'"$REPO"\'"', '')}, 1),
