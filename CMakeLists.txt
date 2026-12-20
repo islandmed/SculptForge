@@ -870,6 +870,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/render/GL.cpp
     src/render/ScreenStroke.cpp
     src/render/Occlusion.cpp
+    src/render/GlassBackdrop.cpp
     src/render/Renderer.cpp
     src/render/RendererStill.cpp
     src/render/StillImage.cpp
@@ -1874,7 +1875,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/texture_16k_gate\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_wide\\.sfui$") # (only at 1440 and 2880, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_figure(_ipad11)?\\.sfui$") # (1280x720, 1440, 2880 and an iPad, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_(figure(_ipad11)?|glass)\\.sfui$") # (1280x720, 1440, 2880 and an iPad, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_first_start(_ipad(11(_portrait)?|13)?)?\\.sfui$") # (1440 + 2880 + an iPad landscape, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/poly_orbit\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_(dismiss(_appeal)?|phone_cards|phone_welcome)\\.sfui$") # (an iPad's two shapes and a phone, below)
@@ -1994,6 +1995,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(preview_2027_figure_1440 preview_2027_figure --size 1440x900)
     sculptforge_ui_test(preview_2027_figure_2880 preview_2027_figure --size 2880x1800)
     sculptforge_ui_test(preview_2027_figure_ipad11 preview_2027_figure_ipad11 --size 2388x1668)
+    sculptforge_ui_test(preview_2027_glass_1440 preview_2027_glass --size 1440x900)
+    sculptforge_ui_test(preview_2027_glass_2880 preview_2027_glass --size 2880x1800)
     sculptforge_ui_test(preview_2027_first_start_1440 preview_2027_first_start --size 1440x900)
     sculptforge_ui_test(preview_2027_first_start_2880 preview_2027_first_start --size 2880x1800)
     sculptforge_ui_test(preview_2027_first_start_ipad preview_2027_first_start_ipad --size 1366x1024)

@@ -114,12 +114,19 @@ void drawGlyph(ImDrawList* dl, ImVec2 c, float r, int tile, ImU32 col, float w) 
     }
 }
 
-// The glass the panels are made of (S1: a tint over the 3D view, a hairline and a lit top edge; S2 adds the blur behind it).
-void drawGlass(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, float s, bool solid, bool light) {
-    const float alpha = solid ? 1.0f : light ? 0.96f : 0.94f; // dense tint: no blur in S1, so the legacy overlays behind must not read through
+// The glass the panels are made of: the 3D view blurred (blurTex, made each frame by captureGlassBackdrop; 0 = none yet, or solid panels),
+// a tint over it, a hairline and a lit top edge. Without the blur the tint is dense, so the legacy overlays behind don't read through.
+void drawGlass(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, float s, bool solid, bool light, GLuint blurTex = 0) {
+    const bool blur = blurTex != 0 && !solid;
+    const float alpha = solid ? 1.0f : blur ? (light ? 0.80f : 0.74f) : light ? 0.96f : 0.94f;
     for (int i = 3; i >= 1; --i) // a soft shadow: three faint rings
         dl->AddRectFilled(ImVec2(a.x - float(i) * 2.0f * s, a.y - float(i) * s), ImVec2(b.x + float(i) * 2.0f * s, b.y + float(i) * 3.0f * s),
                           IM_COL32(0, 0, 0, light ? 10 : 22), rounding + float(i) * 2.0f * s);
+    if (blur) { // (the texture is the window's frame, y up: a panel's corners map straight onto it)
+        const ImVec2 d = ImGui::GetIO().DisplaySize;
+        dl->AddImageRounded(ImTextureID(uintptr_t(blurTex)), a, b, ImVec2(a.x / d.x, 1.0f - a.y / d.y), ImVec2(b.x / d.x, 1.0f - b.y / d.y),
+                            IM_COL32_WHITE, rounding);
+    }
     dl->AddRectFilled(a, b, theme::u32(theme::panelBg, alpha), rounding);
     dl->AddRect(a, b, theme::u32(theme::text, light ? 0.16f : 0.12f), rounding, 0, 1.0f);
     dl->AddLine(ImVec2(a.x + rounding, a.y + 1.0f), ImVec2(b.x - rounding, a.y + 1.0f), light ? IM_COL32(255, 255, 255, 140) : IM_COL32(255, 255, 255, 34), 1.0f);
@@ -235,6 +242,29 @@ static float firstStartReserve2027(const CanvasRect& canvas) {
     return canvas.y + canvas.h - top;
 }
 
+GLuint App::glassBlurTexture() {
+    if (uiPrefs_.preview2027Solid) {
+        glassBlurReady_ = false;
+        return 0;
+    }
+    p27_.glassDrawn = true; // (a glass panel is on this frame: the blur is made for it, after the view is drawn)
+    const ImGuiIO& io = ImGui::GetIO(); // (the texture exists now, dark until then: the panel points at it before the frame's capture fills it)
+    glassBackdrop_.prepare(int(io.DisplaySize.x * io.DisplayFramebufferScale.x + 0.5f), int(io.DisplaySize.y * io.DisplayFramebufferScale.y + 0.5f));
+    return glassBackdrop_.failed() ? 0 : glassBackdrop_.texture();
+}
+
+// After the 3D view is on the window's frame and before the interface is drawn over it: the blur the glass panels show.
+void App::captureGlassBackdrop(int fbW, int fbH) {
+    // (a frame that didn't build the panels again, draw data kept from the last one, leaves the last blur and its texture as they were)
+    const bool wanted = p27_.glassDrawn;
+    p27_.glassDrawn = false;
+    if (!wanted) return;
+    glassBlurReady_ = false;
+    if (glassBackdrop_.failed()) return;
+    const float dpi = ImGui::GetIO().DisplaySize.x > 0.0f ? float(fbW) / ImGui::GetIO().DisplaySize.x : 1.0f;
+    glassBlurReady_ = glassBackdrop_.capture(fbW, fbH, 14.0f * uiScale_ * dpi); // (about a finger's width of blur)
+}
+
 void App::drawPreview2027() {
     p27_.shelf = p27_.dock = p27_.flyoutRect = p27_.axisRect = {};
     if (!uiPrefs_.preview2027 || cleanView_) {
@@ -337,7 +367,7 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     if (ImGui::Begin("##dock2027", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
         ui::KeepUnderFloatingWindows();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        drawGlass(dl, pos, ImVec2(pos.x + w, pos.y + h), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light);
+        drawGlass(dl, pos, ImVec2(pos.x + w, pos.y + h), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light, glassBlurTexture());
         // Header: the panel's name, and the way to fold it (a labeled Hide that is also a drag toward the bottom edge).
         const float bold = fontBold_ ? fontBold_->FontSize : ImGui::GetFontSize();
         dl->AddText(fontBold_ ? fontBold_ : ImGui::GetFont(), bold, ImVec2(pos.x + pad + 2.0f * s, pos.y + pad + (headH - bold) * 0.5f - 1.0f * s),
@@ -536,7 +566,7 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     if (ImGui::Begin("##shelf2027", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | (h < 2.0f * pad + contentH ? 0 : ImGuiWindowFlags_NoScrollWithMouse))) {
         ui::KeepUnderFloatingWindows();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        drawGlass(dl, pos, ImVec2(pos.x + w, pos.y + h), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light);
+        drawGlass(dl, pos, ImVec2(pos.x + w, pos.y + h), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light, glassBlurTexture());
         const float bold = fontBold_ ? fontBold_->FontSize : ImGui::GetFontSize();
         // One column is too narrow for a title and a Hide handle: the handle takes the header (the pill that brings the shelf back says Tools).
         const bool narrow = cols == 1;
@@ -644,7 +674,7 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
         if (ImGui::Begin("##shelf2027.flyout", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
             ui::KeepUnderFloatingWindows();
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            drawGlass(dl, ImVec2(tx, fy), ImVec2(tx + fw, fy + fh), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light);
+            drawGlass(dl, ImVec2(tx, fy), ImVec2(tx + fw, fy + fh), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light, glassBlurTexture());
             const float bold = fontBold_ ? fontBold_->FontSize : ImGui::GetFontSize();
             dl->AddText(fontBold_ ? fontBold_ : ImGui::GetFont(), bold, ImVec2(tx + fpad + 2.0f * s, fy + fpad + (headH - bold) * 0.5f - 1.0f * s), theme::u32(theme::text),
                         tr(ui2027::familyName(f)));
