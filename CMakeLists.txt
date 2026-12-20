@@ -2702,6 +2702,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(parts_duplicate_several_2880 parts_duplicate_several --size 2880x1800)
     sculptforge_ui_test(parts_list_range_1440 parts_list_range --size 1440x900) # Shift+click range, drag the selection, edge scroll, Ctrl+Shift+click Solo
     sculptforge_ui_test(parts_list_range_2880 parts_list_range --size 2880x1800)
+    sculptforge_ui_test(merge_overlap_hint_1440 merge_overlap_hint --size 1440x900) # Merge on near-coincident Parts: Nudge apart / Voxel merge; Split keeps mirrored pieces
+    sculptforge_ui_test(merge_overlap_hint_2880 merge_overlap_hint --size 2880x1800)
     # From Mask preview (tests/ui/from_mask_preview.sfui): hover the button, the faces it takes are outlined.
     sculptforge_ui_test(from_mask_preview_1440 from_mask_preview --size 1440x900)
     sculptforge_ui_test(from_mask_preview_2880 from_mask_preview --size 2880x1800)

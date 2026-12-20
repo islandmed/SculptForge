@@ -959,6 +959,25 @@ TEST(part_duplicate_is_one_undo_step) {
     CHECK(reg.execute(doc, "redo").ok && scene() == one);
 }
 
+// The same scene, Split parts as it is by default (Keep mirrored pieces together): the two Insert twins stay in one Part.
+TEST(part_split_keeps_inserted_mirrored_cubes_together) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    const AABB sphereBox = doc.partBounds(0);
+    CHECK(reg.execute(doc, "insert_primitive", {{"type", std::string("cube")}, {"x", double(sphereBox.max.x)}, {"y", 0.0}, {"z", 0.0},
+                                                {"nx", 1.0}, {"ny", 0.0}, {"nz", 0.0}, {"size", 0.4}, {"symmetry", std::string("x")},
+                                                {"mask_original", true}}).ok);
+    CHECK(reg.execute(doc, "part_split_unmasked").ok && doc.partCount() == 2);
+    const size_t cubes = doc.partMesh(1).triangleCount();
+    CHECK(reg.execute(doc, "part_select", {{"index", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_split_parts").ok);
+    CHECK(doc.partCount() == 2); // (the sphere, then both cubes together)
+    CHECK(doc.partMesh(1).triangleCount() == cubes);
+    CHECK(reg.execute(doc, "part_select", {{"index", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_split_parts", {{"keep_mirrored", false}}).ok && doc.partCount() == 3); // off: apart
+}
+
 // wacom (#members, beta.1): two mirrored cubes split off a sphere, Merge Down, then a Linked Duplicate of the merged Part:
 // the scene must hold exactly the triangles it had (no extra piece), whatever the Part order and symmetry.
 TEST(part_merge_down_then_linked_duplicate_adds_nothing) {
@@ -972,7 +991,7 @@ TEST(part_merge_down_then_linked_duplicate_adds_nothing) {
     CHECK(reg.execute(doc, "part_split_unmasked").ok);
     CHECK(doc.partCount() == 2);
     CHECK(reg.execute(doc, "part_select", {{"index", 1.0}}).ok); // (the new Part: both cubes)
-    CHECK(reg.execute(doc, "part_split_parts").ok);
+    CHECK(reg.execute(doc, "part_split_parts", {{"keep_mirrored", false}}).ok); // (the pieces apart: the twins would stay together)
     const int n = doc.partCount();
     CHECK(n == 3);
     size_t total = 0;

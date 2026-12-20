@@ -1,0 +1,29 @@
+# Merge down on Parts that nearly coincide (Discord ask: black dots after merging two copies): the confirm window says so and
+# offers Nudge apart and Voxel merge; Parts standing apart merge with the plain window. 
+run new_sphere subdivisions=3 ; part_rename to=Ball
+run part_duplicate
+expect_value parts == 2
+run part_select index=0
+click "Parts/Merge down..."
+wait 0.3
+expect "Merge Down?/Nudge apart"
+expect "Merge Down?/Voxel merge"
+shot merge-hint
+click "Merge Down?/Nudge apart"
+wait 0.5
+expect_value parts == 1
+expect_status nudged
+
+# A Part standing clear of the other: the plain window, no choices.
+run new_sphere subdivisions=3 ; part_rename to=Ball
+run part_append type=sphere
+run transform translate=3,0,0
+run part_select index=0
+click "Parts/Merge down..."
+wait 0.3
+expect_not "Merge Down?/Nudge apart"
+shot merge-plain
+click "Merge Down?/Merge"
+wait 0.3
+expect_value parts == 1
+
