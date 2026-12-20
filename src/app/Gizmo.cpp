@@ -1294,7 +1294,7 @@ void App::gizmoRelease() {
     if (gizmo_.orientSurface && isRotate(h)) gizmo_.frame = glm::mat3_cast(t.rotate) * gizmo_.startFrame;
     rememberGizmoStep(gizmo_.startPivot, frameBefore, surfaceBefore);
     if (edits) { // (no transform to repeat: the console shows the status only)
-        status_ = std::string(label) + " " + readout + ": " + vertexCountText(moved);
+        status_ = "Gizmo " + readout + ": " + vertexCountText(moved); // ("Gizmo Clip Y 40%": the readout names it)
         updateTitle();
         return;
     }
@@ -1879,3 +1879,4 @@ void App::drawGizmoContents(bool compact) {
 }
 
 } // namespace sf
+

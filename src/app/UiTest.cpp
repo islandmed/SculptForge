@@ -7321,6 +7321,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             penTouch(true, false);
             penPressure(pressure);
             penPressed_ = true;
+            penBoxFrozen_ = true; // (pen_sample keeps the press's model box: onModel)
         });
         wait(0.1f);
         break;
@@ -7340,6 +7341,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::PenLift: {
         run([this] {
             penPressed_ = false;
+            penBoxFrozen_ = false;
             if (!penDown_) return;
             penTouch(false, false);
             penPressure(0.0f);
