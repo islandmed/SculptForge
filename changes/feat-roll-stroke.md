@@ -1,6 +1,5 @@
 ---
 whats_new: **Roll stroke** (Stroke settings and the Stroke Dock) lays a brush's alpha along the stroke like a wheel or tape, tile after tile with no gaps, so seams, stitches, chains, zips and treads come out as one continuous strip. A new **Roll Stitch** brush (Cloth & Folds) and a seamless **Stitch Strip** alpha start you off.
-highlight: Roll: seams and treads in one strip
 tour: none (an option in the Stroke settings and the Stroke Dock)
 member_request: true
 added: **Roll stroke** (Sculpt > Stroke, the Stroke Dock and the stroke picker; `brush_alpha_options roll=true`): the brush's alpha is laid along the
