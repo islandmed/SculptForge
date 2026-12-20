@@ -187,6 +187,9 @@ struct UiPrefs {
     // The first start's one question (PanelStartBar.cpp), also Preferences > Interface > Starting point: -1 not asked yet, 0 new to
     // sculpting, 1 has sculpted before. It sets the hints and what is offered first; it never locks anything.
     int startExperience = -1;
+    // The first start's interface choice (PanelStartPick.cpp), also Preferences > Interface: -1 not asked yet, 0 Classic, 1 the 2027 preview
+    // (preview2027 holds what is on now; this says the person has answered).
+    int startLook = -1;
     // Preferences > Interface > Timeline position (#63): the Sculpt Timeline strip along the top of the viewport
     // (true, the default: clear of the brush shelf below it) or its bottom.
     bool timelineTop = true;

@@ -4844,7 +4844,7 @@ void App::drawUi() {
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
-    drawStartBar();           // the first start's one question, just above it (PanelStartBar.cpp)
+    drawStartBar();           // the first start's interface choice, then its one question, just above it (PanelStartBar.cpp, PanelStartPick.cpp)
     drawViewportToast();
     drawUndoNote(); // "Material left the tray  Undo" and the like (Config.cpp)
     drawExportFormats(); // the Export action asked from elsewhere than the Tool panel (Palettes.cpp)

@@ -1,0 +1,21 @@
+# cold
+# The first start's interface choice, the 2027 preview answer (1440x900 and 2880x1800): the highlighted card is one click to keep, and
+# a restart keeps it; the card never comes back.
+env SF_FIRST_MOVES 1
+env SF_START_PICK 1
+wait 0.6
+expect_value start_pick == 1
+expect_value preview2027 == 0
+click "##startpick.2027"
+wait_idle 20
+expect_value start_look == 1
+expect_value preview2027 == 1
+expect_value start_pick == 0
+expect_value start_bar == 1
+expect_value p27_clear == 1
+shot 01_picked_2027
+restart
+wait 0.6
+expect_value start_look == 1
+expect_value preview2027 == 1
+expect_value start_pick == 0

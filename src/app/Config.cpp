@@ -275,6 +275,7 @@ Json toJson(const UiPrefs& p) {
     for (const std::string& h : p.hiddenHints) hints.push(h);
     j.set("hiddenHints", std::move(hints));
     if (p.startExperience >= 0) j.set("startExperience", p.startExperience);
+    if (p.startLook >= 0) j.set("startLook", p.startLook);
     return j;
 }
 
@@ -485,6 +486,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     if (j["background"].isString()) p.gradientBackground = j["background"].asString() != "flat";
     p.showHints = j["showHints"].asBool(p.showHints);
     if (j["startExperience"].isNumber()) p.startExperience = std::clamp(int(j["startExperience"].asNumber(-1)), -1, 1);
+    if (j["startLook"].isNumber()) p.startLook = std::clamp(int(j["startLook"].asNumber(-1)), -1, 1);
     if (const Json& hints = j["hiddenHints"]; hints.size() > 0) {
         p.hiddenHints.clear();
         for (size_t i = 0; i < hints.size() && i < 64; ++i)
@@ -2180,6 +2182,7 @@ void App::drawFirstMovesHint() {
         uiPrefs_.hiddenHints.insert("first_moves"); // (learned: it has done its job)
         return;
     }
+    if (startPickPending()) return; // the first start's interface choice takes its room; the line comes right after the answer
     if (firstLoadState().blocked || firstLoadNotesPending()) return;
     const char* text = touchLayout() ? "Sculpt: drag on the model. Turn: drag beside it. Zoom: pinch. Move: two fingers. Undo: the Undo button."
                        : blenderStyle() ? "Sculpt: drag on the model. Turn: middle-drag. Zoom: wheel. Move: Shift+middle-drag. Undo: Ctrl+Z."
@@ -2837,6 +2840,18 @@ void drawInterfaceSection(App& app) {
     ui::HelpText("Starting point", nullptr,
                  "New to sculpting keeps the short how-to line over the 3D view (how to turn, zoom and undo); I've sculpted before hides it. "
                  "Nothing is locked either way; Preferences > Hints and Preferences > Input change the rest.",
+                 "Preferences > Interface");
+    // Interface (the first start's choice, PanelStartPick.cpp): Classic or the 2027 preview. The Experimental entry still works too.
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(tr("Interface"));
+    for (const int choice : {0, 1}) {
+        ImGui::SameLine();
+        const std::string label = std::string(tr(choice == 0 ? "Classic" : "2027 preview")) + "##start.look." + std::to_string(choice);
+        if (ImGui::RadioButton(label.c_str(), p.preview2027 == (choice == 1))) app.setStartLook(choice);
+    }
+    ui::HelpText("Interface", nullptr,
+                 "Classic is the menu bar and shelves; the 2027 preview floats a Tool Shelf and a Stroke Dock over the 3D view, in the Ember "
+                 "look. Every brush and every key works in both, and switching back brings your Classic look back as it was.",
                  "Preferences > Interface");
     // Language (#44): each name in its own language, never translated, so it can be found in either.
     ImGui::AlignTextToFramePadding();

@@ -2333,6 +2333,8 @@ double Demo::query(const std::string& name, bool& known) const {
         return ai.empty() ? 0.0 : ai.role == AiProvenance::kSculptingBase ? 2.0 : ai.role == AiProvenance::kReference ? 3.0 : 1.0;
     }
     if (name == "start_bar") return app_.startBarShown_ ? (app_.startKeysOffer_ ? 2.0 : 1.0) : 0.0; // the first start's bar: 0 none, 1 the question, 2 the keys offer
+    if (name == "start_pick") return app_.startPickShown_ ? 1.0 : 0.0;                              // the first start's interface choice is on screen
+    if (name == "start_look") return double(app_.uiPrefs_.startLook);                                // -1 not asked, 0 Classic, 1 2027 preview
     if (name == "start_experience") return double(app_.uiPrefs_.startExperience);                    // -1 not asked, 0 new, 1 has sculpted before
     if (name == "start_settling") return app_.startSettling() ? 1.0 : 0.0;
     // The first-load boxes drawn this frame (FirstLoad.h, PanelFirstLoad.cpp): the welcome and the notes along the bottom.

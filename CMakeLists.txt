@@ -684,6 +684,8 @@ if(SCULPTFORGE_BUILD_APP)
     fontCjkKo ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/NotoSansKR-UI.otf # Korean (the same tool)
     appIcon ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/sculptforge-256.png # the cube app icon: window, title bar (BrandMark.cpp)
     appIconSmall ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/sculptforge-32.png # its small cut (up to 32 px)
+    startPickClassic ${CMAKE_CURRENT_SOURCE_DIR}/assets/start/pick-classic.png # the first start's interface choice: a capture of each (PanelStartPick.cpp; tools/start-pick/capture.sh)
+    startPick2027 ${CMAKE_CURRENT_SOURCE_DIR}/assets/start/pick-2027.png
     splashWordmark ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/splash-wordmark.png # the start-up splash: wordmark and brand bust
     splashBust ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/splash-bust.png # (StartupSplashWindow.cpp; the bust is website/press/sculptforge-bust-1024.png at 576 px, 256 colours)
     appealHero ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/appeal-hero-lion.png # the launch appeal's picture (PanelLaunchAppeal.cpp; <= 300 KB, LaunchAppeal.h)
@@ -844,6 +846,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelSupportCard.cpp
     src/app/PanelFirstLoad.cpp
     src/app/PanelStartBar.cpp
+    src/app/PanelStartPick.cpp
     src/app/PanelPhoneSheet.cpp
     src/app/PanelStoreMembership.cpp
     src/app/PanelMemberSignin.cpp
@@ -1879,6 +1882,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/qremesh_fuse_overlap\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/texture_16k_gate\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/start_pick(_2027|_esc|_existing|_ipad|_phone|_phone_landscape|_capture)?\\.sfui$") # (the first start's interface choice: 1440 + 2880, an iPad and phone sizes, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_wide\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_figure(_ipad11)?\\.sfui$") # (1280x720, 1440, 2880 and an iPad, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_first_start(_ipad(11(_portrait)?|13)?)?\\.sfui$") # (1440 + 2880 + an iPad landscape, below)
@@ -2006,6 +2010,19 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(preview_2027_first_start_ipad11 preview_2027_first_start_ipad11 --size 2388x1668)
     sculptforge_ui_test(preview_2027_first_start_ipad11_portrait preview_2027_first_start_ipad11_portrait --size 1668x2388)
     sculptforge_ui_test(preview_2027_first_start_ipad13 preview_2027_first_start_ipad13 --size 2752x2064)
+    # The first start's interface choice (PanelStartPick.cpp): Classic or the 2027 preview, each with a capture.
+    sculptforge_ui_test(start_pick_1440 start_pick --size 1440x900)
+    sculptforge_ui_test(start_pick_2880 start_pick --size 2880x1800)
+    sculptforge_ui_test(start_pick_2027_1440 start_pick_2027 --size 1440x900)
+    sculptforge_ui_test(start_pick_2027_2880 start_pick_2027 --size 2880x1800)
+    sculptforge_ui_test(start_pick_esc_1440 start_pick_esc --size 1440x900)
+    sculptforge_ui_test(start_pick_capture_1440 start_pick_capture --size 1440x900) # (the two pictures of the card: tools/start-pick/capture.sh)
+    sculptforge_ui_test(start_pick_existing_1440 start_pick_existing --size 1440x900)
+    sculptforge_ui_test(start_pick_ipad start_pick_ipad --size 1366x1024)
+    sculptforge_ui_test(start_pick_phone_390 start_pick_phone --size 390x844)
+    sculptforge_ui_test(start_pick_phone_360 start_pick_phone --size 360x780)
+    sculptforge_ui_test(start_pick_phone_landscape start_pick_phone_landscape --size 844x390)
+    set_tests_properties(ui_start_pick_1440 ui_start_pick_2880 ui_start_pick_2027_1440 ui_start_pick_2027_2880 ui_start_pick_esc_1440 ui_start_pick_capture_1440 ui_start_pick_existing_1440 ui_start_pick_ipad ui_start_pick_phone_390 ui_start_pick_phone_360 ui_start_pick_phone_landscape PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     set_tests_properties(ui_preview_2027_first_start_1440 ui_preview_2027_first_start_2880 ui_preview_2027_first_start_ipad ui_preview_2027_first_start_ipad11 ui_preview_2027_first_start_ipad11_portrait ui_preview_2027_first_start_ipad13 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     sculptforge_ui_test(insert_preview_1440 insert_preview --size 1440x900)
     sculptforge_ui_test(insert_preview_2880 insert_preview --size 2880x1800)

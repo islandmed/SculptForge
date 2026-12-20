@@ -5922,6 +5922,21 @@ constexpr Entry kPortuguese[] = {
     {"Sharp corner", "Canto vivo"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Transforma os pontos selecionados em cantos: a curva é suave até um ponto vivo, depois vira de forma brusca, e o tubo é unido em meia-esquadria, sem estrangulamento. Clique de novo para voltar a Suave. Pontos quadrados são cantos, pontos redondos são suaves. Também está no menu de clique direito em um ponto."},
+    // --- first start: pick the interface ---
+    {"Pick your interface",
+     "Escolha sua interface"},
+    {"Suggested",
+     "Recomendada"},
+    {"Change it any time in Preferences > Interface.",
+     "Você pode mudar a qualquer momento em Preferências > Interface."},
+    {"Keep the highlighted interface. Preferences > Interface changes it any time.",
+     "Manter a interface destacada. Preferências > Interface a altera a qualquer momento."},
+    {"The menu bar and shelves you may know: the palettes along the sides, nothing floating over the model.",
+     "A barra de menus e as prateleiras que você talvez conheça: as paletas nas laterais, nada flutuando sobre o modelo."},
+    {"The new interface: a floating Tool Shelf with the brushes in seven families and a Stroke Dock, over the 3D view.",
+     "A nova interface: uma Prateleira de ferramentas flutuante com os pincéis em sete famílias e uma Barra de traço, sobre a vista 3D."},
+    {"Classic is the menu bar and shelves; the 2027 preview floats a Tool Shelf and a Stroke Dock over the 3D view, in the Ember look. Every brush and every key works in both, and switching back brings your Classic look back as it was.",
+     "Clássico é a barra de menus com prateleiras; a prévia 2027 faz uma Prateleira de ferramentas e uma Barra de traço flutuarem sobre a vista 3D, no visual Ember. Todo pincel e toda tecla funcionam nas duas, e ao voltar seu visual Clássico fica como era."},
 };
 
 } // namespace

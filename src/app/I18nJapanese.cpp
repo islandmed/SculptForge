@@ -9459,6 +9459,21 @@ constexpr Entry kJapanese[] = {
     {"Sharp corner", "シャープなコーナー"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "選択したポイントをコーナーにします。カーブはシャープなポイントまでスムーズに進み、そこで鋭く曲がり、チューブはくびれずに留め継ぎされます。もう一度押すとスムーズに戻ります。四角いドットはシャープ、丸いドットはスムーズです。ポイントの右クリックメニューからも使えます。"},
+    // --- first start: pick the interface ---
+    {"Pick your interface",
+     "インターフェースを選ぶ"},
+    {"Suggested",
+     "おすすめ"},
+    {"Change it any time in Preferences > Interface.",
+     "環境設定 > インターフェースでいつでも変更できます。"},
+    {"Keep the highlighted interface. Preferences > Interface changes it any time.",
+     "ハイライトされたインターフェースのままにします。環境設定 > インターフェースでいつでも変更できます。"},
+    {"The menu bar and shelves you may know: the palettes along the sides, nothing floating over the model.",
+     "おなじみのメニューバーとシェルフ。パレットは左右に並び、モデルの上には何も浮きません。"},
+    {"The new interface: a floating Tool Shelf with the brushes in seven families and a Stroke Dock, over the 3D view.",
+     "新しいインターフェース。7つのファミリーに分かれたブラシの浮かぶツールシェルフとストロークドックが、3Dビューの上に並びます。"},
+    {"Classic is the menu bar and shelves; the 2027 preview floats a Tool Shelf and a Stroke Dock over the 3D view, in the Ember look. Every brush and every key works in both, and switching back brings your Classic look back as it was.",
+     "クラシックはメニューバーとシェルフ、2027プレビューはエンバールックで、ツールシェルフとストロークドックが3Dビューの上に浮かびます。どのブラシもキーも両方で使え、戻せばクラシックの見た目はそのままです。"},
 };
 
 } // namespace

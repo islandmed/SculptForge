@@ -3246,6 +3246,17 @@ private:
     bool calmStart() const;        // this run is a new install's first start (calmFirstStart_, or a test that asked)
     bool calmSceneDone_ = false;   // the lit scene and the Clay brush were applied
     double startBarShownAt_ = -1.0; // when the bar first drew (it folds itself away, as New, after a long while unanswered)
+    // The interface choice before the question (PanelStartPick.cpp, StartPick.h): Classic or the 2027 preview, each with a capture.
+    bool startPickAllowed() const; // a real first start, or a test that asked (`env SF_START_PICK 1`)
+    bool startPickWanted() const;  // due and nothing in the way
+    bool startPickPending() const; // allowed and not answered: the bar and the hint wait
+    bool startPickShown_ = false;  // the card drew this frame
+    double startPickShownAt_ = -1.0;
+    void drawStartPick();
+    void answerStartPick();        // Esc, the close, a long wait: keeps the highlighted look
+public:
+    void setStartLook(int look);   // 0 Classic, 1 2027 preview: kept in ui.json, applied now (the card, Preferences > Interface)
+private:
     bool startBarWanted() const;   // the question or the keys offer is due and nothing in the way
     bool startSettling() const;    // the first session is still being set up: the bar or the first-moves hint is up
     void drawStartBar();

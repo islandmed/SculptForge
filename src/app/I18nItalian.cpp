@@ -5922,6 +5922,21 @@ constexpr Entry kItalian[] = {
     {"Sharp corner", "Spigolo vivo"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Trasforma i punti selezionati in spigoli: la curva è levigata fino a un punto vivo, poi gira di scatto, e il tubo si unisce a sbieco senza strozzarsi. Fai di nuovo clic per tornare a Levigato. I punti quadrati sono spigoli, quelli tondi sono levigati. Anche nel menu del clic destro su un punto."},
+    // --- first start: pick the interface ---
+    {"Pick your interface",
+     "Scegli la tua interfaccia"},
+    {"Suggested",
+     "Consigliata"},
+    {"Change it any time in Preferences > Interface.",
+     "Puoi cambiarla in qualsiasi momento in Preferenze > Interfaccia."},
+    {"Keep the highlighted interface. Preferences > Interface changes it any time.",
+     "Mantieni l'interfaccia evidenziata. Preferenze > Interfaccia la cambia in qualsiasi momento."},
+    {"The menu bar and shelves you may know: the palettes along the sides, nothing floating over the model.",
+     "La barra dei menu e le mensole che forse conosci: le palette ai lati, niente che fluttui sopra il modello."},
+    {"The new interface: a floating Tool Shelf with the brushes in seven families and a Stroke Dock, over the 3D view.",
+     "La nuova interfaccia: una mensola strumenti flottante con i pennelli in sette famiglie e una barra del tratto, sopra la vista 3D."},
+    {"Classic is the menu bar and shelves; the 2027 preview floats a Tool Shelf and a Stroke Dock over the 3D view, in the Ember look. Every brush and every key works in both, and switching back brings your Classic look back as it was.",
+     "Classico è la barra dei menu con le mensole; l'anteprima 2027 fa fluttuare una mensola strumenti e una barra del tratto sopra la vista 3D, con l'aspetto Ember. Ogni pennello e ogni tasto funziona in entrambe, e tornando indietro ritrovi il tuo aspetto Classico com'era."},
 };
 
 } // namespace
