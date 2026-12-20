@@ -1,0 +1,87 @@
+# Parts list (Discord asks): Shift+click selects the range from the last row clicked, Ctrl+click adds one, dragging a selected
+# row moves them all (one undo step), Ctrl+Shift+click Solos a Part (again: shows all), and a row dragged to the list's
+# bottom edge scrolls it by itself. The row pitch is ~38 px at 1x.
+ui_scale 100   # (the row pitch below is in pixels at 1x, whatever the window size)
+run new_sphere subdivisions=3 ; part_rename to=A
+run part_append type=sphere ; part_rename to=B
+run part_append type=sphere ; part_rename to=C
+run part_append type=cube ; part_rename to=D
+run part_append type=cube ; part_rename to=E
+run part_append type=sphere ; part_rename to=F
+key f
+expect_value parts == 6
+expect_value parts_selected == 1
+
+# Click B, Shift+click D: B, C and D are selected (B stays the active Part).
+click "Parts/B"
+wait 0.6   # (a press right after the click would be a double-click: rename)
+hold shift
+click "Parts/D"
+hold none
+expect_value active_part == 1
+expect_value parts_selected == 3
+shot range-selected
+
+# Shift+click again from the same anchor: B and C only. Ctrl+click E adds it.
+hold shift
+click "Parts/C"
+hold none
+expect_value parts_selected == 2
+hold ctrl
+click "Parts/E"
+hold none
+expect_value parts_selected == 3
+hold shift
+click "Parts/D"
+hold none
+expect_value parts_selected == 3
+
+# Drag D (one of B, D and E) below F: the three go together, in order, as one undo step; B stays active.
+drag_item "Parts/D" 0 90 0.5 keep
+shot dragging-selection
+release
+expect_status Moved 3 Parts below F
+expect_value active_part == 3
+expect "Parts/B"
+key ctrl+z
+expect_value active_part == 1
+key ctrl+shift+z
+expect_value active_part == 3
+key ctrl+z
+expect_value active_part == 1
+wait 0.6
+
+# A plain click puts the selection away.
+click "Parts/E"
+expect_value parts_selected == 1
+
+# Ctrl+Shift+click on a row: Solo that Part; again: the others are back. (In the view the same keys isolate a face group.)
+hold ctrl+shift
+click "Parts/E"
+hold none
+expect_value visible_parts == 1
+expect_value active_part == 4
+shot solo-from-row
+wait 0.6
+hold ctrl+shift
+click "Parts/E"
+hold none
+expect_value visible_parts == 6
+
+# A longer list: a row dragged past the list's bottom edge scrolls it by itself; the top again for the other way.
+run part_append type=sphere ; part_rename to=G
+run part_append type=sphere ; part_rename to=H
+run part_append type=sphere ; part_rename to=I
+run part_append type=sphere ; part_rename to=J
+run part_append type=sphere ; part_rename to=K
+run part_append type=sphere ; part_rename to=L
+expect_value parts == 12
+click "Parts/A"
+wait 0.6
+expect_value parts_scroll_y == 0
+drag_item "Parts/A" 0 420 0.5 keep
+wait 1.5
+expect_value parts_scroll_y > 40
+shot edge-scroll
+release
+expect_value parts == 12
