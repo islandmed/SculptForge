@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: "Get involved: members, creators, referrals, ideas"
+    url: https://sculptforge.app/community
+    about: Member requests, the creator kit, referrals and the public feature queue.
   - name: Chat on the community Discord
     url: https://discord.gg/gWrYkEmQhH
     about: Quick questions, sharing sculpts, the monthly challenge and hanging out.

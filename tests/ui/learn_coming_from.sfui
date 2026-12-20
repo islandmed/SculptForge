@@ -1,0 +1,15 @@
+# Coming from another sculpting app (docs/guide/coming-from-another-app.md): the Classic layout with the Classic sculpting keys on
+# the default sphere. The guide's picture comes from this run:
+#   build/sculptforge --ui-test tests/ui/learn_coming_from.sfui --ui-out build/learn-coming
+#   python3 tools/guide/make_images.py --coming build/learn-coming
+# and ctest runs it (ui_learn_coming_from) so the page's settings keep existing.
+run ui_look look=forge layout=classic
+expect_value shell_layout == 0
+key ctrl+n
+wait 0.3
+camera 0 0
+key f
+wait 0.4
+hover_window 0.97 0.5
+wait 0.5
+shot coming-classic

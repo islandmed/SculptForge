@@ -313,6 +313,21 @@ TEST(hw_tier_memory_guard) {
     // Unknown memory: nothing.
     TierMemoryGuard none;
     CHECK(none.update(100.0, 0, 0, 0, 3) == 0);
+    // The first run's own measuring (hold) is not a computer short of memory: a fresh install's blank scene stayed quiet.
+    TierMemoryGuard fresh;
+    fresh.hold(0.0, 20.0);
+    CHECK(fresh.update(1.0, 500, total, 100, 3) == 0);
+    CHECK(fresh.update(19.0, 500, total, 100, 3) == 0);
+    CHECK(fresh.tightSince < 0.0 && fresh.stepDown == 0); // (nothing counted while it held)
+    // After it: tight for 2 s still steps down (real pressure is never ignored), once.
+    CHECK(fresh.update(20.5, 500, total, 100, 3) == 0);
+    CHECK(fresh.update(22.6, 500, total, 100, 3) == 1);
+    CHECK(fresh.stepDown == 1);
+    // Memory that stays roomy never steps at all.
+    TierMemoryGuard calm;
+    calm.hold(0.0, 20.0);
+    for (double t = 0.0; t < 120.0; t += 1.0) CHECK(calm.update(t, 20000, total, 6000, 3) == 0);
+    CHECK(calm.stepDown == 0);
 }
 
 TEST(hw_tier_compute) {

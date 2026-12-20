@@ -11,6 +11,7 @@
 #include "app/I18n.h"
 #include "app/NativeDialog.h"
 #include "app/Theme.h"
+#include "app/Ui.h"
 #include "ai/Http.h"
 #include "core/Featured.h"
 #include "core/Image.h"
@@ -271,7 +272,7 @@ void App::drawFeaturedCard() {
     if (ImGui::Button(tr("Watch##featured.watch"))) watchFeatured();
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Opens the video in your browser."));
     ImGui::SameLine();
-    if (ImGui::SmallButton("x##featured.hide")) hideFeatured();
+    if (ui::DismissButton("x##featured.hide", {}, true)) hideFeatured();
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Hide this video."));
     ImGui::EndGroup();
     if (clicked) watchFeatured();

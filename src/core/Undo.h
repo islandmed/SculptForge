@@ -125,6 +125,11 @@ struct SelectionSetsUndo {
     size_t bytes() const; // what only this step keeps alive
 };
 
+// The skeleton before a pose (core/Skeleton.h): applying swaps it with the mesh's (shared, immutable).
+struct SkinUndo {
+    std::shared_ptr<const SkinRig> rig;
+};
+
 // Adding or removing a whole Part (Extract's Accept; core/Document.h). Applied by the undo / redo commands,
 // which see the whole scene: the record itself leaves the mesh alone.
 struct PartStep;
@@ -186,6 +191,7 @@ struct UndoRecord {
     std::shared_ptr<MicroInkStep> ink;    // an edit or removal of a kept stroke (core/MicroHistory.h)
     UndoChannel<glm::vec2> uvs;           // per corner (index = triangle * 3 + corner)
     std::unique_ptr<SelectionSetsUndo> sets;
+    std::unique_ptr<SkinUndo> skin;       // the skeleton and pose before a pose step (core/Skeleton.h)
     std::unique_ptr<PartFrame> frame;     // Mesh::frame before this step (undo and redo swap it with the mesh's)
     UndoChannel<float> creases;           // per corner, like `uvs`
     std::shared_ptr<const TransformOp> transformOp; // a Pose Mesh transform (core/FigurePose.h); not applied by undo
@@ -200,7 +206,7 @@ struct UndoRecord {
     bool empty() const {
         return positions.empty() && mask.empty() && colors.empty() && paintAlpha.empty() && hidden.empty() &&
                facegroups.empty() && !mesh && !paint && !textureTiles && !texture && !subdiv && !topology && !part && !micro && !ink &&
-               uvs.empty() && !sets && !uv && creases.empty() && !frame;
+               uvs.empty() && !sets && !skin && !uv && creases.empty() && !frame;
     }
     // Only a micro level's tiles or a kept stroke's edit: the base mesh (points, faces, mask...) is untouched.
     bool microOnly() const {
@@ -243,6 +249,8 @@ uint64_t nextUndoSeq();
 class UndoBatchScope {
 public:
     UndoBatchScope();
+    // `join`: inside a batch already open, its steps keep that batch's id (one undo step with the rest of it).
+    explicit UndoBatchScope(bool join);
     ~UndoBatchScope();
     UndoBatchScope(const UndoBatchScope&) = delete;
     UndoBatchScope& operator=(const UndoBatchScope&) = delete;
@@ -321,11 +329,13 @@ public:
     size_t byteBudget = 0;
     size_t budget() const; // the figure in force now (Preferences > Performance)
     // What the budget did since the last call, for the status line: steps dropped, and whether the one step left is
-    // over the budget on its own (a whole-mesh step is kept anyway). Empty = nothing to say.
+    // over the budget on its own (a whole-mesh step is kept anyway), and whether a dropped step was a Figure Pose's end
+    // or one of its Parts' posed steps (Ctrl+Z can't bring that pose back any more). Empty = nothing to say.
     struct Notice {
         size_t dropped = 0;
         bool lastStepOver = false;
-        bool any() const { return dropped || lastStepOver; }
+        bool poseLost = false;
+        bool any() const { return dropped || lastStepOver || poseLost; }
     };
     Notice takeNotice();
     size_t droppedTotal() const { return droppedTotal_; }
@@ -339,7 +349,7 @@ private:
     std::deque<UndoRecord> undo_, redo_;
     uint64_t revision_ = 0, microRevisions_ = 0, retainedBase_ = 0;
     size_t droppedPending_ = 0, droppedTotal_ = 0;
-    bool lastStepOver_ = false, overPending_ = false;
+    bool lastStepOver_ = false, overPending_ = false, poseLostPending_ = false;
 };
 
 } // namespace sf

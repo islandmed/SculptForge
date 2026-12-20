@@ -1277,6 +1277,14 @@ TEST(image_to_3d_service_requests) {
     CHECK(Json::parse(ai::falSubmitBody("fal-ai/trellis-2", "data:x"), body, err) && body["image_url"].asString() == "data:x");
     CHECK(Json::parse(ai::falSubmitBody("fal-ai/hunyuan-3d/v3.1/rapid/image-to-3d", "data:x"), body, err) &&
           body["input_image_url"].asString() == "data:x" && body["enable_geometry"].asBool());
+    // Meshy on fal: shape only (no texturing), like the direct Meshy path; the 7.5 id is fal's, without "fal-ai/".
+    bool meshy75 = false;
+    for (const auto& m : ai::falModels()) meshy75 = meshy75 || std::string(m.id) == "meshy/v7.5/image-to-3d";
+    CHECK(meshy75);
+    for (const char* id : {"meshy/v7.5/image-to-3d", "fal-ai/meshy/v6/image-to-3d"})
+        CHECK(Json::parse(ai::falSubmitBody(id, "data:x"), body, err) && body["image_url"].asString() == "data:x" &&
+              body["should_texture"].isBool() && !body["should_texture"].asBool(true));
+    CHECK(Json::parse(ai::falSubmitBody("fal-ai/trellis-2", "data:x"), body, err) && !body["should_texture"].isBool());
     CHECK(Json::parse(ai::meshySubmitBody("", "data:x"), body, err) && body["ai_model"].asString() == "latest" &&
           !body["should_texture"].asBool(true) && body["target_formats"][0].asString() == "glb");
 
@@ -1487,8 +1495,8 @@ TEST(free_huggingface_models) {
         CHECK(ai::AiSettings::fromJson(noticed.toJson()).hunyuanNoticeShown);
     }
     {
-        // TRELLIS.2 without a token falls back to Hunyuan3D 2.1 with a note; with one it runs. No token from the
-        // environment either, for the length of this block.
+        // TRELLIS.2 without a token stops with a message (never another model: the Hunyuan3D licence excludes the EU, UK
+        // and South Korea); with one it runs. No token from the environment either, for the length of this block.
         std::vector<std::pair<std::string, std::string>> savedEnv;
         for (const char* name : {"HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"}) {
             if (const char* v = std::getenv(name)) savedEnv.emplace_back(name, v);
@@ -1502,8 +1510,13 @@ TEST(free_huggingface_models) {
         std::string note;
         CHECK(std::string(ai::resolveHfPreset(s, false, &note).id) == "hunyuan3d-2.1" && note.empty());
         s.hfModel = "trellis-2";
-        CHECK(std::string(ai::resolveHfPreset(s, false, &note).id) == "hunyuan3d-2.1");
-        CHECK(note == ai::kTrellisNoTokenNote && note.find("Preferences > AI") != std::string::npos);
+        CHECK(std::string(ai::resolveHfPreset(s, false, &note).id) == "trellis-2" && note.empty()); // no switch
+        const std::string refusal = ai::kTrellisNoTokenNote;
+        CHECK(refusal.find("Edit > Preferences > AI") != std::string::npos && refusal.find("Pick another model") != std::string::npos);
+        CHECK(refusal.find("used Hunyuan3D 2.1 instead") == std::string::npos);
+        s.generatorService = "huggingface";
+        const ai::GeneratorResult stopped = ai::generate3D(s, "missing.png", "trellis-refusal-out");
+        CHECK(!stopped.ok && stopped.error == refusal && stopped.note.empty() && stopped.outputPath.empty());
         note.clear();
         s.hfToken = "hf_test";
         CHECK(std::string(ai::resolveHfPreset(s, false, &note).id) == "trellis-2" && note.empty());

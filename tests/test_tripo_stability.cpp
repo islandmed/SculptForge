@@ -405,6 +405,12 @@ TEST(space_health_comes_from_the_feed_and_moves_a_run_to_a_space_that_is_up) {
     std::string note;
     const HfPreset& p = resolveHfPreset(s, false, &note);
     CHECK(std::string(p.id) == "hunyuan3d-2-turbo" && note.find("runs instead") != std::string::npos);
+    // TRELLIS.2 switched off: the chosen model stays (the panel disables Generate with the reason), no other model takes over
+    health::set({{"trellis-2", "off", ""}});
+    s.hfModel = "trellis-2";
+    note.clear();
+    CHECK(std::string(resolveHfPreset(s, false, &note).id) == "trellis-2" && note.empty());
+    s.hfModel = "hunyuan3d-2.1";
     // with every Space off the chosen one stays (the panel disables Generate with the reason)
     health::set({{"hunyuan3d-2.1", "off", ""}, {"trellis-2", "off", ""}, {"hunyuan3d-2-turbo", "off", ""}, {"hunyuan3d-2", "off", ""},
                  {"stable-fast-3d", "off", ""}});

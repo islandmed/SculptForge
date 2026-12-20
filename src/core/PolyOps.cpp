@@ -3,11 +3,16 @@
 //
 // Polygon mode's operations registry and the two built-in ops; see core/PolyOps.h.
 #include "core/PolyOps.h"
+#include "core/Masking.h"
+#include "core/PolySymmetry.h"
 #include "core/PolySpan.h"
 
 #include "core/PolyEdgeLoop.h"
 
 #include "core/PolyBevel.h"
+
+#include "core/PolyDissolve.h"
+#include "core/PolyMerge.h"
 
 #include "core/PolyInset.h"
 
@@ -198,6 +203,7 @@ void registerBuiltinPolyOps(PolyOpRegistry& reg) {
         op.description = "Delete the selected faces. Points and edges delete the faces they fully cover.";
         op.needs = PolyElement::Faces;
         op.run = polyDeleteFaces;
+        op.mirrors = true;
         reg.add(std::move(op));
     }
     {
@@ -207,6 +213,7 @@ void registerBuiltinPolyOps(PolyOpRegistry& reg) {
         op.description = "Turn the selected faces inside out (their normals point the other way).";
         op.needs = PolyElement::Faces;
         op.run = polyFlipFaces;
+        op.mirrors = true;
         reg.add(std::move(op));
     }
     // The modelling ops register here, one line each (core/PolyExtrude.cpp, PolyInset.cpp, PolyBevel.cpp,
@@ -216,10 +223,14 @@ void registerBuiltinPolyOps(PolyOpRegistry& reg) {
     registerPolySpanOp(reg);
     registerPolyEdgeLoopOp(reg); // edge_loop (core/PolyEdgeLoop.h)
     registerPolyBevelOp(reg);
+    registerPolyDissolveOp(reg); // dissolve (core/PolyDissolve.h)
+    registerPolyMergeOps(reg);   // merge, collapse (core/PolyMerge.h)
 }
 
 Args polyOpArgs(const PolyOp& op, const Args& args) {
     Args full = args;
+    if (argBool(args, "auto_group", false))
+        for (const std::string& name : op.groupParams) full[name] = true;
     for (const PolyOpParam& p : op.params) {
         auto it = full.find(p.name);
         if (it == full.end()) {
@@ -285,10 +296,36 @@ bool runOrPreview(Document& doc, const std::string& id, const Args& args, PolyOp
     if (!polyOpSelection(doc, *op, s, error)) return false;
     const Args full = polyOpArgs(*op, args);
     PolySelection& sel = doc.polySelection;
+    // Symmetry (poly_op symmetry=x radial=6 local=true, as every command takes it): the op runs once on the selection
+    // plus its mirror partners, so the other side lands in the same undo step.
+    PolyMirrorStats mirror;
+    bool mirrored = false, notMirrored = false;
+    if (args.count("symmetry") || args.count("radial") || args.count("local")) {
+        Symmetry sym;
+        if (!symmetryArg(args, doc.mesh, sym, error)) return false;
+        const PolyMirrorIndex index(doc.mesh, sym);
+        if (index.copyCount() > 0) {
+            if (op->mirrors) {
+                mirror = mirrorPolySelection(doc.mesh, *sel.topo, index, sel.element, s);
+                mirrored = true;
+            } else {
+                notMirrored = true; // runs on the selection alone, and says so
+            }
+        }
+    }
     const PolyOpInput in{doc.mesh, *sel.topo, sel.element, s.vertices, s.edges, s.triangles, s.triangleFlags, s.edgePairs, full};
     if (!op->run(in, out, error)) {
         if (error.empty()) error = op->label + " could not run on this selection";
         return false;
+    }
+    // The notes lead the status (the top bar cuts it at the end): what did not mirror matters more than what did.
+    if (notMirrored) {
+        if (out.message.empty()) out.message = op->label;
+        out.message = "Not mirrored (selection only): " + out.message;
+    }
+    if (mirrored) {
+        if (out.message.empty()) out.message = op->label;
+        out.message = mirror.unmatched ? mirror.text() + ": " + out.message : out.message + " (mirrored)";
     }
     if (out.mesh.triangleCount() == 0 || out.mesh.vertexCount() == 0) {
         error = op->label + " would leave nothing";
@@ -320,12 +357,27 @@ bool previewPolyOp(Document& doc, const std::string& id, const Args& args, PolyO
     return runOrPreview(doc, id, args, out, op, error);
 }
 
+namespace {
+
+// op, plus the symmetry arguments every command takes (radial, radial_axis, local from Masking).
+std::vector<ParamSpec> polyOpCommandParams() {
+    std::vector<ParamSpec> p = {{"op", T::String, "the operation (delete, flip, ...; list: name them all)", true},
+                                {"symmetry", T::String,
+                                 "Mirror axes, e.g. \"x\" or \"xz\": the op also runs on the mirror image of the selection, as one "
+                                 "undo step (default none). Operations that don't follow symmetry yet refuse while it is on.",
+                                 false}};
+    for (ParamSpec& r : radialSymmetryParams()) p.push_back(std::move(r));
+    return p;
+}
+
+} // namespace
+
 void registerPolyOpCommands(CommandRegistry& reg) {
     reg.add({"poly_op",
              "Run a Polygon mode operation on the active Part's selection (poly_select picks it), as one undo step: "
              "op=list names the operations and their parameters; any other parameter of the op is passed as "
              "name=value (its defaults fill in the rest).",
-             {{"op", T::String, "the operation (delete, flip, ...; list: name them all)", true}},
+             polyOpCommandParams(),
              [](Document& doc, const Args& a) -> CommandResult {
                  const std::string id = argString(a, "op");
                  if (id == "list" || id.empty()) {

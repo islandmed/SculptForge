@@ -5,6 +5,7 @@
 // Fast Navigation), Multithreading, what the last stroke cost per dab, and the memory the scene holds. The
 // numbers come from the same instruments as the benchmark (core/Benchmark.h, docs/performance.md).
 #include "app/App.h"
+#include "core/Texture.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
 
@@ -221,7 +222,8 @@ int App::viewSamples() {
     const bool moving = drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || perf_.framesStill < 8;
     size_t triangles = 0;
     for (int i = 0; i < doc_.partCount(); ++i)
-        if (doc_.parts[size_t(i)].visible) triangles += doc_.partMesh(i).triangleCount();
+        if (doc_.parts[size_t(i)].visible) // (an array's copies are drawn in full too: core/PartArray.h)
+            triangles += doc_.partMesh(i).triangleCount() * size_t(partArrayShownItems(doc_, i));
     perf_.movingNow = moving;
     perf_.sceneTriangles = triangles;
     // Turbo (View > Turbo): the lighter proxy from half the threshold, and no antialiasing while the view moves or a
@@ -240,6 +242,12 @@ void App::noteStillness() {
     renderSettings_.stillSeconds = perf_.movingNow ? 0.0 : ImGui::GetTime() - perf_.stillSince;
     renderSettings_.stroking = doc_.sculptor.strokeActive() || strokeFinishing_ || !dabQueue_.empty();
     renderer_.setStroking(renderSettings_.stroking);
+    // A stroke on a 16K texture that costs over 100 ms a dab: say once what helps (the status bar now, the Texture Image panel after).
+    if (!slowTextureHint_ && doc_.sculptor.strokeActive() && dabSeconds_ > 0.1 && hasTexture(doc_.mesh) &&
+        std::max(doc_.mesh.texture->width, doc_.mesh.texture->height) >= kLargeTextureSize) {
+        slowTextureHint_ = true;
+        status_ = textureSlowHint();
+    }
 }
 
 void App::notePerformanceFrame(double syncMs) {

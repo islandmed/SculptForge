@@ -19,6 +19,7 @@
 #include "app/I18n.h"
 #include "core/FaceGroups.h"
 #include "core/Micro.h"
+#include "render/CameraViews.h"
 
 #include <IconsLucide.h>
 
@@ -200,7 +201,7 @@ void App::registerInputActions() {
     add("input.emulate_numpad", "Emulate Numpad", nullptr, "Preferences > Input", "",
         "Blender style: the number keys above the letters work as the numpad (1 front, 3 right, 7 top, 5 "
         "orthographic...), for keyboards without one.",
-        [this] { uiPrefs_.emulateNumpad = !uiPrefs_.emulateNumpad; }, [this] { return uiPrefs_.emulateNumpad; },
+        [this] { setEmulateNumpad(!uiPrefs_.emulateNumpad); }, [this] { return uiPrefs_.emulateNumpad; },
         [this] { return blenderStyle(); });
     add("input.right_click_menu", "Right click opens the Quick Menu", nullptr, "Preferences > Input", "",
         "A right click on the canvas, without dragging, opens the Quick Menu under the cursor (Space "
@@ -253,6 +254,12 @@ void App::registerInputActions() {
         "throughout.",
         [this] { uiPrefs_.hideRingWhileStroking = !uiPrefs_.hideRingWhileStroking; },
         [this] { return uiPrefs_.hideRingWhileStroking; });
+    add("cursor.normal_line", "Show brush normal line", nullptr, "Quick Menu", "",
+        "The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring "
+        "and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in "
+        "Preferences > Cursor.",
+        [this] { uiPrefs_.showBrushNormalLine = !uiPrefs_.showBrushNormalLine; },
+        [this] { return uiPrefs_.showBrushNormalLine; });
     add("input.import_blender", "Import Blender keymap...", ICON_LC_FILE_INPUT, "Preferences > Input", "",
         "Use the keys from a keymap you exported in Blender (Preferences > Keymap > Export, a .py file). Switches "
         "to the Blender style, then takes the navigation and sculpt keys SculptForge has an equivalent for. The "
@@ -270,6 +277,22 @@ void App::registerInputActions() {
         "Show only the face group under the cursor; again, with it isolated, shows everything (Blender: toggle "
         "visibility).",
         [this] { hideGroupUnderCursor(true); });
+    add("visibility.grow_ring", "Grow visible", ICON_LC_EXPAND, "Tool > Visibility", "Ctrl+]",
+        "Show one more ring of faces around the shown part (Ctrl+]); press again to keep walking outwards. With symmetry "
+        "on, the mirrored side grows too. One undo step.",
+        [this] { runCommand("grow_visible", withSymmetryArgs({})); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
+    add("visibility.shrink_ring", "Shrink visible", ICON_LC_SHRINK, "Tool > Visibility", "Ctrl+[",
+        "Hide the outermost ring of faces of the shown part (Ctrl+[); press again to keep walking inwards (takes back "
+        "what Grow visible added). With symmetry on, the mirrored side shrinks too. One undo step.",
+        [this] { runCommand("shrink_visible", withSymmetryArgs({})); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
+    add("visibility.grow_groups", "Grow by groups", ICON_LC_PLUS, "Tool > Visibility", "",
+        "Show the whole face groups next to the shown part, one ring a press (isolate a group, then grow to its neighbours). "
+        "One undo step.",
+        [this] { runCommand("facegroup_grow_visible"); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
+    add("visibility.shrink_groups", "Shrink by groups", ICON_LC_MINUS, "Tool > Visibility", "",
+        "Hide the shown face groups that touch the hidden part, one ring a press (takes back what Grow by groups added). "
+        "One undo step.",
+        [this] { runCommand("facegroup_shrink_visible"); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
     add("visibility.show_all", "Show all", ICON_LC_EYE, "Tool > Visibility", "", "Show every hidden part of the mesh.",
         [this] { runCommand("show_all"); });
     // Remove Hidden (the Face Groups panel's button) as an action: a key in the SculptForge style (applyInputStyle) and a
@@ -359,6 +382,36 @@ void App::registerViewActions() {
         [this] { uiPrefs_.cornerPosition = 0; }, [this] { return uiPrefs_.cornerPosition != 1; });
     add("view.corner_top_right", "Top right", "", "Position: the corner gizmo and the View Figure at the top right of the canvas.",
         [this] { uiPrefs_.cornerPosition = 1; }, [this] { return uiPrefs_.cornerPosition == 1; });
+    // Draw > Camera > View Figure: what the figure in the corner is. The head (as always), a built-in skull, or a model
+    // of the user's: the active Part, or an OBJ file (decimated to a few thousand triangles, kept in the user folder).
+    add("view.figure_head", "Head", "", "View Figure: the shaded head (the default).",
+        [this] { setViewFigure(ViewFigureKind::Head); },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Head); });
+    add("view.figure_planar", "Planar head", "", "View Figure: a head of flat planes, made in SculptForge.",
+        [this] { setViewFigure(ViewFigureKind::Planar); },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Planar); });
+    add("view.figure_skull", "Skull", "", "View Figure: a skull, made in SculptForge.",
+        [this] { setViewFigure(ViewFigureKind::Skull); },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Skull); });
+    add("view.figure_show", "Show View Figure", "", "View Figure: show the small head in the corner again.",
+        [this] { uiPrefs_.showViewFigure = true; }, [this] { return uiPrefs_.showViewFigure; });
+    add("view.figure_anvil", "Anvil", "", "View Figure: an anvil, made in SculptForge.",
+        [this] { setViewFigure(ViewFigureKind::Anvil); },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Anvil); });
+    add("view.figure_model", "Model", "",
+        "View Figure: your own model, the one you last picked with Use active Part or Choose OBJ (the active Part when "
+        "you have not picked one yet).",
+        [this] {
+            if (!viewFigureModelSaved()) setViewFigureFromMesh(doc_.mesh);
+            else setViewFigure(ViewFigureKind::Model);
+        },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Model); });
+    add("view.figure_from_part", "Use active Part", "",
+        "View Figure: show a small copy of the active Part in the corner (decimated, the Part itself is not touched).",
+        [this] { setViewFigureFromMesh(doc_.mesh); });
+    add("view.figure_from_file", "Choose OBJ...", "",
+        "View Figure: pick an .obj file to show in the corner (decimated to a few thousand triangles).",
+        [this] { chooseViewFigureFile(); });
     add("view.ortho", "Orthographic", "Numpad 5",
         "Switch between a perspective and an orthographic view (no foreshortening: sizes don't shrink with depth).",
         [this] {
@@ -371,6 +424,13 @@ void App::registerViewActions() {
         a.icon = ICON_LC_BOX;
         actions_.add(std::move(a));
     }
+    // Fly navigation (FlyNav.cpp): a toggle that is also Hold to fly (a key held longer than a tap ends the flight on its release).
+    add("view.fly", "Fly", "Ctrl+Shift+F",
+        "Fly through the scene: W A S D move, Q and E go down and up, the mouse looks around, the wheel sets the speed and "
+        "Shift is faster. Press it again, Esc or click to land: orbiting then turns about the middle of the view. Hold the "
+        "key instead of tapping it to fly only while it is down. Needs the perspective view (Orthographic off); the keys "
+        "are free outside a flight.",
+        [this] { setFly(!flying_); }, [this] { return flying_; });
     add("view.orbit_left", "Orbit left", "Numpad 4", "Turn the view 15 degrees to the left around the model.",
         [this] { viewOrbitStep(-15.0f, 0.0f); });
     add("view.orbit_right", "Orbit right", "Numpad 6", "Turn the view 15 degrees to the right around the model.",
@@ -440,6 +500,95 @@ void App::registerViewActions() {
         [this] { saveView(savedViewName_); });
     add("view.restore_view", "Restore View", "Numpad 0", "Go back to the view saved or restored last (View > Views).",
         [this] { restoreView(lastSavedView_); });
+    add("view.three_quarter", "3/4 view", "", "Look at the model from a quarter turn off the front, a little above, in "
+        "perspective. Front, Side and Top are the numpad views.", [this] { lookThreeQuarterView(); });
+    // Keys 1-9 go to the Nth saved view (View > Views) where the style leaves those keys free: the Classic sculpting keys
+    // (1-8) and the Blender keys (1-9); on the SculptForge keys they pick brushes, so the views are unbound there (bind
+    // them in Preferences > Input). applyInputStyle sets the keys.
+    for (int n = 1; n <= 9; ++n) {
+        Action a;
+        a.id = "view.recall_" + std::to_string(n);
+        a.label = "Saved view " + std::to_string(n);
+        a.palette = "View";
+        a.description = "Go to the view saved " + std::to_string(n) + (n == 1 ? "st" : n == 2 ? "nd" : n == 3 ? "rd" : "th") +
+                        " in View > Views.";
+        a.run = [this, n] { recallViewSlot(n); };
+        actions_.add(std::move(a));
+    }
+    Action sil;
+    sil.id = "view.silhouette";
+    sil.label = "Silhouette view";
+    sil.icon = ICON_LC_CONTRAST;
+    sil.palette = "View";
+    sil.description = "A small window with the model as a flat dark outline on a light ground, from the view you work in "
+                      "(it follows as you orbit) or from a saved view. A quick check that the form reads at a glance. "
+                      "Costs nothing while it is closed.";
+    sil.run = [this] { showSilhouette_ = !showSilhouette_; };
+    sil.checked = [this] { return showSilhouette_; };
+    actions_.add(std::move(sil));
+}
+
+// Saved views on 1-9 where the digits are free: not on the SculptForge keys (brushes), not 9 on the Classic keys (Quick
+// save), not on the Blender keys while Emulate Numpad makes the number row the numpad.
+void App::applyViewSlotKeys() {
+    const int style = std::clamp(uiPrefs_.inputStyle, 0, 3) == 3 ? 0 : std::clamp(uiPrefs_.inputStyle, 0, 2);
+    for (int n = 1; n <= 9; ++n) {
+        const bool taken = style == 1 || (style == 0 && n == 9) || (style == 2 && uiPrefs_.emulateNumpad);
+        actions_.setDefaultShortcut("view.recall_" + std::to_string(n), taken ? "" : std::to_string(n));
+    }
+}
+
+void App::setEmulateNumpad(bool on) {
+    uiPrefs_.emulateNumpad = on;
+    applyViewSlotKeys();
+}
+
+void App::lookThreeQuarterView() {
+    lookThreeQuarter(camera_);
+    autoOrtho_ = false;
+    status_ = "3/4 view";
+}
+
+void App::recallViewSlot(int slot) {
+    if (slot < 1 || slot > int(savedViews_.size())) {
+        status_ = "No saved view " + std::to_string(slot) + " yet: Save View (Ctrl+Alt+Numpad 0) remembers the current one";
+        return;
+    }
+    restoreView(slot - 1);
+}
+
+void App::renameView(int index, const std::string& requested) {
+    if (index < 0 || index >= int(savedViews_.size())) return;
+    std::string name = requested;
+    name.erase(0, name.find_first_not_of(' '));
+    name.erase(name.find_last_not_of(' ') + 1);
+    if (name.empty()) return;
+    const std::string base = name;
+    for (int n = 2; std::any_of(savedViews_.begin(), savedViews_.end(), [&](const SavedView& v) {
+             return &v != &savedViews_[size_t(index)] && v.name == name;
+         }); ++n)
+        name = base + " " + std::to_string(n); // names stay unique: saving over a name replaces that view
+    savedViews_[size_t(index)].name = name;
+    doc_.modified = true;
+    status_ = "View renamed: " + name;
+}
+
+void App::updateView(int index) {
+    if (index < 0 || index >= int(savedViews_.size())) return;
+    savedViews_[size_t(index)].camera = camera_;
+    lastSavedView_ = index;
+    doc_.modified = true;
+    status_ = "View updated: " + savedViews_[size_t(index)].name;
+}
+
+void App::deleteView(int index) {
+    if (index < 0 || index >= int(savedViews_.size())) return;
+    savedViews_.erase(savedViews_.begin() + index);
+    if (lastSavedView_ == index) lastSavedView_ = -1;
+    else if (lastSavedView_ > index) --lastSavedView_;
+    if (silhouetteSource_ == index) silhouetteSource_ = -1;
+    else if (silhouetteSource_ > index) --silhouetteSource_;
+    doc_.modified = true;
 }
 
 void App::saveView(const std::string& requested) {
@@ -516,6 +665,7 @@ void App::applyInputStyle() {
     // Maya's own view keys on top of the Classic sculpting keys (#134): Alt+F frames the Part, Alt+H resets the view.
     actions_.setDefaultShortcut("view.frame_selected", mayaStyle() ? "Alt+F / Numpad ." : "Numpad .");
     actions_.setDefaultShortcut("view.reset", mayaStyle() ? "Alt+H" : "");
+    applyViewSlotKeys();
     // Brushes: 1-9 and 0 in the SculptForge style; Blender's sculpt-mode letters in the Blender style.
     static const std::pair<BrushType, const char*> kBlenderBrushes[] = {
         {BrushType::Standard, "V"}, {BrushType::Smooth, "S"},        {BrushType::Pinch, "P"},
@@ -669,15 +819,19 @@ void App::frameKeyPress() {
     const Uint64 window = Uint64(uiPrefs_.frameDoubleTapMs) * 1000000ull;
     const bool twice = lastFrameKeyNs_ != 0 && now - lastFrameKeyNs_ < window;
     lastFrameKeyNs_ = twice ? 0 : now;
-    // Pressed again soon with the view where the last press left it: the same target, tighter; a third press, normal.
+    // Pressed again soon with the view where the last press left it: the shown geometry's outline fills the view edge to
+    // edge (frameSilhouette); a third press, normal.
     constexpr Uint64 kTightWindowNs = 1500000000ull;
     const bool again = framePresses_ > 0 && now - lastFrameNs_ < kTightWindowNs && camera_.target == frameSeenTarget_ &&
                        camera_.distance == frameSeenDistance_ && camera_.orientation() == frameSeenOrientation_;
     const bool tight = again && framePresses_ == 1 && !twice;
     framePresses_ = tight ? 2 : twice ? 0 : 1;
     lastFrameNs_ = now;
-    if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) frameView(sceneBounds(), tight);
-    else frameActivePart(tight);
+    if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) {
+        if (!tight || !frameSilhouette()) frameShown(-1, tight);
+    } else {
+        frameActivePart(tight);
+    }
     frameSeenTarget_ = camera_.target;
     frameSeenDistance_ = camera_.distance;
     frameSeenOrientation_ = camera_.orientation();
@@ -685,8 +839,8 @@ void App::frameKeyPress() {
 
 void App::frameActivePart(bool tight) {
     const AABB b = doc_.partBounds(doc_.activePart); // (where it is: a moved linked copy, #94)
-    if (b.valid()) frameView(b, tight);
-    else frameView(sceneBounds(), tight);
+    const bool fitted = tight && b.valid() && frameSilhouette(doc_.activePart);
+    if (!fitted) frameShown(b.valid() ? doc_.activePart : -1, tight);
     noteViewInsideAnotherPart();
 }
 
@@ -703,7 +857,7 @@ void App::noteViewInsideAnotherPart() {
 // A press that started no stroke because the pointer is over another Part, not the one being sculpted (brushes work
 // on the active Part only; the press orbits instead). Said once per press, so "the pen can't sculpt" has an answer.
 void App::notePressOnAnotherPart(float x, float y) {
-    if (doc_.partCount() < 2 || !doc_.activePartInfo().visible) return;
+    if (doc_.partCount() < 2 || !doc_.activePartInfo().visible || renderSettings_.xray) return;
     const int other = pickPart(x, y);
     if (other < 0 || other == doc_.activePart) return;
     const uint64_t key = uint64_t(doc_.activePartInfo().id) << 32 | doc_.parts[size_t(other)].id;
@@ -723,7 +877,7 @@ void App::centreViewOnPointer(float x, float y) {
     doc_.syncBvh();
     RayHit hit;
     glm::vec3 point;
-    if (pickPart(x, y, &hit) >= 0) point = hit.position; // any visible Part, where the pointer is
+    if (pickShown(x, y, &hit) >= 0) point = hit.position; // any shown Part, where the pointer is
     else { // the background: the point on the view plane through the orbit target (a pan to it, nothing else)
         glm::vec3 origin, dir;
         canvasRay(x, y, origin, dir);
@@ -921,7 +1075,7 @@ std::vector<std::string> App::navWarningLines() const {
 // defaults, and the pen's side buttons as Preferences > Tablet's defaults.
 void App::resetNavigationBindings() {
     for (const char* id : kNavHoldActions) actions_.resetShortcut(id);
-    for (const char* id : {"view.frame", "view.frame_selected", "view.reset", "view.frame_last_stroke", "view.orbit_left", "view.orbit_right",
+    for (const char* id : {"view.frame", "view.frame_selected", "view.reset", "view.frame_last_stroke", "view.fly", "view.orbit_left", "view.orbit_right",
                            "view.orbit_up", "view.orbit_down", "view.pan_left", "view.pan_right", "view.pan_up", "view.pan_down",
                            "view.zoom_in", "view.zoom_out"})
         if (actions_.find(id)) actions_.resetShortcut(id);
@@ -942,7 +1096,7 @@ void App::drawInputSection() {
     drawInputStyleRow();
     if (blenderStyle()) {
         bool emulate = uiPrefs_.emulateNumpad;
-        if (ImGui::Checkbox(tr("Emulate Numpad"), &emulate)) uiPrefs_.emulateNumpad = emulate;
+        if (ImGui::Checkbox(tr("Emulate Numpad"), &emulate)) setEmulateNumpad(emulate);
         ui::HelpAction(*this, "input.emulate_numpad");
     }
     if (classicStyle()) {
@@ -987,6 +1141,15 @@ void App::drawInputSection() {
                  "Roll the view against your fingers when you twist two fingers on a touch screen or trackpad. Off: the "
                  "view rolls with them. A rotation lock (Turntable, X or Z axis) ignores the twist.",
                  "Preferences > Input");
+    {
+        bool fingersNav = touchFingersNavigate(); // (Auto shows what it is: on once a pen has been used here)
+        if (ui::Checkbox("Fingers navigate, pen sculpts##input.touch_finger_nav", &fingersNav)) uiPrefs_.touchFingerNav = fingersNav ? 1 : 0;
+        ui::HelpText("Fingers navigate, pen sculpts", nullptr,
+                     "On a touch screen with a pen: one finger turns the view, two fingers pan, pinch and twist it, a "
+                     "two-finger tap undoes, and fingers resting beside the pen are ignored. Only the pen sculpts. It "
+                     "starts on once a pen has been used on this computer (on Android a finger sculpts until you turn it on).",
+                     "Preferences > Input");
+    }
     ImGui::TextDisabled("%s", tr("Touch gestures (over the 3D view)"));
     ui::Checkbox("Two-finger tap undoes##input.touch_tap_undo", &uiPrefs_.touchTapUndo);
     ui::HelpText("Two-finger tap undoes", nullptr,
@@ -1124,6 +1287,9 @@ void App::drawCursorSection() {
     if (ui::Checkbox("Cursor follows surface##input.surface_cursor", &surfaceCursor))
         uiPrefs_.cursorFollowsSurface = surfaceCursor;
     ui::HelpAction(*this, "input.surface_cursor");
+    bool normalLine = uiPrefs_.showBrushNormalLine;
+    if (ui::Checkbox("Show brush normal line##cursor.normal_line", &normalLine)) uiPrefs_.showBrushNormalLine = normalLine;
+    ui::HelpAction(*this, "cursor.normal_line");
     bool hideRing = uiPrefs_.hideRingWhileStroking;
     if (ui::Checkbox("Hide ring while stroking##cursor.hide_ring_stroking", &hideRing)) uiPrefs_.hideRingWhileStroking = hideRing;
     ui::HelpAction(*this, "cursor.hide_ring_stroking");
@@ -1135,9 +1301,10 @@ void App::drawZIntensitySlider(const char* id) {
     float& value = heldIntensity(); // the main one, Smooth's own, or the Shift / Ctrl brush's own (ModifierBrush.cpp)
     const std::string name = heldIntensityName();
     float shown = value * 100.0f;
+    ui::DefaultNextOf(value, 100.0f);
     if (ui::SliderInside(id, &shown, 1.0f, 100.0f, (name + " %.0f").c_str()))
         value = std::clamp(shown / 100.0f, 0.01f, 1.0f);
-    ui::HelpText(name.c_str(), "U",
+    ui::HelpTextKey(*this, name.c_str(), "ui.strength_popup",
                  smooth ? "How strongly Smooth works. Smooth keeps its own value: hold Shift to see and "
                           "set it. Ctrl+click to type."
                  : name != "Intensity"
@@ -1154,15 +1321,33 @@ void App::drawZIntensitySlider(const char* id) {
 // ---------------------------------------------------------------------------
 
 void App::groupMasked() {
+    const auto remember = [this](uint32_t group) {
+        groupedMasks_.push_back({doc_.activePart, undoTopStep(), group});
+        if (groupedMasks_.size() > 8) groupedMasks_.erase(groupedMasks_.begin()); // (a press, its undo and redo)
+    };
     if (anyMasked(doc_.mesh)) {
+        const uint32_t group = nextFaceGroupId(doc_.mesh);
         runCommand("facegroup_from_mask");
         if (lastCommandOk_) {
             const std::string message = status_;
             runCommand("mask_clear");
             status_ = message;
+            remember(group);
         }
     } else {
-        runCommand("facegroup_merge_visible");
+        // Pressed again with nothing masked and nothing done since (an undo of it included): the same group in another
+        // colour, one undo step. Anything else keeps the old meaning, everything visible in one group.
+        const auto last = std::find_if(groupedMasks_.begin(), groupedMasks_.end(), [this](const GroupedMask& g) {
+            return g.part == doc_.activePart && g.topStep == undoTopStep();
+        });
+        if (last != groupedMasks_.end()) {
+            const uint32_t from = last->group, group = nextFaceGroupId(doc_.mesh);
+            runCommand("facegroup_reroll", {{"group", double(from)}});
+            if (lastCommandOk_) remember(group);
+        } else {
+            groupedMasks_.clear();
+            runCommand("facegroup_merge_visible");
+        }
     }
     if (lastCommandOk_) renderSettings_.showFaceGroups = true; // like the panel's buttons: show the result
 }
@@ -1205,6 +1390,7 @@ void App::openQuickMenu() {
     quickMenu_.keyHeld = true;
     quickMenu_.untilLeave = false;
     quickMenu_.openedFrame = ImGui::GetFrameCount();
+    helpSearch_.reset("quickmenu"); // Search help starts empty; a tap of Space (not a held one) puts the cursor in it
 }
 
 void App::rightClickRelease() {
@@ -1215,6 +1401,16 @@ void App::rightClickRelease() {
         zsMenu_.open = click;
         return;
     }
+    if (tubeMenu_.armed) { // on a point of the active tube: its menu instead (PanelTube.cpp)
+        tubeMenu_.armed = false;
+        tubeMenu_.open = click;
+        return;
+    }
+    if (figMenu_.armed) { // on the View Figure: its menu instead
+        figMenu_.armed = false;
+        figMenu_.open = click;
+        return;
+    }
     if (!click || !uiPrefs_.rightClickQuickMenu) return;
     // Opened as a tap of Space would: it stays until a click elsewhere or Esc.
     quickMenu_.open = true;
@@ -1223,6 +1419,8 @@ void App::rightClickRelease() {
     quickMenu_.keyHeld = false;
     quickMenu_.untilLeave = false;
     quickMenu_.openedFrame = ImGui::GetFrameCount();
+    helpSearch_.reset("quickmenu");
+    if (!ui::TouchLayout()) helpSearch_.requestFocus("quickmenu"); // the cursor is in the box (fingers tap it: no keyboard unasked)
 }
 
 void App::quickMenuKeyUp() {
@@ -1231,6 +1429,7 @@ void App::quickMenuKeyUp() {
     if (!quickMenu_.open) return;
     // Held: let go to close, unless the pointer is on the menu (then it stays until it leaves).
     const bool tap = ImGui::GetTime() - quickMenu_.openedAt < kQuickMenuTapSeconds;
+    if (tap && !ui::TouchLayout()) helpSearch_.requestFocus("quickmenu");
     ImGuiWindow* w = ImGui::FindWindowByName("Quick Menu##quickmenu");
     const bool over = w && ImGui::IsMouseHoveringRect(w->Pos, ImVec2(w->Pos.x + w->Size.x, w->Pos.y + w->Size.y), false);
     if (!tap && !over) quickMenu_.open = false;
@@ -1249,6 +1448,20 @@ void App::drawQuickMenu() {
     const ImVec2 tileSize(tile, tile + (fontSmall_ ? fontSmall_->FontSize : 12.0f) + 4.0f * s);
     const float width = 4 * tile + 3 * ImGui::GetStyle().ItemSpacing.x + 188.0f * s;
     ImGui::SetNextWindowPos(ImVec2(quickMenu_.at.x - width * 0.5f, quickMenu_.at.y - tile * 0.5f), ImGuiCond_Appearing);
+    if (helpSearch_.showingResults("quickmenu") || helpSearch_.fieldHasKeyboard("quickmenu")) {
+        // Search help's answers make the menu taller: it moves up to stay on the screen, and on a touch screen to the top, where
+        // the on-screen keyboard (which rises over the lower half) does not cover the box.
+        const ImGuiViewport* vp = ImGui::GetMainViewport();
+        ImGuiWindow* self = ImGui::FindWindowByName(tr("Quick Menu##quickmenu"));
+        const float h = self ? self->Size.y : 360.0f * s, margin = 6.0f * s;
+        float y = quickMenu_.at.y - tile * 0.5f;
+        // (Kept there while there are answers, not only while the keyboard is up: a finger on a row's button closes the keyboard,
+        // and a menu that dropped back down under that finger ran the wrong row.)
+        if (ui::TouchLayout()) y = shell_.title.y + shell_.title.h + 4.0f * s;
+        y = std::clamp(y, margin, std::max(margin, vp->Size.y - h - margin));
+        ImGui::SetNextWindowPos(ImVec2(std::max(4.0f * s, std::min(quickMenu_.at.x - width * 0.5f, vp->Size.x - width - 4.0f * s)), y),
+                                ImGuiCond_Always);
+    }
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::u32(theme::panelBg)); // the look's own grey, no blue tint, opaque
@@ -1256,6 +1469,13 @@ void App::drawQuickMenu() {
     if (ImGui::Begin(tr("Quick Menu##quickmenu"), nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing)) {
+        // Search help on top (HelpSearch.h): typing replaces the menu below with the answers, clearing it brings it back.
+        const float menuW = 4 * tile + 3 * ImGui::GetStyle().ItemSpacing.x + 188.0f * s + 8.0f * s;
+        const HelpSearch::Drawn found = helpSearch_.draw(*this, "quickmenu", menuW, false);
+        if (found.done) close = true;
+        if (found.active) ImGui::Dummy(ImVec2(menuW, 1.0f));
+        else ImGui::Separator();
+        if (!found.active) {
         ImGui::BeginGroup();
         drawBrushTile("##qm_brush", tileSize);
         ImGui::SameLine();
@@ -1271,24 +1491,33 @@ void App::drawQuickMenu() {
         ui::ActionButton(*this, "view.cursor_surface", ImVec2(viewW, 0));
         ImGui::SameLine();
         ui::ActionButton(*this, "view.pbr_toggle", ImVec2(viewW, 0));
+        ui::ActionButton(*this, "cursor.normal_line", ImVec2(4.0f * tile + 3.0f * ImGui::GetStyle().ItemSpacing.x, 0)); // (its own row: the label is long)
+        // X-Ray's See-through amount right under its button: the Parts panel's own slider, so one value everywhere.
+        drawSeeThroughSlider("##qm_seethrough", true, 4.0f * tile + 3.0f * ImGui::GetStyle().ItemSpacing.x); // (an auto-sized window: never -1)
+        // The symmetry switches (a member's request: X is turned off often): the toolbar buttons' own actions, so the
+        // state, the undo and the key hints are the same everywhere.
+        ui::Segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z", "transform.symmetry_radial"},
+                      4.0f * tile + 3.0f * ImGui::GetStyle().ItemSpacing.x);
         ImGui::EndGroup();
         ImGui::SameLine(0.0f, 8.0f * s);
         ImGui::BeginGroup();
         const float sw = 180.0f * s; // "Size 60 px  289 mm" whole
         ImGui::SetNextItemWidth(sw);
-        drawSizeSlider("##qm_drawsize", "Quick Menu", "Brush radius in screen pixels (0.5 to 800), and in mm on the surface.");
+        drawSizeSlider("##qm_drawsize", "Quick Menu", "Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.");
         float focal = focalShift_ * 100.0f;
         ImGui::SetNextItemWidth(sw);
+        ui::DefaultNextOf(focalShift_, 100.0f); // (right-click: Reset to default, ValueReset.h)
         if (ui::SliderInside("##qm_focal", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
-        ui::HelpText("Falloff", "O", "Below 0: a broad, hard tip. Above 0: a soft point.", "Quick Menu");
+        ui::HelpTextKey(*this, "Falloff", "ui.focal_popup", "Below 0: a broad, hard tip. Above 0: a soft point.", "Quick Menu");
         const bool smooth = activeBrush() == BrushType::Smooth;
         float& zValue = heldIntensity(); // (Smooth's or the Shift / Ctrl brush's own while its key is held)
         const std::string zName = heldIntensityName() + " %.0f";
         float z = zValue * 100.0f;
         ImGui::SetNextItemWidth(sw);
+        ui::DefaultNextOf(zValue, 100.0f);
         if (ui::SliderInside("##qm_z", &z, 1.0f, 100.0f, zName.c_str()))
             zValue = z / 100.0f;
-        ui::HelpText("Intensity", "U",
+        ui::HelpTextKey(*this, "Intensity", "ui.strength_popup",
                      paintMode_ && !smooth ? "How strongly painting colours the surface." : "How strongly the brush changes the surface.",
                      "Quick Menu");
         if (paintMode_) { // Intensity above is the Colour intensity (#164): the same slider twice would only confuse
@@ -1296,8 +1525,9 @@ void App::drawQuickMenu() {
         } else {
             float rgb = rgbIntensity_ * 100.0f;
             ImGui::SetNextItemWidth(sw);
+            ui::DefaultNextOf(rgbIntensity_, 100.0f);
             if (ui::SliderInside("##qm_rgb", &rgb, 1.0f, 100.0f, "Colour intensity %.0f")) rgbIntensity_ = rgb / 100.0f;
-            ui::HelpText("Colour intensity", "I", "How strongly painting colours the surface.", "Quick Menu");
+            ui::HelpTextKey(*this, "Colour intensity", "ui.rgb_popup", "How strongly painting colours the surface.", "Quick Menu");
         }
         ImGui::EndGroup();
         ui::Segmented(*this, {"draw.raise", "draw.lower"}, 2 * tile + ImGui::GetStyle().ItemSpacing.x);
@@ -1305,8 +1535,6 @@ void App::drawQuickMenu() {
         ui::Segmented(*this, {"draw.sculpt", "draw.paint"}, 2 * tile + ImGui::GetStyle().ItemSpacing.x);
         ImGui::SameLine();
         ui::ActionButton(*this, "draw.rgb");
-        ImGui::SameLine();
-        ui::ActionButton(*this, "transform.symmetry_x");
         // Remesh and Remove Hidden one right click away (a member request, in both layouts): Quick Remesh
         // (the Voxel Remesh at Tool > Remesh's Resolution, in the background), Quad Remesh and Remove Hidden. One row, no rings.
         const float third = (width - 2.0f * ImGui::GetStyle().ItemSpacing.x) / 3.0f; // (the rows above)
@@ -1315,6 +1543,7 @@ void App::drawQuickMenu() {
         ui::ActionButton(*this, "geometry.qremesh", ImVec2(third, 0));
         ImGui::SameLine();
         ui::ActionButton(*this, "visibility.delete_hidden", ImVec2(third, 0));
+        } // (!found.active: the menu itself)
         const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right);
         const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
         if (clicked && !hovered && ImGui::GetFrameCount() > quickMenu_.openedFrame + 1) close = true;
@@ -1333,11 +1562,14 @@ void App::drawQuickMenu() {
 // ---------------------------------------------------------------------------
 
 // A left press on the background (no surface under it): with the preference on, the stroke waits until the drag
-// reaches the model. Alt+drag still navigates and Ctrl+Shift still draws the hide / show shapes; the mask shapes
-// (MaskLasso, MaskRect) and every other tool took the press before this.
+// reaches the model. Alt (subtract) waits too: it only flips the direction, so a pan needs Lock camera off (or the
+// middle button). Ctrl+Shift still draws the hide / show shapes; the mask shapes (MaskLasso, MaskRect) and every
+// other tool took the press before this. Over another visible Part (not in X-Ray, where the others are see-through
+// and the press is background), or a few points off the active one, the stroke waits whatever the preference says: that
+// press never turns the view or pans it (the brush works on the active
+// Part only, so it sculpts once the drag reaches it).
 bool App::airStrokeMouseDown(float x, float y, SDL_Keymod mod) {
-    const SDL_Keymod keys = SDL_GetModState(); // the keyboard itself (blenderMods turns Ctrl into Alt)
-    if (!airStrokeStarts(uiPrefs_.airStrokes, (keys & SDL_KMOD_ALT) != 0, ctrlDown(mod) && (mod & SDL_KMOD_SHIFT),
+    if (!airStrokeStarts(uiPrefs_.airStrokes, !uiPrefs_.airStrokes && pressNearPart(x, y), ctrlDown(mod) && (mod & SDL_KMOD_SHIFT),
                          previewLod_ >= 0 || !insertType_.empty()))
         return false;
     drag_ = Drag::AirStroke;
@@ -1346,6 +1578,18 @@ bool App::airStrokeMouseDown(float x, float y, SDL_Keymod mod) {
     airX_ = x;
     airY_ = y;
     return true;
+}
+
+// A press that missed the active Part but is over another visible one, or within kPartPickTolerance of the active one.
+// Only with a Part to sculpt (a hidden one has no surface to wait for).
+bool App::pressNearPart(float x, float y) {
+    if (!doc_.activePartInfo().visible) return false;
+    if (doc_.partCount() > 1 && !renderSettings_.xray && pickPart(x, y) >= 0) return true; // (X-Ray: the others are see-through, background)
+    static const float kRing[8][2] = {{1, 0}, {0.7071f, 0.7071f}, {0, 1}, {-0.7071f, 0.7071f}, {-1, 0}, {-0.7071f, -0.7071f}, {0, -1}, {0.7071f, -0.7071f}};
+    RayHit hit;
+    for (const auto& d : kRing)
+        if (pick(x + d[0] * kPartPickTolerance, y + d[1] * kPartPickTolerance, hit)) return true;
+    return false;
 }
 
 // The waiting stroke begins at the first point over the surface, exactly as a press there would: the stroke path,

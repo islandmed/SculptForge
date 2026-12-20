@@ -1,0 +1,3 @@
+• Android and tablet top bars
+• Welcome window on iPad and Android
+• Everything in SculptForge 0.16.10: the full list is at sculptforge.app/guide/whats-new.html

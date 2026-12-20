@@ -32,6 +32,10 @@ struct DrapeRequest {
     float windHeading = 0.0f;
     float windLift = 0.0f;
     float gusts = 0.0f;
+    // Fold guides (the Part's curves, drawn with the Fold Guides brush): how strongly folds form along them, 0..1 (0: the
+    // curves are ignored), and how far from a curve that reaches, as a share of the Part's size.
+    float foldStrength = 0.5f;
+    float foldWidth = 0.04f;
 };
 // The request's wind as a velocity (m/s, the sculpt's axes), and the solver settings for it. In wind the cloth folds
 // onto itself (a flag), so with the scene's mean edge given it also keeps particles half an edge apart; a still drape

@@ -69,8 +69,11 @@ click "Polygon/All"
 expect_value poly_selected == $faces
 click "Polygon/None"
 
-# A box drag selects the faces inside it that face the camera; the background click deselects.
+# A box drag selects the faces inside it that face the camera; the background click deselects. (A drag from empty space
+# turns the view unless Box select from empty space is on, or Shift / Ctrl are held: poly_orbit.sfui.)
 hold none
+click "Polygon/Box select from empty space"
+expect_value poly_box_from_empty == 1
 drag_path -0.1 -0.1 0.55 0.55
 expect_value poly_selected > 0
 expect_value poly_selected < $faces

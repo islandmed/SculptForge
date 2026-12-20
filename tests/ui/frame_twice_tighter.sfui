@@ -1,5 +1,6 @@
-# F pressed twice (within 1.5 s, the view left alone) frames the same target with about half the margin; a third press,
-# or a press after the view moved or the time ran out, frames normally again. One Part, then several (Classic keys).
+# F pressed twice (within 1.5 s, the view left alone) fits the shown geometry's projected outline to the free area (<= 2% empty
+# on the limiting axis, nothing clipped); a third press, or a press after the view moved or the time ran out, frames normally
+# again, the same as the first. One Part, then several (Classic keys); perspective and orthographic.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=3
 input_style classic
@@ -7,12 +8,16 @@ mouse_move 0.5 0.5
 key f
 remember camera_distance normal
 wait 0.5
+expect_value silhouette_empty_pct > 3
 key f
 expect_value camera_distance < $normal
-expect_value camera_distance > $normal*0.9
+expect_value silhouette_empty_pct >= 0
+expect_value silhouette_empty_pct <= 2
+expect_value silhouette_clipped_px == 0
 wait 0.5
 key f
 expect_value camera_distance == $normal
+expect_value silhouette_empty_pct > 3
 # The view moved between: normal again.
 wait 0.5
 key f
@@ -24,6 +29,20 @@ expect_value camera_distance == $normal
 wait 2.0
 key f
 expect_value camera_distance == $normal
+# Orthographic: the same promise.
+wait 2.0
+key numpad5
+wait 0.2
+key f
+wait 0.6
+key f
+expect_value silhouette_empty_pct >= 0
+expect_value silhouette_empty_pct <= 2
+expect_value silhouette_clipped_px == 0
+wait 0.6
+key f
+expect_value silhouette_empty_pct > 3
+key numpad5
 # Several Parts: F frames the active Part; a second F after the double-tap window is that Part tighter.
 run part_append type=sphere size=0.2 name=Eye
 wait 2.0
@@ -39,3 +58,24 @@ expect_value camera_distance == $part
 wait 0.05
 key f
 expect_value camera_distance > $part
+# A head from the side, then the 3/4 view: the outline, not the sphere, fills the view (shots: first, second, third press).
+run new_head
+input_style classic
+wait 2.0
+key f
+orbit 70 10
+wait 0.3
+key f
+wait 2.0
+key f
+shot frame-first
+wait 0.6
+key f
+expect_value silhouette_empty_pct >= 0
+expect_value silhouette_empty_pct <= 2
+expect_value silhouette_clipped_px == 0
+shot frame-second
+wait 0.6
+key f
+expect_value silhouette_empty_pct > 3
+shot frame-third

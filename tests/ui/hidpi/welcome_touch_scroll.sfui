@@ -25,6 +25,8 @@ shot welcome-scroll-down
 touch_drag_at 0.5 0.2 0.5 0.7
 wait_idle 10
 expect_value welcome_scrolled_px == 0
-# A tap on a body button still presses it.
+# A tap on a body button still presses it (scrolled down to it: the rows are a finger tall, the layout has no shrunk text).
+touch_drag_at 0.5 0.8 0.5 0.2
+wait_idle 10
 touch_tap "Maya##welcome.from"
 expect_value input_style == 3

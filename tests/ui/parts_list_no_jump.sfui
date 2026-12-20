@@ -1,0 +1,66 @@
+# The Parts list never jumps under a click (member the_grass_trainer): a click on a row you can see leaves the list
+# exactly where it was; a Part chosen from outside the list (here the command, as a viewport pick is) scrolls the
+# list only as far as it takes to show its row.
+run new_sphere subdivisions=2 ; part_rename to=P0
+run part_append type=sphere ; part_rename to=P1
+run part_append type=sphere ; part_rename to=P2
+run part_append type=sphere ; part_rename to=P3
+run part_append type=sphere ; part_rename to=P4
+run part_append type=sphere ; part_rename to=P5
+run part_append type=sphere ; part_rename to=P6
+run part_append type=sphere ; part_rename to=P7
+run part_append type=sphere ; part_rename to=P8
+run part_append type=sphere ; part_rename to=P9
+run part_append type=sphere ; part_rename to=P10
+run part_append type=sphere ; part_rename to=P11
+expect_value parts == 12
+wait 0.5
+shot list-top
+
+# The newest Part is active and the list shows it (scrolled down to it).
+expect_value active_part == 11
+wait 0.3
+remember item_h:Parts/P11 rowh   # (a row's height: the checks below are in rows, whatever the scale)
+expect_value parts_scroll_y > $rowh*3   # (12 rows in a window of 6: scrolled well down)
+shot list-scrolled
+
+# Click a visible row (the one near the top of the window): the list does not move at all.
+remember parts_scroll_y before
+click "Parts/P8"
+wait 0.4
+expect_value active_part == 8
+expect_value parts_scroll_y == $before
+click "Parts/P6"
+wait 0.4
+expect_value active_part == 6
+expect_value parts_scroll_y == $before
+
+# From outside the list: a Part above the window scrolls it just to the top edge, not to the middle.
+run part_select index=0
+wait 0.4
+expect_value active_part == 0
+expect_value parts_scroll_y == 0
+# One below the window (rows 0..5 show): row 7 comes in at the bottom edge, two rows down (about 2.6 row heights), not centred (about 5.7).
+run part_select index=7
+wait 0.4
+expect_value active_part == 7
+expect_value parts_scroll_y > $rowh*1.5
+expect_value parts_scroll_y < $rowh*4
+shot from-outside
+
+# The wheel takes the active Part (7) out of view; a click on a row you can see still leaves the list exactly where it is,
+# it does not scroll back to show the old active Part (a member's second report, artist-qa 12-17).
+wheel_item "Parts/P7" 0 600
+wait 0.4
+expect_value active_part == 7
+expect_value parts_scroll_y < $rowh*0.5
+remember parts_scroll_y wheeled
+click "Parts/P4"
+wait 0.4
+expect_value active_part == 4
+expect_value parts_scroll_y == $wheeled
+click "Parts/P2"
+wait 0.4
+expect_value active_part == 2
+expect_value parts_scroll_y == $wheeled
+shot wheeled-then-click

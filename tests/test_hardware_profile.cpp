@@ -561,7 +561,7 @@ TEST(hw_cpu_benchmarks) {
     if (const char* v = std::getenv("SF_BENCH_LIMITS"); v && std::string(v) == "1") {
         std::printf("  memory %.1f GB/s, dab %.3f ms (%.0f vertices)\n", c.memoryGBps, c.dabMs, c.dabVertices);
         CHECK(c.memoryGBps > 2.0);
-        CHECK(c.dabMs < 5.0);
+        CHECK(c.dabMs < 5.0); // timing-ok: only with SF_BENCH_LIMITS=1 (above)
     }
 }
 
@@ -642,7 +642,7 @@ TEST(governor_hysteresis_with_noise) {
     const int settled = g.adjustments();
     for (int i = 0; i < 5000; ++i) g.addFrame(v.frame(g));
     CHECK(g.adjustments() - settled <= 1); // noise inside the dead band changes nothing
-    CHECK(v.cost(g) <= g.targetMs());
+    CHECK(v.cost(g) <= g.targetMs()); // timing-ok: the simulated frame cost, not a clock
     // Dead band: a frame cost between 60% and 100% of the target holds the budget.
     FrameGovernor h(cfg, 10'000'000);
     for (double fraction : {0.62, 0.8, 0.98}) {

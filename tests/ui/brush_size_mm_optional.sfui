@@ -1,0 +1,18 @@
+# The brush size in mm is optional (a member's request): the Size slider reads "Size 60 px" by default, and
+# Preferences > Interface > Show brush size in mm, or the right-click menu of the Size slider, adds the real size.
+run ui_look look=forge layout=sculptforge
+run new_sphere subdivisions=3
+mouse_move 0.5 0.5
+wait 0.2
+expect_value show_brush_mm_pref == 0
+expect_text "Size"
+expect_no_text " px, "
+shot brush_size_mm_off
+# The Size slider's own menu.
+right_click "##drawsize"
+click "Show brush size in mm"
+expect_value show_brush_mm_pref == 1
+mouse_move 0.5 0.5
+wait 0.2
+expect_text " px, "
+shot brush_size_mm_on

@@ -1,0 +1,55 @@
+# cold
+# Hiding part of a Dynamic-topology mesh (#244, 0.16.16: "a mess of spiky shards"). Dynamic topology's collapses leave the
+# mesh with fewer triangles than the layout the renderer made; the hide then sent the layout's index chunks into a buffer sized
+# for the mesh (GL_INVALID_VALUE: the chunk stayed unset, drawn as shards on a GPU that leaves a new buffer as it was). No GL
+# error may come of it, the patches match the mesh, and the frame is the one the same mesh gives sent up whole.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 30
+brush_size 150
+run qremesh target=5000 method=v2 symmetry=x quality=false
+wait_idle 60
+run dyntopo enabled=true detail=50
+expect_value gl_errors == 0
+remember triangles before
+click "Crease##brush.crease"
+stroke 0.30 0.35 0.65 0.40
+stroke 0.30 0.50 0.65 0.55
+stroke 0.35 0.30 0.35 0.70
+click "Smooth##brush.smooth"
+stroke 0.30 0.40 0.65 0.45
+stroke 0.30 0.55 0.65 0.60
+stroke 0.60 0.30 0.60 0.70
+click "Crease##brush.crease"
+stroke 0.40 0.30 0.50 0.70
+click "Smooth##brush.smooth"
+stroke 0.30 0.30 0.70 0.35
+stroke 0.30 0.62 0.70 0.67
+expect_value render_patch_errors == 0
+expect_value gl_errors == 0
+# Hide a part: the layout's indices go up again, now for fewer triangles than it holds.
+run hide_rect x0=0.05 y0=-0.5 x1=0.6 y1=0.1 inside=true
+expect_value hidden > 0
+expect_value gl_errors == 0
+expect_value render_patch_errors == 0
+wait_idle 30
+expect_value mesh_max_edge < 0.12
+expect_value render_stale_diff < 0.3
+# Sculpt on, hide more, show all.
+click "Crease##brush.crease"
+stroke 0.30 0.45 0.65 0.50
+stroke 0.35 0.60 0.60 0.40
+click "Smooth##brush.smooth"
+stroke 0.30 0.50 0.70 0.55
+run hide_rect x0=-0.7 y0=-0.2 x1=-0.1 y1=0.4 inside=true
+expect_value gl_errors == 0
+expect_value render_patch_errors == 0
+run show_all
+expect_value gl_errors == 0
+expect_value render_patch_errors == 0
+wait_idle 30
+expect_value render_stale_diff < 0.3
+shot after_hide

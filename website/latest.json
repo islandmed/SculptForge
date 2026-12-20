@@ -1,19 +1,15 @@
 {
-  "version": "0.15.0",
+  "version": "0.16.17",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Glass, water and diamond Parts",
-    "Face group brush: paint face groups straight onto the model",
-    "Paint blend modes: Multiply, Screen, Overlay and more on the Paint brush",
-    "18 new primitives: gears, bevelled boxes, coils, stairs and more",
-    "Quad Remesh fuses a kitbash in one click"
+    "Start from a parametric head"
   ],
   "support": {
     "founding": {
-      "taken": 19,
+      "taken": 29,
       "limit": 100
     },
-    "member_requests_this_release": 14
+    "member_requests_this_release": 10
   }
 }

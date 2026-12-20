@@ -14,7 +14,8 @@ name: Packages
 # Integrity: the release promotes only artifacts of a successful run of THIS workflow triggered by a maintainer's push
 # to `staging` or `main` for the tagged commit or one with the same key (tools/release/staged_run.py, in release.yml and
 # scripts/release.sh; release.yml recomputes both keys from git). Every package gets a GitHub
-# artifact attestation (job permissions id-token/attestations: write, nothing else) and job sums records their SHA-256;
+# artifact attestation (job permissions id-token/attestations: write, nothing else; tried twice, since Sigstore's log answers
+# HTTP 500 now and then, and a second failure fails the job; a job reusing an earlier run builds and attests nothing) and job sums records their SHA-256;
 # release.yml checks both before publishing (tools/release/verify_staged.py). Artifacts are kept 14 days.
 # Compiler caches are restored here but saved only by branch runs (pushes to main or staging, maintainers' own
 # dispatches): never from a tag (a release that calls this builds from main's cache and writes nothing) and
@@ -142,7 +143,7 @@ jobs:
           path: .deps
           key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', 'packaging/linux/build-appimage.sh', '.github/workflows/packages.yml') }}
           restore-keys: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-linux-${{ matrix.arch }}.${{ github.sha }}
@@ -158,7 +159,7 @@ jobs:
           cmake --build build --parallel 4
           ccache -s
       - if: env.SAVE_CACHE == 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-linux-${{ matrix.arch }}.${{ github.sha }}
@@ -193,7 +194,20 @@ jobs:
             build/*.AppImage
             build/*.AppImage.zsync
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: |
+            build/*.deb
+            build/*.tar.gz
+            build/*.AppImage
+            build/*.AppImage.zsync
+            build/*.mcpb
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             build/*.deb
@@ -229,7 +243,7 @@ jobs:
           path: build-flatpak/state/downloads
           key: flatpak-src-${{ matrix.arch }}-${{ hashFiles('packaging/flatpak/*.yml') }}
           restore-keys: flatpak-src-${{ matrix.arch }}-
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build-flatpak/state/ccache
           key: ccache-pkg-flatpak-${{ matrix.arch }}.${{ github.sha }}
@@ -237,7 +251,7 @@ jobs:
       - name: Build the bundle (packaging/flatpak/org.sculptforge.SculptForge.yml; the SDK's ccache)
         run: SF_FLATPAK_CCACHE=1 packaging/flatpak/build.sh dist
       - if: env.SAVE_CACHE == 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build-flatpak/state/ccache
           key: ccache-pkg-flatpak-${{ matrix.arch }}.${{ github.sha }}
@@ -255,7 +269,15 @@ jobs:
           name: flatpak-${{ matrix.arch }}
           path: dist/*.flatpak
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: dist/*.flatpak
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*.flatpak
 
@@ -306,7 +328,7 @@ jobs:
           echo "/opt/${f%.tar.gz}" >> "$GITHUB_PATH"
           echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
           echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-${{ matrix.suffix }}-${{ matrix.arch }}.${{ github.sha }}
@@ -336,7 +358,7 @@ jobs:
           cmake --build build --parallel 4
           ccache -s
       - if: env.SAVE_CACHE == 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-${{ matrix.suffix }}-${{ matrix.arch }}.${{ github.sha }}
@@ -356,7 +378,17 @@ jobs:
             build/*.rpm
             build/*.tar.gz
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: |
+            build/*.rpm
+            build/*.tar.gz
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             build/*.rpm
@@ -387,7 +419,7 @@ jobs:
           echo "$RUNNER_TEMP/ccache-4.14.2-darwin" >> "$GITHUB_PATH"
           echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
           echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-macos.${{ github.sha }}
@@ -404,7 +436,7 @@ jobs:
           cmake --build build --parallel 4
           ccache -s
       - if: env.SAVE_CACHE == 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-macos.${{ github.sha }}
@@ -433,11 +465,58 @@ jobs:
             build/*.dmg
             build/*.mcpb
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
         with:
           subject-path: |
             build/*.dmg
             build/*.mcpb
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            build/*.dmg
+            build/*.mcpb
+
+  # The release's macOS .dmg smoke test, here in the run that builds the .dmg (the promote only checks that this job passed:
+  # release.yml job smoke-mac), so a release never waits for a macOS runner for it. The ad-hoc .dmg as built; the Developer ID one
+  # is checked by release.yml's mac-sign (dormant until its secrets exist).
+  macos-smoke:
+    name: macOS .dmg smoke
+    needs: macos
+    if: ${{ !cancelled() && needs.macos.result == 'success' }}
+    permissions:
+      contents: read
+    runs-on: ${{ vars.SF_RUNNER_MAC || 'macos-15' }}
+    timeout-minutes: 30
+    steps:
+      # The smoke scripts and the test model come from this run's commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: '${{ env.REF }}'
+          sparse-checkout: |
+            tests/release_smoke.py
+            tests/ui/release_smoke.sfui
+            tests/data/marble-bust.glb
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos
+          path: pkg
+      - name: macOS .dmg
+        run: |
+          mnt=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" pkg/*.dmg
+          cp -R "$mnt/SculptForge.app" "$RUNNER_TEMP/"
+          hdiutil detach "$mnt"
+          app="$RUNNER_TEMP/SculptForge.app/Contents/MacOS"
+          codesign --verify --deep "$RUNNER_TEMP/SculptForge.app"
+          python3 tests/release_smoke.py --cli "$app/sculptforge-cli" --out smoke
+          unzip -q pkg/*.mcpb -d mcpb && python3 tests/release_smoke.py --mcp-only --cli mcpb/server/sculptforge-cli
+          "$app/sculptforge" --ui-test "$PWD/tests/ui/release_smoke.sfui" --ui-out "$PWD/shots"
 
   windows:
     name: Windows x64 (installer, .zip)
@@ -482,7 +561,7 @@ jobs:
           "$env:RUNNER_TEMP\ccache-4.14.2-windows-x86_64" >> $env:GITHUB_PATH
           "CCACHE_DIR=$env:GITHUB_WORKSPACE\.ccache" >> $env:GITHUB_ENV
           "CCACHE_BASEDIR=$env:GITHUB_WORKSPACE" >> $env:GITHUB_ENV
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-windows-clangcl.${{ github.sha }}
@@ -506,7 +585,7 @@ jobs:
           cmake --build build --config Release || exit /b 1
           ccache -s
       - if: env.SAVE_CACHE == 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-windows-clangcl.${{ github.sha }}
@@ -564,7 +643,7 @@ jobs:
         if: env.SIGN == 'true'
         id: sign-binaries
         continue-on-error: ${{ env.SIGN_TEST != 'true' }} # not approved in time: the unsigned exes ship (the test dry run fails instead)
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -630,7 +709,7 @@ jobs:
         if: env.SIGN == 'true' && steps.sign-binaries.outcome == 'success'
         id: sign-installer
         continue-on-error: ${{ env.SIGN_TEST != 'true' }} # not approved in time: the unsigned installer ships
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -702,7 +781,18 @@ jobs:
             build/*.zip
             build/*.mcpb
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: |
+            build/*.exe
+            build/*.zip
+            build/*.mcpb
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             build/*.exe
@@ -754,7 +844,15 @@ jobs:
           ls -l wheelhouse
           n=$(ls wheelhouse/sculptforge-$v-cp31[234]-*.whl | wc -l | tr -d " ") # (BSD wc pads with spaces)
           [ "$n" = 3 ] || { echo "::error::expected 3 wheels of sculptforge $v, found $n"; exit 1; }
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: wheelhouse/*.whl
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: wheelhouse/*.whl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

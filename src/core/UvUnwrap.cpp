@@ -686,8 +686,19 @@ bool uvUnwrap(const Mesh& m, const UvUnwrapOptions& o, UvUnwrapResult& result, s
             if (!faces || (*faces)[t]) list.push_back(t);
         std::vector<glm::uvec3> tris(list.size());
         for (size_t i = 0; i < list.size(); ++i) tris[i] = m.triangles[list[i]];
+        // The quads whose both triangles are in the list (a selection's border may cut one: that stays two triangles).
+        std::vector<uint32_t> mates = autoUvQuadMates(m);
+        if (!mates.empty()) {
+            std::vector<uint32_t> slot(nt, ~0u);
+            for (size_t i = 0; i < list.size(); ++i) slot[list[i]] = uint32_t(i);
+            std::vector<uint32_t> sub(list.size(), ~0u);
+            for (size_t i = 0; i < list.size(); ++i)
+                if (mates[list[i]] != ~0u) sub[i] = slot[mates[list[i]]];
+            mates.swap(sub);
+        }
         AutoUvResult r;
-        if (!computeAutoUv(m.positions, tris, o.resolution, r, error, [&](float f) { return report(f * 0.9f); })) return false;
+        if (!computeAutoUv(m.positions, tris, o.resolution, r, error, [&](float f) { return report(f * 0.9f); }, mates))
+            return false;
         result.uvs = hadUvs ? m.uvs : std::vector<glm::vec2>(nc, glm::vec2(0.0f));
         for (size_t i = 0; i < list.size(); ++i)
             for (uint32_t j = 0; j < 3; ++j) result.uvs[size_t(list[i]) * 3 + j] = r.uvs[i * 3 + j];

@@ -16,10 +16,12 @@
 #include "render/Ghost.h"
 #include "render/Occlusion.h"
 #include "render/ScreenStroke.h"
+#include "render/StillRender.h"
 
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
+#include <future>
 #include <list>
 #include <memory>
 #include <string>
@@ -134,7 +136,7 @@ struct RenderSettings {
     glm::vec3 gradientEdge{0.106f, 0.106f, 0.114f};
     // Micro-displacement levels (render/MicroRenderer.h): the most triangles a frame draws for them (their level
     // of detail drops to fit; a hardware profile may set it), and the micro edge length to aim for on screen.
-    size_t renderTriangleBudget = 0; // 0 = TierConfig::activeTriangleBudget (core/TierConfig.h)
+    size_t renderTriangleBudget = 0; // 0 = the view budget (render/Clusters.h viewTriangleBudget)
     float microTargetPx = 2.0f;
     // Viewport shading: Lit Sphere (the lit sphere or studio lights above) or PBR, which shades the material channels
     // (core/TextureChannels.h) with image-based lighting from an environment (core/EnvironmentMath.h): GGX
@@ -230,6 +232,8 @@ struct SceneMesh {
     const MeshOverlay* overlay = nullptr; // the UV Editor's view of the active mesh (must outlive the frame)
     glm::mat4 model{1.0f}; // where the mesh is in the scene (Part::transform)
     PartGlass glass;       // the Part's glass look: drawn after the opaque Parts, farthest first (Part::glass)
+    float ghost = 0.0f;    // > 0: drawn see-through at this opacity over the opaque Parts, its nearest surface only (a
+                           // Boolean cutter over the preview's result, app/BooleanPreview.cpp)
 };
 
 // Part of the target the 3D view is drawn into (framebuffer pixels, origin bottom-left); the rest is
@@ -258,6 +262,9 @@ glm::vec3 facegroupColor(uint32_t id);
 class Renderer {
 public:
     bool init(std::string& error);
+    // Face group colours, the texture preview and baked normal maps need per-triangle data in the shaders (a geometry
+    // shader, gl_PrimitiveID); the OpenGL ES 3.0 tier (iPad, gl::es30Tier) draws without them, and the UI says so.
+    static bool perTriangleViews() { return !gl::es30Tier(); }
     void shutdown();
     // The warm UI test server (app/UiServe.h): shaders linked once and kept for the next Renderer in the same GL
     // context (and the driver check init makes); false frees them.
@@ -324,6 +331,14 @@ public:
     bool renderToImage(const Camera& camera, int width, int height, const RenderSettings& settings,
                        std::vector<uint8_t>& rgba, std::string& error);
 
+    // Still Render (render/StillRender.h): one accumulation frame, the scene as renderToImage draws it (4x MSAA where the GPU has it),
+    // darkened by the shadows of frame.lights from shadow maps, into top-down RGBA8 pixels. The camera carries the frame's
+    // jitter (Camera::shift) and lens position. False with `error` when the GPU can't make the targets.
+    bool stillFrame(const Camera& camera, int width, int height, const RenderSettings& settings, const StillFrame& frame,
+                    std::vector<uint8_t>& rgba, std::string& error);
+    // Frees the Still Render targets (the shadow maps are the big ones: K x size x size x 4 bytes) once a still is done.
+    void stillRelease();
+
     // Persistent offscreen target (4x MSAA) for recording: draw between these calls.
     bool beginCapture(int width, int height, std::string& error);
     void endCapture(std::vector<uint8_t>& rgba); // top-down RGBA rows
@@ -349,6 +364,7 @@ public:
     // Glass: a see-through Part was drawn last frame, and whether it got the thickness tint (false: the graphics chip
     // couldn't make the back-face depth target, or SF_GLASS_NO_THICKNESS is set: the glass is clear, not deeper where thick).
     bool glassDrawn() const { return glassDrawnLast_; }
+    int glassItemsDrawn() const { return glassItemsLast_; } // (draws of glass last frame: an array's copies count each)
     bool glassThickness() const { return backDepthReady_; }
     // ... and whether it bent the scene behind it (false: the setting is off, SF_GLASS_NO_REFRACTION is set, or the copy
     // of the colour target failed on this driver: the scene behind is then seen straight).
@@ -445,6 +461,7 @@ public:
     // Adaptive Detail tiles' delta pages alive on the GPU, all slots (MicroTilePages::pages), and their GPU bytes.
     size_t microTilePages() const;
     size_t microTilePageBytes() const;
+    bool textureMipsWantFrame() const; // a big painted texture's mipmaps wait for the stroke to end: one more frame rebuilds them
     bool microTilePagesWantFrame() const; // (MicroTilePages::wantsFrame: one more frame pages what came into view)
     bool microShadingWantsFrame() const;  // a shown micro level's shading still drains over frames (MicroRenderer::pendingShading)
     // Focus Detail's GPU sync time by part since the last call (MicroFocus::Part; adds into out[MicroFocus::kParts]).
@@ -455,10 +472,14 @@ public:
     // Coarse levels (tests): the clusters the last frame drew at a coarse level, and the edited clusters whose levels
     // are still to be updated (drawn in full until then).
     size_t coarseDrawnClusters() const { return lastCoarseClusters_; }
+    // The triangles a frame may draw before a mesh goes to its coarse levels (render/Clusters.h viewTriangleBudget).
+    size_t triangleBudget(const RenderSettings& settings) const;
     size_t coarsePendingClusters() const;
     // Dynamic topology patches (tests): the triangles of mesh slot `id`'s uploaded patches whose indices on the GPU
     // (read back) aren't the mesh's triangles now.
     size_t patchErrors(uint32_t id, const Mesh& mesh);
+    // GL errors the mesh uploads and draws found since the program started (UI tests expect none).
+    static size_t glErrorCount();
     // The Face group brush's partial group updates of mesh slot `id` (tests), and how many entries of its group buffer
     // (read back) differ from what a full upload of `mesh` now would hold: wrong chunk offsets show as wrong colours only.
     uint64_t groupUpdates(uint32_t id) const {
@@ -535,6 +556,15 @@ public:
     // framebuffer and viewport.
     bool renderPartThumbnail(uint32_t id, float yaw, float pitch, int size, const RenderSettings& settings,
                                 std::vector<uint8_t>& rgba, std::string& error);
+
+    // The Silhouette view: every visible Part as last synced (its GPU buffers; nothing uploaded) from `camera`
+    // into a `width` x `height` top-down RGBA8 image with a transparent background, so alpha is the coverage.
+    // False when nothing is drawn. Keeps the caller's framebuffer and viewport.
+    // Changes whenever what renderSilhouette would draw changes shape: the drawn Parts (and copies), their places and
+    // any vertex upload. Cheap: a hash of the draw list and the upload counters.
+    uint64_t shapeRevision() const;
+    bool renderSilhouette(const Camera& camera, int width, int height, const RenderSettings& settings,
+                          std::vector<uint8_t>& rgba, std::string& error);
 
 private:
     void drawFloorGrid(const Camera& camera, const glm::mat4& view, const glm::mat4& proj,
@@ -625,6 +655,7 @@ private:
         GLuint paintTexture = 0;          // the painted texture (sRGB, mipmapped)
         uint64_t textureSerial = 0, textureRevision = 0;
         int textureW = 0, textureH = 0;
+        bool mipsStale = false; // a big texture's mipmaps were left during a stroke (syncTexture rebuilds them after it)
         // Baked normal map preview (NormalMapView): the map, and the tangents per drawn corner (texture buffer).
         GLuint normalTexture = 0, tangentData = 0, tangentTexture = 0;
         uint64_t normalSerial = 0;
@@ -639,6 +670,7 @@ private:
         bool tangentsFromMaterial = false;  // tangentTexture holds matTangents (not the baked preview's)
         bool hasTangents = false, tangentsStale = true, normalFlipGreen = false;
         bool hasColors = false, hasMask = false, hasGroups = false, hasUvs = false;
+        bool textureIgnoresColors = false; // PaintTexture::ignoreVertexColor: the vertex colours stay out of a textured draw
         const MeshOverlay* overlay = nullptr; // this frame's (SceneMesh::overlay)
         uint64_t overlaySerial = 0;           // the one uploaded
         bool overlayColors = false;           // the per-triangle data holds overlay colours, not face groups
@@ -676,6 +708,10 @@ private:
         std::vector<uint8_t> coarseDirty;
         std::vector<uint32_t> coarsePending; // the dirty clusters, to update
         bool coarseTried = false, coarseEdited = false; // (coarseEdited: this sync marked some)
+        // A big mesh's levels are built on another thread (buildCoarse), from copies: the job, and the layout and the
+        // edits it started from (a new layout or an edit since: its levels are dropped and built again).
+        std::future<std::unique_ptr<CoarseLevels>> coarseJob;
+        uint64_t layoutSerial = 0, editSerial = 0, coarseJobLayout = 0, coarseJobEdits = 0;
         std::vector<uint32_t> drawnOrder; // the mesh triangle of each drawn triangle (meshes with UVs only)
         size_t drawnTriangles = 0;
         size_t vertexCapacity = 0;
@@ -747,10 +783,10 @@ private:
     void updateCoarse(MeshSlot& s, const Mesh& mesh);
     size_t lodBudget_ = 0; // the last still draw's triangle budget: sync builds the coarse levels of meshes over it
     void buildCoarse(MeshSlot& s, const Mesh& mesh);
+    void installCoarse(MeshSlot& s, std::unique_ptr<CoarseLevels> levels, double buildMs);
     void uploadCoarsePoints(MeshSlot& s);
     void uploadCoarseAttributes(MeshSlot& s); // the cells' colours and mask (with the coarse VAO bound)
     void syncCoarseGroups(MeshSlot& s, const Mesh& mesh); // the cells' face groups, built or edited and sent
-    size_t triangleBudget(const RenderSettings& settings) const;
     // The ghost (setGhost), drawn on the slot ghostId_.
     GhostStroke ghost_;
     uint32_t ghostId_ = 0;
@@ -760,6 +796,8 @@ private:
     ScreenStroke screenPass_;
     // View shadows and AO (render/Occlusion.h): the pass, and what draw() worked out for it this frame.
     OcclusionPass occlusion_;
+    struct StillGl;
+    StillGl* still_ = nullptr; // Still Render's targets and programs (RendererStill.cpp), made on the first frame
     OcclusionParams frameOcclusion_;
     bool frameOcclusionWanted_ = false;
     bool occlusionDrawn_ = false;
@@ -817,8 +855,9 @@ private:
     // where it is built (proxyClusters_).
     void cull(const MeshSlot& s, const CullView& view, bool proxy = false);
     // The coarse-level cull: every visible cluster in full (drawClusters_) if that fits `budget`, else at one level
-    // (coarseClusters_, coarseLevel_), the finest that fits.
-    void cullCoarse(const MeshSlot& s, const CullView& view, size_t budget);
+    // (coarseClusters_, coarseLevel_), the finest that fits; never a level a visible cluster lacks (render/Clusters.h
+    // coarsePickLevel): then in full, or with `proxy` as cull's motion proxy.
+    void cullCoarse(const MeshSlot& s, const CullView& view, size_t budget, bool proxy);
     std::vector<uint32_t> coarseClusters_;
     size_t lastCoarseClusters_ = 0;
     bool previewOnly_ = false, stillWanted_ = false, stroking_ = false;
@@ -887,6 +926,7 @@ private:
         bool moved = false;      // drawn with `model` (a linked copy, #94)
         glm::mat4 model{1.0f};
         PartGlass glass;
+        float ghost = 0.0f;      // SceneMesh::ghost
         bool glassDraw = false;  // drawn this frame in the glass pass (set by draw(); drawItem skips it in the opaque ones)
     };
     // Glass (core/PartGlass.h): drawn after the opaque Parts and X-Ray, each Part farthest first as its back faces and
@@ -923,6 +963,7 @@ private:
     int backDepthW_ = 0, backDepthH_ = 0, backDepthFailedW_ = 0, backDepthFailedH_ = 0;
     bool backDepthReady_ = false;
     bool glassDrawnLast_ = false;
+    int glassItemsLast_ = 0;
     // drawSlot for `item`: with its model matrix in the frame's view and culling (restored after).
     void drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings);
     std::vector<DrawItem> drawList_;      // visible meshes, in scene order

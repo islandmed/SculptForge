@@ -7,7 +7,9 @@
 #include "core/Commands.h"
 #include "core/ExtractMirror.h"
 #include "core/FaceGroups.h"
+#include "core/MeshCheck.h"
 #include "core/Primitives.h"
+#include "core/Uv.h"
 
 #include <algorithm>
 #include <cmath>
@@ -230,6 +232,52 @@ TEST(mirror_and_weld_closes_a_half_model) {
     CHECK(whole.vertexCount() == cube.vertexCount());
 }
 
+TEST(mirror_and_weld_direction_both_ways) {
+    // Make Symmetric works in either direction (and per axis): the kept side's shape ends up on both. A lopsided
+    // sphere has a bump on +x and a dent on -x; "positive" repeats the bump, "negative" the dent, "sides" picks per axis.
+    auto lopsided = [](Document& doc, CommandRegistry& reg) {
+        CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 4.0}}).ok);
+        for (auto& p : doc.mesh.positions) {
+            if (p.x > 0.3f) p.x *= 1.25f;      // +x: pushed out
+            else if (p.x < -0.3f) p.x *= 0.8f; // -x: pushed in
+        }
+        doc.mesh.recomputeAllNormals();
+    };
+    for (const bool positive : {true, false}) {
+        Document doc;
+        CommandRegistry reg;
+        lopsided(doc, reg);
+        const CommandResult r = reg.execute(doc, "mirror_and_weld", {{"side", std::string(positive ? "positive" : "negative")}});
+        CHECK(r.ok);
+        const Mesh& m = doc.mesh;
+        CHECK(watertight(m));
+        CHECK(signedVolume(m) > 0.0);
+        const AABB b = m.bounds();
+        CHECK(std::abs(b.min.x + b.max.x) < 1e-5f);
+        CHECK(positive ? b.max.x > 1.1f : b.max.x < 0.9f); // the kept side's reach, both sides
+        CHECK(doc.undo.undoLabel() == "Make Symmetric");
+        CHECK(reg.execute(doc, "undo").ok); // one step
+        CHECK(doc.mesh.bounds().max.x > 1.1f && doc.mesh.bounds().min.x > -0.9f);
+        CHECK(!doc.undo.canUndo() || doc.undo.undoLabel() != "Make Symmetric");
+    }
+    // sides: one + or - per axis, the same as the single `side` when they agree, one undo step for all axes.
+    Document a, b;
+    CommandRegistry reg;
+    lopsided(a, reg);
+    lopsided(b, reg);
+    CHECK(reg.execute(a, "mirror_and_weld", {{"axis", std::string("x")}, {"sides", std::string("-")}}).ok);
+    CHECK(reg.execute(b, "mirror_and_weld", {{"axis", std::string("x")}, {"side", std::string("negative")}}).ok);
+    CHECK(a.mesh.triangleCount() == b.mesh.triangleCount() && a.mesh.vertexCount() == b.mesh.vertexCount());
+    Document c;
+    lopsided(c, reg);
+    CHECK(reg.execute(c, "mirror_and_weld", {{"axis", std::string("xz")}, {"sides", std::string("-+")}}).ok);
+    CHECK(watertight(c.mesh));
+    CHECK(c.undo.undoLabel() == "Make Symmetric");
+    CHECK(reg.execute(c, "undo").ok && (!c.undo.canUndo() || c.undo.undoLabel() != "Make Symmetric"));
+    CHECK(!reg.execute(c, "mirror_and_weld", {{"axis", std::string("xz")}, {"sides", std::string("+")}}).ok); // one per axis
+    CHECK(!reg.execute(c, "mirror_and_weld", {{"axis", std::string("x")}, {"sides", std::string("*")}}).ok);
+}
+
 TEST(mirror_flip) {
     Document doc;
     CommandRegistry reg;
@@ -387,4 +435,192 @@ TEST(extract_triangle_corners_border) {
     const Mesh border = extractShell(cube, o, error);
     CHECK(watertight(border) && rimQuads(border) == 0);
     CHECK(border.triangleCount() == plain.triangleCount());
+}
+
+TEST(extract_from_a_flipped_source_winds_the_shell_one_way) {
+    // A source with scattered back faces (a file opened before import turned them): the shell has no pits.
+    Document doc;
+    CommandRegistry reg;
+    maskedSphere(doc, reg);
+    for (size_t t = 2; t < doc.mesh.triangleCount(); t += 5) std::swap(doc.mesh.triangles[t].y, doc.mesh.triangles[t].z);
+    doc.mesh.rebuildTopology();
+    doc.mesh.recomputeAllNormals();
+    CHECK(checkMesh(doc.mesh).count[int(MeshIssue::Flipped)] > 100);
+    CHECK(reg.execute(doc, "extract", {{"accept", true}}).ok);
+    const Mesh& shell = doc.partMesh(doc.activePart == 0 ? 1 : doc.activePart);
+    CHECK(checkMesh(shell).count[int(MeshIssue::Flipped)] == 0);
+    CHECK(watertight(shell));
+    CHECK(signedVolume(shell) > 0.0);
+}
+
+// UV seams (and creases) are per-edge corner flags: Make Symmetric and Mirror must carry them over (a reported bug: all gone).
+namespace {
+
+using EdgeKey = std::pair<uint64_t, uint64_t>;
+uint64_t posKey(const glm::vec3& p) {
+    auto q = [](float f) { return uint64_t(uint16_t(std::lround(f * 1e3f) + 30000)); };
+    return q(p.x) | q(p.y) << 16 | q(p.z) << 32;
+}
+// The marked edges as pairs of rounded positions (sorted), so meshes with different vertex numbering compare.
+std::set<EdgeKey> seamEdges(const Mesh& m, uint8_t bit = kUvSeam) {
+    std::set<EdgeKey> out;
+    for (uint32_t t = 0; t < m.triangleCount(); ++t)
+        for (int k = 0; k < 3; ++k)
+            if (m.hasUvFlags() && (m.uvFlags[t * 3 + k] & bit)) {
+                const uint64_t a = posKey(m.positions[m.triangles[t][k]]), b = posKey(m.positions[m.triangles[t][(k + 1) % 3]]);
+                out.insert({std::min(a, b), std::max(a, b)});
+            }
+    return out;
+}
+std::set<EdgeKey> mirroredEdges(const std::set<EdgeKey>& e, const Mesh& ref, int axis) {
+    // (positions of `ref` map through the flip; edges are built from the same position keys)
+    std::map<uint64_t, uint64_t> flipped;
+    for (const glm::vec3& p : ref.positions) {
+        glm::vec3 f = p;
+        f[axis] = -f[axis];
+        flipped[posKey(p)] = posKey(f);
+    }
+    std::set<EdgeKey> out;
+    for (const auto& [a, b] : e) {
+        const uint64_t fa = flipped.count(a) ? flipped[a] : a, fb = flipped.count(b) ? flipped[b] : b;
+        out.insert({std::min(fa, fb), std::max(fa, fb)});
+    }
+    return out;
+}
+// A sphere with seams marked along the equator-ish band on +x only, on the centre plane (x = 0), and one on -x.
+size_t markSeams(Mesh& m, bool plusX, bool centre, bool minusX) {
+    const std::vector<uint32_t> twin = cornerTwins(m);
+    std::vector<uint32_t> corners;
+    for (uint32_t t = 0; t < m.triangleCount(); ++t)
+        for (int k = 0; k < 3; ++k) {
+            const glm::vec3 a = m.positions[m.triangles[t][k]], b = m.positions[m.triangles[t][(k + 1) % 3]];
+            const bool onPlane = std::abs(a.x) < 1e-4f && std::abs(b.x) < 1e-4f && a.y > 0.0f && b.y > 0.0f;
+            const bool side = a.x > 1e-4f && b.x > 1e-4f && a.y > 0.2f && b.y > 0.2f && a.z > 0.0f && b.z > 0.0f;
+            const bool other = a.x < -1e-4f && b.x < -1e-4f && a.y < -0.2f && b.y < -0.2f;
+            if ((centre && onPlane) || (plusX && side) || (minusX && other)) corners.push_back(t * 3 + uint32_t(k));
+        }
+    uvSetSeams(m, twin, corners, true);
+    return corners.size();
+}
+
+} // namespace
+
+TEST(mirror_and_weld_keeps_uv_seams) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    CHECK(markSeams(doc.mesh, true, true, true) > 6);
+    const Mesh src = doc.mesh;
+    const std::set<EdgeKey> before = seamEdges(src);
+    // Make Symmetric X keeps +x: the +x side's seams stay, the -x ones are replaced by the mirror of the +x ones,
+    // and the centre-line seam (both sides) stays.
+    CHECK(reg.execute(doc, "mirror_and_weld", {{"axis", std::string("x")}}).ok);
+    const Mesh& m = doc.mesh;
+    CHECK(m.hasUvFlags() && m.uvFlags.size() == m.triangleCount() * 3);
+    const std::set<EdgeKey> after = seamEdges(m);
+    std::set<EdgeKey> plus, centre;
+    for (uint32_t t = 0; t < src.triangleCount(); ++t)
+        for (int k = 0; k < 3; ++k)
+            if (src.uvFlags[t * 3 + k] & kUvSeam) {
+                const glm::vec3 a = src.positions[src.triangles[t][k]], b = src.positions[src.triangles[t][(k + 1) % 3]];
+                const uint64_t ka = posKey(a), kb = posKey(b);
+                if (a.x > 1e-4f && b.x > 1e-4f) plus.insert({std::min(ka, kb), std::max(ka, kb)});
+                if (std::abs(a.x) < 1e-4f && std::abs(b.x) < 1e-4f) centre.insert({std::min(ka, kb), std::max(ka, kb)});
+            }
+    CHECK(!plus.empty() && !centre.empty());
+    const std::set<EdgeKey> mirroredPlus = mirroredEdges(plus, src, 0);
+    for (const EdgeKey& e : plus) CHECK(after.count(e));
+    for (const EdgeKey& e : mirroredPlus) CHECK(after.count(e));
+    for (const EdgeKey& e : centre) CHECK(after.count(e));
+    CHECK(after.size() == plus.size() + mirroredPlus.size() + centre.size()); // nothing invented, the -x originals gone
+    // Both sides of every marked edge carry it.
+    const std::vector<uint32_t> twin = cornerTwins(m);
+    for (uint32_t c = 0; c < twin.size() && m.hasUvFlags(); ++c)
+        if (twin[c] != kNoCorner) CHECK((m.uvFlags[c] & kUvSeam) == (m.uvFlags[twin[c]] & kUvSeam));
+    CHECK(before.size() > after.size() / 2);
+    // The other side keeps -x.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "mirror_and_weld", {{"side", std::string("negative")}}).ok);
+    CHECK(doc.mesh.hasUvFlags() && !seamEdges(doc.mesh).empty());
+}
+
+TEST(mirror_and_weld_seams_through_cut_triangles) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    for (auto& p : doc.mesh.positions) p.x += 0.13f; // the plane now cuts through triangles
+    doc.mesh.recomputeAllNormals();
+    // Seam every edge of a band across the plane: the cut pieces of an edge keep its seam, the plane cut itself has none.
+    const std::vector<uint32_t> twin = cornerTwins(doc.mesh);
+    std::vector<uint32_t> corners;
+    for (uint32_t t = 0; t < doc.mesh.triangleCount(); ++t)
+        for (int k = 0; k < 3; ++k) {
+            const glm::vec3 a = doc.mesh.positions[doc.mesh.triangles[t][k]], b = doc.mesh.positions[doc.mesh.triangles[t][(k + 1) % 3]];
+            if (a.y > 0.4f && b.y > 0.4f && a.y < 0.8f && b.y < 0.8f) corners.push_back(t * 3 + uint32_t(k));
+        }
+    uvSetSeams(doc.mesh, twin, corners, true);
+    CHECK(!corners.empty());
+    CHECK(reg.execute(doc, "mirror_and_weld", {{"axis", std::string("x")}}).ok);
+    const Mesh& m = doc.mesh;
+    CHECK(watertight(m) && m.hasUvFlags());
+    if (!m.hasUvFlags()) return;
+    size_t marked = 0, onCut = 0;
+    for (uint32_t t = 0; t < m.triangleCount(); ++t)
+        for (int k = 0; k < 3; ++k) {
+            if (!(m.uvFlags[t * 3 + k] & kUvSeam)) continue;
+            ++marked;
+            const glm::vec3 a = m.positions[m.triangles[t][k]], b = m.positions[m.triangles[t][(k + 1) % 3]];
+            CHECK(a.y > 0.39f && b.y > 0.39f && a.y < 0.81f && b.y < 0.81f); // only the band
+            onCut += std::abs(a.x) < 1e-5f && std::abs(b.x) < 1e-5f;
+        }
+    CHECK(marked > 0 && onCut == 0);
+    // Mirror symmetric: the seam set is its own mirror image.
+    const std::set<EdgeKey> e = seamEdges(m);
+    CHECK(mirroredEdges(e, m, 0) == e);
+}
+
+TEST(mirror_flip_keeps_uv_seams_and_pins) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    CHECK(markSeams(doc.mesh, true, true, false) > 4);
+    doc.mesh.ensureCreases();
+    for (uint32_t c = 0; c < doc.mesh.uvFlags.size(); ++c) // a crease on each seam, a pin on some corners
+        if (doc.mesh.uvFlags[c] & kUvSeam) doc.mesh.creases[c] = 0.5f;
+    for (uint32_t c = 0; c < doc.mesh.uvFlags.size(); c += 7) doc.mesh.uvFlags[c] |= kUvPin;
+    const Mesh src = doc.mesh;
+    CHECK(reg.execute(doc, "mirror", {{"axis", std::string("x")}, {"pivot", std::string("center")}}).ok);
+    const Mesh& m = doc.mesh;
+    const AABB b = src.bounds();
+    // Mirrored through the bounds centre: positions map x -> 2 cx - x. Compare the edge sets through that map.
+    const float cx = b.center().x;
+    auto flipKey = [&](const glm::vec3& p) { return posKey(glm::vec3(2.0f * cx - p.x, p.y, p.z)); };
+    auto edges = [&](const Mesh& mm, uint8_t bit, bool flipSrc) {
+        std::set<EdgeKey> out;
+        for (uint32_t t = 0; t < mm.triangleCount(); ++t)
+            for (int k = 0; k < 3; ++k)
+                if (mm.uvFlags[t * 3 + k] & bit) {
+                    const glm::vec3 a = mm.positions[mm.triangles[t][k]], c = mm.positions[mm.triangles[t][(k + 1) % 3]];
+                    const uint64_t ka = flipSrc ? flipKey(a) : posKey(a), kc = flipSrc ? flipKey(c) : posKey(c);
+                    out.insert({std::min(ka, kc), std::max(ka, kc)});
+                }
+        return out;
+    };
+    CHECK(!edges(src, kUvSeam, true).empty());
+    CHECK(edges(m, kUvSeam, false) == edges(src, kUvSeam, true));
+    // Pins stay on their vertex.
+    std::set<uint64_t> pinsBefore, pinsAfter;
+    for (uint32_t t = 0; t < src.triangleCount(); ++t)
+        for (int k = 0; k < 3; ++k) {
+            if (src.uvFlags[t * 3 + k] & kUvPin) pinsBefore.insert(flipKey(src.positions[src.triangles[t][k]]));
+            if (m.uvFlags[t * 3 + k] & kUvPin) pinsAfter.insert(posKey(m.positions[m.triangles[t][k]]));
+        }
+    CHECK(!pinsBefore.empty() && pinsBefore == pinsAfter);
+    // Creases ride their edge.
+    size_t creased = 0;
+    for (uint32_t c = 0; c < m.creases.size(); ++c) {
+        CHECK((m.creases[c] > 0.0f) == bool(m.uvFlags[c] & kUvSeam));
+        creased += m.creases[c] > 0.0f;
+    }
+    CHECK(creased > 0);
 }

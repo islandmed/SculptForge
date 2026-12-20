@@ -121,12 +121,10 @@ axis_click +z
 shot front_light_200_medium
 expect_value axis_view == 2
 
-# With the View Figure on, it sits below the axes and the view's name.
+# The View Figure (on for a new profile) sits below the axes and the view's name.
 ui_scale 100
 run set_background mode=gradient
-click "Draw##palette.draw"
-click "View Figure##draw.view_figure"
-key escape
+expect_value view_figure == 1
 shot with_view_figure
 view_figure_click
 expect_value camera_aligned == 1

@@ -25,5 +25,6 @@ expect_value triangles == 47214
 # The option in Generate 3D.
 drop ../../assets/demo/teddy-sketch.png
 wait_for "Generate 3D" 5
+click "Generate 3D/Options##generate"            # (folded under Options)
 expect_text Remove flat background
 shot generate-remove-background

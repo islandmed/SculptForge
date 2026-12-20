@@ -22,7 +22,7 @@ shape next to **Select Rectangle**, **Select Lasso** and **Select Circle**, or u
 | **Cut Lasso** | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag a free-hand outline. Its inside is cut. A lasso that crosses itself keeps its biggest loop. |
 | **Cut Rectangle** | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag a rectangle. Its inside is cut. |
 | **Cut Circle** | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag from the centre: the press is the centre, the cursor sets the width and the height, so it can be an ellipse. Its inside is cut. Let go of <kbd>Shift</kbd> while dragging to keep it a perfect circle (pressing it again gives the ellipse back); hold <kbd>Alt</kbd> as you press to draw from a corner of the box instead. **Draw from corner** and **Keep round** in **Tool > Cut** set the same for every drag. |
-| **Cut Polyline** | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click point after point. Click the first point again to cut the polygon; double-click or press <kbd>Enter</kbd> to cut along the open, bent line (the shaded side; <kbd>Alt</kbd> for the other); <kbd>Esc</kbd> drops it. |
+| **Cut Polyline** | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click point after point. Click the first point again to cut the polygon; double-click or press <kbd>Enter</kbd> to cut along the open, bent line (the shaded side; <kbd>Alt</kbd> for the other); <kbd>Backspace</kbd> takes back the last point; <kbd>Esc</kbd> drops it. |
 
 While a Cut shape is picked, <kbd>Ctrl</kbd>+<kbd>Shift</kbd> cuts instead of hiding; pick **Select Rectangle**
 **Select Lasso** or **Select Circle** again to hide parts of the model.
@@ -32,7 +32,7 @@ The keys are the same in every input style, the [Blender style](shortcuts.md#ble
 
 ## Pick a mode
 
-**Tool > Cut** has four modes:
+**Tool > Cut** has five modes:
 
 | Mode | What it does |
 | --- | --- |
@@ -40,6 +40,7 @@ The keys are the same in every input style, the [Blender style](shortcuts.md#ble
 | **In** | Cuts a flat-bottomed pocket where the shape covers the Part. **Depth** sets how deep, measured from the nearest point under the shape. |
 | **Add** | Adds the shape, extruded towards you by **Depth** and joined to the Part (a boolean union): panels, ridges, buttons, sockets. |
 | **Clip** | Removes nothing. A line presses its shaded side flat onto itself. A lasso, rectangle, circle or closed polyline presses everything outside it onto its outline. Points keep their depth, so you get flat planes and clean silhouettes through the whole Part. The mask holds points back. |
+| **Split** | Removes nothing. The faces the shape's outline crosses are cut along it, and what lies inside the shape (the left of a line, **Alt** for the right) becomes a new Face group, one for each group it crosses. Mark a region with a line or a loop, then hide it, mask it or split it into its own Part. Needs no cap, so the Part stays as closed as it was. |
 
 **Depth** is a share of the Part's size (0.10 = a tenth of its largest side), so it means the same on a small or
 large model.

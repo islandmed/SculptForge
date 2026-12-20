@@ -2,8 +2,11 @@
 # DISCORD_ANNOUNCE_WEBHOOK secret; without the secret the job skips. No checkout of untrusted code, no other secrets.
 # Message text comes only from this repository or the release itself (tag, URL), never from issues or pull requests.
 #
-# - A release: "## SculptForge X.Y.Z", the headline (the feed's first highlight) in bold, the other highlights, and masked
-#   [Download] · [What's new] links, with the release card (website/media/release-X.Y.Z.jpg, committed to the site by the
+# - A release: "## SculptForge X.Y.Z", the headline (the feed's first highlight) in bold, then the release's whole CHANGELOG
+#   section (the tag's CHANGELOG.md): **New** (every "### Added" item), **Fixed** (every "### Fixed" item), one **Security**
+#   line, and masked [Download] · [What's new] links. Every item is one line (its first sentence; credits as plain names,
+#   never GitHub logins); over 2000 characters the longest lines are trimmed first, then the post continues in a second
+#   message, and no item is dropped. Without a CHANGELOG section it falls back to the feed's highlights. The release card (website/media/release-X.Y.Z.jpg, committed to the site by the
 #   launch kit) as the embed image. The job waits up to CARD_WAIT_MINUTES for the card to be live and posts without it after.
 #   While website/media/TEXT_ONLY.md exists the post is text only: no wait, no request to the card URL, no embed.
 #   The Release workflow publishes with GITHUB_TOKEN, and GitHub sends no `release` event for that, so its
@@ -14,6 +17,10 @@
 #   job waits (up to FEED_WAIT_MINUTES) for the feed to name this version, then posts without highlights if it never does.
 # - Run workflow: posts .github/announcements/<file> (at most 2000 characters), with an optional embed image: a
 #   path under website/ that is already live on sculptforge.app (refused while website/media/TEXT_ONLY.md exists).
+# - Edit a post (run workflow with edit_message_id + text, or + file): PATCHes that message of the channel in place (same
+#   webhook secret, text only, no mentions, no link previews; the text goes through tools/check_marks.py first, as the push
+#   guard does for committed text) instead of deleting and reposting. The webhook URL never
+#   leaves the secret; the inputs reach the script through env.
 name: Discord announcement
 
 on:
@@ -25,8 +32,16 @@ on:
   workflow_dispatch:
     inputs:
       file:
-        description: "Markdown file in .github/announcements/ (e.g. wayland.md)"
-        required: true
+        description: "Markdown file in .github/announcements/ (e.g. wayland.md); with edit_message_id: the new text of that post"
+        required: false
+        type: string
+      edit_message_id:
+        description: "Edit mode: the id of an earlier post of this channel's webhook to replace in place (needs text or file)"
+        required: false
+        type: string
+      text:
+        description: "Edit mode: the new message text (at most 2000 characters; one line from the UI, several via gh workflow run -f)"
+        required: false
         type: string
       image:
         description: "Optional embed image: a path under website/ (e.g. website/media/looks/forge-tokyo-night.png)"
@@ -47,13 +62,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref || github.event.repository.default_branch }}
           sparse-checkout: |
             .github/announcements/
             website/latest.json
             website/media/TEXT_ONLY.md
+            tools/check_marks.py
+            docs/legal/trademarks.md
           sparse-checkout-cone-mode: false
       - name: Post to Discord
         id: post
@@ -61,6 +78,8 @@ jobs:
           WEBHOOK: ${{ secrets.DISCORD_ANNOUNCE_WEBHOOK }}
           EVENT: ${{ github.event_name }}
           FILE: ${{ inputs.file }}
+          EDIT_ID: ${{ inputs.edit_message_id }}
+          EDIT_TEXT: ${{ inputs.text }}
           IMAGE: ${{ inputs.image }}
           REL_TAG: ${{ github.event.release.tag_name }}
           REL_URL: ${{ github.event.release.html_url }}
@@ -111,6 +130,166 @@ jobs:
                   lines.append(f"[Download](<{SITE}>) · [What's new](<{SITE}/guide/whats-new.html#{anchor}>)")
               return "\n".join(lines)
 
+          def plain(s):
+              """A changelog item as plain Discord text: no comments, links, code ticks or line breaks."""
+              s = re.sub(r"<!--.*?-->", "", s)
+              s = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)
+              return re.sub(r"\s+", " ", s.replace("`", "")).strip()
+
+          def no_logins(s):
+              """Credits to GitHub logins (@name) never go public in the post (Discord names are plain words)."""
+              s = re.sub(r",?\s*(?:thanks|reported by|requested by|suggested by)\s+@[\w.-]+", "", s, flags=re.I)
+              s = re.sub(r"\s*\((?:thanks|reported by|requested by|suggested by)[^)]*\)", "", s, flags=re.I)  # credited apart
+              s = re.sub(r"\s*@[\w.-]+", "", s)
+              return re.sub(r"\(\s*\)", "", s)
+
+          def credit(s):
+              """The plain Discord name an item credits ("reported by X on Discord", "thanks X"), or ''."""
+              m = (re.search(r"(?:reported|requested|suggested) by ([A-Za-z0-9_][\w.-]*) on Discord", s, re.I)
+                   or re.search(r"\bthanks (?!to\b|for\b)([A-Za-z0-9_][\w.-]*)", s, re.I))
+              return m[1] if m else ""
+
+          def first_sentence(s):
+              return re.split(r"(?<=[.!?])\s+(?=[A-Z*])", s, maxsplit=1)[0]
+
+          def compact(s, cap):
+              """s made to fit cap before any cut: a menu-path parenthesis keeps only its path ("(View > Silhouette view,
+              the command, ...)" -> "(View > Silhouette view)"), then other asides in parentheses go, the rightmost first."""
+              s = re.sub(r"\(([^()]*?>[^(),]*),[^()]*\)", r"(\1)", s)
+              while len(s) > cap and (m := list(re.finditer(r"\s*\((?![^()]*[>#])[^()]*\)", s))):
+                  s = s[:m[-1].start()] + s[m[-1].end():]
+              return s
+
+          def shorten(s, cap):
+              """s cut to at most cap characters at a clause boundary outside parentheses (bold kept balanced, no dangling
+              'the' or 'of'), ending in a period."""
+              s = s.strip()
+              if len(s) <= cap:
+                  return s
+              depth, marks = 0, []  # marks: where a clause ends, outside any parentheses
+              for i, c in enumerate(s[:cap + 1]):
+                  depth += (c == "(") - (c == ")")
+                  if depth == 0 and c in ";,:" and s[i + 1:i + 2] == " " and i > 24:
+                      marks.append(i)
+                  elif depth == 0 and c == " " and s[i + 1:i + 2] == "(" and i > 24:
+                      marks.append(i)
+              cut = s[:marks[-1]] if marks else s[:max(s[:cap].rfind(" "), 1)]
+              while cut.count("(") > cut.count(")"):
+                  cut = cut[:cut.rfind("(")]
+              if cut.count("**") % 2:
+                  cut = cut[:cut.rfind("**")]
+              cut = cut.rstrip(" ,;:(-")
+              while (m := re.search(r"\s(?:the|a|an|of|to|for|and|or|with|in|on|at|that|by|as|than|its|their|your|from)$", cut)):
+                  cut = cut[:m.start()]
+              return cut.rstrip(" ,;:(-") + "."
+
+          def item_line(raw, cap, dot=True, bullet="• ", whole=False):
+              """One changelog item as one line: the first sentence (bold name, what it does, the menu path), at most cap
+              characters, no GitHub logins, a Discord name credited as (thanks Name)."""
+              who = credit(plain(raw))
+              s = plain(raw)
+              s = no_logins(s if whole else first_sentence(s))
+              s = shorten(compact(s, cap), cap).rstrip(".")
+              if who and who not in s:
+                  s += f" (thanks {who})"
+              return bullet + s + ("." if dot else "")
+
+          def changelog_sections(text, version):
+              """{'Added': [item, ...], 'Fixed': [...], 'Security': [...]} of the "## [version]" section: each item one
+              string (its wrapped lines joined); {} when the section is not there."""
+              m = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
+              out, cur, open_item = {}, None, False
+              for line in (m[1] if m else "").split("\n"):
+                  if h := re.fullmatch(r"### (\w[\w ]*?)\s*", line):
+                      cur, open_item = h[1], False
+                      out.setdefault(cur, [])
+                  elif cur is None:
+                      continue
+                  elif line.startswith("- "):
+                      out[cur].append(line[2:].strip()); open_item = True
+                  elif open_item and line.startswith(" ") and line.strip():
+                      out[cur][-1] += " " + line.strip()
+                  elif line.strip():
+                      open_item = False
+              return {k: v for k, v in out.items() if v}
+
+          def security_line(raw):
+              """A Security item for the one plain line: its first and last sentence (the change and the rule), no bold."""
+              parts = re.split(r"(?<=[.!?])\s+(?=[A-Z*])", plain(no_logins(raw)).replace("**", ""))
+              return " ".join(dict.fromkeys([parts[0], parts[-1]]))
+
+          def compose_release(version, headline, sections, links, limit=2000, minimum=140):
+              """The release post from its CHANGELOG sections: a list of messages, each at most `limit` characters.
+              One message when it fits after trimming the longest lines first (never below `minimum` characters); else the
+              untrimmed lines are split over several messages at line boundaries. No item is ever dropped."""
+              head = [f"## SculptForge {version}"] + ([f"**{headline.rstrip('.')}.**"] if headline else [])
+              rows = [{"text": t} for t in head]  # a row: {"text": fixed line} or {"raw", "cap", "dot", "bullet"}
+              for title, key, cap, dot in (("**New**", "Added", 300, True), ("**Fixed**", "Fixed", 230, False)):
+                  if sections.get(key):
+                      rows += [{"text": ""}, {"text": title, "head": True}]
+                      rows += [{"raw": r, "cap": cap, "dot": dot, "bullet": "• "} for r in sections[key]]
+              if sections.get("Security"):
+                  rows += [{"text": ""}, {"raw": " ".join(security_line(r) for r in sections["Security"]),
+                                          "cap": 330, "dot": True, "bullet": "**Security:** ", "whole": True}]
+              rows += [{"text": ""}, {"text": links}]
+
+              def render(row):
+                  return row["text"] if "text" in row else item_line(row["raw"], row["cap"], row["dot"], row["bullet"], row.get("whole", False))
+
+              full = [render(r) for r in rows]
+              base = [dict(r) for r in rows]
+              while sum(len(render(r)) + 1 for r in rows) - 1 > limit:
+                  open_rows = [r for r in rows if "raw" in r and not r.get("locked") and len(render(r)) > minimum and r["cap"] > minimum]
+                  if not open_rows:
+                      break
+                  longest = max(open_rows, key=lambda r: len(render(r)))
+                  before = longest["cap"]
+                  longest["cap"] = max(minimum, min(before - 1, int(len(render(longest)) * 0.8)))
+                  if len(render(longest)) < minimum:  # a clause cut that short says too little: keep it as it was, stop trimming it
+                      longest["cap"], longest["locked"] = before, True
+              lines = [render(r) for r in rows]
+              if len("\n".join(lines)) <= limit:
+                  return ["\n".join(lines)]
+              lines, rows = full, base  # still too long: the untrimmed lines, split over messages
+              msgs, cur = [], []  # cur: (line, row) pairs of the message being filled
+              for line, row in zip(lines, rows):
+                  if cur and len("\n".join(l for l, _ in cur) + "\n" + line) > limit:
+                      at = len(cur) - (1 if cur[-1][1].get("head") else 0)  # a section title never ends a message
+                      for i in range(len(cur) - 1, 0, -1):  # better: break between sections, when the rest still fits
+                          if not cur[i][0] and len("\n".join(l for l, _ in cur[i + 1:]) + "\n" + line) <= limit:
+                              at = i; break
+                      msgs.append("\n".join(l for l, _ in cur[:at]).strip("\n")); cur = cur[at:]
+                  cur.append((line, row))
+              msgs.append("\n".join(l for l, _ in cur).strip("\n"))
+              return [m for m in msgs if m]
+
+          def changelog_for(tag, branch):
+              """CHANGELOG.md as the tag has it (else the default branch's), or ''."""
+              for ref in (["tag", tag], [branch]):
+                  if subprocess.run(["git", "fetch", "-q", "--depth=1", "origin", *ref]).returncode == 0:
+                      shown = subprocess.run(["git", "show", "FETCH_HEAD:CHANGELOG.md"], capture_output=True, text=True)
+                      if shown.returncode == 0 and shown.stdout:
+                          return shown.stdout
+              return ""
+
+          def check_marks_hits(text):
+              """Line numbers of `text` that hold a mark of tools/check_marks.py (what the push guard refuses). Fails closed:
+              without the checker or the list the answer is refusal. Never returns the marks themselves (public logs)."""
+              import importlib.util
+              try:
+                  spec = importlib.util.spec_from_file_location("check_marks", "tools/check_marks.py")
+                  mod = importlib.util.module_from_spec(spec)
+                  spec.loader.exec_module(mod)
+                  return [n for n, _ in mod.marks_in(text, mod.load_marks(pathlib.Path("docs/legal/trademarks.md").read_text(encoding="utf-8")))]
+              except BaseException as e:  # SystemExit too
+                  sys.exit(f"edit: the marks check could not run ({type(e).__name__}); nothing was sent")
+
+          def send(method, url, body):
+              req = urllib.request.Request(url, data=json.dumps(body).encode(), method=method,
+                                           headers={"Content-Type": "application/json", "User-Agent": UA})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return r.status
+
           def card_url(version):
               """The release card's live URL once the site serves it (an image), else None."""
               url = f"{SITE}/media/release-{version}.jpg"
@@ -140,13 +319,30 @@ jobs:
                   print(f"::warning::{SITE}/media/release-{version}.jpg never went live; posting without the card")
               return card
 
+          messages = []  # the release path may post several (a long release continues in a second message)
+          edit_id = env("EDIT_ID", "").strip() if event == "workflow_dispatch" else ""
           if event == "workflow_dispatch":
               base = pathlib.Path(".github/announcements").resolve()
               name = env("FILE", "").strip().removeprefix(".github/announcements/")
               path = (base / name).resolve()
-              if base not in path.parents or path.suffix != ".md" or not path.is_file():
+              if edit_id and not name:
+                  text = env("EDIT_TEXT", "").strip()
+              elif base not in path.parents or path.suffix != ".md" or not path.is_file():
                   sys.exit(f"file: want a .md file inside .github/announcements/, got {name!r}")
-              text = path.read_text(encoding="utf-8").strip()
+              else:
+                  text = path.read_text(encoding="utf-8").strip()
+              if edit_id:  # edit mode: replace an earlier post in place (flags 4: no link previews; no mentions)
+                  if not re.fullmatch(r"\d{15,25}", edit_id):
+                      sys.exit(f"edit_message_id: want the numeric id of the message, got {edit_id!r}")
+                  if not text or len(text) > 2000:
+                      sys.exit(f"edit: the new text has {len(text)} characters; want 1 to 2000 (text or file)")
+                  hits = check_marks_hits(text)  # text from the dispatch input never passed the push guard: same marks check
+                  if hits:
+                      sys.exit(f"edit: the text names a restricted mark on line(s) {hits} (docs/legal/trademarks.md); "
+                               "nothing was sent. The mark is not repeated here: this log is public.")
+                  status = send("PATCH", hook.split("?")[0].rstrip("/") + "/messages/" + edit_id,
+                                {"content": text, "allowed_mentions": {"parse": []}, "flags": 4})
+                  print(f"edited message {edit_id}: {len(text)} characters, {status}"); sys.exit(0)
               image = env("IMAGE", "").strip()
               if image and text_only():
                   sys.exit(f"image: {image!r} was asked for, but {MARKER} exists: release posts are text only until new art "
@@ -197,11 +393,21 @@ jobs:
                   if time.time() >= deadline:
                       print(f"::warning::website/latest.json never said {version}; posting without highlights"); break
                   time.sleep(60)
-              while True:
-                  text = compose(version, label, pre, url, highlights)
-                  if len(text) <= 2000 or not highlights:
-                      break
-                  highlights.pop()
+              sections = {} if pre else changelog_sections(changelog_for(tag, env("BRANCH", "main")), version)
+              if sections.get("Added") or sections.get("Fixed"):
+                  links = compose(version, label, pre, url, []).split("\n")[-1]
+                  messages = compose_release(version, highlights[0] if highlights else "", sections, links)
+                  print(f"{tag}: {len(messages)} message(s) from the CHANGELOG ({len(sections.get('Added', []))} added, "
+                        f"{len(sections.get('Fixed', []))} fixed)")
+                  text = messages[0]
+              else:
+                  if not pre:
+                      print("::warning::no CHANGELOG section for this version; posting the feed's highlights")
+                  while True:
+                      text = compose(version, label, pre, url, highlights)
+                      if len(text) <= 2000 or not highlights:
+                          break
+                      highlights.pop()
               if not pre:  # the release card leads the post; the launch kit commits it to the site shortly after the release
                   if card := release_card(version, float(env("CARD_WAIT_MINUTES", "20"))):
                       payload["embeds"] = [{"image": {"url": card}}]
@@ -213,10 +419,12 @@ jobs:
           if len(text) > 2000:
               sys.exit(f"the message has {len(text)} characters; Discord allows 2000")
           payload["content"] = text
-          req = urllib.request.Request(hook, data=json.dumps(payload).encode(),
-                                       headers={"Content-Type": "application/json", "User-Agent": UA})
-          with urllib.request.urlopen(req, timeout=30) as r:
-              print(what, len(text), r.status)
+          print(what, len(text), send("POST", hook, payload))
+          for more in messages[1:]:  # a long release continues: its own messages, in order, no previews
+              try:
+                  print(what, "continued", len(more), send("POST", hook, {**payload, "content": more, "flags": 4, "embeds": []}))
+              except Exception as e:  # the first message is out: keep the marker, so a rerun does not post it twice
+                  print(f"::warning::the continuation of {what} was not posted ({type(e).__name__}); post it by hand")
           if event != "workflow_dispatch":  # a release post: leave its marker (the next step uploads it)
               pathlib.Path("discord-posted.txt").write_text(f"{what}\n")
               with open(os.environ["GITHUB_OUTPUT"], "a") as out:

@@ -1,0 +1,19 @@
+# The Insert mask choice in the Classic setup: the same three rows, the original masked leaves the piece free.
+run ui_look look=classic layout=classic
+wait 0.3
+run new_sphere subdivisions=4
+key f
+click "Parts/Append"
+hover "Insert on the model"
+shot insert_mask_classic_menu
+click "Mask the original##insertmaskoriginal"
+expect_value insert_mask == 2
+click "Parts/Append"
+hover "Insert on the model"
+click "Cylinder##insert"
+stroke 0.78 0.45 0.9 0.45
+expect_value unmasked > 20
+expect_value unmasked < 1500
+expect_value masked > 1000
+key ctrl+z
+expect_value masked == 0

@@ -161,7 +161,7 @@ SculptForge is free software under the GNU General Public License, version 3 or 
 
 ## Studio membership
 
-SculptForge is free for any number of artists, and nothing in the app is ever paywalled. Studio: personalized quote.
+The desktop app is free for any number of artists, and nothing in it is ever paywalled. Studio: personalized quote.
 Use **Get a quote** on the [Studios page](https://sculptforge.app/studios.html) with your team size, platforms and pipeline needs.
 
 Each artist gets everything in Member, and the studio gets:
@@ -175,12 +175,12 @@ Each artist gets everything in Member, and the studio gets:
 - **Support:** a first response within 12 hours (a response, not a fix), up to 3 custom items a month
   (bigger features are quoted separately), your requests first on the roadmap, and a private Discord channel.
 
-Every release stays free for everyone; bug-fix and security releases go out to everyone the same day. Join at
+Every desktop release stays free for everyone; bug-fix and security releases go out to everyone the same day. Join at
 [sculptforge.app/studios.html](https://sculptforge.app/studios.html#membership) or ask on the
 [SculptForge Discord](https://discord.gg/gWrYkEmQhH).
 
 **What stays private, and what doesn't.** SculptForge is GPL-3.0, and so is your studio build: its source comes
-with it and is yours to share. There are no exclusive or secret features. What stays private is yours: the
+with it and is yours to share. What stays private is yours: the
 brushes, alphas, settings and files you send are never put in public builds or packs, and your build never reaches
 out of your network.
 
@@ -315,7 +315,7 @@ code 2 when it is broken); use it to check a file before you deploy it.
 | `mcp.enabled` | `false`: no AI tool can connect (`sculptforge-cli --mcp` refuses to start, and **Help > Connect an AI tool** is gone) |
 | `mcp.live` | `"never"`: AI tools work only on their own scene and can never control an open SculptForge window (the window never listens for them; **Let AI tools control this window** is locked off) |
 | `maya.link` | `"never"`: the [Maya Live link](maya.md#live-link) can't be turned on (the window never listens for Maya; the folder bridge still works) |
-| `render.bridge` | `"never"`: [Render with... (preview)](render-bridge.md) is gone (the menu item, the window and the `render_bridge` command; no render helper is ever started) |
+| `render.bridge` | `"never"`: [Render with... (preview)](render-bridge.md) is gone (the menu item, the window and the `render_bridge` command; no render helper or Blender is ever started) |
 | `python.scripts` | `"never"`: [Python scripting](python.md) can't be turned on (Python is never loaded; command scripts and macros still work) |
 | `mcp.categories` | The kinds of command AI tools may use: `info` (read the scene), `edit` (change it in memory), `files` (open, save, export, bridges), `scripts` (macros), `network` (brush gallery, Unreal), `ai` (AI generation). Left out: all |
 | `audit.path`, `audit.maxMB`, `audit.keep` | Where the [audit log](#audit-log) goes, when it rotates (10 MB) and how many old files it keeps (5) |
