@@ -1618,7 +1618,10 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         // A Smooth dab on the mirror plane is its own mirror image: the copy reaches the same vertices with the same weights, and
         // smoothing them a second time made the seam smooth twice as hard as the rest of the model (the member: it "happens more
         // often at the mirror location"). The copies' regions are the same only when they do not depend on the view.
-        if ((type == BrushType::Smooth || type == BrushType::SmoothPeaks) && ci > 0 && !p.viewFalloff && !p.frontFacesOnly &&
+        // Crease the same: a stroke on the mirror line cut its groove twice as deep as one beside it (the second copy working on what
+        // the first moved), and the seam crumpled before any Smooth.
+        const bool onePerSpot = type == BrushType::Smooth || type == BrushType::SmoothPeaks || type == BrushType::Crease;
+        if (onePerSpot && ci > 0 && !p.viewFalloff && !p.frontFacesOnly &&
             !p.visibleOnly && !p.contactFacing && !(p.alpha && !p.alpha->empty()) && !p.stencil.active()) { // (Connected only follows the surface from the centre, not the view)
             bool same = false;
             for (size_t cj = 0; cj < ci && !same; ++cj) same = glm::distance(mp.center, all[cj].point(p.center)) < 0.02f * p.radius;
