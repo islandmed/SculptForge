@@ -279,6 +279,17 @@ bool Document::applyPartStep(PartStep& step) {
         modified = true;
         return true;
     }
+    if (step.isFollow) { // Move apart / Re-mirror: swap the flag and the copy's transform with the stored ones
+        const int i = partIndex(step.id);
+        if (i < 0 || !parts[size_t(i)].mirrorData) return false;
+        Part& copy = parts[size_t(i)];
+        std::swap(copy.mirrorData->follow, step.follow);
+        std::swap(copy.transform, step.transform);
+        if (const int s = partIndex(copy.mirrorOf); s >= 0) copy.mirrorData->sourceSeen = parts[size_t(s)].transform;
+        copy.mirrorData->selfSeen = copy.transform;
+        modified = true;
+        return true;
+    }
     if (step.isName) {
         const int i = partIndex(step.id);
         if (i < 0) return false;
@@ -711,6 +722,11 @@ void Document::syncMirrors() {
             }
             Part& source = parts[size_t(s)];
             Part::MirrorData& m = *copy.mirrorData;
+            if (!m.follow) { // (moved apart: each goes its own way; keep what was seen so Re-mirror and a load start from here)
+                m.sourceSeen = source.transform;
+                m.selfSeen = copy.transform;
+                continue;
+            }
             if (source.transform != m.sourceSeen) copy.transform = m.plane * source.transform; // (the Part moved: the copy follows)
             else if (copy.transform != m.selfSeen) source.transform = m.plane * copy.transform; // (the copy moved: the Part follows)
             else continue;
@@ -718,6 +734,29 @@ void Document::syncMirrors() {
             m.selfSeen = copy.transform;
             modified = true;
         }
+}
+
+bool Document::setMirrorFollow(int i, bool follow) {
+    if (i < 0 || i >= partCount()) return false;
+    const int partner = mirrorPartner(i);
+    if (partner < 0) return false;
+    Part& copy = parts[size_t(parts[size_t(i)].mirrorOf ? i : partner)];
+    if (!copy.mirrorData || copy.mirrorData->follow == follow) return false;
+    const Part& source = parts[size_t(partIndex(copy.mirrorOf))];
+    UndoRecord r;
+    r.label = follow ? "Re-mirror" : "Move apart";
+    r.part = std::make_shared<PartStep>();
+    r.part->id = copy.id;
+    r.part->isFollow = true;
+    r.part->follow = copy.mirrorData->follow;
+    r.part->transform = copy.transform;
+    copy.mirrorData->follow = follow;
+    if (follow) copy.transform = copy.mirrorData->plane * source.transform; // (Re-mirror: back to the mirrored place)
+    copy.mirrorData->sourceSeen = source.transform;
+    copy.mirrorData->selfSeen = copy.transform;
+    partUndo(i).push(std::move(r));
+    modified = true;
+    return true;
 }
 
 bool Document::applyMirror(int i) {

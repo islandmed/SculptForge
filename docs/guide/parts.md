@@ -657,7 +657,7 @@ used.
 | `part_primitive segments=16` | Change a fresh primitive's settings and rebuild it (`rings=`, `caps=`, `quad_caps=`, `radius=`, `radius2=`, `height=`, `axis=x|y|z`, `preset=lowpoly` or `dense`; `info=true` reports them) |
 | `part_duplicate` | Copy a Part (or `index=` / `name=`); `indices=1,3,4` copies several at once, `folder=Eyes` a whole folder into a new one |
 | `part_duplicate_linked` / `part_make_unique` | A [linked copy](linked-duplicates.md) sharing the mesh / break the link |
-| `part_mirror_copy axis=x` / `part_mirror_apply` | A [Mirror Copy](linked-duplicates.md#mirror-copy): a linked copy standing as the Part's mirror image, following it live / make it real geometry |
+| `part_mirror_copy axis=x` / `part_mirror_follow follow=false` / `part_mirror_apply` | A [Mirror Copy](linked-duplicates.md#mirror-copy): a linked copy standing as the Part's mirror image, following it live / make it real geometry |
 | `part_array count=8 rule=radial` / `part_array_apply` / `part_array_remove` | An [array](linked-duplicates.md#arrays) of live copies (radial, linear, grid, spiral) / make them Parts (`merge=true`: one mesh) / take it away |
 | `part_delete name=Helmet` | Delete a Part |
 | `part_rename to=Body` | Rename a Part |

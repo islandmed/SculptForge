@@ -32,7 +32,8 @@ std::string App::mirrorWeldSides(bool* fromStroke) const {
                                                                                     : std::nullopt;
     for (int k = 0; k < 3; ++k) {
         if (!mirrorWeldAxes_[k]) continue;
-        if (mirrorWeldSide_ == 1) out += '-';
+        if (mirrorWeldSide_ == 3) out += '=';
+        else if (mirrorWeldSide_ == 1) out += '-';
         else if (last) out += (*last)[k] < 0.0f ? '-' : '+', any = true;
         else out += '+';
     }
@@ -312,7 +313,8 @@ void App::drawSymmetryContents() {
     ImGui::SameLine();
     ui::Segmented(*this, {"geometry.mirror_weld_x", "geometry.mirror_weld_y", "geometry.mirror_weld_z"}, -1.0f);
     // Which side is copied (kept for the session): + to -, - to +, or the side sculpted last.
-    ui::Segmented(*this, {"geometry.mirror_weld_pos", "geometry.mirror_weld_neg", "geometry.mirror_weld_last"}, -1.0f);
+    ui::Segmented(*this, {"geometry.mirror_weld_pos", "geometry.mirror_weld_neg", "geometry.mirror_weld_last",
+                    "geometry.mirror_weld_both"}, -1.0f);
     if (mirrorWeldSide_ == 2) {
         bool fromStroke = false;
         mirrorWeldSides(&fromStroke);
