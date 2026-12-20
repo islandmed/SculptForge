@@ -1542,6 +1542,27 @@ int groupBorderNeighbours(const Mesh& mesh, uint32_t v, uint32_t out[3]) {
     return count;
 }
 
+// The two neighbours of `v` along an open rim (a mesh border: edges of one triangle), when v lies on a plain rim (exactly two such edges).
+// An inner vertex of a manifold has as many triangles as neighbours; a rim vertex one fewer: the cheap test, then the edges.
+static bool openRimNeighbours(const Mesh& mesh, uint32_t v, uint32_t out[2]) {
+    const auto nbs = mesh.neighbors(v);
+    const auto tris = mesh.vertexTriangles(v);
+    if (nbs.size() != tris.size() + 1) return false;
+    int found = 0;
+    for (uint32_t n : nbs) {
+        int shared = 0;
+        for (uint32_t t : tris) {
+            const glm::uvec3 tr = mesh.triangles[t];
+            shared += tr.x == n || tr.y == n || tr.z == n;
+        }
+        if (shared != 1) continue;
+        if (found == 2) return false;
+        out[found++] = n;
+    }
+    return found == 2;
+}
+constexpr float kSmoothRimStep = 0.6f; // (an open rim's step toward the midpoint of its two rim neighbours: a zigzag along it loses 80% a dab)
+
 void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Symmetry sym) {
     if (!active_) return;
     resolveBind(mesh, bvh, sym, p.center, p.radius);
@@ -2292,6 +2313,18 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             // where smoothWorld met such a groove in a band of much finer triangles, and for a dab of up to kSmoothLimitVerts vertices
             // (it costs a few looks at every vertex of the region): ordinary dense ground, a scan's, pays nothing.
             if (smoothBand_ && verts_.size() <= kSmoothLimitVerts) limitFolds(mesh, scratch_);
+            // The grid moves a vertex along its normal only, which leaves a jagged open rim (an eye or mouth opening, a cut border) as it was:
+            // the zigzag lies along the rim, and half the cells round a rim vertex are empty. A rim vertex relaxes the rim itself (member chet9999:
+            // the subdivided starting head's openings barely smoothed). The mesh's own step on a coarse mesh does it already.
+            poolFor(verts_.size(), [&](size_t b, size_t e) {
+                for (size_t i = b; i < e; ++i) {
+                    if (!(smoothW_[i] > 0.0f)) continue;
+                    uint32_t rim[2];
+                    if (!openRimNeighbours(mesh, verts_[i], rim)) continue;
+                    const glm::vec3 x = pos[verts_[i]];
+                    scratch_[i] = (0.5f * (pos[rim[0]] + pos[rim[1]]) - x) * (kSmoothRimStep * std::min(1.0f, smoothW_[i]));
+                }
+            }, 2048);
         }
     } else {
         // The new normal from the displaced tangents: t + (offset(x + h t) - offset(x)) / h along two directions
