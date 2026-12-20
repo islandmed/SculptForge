@@ -358,6 +358,8 @@
     "preview2027Layout": -1,
     "preview2027Solid": false,
     "preview2027Hidden": 0,
+    "preview2027Calm": true,
+    "preview2027ShelvesBefore": -1,
     "fastBigBrushes": false,
     "dyntopoConstantDetail": false,
     "flatShading": false,

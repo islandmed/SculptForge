@@ -14,5 +14,5 @@ testers:
   - View > Panels: switch each panel off and on; try Calm layout off and the preview off (Classic is exactly as before).
   - iPad / pen: every pill and the dock tiles are 44 px targets; Size, Intensity and Falloff drag and click.
 ---
-Design frames and the three layouts: the session's REPORT.md (not committed). Member asks folded in: panel readability, Falloff beside Intensity
-(one curve, in the dock), fewer look-alike Clay brushes in the dock (the dock lists only the active family).
+Stacked on feat/ui-2027-s3 (glass blur): land s3 first, this branch adds the calm layout on top of it. Member asks folded in: Falloff beside Intensity
+(one curve, in the dock) and fewer look-alike Clay brushes in view (the dock lists only the active family).
