@@ -148,6 +148,7 @@ add_library(sculptforge_core STATIC
   src/core/HardwareTier.cpp
   src/core/MemoryGuard.cpp
   src/core/Sculpt.cpp
+  src/core/StrokeSynth.cpp
   src/core/ModifierBrush.cpp
   src/core/SculptBatch.cpp
   src/core/Dyntopo.cpp
@@ -726,6 +727,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/Demo.cpp
     src/app/UiTest.cpp
     src/app/UiTestModes.cpp
+    src/app/UiTestSynth.cpp
     src/app/UiTestRender.cpp
     src/app/NativeDialog.cpp
     src/app/UiServe.cpp
@@ -3053,6 +3055,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Seeded user-action fuzz, many seeds (tests/ui/monkey.sfui runs a few in T0): nightly only (T3).
     sculptforge_ui_test(monkey_many nightly/monkey_many)
     set_tests_properties(ui_monkey_many PROPERTIES LABELS "ui;nightly" TIMEOUT 1800)
+    # The human-like stroke sweep (tests/ui/stroke_synth_sweep.sfui; T0 runs 3 seeds per brush) for 200 seeds (~2-4 min).
+    sculptforge_ui_test(stroke_synth_sweep_night stroke_synth_sweep)
+    set_tests_properties(ui_stroke_synth_sweep_night PROPERTIES LABELS "ui;nightly" TIMEOUT 1800)
+    set_property(TEST ui_stroke_synth_sweep_night APPEND PROPERTY ENVIRONMENT SF_SWEEP_SEEDS=200 SF_UI_TIMEOUT=1790)
     # The Deform panel for the look review (tests/ui/sizes/: scripts only run at their own sizes).
     sculptforge_ui_test(deform_panel_1440 sizes/deform_panel --size 1440x900)
     sculptforge_ui_test(deform_panel_1024 sizes/deform_panel_1024 --size 1024x768)

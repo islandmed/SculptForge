@@ -250,6 +250,10 @@ The desktop app takes a few options too, for renders and start-up scripts:
 | `--demo NAME`, `--record out.mp4` | Play a scripted demo, and record it to a video (needs ffmpeg) |
 | `--ui-test FILE.sfui`, `--ui-out DIR` | Run an interface test script (for developers) |
 
+Interface test scripts can stroke the way a hand moves a mouse or pen (`stroke_synth`, with a seed, so a failing
+stroke replays exactly), and repeat a check for many seeds (`sweep`). Contributors: see "Human-like strokes and seed
+sweeps" in the repository's `docs/testing-flow.md`.
+
 A review sheet for a model, eight frames around it:
 
 ```sh

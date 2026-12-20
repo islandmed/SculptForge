@@ -134,6 +134,13 @@ private:
     bool parseModeStep(int line, const std::vector<std::string>& words, std::string& error, bool& handled);
     bool parseDragItemTo(int line, const std::vector<std::string>& words, std::string& error);
     double queryModes(const std::string& name, bool& known) const;
+    // Human-like strokes and seed sweeps (UiTestSynth.cpp): stroke_synth, sweep and their values.
+    bool parseSynthStep(int line, const std::vector<std::string>& words, std::string& error, bool& handled);
+    double querySynth(const std::string& name, bool& known) const;
+    uint64_t eventNs_ = 0;       // non-zero: the timestamp the injected events carry (stroke_synth's sample times)
+    size_t synthSamples_ = 0;    // the last stroke_synth's samples, its speed at the release (px/s), its stream's hash
+    double synthEndSpeed_ = 0.0;
+    uint64_t synthHash_ = 0;
     // The render matrix (UiTestRender.cpp): gl_limits, render_cell and their value.
     bool parseRenderStep(int line, const std::vector<std::string>& words, std::string& error);
     double queryRender(const std::string& name, bool& known) const;

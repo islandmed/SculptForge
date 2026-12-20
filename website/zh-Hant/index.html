@@ -52,13 +52,13 @@
   <meta property="og:url" content="https://sculptforge.app/zh-Hant/">
   <link rel="canonical" href="https://sculptforge.app/zh-Hant/">
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.16", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.17", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
   </script>
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../style.css?v=47">
-  <link rel="stylesheet" href="../home.css?v=8">
+  <link rel="stylesheet" href="../home.css?v=9">
   <link rel="preload" as="image" type="image/avif" imagesrcset="../media/home-lion-gold-640.avif 640w, ../media/home-lion-gold-960.avif 960w, ../media/home-lion-gold-1280.avif 1280w" imagesizes="(min-width: 900px) 620px, 100vw" fetchpriority="high">
   <script src="../motion.js?v=16" defer></script>
   <script src="../testimonials.js?v=3" defer></script>
@@ -133,6 +133,22 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <div class="plat-row" role="group" aria-label="下載適用於你平台的版本"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>安裝程式</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon 與 Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play 會員專屬</span></a></div>
       </div>
     </div>
+    <section class="ha-head" id="parametric-head" aria-labelledby="ph-t">
+      <div class="wrap ha-head-grid">
+        <div class="ha-head-copy">
+          <h2 id="ph-t">0.16.17 新功能：從參數化頭部開始</h2>
+          <p>用滑桿調整頭型，也可以按 Random Face 或挑選一個表情。滿意後按 Sculpt It，接著用筆刷繼續雕刻。</p>
+          <p>基於 Google 的開源 GNM 頭部模型 (Apache-2.0)。它完全在你的電腦上執行。</p>
+          <p><a class="btn primary" href="../guide/parametric-head.html">運作方式</a></p>
+        </div>
+        <figure class="ha-head-pic">
+          <picture>
+            <source type="image/webp" srcset="../media/home-parametric-head-640.webp 640w, ../media/home-parametric-head-960.webp 960w, ../media/home-parametric-head-1440.webp 1440w" sizes="(min-width: 900px) 640px, 100vw">
+            <img src="../media/home-parametric-head-960.webp" width="960" height="540" loading="eager" decoding="async" alt="開啟新建參數化頭部的 SculptForge 畫面：檢視窗正面顯示著一個平滑、中性表情的人類頭部與肩部模型。">
+          </picture>
+        </figure>
+      </div>
+    </section>
     <div class="wrap">
       <p class="ha-award"><a href="https://sourceforge.net/projects/sculptforge/" rel="noopener"><img src="../img/sourceforge-rising-star.svg" width="72" height="72" alt="SourceForge Rising Star 徽章"></a><span>SourceForge 將 SculptForge 評選為 Rising Star 專案。<a href="https://sourceforge.net/projects/sculptforge/" rel="noopener">前往 SourceForge 查看</a></span></p>
     </div>
@@ -374,7 +390,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>下載</h2>
-        <p class="section-lede">版本 0.16.16。所有建置檔皆來自<a href="https://github.com/islandmed/SculptForge/releases/latest">最新 GitHub 發行版</a>，並附帶 SHA-256 校驗碼。永久免費；加入<a href="support.html">會員</a>可享搶先版（自 SculptForge 2027 起，每個版本提前約兩週取得），以及會員需求、開發路線圖票選與署名致謝。</p>
+        <p class="section-lede">版本 0.16.17。所有建置檔皆來自<a href="https://github.com/islandmed/SculptForge/releases/latest">最新 GitHub 發行版</a>，並附帶 SHA-256 校驗碼。永久免費；加入<a href="support.html">會員</a>可享搶先版（自 SculptForge 2027 起，每個版本提前約兩週取得），以及會員需求、開發路線圖票選與署名致謝。</p>
         <div class="downloads">
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe">
             <strong>Windows</strong><span>10 / 11 · 安裝程式（.exe）</span></a>
