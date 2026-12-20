@@ -355,6 +355,7 @@ void App::drawPreview2027() {
     p27_.axisRect = axisGizmoRect();
     CanvasRect dock;
     drawStrokeDock2027(canvas, dock);
+    drawShelvesTab2027(canvas);
     drawStrokePill2027(canvas); // (before the shelf: the pill is the dock's room on a pocket canvas, the shelf ends above it)
     drawToolShelf2027(canvas, dock.h > 0.0f ? dock.y : p27_.dock.h > 0.0f ? p27_.dock.y : canvas.y + canvas.h - 12.0f * uiScale_);
     // A tight view (the first start's bar and hint line stand where the dock does, a short or narrow iPad canvas): when the open dock would
@@ -369,6 +370,45 @@ void App::drawPreview2027() {
     } else if (!shelfOpen) {
         p27_.dockAutoFold = false;
     }
+}
+
+// Every shelf hidden (Tab, a saved layout with shelvesVisible=false) or one by one: the shell draws only thin edge lines, and with every shelf gone
+// not even those. The preview leaves a labelled tab at the view's right edge instead, one click or drag brings the shelves (and a folded Tool
+// panel) back; Tab, F3 > Right shelf and View > Panels do the same. (More space has its own pill: the dock's "Show panels".)
+void App::showShelvesBack2027() {
+    if (layout_.focusMode) setFocusMode(false);
+    layout_.shelvesHidden = 0;
+    layout_.shelvesVisible = true;
+    for (const bool right : {true, false}) // (the Tool panel folded to its grabber comes back with the shelves, as Tab does)
+        if (!(right ? layout_.rightTray : layout_.leftTray).empty() && !(right ? layout_.rightTrayOpen : layout_.leftTrayOpen)) setTrayOpen(right, true);
+    updateCameraAspect();
+    noteLayoutChanged();
+    redrawIn(0.0);
+}
+
+void App::drawShelvesTab2027(const CanvasRect& canvas) {
+    p27_.shelvesTab = false;
+    // (The calm layout folds the left and bottom shelves itself, with their edge lines and View > Panels as the way back: that alone shows no tab.)
+    const int hiddenByYou = layout_.shelvesHidden & ~(calm2027() ? (1 << kShelfLeft | 1 << kShelfBottom) : 0);
+    if (layout_.focusMode || layout_.customize || (layout_.shelvesVisible && hiddenByYou == 0)) return;
+    const float s = uiScale_;
+    const char* label = tr("Show panels");
+    const ImVec2 size(std::max(120.0f * s, ImGui::CalcTextSize(label).x + 44.0f * s), 44.0f * s);
+    const float x = canvas.x + canvas.w - size.x - 12.0f * s;
+    const float y = canvas.y + std::max(48.0f * s, shell::kHistoryReserve * s + 8.0f * s);
+    ImGui::SetNextWindowPos(ImVec2(x, y));
+    ImGui::SetNextWindowSize(size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    if (ImGui::Begin("##shelves2027.tab", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        p27_.shelvesTab = true;
+        ui::KeepUnderFloatingWindows();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (foldHandle("##shelves2027.show", size, label, 0, ImVec2(-1, 0), s, true)) showShelvesBack2027();
+        dl->AddRect(ImVec2(x, y), ImVec2(x + size.x, y + size.y), theme::u32(theme::accent, 0.6f), 6.0f * s, 0, 1.0f);
+        ui::DelayedTooltip(tr("Bring the Tool Shelf, rails and the rest back (Shift+Tab does the same)"));
+    }
+    ImGui::End();
+    ImGui::PopStyleVar();
 }
 
 void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {

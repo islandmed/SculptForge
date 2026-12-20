@@ -181,8 +181,24 @@ bool App::importBench(const std::string& path, std::string& err) {
     return true;
 }
 
+void App::reorderBench(const std::string& id, int to) {
+    auto& v = benches_.benches;
+    size_t from = v.size(), firstUser = 0;
+    for (size_t i = 0; i < v.size(); ++i) {
+        if (v[i].id == id) from = i;
+        if (v[i].builtIn()) firstUser = i + 1;
+    }
+    if (from >= v.size() || v[from].builtIn()) return;
+    const size_t at = size_t(std::clamp(to, int(firstUser), int(v.size()) - 1));
+    if (at == from) return;
+    Bench b = std::move(v[from]);
+    v.erase(v.begin() + std::ptrdiff_t(from));
+    v.insert(v.begin() + std::ptrdiff_t(at), std::move(b));
+    noteLayoutChanged();
+}
+
 void App::drawBenchHint() {
-    if (!benchTabsShown() || cleanView_ || !viewportToast_.empty()) return; // (a note of the moment goes first)
+    if (!benchTabsShown() || cleanView_ || bench2027Base() || !viewportToast_.empty()) return; // (a note of the moment goes first; the 2027 row needs no hint)
     const CanvasRect c = wholeCanvasRect();
     drawViewportHint("benches", tr("Switch layouts for each stage of your work. Every tool stays in the menus and search."),
                      theme::u32(theme::textBright), c.y + timelineTopInset_ + 8.0f * uiScale_);

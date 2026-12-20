@@ -9,6 +9,7 @@ expect_value triangles > 0
 run ui_2027 on=true light=false
 wait_idle 20
 expect_value calm_2027 == 1
+expect "Sculpt##bench.chip"                       # (a phone: the Benches are the one Ember pill beside the name; its list switches them)
 expect_value p27_shelf_t == 0
 expect_value p27_pill_t == 1
 expect_value p27_dock_w > 0

@@ -2752,6 +2752,8 @@ private:
     bool calm2027() const { return uiPrefs_.preview2027 && uiPrefs_.preview2027Calm; }
     bool moreSpace2027() const { return uiPrefs_.preview2027 && layout_.focusMode; }
     void setCalm2027(bool on);                      // the calm layout on or off: the left rail and the brush row fold or come back
+    void drawShelvesTab2027(const CanvasRect& canvas); // a hidden shelf always leaves a labelled "Show panels" tab at the view's edge (owner bug 12-20)
+    void showShelvesBack2027();
     void drawStrokePill2027(const CanvasRect& canvas); // the "more space" state of the dock: brush, Add / Sub, Size, Intensity, Falloff, Show panels
     void drawPanelToggles2027();                    // View > Panels: every panel on its own switch
     struct Preview2027 {
@@ -2778,7 +2780,7 @@ private:
         bool glassDrawn = false;          // a glass panel was drawn since the last capture (the blur behind it is only made then)
         float shelfT = 1.0f, dockT = 1.0f; // how open each panel is, 0 = its pill, 1 = open: eased toward the target over ~180 ms (a fold is a short glide, not a pop)
         float pillT = 0.0f;               // the more-space pill's fade (0 = away, 1 = shown)
-        bool shelfInit = false, dockInit = false, pillInit = false, pocketInit = false, hintDrawn = false; // the eases start at their target (a saved fold shows no glide at launch)
+        bool shelfInit = false, dockInit = false, pillInit = false, pocketInit = false, hintDrawn = false, shelvesTab = false; // the eases start at their target (a saved fold shows no glide at launch)
     } p27_;
     GlassBackdrop glassBackdrop_;         // the 2027 preview's blur behind its glass (render/GlassBackdrop.h)
     bool glassBlurReady_ = false;         // the last capture worked: the panels show it
@@ -3244,7 +3246,17 @@ public:
     // Phones and short windows (under 760 x 560 logical px, SculptForge layout): no strip; one "[icon] Sculpt v" chip in the
     // menu bar opens the list (a phone held sideways kept a sliver of canvas under a strip, artist-qa 12-06).
     bool benchChipMode() const;
+    // The 2027 calm layout keeps the Benches in the menu row, after the menus (Shell.cpp drawBenchStrip2027): the active Bench an Ember
+    // pill with its name, the others icons, + new; a narrow bar or More space folds it to the one pill + list. Never a tab strip under the bar.
+    bool bench2027Base() const { return uiPrefs_.preview2027 && uiPrefs_.preview2027Calm && sculptForgeLayout() && !cleanView_ && !hideUi_; }
+    int benchStripForm() const { return benchStripForm_; } // 0 none, 1 the pill, 2 the full row (drawn last frame)
 private:
+    int benchStripForm_ = 0;
+    float benchStripCellW_ = 0.0f, benchStripH_ = 0.0f; // (UI tests: the touch targets)
+    std::string benchDrag_;                                 // a user Bench being dragged along the strip
+    int benchDragTo_ = -1;
+    float drawBenchStrip2027(float x, float y, float h, bool full);
+    void reorderBench(const std::string& id, int toIndex);  // a user Bench to a place among the user's (the built-ins stay first, in order)
     Bench* findBench(const std::string& id);
     Json benchesJsonNow() const;                            // benches_ with the active one's layout as it is now
     void readBenches(const Json& j, bool own, bool hadLayout);
