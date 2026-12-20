@@ -144,7 +144,7 @@ void drawChevron(ImDrawList* dl, ImVec2 c, float r, int dir, ImU32 col) {
 
 // A labeled fold handle: click toggles it, and a drag past a few pixels toward `towards` (the edge for a fold, away from it for an
 // unfold) does too, once per press (ui-ux 3: a handle that toggles on click also follows a drag). Returns true on the toggle.
-bool foldHandle(const char* id, ImVec2 size, const char* label, int chevron, ImVec2 towards, float s, bool pill) {
+bool foldHandle(const char* id, ImVec2 size, const char* label, int chevron, ImVec2 towards, float s, bool pill, bool accentFill = false) {
     ImGui::InvisibleButton(id, size);
     const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
     static ImGuiID draggedFor = 0;
@@ -164,14 +164,16 @@ bool foldHandle(const char* id, ImVec2 size, const char* label, int chevron, ImV
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) draggedFor = 0;
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (pill || hovered || active) dl->AddRectFilled(a, b, theme::u32(active ? theme::buttonPressed : hovered ? theme::buttonHover : theme::button, pill ? 0.95f : 0.8f), 6.0f * s);
+    if (accentFill) dl->AddRectFilled(a, b, theme::u32(hovered || active ? theme::accentHover : theme::accent, 1.0f), 6.0f * s); // (the way out of a mode: easy to find)
+    else if (pill || hovered || active) dl->AddRectFilled(a, b, theme::u32(active ? theme::buttonPressed : hovered ? theme::buttonHover : theme::button, pill ? 0.95f : 0.8f), 6.0f * s);
     const ImFont* font = ImGui::GetFont();
     const float fs = font->FontSize;
     const float tw = ImGui::CalcTextSize(label).x;
     const float total = tw + 12.0f * s + 8.0f * s;
     const float x0 = a.x + (size.x - total) * 0.5f;
-    drawChevron(dl, ImVec2(x0 + 4.0f * s, (a.y + b.y) * 0.5f), 4.0f * s, chevron, theme::u32(theme::text));
-    dl->AddText(ImVec2(x0 + 12.0f * s, (a.y + b.y) * 0.5f - fs * 0.5f), theme::u32(hovered ? theme::textHover : theme::text), label);
+    const ImU32 ink = accentFill ? theme::u32(theme::textOnAccent) : theme::u32(theme::text);
+    drawChevron(dl, ImVec2(x0 + 4.0f * s, (a.y + b.y) * 0.5f), 4.0f * s, chevron, ink);
+    dl->AddText(ImVec2(x0 + 12.0f * s, (a.y + b.y) * 0.5f - fs * 0.5f), accentFill ? ink : theme::u32(hovered ? theme::textHover : theme::text), label);
     return toggled;
 }
 
@@ -329,7 +331,7 @@ void App::drawPreview2027() {
         bool back = false;
         if (ImGui::Begin("##p27.back", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
             ui::KeepUnderFloatingWindows();
-            back = foldHandle("##p27.back_btn", size, tr("Back to my layout"), 0, ImVec2(0, 0), bs, true);
+            back = foldHandle("##p27.back_btn", size, tr("Back to my layout"), 0, ImVec2(0, 0), bs, true, true);
             ui::DelayedTooltip(tr("Turn the 2027 preview off and put your layout back exactly as it was"));
         }
         ImGui::End();
