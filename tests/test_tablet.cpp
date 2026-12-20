@@ -325,6 +325,53 @@ TEST(pen_pressure_tracker_no_pressure_axis) {
     CHECK(!hover.noPressure()); // hovering never counts
 }
 
+// holdLostZero: on the Wacom Intuos Pro with Wayland, the first PEN_AXIS after PEN_DOWN carries pressure=0 (the
+// touch-down Wayland frame also has a hover distance, and SDL reports 0 for the whole frame). The fix: treat the
+// first sample=0 of a new stroke as lost when pressed_ is true (the pen showed real pressure before), so raw_
+// keeps the previous stroke's held value and readyForFirstDab fires at once instead of never.
+TEST(pen_pressure_tracker_holds_first_zero_on_new_stroke) {
+    PenPressureTracker t;
+    t.holdLostZero = true;
+    // First stroke establishes pressed_ = true.
+    t.touchDown();
+    CHECK(t.sample(0.0f));   // not pressing yet: pressed_=false, so this is a real 0
+    CHECK(!t.readyForFirstDab());
+    CHECK(t.sample(0.5f));
+    CHECK(t.readyForFirstDab());
+    t.touchUp();
+    // raw_ is 0.5 — holdLostZero held the last non-zero value, touchUp() does not clear it.
+    CHECK(near(t.raw(), 0.5f));
+    // Second stroke: SDL sends pressure=0 as the first PEN_AXIS (Intuos Pro Wayland issue).
+    t.touchDown();
+    CHECK(!t.sample(0.0f));      // held: pressed_=true, sinceDown_=false → knownPressure via pressed_
+    CHECK(near(t.raw(), 0.5f));  // raw_ kept from the previous stroke
+    CHECK(t.readyForFirstDab()); // sinceDown_ set, raw_ > kContact → fires at once
+    CHECK(t.sample(0.3f));       // the real pressure in the following PEN_AXIS
+    CHECK(near(t.raw(), 0.3f));
+}
+
+// Second failure mode: raw_ is 0 going into the new stroke (the stroke before ended sub-kContact,
+// or hover pressure=0 events reset it). savedRaw_ keeps the last real pressure and the hold path
+// restores raw_ from it, so readyForFirstDab fires even when raw_ was 0 at touchDown.
+TEST(pen_pressure_tracker_holds_first_zero_when_raw_reset_to_zero) {
+    PenPressureTracker t;
+    t.holdLostZero = true;
+    // First stroke: establishes pressed_=true and savedRaw_.
+    t.touchDown();
+    CHECK(t.sample(0.5f));
+    t.touchUp();
+    // Simulate raw_ reset to 0: a hover pressure=0 event (down_=false → not held).
+    CHECK(t.sample(0.0f));
+    CHECK(near(t.raw(), 0.0f));
+    // Second stroke: Intuos Pro sends pressure=0 as first PEN_AXIS.
+    t.touchDown();
+    CHECK(!t.sample(0.0f));      // held; raw_=0≤kContact → restored from savedRaw_=0.5
+    CHECK(near(t.raw(), 0.5f));  // restored
+    CHECK(t.readyForFirstDab()); // sinceDown_ set, raw_=0.5 > kContact
+    CHECK(t.sample(0.3f));       // real pressure follows
+    CHECK(near(t.raw(), 0.3f));
+}
+
 // A sample that lost its value keeps the last pressure: never NaN or infinity; with holdLostZero (Linux: SDL's X11
 // valuators left out, its Wayland hover distance) not a 0 while the tip still presses. Lifting still reaches 0.
 TEST(pen_pressure_tracker_keeps_lost_samples) {

@@ -95,9 +95,11 @@ void fromJson(const Json& j, TabletSettings& t);
 // pressure-less and draws at full pressure (noPressure) instead of never starting the stroke.
 //
 // A sample that lost its value keeps the last pressure (sample() returns false): never a NaN or infinity, and with
-// holdLostZero (Linux) not a 0 or below while the tip touches after it already pressed. SDL's X11 pens report 0 for a
-// motion whose valuators leave pressure out (an unchanged value, some drivers), and its Wayland pens 0 for a frame
-// that also carries a hover distance; either made a stroke's pressure drop to nothing and back between samples.
+// holdLostZero (Linux) not a 0 or below while the tip touches and the pen is known to have pressure — either it
+// pressed in the current stroke or in a previous one (pressed_). SDL's X11 pens report 0 for a motion whose
+// valuators leave pressure out (an unchanged value, some drivers), and its Wayland pens 0 for a frame that also
+// carries a hover distance — including the touch-down frame on the Intuos Pro, where the first PEN_AXIS after
+// PEN_DOWN is always 0; without the fix that prevented readyForFirstDab from ever firing on that stroke.
 class PenPressureTracker {
 public:
     static constexpr float kContact = 0.002f; // below this the tip is not really pressing
@@ -129,6 +131,7 @@ public:
 
 private:
     float raw_ = 1.0f;
+    float savedRaw_ = 1.0f; // last raw_ > kContact; survives hover and sub-kContact stroke tails
     bool sinceDown_ = false;
     bool everSampled_ = false;
     bool down_ = false;

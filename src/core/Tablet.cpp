@@ -109,12 +109,27 @@ void fromJson(const Json& j, TabletSettings& t) {
 }
 
 bool PenPressureTracker::sample(float pressure) {
-    if (!std::isfinite(pressure) || (holdLostZero && down_ && sinceDown_ && raw_ > kContact && pressure <= 0.0f))
+    if (!std::isfinite(pressure)) return false;
+    // On Linux (holdLostZero): a pressure=0 while touching is a lost sample when the pen
+    // is known to report pressure — either it already pressed in this stroke (raw_ > kContact)
+    // or it did in a previous one (pressed_). This covers SDL Wayland frames where pressure
+    // accompanies a hover distance (the touch-down frame on the Intuos Pro sends pressure=0
+    // this way) and X11 motions where the pressure valuator was omitted.
+    const bool knownPressure = sinceDown_ ? raw_ > kContact : pressed_;
+    if (holdLostZero && down_ && pressure <= 0.0f && knownPressure) {
+        sinceDown_ = true; // a sample arrived (even if its value was lost)
+        // raw_ may be 0 if a sub-kContact stroke tail or hover events reset it; restore
+        // from savedRaw_ so readyForFirstDab() can fire on this first held-zero sample.
+        if (raw_ <= kContact && savedRaw_ > kContact) raw_ = savedRaw_;
         return false;
+    }
     raw_ = clamp01(pressure);
     sinceDown_ = true;
     everSampled_ = true;
-    if (raw_ > kContact) pressed_ = true;
+    if (raw_ > kContact) {
+        pressed_ = true;
+        savedRaw_ = raw_;
+    }
     return true;
 }
 
