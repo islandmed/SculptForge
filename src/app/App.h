@@ -2884,6 +2884,7 @@ private:
         std::string barDrag;      // the slot being dragged along the bar to a new place
         float barReserve = 0.0f;  // barReserve2027: the room kept under the bar
         int barHold = 0;          // and the frame it is held to
+        bool barShortSize = false, barShortStrength = false; // the bar's sliders are too narrow for their words
         int captionsCut = 0;      // rail captions cut short in the last frame (they shrink first)
         ImVec4 barMenu{0, 0, 0, 0}; // the slot menu on screen: x, y, w, h
         float barMenuX = 0.0f;    // where it was asked for

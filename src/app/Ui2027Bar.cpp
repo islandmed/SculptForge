@@ -142,9 +142,11 @@ float App::barReserve2027(const CanvasRect& canvas) {
 
 void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const float s = uiScale_;
-    const float margin = 12.0f * s, pad = 6.0f * s, gap = 8.0f * s;
+    const float margin = 12.0f * s, pad = 6.0f * s;
+    float gap = 8.0f * s;
     const float rowH = std::max(44.0f * s, ImGui::GetFrameHeight());
-    const float inner = std::max(220.0f * s, std::min(canvas.w - 2.0f * margin, 720.0f * s) - 2.0f * pad);
+    // (a very small phone gives up the side margins before anything, and is never wider than the view)
+    const float inner = std::min(canvas.w - 2.0f * pad, std::max(300.0f * s, std::min(canvas.w - 2.0f * margin, 720.0f * s) - 2.0f * pad));
     const float w = inner + 2.0f * pad, h = rowH + 2.0f * pad;
     // (a phone's canvas already ends above the first start's notes)
     const float bottom = canvas.y + canvas.h - (phone2027() ? margin : std::max(margin, barReserve2027(canvas) + 6.0f * s));
@@ -170,12 +172,20 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const bool phone = phone2027(), tiny = inner < 420.0f * s; // (a phone held upright: the brush is its picture alone)
     const Action* drawTool = actions_.find("tool.draw");
     const bool done = phone && drawTool && drawTool->checked && !drawTool->checked(); // Move / Scale / Rotate holds the pointer: the way out
-    const float brushW = tiny ? 48.0f * s : std::clamp(inner * 0.15f, 112.0f * s, 140.0f * s);
-    const float moreW = std::max(60.0f * s, ImGui::CalcTextSize(tr("More")).x + 24.0f * s);
+    float brushW = tiny ? 48.0f * s : std::clamp(inner * 0.15f, 112.0f * s, 140.0f * s);
+    float moreW = std::max(60.0f * s, ImGui::CalcTextSize(tr("More")).x + 24.0f * s);
     const float showW = space ? ImGui::CalcTextSize(tr("Show panels")).x + 24.0f * s : 0.0f;
     // Size and Intensity take what the slots leave, down to their smallest; a tray opening changes none of this.
     const std::vector<std::string> slots = barSlots2027();
-    const float sliderMin = (tiny ? 64.0f : 80.0f) * s, sliderRoom = inner - brushW - moreW - 3.0f * gap - (space ? showW + gap : 0.0f);
+    float sliderMin = (tiny ? 64.0f : 80.0f) * s;
+    float sliderRoom = inner - brushW - moreW - 3.0f * gap - (space ? showW + gap : 0.0f);
+    if (sliderRoom < 2.0f * sliderMin) { // narrower than any of that: every part its least
+        gap = 4.0f * s;
+        brushW = done ? ImGui::CalcTextSize(tr("Done")).x + 12.0f * s : 44.0f * s;
+        moreW = std::max(44.0f * s, ImGui::CalcTextSize(tr("More")).x + 12.0f * s);
+        sliderMin = 44.0f * s;
+        sliderRoom = inner - brushW - moreW - 3.0f * gap - (space ? showW + gap : 0.0f);
+    }
     if (sliderRoom - 2.0f * sliderMin > p27_.barRoom + 0.5f) p27_.barFull = false; // (turned to a wider screen: there is room again)
     p27_.barRoom = sliderRoom - 2.0f * sliderMin;
     const float slider = std::clamp((sliderRoom - barSlotsWidth2027(slots)) * 0.5f, sliderMin, 180.0f * s);
@@ -214,6 +224,12 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         }
         x += brushW + gap;
         ImGui::SetCursorScreenPos(ImVec2(x, y));
+        // (a slider too narrow for its word shows the value alone; the bubble over a dragging finger names it)
+        char word[96];
+        std::snprintf(word, sizeof word, tr("Size %.0f px"), double(radiusPx_));
+        p27_.barShortSize = ImGui::CalcTextSize(word).x > slider - 8.0f * s;
+        std::snprintf(word, sizeof word, "%s 100", tr(heldIntensityName().c_str()));
+        p27_.barShortStrength = ImGui::CalcTextSize(word).x > slider - 8.0f * s;
         ImGui::SetNextItemWidth(slider);
         drawSizeSlider("##bar2027.size", "Stroke Dock", "Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.", false);
         // Under a finger the slider hides its own number: while it drags, the value stands above it.
@@ -228,11 +244,16 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
             fg->AddRect(ImVec2(cx - half.x, cy - half.y), ImVec2(cx + half.x, cy + half.y), theme::u32(theme::accent), 10.0f * s, 0, 1.5f * s);
             fg->AddText(f, px, ImVec2(cx - ts.x * 0.5f, cy - ts.y * 0.5f), theme::u32(theme::textBright), text.c_str());
         };
-        if (touchLayout() && ImGui::IsItemActive()) bubble(x, drawSizeStatus());
+        if (touchLayout() && ImGui::IsItemActive()) {
+            char value[96];
+            std::snprintf(value, sizeof value, tr(radiusPx_ < 10.0f ? "Size %.1f px" : "Size %.0f px"), double(radiusPx_));
+            bubble(x, value);
+        }
         x += slider + gap;
         ImGui::SetCursorScreenPos(ImVec2(x, y));
         ImGui::SetNextItemWidth(slider);
         drawZIntensitySlider("##bar2027.strength");
+        p27_.barShortSize = p27_.barShortStrength = false;
         if (touchLayout() && ImGui::IsItemActive()) {
             char value[96];
             std::snprintf(value, sizeof value, "%s %.0f", tr(heldIntensityName().c_str()), double(heldIntensity() * 100.0f));

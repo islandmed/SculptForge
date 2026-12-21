@@ -1319,7 +1319,7 @@ void App::drawZIntensitySlider(const char* id) {
     const std::string name = heldIntensityName();
     float shown = value * 100.0f;
     ui::DefaultNextOf(value, 100.0f);
-    if (ui::SliderInside(id, &shown, 1.0f, 100.0f, (name + " %.0f").c_str()))
+    if (ui::SliderInside(id, &shown, 1.0f, 100.0f, p27_.barShortStrength ? "%.0f%%" : (name + " %.0f").c_str()))
         value = std::clamp(shown / 100.0f, 0.01f, 1.0f);
     ui::HelpTextKey(*this, name.c_str(), "ui.strength_popup",
                  smooth ? "How strongly Smooth works. Smooth keeps its own value: hold Shift to see and "
