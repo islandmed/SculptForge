@@ -3374,6 +3374,9 @@ private:
     bool startPickPending() const; // allowed and not answered: the bar and the hint wait
     bool startPickShown_ = false;  // the card drew this frame
     double startPickShownAt_ = -1.0;
+    int startPickFrames_ = 0;      // frames it has been drawn to be seen (0: not on screen yet; 0 again when it goes)
+    bool startPickStale_ = false;  // a press that began before it was on screen
+    int startPickAsked_ = 0;       // the frames it asked for to get there (tests: an idle app draws no others)
     void drawStartPick();
     void answerStartPick();        // Esc, the close, a long wait: keeps the highlighted look
 public:

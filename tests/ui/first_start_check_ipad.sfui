@@ -12,6 +12,10 @@ expect_value preview2027 == 1
 expect_value calibration_box == 0
 expect_value tier_card == 0
 expect_value first_start_popups == 1
+# the card is due, so it is on screen, and it asked for the frames that put it there (UI tests draw every frame, an iPad does not:
+# the second value is what an idle app depends on)
+expect_value start_pick == 1
+expect_value start_pick_asked >= 2
 expect_value p27_back_w == 0
 expect_value tools_over_gizmo == 0
 # measuring again right after a stroke: it waits for the hand to be idle, with no box (the card is still the only thing up)
