@@ -144,7 +144,9 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const float s = uiScale_;
     // A short screen with a finger (a mini on its side): a narrower, slimmer bar, so the model keeps two thirds of the screen.
     const bool low = touchLayout() && !phone2027() && canvas.w > canvas.h && canvas.h < 560.0f * s;
-    const float margin = 12.0f * s, pad = (low ? 4.0f : 6.0f) * s;
+    // A narrow tablet held upright (a mini): the brush is its picture alone, so X symmetry and one slot of the member's own fit.
+    const bool narrow = touchLayout() && !phone2027() && canvas.w < canvas.h && canvas.w < 600.0f * s;
+    const float margin = (narrow ? 8.0f : 12.0f) * s, pad = (low ? 4.0f : 6.0f) * s;
     float gap = 8.0f * s;
     const float rowH = std::max(44.0f * s, ImGui::GetFrameHeight());
     // (a very small phone gives up the side margins before anything, and is never wider than the view)
@@ -172,14 +174,15 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     // Positions come from the canvas alone: nothing here moves when a tray opens or a control joins the bar.
     const bool space = moreSpace2027();
     const bool phone = phone2027(), tiny = inner < 420.0f * s; // (a phone held upright: the brush is its picture alone)
+    const bool picture = tiny || narrow;
     const Action* drawTool = actions_.find("tool.draw");
     const bool done = phone && drawTool && drawTool->checked && !drawTool->checked(); // Move / Scale / Rotate holds the pointer: the way out
-    float brushW = tiny ? 48.0f * s : std::clamp(inner * 0.15f, 112.0f * s, 140.0f * s);
+    float brushW = picture ? 48.0f * s : std::clamp(inner * 0.15f, 112.0f * s, 140.0f * s);
     float moreW = std::max(60.0f * s, ImGui::CalcTextSize(tr("More")).x + 24.0f * s);
     const float showW = space ? ImGui::CalcTextSize(tr("Show panels")).x + 24.0f * s : 0.0f;
     // Size and Intensity take what the slots leave, down to their smallest; a tray opening changes none of this.
     const std::vector<std::string> slots = barSlots2027();
-    float sliderMin = (tiny ? 64.0f : 80.0f) * s;
+    float sliderMin = (tiny ? 64.0f : narrow ? 72.0f : 80.0f) * s;
     float sliderRoom = inner - brushW - moreW - 3.0f * gap - (space ? showW + gap : 0.0f);
     if (sliderRoom < 2.0f * sliderMin) { // narrower than any of that: every part its least
         gap = 4.0f * s;
@@ -215,13 +218,15 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
             const float th = rowH - 8.0f * s;
             if (ImTextureID tex = brushThumbnail(int(brush_)))
                 dl->AddImageRounded(tex, ImVec2(x + 4.0f * s, y + 4.0f * s), ImVec2(x + 4.0f * s + th, y + 4.0f * s + th), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
+            else if (picture) // (its picture not rendered yet: never an empty button)
+                dl->AddText(ImVec2(x + (brushW - ImGui::CalcTextSize(ICON_LC_BRUSH).x) * 0.5f, y + (rowH - ImGui::GetFontSize()) * 0.5f), theme::u32(theme::textDim), ICON_LC_BRUSH);
             dl->PushClipRect(ImVec2(x, y), ImVec2(x + brushW - 4.0f * s, y + rowH), true);
             ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
-            if (!tiny) dl->AddText(lf, lf->FontSize, ImVec2(x + th + 10.0f * s, y + 6.0f * s), theme::u32(theme::textDim), tr("Brush"));
+            if (!picture) dl->AddText(lf, lf->FontSize, ImVec2(x + th + 10.0f * s, y + 6.0f * s), theme::u32(theme::textDim), tr("Brush"));
             const char* name = tr(brushLabel(brush_)); // (a long name is drawn a little smaller rather than cut)
             const float nameW = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, name).x, avail = brushW - th - 14.0f * s;
             const float nameSize = lf->FontSize * std::clamp(avail / std::max(nameW, 1.0f), 0.78f, 1.0f);
-            if (!tiny) dl->AddText(lf, nameSize, ImVec2(x + th + 10.0f * s, y + rowH - nameSize - 6.0f * s), theme::u32(theme::textBright), name);
+            if (!picture) dl->AddText(lf, nameSize, ImVec2(x + th + 10.0f * s, y + rowH - nameSize - 6.0f * s), theme::u32(theme::textBright), name);
             dl->PopClipRect();
         }
         x += brushW + gap;
@@ -386,8 +391,14 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                     dl->AddRect(b0, b1, theme::u32(theme::textDim), 4.0f * s, 0, 1.5f * s);
                 dl->AddText(ImVec2(a.x + 34.0f * s, a.y + (rowH - ImGui::GetFontSize()) * 0.5f), theme::u32(theme::text), tr("Keep open"));
             };
-            if (!brushes && (p27_.barFull || p27_.barHidden > 0)) // (over the rows: nothing under the finger moves)
-                ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(theme::u32(theme::accent)), "%s", tr("Bar is full, remove one first"));
+            if (!brushes && (p27_.barFull || p27_.barHidden > 0)) { // a label standing on the tray's edge: it takes no height
+                const char* text = tr("Bar is full, remove one first");
+                const ImVec2 ts = ImGui::CalcTextSize(text), a(wp.x + pad, wp.y - ts.y - 10.0f * s), b(a.x + ts.x + 20.0f * s, wp.y - 2.0f * s);
+                ImDrawList* fg = ImGui::GetForegroundDrawList();
+                fg->AddRectFilled(a, b, theme::u32(theme::panelBg), 8.0f * s);
+                fg->AddRect(a, b, theme::u32(theme::accent), 8.0f * s, 0, 1.5f * s);
+                fg->AddText(ImVec2(a.x + 10.0f * s, a.y + 4.0f * s), theme::u32(theme::accent), text);
+            }
             if (brushes) {
                 const float small = fontSmall_ ? fontSmall_->FontSize : 12.0f * s;
                 const float brushTile = 68.0f * s, tileH = 50.0f * s + small + 4.0f * s;

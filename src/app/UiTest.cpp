@@ -2928,6 +2928,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return app_.p27_.sheet != 0 && y >= 0.0f && top > y + 1.0f && top < y + app_.timelineStripH_ - 1.0f ? 1.0 : 0.0;
     }
     if (name == "bar_keep") return app_.p27_.barKeepOpen ? 1.0 : 0.0;
+    if (name == "bar_tray_h") return double(app_.p27_.barTrayH);
     if (name == "bar_full") return app_.p27_.barFull ? 1.0 : 0.0;
     if (name == "bar_hidden") return double(app_.p27_.barHidden);
     if (name == "p27_pill_t") return double(app_.p27_.pillT);
