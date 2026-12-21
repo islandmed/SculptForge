@@ -298,6 +298,12 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   `$SF_BUDGET_WARNINGS`; written only where that folder exists) for whoever fixes that flake next. One re-run per test,
   and more than 8 tests over budget in one run is a real slowdown: none is rerun, all fail. The limit alone is the
   budget itself, so the gate is no looser (0.16.8: one unit case ran 20.9 s against 20 s under load and the 60 min stage reran).
+  **On ci.yml the remeasure is its own step.** Each test step gives its verdict first (`--remeasure-later FILE`: pass/fail,
+  flake reruns, a `tests: N run, ...` line in the job summary) and lists its over-budget tests; the step "Test budget
+  remeasure" (`--remeasure FILE... --time-limit 840`, 15 min of its own on top of the job's 60) runs them alone and ends
+  with `remeasure: N over budget` or `remeasure ran out of time: not measured`. Not measured is red (so is a missing
+  list): the budget is never skipped silently, and a long remeasure never takes the test verdict with it.
+  `tools/release/check_workflows.py` holds the two together.
   **Stage still red on budget only?** `t1.sh` (`--result` of run.py) logs that commit in `~/Work/.sf/t1/red.tsv` and prints
   the rerun: `~/Work/.sf/t1.sh --only-tests a,case:NAME [worktree]` runs just those tests, alone, on the PC (seconds:
   `run.py --only` / `$SF_RUN_ONLY`, no other test) and, green, logs the commit in `t1/green.tsv`, which
