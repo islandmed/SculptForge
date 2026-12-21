@@ -70,7 +70,7 @@ void append(std::vector<std::string>& to, const std::vector<std::string>& more) 
 
 } // namespace
 
-UiLayout builtinBenchLayout(const std::string& id, int shellLayout, const UiLayout& keep, bool beginner) {
+UiLayout builtinBenchLayout(const std::string& id, int shellLayout, const UiLayout& keep, bool beginner, bool pins2027) {
     UiLayout l = standardLayout(shellLayout);
     keepPersonalLayout(l, keep);
     l.leftTrayOpen = false;
@@ -81,6 +81,7 @@ UiLayout builtinBenchLayout(const std::string& id, int shellLayout, const UiLayo
         append(l.topShelf, symmetry());
         l.rightTray = {"color", "tool"};
         l.toolSections = {"tool.part", "tool.paint_layers", "tool.texture", "tool.masking", "tool.visibility", "tool.bake"};
+        if (pins2027) l.toolSections = {"tool.part", "tool.paint_layers", "tool.texture", "tool.masking", "tool.bake"};
         l.openSubpalettes = {"tool.paint_layers"};
         l.bottomShelf = {"brush.paint", "brush.smooth", "widget.add_brush"};
     } else if (id == "pose") {
@@ -101,6 +102,7 @@ UiLayout builtinBenchLayout(const std::string& id, int shellLayout, const UiLayo
         l.rightTray = {"tool"};
         l.toolSections = {"tool.part", "tool.remesh", "tool.geometry", "tool.polygon", "tool.facegroups", "tool.cut", "tool.tube",
                           "tool.visibility"};
+        if (pins2027) l.toolSections = {"tool.part", "tool.remesh", "tool.geometry", "tool.polygon", "tool.facegroups", "tool.cut"};
         l.openSubpalettes = {"tool.remesh"};
         l.bottomShelf = {"brush.facegroup", "brush.smooth", "brush.flatten", "brush.move", "widget.add_brush"};
     } else if (id == "render") {
@@ -111,6 +113,8 @@ UiLayout builtinBenchLayout(const std::string& id, int shellLayout, const UiLayo
         l.toolSections = {"tool.part", "tool.display", "tool.bake", "tool.export"};
         l.openSubpalettes = {};
         l.bottomShelf = {}; // no brushes on this Bench: the canvas takes the room
+    } else if (pins2027) { // the 2027 right panel pins what sculpting needs; All tools has the rest
+        l.toolSections = {"tool.part", "tool.masking", "tool.visibility", "tool.deformation", "tool.layers"};
     } else if (beginner) { // sculpt, a new install
         l.toolSections = beginnerSculptSections();
     }

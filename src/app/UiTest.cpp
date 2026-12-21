@@ -125,6 +125,7 @@
 //   click_part NAME [U V [N]] left-click Part NAME in the viewport (with the held modifiers, e.g.
 //                            hold alt to select it); U V: fractions of its on-screen bounds; N clicks in a row
 //                            (3 = a triple-click; 0 = only point at it, e.g. for a key that acts under the cursor)
+//   expect_value pins_count / pin_index:tool.ID / all_tools_more / all_tools_open / temp_shown (the 2027 right panel's pinned Tool sections)
 //   expect_value item_x:LABEL / item_y:LABEL (px of the item's top-left, -1 when not drawn; remember it, then compare), item_w / item_h (its size, px)
 //   expect_value NAME OP N   triangles, vertices, layers, brushes, masked, masked_pos_x / masked_neg_x (masked on each side of X = 0), hidden, groups, colored,
 //                            can_undo, newer_menu_rows (1 while the menu rows added after 0.13.0 show), level_switches (the Level slider's switches), typing (1 while a slider's number is typed), dirty, splats, show_face groups, show_mask, show_micro, show_mesh, wireframe,
@@ -2806,6 +2807,15 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "p27_dock_t") return double(app_.p27_.dockT);
     if (name == "p27_pill_t") return double(app_.p27_.pillT);
     if (name == "calm_2027") return app_.calm2027() ? 1.0 : 0.0;
+    if (name == "pins_count") return double(app_.layout_.toolSections.size()); // this Bench's pinned Tool sections (0 = every section)
+    if (name.compare(0, 10, "pin_index:") == 0) { // the place of a section in this Bench's list (-1: not on it), e.g. pin_index:tool.masking
+        const auto& v = app_.layout_.toolSections;
+        const auto it = std::find(v.begin(), v.end(), name.substr(10));
+        return it == v.end() ? -1.0 : double(it - v.begin());
+    }
+    if (name == "all_tools_more") return double(app_.benchHidden_); // the N of "All tools - N more"
+    if (name == "all_tools_open") return app_.allToolsOpen_ ? 1.0 : 0.0;
+    if (name == "temp_shown") return double(app_.tempShown_.size()); // sections brought up from All tools for now (not pinned)
     if (name == "more_space") return app_.moreSpace2027() ? 1.0 : 0.0;
     if (name == "p27_dock_x" || name == "p27_dock_y" || name == "p27_dock_w" || name == "p27_dock_h") {
         const CanvasRect& r = app_.p27_.dock;

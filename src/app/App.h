@@ -3244,6 +3244,11 @@ public:
     // Right-click a Tool section's header in a tray: leave it out of this Bench's trays (the menus and F3 keep it).
     void hideBenchSection(const std::string& id);
     void showAllBenchSections();
+    // 2027 pins: a Bench's right panel shows its pinned Tool sections (layout_.toolSections, in that order); All tools has the rest.
+    void pinBenchSection(const std::string& id);            // to the end of this Bench's list (an empty list is already everything)
+    void moveBenchSection(const std::string& id, int delta);// one place up (-1) or down (+1) among the pinned ones
+    void moveBenchSectionTo(const std::string& id, int to); // to place `to` (a grip drag)
+    bool benchSectionPinned(const std::string& id) const;
     bool deleteBench(std::string id);                       // a user Bench only; the active one goes back to Sculpt
     bool exportBench(const std::string& id, const std::string& path, std::string& err);
     bool importBench(const std::string& path, std::string& err); // a new user Bench from a .sfbench file, made active
@@ -3299,6 +3304,19 @@ private:
     bool drawingTray_ = false;                              // drawTray is drawing palette bodies (the Bench's section filter applies)
     mutable int benchHidden_ = 0;                           // Tool sections the filter left out while drawing the tray
     mutable std::vector<std::string> toolSectionsSeen_;     // every Tool section a tray has drawn (or left out) this session
+    struct ToolSection { const char* id; const char* title; std::function<void()> draw; };
+    void runToolSections(std::vector<ToolSection>& secs);   // draws the Tool sections in the Bench's order, remembers their ids and titles
+    void drawAllTools2027();                                 // the "All tools - N more" row, its search box and list (the right panel's foot)
+    std::vector<std::pair<std::string, std::string>> toolSecTable_; // every Tool section (id, English title) as of the last draw
+    std::map<std::string, std::vector<std::string>> toolLabels_;    // control names seen per section (the All tools search)
+    std::vector<std::string> tempShown_;                    // sections shown for now from All tools (not pinned, not saved)
+    std::string toolSearch_;                                // the All tools search text
+    bool allToolsOpen_ = false;
+    bool toolSearchFocus_ = false;
+    std::string gripId_;                                    // a section header being dragged by its grip
+    float gripX0_ = 0.0f, gripX1_ = 0.0f;                    // the panel width the drop line spans
+    std::vector<std::pair<std::string, std::pair<float, float>>> headerRects_; // this frame's pinned headers (id, top, bottom)
+    std::string sectionHint_;                               // dimmed-never-hidden: why the next section header can't do anything yet
     friend bool drawShelfTile(App&, const Action&, ImVec2);
     friend const struct PaletteDef* palettes(int&);
     // Shell.cpp: title strip, palette bar, shelves, trays, dividers, drop-downs, customize drag and drop.
@@ -3577,7 +3595,8 @@ private:
     void drawSolidifyContents(float half); // (the 2027 layout folds it to its own header; Classic draws it under Extract)
     // The 2027 layout folds the long Parts section into labeled headers (Boolean, Array, Extract, Solidify, Panel strips, Project): one open at a
     // time (the open one is saved with the layout). Anywhere else the body is just drawn.
-    void partsGroup2027(const char* id, const char* englishTitle, const std::function<void()>& body);
+    // `needs`: why the group can't do anything yet (already translated); it stays on screen, dimmed, with that line in its header.
+    void partsGroup2027(const char* id, const char* englishTitle, const std::function<void()>& body, const char* needs = nullptr);
     void drawSymmetryContents();
     void drawDeformationContents();
     // PanelMeshCheck.cpp: Tool > Geometry > Merge by Distance (weld_points) and Find Problems (mesh_check / mesh_fix),

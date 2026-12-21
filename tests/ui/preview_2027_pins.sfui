@@ -1,0 +1,106 @@
+# cold
+# The 2027 right panel's pins (owner 12-20): each Bench shows its own Tool sections, in its own order; All tools - N more has the rest and a search by
+# section or control name; ONE right-click menu on a section (Pin / Hide / Move up / Move down / Add to My Panel / Reset this Bench); a section that cannot do
+# anything yet stays, dimmed, with its reason; the lists are saved per Bench. Every command stays reachable (F3, the menus). Shots: ui-shots/preview_2027_pins/.
+run new_head
+ui_scale 100
+menu_size 0
+run ui_2027 on=true
+run bench tabs=true
+run bench reset=true
+wait_idle 20
+expect_value calm_2027 == 1
+# Sculpt's short list: Parts, Masking, Visibility, Reshape, Layers (in that order); the rest is one row away
+expect_value pins_count == 5
+expect_value pin_index:tool.part == 0
+expect_value pin_index:tool.masking == 1
+expect_value pin_index:tool.layers == 4
+expect "Masking##tool.masking"
+expect "Reshape##tool.deformation"
+expect_not "Bake##tool.bake"
+expect_not "Remesh##tool.remesh"
+expect "##alltools"
+expect_text "All tools"
+expect_value all_tools_more > 10
+shot 01_sculpt_pins
+# Dimmed, never hidden: Boolean wants two Parts, Panel strips a mask or a Face group
+expect "Boolean##p27g.boolean"
+expect_text "Needs 2 Parts"
+shot 02_dimmed_reason
+# All tools: the search finds a section by name (and by a control's name), the star pins it
+click "##alltools"
+wait_idle 10
+expect_value all_tools_open == 1
+type "##toolsearch" bake
+wait_idle 10
+expect_text "Bake"
+click "##star"
+wait_idle 10
+expect_value pins_count == 6
+expect_value pin_index:tool.bake == 5
+expect "Bake##tool.bake"
+shot 03_all_tools_search
+# Esc clears the text, Esc again closes the search
+key escape
+wait_idle 10
+expect_value all_tools_open == 1
+key escape
+wait_idle 10
+expect_value all_tools_open == 0
+# One right-click menu on a section header: Move up / down, Hide, Reset
+right_click "Masking##tool.masking"
+wait_idle 10
+expect "Hide from this Bench"
+expect "Move up"
+expect "Move down"
+expect "Add to My Panel"
+expect "Reset this Bench"
+shot 04_menu
+click "Move up"
+wait_idle 10
+expect_value pin_index:tool.masking == 0
+right_click "Masking##tool.masking"
+wait_idle 10
+click "Move down"
+wait_idle 10
+expect_value pin_index:tool.masking == 1
+right_click "Visibility##tool.visibility"
+wait_idle 10
+click "Hide from this Bench"
+wait_idle 10
+expect_not "Visibility##tool.visibility"
+expect_value pin_index:tool.visibility == -1
+expect_value pins_count == 5
+# A Bench keeps its own list: Topology has its own, Sculpt's comes back as it was left
+run bench name=Topology
+wait_idle 20
+expect_value pin_index:tool.remesh == 1
+expect "Remesh##tool.remesh"
+expect_not "Masking##tool.masking"
+run bench name=Paint
+wait_idle 20
+expect "Paint Layers##tool.paint_layers"
+run bench name=Sculpt
+wait_idle 20
+expect_value pin_index:tool.bake == 4
+expect_value pin_index:tool.visibility == -1
+# Reset this Bench: the short list again
+right_click "Parts##tool.part"
+wait_idle 10
+click "Reset this Bench"
+wait_idle 20
+expect_value pins_count == 5
+expect_value pin_index:tool.visibility == 2
+expect_value pin_index:tool.bake == -1
+# Everything (an old layout / Show every section): the same menu works on it
+run bench all_sections=true
+wait_idle 20
+expect_value pins_count == 0
+expect "Bake##tool.bake"
+right_click "Bake##tool.bake"
+wait_idle 10
+click "Move up"
+wait_idle 10
+expect_value pins_count > 10
+# Every command is still reachable: the sections left out are in the menus and F3
+action geometry.remesh

@@ -303,7 +303,8 @@ bool touchPinWanted() {
 }
 
 
-std::function<void(const std::string&)> g_touchPinSectionRows;
+std::function<void(const std::string&, const std::string&)> g_controlSeen; // every labelled control a Tool section draws (App: the All tools search)
+std::function<void(const std::string&, int)> g_touchPinSectionRows; // (entry, phase): the Bench rows before / after Add to My Panel (App::registerBenchActions)
 
 void openTouchPinMenu(const std::string& entry) {
     TouchPinState& t = g_touchPin;
@@ -340,15 +341,15 @@ void drawTouchPinMenu(const std::string& entry, const char* label) {
         t.menuOpen = false;
         ImGui::CloseCurrentPopup();
     };
+    if (g_touchPinSectionRows) g_touchPinSectionRows(entry, 0);
     row("Add to My Panel", HostMyPanel);
     if (entry.rfind("section:", 0) != 0) { // (a section is My Panel's alone)
         row("Add to the top shelf", ShelfTop);
         row("Add to the left shelf", ShelfLeft);
         row("Add to the right shelf", ShelfRight);
         row("Add to the bottom shelf", ShelfBottom);
-    } else if (g_touchPinSectionRows) {
-        g_touchPinSectionRows(entry.substr(8));
     }
+    if (g_touchPinSectionRows) g_touchPinSectionRows(entry, 1);
     ImGui::PopStyleVar();
     ImGui::EndPopup();
 }
@@ -438,6 +439,7 @@ void pinLastItem(const std::string& key, const char* label) {
     if (scope.empty() || key.empty() || g_inActionButton) return;
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     if (window->SkipItems) return; // the control was not drawn (a section My Panel is not drawing): no item to mark
+    if (g_controlSeen && g_pinSection.rfind("tool.", 0) == 0) g_controlSeen(g_pinSection, key); // (the All tools search: control names by section)
     auditMark();
     const bool alt = AltHeld() && !CtrlHeld();
     const bool touch = !g_pinActive && !alt && touchPinWanted();
@@ -518,7 +520,9 @@ const std::string& TouchPinMenuEntry() {
 
 int TouchPinArmed() { return g_touchPin.armedCount; }
 
-void SetTouchPinSectionRows(std::function<void(const std::string& sectionId)> rows) { g_touchPinSectionRows = std::move(rows); }
+void SetTouchPinSectionRows(std::function<void(const std::string& entry, int phase)> rows) { g_touchPinSectionRows = std::move(rows); }
+
+void SetControlSeenSink(std::function<void(const std::string& section, const std::string& label)> sink) { g_controlSeen = std::move(sink); }
 
 void PinControl(const char* title) {
     std::string key = title ? title : "";

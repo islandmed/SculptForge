@@ -3752,7 +3752,9 @@ void App::drawTray(bool right, const CanvasRect& r) {
             benchHidden_ = 0;
             drawPaletteBody(id);
             drawingTray_ = false;
-            if (benchHidden_ > 0) { // the sections this Bench leaves out: one quiet row, never a silent gap
+            if (id == "tool" && calm2027()) { // the 2027 right panel: "All tools - N more", a search box (Palettes.cpp)
+                drawAllTools2027();
+            } else if (benchHidden_ > 0) { // the sections this Bench leaves out: one quiet row, never a silent gap
                 const std::string more = std::string(tr("More sections")) + "##bench.more";
                 ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
