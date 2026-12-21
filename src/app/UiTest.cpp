@@ -1995,6 +1995,8 @@ double Demo::query(const std::string& name, bool& known) const {
         for (int i = builtinLitSphereCount(); i < litsphereCount(); ++i) n += isLitSphereListed(i) ? 1 : 0;
         return double(n);
     }
+    if (name == "favourite_materials") return double(app_.uiPrefs_.favouriteMaterials.size());
+    if (name == "builtin_looks") return double(builtinLitSphereCount());
     if (name == "material_custom") return isCustomLitSphere(app_.renderSettings_.litsphere) ? 1.0 : 0.0;
     if (name == "litsphere_files") {
         int n = 0;

@@ -304,6 +304,7 @@ bool touchPinWanted() {
 }
 
 
+std::function<void()> g_touchPinItemRows; // SetTouchPinItemRows
 std::function<void(const std::string&, const std::string&)> g_controlSeen; // every labelled control a Tool section draws (App: the All tools search)
 std::function<void(const std::string&, int)> g_touchPinSectionRows; // (entry, phase): the Bench rows before / after Add to My Panel (App::registerBenchActions)
 
@@ -342,6 +343,10 @@ void drawTouchPinMenu(const std::string& entry, const char* label) {
         t.menuOpen = false;
         ImGui::CloseCurrentPopup();
     };
+    if (g_touchPinItemRows) {
+        g_touchPinItemRows();
+        ImGui::Separator();
+    }
     if (g_touchPinSectionRows) g_touchPinSectionRows(entry, 0);
     row("Add to My Panel", HostMyPanel);
     if (entry.rfind("section:", 0) != 0) { // (a section is My Panel's alone)
@@ -426,6 +431,40 @@ void touchPinItem(const std::string& entry, const char* label) {
     if (t.menuOpen && t.menuEntry == entry) drawTouchPinMenu(entry, label);
 }
 } // namespace
+
+void SetTouchPinItemRows(std::function<void()> rows) { g_touchPinItemRows = std::move(rows); }
+
+bool ItemHeld() {
+    static ImGuiID item = 0;
+    static double pressedAt = 0.0;
+    static bool armed = false;
+    ImGuiIO& io = ImGui::GetIO();
+    const ImGuiID id = ImGui::GetItemID();
+    const float s = uiScale();
+    if (io.MouseClicked[0] && fingerSource() && ImGui::IsItemHovered()) {
+        item = id;
+        pressedAt = io.MouseClickedTime[0];
+        armed = false;
+    }
+    if (item != id || pressedAt != io.MouseClickedTime[0]) return false;
+    const ImVec2 d(io.MousePos.x - io.MouseClickedPos[0].x, io.MousePos.y - io.MouseClickedPos[0].y);
+    const bool moved = d.x * d.x + d.y * d.y > 64.0f * s * s;
+    if (moved || !io.MouseDown[0]) { // a drag (the list's scroll), or lifted
+        item = 0;
+        return !moved && armed;
+    }
+    if (!armed && ImGui::GetTime() - pressedAt >= kLongPress) {
+        armed = true;
+        ImGui::ClearActiveID(); // no click as the finger lifts
+    }
+    if (armed) {
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        ImGui::GetForegroundDrawList()->AddRect(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s),
+                                                theme::u32(theme::accent), 4.0f * s, 0, 2.0f * s);
+    }
+    g_animating = true; // (the finger is still: nothing else would draw the next frame)
+    return false;
+}
 
 namespace {
 // Controls as My Panel entries (PinPalette / PinSection / BeginPinnedControl, Ui.h).
