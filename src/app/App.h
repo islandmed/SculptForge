@@ -896,6 +896,7 @@ private:
     void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
     void settleStoreRestore();                   // the store has answered a Restore: what to say
     void drawStoreRestoreAnswer(float width);    // ...said under the button, with OK
+    void storeGap() const;
     void drawStoreOwnChoices();                  // SCULPTFORGE_STORE_OWN: the app trial and "Own it"
     void drawStoreOwnGateText(const std::function<void()>& underFirstLine); // SCULPTFORGE_STORE_OWN: what the gate screen says
     bool storeAnswerDue(double t) const;         // the store or the sign-in service owes an answer: frames to read it on

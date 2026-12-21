@@ -266,7 +266,22 @@ float storeButtonHeight(const char* label, float width) {
 
 // The store screens' buttons: the whole label is always to be read. One too wide for its button goes onto more lines and the
 // button grows downwards; it is never shrunk or cut off (a price cut off a buy button is a store-review fault, cto 12-13).
-bool storeButton(const char* label, const ImVec2& size) {
+// The trial is the screen's main button (the accent fill) and "Own it" the second (an accent outline); all others stay quiet.
+enum class StoreLook { Quiet, Main, Second };
+bool storeButton(const char* label, const ImVec2& size, StoreLook look = StoreLook::Quiet) {
+    int colors = 0;
+    if (look == StoreLook::Main) {
+        ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accentHover);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accentHover);
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::textOnAccent);
+        colors = 4;
+    } else if (look == StoreLook::Second) {
+        ImGui::PushStyleColor(ImGuiCol_Border, theme::accent);
+        colors = 1;
+    }
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, look == StoreLook::Second ? std::max(1.0f, 0.09f * ImGui::GetTextLineHeight())
+                                                                                 : ImGui::GetStyle().FrameBorderSize);
     const std::vector<std::string_view> lines = storeLines(label, size.x);
     const float lineHeight = ImGui::GetTextLineHeight(), pad = ImGui::GetStyle().FramePadding.x;
     const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -275,6 +290,8 @@ bool storeButton(const char* label, const ImVec2& size) {
     if (wraps) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0, 0, 0, 0)); // (the same button and ID; its lines are drawn below)
     const bool hit = ImGui::Button(label, ImVec2(size.x, std::max(size.y, storeButtonHeight(label, size.x))));
     if (wraps) ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(colors);
     const ImVec2 made = ImGui::GetItemRectSize();
     float y = at.y + (made.y - float(lines.size()) * lineHeight) * 0.5f;
     bool cut = float(lines.size()) * lineHeight > made.y + 0.5f;
@@ -371,7 +388,7 @@ void App::drawStorePlans(bool gate) {
         ImGui::EndDisabled();
         if (s.flow == store::Flow::Error && !s.error.empty()) storeNote(s.error.c_str());
     }
-    if (storebilling::ownOffered()) ImGui::Spacing();
+    if (storebilling::ownOffered()) storeGap();
     if (storeButton(tr("Restore purchases##store.restore"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
         store::Snapshot before; // (read now: the polled one may be half a second old)
         storeRestoreGen_ = store::parseSnapshot(storebilling::state(), before).empty() ? before.gen : storeSnap_.gen;
@@ -421,6 +438,13 @@ void App::drawStoreRestoreAnswer(float width) {
     if (ok) storeRestore_ = RestoreAsk::None;
 }
 
+// Air between the trial, the purchase and the member part; a sideways phone has none to spare (its screen scrolls already).
+void App::storeGap() const {
+    const float s = uiScale_;
+    if (safeRect().h < 520.0f * s) ImGui::Spacing();
+    else ImGui::Dummy(ImVec2(0.0f, 8.0f * s));
+}
+
 // SCULPTFORGE_STORE_OWN: the app's free trial and "Own it".
 void App::drawStoreOwnChoices() {
     const store::Snapshot& s = storeSnap_;
@@ -436,22 +460,20 @@ void App::drawStoreOwnChoices() {
         storeTrial() == store::Trial::None) {
         char label[200];
         std::snprintf(label, sizeof label, tr("Try free for %d days##store.trial"), store::kTrialDays);
-        ui::PushRole(theme::Role::Learn);
-        if (storeButton(label, ImVec2(w, tall)) && !storebilling::buyTrial()) failed();
-        ui::PopRole();
+        if (storeButton(label, ImVec2(w, tall), StoreLook::Main) && !storebilling::buyTrial()) failed();
         char text[400];
         std::snprintf(text, sizeof text,
                       tr("The whole app for %d days, nothing to pay. After that, sculpting stops until you own it (%s, one "
                          "time). Your files still open, save and export."),
                       store::kTrialDays, unbrokenPrice(s.priceUnlock).c_str());
         storeNote(text);
-        ImGui::Spacing();
+        storeGap();
     }
     // Own it: one payment, the app for good. Its price is the store's; shown only while the store sells it.
     if (!s.priceUnlock.empty() && !included) {
         char label[200];
         std::snprintf(label, sizeof label, tr("Own it, %s##store.unlock"), unbrokenPrice(s.priceUnlock).c_str()); // (never split over two lines)
-        if (storeButton(label, ImVec2(w, tall)) && !storebilling::buyUnlock()) failed();
+        if (storeButton(label, ImVec2(w, tall), StoreLook::Second) && !storebilling::buyUnlock()) failed();
         storeNote(tr("One payment, no subscription. The app is yours to keep."));
     }
 }
@@ -549,6 +571,7 @@ void App::drawStoreMembershipPrefs() {
         ImGui::Spacing();
     }
     if (storebilling::enabled()) drawStorePlans(false);
+    if (storebilling::enabled() && storebilling::ownOffered()) storeGap();
     if (membersignin::enabled()) drawMemberSignin(false);
 }
 
@@ -653,7 +676,11 @@ void App::drawStoreGate() {
     ImGui::Spacing();
     if (storebilling::enabled()) drawStorePlans(true);
     if (membersignin::enabled()) {
-        if (storebilling::enabled()) ImGui::Separator();
+        if (storebilling::enabled()) {
+            if (own) storeGap();
+            ImGui::Separator();
+            if (own) storeGap();
+        }
         drawMemberSignin(true);
     }
     ImGui::Spacing();
