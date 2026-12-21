@@ -840,6 +840,8 @@ private:
     bool signinRestored_ = false;                // the stored token was checked against this install
     bool signinStarted_ = false;
     double signinNextPoll_ = 0.0;                // ImGui time of the next look at the report
+    std::chrono::steady_clock::time_point signinTickedAt_{}; // time spent running, up to here, is counted (membertoken::observe)
+    bool signinOwnTold_ = false;                 // this run said once that the app is theirs, but it has to go online soon
     int64_t signinNextCheck_ = 0;                // signinClock() of the next request
     std::string signinMessage_;                  // the code box's last outcome ("" for none)
     char signinCode_[256] = {};                  // the code box (cleared once sent; never saved, never shown again)
@@ -855,7 +857,7 @@ private:
     bool signinAwaiting_ = false;                // a code was just sent: the next answer is reported in the box
     int64_t signinClock() const;                 // memberClock() (+ the desktop stand-in's shift)
     bool signinMember() const;                   // a valid token now
-    bool signinOwned() const;                    // the app is theirs for good: a paid yearly membership, also after it ended
+    bool signinOwned() const;                    // the app is theirs: a paid yearly membership, also after it ended
     void tickMemberSignin();
     void drawMemberSignin(bool gate);            // the code box, or who is signed in
     CanvasRect signinRoom(const CanvasRect& safe); // `safe` cut to what the keyboard leaves while the box is typed in

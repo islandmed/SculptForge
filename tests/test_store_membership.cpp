@@ -398,11 +398,15 @@ TEST(unlock_is_remembered_with_no_expiry_and_cleared_by_a_store_answer) {
     CHECK(gateNow(down, Cache{}, kNow, false) == Gate::Locked);
     // The store answers and no longer lists it (a refund): the memory goes with it.
     CHECK(observe(c, parsed(snap("billing=ready\npurchases=ok\ngen=3\n")), kNow + kDay) && !c.unlocked);
-    // A clock turned back can't change what is remembered.
+    // With the clock turned back a refund still counts, and stays counted offline; a purchase isn't remembered from there.
     Cache c2;
     observe(c2, parsed(snap("purchases=ok\nunlock=1\n")), kNow);
-    observe(c2, parsed(snap("purchases=ok\n")), kNow - 30 * kDay);
-    CHECK(c2.unlocked);
+    CHECK(observe(c2, parsed(snap("purchases=ok\n")), kNow - 30 * kDay) && !c2.unlocked);
+    CHECK(gateNow(down, c2, kNow - 30 * kDay, false) == Gate::Locked);
+    observe(c2, parsed(snap("purchases=ok\nunlock=1\n")), kNow - 30 * kDay);
+    CHECK(!c2.unlocked);
+    observe(c2, down, kNow - 30 * kDay); // (no answer is no "no")
+    CHECK(c.unlocked == false && isUnlocked(c2, parsed(snap("purchases=ok\nunlock=1\n"))));
 }
 
 TEST(unlock_gate_closes_only_at_a_decision_point_and_never_on_a_buyer) {

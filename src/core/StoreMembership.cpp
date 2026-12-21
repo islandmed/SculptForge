@@ -149,8 +149,9 @@ bool observe(Cache& c, const Snapshot& s, int64_t now) {
             c.confirmedAt = 0;
             c.product.clear();
         }
-        c.unlocked = s.unlock; // (the store answered: the app is owned or it isn't)
     }
+    // The store answered: the app is owned or it isn't. A "no" (a refund) counts whatever the clock says.
+    if (s.purchases == Query::Ok && (!s.unlock || !clockBehind(c, now))) c.unlocked = s.unlock;
     return c.confirmedAt != before.confirmedAt || c.product != before.product || c.ended != before.ended ||
            c.unlocked != before.unlocked || c.trialStart != before.trialStart ||
            c.trialSeen / 600 != before.trialSeen / 600 || // (the trial's time: every ten minutes)

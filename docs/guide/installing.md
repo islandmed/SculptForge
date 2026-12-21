@@ -70,7 +70,7 @@ the Android build for members from the members' page of the website with the sam
 - **Offline:** a phone or tablet keeps working for up to two weeks without a connection; three days before that it says
   *Connect once to keep your membership active*.
 - **2 devices per membership.** On a third, SculptForge lists the two (model and the day each was last used) so you can
-  sign one out; nothing is signed out unless you pick it.
+  sign one out; nothing is signed out unless you pick it. A code works on 6 new devices in any 90 days.
 - **Your files are always yours:** without a membership, the membership screen still opens, saves and exports your
   scenes; only sculpting waits.
 - **Safe on any network:** only an answer signed by SculptForge's sign-in service, naming your own membership, can end a

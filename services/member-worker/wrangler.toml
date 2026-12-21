@@ -14,15 +14,15 @@ ALLOWED_ORIGINS = "https://sculptforge.app,https://www.sculptforge.app"
 APK_PAGE = "https://sculptforge.app/android-members.html"
 APK_REPO = "sculptforge/sculptforge-insiders"
 SIGNING_KID = "1"
-# The device limit per membership, 1-10 (missing or bad: 3). Lowering it signs nobody out; new devices wait for a free place.
+# The device limit per membership, 1-10 (missing or bad: 2). Lowering it signs nobody out; new devices wait for a free place.
 MAX_DEVICES = 2
-# "Yearly members keep the app for good": "1" reads paid invoices and records who paid for a year; anything else reads and
-# records nothing new (what is on record still counts). Ships off: turn it on once STRIPE_KEY can read invoices (README.md).
+# "Yearly members keep the app": "1" reads paid invoices and records who paid for a year; anything else reads and records
+# nothing. Ships off: turn it on once STRIPE_KEY can read invoices and YEARLY_PRICES is set (README.md).
 KEEPER = "0"
 # The public half of the onboarding tool's enrol key (hex, 32 bytes; made 12-06).
 ENROL_PUBLIC_KEY = "889aef77939f6b97278dff5a5b79d0e8c3507fede6f533f6063461e3860eb01e"
 # Secrets (wrangler secret put, never in this file): SIGNING_KEY (keygen.mjs), STRIPE_KEY (restricted, read only:
-# customers, subscriptions, charges, disputes; invoices with KEEPER = "1"). GITHUB_TOKEN only without the R2 bucket below (the older download path).
+# customers, subscriptions, charges, disputes; invoices with KEEPER = "1"), YEARLY_PRICES (the yearly membership's price or product ids, comma separated). GITHUB_TOKEN only without the R2 bucket below (the older download path).
 
 # The members' APK (/v1/apk -> a 5-minute signed link -> /v1/apk/file): one object, android/SculptForge-android-arm64-v8a.apk,
 # replaced by each release (custom metadata version=X.Y.Z names the download).

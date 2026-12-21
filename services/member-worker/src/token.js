@@ -11,15 +11,16 @@ export const PAYLOAD_BYTES = 72;
 export const TOKEN_BYTES = PAYLOAD_BYTES + 64;
 export const KIND_GRANT = 1;
 export const KIND_REVOKED = 2;
-export const KIND_OWN = 3; // the app is theirs for good and they are NOT a member now; exp = iat (readers older than it: "unknown kind", offline)
+export const KIND_OWN = 3; // the app is theirs and they are NOT a member now, until exp (readers older than it: "unknown kind", offline)
 export const FLAG_RENEWING = 1;
 export const FLAG_PAST_DUE = 2;
 export const FLAG_STUDIO = 4;
-export const FLAG_OWNED = 8;         // a member's grant: the app is also theirs for good (older apps ignore the flag)
+export const FLAG_OWNED = 8;         // a member's grant: the app is also theirs, until iat + OWN_LIFETIME (older apps ignore the flag)
 export const FLAG_OWN_UNCHECKED = 16; // a member's grant: that couldn't be read just now; the app keeps what it holds
 export const DOMAIN = new TextEncoder().encode("sculptforge-member-token-v1\0");
 export const DAY = 86400;
 export const MAX_LIFETIME = 14 * DAY;
+export const OWN_LIFETIME = 90 * DAY; // "the app is yours": renewed at every check, so a returned payment takes it back
 export const PAST_DUE_EXTRA = 3 * DAY;
 
 // The payload bytes for { kid, kind, flags, sub (16 bytes), installHash (32 bytes), iat, exp } (seconds).

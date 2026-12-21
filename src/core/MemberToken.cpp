@@ -75,6 +75,11 @@ bool readStored(const std::string& body, const Keys& keys, const uint8_t install
     return true;
 }
 
+// The time to hold a token's end against: a clock behind what was reached doesn't give any of it back.
+int64_t reached(const State& s, int64_t now) { return std::max(now, s.highestSeen); }
+
+int64_t ownEnd(const Token& t) { return t.kind == Kind::Own ? t.exp : t.iat + kOwnLifetime; }
+
 bool saysOwned(const Token& t) { return t.kind == Kind::Own || (t.kind == Kind::Grant && (t.flags & kOwned)); }
 
 bool sameMember(const std::string& body, const uint8_t sub[16]) {
@@ -179,7 +184,7 @@ std::string verify(const std::vector<uint8_t>& bytes, const Keys& keys, const ui
     if (std::memcmp(t.install, install, 32) != 0) return "another install";
     if (t.iat <= 0) return "bad time";
     if (t.kind == Kind::Grant && (t.exp <= t.iat || t.exp - t.iat > kMaxLifetime)) return "bad lifetime";
-    if (t.kind == Kind::Own && t.exp != t.iat) return "bad lifetime"; // (it has none)
+    if (t.kind == Kind::Own && (t.exp <= t.iat || t.exp - t.iat > kOwnLifetime)) return "bad lifetime";
     out = t;
     return "";
 }
@@ -211,9 +216,13 @@ Answer accept(State& s, std::string_view body, const Keys& keys, const uint8_t i
     std::string own;
     if (saysOwned(t)) {
         s.own = encode(bytes);
+        s.ownExp = ownEnd(t);
     } else if (!(t.kind == Kind::Grant && (t.flags & kOwnUnchecked) && readStored(s.own, keys, install, o, own) && saysOwned(o) &&
-                 std::equal(o.sub, o.sub + 16, t.sub))) { // (the service couldn't read it: the same member's stands)
+                 std::equal(o.sub, o.sub + 16, t.sub))) { // (the service couldn't read it: the same member's stands, to its own end)
         s.own.clear();
+        s.ownExp = 0;
+    } else {
+        s.ownExp = ownEnd(o);
     }
     if (t.kind == Kind::Revoked) return Answer::Revoked;
     if (t.kind == Kind::Own) return Answer::Owned;
@@ -250,14 +259,15 @@ bool restore(State& s, const Keys& keys, const uint8_t install[32]) {
         s.flags = 0;
     }
     s.own = owned ? own : std::string();
+    s.ownExp = owned ? ownEnd(o) : 0;
     if (owned && !granted) s.iat = o.iat;
     return s.token != before.token || s.own != before.own || s.iat != before.iat || s.exp != before.exp || s.flags != before.flags;
 }
 
-bool observe(State& s, int64_t now) {
-    if (now <= s.highestSeen) return false;
-    s.highestSeen = now;
-    return true;
+bool observe(State& s, int64_t now, int64_t ran) {
+    const int64_t before = s.highestSeen;
+    s.highestSeen = std::max(std::min(before, INT64_MAX - kOwnLifetime) + std::clamp<int64_t>(ran, 0, kOwnLifetime), now);
+    return s.highestSeen / 3600 != before / 3600;
 }
 
 void clear(State& s) {
@@ -270,12 +280,22 @@ Status status(const State& s, int64_t now) {
     if (s.revoked) return Status::Revoked;
     if (s.token.empty()) return Status::None;
     if (clockBehind(s, now)) return Status::ClockBehind;
-    if (now >= s.exp) return Status::Expired;
+    if (reached(s, now) >= s.exp) return Status::Expired;
     return Status::Active;
 }
 
+Status ownStatus(const State& s, int64_t now) {
+    if (s.revoked || s.own.empty()) return Status::None;
+    if (clockBehind(s, now)) return Status::ClockBehind;
+    return reached(s, now) >= s.ownExp ? Status::Expired : Status::Active;
+}
+
+bool ownNoticeDue(const State& s, int64_t now) {
+    return ownStatus(s, now) == Status::Active && s.ownExp - reached(s, now) <= kOwnNoticeBefore;
+}
+
 bool noticeDue(const State& s, int64_t now) {
-    return status(s, now) == Status::Active && (s.flags & kRenewing) && s.exp - now <= kNoticeBefore;
+    return status(s, now) == Status::Active && (s.flags & kRenewing) && s.exp - reached(s, now) <= kNoticeBefore;
 }
 
 namespace {
@@ -338,7 +358,7 @@ std::string parseReport(std::string_view text, Report& out) {
             r.gen = ok ? n : 0;
         } else if (k == "net") {
             r.net = v == "ok" ? Net::Ok : v == "offline" ? Net::Offline : v == "limited" ? Net::Limited
-                  : v == "devices" ? Net::Devices : Net::None;
+                  : v == "devices" ? Net::Devices : v == "newdevices" ? Net::NewDevices : Net::None;
         } else if (k == "removing") {
             r.removing = v == "1";
         } else if (k == "devices") { // id,lastSeen,name-in-base64url;... (anything malformed: the whole list is dropped)

@@ -118,8 +118,9 @@ exporting never wait for any of it.
   a verified, own (not family-shared) transaction in the state `owned` (a refund says `revoked`); it never expires, so the
   remembered purchase (project.json `store_app_unlocked`) holds offline with no limit and is cleared only by a store answer
   that no longer lists it. The button shows only while StoreKit returns the product (its price is the store's).
-- **Yearly members keep the app for good:** one paid yearly membership on the website, also after the plan ended. They sign in
-  with their member code; the service says it in its signed answer (`core/MemberToken.h` `appOwned`, services/member-worker).
+- **Yearly members keep the app:** one paid yearly membership on the website, also after the plan ended. They sign in
+  with their member code; the service says it in its signed answer (`core/MemberToken.h` `appOwned`, services/member-worker),
+  good for 90 days and renewed at every check online.
   A monthly member's code signs them in, and the screen says to try the app free or own it with one payment.
 - **No plans:** a membership the App Store still lists counts for nothing here (`core/StoreMembership.h` `ownOnce`).
 - **The first screen** leads with **Try free for 7 days** (with its length, what stops afterwards and the price to own,

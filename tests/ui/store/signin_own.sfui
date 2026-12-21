@@ -1,5 +1,5 @@
 # Store build with member sign-in and the app as a purchase (SCULPTFORGE_STORE_OWN): a code that says the app is theirs, without a membership, opens SculptForge and is no
-# membership. It holds offline for as long as it takes.
+# membership. It holds offline for 90 days, says so two weeks before, then asks to go online once, which opens it again.
 # Billing and sign-in builds only (CMakeLists.txt; tools/ci/store_t0.sh; the desktop stand-ins: fixed tokens signed by a
 # throwaway pair, SF_SIGNIN_FAKE=own|own_other|grant|grant_owned|grant_unchecked|offline; no real code or service).
 env SF_STORE_FAKE_GATE 1
@@ -23,7 +23,34 @@ expect_no_text Thank you for being a member
 shot signin-own-window
 key Escape
 env SF_SIGNIN_FAKE offline
-store_clock 900
+store_clock 60
 store_resume
 wait 1.5
 expect_value store_gate == 0
+store_clock 80
+store_resume
+wait 1.5
+expect_value store_gate == 0
+expect_status Go online once to keep SculptForge unlocked on this device.
+action help.membership
+wait 0.4
+expect_text Go online once to keep SculptForge unlocked on this device.
+shot signin-own-notice
+key Escape
+store_clock 91
+store_resume
+wait 6.5
+expect_value store_gate == 1
+expect_text Go online once to unlock SculptForge on this device again.
+shot signin-own-ended
+# The clock back again opens nothing.
+store_clock 85
+store_resume
+wait 6.5
+expect_value store_gate == 1
+store_clock 92
+env SF_SIGNIN_FAKE own_later
+click "Try again##signin.retry"
+wait 1.5
+expect_value store_gate == 0
+expect_value store_member == 0

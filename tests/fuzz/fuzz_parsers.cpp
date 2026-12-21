@@ -660,6 +660,7 @@ def SkelRoot "Arm"
                      owned.own = body.size() <= mt::kAnswerMax ? body : std::string();
                      mt::restore(owned, keys, install);
                      if (mt::entitled(owned, 1800000000)) std::abort();
+                     if (mt::appOwned(owned, 1800000000 + 91 * mt::kDay)) std::abort(); // (whatever is stored, 90 days at most)
                      if (!owned.own.empty() && owned.own != fx::kOwn && owned.own != fx::kGrantOwned) std::abort();
                  }});
     // `sculptforge --hid-probe` (core/HidProbe.h): raw SpaceMouse input reports as a device hands them. The file is a run of

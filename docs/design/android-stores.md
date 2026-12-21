@@ -240,7 +240,7 @@ it queries no one-time product, keeps no trial and backs up nothing.
   or id. The app counts from the latest time reached (the clock, the time spent running, the install's last update), so a clock
   set back adds nothing. What this can't stop: "Clear storage" in Android's settings, a reinstall before the backup ran or with
   backup off, another Google account, and a changed or rooted install.
-- **Yearly members keep the app for good** (services/member-worker), with their member code. The Play build has no sign-in (no
+- **Yearly members keep the app** (services/member-worker), with their member code. The Play build has no sign-in (no
   INTERNET permission), so on Android they use the members' APK, which stays theirs after the plan ends too.
 - A Play build with member sign-in (`SF_PLAY_SIGNIN=1`) backs up nothing at all, the trial's file included.
 

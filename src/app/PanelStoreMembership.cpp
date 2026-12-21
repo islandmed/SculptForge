@@ -11,7 +11,7 @@
 // rules apply; the Play build has both (a signed-in member counts like a store member).
 // Every other build has none of it: membershipBuild() is false and each function here returns at once.
 // With SCULPTFORGE_STORE_OWN (storebilling::ownOffered: what the store scripts build) the app has its own 7-day trial and is
-// owned with one purchase. No plans are sold there. Yearly members keep the app for good, also after the plan ended: they
+// owned with one purchase. No plans are sold there. Yearly members keep the app, also after the plan ended: they
 // sign in with their code; a monthly one tries or buys it like anyone (owner 12-20). The functions named ...Own... and the `own` branches draw that.
 #include "app/App.h"
 #include "app/Demo.h"
@@ -437,7 +437,10 @@ void App::drawStoreOwnChoices() {
 // SCULPTFORGE_STORE_OWN: what the gate screen says above the choices.
 void App::drawStoreOwnGateText(const std::function<void()>& underFirstLine) {
     const store::Trial trial = storeTrial();
-    if (storeCache_.ended || signinToken_.ended) {
+    if (membersignin::enabled() && storebilling::ownOffered() && membertoken::ownStatus(signinToken_, signinClock()) == membertoken::Status::Expired) {
+        ImGui::TextWrapped("%s", tr("Go online once to unlock SculptForge on this device again."));
+        underFirstLine();
+    } else if (storeCache_.ended || signinToken_.ended) {
         ImGui::TextWrapped("%s", tr("Your membership has ended."));
         underFirstLine();
         ImGui::TextWrapped("%s", tr("Own the app to keep sculpting. Your files are still here: open, save and export them below."));

@@ -116,7 +116,7 @@ TEST(member_token_anything_not_genuine_is_offline_and_keeps_the_token) {
     State s = granted();
     const State before = s;
     for (const char* body : {"", "<html>502 Bad Gateway</html>", "{\"error\":\"rate limited\"}", "AAAA", fx::kOtherKey, fx::kGrantOtherInstall,
-                             fx::kUnknownKid, fx::kVersion2, fx::kTooLong, fx::kUnknownKind, fx::kOwnWithEnd}) {
+                             fx::kUnknownKid, fx::kVersion2, fx::kTooLong, fx::kUnknownKind, fx::kOwnTooLong, fx::kOwnNoEnd}) {
         CHECK(accept(s, body, testKeys(), Install().hash, kNow + kD) == Answer::Offline);
     }
     CHECK(s.token == before.token && s.exp == before.exp && entitled(s, kNow + kD));
@@ -211,6 +211,11 @@ TEST(member_token_answer_cap_and_base64) {
     CHECK(!compiledKeys().hasNext || compiledKeys().hasCurrent);
 }
 
+TEST(member_token_report_reads_too_many_new_devices) {
+    Report r;
+    CHECK(parseReport("sfsignin 1\nnet=newdevices\n", r).empty() && r.net == Net::NewDevices);
+}
+
 TEST(member_token_platform_report_and_code_entry) {
     Report r;
     CHECK(parseReport(std::string("sfsignin 1\ninstall=") + fx::kInstall + "\ncode=1\nbusy=0\ngen=3\nnet=ok\nbody=" + fx::kGrant +
@@ -291,49 +296,93 @@ State owner(int64_t now = kNow) {
 TEST(member_token_own_is_not_membership) {
     State s = owner();
     CHECK(!entitled(s, kNow) && status(s, kNow) == Status::None && s.token.empty() && !noticeDue(s, kNow));
-    CHECK(appOwned(s) && s.own == fx::kOwn);
-    // It has no end of its own; the grant's 14 days are unchanged; the other checks are the same as a grant's.
+    CHECK(appOwned(s, kNow + 2 * kD) && s.own == fx::kOwn);
+    // 90 days at most and never without an end; the grant's 14 days are unchanged; the other checks are the same as a grant's.
     CHECK(why(fx::kOwn).empty());
-    CHECK(why(fx::kOwnWithEnd) == "bad lifetime" && why(fx::kOwnExpBeforeIat) == "bad lifetime");
+    CHECK(why(fx::kOwnTooLong) == "bad lifetime" && why(fx::kOwnNoEnd) == "bad lifetime" && why(fx::kOwnExpBeforeIat) == "bad lifetime");
     CHECK(why(fx::kTooLong) == "bad lifetime");
     CHECK(why(fx::kOwnOtherKey) == "bad signature" && why(fx::kOwnOtherInstall) == "another install");
     State other;
-    CHECK(fold(other, fx::kOwnOtherInstall, kNow) == Answer::Offline && fold(other, fx::kOwnWithEnd, kNow) == Answer::Offline);
-    CHECK(!appOwned(other) && other.own.empty());
+    CHECK(fold(other, fx::kOwnOtherInstall, kNow) == Answer::Offline && fold(other, fx::kOwnTooLong, kNow) == Answer::Offline);
+    CHECK(!appOwned(other, kNow + 2 * kD) && other.own.empty());
 }
 
 TEST(member_token_owned_grant_outlives_the_membership) {
     State s = granted();
-    CHECK(!appOwned(s)); // (a plain grant: a member, nothing owned)
+    CHECK(!appOwned(s, kNow + 2 * kD)); // (a plain grant: a member, nothing owned)
     State o = granted(fx::kGrantOwnedCancelled);
-    CHECK(entitled(o, kNow) && appOwned(o));
-    observe(o, kNow + 900 * kD); // (offline for years: the last confirmed answer stands)
-    CHECK(!entitled(o, kNow + 5 * kD) && !entitled(o, kNow + 900 * kD) && appOwned(o));
+    CHECK(entitled(o, kNow) && appOwned(o, kNow + 2 * kD));
+    observe(o, kNow + 5 * kD);
+    CHECK(!entitled(o, kNow + 5 * kD) && appOwned(o, kNow + 5 * kD));
+    CHECK(appOwned(o, kNow + 90 * kD - 1) && !appOwned(o, kNow + 90 * kD)); // (90 days from the grant, offline)
+}
+
+TEST(member_token_own_ends_offline_after_90_days_and_renews_online) {
+    State s = owner();
+    CHECK(!ownNoticeDue(s, kNow + 76 * kD - 1) && ownNoticeDue(s, kNow + 76 * kD)); // two weeks before
+    observe(s, kNow + 89 * kD);
+    CHECK(appOwned(s, kNow + 89 * kD));
+    observe(s, kNow + 90 * kD);
+    CHECK(ownStatus(s, kNow + 90 * kD) == Status::Expired && !ownNoticeDue(s, kNow + 90 * kD) && s.own == fx::kOwn);
+    CHECK(ownStatus(s, kNow + 89 * kD + 1) == Status::Expired);     // the clock an hour or a day back gives nothing back,
+    CHECK(ownStatus(s, kNow + 88 * kD) == Status::ClockBehind);     // further back asks for the right date
+    CHECK(fold(s, fx::kOwn, kNow + 91 * kD) == Answer::Stale && !appOwned(s, kNow + 91 * kD)); // (played back)
+    CHECK(fold(s, fx::kOwnLater, kNow + 92 * kD) == Answer::Owned);
+    CHECK(appOwned(s, kNow + 181 * kD) && !appOwned(s, kNow + 182 * kD));
+    State reopened = s; // (its end is read from the signed answer, not from a stored field)
+    reopened.ownExp = kNow + 9000 * kD;
+    CHECK(!restore(reopened, testKeys(), Install().hash) && reopened.ownExp == kNow + 182 * kD);
+}
+
+TEST(member_token_a_clock_that_stands_still_is_used_up_by_running) {
+    State o = owner(), g = granted();
+    int64_t hours = 0;
+    while (appOwned(o, kNow) && hours < 5000) observe(o, kNow, 3600), ++hours;
+    CHECK(hours == 25 && ownStatus(o, kNow) == Status::ClockBehind); // more than a day behind the time it ran
+    // Set forward by less than what it ran each time: still at its end after 90 days, not later.
+    State f = owner();
+    for (int day = 0; day < 90; ++day) observe(f, kNow + day * kD, kD);
+    CHECK(!appOwned(f, kNow + 89 * kD));
+    for (int i = 0; i < 26; ++i) observe(g, kNow, 3600);
+    CHECK(status(g, kNow) == Status::ClockBehind); // (a membership's grant too)
+    // Honest running: the clock and the time spent running go together, so nothing is lost.
+    State h = owner();
+    for (int64_t t = 60; t <= 80 * kD; t += 60) observe(h, kNow + t, 60);
+    CHECK(h.highestSeen == kNow + 80 * kD && appOwned(h, kNow + 80 * kD));
+    // Worth saving once an hour; a negative or huge step does no harm.
+    State v = owner();
+    int saves = 0;
+    for (int i = 0; i < 7200; ++i) saves += observe(v, kNow + i, 1);
+    CHECK(saves == 1 || saves == 2);
+    CHECK(!observe(v, 0, -5));
+    observe(v, 0, INT64_MAX);
+    CHECK(v.highestSeen < kNow + 100 * kD);
 }
 
 TEST(member_token_unchecked_keeps_but_never_creates) {
     State s = granted(fx::kGrantOwned);
     CHECK(fold(s, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted);
-    CHECK(entitled(s, kNow + 15 * kD) && appOwned(s));
+    CHECK(entitled(s, kNow + 15 * kD) && appOwned(s, kNow + 2 * kD));
     CHECK(s.own == fx::kGrantOwned); // (the answer that said so, not the newer one)
+    CHECK(s.ownExp == kNow + 90 * kD); // (and never longer than it: unread is no renewal)
     State fromOwn = owner();
-    CHECK(fold(fromOwn, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted && appOwned(fromOwn));
+    CHECK(fold(fromOwn, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted && appOwned(fromOwn, kNow + 2 * kD));
     State none = granted();
-    CHECK(fold(none, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted && !appOwned(none));
+    CHECK(fold(none, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted && !appOwned(none, kNow + 2 * kD));
     State fresh;
-    CHECK(fold(fresh, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted && !appOwned(fresh));
+    CHECK(fold(fresh, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted && !appOwned(fresh, kNow + 2 * kD));
     State another = granted(fx::kGrantOwned); // another member's grant never inherits it
-    CHECK(fold(another, fx::kGrantUncheckedOtherMember, kNow + 2 * kD) == Answer::Granted && !appOwned(another));
+    CHECK(fold(another, fx::kGrantUncheckedOtherMember, kNow + 2 * kD) == Answer::Granted && !appOwned(another, kNow + 2 * kD));
 }
 
 TEST(member_token_unchecked_reads_the_held_ownership_again) {
     State loaded = granted(fx::kGrant);
     loaded.own = fx::kOwn; // as read from storage
-    CHECK(fold(loaded, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted && appOwned(loaded));
-    for (const char* body : {fx::kOwnOtherKey, fx::kOwnWithEnd, fx::kGrant, "AAAA"}) {
+    CHECK(fold(loaded, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted && appOwned(loaded, kNow + 2 * kD));
+    for (const char* body : {fx::kOwnOtherKey, fx::kOwnTooLong, fx::kGrant, "AAAA"}) {
         State junk = granted(fx::kGrant);
         junk.own = body;
-        CHECK(fold(junk, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted && junk.own.empty() && !appOwned(junk));
+        CHECK(fold(junk, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted && junk.own.empty() && !appOwned(junk, kNow + 2 * kD));
     }
     // With no membership held, the latest genuine "theirs" wins, as a newer grant does.
     State s = owner();
@@ -343,14 +392,14 @@ TEST(member_token_unchecked_reads_the_held_ownership_again) {
 TEST(member_token_plain_grant_and_refusal_end_ownership) {
     State s = granted(fx::kGrantOwned);
     CHECK(fold(s, fx::kGrantNewer, kNow + 2 * kD) == Answer::Granted); // read, and the paid year was returned
-    CHECK(entitled(s, kNow + 2 * kD) && !appOwned(s) && s.own.empty());
+    CHECK(entitled(s, kNow + 2 * kD) && !appOwned(s, kNow + 2 * kD) && s.own.empty());
     State r = owner();
     CHECK(fold(r, fx::kRevokedOlder, kNow) == Answer::Stale && fold(r, fx::kRevokedNoMember, kNow + kD) == Answer::Stale &&
           fold(r, fx::kRevokedOtherMember, kNow + kD) == Answer::Stale);
-    CHECK(appOwned(r));
+    CHECK(appOwned(r, kNow + 2 * kD));
     CHECK(fold(r, fx::kRevokedNewer, kNow + kD) == Answer::Revoked);
-    CHECK(!appOwned(r) && r.own.empty() && r.revoked);
-    CHECK(fold(r, fx::kOwn, kNow + kD) == Answer::Stale && !appOwned(r)); // (replayed after the refusal)
+    CHECK(!appOwned(r, kNow + 2 * kD) && r.own.empty() && r.revoked);
+    CHECK(fold(r, fx::kOwn, kNow + kD) == Answer::Stale && !appOwned(r, kNow + 2 * kD)); // (replayed after the refusal)
 }
 
 TEST(member_token_own_ends_only_this_members_grant) {
@@ -358,7 +407,7 @@ TEST(member_token_own_ends_only_this_members_grant) {
     CHECK(fold(s, fx::kOwnOtherMember, kNow + kD) == Answer::Stale && entitled(s, kNow + kD));
     CHECK(fold(s, fx::kOwnOlder, kNow + kD) == Answer::Stale && entitled(s, kNow + kD));
     CHECK(fold(s, fx::kOwnNewer, kNow + kD) == Answer::Owned);
-    CHECK(!entitled(s, kNow + kD) && s.token.empty() && s.ended && appOwned(s));
+    CHECK(!entitled(s, kNow + kD) && s.token.empty() && s.ended && appOwned(s, kNow + 2 * kD));
     CHECK(fold(s, fx::kGrant, kNow + kD) == Answer::Stale && !entitled(s, kNow + kD)); // (the old grant played back)
     CHECK(fold(s, fx::kGrantNewer, kNow + 2 * kD) == Answer::Granted && entitled(s, kNow + 2 * kD)); // joined again
 }
@@ -368,11 +417,11 @@ TEST(member_token_restore_reads_ownership_from_signed_tokens_only) {
     const uint8_t* hash = in.hash;
     State o = owner();
     State same = o;
-    CHECK(!restore(same, testKeys(), hash) && appOwned(same));
-    for (const char* body : {fx::kOwnOtherInstall, fx::kOwnWithEnd, fx::kOwnOtherKey, fx::kGrant, "AAAA"}) {
+    CHECK(!restore(same, testKeys(), hash) && appOwned(same, kNow + 2 * kD));
+    for (const char* body : {fx::kOwnOtherInstall, fx::kOwnTooLong, fx::kOwnOtherKey, fx::kGrant, "AAAA"}) {
         State bad;
         bad.own = body; // not genuine, not for this install, or a token that says nothing about owning
-        CHECK(restore(bad, testKeys(), hash) && bad.own.empty() && !appOwned(bad));
+        CHECK(restore(bad, testKeys(), hash) && bad.own.empty() && !appOwned(bad, kNow + 2 * kD));
     }
     // A kind 3 put where the grant goes is no grant.
     State asGrant;
@@ -381,19 +430,19 @@ TEST(member_token_restore_reads_ownership_from_signed_tokens_only) {
     // A flag-8 grant alone carries its ownership (no `own` stored).
     State flagged;
     flagged.token = fx::kGrantOwned;
-    CHECK(restore(flagged, testKeys(), hash) && appOwned(flagged) && flagged.own == fx::kGrantOwned);
+    CHECK(restore(flagged, testKeys(), hash) && appOwned(flagged, kNow + 2 * kD) && flagged.own == fx::kGrantOwned);
     // Flag 16: the older own stands after a restart too.
     State kept = granted(fx::kGrantOwned);
     CHECK(fold(kept, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted);
     State keptSame = kept;
-    CHECK(!restore(keptSame, testKeys(), hash) && appOwned(keptSame));
+    CHECK(!restore(keptSame, testKeys(), hash) && appOwned(keptSame, kNow + 2 * kD));
     State keptOther = granted(fx::kGrantUncheckedOtherMember, kNow + 2 * kD);
     keptOther.own = fx::kOwn;
-    CHECK(restore(keptOther, testKeys(), hash) && !appOwned(keptOther));
+    CHECK(restore(keptOther, testKeys(), hash) && !appOwned(keptOther, kNow + 2 * kD));
     // An older own put back beside a newer plain grant: the grant has ended it.
     State revived = granted(fx::kGrantNewer, kNow + 2 * kD);
     revived.own = fx::kOwn;
-    CHECK(restore(revived, testKeys(), hash) && !appOwned(revived));
+    CHECK(restore(revived, testKeys(), hash) && !appOwned(revived, kNow + 2 * kD));
     clear(o);
-    CHECK(!appOwned(o) && o.own.empty());
+    CHECK(!appOwned(o, kNow + 2 * kD) && o.own.empty());
 }

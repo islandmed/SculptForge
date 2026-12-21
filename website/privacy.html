@@ -112,8 +112,10 @@
         <p>What the service keeps:</p>
         <ul>
           <li>a hash of your code (not the code) and your billing customer ID;</li>
-          <li>for each device, up to 3 per membership: the install fingerprint, public key, model and the day it was last
+          <li>for each device, up to 2 per membership: the install fingerprint, public key, model and the day it was last
             used;</li>
+          <li>the install fingerprints of your new devices of the last 90 days, to limit how far one code is shared;</li>
+          <li>if you paid for a yearly membership, that payment's ID and date;</li>
           <li>data that limits guessing, for at most two days.</li>
         </ul>
         <p>Device data stays until the device is signed out or the code is replaced, or until you ask us to remove it.
