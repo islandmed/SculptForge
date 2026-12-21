@@ -1410,10 +1410,10 @@ void App::initActions() {
         ICON_LC_ARCHIVE_RESTORE, nullptr, nullptr, [this] { return storedLayout_.isObject(); },
         "Go back to the layout the last Save my layout kept (the layout in use saves itself, so this is the way back to it). "
         "The layout you have now is kept as a backup (Undo last reset).");
-    add("config.back_to_layout", "Back to my layout", "Preferences > Experimental", nullptr, [this] { backToMyLayout(); },
+    add("config.back_to_layout", "Back to my layout", "Preferences > Interface", nullptr, [this] { backToMyLayout(); },
         ICON_LC_ARCHIVE_RESTORE, nullptr, nullptr, [this] { return uiPrefs_.preview2027; },
-        "Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel "
-        "sizes and window places, and your saved layout (the preview never touches it).");
+        "Turn 2027 off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel "
+        "sizes and window places, and your saved layout (2027 never touches it).");
     add("config.undo_reset", "Undo last reset", "Preferences > Saving & Layouts", nullptr, [this] { queueLayoutOp(5); },
         ICON_LC_UNDO_2, nullptr, nullptr, [this] { return resetBackup().isObject() && resetBackup()["preview2027"].asBool(false) == uiPrefs_.preview2027; },
         "Put back the layout, shortcuts, radial menus and panel windows you had before the last reset (or restore). Kept "
@@ -1722,6 +1722,7 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     ownUiOk_ = false;
     if (fileExists(uiConfigPath()) && !readUiConfig(uiConfigPath(), err, true)) status_ = err;
     switch2027Pending_ = true; // (a start: the one switch to 2027 is looked at again)
+    p27_.oldLookFrames = 0;
     switch2027Note_ = false;
     applyInputStyle();
     registerLibraryActions(); // as at a start: registered after the style is applied (#147)
@@ -2009,8 +2010,8 @@ void App::undoLastReset() {
         return;
     }
     if (backup["preview2027"].asBool(false) != uiPrefs_.preview2027) { // never one layout world's backup into the other
-        status_ = uiPrefs_.preview2027 ? "That backup is from before the 2027 preview - Back to my layout, then Undo last reset"
-                                       : "That backup is from the 2027 preview - turn the preview on to undo it";
+        status_ = uiPrefs_.preview2027 ? "That backup is from before 2027 - Back to my layout, then Undo last reset"
+                                       : "That backup is from 2027 - turn 2027 on to undo it";
         return;
     }
     std::string err;
@@ -2869,7 +2870,7 @@ void drawConfigSection(App& app) {
     ui::ActionButton(app, "config.restore_custom", full, ui::Look::IconLabel);
     if (app.uiPrefs().preview2027 && !app.uiPrefs().look2027NoEarlier) { // its own slot: the member's saved layout waits, untouched
         ui::ActionButton(app, "config.back_to_layout", full, ui::Look::IconLabel);
-        note(tr("The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout."));
+        note(tr("2027 has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout."));
     }
     if (!app.hasSavedLayout()) note(tr("Nothing saved yet"));
     else if (app.layoutSavedAt() > 0.0) note(std::string(tr("Saved ")) + when(app.layoutSavedAt()));
@@ -2904,18 +2905,19 @@ void drawInterfaceSection(App& app) {
                  "New to sculpting keeps the short how-to line over the 3D view (how to turn, zoom and undo); I've sculpted before hides it. "
                  "Nothing is locked either way; Preferences > Hints and Preferences > Input change the rest.",
                  "Preferences > Interface");
-    // Interface (the first start's choice, PanelStartPick.cpp): Classic or the 2027 preview. The Experimental entry still works too.
+    // Interface (the first start's choice, PanelStartPick.cpp): Classic or 2027. The one switch; 2027's own options follow it.
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(tr("Interface"));
     for (const int choice : {0, 1}) {
         ImGui::SameLine();
-        const std::string label = std::string(tr(choice == 0 ? "Classic" : "2027 preview")) + "##start.look." + std::to_string(choice);
+        const std::string label = std::string(choice == 0 ? tr("Classic") : "2027") + "##start.look." + std::to_string(choice);
         if (ImGui::RadioButton(label.c_str(), p.preview2027 == (choice == 1))) app.setStartLook(choice);
     }
     ui::HelpText("Interface", nullptr,
-                 "Classic is the menu bar and shelves; the 2027 preview floats a Tool Shelf and a Stroke Dock over the 3D view, in the Ember "
+                 "Classic is the menu bar and shelves; 2027 puts Tools and one steady bar over the 3D view, in the Ember "
                  "look. Every brush and every key works in both, and switching back brings your Classic look back as it was.",
                  "Preferences > Interface");
+    app.draw2027Options();
     // Language (#44): each name in its own language, never translated, so it can be found in either.
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(tr("Language"));

@@ -9,6 +9,7 @@ safe_area 0 47 0 34
 restart
 wait 1.0
 expect_value preview2027 == 1
+expect_value old_look_frames == 0
 expect_value start_pick == 1
 expect "##startpick.classic"
 expect "##startpick.2027"

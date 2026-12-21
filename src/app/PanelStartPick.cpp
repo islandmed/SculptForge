@@ -1,7 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The first start's interface choice: two cards, each with a real capture of the interface it gives, "Classic" and the "2027 preview".
+// The first start's interface choice: two cards, each with a real capture of the interface it gives, "Classic" and "2027".
 // A click or a tap picks; nothing is modal and a stroke works with it up. The 2027 preview is highlighted and marked Suggested
 // (what Esc, the close and a long wait keep); the look behind the card changes when a card is picked, so the Tool Shelf and Stroke Dock never
 // crowd it. Classic is one click away. A line under the cards says where to change it later
@@ -85,12 +85,12 @@ void App::setStartLook(int look) {
         if (uiPrefs_.startExperience < 0) setStartExperience(0, false);
         if (look == kStartLookPreview) applyTouchStartState();
     }
-    status_ = look == kStartLookPreview ? "Interface: 2027 preview (Preferences > Interface changes it)"
+    status_ = look == kStartLookPreview ? "Interface: 2027 (Preferences > Interface changes it)"
                                         : "Interface: Classic (Preferences > Interface changes it)";
     redrawIn(0.0);
 }
 
-// Esc, the close and a long wait keep what is highlighted (the suggested look: the 2027 preview).
+// Esc, the close and a long wait keep what is highlighted (the suggested look: 2027).
 void App::answerStartPick() { setStartLook(startPickDefault(phoneSizedWindow())); }
 
 void App::drawStartPick() {
@@ -124,7 +124,7 @@ void App::drawStartPick() {
     const float availH = (hintTop - 8.0f * s) - (view.y + 6.0f * s);
     StartPickLayout lay = startPickLayout(room, s, availH - fixedH); // (negative: no room for a picture)
     // A picture narrower than its own label (a small phone on its side) goes: two labelled buttons instead, never words over words.
-    if (lay.imgH > 0.0f && (c.h < 420.0f * s || lay.imgW < std::max(ImGui::CalcTextSize(tr("2027 preview")).x, ImGui::CalcTextSize(tr("Classic")).x) + 20.0f * s)) {
+    if (lay.imgH > 0.0f && (c.h < 420.0f * s || lay.imgW < std::max(ImGui::CalcTextSize("2027").x, ImGui::CalcTextSize(tr("Classic")).x) + 20.0f * s)) {
         lay.imgW = std::max((room - lay.gap) * 0.5f, 60.0f);
         lay.imgH = 0.0f;
     }
@@ -169,7 +169,7 @@ void App::drawStartPick() {
         const Card cards[2] = {
             {"Classic", "##startpick.classic", "The menu bar and shelves you may know: the palettes along the sides, nothing floating over the model.",
              kStartLookClassic, &classicTex, assets::startPickClassic, assets::startPickClassic_size},
-            {"2027", "##startpick.2027", "The new interface: a floating Tool Shelf with the brushes in seven families and a Stroke Dock, over the 3D view.",
+            {"2027", "##startpick.2027", "The new interface: the brush families in Tools and one steady bar, over the 3D view.",
              kStartLookPreview, &previewTex, assets::startPick2027, assets::startPick2027_size},
         };
         const float labelH = ui::TouchHit(ImGui::GetFrameHeight());

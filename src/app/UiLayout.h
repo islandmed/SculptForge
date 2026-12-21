@@ -65,6 +65,8 @@ struct UiLayout {
     // The Tool sections ("tool.part", ...) a tray shows, in the Tool palette's own order; empty = all of them (Benches.h:
     // a Bench keeps its trays short). The menus and F3 always have every section.
     std::vector<std::string> toolSections;
+    // The 2027 bar's own controls between Intensity and More, left to right (Ui2027Bar.cpp); empty = the defaults.
+    std::vector<std::string> barSlots;
     // My Panel (PanelMyPanel.cpp): what the member dragged in, top to bottom: "action:<action id>", "section:<section id>"
     // or one control, "control:<scope>/<key>" (scope: the section id or, outside any section, the palette id; key: the
     // control's help title, or its action id; "#2" behind a repeated one).

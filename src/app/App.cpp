@@ -6388,7 +6388,8 @@ bool App::drawSurfaceCursor(ImDrawList* dl, float x, float y, float radiusPx, fl
 glm::vec2 App::axisGizmoCentre() const {
     // Top left of the canvas, below the timeline strip when that is at the top (timelineTopInset_); the disc's edge
     // 10 px from the canvas edges.
-    const CanvasRect canvas = clearOfOverlaidShelves(canvasRect());
+    CanvasRect canvas = clearOfOverlaidShelves(canvasRect());
+    canvas.x += column2027W_, canvas.w -= column2027W_;
     const float r = kAxisGizmoDisc * axisGizmoUnit() + 10.0f * uiScale_;
     // Draw > Camera > Corner gizmo > Position: the top left (as always), or the top right.
     return glm::vec2(orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, r), canvas.y + timelineTopInset_ + r);
@@ -6421,11 +6422,9 @@ bool App::viewBackgroundLight() const {
 
 float App::viewFigureRadius() const { return kViewFigureHalfSize * axisGizmoUnit(); }
 
-// A phone-sized window: its shorter side is under 600 logical px (an iPad of any size is over it, and so is a desktop window).
-bool App::phoneSizedWindow() const {
-    const ImVec2 d = ImGui::GetIO().DisplaySize;
-    return std::min(d.x, d.y) / std::max(uiScale_, 0.01f) < 600.0f;
-}
+// A phone-sized window: the shell's own measure (shell::kPhoneShortSide at the base UI scale; every iPad is over it, the mini too).
+// The app's one phone rule (menuSizeIsPhone, at the base scale): an iPad mini (590 logical px) is a tablet at any Menu size.
+bool App::phoneSizedWindow() const { return menuSizeIsPhone(); }
 
 // On, and room for it: a phone-sized window has none, so the choice is kept but nothing is drawn there.
 bool App::viewFigureOn() const {

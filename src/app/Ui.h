@@ -234,11 +234,16 @@ bool TakeTouchPin(std::string& entry, int& target);
 void NotePointerPen(bool pen);
 // The pointer is a finger or the pen (not a mouse): what starts a drag takes a hold first.
 bool PointerIsFingerOrPen();
+// While on, the controls drawn have no hold and no right-click menu of their own: they belong to what holds them (a slot of the 2027
+// bar, whose menu is the bar's).
+void SetTouchPinOff(bool off);
 // For UI tests: the menu is open for this entry ("" when it is not), and how many rings (a long press that took) were drawn.
 const std::string& TouchPinMenuEntry();
 int TouchPinArmed();
-// Rows of the app's own at the end of that menu for a section's title ("section:<id>"; App: Benches' Hide on this Bench).
-void SetTouchPinSectionRows(std::function<void(const std::string& sectionId)> rows);
+// Rows the app adds to the one right-click / long-press menu (Bench pins): phase 0 before "Add to My Panel", phase 1 after it and the shelves.
+// Called for each labelled control a Tool section draws (the All tools search keeps their names by section).
+void SetControlSeenSink(std::function<void(const std::string& section, const std::string& label)> sink);
+void SetTouchPinSectionRows(std::function<void(const std::string& entry, int phase)> rows);
 
 // One control as a My Panel or shelf entry ("control:<scope>/<key>", UiLayout.h; PanelMyPanel.cpp drawPinnedControl draws
 // it in either). HelpText and HelpAction mark the control drawn just before them: while Alt (without Ctrl) is held it is a

@@ -2775,7 +2775,7 @@ private:
 
     // The 2027 preview (Ui2027.cpp), Preferences > Experimental: the Ember look, the Tool Shelf and the Stroke Dock over the 3D view.
     void setPreview2027(bool on);
-    void tickSwitch2027();           // top of a start's second frame: 2027 for everyone, once (the layout is kept first)
+    void tickSwitch2027();           // top of a start's first frame: 2027 for everyone, once (the layout is kept first)
     // The first session (a new install's start, or the session that switched somebody): one pop-up at most, everything else waits.
     bool quietStart() const { return quietSwitch_ || (calmStart() && startPickAllowed()); }
     void applyTouchStartState(); // 2027 on a touch screen, first session: Library closed, Tools as its tab, the dock as its one-row bar
@@ -2802,13 +2802,20 @@ private:
     bool switch2027Note_ = false;    // the note after switching somebody who had their own layout: the way back, until closed
     bool quietSwitch_ = false;       // this session switched them: no other pop-up
     std::string pendingIniRestore_;    // ImGui's window settings to load at the top of the next frame (never inside a window being drawn)
-    void drawExperimental2027();   // its switches in Preferences > Experimental
     void drawPreview2027();        // the shelf, its flyout and the dock (after the shell, before the edge lines)
     void drawToolShelf2027(const CanvasRect& canvas, float dockTop);
     void drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut);
+    // The calm layout's bar (Ui2027Bar.cpp): one row that never moves, a Brush tray and a More tray above it, one open at a time.
+    void drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut);
+    void drawBarControl2027(const std::string& id, float height, float width = 0.0f);
+    bool holdBarSlot2027(const std::string& id, ImVec2 a, ImVec2 b); // a held finger or pen on a slot (true as it lifts)
+    float barSlotsWidth2027(const std::vector<std::string>& slots) const;
+    void toggleBarSlot2027(const std::string& id);
+    float barReserve2027(const CanvasRect& canvas);     // the first start's room under the bar, held while a stroke is in hand
+    std::vector<std::string> barSlots2027() const; // the member's controls, or the defaults that fit this screen
     bool pocketDock2027(const CanvasRect& canvas) const;  // too narrow for the open dock
     bool compactDock2027(const CanvasRect& canvas) const; // touch: the dock as its one-row bar (folded, a tight view, a narrow tablet)
-    void drawDockBrush2027(ImDrawList* dl, int i, BrushType bt, float brushW, float tileH);
+    bool drawDockBrush2027(ImDrawList* dl, int i, BrushType bt, float brushW, float tileH);
     void drawDockLibrary2027(ImDrawList* dl, float libW, float tileH);
     void drawTabletDock2027(const CanvasRect& canvas, float dockBottom, float e, CanvasRect& dockOut); // the open dock on a tablet: two rows
     void pickBrush2027(BrushType type);
@@ -2866,6 +2873,29 @@ private:
         int sheetPortrait = -1;   // how the screen stood when the narrow tablet's More sheet opened
         bool dirInMore = false;   // a phone's one-row pill left Add / Sub to More
         float floorY = 0.0f;      // a phone: the top of the pill and what stands on its line
+        int barTray = 0;          // the bar's open tray: 0 none, 1 Brush, 2 More
+        bool barKeepOpen = false; // "Keep open": a stroke or a tap outside leaves it
+        bool barPhoneMore = false; // a phone: the bar's More asks for the phone's More sheet
+        float barTrayH = 0.0f;    // the tray's height as last drawn (it stands on the bar)
+        int barTrayShown = 0, barTrayFrames = 0; // the tray (and its height) last asked for, and the frames asked for it to settle
+        int barTrayAsked = 0;                    // ... in all (tests: a tray left open stops asking)
+        float barRoom = 0.0f;     // the width the bar has for slots with Size and Intensity at their smallest
+        bool barFull = false;     // a star was refused: the More tray says why
+        int barHidden = 0;        // slots this screen has no room for (a narrower screen than the one they were added on)
+        std::string barMenuSlot;  // the slot whose menu is open (right-click, or a held finger or pen)
+        std::string holdSlot;     // the slot a finger or the pen is resting on
+        bool holdArmed = false;   // long enough: its menu opens as it lifts
+        float holdFocal = 0.0f, holdDetail = 0.0f; // the sliders' values before that press (a hold changes nothing)
+        std::string barDrag;      // the slot being dragged along the bar to a new place
+        float barReserve = 0.0f;  // barReserve2027: the room kept under the bar
+        int barHold = 0;          // and the frame it is held to
+        bool barShortSize = false, barShortStrength = false; // the bar's sliders are too narrow for their words
+        int captionsCut = 0;      // rail captions cut short in the last frame (they shrink first)
+        ImVec4 barMenu{0, 0, 0, 0}; // the slot menu on screen: x, y, w, h
+        float barMenuX = 0.0f;    // where it was asked for
+        int oldLookFrames = 0;    // frames of this start drawn in the old look
+        int barBubbles = 0;       // frames the value stood above a finger dragging Size or Intensity
+        std::vector<BrushType> barRecent; // brushes used this session, newest first
         int reframeIn = 0;        // frames until the view is set after its size changed
     } p27_;
     GlassBackdrop glassBackdrop_;         // the 2027 preview's blur behind its glass (render/GlassBackdrop.h)
@@ -3299,6 +3329,7 @@ public:
     // Preferences > Interface > Look: applies uiPrefs_.look (colours, style, fonts, the viewport background).
     void applyLook();
     void drawLookSection(); // Preferences > Interface > Look (Config.cpp)
+    void draw2027Options();        // under the Classic / 2027 choice: the way back and what 2027 can show (Ui2027.cpp)
     void drawCustomColours(); // its Custom colours: three pickers and the WCAG AA check (Config.cpp)
     void drawLookPicker();  // the first-run welcome's three look cards (PanelSupport.cpp)
     ImFont* smallFont() const { return fontSmall_; } // 12 px captions (shelf labels, tiles)
@@ -3321,8 +3352,14 @@ public:
     // A user Bench, a copy of `copyOf` (default the active one); everyTool: its trays show every Tool section.
     std::string newBench(const std::string& copyOf = "", bool everyTool = false);
     // Right-click a Tool section's header in a tray: leave it out of this Bench's trays (the menus and F3 keep it).
+    std::vector<std::string> benchSectionOrder() const;
     void hideBenchSection(const std::string& id);
     void showAllBenchSections();
+    // 2027 pins: a Bench's right panel shows its pinned Tool sections (layout_.toolSections, in that order); All tools has the rest.
+    void pinBenchSection(const std::string& id);            // to the end of this Bench's list (an empty list is already everything)
+    void moveBenchSection(const std::string& id, int delta);// one place up (-1) or down (+1) among the pinned ones
+    void moveBenchSectionTo(const std::string& id, int to); // to place `to` (a grip drag)
+    bool benchSectionPinned(const std::string& id) const;
     bool deleteBench(std::string id);                       // a user Bench only; the active one goes back to Sculpt
     bool exportBench(const std::string& id, const std::string& path, std::string& err);
     bool importBench(const std::string& path, std::string& err); // a new user Bench from a .sfbench file, made active
@@ -3392,6 +3429,21 @@ private:
     bool drawingTray_ = false;                              // drawTray is drawing palette bodies (the Bench's section filter applies)
     mutable int benchHidden_ = 0;                           // Tool sections the filter left out while drawing the tray
     mutable std::vector<std::string> toolSectionsSeen_;     // every Tool section a tray has drawn (or left out) this session
+    struct ToolSection { const char* id; const char* title; std::function<void()> draw; };
+    void runToolSections(std::vector<ToolSection>& secs);   // draws the Tool sections in the Bench's order, remembers their ids and titles
+    void drawAllTools2027();                                 // the "All tools - N more" row, its search box and list (the right panel's foot)
+    std::vector<std::pair<std::string, std::string>> toolSecTable_; // every Tool section (id, English title) as of the last draw
+    std::map<std::string, std::vector<std::string>> toolLabels_;    // control names seen per section (the All tools search)
+    std::vector<std::string> tempShown_;                    // sections shown for now from All tools (not pinned, not saved)
+    std::string toolSearch_;                                // the All tools search text
+    bool allToolsOpen_ = false;
+    std::vector<std::string> toolRows_;    // the All tools list as last drawn (section ids, best match first)
+    std::vector<std::pair<std::string, bool>> starredHere_; // starred since the list opened: id, pinned before (its header keeps that until it closes)
+    bool toolSearchFocus_ = false;
+    std::string gripId_;                                    // a section header being dragged by its grip
+    float gripX0_ = 0.0f, gripX1_ = 0.0f;                    // the panel width the drop line spans
+    std::vector<std::pair<std::string, std::pair<float, float>>> headerRects_; // this frame's pinned headers (id, top, bottom)
+    std::string sectionHint_;                               // dimmed-never-hidden: why the next section header can't do anything yet
     friend bool drawShelfTile(App&, const Action&, ImVec2);
     friend const struct PaletteDef* palettes(int&);
     // Shell.cpp: title strip, palette bar, shelves, trays, dividers, drop-downs, customize drag and drop.
@@ -3416,6 +3468,8 @@ private:
     int menuRectChanges_ = 0;
     std::map<std::string, std::string> menuSection_; // each task menu's last section (palette id)
     void drawShelf(int shelf, const CanvasRect& rect);
+    float railCellW_ = 0.0f;     // the view rail lying in the panel header: one button's width (0: a column)
+    float column2027W_ = 0.0f;   // the 2027 Tools column's width while it stands at the canvas' left (the corner gizmo keeps clear)
     void drawEdges();                      // every panel's edge line: click to open or close, drag to resize (Shell.cpp)
     EdgeMetrics edgeMetrics() const;       // what computeEdges needs from the window and the input
     float edgeSize(int id) const;          // the size a drag on that edge works in (logical px)
@@ -3670,7 +3724,8 @@ private:
     void drawSolidifyContents(float half); // (the 2027 layout folds it to its own header; Classic draws it under Extract)
     // The 2027 layout folds the long Parts section into labeled headers (Boolean, Array, Extract, Solidify, Panel strips, Project): one open at a
     // time (the open one is saved with the layout). Anywhere else the body is just drawn.
-    void partsGroup2027(const char* id, const char* englishTitle, const std::function<void()>& body);
+    // `needs`: why the group can't do anything yet (already translated); it stays on screen, dimmed, with that line in its header.
+    void partsGroup2027(const char* id, const char* englishTitle, const std::function<void()>& body, const char* needs = nullptr);
     void drawSymmetryContents();
     void drawDeformationContents();
     // PanelMeshCheck.cpp: Tool > Geometry > Merge by Distance (weld_points) and Find Problems (mesh_check / mesh_fix),
@@ -3910,6 +3965,8 @@ private:
     // (topShelfFoldNeed_[n]: the logical width the row needed with n folded, to unfold again only when it is there).
     static constexpr int kTopFoldMax = 24;
     int topShelfFold_ = 0;
+    int topShelfItems_ = 0;    // how many items the fold was measured with
+    float topShelfScreen_ = 0; // and on how wide a screen
     float topShelfFoldNeed_[kTopFoldMax] = {};
     bool topShelfPaired_ = true; // Intensity is on the row beside Size (not behind More)
     bool topShelfTight_ = false; // everything that can fold has: the Size slider drops its mm, the sliders take their least width
@@ -4121,7 +4178,7 @@ private:
     bool viewBackgroundLight() const;                   // the 3D view's background is light (the gizmo's disc darkens)
     glm::vec2 viewFigureCentre() const;                 // Draw > Camera > View Figure: where it sits, how big
     float viewFigureRadius() const;
-    bool phoneSizedWindow() const; // the shorter side is under 600 logical px
+    bool phoneSizedWindow() const; // the shorter side is under shell::kPhoneShortSide logical px at the base scale
     bool viewFigureOn() const; // the figure is shown (not off, and not on a phone-sized window)
     CanvasRect viewFigureRect() const;                  // its square (the 2027 preview's clear check)
     void drawViewFigure();

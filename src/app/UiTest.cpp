@@ -125,6 +125,7 @@
 //   click_part NAME [U V [N]] left-click Part NAME in the viewport (with the held modifiers, e.g.
 //                            hold alt to select it); U V: fractions of its on-screen bounds; N clicks in a row
 //                            (3 = a triple-click; 0 = only point at it, e.g. for a key that acts under the cursor)
+//   expect_value pins_count / pin_index:tool.ID / all_tools_more / all_tools_open / temp_shown (the 2027 right panel's pinned Tool sections)
 //   expect_value item_x:LABEL / item_y:LABEL (px of the item's top-left, -1 when not drawn; remember it, then compare), item_w / item_h (its size, px)
 //   expect_value NAME OP N   triangles, vertices, layers, brushes, masked, masked_pos_x / masked_neg_x (masked on each side of X = 0), hidden, groups, colored,
 //                            can_undo, newer_menu_rows (1 while the menu rows added after 0.13.0 show), level_switches (the Level slider's switches), typing (1 while a slider's number is typed), dirty, splats, show_face groups, show_mask, show_micro, show_mesh, wireframe,
@@ -1330,6 +1331,14 @@ double Demo::query(const std::string& name, bool& known) const {
             if (!(at[i - 1].y < at[i].y)) return 0.0;
         return 1.0;
     }
+    if (name.compare(0, 8, "item_fx:") == 0 || name.compare(0, 8, "item_fy:") == 0) { // the same as a window fraction: for drag / drag_frames
+        ImVec2 c;
+        ImVec4 r;
+        int ww = 0, wh = 0;
+        SDL_GetWindowSize(app_.window_, &ww, &wh);
+        if (ww <= 0 || wh <= 0 || !findItem(name.substr(8), c, nullptr, nullptr, &r)) return -1.0;
+        return name[6] == 'x' ? double(r.x) / ww : double(r.y) / wh;
+    }
     if (name.compare(0, 7, "item_x:") == 0 || name.compare(0, 7, "item_y:") == 0 || name.compare(0, 7, "item_w:") == 0 ||
         name.compare(0, 7, "item_h:") == 0) { // item_y:Stack/Repeat: where the item's box starts; item_w / item_h: its size (window px, -1: not drawn)
         ImVec2 c;
@@ -2042,6 +2051,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "focus_mode") return app_.layout_.focusMode ? 1.0 : 0.0; // Shift+Tab / View > Hide all panels
     if (name == "focus_hint_seen") return app_.layout_.focusHintSeen ? 1.0 : 0.0;
     if (name == "shelves_hidden") return double(app_.layout_.shelvesHidden); // bits: 1 top, 2 left, 4 right, 8 bottom
+    if (name == "header_strips") return double((app_.shell_.topInHeader ? 1 : 0) + (app_.shell_.railInHeader ? 2 : 0)); // the 2027 panel header
     if (name == "left_tray") return app_.layout_.leftTrayOpen ? double(app_.layout_.leftTray.size()) : -1.0;
     if (name == "right_tray") return app_.layout_.rightTrayOpen ? double(app_.layout_.rightTray.size()) : -1.0;
     if (name == "ui_config") {
@@ -2894,8 +2904,52 @@ double Demo::query(const std::string& name, bool& known) const {
     // The calm layout and more space (Ui2027.cpp): how open each panel is (0 its pill, 1 open), where the dock / pill is.
     if (name == "p27_shelf_t") return double(app_.p27_.shelfT);
     if (name == "p27_dock_t") return double(app_.p27_.dockT);
+    if (name == "bar_tray") return double(app_.p27_.barTray); // the 2027 bar: 0 closed, 1 Brush, 2 More
+    if (name.compare(0, 9, "bar_slot:") == 0) { // its place among the controls the member put in the bar (-1: not one of them)
+        const auto& v = app_.layout_.barSlots;
+        const auto it = std::find(v.begin(), v.end(), name.substr(9));
+        return it == v.end() ? -1.0 : double(it - v.begin());
+    }
+    if (name == "bar_tray_clear") { // the open tray's top, in window px under the middle of the view (< 0: it covers the middle)
+        const CanvasRect c = app_.canvasRect();
+        return double(app_.p27_.dock.y - 8.0f * app_.uiScale_ - app_.p27_.barTrayH - (c.y + c.h * 0.5f));
+    }
+    if (name == "bar_bubbles") return double(app_.p27_.barBubbles);
+    if (name == "old_look_frames") return double(app_.p27_.oldLookFrames);
+    if (name == "phone2027") return app_.phone2027() ? 1.0 : 0.0;
+    if (name == "captions_cut") return double(app_.p27_.captionsCut);
+    if (name.compare(0, 9, "bar_menu:") == 0) // the bar's own slot menu is on screen, for this slot
+        return app_.p27_.barMenu.z > 0.0f && app_.p27_.barMenuSlot == name.substr(9) ? 1.0 : 0.0;
+    if (name == "bar_menu_clear") { // the slot menu: above the bar and wholly inside the window
+        const ImVec4 m = app_.p27_.barMenu;
+        const ImVec2 d = ImGui::GetIO().DisplaySize;
+        return m.z > 0.0f && m.x >= 0.0f && m.y >= 0.0f && m.x + m.z <= d.x && m.y + m.w <= app_.p27_.dock.y + 1.0f ? 1.0 : 0.0;
+    }
+    if (name == "sheet_cuts_history") { // a phone sheet's top edge inside the History chip
+        const float top = app_.p27_.sheetRect.y, y = app_.timelineStripY_;
+        return app_.p27_.sheet != 0 && y >= 0.0f && top > y + 1.0f && top < y + app_.timelineStripH_ - 1.0f ? 1.0 : 0.0;
+    }
+    if (name == "draw_sub") return app_.invertToggle_ ? 1.0 : 0.0; // Sub is the brushes' direction
+    if (name == "bar_keep") return app_.p27_.barKeepOpen ? 1.0 : 0.0;
+    if (name == "bar_tray_h") return double(app_.p27_.barTrayH);
+    if (name == "bar_tray_asked") return double(app_.p27_.barTrayAsked); // the frames the open tray asked for
+    if (name == "bar_full") return app_.p27_.barFull ? 1.0 : 0.0;
+    if (name == "bar_hidden") return double(app_.p27_.barHidden);
     if (name == "p27_pill_t") return double(app_.p27_.pillT);
     if (name == "calm_2027") return app_.calm2027() ? 1.0 : 0.0;
+    if (name == "pins_count") return double(app_.layout_.toolSections.size()); // this Bench's pinned Tool sections (0 = every section)
+    if (name.compare(0, 10, "pin_index:") == 0) { // the place of a section in this Bench's list (-1: not on it), e.g. pin_index:tool.masking
+        const auto& v = app_.layout_.toolSections;
+        const auto it = std::find(v.begin(), v.end(), name.substr(10));
+        return it == v.end() ? -1.0 : double(it - v.begin());
+    }
+    if (name == "all_tools_more") return double(app_.benchHidden_); // the N of "All tools - N more"
+    if (name.compare(0, 9, "tool_row:") == 0) { // the place of a section in the All tools list (-1: not listed), e.g. tool_row:tool.bake
+        const auto it = std::find(app_.toolRows_.begin(), app_.toolRows_.end(), name.substr(9));
+        return it == app_.toolRows_.end() ? -1.0 : double(it - app_.toolRows_.begin());
+    }
+    if (name == "all_tools_open") return app_.allToolsOpen_ ? 1.0 : 0.0;
+    if (name == "temp_shown") return double(app_.tempShown_.size()); // sections brought up from All tools for now (not pinned)
     if (name == "more_space") return app_.moreSpace2027() ? 1.0 : 0.0;
     if (name == "p27_dock_x" || name == "p27_dock_y" || name == "p27_dock_w" || name == "p27_dock_h") {
         const CanvasRect& r = app_.p27_.dock;

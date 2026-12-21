@@ -1,8 +1,8 @@
-# 2027 preview (Ember look, Tool Shelf, Stroke Dock)
+# The 2027 interface
 
 > **In short:**
-> - A first look at the 2027 interface. 2027 is the look SculptForge opens in: a new install starts in it, and an existing one is switched once, with your own layout kept and **Back to my layout** one click away. You can switch any time in **Edit > Preferences > Interface > Interface** (or **Experimental > 2027 preview**).
-> - You get the **Ember** look, a **Tool Shelf** with the brushes in seven families, and a **Stroke Dock** with Size, Intensity and a Falloff curve, floating over the 3D view.
+> - 2027 is the interface SculptForge opens in: a new install starts in it, and an existing one is switched once, with your own layout kept and **Back to my layout** one click away. You can switch any time in **Edit > Preferences > Interface > Interface**.
+> - You get the **Ember** look, **Tools** (the brush families) down the left and one steady **bar** at the bottom: Brush, Size, Intensity, your own controls and **More**.
 > - Every brush and every key works exactly as before. Switching it off brings the Classic look back as it was.
 
 ## Pick it on the first start
@@ -13,21 +13,30 @@ An install that already ran is switched to 2027 **once**, at its first start of 
 
 ## Switch it on and off
 
-1. Open **Edit > Preferences > Interface** and choose **2027 preview** in the **Interface** row (or **Edit > Preferences > Experimental** and check **2027 preview**). The shell takes the SculptForge layout (the preview needs it) and the Ember look.
+1. Open **Edit > Preferences > Interface** and choose **2027** in the **Interface** row. The shell takes the SculptForge layout (2027 needs it) and the Ember look.
 2. Check **Light (Daylight Atelier)** for the plaster-and-bronze variant, or **Solid panels** if you want the panels opaque instead of tinted glass (clearest text over bright clay).
-3. To go back, press **Back to my layout** (the small chip beside **History** at the top of the 3D view; on a phone inside **More**; or the button under the checkbox; also in **Edit > Preferences > Saving & Layouts** and Search F3), or uncheck **2027 preview**. The look and layout you had before come back exactly as they were: shelves, trays, My Panel, panel sizes, window places and your saved layout. The preview never changes your saved layout; **Save my layout** and **Restore my saved layout** inside the preview use a slot of their own, which goes with it.
+3. To go back, press **Back to my layout** (the small chip beside **History** at the top of the 3D view; on a phone inside **More**; or the button under the Interface row; also in **Edit > Preferences > Saving & Layouts** and Search F3), or choose **Classic** there. The look and layout you had before come back exactly as they were: shelves, trays, My Panel, panel sizes, window places and your saved layout. The 2027 interface never changes your saved layout; **Save my layout** and **Restore my saved layout** inside it use a slot of their own, which goes with it.
 
-**Tool Shelf** and **Stroke Dock** have a check box each in the same place, to show or hide them.
+**Calm layout**, in the same place, gives each control one home (on by default); untick it for the full set of rows and panels.
 
-## The Tool Shelf
+## The bar
 
-The shelf sits at the left of the 3D view. Its tiles are the brush families **Build, Carve, Smooth, Move, Inflate, Trim, Detail**, then **Mask** and **Library**.
+The bar sits along the bottom of the 3D view and keeps its place: **Brush**, **Size**, **Intensity**, your own controls and **More**. It starts with **Add / Sub** and **X** symmetry where there is room. On a narrow screen the Brush button is its picture alone.
 
-- **Click a family** to pick its brush. A small corner tick on a tile means the family has more brushes: its **flyout** opens beside the tile. The family remembers the brush it last had.
-- **Press and drag** from a family tile onto a brush in the flyout and let go: that brush is picked. Or click a brush in the flyout.
-- Close a flyout with its **Close** button, by clicking anywhere outside it, or with <kbd>Esc</kbd>.
-- **Mask** is the mask brush (the same as the Mask brush action); **Library** opens and closes the Library.
-- No brush was renamed or removed: the families only group the brushes you already have, and every brush key (1 to 0, and the ones you set) still works.
+- **Brush** opens the brushes of the family you are using, your recent ones and the **Library**.
+- **Size** and **Intensity**: drag to change them; the value shows above your finger.
+- **More** holds the stroke, symmetry, falloff and surface settings. Click the **star** beside a setting to put it in the bar, and again to take it out. When the bar is full, remove one first.
+- A tray closes as soon as you sculpt, unless you tick **Keep open**.
+- Drag a button along the bar to move it (Falloff, the curve and Detail move from their menu). Right-click (long-press) a control you added to move or remove it, or to **Reset bar**.
+- The **Falloff curve** (in More) draws how the brush gives up strength from the centre to the edge. Drag the dot to make the tip harder or softer; double-click resets it.
+- Every value is the one **Sculpt > Draw & Tablet** has.
+
+## Tools
+
+**Tools** is one column down the left of the 3D view: **Build, Carve, Smooth, Move, Inflate, Trim, Detail** and **Mask**. On a tablet it starts folded to a **Tools** tab.
+
+- Click a family to pick its brush; the family remembers the one it last had. A small corner tick means it has more: they open beside the tile and under **Brush** on the bar.
+- No brush was renamed or removed: every brush key (1 to 0, and the ones you set) still works.
 
 | Family | Brushes |
 |---|---|
@@ -39,33 +48,27 @@ The shelf sits at the left of the 3D view. Its tiles are the brush families **Bu
 | Trim | Trim, Flatten |
 | Detail | DetailClone, VDM |
 
-## The Stroke Dock
+## The right panel and your Benches
 
-On a tablet the dock starts as one row: the brush, **Size**, **Intensity** and **More**. **More** opens the whole dock in two rows; its **Hide** takes it back to one row.
+The tool row and the view buttons sit at the top of the right panel; close the panel and they go back to the view. The panel shows each Bench's own **Tool** sections in your order. **All tools** at its foot has the rest, with a search and a star to pin. Right-click (long-press) a section for **Pin to this Bench**, to hide or move it, or drag its grip to reorder.
 
-The dock sits along the bottom of the 3D view. From left to right: **Raise / Lower**, **Size**, **Intensity**, **Falloff** with its **curve**, **Detail** (only while Dynamic is on) and the **X / Y / Z** symmetry switches. On a narrow window it wraps to a second row.
+## More room, and the way back
 
-- Every value is the one **Sculpt > Draw & Tablet** has: drag a slider, or <kbd>Ctrl</kbd>+click to type a number, or right-click to reset it.
-- The **Falloff curve** draws how the brush gives up strength from the centre (left) to the edge (right), with the brush's own function. The dot marks where it is at half strength, the same place as the brush cursor's inner ring. **Drag the dot** (or click on the curve) to make the tip harder or softer; double-click resets it.
-
-## Hiding the panels, and the way back
-
-With **Sculpt > Draw & Tablet > Camera > View Figure** on, the figure sits beside the **Tool Shelf** (open or folded to its **Tools** pill), never under it, and goes back to the corner when the shelf is hidden or Clean view is on. A **double-click** on the Falloff curve resets it: two presses within half a second and a few pixels of each other, with a mouse, a pen or a finger.
-
-Each panel has a **Hide** button in its header (or drag the header toward the edge). It folds to a labeled pill, **Tools** or **Stroke Dock**, in the same place: click or drag it to bring the panel back. **Clean view** hides both, and its usual way back works as before. Nothing is hidden unless you hide it.
+- **More space** (<kbd>Shift</kbd>+<kbd>Tab</kbd>, or under **More** on the bar): the panels glide away and one slim bar stays, with **Show panels** to bring them back.
+- **View > Panels** switches each panel on its own. A folded panel leaves a labeled tab: click it to bring the panel back.
+- With **Sculpt > Draw & Tablet > Camera > View Figure** on, the figure sits beside **Tools**, never under it.
 
 ## On a phone
 
-On a phone (a touch screen whose short side is under 600 points), upright or sideways, the preview puts the model first: there are no shelves, rails or edge lines.
+On a phone (a touch screen whose short side is under 520 points), upright or sideways, the model comes first: there are no shelves, rails or edge lines.
 
-- The **pill** along the bottom has the brush (tap it for the brush picker), **Add / Sub**, **X**, **Size**, **Intensity**, **Falloff** with its curve, and **More**. Held sideways it is one row, and Falloff is in **More**.
-- **Tools**, above the pill (in the pill on a small phone held sideways with the Tool panel open), opens a sheet with the brush families, **Mask**, the brushes of the family and the **Library**. A family tile picks its brush and shows the others; a brush tile picks it and closes the sheet.
-- **Undo**, **Redo**, **Frame** and **View** sit above the pill on the other side. **View** has **Move / Zoom / Rotate** for a pen, and the view switches (Wire, Groups, Floor grid and so on).
-- **More** has **Draw, Move, Scale, Rotate, All**, the stroke, alpha and material, all symmetry axes, **Dynamic**, the **Tool** panel and **History**. While a transform tool is on, the pill shows **Done** to get back to sculpting.
-- While the first-start question is up on a small phone, one row (**Tools, Undo, Redo, Frame, View**) stands above it; the pill is back once it is closed. A very narrow phone leaves out the corner view gizmo.
+- The same **bar** is along the bottom: tap **Brush** for the brushes; **More** opens a sheet.
+- **Tools**, above the bar, opens a sheet with the brush families, **Mask**, the brushes of the family and the **Library**.
+- **Undo**, **Redo**, **Frame** and **View** sit above the bar on the other side. **View** has **Move / Zoom / Rotate** for a pen, and the view switches.
+- The **More** sheet has **Draw, Move, Scale, Rotate, All**, the stroke, alpha and material, all symmetry axes, **Dynamic**, the **Tool** panel and **History**. While a transform tool is on, the bar shows **Done** to get back to sculpting.
 - Every sheet closes with **Close**, a tap outside it, or the Back gesture. One finger on the model still sculpts, and camera gestures are unchanged. **Back to my layout** is at the bottom of **More**.
 
 ## Notes
 
-- This is slice 1 of the new interface: the glass here is a soft blur of the 3D view under a tint (Solid panels turns it off), and the Parts, Layers and History panels and the top strip are still the ones you know.
-- The preview is saved with your preferences. Tell us what works and what doesn't in the Discord #testers channel.
+- The frosted glass is a soft blur of the 3D view under a tint; **Solid panels** turns it off.
+- The choice is saved with your preferences. Tell us what works and what doesn't in the Discord #testers channel.
