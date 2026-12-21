@@ -15,6 +15,7 @@
 #include "app/App.h"
 #include "app/I18n.h"
 #include "app/Shell.h"
+#include "app/StartPick.h"
 #include "app/Theme.h"
 #include "app/ToolFamilies.h"
 #include "app/Ui.h"
@@ -71,7 +72,7 @@ void sheetHeader(const char* title, const char* closeId, float inner, ImFont* bo
 
 } // namespace
 
-bool App::phone2027() const { return calm2027() && touchLayout() && phoneSizedWindow() && !layout_.customize; }
+bool App::phone2027() const { return kPhoneLayout2027 && calm2027() && touchLayout() && phoneSizedWindow() && !layout_.customize; }
 
 void App::drawPhone2027(const CanvasRect& canvas) {
     const float s = uiScale_;
@@ -92,7 +93,7 @@ void App::drawPhone2027(const CanvasRect& canvas) {
     const float pillW = std::max(std::min(right - left - 2.0f * margin, 720.0f * s), 280.0f * s);
     const float inner = pillW - 2.0f * pad;
     const bool wide = inner >= 600.0f * s; // a phone on its side: one row
-    const bool squat = !wide && canvas.h < 420.0f * s; // a short, narrow view (on its side with the Tool panel out): two rows, Falloff in More
+    const bool squat = !wide && canvas.h < 420.0f * s; // a short, narrow view (on its side with the Tool panel out): two rows, Falloff in More, Tools in the pill
     const float brushH = wide ? 52.0f * s : 2.0f * rowH + gap;
     const float pillH = 2.0f * pad + (wide || squat ? brushH : 3.0f * rowH + 2.0f * gap);
     const CanvasRect pill{std::floor((left + right - pillW) * 0.5f), std::floor(bottom - pillH), pillW, pillH};
@@ -107,7 +108,9 @@ void App::drawPhone2027(const CanvasRect& canvas) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, std::max(ImGui::GetStyle().FramePadding.y, (rowH - ImGui::GetFontSize()) * 0.5f)));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
-    bool openMore = false;
+    bool openMore = false, openTools = false;
+    CanvasRect tools{};
+    const float toolsW = std::max(96.0f * s, ImGui::CalcTextSize(tr("Tools")).x + 56.0f * s);
     if (ImGui::Begin("##phone2027.pill", nullptr, kPhonePanel)) {
         ui::KeepUnderFloatingWindows();
         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -151,14 +154,19 @@ void App::drawPhone2027(const CanvasRect& canvas) {
             strengthSlider(x1 + dirW + symW + 3.0f * gap + slider, y, slider);
             moreButton(x0 + inner - moreW, y);
         } else {
-            const float fill = rest - symW - gap - (squat ? moreW + gap : 0.0f); // (the first row runs to the pill's edge)
+            const float fill = rest - symW - gap - (squat ? moreW + toolsW + 2.0f * gap : 0.0f); // (the first row runs to the pill's edge)
             direction(x1, y0, fill);
             ImGui::SetCursorScreenPos(ImVec2(x1 + fill + gap, y0));
             ui::Segmented(*this, {"transform.symmetry_x"}, symW);
             const float half = std::floor((rest - gap) * 0.5f);
             sizeSlider(x1, y0 + rowH + gap, half);
             strengthSlider(x1 + half + gap, y0 + rowH + gap, half);
-            if (squat) moreButton(x0 + inner - moreW, y0);
+            if (squat) { // no room above the pill beside the gizmo: Tools is in the pill
+                tools = {x0 + inner - moreW - gap - toolsW, y0, toolsW, rowH};
+                ImGui::SetCursorScreenPos(ImVec2(tools.x, tools.y));
+                if (phoneButton("##phone2027.tools_btn", tr("Tools"), ImVec2(toolsW, rowH), false, s)) openTools = true;
+                moreButton(x0 + inner - moreW, y0);
+            }
             const float y2 = y0 + 2.0f * (rowH + gap);
             const float curveW = std::floor(72.0f * s), falloffW = inner - curveW - moreW - 2.0f * gap;
             if (pillFalloff) {
@@ -175,20 +183,20 @@ void App::drawPhone2027(const CanvasRect& canvas) {
     ImGui::PopStyleVar(3);
 
     // ---- Tools, on the thumb's side -----------------------------------------------------------------------------------------
-    const float toolsW = std::max(96.0f * s, ImGui::CalcTextSize(tr("Tools")).x + 56.0f * s);
-    const CanvasRect tools{mirrored ? pill.x + pill.w - toolsW : pill.x, pill.y - gap - rowH, toolsW, rowH};
+    if (!squat) tools = {mirrored ? pill.x + pill.w - toolsW : pill.x, pill.y - gap - rowH, toolsW, rowH};
     p27_.shelf = tools;
-    bool openTools = false;
-    ImGui::SetNextWindowPos(ImVec2(tools.x, tools.y));
-    ImGui::SetNextWindowSize(ImVec2(tools.w, tools.h));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    if (ImGui::Begin("##phone2027.tools_pill", nullptr, kPhonePanel)) {
-        ui::KeepUnderFloatingWindows();
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        if (ui2027::handle("##phone2027.tools_btn", ImVec2(tools.w, tools.h), tr("Tools"), 2, ImVec2(0, -1), s, true)) openTools = true;
-        dl->AddRect(ImVec2(tools.x + 1.0f, tools.y + 1.0f), ImVec2(tools.x + tools.w - 1.0f, tools.y + tools.h - 1.0f), theme::u32(theme::accent, 0.6f), 6.0f * s, 0, 1.0f);
+    if (!squat) {
+        ImGui::SetNextWindowPos(ImVec2(tools.x, tools.y));
+        ImGui::SetNextWindowSize(ImVec2(tools.w, tools.h));
+        if (ImGui::Begin("##phone2027.tools_pill", nullptr, kPhonePanel)) {
+            ui::KeepUnderFloatingWindows();
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            if (ui2027::handle("##phone2027.tools_btn", ImVec2(tools.w, tools.h), tr("Tools"), 2, ImVec2(0, -1), s, true)) openTools = true;
+            dl->AddRect(ImVec2(tools.x + 1.0f, tools.y + 1.0f), ImVec2(tools.x + tools.w - 1.0f, tools.y + tools.h - 1.0f), theme::u32(theme::accent, 0.6f), 6.0f * s, 0, 1.0f);
+        }
+        ImGui::End();
     }
-    ImGui::End();
     ImGui::PopStyleVar();
 
     // ---- Undo, Redo, Frame, View ---------------------------------------------------------------------------------------------

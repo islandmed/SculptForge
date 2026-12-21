@@ -1610,7 +1610,7 @@ void App::drawGizmoPanel() {
     // A phone in the 2027 preview: it comes up folded to its title bar above the Tools pill (a finger's height, one tap opens it), so the
     // pill with its Done button and the model stay clear.
     const bool phone = phone2027() && p27_.shelf.h > 0.0f;
-    ImGui::SetNextWindowPos(ImVec2(c.x + (phone ? 8.0f : 12.0f) * uiScale_, phone ? p27_.shelf.y - 8.0f * uiScale_ : c.y + c.h - 12.0f * uiScale_),
+    ImGui::SetNextWindowPos(ImVec2(c.x + (phone ? 8.0f : 12.0f) * uiScale_, phone ? std::min(p27_.shelf.y, p27_.dock.y) - 8.0f * uiScale_ : c.y + c.h - 12.0f * uiScale_),
                             phone ? ImGuiCond_Appearing : ImGuiCond_FirstUseEver, ImVec2(0.0f, 1.0f));
     ImGui::SetNextWindowSize(ImVec2(270.0f * uiScale_, 0.0f), ImGuiCond_Always);
     if (phone) {

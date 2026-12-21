@@ -1,14 +1,18 @@
 # 2027 preview (Ember look, Tool Shelf, Stroke Dock)
 
 > **In short:**
-> - A first look at the 2027 interface, for people who want to try it early. It is off until you switch it on in **Edit > Preferences > Experimental > 2027 preview**.
+> - A first look at the 2027 interface. A new install asks on the first start whether to use **Classic** or the **2027 preview**; you can also switch any time in **Edit > Preferences > Interface > Interface** (or **Experimental > 2027 preview**).
 > - You get the **Ember** look, a **Tool Shelf** with the brushes in seven families, and a **Stroke Dock** with Size, Intensity and a Falloff curve, floating over the 3D view.
 > - Every brush and every key works exactly as before. Switching it off brings the Classic look back as it was.
 
+## Pick it on the first start
+
+A new install opens on the lit clay sphere with one small card, **Pick your interface**, showing a picture of **Classic** and of the **2027 preview**. Click or tap one (the suggested one is outlined and tagged **Suggested**: the 2027 preview, on phones too), or press <kbd>Esc</kbd> or the close button to keep the suggested one. Nothing is locked: you can sculpt with the card up, and the line under the pictures says where to change it later, **Edit > Preferences > Interface > Interface**. Installs that already ran are never asked and keep their look.
+
 ## Switch it on and off
 
-1. Open **Edit > Preferences > Experimental** and check **2027 preview**. The shell takes the SculptForge layout (the preview needs it) and the Ember look.
-2. Check **Light (Daylight Atelier)** for the plaster-and-bronze variant, or **Solid panels** if you want the panels opaque instead of blurred glass (clearest text over bright clay).
+1. Open **Edit > Preferences > Interface** and choose **2027 preview** in the **Interface** row (or **Edit > Preferences > Experimental** and check **2027 preview**). The shell takes the SculptForge layout (the preview needs it) and the Ember look.
+2. Check **Light (Daylight Atelier)** for the plaster-and-bronze variant, or **Solid panels** if you want the panels opaque instead of tinted glass (clearest text over bright clay).
 3. To go back, press **Back to my layout** (the pill at the top of the 3D view, or the button under the checkbox; also in **Edit > Preferences > Saving & Layouts** and Search F3), or uncheck **2027 preview**. The look and layout you had before come back exactly as they were: shelves, trays, My Panel, panel sizes, window places and your saved layout. The preview never changes your saved layout; **Save my layout** and **Restore my saved layout** inside the preview use a slot of their own, which goes with it.
 
 **Tool Shelf** and **Stroke Dock** have a check box each in the same place, to show or hide them.
@@ -51,7 +55,7 @@ Each panel has a **Hide** button in its header (or drag the header toward the ed
 On a phone (a touch screen whose short side is under 600 points), upright or sideways, the preview puts the model first: there are no shelves, rails or edge lines.
 
 - The **pill** along the bottom has the brush (tap it for the brush picker), **Add / Sub**, **X**, **Size**, **Intensity**, **Falloff** with its curve, and **More**. Held sideways it is one row, and Falloff is in **More**.
-- **Tools**, above the pill, opens a sheet with the brush families, **Mask**, the brushes of the family and the **Library**. A family tile picks its brush and shows the others; a brush tile picks it and closes the sheet.
+- **Tools**, above the pill (in the pill on a small phone held sideways with the Tool panel open), opens a sheet with the brush families, **Mask**, the brushes of the family and the **Library**. A family tile picks its brush and shows the others; a brush tile picks it and closes the sheet.
 - **Undo**, **Redo**, **Frame** and **View** sit above the pill on the other side. **View** has **Move / Zoom / Rotate** for a pen, and the view switches (Wire, Groups, Floor grid and so on).
 - **More** has **Draw, Move, Scale, Rotate, All**, the stroke, alpha and material, all symmetry axes, **Dynamic**, the **Tool** panel and **History**. While a transform tool is on, the pill shows **Done** to get back to sculpting.
 - Every sheet closes with **Close**, a tap outside it, or the Back gesture. One finger on the model still sculpts, and camera gestures are unchanged. **Back to my layout** stays at the top right.

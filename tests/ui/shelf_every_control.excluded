@@ -30,6 +30,8 @@ preferences/preferences.interface/Large  # (same)
 preferences/preferences.interface/Reset  # (same: Menu size back to Normal)
 preferences/preferences.interface/New to sculpting  # Starting point: the first start's answer (a setting, not a command a shelf could run)
 preferences/preferences.interface/I've sculpted before  # (same)
+preferences/preferences.interface/Classic  # Interface: the first start's choice of look (a setting; Classic / 2027 preview)
+preferences/preferences.interface/2027 preview  # (same)
 preferences/preferences.hotkeys/##hotkeys_filter  # search box
 preferences/preferences.hotkeys/(no label)*  # the shortcut table's rows: one per action, edited in place
 preferences/preferences.input/##radial.*  # the Radial Menus editor: its rows are a list of slots, not settings
