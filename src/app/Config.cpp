@@ -471,7 +471,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.preview2027Light = j["preview2027Light"].asBool(p.preview2027Light);
     p.preview2027Layout = std::clamp(int(j["preview2027Layout"].asNumber(double(p.preview2027Layout))), -1, 1);
     p.preview2027Solid = j["preview2027Solid"].asBool(p.preview2027Solid);
-    p.preview2027Hidden = std::clamp(int(j["preview2027Hidden"].asNumber(double(p.preview2027Hidden))), 0, 7);
+    p.preview2027Hidden = std::clamp(int(j["preview2027Hidden"].asNumber(double(p.preview2027Hidden))), 0, 15);
     p.preview2027Calm = j["preview2027Calm"].asBool(p.preview2027Calm);
     p.preview2027ShelvesBefore = std::clamp(int(j["preview2027ShelvesBefore"].asNumber(double(p.preview2027ShelvesBefore))), -1, 15);
     p.fastBigBrushes = j["fastBigBrushes"].asBool(p.fastBigBrushes);

@@ -4028,6 +4028,7 @@ private:
     // is kept as a small OBJ in the user folder (viewFigureFile), so the choice survives a restart.
     const Mesh& viewFigureMesh();
     void setViewFigure(ViewFigureKind kind);
+    void setShowViewFigure(bool on); // shown or hidden; in the calm 2027 layout the figure is off until asked for (preview2027Hidden bit 8)
     void setViewFigureFromMesh(const Mesh& source); // fits `source` as the model figure and switches to it
     bool viewFigureModelSaved() const;
     std::string viewFigureFile() const;

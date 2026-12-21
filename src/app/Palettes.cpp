@@ -622,7 +622,7 @@ void App::drawPalette_Draw() {
         segmented(*this, {"view.corner_axes", "view.corner_widget", "view.corner_off"});
         hint(*this, "Position");
         segmented(*this, {"view.corner_top_left", "view.corner_top_right"});
-        ui::Checkbox("View Figure##draw.view_figure", &uiPrefs_.showViewFigure);
+        if (ui::Checkbox("View Figure##draw.view_figure", &uiPrefs_.showViewFigure)) setShowViewFigure(uiPrefs_.showViewFigure);
         ui::HelpText("View Figure", nullptr,
                      "Show a small shaded head in the corner of the canvas that turns with the view. Click it to look "
                      "from the nearest side (front, back, left, right, top or bottom).",

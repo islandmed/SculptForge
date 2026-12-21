@@ -842,7 +842,7 @@ void App::drawPanelToggles2027() {
         if (ImGui::Checkbox((std::string(tr(a->label.c_str())) + "##panels2027." + id).c_str(), &on) && a->run) a->run();
         ui::HelpAction(*this, id);
     }
-    if (toggle("View Figure", "figure", uiPrefs_.showViewFigure, "The small head that turns with the view.")) uiPrefs_.showViewFigure = !uiPrefs_.showViewFigure;
+    if (toggle("View Figure", "figure", uiPrefs_.showViewFigure && (!calm2027() || (uiPrefs_.preview2027Hidden & 8)), "The small head that turns with the view.")) setShowViewFigure(!(uiPrefs_.showViewFigure && (!calm2027() || (uiPrefs_.preview2027Hidden & 8))));
     if (toggle("Axes gizmo", "axes", uiPrefs_.showAxes, "The view's axes or orientation widget in the corner.")) uiPrefs_.showAxes = !uiPrefs_.showAxes;
     if (const Action* a = actions().find("view.timeline")) {
         if (toggle("History", "history", a->checked && a->checked(), "The history strip: every stroke as a tick. Folded, a History tab brings it back.") && a->run) a->run();

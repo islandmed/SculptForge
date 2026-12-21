@@ -18,7 +18,15 @@ expect "##dock2027.library"
 expect "R##transform.symmetry_radial"
 expect "X##transform.symmetry_x"
 expect_value title_overlaps == 0
+expect_value view_figure == 0                   # (the View Figure is off in the calm layout until asked for: the axes gizmo orients the view)
 shot 01_one_home
+# One click away in View > Panels (here: the same switch)
+run ui_look view_figure=true
+wait_idle 10
+expect_value view_figure == 1
+run ui_look view_figure=false
+wait_idle 10
+expect_value view_figure == 0
 # The rail's View list: Wire stays, Solo and the Mask overlay are not there (Parts has Solo, the Tool Shelf the mask tool)
 click "View##widget.view_fold"
 wait_idle 10

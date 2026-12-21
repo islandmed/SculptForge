@@ -314,6 +314,7 @@ void App::registerBenchActions() {
                        if (argBool(a, "reset", false)) resetBench(benches_.active);
                        if (argBool(a, "delete", false) && !deleteBench(benches_.active)) return {false, "Only your own Benches can be deleted"};
                        const Bench* b = findBench(benches_.active);
+                       if (bench2027Base() && uiPrefs_.benchTabs) return {true, ""}; // (the Bench row shows it: no status text repeating the pill)
                        return {true, std::string("Bench: ") + (b ? benchShownName(*b) : benches_.active) +
                                          (uiPrefs_.benchTabs ? "" : " (tabs hidden)")};
                    }});

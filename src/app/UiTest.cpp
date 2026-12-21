@@ -2792,7 +2792,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "style_window_min") return double(ImGui::GetStyle().WindowMinSize.y / std::max(app_.uiScale_, 0.01f));
     // Draw > Camera > Gizmo size and View Figure: the axes' length in unscaled px (34 at Medium), the figure shown.
     if (name == "axis_gizmo_length") return double(34.0f * app_.axisGizmoUnit() / std::max(app_.uiScale_, 0.01f));
-    if (name == "view_figure") return app_.uiPrefs_.showViewFigure ? 1.0 : 0.0;
+    if (name == "view_figure") return app_.uiPrefs_.showViewFigure && (!app_.calm2027() || (app_.uiPrefs_.preview2027Hidden & 8)) ? 1.0 : 0.0; // (calm 2027: off until asked for)
     // The calm layout and more space (Ui2027.cpp): how open each panel is (0 its pill, 1 open), where the dock / pill is.
     if (name == "p27_shelf_t") return double(app_.p27_.shelfT);
     if (name == "p27_dock_t") return double(app_.p27_.dockT);

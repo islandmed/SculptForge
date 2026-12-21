@@ -1093,7 +1093,7 @@ void App::registerShellActions() {
                    [this](Document&, const Args& a) -> CommandResult {
                        theme::LookSettings& l = uiPrefs_.look;
                        int layoutKind = uiPrefs_.shellLayout;
-                       if (a.contains("view_figure")) uiPrefs_.showViewFigure = argBool(a, "view_figure", true);
+                       if (a.contains("view_figure")) setShowViewFigure(argBool(a, "view_figure", true));
                        if (a.contains("look")) {
                            const std::string key = argString(a, "look");
                            const looks::LookId id = looks::lookFromKey(key);

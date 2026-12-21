@@ -6376,7 +6376,15 @@ bool App::phoneSizedWindow() const {
 }
 
 // On, and room for it: a phone-sized window has none, so the choice is kept but nothing is drawn there.
-bool App::viewFigureOn() const { return uiPrefs_.showViewFigure && !phoneSizedWindow() && !moreSpace2027(); }
+bool App::viewFigureOn() const {
+    return uiPrefs_.showViewFigure && (!calm2027() || (uiPrefs_.preview2027Hidden & 8)) && !phoneSizedWindow() && !moreSpace2027();
+}
+
+void App::setShowViewFigure(bool on) {
+    uiPrefs_.showViewFigure = on;
+    if (on) uiPrefs_.preview2027Hidden |= 8;
+    else uiPrefs_.preview2027Hidden &= ~8;
+}
 
 glm::vec2 App::viewFigureCentre() const {
     // In the axes' place when they are off, else just below them (and the view's name under them).
@@ -6544,7 +6552,7 @@ const Mesh& App::viewFigureMesh() {
 
 void App::setViewFigure(ViewFigureKind kind) {
     uiPrefs_.viewFigureKind = int(kind);
-    uiPrefs_.showViewFigure = true; // choosing a figure is asking to see it
+    setShowViewFigure(true); // choosing a figure is asking to see it
 }
 
 void App::setViewFigureFromMesh(const Mesh& source) {
@@ -6565,7 +6573,7 @@ void App::setViewFigureFromMesh(const Mesh& source) {
     ++viewFigureSerial_;
     uiPrefs_.viewFigureKind = int(ViewFigureKind::Model);
     viewFigureBuilt_ = uiPrefs_.viewFigureKind;
-    uiPrefs_.showViewFigure = true;
+    setShowViewFigure(true);
 }
 
 void App::chooseViewFigureFile() {
@@ -6643,7 +6651,7 @@ void App::drawViewFigureShowButton() {
                                         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
                                         ImGuiWindowFlags_NoFocusOnAppearing;
     if (ImGui::Begin("##viewfigure_show", nullptr, kFlags)) {
-        if (ImGui::Button((std::string(tr("Show View Figure")) + "##viewfigure_show_button").c_str())) uiPrefs_.showViewFigure = true;
+        if (ImGui::Button((std::string(tr("Show View Figure")) + "##viewfigure_show_button").c_str())) setShowViewFigure(true);
     }
     ImGui::End();
 }
@@ -6671,7 +6679,7 @@ void App::drawViewFigureMenu() {
     }
     ImGui::Separator();
     if (ImGui::MenuItem(tr("Hide View Figure"))) {
-        uiPrefs_.showViewFigure = false;
+        setShowViewFigure(false);
         figHiddenAt_ = ImGui::GetTime(); // (drawViewFigureShowButton: the way back, named, where the figure was)
     }
     ImGui::EndPopup();
