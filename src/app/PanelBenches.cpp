@@ -327,21 +327,21 @@ void App::registerBenchActions() {
             }
             const bool pinned = benchSectionPinned(sid);
             if (pinned) {
-                if (ImGui::Selectable(tr(ICON_LC_EYE_OFF "  Hide from this Bench"), false, 0, ImVec2(0.0f, rowH))) hideBenchSection(sid);
-            } else if (ImGui::Selectable(tr(ICON_LC_PIN "  Pin to this Bench"), false, 0, ImVec2(0.0f, rowH))) {
+                if (ImGui::Selectable(tr("Hide from this Bench"), false, 0, ImVec2(0.0f, rowH))) hideBenchSection(sid);
+            } else if (ImGui::Selectable(tr("Pin to this Bench"), false, 0, ImVec2(0.0f, rowH))) {
                 pinBenchSection(sid);
             }
             const auto& v = layout_.toolSections.empty() ? toolSectionsSeen_ : layout_.toolSections;
             const auto it = std::find(v.begin(), v.end(), sid);
             const bool inList = pinned && it != v.end();
             ImGui::BeginDisabled(!inList || it == v.begin());
-            if (ImGui::Selectable(tr(ICON_LC_ARROW_UP "  Move up"), false, 0, ImVec2(0.0f, rowH))) moveBenchSection(sid, -1);
+            if (ImGui::Selectable(tr("Move up"), false, 0, ImVec2(0.0f, rowH))) moveBenchSection(sid, -1);
             ImGui::EndDisabled();
             ImGui::BeginDisabled(!inList || it + 1 == v.end());
-            if (ImGui::Selectable(tr(ICON_LC_ARROW_DOWN "  Move down"), false, 0, ImVec2(0.0f, rowH))) moveBenchSection(sid, 1);
+            if (ImGui::Selectable(tr("Move down"), false, 0, ImVec2(0.0f, rowH))) moveBenchSection(sid, 1);
             ImGui::EndDisabled();
         } else if (phase == 1) {
-            if (ImGui::Selectable(tr(ICON_LC_ROTATE_CCW "  Reset this Bench"), false, 0, ImVec2(0.0f, rowH))) resetBench(benches_.active);
+            if (ImGui::Selectable(tr("Reset this Bench"), false, 0, ImVec2(0.0f, rowH))) resetBench(benches_.active);
         }
     });
     auto add = [this](std::string id, std::string label, const char* icon, std::string description, std::string palette, std::string shortcut,

@@ -339,10 +339,15 @@ void App::drawAllTools2027() {
     if (more > 0) hint += std::string("  \xC2\xB7  ") + count;
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(kSectionInset * s - 2.0f * s, std::max(0.0f, (h - ImGui::GetFontSize()) * 0.5f)));
     ImGui::SetNextItemWidth(std::max(40.0f * s, w - h));
+    static std::string scrolledFor = "\1"; // (the field goes to the top of the panel on open and on a new search: its results show under it)
     if (toolSearchFocus_) {
         ImGui::SetKeyboardFocusHere();
-        ImGui::SetScrollHereY(1.0f);
         toolSearchFocus_ = false;
+        scrolledFor = "\1";
+    }
+    if (scrolledFor != toolSearch_) {
+        ImGui::SetScrollHereY(0.0f);
+        scrolledFor = toolSearch_;
     }
     char buf[96];
     std::snprintf(buf, sizeof buf, "%s", toolSearch_.c_str());
