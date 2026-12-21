@@ -286,6 +286,16 @@ bool SliderInt(const char* id, int* v, int lo, int hi, const char* format, ImGui
 
 } // namespace tray
 
+void App::partsGroup2027(const char* id, const char* englishTitle, const std::function<void()>& body) {
+    if (!calm2027()) { // Classic and the full preview: the body as it always was, with its own label
+        body();
+        return;
+    }
+    if (!subpalette(id, englishTitle)) return;
+    tray::Section section;
+    body();
+}
+
 bool App::subpalette(const char* id, const char* englishTitle) {
     ui::PinSection(""); // (set below while the section is open; its Section object clears it)
     if (!myPanelSection_.empty()) { // My Panel draws this section's body and nothing else of the palette
@@ -612,7 +622,7 @@ void App::drawPalette_Draw() {
         segmented(*this, {"view.corner_axes", "view.corner_widget", "view.corner_off"});
         hint(*this, "Position");
         segmented(*this, {"view.corner_top_left", "view.corner_top_right"});
-        ui::Checkbox("View Figure##draw.view_figure", &uiPrefs_.showViewFigure);
+        if (ui::Checkbox("View Figure##draw.view_figure", &uiPrefs_.showViewFigure)) setShowViewFigure(uiPrefs_.showViewFigure);
         ui::HelpText("View Figure", nullptr,
                      "Show a small shaded head in the corner of the canvas that turns with the view. Click it to look "
                      "from the nearest side (front, back, left, right, top or bottom).",
@@ -1052,6 +1062,7 @@ void App::drawPalette_Render() {
         ui::ActionButton(*this, layout_.focusMode ? "ui.focus_mode_off" : "ui.focus_mode", ImVec2(-1, 0), ui::Look::IconLabel);
         ui::HelpAction(*this, layout_.focusMode ? "ui.focus_mode_off" : "ui.focus_mode");
     }
+    if (uiPrefs_.preview2027) drawPanelToggles2027(); // (View > Panels: each panel on its own, the owner's "toggle stuff off for more space")
     actionRow(*this, {"ui.library", "ui.console"}); // (the SculptForge layout's View menu: they left the shelf)
     // Benches (View > Benches, PanelBenches.cpp): in Classic this is where they are; Ctrl+1 to Ctrl+5 switch from anywhere.
     tray::GroupLabel(*this, "Benches");
@@ -1200,9 +1211,14 @@ void App::drawPalette_Tool() {
         Demo::pushScope("Parts");
         drawPartsContents();
         Demo::popScope();
-        drawExtractContents(); // PanelExtract.cpp
+        partsGroup2027("p27g.extract", "Extract", [this] { drawExtractContents(); }); // PanelExtract.cpp
+        if (calm2027() && newerMenuRows()) {
+            const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+            partsGroup2027("p27g.solidify", "Solidify", [this, half] { drawSolidifyContents(half); });
+            partsGroup2027("p27g.strips", "Panel strips", [this, half] { drawPanelStripsContents(half); });
+        }
         Demo::pushScope("Project");
-        drawProjectContents(); // ProjectAll (PanelRetopo.cpp)
+        partsGroup2027("p27g.project", "Project", [this] { drawProjectContents(); }); // ProjectAll (PanelRetopo.cpp)
         Demo::popScope();
     }
     if (subpalette("tool.garments", "Garments")) {

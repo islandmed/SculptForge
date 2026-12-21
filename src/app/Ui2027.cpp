@@ -12,6 +12,7 @@
 #include "app/App.h"
 #include "app/UiLayout.h"
 #include "app/Theme.h"
+#include "app/Shell.h"
 #include "app/Ui.h"
 #include "app/ValueReset.h"
 #include "app/I18n.h"
@@ -119,12 +120,19 @@ void drawGlyph(ImDrawList* dl, ImVec2 c, float r, int tile, ImU32 col, float w) 
     }
 }
 
-// The glass the panels are made of (S1: a tint over the 3D view, a hairline and a lit top edge; S2 adds the blur behind it).
-void drawGlass(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, float s, bool solid, bool light) {
-    const float alpha = solid ? 1.0f : light ? 0.96f : 0.94f; // dense tint: no blur in S1, so the legacy overlays behind must not read through
+// The glass the panels are made of: the 3D view blurred (blurTex, made each frame by captureGlassBackdrop; 0 = none yet, or solid panels),
+// a tint over it, a hairline and a lit top edge. Without the blur the tint is dense, so the legacy overlays behind don't read through.
+void drawGlass(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, float s, bool solid, bool light, GLuint blurTex = 0) {
+    const bool blur = blurTex != 0 && !solid;
+    const float alpha = solid ? 1.0f : blur ? (light ? 0.80f : 0.74f) : light ? 0.96f : 0.94f;
     for (int i = 3; i >= 1; --i) // a soft shadow: three faint rings
         dl->AddRectFilled(ImVec2(a.x - float(i) * 2.0f * s, a.y - float(i) * s), ImVec2(b.x + float(i) * 2.0f * s, b.y + float(i) * 3.0f * s),
                           IM_COL32(0, 0, 0, light ? 10 : 22), rounding + float(i) * 2.0f * s);
+    if (blur) { // (the texture is the window's frame, y up: a panel's corners map straight onto it)
+        const ImVec2 d = ImGui::GetIO().DisplaySize;
+        dl->AddImageRounded(ImTextureID(uintptr_t(blurTex)), a, b, ImVec2(a.x / d.x, 1.0f - a.y / d.y), ImVec2(b.x / d.x, 1.0f - b.y / d.y),
+                            IM_COL32_WHITE, rounding);
+    }
     dl->AddRectFilled(a, b, theme::u32(theme::panelBg, alpha), rounding);
     dl->AddRect(a, b, theme::u32(theme::text, light ? 0.16f : 0.12f), rounding, 0, 1.0f);
     dl->AddLine(ImVec2(a.x + rounding, a.y + 1.0f), ImVec2(b.x - rounding, a.y + 1.0f), light ? IM_COL32(255, 255, 255, 140) : IM_COL32(255, 255, 255, 34), 1.0f);
@@ -175,6 +183,35 @@ bool foldHandle(const char* id, ImVec2 size, const char* label, int chevron, ImV
     drawChevron(dl, ImVec2(x0 + 4.0f * s, (a.y + b.y) * 0.5f), 4.0f * s, chevron, ink);
     dl->AddText(ImVec2(x0 + 12.0f * s, (a.y + b.y) * 0.5f - fs * 0.5f), accentFill ? ink : theme::u32(hovered ? theme::textHover : theme::text), label);
     return toggled;
+}
+
+} // namespace
+
+namespace {
+bool pocketCanvas(const CanvasRect& canvas, float s) { return canvas.w < 600.0f * s; }
+} // namespace
+
+namespace {
+
+// A fold is a short glide, not a pop (owner 12-20, "slick"): each panel keeps a 0..1 openness that eases toward its target over ~180 ms; the
+// panel fades and slides a few pixels toward its pill while the pill fades in at the very place the panel was (same anchor, same edge).
+constexpr float kFoldSeconds = 0.18f;
+float easeFold(float t) { return t * t * (3.0f - 2.0f * t); }
+bool stepOpen(float& t, bool open, float dt) { // true while it is still moving
+    const float target = open ? 1.0f : 0.0f;
+    if (t == target) return false;
+    const float d = dt / kFoldSeconds;
+    t = open ? std::min(1.0f, t + d) : std::max(0.0f, t - d);
+    return t != target;
+}
+// Fade everything a window drew since vertex `from`: the glass, the text, the glyphs (custom draw-list colours ignore the style alpha).
+void fadeVerts(ImDrawList* dl, int from, float a) {
+    if (a >= 0.999f) return;
+    const int ia = int(std::clamp(a, 0.0f, 1.0f) * 256.0f);
+    for (int i = from; i < dl->VtxBuffer.Size; ++i) {
+        ImU32& c = dl->VtxBuffer[i].col;
+        c = (c & 0x00FFFFFFu) | ((((c >> 24) & 0xFFu) * unsigned(ia) >> 8) << 24);
+    }
 }
 
 } // namespace
@@ -243,16 +280,47 @@ void App::setPreview2027(bool on) {
         storedLayout_ = Json();
         layoutSavedAt_ = 0.0;
         setShellLayout(1);
+        uiPrefs_.preview2027ShelvesBefore = -1;
+        if (uiPrefs_.preview2027Calm) setCalm2027(true);
         status_ = "2027 preview on - Back to my layout (Preferences > Experimental) puts your layout back exactly as it was";
     } else {
+        setCalm2027(false); // (the History strip the calm layout folded comes back; the layout itself is restored below)
         if (restoreLayoutBeforePreview2027()) {
             status_ = "Your layout is back exactly as it was";
         } else { // a preview from before this kept anything: the shelves of the layout kind it found
             if (uiPrefs_.preview2027Layout >= 0) setShellLayout(uiPrefs_.preview2027Layout);
         }
         uiPrefs_.preview2027Layout = -1;
+        uiPrefs_.preview2027ShelvesBefore = -1;
     }
+    p27_.shelfInit = p27_.dockInit = false;
     lookDirty_ = true;
+}
+
+// The calm layout: the left rail (brush, stroke, alpha, material, colour) and the brush row fold, because the Stroke Dock now holds the brushes of the
+// family and the brush look. Both stay one click away (their edge grabbers, View > Panels, Preferences > Saving & Layouts) and come back exactly
+// as they were when the calm layout or the preview goes off.
+void App::setCalm2027(bool on) {
+    constexpr int kCalmShelves = (1 << kShelfLeft) | (1 << kShelfBottom);
+    if (on) {
+        if (!uiPrefs_.preview2027) return;
+        if (uiPrefs_.preview2027ShelvesBefore < 0) uiPrefs_.preview2027ShelvesBefore = layout_.shelvesHidden;
+        layout_.shelvesHidden |= kCalmShelves;
+        // The History strip waits as its labeled "History 0/0" tab (a click opens it): one band less over the model.
+        if (const Action* a = actions_.find("view.timeline"); a && a->checked && a->checked() && a->run && !(uiPrefs_.preview2027Hidden & 4)) {
+            a->run();
+            uiPrefs_.preview2027Hidden |= 4;
+        }
+    } else if (uiPrefs_.preview2027ShelvesBefore >= 0) {
+        if (uiPrefs_.preview2027Hidden & 4) { // (only when calm folded it: a strip the person closed themselves stays closed)
+            if (const Action* a = actions_.find("view.timeline"); a && a->checked && !a->checked() && a->run) a->run();
+            uiPrefs_.preview2027Hidden &= ~4;
+        }
+        layout_.shelvesHidden = (layout_.shelvesHidden & ~kCalmShelves) | (uiPrefs_.preview2027ShelvesBefore & kCalmShelves);
+        uiPrefs_.preview2027ShelvesBefore = -1;
+    }
+    p27_.flyout = -1;
+    updateCameraAspect();
 }
 
 void App::drawExperimental2027() {
@@ -274,6 +342,15 @@ void App::drawExperimental2027() {
     ui::HelpText("Light (Daylight Atelier)", nullptr, "The 2027 preview in plaster and bronze instead of graphite and ember.", "Preferences > Experimental");
     ui::Checkbox("Solid panels##experimental.preview2027_solid", &uiPrefs_.preview2027Solid);
     ui::HelpText("Solid panels", nullptr, "Draw the Tool Shelf and Stroke Dock as solid panels, not tinted glass over the model (the clearest text on bright clay).",
+                 "Preferences > Experimental");
+    bool calm = uiPrefs_.preview2027Calm;
+    if (ui::Checkbox("Calm layout##experimental.preview2027_calm", &calm)) {
+        uiPrefs_.preview2027Calm = calm;
+        setCalm2027(calm);
+    }
+    ui::HelpText("Calm layout", nullptr,
+                 "One home for each control: the Stroke Dock holds the brushes of the family, the brush look, Size, Intensity and Falloff, so the mode row, "
+                 "the left rail and the brush row fold away. Each can be brought back from View > Panels.",
                  "Preferences > Experimental");
     bool shelf = (uiPrefs_.preview2027Hidden & 1) == 0, dock = (uiPrefs_.preview2027Hidden & 2) == 0;
     if (ui::Checkbox("Tool Shelf##experimental.preview2027_shelf", &shelf)) uiPrefs_.preview2027Hidden = shelf ? (uiPrefs_.preview2027Hidden & ~1) : (uiPrefs_.preview2027Hidden | 1);
@@ -301,6 +378,29 @@ static float firstStartReserve2027(const CanvasRect& canvas) {
         if (w && (w->Active || w->WasActive)) top = std::min(top, w->Pos.y); // (Active resets each NewFrame: a window drawn later this frame still has WasActive)
     }
     return canvas.y + canvas.h - top;
+}
+
+GLuint App::glassBlurTexture() {
+    if (uiPrefs_.preview2027Solid) {
+        glassBlurReady_ = false;
+        return 0;
+    }
+    p27_.glassDrawn = true; // (a glass panel is on this frame: the blur is made for it, after the view is drawn)
+    const ImGuiIO& io = ImGui::GetIO(); // (the texture exists now, dark until then: the panel points at it before the frame's capture fills it)
+    glassBackdrop_.prepare(int(io.DisplaySize.x * io.DisplayFramebufferScale.x + 0.5f), int(io.DisplaySize.y * io.DisplayFramebufferScale.y + 0.5f));
+    return glassBackdrop_.failed() ? 0 : glassBackdrop_.texture();
+}
+
+// After the 3D view is on the window's frame and before the interface is drawn over it: the blur the glass panels show.
+void App::captureGlassBackdrop(int fbW, int fbH) {
+    // (a frame that didn't build the panels again, draw data kept from the last one, leaves the last blur and its texture as they were)
+    const bool wanted = p27_.glassDrawn;
+    p27_.glassDrawn = false;
+    if (!wanted) return;
+    glassBlurReady_ = false;
+    if (glassBackdrop_.failed()) return;
+    const float dpi = ImGui::GetIO().DisplaySize.x > 0.0f ? float(fbW) / ImGui::GetIO().DisplaySize.x : 1.0f;
+    glassBlurReady_ = glassBackdrop_.capture(fbW, fbH, 14.0f * uiScale_ * dpi); // (about a finger's width of blur)
 }
 
 void App::drawPreview2027() {
@@ -343,7 +443,9 @@ void App::drawPreview2027() {
     }
     CanvasRect dock;
     drawStrokeDock2027(canvas, dock);
-    drawToolShelf2027(canvas, dock.h > 0.0f ? dock.y : canvas.y + canvas.h - 12.0f * uiScale_);
+    drawShelvesTab2027(canvas);
+    drawStrokePill2027(canvas); // (before the shelf: the pill is the dock's room on a pocket canvas, the shelf ends above it)
+    drawToolShelf2027(canvas, dock.h > 0.0f ? dock.y : p27_.dock.h > 0.0f ? p27_.dock.y : canvas.y + canvas.h - 12.0f * uiScale_);
     // A tight view (the first start's bar and hint line stand where the dock does, a short or narrow iPad canvas): when the open dock would
     // leave the open shelf less than its smallest size, the dock waits as its pill (next frame). Opening it folds the shelf instead.
     const float s = uiScale_;
@@ -351,31 +453,84 @@ void App::drawPreview2027() {
     const float reserve = firstStartReserve2027(canvas);
     if (shelfOpen && p27_.dockOpenH > 0.0f && p27_.shelfTop > 0.0f) {
         const float dockTopIfOpen = canvas.y + canvas.h - std::max(12.0f * s, reserve + 6.0f * s) - p27_.dockOpenH;
-        const float minShelfH = 2.0f * 8.0f * s + 22.0f * s + 2.0f * 52.0f * s + 8.0f * s;
+        const int minRows = (kTileCount - (calm2027() ? 1 : 0) + 2) / 3; // (the shelf's own most columns is 3: that many rows is the least it needs, else its last row hides under the dock)
+        const float minShelfH = 2.0f * 8.0f * s + 22.0f * s + 4.0f * s + float(minRows) * 52.0f * s + float(minRows - 1) * 4.0f * s;
         p27_.dockAutoFold = dockTopIfOpen - p27_.shelfTop < minShelfH;
     } else if (!shelfOpen) {
         p27_.dockAutoFold = false;
     }
 }
 
+// Every shelf hidden (Tab, a saved layout with shelvesVisible=false) or one by one: the shell draws only thin edge lines, and with every shelf gone
+// not even those. The preview leaves a labelled tab at the view's right edge instead, one click or drag brings the shelves (and a folded Tool
+// panel) back; Tab, F3 > Right shelf and View > Panels do the same. (More space has its own pill: the dock's "Show panels".)
+void App::showShelvesBack2027() {
+    if (layout_.focusMode) setFocusMode(false);
+    layout_.shelvesHidden = 0;
+    layout_.shelvesVisible = true;
+    for (const bool right : {true, false}) // (the Tool panel folded to its grabber comes back with the shelves, as Tab does)
+        if (!(right ? layout_.rightTray : layout_.leftTray).empty() && !(right ? layout_.rightTrayOpen : layout_.leftTrayOpen)) setTrayOpen(right, true);
+    updateCameraAspect();
+    noteLayoutChanged();
+    redrawIn(0.0);
+}
+
+void App::drawShelvesTab2027(const CanvasRect& canvas) {
+    p27_.shelvesTab = false;
+    // (The calm layout folds the left and bottom shelves itself, with their edge lines and View > Panels as the way back: that alone shows no tab.)
+    const int hiddenByYou = layout_.shelvesHidden & ~(calm2027() ? (1 << kShelfLeft | 1 << kShelfBottom) : 0);
+    const bool allBack = layout_.shelvesVisible && hiddenByYou == 0;
+    // The Tool panel folded to its thin edge line is the other half of the same bug: Tab and F3 > Right shelf bring the shelves back but never open
+    // a folded tray, and its only handle was an unlabeled line. It gets its own labeled "Tool" tab.
+    const bool trayFolded = allBack && !shell_.narrow && !layout_.rightTray.empty() && !layout_.rightTrayOpen && shell_.rightShelf.w > 0.0f;
+    if (layout_.focusMode || layout_.customize || (allBack && !trayFolded)) return;
+    const float s = uiScale_;
+    const char* label = allBack ? tr("Tool") : tr("Show panels");
+    const ImVec2 size(std::max(120.0f * s, ImGui::CalcTextSize(label).x + 44.0f * s), 44.0f * s);
+    const float x = canvas.x + canvas.w - size.x - 12.0f * s;
+    const float y = canvas.y + std::max(48.0f * s, shell::kHistoryReserve * s + 8.0f * s);
+    ImGui::SetNextWindowPos(ImVec2(x, y));
+    ImGui::SetNextWindowSize(size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    if (ImGui::Begin("##shelves2027.tab", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        p27_.shelvesTab = true;
+        ui::KeepUnderFloatingWindows();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (foldHandle(allBack ? "##shelves2027.tool" : "##shelves2027.show", size, label, 0, ImVec2(-1, 0), s, true)) {
+            if (allBack) setTrayOpen(true, true);
+            else showShelvesBack2027();
+        }
+        dl->AddRect(ImVec2(x, y), ImVec2(x + size.x, y + size.y), theme::u32(theme::accent, 0.6f), 6.0f * s, 0, 1.0f);
+        ui::DelayedTooltip(allBack ? tr("Show Tool panel") : tr("Bring the Tool Shelf, rails and the rest back (Shift+Tab does the same)"));
+    }
+    ImGui::End();
+    ImGui::PopStyleVar();
+}
+
 void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const float s = uiScale_;
     const float margin = 12.0f * s;
-    const bool folded = (uiPrefs_.preview2027Hidden & 2) != 0 || p27_.dockAutoFold;
+    const bool away = moreSpace2027() || (calm2027() && pocketCanvas(canvas, s)); // more space (and a pocket canvas): the dock is the pill (drawStrokePill2027), its own pill stays out of the way
+    const bool wantOpen = (uiPrefs_.preview2027Hidden & 2) == 0 && !p27_.dockAutoFold && !away;
+    if (!p27_.dockInit) { p27_.dockT = wantOpen ? 1.0f : 0.0f; p27_.dockInit = true; } // (a saved folded dock starts as its pill, no glide at launch)
+    const float dt = std::min(0.05f, ImGui::GetIO().DeltaTime);
+    if (stepOpen(p27_.dockT, wantOpen, dt)) redrawIn(0.0);
+    const float e = easeFold(p27_.dockT); // 0 = the pill, 1 = open
     const float dockBottom = canvas.y + canvas.h - std::max(margin, firstStartReserve2027(canvas) + 6.0f * s); // above the first start's bar and hint line
     p27_.dock = {};
     dockOut = {};
     ImGuiStyle& st = ImGui::GetStyle();
     const bool touch = touchLayout();
     const float rowH = std::max(touch ? 44.0f * s : 30.0f * s, ImGui::GetFrameHeight());
-    const float pad = 8.0f * s, gap = 8.0f * s, headH = 22.0f * s;
-    if (folded) { // the labeled way back
+    const float pad = 8.0f * s, gap = 8.0f * s, headH = (touch && calm2027() ? 44.0f : 22.0f) * s; // (calm on touch: Hide and More space are 44 px targets)
+    if (!away && e < 0.999f) { // the labeled way back: the pill fades in where the panel's bottom edge was
         const ImVec2 size(std::max(112.0f * s, ImGui::CalcTextSize(tr("Stroke Dock")).x + 44.0f * s), 44.0f * s);
         ImGui::SetNextWindowPos(ImVec2(canvas.x + canvas.w * 0.5f - size.x * 0.5f, dockBottom - size.y));
         ImGui::SetNextWindowSize(size);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
         if (ImGui::Begin("##dock2027.pill", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
             ui::KeepUnderFloatingWindows();
+            const int v0 = ImGui::GetWindowDrawList()->VtxBuffer.Size;
             if (foldHandle("##dock2027.show", size, tr("Stroke Dock"), 2, ImVec2(0, -1), s, true)) {
                 uiPrefs_.preview2027Hidden &= ~2;
                 if (p27_.dockAutoFold) { // opened on a tight view: the Tool Shelf takes the dock's place as its labeled pill
@@ -385,17 +540,22 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                 }
             }
             ui::DelayedTooltip(tr("Show the Stroke Dock"));
+            fadeVerts(ImGui::GetWindowDrawList(), v0, 1.0f - e);
         }
         ImGui::End();
         ImGui::PopStyleVar();
-        p27_.dock = {canvas.x + canvas.w * 0.5f - size.x * 0.5f, dockBottom - size.y, size.x, size.y};
-        dockOut = p27_.dock;
-        return;
+        if (e < 0.5f) {
+            p27_.dock = {canvas.x + canvas.w * 0.5f - size.x * 0.5f, dockBottom - size.y, size.x, size.y};
+            dockOut = p27_.dock;
+        }
+        if (e <= 0.001f) return;
     }
+    if (away && e <= 0.001f) return;
     // The cells, greedily packed into rows no wider than the canvas.
     struct Cell { float w; int kind; };
     const bool dyn = doc_.sculptor.dyntopo.enabled;
-    std::vector<Cell> cells = {{112.0f * s, 0}, {126.0f * s, 6}, {172.0f * s, 1}, {172.0f * s, 2}, {172.0f * s, 3}, {88.0f * s, 4}};
+    const float sliderW = (touchLayout() ? 154.0f : 172.0f) * s; // (touch: X Y Z R are four 44 px buttons, the sliders give the room)
+    std::vector<Cell> cells = {{112.0f * s, 0}, {(touchLayout() ? 176.0f : 150.0f) * s, 6}, {sliderW, 1}, {sliderW, 2}, {sliderW, 3}, {88.0f * s, 4}};
     if (dyn) cells.push_back({150.0f * s, 5});
     const float maxInner = std::max(220.0f * s, std::min(canvas.w - 2.0f * margin, 1000.0f * s) - 2.0f * pad);
     std::vector<std::vector<Cell>> rows(1);
@@ -411,12 +571,26 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         rows.back().push_back(c);
     }
     widest = std::max(widest, used);
-    const float w = widest + 2.0f * pad, h = pad * 2.0f + headH + float(rows.size()) * rowH + float(rows.size() - 1) * gap;
-    const ImVec2 pos(canvas.x + (canvas.w - w) * 0.5f, dockBottom - h);
+    // The calm layout's first row: the brushes of the family (one tile each) and the brush look (stroke, alpha, material), the library beside them.
+    const bool calm = calm2027();
+    const Family curFam = ui2027::familyOf(brush_);
+    const ui2027::FamilyBrushes famList = ui2027::familyBrushes(curFam);
+    const float lookW = 62.0f * s, libW = 84.0f * s;
+    const float tileH = calm ? lookW + (fontSmall_ ? fontSmall_->FontSize : 12.0f * s) + 4.0f * s : 0.0f;
+    float brushW = 76.0f * s;
+    if (calm) { // the family's tiles share what the row has left after the library and the look tiles
+        const float fixed = libW + 3.0f * lookW + 5.0f * gap + 12.0f * s;
+        brushW = std::clamp((maxInner - fixed) / float(std::max(1, famList.count)) - gap, 56.0f * s, 84.0f * s);
+        widest = std::max(widest, float(famList.count) * (brushW + gap) + fixed);
+    }
+    const float calmH = calm ? tileH + gap : 0.0f;
+    const float w = widest + 2.0f * pad, h = pad * 2.0f + headH + calmH + float(rows.size()) * rowH + float(rows.size() - 1) * gap;
+    ImVec2 pos(canvas.x + (canvas.w - w) * 0.5f, dockBottom - h);
     p27_.dock = {pos.x, pos.y, w, h};
     p27_.dockRows = int(rows.size());
     p27_.dockOpenH = h;
     dockOut = p27_.dock;
+    pos.y += (1.0f - e) * 14.0f * s; // the glide: down toward the pill while it folds, back up as it opens
     ImGui::SetNextWindowPos(pos);
     ImGui::SetNextWindowSize(ImVec2(w, h));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
@@ -425,11 +599,19 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     if (ImGui::Begin("##dock2027", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
         ui::KeepUnderFloatingWindows();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        drawGlass(dl, pos, ImVec2(pos.x + w, pos.y + h), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light);
-        // Header: the panel's name, and the way to fold it (a labeled Hide that is also a drag toward the bottom edge).
+        const int v0 = dl->VtxBuffer.Size;
+        drawGlass(dl, pos, ImVec2(pos.x + w, pos.y + h), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light, glassBlurTexture());
+        // Header: the panel's name (the calm layout: the family whose brushes it holds), and the way to fold it (a labeled Hide that is also a
+        // drag toward the bottom edge).
         const float bold = fontBold_ ? fontBold_->FontSize : ImGui::GetFontSize();
         dl->AddText(fontBold_ ? fontBold_ : ImGui::GetFont(), bold, ImVec2(pos.x + pad + 2.0f * s, pos.y + pad + (headH - bold) * 0.5f - 1.0f * s),
-                    theme::u32(theme::textDim), tr("Stroke Dock"));
+                    theme::u32(calm ? theme::text : theme::textDim), calm ? tr(ui2027::familyName(curFam)) : tr("Stroke Dock"));
+        if (calm) { // More space (Shift+Tab): every panel away, the one pill left; a labeled button here for a tablet without a keyboard
+            const float msW = ImGui::CalcTextSize(tr("More space")).x + 36.0f * s;
+            ImGui::SetCursorScreenPos(ImVec2(pos.x + w - pad - 76.0f * s - gap - msW, pos.y + pad));
+            if (foldHandle("##dock2027.space", ImVec2(msW, headH), tr("More space"), 3, ImVec2(0, 1), s, false)) setFocusMode(true);
+            ui::DelayedTooltip(tr("Every panel glides away and one pill stays (Shift+Tab; the pill's Show panels brings them back)"));
+        }
         ImGui::SetCursorScreenPos(ImVec2(pos.x + w - pad - 76.0f * s, pos.y + pad));
         if (foldHandle("##dock2027.hide", ImVec2(76.0f * s, headH), tr("Hide"), 3, ImVec2(0, 1), s, false)) {
             uiPrefs_.preview2027Hidden |= 2;
@@ -440,6 +622,71 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         }
         ui::DelayedTooltip(tr("Hide the Stroke Dock (a Stroke Dock pill brings it back)"));
         float y = pos.y + pad + headH + gap * 0.0f;
+        if (calm) { // the brushes of this family, then the Library, then the look tiles
+            const bool inFam = doc_.activeBrush < 0 && !paintMode_ && !guidesMode_ && !faceGroupMode_ && !maskBrushActive();
+            float x = pos.x + pad;
+            ImGui::PushID("calm");
+            for (int i = 0; i < famList.count; ++i) {
+                const BrushType bt = *(famList.begin() + i);
+                ImGui::SetCursorScreenPos(ImVec2(x, y));
+                ImGui::InvisibleButton(("##dock2027.brush" + std::to_string(i)).c_str(), ImVec2(brushW, tileH));
+                const bool hv = ImGui::IsItemHovered(), pressedNow = ImGui::IsItemActive(), clickedNow = ImGui::IsItemDeactivated() && hv;
+                const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+                const bool cur = inFam && brush_ == bt;
+                dl->AddRectFilled(a, b, theme::u32(cur ? theme::toggleOn : pressedNow ? theme::buttonPressed : hv ? theme::buttonHover : theme::toggleOff, cur || hv || pressedNow ? 1.0f : 0.55f), 8.0f * s);
+                if (cur) {
+                    dl->AddRectFilled(ImVec2(a.x, a.y + 8.0f * s), ImVec2(a.x + 3.0f * s, b.y - 8.0f * s), theme::u32(theme::accent), 2.0f * s);
+                    dl->AddRect(a, b, theme::u32(theme::accent, 0.55f), 8.0f * s, 0, 1.0f);
+                }
+                const float th = std::min(brushW - 12.0f * s, tileH - (fontSmall_ ? fontSmall_->FontSize : 12.0f * s) - 10.0f * s);
+                const ImVec2 p0(a.x + (brushW - th) * 0.5f, a.y + 4.0f * s);
+                if (ImTextureID tex = brushThumbnail(int(bt)))
+                    dl->AddImageRounded(tex, p0, ImVec2(p0.x + th, p0.y + th), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
+                else
+                    dl->AddCircleFilled(ImVec2(p0.x + th * 0.5f, p0.y + th * 0.5f), th * 0.4f, theme::u32(theme::tile), 24);
+                const char* label = tr(brushLabel(bt));
+                ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
+                if (ImGui::CalcTextSize(label).x > brushW - 4.0f * s && fontTiny_) lf = fontTiny_;
+                const ImVec2 ts = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, label);
+                dl->PushClipRect(ImVec2(a.x + 2.0f * s, a.y), ImVec2(b.x - 2.0f * s, b.y), true);
+                dl->AddText(lf, lf->FontSize, ImVec2(a.x + (brushW - ts.x) * 0.5f, b.y - lf->FontSize - 3.0f * s),
+                            theme::u32(cur ? theme::textBright : hv ? theme::textHover : theme::text), label);
+                dl->PopClipRect();
+                if (hv) {
+                    std::string tip = label;
+                    if (const std::string key = actions_.shortcutText(actionIdOf(bt)); !key.empty()) tip += "  (" + key + ")";
+                    ui::DelayedTooltip(tip.c_str());
+                }
+                if (clickedNow) pickBrush2027(bt);
+                x += brushW + gap;
+            }
+            ImGui::SetCursorScreenPos(ImVec2(x, y));
+            ImGui::InvisibleButton("##dock2027.library", ImVec2(libW, tileH));
+            {
+                const bool hv = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
+                const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+                dl->AddRectFilled(a, b, theme::u32(layout_.libraryOpen ? theme::toggleOn : act ? theme::buttonPressed : hv ? theme::buttonHover : theme::toggleOff, layout_.libraryOpen || hv || act ? 1.0f : 0.55f), 8.0f * s);
+                drawGlyph(dl, ImVec2((a.x + b.x) * 0.5f, a.y + tileH * 0.36f), 9.5f * s, kLibraryTile, theme::u32(hv ? theme::textHover : theme::text), std::max(1.5f, 1.75f * s));
+                const char* label = tr("Library");
+                ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
+                const ImVec2 ts = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, label);
+                dl->AddText(lf, lf->FontSize, ImVec2(a.x + (libW - ts.x) * 0.5f, b.y - lf->FontSize - 3.0f * s), theme::u32(hv ? theme::textHover : theme::text), label);
+                ui::DelayedTooltip(tr("Library: brushes, materials, alphas and packs"));
+                if (ImGui::IsItemDeactivated() && hv)
+                    if (const Action* a2 = actions_.find("ui.library"); a2 && a2->run) a2->run();
+            }
+            x += libW + gap + 6.0f * s;
+            dl->AddLine(ImVec2(x - gap * 0.5f - 3.0f * s, y + 6.0f * s), ImVec2(x - gap * 0.5f - 3.0f * s, y + tileH - 6.0f * s), theme::u32(theme::header), 1.0f);
+            const ImVec2 look(lookW, tileH);
+            ImGui::SetCursorScreenPos(ImVec2(x, y));
+            drawStrokeTile("##dock2027.stroke", look);
+            ImGui::SetCursorScreenPos(ImVec2(x + lookW + gap, y));
+            drawAlphaTile("##dock2027.alpha", look);
+            ImGui::SetCursorScreenPos(ImVec2(x + 2.0f * (lookW + gap), y));
+            drawMaterialTile("##dock2027.material", look);
+            ImGui::PopID();
+            y += tileH + gap;
+        }
         for (const auto& row : rows) {
             ImGui::SetCursorScreenPos(ImVec2(pos.x + pad, y));
             bool first = true;
@@ -523,22 +770,189 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                     ImGui::SetNextItemWidth(c.w);
                     drawDetailSlider("##dock2027.detail");
                     break;
-                default: ui::Segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z"}, c.w); break;
+                default: ui::Segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z", "transform.symmetry_radial"}, c.w); break; // (R: radial, moved here from the tool row)
                 }
                 ImGui::PopID();
                 ImGui::EndGroup();
             }
             y += rowH + gap;
         }
+        fadeVerts(dl, v0, e);
     }
     ImGui::End();
     ImGui::PopStyleVar(3);
 }
 
+// More space (Shift+Tab, View > Hide all panels): the dock becomes this one bottom pill: the brush (a click lists the family's brushes), Add / Sub,
+// symmetry X, Size, Intensity and Falloff, and a labeled Show panels that brings everything back as it was. It is also what the phone layout is.
+void App::drawStrokePill2027(const CanvasRect& canvas) {
+    const float s = uiScale_;
+    const bool pocket = calm2027() && pocketCanvas(canvas, s);
+    const bool want = moreSpace2027() || pocket; // (the pocket pill is the dock itself: no Show panels, nothing is away)
+    if (!p27_.pillInit) { p27_.pillT = want ? 1.0f : 0.0f; p27_.pillInit = true; }
+    if (stepOpen(p27_.pillT, want, std::min(0.05f, ImGui::GetIO().DeltaTime))) redrawIn(0.0);
+    const float e = easeFold(p27_.pillT);
+    if (e <= 0.001f) return;
+    const float margin = 12.0f * s, pad = 8.0f * s, gap = 8.0f * s;
+    const bool touch = touchLayout();
+    const float rowH = std::max(touch ? 44.0f * s : 36.0f * s, ImGui::GetFrameHeight());
+    struct Cell { float w; int kind; };
+    std::vector<Cell> cells = {{rowH + 4.0f * s, 0}, {112.0f * s, 1}, {44.0f * s, 2}, {150.0f * s, 3}, {150.0f * s, 4}, {140.0f * s, 5}};
+    if (!pocket) cells.push_back({132.0f * s, 6});
+    const float maxInner = std::max(220.0f * s, canvas.w - 2.0f * margin - 2.0f * pad);
+    std::vector<std::vector<Cell>> rows(1);
+    float used = 0.0f, widest = 0.0f;
+    for (const Cell& c : cells) {
+        const float need = (rows.back().empty() ? 0.0f : gap) + c.w;
+        if (!rows.back().empty() && used + need > maxInner) {
+            widest = std::max(widest, used);
+            rows.emplace_back();
+            used = 0.0f;
+        }
+        used += (rows.back().empty() ? 0.0f : gap) + c.w;
+        rows.back().push_back(c);
+    }
+    widest = std::max(widest, used);
+    const float w = widest + 2.0f * pad, h = 2.0f * pad + float(rows.size()) * rowH + float(rows.size() - 1) * gap;
+    const float bottom = canvas.y + canvas.h - std::max(margin, firstStartReserve2027(canvas) + 6.0f * s);
+    ImVec2 pos(canvas.x + (canvas.w - w) * 0.5f, bottom - h);
+    p27_.dock = {pos.x, pos.y, w, h};
+    pos.y += (1.0f - e) * 14.0f * s;
+    ImGuiStyle& st = ImGui::GetStyle();
+    ImGui::SetNextWindowPos(pos);
+    ImGui::SetNextWindowSize(ImVec2(w, h));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(st.FramePadding.x, std::max(st.FramePadding.y, (rowH - ImGui::GetFontSize()) * 0.5f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+    bool openBrushes = false;
+    if (ImGui::Begin("##pill2027", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        ui::KeepUnderFloatingWindows();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const int v0 = dl->VtxBuffer.Size;
+        drawGlass(dl, pos, ImVec2(pos.x + w, pos.y + h), 14.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light, glassBlurTexture());
+        float y = pos.y + pad;
+        for (const auto& row : rows) {
+            ImGui::SetCursorScreenPos(ImVec2(pos.x + pad, y));
+            bool first = true;
+            for (const Cell& c : row) {
+                if (!first) ImGui::SameLine(0.0f, gap);
+                first = false;
+                ImGui::BeginGroup();
+                ImGui::PushID(c.kind);
+                switch (c.kind) {
+                case 0: { // the brush: its thumbnail; a click lists the brushes of its family
+                    ImGui::InvisibleButton("##pill2027.brush", ImVec2(c.w, rowH));
+                    const bool hv = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
+                    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+                    dl->AddRectFilled(a, b, theme::u32(act ? theme::buttonPressed : hv ? theme::buttonHover : theme::toggleOff, hv || act ? 1.0f : 0.7f), 8.0f * s);
+                    const float th = rowH - 6.0f * s;
+                    if (ImTextureID tex = brushThumbnail(int(brush_)))
+                        dl->AddImageRounded(tex, ImVec2(a.x + 3.0f * s, a.y + 3.0f * s), ImVec2(a.x + 3.0f * s + th, a.y + 3.0f * s + th), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
+                    drawChevron(dl, ImVec2(b.x - 6.0f * s, b.y - 6.0f * s), 2.5f * s, 3, theme::u32(theme::textDim));
+                    ui::DelayedTooltip((std::string(tr(brushLabel(brush_))) + ": " + tr("click for this family's brushes")).c_str());
+                    if (ImGui::IsItemDeactivated() && hv) openBrushes = true;
+                    break;
+                }
+                case 1: ui::Segmented(*this, {"draw.raise", "draw.lower"}, c.w); break;
+                case 2: ui::Segmented(*this, {"transform.symmetry_x"}, c.w); break;
+                case 3:
+                    ImGui::SetNextItemWidth(c.w);
+                    drawSizeSlider("##pill2027.size", "Stroke Dock", "Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.", false);
+                    break;
+                case 4:
+                    ImGui::SetNextItemWidth(c.w);
+                    drawZIntensitySlider("##pill2027.strength");
+                    break;
+                case 5: {
+                    ImGui::SetNextItemWidth(c.w);
+                    float focal = focalShift_ * 100.0f;
+                    ui::DefaultNextOf(focalShift_, 100.0f);
+                    if (ui::SliderInside("##pill2027.falloff", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
+                    break;
+                }
+                default: { // the labeled way back: Show panels (Shift+Tab does the same, so does View > Show all panels)
+                    ImGui::InvisibleButton("##pill2027.show", ImVec2(c.w, rowH));
+                    const bool hv = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
+                    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+                    dl->AddRectFilled(a, b, theme::u32(act ? theme::buttonPressed : hv ? theme::buttonHover : theme::button, 0.95f), 8.0f * s);
+                    dl->AddRect(a, b, theme::u32(theme::accent, hv ? 0.9f : 0.55f), 8.0f * s, 0, 1.0f);
+                    const char* label = tr("Show panels");
+                    const ImVec2 ts = ImGui::CalcTextSize(label);
+                    drawChevron(dl, ImVec2(a.x + 14.0f * s, (a.y + b.y) * 0.5f), 4.0f * s, 2, theme::u32(theme::text));
+                    dl->AddText(ImVec2(a.x + 26.0f * s, (a.y + b.y - ts.y) * 0.5f), theme::u32(hv ? theme::textHover : theme::text), label);
+                    ui::DelayedTooltip(tr("Bring the Tool Shelf, rails and the rest back (Shift+Tab does the same)"));
+                    if (ImGui::IsItemDeactivated() && hv) setFocusMode(false);
+                    break;
+                }
+                }
+                ImGui::PopID();
+                ImGui::EndGroup();
+            }
+            y += rowH + gap;
+        }
+        fadeVerts(dl, v0, e);
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(3);
+    if (openBrushes) ImGui::OpenPopup("##pill2027.brushes");
+    ImGui::SetNextWindowPos(ImVec2(p27_.dock.x, p27_.dock.y - 6.0f * s), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+    if (ImGui::BeginPopup("##pill2027.brushes")) {
+        const ui2027::FamilyBrushes list = ui2027::familyBrushes(ui2027::familyOf(brush_));
+        for (int i = 0; i < list.count; ++i) {
+            const BrushType bt = *(list.begin() + i);
+            if (ImGui::Selectable((std::string(tr(brushLabel(bt))) + "##pill2027.b" + std::to_string(i)).c_str(), brush_ == bt, 0, ImVec2(180.0f * s, 34.0f * s))) pickBrush2027(bt);
+        }
+        ImGui::Separator();
+        if (ImGui::Selectable((std::string(tr("Library")) + "##pill2027.lib").c_str(), false, 0, ImVec2(180.0f * s, 34.0f * s)))
+            if (const Action* a2 = actions_.find("ui.library"); a2 && a2->run) a2->run();
+        ImGui::EndPopup();
+    }
+}
+
+// View > Panels: every panel on its own switch, so a person can take any of them away for more room (and the labeled pills / grabbers bring each back).
+void App::drawPanelToggles2027() {
+    ImGui::TextDisabled("%s", tr("Panels"));
+    auto toggle = [&](const char* label, const char* id, bool on, const char* help) -> bool {
+        bool v = on;
+        const bool changed = ui::Checkbox((std::string(tr(label)) + "##panels2027." + id).c_str(), &v);
+        ui::HelpText(label, nullptr, help, "View > Panels");
+        return changed;
+    };
+    if (uiPrefs_.preview2027) {
+        if (toggle("Tool Shelf", "shelf", (uiPrefs_.preview2027Hidden & 1) == 0, "The families of brushes, Mask and the Library. Folded, a Tools pill brings it back."))
+            uiPrefs_.preview2027Hidden ^= 1;
+        if (toggle("Stroke Dock", "dock", (uiPrefs_.preview2027Hidden & 2) == 0, "The brushes of the family, the brush look, Size, Intensity and Falloff. Folded, a Stroke Dock pill brings it back."))
+            uiPrefs_.preview2027Hidden ^= 2;
+    }
+    for (const char* id : {"ui.shelf.top", "ui.shelf.left", "ui.shelf.right", "ui.shelf.bottom"}) {
+        const Action* a = actions().find(id);
+        if (!a) continue;
+        bool on = a->checked && a->checked();
+        if (ImGui::Checkbox((std::string(tr(a->label.c_str())) + "##panels2027." + id).c_str(), &on) && a->run) a->run();
+        ui::HelpAction(*this, id);
+    }
+    if (toggle("View Figure", "figure", uiPrefs_.showViewFigure && (!calm2027() || (uiPrefs_.preview2027Hidden & 8)), "The small head that turns with the view.")) setShowViewFigure(!(uiPrefs_.showViewFigure && (!calm2027() || (uiPrefs_.preview2027Hidden & 8))));
+    if (toggle("Axes gizmo", "axes", uiPrefs_.showAxes, "The view's axes or orientation widget in the corner.")) uiPrefs_.showAxes = !uiPrefs_.showAxes;
+    if (const Action* a = actions().find("view.timeline")) {
+        if (toggle("History", "history", a->checked && a->checked(), "The history strip: every stroke as a tick. Folded, a History tab brings it back.") && a->run) a->run();
+    }
+}
+
 void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     const float s = uiScale_;
+    const bool touch = touchLayout();
+    p27_.hintDrawn = false;
     const float margin = 12.0f * s;
-    const bool folded = (uiPrefs_.preview2027Hidden & 1) != 0;
+    const bool away = moreSpace2027(); // more space: the shelf is away with every other panel (the pill below brings them back)
+    if (!p27_.pocketInit && calm2027() && pocketCanvas(canvas, s)) { // a phone, upright: the Tool Shelf starts as its labeled "Tools" pill (a tap opens it)
+        p27_.pocketInit = true;
+        uiPrefs_.preview2027Hidden |= 1;
+    }
+    const bool wantOpen = (uiPrefs_.preview2027Hidden & 1) == 0 && !away;
+    if (!p27_.shelfInit) { p27_.shelfT = wantOpen ? 1.0f : 0.0f; p27_.shelfInit = true; }
+    if (stepOpen(p27_.shelfT, wantOpen, std::min(0.05f, ImGui::GetIO().DeltaTime))) redrawIn(0.0);
+    const float e = easeFold(p27_.shelfT); // 0 = the pill, 1 = open
+    const bool folded = e <= 0.001f;
     float top = canvas.y + std::max(48.0f * s, shell::kHistoryReserve * s + 8.0f * s);
     // The view-axis widget sits in a top corner of the view: when it is on the shelf's side, the shelf starts under its name (it
     // is a control too: a click on a dot turns the view).
@@ -567,7 +981,7 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
         ImGui::PopStyleVar();
     }
     if (p27_.scrimDown && !scrimIo.MouseDown[0] && !scrimIo.MouseDown[1] && !scrimIo.MouseDown[2]) p27_.scrimDown = false;
-    if (folded) {
+    if (!away && e < 0.999f) { // the labeled way back: the pill fades in at the panel's top-left corner as the panel glides toward it
         p27_.itemRects.clear();
         const ImVec2 size(std::max(88.0f * s, ImGui::CalcTextSize(tr("Tools")).x + 44.0f * s), 44.0f * s);
         ImGui::SetNextWindowPos(ImVec2(canvas.x + margin, top));
@@ -575,29 +989,69 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
         if (ImGui::Begin("##shelf2027.pill", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
             ui::KeepUnderFloatingWindows();
+            const int v0 = ImGui::GetWindowDrawList()->VtxBuffer.Size;
             if (foldHandle("##shelf2027.show", size, tr("Tools"), 1, ImVec2(1, 0), s, true)) {
                 uiPrefs_.preview2027Hidden &= ~1;
                 p27_.shelfFoldedByDock = false;
+                if (!layout_.handleHintSeen) { layout_.handleHintSeen = true; noteLayoutChanged(); } // (the bubble has done its job)
             }
             ui::DelayedTooltip(tr("Show the Tool Shelf"));
+            fadeVerts(ImGui::GetWindowDrawList(), v0, 1.0f - e);
         }
         ImGui::End();
         ImGui::PopStyleVar();
-        p27_.shelf = {canvas.x + margin, top, size.x, size.y};
+        if (folded) {
+            p27_.shelf = {canvas.x + margin, top, size.x, size.y};
+            p27_.flyout = -1;
+            // The one-time bubble, on a touch screen, beside the Tools pill while the shelf is folded: gone for good once the shelf has been
+            // opened (or after a while). Never over an open shelf (artist-qa 12-20).
+            if (touch && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
+                static double hintSince = 0.0;
+                const double now = ImGui::GetTime();
+                if (hintSince <= 0.0) hintSince = now;
+                if (now - hintSince > 20.0) {
+                    layout_.handleHintSeen = true;
+                    noteLayoutChanged();
+                } else {
+                    redrawIn(20.0 - (now - hintSince) + 0.05);
+                    const char* text = tr("Tap to show the tools");
+                    const float pad = 8.0f * s;
+                    const ImVec2 ts = ImGui::CalcTextSize(text);
+                    const float bw = ts.x + 2.0f * pad, bh = ts.y + 1.5f * pad;
+                    const float bx = p27_.shelf.x + size.x + 8.0f * s, by = top + (size.y - bh) * 0.5f;
+                    if (bx + bw < canvas.x + canvas.w - 4.0f * s) {
+                        p27_.hintDrawn = true;
+                        ImDrawList* fg = ImGui::GetForegroundDrawList();
+                        const ImU32 bc = theme::u32(theme::accent);
+                        const float ay = by + bh * 0.5f;
+                        fg->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), bc, theme::rounding(6.0f * s));
+                        fg->AddTriangleFilled(ImVec2(bx, ay - 5.0f * s), ImVec2(bx, ay + 5.0f * s), ImVec2(bx - 7.0f * s, ay), bc);
+                        fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
+                    }
+                }
+            }
+            return;
+        }
+    }
+    if (folded) { // (away: nothing of the shelf shows)
+        p27_.itemRects.clear();
         p27_.flyout = -1;
         return;
     }
     const float tileW = 70.0f * s, tileH = 52.0f * s, pad = 8.0f * s, gap = 4.0f * s, headH = 22.0f * s;
     const float avail = std::max(0.0f, dockTop - 8.0f * s - top - 2.0f * pad - headH - gap);
     int perCol = std::max(1, int(std::floor((avail + gap) / (tileH + gap))));
-    int cols = std::clamp((kTileCount + perCol - 1) / perCol, 1, 3);
-    perCol = (kTileCount + cols - 1) / cols;
+    const int tileCount = calm2027() ? kTileCount - 1 : kTileCount; // (calm: the Library is the dock's tile, one home)
+    int cols = std::clamp((tileCount + perCol - 1) / perCol, 1, 3);
+    perCol = (tileCount + cols - 1) / cols;
     const float w = 2.0f * pad + float(cols) * tileW + float(cols - 1) * gap;
     const float contentH = headH + gap + float(perCol) * tileH + float(perCol - 1) * gap;
-    const float h = std::min(2.0f * pad + contentH, std::max(2.0f * pad + headH + 2.0f * tileH, dockTop - 8.0f * s - top));
-    const ImVec2 pos(canvas.x + margin, top);
+    const int minRows = (tileCount + 2) / 3;
+    const float h = std::min(2.0f * pad + contentH, std::max(2.0f * pad + headH + gap + float(minRows) * tileH + float(minRows - 1) * gap, dockTop - 8.0f * s - top));
+    ImVec2 pos(canvas.x + margin, top);
     p27_.shelfTop = top;
     p27_.shelf = {pos.x, pos.y, w, h};
+    pos.x -= (1.0f - e) * 14.0f * s; // the glide: toward the left edge while it folds
     p27_.shelfColumns = cols;
     const bool inFamily = doc_.activeBrush < 0 && !paintMode_ && !guidesMode_ && !faceGroupMode_ && !maskBrushActive();
     const Family current = ui2027::familyOf(brush_);
@@ -617,6 +1071,7 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
         p27_.pressDrag = false;
     }
     int openedThisFrame = -1;
+    int shelfV0 = 0;
     ImGui::SetNextWindowPos(pos);
     ImGui::SetNextWindowSize(ImVec2(w, h));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
@@ -624,7 +1079,8 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     if (ImGui::Begin("##shelf2027", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | (h < 2.0f * pad + contentH ? 0 : ImGuiWindowFlags_NoScrollWithMouse))) {
         ui::KeepUnderFloatingWindows();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        drawGlass(dl, pos, ImVec2(pos.x + w, pos.y + h), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light);
+        shelfV0 = dl->VtxBuffer.Size;
+        drawGlass(dl, pos, ImVec2(pos.x + w, pos.y + h), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light, glassBlurTexture());
         const float bold = fontBold_ ? fontBold_->FontSize : ImGui::GetFontSize();
         // One column is too narrow for a title and a Hide handle: the handle takes the header (the pill that brings the shelf back says Tools).
         const bool narrow = cols == 1;
@@ -639,7 +1095,7 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
         }
         ui::DelayedTooltip(tr("Hide the Tool Shelf (a Tools pill brings it back)"));
         const ImVec2 gridTop(pos.x + pad, pos.y + pad + headH + gap);
-        for (int t = 0; t < kTileCount; ++t) {
+        for (int t = 0; t < tileCount; ++t) {
             const int col = t / perCol, row = t % perCol;
             ImGui::SetCursorScreenPos(ImVec2(gridTop.x + float(col) * (tileW + gap), gridTop.y + float(row) * (tileH + gap)));
             const bool isFamily = t < ui2027::kFamilyCount;
@@ -649,7 +1105,7 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
             const bool hovered = ImGui::IsItemHovered(), pressed = ImGui::IsItemActivated(), clicked = ImGui::IsItemDeactivated() && hovered;
             const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
             const bool active = isFamily ? inFamily && current == Family(t) : t == kMaskTile ? maskBrushActive() : layout_.libraryOpen;
-            const bool variants = isFamily && ui2027::familyHasVariants(Family(t));
+            const bool variants = isFamily && !calm2027() && ui2027::familyHasVariants(Family(t)); // (calm: the dock lists the family's brushes)
             p27_.tileCenter[size_t(t)] = ImVec2((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
             dl->AddRectFilled(a, b, theme::u32(active ? theme::toggleOn : hovered ? theme::buttonHover : theme::toggleOff, active || hovered ? 1.0f : 0.55f), 8.0f * s);
             if (active) { // state by shape as well as colour: an ember bar, a brighter label
@@ -706,6 +1162,7 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
             }
         }
     }
+    if (e < 0.999f) fadeVerts(ImGui::GetWindowDrawList(), shelfV0, e);
     ImGui::End();
     ImGui::PopStyleVar(2);
 
@@ -732,7 +1189,7 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
         if (ImGui::Begin("##shelf2027.flyout", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
             ui::KeepUnderFloatingWindows();
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            drawGlass(dl, ImVec2(tx, fy), ImVec2(tx + fw, fy + fh), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light);
+            drawGlass(dl, ImVec2(tx, fy), ImVec2(tx + fw, fy + fh), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light, glassBlurTexture());
             const float bold = fontBold_ ? fontBold_->FontSize : ImGui::GetFontSize();
             dl->AddText(fontBold_ ? fontBold_ : ImGui::GetFont(), bold, ImVec2(tx + fpad + 2.0f * s, fy + fpad + (headH - bold) * 0.5f - 1.0f * s), theme::u32(theme::text),
                         tr(ui2027::familyName(f)));

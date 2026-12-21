@@ -101,6 +101,7 @@
 #include "link/PhoneLink.h"
 #include "link/Qr.h"
 #include "render/Camera.h"
+#include "render/GlassBackdrop.h"
 #include "render/Renderer.h"
 
 #include <SDL3/SDL.h>
@@ -2762,6 +2763,16 @@ private:
     void drawToolShelf2027(const CanvasRect& canvas, float dockTop);
     void drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut);
     void pickBrush2027(BrushType type);
+    // The calm layout and "more space" (owner 12-20): calm2027() = the preview with its declutter on (duplicates gone: one home for each control);
+    // moreSpace2027() = the preview in focus mode (Shift+Tab, View > Hide all panels): the Tool Shelf, rails, View Figure, gizmo and History
+    // are away and the dock is one bottom pill (drawStrokePill2027) with a labeled Show panels button.
+    bool calm2027() const { return uiPrefs_.preview2027 && uiPrefs_.preview2027Calm; }
+    bool moreSpace2027() const { return uiPrefs_.preview2027 && layout_.focusMode; }
+    void setCalm2027(bool on);                      // the calm layout on or off: the left rail and the brush row fold or come back
+    void drawShelvesTab2027(const CanvasRect& canvas); // a hidden shelf always leaves a labelled "Show panels" tab at the view's edge (owner bug 12-20)
+    void showShelvesBack2027();
+    void drawStrokePill2027(const CanvasRect& canvas); // the "more space" state of the dock: brush, Add / Sub, Size, Intensity, Falloff, Show panels
+    void drawPanelToggles2027();                    // View > Panels: every panel on its own switch
     struct Preview2027 {
         int flyout = -1;                  // the family whose flyout is open, else -1
         bool pressDrag = false;           // the flyout opened on this press: a release over an item picks it
@@ -2783,7 +2794,15 @@ private:
         ImVec2 curveLastUpPos{0.0f, 0.0f}, curveDownPos{0.0f, 0.0f};
         bool curveResetHeld = false;      // a double-click reset the falloff curve: the press that is still down does not drag it back
         float shelfTop = 0.0f;            // where the open shelf starts (under the view-axis widget when that is on its side)
+        bool glassDrawn = false;          // a glass panel was drawn since the last capture (the blur behind it is only made then)
+        float shelfT = 1.0f, dockT = 1.0f; // how open each panel is, 0 = its pill, 1 = open: eased toward the target over ~180 ms (a fold is a short glide, not a pop)
+        float pillT = 0.0f;               // the more-space pill's fade (0 = away, 1 = shown)
+        bool shelfInit = false, dockInit = false, pillInit = false, pocketInit = false, hintDrawn = false, shelvesTab = false; // the eases start at their target (a saved fold shows no glide at launch)
     } p27_;
+    GlassBackdrop glassBackdrop_;         // the 2027 preview's blur behind its glass (render/GlassBackdrop.h)
+    bool glassBlurReady_ = false;         // the last capture worked: the panels show it
+    void captureGlassBackdrop(int fbW, int fbH); // after the view is drawn, before the interface is (a no-op unless glass was drawn this frame)
+    GLuint glassBlurTexture();            // the blurred frame for a glass panel, or 0 (solid panels, no blur yet, or not supported here)
     bool deckApplied_ = false;        // what the link was last told
     uint64_t deckRev_ = 0;
     std::string deckLastState_;
@@ -3228,6 +3247,7 @@ private:
 public:
     const std::string& activeBench() const { return benches_.active; }
     void switchBench(std::string id);                       // keeps the active one's layout, then shows `id`'s
+    void keepCalmShelves(UiLayout& next) const;             // calm 2027: a Bench change keeps the folded rail and brush row
     void resetBench(std::string id);                        // back to the built-in arrangement (a user Bench: to Sculpt's)
     // A user Bench, a copy of `copyOf` (default the active one); everyTool: its trays show every Tool section.
     std::string newBench(const std::string& copyOf = "", bool everyTool = false);
@@ -3244,7 +3264,17 @@ public:
     // Phones and short windows (under 760 x 560 logical px, SculptForge layout): no strip; one "[icon] Sculpt v" chip in the
     // menu bar opens the list (a phone held sideways kept a sliver of canvas under a strip, artist-qa 12-06).
     bool benchChipMode() const;
+    // The 2027 calm layout keeps the Benches in the menu row, after the menus (Shell.cpp drawBenchStrip2027): the active Bench an Ember
+    // pill with its name, the others icons, + new; a narrow bar or More space folds it to the one pill + list. Never a tab strip under the bar.
+    bool bench2027Base() const { return uiPrefs_.preview2027 && uiPrefs_.preview2027Calm && sculptForgeLayout() && !cleanView_ && !hideUi_; }
+    int benchStripForm() const { return benchStripForm_; } // 0 none, 1 the pill, 2 the full row (drawn last frame)
 private:
+    int benchStripForm_ = 0;
+    float benchStripCellW_ = 0.0f, benchStripH_ = 0.0f; // (UI tests: the touch targets)
+    std::string benchDrag_;                                 // a user Bench being dragged along the strip
+    int benchDragTo_ = -1;
+    float drawBenchStrip2027(float x, float y, float h, bool full);
+    void reorderBench(const std::string& id, int toIndex);  // a user Bench to a place among the user's (the built-ins stay first, in order)
     Bench* findBench(const std::string& id);
     Json benchesJsonNow() const;                            // benches_ with the active one's layout as it is now
     void readBenches(const Json& j, bool own, bool hadLayout);
@@ -3554,6 +3584,10 @@ private:
     // PanelExtract.cpp: Tool > Part > Extract, Tool > Geometry > Symmetry (Make Symmetric, Mirror) and
     // Tool > Reshape (Smooth, Relax, Polish, Balloon).
     void drawExtractContents();
+    void drawSolidifyContents(float half); // (the 2027 layout folds it to its own header; Classic draws it under Extract)
+    // The 2027 layout folds the long Parts section into labeled headers (Boolean, Array, Extract, Solidify, Panel strips, Project): one open at a
+    // time (the open one is saved with the layout). Anywhere else the body is just drawn.
+    void partsGroup2027(const char* id, const char* englishTitle, const std::function<void()>& body);
     void drawSymmetryContents();
     void drawDeformationContents();
     // PanelMeshCheck.cpp: Tool > Geometry > Merge by Distance (weld_points) and Find Problems (mesh_check / mesh_fix),
@@ -4012,6 +4046,7 @@ private:
     // is kept as a small OBJ in the user folder (viewFigureFile), so the choice survives a restart.
     const Mesh& viewFigureMesh();
     void setViewFigure(ViewFigureKind kind);
+    void setShowViewFigure(bool on); // shown or hidden; in the calm 2027 layout the figure is off until asked for (preview2027Hidden bit 8)
     void setViewFigureFromMesh(const Mesh& source); // fits `source` as the model figure and switches to it
     bool viewFigureModelSaved() const;
     std::string viewFigureFile() const;

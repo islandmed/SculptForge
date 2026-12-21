@@ -1635,6 +1635,21 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "hover_rings") return double(ui::HoverRingsShown()); // hover and focus rings drawn last frame
     if (name == "hover_lifts") return double(ui::HoverLiftsShown()); // tiles lifted last frame
     if (name == "reduce_motion") return app_.uiPrefs_.reduceMotion ? 1.0 : 0.0;
+    if (name == "shelves_tab_drawn") return app_.p27_.shelvesTab && app_.uiPrefs_.preview2027 ? 1.0 : 0.0; // the labelled Show panels tab a hidden shelf leaves in the 2027 preview
+    if (name == "bench_strip_form") return double(app_.benchStripForm_); // the 2027 Bench row in the menu bar: 0 none, 1 the pill, 2 the full row
+    if (name == "bench_strip_cell_w") return double(app_.benchStripCellW_); // its icon cells' width / height, device px (touch: 44 pt)
+    if (name == "bench_strip_h") return double(app_.benchStripH_);
+    if (name.rfind("bench_pos:", 0) == 0) { // bench_pos:ID, a Bench's place in the list (-1 none)
+        for (size_t i = 0; i < app_.benches_.benches.size(); ++i)
+            if (app_.benches_.benches[i].id == name.substr(10)) return double(i);
+        return -1.0;
+    }
+    if (name == "bench_count") return double(app_.benches_.benches.size());
+    if (name == "bench_active_index") {
+        for (size_t i = 0; i < app_.benches_.benches.size(); ++i)
+            if (app_.benches_.benches[i].id == app_.benches_.active) return double(i);
+        return -1.0;
+    }
     if (name == "bench_bar_h") return double(app_.shell_.benchBar.h); // the Bench tab row's height drawn last frame (0 hidden)
     if (name == "shell_layout") return double(app_.uiPrefs_.shellLayout); // 0 classic, 1 SculptForge
     if (name == "air_strokes") return app_.uiPrefs_.airStrokes ? 1.0 : 0.0;
@@ -2177,7 +2192,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(n);
     }
     if (name == "menu_size") return double(app_.menuSizePct());
-    if (name == "handle_hint_drawn") return app_.handleHintDrawn_ ? 1.0 : 0.0;
+    if (name == "handle_hint_drawn") return app_.handleHintDrawn_ || (app_.uiPrefs_.preview2027 && app_.p27_.hintDrawn) ? 1.0 : 0.0;
     if (name == "handle_hint_seen") return app_.layout_.handleHintSeen ? 1.0 : 0.0;
     if (name == "timeline_left_px") return double(app_.timelineStripX_); // the open history strip's edges (px; 0 / 0 when it is not the open strip)
     if (name == "timeline_right_px") return double(app_.timelineStripX_ + app_.timelineStripW_);
@@ -2793,7 +2808,18 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "style_window_min") return double(ImGui::GetStyle().WindowMinSize.y / std::max(app_.uiScale_, 0.01f));
     // Draw > Camera > Gizmo size and View Figure: the axes' length in unscaled px (34 at Medium), the figure shown.
     if (name == "axis_gizmo_length") return double(34.0f * app_.axisGizmoUnit() / std::max(app_.uiScale_, 0.01f));
-    if (name == "view_figure") return app_.uiPrefs_.showViewFigure ? 1.0 : 0.0;
+    if (name == "view_figure") return app_.uiPrefs_.showViewFigure && (!app_.calm2027() || (app_.uiPrefs_.preview2027Hidden & 8)) ? 1.0 : 0.0; // (calm 2027: off until asked for)
+    // The calm layout and more space (Ui2027.cpp): how open each panel is (0 its pill, 1 open), where the dock / pill is.
+    if (name == "p27_shelf_t") return double(app_.p27_.shelfT);
+    if (name == "p27_dock_t") return double(app_.p27_.dockT);
+    if (name == "p27_pill_t") return double(app_.p27_.pillT);
+    if (name == "calm_2027") return app_.calm2027() ? 1.0 : 0.0;
+    if (name == "more_space") return app_.moreSpace2027() ? 1.0 : 0.0;
+    if (name == "p27_dock_x" || name == "p27_dock_y" || name == "p27_dock_w" || name == "p27_dock_h") {
+        const CanvasRect& r = app_.p27_.dock;
+        return double(name.back() == 'x' ? r.x : name.back() == 'y' ? r.y : name.back() == 'w' ? r.w : r.h);
+    }
+    if (name == "glass_blur") return app_.glassBlurReady_ ? 1.0 : 0.0; // (the 2027 preview's glass shows the blurred 3D view)
     if (name == "view_figure_drawn") return app_.viewFigureOn() ? 1.0 : 0.0; // (on, and not a phone-sized window)
     // ... which figure (0 head, 1 skull, 2 the user's model), the triangles it draws and how far its farthest point is
     // from the centre (core/ViewFigure.h: at most kViewFigureTriangles, within kViewFigureRadius).
@@ -5907,7 +5933,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             static const std::set<std::string> setup = {
                 "new_sphere", "new_plane", "new_head", "new_bench_sphere", "new_starter_mesh", "ui_look", "subdivide",
                 "subdiv_divide", "subdiv_level", "dyntopo", "set_color", "set_material", "set_shading", "viewport_shading",
-                "mask_clear", "mask_rect", "part_select", "part_visibility", "transform", "layer_set_weight", "undo", "redo"};
+                "mask_clear", "mask_rect", "part_select", "part_visibility", "transform", "layer_set_weight", "undo", "redo", "ui_2027"};
             for (const auto& st : statements)
                 if (!setup.count(st.command)) {
                     error = "'run " + st.command + "' can't be used in a benchmark take (only the scene's set-up commands)";

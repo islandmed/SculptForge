@@ -8,7 +8,7 @@
 ## Switch it on and off
 
 1. Open **Edit > Preferences > Experimental** and check **2027 preview**. The shell takes the SculptForge layout (the preview needs it) and the Ember look.
-2. Check **Light (Daylight Atelier)** for the plaster-and-bronze variant, or **Solid panels** if you want the panels opaque instead of tinted glass (clearest text over bright clay).
+2. Check **Light (Daylight Atelier)** for the plaster-and-bronze variant, or **Solid panels** if you want the panels opaque instead of blurred glass (clearest text over bright clay).
 3. To go back, press **Back to my layout** (the pill at the top of the 3D view, or the button under the checkbox; also in **Edit > Preferences > Saving & Layouts** and Search F3), or uncheck **2027 preview**. The look and layout you had before come back exactly as they were: shelves, trays, My Panel, panel sizes, window places and your saved layout. The preview never changes your saved layout; **Save my layout** and **Restore my saved layout** inside the preview use a slot of their own, which goes with it.
 
 **Tool Shelf** and **Stroke Dock** have a check box each in the same place, to show or hide them.
@@ -48,5 +48,5 @@ Each panel has a **Hide** button in its header (or drag the header toward the ed
 
 ## Notes
 
-- This is slice 1 of the new interface: the glass here is a tint over the 3D view (a blur behind it comes later), and the Parts, Layers and History panels, the top strip and the touch layouts are still the ones you know.
+- This is slice 1 of the new interface: the glass here is a soft blur of the 3D view under a tint (Solid panels turns it off), and the Parts, Layers and History panels, the top strip and the touch layouts are still the ones you know.
 - The preview is saved with your preferences. Tell us what works and what doesn't in the Discord #testers channel.

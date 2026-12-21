@@ -6,6 +6,7 @@
 // never touched, and the layout work is the same as a layout preset's (nothing is rebuilt or loaded).
 #include "app/App.h"
 #include "app/I18n.h"
+#include "app/Shell.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
 
@@ -43,6 +44,13 @@ void App::readBenches(const Json& j, bool own, bool hadLayout) {
     (void)hadLayout;
 }
 
+// The calm 2027 layout folds the left rail and the brush row for the person, not for one Bench: a switch or a reset keeps them as they are
+// on screen (else every Bench change would unfold them again).
+void App::keepCalmShelves(UiLayout& next) const {
+    constexpr int kCalmBits = (1 << kShelfLeft) | (1 << kShelfBottom);
+    if (calm2027()) next.shelvesHidden = (next.shelvesHidden & ~kCalmBits) | (layout_.shelvesHidden & kCalmBits);
+}
+
 void App::switchBench(std::string id) {
     Bench* to = findBench(id);
     if (!to) {
@@ -57,6 +65,7 @@ void App::switchBench(std::string id) {
         if (to->layout.isObject() && fromJson(to->layout, next, err, uiPrefs_.shellLayout)) keepPersonalLayout(next, layout_);
         else next = builtinBenchLayout(to->builtIn() ? id : "sculpt", uiPrefs_.shellLayout, layout_, benchBeginner_ && id == "sculpt");
         next.rightTrayPeek = layout_.rightTrayPeek;
+        keepCalmShelves(next);
         layout_ = std::move(next);
         benches_.active = id;
         collapsedPalettes_.clear();
@@ -77,7 +86,9 @@ void App::resetBench(std::string id) {
     switchBench(id);
     if (!backUpBeforeReset("Reset Bench")) return;
     Bench* b = findBench(id);
-    layout_ = builtinBenchLayout(b->builtIn() ? id : "sculpt", uiPrefs_.shellLayout, layout_, benchBeginner_ && id == "sculpt");
+    UiLayout fresh = builtinBenchLayout(b->builtIn() ? id : "sculpt", uiPrefs_.shellLayout, layout_, benchBeginner_ && id == "sculpt");
+    keepCalmShelves(fresh);
+    layout_ = std::move(fresh);
     if (b->builtIn()) b->layout = Json();
     collapsedPalettes_.clear();
     dropdown_.clear();
@@ -181,8 +192,24 @@ bool App::importBench(const std::string& path, std::string& err) {
     return true;
 }
 
+void App::reorderBench(const std::string& id, int to) {
+    auto& v = benches_.benches;
+    size_t from = v.size(), firstUser = 0;
+    for (size_t i = 0; i < v.size(); ++i) {
+        if (v[i].id == id) from = i;
+        if (v[i].builtIn()) firstUser = i + 1;
+    }
+    if (from >= v.size() || v[from].builtIn()) return;
+    const size_t at = size_t(std::clamp(to, int(firstUser), int(v.size()) - 1));
+    if (at == from) return;
+    Bench b = std::move(v[from]);
+    v.erase(v.begin() + std::ptrdiff_t(from));
+    v.insert(v.begin() + std::ptrdiff_t(at), std::move(b));
+    noteLayoutChanged();
+}
+
 void App::drawBenchHint() {
-    if (!benchTabsShown() || cleanView_ || !viewportToast_.empty()) return; // (a note of the moment goes first)
+    if (!benchTabsShown() || cleanView_ || bench2027Base() || !viewportToast_.empty()) return; // (a note of the moment goes first; the 2027 row needs no hint)
     const CanvasRect c = wholeCanvasRect();
     drawViewportHint("benches", tr("Switch layouts for each stage of your work. Every tool stays in the menus and search."),
                      theme::u32(theme::textBright), c.y + timelineTopInset_ + 8.0f * uiScale_);
@@ -298,6 +325,7 @@ void App::registerBenchActions() {
                        if (argBool(a, "reset", false)) resetBench(benches_.active);
                        if (argBool(a, "delete", false) && !deleteBench(benches_.active)) return {false, "Only your own Benches can be deleted"};
                        const Bench* b = findBench(benches_.active);
+                       if (bench2027Base() && uiPrefs_.benchTabs) return {true, ""}; // (the Bench row shows it: no status text repeating the pill)
                        return {true, std::string("Bench: ") + (b ? benchShownName(*b) : benches_.active) +
                                          (uiPrefs_.benchTabs ? "" : " (tabs hidden)")};
                    }});

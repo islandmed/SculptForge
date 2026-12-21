@@ -1131,11 +1131,15 @@ void App::drawPartsContents() {
             ImGui::SetTooltip("%s", tr("Split copies the triangles into the new Part and leaves this Part as it is"));
         ui::PinControl("Keep original");
     }
-    drawBooleanSection();
-    drawArraySection();
-    if (fontSmall_) ImGui::PushFont(fontSmall_);
-    ImGui::TextDisabled("%s", tr("Alt+click a Part to select it"));
-    if (fontSmall_) ImGui::PopFont();
+    auto selectHint = [this] {
+        if (fontSmall_) ImGui::PushFont(fontSmall_);
+        ImGui::TextDisabled("%s", tr("Alt+click a Part to select it"));
+        if (fontSmall_) ImGui::PopFont();
+    };
+    if (calm2027()) selectHint(); // (the hint belongs to the Parts list: above the folded groups)
+    partsGroup2027("p27g.boolean", "Boolean", [this] { drawBooleanSection(); });
+    partsGroup2027("p27g.array", "Array", [this] { drawArraySection(); });
+    if (!calm2027()) selectHint();
 }
 
 // Primitive settings (core/PrimitiveKit.h): shown while the active Part is still exactly the primitive Append made.

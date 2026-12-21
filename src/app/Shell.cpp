@@ -335,8 +335,11 @@ int brushTypeOfAction(std::string_view id) {
 // Right shelf tiles shorter than this (logical px; the shelf shrunk to fit a short window) show their icon alone.
 constexpr float kCaptionTileH = 34.0f;
 
-static bool foldsIntoView(const std::string& item) {
-    return item == "view.turntable" || item == "view.ortho" || item == "view.floor_grid" || item == "view.flat_shading" || item == "view.unlit";
+static bool foldsIntoView(const std::string& item, bool calm = false) {
+    if (item == "view.turntable" || item == "view.ortho" || item == "view.floor_grid" || item == "view.flat_shading" || item == "view.unlit") return true;
+    // The calm 2027 layout: the rail keeps Undo, Redo, Frame and the three camera buttons; the rest wait in the View button (lit while one is on).
+    return calm && (item == "view.wire" || item == "view.facegroups" || item == "view.mask" || item == "view.vertexpaint" || item == "view.micro" ||
+                    item == "view.splats" || item == "part.solo");
 }
 
 // ---------------------------------------------------------------------------
@@ -981,6 +984,9 @@ void App::registerShellActions() {
                      if (!(right ? layout_.rightTray : layout_.leftTray).empty() && !(right ? layout_.rightTrayOpen : layout_.leftTrayOpen)) setTrayOpen(right, true);
              } else {
                  layout_.shelvesVisible = !layout_.shelvesVisible;
+                 if (layout_.shelvesVisible && uiPrefs_.preview2027) // (the 2027 preview: a Tool panel folded to its edge line comes back with the shelves, as the line above)
+                     for (const bool right : {true, false})
+                         if (!(right ? layout_.rightTray : layout_.leftTray).empty() && !(right ? layout_.rightTrayOpen : layout_.leftTrayOpen)) setTrayOpen(right, true);
              }
              updateCameraAspect();
          },
@@ -1087,7 +1093,7 @@ void App::registerShellActions() {
                    [this](Document&, const Args& a) -> CommandResult {
                        theme::LookSettings& l = uiPrefs_.look;
                        int layoutKind = uiPrefs_.shellLayout;
-                       if (a.contains("view_figure")) uiPrefs_.showViewFigure = argBool(a, "view_figure", true);
+                       if (a.contains("view_figure")) setShowViewFigure(argBool(a, "view_figure", true));
                        if (a.contains("look")) {
                            const std::string key = argString(a, "look");
                            const looks::LookId id = looks::lookFromKey(key);
@@ -1143,7 +1149,9 @@ void App::registerShellActions() {
                     {"shelf", ParamSpec::Type::Bool, "Show (true) or fold (false) the Tool Shelf.", false},
                     {"dock", ParamSpec::Type::Bool, "Show (true) or fold (false) the Stroke Dock.", false},
                     {"flyout", ParamSpec::Type::String, "Open a family's flyout: build, carve, smooth, move, trim or detail; none closes it.", false},
-                    {"left_handed", ParamSpec::Type::Bool, "The left-handed layout (for tests).", false}},
+                    {"left_handed", ParamSpec::Type::Bool, "The left-handed layout (for tests).", false},
+                    {"calm", ParamSpec::Type::Bool, "The calm layout (one home for each control; the left rail and the brush row fold). Default on with the preview.", false},
+                    {"more_space", ParamSpec::Type::Bool, "More space: every panel away, the dock as one pill (Shift+Tab).", false}},
                    [this](Document&, const Args& a) -> CommandResult {
                        if (a.contains("left_handed")) layout_.leftHanded = argBool(a, "left_handed", false);
                        if (a.contains("light")) uiPrefs_.preview2027Light = argBool(a, "light", false);
@@ -1151,6 +1159,11 @@ void App::registerShellActions() {
                        if (a.contains("shelf")) uiPrefs_.preview2027Hidden = argBool(a, "shelf", true) ? (uiPrefs_.preview2027Hidden & ~1) : (uiPrefs_.preview2027Hidden | 1);
                        if (a.contains("dock")) uiPrefs_.preview2027Hidden = argBool(a, "dock", true) ? (uiPrefs_.preview2027Hidden & ~2) : (uiPrefs_.preview2027Hidden | 2);
                        if (a.contains("on")) setPreview2027(argBool(a, "on", false));
+                       if (a.contains("calm")) {
+                           uiPrefs_.preview2027Calm = argBool(a, "calm", true);
+                           setCalm2027(uiPrefs_.preview2027Calm);
+                       }
+                       if (a.contains("more_space")) setFocusMode(argBool(a, "more_space", false));
                        if (a.contains("flyout")) {
                            const std::string key = argString(a, "flyout");
                            p27_.flyout = -1;
@@ -1587,7 +1600,7 @@ void App::animateShell(const ImVec2& window) {
     // What counts as a fold: the shelves Tab hid, the trays, the sheet, Customize, the shelves' master switch.
     const int sig = layout_.shelvesHidden | (layout_.leftTrayOpen ? 16 : 0) | (layout_.rightTrayOpen ? 32 : 0) |
                     (layout_.rightTrayPeek ? 64 : 0) | (layout_.shelvesVisible ? 128 : 0) | (layout_.sheetStep == 1 ? 256 : 0) |
-                    (layout_.customize ? 512 : 0);
+                    (layout_.customize ? 512 : 0) | (layout_.focusMode ? 1024 : 0); // (more space glides too: the 3D view eases to its new room)
     const bool motion = !uiPrefs_.reduceMotion && (options_.uiTest.empty() || shellMotionInTest_) && !cleanView_;
     const bool sameWindow = shellLast_.scale == shell_.scale && shellLast_.canvas.w > 0.0f &&
                             std::fabs((shellLast_.title.w) - shell_.title.w) < 0.5f;
@@ -1975,7 +1988,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
 }
 
 bool App::benchChipMode() const {
-    if (!benchTabsShown() || !sculptForgeLayout()) return false;
+    if (!sculptForgeLayout() || !(benchTabsShown() || bench2027Base())) return false;
     int w = 0, h = 0;
     SDL_GetWindowSize(window_, &w, &h);
     const float sc = std::max(uiScale_, 0.01f);
@@ -1983,7 +1996,7 @@ bool App::benchChipMode() const {
 }
 
 float App::benchBarHeight() const {
-    if (!benchTabsShown() || cleanView_ || benchChipMode()) return 0.0f;
+    if (!benchTabsShown() || cleanView_ || benchChipMode() || bench2027Base()) return 0.0f; // (the 2027 row lives in the menu bar)
 #if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
     return 48.0f; // fingers: 48 dp tap targets
 #else
@@ -2065,7 +2078,7 @@ void App::drawBenchBar(const CanvasRect& r) {
         const ImVec2 ts = ImGui::CalcTextSize(ICON_LC_PLUS);
         dl->AddText(ImVec2(std::floor((a.x + c.x - ts.x) * 0.5f), std::floor((a.y + c.y - ts.y) * 0.5f)),
                     theme::u32(hovered ? theme::textBright : theme::textDim), ICON_LC_PLUS);
-        ui::HelpText("New Bench", nullptr, "A Bench of your own (a copy of this one), or open a Bench file someone shared.", "Benches");
+        ui::DelayedTooltip(tr("A Bench of your own (a copy of this one), or open a Bench file someone shared."));
     }
     if (plus) ImGui::OpenPopup("##bench.plus");
     if (ImGui::BeginPopup("##bench.plus")) {
@@ -2138,22 +2151,147 @@ float App::drawBenchChip(float x, float y, float h) {
     const bool pressed = ImGui::InvisibleButton((name + "##bench.chip").c_str(), ImVec2(w, h));
     const bool hovered = ImGui::IsItemHovered();
     const ImVec2 a = ImGui::GetItemRectMin(), c = ImGui::GetItemRectMax();
-    dl->AddRectFilled(a, c, theme::u32(hovered ? theme::headerHover : theme::header, 0.9f), theme::rounding(4.0f * s));
-    dl->AddRectFilled(ImVec2(a.x + 4.0f * s, c.y - 2.0f * s), ImVec2(c.x - 4.0f * s, c.y), theme::u32(theme::accent));
+    const bool ember = bench2027Base(); // (the 2027 layout: the same Ember pill as the Bench row's active Bench)
+    if (ember) {
+        dl->AddRectFilled(a, c, theme::u32(theme::accent, hovered ? 1.0f : 0.92f), theme::rounding(h * 0.5f));
+    } else {
+        dl->AddRectFilled(a, c, theme::u32(hovered ? theme::headerHover : theme::header, 0.9f), theme::rounding(4.0f * s));
+        dl->AddRectFilled(ImVec2(a.x + 4.0f * s, c.y - 2.0f * s), ImVec2(c.x - 4.0f * s, c.y), theme::u32(theme::accent));
+    }
     if (touchLayout()) dl->AddRect(a, c, theme::u32(theme::accent, 0.6f), theme::rounding(4.0f * s), 0, std::max(1.0f, 1.5f * s)); // (no hover on a finger: an outline says it is a button)
     const float ty = std::floor(a.y + (h - ImGui::GetFontSize()) * 0.5f);
     float tx = a.x + pad;
-    dl->AddText(ImVec2(tx, ty), theme::u32(theme::accent), icon);
+    dl->AddText(ImVec2(tx, ty), theme::u32(ember ? theme::textOnAccent : theme::accent), icon);
     tx += ImGui::CalcTextSize(icon).x + 6.0f * s;
-    dl->AddText(ImVec2(tx, ty), theme::u32(theme::textBright), name.c_str());
+    dl->AddText(ImVec2(tx, ty), theme::u32(ember ? theme::textOnAccent : theme::textBright), name.c_str());
     tx += ImGui::CalcTextSize(name.c_str()).x + 6.0f * s;
-    dl->AddText(ImVec2(tx, ty), theme::u32(touchLayout() ? theme::textBright : theme::textDim), ICON_LC_CHEVRON_DOWN);
+    dl->AddText(ImVec2(tx, ty), theme::u32(ember ? theme::textOnAccent : touchLayout() ? theme::textBright : theme::textDim), ICON_LC_CHEVRON_DOWN);
     ImGui::LogText("%s", name.c_str());
     ui::HelpText("Bench", nullptr, "The Bench you work on: tap to switch to another stage of your work (Sculpt, Paint, Pose, "
                                    "Topology, Render or your own). Every tool stays in the menus and search.", "Benches");
     if (pressed) ImGui::OpenPopup("##bench.chiplist");
     benchListPopup(ImVec2(a.x, c.y));
     return c.x;
+}
+
+// The 2027 layout's Bench row (calm): in the menu bar after the menus. The active Bench is an Ember pill with its name, the others are icons
+// (name on hover and in the list), + a new one or a shared file; a right-click or a long press on a Bench: rename, duplicate, reset, share,
+// delete; drag one of your own Benches to put it elsewhere among yours (the built-ins keep their order). Folded (a narrow bar, More space):
+// the one pill that opens the list. Returns its right edge.
+float App::drawBenchStrip2027(float x, float y, float h, bool full) {
+    const float s = uiScale_;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImGuiIO& io = ImGui::GetIO();
+    // The divider: the group is a thing apart from the menus (their Sculpt, Paint and Render are not these).
+    dl->AddLine(ImVec2(std::floor(x) + 0.5f, y + 3.0f * s), ImVec2(std::floor(x) + 0.5f, y + h - 3.0f * s), theme::u32(theme::tileBorder));
+    x += 8.0f * s;
+    if (!full) {
+        benchStripCellW_ = 0.0f;
+        benchStripH_ = h;
+        return drawBenchChip(x, y, h);
+    }
+    const float cellW = std::max(touchLayout() ? 44.0f : 26.0f, 26.0f) * s, pad = 10.0f * s, iconGap = 6.0f * s;
+    benchStripCellW_ = cellW;
+    benchStripH_ = h;
+    ImFont* font = ImGui::GetFont();
+    const float fs = ImGui::GetFontSize();
+    std::string pick, menu;
+    struct Cell { size_t i; float x, w; };
+    std::vector<Cell> cells;
+    float cx = x;
+    for (size_t i = 0; i < benches_.benches.size(); ++i) {
+        const bool active = benches_.benches[i].id == benches_.active;
+        const BenchDef* def = findBuiltinBench(benches_.benches[i].id);
+        const float w = active ? 2.0f * pad + ImGui::CalcTextSize(def ? def->icon : ICON_LC_STAR).x + iconGap +
+                                     ImGui::CalcTextSize(benchShownName(benches_.benches[i]).c_str()).x
+                               : cellW;
+        cells.push_back({i, cx, w});
+        cx += w;
+    }
+    int dropAt = -1; // while one of your own is dragged: the place it would take
+    if (!benchDrag_.empty()) {
+        float best = 1e9f;
+        for (const Cell& c : cells) {
+            if (benches_.benches[c.i].builtIn()) continue;
+            const float d = std::abs(io.MousePos.x - (c.x + c.w * 0.5f));
+            if (d < best) { best = d; dropAt = int(c.i); }
+        }
+    }
+    for (const Cell& c : cells) {
+        const Bench& b = benches_.benches[c.i];
+        const BenchDef* def = findBuiltinBench(b.id);
+        const char* icon = def ? def->icon : ICON_LC_STAR;
+        const std::string name = benchShownName(b);
+        const bool active = b.id == benches_.active;
+        ImGui::SetCursorScreenPos(ImVec2(c.x, y));
+        const std::string id = name + "##bench." + b.id;
+        const bool pressed = ImGui::InvisibleButton(id.c_str(), ImVec2(c.w, h), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+        const bool hovered = ImGui::IsItemHovered();
+        const bool held = ImGui::IsItemActive() && io.MouseDownDuration[0] > 0.5f && io.MouseDragMaxDistanceSqr[0] < 100.0f * s * s;
+        ImGui::LogText("%s", name.c_str());
+        if (ImGui::IsItemActive() && !b.builtIn() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 6.0f * s)) benchDrag_ = b.id;
+        const bool dragged = benchDrag_ == b.id;
+        if (dragged) {
+            // (a drag is no click: nothing to pick or open; the drop is settled after the loop, wherever the button is let go)
+        } else if ((pressed && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) || (held && benchMenu_.empty())) {
+            menu = b.id;
+            ImGui::ClearActiveID();
+        } else if (pressed && !held) {
+            if (active) menu = b.id; // the active one again: its menu (a finger or pen has no right button)
+            else pick = b.id;
+        }
+        if (dragged) benchDragTo_ = dropAt;
+        const ImVec2 a = ImGui::GetItemRectMin(), e = ImGui::GetItemRectMax();
+        if (active) dl->AddRectFilled(a, e, theme::u32(theme::accent), theme::rounding(h * 0.5f));
+        else if (hovered || dragged) dl->AddRectFilled(a, e, theme::u32(theme::headerHover, 0.8f), theme::rounding(h * 0.5f));
+        const ImU32 col = theme::u32(active ? theme::textOnAccent : hovered ? theme::textBright : theme::textDim);
+        const float ty = std::floor(a.y + (h - fs) * 0.5f);
+        const float iw = ImGui::CalcTextSize(icon).x;
+        if (active) {
+            dl->AddText(font, fs, ImVec2(a.x + pad, ty), col, icon);
+            dl->AddText(font, fs, ImVec2(a.x + pad + iw + iconGap, ty), col, name.c_str());
+        } else {
+            dl->AddText(font, fs, ImVec2(std::floor(a.x + (c.w - iw) * 0.5f), ty), col, icon);
+        }
+        const std::string title = std::string(tr("Bench:")) + " " + name;
+        const std::string help = std::string(def ? tr(def->help) : tr("Your own Bench: its trays and shelves as you left them.")) + " " +
+                                 tr("Click it again (or right-click) to rename, duplicate, reset or share it. Every tool stays in the menus and F3.");
+        ui::DelayedTooltip((title + "\n" + help).c_str()); // (a tooltip only: the status line would repeat the Bench pill)
+    }
+    if (dropAt >= 0 && benchDragTo_ >= 0 && !benchDrag_.empty()) { // the insert mark, on the near side of the Bench it would pass
+        for (const Cell& c : cells)
+            if (int(c.i) == dropAt) {
+                const float mx = io.MousePos.x < c.x + c.w * 0.5f ? c.x : c.x + c.w;
+                dl->AddRectFilled(ImVec2(mx - 1.0f * s, y), ImVec2(mx + 1.0f * s, y + h), theme::u32(theme::accent));
+            }
+    }
+    if (!benchDrag_.empty() && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) { // let go: the Bench takes the place it hovered, or none
+        if (benchDragTo_ >= 0) reorderBench(benchDrag_, benchDragTo_);
+        benchDrag_.clear();
+        benchDragTo_ = -1;
+    }
+    // + : a new Bench (a copy of this one) or a shared file.
+    ImGui::SetCursorScreenPos(ImVec2(cx + 2.0f * s, y));
+    const bool plus = ImGui::InvisibleButton("New Bench##bench.new", ImVec2(cellW, h));
+    {
+        const ImVec2 a = ImGui::GetItemRectMin(), e = ImGui::GetItemRectMax();
+        const bool hovered = ImGui::IsItemHovered();
+        if (hovered) dl->AddRectFilled(a, e, theme::u32(theme::headerHover, 0.8f), theme::rounding(h * 0.5f));
+        const ImVec2 ts = ImGui::CalcTextSize(ICON_LC_PLUS);
+        dl->AddText(ImVec2(std::floor((a.x + e.x - ts.x) * 0.5f), std::floor((a.y + e.y - ts.y) * 0.5f)),
+                    theme::u32(hovered ? theme::textBright : theme::textDim), ICON_LC_PLUS);
+        ui::HelpText("New Bench", nullptr, "A Bench of your own (a copy of this one), or open a Bench file someone shared.", "Benches");
+    }
+    if (plus) ImGui::OpenPopup("##bench.plus");
+    if (ImGui::BeginPopup("##bench.plus")) {
+        if (ImGui::MenuItem(tr(ICON_LC_COPY "  New Bench from this one"))) newBench();
+        if (ImGui::MenuItem(tr(ICON_LC_LAYOUT_GRID "  New Bench with every tool"))) newBench("", true);
+        if (ImGui::MenuItem(tr(ICON_LC_UPLOAD "  Open Bench file..."))) importBenchDialog();
+        ImGui::EndPopup();
+    }
+    benchMenuPopup(menu);
+    if (!pick.empty()) switchBench(pick);
+    return cx + 2.0f * s + cellW;
 }
 
 // The list the chip opens (also from the Classic title strip's "Bench:" note): every Bench, then this Bench's menu, new ones
@@ -2306,6 +2444,7 @@ ShellMetrics App::shellMetrics() const {
         m.benchBarH = benchBarHeight();
         m.bottomInset = homeIndicatorInset();
         m.overlaySides = touchLayout();
+        if (touchLayout() && bench2027Base()) m.titleH = std::max(m.titleH, 52.0f); // (the Bench pill is the only Bench switcher on touch: a 44 pt target inside the bar)
         if (libraryBrowser_.open() && !cleanView_) m.libraryH = LibraryBrowser::height(layout_, uiScale_); // (overlaid side shelves start below it)
         if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
         return m;
@@ -2585,8 +2724,25 @@ void App::drawStatusBar(const ShellGeometry& g) {
     const float saveMainW = 14.0f * s + 6.0f * s + std::max(textW(monoSmall, saveWord), textW(monoSmall, savedWord)) + 18.0f * s;
     const float saveW = saveMainW + buttonH;
     const bool saveShown = touchLayout() && g.title.w >= 500.0f * s && !benchChipMode();
+    // The 2027 Bench row (benchStrip2027): after the menus. Full (the active Bench a pill, the rest icons) from 1280 logical px; a narrower bar or
+    // More space: the one pill + list. Its width is kept out of the menus' way, so the menus fold behind >> before it is ever cut.
+    int stripForm = 0;
+    float stripW = 0.0f;
+    if (bench2027Base() && !benchChipMode()) {
+        const float cellW = std::max(touchLayout() ? 44.0f : 26.0f, 26.0f) * s;
+        const Bench* ab = findBench(benches_.active);
+        const BenchDef* ad = ab ? findBuiltinBench(ab->id) : nullptr;
+        const std::string an = ab ? benchShownName(*ab) : std::string();
+        const char* ai = ad ? ad->icon : ICON_LC_STAR;
+        const bool full = benchTabsShown() && float(g.title.w) / s >= 1280.0f && !moreSpace2027();
+        stripForm = full ? 2 : 1;
+        const float pillW = 20.0f * s + ImGui::CalcTextSize(ai).x + 6.0f * s + ImGui::CalcTextSize(an.c_str()).x;
+        stripW = 8.0f * s + (full ? pillW + cellW * float(std::max<size_t>(benches_.benches.size(), 1)) + 4.0f * s
+                                  : pillW + 12.0f * s + ImGui::CalcTextSize(ICON_LC_CHEVRON_DOWN).x + 8.0f * s);
+    }
+    benchStripForm_ = stripForm;
     auto menusRight = [&](bool presets, bool chip = false, bool bolt = false) { // where the menus must end
-        return right - searchW - 10.0f * s - (saveShown ? saveW + 8.0f * s : 0.0f) - (presets ? 3.0f * wsW + 2.0f * s + 14.0f * s : 0.0f) -
+        return right - stripW - searchW - 10.0f * s - (saveShown ? saveW + 8.0f * s : 0.0f) - (presets && !bench2027Base() ? 3.0f * wsW + 2.0f * s + 14.0f * s : 0.0f) - // (the 2027 layout's Benches are its workspaces: no 1 2 3)
                (chip && tierW > 0.0f ? tierW + 8.0f * s : 0.0f) - (bolt ? boltW + 6.0f * s : 0.0f) -
                (mayaLink ? linkW + 10.0f * s : 0.0f) - 12.0f * s;
     };
@@ -2599,7 +2755,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
     const float menusX = brandEnd + (showVersion ? versionW : 0.0f) + menusGap;
     const bool tierChip = tierW > 0.0f && menusX + menusWidth(menuCount) <= menusRight(true, true, true);
     const bool boltShown = menusX + menusWidth(menuCount) <= menusRight(true, tierChip, true);
-    const bool showPresets = menusX + menusWidth(menuCount) <= menusRight(true, tierChip, boltShown);
+    const bool showPresets = !bench2027Base() && menusX + menusWidth(menuCount) <= menusRight(true, tierChip, boltShown);
     if (!showPresets && menusX + menusWidth(menuCount) > menusRight(false)) searchW = buttonH + 4.0f * s; // just the icon
     int shownMenus = menuCount;
     // (with the Bench chip on a phone every menu may go behind >>)
@@ -2712,6 +2868,11 @@ void App::drawStatusBar(const ShellGeometry& g) {
         }
         x += moreW;
     }
+    if (stripForm) { // the 2027 Bench row: after the menus, a subtle divider apart from them (Sculpt / Paint / Render are menus AND Benches)
+        const float x0 = x + 4.0f * s;
+        x = drawBenchStrip2027(x0, o.y + inset + 2.0f * s, h - 2.0f * inset - 4.0f * s, stripForm == 2);
+        barSpans_.push_back({x0, x});
+    }
     const float menusEnd = x + 12.0f * s;
 
     // The Maya bridge is on (#42): Send to Maya, one click, left of the workspaces; never over the menus (a narrow
@@ -2737,10 +2898,13 @@ void App::drawStatusBar(const ShellGeometry& g) {
     // Modules: mode, brush, document, triangles, frame rate.
     std::vector<StatusModule> mods;
     int lockMod = -1, holdMod = -1; // Camera locked / a navigation hold key's move, when shown
+    bool modeRepeatsBench = false;  // the 2027 Bench row already says Sculpt / Paint: the orange mode tag would say it twice
     {
         const char* mode = paintMode_ ? "Paint" : "Sculpt";
         for (const char* t : {"tool.move", "tool.scale", "tool.rotate", "tool.gizmo_all"})
             if (const Action* a = actions_.find(t); a && a->checked && a->checked()) mode = a->label.c_str();
+        if (const Bench* ab = findBench(benches_.active); ab && bench2027Base())
+            modeRepeatsBench = (std::string_view(mode) == "Paint" && ab->mode == "paint") || (std::string_view(mode) == "Sculpt" && ab->mode == "sculpt");
         mods.push_back({ICON_LC_SQUARE_TERMINAL, "mode", upper(tr(mode)), true});
         std::string brush = brushName(brush_);
         if (doc_.activeBrush >= 0 && doc_.activeBrush < int(doc_.brushes.size())) brush = doc_.brushes[size_t(doc_.activeBrush)].name;
@@ -2817,6 +2981,8 @@ void App::drawStatusBar(const ShellGeometry& g) {
     const float sepW = style == Status::Terminal ? textW(monoSmall, " | ") : style == Status::TitleBlock ? 0.0f : 16.0f * s;
     // Drop the least important modules (from the file name inwards) until they fit beside the menus.
     std::vector<int> shown = {0, 1, 2, 3, 4};
+    if (bench2027Base()) shown.erase(std::remove(shown.begin(), shown.end(), 1), shown.end()); // (the 2027 Stroke Dock shows the brush: one home)
+    if (modeRepeatsBench) shown.erase(shown.begin()); // (a Move / Scale / Rotate tool, or Paint in the Sculpt Bench, still shows: the Bench doesn't say it)
     for (int m : {holdMod, lockMod}) // Camera locked, then the held move, beside the mode (never dropped but in the narrowest bar)
         if (m >= 0) shown.insert(shown.begin() + 1, m);
     for (int m : {ramMod, gpuMod}) // after the triangles, before the frame rate
@@ -3715,7 +3881,10 @@ void App::setFocusMode(bool on) {
     std::string hint = tr("Press %s to bring the panels back");
     if (const size_t at = hint.find("%s"); at != std::string::npos) hint.replace(at, 2, key);
     if (!on && status_ == hint) status_.clear(); // (the panels are back: the menu bar's copy of the note must not outlive it, artist-qa 12-12)
-    if (on && !layout_.focusHintSeen) { // once: say how to get the panels back (the menu bar and View > Show all panels stay too)
+    if (on && !layout_.focusHintSeen && touchLayout() && uiPrefs_.preview2027) { // (touch + 2027: the labeled Show panels pill is the way back, the key note would name a key it has not got)
+        layout_.focusHintSeen = true;
+        noteLayoutChanged();
+    } else if (on && !layout_.focusHintSeen) { // once: say how to get the panels back (the menu bar and View > Show all panels stay too)
         layout_.focusHintSeen = true;
         toastInViewport(hint, 2.5);
         noteLayoutChanged();
@@ -3767,7 +3936,7 @@ EdgeMetrics App::edgeMetrics() const {
         else em.bottomBand0 = timelineStripY_, em.bottomBand1 = timelineStripY_ + timelineStripH_;
         em.bandX0 = timelineBandX0_, em.bandX1 = timelineBandX1_;
     }
-    if (uiPrefs_.showAxes && !cleanView_) { // the corner gizmo's disc and the view's name under it
+    if (uiPrefs_.showAxes && !cleanView_ && !moreSpace2027()) { // the corner gizmo's disc and the view's name under it
         const glm::vec2 c = axisGizmoCentre();
         const float r = kAxisGizmoDisc * axisGizmoUnit() + 4.0f * s;
         em.avoid[0] = {c.x - r, c.y - r, 2.0f * r, 2.0f * r + ImGui::GetFontSize() + 6.0f * s};
@@ -4081,7 +4250,7 @@ void App::drawEdges() {
         dl->AddRectFilled(a, b, col, r);
         dl->PopClipRect();
         // The one-time bubble beside the folded left shelf's line on a touch screen: said once, gone for good after a tap or a while.
-        if (id == kEdgeLeftShelf && !e.open && touch && !shell_.libraryFolded && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
+        if (id == kEdgeLeftShelf && !e.open && touch && !uiPrefs_.preview2027 && !shell_.libraryFolded && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
             static double hintSince = 0.0;
             if (hintSince <= 0.0) hintSince = now;
             if (now - hintSince > 20.0) {
@@ -4109,7 +4278,7 @@ void App::drawEdges() {
             }
         }
         // The second time: the first stroke on a phone while the tools are folded and the first bubble is long gone (said for 6 s, once, never again).
-        if (id == kEdgeLeftShelf && !e.open && touch && std::min(io.DisplaySize.x, io.DisplaySize.y) / s < shell::kPhoneShortSide) {
+        if (id == kEdgeLeftShelf && !e.open && touch && !uiPrefs_.preview2027 && std::min(io.DisplaySize.x, io.DisplaySize.y) / s < shell::kPhoneShortSide) {
             static double sculptHintAt = 0.0;
             if (sculptHintAt <= 0.0 && drag_ == Drag::Stroke && layout_.handleHintSeen && !layout_.sculptHintSeen) {
                 sculptHintAt = now;
@@ -4173,7 +4342,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f * s, 4.0f * s));
     bool lineStart = true;
     int prevShown = -1; // the last item drawn on this line (contextual items may be skipped)
-    const bool folded = shelf == kShelfRight && rightShelfFolded_ && !layout_.customize;
+    const bool folded = shelf == kShelfRight && (rightShelfFolded_ || calm2027()) && !layout_.customize; // (calm: the view toggles share one View button)
     bool foldShown = false;
     // A one-row top shelf too narrow even with its icons alone (an iPad's 1032 pt): the last items go behind a labeled More
     // button, never cut off. The sliders and everything up to Intensity always stay (topShelfFold_, settled after the layout).
@@ -4210,7 +4379,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             lineStart = true;
             continue;
         }
-        if (folded && foldsIntoView(item)) { // one View button where the first of them was
+        if (folded && foldsIntoView(item, calm2027())) { // one View button where the first of them was
             if (foldShown) continue;
             foldShown = true;
             prevShown = i;
@@ -4219,6 +4388,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             indices.push_back(i);
             continue;
         }
+        if (item == "sep" && calm2027() && (prevShown < 0 || list[size_t(prevShown)] == "sep")) continue; // (what the dock has left a separator hanging)
         if (!shelfItemShown(shelf, item)) continue;
         if (i >= foldFrom) {
             moreItems.push_back(i);
@@ -4238,6 +4408,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         rects.push_back(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()));
         indices.push_back(i);
     }
+    if (std::all_of(moreItems.begin(), moreItems.end(), [&](int i) { return list[size_t(i)] == "sep"; })) moreItems.clear(); // (a lone separator behind More is nothing to open)
     ImRect moreRect(ImVec2(0, 0), ImVec2(0, 0));
     if (!moreItems.empty()) { // the folded items' button: the shelf's last, labeled, a pop-over with them in a row
         ImGui::SameLine(0.0f, 4.0f * s);
@@ -4368,7 +4539,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         if (settling) {
             // (the next frame, until it has arrived)
         } else if (shelf == kShelfRight && !layout_.customize) { // fold the view toggles when the shelf is too tall
-            const int folds = int(std::count_if(list.begin(), list.end(), [](const std::string& id) { return foldsIntoView(id); }));
+            const int folds = int(std::count_if(list.begin(), list.end(), [this](const std::string& id) { return foldsIntoView(id, calm2027()); }));
             if (!rightShelfFolded_ && folds > 0 && needed > r.h + 0.5f) {
                 rightShelfFolded_ = true;
                 rightShelfFoldH_ = r.h;
@@ -4484,6 +4655,15 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
 // Customize mode so they can still be moved or removed.
 bool App::shelfItemShown(int shelf, const std::string& item) const {
     if (layout_.customize) return true;
+    // The calm 2027 layout: the Stroke Dock is the one home of Add / Sub, Size, Intensity and symmetry (owner 12-19: the same settings twice).
+    if (shelf == kShelfTop && calm2027() &&
+        (item == "draw.raise" || item == "draw.lower" || item == "widget.draw_size" || item == "widget.strength" || item == "transform.symmetry_x" ||
+         item == "transform.symmetry_y" || item == "transform.symmetry_z"))
+        return false;
+    // The calm 2027 layout keeps the Benches in the menu row, and a Bench sets the mode: the Sculpt / Paint pair here would be a second home (P still paints).
+    if (shelf == kShelfTop && bench2027Base() && (item == "draw.sculpt" || item == "draw.paint")) return false;
+    // Radial symmetry: the lone "R" behind a More button; it moves into the Stroke Dock beside X Y Z.
+    if (shelf == kShelfTop && calm2027() && item == "transform.symmetry_radial") return false;
     if (item.rfind("control:", 0) == 0) { // a palette's control: not while its palette hides it (measured by drawPinnedControl;
         const auto it = pinnedControls_.find(pinnedPlaceKey(shelf, item)); // drawShelf looks for it again after its layout)
         return it == pinnedControls_.end() || !it->second.missing;
@@ -4648,7 +4828,9 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
                         shelf == kShelfRight ? std::floor(40.0f * s * shelfFit_[shelf]) : 0.0f);
     } else if (item == "widget.view_fold") {
         // The folded view toggles (rightShelfFolded_): one button, lit while any of them is on, opening their list.
-        const char* ids[] = {"view.turntable", "view.ortho", "view.floor_grid", "view.flat_shading", "view.unlit"};
+        std::vector<const char*> ids = {"view.turntable", "view.ortho", "view.floor_grid", "view.flat_shading", "view.unlit"};
+        if (calm2027()) // (Solo lives in Tool > Parts, the mask tool on the Tool Shelf: one home each; the View menu and F3 keep the toggles)
+            for (const char* more : {"view.wire", "view.facegroups", "view.vertexpaint"}) ids.push_back(more);
         bool anyOn = false;
         for (const char* id : ids)
             if (const Action* a = actions_.find(id); a && a->checked && a->checked()) anyOn = true;
