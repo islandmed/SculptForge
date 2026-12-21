@@ -9625,6 +9625,17 @@ constexpr Entry kGerman[] = {
      "Die 2027-Vorschau ausschalten und dein Layout genau so zurückholen, wie es war"},
     {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
      "Die 2027-Vorschau ausschalten und dein Layout genau so zurückholen, wie es beim Einschalten war: Leisten, Ablagen, Mein Panel, Panelgrößen und Fensterplätze sowie dein gespeichertes Layout (die Vorschau rührt es nie an)."},
+    // --- Roll stroke (Stroke settings) ---
+    {"Roll stroke",
+     "Abrollstrich"},
+    {"Roll stroke width follows pressure",
+     "Abrollstrich-Breite folgt dem Druck"},
+    {"A harder press lays a wider strip.",
+     "Stärkerer Druck legt einen breiteren Streifen an."},
+    {"Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+     "Legt das Alpha als einen durchgehenden Streifen entlang der Kurve an, ein ganzes Alpha pro Stempel. Abstand wird nicht verwendet."},
+    {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
+     "Legt das Alpha wie ein Band entlang des Strichs an, ein ganzes Alpha nach dem anderen ohne Lücken: Nähte, Stiche, Reißverschlüsse und Profile in einem Streifen. Funktioniert mit den Strichtypen Punkte und Träger Strich."},
 };
 
 } // namespace

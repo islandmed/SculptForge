@@ -484,6 +484,19 @@ const Generated kGenerated[] = {
              return std::clamp(line * (0.4f + 0.8f * wear) + 0.15f * wear - 0.35f * pit - 0.5f * check, 0.0f, 1.0f) * squareEdge(u, v);
          });
      }},
+    {"Stitch Strip", "A seam with slanted stitches that repeats edge to edge along its length: for Roll, so one alpha after another reads as one unbroken seam.",
+     [] {
+         return generate("Stitch Strip", [](float u, float v) {
+             // Four stitches a tile (a period of 0.5 divides the stamp's 2), none cut by the tile's ends: the pattern is the same
+             // at the top and at the bottom edge, and fades only across (u), so tiles laid end to end have no join.
+             const float pitch = 0.5f;
+             const float cy = (std::floor(v / pitch) + 0.5f) * pitch;
+             const float seam = 0.3f * (1.0f - smooth01(std::abs(u) / 0.045f)); // the sewn-together line
+             const float d = segmentDistance(u, v, -0.34f, cy - 0.1f, 0.34f, cy + 0.1f);
+             const float stitch = 1.0f - smooth01(d / 0.06f);
+             return std::max(seam, stitch) * smooth01((1.0f - std::abs(u)) / 0.3f);
+         });
+     }},
 };
 
 // Creature Skin (core/CreatureSkin.h): rows in parallel, then stretched to 0..1 between the 0.05% and 99.95% levels
@@ -719,6 +732,10 @@ BrushAlpha BrushAlpha::square() {
     return generate("Square", [](float u, float v) {
         return smooth01((1.0f - std::max(std::abs(u), std::abs(v))) / 0.2f);
     });
+}
+
+BrushAlpha BrushAlpha::band() {
+    return generate("Band", [](float u, float) { return smooth01((1.0f - std::abs(u)) / 0.2f); });
 }
 
 BrushAlpha BrushAlpha::noise(uint32_t seed) {

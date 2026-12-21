@@ -3685,6 +3685,8 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
     lastX_ = x;
     lastY_ = y;
     strokePath_.reset(x, y);
+    rollTiler_ = RollTiler();
+    rollStroke_ = alphaOptions_.roll && (strokeType_ == StrokeType::Dots || strokeType_ == StrokeType::LazyMouse);
     dabQueue_.clear();
     dabSeconds_ = prepSeconds_ = 0.0; // measured again: the mesh and the brush may have changed
     // Predictive strokes (AsyncStroke.cpp): the solver thread, the ghost's first estimate (the picked triangle);
@@ -3873,7 +3875,8 @@ void App::strokeTo(float x, float y) {
         }
         firstDabPending_ = false;
         lastStrokePressure_ = strokePressure();
-        if (asyncStroke_) dabQueue_.push({lastX_, lastY_, lastStrokePressure_, true}); // (the solver thread places it)
+        if (rollStroke_) rollTiler_.begin(lastX_, lastY_, lastStrokePressure_); // (Roll: the strip begins here; its tiles come with the path)
+        else if (asyncStroke_) dabQueue_.push({lastX_, lastY_, lastStrokePressure_, true}); // (the solver thread places it)
         else dabAt(lastX_, lastY_, lastStrokePressure_, true);
     }
 
@@ -3883,12 +3886,20 @@ void App::strokeTo(float x, float y) {
     // dab of a long gap before the next look at the pointer made the gaps longer still, until the stroke was one
     // straight line. The interactive loop works through the queue for a limited time per frame (drainStrokeDabs),
     // and a gap between samples that is long is drawn as a curve (core/StrokePath.h).
-    const float spacing = dabSpacingPx(radiusPx_, recipe ? recipe->spacing : 0.15f); // (tiny brushes: closer)
+    // Roll: a mark every tile (the alpha's length), each pair of marks one tile (core/RollStroke.h).
+    const bool rolling = rollStroke_ && rollTiler_.active();
+    const float spacing = rolling ? rollTilePx(radiusPx_) : dabSpacingPx(radiusPx_, recipe ? recipe->spacing : 0.15f); // (tiny brushes: closer)
     const float p0 = lastStrokePressure_, p1 = strokePressure();
     strokeScratch_.clear();
     // (a Shift line stays straight: no curve through its corner)
     strokePath_.addSample(x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, strokeScratch_);
-    for (const PathDab& d : strokeScratch_) dabQueue_.push(d);
+    if (rolling) {
+        for (const PathDab& d : strokeScratch_) rollTiler_.mark(d, rollScratch_);
+        for (const PathDab& d : rollScratch_) dabQueue_.push(d);
+        rollScratch_.clear();
+    } else {
+        for (const PathDab& d : strokeScratch_) dabQueue_.push(d);
+    }
     lastX_ = x;
     lastY_ = y;
     lastStrokePressure_ = p1;
@@ -3910,7 +3921,8 @@ void App::strokeTo(float x, float y) {
         }();
         // (the queued work: the tier's stroke_backlog_ms, SF_TIER_STROKE_BACKLOG_MS; more for a large brush)
         const double backlogSeconds = strokeBacklogSecondsFor(radiusPx_, currentTierConfig().budgets.strokeBacklogMs / 1000.0);
-        dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
+        if (!rolling) // (a thinned tile leaves a gap in the strip: Roll keeps every one)
+            dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
     } else {
         drainStrokeDabs(0.0); // scripts, UI tests and recordings place every dab at once, as before
     }
@@ -3948,7 +3960,7 @@ void App::drainStrokeDabs(double budgetSeconds) {
         const PathDab d = dabQueue_.pop();
         const auto dabStart = std::chrono::steady_clock::now();
         const bool wasRescaled = live && live->rescaled;
-        dabAt(d.x, d.y, d.pressure, d.stamp);
+        dabAt(d);
         ++placed;
         if (live && !wasRescaled && live->rescaled && slowWiden()) {
             live->resendLater = true;
@@ -3984,7 +3996,7 @@ void App::drainStrokeDabs(double budgetSeconds) {
     }
 }
 
-void App::dabAt(float x, float y, float pressure, bool stamp) {
+void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float rollAngle) {
     // (tests: SF_DAB_DELAY_MS slows every dab, on the stroke thread too, so a stroke is still draining when the next input comes)
     static const int delayMs = [] {
         const char* v = std::getenv("SF_DAB_DELAY_MS");
@@ -4007,7 +4019,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     const Camera cam = dabView_ ? dabView_->camera : partCamera(); // (a moved linked copy: its own space)
     const glm::vec2 pathPoint(x, y); // (before any scatter: the rake follows the stroke itself)
     const BrushRecipe* recipe = st.recipe;
-    if (recipe && recipe->jitter > 0.0f) {
+    if (recipe && recipe->jitter > 0.0f && !roll) { // (a rolled tile stays on the strip)
         // Deterministic per-stroke scatter (xorshift).
         auto rnd = [this] {
             jitterSeed_ ^= jitterSeed_ << 13;
@@ -4069,7 +4081,8 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     p.eye = cam.position(), p.hasEye = !cam.ortho;
     p.pickDir = cam.ortho ? cam.forward() : hit.position - cam.position();
     p.pickNormal = glm::length(hit.normal) > 0.0f ? glm::normalize(hit.normal) : glm::vec3(0.0f);
-    p.radius = baseRadius * (st.pressureSize ? std::max(pressure, 0.05f) : 1.0f) * dabRadiusScale_;
+    // (a rolled tile keeps its whole length, one alpha per tile: pressure narrows the strip instead, Roll > Width)
+    p.radius = baseRadius * (st.pressureSize && !roll ? std::max(pressure, 0.05f) : 1.0f) * dabRadiusScale_;
     { // (the view's scale at the dab, kept with a Forge Ink dab record: detail depth is picked from it, never re-derived)
         const float wpp = cam.worldPerPixel(hit.position, canvasH);
         p.pxPerUnit = wpp > 0.0f ? 1.0f / wpp : 0.0f;
@@ -4111,8 +4124,17 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     }
     if (st.pool && !st.pool->empty()) p.alpha = st.pool->pick(alphaSeed_).get(); // (the stroke's pool keeps it alive)
     alphaRake_.update(pathPoint);
-    dabAngle_ += alphaDabAngle(st.alphaOptions, alphaRake_, alphaSeed_);
-    if (const AlphaDabJitter j = alphaDabJitter(st.alphaOptions, alphaSeed_); j.scale != 1.0f || j.offset != glm::vec2(0.0f)) {
+    if (roll) { // Roll (core/RollStroke.h): the alpha's top along the path, whole and square, as wide as pressure says (Width)
+        dabAngle_ += rollAngle + glm::radians(st.alphaOptions.angle);
+        p.focal = -1.0f; // (Falloff off: the tile fills its square to the corners, so the next one meets it with no gap)
+        if (!p.alpha || p.alpha->empty()) { // (no alpha: a plain flat band)
+            static const BrushAlpha band = BrushAlpha::band();
+            p.alpha = &band;
+        }
+        if (st.alphaOptions.rollWidth) p.alphaWidth = rollWidthFor(pressure);
+    } else
+        dabAngle_ += alphaDabAngle(st.alphaOptions, alphaRake_, alphaSeed_);
+    if (const AlphaDabJitter j = roll ? AlphaDabJitter() : alphaDabJitter(st.alphaOptions, alphaSeed_); j.scale != 1.0f || j.offset != glm::vec2(0.0f)) {
         p.radius *= j.scale;
         // Moved on the screen's plane, kept on the surface (along the tangent plane at the hit).
         glm::vec3 move = cam.rotate(glm::vec3(j.offset.x, j.offset.y, 0.0f)) * p.radius;
@@ -4184,6 +4206,13 @@ void App::flushGrab() {
 
 void App::endStroke() {
     flushGrab(); // (Move: the last samples' move)
+    if (rollTiler_.active()) { // Roll: the last tile, when half a tile or more is left (or the only one: a click)
+        rollScratch_.clear();
+        rollTiler_.end(lastX_, lastY_, lastStrokePressure_, rollTilePx(radiusPx_), rollScratch_);
+        for (const PathDab& d : rollScratch_) dabQueue_.push(d);
+        rollScratch_.clear();
+    }
+    rollStroke_ = false;
     if (asyncStroke_) solverWait(); // (the dabs in flight; then the solver thread is idle)
     doc_.sculptor.microBaseFuse = true; // (big dabs on a micro level's base: these go through together)
     drainStrokeDabs(0.0); // the dabs still waiting belong to this stroke

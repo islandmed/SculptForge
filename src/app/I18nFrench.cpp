@@ -9745,6 +9745,17 @@ constexpr Entry kFrench[] = {
      "Désactive l'aperçu 2027 et remet votre disposition exactement comme elle était"},
     {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
      "Désactive l'aperçu 2027 et remet votre disposition exactement comme elle était à son activation : étagères, tiroirs, Mon panneau, tailles des panneaux et places des fenêtres, ainsi que votre disposition enregistrée (l'aperçu n'y touche jamais)."},
+    // --- Roll stroke (Stroke settings) ---
+    {"Roll stroke",
+     "Trait en rouleau"},
+    {"Roll stroke width follows pressure",
+     "Largeur du trait en rouleau selon la pression"},
+    {"A harder press lays a wider strip.",
+     "Une pression plus forte trace une bande plus large."},
+    {"Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+     "Déroule l'alpha le long de la courbe en une seule bande continue, un alpha entier par tampon. L'Espacement n'est pas utilisé."},
+    {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
+     "Déroule l'alpha le long du trait comme un ruban, un alpha entier après l'autre sans espace : coutures, piqûres, fermetures éclair et crampons en une seule bande. Fonctionne avec les types Points et Trait lent."},
 };
 
 } // namespace

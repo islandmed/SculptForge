@@ -659,7 +659,7 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     struct Cell { float w; int kind; };
     const bool dyn = doc_.sculptor.dyntopo.enabled;
     const float sliderW = (touchLayout() ? 154.0f : 172.0f) * s; // (touch: X Y Z R are four 44 px buttons, the sliders give the room)
-    std::vector<Cell> cells = {{112.0f * s, 0}, {(touchLayout() ? 176.0f : 150.0f) * s, 6}, {sliderW, 1}, {sliderW, 2}, {sliderW, 3}, {88.0f * s, 4}};
+    std::vector<Cell> cells = {{112.0f * s, 0}, {(touchLayout() ? 176.0f : 150.0f) * s, 6}, {sliderW, 1}, {sliderW, 2}, {sliderW, 3}, {88.0f * s, 4}, {108.0f * s, 7}};
     if (dyn) cells.push_back({150.0f * s, 5});
     const float maxInner = std::max(220.0f * s, std::min(canvas.w - 2.0f * margin, 1000.0f * s) - 2.0f * pad);
     std::vector<std::vector<Cell>> rows(1);
@@ -819,6 +819,7 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                     ImGui::SetNextItemWidth(c.w);
                     drawDetailSlider("##dock2027.detail");
                     break;
+                case 7: ui::ActionButton(*this, "stroke.roll", ImVec2(c.w, rowH)); break; // Roll (core/RollStroke.h)
                 default: ui::Segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z", "transform.symmetry_radial"}, c.w); break; // (R: radial, moved here from the tool row)
                 }
                 ImGui::PopID();

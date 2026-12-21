@@ -1176,6 +1176,8 @@ void App::drawPalette_Script() {
 void App::drawPalette_Stroke() {
     drawStrokeGrid(*this, GridMode::Palette); // Pickers.cpp, as in the stroke picker
     drawOptionRow(*this, {"stroke.continuous"});
+    drawOptionRow(*this, {"stroke.roll"}); // Roll (core/RollStroke.h), and its Width when it is on
+    if (alphaOptions_.roll) drawOptionRow(*this, {"stroke.roll_width"});
 }
 
 void App::drawPalette_Tool() {

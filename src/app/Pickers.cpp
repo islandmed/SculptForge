@@ -1531,6 +1531,7 @@ void drawPickers(App& app) {
                     // Continuous (#31) here too, beside the strokes, as in the Stroke palette (#43)
                     ImGui::Spacing();
                     ui::ActionButton(app, "stroke.continuous", ImVec2(-1.0f, 0.0f));
+                    ui::ActionButton(app, "stroke.roll", ImVec2(-1.0f, 0.0f)); // Roll (core/RollStroke.h)
                 }
                 ImGui::End();
                 break;

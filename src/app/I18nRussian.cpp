@@ -9499,6 +9499,17 @@ constexpr Entry kRussian[] = {
      "Выключить предпросмотр 2027 и вернуть ваш макет точно таким, каким он был"},
     {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
      "Выключить предпросмотр 2027 и вернуть ваш макет точно таким, каким он был при включении: полки, лотки, Моя панель, размеры панелей и места окон, а также ваш сохранённый макет (предпросмотр его не трогает)."},
+    // --- Roll stroke (Stroke settings) ---
+    {"Roll stroke",
+     "Штрих прокаткой"},
+    {"Roll stroke width follows pressure",
+     "Ширина штриха прокаткой зависит от нажима"},
+    {"A harder press lays a wider strip.",
+     "Более сильный нажим создаёт более широкую полосу."},
+    {"Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+     "Укладывает альфу вдоль кривой одной непрерывной полосой, по одной целой альфе на отпечаток. Интервал не используется."},
+    {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
+     "Укладывает альфу вдоль штриха как ленту, одну целую альфу за другой без разрывов: швы, стежки, молнии и протекторы одной полосой. Работает с типами штриха Точки и Ленивый штрих."},
 };
 
 } // namespace

@@ -9516,6 +9516,17 @@ constexpr Entry kJapanese[] = {
      "2027プレビューをオフにして、レイアウトを元のとおりに戻します"},
     {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
      "2027プレビューをオフにして、オンにしたときのままにレイアウトを戻します：シェルフ、トレイ、マイパネル、パネルのサイズとウィンドウの位置、保存したレイアウト（プレビューは一切変更しません）。"},
+    // --- Roll stroke (Stroke settings) ---
+    {"Roll stroke",
+     "ロールストローク"},
+    {"Roll stroke width follows pressure",
+     "ロールストローク幅を筆圧に連動"},
+    {"A harder press lays a wider strip.",
+     "筆圧が強いほど幅の広い帯になります。"},
+    {"Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+     "アルファを曲線に沿って切れ目のない1本の帯として配置します（1スタンプにつきアルファ1つ分）。間隔は使用されません。"},
+    {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
+     "テープのようにストロークに沿ってアルファを隙間なく連続配置します：縫い目、ステッチ、ジッパー、トレッドを1本の帯で表現できます。ドットおよびレイジーストロークタイプに対応しています。"},
 };
 
 } // namespace

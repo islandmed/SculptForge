@@ -5979,6 +5979,17 @@ constexpr Entry kItalian[] = {
      "Disattiva l'anteprima 2027 e rimetti il tuo layout esattamente com'era"},
     {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
      "Disattiva l'anteprima 2027 e rimetti il tuo layout esattamente com'era quando l'hai attivata: barre, vassoi, Il mio pannello, dimensioni dei pannelli e posizioni delle finestre, e il tuo layout salvato (l'anteprima non lo tocca mai)."},
+    // --- Roll stroke (Stroke settings) ---
+    {"Roll stroke",
+     "Tratto a rullo"},
+    {"Roll stroke width follows pressure",
+     "La larghezza del tratto a rullo segue la pressione"},
+    {"A harder press lays a wider strip.",
+     "Una pressione maggiore traccia una striscia più larga."},
+    {"Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+     "Stende l'alfa lungo la curva come un'unica striscia continua, un alfa intero per timbro. La Spaziatura non viene usata."},
+    {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
+     "Stende l'alfa lungo il tratto come un nastro, un alfa intero dopo l'altro senza spazi: cuciture, impunture, cerniere e battistrada in un'unica striscia. Funziona con i tipi Punti e Tratto ritardato."},
 };
 
 } // namespace
