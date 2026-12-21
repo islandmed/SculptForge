@@ -8,7 +8,7 @@ safe_area 0 24 0 20
 wait 0.6
 run new_sphere subdivisions=3
 wait_idle 10
-run ui_2027 on=true light=false
+run ui_2027 on=true calm=false light=false
 wait_idle 20
 action view.figure_head
 wait_idle 10

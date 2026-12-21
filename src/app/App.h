@@ -102,6 +102,7 @@
 #include "link/PhoneLink.h"
 #include "link/Qr.h"
 #include "render/Camera.h"
+#include "render/GlassBackdrop.h"
 #include "render/Renderer.h"
 
 #include <SDL3/SDL.h>
@@ -135,6 +136,8 @@ class ChildProcess; // ai/Process.h (the updater's restart)
 }
 
 struct ImRect; // imgui_internal.h
+struct ImDrawList;
+
 namespace sf {
 
 // macOS: SDL's fractional wheel deltas are a trackpad's or Magic Mouse's precise scroll (PreciseWheelZoom). Elsewhere
@@ -2022,6 +2025,10 @@ private:
     void drawHardwareTierSection();
     void drawTierCard();               // once per machine, after calibration (or a hardware change); never blocks
     bool tierCardCovered() const;      // a modal card is over it: the tier card waits (not drawn, no input)
+    bool calibrationQuiet() const;     // a finger screen's first session: the machine check shows nothing and runs only while idle
+    bool calibrationBoxShown() const;
+    bool tierCardShowing() const;
+    int calibrationBoxFramesOnTouch() const; // (a check that was quiet all along reads 0)
     bool tierCardEvent(const SDL_Event& e); // its buttons take the press (never the canvas); Esc and Enter put it away
     void dismissTierCard();            // Got it, the close, Esc, Enter: not again on this machine (saved)
     void tierCardFromDisk();           // UI tests' restart: shown again unless the saved profile puts it away
@@ -2768,6 +2775,20 @@ private:
 
     // The 2027 preview (Ui2027.cpp), Preferences > Experimental: the Ember look, the Tool Shelf and the Stroke Dock over the 3D view.
     void setPreview2027(bool on);
+    void tickSwitch2027();           // top of a start's second frame: 2027 for everyone, once (the layout is kept first)
+    // The first session (a new install's start, or the session that switched somebody): one pop-up at most, everything else waits.
+    bool quietStart() const { return quietSwitch_ || (calmStart() && startPickAllowed()); }
+    void applyTouchStartState(); // 2027 on a touch screen, first session: Library closed, Tools as its tab, the dock as its one-row bar
+    void frameForTouch2027(const AABB& box);
+    void noteFramed2027();             // the camera as framed just now
+    bool viewUntouched2027() const;    // no zoom, pan or orbit since then (or since a Frame tap)
+    glm::vec2 freeCentre2027() const;
+    void tickFrame2027();        // touch 2027: the model framed in the free area (first draw, and after the screen turns)
+    bool switch2027Allowed() const;  // a real start, or a test that asks (`env SF_SWITCH_2027 1`)
+    void keepLook2027Mark();         // after a save: the mark beside ui.json (an older version drops keys it does not know)
+    void drawSwitchNote2027(const CanvasRect& canvas);
+    void drawBackChip2027(const CanvasRect& canvas);
+    float backChipWidth2027() const; // the quiet Back to my layout chip beside History (0: none, a phone has it in More)
     // The preview keeps the layout in use exactly as it was (the layout, the saved layout and when, ImGui's window settings) in
     // ui.preview-before.json and puts all of it back when it goes off ("Back to my layout"); meanwhile Save my layout / Restore my saved
     // layout work on the preview's own slot, so the member's saved layout is never touched.
@@ -2776,12 +2797,37 @@ private:
     void backToMyLayout() { if (uiPrefs_.preview2027) setPreview2027(false); }
     std::string preview2027BeforePath() const { return configDir_.empty() ? std::string() : configDir_ + "ui.preview-before.json"; }
     Json preview2027Before_;           // the same, in memory (the file is for a restart in between)
+    bool ownUiOk_ = false;          // this start read its own ui.json (not damaged, not from a newer version)
+    bool switch2027Pending_ = false; // a start whose one switch to 2027 is still to be looked at (tickSwitch2027)
+    bool switch2027Note_ = false;    // the note after switching somebody who had their own layout: the way back, until closed
+    bool quietSwitch_ = false;       // this session switched them: no other pop-up
     std::string pendingIniRestore_;    // ImGui's window settings to load at the top of the next frame (never inside a window being drawn)
     void drawExperimental2027();   // its switches in Preferences > Experimental
     void drawPreview2027();        // the shelf, its flyout and the dock (after the shell, before the edge lines)
     void drawToolShelf2027(const CanvasRect& canvas, float dockTop);
     void drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut);
+    bool pocketDock2027(const CanvasRect& canvas) const;  // too narrow for the open dock
+    bool compactDock2027(const CanvasRect& canvas) const; // touch: the dock as its one-row bar (folded, a tight view, a narrow tablet)
+    void drawDockBrush2027(ImDrawList* dl, int i, BrushType bt, float brushW, float tileH);
+    void drawDockLibrary2027(ImDrawList* dl, float libW, float tileH);
+    void drawTabletDock2027(const CanvasRect& canvas, float dockBottom, float e, CanvasRect& dockOut); // the open dock on a tablet: two rows
     void pickBrush2027(BrushType type);
+    // The calm layout and "more space" (owner 12-20): calm2027() = the preview with its declutter on (duplicates gone: one home for each control);
+    // moreSpace2027() = the preview in focus mode (Shift+Tab, View > Hide all panels): the Tool Shelf, rails, View Figure, gizmo and History
+    // are away and the dock is one bottom pill (drawStrokePill2027) with a labeled Show panels button.
+    bool calm2027() const { return uiPrefs_.preview2027 && uiPrefs_.preview2027Calm; }
+    bool moreSpace2027() const { return uiPrefs_.preview2027 && layout_.focusMode; }
+    void setCalm2027(bool on);                      // the calm layout on or off: the left rail and the brush row fold or come back
+    void drawShelvesTab2027(const CanvasRect& canvas); // a hidden shelf always leaves a labelled "Show panels" tab at the view's edge (owner bug 12-20)
+    void showShelvesBack2027();
+    void drawStrokePill2027(const CanvasRect& canvas); // the "more space" state of the dock: brush, Add / Sub, Size, Intensity, Falloff, Show panels
+    void drawPanelToggles2027();                    // View > Panels: every panel on its own switch
+    bool phone2027() const;                         // the preview on a phone (Ui2027Phone.cpp): no shelves, the pill, two sheets
+    void drawPhone2027(const CanvasRect& canvas);
+    void drawPhoneToolsSheet2027(float inner);
+    void drawPhoneMoreSheet2027(float inner, bool falloff);
+    void drawFalloffSlider2027(const char* id);     // the Stroke Dock's Falloff slider and its curve (the phone pill draws them too)
+    void drawFalloffCurve2027(const char* id, ImVec2 size);
     struct Preview2027 {
         int flyout = -1;                  // the family whose flyout is open, else -1
         bool pressDrag = false;           // the flyout opened on this press: a release over an item picks it
@@ -2793,6 +2839,8 @@ private:
         bool scrimDown = false;           // a press began on the scrim under an open flyout: it stays until the button is up
         CanvasRect axisRect;              // the view-axis widget (the shelf keeps clear of it)
         CanvasRect shelf, dock, flyoutRect; // as last drawn: the tests and the input check where they are
+        CanvasRect rail, sheetRect, back;   // a phone: Undo / Redo / Frame / View and the open sheet; Back to my layout
+        int sheet = 0;                      // a phone: 0 none, 1 Tools, 2 More, 3 View
         int shelfColumns = 1;
         std::array<ImVec2, ui2027::kFamilyCount + 2> tileCenter{}; // the shelf's tiles, as last drawn (the tests press and drag from them)
         int dockRows = 1;
@@ -2803,7 +2851,27 @@ private:
         ImVec2 curveLastUpPos{0.0f, 0.0f}, curveDownPos{0.0f, 0.0f};
         bool curveResetHeld = false;      // a double-click reset the falloff curve: the press that is still down does not drag it back
         float shelfTop = 0.0f;            // where the open shelf starts (under the view-axis widget when that is on its side)
+        bool glassDrawn = false;          // a glass panel was drawn since the last capture (the blur behind it is only made then)
+        float shelfT = 1.0f, dockT = 1.0f; // how open each panel is, 0 = its pill, 1 = open: eased toward the target over ~180 ms (a fold is a short glide, not a pop)
+        float pillT = 0.0f;               // the more-space pill's fade (0 = away, 1 = shown)
+        bool shelfInit = false, dockInit = false, pillInit = false, pocketInit = false, hintDrawn = false, shelvesTab = false; // the eases start at their target (a saved fold shows no glide at launch)
+        float framedDistance = 0.0f;       // the view as it was last framed (a view still there is framed again after a turn)
+        glm::vec3 framedTarget{0.0f};
+        glm::quat framedTurn{1.0f, 0.0f, 0.0f, 0.0f};
+        glm::vec2 centre{0.0f}, viewSize{0.0f}; // last steady frame: the middle of the free area (camera shift), the view's size
+        float aspect = 1.0f;                    // and the camera's aspect then
+        glm::vec2 offset{0.0f};                 // the view's shift from that middle, as a touched view keeps it
+        bool refit = false;                     // the view was untouched when its size changed
+        bool framed = false;      // the model was framed in the free area (touch)
+        int sheetPortrait = -1;   // how the screen stood when the narrow tablet's More sheet opened
+        bool dirInMore = false;   // a phone's one-row pill left Add / Sub to More
+        float floorY = 0.0f;      // a phone: the top of the pill and what stands on its line
+        int reframeIn = 0;        // frames until the view is set after its size changed
     } p27_;
+    GlassBackdrop glassBackdrop_;         // the 2027 preview's blur behind its glass (render/GlassBackdrop.h)
+    bool glassBlurReady_ = false;         // the last capture worked: the panels show it
+    void captureGlassBackdrop(int fbW, int fbH); // after the view is drawn, before the interface is (a no-op unless glass was drawn this frame)
+    GLuint glassBlurTexture();            // the blurred frame for a glass panel, or 0 (solid panels, no blur yet, or not supported here)
     bool deckApplied_ = false;        // what the link was last told
     uint64_t deckRev_ = 0;
     std::string deckLastState_;
@@ -3248,6 +3316,7 @@ private:
 public:
     const std::string& activeBench() const { return benches_.active; }
     void switchBench(std::string id);                       // keeps the active one's layout, then shows `id`'s
+    void keepCalmShelves(UiLayout& next) const;             // calm 2027: a Bench change keeps the folded rail and brush row
     void resetBench(std::string id);                        // back to the built-in arrangement (a user Bench: to Sculpt's)
     // A user Bench, a copy of `copyOf` (default the active one); everyTool: its trays show every Tool section.
     std::string newBench(const std::string& copyOf = "", bool everyTool = false);
@@ -3264,7 +3333,17 @@ public:
     // Phones and short windows (under 760 x 560 logical px, SculptForge layout): no strip; one "[icon] Sculpt v" chip in the
     // menu bar opens the list (a phone held sideways kept a sliver of canvas under a strip, artist-qa 12-06).
     bool benchChipMode() const;
+    // The 2027 calm layout keeps the Benches in the menu row, after the menus (Shell.cpp drawBenchStrip2027): the active Bench an Ember
+    // pill with its name, the others icons, + new; a narrow bar or More space folds it to the one pill + list. Never a tab strip under the bar.
+    bool bench2027Base() const { return uiPrefs_.preview2027 && uiPrefs_.preview2027Calm && sculptForgeLayout() && !cleanView_ && !hideUi_; }
+    int benchStripForm() const { return benchStripForm_; } // 0 none, 1 the pill, 2 the full row (drawn last frame)
 private:
+    int benchStripForm_ = 0;
+    float benchStripCellW_ = 0.0f, benchStripH_ = 0.0f; // (UI tests: the touch targets)
+    std::string benchDrag_;                                 // a user Bench being dragged along the strip
+    int benchDragTo_ = -1;
+    float drawBenchStrip2027(float x, float y, float h, bool full);
+    void reorderBench(const std::string& id, int toIndex);  // a user Bench to a place among the user's (the built-ins stay first, in order)
     Bench* findBench(const std::string& id);
     Json benchesJsonNow() const;                            // benches_ with the active one's layout as it is now
     void readBenches(const Json& j, bool own, bool hadLayout);
@@ -3289,6 +3368,20 @@ private:
     bool calmStart() const;        // this run is a new install's first start (calmFirstStart_, or a test that asked)
     bool calmSceneDone_ = false;   // the lit scene and the Clay brush were applied
     double startBarShownAt_ = -1.0; // when the bar first drew (it folds itself away, as New, after a long while unanswered)
+    // The interface choice before the question (PanelStartPick.cpp, StartPick.h): Classic or the 2027 preview, each with a capture.
+    bool startPickAllowed() const; // a real first start, or a test that asked (`env SF_START_PICK 1`)
+    bool startPickWanted() const;  // due and nothing in the way
+    bool startPickPending() const; // allowed and not answered: the bar and the hint wait
+    bool startPickShown_ = false;  // the card drew this frame
+    double startPickShownAt_ = -1.0;
+    int startPickFrames_ = 0;      // frames it has been drawn to be seen (0: not on screen yet; 0 again when it goes)
+    bool startPickStale_ = false;  // a press that began before it was on screen
+    int startPickAsked_ = 0;       // the frames it asked for to get there (tests: an idle app draws no others)
+    void drawStartPick();
+    void answerStartPick();        // Esc, the close, a long wait: keeps the highlighted look
+public:
+    void setStartLook(int look);   // 0 Classic, 1 2027 preview: kept in ui.json, applied now (the card, Preferences > Interface)
+private:
     bool startBarWanted() const;   // the question or the keys offer is due and nothing in the way
     bool startSettling() const;    // the first session is still being set up: the bar or the first-moves hint is up
     void drawStartBar();
@@ -3574,6 +3667,10 @@ private:
     // PanelExtract.cpp: Tool > Part > Extract, Tool > Geometry > Symmetry (Make Symmetric, Mirror) and
     // Tool > Reshape (Smooth, Relax, Polish, Balloon).
     void drawExtractContents();
+    void drawSolidifyContents(float half); // (the 2027 layout folds it to its own header; Classic draws it under Extract)
+    // The 2027 layout folds the long Parts section into labeled headers (Boolean, Array, Extract, Solidify, Panel strips, Project): one open at a
+    // time (the open one is saved with the layout). Anywhere else the body is just drawn.
+    void partsGroup2027(const char* id, const char* englishTitle, const std::function<void()>& body);
     void drawSymmetryContents();
     void drawDeformationContents();
     // PanelMeshCheck.cpp: Tool > Geometry > Merge by Distance (weld_points) and Find Problems (mesh_check / mesh_fix),
@@ -4032,6 +4129,7 @@ private:
     // is kept as a small OBJ in the user folder (viewFigureFile), so the choice survives a restart.
     const Mesh& viewFigureMesh();
     void setViewFigure(ViewFigureKind kind);
+    void setShowViewFigure(bool on); // shown or hidden; in the calm 2027 layout the figure is off until asked for (preview2027Hidden bit 8)
     void setViewFigureFromMesh(const Mesh& source); // fits `source` as the model figure and switches to it
     bool viewFigureModelSaved() const;
     std::string viewFigureFile() const;

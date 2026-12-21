@@ -1415,6 +1415,11 @@ void openBrushPickerForShelf(ImVec2 anchor) {
 
 bool pickerOpen() { return st().open || st().slider >= 0; }
 
+void dismissPickers() {
+    closePicker();
+    st().slider = -1;
+}
+
 void PickerUi::sizePopup(App& app, Slider which) {
     State& s = st();
     s.slider = int(which);

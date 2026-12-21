@@ -1,0 +1,106 @@
+# cold
+# The owner's bug (0.16.17, 2027 preview on): every shelf hidden (ui.json layout.shelvesVisible=false, rightTrayOpen=false, focus mode unset) and
+# the preview showed no tab or pill to bring them back. A hidden shelf now always leaves the labelled "Show panels" tab at the view's edge; Tab,
+# F3 > Right shelf and the tab all restore the shelves. Shots: ui-shots/preview_2027_shelves_back/.
+run new_head
+ui_scale 100
+menu_size 0
+restart data/prefs/ui_2027_shelves_hidden.json
+wait 0.5
+expect_value preview2027 == 1
+expect_value shelves_visible == 0
+expect_value focus_mode == 0
+expect_value shelves_tab_drawn == 1
+shot 01_loaded_all_hidden
+# the labelled tab: one click and the shelves are back, and so is the folded Tool panel
+click "##shelves2027.show"
+wait_idle 20
+expect_value shelves_visible == 1
+expect_value shelves_hidden == 0
+expect_value right_tray_open == 1
+expect_value shelves_tab_drawn == 0
+shot 02_back_by_the_tab
+# The owner's case again, with the key: Tab from his saved state brings the folded Tool panel back too (it used to stay a bare edge line)
+restart data/prefs/ui_2027_shelves_hidden.json
+wait 0.5
+expect_value right_tray_open == 0
+hover_window 0.5 0.5
+key tab
+wait_idle 20
+expect_value shelves_visible == 1
+expect_value right_tray_open == 1
+expect_value shelves_tab_drawn == 0
+# ... and a Tool panel folded by hand leaves its own labeled tab (click opens it)
+action ui.tray.right
+wait_idle 20
+expect_value right_tray_open == 0
+expect_value shelves_tab_drawn == 1
+expect "##shelves2027.tool"
+shot 02b_tool_tab
+click "##shelves2027.tool"
+wait_idle 20
+expect_value right_tray_open == 1
+expect_value shelves_tab_drawn == 0
+# Tab hides them all again: the tab is there at once
+hover_window 0.5 0.5
+key tab
+wait_idle 20
+expect_value shelves_visible == 0
+expect_value shelves_tab_drawn == 1
+# Tab (pointer over the Tool Shelf too) brings them back
+hover_window 0.07 0.4
+key tab
+wait_idle 20
+expect_value shelves_visible == 1
+expect_value shelves_tab_drawn == 0
+# F3 > Right shelf with everything hidden: that shelf alone comes back, the tab stays for the rest
+hover_window 0.5 0.5
+key tab
+wait_idle 20
+expect_value shelves_visible == 0
+key f3
+wait 0.3
+type "##Command palette" "right shelf"
+wait 0.4
+key enter
+wait_idle 20
+expect_value shelves_visible == 1
+expect_value shelves_hidden == 11
+expect_value shelves_tab_drawn == 1
+shot 03_one_shelf_back
+click "##shelves2027.show"
+wait_idle 20
+expect_value shelves_hidden == 0
+expect_value shelves_tab_drawn == 0
+# one shelf hidden on its own (Tab over it): the tab is there too
+hover_window 0.985 0.5
+key tab
+wait_idle 20
+expect_value shelves_tab_drawn == 1
+click "##shelves2027.show"
+wait_idle 20
+expect_value shelves_hidden == 0
+# the calm layout and More space: the same tab where the shelves went, More space keeps its own pill
+run ui_2027 calm=true
+wait_idle 20
+expect_value shelves_tab_drawn == 0             # (calm folded the left and bottom shelves itself: no tab for that, their edge lines and View > Panels stay)
+hover_window 0.5 0.5
+key tab                                         # (Tab brings what was folded one by one back first ...)
+wait_idle 20
+expect_value shelves_hidden == 0
+key tab                                         # ... then hides everything
+wait_idle 20
+expect_value shelves_visible == 0
+expect_value shelves_tab_drawn == 1
+key tab
+wait_idle 20
+expect_value shelves_visible == 1
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 1
+expect_value shelves_tab_drawn == 0
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 0
+# no overlap at the corners
+expect_value p27_clear == 1

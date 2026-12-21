@@ -26,6 +26,9 @@ struct HwProfileUi {
     std::unique_ptr<Calibrator> calibrator;
     std::string calibrationReason; // "first launch", "GPU changed", ...
     bool announce = false;         // say what calibration found in the status bar
+    int boxFramesOnTouch = 0;      // frames the check's box was drawn on a finger screen (UI tests)
+    double lastInput = 0.0;        // lastInputAt_ a frame ago (a quiet check waits for a hand-free moment)
+    float idleFor = 0.0f;          // seconds with no hand on the screen
     int calibrationFrames = 0;     // frames shown since calibration started (the first shows the overlay)
     FrameGovernor governor;
     GpuFrameTimer timer;

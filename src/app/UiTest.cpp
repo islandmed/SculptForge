@@ -1481,12 +1481,21 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "p27_shelf_w") return std::round(app_.p27_.shelf.w);
     if (name == "p27_shelf_h") return std::round(app_.p27_.shelf.h);
     if (name == "p27_shelf_cols") return double(app_.p27_.shelfColumns);
+    if (name == "p27_dock_height_pct") return 100.0 * double(app_.p27_.dock.h) / double(std::max(1.0f, ImGui::GetIO().DisplaySize.y));
     if (name == "p27_dock_x") return std::round(app_.p27_.dock.x);
     if (name == "p27_dock_y") return std::round(app_.p27_.dock.y);
     if (name == "p27_dock_w") return std::round(app_.p27_.dock.w);
     if (name == "p27_dock_h") return std::round(app_.p27_.dock.h);
     if (name == "p27_dock_rows") return double(app_.p27_.dockRows);
     if (name == "p27_flyout_w") return std::round(app_.p27_.flyoutRect.w);
+    if (name == "p27_phone") return app_.uiPrefs_.preview2027 && app_.phone2027() ? 1.0 : 0.0; // the phone layout (Ui2027Phone.cpp)
+    if (name == "p27_sheet") return double(app_.p27_.sheet);                                  // its open sheet: 1 Tools, 2 More, 3 View
+    if (name == "p27_rail_x") return std::round(app_.p27_.rail.x);
+    if (name == "p27_rail_y") return std::round(app_.p27_.rail.y);
+    if (name == "p27_rail_w") return std::round(app_.p27_.rail.w);
+    if (name == "p27_rail_h") return std::round(app_.p27_.rail.h);
+    if (name == "p27_sheet_y") return std::round(app_.p27_.sheetRect.y);
+    if (name == "p27_sheet_h") return std::round(app_.p27_.sheetRect.h);
     // From the open flyout's family tile to its second brush (centre to centre): a press-and-drag test glides there.
     if (name == "p27_item1_dx" || name == "p27_item1_dy") {
         if (app_.p27_.flyout < 0 || app_.p27_.itemRects.size() < 2) return 0.0;
@@ -1530,13 +1539,26 @@ double Demo::query(const std::string& name, bool& known) const {
             if (app_.shell_.overlaySides && app_.shell_.shelves)
                 for (const CanvasRect* side : {&app_.shell_.leftShelf, &app_.shell_.rightShelf})
                     if (touches(s, *side) || touches(d, *side)) return 6; // (the flyout is a popover over them, closed by Esc, Close or a tap outside)
-            if (touches(s, d)) return 7;
+            if (touches(s, d) && !(app_.phone2027() && inside(s) && s.y >= d.y)) return 7; // (a short phone view has Tools inside the pill)
             if (touches(f, d)) return 8;
             if (touches(f, s)) return 9;
             if (touches(a, s)) return 10;
             if (touches(a, d)) return 11;
             if (touches(a, f)) return 12;
             if (!(inside(s) && inside(d) && inside(f))) return 13;
+            if (app_.phone2027()) { // a phone: the thumb cluster, the pill, Tools and Back to my layout, clear of each other and the gizmo
+                const CanvasRect& r = app_.p27_.rail;
+                const CanvasRect& back = app_.p27_.back;
+                const bool noPill = app_.p27_.dockRows == 0; // (the first start's notes: one thumb row, which is the "dock" too)
+                const bool inRow = s.x >= r.x && s.y >= r.y && s.x + s.w <= r.x + r.w + 0.5f && s.y + s.h <= r.y + r.h + 0.5f;
+                if ((!noPill && touches(r, d)) || (!inRow && touches(r, s)) || touches(r, a)) return 14;
+                if (touches(back, a) || touches(back, r) || touches(back, s) || touches(back, d)) return 15;
+                if (!(inside(r) && inside(back))) return 16;
+                for (const char* wn : {"##startbar", "##hint.first_moves"}) { // nor the thumb cluster and Tools on the first start's bar
+                    const ImGuiWindow* w = ImGui::FindWindowByName(wn);
+                    if (w && (w->Active || w->WasActive) && (touches(r, {w->Pos.x, w->Pos.y, w->Size.x, w->Size.y}) || touches(s, {w->Pos.x, w->Pos.y, w->Size.x, w->Size.y}))) return 5;
+                }
+            }
             return 0;
         };
         return name == "p27_clear" ? (why() == 0 ? 1.0 : 0.0) : double(why());
@@ -1645,6 +1667,21 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "hover_rings") return double(ui::HoverRingsShown()); // hover and focus rings drawn last frame
     if (name == "hover_lifts") return double(ui::HoverLiftsShown()); // tiles lifted last frame
     if (name == "reduce_motion") return app_.uiPrefs_.reduceMotion ? 1.0 : 0.0;
+    if (name == "shelves_tab_drawn") return app_.p27_.shelvesTab && app_.uiPrefs_.preview2027 ? 1.0 : 0.0; // the labelled Show panels tab a hidden shelf leaves in the 2027 preview
+    if (name == "bench_strip_form") return double(app_.benchStripForm_); // the 2027 Bench row in the menu bar: 0 none, 1 the pill, 2 the full row
+    if (name == "bench_strip_cell_w") return double(app_.benchStripCellW_); // its icon cells' width / height, device px (touch: 44 pt)
+    if (name == "bench_strip_h") return double(app_.benchStripH_);
+    if (name.rfind("bench_pos:", 0) == 0) { // bench_pos:ID, a Bench's place in the list (-1 none)
+        for (size_t i = 0; i < app_.benches_.benches.size(); ++i)
+            if (app_.benches_.benches[i].id == name.substr(10)) return double(i);
+        return -1.0;
+    }
+    if (name == "bench_count") return double(app_.benches_.benches.size());
+    if (name == "bench_active_index") {
+        for (size_t i = 0; i < app_.benches_.benches.size(); ++i)
+            if (app_.benches_.benches[i].id == app_.benches_.active) return double(i);
+        return -1.0;
+    }
     if (name == "bench_bar_h") return double(app_.shell_.benchBar.h); // the Bench tab row's height drawn last frame (0 hidden)
     if (name == "shell_layout") return double(app_.uiPrefs_.shellLayout); // 0 classic, 1 SculptForge
     if (name == "air_strokes") return app_.uiPrefs_.airStrokes ? 1.0 : 0.0;
@@ -2041,6 +2078,17 @@ double Demo::query(const std::string& name, bool& known) const {
         return !p.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
     }
     if (name == "imgui_ini_hash") { const char* ini = ImGui::SaveIniSettingsToMemory(nullptr); return double(std::hash<std::string>{}(ini ? ini : "") % 1000000000000ull); }
+    if (name == "calibrating") return app_.hardwareCalibrating() ? 1.0 : 0.0;
+    if (name == "calibration_box") return app_.calibrationBoxShown() ? 1.0 : 0.0; // the machine check's box is up
+    if (name == "calibration_box_frames_on_touch") return double(app_.calibrationBoxFramesOnTouch());
+    if (name == "start_pick_asked") return double(app_.startPickAsked_); // the frames the card asked for to get on screen
+    if (name == "tools_over_gizmo") { // px² the Tool Shelf (or its Tools tab) covers of the view cube, this frame
+        const CanvasRect axis = app_.p27_.axisRect, shelf = app_.p27_.shelf;
+        if (axis.w <= 0.0f || shelf.w <= 0.0f) return 0.0;
+        const float w = std::min(axis.x + axis.w, shelf.x + shelf.w) - std::max(axis.x, shelf.x);
+        const float h = std::min(axis.y + axis.h, shelf.y + shelf.h) - std::max(axis.y, shelf.y);
+        return double(std::max(0.0f, w) * std::max(0.0f, h));
+    }
     if (name == "p27_back_w") return double(ImGui::FindWindowByName("##p27.back") && ImGui::FindWindowByName("##p27.back")->WasActive ? ImGui::FindWindowByName("##p27.back")->Size.x : 0.0f);
     if (name == "layout_autosaved") return app_.layoutKey() == app_.layoutSavedKey_ ? 1.0 : 0.0; // ui.json holds the layout in use
     if (name == "clean_exit_file") { // written by a quit (app_finish): the next start then offers no restore
@@ -2187,7 +2235,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(n);
     }
     if (name == "menu_size") return double(app_.menuSizePct());
-    if (name == "handle_hint_drawn") return app_.handleHintDrawn_ ? 1.0 : 0.0;
+    if (name == "handle_hint_drawn") return app_.handleHintDrawn_ || (app_.uiPrefs_.preview2027 && app_.p27_.hintDrawn) ? 1.0 : 0.0;
     if (name == "handle_hint_seen") return app_.layout_.handleHintSeen ? 1.0 : 0.0;
     if (name == "timeline_left_px") return double(app_.timelineStripX_); // the open history strip's edges (px; 0 / 0 when it is not the open strip)
     if (name == "timeline_right_px") return double(app_.timelineStripX_ + app_.timelineStripW_);
@@ -2286,6 +2334,43 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(past.size());
     }
     if (name == "library_open") return app_.libraryBrowser_.open() ? 1.0 : 0.0;
+    // The share of the screen that is free canvas, in percent: inside the 3D view and under no window (panels, pills, notes, sheets).
+    if (name == "free_canvas_pct") {
+        const CanvasRect c = app_.canvasRect();
+        const ImVec2 view = ImGui::GetIO().DisplaySize;
+        const ImGuiContext& g = *ImGui::GetCurrentContext();
+        constexpr int kN = 120;
+        int freeCells = 0;
+        if (std::getenv("SF_FREE_DEBUG")) {
+            std::printf("canvas %g %g %g %g of %g %g\n", c.x, c.y, c.w, c.h, view.x, view.y);
+            for (const ImGuiWindow* w : g.Windows)
+                if (w->WasActive && !w->Hidden && !(w->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Tooltip)))
+                    std::printf("win %s %g %g %g %g\n", w->Name, w->Pos.x, w->Pos.y, w->Size.x, w->Size.y);
+        }
+        for (int iy = 0; iy < kN; ++iy)
+            for (int ix = 0; ix < kN; ++ix) {
+                const ImVec2 at((float(ix) + 0.5f) * view.x / kN, (float(iy) + 0.5f) * view.y / kN);
+                if (at.x < c.x || at.x >= c.x + c.w || at.y < c.y || at.y >= c.y + c.h) continue;
+                bool covered = false;
+                for (const ImGuiWindow* w : g.Windows)
+                    if (w->WasActive && !w->Hidden && !(w->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Tooltip)) &&
+                        std::strncmp(w->Name, "##Edge", 6) != 0 && !std::strstr(w->Name, "Divider") && // (the fold lines: hit areas, a hairline on screen)
+                        (w->Size.x < view.x * 0.98f || w->Size.y < view.y * 0.98f) && at.x >= w->Pos.x && at.x < w->Pos.x + w->Size.x &&
+                        at.y >= w->Pos.y && at.y < w->Pos.y + w->Size.y) {
+                        covered = true;
+                        break;
+                    }
+                if (!covered) ++freeCells;
+            }
+        return 100.0 * double(freeCells) / double(kN * kN);
+    }
+    // What stands in a person's way: the first start's card and bar, the switch note, any other note, card, tour, sheet or modal, the
+    // one-time bubble and the Library strip.
+    if (name == "first_start_popups")
+        return double(int(app_.startPickShown_) + int(app_.startBarShown_) + int(app_.switch2027Note_) + int(app_.supportCardOpen()) +
+                      int(app_.whatsNewOpen()) + int(app_.showWelcome_) + int(app_.quickTourOpen_) + int(app_.launchAppealOpen_) +
+                      int(app_.firstLoadTurn_ != FirstLoadNote::None) + int(ImGui::GetTopMostPopupModal() != nullptr) +
+                      int(app_.p27_.hintDrawn) + int(app_.libraryBrowser_.open()) + int(app_.calibrationBoxShown()) + int(app_.tierCardShowing()));
     if (name == "timeline_covers_windows") { // floating windows (not the shell) the Timeline strip or its tab is drawn over
         const ImGuiContext& g = *GImGui;
         int n = 0;
@@ -2361,6 +2446,8 @@ double Demo::query(const std::string& name, bool& known) const {
         return ai.empty() ? 0.0 : ai.role == AiProvenance::kSculptingBase ? 2.0 : ai.role == AiProvenance::kReference ? 3.0 : 1.0;
     }
     if (name == "start_bar") return app_.startBarShown_ ? (app_.startKeysOffer_ ? 2.0 : 1.0) : 0.0; // the first start's bar: 0 none, 1 the question, 2 the keys offer
+    if (name == "start_pick") return app_.startPickShown_ ? 1.0 : 0.0;                              // the first start's interface choice is on screen
+    if (name == "start_look") return double(app_.uiPrefs_.startLook);                                // -1 not asked, 0 Classic, 1 2027 preview
     if (name == "start_experience") return double(app_.uiPrefs_.startExperience);                    // -1 not asked, 0 new, 1 has sculpted before
     if (name == "start_settling") return app_.startSettling() ? 1.0 : 0.0;
     // The first-load boxes drawn this frame (FirstLoad.h, PanelFirstLoad.cpp): the welcome and the notes along the bottom.
@@ -2803,7 +2890,18 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "style_window_min") return double(ImGui::GetStyle().WindowMinSize.y / std::max(app_.uiScale_, 0.01f));
     // Draw > Camera > Gizmo size and View Figure: the axes' length in unscaled px (34 at Medium), the figure shown.
     if (name == "axis_gizmo_length") return double(34.0f * app_.axisGizmoUnit() / std::max(app_.uiScale_, 0.01f));
-    if (name == "view_figure") return app_.uiPrefs_.showViewFigure ? 1.0 : 0.0;
+    if (name == "view_figure") return app_.uiPrefs_.showViewFigure && (!app_.calm2027() || (app_.uiPrefs_.preview2027Hidden & 8)) ? 1.0 : 0.0; // (calm 2027: off until asked for)
+    // The calm layout and more space (Ui2027.cpp): how open each panel is (0 its pill, 1 open), where the dock / pill is.
+    if (name == "p27_shelf_t") return double(app_.p27_.shelfT);
+    if (name == "p27_dock_t") return double(app_.p27_.dockT);
+    if (name == "p27_pill_t") return double(app_.p27_.pillT);
+    if (name == "calm_2027") return app_.calm2027() ? 1.0 : 0.0;
+    if (name == "more_space") return app_.moreSpace2027() ? 1.0 : 0.0;
+    if (name == "p27_dock_x" || name == "p27_dock_y" || name == "p27_dock_w" || name == "p27_dock_h") {
+        const CanvasRect& r = app_.p27_.dock;
+        return double(name.back() == 'x' ? r.x : name.back() == 'y' ? r.y : name.back() == 'w' ? r.w : r.h);
+    }
+    if (name == "glass_blur") return app_.glassBlurReady_ ? 1.0 : 0.0; // (the 2027 preview's glass shows the blurred 3D view)
     if (name == "view_figure_drawn") return app_.viewFigureOn() ? 1.0 : 0.0; // (on, and not a phone-sized window)
     // ... which figure (0 head, 1 skull, 2 the user's model), the triangles it draws and how far its farthest point is
     // from the centre (core/ViewFigure.h: at most kViewFigureTriangles, within kViewFigureRadius).
@@ -5917,7 +6015,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             static const std::set<std::string> setup = {
                 "new_sphere", "new_plane", "new_head", "new_bench_sphere", "new_starter_mesh", "ui_look", "subdivide",
                 "subdiv_divide", "subdiv_level", "dyntopo", "set_color", "set_material", "set_shading", "viewport_shading",
-                "mask_clear", "mask_rect", "part_select", "part_visibility", "transform", "layer_set_weight", "undo", "redo"};
+                "mask_clear", "mask_rect", "part_select", "part_visibility", "transform", "layer_set_weight", "undo", "redo", "ui_2027"};
             for (const auto& st : statements)
                 if (!setup.count(st.command)) {
                     error = "'run " + st.command + "' can't be used in a benchmark take (only the scene's set-up commands)";

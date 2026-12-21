@@ -192,6 +192,13 @@ struct UiPrefs {
     // The first start's one question (PanelStartBar.cpp), also Preferences > Interface > Starting point: -1 not asked yet, 0 new to
     // sculpting, 1 has sculpted before. It sets the hints and what is offered first; it never locks anything.
     int startExperience = -1;
+    // The first start's interface choice (PanelStartPick.cpp), also Preferences > Interface: -1 not asked yet, 0 Classic, 1 the 2027 preview
+    // (preview2027 holds what is on now; this says the person has answered).
+    int startLook = -1;
+    // 2027 is everyone's look from this version on (owner 12-20): set by the one switch at a start, and by any choice of a look since, so a
+    // person's own choice stays for good (tickSwitch2027, Ui2027.cpp).
+    bool look2027NoEarlier = false; // 2027 from a new install's first start: no earlier layout, so no way-back button
+    bool look2027Done = false;
     // Preferences > Interface > Timeline position (#63): the Sculpt Timeline strip along the top of the viewport
     // (true, the default: clear of the brush shelf below it) or its bottom.
     bool timelineTop = true;
@@ -277,7 +284,13 @@ struct UiPrefs {
     bool preview2027Light = false;
     int preview2027Layout = -1;
     bool preview2027Solid = false; // solid panels instead of tinted glass
-    int preview2027Hidden = 0;     // 1 the Tool Shelf, 2 the Stroke Dock folded to their pills
+    int preview2027Hidden = 0;     // 1 the Tool Shelf, 2 the Stroke Dock folded to their pills, 4 History, 8 the View Figure asked for in the calm layout (off by default there)
+    // The calm layout (declutter, owner 12-20): one home for each control. The Stroke Dock holds the brushes of the family, the brush look and the
+    // sliders; the mode row loses what the dock has; the left rail and the brush row are folded; the view toggles share one View button. All of
+    // it can be switched back (View > Panels, the edge grabbers, Preferences > Experimental). `preview2027ShelvesBefore` is the shelves-hidden
+    // bits the preview found (put back when it goes off); -1 while off.
+    bool preview2027Calm = true;
+    int preview2027ShelvesBefore = -1;
     bool liveMove = false;
     bool backgroundPreview = false;
     bool fastUpload = false;

@@ -539,6 +539,7 @@ void App::shutdown() {
         if (c) SDL_DestroyCursor(c);
         c = nullptr;
     }
+    glassBackdrop_.release();
     renderer_.shutdown();
     if (sharedWindow_) { // --ui-serve: the window, its context and SDL stay for the next script
         wintab_.close();
@@ -913,6 +914,7 @@ int App::runUiTest(int w, int h, int fps) {
             drawSceneCapture(w, h);
         }
         renderer_.captureViewDrawn();
+        captureGlassBackdrop(w, h);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         renderer_.endCapture(rgba);
         if (video) {
@@ -1136,6 +1138,7 @@ int App::runRecording() {
         }
         drawSceneCapture(w, h);
         renderer_.captureViewDrawn();
+        captureGlassBackdrop(w, h);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         renderer_.endCapture(rgba);
         ImVec2 vc;
@@ -1831,6 +1834,7 @@ int App::run() {
             gl::BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
             for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeBefore[k]);
         }
+        captureGlassBackdrop(fbW, fbH);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         if (probeUi) {
             for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeAfter[k]);
@@ -2362,7 +2366,8 @@ void App::dispatchEvent(const SDL_Event& event) {
          event.type != SDL_EVENT_KEYMAP_CHANGED && event.type != SDL_EVENT_KEYBOARD_ADDED &&
          event.type != SDL_EVENT_KEYBOARD_REMOVED && event.type != SDL_EVENT_MOUSE_ADDED &&
          event.type != SDL_EVENT_MOUSE_REMOVED) ||
-        (event.type >= SDL_EVENT_PEN_PROXIMITY_IN && event.type <= SDL_EVENT_PEN_AXIS))
+        (event.type >= SDL_EVENT_PEN_PROXIMITY_IN && event.type <= SDL_EVENT_PEN_AXIS) ||
+        (event.type >= SDL_EVENT_FINGER_DOWN && event.type <= SDL_EVENT_FINGER_CANCELED))
         lastInputAt_ = double(SDL_GetTicksNS()) * 1e-9; // (focusKeepsDrawing)
     trackModOrder();    // (before the event: Maya's Alt, then Ctrl roll, #134)
     wintabEvent(event); // Windows Ink off: the tablet driver's pressure for its mouse events (Tablet.cpp)
@@ -4924,14 +4929,14 @@ void App::drawUi() {
     drawSculptableOverlay(); // Make sculptable: crop box, face landmarks (PanelSculptable.cpp)
     drawCaptureOverlay();    // Capture from view: the square, the result window (PanelKelvinlet.cpp)
     drawGradientOverlay();   // Line Gradient: the line and its end handles (LineGradient.cpp)
-    if (uiPrefs_.showAxes && !cleanView_) drawCornerGizmo(); // X / Y / Z or the orientation widget in the canvas corner (#31, CornerGizmo.cpp)
+    if (uiPrefs_.showAxes && !cleanView_ && !moreSpace2027()) drawCornerGizmo(); // X / Y / Z or the orientation widget in the canvas corner (#31, CornerGizmo.cpp)
     drawSplitViewUi();                        // the divider and the lens chips of a split view (SplitView.cpp)
-    if (viewFigureOn() && !cleanView_) drawViewFigure();
-    else if (!cleanView_) drawViewFigureShowButton();
+    if (viewFigureOn() && !cleanView_ && !moreSpace2027()) drawViewFigure();
+    else if (!cleanView_ && !moreSpace2027()) drawViewFigureShowButton();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
-    drawStartBar();           // the first start's one question, just above it (PanelStartBar.cpp)
+    drawStartBar();           // the first start's interface choice, then its one question, just above it (PanelStartBar.cpp, PanelStartPick.cpp)
     drawViewportToast();
     drawUndoNote(); // "Material left the tray  Undo" and the like (Config.cpp)
     drawExportFormats(); // the Export action asked from elsewhere than the Tool panel (Palettes.cpp)
@@ -6390,6 +6395,11 @@ glm::vec2 App::axisGizmoCentre() const {
 }
 
 CanvasRect App::axisGizmoRect() const {
+    // (a very narrow phone in the 2027 preview has no corner gizmo: there is no room for it beside Back to my layout)
+    const ImVec2 win = ImGui::GetIO().DisplaySize;
+    if (phone2027() && (win.x < 300.0f * uiScale_ || (win.x < 320.0f * uiScale_ && win.y < 600.0f * uiScale_) || // (a small phone,
+                        (win.x > win.y && win.y < 320.0f * uiScale_)))                                            // or a very low one on its side)
+        return {};
     const glm::vec2 c = axisGizmoCentre();
     const float r = kAxisGizmoDisc * axisGizmoUnit();
     return {c.x - r, c.y - r, 2.0f * r, 2.0f * r + axisGizmoLabelHeight()};
@@ -6418,7 +6428,15 @@ bool App::phoneSizedWindow() const {
 }
 
 // On, and room for it: a phone-sized window has none, so the choice is kept but nothing is drawn there.
-bool App::viewFigureOn() const { return uiPrefs_.showViewFigure && !phoneSizedWindow(); }
+bool App::viewFigureOn() const {
+    return uiPrefs_.showViewFigure && (!calm2027() || (uiPrefs_.preview2027Hidden & 8)) && !phoneSizedWindow() && !moreSpace2027();
+}
+
+void App::setShowViewFigure(bool on) {
+    uiPrefs_.showViewFigure = on;
+    if (on) uiPrefs_.preview2027Hidden |= 8;
+    else uiPrefs_.preview2027Hidden &= ~8;
+}
 
 glm::vec2 App::viewFigureCentre() const {
     // In the axes' place when they are off, else just below them (and the view's name under them).
@@ -6586,7 +6604,7 @@ const Mesh& App::viewFigureMesh() {
 
 void App::setViewFigure(ViewFigureKind kind) {
     uiPrefs_.viewFigureKind = int(kind);
-    uiPrefs_.showViewFigure = true; // choosing a figure is asking to see it
+    setShowViewFigure(true); // choosing a figure is asking to see it
 }
 
 void App::setViewFigureFromMesh(const Mesh& source) {
@@ -6607,7 +6625,7 @@ void App::setViewFigureFromMesh(const Mesh& source) {
     ++viewFigureSerial_;
     uiPrefs_.viewFigureKind = int(ViewFigureKind::Model);
     viewFigureBuilt_ = uiPrefs_.viewFigureKind;
-    uiPrefs_.showViewFigure = true;
+    setShowViewFigure(true);
 }
 
 void App::chooseViewFigureFile() {
@@ -6685,7 +6703,7 @@ void App::drawViewFigureShowButton() {
                                         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
                                         ImGuiWindowFlags_NoFocusOnAppearing;
     if (ImGui::Begin("##viewfigure_show", nullptr, kFlags)) {
-        if (ImGui::Button((std::string(tr("Show View Figure")) + "##viewfigure_show_button").c_str())) uiPrefs_.showViewFigure = true;
+        if (ImGui::Button((std::string(tr("Show View Figure")) + "##viewfigure_show_button").c_str())) setShowViewFigure(true);
     }
     ImGui::End();
 }
@@ -6713,7 +6731,7 @@ void App::drawViewFigureMenu() {
     }
     ImGui::Separator();
     if (ImGui::MenuItem(tr("Hide View Figure"))) {
-        uiPrefs_.showViewFigure = false;
+        setShowViewFigure(false);
         figHiddenAt_ = ImGui::GetTime(); // (drawViewFigureShowButton: the way back, named, where the figure was)
     }
     ImGui::EndPopup();

@@ -25,6 +25,7 @@ void openPicker(Picker picker, ImVec2 anchor);
 // The brush picker in "add to bottom shelf" mode (the shelf's [+] tile): picking adds instead of selecting.
 void openBrushPickerForShelf(ImVec2 anchor);
 bool pickerOpen(); // any picker or size/strength pop-up is showing
+void dismissPickers(); // close them (Android's Back)
 void drawPickers(App& app);
 // The brush grid, reused by the Brush palette.
 void drawBrushGrid(App& app, GridMode mode);
