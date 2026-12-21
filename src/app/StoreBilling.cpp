@@ -15,6 +15,9 @@
 #ifndef SF_STORE_OWN
 #define SF_STORE_OWN 0
 #endif
+#ifndef SF_STORE_FACTS
+#define SF_STORE_FACTS 0
+#endif
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h> // (TARGET_OS_SIMULATOR for the demo plans below)
@@ -38,6 +41,7 @@
 namespace sf::storebilling {
 
 bool enabled() { return SF_STORE_BILLING != 0; }
+bool factsShown() { return SF_STORE_FACTS != 0; }
 
 #if !SF_STORE_BILLING
 

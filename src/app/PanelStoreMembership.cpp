@@ -407,6 +407,7 @@ void App::drawStorePlans(bool gate) {
             }
         }
         ImGui::EndDisabled();
+        if (own) drawStoreOutcome(); // (not dimmed with the buttons while the store's window is open)
         if (!own && s.flow == store::Flow::Error && !s.error.empty()) storeNote(s.error.c_str());
     }
     if (storebilling::ownOffered()) storeGap();
@@ -501,7 +502,6 @@ void App::drawStoreOwnChoices() {
         if (storeButton(label, ImVec2(w, tall), StoreLook::Second)) pressed(StoreBought::App, storebilling::buyUnlock());
         storeNote(tr("One payment, no subscription. The app is yours to keep."));
     }
-    drawStoreOutcome();
 }
 
 // Every end of a purchase window is said on the screen (owner 12-21: paid, and nothing changed). A waiting payment has its own
@@ -512,12 +512,14 @@ void App::drawStoreOutcome() {
     const char* text = nullptr;
     if (s.unverified && storeRestore_ != RestoreAsk::Unverified)
         text = unverifiedText();
-    else if (storeAsked_ == StoreBought::None || s.flow == store::Flow::Idle || s.flow == store::Flow::Open)
+    else if (storeAsked_ == StoreBought::None || s.flow == store::Flow::Idle)
         return;
     else if (storeAsked_ == StoreBought::Trial && storeTrial() != store::Trial::None)
         return;
+    else if (s.flow == store::Flow::Open)
+        text = tr("Not finished yet: confirm it in the window of %s. Nothing is charged until you do.");
     else if (s.flow == store::Flow::Cancelled)
-        text = tr("The window of %s was closed: nothing was bought.");
+        text = tr("The purchase wasn't finished in the window of %s: nothing was charged. Press the button again to finish it.");
     else if (s.flow == store::Flow::Error)
         text = tr("%s didn't complete the purchase. Try again, or press Restore purchases if you were charged.");
     else
@@ -639,8 +641,8 @@ void App::drawStoreMembershipPrefs() {
     if (storebilling::enabled()) drawStorePlans(false);
     if (storebilling::enabled() && storebilling::ownOffered()) storeGap();
     if (membersignin::enabled()) drawMemberSignin(false);
-    // Testers (TestFlight, the sandbox): what the App Store answered, to screenshot or copy. Never in an App Store install.
-    if (!s.facts.empty() && !s.environment.empty() && s.environment != "Production") {
+    // Our diagnosis builds, in the sandbox: what the App Store answered, to screenshot or copy.
+    if (storebilling::factsShown() && !s.facts.empty() && !s.environment.empty() && s.environment != "Production") {
         ImGui::Spacing();
         storeNote(s.facts.c_str());
         if (storeButton(tr("Copy##store.copy_facts"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) ImGui::SetClipboardText(s.facts.c_str());

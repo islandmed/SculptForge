@@ -2297,7 +2297,14 @@ void App::windowVisibilityEvent(const SDL_Event& event) {
         windowHidden_ = true;
         break;
     case visibility::Change::Shown:
-        if (!away) windowHidden_ = false, setPerfSessionAsleep(false);
+        if (!away) {
+            const bool back = windowHidden_;
+            windowHidden_ = false;
+            setPerfSessionAsleep(false);
+            // Back in front (also from the App Store's own window). SDL hands DID_ENTER_FOREGROUND to event watchers only, never to
+            // the queue our loop reads, so that case below is not reached here.
+            if (back) storeForeground();
+        }
         break;
     case visibility::Change::None:
         break;

@@ -46,9 +46,9 @@ private var refreshInFlight = false
 // The app or its trial, just bought: its verified transaction counts from that moment, until a read lists it itself (one that
 // was already running, or Transaction.currentEntitlements right after a purchase, can miss it) or it is refunded.
 private var bought: [UInt64: Transaction] = [:]
+// Refunded ones seen in this run: a later read that is still behind can't bring them back.
+private var refunded: [UInt64: Transaction] = [:]
 private var sawUnverifiedUnlock = false         // the App Store listed the app's purchase, but its signature didn't check out
-private var lastFlow = "none"                   // the last purchase window's outcome, and why it failed (testers' facts line)
-private var factsText = ""
 
 private func locked<T>(_ body: () -> T) -> T {
     lock.lock()
@@ -106,6 +106,11 @@ private func txnLine(_ t: Transaction, verified: Bool, state: String, renews: Bo
 
 private func isApp(_ productID: String) -> Bool { return productID == unlockID || productID == trialID }
 
+// The testers' facts line (CMake SCULPTFORGE_STORE_FACTS, off in every build we ship): what the App Store answered, in numbers.
+#if SF_STORE_FACTS
+private var lastFlow = "none"                   // the last purchase window's outcome, and why it failed
+private var factsText = ""
+
 // An error's kind for the testers' facts line: a case name or a domain and number, never its message (it may name an account).
 private func kind(_ error: Error) -> String {
     if let e = error as? VerificationResult<Transaction>.VerificationError {
@@ -123,29 +128,50 @@ private func kind(_ error: Error) -> String {
     return short("\(e.domain) \(e.code)")
 }
 
+private func noteFlow(_ text: String, _ error: Error? = nil) {
+    let line = text + (error.map { " " + kind($0) } ?? "")
+    locked { lastFlow = line }
+}
+#else
+private func noteFlow(_ text: String, _ error: Error? = nil) {}
+#endif
+
 // Every transaction of the app's own two products that the App Store lists, from each place it lists them.
 private struct AppFound {
     var verified: [UInt64: Transaction] = [:]   // by id; a refunded copy wins over one read before the refund
-    var counts: [String: [Int]] = [:]           // "unlock now": verified, unverified, revoked, not bought by this account
-    var why = ""                                // why the last unverified one was refused
     var unverifiedUnlock = false
-    var sandbox = false                         // a test purchase by its own word: it only turns the testers' line on
+#if SF_STORE_FACTS
+    var counts: [String: [Int]] = [:]           // "app_unlock now": verified, unverified, revoked, not bought by this account
+    var why = ""                                // why the last unverified one was refused
+    var sandbox = false                         // a test purchase by its own word: it only turns this line on
+#endif
 
     mutating func add(_ result: VerificationResult<Transaction>, _ place: String) {
         let t = result.unsafePayloadValue
         guard isApp(t.productID) else { return }
-        if t.environment == .sandbox || t.environment == .xcode { sandbox = true }
-        var n = counts["\(t.productID) \(place)"] ?? [0, 0, 0, 0]
         switch result {
         case .verified:
             noteSigned(t)
-            if t.revocationDate != nil { n[2] += 1 } else { n[0] += 1 }
-            if t.ownershipType != .purchased { n[3] += 1 }
             if verified[t.id]?.revocationDate == nil { verified[t.id] = t }
-        case .unverified(_, let error): // (never counts; it is only said)
+        case .unverified: // (never counts; it is only said)
+            if t.productID == unlockID { unverifiedUnlock = true }
+        }
+#if SF_STORE_FACTS
+        count(result, place)
+#endif
+    }
+
+#if SF_STORE_FACTS
+    private mutating func count(_ result: VerificationResult<Transaction>, _ place: String) {
+        let t = result.unsafePayloadValue
+        if t.environment == .sandbox || t.environment == .xcode { sandbox = true }
+        var n = counts["\(t.productID) \(place)"] ?? [0, 0, 0, 0]
+        if case .unverified(_, let error) = result {
             n[1] += 1
             why = kind(error)
-            if t.productID == unlockID { unverifiedUnlock = true }
+        } else {
+            n[t.revocationDate != nil ? 2 : 0] += 1
+            if t.ownershipType != .purchased { n[3] += 1 }
         }
         counts["\(t.productID) \(place)"] = n
     }
@@ -161,13 +187,20 @@ private struct AppFound {
         }
         return s + (why.isEmpty ? "" : "; refused \(why)")
     }
+#endif
 }
 
-// The app's own lines: the purchase that counts if there is one, and the trial's first start.
+// The app's own lines: the purchase that counts if there is one, and the trial's first start. A refund counts for every copy of its
+// purchase (a restored one has another id, the same originalID); only a purchase made after the refund counts again.
 private func appLines(_ all: [Transaction]) -> [String] {
     var lines: [String] = []
     let unlocks = all.filter { $0.productID == unlockID }
-    if let t = unlocks.first(where: { $0.revocationDate == nil && $0.ownershipType == .purchased }) ?? unlocks.first {
+    let refunds = unlocks.filter { $0.revocationDate != nil }
+    let owned = unlocks.first { t in
+        t.revocationDate == nil && t.ownershipType == .purchased &&
+            !refunds.contains { $0.originalID == t.originalID && ($0.revocationDate ?? .distantFuture) >= t.purchaseDate }
+    }
+    if let t = owned ?? refunds.first ?? unlocks.first(where: { $0.ownershipType != .purchased }) {
         lines.append(txnLine(t, verified: true, state: "owned", renews: false))
     }
     let trials = all.filter { $0.productID == trialID && $0.ownershipType == .purchased }
@@ -184,8 +217,9 @@ private func noteTransaction(_ t: Transaction) {
     locked {
         if t.revocationDate != nil {
             bought[t.id] = nil
-            return // (refunded: the read that follows says so)
+            refunded[t.id] = t
         }
+        if refunded[t.id] != nil { return } // (the read that follows says so)
         bought[t.id] = t
         pendingPurchase = false
         let line = txnLine(t, verified: true, state: "owned", renews: false)
@@ -293,11 +327,14 @@ private func queryEntitlements() async -> Bool {
 #endif
     locked {
 #if SF_STORE_OWN
-        bought = bought.filter { app.verified[$0.key] == nil } // (listed now: from here on the App Store's own answer counts)
-        lines = appLines(Array(app.verified.values) + Array(bought.values)) + lines
+        for (id, t) in app.verified where t.revocationDate != nil { refunded[id] = t }
+        bought = bought.filter { app.verified[$0.key] == nil && refunded[$0.key] == nil } // (listed now: from here on the App Store's own answer counts)
+        lines = appLines(Array(app.verified.values) + Array(bought.values) + Array(refunded.values)) + lines
         sawUnverifiedUnlock = app.unverifiedUnlock
+#if SF_STORE_FACTS
         factsText = app.text() + (bought.isEmpty ? "" : "; bought, not listed \(bought.count)")
         if environmentText.isEmpty && app.sandbox { environmentText = "Sandbox" }
+#endif
 #endif
         txnLines = lines
         purchases = "ok"
@@ -390,7 +427,8 @@ public func sf_iap_buy(_ yearly: Int32) -> Int32 {
 
 private func startPurchase(_ id: String) -> Int32 {
     guard let product = locked({ products[id] }) else { return 0 }
-    locked { flow = "open"; lastFlow = id; errorText = "" }
+    locked { flow = "open"; errorText = "" }
+    noteFlow(id)
     Task {
         do {
             switch try await product.purchase() {
@@ -399,23 +437,24 @@ private func startPurchase(_ id: String) -> Int32 {
                     noteTransaction(t)
                     await t.finish()
                     await queryAgain()
-                    locked { flow = "done"; lastFlow += t.revocationDate == nil ? " verified" : " revoked" }
+                    locked { flow = "done" }
+                    noteFlow("\(id) \(t.revocationDate == nil ? "verified" : "revoked")")
                 } else {
-                    var why = ""
-                    if case .unverified(_, let error) = result { why = kind(error) }
+                    if case .unverified(_, let error) = result { noteFlow("\(id) unverified", error) }
                     await queryAgain()
-                    locked { flow = "error"; lastFlow += " unverified \(why)"; errorText = "couldn't verify the purchase" }
+                    locked { flow = "error"; errorText = "couldn't verify the purchase" }
                 }
             case .pending:
-                locked { flow = "idle"; lastFlow += " pending"; pendingPurchase = true } // (Ask to Buy / payment waiting)
+                locked { flow = "idle"; pendingPurchase = true } // (Ask to Buy / payment waiting)
+                noteFlow("\(id) pending")
             case .userCancelled:
                 locked { flow = "cancelled" }
             @unknown default:
                 locked { flow = "error" }
             }
         } catch {
-            let why = kind(error)
-            locked { flow = "error"; lastFlow += " \(why)"; errorText = "the purchase didn't go through" }
+            noteFlow(id, error)
+            locked { flow = "error"; errorText = "the purchase didn't go through" }
         }
     }
     return 1
@@ -460,7 +499,9 @@ public func sf_iap_state(_ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int
         if let t = trials[yearlyID] { s += "trial.yearly=\(t)\n" }
 #if SF_STORE_OWN
         if sawUnverifiedUnlock { s += "unverified=1\n" }
-        if !environmentText.isEmpty { // (testers only, never an App Store install: numbers and names of our products, no ids)
+#endif
+#if SF_STORE_FACTS
+        if !environmentText.isEmpty { // (the sandbox only, never an App Store install; App Review runs in the sandbox and would see it)
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
             s += "facts=build \(short(build)); window \(flow) \(lastFlow); products \(products.count)\(factsText)\n"
         }

@@ -30,6 +30,7 @@ void start();
 // The app trial and the one-time purchase are offered, the membership optional (CMake SCULPTFORGE_STORE_OWN, default OFF).
 // False: members only, as released; the app then drops what the store says about them (store::membersOnly).
 bool ownOffered();
+bool factsShown(); // the testers' line with the store's raw answer (CMake SCULPTFORGE_STORE_FACTS: off in every build we ship)
 void restore();        // Restore Purchases: the same as refresh() on Play; the App Store also syncs with the account first
 void refresh();        // asks for the purchases again (Restore, the return to the foreground, every few hours)
 bool buy(bool yearly); // opens the store's purchase window for a plan; false when the store isn't ready for it

@@ -174,7 +174,9 @@ void App::drawBarControl2027(const std::string& id, float height, float width) {
 // The first start's hint line hides while a stroke is in hand; the bar stays where it is (and for two frames after, until the line is back).
 float App::barReserve2027(const CanvasRect& canvas) {
     if (doc_.sculptor.strokeActive()) p27_.barHold = ImGui::GetFrameCount() + 2;
+    const float was = p27_.barReserve;
     if (ImGui::GetFrameCount() > p27_.barHold) p27_.barReserve = ui2027::firstStartReserve(canvas);
+    if (p27_.barReserve != was) redrawIn(0.0); // (the hint line just came or went, its first frame at no real place yet: an idle app draws the next)
     return p27_.barReserve;
 }
 
