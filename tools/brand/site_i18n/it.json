@@ -1772,5 +1772,11 @@
  "New in {v}: start from a parametric head": "Novità in {v}: parti da una testa parametrica",
  "Shape a head with sliders, or press Random Face or pick an expression. When it looks right, press Sculpt It and keep going with your brushes.": "Modella una testa con i cursori, premi Random Face o scegli un'espressione. Quando ti sembra giusta, premi Sculpt It e continua con i tuoi pennelli.",
  "Built on Google's open-source GNM head model (Apache-2.0). It runs fully on your machine.": "Basato sul modello di testa open source GNM di Google (Apache-2.0). Funziona completamente sul tuo computer.",
- "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "SculptForge con una nuova Testa Parametrica aperta: una testa umana liscia e neutra con le spalle nella viewport, vista frontale."
+ "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "SculptForge con una nuova Testa Parametrica aperta: una testa umana liscia e neutra con le spalle nella viewport, vista frontale.",
+ "SculptForge opens in the new 2027 interface with more room for your model and one click back to your old layout, and Roll stroke lays your brush alpha along the stroke as one continuous strip": "SculptForge si apre nella nuova interfaccia 2027, con più spazio per il modello e un clic per tornare al layout precedente, e Tratto a rullo stende l'alpha del pennello lungo il tratto come una striscia continua",
+ "The 2027 interface, Roll stroke, Mirror Copy follows the Gizmo <1>new in {v}</1>": "L'interfaccia 2027, Tratto a rullo, la Copia specchiata segue il Gizmo <1>novità nella {v}</1>",
+ "The 2027 interface": "L'interfaccia 2027",
+ "Roll stroke": "Tratto a rullo",
+ "88 brushes in 8 packs": "88 pennelli in 8 pacchetti",
+ "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "Una cucitura di punti stesa lungo il tratto come una striscia continua, senza spazi né giunzioni."
 }

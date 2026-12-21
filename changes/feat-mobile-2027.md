@@ -1,5 +1,4 @@
 ---
-whats_new: **A new interface: 2027.** SculptForge now opens in it, once, for everyone: more room for your model, and one place for each control. Want your old setup? Press **Back to my layout** beside **History** at the top of the 3D view (phones: **More > Back to my layout**), or choose Classic in **Edit > Preferences > Interface**. Your own layout comes back exactly as it was.
 tour: none (the switch has its own one-time note with the way back)
 added: **2027 on phones** (upright and sideways): no shelves or edge lines; the bar (Brush, Size, Intensity, your own controls and **More**),
   a **Tools** sheet (families, Mask, the family's brushes, Library), **Undo / Redo / Frame / View** above the bar, and

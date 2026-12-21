@@ -1772,5 +1772,11 @@
  "New in {v}: start from a parametric head": "{v} 新功能：从参数化头部开始",
  "Shape a head with sliders, or press Random Face or pick an expression. When it looks right, press Sculpt It and keep going with your brushes.": "用滑块调整头型，也可以按 Random Face 或选择一个表情。满意后按 Sculpt It，接着用画笔继续雕刻。",
  "Built on Google's open-source GNM head model (Apache-2.0). It runs fully on your machine.": "基于 Google 的开源 GNM 头部模型 (Apache-2.0)。它完全在你的电脑上运行。",
- "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "打开新建参数化头部的 SculptForge 界面：视口正面显示着一个光滑、中性表情的人类头部与肩部模型。"
+ "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "打开新建参数化头部的 SculptForge 界面：视口正面显示着一个光滑、中性表情的人类头部与肩部模型。",
+ "SculptForge opens in the new 2027 interface with more room for your model and one click back to your old layout, and Roll stroke lays your brush alpha along the stroke as one continuous strip": "SculptForge 现在以全新的 2027 界面打开，为模型留出更多空间，点击一下即可返回原来的布局；滚印笔画将笔刷 Alpha 沿笔画铺成一条连续的带子",
+ "The 2027 interface, Roll stroke, Mirror Copy follows the Gizmo <1>new in {v}</1>": "2027 界面，滚印笔画，镜像副本跟随操纵器 <1>{v} 新增</1>",
+ "The 2027 interface": "2027 界面",
+ "Roll stroke": "滚印笔画",
+ "88 brushes in 8 packs": "8 个笔刷包，共 88 款笔刷",
+ "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "沿笔画铺成一条连续带子的缝线，没有间隙，也没有接缝。"
 }

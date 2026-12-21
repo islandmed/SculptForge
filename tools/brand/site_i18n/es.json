@@ -1772,5 +1772,11 @@
  "New in {v}: start from a parametric head": "Novedad en {v}: empieza con una cabeza paramétrica",
  "Shape a head with sliders, or press Random Face or pick an expression. When it looks right, press Sculpt It and keep going with your brushes.": "Da forma a una cabeza con los deslizadores, pulsa Random Face o elige una expresión. Cuando te guste el resultado, pulsa Sculpt It y sigue con tus pinceles.",
  "Built on Google's open-source GNM head model (Apache-2.0). It runs fully on your machine.": "Basado en el modelo de cabeza GNM de código abierto de Google (Apache-2.0). Funciona por completo en tu equipo.",
- "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "SculptForge con una nueva Cabeza Paramétrica abierta: una cabeza humana con hombros, lisa y neutral, en el visor, vista frontal."
+ "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "SculptForge con una nueva Cabeza Paramétrica abierta: una cabeza humana con hombros, lisa y neutral, en el visor, vista frontal.",
+ "SculptForge opens in the new 2027 interface with more room for your model and one click back to your old layout, and Roll stroke lays your brush alpha along the stroke as one continuous strip": "SculptForge se abre en la nueva interfaz 2027, con más espacio para tu modelo y un clic para volver a tu diseño anterior, y Trazo de rodillo extiende el alpha de tu pincel a lo largo del trazo como una tira continua",
+ "The 2027 interface, Roll stroke, Mirror Copy follows the Gizmo <1>new in {v}</1>": "La interfaz 2027, Trazo de rodillo, Copia reflejada sigue al Gizmo <1>nuevo en {v}</1>",
+ "The 2027 interface": "La interfaz 2027",
+ "Roll stroke": "Trazo de rodillo",
+ "88 brushes in 8 packs": "88 pinceles en 8 paquetes",
+ "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "Una costura de puntadas extendida a lo largo del trazo como una tira continua, sin huecos ni uniones."
 }

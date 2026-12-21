@@ -1772,5 +1772,11 @@
  "New in {v}: start from a parametric head": "Nouveau dans {v} : commencez avec une tête paramétrique",
  "Shape a head with sliders, or press Random Face or pick an expression. When it looks right, press Sculpt It and keep going with your brushes.": "Façonnez une tête avec les curseurs, appuyez sur Random Face ou choisissez une expression. Quand le résultat vous plaît, appuyez sur Sculpt It et continuez avec vos pinceaux.",
  "Built on Google's open-source GNM head model (Apache-2.0). It runs fully on your machine.": "Basé sur le modèle de tête open source GNM de Google (Apache-2.0). Il fonctionne entièrement sur votre machine.",
- "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "SculptForge avec une nouvelle Tête Paramétrique ouverte : une tête humaine lisse et neutre avec les épaules dans le viewport, vue de face."
+ "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "SculptForge avec une nouvelle Tête Paramétrique ouverte : une tête humaine lisse et neutre avec les épaules dans le viewport, vue de face.",
+ "SculptForge opens in the new 2027 interface with more room for your model and one click back to your old layout, and Roll stroke lays your brush alpha along the stroke as one continuous strip": "SculptForge s'ouvre dans la nouvelle interface 2027, avec plus de place pour votre modèle et un clic pour revenir à votre ancienne disposition, et Trait en rouleau déroule l'alpha de votre pinceau le long du trait en une bande continue",
+ "The 2027 interface, Roll stroke, Mirror Copy follows the Gizmo <1>new in {v}</1>": "L'interface 2027, Trait en rouleau, la Copie symétrique suit le Gizmo <1>nouveau dans {v}</1>",
+ "The 2027 interface": "L'interface 2027",
+ "Roll stroke": "Trait en rouleau",
+ "88 brushes in 8 packs": "88 pinceaux en 8 packs",
+ "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "Une couture de points déroulée le long du trait en une bande continue, sans trous ni raccords."
 }

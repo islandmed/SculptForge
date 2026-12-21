@@ -1,5 +1,4 @@
 ---
-whats_new: **Roll stroke** (Sculpt > Stroke, or **More** on the bar) lays a brush's alpha along the stroke like a tape, one whole alpha after another, end to end, so seams, stitches, chains, zips and treads come out as one strip instead of separate dabs. It works best with a patterned alpha (stitch, chain, belt) on gentle curves: each tile stays rigid, so tight turns show steps at the joins. With Dynamic on, Roll can finish a few seconds after you lift the pen on very dense meshes (every tile is laid, none skipped). A new **Roll Stitch** brush (Cloth & Folds) and a seamless **Stitch Strip** alpha start you off.
 tour: none (an option in Sculpt > Stroke and More on the bar)
 member_request: true
 added: **Roll stroke** (Sculpt > Stroke, **More** on the bar and the stroke picker; `brush_alpha_options roll=true`): the brush's alpha is laid along the

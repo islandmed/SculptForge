@@ -1,5 +1,5 @@
 ---
-changed: Nothing a desktop user sees: groundwork for the iPad and Android builds, and steadier Android build checks.
+changed: Steadier checks for the Android build (nothing changes on the desktop).
 ---
 Reviewers (cto: billing/auth paths, CI, deps). SCULPTFORGE_STORE_OWN is on in the store scripts, off everywhere else:
 core/StoreMembership.{h,cpp} (ownOnce, membersOnly, trial clock), IosStoreKit.swift, PlayBilling.java, android/app/src/play/,

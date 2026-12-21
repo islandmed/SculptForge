@@ -1772,5 +1772,11 @@
  "New in {v}: start from a parametric head": "Novidade em {v}: comece com uma cabeça paramétrica",
  "Shape a head with sliders, or press Random Face or pick an expression. When it looks right, press Sculpt It and keep going with your brushes.": "Modele uma cabeça com os controles deslizantes, pressione Random Face ou escolha uma expressão. Quando ficar bom, pressione Sculpt It e continue com seus pincéis.",
  "Built on Google's open-source GNM head model (Apache-2.0). It runs fully on your machine.": "Baseado no modelo de cabeça GNM de código aberto do Google (Apache-2.0). Ele roda totalmente na sua máquina.",
- "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "SculptForge com uma nova Cabeça Paramétrica aberta: uma cabeça humana lisa e neutra com ombros na viewport, vista frontal."
+ "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "SculptForge com uma nova Cabeça Paramétrica aberta: uma cabeça humana lisa e neutra com ombros na viewport, vista frontal.",
+ "SculptForge opens in the new 2027 interface with more room for your model and one click back to your old layout, and Roll stroke lays your brush alpha along the stroke as one continuous strip": "O SculptForge abre na nova interface 2027, com mais espaço para o seu modelo e um clique para voltar ao layout antigo, e Traço em rolo estende o alpha do seu pincel ao longo do traço como uma faixa contínua",
+ "The 2027 interface, Roll stroke, Mirror Copy follows the Gizmo <1>new in {v}</1>": "A interface 2027, Traço em rolo, Cópia espelhada segue o Gizmo <1>novo na {v}</1>",
+ "The 2027 interface": "A interface 2027",
+ "Roll stroke": "Traço em rolo",
+ "88 brushes in 8 packs": "88 pincéis em 8 pacotes",
+ "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "Uma costura de pontos estendida ao longo do traço como uma faixa contínua, sem falhas nem emendas."
 }

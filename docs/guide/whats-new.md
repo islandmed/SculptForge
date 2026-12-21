@@ -5,6 +5,34 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.19
+
+```features
+date: unreleased
+tagline: SculptForge opens in the new 2027 interface with more room for your model and one click back to your old layout, and Roll stroke lays your brush alpha along the stroke as one continuous strip
+highlight: The 2027 interface
+title: The 2027 interface
+line: SculptForge now opens in it for everyone, once. Back to my layout, beside History, brings your old setup back.
+action: guide:preview-2027.md#switch-it-on-and-off
+title: Roll stroke
+line: Your brush alpha rolls along the stroke as one continuous strip.
+action: guide:sculpting.md#strokes
+title: Mirror Copy follows the Gizmo
+line: Move, turn or scale one copy and its twin mirrors live, as one undo step.
+action: guide:linked-duplicates.md#mirror-copy
+```
+
+- **A new interface: 2027.** SculptForge now opens in it, once, for everyone: more room for your model, and one place
+  for each control. Want your old setup? Press **Back to my layout** beside **History** at the top of the 3D view
+  (phones: **More > Back to my layout**), or choose Classic in **Edit > Preferences > Interface**. Your own layout
+  comes back exactly as it was.
+- **Roll stroke** (Sculpt > Stroke, or **More** on the bar) lays a brush's alpha along the stroke like a tape, one
+  whole alpha after another, end to end, so seams, stitches, chains, zips and treads come out as one strip instead of
+  separate dabs. It works best with a patterned alpha (stitch, chain, belt) on gentle curves: each tile stays rigid,
+  so tight turns show steps at the joins. With Dynamic on, Roll can finish a few seconds after you lift the pen on
+  very dense meshes (every tile is laid, none skipped). A new **Roll Stitch** brush (Cloth & Folds) and a seamless
+  **Stitch Strip** alpha start you off. *Requested by a member*
+
 ## Version 0.16.17
 
 ```features

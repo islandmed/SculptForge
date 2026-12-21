@@ -6,6 +6,11 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+SculptForge now opens in a new interface, **2027**, for everyone. An existing install is switched once, on its first
+start of this version. To go back, press **Back to my layout** beside **History** at the top of the 3D view (phones:
+**More > Back to my layout**), or choose Classic in **Edit > Preferences > Interface**. Your own layout comes back
+exactly as it was.
+
 ## [0.16.17] - 2026-12-19
 
 ### Added

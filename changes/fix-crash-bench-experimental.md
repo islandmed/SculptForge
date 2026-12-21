@@ -4,8 +4,8 @@ tour: none (settings and the log)
 fixed: **Preferences > Performance**: **Keep Strokes Editable**, **Background Preview**, **Fast Upload** and **Fast Big Brushes** are
   checked against the scene and the free memory before they turn on, and again once a second while they are on. A scene too big for
   the memory leaves them off, with the reason on the status line ("Not turned on: ..."), or switches them off for now and back on
-  when there is room. A setting you turn on stays "on trial" until a session closes normally; if the next start finds the last
-  session did not close, the trial's settings are turned back off and a note says so (**The last start crashed**), with **Restore**
+  when there is room. A setting you turn on is provisional until a session closes normally; if the next start finds the last
+  session did not close, those settings are turned back off and a note says so (**The last start crashed**), with **Restore**
   (also in Preferences > Performance; one that no longer fits stays off and says why). A phone or tablet ending the app in the
   background is not taken for a crash.
 added: The log (Help > Open log folder) says more when SculptForge ends badly: where a crash happened (address, thread, the program's

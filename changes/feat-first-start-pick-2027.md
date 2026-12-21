@@ -5,7 +5,7 @@ added: **Pick your interface** on the first start: a new install shows one card 
   (2027 is highlighted and tagged Suggested). A click or a tap picks, Esc keeps the highlighted one, and nothing blocks sculpting; the
   "Where are you starting from?" question follows. A card left unanswered never changes the layout under the pen: somebody who has sculpted past it keeps the interface
   they are in. A line under the pictures says where to change it later. **Preferences > Interface** now has an
-  **Interface** row in front of Language. Existing installs are not asked: they are switched to 2027 once, with the way back. Works on desktop, iPad and phone sizes.
+  **Interface** row in front of Language. Existing installs are not asked: they are switched to 2027 once, with the way back. Works on large and small screens.
 testers:
   - Any OS, a fresh settings folder (or a new user): start SculptForge; the card shows two pictures, 2027 highlighted. Click Classic; the Classic look comes back and the question below appears. Restart: it is not asked again and Classic stays.
   - Same again, clicking 2027 (or pressing Esc): 2027 stays after a restart. Preferences > Interface > Interface switches either way.
