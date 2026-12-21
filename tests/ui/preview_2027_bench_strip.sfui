@@ -27,6 +27,7 @@ click "Paint##bench.paint"
 wait_idle 20
 expect_value bench_active_index == 1
 expect_value paint_mode == 1
+expect_value shelves_hidden == 10                 # (calm: the left rail and the brush row stay folded across a Bench change)
 shot 02_paint
 key ctrl+1                                     # (the Ctrl+number keys stay)
 wait_idle 10

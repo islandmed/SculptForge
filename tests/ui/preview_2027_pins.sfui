@@ -91,6 +91,7 @@ click "Reset this Bench"
 wait_idle 20
 expect_value pins_count == 5
 expect_value pin_index:tool.visibility == 2
+expect_value shelves_hidden == 10                 # (a reset keeps the calm layout: rail and brush row stay folded)
 expect_value pin_index:tool.bake == -1
 # Everything (an old layout / Show every section): the same menu works on it
 run bench all_sections=true

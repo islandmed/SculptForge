@@ -6,6 +6,7 @@
 // never touched, and the layout work is the same as a layout preset's (nothing is rebuilt or loaded).
 #include "app/App.h"
 #include "app/I18n.h"
+#include "app/Shell.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
 
@@ -43,6 +44,13 @@ void App::readBenches(const Json& j, bool own, bool hadLayout) {
     (void)hadLayout;
 }
 
+// The calm 2027 layout folds the left rail and the brush row for the person, not for one Bench: a switch or a reset keeps them as they are
+// on screen (else every Bench change would unfold them again).
+void App::keepCalmShelves(UiLayout& next) const {
+    constexpr int kCalmBits = (1 << kShelfLeft) | (1 << kShelfBottom);
+    if (calm2027()) next.shelvesHidden = (next.shelvesHidden & ~kCalmBits) | (layout_.shelvesHidden & kCalmBits);
+}
+
 void App::switchBench(std::string id) {
     Bench* to = findBench(id);
     if (!to) {
@@ -57,6 +65,7 @@ void App::switchBench(std::string id) {
         if (to->layout.isObject() && fromJson(to->layout, next, err, uiPrefs_.shellLayout)) keepPersonalLayout(next, layout_);
         else next = builtinBenchLayout(to->builtIn() ? id : "sculpt", uiPrefs_.shellLayout, layout_, benchBeginner_ && id == "sculpt", calm2027());
         next.rightTrayPeek = layout_.rightTrayPeek;
+        keepCalmShelves(next);
         layout_ = std::move(next);
         benches_.active = id;
         collapsedPalettes_.clear();
@@ -78,7 +87,9 @@ void App::resetBench(std::string id) {
     switchBench(id);
     if (!backUpBeforeReset("Reset Bench")) return;
     Bench* b = findBench(id);
-    layout_ = builtinBenchLayout(b->builtIn() ? id : "sculpt", uiPrefs_.shellLayout, layout_, benchBeginner_ && id == "sculpt", calm2027());
+    UiLayout fresh = builtinBenchLayout(b->builtIn() ? id : "sculpt", uiPrefs_.shellLayout, layout_, benchBeginner_ && id == "sculpt", calm2027());
+    keepCalmShelves(fresh);
+    layout_ = std::move(fresh);
     if (b->builtIn()) b->layout = Json();
     collapsedPalettes_.clear();
     dropdown_.clear();

@@ -3247,6 +3247,7 @@ private:
 public:
     const std::string& activeBench() const { return benches_.active; }
     void switchBench(std::string id);                       // keeps the active one's layout, then shows `id`'s
+    void keepCalmShelves(UiLayout& next) const;             // calm 2027: a Bench change keeps the folded rail and brush row
     void resetBench(std::string id);                        // back to the built-in arrangement (a user Bench: to Sculpt's)
     // A user Bench, a copy of `copyOf` (default the active one); everyTool: its trays show every Tool section.
     std::string newBench(const std::string& copyOf = "", bool everyTool = false);
