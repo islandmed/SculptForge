@@ -1658,6 +1658,7 @@ void App::drawShell() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     applyPendingLayoutOp(); // (Revert / Reset / Import asked last frame)
     tickSwitch2027();
+    if (!uiPrefs_.preview2027) ++p27_.oldLookFrames; // (2027 from the very first frame: none, on a new install or once switched)
     if (!pendingIniRestore_.empty()) { // Back to my layout: where every ImGui window was (at the top of the frame, none is being drawn)
         const std::string ini = std::move(pendingIniRestore_);
         pendingIniRestore_.clear();

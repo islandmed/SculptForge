@@ -414,7 +414,7 @@ void App::tickFrame2027() {
 }
 
 void App::tickSwitch2027() {
-    if (!switch2027Pending_ || !actionsReady_ || ImGui::GetFrameCount() < 2) return; // (ImGui's window settings are loaded by then)
+    if (!switch2027Pending_ || !actionsReady_) return; // (the very first frame: ImGui's window settings are loaded by its NewFrame)
     switch2027Pending_ = false;
     if (!switch2027Allowed() || configDir_.empty() || uiPrefs_.look2027Done) return;
     const std::string path = uiConfigPath();

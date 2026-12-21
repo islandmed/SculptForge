@@ -1722,6 +1722,7 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     ownUiOk_ = false;
     if (fileExists(uiConfigPath()) && !readUiConfig(uiConfigPath(), err, true)) status_ = err;
     switch2027Pending_ = true; // (a start: the one switch to 2027 is looked at again)
+    p27_.oldLookFrames = 0;
     switch2027Note_ = false;
     applyInputStyle();
     registerLibraryActions(); // as at a start: registered after the style is applied (#147)

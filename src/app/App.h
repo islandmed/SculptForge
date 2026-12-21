@@ -2775,7 +2775,7 @@ private:
 
     // The 2027 preview (Ui2027.cpp), Preferences > Experimental: the Ember look, the Tool Shelf and the Stroke Dock over the 3D view.
     void setPreview2027(bool on);
-    void tickSwitch2027();           // top of a start's second frame: 2027 for everyone, once (the layout is kept first)
+    void tickSwitch2027();           // top of a start's first frame: 2027 for everyone, once (the layout is kept first)
     // The first session (a new install's start, or the session that switched somebody): one pop-up at most, everything else waits.
     bool quietStart() const { return quietSwitch_ || (calmStart() && startPickAllowed()); }
     void applyTouchStartState(); // 2027 on a touch screen, first session: Library closed, Tools as its tab, the dock as its one-row bar
@@ -2884,6 +2884,7 @@ private:
         std::string barDrag;      // the slot being dragged along the bar to a new place
         float barReserve = 0.0f;  // barReserve2027: the room kept under the bar
         int barHold = 0;          // and the frame it is held to
+        int oldLookFrames = 0;    // frames of this start drawn in the old look
         int barBubbles = 0;       // frames the value stood above a finger dragging Size or Intensity
         std::vector<BrushType> barRecent; // brushes used this session, newest first
         int reframeIn = 0;        // frames until the view is set after its size changed
