@@ -136,6 +136,14 @@ class ChildProcess; // ai/Process.h (the updater's restart)
 struct ImRect; // imgui_internal.h
 namespace sf {
 
+// macOS: SDL's fractional wheel deltas are a trackpad's or Magic Mouse's precise scroll (PreciseWheelZoom). Elsewhere
+// they are a high-resolution wheel's fractions of a notch, which zoom as the notch they add up to.
+#if defined(__APPLE__) && !defined(SF_IOS)
+inline constexpr bool kPreciseWheelDefault = true;
+#else
+inline constexpr bool kPreciseWheelDefault = false;
+#endif
+
 struct AppOptions {
     std::string openPath;   // model or image to open at start
     bool lockLater = false; // the restart of an update: the old version still holds the one-copy lock, take it once it has gone (main.cpp)
@@ -2740,6 +2748,15 @@ private:
 
     // The 2027 preview (Ui2027.cpp), Preferences > Experimental: the Ember look, the Tool Shelf and the Stroke Dock over the 3D view.
     void setPreview2027(bool on);
+    // The preview keeps the layout in use exactly as it was (the layout, the saved layout and when, ImGui's window settings) in
+    // ui.preview-before.json and puts all of it back when it goes off ("Back to my layout"); meanwhile Save my layout / Restore my saved
+    // layout work on the preview's own slot, so the member's saved layout is never touched.
+    bool keepLayoutBeforePreview2027();
+    bool restoreLayoutBeforePreview2027();
+    void backToMyLayout() { if (uiPrefs_.preview2027) setPreview2027(false); }
+    std::string preview2027BeforePath() const { return configDir_.empty() ? std::string() : configDir_ + "ui.preview-before.json"; }
+    Json preview2027Before_;           // the same, in memory (the file is for a restart in between)
+    std::string pendingIniRestore_;    // ImGui's window settings to load at the top of the next frame (never inside a window being drawn)
     void drawExperimental2027();   // its switches in Preferences > Experimental
     void drawPreview2027();        // the shelf, its flyout and the dock (after the shell, before the edge lines)
     void drawToolShelf2027(const CanvasRect& canvas, float dockTop);
@@ -4896,6 +4913,9 @@ private:
     bool altBeforeCtrl_ = false;
     void trackModOrder();
     void wheelZoom(float x, float y, float steps); // Preferences > Input > Wheel zooms toward the pointer
+    void zoomAt(float x, float y, float steps, bool toPointer); // toPointer: the point under (x, y) stays under it
+    PreciseWheelZoom preciseWheel_; // a trackpad's precise scroll zooms gently, its momentum dies fast (macOS)
+    bool preciseWheelOn_ = kPreciseWheelDefault; // (UI tests: precise_wheel turns it on elsewhere)
     void resetView();                              // the view.reset action (Maya keys: Alt+H, #134)
     float rollStartX_ = 0.0f, rollStartY_ = 0.0f;
     glm::vec2 lastDabScreen_{0.0f}; // window pixels of the last dab (UI tests: last_dab_x / last_dab_y)
@@ -5140,10 +5160,11 @@ private:
     bool touchPalm_ = false;    // the touch whose mouse events are being dropped
     bool palmGuard() const;
     bool palmMouseEvent(const SDL_Event& e); // true: a palm's, dropped
-    bool touchNativePinch_ = false; // SDL sends pinch events: a trackpad's finger spread doesn't zoom again
+    bool touchNativePinch_ = false; // SDL sends pinch events (macOS, SDL 3.4+: from the start): a trackpad's finger spread doesn't zoom again
     bool touchTwisting_ = false;    // the twist passed kTouchTwistStart: it rolls the view from now on
     bool touchPinching_ = false;    // a trackpad pinch or twist is under way: its stray scroll doesn't zoom
-    float touchTwistSum_ = 0.0f, touchZoomSum_ = 0.0f;
+    float touchTwistSum_ = 0.0f;
+    TrackpadPinchLock touchPadLock_; // this trackpad touch is a pinch (its fingers zoom) or a scroll (its wheel does)
     struct TouchPress {
         bool held = false;
         float x = 0.0f, y = 0.0f;

@@ -248,6 +248,15 @@ bool dabKeepsVisibleOnly(const DabParams& p);
 // keepVisibleSurface's test for one vertex `v` (unit `toward` = from it to the camera): false when it faces well away or a
 // triangle covers it. `radius` sets the hair it lifts the ray by. Mesh normals must be current. Also the Mask shapes' (core/Masking.h).
 bool visibleAlong(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3& toward, float radius);
+// Covered front (Sculpt.cpp dropCoveredFront; `shell`: each vertex's shell, Sculptor::shellsOf, when the mesh has several: then a covered
+// vertex is dropped when the triangle in its way is of another shell, whatever the region's size; none: the region's pieces answer): drops from `verts` every vertex that faces the camera but lies under ANOTHER shell of the
+// model (the inside of one sphere under the sphere crossing it), found by a ray towards the camera and the region's own pieces (a fold of
+// the same surface stays). A sample of rays first: a one-shell model pays a few rays. Past kCoverMaxRegion vertices it does nothing. Returns
+// how many it dropped. Sculptor::dab's plane and moves, the micro levels' triangles (dropCoveredTriangles) and the fused batches take it.
+size_t dropCoveredFront(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts,
+                        const std::vector<uint32_t>* shell = nullptr);
+// The same for base triangles (a micro level's dab): a triangle with two or more corners covered leaves `tris`.
+size_t dropCoveredTriangles(const Mesh& mesh, const BVH& bvh, const glm::vec3& viewDir, float radius, std::vector<uint32_t>& tris);
 // Along the normal (from the discussions: Move, Tendril, Elastic Tendril and Elastic Grab with Alt): the
 // falloff-weighted average normal of the visible surface within `radius` of `center`, unit length (zero when
 // there is no surface there).
@@ -850,6 +859,19 @@ private:
     size_t lastRegion_ = 0;
     bool lastFusable_ = false; // the last dab's brush and options are a fused batch's (batchable, but for its size)
     float lastRegionRadius_ = 0.0f;
+    // The shells of the mesh the last batch looked at (connected pieces, by triangle edges): a fused batch's covered test is "another
+    // shell covers it" (a ray per vertex of a region of millions, so no region pieces, SculptBatch.cpp). Rebuilt when the mesh's arrays or
+    // counts differ from the ones it was made for; one shell (a scan, a head) = no test at all.
+    struct ShellMap {
+        const void* positions = nullptr;
+        const void* triangles = nullptr;
+        size_t vertices = 0, triangleCount = 0;
+        uint64_t sig = 0;
+        uint32_t count = 0;
+        std::vector<uint32_t> id; // per vertex; ~0u for one that no triangle uses
+    } shells_;
+    const ShellMap& shellsOf(const Mesh& mesh);
+    const std::vector<uint32_t>* coverShells(const Mesh& mesh);
     bool batchable(const Mesh& mesh, BrushType type, const DabParams& p, const Symmetry& sym) const;
     void flushBatch(Mesh& mesh, BVH& bvh);
     std::vector<float> givenInfluence_;

@@ -4845,6 +4845,9 @@ constexpr Entry kJapanese[] = {
      "パン・ズームキーの速度"},
     {"Two-key window",
      "2キー入力待機時間"},
+    {"Two-key shortcuts", "2キーショートカット"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "オン: 2キーショートカットに含まれるキーは、相手のキーを2キー入力待機時間の間待ちます。オフ: 独自の操作を持つキーは押した瞬間に実行され、2キーショートカットは単独では何も起こらないキーでのみ動作します。"},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.",
      "2段階ショートカット(「Cの後にV」)で、同時押し(どちらが先でも可)または連続入力した際に、1つ目のキーの後に2つ目のキーを受け付ける有効時間です。2段階ショートカットの一部であるキーは、この時間が経過すると単体の機能が実行されます。その他のキーは即座に実行されます。"},
     {"It also works with both keys pressed together.",
@@ -9479,6 +9482,14 @@ constexpr Entry kJapanese[] = {
      "新しいインターフェース。7つのファミリーに分かれたブラシの浮かぶツールシェルフとストロークドックが、3Dビューの上に並びます。"},
     {"Classic is the menu bar and shelves; the 2027 preview floats a Tool Shelf and a Stroke Dock over the 3D view, in the Ember look. Every brush and every key works in both, and switching back brings your Classic look back as it was.",
      "クラシックはメニューバーとシェルフ、2027プレビューはエンバールックで、ツールシェルフとストロークドックが3Dビューの上に浮かびます。どのブラシもキーも両方で使え、戻せばクラシックの見た目はそのままです。"},
+    {"Back to my layout",
+     "自分のレイアウトに戻る"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "2027プレビューには専用の保存レイアウトがあります。あなたのレイアウトはそのまま残り、「自分のレイアウトに戻る」で戻ります。"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "2027プレビューをオフにして、レイアウトを元のとおりに戻します"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "2027プレビューをオフにして、オンにしたときのままにレイアウトを戻します：シェルフ、トレイ、マイパネル、パネルのサイズとウィンドウの位置、保存したレイアウト（プレビューは一切変更しません）。"},
 };
 
 } // namespace

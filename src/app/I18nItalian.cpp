@@ -2671,6 +2671,9 @@ constexpr Entry kItalian[] = {
     {"How fast the view moves while a Pan or Zoom key is held (Ctrl+Numpad 4, 6, 8 and 2 pan; Numpad Plus and Minus zoom; rebind them in Hotkeys). 1x is a screen in about two seconds.", "La velocità con cui si sposta la vista tenendo premuto un tasto di Panoramica o Zoom (Ctrl+Tastierino 4, 6, 8 e 2 eseguono la panoramica; Tastierino Più e Meno zoomano; riassegnali in Scorciatoie). 1x corrisponde a uno schermo in circa due secondi."},
     {"Pan and zoom key speed", "Velocità dei tasti di panoramica e zoom"},
     {"Two-key window", "Intervallo per due tasti"},
+    {"Two-key shortcuts", "Scorciatoie a due tasti"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "Attivo: un tasto che fa parte di una scorciatoia a due tasti aspetta il tasto compagno per il tempo per due tasti. Disattivo: ogni tasto con un'azione propria agisce appena lo premi, e le scorciatoie a due tasti funzionano solo sui tasti che da soli non fanno nulla."},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.", "Quanto tempo ha a disposizione il secondo tasto di una scorciatoia a due tasti (\"C poi V\") dopo il primo, sia premendoli insieme (uno qualsiasi per primo) sia toccandoli in sequenza. Un tasto che fa parte di una scorciatoia a due tasti esegue la propria azione allo scadere di questo tempo; ogni altro tasto si attiva immediatamente."},
     {"It also works with both keys pressed together.", "Funziona anche premendo entrambi i tasti insieme."},
     {"Puts this action's default shortcut back.", "Ripristina la scorciatoia predefinita di questa azione."},
@@ -5942,6 +5945,14 @@ constexpr Entry kItalian[] = {
      "La nuova interfaccia: una mensola strumenti flottante con i pennelli in sette famiglie e una barra del tratto, sopra la vista 3D."},
     {"Classic is the menu bar and shelves; the 2027 preview floats a Tool Shelf and a Stroke Dock over the 3D view, in the Ember look. Every brush and every key works in both, and switching back brings your Classic look back as it was.",
      "Classico è la barra dei menu con le mensole; l'anteprima 2027 fa fluttuare una mensola strumenti e una barra del tratto sopra la vista 3D, con l'aspetto Ember. Ogni pennello e ogni tasto funziona in entrambe, e tornando indietro ritrovi il tuo aspetto Classico com'era."},
+    {"Back to my layout",
+     "Torna al mio layout"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "L'anteprima 2027 ha un layout salvato tutto suo. Il tuo resta com'era e torna con Torna al mio layout."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "Disattiva l'anteprima 2027 e rimetti il tuo layout esattamente com'era"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "Disattiva l'anteprima 2027 e rimetti il tuo layout esattamente com'era quando l'hai attivata: barre, vassoi, Il mio pannello, dimensioni dei pannelli e posizioni delle finestre, e il tuo layout salvato (l'anteprima non lo tocca mai)."},
 };
 
 } // namespace

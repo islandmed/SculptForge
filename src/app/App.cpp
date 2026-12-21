@@ -195,6 +195,11 @@ bool App::init(const AppOptions& options) {
     // the stroke (pen displays with touch).
     SDL_SetHint(SDL_HINT_PEN_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_PEN_TOUCH_EVENTS, "0");
+#if defined(__APPLE__) && !defined(SF_IOS) && SDL_VERSION_ATLEAST(3, 4, 0)
+    // A macOS trackpad's pinch comes as SDL's pinch events: its fingers' spread never zooms as well, not even before the
+    // first pinch event (the fingers move before the system calls it a pinch: the first pinch zoomed twice).
+    touchNativePinch_ = SDL_GetVersion() >= SDL_VERSIONNUM(3, 4, 0);
+#endif
     // Full screen on one monitor stays up when the pointer clicks on another (Windows multi-monitor, Discord).
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
     // The graphics card chosen in Preferences > Performance, before the GL context (a failed start falls back).
@@ -2551,9 +2556,14 @@ void App::dispatchEvent(const SDL_Event& event) {
             const int pane = splitPaneAt(e.wheel.mouse_x, e.wheel.mouse_y);
             if (pane >= 0) splitActivate(pane);
         }
+        if (!touchDirect_ && touch_.fingers() >= 2) touchPadLock_.scrolled(e.wheel.y); // (the trackpad's fingers scroll: they don't pinch)
         if (!io.WantCaptureMouse && !touchPinching_ && canvasRect().contains(e.wheel.mouse_x, e.wheel.mouse_y) &&
-            !ui::FloatingWindowAt(ImVec2(e.wheel.mouse_x, e.wheel.mouse_y)))
-            wheelZoom(e.wheel.mouse_x, e.wheel.mouse_y, e.wheel.y);
+            !ui::FloatingWindowAt(ImVec2(e.wheel.mouse_x, e.wheel.mouse_y))) {
+            float steps = e.wheel.y;
+            if (preciseWheelOn_) // a trackpad's precise scroll: gentle and proportional, its momentum fades (PreciseWheelZoom)
+                steps = preciseWheel_.steps(e.wheel.y, touchTime(e), touchDirect_ ? -1 : int(touch_.fingers()));
+            if (steps != 0.0f) wheelZoom(e.wheel.mouse_x, e.wheel.mouse_y, steps);
+        }
         break;
     case SDL_EVENT_KEY_DOWN:
         // While a text field has the keyboard (live: io's flags are a frame behind) the keys are the field's alone: ImGui
@@ -3125,11 +3135,13 @@ void App::trackModOrder() {
 // The mouse wheel: toward the view's centre, or (Preferences > Input > Wheel zooms toward the pointer, #134) toward
 // the surface point under the pointer, which stays under it: the camera and its target scale about that point.
 // Beside the model, the point at the target's depth under the pointer.
-void App::wheelZoom(float x, float y, float steps) {
+void App::wheelZoom(float x, float y, float steps) { zoomAt(x, y, steps, uiPrefs_.wheelZoomToPointer); }
+
+void App::zoomAt(float x, float y, float steps, bool toPointer) {
     navLearned_ |= 2;
     const float before = camera_.distance;
     camera_.zoom(steps);
-    if (!uiPrefs_.wheelZoomToPointer || before <= 0.0f) return;
+    if (!toPointer || before <= 0.0f) return;
     const float f = camera_.distance / before;
     glm::vec3 origin, dir;
     canvasRay(x, y, origin, dir);
@@ -3497,6 +3509,7 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         key = key == SDLK_0 ? SDLK_KP_0 : SDL_Keycode(SDLK_KP_1 + (key - SDLK_1));
     keyDown_ = key; // a radial menu's key holds it open until this key is let go (RadialMenu.cpp)
     actions_.setSequenceWindow(uiPrefs_.twoKeyWindow);
+    actions_.setTwoKeyShortcuts(uiPrefs_.twoKeyShortcuts);
     if (key == SDLK_ESCAPE && !drainQueue_.empty()) { // Esc drops the commands waiting for the stroke
         drainQueue_.clear();
         heldPointer_.clear();

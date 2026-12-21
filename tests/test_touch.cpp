@@ -10,6 +10,7 @@
 
 #include <cmath>
 #include <limits>
+#include <vector>
 
 using namespace sf;
 
@@ -87,6 +88,164 @@ TEST(touch_pinch_zoom_steps) {
     c.distance = 10.0f;
     c.zoom(pinchZoomSteps(2.0f));
     CHECK(near(c.distance, 5.0f, 1e-3f));
+}
+
+// A macOS pinch: SDL sends 1 + magnification per event, each the change since the last. The product of the scales is the
+// fingers' spread; the camera's distance follows it 1:1 (the model's apparent size tracks the fingers), monotonic.
+TEST(native_pinch_follows_the_fingers) {
+    Camera c;
+    c.distance = 10.0f;
+    float spread = 1.0f, prev = c.distance;
+    for (int i = 0; i < 40; ++i) {
+        const float s = 1.0f + 0.02f + 0.01f * float(i % 3); // fingers spreading, unevenly
+        spread *= s;
+        c.zoom(pinchZoomSteps(pinchEventScale(s)));
+        CHECK(c.distance < prev); // monotonic
+        prev = c.distance;
+    }
+    CHECK(near(c.distance, 10.0f / spread, 1e-2f));
+    for (int i = 0; i < 40; ++i) c.zoom(pinchZoomSteps(pinchEventScale(1.0f / (1.0f + 0.02f + 0.01f * float(i % 3)))));
+    CHECK(near(c.distance, 10.0f, 1e-2f)); // pinching back returns to where it began (no compounding drift)
+    // A stray event (a scale of 0, a negative magnification, a spike) never jumps the view.
+    CHECK(pinchEventScale(0.0f) == 1.0f && pinchEventScale(-0.5f) == 1.0f);
+    CHECK(pinchEventScale(1e6f) <= 1.25f && pinchEventScale(1e-6f) >= 0.8f);
+    CHECK(pinchEventScale(std::numeric_limits<float>::quiet_NaN()) == 1.0f);
+}
+
+namespace {
+// A macOS two-finger swipe: fractional deltas at 120 Hz while two fingers are down, then the system's momentum (a
+// decaying tail) after they lift. Returns the camera distance after it, from 10.
+float swipe(PreciseWheelZoom& z, double& t, float dir, int liveEvents, int momentumEvents, bool fingerEvents,
+            float perEvent = 0.6f, std::vector<float>* trace = nullptr) {
+    Camera c;
+    c.distance = 10.0f;
+    for (int i = 0; i < liveEvents; ++i, t += 1.0 / 120.0) {
+        c.zoom(z.steps(dir * perEvent, t, fingerEvents ? 2 : -1));
+        if (trace) trace->push_back(c.distance);
+    }
+    float m = perEvent * 1.5f; // (momentum starts at the swipe's speed and decays)
+    for (int i = 0; i < momentumEvents; ++i, t += 1.0 / 120.0) {
+        if (!fingerEvents && i == 0) m = perEvent * 0.4f; // (with no finger events: the tail is what tells)
+        c.zoom(z.steps(dir * m, t, fingerEvents ? 0 : -1));
+        if (trace) trace->push_back(c.distance);
+        m *= 0.95f;
+    }
+    return c.distance;
+}
+} // namespace
+
+TEST(precise_wheel_zooms_gently_and_in_proportion) {
+    // A plain wheel's notch is a full step, as before.
+    {
+        PreciseWheelZoom z;
+        CHECK(near(z.steps(1.0f, 0.0, -1), 1.0f) && near(z.steps(-3.0f, 0.1, -1), -3.0f) && !z.precise());
+    }
+    // A swipe zooms in, monotonically and boundedly: 30 events of 6 points (180 points, a firm swipe) stay well under what
+    // the wheel would do with the same units (0.88^18: x0.1), and never pass through the model.
+    PreciseWheelZoom z;
+    double t = 0.0;
+    std::vector<float> trace;
+    const float d30 = swipe(z, t, 1.0f, 30, 0, true, 0.6f, &trace);
+    CHECK(z.precise());
+    for (size_t i = 1; i < trace.size(); ++i) CHECK(trace[i] <= trace[i - 1]);
+    CHECK(d30 < 10.0f && d30 > 4.0f);
+    // Proportional: half the distance scrolled is about half the zoom (in steps, i.e. log distance).
+    t += 1.0;
+    const float d15 = swipe(z, t, 1.0f, 15, 0, true);
+    CHECK(std::abs(std::log(10.0f / d15) * 2.0f - std::log(10.0f / d30)) < 0.05f);
+    // The other way zooms out by the same amount.
+    t += 1.0;
+    const float out = swipe(z, t, -1.0f, 30, 0, true);
+    CHECK(near(std::log(out / 10.0f), std::log(10.0f / d30), 1e-3f));
+    // One spike event (a fast flick's 50 points) is capped.
+    t += 1.0;
+    CHECK(z.steps(5.0f, t, 2) <= PreciseWheelZoom::kMaxStep);
+}
+
+TEST(precise_wheel_momentum_dies_fast) {
+    // After the fingers lift, 120 momentum events (a second of the system's tail) add little and stop within the window.
+    PreciseWheelZoom z;
+    double t = 0.0;
+    const float live = swipe(z, t, 1.0f, 30, 0, true);
+    t = 0.0;
+    PreciseWheelZoom z2;
+    std::vector<float> trace;
+    const float withMomentum = swipe(z2, t, 1.0f, 30, 120, true, 0.6f, &trace);
+    CHECK(withMomentum <= live);
+    CHECK(std::log(live / withMomentum) < 0.25f * std::log(10.0f / live)); // under a quarter more zoom
+    for (size_t i = 1; i < trace.size(); ++i) CHECK(trace[i] <= trace[i - 1]); // monotonic
+    const size_t still = 30 + size_t(PreciseWheelZoom::kMomentumWindow * 120.0) + 2;
+    CHECK(trace.back() == trace[still]); // nothing moves after the window
+    // Momentum that turns direction (the system's bounce, a new flick the other way before the stream ends) is ignored.
+    PreciseWheelZoom z3;
+    t = 0.0;
+    swipe(z3, t, 1.0f, 20, 3, true);
+    CHECK(z3.momentum());
+    CHECK(z3.steps(-0.5f, t, 0) == 0.0f && z3.steps(0.5f, t + 0.01, 0) == 0.0f);
+    // Fingers back on: a new live swipe zooms again.
+    CHECK(z3.steps(0.5f, t + 0.02, 2) > 0.0f);
+    // Without finger events (a Magic Mouse): the decaying tail is taken for momentum and fades too.
+    PreciseWheelZoom z4;
+    t = 0.0;
+    trace.clear();
+    const float m4 = swipe(z4, t, 1.0f, 30, 120, false, 0.6f, &trace);
+    CHECK(z4.momentum());
+    CHECK(std::log(10.0f / m4) < 1.3f * std::log(10.0f / live));
+    for (size_t i = 1; i < trace.size(); ++i) CHECK(trace[i] <= trace[i - 1]);
+}
+
+// A Mac trackpad's fingers (SDL 3.2: no pinch events): a two-finger scroll's fingers drift apart a little, which zoomed on
+// top of its wheel. A pinch zooms 1:1 with the spread; a scroll's spread never zooms.
+TEST(trackpad_fingers_pinch_or_scroll_never_both) {
+    auto spread = [](float s) { TwoFingerStep st; st.scale = s; return st; };
+    // A pinch: the span grows, the midpoint stays. Nothing until kStart, then the whole spread so far, then each step.
+    TrackpadPinchLock p;
+    float total = 1.0f, applied = 1.0f;
+    for (int i = 0; i < 30; ++i) {
+        total *= 1.01f;
+        applied *= p.step(spread(1.01f));
+    }
+    CHECK(p.state() == TrackpadPinchLock::State::Pinch);
+    CHECK(near(applied, total, 1e-3f)); // 1:1 with the fingers
+    // A scroll: the fingers travel together and drift apart by 8%; its wheel came first. Nothing zooms.
+    TrackpadPinchLock s;
+    s.scrolled(0.2f);
+    s.scrolled(0.2f);
+    CHECK(s.state() == TrackpadPinchLock::State::Scroll);
+    float z = 1.0f;
+    for (int i = 0; i < 30; ++i) {
+        TwoFingerStep st = spread(1.0026f);
+        st.pan = glm::vec2(0.0f, 0.01f);
+        z *= s.step(st);
+    }
+    CHECK(z == 1.0f);
+    // The same drift with no wheel yet (the first frames of a scroll): travel says it's no pinch.
+    TrackpadPinchLock d;
+    z = 1.0f;
+    for (int i = 0; i < 30; ++i) {
+        TwoFingerStep st = spread(1.0026f);
+        st.pan = glm::vec2(0.0f, 0.01f);
+        z *= d.step(st);
+    }
+    CHECK(z == 1.0f && d.state() == TrackpadPinchLock::State::Pending);
+    // A locked pinch ignores later wheel (it stays a pinch); a stray tiny wheel doesn't make a pinch a scroll.
+    p.scrolled(5.0f);
+    CHECK(p.state() == TrackpadPinchLock::State::Pinch);
+    TrackpadPinchLock q;
+    q.scrolled(0.1f);
+    for (int i = 0; i < 10; ++i) q.step(spread(1.02f));
+    CHECK(q.state() == TrackpadPinchLock::State::Pinch);
+    // Junk steps are ignored.
+    TrackpadPinchLock j;
+    CHECK(j.step(spread(std::numeric_limits<float>::quiet_NaN())) == 1.0f && j.step(spread(-1.0f)) == 1.0f);
+}
+
+TEST(precise_wheel_one_zoom_source_per_pinch) {
+    // The scroll a pinch's fingers make as it ends doesn't zoom again; a moment later scrolling works.
+    PreciseWheelZoom z;
+    z.pinchEnded(5.0);
+    CHECK(z.steps(0.3f, 5.05, 2) == 0.0f && z.steps(1.0f, 5.1, -1) == 0.0f);
+    CHECK(z.steps(0.3f, 5.0 + PreciseWheelZoom::kAfterPinch + 0.01, 2) > 0.0f);
 }
 
 TEST(palm_guard_follows_the_pen) {

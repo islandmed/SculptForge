@@ -4532,6 +4532,9 @@ constexpr Entry kSpanish[] = {
     {"How fast the view moves while a Pan or Zoom key is held (Ctrl+Numpad 4, 6, 8 and 2 pan; Numpad Plus and Minus zoom; rebind them in Hotkeys). 1x is a screen in about two seconds.", "Qué tan rápido se mueve la vista mientras se mantiene una tecla de Desplazar o Zoom (Ctrl+Numpad 4, 6, 8 y 2 desplazan; Numpad Más y Menos hacen zoom; reasígnalas en Atajos). 1x es una pantalla en unos dos segundos."},
     {"Pan and zoom key speed", "Velocidad de las teclas de desplazar y zoom"},
     {"Two-key window", "Ventana de dos teclas"},
+    {"Two-key shortcuts", "Atajos de dos teclas"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "Activado: una tecla que forma parte de un atajo de dos teclas espera a su pareja durante la ventana de dos teclas. Desactivado: cada tecla con acción propia se ejecuta al pulsarla, y los atajos de dos teclas solo funcionan en teclas que no hacen nada solas."},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.", "Cuánto tiempo tiene la segunda tecla de un atajo de dos teclas (\"C y luego V\") tras la primera, ya sea que pulses las dos a la vez (cualquiera primero) o una tras otra. Una tecla que forma parte de un atajo de dos teclas ejecuta su propia acción al terminar este tiempo; las demás teclas se ejecutan al instante."},
     {"It also works with both keys pressed together.", "También funciona con las dos teclas pulsadas a la vez."},
     {"Puts this action's default shortcut back.", "Restaura el atajo predeterminado de esta acción."},
@@ -8762,6 +8765,14 @@ constexpr Entry kSpanish[] = {
      "La interfaz nueva: un Estante de herramientas flotante con los pinceles en siete familias y una Barra de trazo, sobre la vista 3D."},
     {"Classic is the menu bar and shelves; the 2027 preview floats a Tool Shelf and a Stroke Dock over the 3D view, in the Ember look. Every brush and every key works in both, and switching back brings your Classic look back as it was.",
      "Clásico es la barra de menús con estantes; la vista previa 2027 coloca un Estante de herramientas y una Barra de trazo flotando sobre la vista 3D, con el aspecto Ember. Todos los pinceles y todas las teclas funcionan en ambas, y al volver recuperas tu aspecto Clásico tal como estaba."},
+    {"Back to my layout",
+     "Volver a mi diseño"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "La vista previa 2027 tiene un diseño guardado propio. El tuyo se queda como estaba y vuelve con Volver a mi diseño."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "Desactiva la vista previa 2027 y deja tu diseño exactamente como estaba"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "Desactiva la vista previa 2027 y deja tu diseño exactamente como estaba al activarla: estantes, bandejas, Mi panel, tamaños de paneles y posiciones de ventanas, y tu diseño guardado (la vista previa nunca lo toca)."},
 };
 
 } // namespace

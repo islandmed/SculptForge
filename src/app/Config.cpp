@@ -162,6 +162,7 @@ Json toJson(const UiPrefs& p) {
     if (p.touchFingerNav >= 0) j.set("touchFingerNav", p.touchFingerNav);
     if (p.penEverSeen) j.set("penEverSeen", true);
     j.set("keyNavSpeed", p.keyNavSpeed);
+    j.set("twoKeyShortcuts", p.twoKeyShortcuts);
     j.set("twoKeyWindow", p.twoKeyWindow);
     // The effective value as before (the Classic golden file keeps its quickRemesh=false); an explicit off is its own key,
     // since quickRemesh=false is also what every pre-0.14 file says (read as: by layout).
@@ -351,6 +352,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.touchFingerNav = std::clamp(int(j["touchFingerNav"].asNumber(-1)), -1, 1);
     p.penEverSeen = j["penEverSeen"].asBool(false);
     p.touchDragIntensity = j["touchDragIntensity"].asBool(p.touchDragIntensity);
+    p.twoKeyShortcuts = j["twoKeyShortcuts"].asBool(p.twoKeyShortcuts);
     p.twoKeyWindow = std::clamp(float(j["twoKeyWindow"].asNumber(p.twoKeyWindow)), kKeySequenceMin, kKeySequenceMax);
     p.keyNavSpeed = std::clamp(float(j["keyNavSpeed"].asNumber(p.keyNavSpeed)), 0.1f, 5.0f);
     p.quickRemesh = j["quickRemeshOff"].asBool(false) ? 0 : j["quickRemesh"].asBool(false) ? 1 : -1;
@@ -1199,6 +1201,10 @@ void App::initActions() {
         nullptr, nullptr, nullptr, "Make the brush 10% larger (hold to repeat; Shift+] steps one pixel).");
     add("transform.symmetry_x", "Symmetry X", "Transform", "X", [this] { symmetry_.x = !symmetry_.x; }, ICON_LC_FLIP_HORIZONTAL_2,
         nullptr, [this] { return symmetry_.x; }, nullptr, "Mirror strokes across the X axis (left / right).");
+    add("prefs.two_key_shortcuts", "Two-key shortcuts", "Preferences > Input", "",
+        [this] { uiPrefs_.twoKeyShortcuts = !uiPrefs_.twoKeyShortcuts; actions_.setTwoKeyShortcuts(uiPrefs_.twoKeyShortcuts); },
+        nullptr, nullptr, [this] { return uiPrefs_.twoKeyShortcuts; }, nullptr,
+        "On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.");
     add("view.wireframe", "Wireframe", "Render", "Shift+F", [this] { renderSettings_.wireframe = !renderSettings_.wireframe; },
         ICON_LC_GRID_3X3, nullptr, [this] { return renderSettings_.wireframe; }, nullptr,
         "Show the mesh's polygons (quads and triangles) over the surface.");
@@ -1371,8 +1377,12 @@ void App::initActions() {
         ICON_LC_ARCHIVE_RESTORE, nullptr, nullptr, [this] { return storedLayout_.isObject(); },
         "Go back to the layout the last Save my layout kept (the layout in use saves itself, so this is the way back to it). "
         "The layout you have now is kept as a backup (Undo last reset).");
+    add("config.back_to_layout", "Back to my layout", "Preferences > Experimental", nullptr, [this] { backToMyLayout(); },
+        ICON_LC_ARCHIVE_RESTORE, nullptr, nullptr, [this] { return uiPrefs_.preview2027; },
+        "Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel "
+        "sizes and window places, and your saved layout (the preview never touches it).");
     add("config.undo_reset", "Undo last reset", "Preferences > Saving & Layouts", nullptr, [this] { queueLayoutOp(5); },
-        ICON_LC_UNDO_2, nullptr, nullptr, [this] { return resetBackup().isObject(); },
+        ICON_LC_UNDO_2, nullptr, nullptr, [this] { return resetBackup().isObject() && resetBackup()["preview2027"].asBool(false) == uiPrefs_.preview2027; },
         "Put back the layout, shortcuts, radial menus and panel windows you had before the last reset (or restore). Kept "
         "across a restart.");
     add("config.load", "Import layout file...", "Preferences > Saving & Layouts", "Ctrl+L", [this] { loadUiDialog(); },
@@ -1926,6 +1936,7 @@ bool App::backUpBeforeReset(const char* what) {
     Json j = Json::object();
     j.set("version", 1.0);
     j.set("what", std::string(what));
+    j.set("preview2027", uiPrefs_.preview2027); // (the layout of the preview and the layout of Classic are not each other's way back)
     j.set("at", double(std::time(nullptr)));
     j.set("layout", toJson(layout_)); // (all of it: the backup is exact)
     j.set("shortcuts", actions_.overridesToJson());
@@ -1956,6 +1967,11 @@ void App::undoLastReset() {
     const Json backup = resetBackup();
     if (!backup.isObject()) {
         status_ = "Nothing to undo yet";
+        return;
+    }
+    if (backup["preview2027"].asBool(false) != uiPrefs_.preview2027) { // never one layout world's backup into the other
+        status_ = uiPrefs_.preview2027 ? "That backup is from before the 2027 preview - Back to my layout, then Undo last reset"
+                                       : "That backup is from the 2027 preview - turn the preview on to undo it";
         return;
     }
     std::string err;
@@ -2810,6 +2826,10 @@ void drawConfigSection(App& app) {
     ImGui::SeparatorText(tr("My layout"));
     ui::ActionButton(app, "config.save_layout", full, ui::Look::IconLabel);
     ui::ActionButton(app, "config.restore_custom", full, ui::Look::IconLabel);
+    if (app.uiPrefs().preview2027) { // its own slot: the member's saved layout waits, untouched
+        ui::ActionButton(app, "config.back_to_layout", full, ui::Look::IconLabel);
+        note(tr("The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout."));
+    }
     if (!app.hasSavedLayout()) note(tr("Nothing saved yet"));
     else if (app.layoutSavedAt() > 0.0) note(std::string(tr("Saved ")) + when(app.layoutSavedAt()));
     ImGui::SeparatorText(tr("Share"));
@@ -3206,7 +3226,7 @@ void drawShortcutCell(App& app, const Action& a, float s, const char* path) {
                            : "Click, then press the new key. Esc cancels, Backspace clears. Orange: changed from the default; "
                              "the arrow beside it puts the default back.";
     for (const Chord& c : parseChords(chord))
-        if (reg.waitsForSequence(c)) { // this key also begins or ends a two-key shortcut: pressed alone it answers late
+        if (reg.waitsForSequence(c)) { // this key begins or ends a two-key shortcut: pressed alone it answers late
             help = std::string(tr(help.c_str())) + " " + tr("This key is also part of a two-key shortcut, so pressed alone it runs once the Two-key window is up.");
             break;
         }

@@ -4060,6 +4060,9 @@ constexpr Entry kSimplifiedChinese[] = {
     {"How fast the view moves while a Pan or Zoom key is held (Ctrl+Numpad 4, 6, 8 and 2 pan; Numpad Plus and Minus zoom; rebind them in Hotkeys). 1x is a screen in about two seconds.", "按住平移或缩放键时视图移动的速度（Ctrl+数字键 4、6、8、2 平移；数字键加号与减号缩放；可在快捷键中重新指定）。1x 约两秒移动一个画面。"},
     {"Pan and zoom key speed", "平移与缩放按键速度"},
     {"Two-key window", "双键时限"},
+    {"Two-key shortcuts", "双键快捷键"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "开启：属于双键快捷键的键会在双键时限内等待另一个键。关闭：有自身操作的键按下即执行，双键快捷键只对单独按下不执行任何操作的键有效。"},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.", "第一个键之后，双键快捷键（“C 然后 V”）的第二个键有多长时间。两个键可同时按下（先后顺序不限），也可以依次按下。属于双键快捷键的键会在这段时间结束后运行自己的操作；其他键则立即运行。"},
     {"It also works with both keys pressed together.", "两个键同时按下也有效。"},
     {"Puts this action's default shortcut back.", "恢复此动作的默认快捷键。"},
@@ -8268,6 +8271,14 @@ constexpr Entry kSimplifiedChinese[] = {
      "全新的界面：悬浮的工具架（笔刷分为七个系列）和笔触坞，位于 3D 视图之上。"},
     {"Classic is the menu bar and shelves; the 2027 preview floats a Tool Shelf and a Stroke Dock over the 3D view, in the Ember look. Every brush and every key works in both, and switching back brings your Classic look back as it was.",
      "经典是菜单栏加工具架；2027 预览以 Ember 外观在 3D 视图上方悬浮工具架和笔触坞。所有笔刷和按键在两者中都可用，切换回来后经典外观与原来完全一样。"},
+    {"Back to my layout",
+     "返回我的布局"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "2027 预览有它自己的已保存布局。你的布局保持原样，用“返回我的布局”即可恢复。"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "关闭 2027 预览，并把你的布局原样恢复"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "关闭 2027 预览，并把你的布局恢复成开启时的样子：工具架、托盘、我的面板、面板大小和窗口位置，以及你已保存的布局（预览绝不会改动它）。"},
 };
 
 } // namespace

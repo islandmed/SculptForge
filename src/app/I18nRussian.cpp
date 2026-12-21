@@ -4827,6 +4827,9 @@ constexpr Entry kRussian[] = {
      "переназначьте их в Hotkeys). 1x соответствует экрану примерно за две секунды."},
     {"Pan and zoom key speed", "Скорость клавиш: сдвиг и зум"},
     {"Two-key window", "Интервал для двух клавиш"},
+    {"Two-key shortcuts", "Сочетания из двух клавиш"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "Вкл.: клавиша, входящая в сочетание из двух клавиш, ждёт парную клавишу в течение интервала для двух клавиш. Выкл.: каждая клавиша с собственным действием срабатывает сразу при нажатии, а сочетания из двух клавиш работают только на клавишах, которые сами по себе ничего не делают."},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.", "Время на нажатие второй клавиши сочетания («C, затем V») после первой, независимо от того, "
      "нажимаются ли они вместе (в любом порядке) или последовательно. Клавиша, входящая в состав "
      "двухклавишного сочетания, выполняет собственное действие по истечении этого времени; любая "
@@ -9462,6 +9465,14 @@ constexpr Entry kRussian[] = {
      "Новый интерфейс: парящая полка инструментов с кистями в семи семействах и панель штриха над 3D-видом."},
     {"Classic is the menu bar and shelves; the 2027 preview floats a Tool Shelf and a Stroke Dock over the 3D view, in the Ember look. Every brush and every key works in both, and switching back brings your Classic look back as it was.",
      "Классический: строка меню и полки; предпросмотр 2027 выводит над 3D-видом парящую полку инструментов и панель штриха в стиле Ember. Все кисти и клавиши работают в обоих, а при возврате классический вид остаётся таким, каким был."},
+    {"Back to my layout",
+     "Вернуть мой макет"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "У предпросмотра 2027 свой сохранённый макет. Ваш остаётся как был и возвращается кнопкой «Вернуть мой макет»."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "Выключить предпросмотр 2027 и вернуть ваш макет точно таким, каким он был"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "Выключить предпросмотр 2027 и вернуть ваш макет точно таким, каким он был при включении: полки, лотки, Моя панель, размеры панелей и места окон, а также ваш сохранённый макет (предпросмотр его не трогает)."},
 };
 
 } // namespace

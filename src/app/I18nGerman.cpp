@@ -4948,6 +4948,9 @@ constexpr Entry kGerman[] = {
      "entspricht einem Bildschirm in etwa zwei Sekunden."},
     {"Pan and zoom key speed", "Tastentempo Schwenken/Zoom"},
     {"Two-key window", "Zwei-Tasten-Zeitfenster"},
+    {"Two-key shortcuts", "Zwei-Tasten-Kürzel"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "An: Eine Taste, die zu einem Zwei-Tasten-Kürzel gehört, wartet im Zwei-Tasten-Zeitfenster auf ihre Partnertaste. Aus: Jede Taste mit einer eigenen Aktion läuft sofort beim Drücken, und Zwei-Tasten-Kürzel funktionieren nur auf Tasten, die allein nichts tun."},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.", "Wie viel Zeit die zweite Taste eines Zwei-Tasten-Kürzels (\"C dann V\") nach der ersten hat, "
      "egal ob beide zusammen (eine zuerst) gedrückt oder nacheinander angetippt werden. Eine Taste, "
      "die Teil eines Zwei-Tasten-Kürzels ist, führt ihre eigene Aktion aus, sobald diese Zeit "
@@ -9588,6 +9591,14 @@ constexpr Entry kGerman[] = {
      "Die neue Oberfläche: ein schwebendes Werkzeugregal mit den Pinseln in sieben Familien und eine Strich-Leiste, über der 3D-Ansicht."},
     {"Classic is the menu bar and shelves; the 2027 preview floats a Tool Shelf and a Stroke Dock over the 3D view, in the Ember look. Every brush and every key works in both, and switching back brings your Classic look back as it was.",
      "Classic ist die Menüleiste mit Regalen; die 2027-Vorschau lässt ein Werkzeugregal und eine Strich-Leiste im Ember-Look über der 3D-Ansicht schweben. Jeder Pinsel und jede Taste funktioniert in beiden, und beim Zurückwechseln ist dein Classic-Look wieder genau so, wie er war."},
+    {"Back to my layout",
+     "Zurück zu meinem Layout"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "Die 2027-Vorschau hat ein eigenes gespeichertes Layout. Deines bleibt, wie es war, und kommt mit Zurück zu meinem Layout wieder."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "Die 2027-Vorschau ausschalten und dein Layout genau so zurückholen, wie es war"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "Die 2027-Vorschau ausschalten und dein Layout genau so zurückholen, wie es beim Einschalten war: Leisten, Ablagen, Mein Panel, Panelgrößen und Fensterplätze sowie dein gespeichertes Layout (die Vorschau rührt es nie an)."},
 };
 
 } // namespace
