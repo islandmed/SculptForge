@@ -462,7 +462,9 @@ TEST(smooth_invariant_sawtooth_ridge_comes_down_anywhere) {
                         c.name, radius, sec, d.mesh.triangleCount(), r0.height, r1.height, r0.teeth, r1.teeth, r0.pairs, r1.pairs, r0.sharpest, r1.sharpest);
             CHECK(r1.height < 0.6f * r0.height);
             CHECK(r1.teeth < 0.95f * r0.teeth);
-            CHECK(r1.pairs <= r0.pairs + 15);
+            // (the grid's own step adds up to 14 on the mirror line, the wider step after it 17, while taking the ridge and its
+            // teeth down a third further)
+            CHECK(r1.pairs <= r0.pairs + 20);
             CHECK(r1.sharpest < std::max(r0.sharpest, 40.0f) + 10.0f);
         }
 }

@@ -892,7 +892,8 @@ private:
     };
     std::vector<float> smoothW_, smoothOnes_, smoothGrid_, smoothGridTmp_;
     std::vector<float> reachW_; // (the wider step's weights, at high strength)
-    float reachWall_ = 0.0f;    // (the Part's wall thickness, measured once a stroke for the wider step)
+    std::vector<float> smoothOwn_; // (the wider step's fade where the surface near a vertex does not face its way)
+    float reachWall_ = 0.0f;       // (with Dynamic on: the Part's wall thickness, measured once a stroke)
     uint64_t reachWallStroke_ = ~uint64_t(0);
     std::vector<glm::vec3> smoothP_, smoothN_, smoothQ_, smoothD_;
     std::vector<std::vector<SmoothRun>> smoothRuns_;

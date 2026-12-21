@@ -1794,19 +1794,20 @@ constexpr float kSmoothThinWall = 4.0f;  // (a Part whose walls (2 volume / area
 constexpr float kSmoothReachFrom = 0.5f;
 constexpr float kSmoothReachCell = 0.25f;  // (the wider step's cell, in brush radii)
 constexpr float kSmoothReachModel = 50.0f; // (and at most this share of the model's diagonal: a huge brush must not melt the big forms)
-constexpr float kSmoothReachWall = 8.0f;   // (and this share of the Part's walls: nearer, a thin wall's two sides knot through each other)
 // The wider step only where it is clearly wider than what is under it, in the first step's cells (a light mesh: in edges), fading
 // in over the second number: a cell close to the first one's beats against it, and left teeth on a sawtooth ridge.
 constexpr float kSmoothReachOver = 2.0f, kSmoothReachIn = 0.4f;
+// (the wider step's fade near thin walls: a cell counts for a vertex by how far its mean normal turns its way, from kSmoothOwnDot
+// on; the step is off under kSmoothOwnFrom of the points near a vertex counting, whole from kSmoothOwnFull)
+constexpr float kSmoothOwnDot = 0.3f, kSmoothOwnDotIn = 0.4f, kSmoothOwnFrom = 0.6f, kSmoothOwnFull = 0.85f;
 static float smoothReachShare(float strength) {
     const float t = std::clamp((strength - kSmoothReachFrom) / (1.0f - kSmoothReachFrom), 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
 }
-// The wider step's cell for a brush of this radius on a Part whose walls are `wall` thick (kept well inside them: a thin Part's
-// two sides must not share cells), and in `share` how much of it applies over a first step of `cell` (0: the
+// The wider step's cell for a brush of this radius, and in `share` how much of it applies over a first step of `cell` (0: the
 // ring's, about an edge wide).
-static float smoothReachCell(float radius, float diagonal, float wall, float edge, float cell, float& share) {
-    const float c = std::min({kSmoothReachCell * radius, diagonal / kSmoothReachModel, wall / kSmoothReachWall});
+static float smoothReachCell(float radius, float diagonal, float edge, float cell, float& share) {
+    const float c = std::min(kSmoothReachCell * radius, diagonal / kSmoothReachModel);
     const float under = std::max(cell, edge);
     share *= under > 0.0f ? std::clamp((c / under - kSmoothReachOver) / kSmoothReachIn, 0.0f, 1.0f) : 0.0f;
     return share > 0.0f ? c : 0.0f;
@@ -2126,10 +2127,13 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         smoothEdge = typicalEdge(mesh, verts_);
         if (!dynTopo_.active()) smoothCell = smoothCellFor(smoothEdge, strokeDiagonal_);
         reachShare = smoothReachShare(s);
-        float share = reachShare; // (would a Part of thick walls get it at all? only then are the walls measured, once a stroke)
-        if (share > 0.0f && smoothReachCell(r, strokeDiagonal_, std::numeric_limits<float>::infinity(), smoothEdge, smoothCell, share) > 0.0f) {
+        if (reachShare > 0.0f) reachCell = smoothReachCell(r, strokeDiagonal_, smoothEdge, smoothCell, reachShare);
+        // With Dynamic topology on the remesher moves the points between dabs too, and a Part thin all through knotted under the
+        // wider step: none there. (Measured once a stroke: the triangle count, and so the measure, changes with every dab.) With
+        // it off the per-vertex fade in smoothWorld is enough, and a figure whose cloth makes it thin on average keeps the step.
+        if (reachCell > 0.0f && dynTopo_.active()) {
             if (reachWallStroke_ != strokeId_) reachWall_ = thinness(mesh) * strokeDiagonal_, reachWallStroke_ = strokeId_;
-            reachCell = smoothReachCell(r, strokeDiagonal_, reachWall_, smoothEdge, smoothCell, reachShare);
+            if (reachWall_ < kSmoothThinWall * reachCell) reachCell = 0.0f;
         }
     }
     if (keepVolume && smoothCell <= 0.0f) taubinShrink(mesh);
@@ -2896,6 +2900,8 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
     const float fineSq = kSmoothFineEdge * edge * kSmoothFineEdge * edge;
     const bool foldOk = !wide && (ringGate > 0.0f || mesh.triangles.size() <= kSmoothFoldMaxTris);
 
+    bool ownPass = true;
+    if (wide) smoothOwn_.assign(n, 0.0f);
     // One step: where each point's centre of its neighbours is, as an offset along its normal, in D (from the points P).
     // `relaxed`: the vertices (places in verts_) of a fold whose walls the step relaxed on the mesh, in order.
     const auto step = [&](const std::vector<glm::vec3>& P, std::vector<glm::vec3>& D, std::vector<uint32_t>& relaxed) {
@@ -3044,7 +3050,19 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 const float dl = glm::length(dirSum); // (the cells' mean normal's length: 1 where they agree; read for steep and for the step's direction)
                 float agreeing = 1.0f;
                 bool wall = false; // (a wall, or any ground, in a band of fine triangles: smaller than the grid's cell, the grid cannot say where it goes)
-                if (wide && allW > 1e-9f) agreeing = faceW / allW;
+                // The wider step reaches across walls a narrow one never sees (an ear's rim, a lip, thin cloth): it fades out where too
+                // few of the points it reads lie in cells that agree with themselves and face this vertex's way. Per vertex, by the
+                // shape there, not by the Part's average wall. Worked out once, at the first of its two steps, and taken off their difference: fading each on its own leaves their mismatch
+                // as a move of its own.
+                if (wide && ownPass) {
+                    float mine = 0.0f;
+                    for (int corner = 0; corner < reads; ++corner) {
+                        const float* g = near[corner];
+                        mine += share[corner] * g[3] * std::clamp((g[4] * nv.x + g[5] * nv.y + g[6] * nv.z - kSmoothOwnDot) / kSmoothOwnDotIn, 0.0f, 1.0f);
+                    }
+                    const float k = allW > 1e-9f ? std::clamp((mine / allW - kSmoothOwnFrom) / (kSmoothOwnFull - kSmoothOwnFrom), 0.0f, 1.0f) : 0.0f;
+                    smoothOwn_[i] = k * k * (3.0f - 2.0f * k);
+                }
                 if (smoothFold && !partThin && foldOk) {
                     if (allW > 1e-9f) agreeing = faceW / allW;
                     const bool steep = count > 1e-12f && dl > 1e-6f && glm::dot(nv, dirSum / dl) < kSmoothWallCos;
@@ -3101,7 +3119,7 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 // (along the local mean normal, not the vertex's own: a noisy surface's spike tip leans, and would be moved sideways)
                 const glm::vec3 dir = dl > 1e-6f ? dirSum / dl : nv;
                 float along = std::clamp(glm::dot(centre - P[i], dir), -3.0f * c, 3.0f * c);
-                if (agreeing < kSmoothFade) { // (a smooth ramp down to nothing)
+                if (!wide && agreeing < kSmoothFade) { // (a smooth ramp down to nothing)
                     const float k = agreeing / kSmoothFade;
                     along *= k * k * (3.0f - 2.0f * k);
                 }
@@ -3201,9 +3219,10 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
         poolFor(n, [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) smoothQ_[i] = smoothP_[i] + smoothD_[i];
         }, 4096);
+        ownPass = false;
         step(smoothQ_, smoothD_, relaxed2);
         poolFor(n, [&](size_t b, size_t e) {
-            for (size_t i = b; i < e; ++i) scratch_[i] = (smoothQ_[i] - smoothD_[i] - smoothP_[i]) * smoothW_[i];
+            for (size_t i = b; i < e; ++i) scratch_[i] = (smoothQ_[i] - smoothD_[i] - smoothP_[i]) * (smoothW_[i] * smoothOwn_[i]);
         }, 4096);
         return;
     }

@@ -184,8 +184,9 @@ change it there, or hold <kbd>Shift</kbd> and press <kbd>U</kbd>. It starts at 5
 
 Above 50, Smooth also reaches wider detail, more of it the higher you set it: at 100, two or three passes
 flatten noise and small bumps under the brush, and the bigger the brush, the wider the detail it takes out, while
-the form under it stays. Pen pressure counts too, so a light touch smooths as gently as before. On thin Parts
-and micro levels Smooth keeps to the fine detail.
+the form under it stays. Pen pressure counts too, so a light touch smooths as gently as before. The wider reach
+starts at a brush radius of about a thirtieth of the model. At thin places (ears, cloth, wings) and on micro
+levels Smooth keeps to the fine detail.
 
 ### Smooth that keeps the volume
 

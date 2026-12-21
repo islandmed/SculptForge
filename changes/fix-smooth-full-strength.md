@@ -7,4 +7,4 @@ testers:
   - Any OS: Smooth at 100 with Dynamic topology on, and along thin Parts (ears, wings): no holes, knots or jagged teeth.
   - Pen: Smooth at 100 with light pressure stays gentle, full pressure flattens.
 ---
-The first step (the grid at a fiftieth of the model's size, or the ring on a light mesh) is unchanged. Above 0.5 dab strength a second grid step follows with a cell of a quarter of the brush radius (at most a fiftieth of the model and an eighth of the Part's walls, and only where that is twice the first step's cell), which gives back the form it would shrink (the same step taken again from the smoothed points).
+The first step (the grid at a fiftieth of the model's size, or the ring on a light mesh) is unchanged. Above 0.5 dab strength a second grid step follows with a cell of a quarter of the brush radius (at most a fiftieth of the model, and only where that is twice the first step's cell), faded per vertex where the points near it do not face its way (thin walls),, which gives back the form it would shrink (the same step taken again from the smoothed points).
