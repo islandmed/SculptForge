@@ -6,6 +6,12 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.20] - 2026-12-21
+
+### Fixed
+- **Menu sections kept in a side panel** (Mesh > Parts & Geometry): choosing one opens the panel if it was closed. It
+  only flashed inside the closed panel before, so nothing seemed to happen.
+
 ## [0.16.19] - 2026-12-21
 
 SculptForge now opens in a new interface, **2027**, for everyone. An existing install is switched once, on its first

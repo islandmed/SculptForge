@@ -8,12 +8,15 @@ three versions in full, then the older ones in groups. Every detail is in the
 ## Version 0.16.20
 
 ```features
-date: unreleased
+date: 2026-12-21
 tagline: Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed
+highlight: Menu sections always come up
 title: Menu sections always come up
 line: Mesh > Parts & Geometry opens again when the side panel is closed.
 action: guide:parts.md
 ```
+
+- **Mesh > Parts & Geometry** opens again when the side panel is closed.
 
 ## Version 0.16.19
 

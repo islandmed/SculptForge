@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.19:</strong> SculptForge opens in the new 2027 interface with more room for your model and one click back to your old layout, and Roll stroke lays your brush alpha along the stroke as one continuous strip (<a href="https://sculptforge.app/guide/preview-2027.html#switch-it-on-and-off">how it works</a>)
+  <strong>New in 0.16.20:</strong> choosing Parts &amp; Geometry in the Mesh menu opens the side panel again when it is closed (<a href="https://sculptforge.app/guide/parts.html">how it works</a>)
 </p>
 
 <p align="center">
