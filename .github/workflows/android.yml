@@ -70,7 +70,12 @@ jobs:
       - name: Install dependencies
         run: |
           # (retries + mirror fallback: a half-synced Ubuntu mirror fails one apt run now and then)
-          sudo ./packaging/linux/apt-retry.sh update -qq && sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build >/dev/null
+          # (packages.microsoft.com answered 403, and one dead source fails the whole update; nothing here comes from it)
+          { grep -rl packages.microsoft.com /etc/apt/sources.list.d || true; } | sudo xargs -r rm -v
+          sudo ./packaging/linux/apt-retry.sh update -qq # (on its own line: `a && b` hides a failure from bash -e)
+          sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build >/dev/null
+          command -v ccache >/dev/null && command -v ninja >/dev/null || { echo "::error::ccache or ninja did not install (see the apt output above)"; exit 1; } # (CMake would call the compiler broken)
+          mkdir -p ~/.gradle/init.d && cp .github/ci-mirror.init.gradle ~/.gradle/init.d/ # (Maven Central rate-limits the runners: 429)
           command -v gradle && gradle --version | head -3
           echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
       - name: Compiler cache
@@ -176,7 +181,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install dependencies
         run: |
-          sudo ./packaging/linux/apt-retry.sh update -qq && sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build >/dev/null
+          # (packages.microsoft.com answered 403, and one dead source fails the whole update; nothing here comes from it)
+          { grep -rl packages.microsoft.com /etc/apt/sources.list.d || true; } | sudo xargs -r rm -v
+          sudo ./packaging/linux/apt-retry.sh update -qq # (on its own line: `a && b` hides a failure from bash -e)
+          sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build >/dev/null
+          command -v ccache >/dev/null && command -v ninja >/dev/null || { echo "::error::ccache or ninja did not install (see the apt output above)"; exit 1; } # (CMake would call the compiler broken)
+          mkdir -p ~/.gradle/init.d && cp .github/ci-mirror.init.gradle ~/.gradle/init.d/ # (Maven Central rate-limits the runners: 429)
           echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
       - name: Compiler cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -258,7 +268,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install dependencies
         run: |
-          sudo ./packaging/linux/apt-retry.sh update -qq && sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ninja-build >/dev/null
+          # (packages.microsoft.com answered 403, and one dead source fails the whole update; nothing here comes from it)
+          { grep -rl packages.microsoft.com /etc/apt/sources.list.d || true; } | sudo xargs -r rm -v
+          sudo ./packaging/linux/apt-retry.sh update -qq # (on its own line: `a && b` hides a failure from bash -e)
+          sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ninja-build >/dev/null
           echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
       - name: Build twice
         shell: bash

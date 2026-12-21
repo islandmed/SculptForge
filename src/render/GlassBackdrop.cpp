@@ -178,7 +178,15 @@ bool GlassBackdrop::prepare(int width, int height) {
 }
 
 bool GlassBackdrop::capture(int width, int height, float radiusPx) {
-    if (width < 8 || height < 8 || !ensure(width, height)) return false;
+    if (width < 8 || height < 8) return false;
+    // The frame is wherever the view and the interface are being drawn (the window's, on iPad not framebuffer 0, or a capture target): read
+    // before ensure(), which leaves 0 bound when it (re)allocates.
+    GLint src = 0, samples = 0;
+    gl::GetIntegerv(0x8CA6, &src); // GL_DRAW_FRAMEBUFFER_BINDING
+    if (!ensure(width, height)) {
+        gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(src));
+        return false;
+    }
     // (GL errors are looked for on the first capture at a size only: a glGetError each frame can make the driver wait for the GPU)
     const bool check = !verified_;
     if (check)
@@ -186,8 +194,6 @@ bool GlassBackdrop::capture(int width, int height, float radiusPx) {
         }
     const int hw = std::max(1, width / 2), hh = std::max(1, height / 2), qw = std::max(1, width / 4), qh = std::max(1, height / 4);
     // The frame, halved, halved again (each a plain 2x2 average: no tap is missed on the way down).
-    GLint src = 0, samples = 0; // (the frame is wherever the view and the interface are being drawn: the window's, or a capture target)
-    gl::GetIntegerv(0x8CA6, &src); // GL_DRAW_FRAMEBUFFER_BINDING
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(src));
     gl::GetIntegerv(0x80A9, &samples); // GL_SAMPLES
     if (samples > 1) { // multisampled (a capture target): a same-size resolve first, a scaled blit can't take it

@@ -113,7 +113,7 @@ void App::StrokeSolver::loop() {
         app.doc_.sculptor.beginBatch(); // (a big brush's dabs go through the vertices together: core/SculptBatch.cpp)
         for (const PathDab& d : batch) {
             const auto t0 = std::chrono::steady_clock::now();
-            app.dabAt(d.x, d.y, d.pressure, d.stamp);
+            app.dabAt(d);
             spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         {
@@ -669,7 +669,7 @@ void App::buildGhost() {
     // pointer's path: Steady Stroke, the precision drag, a Shift line, jitter or spray), in part, as the dabs the pen is about to lay.
     const float spacing = dabSpacingPx(radiusPx_, strokeRecipe() ? strokeRecipe()->spacing : 0.15f);
     if (drag_ == Drag::Stroke && !steadyOn() && !precisionActive_ && precision_.caughtUp() &&
-        strokeType_ != StrokeType::Spray && !straight_.active &&
+        strokeType_ != StrokeType::Spray && !straight_.active && !rollStroke_ && // (Roll: a tile is laid once the pen has passed it)
         !(strokeRecipe() && strokeRecipe()->jitter > 0.0f)) {
         const glm::vec2 head = predictedPointer();
         const glm::vec2 from = !pending.empty() ? glm::vec2(pending.back().x, pending.back().y) : lastDabScreen_;

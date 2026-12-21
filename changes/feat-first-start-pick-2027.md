@@ -3,7 +3,8 @@ whats_new: A new install now opens with a choice: **Classic** or the **2027 prev
 tour: none (the first start's card, not a tour slide)
 added: **Pick your interface** on the first start: a new install shows one card with a real picture of **Classic** and of the **2027 preview**
   (the 2027 preview is highlighted and tagged Suggested). A click or a tap picks, Esc keeps the highlighted one, and nothing blocks sculpting; the
-  "Where are you starting from?" question follows. A line under the pictures says where to change it later. **Preferences > Interface** now has an
+  "Where are you starting from?" question follows. A card left unanswered never changes the layout under the pen: somebody who has sculpted past it keeps the interface
+  they are in. A line under the pictures says where to change it later. **Preferences > Interface** now has an
   **Interface** row (Classic / 2027 preview) in front of Language; the **Experimental** entry works as before. Existing installs are never asked and keep
   their look. Works on desktop, iPad and phone sizes.
 testers:

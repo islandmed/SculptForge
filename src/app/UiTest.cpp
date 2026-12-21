@@ -1543,7 +1543,9 @@ double Demo::query(const std::string& name, bool& known) const {
             if (app_.phone2027()) { // a phone: the thumb cluster, the pill, Tools and Back to my layout, clear of each other and the gizmo
                 const CanvasRect& r = app_.p27_.rail;
                 const CanvasRect& back = app_.p27_.back;
-                if (touches(r, d) || touches(r, s) || touches(r, a)) return 14;
+                const bool noPill = app_.p27_.dockRows == 0; // (the first start's notes: one thumb row, which is the "dock" too)
+                const bool inRow = s.x >= r.x && s.y >= r.y && s.x + s.w <= r.x + r.w + 0.5f && s.y + s.h <= r.y + r.h + 0.5f;
+                if ((!noPill && touches(r, d)) || (!inRow && touches(r, s)) || touches(r, a)) return 14;
                 if (touches(back, a) || touches(back, r) || touches(back, s) || touches(back, d)) return 15;
                 if (!(inside(r) && inside(back))) return 16;
                 for (const char* wn : {"##startbar", "##hint.first_moves"}) { // nor the thumb cluster and Tools on the first start's bar
@@ -1564,14 +1566,18 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "pen_strength") return app_.pressureStrengthOn() ? 1.0 : 0.0;
     if (name == "share_brush_size") return app_.brushSettingsStore().shareSizeIntensity ? 1.0 : 0.0;
     if (name == "alpha_follow") return app_.alphaOptions_.followStroke ? 1.0 : 0.0; // alpha options (#76)
+    if (name == "alpha_roll") return app_.alphaOptions_.roll ? 1.0 : 0.0;
+    if (name == "alpha_roll_width") return app_.alphaOptions_.rollWidth ? 1.0 : 0.0;
+    if (name == "roll_tiles") return double(app_.rollTiler_.tiles()); // the last Roll stroke's tiles
     if (name == "alpha_angle") return std::round(app_.alphaOptions_.angle);
     if (name == "slide_turned") return app_.slideTurn_.turned() ? 1.0 : 0.0; // Slide Stamp: the alpha turned with the rotate key (#175)
     if (name == "slide_turn") return std::round(glm::degrees(app_.slideTurn_.angle())); // its turn, degrees
     if (name == "alpha_jitter") return std::round(app_.alphaOptions_.jitter);
-    if (name == "recipe_alpha_angle" || name == "recipe_alpha_jitter" || name == "recipe_alpha_follow") { // its .sfbrush's (#136)
+    if (name == "recipe_alpha_angle" || name == "recipe_alpha_jitter" || name == "recipe_alpha_follow" || name == "recipe_alpha_roll") { // its .sfbrush's (#136)
         const BrushRecipe* r = app_.activeRecipe();
         if (!r) return -999.0;
         if (name == "recipe_alpha_follow") return r->alphaFollow ? 1.0 : 0.0;
+        if (name == "recipe_alpha_roll") return r->alphaRoll ? 1.0 : 0.0;
         return std::round(name == "recipe_alpha_angle" ? r->alphaAngle : r->alphaJitter);
     }
     if (name == "brush_sort") return double(int(listSortFromId(app_.uiPrefs_.brushSort))); // 0 A-Z, 1 Recent, 2 Pack

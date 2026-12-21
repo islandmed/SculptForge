@@ -17,6 +17,14 @@ expect_value p27_clear == 1
 expect_value start_bar == 1
 expect_value handle_hint_drawn == 0
 shot 01_calm_first_start
+# The Bench list is compact (owner 12-20): finger-sized one-line rows, well short of the old half-screen list.
+touch_tap "Sculpt##bench.chip"
+wait 0.4
+expect_value "item_h:Paint##benchrow.paint" >= 80
+expect_value "item_h:Paint##benchrow.paint" <= 100
+shot 01b_bench_list
+touch_tap "Sculpt##benchrow.sculpt"
+wait 0.4
 touch_stroke 0.4 0.5 0.6 0.5
 wait 0.4
 expect_value undo_steps == 1

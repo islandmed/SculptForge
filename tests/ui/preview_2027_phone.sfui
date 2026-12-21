@@ -69,6 +69,10 @@ wait 0.6
 expect_value p27_sheet == 0
 expect "##phone2027.done"
 shot 04_move_tool
+# The Gizmo panel starts folded; opened, it stops above the Tools pill (Done stays tappable).
+touch_tap "#COLLAPSE"
+wait 0.6
+shot 04b_gizmo_open
 wait 0.6
 touch_tap "##phone2027.done"
 wait 0.6
