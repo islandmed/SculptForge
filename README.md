@@ -14,13 +14,13 @@
   <a href="https://github.com/islandmed/SculptForge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/islandmed/SculptForge/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/islandmed/SculptForge/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/islandmed/SculptForge?color=f28c3c"></a>
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20(Google%20Play%2C%20soon)-555">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20(in%20preparation)-555">
   <a href="https://sourceforge.net/projects/sculptforge/"><img alt="SourceForge Rising Star" src="https://a.fsdn.com/con/app/syndication/badge_img_direct/oss-rising-star/oss-rising-star/?variant_id=sf" height="28"></a>
 </p>
 
 **Sculpt with the brushes, symmetry and navigation you already know.** Free, open source, no subscription, no account on Windows, macOS and Linux.
 
-- **Fast and native:** starts instantly, works offline, on Linux, macOS and Windows, free for everyone, and Android is coming to Google Play for members.
+- **Fast and native:** starts instantly, works offline, on Linux, macOS and Windows, free for everyone, and SculptForge for Android is being prepared for Google Play.
 - **Free AI, built in:** describe a brush and Brush Lab builds it, or turn a sketch or a description into a sculptable model.
 - **Made for pipelines:** LOD chains, blend shapes, Send to Unreal, Blender, OpenUSD, FBX and glTF.
 
@@ -40,7 +40,7 @@
 **[Download for macOS](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg)** ·
 **[Download for Linux](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage)** (AppImage, x86_64)
 
-**Android is coming to Google Play** for members (7-day free trial, then [Member, $5 a month or $48 a year](https://sculptforge.app/support.html)); there is no `.apk` to download. Windows, macOS and Linux stay free for everyone.
+**SculptForge for Android is being prepared for Google Play.** Until its listing is public there is nothing to download from there. Windows, macOS and Linux stay free for everyone.
 
 Every link gets the newest version straight from GitHub. **[install/](install/README.md)** lists every package (.deb, .rpm, ARM64, portable .zip, Arch). Or install with one command:
 
@@ -76,7 +76,7 @@ SculptForge has no telemetry, no account and no servers of its own. Once a day i
 
 ## Membership
 
-The desktop app for Windows, macOS and Linux is free for everyone: nothing in it is ever paywalled, and every desktop release stays free; bug-fix and security releases go out to all the same day. SculptForge for Android is coming to Google Play for members (7-day free trial).
+The desktop app for Windows, macOS and Linux is free for everyone: nothing in it is ever paywalled, and every desktop release stays free; bug-fix and security releases go out to all the same day. SculptForge for Android is being prepared for Google Play. Until its listing is public there is nothing to download from there.
 
 - **[Member](https://sculptforge.app/support.html?utm_campaign=github)** ($5 / month or $48 / year, cancel anytime):
   - Early builds: the next version before everyone else (from SculptForge 2027, each release about two weeks early)
