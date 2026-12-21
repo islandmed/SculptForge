@@ -867,6 +867,7 @@ private:
     uint32_t signinSeenGen_ = 0;                 // the last report generation folded in
     bool signinRestored_ = false;                // the stored token was checked against this install
     bool signinStarted_ = false;
+    int64_t signinAnsweredAt_ = 0;               // signinClock() of the service's last answer (0: none this run)
     double signinNextPoll_ = 0.0;                // ImGui time of the next look at the report
     std::chrono::steady_clock::time_point signinTickedAt_{}; // time spent running, up to here, is counted (membertoken::observe)
     bool signinOwnTold_ = false;                 // this run said once that the app is theirs, but it has to go online soon
@@ -911,7 +912,7 @@ private:
     ImVec4 storeScreenAt_{};                     // its place, height and content last frame
     int storeScreenAsked_ = 0;                   // the frames it asked for (tests: an idle app draws no others)
     int storeScreenFrame_ = -10; // the frame the gate's screen was last drawn (UiTest store_screen)
-    void storeForeground();                      // back in front: ask the store again (a decision point)
+    void storeForeground(bool returned = false); // ask the store and the sign-in service again (a decision point); returned: back in front
     bool storeMember() const;
     bool storeUnlocked() const;                  // the app is owned: the one-time unlock (no membership)
     bool storeAppIncluded() const;               // sculpting needs no trial or purchase: owned, or a membership that opens this build

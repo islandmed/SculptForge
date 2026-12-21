@@ -201,6 +201,7 @@ void answer() { // (called with mu held)
            : h == "own"         ? kOwn
            : h == "own_other"   ? kOwnOtherMember
            : h == "own_later"   ? kOwnLater // (asked again after 92 days)
+           : h == "own_newer"   ? kOwnNewer // (a day after grant)
            : h == "grant_owned" ? kGrantOwned
            : h == "grant_unchecked" ? kGrantUnchecked
            : h == "grant_not_owned" ? kGrantNotOwned // (grant: a service that doesn't say)

@@ -54,6 +54,7 @@ inline constexpr int64_t kOwnNoticeBefore = 14 * kDay; // "Go online once to kee
 inline constexpr int64_t kClockSlack = kDay;         // the clock may read this far before the latest time seen
 inline constexpr int64_t kNoticeBefore = 3 * kDay;   // "Connect once to keep your membership active"
 inline constexpr int64_t kRefreshSeconds = 12 * 3600; // asked again this often while the app runs (plus launch, foreground)
+inline constexpr int64_t kReturnSeconds = 3600;        // signed in, back in front: asked only when its last answer is older than this
 inline constexpr size_t kInstallIdHex = 32;          // a random 128-bit install id, as lowercase hex
 
 enum Flags : uint8_t { kRenewing = 1, kPastDue = 2, kStudio = 4, kOwned = 8, kOwnUnchecked = 16, kNotOwned = 32 };

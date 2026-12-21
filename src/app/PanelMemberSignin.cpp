@@ -77,6 +77,7 @@ void App::tickMemberSignin() {
     if (r.gen != signinSeenGen_) {
         signinSeenGen_ = r.gen;
         const bool answered = r.net == membertoken::Net::Ok && !r.body.empty();
+        if (answered) signinAnsweredAt_ = now;
         if (signinAwaiting_ && !r.busy) { // the answer to the code just typed: it counts only if the service granted it
             signinAwaiting_ = false;
             membertoken::State trial;

@@ -5361,7 +5361,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
 #if SF_STORE_STANDIN // (beside the desktop stand-in store only: CMakeLists.txt, tests/store_build/check_store_release.py)
     case StepVerb::StoreResume: { // store_resume: as the app coming back to the front (Play and App Store builds: PanelStoreMembership.cpp)
-        run([this] { app_.storeForeground(); });
+        run([this] { app_.storeForeground(true); });
         wait(0.6f); // (the stand-in answers on the next poll, twice a second)
         break;
     }
@@ -5927,7 +5927,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::AppForeground: {
-        run([this] { app_.setPerfSessionAsleep(false), app_.storeForeground(); });
+        run([this] { app_.setPerfSessionAsleep(false), app_.storeForeground(true); });
         wait(1.2f); // (the stand-in answers on the next poll, twice a second)
         break;
     }
