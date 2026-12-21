@@ -286,6 +286,16 @@ bool SliderInt(const char* id, int* v, int lo, int hi, const char* format, ImGui
 
 } // namespace tray
 
+void App::partsGroup2027(const char* id, const char* englishTitle, const std::function<void()>& body) {
+    if (!calm2027()) { // Classic and the full preview: the body as it always was, with its own label
+        body();
+        return;
+    }
+    if (!subpalette(id, englishTitle)) return;
+    tray::Section section;
+    body();
+}
+
 bool App::subpalette(const char* id, const char* englishTitle) {
     ui::PinSection(""); // (set below while the section is open; its Section object clears it)
     if (!myPanelSection_.empty()) { // My Panel draws this section's body and nothing else of the palette
@@ -1201,9 +1211,14 @@ void App::drawPalette_Tool() {
         Demo::pushScope("Parts");
         drawPartsContents();
         Demo::popScope();
-        drawExtractContents(); // PanelExtract.cpp
+        partsGroup2027("p27g.extract", "Extract", [this] { drawExtractContents(); }); // PanelExtract.cpp
+        if (calm2027() && newerMenuRows()) {
+            const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+            partsGroup2027("p27g.solidify", "Solidify", [this, half] { drawSolidifyContents(half); });
+            partsGroup2027("p27g.strips", "Panel strips", [this, half] { drawPanelStripsContents(half); });
+        }
         Demo::pushScope("Project");
-        drawProjectContents(); // ProjectAll (PanelRetopo.cpp)
+        partsGroup2027("p27g.project", "Project", [this] { drawProjectContents(); }); // ProjectAll (PanelRetopo.cpp)
         Demo::popScope();
     }
     if (subpalette("tool.garments", "Garments")) {

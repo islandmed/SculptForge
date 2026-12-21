@@ -465,7 +465,8 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     // The cells, greedily packed into rows no wider than the canvas.
     struct Cell { float w; int kind; };
     const bool dyn = doc_.sculptor.dyntopo.enabled;
-    std::vector<Cell> cells = {{112.0f * s, 0}, {126.0f * s, 6}, {172.0f * s, 1}, {172.0f * s, 2}, {172.0f * s, 3}, {88.0f * s, 4}};
+    const float sliderW = (touchLayout() ? 154.0f : 172.0f) * s; // (touch: X Y Z R are four 44 px buttons, the sliders give the room)
+    std::vector<Cell> cells = {{112.0f * s, 0}, {(touchLayout() ? 176.0f : 150.0f) * s, 6}, {sliderW, 1}, {sliderW, 2}, {sliderW, 3}, {88.0f * s, 4}};
     if (dyn) cells.push_back({150.0f * s, 5});
     const float maxInner = std::max(220.0f * s, std::min(canvas.w - 2.0f * margin, 1000.0f * s) - 2.0f * pad);
     std::vector<std::vector<Cell>> rows(1);
@@ -680,7 +681,7 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                     ImGui::SetNextItemWidth(c.w);
                     drawDetailSlider("##dock2027.detail");
                     break;
-                default: ui::Segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z"}, c.w); break;
+                default: ui::Segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z", "transform.symmetry_radial"}, c.w); break; // (R: radial, moved here from the tool row)
                 }
                 ImGui::PopID();
                 ImGui::EndGroup();
@@ -951,8 +952,9 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     const float tileW = 70.0f * s, tileH = 52.0f * s, pad = 8.0f * s, gap = 4.0f * s, headH = 22.0f * s;
     const float avail = std::max(0.0f, dockTop - 8.0f * s - top - 2.0f * pad - headH - gap);
     int perCol = std::max(1, int(std::floor((avail + gap) / (tileH + gap))));
-    int cols = std::clamp((kTileCount + perCol - 1) / perCol, 1, 3);
-    perCol = (kTileCount + cols - 1) / cols;
+    const int tileCount = calm2027() ? kTileCount - 1 : kTileCount; // (calm: the Library is the dock's tile, one home)
+    int cols = std::clamp((tileCount + perCol - 1) / perCol, 1, 3);
+    perCol = (tileCount + cols - 1) / cols;
     const float w = 2.0f * pad + float(cols) * tileW + float(cols - 1) * gap;
     const float contentH = headH + gap + float(perCol) * tileH + float(perCol - 1) * gap;
     const float h = std::min(2.0f * pad + contentH, std::max(2.0f * pad + headH + 2.0f * tileH, dockTop - 8.0f * s - top));
@@ -1003,7 +1005,7 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
         }
         ui::DelayedTooltip(tr("Hide the Tool Shelf (a Tools pill brings it back)"));
         const ImVec2 gridTop(pos.x + pad, pos.y + pad + headH + gap);
-        for (int t = 0; t < kTileCount; ++t) {
+        for (int t = 0; t < tileCount; ++t) {
             const int col = t / perCol, row = t % perCol;
             ImGui::SetCursorScreenPos(ImVec2(gridTop.x + float(col) * (tileW + gap), gridTop.y + float(row) * (tileH + gap)));
             const bool isFamily = t < ui2027::kFamilyCount;

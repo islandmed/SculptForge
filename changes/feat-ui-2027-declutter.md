@@ -12,6 +12,7 @@ added: **Benches always on screen** in the 2027 layout: a row at the end of the 
   others are icons (name on hover), **+** makes a new one, right-click opens its menu, drag your own to reorder; Ctrl+number keys unchanged. The orange mode
   tag and the tool row's Sculpt / Paint pair go (the row says it). Below 1280 px, in More space and on a phone the row folds to the one pill with its list.
 fixed: with every shelf hidden (Tab, or a saved layout) the 2027 preview showed no way back. A labeled **Show panels** tab now stays at the view's edge whenever a shelf is hidden, a Tool panel folded to its edge line gets a labeled **Tool** tab, and Tab opens a folded Tool panel together with the shelves.
+removed: **redundant controls in the 2027 layout** (one home each; the menus and F3 keep every command): the second Library tile, the 1 2 3 layout chips (the Benches are the workspaces), the menu-row brush chip, the lone tool-row More with R (R sits beside X Y Z in the dock), Solo and the Mask overlay from the rail's View list. The long Parts section folds into labeled headers (Boolean, Array, Extract, Solidify, Panel strips, Project), one open at a time, the open one remembered.
 testers:
   - Turn on Preferences > Experimental > 2027 preview: the Tool Shelf, the Stroke Dock with the brush tiles, the slim right rail. Pick a brush from the dock; click the Hide buttons and the labeled pills.
   - Press Shift+Tab: everything glides away, one pill stays at the bottom; click Show panels (or press Shift+Tab) and the panels come back where they were.

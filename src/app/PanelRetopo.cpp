@@ -1468,7 +1468,7 @@ void App::drawQRemeshGuides() {
 void App::drawProjectContents() {
     const ImGuiStyle& style = ImGui::GetStyle();
     const float x0 = ImGui::GetCursorPosX(); // line start, inside the section indent
-    tray::GroupLabel(*this, "Project");
+    if (!calm2027()) tray::GroupLabel(*this, "Project");
     const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
     // Each pair shares a row when both labels fit half of it, else each takes its own row (no words cut off).
     const bool detailPair = ui::ButtonWidth("Project Detail") <= half && ui::SliderWidth("Dist %.3f", 0.2) <= half;

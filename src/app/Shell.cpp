@@ -2073,7 +2073,7 @@ void App::drawBenchBar(const CanvasRect& r) {
         const ImVec2 ts = ImGui::CalcTextSize(ICON_LC_PLUS);
         dl->AddText(ImVec2(std::floor((a.x + c.x - ts.x) * 0.5f), std::floor((a.y + c.y - ts.y) * 0.5f)),
                     theme::u32(hovered ? theme::textBright : theme::textDim), ICON_LC_PLUS);
-        ui::HelpText("New Bench", nullptr, "A Bench of your own (a copy of this one), or open a Bench file someone shared.", "Benches");
+        ui::DelayedTooltip(tr("A Bench of your own (a copy of this one), or open a Bench file someone shared."));
     }
     if (plus) ImGui::OpenPopup("##bench.plus");
     if (ImGui::BeginPopup("##bench.plus")) {
@@ -2251,7 +2251,7 @@ float App::drawBenchStrip2027(float x, float y, float h, bool full) {
         const std::string title = std::string(tr("Bench:")) + " " + name;
         const std::string help = std::string(def ? tr(def->help) : tr("Your own Bench: its trays and shelves as you left them.")) + " " +
                                  tr("Click it again (or right-click) to rename, duplicate, reset or share it. Every tool stays in the menus and F3.");
-        ui::HelpText(title.c_str(), nullptr, help.c_str(), "Benches");
+        ui::DelayedTooltip((title + "\n" + help).c_str()); // (a tooltip only: the status line would repeat the Bench pill)
     }
     if (dropAt >= 0 && benchDragTo_ >= 0 && !benchDrag_.empty()) { // the insert mark, on the near side of the Bench it would pass
         for (const Cell& c : cells)
@@ -2736,7 +2736,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
     }
     benchStripForm_ = stripForm;
     auto menusRight = [&](bool presets, bool chip = false, bool bolt = false) { // where the menus must end
-        return right - stripW - searchW - 10.0f * s - (saveShown ? saveW + 8.0f * s : 0.0f) - (presets ? 3.0f * wsW + 2.0f * s + 14.0f * s : 0.0f) -
+        return right - stripW - searchW - 10.0f * s - (saveShown ? saveW + 8.0f * s : 0.0f) - (presets && !bench2027Base() ? 3.0f * wsW + 2.0f * s + 14.0f * s : 0.0f) - // (the 2027 layout's Benches are its workspaces: no 1 2 3)
                (chip && tierW > 0.0f ? tierW + 8.0f * s : 0.0f) - (bolt ? boltW + 6.0f * s : 0.0f) -
                (mayaLink ? linkW + 10.0f * s : 0.0f) - 12.0f * s;
     };
@@ -2749,7 +2749,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
     const float menusX = brandEnd + (showVersion ? versionW : 0.0f) + menusGap;
     const bool tierChip = tierW > 0.0f && menusX + menusWidth(menuCount) <= menusRight(true, true, true);
     const bool boltShown = menusX + menusWidth(menuCount) <= menusRight(true, tierChip, true);
-    const bool showPresets = menusX + menusWidth(menuCount) <= menusRight(true, tierChip, boltShown);
+    const bool showPresets = !bench2027Base() && menusX + menusWidth(menuCount) <= menusRight(true, tierChip, boltShown);
     if (!showPresets && menusX + menusWidth(menuCount) > menusRight(false)) searchW = buttonH + 4.0f * s; // just the icon
     int shownMenus = menuCount;
     // (with the Bench chip on a phone every menu may go behind >>)
@@ -2975,6 +2975,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
     const float sepW = style == Status::Terminal ? textW(monoSmall, " | ") : style == Status::TitleBlock ? 0.0f : 16.0f * s;
     // Drop the least important modules (from the file name inwards) until they fit beside the menus.
     std::vector<int> shown = {0, 1, 2, 3, 4};
+    if (bench2027Base()) shown.erase(std::remove(shown.begin(), shown.end(), 1), shown.end()); // (the 2027 Stroke Dock shows the brush: one home)
     if (modeRepeatsBench) shown.erase(shown.begin()); // (a Move / Scale / Rotate tool, or Paint in the Sculpt Bench, still shows: the Bench doesn't say it)
     for (int m : {holdMod, lockMod}) // Camera locked, then the held move, beside the mode (never dropped but in the narrowest bar)
         if (m >= 0) shown.insert(shown.begin() + 1, m);
@@ -4401,6 +4402,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         rects.push_back(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()));
         indices.push_back(i);
     }
+    if (std::all_of(moreItems.begin(), moreItems.end(), [&](int i) { return list[size_t(i)] == "sep"; })) moreItems.clear(); // (a lone separator behind More is nothing to open)
     ImRect moreRect(ImVec2(0, 0), ImVec2(0, 0));
     if (!moreItems.empty()) { // the folded items' button: the shelf's last, labeled, a pop-over with them in a row
         ImGui::SameLine(0.0f, 4.0f * s);
@@ -4654,6 +4656,8 @@ bool App::shelfItemShown(int shelf, const std::string& item) const {
         return false;
     // The calm 2027 layout keeps the Benches in the menu row, and a Bench sets the mode: the Sculpt / Paint pair here would be a second home (P still paints).
     if (shelf == kShelfTop && bench2027Base() && (item == "draw.sculpt" || item == "draw.paint")) return false;
+    // Radial symmetry: the lone "R" behind a More button; it moves into the Stroke Dock beside X Y Z.
+    if (shelf == kShelfTop && calm2027() && item == "transform.symmetry_radial") return false;
     if (item.rfind("control:", 0) == 0) { // a palette's control: not while its palette hides it (measured by drawPinnedControl;
         const auto it = pinnedControls_.find(pinnedPlaceKey(shelf, item)); // drawShelf looks for it again after its layout)
         return it == pinnedControls_.end() || !it->second.missing;
@@ -4819,8 +4823,8 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
     } else if (item == "widget.view_fold") {
         // The folded view toggles (rightShelfFolded_): one button, lit while any of them is on, opening their list.
         std::vector<const char*> ids = {"view.turntable", "view.ortho", "view.floor_grid", "view.flat_shading", "view.unlit"};
-        if (calm2027())
-            for (const char* more : {"view.wire", "view.facegroups", "view.mask", "view.vertexpaint", "part.solo"}) ids.push_back(more);
+        if (calm2027()) // (Solo lives in Tool > Parts, the mask tool on the Tool Shelf: one home each; the View menu and F3 keep the toggles)
+            for (const char* more : {"view.wire", "view.facegroups", "view.vertexpaint"}) ids.push_back(more);
         bool anyOn = false;
         for (const char* id : ids)
             if (const Action* a = actions_.find(id); a && a->checked && a->checked()) anyOn = true;

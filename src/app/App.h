@@ -3566,6 +3566,10 @@ private:
     // PanelExtract.cpp: Tool > Part > Extract, Tool > Geometry > Symmetry (Make Symmetric, Mirror) and
     // Tool > Reshape (Smooth, Relax, Polish, Balloon).
     void drawExtractContents();
+    void drawSolidifyContents(float half); // (the 2027 layout folds it to its own header; Classic draws it under Extract)
+    // The 2027 layout folds the long Parts section into labeled headers (Boolean, Array, Extract, Solidify, Panel strips, Project): one open at a
+    // time (the open one is saved with the layout). Anywhere else the body is just drawn.
+    void partsGroup2027(const char* id, const char* englishTitle, const std::function<void()>& body);
     void drawSymmetryContents();
     void drawDeformationContents();
     // PanelMeshCheck.cpp: Tool > Geometry > Merge by Distance (weld_points) and Find Problems (mesh_check / mesh_fix),
