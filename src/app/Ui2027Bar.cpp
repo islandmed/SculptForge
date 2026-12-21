@@ -27,10 +27,10 @@ struct BarItem {
     float width;
 };
 constexpr BarItem kItems[] = {
-    {"stroke", "Stroke", 50}, {"roll", "Stroke", 96}, {"addsub", "Stroke", 104},
+    {"stroke", "Stroke", 46}, {"roll", "Stroke", 96}, {"addsub", "Stroke", 92},
     {"sym_x", "Symmetry", 44}, {"sym_y", "Symmetry", 44}, {"sym_z", "Symmetry", 44}, {"sym_r", "Symmetry", 44},
-    {"falloff", "Falloff", 140}, {"curve", "Falloff", 56},
-    {"alpha", "Surface", 50}, {"material", "Surface", 50},
+    {"falloff", "Falloff", 112}, {"curve", "Falloff", 48},
+    {"alpha", "Surface", 46}, {"material", "Surface", 46},
 };
 
 const BarItem* barItem(const std::string& id) {
@@ -144,12 +144,13 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
 
     // Positions come from the canvas alone: nothing here moves when a tray opens or a control joins the bar.
     const bool space = moreSpace2027();
-    const float brushW = std::clamp(inner * 0.16f, 96.0f * s, 140.0f * s);
-    const float moreW = std::max(72.0f * s, ImGui::CalcTextSize(tr("More")).x + 24.0f * s);
+    const float brushW = std::clamp(inner * 0.15f, 88.0f * s, 140.0f * s);
+    const float moreW = std::max(60.0f * s, ImGui::CalcTextSize(tr("More")).x + 24.0f * s);
     const float showW = space ? ImGui::CalcTextSize(tr("Show panels")).x + 24.0f * s : 0.0f;
     // Size and Intensity take what the slots leave, down to their smallest; a tray opening changes none of this.
     const std::vector<std::string> slots = barSlotsOf(layout_);
-    const float sliderMin = 96.0f * s, sliderRoom = inner - brushW - moreW - 3.0f * gap - (space ? showW + gap : 0.0f);
+    const float sliderMin = 80.0f * s, sliderRoom = inner - brushW - moreW - 3.0f * gap - (space ? showW + gap : 0.0f);
+    if (sliderRoom - 2.0f * sliderMin > p27_.barRoom + 0.5f) p27_.barFull = false; // (turned to a wider screen: there is room again)
     p27_.barRoom = sliderRoom - 2.0f * sliderMin;
     const float slider = std::clamp((sliderRoom - barSlotsWidth2027(slots)) * 0.5f, sliderMin, 180.0f * s);
 
@@ -251,6 +252,10 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
             const float keepW = ImGui::CalcTextSize(tr("Keep open")).x + 46.0f * s;
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(brushes ? tr(ui2027::familyName(fam)) : tr("More"));
+            if (!brushes && (p27_.barFull || p27_.barHidden > 0)) {
+                ImGui::SameLine(0.0f, 2.0f * gap);
+                ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(theme::u32(theme::accent)), "%s", tr("Bar is full, remove one first"));
+            }
             ImGui::SameLine(ImGui::GetWindowWidth() - pad - keepW);
             if (barButton("##bar2027.keep", "", ImVec2(keepW, rowH), p27_.barKeepOpen, s)) p27_.barKeepOpen = !p27_.barKeepOpen;
             {
@@ -304,35 +309,44 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                 if (picked && !p27_.barKeepOpen) p27_.barTray = 0;
             } else {
                 const std::vector<std::string> slots = barSlotsOf(layout_);
-                if (p27_.barFull || p27_.barHidden > 0) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(theme::u32(theme::accent)), "%s", tr("Bar is full, remove one first"));
-                const float labelW = 104.0f * s, left = ImGui::GetCursorScreenPos().x, right = wp.x + ws.x - pad;
-                float x = left + labelW, y = ImGui::GetCursorScreenPos().y;
+                // Groups (a small label over each) stand side by side where they fit: sideways that is two rows, so the model's middle stays in sight.
+                const float left = ImGui::GetCursorScreenPos().x, right = wp.x + ws.x - pad;
+                const float labelH = ImGui::GetFontSize() + 4.0f * s;
+                float x = left, y = ImGui::GetCursorScreenPos().y;
                 const char* group = "";
+                auto trayWidth = [&](const BarItem& it) { return std::string(it.id) == "falloff" ? 220.0f * s : it.width * s; };
                 for (const BarItem& item : kItems) {
-                    const float iw = std::string(item.id) == "falloff" ? 260.0f * s : item.width * s, cell = iw + rowH + gap;
+                    const float iw = trayWidth(item), cell = iw + rowH + gap;
                     if (std::string(group) != item.group) {
-                        if (*group) y += rowH + gap;
+                        float groupW = 0.0f;
+                        for (const BarItem& other : kItems)
+                            if (std::string(other.group) == item.group) groupW += trayWidth(other) + rowH + gap;
+                        if (*group) x += 2.0f * gap;
+                        if (*group && x + groupW - gap > right) {
+                            x = left;
+                            y += labelH + rowH + gap;
+                        }
                         group = item.group;
-                        x = left + labelW;
-                        dl->AddText(ImVec2(left, y + (rowH - ImGui::GetFontSize()) * 0.5f), theme::u32(theme::textDim), tr(group));
-                    } else if (x + cell > right) {
-                        x = left + labelW;
+                        dl->AddText(ImVec2(x, y), theme::u32(theme::textDim), tr(group));
+                    } else if (x + iw + rowH > right) {
+                        x = left;
                         y += rowH + gap;
                     }
-                    ImGui::SetCursorScreenPos(ImVec2(x, y));
+                    const float itemY = y + labelH;
+                    ImGui::SetCursorScreenPos(ImVec2(x, itemY));
                     ImGui::PushID("tray");
                     drawBarControl2027(item.id, rowH, iw);
                     ImGui::PopID();
-                    ImGui::SetCursorScreenPos(ImVec2(x + iw, y));
+                    ImGui::SetCursorScreenPos(ImVec2(x + iw, itemY));
                     const bool on = std::find(slots.begin(), slots.end(), item.id) != slots.end();
                     ImGui::InvisibleButton((std::string("##barstar.") + item.id).c_str(), ImVec2(rowH, rowH));
-                    star(dl, ImVec2(x + iw + rowH * 0.5f, y + rowH * 0.5f), 7.0f * s, on, theme::u32(on ? theme::accent : ImGui::IsItemHovered() ? theme::textHover : theme::textDim));
+                    star(dl, ImVec2(x + iw + rowH * 0.5f, itemY + rowH * 0.5f), 7.0f * s, on, theme::u32(on ? theme::accent : ImGui::IsItemHovered() ? theme::textHover : theme::textDim));
                     ui::DelayedTooltip(on ? tr("Remove from bar") : tr("Add to the bar"));
                     if (ImGui::IsItemDeactivated() && ImGui::IsItemHovered()) toggleBarSlot2027(item.id);
-                    x += cell + gap;
+                    x += cell;
                 }
                 ImGui::SetCursorScreenPos(ImVec2(left, y));
-                ImGui::Dummy(ImVec2(1.0f, rowH));
+                ImGui::Dummy(ImVec2(1.0f, labelH + rowH));
             }
             p27_.barTrayH = ImGui::GetWindowHeight();
         }
