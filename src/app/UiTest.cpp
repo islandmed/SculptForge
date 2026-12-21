@@ -2945,6 +2945,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "draw_sub") return app_.invertToggle_ ? 1.0 : 0.0; // Sub is the brushes' direction
     if (name == "bar_keep") return app_.p27_.barKeepOpen ? 1.0 : 0.0;
     if (name == "bar_tray_h") return double(app_.p27_.barTrayH);
+    if (name == "bar_tray_asked") return double(app_.p27_.barTrayAsked); // the frames the open tray asked for
     if (name == "bar_full") return app_.p27_.barFull ? 1.0 : 0.0;
     if (name == "bar_hidden") return double(app_.p27_.barHidden);
     if (name == "p27_pill_t") return double(app_.p27_.pillT);
