@@ -1645,7 +1645,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"A piece and its mirror image across the X, Y or Z plane (from Insert or a Library append with Symmetry on) stay in one Part when you split. Off: they split apart.", "一個部分及其關於 X、Y 或 Z 平面的鏡像(來自開啟對稱的插入或庫追加)在拆分時仍留在同一個部件中。關閉:它們會分開。"},
     {"Nudge apart", "稍微分開"},
     {"Voxel merge", "體素合併"},
-    {"Merge after moving the coinciding surface of the lower Part 0.2% of the size off the other", "先把下方部件重合的表面移開尺寸的 0.2%,再合併"},
+    {"Merge after moving the coinciding surface of the lower Part a little way off the other", "先把下方部件重合的表面稍微移開,再合併"},
     {"Merge, then rebuild the result as one even surface with a Voxel Remesh (300 voxels across)", "合併後,用體素重構網格(寬 300 體素)把結果重建為均勻表面"},
     {"\n\nThese Parts nearly coincide over %d%% of their surface: merged as they are, the surfaces can flicker as black dots.", "\n\n這些部件在 %d%% 的表面上幾乎重合:這樣合併後,表面可能閃爍成黑點。"},
     {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "每次拖曳控制點時，先在部件內複製未遮罩的部分（新的面群組；原件留在原處並被遮罩），再移動副本。按住 Ctrl 拖曳控制點可只做一次，不需要此開關。"},

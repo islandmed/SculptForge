@@ -2586,7 +2586,7 @@ constexpr Entry kJapanese[] = {
     {"A piece and its mirror image across the X, Y or Z plane (from Insert or a Library append with Symmetry on) stay in one Part when you split. Off: they split apart.", "パーツとそのミラー像(X・Y・Z平面。対称オンの挿入やライブラリからの追加)は、分割しても1つのパーツのままになります。オフ: 別々に分かれます。"},
     {"Nudge apart", "ずらす"},
     {"Voxel merge", "ボクセル結合"},
-    {"Merge after moving the coinciding surface of the lower Part 0.2% of the size off the other", "下のパーツの重なった面を大きさの0.2%ずらしてから結合"},
+    {"Merge after moving the coinciding surface of the lower Part a little way off the other", "下のパーツの重なった面を少しずらしてから結合"},
     {"Merge, then rebuild the result as one even surface with a Voxel Remesh (300 voxels across)", "結合してから、ボクセルリメッシュ(横300ボクセル)で均一な面に作り直す"},
     {"\n\nThese Parts nearly coincide over %d%% of their surface: merged as they are, the surfaces can flicker as black dots.", "\n\nこれらのパーツは表面の%d%%でほぼ重なっています。このまま結合すると、面が黒い点のようにちらつくことがあります。"},
     {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "ハンドルをドラッグするたびに、マスクされていない部分をパーツ内に先にコピーし（新しいフェイスグループ。元の部分はその場に残りマスクされます）、コピーを動かします。Ctrl+ハンドルのドラッグなら、このスイッチなしで一度だけ同じことができます。"},

@@ -1132,7 +1132,7 @@ void App::drawPartsContents() {
         std::snprintf(line, sizeof line, tr("\n\nThese Parts nearly coincide over %d%% of their surface: merged as they are, the surfaces can flicker as black dots."),
                       int(std::round(overlap * 100.0f)));
         partConfirm_.message += line;
-        partConfirm_.choices.push_back({tr("Nudge apart"), tr("Merge after moving the coinciding surface of the lower Part 0.2% of the size off the other"),
+        partConfirm_.choices.push_back({tr("Nudge apart"), tr("Merge after moving the coinciding surface of the lower Part a little way off the other"),
                                         command, Args{{"overlap", std::string("nudge")}}, "", {}});
         partConfirm_.choices.push_back({tr("Voxel merge"), tr("Merge, then rebuild the result as one even surface with a Voxel Remesh (300 voxels across)"),
                                         command, Args{}, "remesh", Args{{"resolution", 300.0}}});

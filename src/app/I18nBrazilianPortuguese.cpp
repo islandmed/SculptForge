@@ -1568,7 +1568,7 @@ constexpr Entry kPortuguese[] = {
     {"A piece and its mirror image across the X, Y or Z plane (from Insert or a Library append with Symmetry on) stay in one Part when you split. Off: they split apart.", "Uma peça e sua imagem espelhada no plano X, Y ou Z (de Inserir ou de um Anexar da Biblioteca com Simetria ligada) ficam em uma só peça ao dividir. Desligado: elas se separam."},
     {"Nudge apart", "Afastar"},
     {"Voxel merge", "Unir com voxel"},
-    {"Merge after moving the coinciding surface of the lower Part 0.2% of the size off the other", "Unir depois de afastar 0,2 % do tamanho a superfície coincidente da peça de baixo"},
+    {"Merge after moving the coinciding surface of the lower Part a little way off the other", "Unir depois de afastar um pouco da outra a superfície coincidente da peça de baixo"},
     {"Merge, then rebuild the result as one even surface with a Voxel Remesh (300 voxels across)", "Unir e reconstruir o resultado como uma superfície uniforme com um Voxel Remesh (300 voxels de largura)"},
     {"\n\nThese Parts nearly coincide over %d%% of their surface: merged as they are, the surfaces can flicker as black dots.", "\n\nEstas peças quase coincidem em %d%% da superfície: unidas assim, as superfícies podem piscar como pontos pretos."},
     {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "Cada arrasto de uma alça copia primeiro a parte sem máscara dentro da Peça (um novo grupo de faces; o original fica onde estava, mascarado) e move a cópia. Ctrl+arrastar uma alça faz o mesmo uma vez, sem este interruptor."},

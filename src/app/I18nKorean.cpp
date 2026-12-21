@@ -1849,7 +1849,7 @@ constexpr Entry kKorean[] = {
     {"A piece and its mirror image across the X, Y or Z plane (from Insert or a Library append with Symmetry on) stay in one Part when you split. Off: they split apart.", "조각과 X, Y 또는 Z 평면 기준 거울상(대칭을 켠 삽입이나 라이브러리 추가)은 분할해도 하나의 파트로 남습니다. 끄면 따로 나뉩니다."},
     {"Nudge apart", "살짝 띄우기"},
     {"Voxel merge", "복셀 병합"},
-    {"Merge after moving the coinciding surface of the lower Part 0.2% of the size off the other", "아래 파트의 겹친 표면을 크기의 0.2% 띄운 뒤 병합"},
+    {"Merge after moving the coinciding surface of the lower Part a little way off the other", "아래 파트의 겹친 표면을 다른 파트에서 살짝 띄운 뒤 병합"},
     {"Merge, then rebuild the result as one even surface with a Voxel Remesh (300 voxels across)", "병합한 뒤 복셀 리메시(가로 300복셀)로 결과를 고른 표면으로 다시 만듭니다"},
     {"\n\nThese Parts nearly coincide over %d%% of their surface: merged as they are, the surfaces can flicker as black dots.", "\n\n이 파트들은 표면의 %d%%에서 거의 겹쳐 있습니다. 이대로 병합하면 표면이 검은 점처럼 깜박일 수 있습니다."},
     {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "핸들을 드래그할 때마다 마스크되지 않은 부분을 파트 안에 먼저 복사하고(새 페이스 그룹, 원본은 제자리에 마스크된 채로 남음) 복사본을 이동합니다. Ctrl+핸들 드래그는 이 스위치 없이 한 번만 같은 동작을 합니다."},

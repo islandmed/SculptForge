@@ -1692,7 +1692,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  const std::string who = which.size() == 1 ? doc.parts[size_t(which[0])].name : std::to_string(which.size()) + " Parts";
                  if (argString(a, "folder").empty()) {
                      doc.setPartsFolder(which, 0);
-                     return {true, who + (which.size() == 1 ? " is" : " are") + " out of the folder"};
+                     return {true, who + (which.size() == 1 ? " is out of its folder" : " are out of their folders")};
                  }
                  const int f = targetFolder(doc, a);
                  if (f < 0) return folderNotFound(a);
