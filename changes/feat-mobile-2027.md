@@ -13,7 +13,7 @@ changed: **2027 on a tablet leaves the model the screen.** The first start is on
   clear of the panels, upright and sideways. iPads and iPhones draw the interface a step smaller (targets stay above 44 points); phones keep their first screen free and show the
   how-to line after the first stroke. Android's Back closes the brush list.
 testers:
-  - iPad, fresh install, upright: one card; choose 2027. The model is whole and clear; only Tools, Back to my layout, History and one row at the bottom. Tap More, then Hide. Turn the iPad and back.
+  - iPad, fresh install, upright: one card; choose 2027. The model is whole and clear; only Tools, History and one row at the bottom, no box about checking the machine and no way-back button. Tap More, then Hide. Turn the iPad and back.
   - Android phone: open the brush list from the pill, press Back: the list closes, the app stays.
   - Any computer or iPad that already runs SculptForge in Classic with its own layout: update and start. It opens in 2027 with a note; Back to my layout gives your layout back exactly. Restart twice: Classic stays.
   - iPad or phone: tap the Bench button; the list is small, every row is easy to tap, and a finger scrolls to This Bench and New Bench.

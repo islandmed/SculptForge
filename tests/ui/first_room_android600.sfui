@@ -10,6 +10,8 @@ ui_scale auto
 restart
 wait 2.0
 expect_value first_start_popups == 1
+expect_value p27_back_w == 0
+expect_value tools_over_gizmo == 0
 expect_value preview2027 == 1
 touch_tap "##startpick.2027"
 wait 2.0

@@ -2025,6 +2025,10 @@ private:
     void drawHardwareTierSection();
     void drawTierCard();               // once per machine, after calibration (or a hardware change); never blocks
     bool tierCardCovered() const;      // a modal card is over it: the tier card waits (not drawn, no input)
+    bool calibrationQuiet() const;     // a finger screen's first session: the machine check shows nothing and runs only while idle
+    bool calibrationBoxShown() const;
+    bool tierCardShowing() const;
+    int calibrationBoxFramesOnTouch() const; // (a check that was quiet all along reads 0)
     bool tierCardEvent(const SDL_Event& e); // its buttons take the press (never the canvas); Esc and Enter put it away
     void dismissTierCard();            // Got it, the close, Esc, Enter: not again on this machine (saved)
     void tierCardFromDisk();           // UI tests' restart: shown again unless the saved profile puts it away

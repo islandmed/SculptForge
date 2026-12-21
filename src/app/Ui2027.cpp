@@ -399,6 +399,8 @@ void App::tickSwitch2027() {
     const char* gpu = reinterpret_cast<const char*>(gl::GetString(GL_RENDERER));
     const std::string renderer = gpu ? gpu : "";
     setPreview2027(true);
+    uiPrefs_.look2027NoEarlier = newInstall;
+    if (newInstall) status_.clear(); // (there is no earlier layout to talk about)
     // The blur is measured on fast hardware only: the lowest tier and software OpenGL start with solid panels.
     if (currentTierConfig().hwTier == HwTier::Floor || renderer.find("llvmpipe") != std::string::npos ||
         renderer.find("softpipe") != std::string::npos || renderer.find("SwiftShader") != std::string::npos)
@@ -409,6 +411,7 @@ void App::tickSwitch2027() {
         setPreview2027(false);
         uiPrefs_.preview2027Solid = solidBefore;
         uiPrefs_.look2027Done = false;
+        uiPrefs_.look2027NoEarlier = false;
         return;
     }
     switch2027Note_ = !newInstall && exists;
@@ -446,7 +449,7 @@ void App::drawSwitchNote2027(const CanvasRect& canvas) {
 }
 
 float App::backChipWidth2027() const {
-    if (!uiPrefs_.preview2027 || cleanView_ || phone2027()) return 0.0f; // (a phone: in the More sheet)
+    if (!uiPrefs_.preview2027 || uiPrefs_.look2027NoEarlier || cleanView_ || phone2027()) return 0.0f; // (a phone: in the More sheet)
     const ImGuiStyle& st = ImGui::GetStyle();
     return ImGui::CalcTextSize(tr("Back to my layout")).x + 2.0f * (st.WindowPadding.x + st.FramePadding.x);
 }
@@ -504,6 +507,7 @@ void App::setPreview2027(bool on) {
     uiPrefs_.look2027Done = true; // (any choice of a look, this one too, is theirs for good)
     if (on == uiPrefs_.preview2027) return;
     uiPrefs_.preview2027 = on;
+    uiPrefs_.look2027NoEarlier = false; // (turned on or off by hand: from now on there is a layout to go back to)
     if (!on) switch2027Note_ = false;
     p27_.flyout = -1;
     if (on) {
@@ -561,7 +565,7 @@ void App::drawExperimental2027() {
     ImGui::Spacing();
     bool on = uiPrefs_.preview2027;
     if (ui::Checkbox("2027 preview##experimental.preview2027", &on)) setPreview2027(on);
-    if (uiPrefs_.preview2027) { // the labeled way back: the layout from before, exactly
+    if (uiPrefs_.preview2027 && !uiPrefs_.look2027NoEarlier) { // the labeled way back: the layout from before, exactly
         ui::ActionButton(*this, "config.back_to_layout", ImVec2(-FLT_MIN, 0.0f), ui::Look::IconLabel);
     }
     ui::HelpText("2027 preview", nullptr,

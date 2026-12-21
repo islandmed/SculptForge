@@ -2078,6 +2078,16 @@ double Demo::query(const std::string& name, bool& known) const {
         return !p.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
     }
     if (name == "imgui_ini_hash") { const char* ini = ImGui::SaveIniSettingsToMemory(nullptr); return double(std::hash<std::string>{}(ini ? ini : "") % 1000000000000ull); }
+    if (name == "calibrating") return app_.hardwareCalibrating() ? 1.0 : 0.0;
+    if (name == "calibration_box") return app_.calibrationBoxShown() ? 1.0 : 0.0; // the machine check's box is up
+    if (name == "calibration_box_frames_on_touch") return double(app_.calibrationBoxFramesOnTouch());
+    if (name == "tools_over_gizmo") { // px² the Tool Shelf (or its Tools tab) covers of the view cube, this frame
+        const CanvasRect axis = app_.p27_.axisRect, shelf = app_.p27_.shelf;
+        if (axis.w <= 0.0f || shelf.w <= 0.0f) return 0.0;
+        const float w = std::min(axis.x + axis.w, shelf.x + shelf.w) - std::max(axis.x, shelf.x);
+        const float h = std::min(axis.y + axis.h, shelf.y + shelf.h) - std::max(axis.y, shelf.y);
+        return double(std::max(0.0f, w) * std::max(0.0f, h));
+    }
     if (name == "p27_back_w") return double(ImGui::FindWindowByName("##p27.back") && ImGui::FindWindowByName("##p27.back")->WasActive ? ImGui::FindWindowByName("##p27.back")->Size.x : 0.0f);
     if (name == "layout_autosaved") return app_.layoutKey() == app_.layoutSavedKey_ ? 1.0 : 0.0; // ui.json holds the layout in use
     if (name == "clean_exit_file") { // written by a quit (app_finish): the next start then offers no restore
@@ -2359,7 +2369,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(int(app_.startPickShown_) + int(app_.startBarShown_) + int(app_.switch2027Note_) + int(app_.supportCardOpen()) +
                       int(app_.whatsNewOpen()) + int(app_.showWelcome_) + int(app_.quickTourOpen_) + int(app_.launchAppealOpen_) +
                       int(app_.firstLoadTurn_ != FirstLoadNote::None) + int(ImGui::GetTopMostPopupModal() != nullptr) +
-                      int(app_.p27_.hintDrawn) + int(app_.libraryBrowser_.open()));
+                      int(app_.p27_.hintDrawn) + int(app_.libraryBrowser_.open()) + int(app_.calibrationBoxShown()) + int(app_.tierCardShowing()));
     if (name == "timeline_covers_windows") { // floating windows (not the shell) the Timeline strip or its tab is drawn over
         const ImGuiContext& g = *GImGui;
         int n = 0;

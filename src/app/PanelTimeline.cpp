@@ -717,10 +717,14 @@ void App::drawTimelineUi() {
                 savePrefs(s, configDir_, uiConfigDeterministic_);
             }
             ui::HelpText("Sculpt Timeline", nullptr, "Open the history strip: every step you made, to go back to any of them.", "Edit");
-            timelineStripY_ = ImGui::GetWindowPos().y;
-            timelineStripH_ = ImGui::GetWindowSize().y;
-            timelineBandX0_ = ImGui::GetWindowPos().x, timelineBandX1_ = timelineBandX0_ + ImGui::GetWindowSize().x;
-            if (top) timelineTopInset_ = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y - wholeCanvasRect().y;
+            // From where it is put, not from where ImGui has it: a window placed by its centre is still at ImGui's default on its
+            // first frame, which put the view cube under the top bar and the Tools tab over it.
+            const float tabH = std::max(ImGui::GetWindowSize().y, ImGui::GetFontSize() + 2.0f * ImGui::GetStyle().WindowPadding.y);
+            const float tabW = ImGui::GetWindowSize().x;
+            timelineStripY_ = top ? c.y + off : c.y + c.h - off - tabH;
+            timelineStripH_ = tabH;
+            timelineBandX0_ = c.x + (c.w - tabW) * 0.5f, timelineBandX1_ = timelineBandX0_ + tabW;
+            if (top) timelineTopInset_ = timelineStripY_ + tabH - wholeCanvasRect().y;
         }
         ImGui::End();
         return;
