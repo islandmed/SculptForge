@@ -9,6 +9,8 @@ expect_text Sculpt on this device: try the whole app first, or own it with one p
 expect_value start_pick == 0
 expect_value start_bar == 0
 expect_no_text Pick your interface
+# (an idle app draws nothing by itself: the screen asks for the frames that put it there, its first is hidden)
+expect_value store_screen_asked >= 2
 shot 01_gate
 touch_tap "Try free for 7 days##store.trial"
 wait 1.2

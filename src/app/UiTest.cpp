@@ -1697,6 +1697,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "status_modules_x") return double(app_.statusModulesX_);
     // A store build's gate (core/StoreMembership.h): store_gate 0 open / 1 closed (the screen is up) / 2 waiting for the first answer
     if (name == "store_gate") return app_.storeGate_.state == store::Gate::Member ? 0.0 : app_.storeGate_.state == store::Gate::Locked ? 1.0 : 2.0;
+    if (name == "store_screen_asked") return double(app_.storeScreenAsked_); // the frames the store's screens asked for to stand still
     if (name == "store_screen") return ImGui::GetFrameCount() - app_.storeScreenFrame_ <= 1 ? 1.0 : 0.0; // the gate's screen is drawn (either wording)
     if (name == "store_unlocked") return store::isUnlocked(app_.storeCache_, app_.storeSnap_) ? 1.0 : 0.0; // the app unlock is owned
     if (name == "store_member") return app_.storeMember() ? 1.0 : 0.0;

@@ -898,6 +898,10 @@ private:
     void drawStoreRestoreAnswer(float width);    // ...said under the button, with OK
     void drawStoreOwnChoices();                  // SCULPTFORGE_STORE_OWN: the app trial and "Own it"
     void drawStoreOwnGateText(const std::function<void()>& underFirstLine); // SCULPTFORGE_STORE_OWN: what the gate screen says
+    bool storeAnswerDue(double t) const;         // the store or the sign-in service owes an answer: frames to read it on
+    void storeScreenSettle(bool gate);           // last in the store's window or gate screen: frames until it stands still
+    ImVec4 storeScreenAt_{};                     // its place, height and content last frame
+    int storeScreenAsked_ = 0;                   // the frames it asked for (tests: an idle app draws no others)
     int storeScreenFrame_ = -10; // the frame the gate's screen was last drawn (UiTest store_screen)
     void storeForeground();                      // back in front: ask the store again (a decision point)
     bool storeMember() const;

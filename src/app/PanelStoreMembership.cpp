@@ -26,8 +26,10 @@
 
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string_view>
@@ -106,12 +108,32 @@ void App::storeForeground() {
     }
 }
 
+// An answer is due: the start's or a return's decision, an open purchase window, a member code being checked.
+bool App::storeAnswerDue(double t) const {
+    return (membershipGateOn() && (storeGate_.state == store::Gate::Checking || t - storeDecideSince_ < store::kDecideWaitSeconds + 1.0)) ||
+           (storebilling::enabled() && storeSnap_.flow == store::Flow::Open) || signinAwaiting_ || signinReport_.removing;
+}
+
+// An idle app draws no frame by itself, and a new window's first one is hidden while it sizes itself: the store's screen asks
+// for frames until it stands as it will stay (also when its text changed its height, and while the dim behind it comes in).
+void App::storeScreenSettle(bool gate) {
+    const ImGuiWindow* window = ImGui::GetCurrentWindow();
+    const ImVec4 is(window->Pos.x, window->Pos.y, window->Size.y, window->DC.CursorMaxPos.y - window->DC.CursorStartPos.y);
+    const ImVec4 was = storeScreenAt_;
+    storeScreenAt_ = is;
+    const float moved = std::max({std::abs(is.x - was.x), std::abs(is.y - was.y), std::abs(is.z - was.z), std::abs(is.w - was.w)});
+    if (!window->Hidden && moved < 0.5f && (!gate || GImGui->DimBgRatio >= 1.0f)) return;
+    ++storeScreenAsked_;
+    redrawIn(0.0);
+}
+
 void App::tickStoreMembership() {
     if (!membershipBuild()) return;
     tickMemberSignin();
     const int64_t now = memberClock();
     const double t = ImGui::GetTime();
     if (storebilling::enabled()) tickStoreBilling(now, t);
+    if (storeAnswerDue(t)) redrawIn(0.25); // (answers are read on drawn frames: an idle app would leave it at "Checking")
     if (!membershipGateOn()) return;
     const bool waitedOut = t - storeDecideSince_ >= store::kDecideWaitSeconds;
     store::gateUpdate(storeGate_, gateSnapshot(storeSnap_, signinReport_), storeCache_, now, waitedOut,
@@ -552,6 +574,7 @@ void App::drawStoreMembership() {
         drawStoreMembershipPrefs();
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
             showStoreMembership_ = false; // (Esc closes it, like the other small windows)
+        storeScreenSettle(false);
     }
     ImGui::End();
 }
@@ -586,6 +609,7 @@ void App::drawStoreGate() {
             ImGui::TextWrapped(tr("Checking your membership with %s..."), storeName());
         else
             ImGui::TextWrapped("%s", tr("Checking your membership..."));
+        storeScreenSettle(true);
         ImGui::EndPopup();
         return;
     }
@@ -662,6 +686,7 @@ void App::drawStoreGate() {
     ImGui::SameLine();
     fileButton(glb, "file.export_glb", true, height);
     if (dirty) storeNote(tr("Save your changes (Save As) before opening another file."));
+    storeScreenSettle(true);
     ImGui::EndPopup();
 }
 
