@@ -40,7 +40,7 @@
 **[Download for macOS](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg)** ·
 **[Download for Linux](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage)** (AppImage, x86_64)
 
-**SculptForge for Android is being prepared for Google Play.** Until its listing is public there is nothing to download from there, and there is no `.apk`. Windows, macOS and Linux stay free for everyone.
+**SculptForge for Android is being prepared for Google Play.** Until its listing is public there is nothing to download from there. Windows, macOS and Linux stay free for everyone.
 
 Every link gets the newest version straight from GitHub. **[install/](install/README.md)** lists every package (.deb, .rpm, ARM64, portable .zip, Arch). Or install with one command:
 

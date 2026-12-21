@@ -164,7 +164,7 @@
  "Arch Linux": "Arch Linux",
  "PKGBUILD · <1>makepkg -si</1>": "PKGBUILD · <1>makepkg -si</1>",
  "Android: being prepared for Google Play": "Android: Google Play 출시 준비 중",
- "Nothing to download yet · tablets, phones & Chromebooks": "아직 다운로드할 수 없음 · 태블릿, 스마트폰, Chromebook",
+ "Not on Google Play yet · tablets, phones & Chromebooks": "아직 Google Play에 없음 · 태블릿, 스마트폰, Chromebook",
  "VFX Reference Platform": "VFX Reference Platform",
  "CY2026 (Rocky 8) & CY2027 (Rocky 9) · .tar.gz with Python module": "CY2026 (Rocky 8) 및 CY2027 (Rocky 9) · Python 모듈 포함 .tar.gz",
  "Rez": "Rez",
