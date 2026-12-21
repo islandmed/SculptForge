@@ -182,6 +182,11 @@ Smooth keeps an Intensity of its own, so a gentle Standard stroke at 10 still sm
 speed. Hold <kbd>Shift</kbd> (or pick the Smooth brush) and the Intensity slider shows **Smooth Intensity**:
 change it there, or hold <kbd>Shift</kbd> and press <kbd>U</kbd>. It starts at 50.
 
+Above 50, Smooth also reaches wider detail, more of it the higher you set it: at 100, two or three passes
+flatten noise and small bumps under the brush, and the bigger the brush, the wider the detail it takes out, while
+the form under it stays. Pen pressure counts too, so a light touch smooths as gently as before. On thin Parts
+and micro levels Smooth keeps to the fine detail.
+
 ### Smooth that keeps the volume
 
 The plain smooth evens out bumps by pulling each point towards its neighbours, so with every pass the form

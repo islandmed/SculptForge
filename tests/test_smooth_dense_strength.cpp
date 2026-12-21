@@ -69,11 +69,12 @@ TEST(smooth_invariant_strength_does_not_fall_with_mesh_density) {
 }
 
 TEST(smooth_invariant_half_strength_is_half_as_far_on_a_dense_mesh) {
-    // The strength still scales the result: half of it smooths about half as far, at the same density.
+    // The strength still scales the result: half of it smooths about half as far, at the same density (full strength also runs
+    // the wider detail step, test_smooth_full_strength.cpp, so half may be under half).
     const std::array<double, 3> full = denseProfile(7, false, 1.0f);
     const std::array<double, 3> half = denseProfile(7, false, 0.5f);
     for (int ring = 0; ring < 3; ++ring) {
-        CHECK(half[ring] > 0.3 * full[ring]);
+        CHECK(half[ring] > 0.2 * full[ring]);
         CHECK(half[ring] < 0.7 * full[ring]);
     }
 }

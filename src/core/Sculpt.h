@@ -884,12 +884,16 @@ private:
     std::vector<std::pair<uint32_t, uint32_t>> shrunkIndex_;
     // Smooth on a dense mesh (smoothCellFor): one world-space step over verts_, from each vertex's weight in smoothW_ (the falloff
     // times the strength); the dab's points in a grid of sums (position, normal, count: 8 floats a cell), built from runs per block.
-    void smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVolume);
+    // `wide`: the second, wider step of a strong Smooth (kSmoothReachFrom), which takes out detail and keeps the form.
+    void smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVolume, bool wide = false);
     struct SmoothRun {
         uint32_t cell;
         float v[7];
     };
     std::vector<float> smoothW_, smoothOnes_, smoothGrid_, smoothGridTmp_;
+    std::vector<float> reachW_; // (the wider step's weights, at high strength)
+    float reachWall_ = 0.0f;    // (the Part's wall thickness, measured once a stroke for the wider step)
+    uint64_t reachWallStroke_ = ~uint64_t(0);
     std::vector<glm::vec3> smoothP_, smoothN_, smoothQ_, smoothD_;
     std::vector<std::vector<SmoothRun>> smoothRuns_;
     bool smoothBand_ = false;          // smoothWorld met a groove in a band of much finer triangles in this dab (the fold limit runs only then)
