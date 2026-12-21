@@ -35,6 +35,7 @@ FirstLoadState App::firstLoadState() const {
     s.pendingTierCard = hwProfile_ && !hwProfile_->calibrator && hwProfile_->tierCard && !scripted && !startSettling(); // (a new install: after the first moves)
     s.pendingNewLook = newLookCard_;
     s.pendingBigMesh = bigMeshTipOpen_;
+    s.pendingPerfRollback = perfRollbackNoteOpen_;
     return s;
 }
 
