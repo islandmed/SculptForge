@@ -5042,6 +5042,9 @@ constexpr Entry kFrench[] = {
      "réassignez-les dans Hotkeys). 1x correspond à un écran en environ deux secondes."},
     {"Pan and zoom key speed", "Vitesse touches pan/zoom"},
     {"Two-key window", "Délai entre deux touches"},
+    {"Two-key shortcuts", "Raccourcis à deux touches"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "Activé : une touche qui fait partie d'un raccourci à deux touches attend sa touche partenaire pendant le délai entre deux touches. Désactivé : chaque touche qui a sa propre action s'exécute dès qu'on appuie, et les raccourcis à deux touches ne fonctionnent que sur des touches qui ne font rien seules."},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.", "Temps accordé à la seconde touche d'un raccourci à deux touches (\"C then V\") après la "
      "première, que vous appuyiez sur les deux en même temps (l'une ou l'autre en premier) ou que "
      "vous les tapiez successivement. Une touche qui fait partie d'un raccourci à deux touches "

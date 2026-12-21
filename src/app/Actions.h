@@ -132,7 +132,12 @@ public:
     void setAloneHook(std::function<void(SDL_Keycode, bool)> hook) { aloneHook_ = std::move(hook); }
     bool isSequenceStartKey(SDL_Keycode key, SDL_Keymod mods) const { return isSequenceStart(chordFromEvent(key, mods)); }
     // True if pressing CHORD alone waits for a second key first (it begins or ends a two-key shortcut): the Hotkeys list says so.
-    bool waitsForSequence(const Chord& chord) const { return isSequenceStart(chord) || isSequenceEnd(chord); }
+    // (With Two-key shortcuts off nothing waits: every key with an action of its own runs at once.)
+    bool waitsForSequence(const Chord& chord) const { return twoKey_ && (isSequenceStart(chord) || isSequenceEnd(chord)); }
+    // Preferences > Input > Two-key shortcuts (and the action that flips it). Off: a key with an action of its own runs the
+    // moment it is pressed and never waits for a partner; two-key shortcuts then work only on keys with no action of their own.
+    void setTwoKeyShortcuts(bool on) { twoKey_ = on; }
+    bool twoKeyShortcuts() const { return twoKey_; }
     // Once a frame, DT seconds: runs a first key that waited its kKeySequenceSeconds out. The registry counts time
     // from these (no wall clock: scripted tests and the app step it the same way).
     void tick(float dt);
@@ -213,6 +218,7 @@ private:
     } pending_;
     double clock_ = 0.0;
     float window_ = kKeySequenceSeconds;
+    bool twoKey_ = true;
     std::function<void(SDL_Keycode, bool)> aloneHook_;
 };
 

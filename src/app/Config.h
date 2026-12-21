@@ -105,6 +105,7 @@ struct UiPrefs {
     // (not on Android, where a finger sculpts); 0 and 1 are the user's choice (saved only then).
     int touchFingerNav = -1;
     bool penEverSeen = false; // a pen has come near the window on this machine (saved only once true: -1 above then turns on)
+    bool twoKeyShortcuts = true; // Preferences > Input: on, a key that begins a two-key shortcut waits the window for its partner; off, single keys run at once
     float twoKeyWindow = 0.4f; // seconds for the second key of a two-key shortcut (0.35 to 1, Preferences > Input)
     float keyNavSpeed = 1.0f; // the pan and zoom keys' speed, times 0.1 to 5 (Preferences > Input)
     // The mouse wheel zooms toward the surface point under the pointer (#134) instead of the view's centre. On for
