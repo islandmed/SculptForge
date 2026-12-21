@@ -23,9 +23,9 @@ expect "##alltools"
 expect_text "All tools"
 expect_value all_tools_more > 10
 shot 01_sculpt_pins
-# Dimmed, never hidden: Boolean wants two Parts, Panel strips a mask or a Face group
+# Dimmed, never hidden: Panel strips wants a mask or a Face group (Boolean only says so with a single Part: a head has two)
 expect "Boolean##p27g.boolean"
-expect_text "Needs 2 Parts"
+expect_not "Needs 2 Parts"
 shot 02_dimmed_reason
 # All tools: the search finds a section by name (and by a control's name), the star pins it
 click "##alltools"
@@ -101,6 +101,22 @@ expect_value pins_count == 5
 expect_value pin_index:tool.visibility == 2
 expect_value shelves_hidden == 10                 # (a reset keeps the calm layout: rail and brush row stay folded)
 expect_value pin_index:tool.bake == -1
+# A grip drag works while a Tool control sits on My Panel (that redraws the Tool palette with no headers)
+right_click "Keep original##part_split"
+wait_idle 10
+click "Add to My Panel"
+wait_idle 10
+action ui.my_panel
+wait_idle 20
+expect_value mypanel_entries == 1
+remember "item_fx:Masking##tool.masking" gx
+remember "item_fy:Masking##tool.masking" gy
+remember "item_fy:Parts##tool.part" ty
+drag $gx+0.002 $gy+0.008 $gx+0.002 $ty 0.6
+wait_idle 20
+expect_value pin_index:tool.masking == 0
+action ui.my_panel
+wait_idle 20
 # Everything (an old layout / Show every section): the same menu works on it
 run bench all_sections=true
 wait_idle 20
@@ -111,5 +127,6 @@ wait_idle 10
 click "Move up"
 wait_idle 10
 expect_value pins_count > 10
+expect_value pin_index:tool.param_head == 1     # one move reorders what is on screen, it does not reshuffle the rest
 # Every command is still reachable: the sections left out are in the menus and F3
 action geometry.remesh

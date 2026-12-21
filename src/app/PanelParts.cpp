@@ -1137,7 +1137,7 @@ void App::drawPartsContents() {
         if (fontSmall_) ImGui::PopFont();
     };
     if (calm2027()) selectHint(); // (the hint belongs to the Parts list: above the folded groups)
-    partsGroup2027("p27g.boolean", "Boolean", [this] { drawBooleanSection(); }, booleanPartIndices(doc_).size() < 2 ? tr("Needs 2 Parts") : nullptr);
+    partsGroup2027("p27g.boolean", "Boolean", [this] { drawBooleanSection(); }, doc_.partCount() < 2 ? tr("Needs 2 Parts") : nullptr);
     partsGroup2027("p27g.array", "Array", [this] { drawArraySection(); });
     if (!calm2027()) selectHint();
 }

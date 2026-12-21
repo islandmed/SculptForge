@@ -134,9 +134,18 @@ std::string App::newBench(const std::string& copyOf, bool everyTool) {
     return id;
 }
 
+// This Bench's sections, top to bottom: its list, or (an empty list: every section) the Tool palette's own order.
+std::vector<std::string> App::benchSectionOrder() const {
+    if (!layout_.toolSections.empty()) return layout_.toolSections;
+    if (toolSecTable_.empty()) return toolSectionsSeen_;
+    std::vector<std::string> ids;
+    for (const auto& [id, title] : toolSecTable_) ids.push_back(id);
+    return ids;
+}
+
 void App::hideBenchSection(const std::string& id) {
     if (id.rfind("tool.", 0) != 0) return;
-    if (layout_.toolSections.empty()) layout_.toolSections = toolSectionsSeen_; // (all of them, as drawn)
+    if (layout_.toolSections.empty()) layout_.toolSections = benchSectionOrder(); // (all of them, as drawn)
     auto& v = layout_.toolSections;
     v.erase(std::remove(v.begin(), v.end(), id), v.end());
     if (v.empty()) v.push_back("tool.part"); // (an empty list means every section: Parts stays)
@@ -248,7 +257,7 @@ void App::pinBenchSection(const std::string& id) {
 
 void App::moveBenchSectionTo(const std::string& id, int to) {
     if (id.rfind("tool.", 0) != 0) return;
-    if (layout_.toolSections.empty()) layout_.toolSections = toolSectionsSeen_; // (every section, as drawn: now an order of its own)
+    if (layout_.toolSections.empty()) layout_.toolSections = benchSectionOrder(); // (every section, as drawn: now an order of its own)
     auto& v = layout_.toolSections;
     const auto it = std::find(v.begin(), v.end(), id);
     if (it == v.end()) return;
@@ -263,7 +272,7 @@ void App::moveBenchSectionTo(const std::string& id, int to) {
 }
 
 void App::moveBenchSection(const std::string& id, int delta) {
-    const auto& v = layout_.toolSections.empty() ? toolSectionsSeen_ : layout_.toolSections;
+    const std::vector<std::string> v = benchSectionOrder();
     const auto it = std::find(v.begin(), v.end(), id);
     if (it != v.end()) moveBenchSectionTo(id, int(it - v.begin()) + delta);
 }
@@ -285,10 +294,11 @@ void App::runToolSections(std::vector<ToolSection>& secs) {
                 }
     for (size_t i = 0; i < secs.size(); ++i)
         if (!used[i]) order.push_back(i);
-    headerRects_.clear();
+    const bool panel = drawingTray_ && myPanelSection_.empty(); // (My Panel and shelf controls redraw the palette with no headers)
+    if (panel) headerRects_.clear();
     for (size_t i : order) secs[i].draw();
     // A grip drag in progress (Palettes.cpp subpalette): where it would land, and the drop.
-    if (!gripId_.empty()) {
+    if (panel && !gripId_.empty()) {
         ImGuiIO& io = ImGui::GetIO();
         const int n = int(headerRects_.size());
         int slot = 0, self = -1; // the gap the header would drop into (before header `slot`), and where it is now
@@ -346,7 +356,7 @@ void App::registerBenchActions() {
             } else if (ImGui::Selectable(tr("Pin to this Bench"), false, 0, ImVec2(0.0f, rowH))) {
                 pinBenchSection(sid);
             }
-            const auto& v = layout_.toolSections.empty() ? toolSectionsSeen_ : layout_.toolSections;
+            const std::vector<std::string> v = benchSectionOrder();
             const auto it = std::find(v.begin(), v.end(), sid);
             const bool inList = pinned && it != v.end();
             ImGui::BeginDisabled(!inList || it == v.begin());

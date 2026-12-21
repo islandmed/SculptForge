@@ -3274,6 +3274,7 @@ public:
     // A user Bench, a copy of `copyOf` (default the active one); everyTool: its trays show every Tool section.
     std::string newBench(const std::string& copyOf = "", bool everyTool = false);
     // Right-click a Tool section's header in a tray: leave it out of this Bench's trays (the menus and F3 keep it).
+    std::vector<std::string> benchSectionOrder() const;
     void hideBenchSection(const std::string& id);
     void showAllBenchSections();
     // 2027 pins: a Bench's right panel shows its pinned Tool sections (layout_.toolSections, in that order); All tools has the rest.

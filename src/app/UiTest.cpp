@@ -1325,6 +1325,14 @@ double Demo::query(const std::string& name, bool& known) const {
             if (!(at[i - 1].y < at[i].y)) return 0.0;
         return 1.0;
     }
+    if (name.compare(0, 8, "item_fx:") == 0 || name.compare(0, 8, "item_fy:") == 0) { // the same as a window fraction: for drag / drag_frames
+        ImVec2 c;
+        ImVec4 r;
+        int ww = 0, wh = 0;
+        SDL_GetWindowSize(app_.window_, &ww, &wh);
+        if (ww <= 0 || wh <= 0 || !findItem(name.substr(8), c, nullptr, nullptr, &r)) return -1.0;
+        return name[6] == 'x' ? double(r.x) / ww : double(r.y) / wh;
+    }
     if (name.compare(0, 7, "item_x:") == 0 || name.compare(0, 7, "item_y:") == 0 || name.compare(0, 7, "item_w:") == 0 ||
         name.compare(0, 7, "item_h:") == 0) { // item_y:Stack/Repeat: where the item's box starts; item_w / item_h: its size (window px, -1: not drawn)
         ImVec2 c;
