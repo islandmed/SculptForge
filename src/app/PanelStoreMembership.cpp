@@ -42,12 +42,14 @@ namespace {
 
 const char* storeName() {
 #ifdef __ANDROID__
-    return "Google Play";
+    const char* name = "Google Play";
 #elif defined(SF_IOS)
-    return "the App Store";
+    const char* name = "the App Store";
 #else
-    return "the store"; // (the desktop stand-in: tests and screenshots)
+    const char* name = "the store"; // (the desktop stand-in: tests and screenshots)
 #endif
+    // (it goes into translated sentences as it is: the English article only into English ones)
+    return language() != Language::English && std::strncmp(name, "the ", 4) == 0 ? name + 4 : name;
 }
 
 // Everything a person does with keys, pointer, fingers, pen or a controller (not window, quit or file-drop events).
@@ -662,7 +664,8 @@ void App::drawStoreMembership() {
         return;
     }
     if (!showStoreMembership_) {
-        storeBought_ = storeAsked_ = StoreBought::None; // (said, or bought on the first screen, which closed by itself)
+        storeBought_ = StoreBought::None; // (said, or bought on the first screen, which closed by itself)
+        if (storeSnap_.flow != store::Flow::Open) storeAsked_ = StoreBought::None; // (the store's window is still open: said again next time)
         return;
     }
     const CanvasRect safe = safeRect(); // (inside the safe area, and on a finger layout wider and with bigger text: FirstLoad.h)
