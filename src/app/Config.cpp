@@ -106,6 +106,24 @@ int splitLensFromName(const std::string& name, int fallback) {
     return fallback;
 }
 
+Json perfFlagsToJson(const PerfFlags& f) {
+    Json j = Json::object();
+    j.set("keepStrokesEditable", f.keepStrokesEditable);
+    j.set("backgroundPreview", f.backgroundPreview);
+    j.set("fastUpload", f.fastUpload);
+    j.set("fastBigBrushes", f.fastBigBrushes);
+    return j;
+}
+PerfFlags perfFlagsFromJson(const Json& j) {
+    PerfFlags f;
+    if (!j.isObject()) return f;
+    f.keepStrokesEditable = j["keepStrokesEditable"].asBool(false);
+    f.backgroundPreview = j["backgroundPreview"].asBool(false);
+    f.fastUpload = j["fastUpload"].asBool(false);
+    f.fastBigBrushes = j["fastBigBrushes"].asBool(false);
+    return f;
+}
+
 Json toJson(const UiPrefs& p) {
     Json j = Json::object();
     j.set("popupInfo", p.popupInfo);
@@ -257,6 +275,9 @@ Json toJson(const UiPrefs& p) {
     j.set("preview2027Calm", p.preview2027Calm);
     j.set("preview2027ShelvesBefore", double(p.preview2027ShelvesBefore));
     j.set("fastBigBrushes", p.fastBigBrushes);
+    j.set("perfTrial", perfFlagsToJson(p.perfTrial));
+    j.set("perfRolledBack", perfFlagsToJson(p.perfRolledBack));
+    j.set("perfSessionAsleep", p.perfSessionAsleep);
     j.set("dyntopoConstantDetail", p.dyntopoConstantDetail);
     j.set("flatShading", p.flatShading);
     j.set("viewportCursor", double(p.viewportCursor));
@@ -479,6 +500,9 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.preview2027Calm = j["preview2027Calm"].asBool(p.preview2027Calm);
     p.preview2027ShelvesBefore = std::clamp(int(j["preview2027ShelvesBefore"].asNumber(double(p.preview2027ShelvesBefore))), -1, 15);
     p.fastBigBrushes = j["fastBigBrushes"].asBool(p.fastBigBrushes);
+    p.perfTrial = perfFlagsFromJson(j["perfTrial"]);
+    p.perfRolledBack = perfFlagsFromJson(j["perfRolledBack"]);
+    p.perfSessionAsleep = j["perfSessionAsleep"].asBool(false);
     p.dyntopoConstantDetail = j["dyntopoConstantDetail"].asBool(p.dyntopoConstantDetail);
     p.flatShading = j["flatShading"].asBool(p.flatShading);
     p.viewportCursor = std::clamp(int(j["viewportCursor"].asNumber(p.viewportCursor)), 0, 1);
@@ -1700,6 +1724,7 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     applyInputStyle();
     registerLibraryActions(); // as at a start: registered after the style is applied (#147)
     restoreBrushSet();
+    rollBackPerfTrial(); // as a start does (PerfSettings.cpp)
     layoutBaseline_ = layoutKey();
     prefsSavedKey_ = prefsKey();
     layoutSavedKey_ = layoutKey();

@@ -16,10 +16,12 @@ TEST(first_load_notes_come_one_at_a_time_in_order) {
     FirstLoadState s;
     CHECK(firstLoadNextNote(s) == FirstLoadNote::None);
     CHECK(!firstLoadNotesPending(s));
-    s.pendingBigMesh = s.pendingNewLook = s.pendingTierCard = s.pendingTourOffer = s.pendingLanguage = true;
+    s.pendingBigMesh = s.pendingNewLook = s.pendingTierCard = s.pendingTourOffer = s.pendingPerfRollback = s.pendingLanguage = true;
     CHECK(firstLoadNotesPending(s));
     CHECK(firstLoadNextNote(s) == FirstLoadNote::Language);
     s.pendingLanguage = false;
+    CHECK(firstLoadNextNote(s) == FirstLoadNote::PerfRollback); // a crash note outranks the offers
+    s.pendingPerfRollback = false;
     CHECK(firstLoadNextNote(s) == FirstLoadNote::TourOffer);
     s.pendingTourOffer = false;
     CHECK(firstLoadNextNote(s) == FirstLoadNote::TierCard);

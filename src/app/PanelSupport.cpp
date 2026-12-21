@@ -381,6 +381,7 @@ bool App::androidBack() {
 
 void App::drawSupportUi() {
     tickBigMeshTip(); // (here, not in tickProject: this runs every frame, UI tests included)
+    tickPerfGuard();  // (PerfSettings.cpp: rate-limited to once a second)
 #ifdef __ANDROID__
     { // Back reaches the app as a key only while something is open to close; otherwise it is the system's (leave the app)
         static int trapping = -1;
@@ -709,6 +710,7 @@ void App::drawSupportUi() {
         endNote();
         if (!open) chooseNewLook(false);
     }
+    drawPerfRollbackNote(); // (PerfSettings.cpp)
     if (bigMeshTipOpen_ && noteTurn(FirstLoadNote::BigMesh)) {
         // The one big-mesh tip (BigMeshTip.h): a note along the bottom of the canvas, no focus taken, shown once.
         bool open = true;

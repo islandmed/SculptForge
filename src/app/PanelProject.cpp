@@ -312,6 +312,7 @@ void App::initProject() {
     }
     launchAppeal(); // (after the update policy: a studio's update lock counts)
 
+    rollBackPerfTrial(); // (PerfSettings.cpp: the last session crashed with experimental settings on: back off, and a note)
     findRecovery();
 }
 
