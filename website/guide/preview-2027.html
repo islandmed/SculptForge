@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>2027 preview (Ember look, Tool Shelf, Stroke Dock) - SculptForge User Guide</title>
+  <title>The 2027 interface - SculptForge User Guide</title>
   <meta name="description" content="In short:">
   <meta name="theme-color" content="#111114">
   <meta name="color-scheme" content="dark">
@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="../img/apple-touch-icon.png?v=7">
   <link rel="canonical" href="https://sculptforge.app/guide/preview-2027.html">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="2027 preview (Ember look, Tool Shelf, Stroke Dock) - SculptForge User Guide">
+  <meta property="og:title" content="The 2027 interface - SculptForge User Guide">
   <meta property="og:description" content="In short:">
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:url" content="https://sculptforge.app/guide/preview-2027.html">
@@ -48,72 +48,111 @@
   <div class="wrap guide-layout">
     <div class="guide-side">
       <button class="toc-toggle" type="button" aria-expanded="false" aria-controls="guide-toc">
-        <span>Contents</span><span class="toc-current">2027 preview (Ember look, Tool Shelf, Stroke Dock)</span></button>
+        <span>Contents</span><span class="toc-current">The 2027 interface</span></button>
       <div id="guide-toc" class="toc-panel">
         <div class="guide-search" role="search">
           <input type="search" id="guide-q" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off">
           <div class="search-results" id="guide-results" hidden></div>
         </div>
-        <nav class="toc" aria-label="User guide"><a class="toc-home" href="index.html">Contents</a><p class="toc-group" data-section="start">Getting started</p><ul><li><a href="welcome.html">Welcome to SculptForge</a></li><li><a href="first-sculpt.html">Your first sculpt in 10 minutes</a></li><li><a href="learn.html">Learn SculptForge: a lesson series</a></li><li><a href="learn-1-view-and-brush.html">Lesson 1: View, brush and symmetry</a></li><li><a href="learn-2-block-out-remesh.html">Lesson 2: Block out, then remesh</a></li><li><a href="coming-from-another-app.html">Coming from another sculpting app</a></li><li><a href="whats-new.html">What&#x27;s new</a></li><li><a href="quick-tour.html">Quick tour for experienced sculptors</a></li><li><a href="installing.html">Install SculptForge on Windows, macOS and Linux</a></li><li><a href="interface.html">The interface</a></li><li><a href="navigation.html">Navigating the view</a></li><li><a href="reference-images.html">Reference images</a></li></ul><p class="toc-group" data-section="sculpt">Sculpting</p><ul><li><a href="sculpting.html">Sculpting and brushes</a></li><li><a href="brush-lab.html">Brush Lab and sharing brushes</a></li><li><a href="brush-packs.html">Brush packs</a></li><li><a href="masking.html">Masking</a></li><li><a href="face-groups.html">Face Groups and visibility</a></li><li><a href="selection-sets.html">Selection sets and morph targets</a></li><li><a href="parts.html">Parts</a></li><li><a href="linked-duplicates.html">Linked Duplicates</a></li><li><a href="garments.html">Garments: sewing patterns at real size</a></li><li><a href="forge-spheres.html">Forge Spheres</a></li><li><a href="mannequins.html">Mannequins</a></li><li><a href="tube.html">Tube: draw in 3D space</a></li><li><a href="scatter.html">Scatter: copies over a surface</a></li><li><a href="vertex-paint.html">Vertex Paint and materials</a></li><li><a href="texture-painting.html">Texture painting</a></li><li><a href="uv-editor.html">UV Editor</a></li><li><a href="pbr-painting.html">Material painting (PBR)</a></li><li><a href="fill-layers.html">Fill layers, Mesh Maps and Material Recipes</a></li><li><a href="layers.html">Sculpt layers and blend shapes</a></li><li><a href="facial-shapes.html">Facial shapes and live face</a></li><li><a href="parametric-head.html">Parametric Head</a></li><li><a href="subdivision-levels.html">Subdivision levels</a></li><li><a href="edges.html">Edges: selecting and creasing edges</a></li><li><a href="polygon-mode.html">Polygon mode: modelling with points, edges and faces</a></li><li><a href="micro-levels.html">Micro levels: hundreds of millions of polygons</a></li><li><a href="dynamic-topology.html">Dynamic topology</a></li><li><a href="timeline.html">Sculpt Timeline and timelapse</a></li><li><a href="gizmo.html">Moving, rotating and posing (Gizmo)</a></li><li><a href="geometry.html">Subdivide, remesh, decimate and LODs</a></li><li><a href="cut.html">Cut: line, lasso, rectangle, circle and polyline</a></li><li><a href="retopology.html">Quad retopology and detail projection</a></li></ul><p class="toc-group" data-section="ai">AI and capture</p><ul><li><a href="generate-3d.html">Image and text to 3D</a></li><li><a href="splats.html">Gaussian splats</a></li><li><a href="scan-to-splat.html">Scan an object into a splat</a></li><li><a href="scan-to-sculptable.html">From scan to sculptable mesh</a></li><li><a href="phone-capture.html">Phone capture and AR</a></li></ul><p class="toc-group" data-section="files">Files and pipelines</p><ul><li><a href="baking.html">Baking normal and displacement maps</a></li><li><a href="exporting.html">Exporting, Unreal and Bridge</a></li><li><a href="render-bridge.html">Render with your renderer</a></li><li><a href="forge-notes.html">Forge Notes: client markup without a server</a></li><li><a href="export-presets.html">Export presets</a></li><li><a href="blender.html">Working with Blender</a></li><li><a href="maya.html">Working with Maya</a></li><li><a href="max.html">Working with 3ds Max</a></li><li><a href="artcraft.html">Working with ArtCraft</a></li><li><a href="projects.html">Projects, autosave and snapshots</a></li><li><a href="scripting.html">Scripting and automation</a></li><li><a href="python.html">Python scripting</a></li><li><a href="python-package.html">The Python package</a></li><li><a href="packs-and-macros.html">Packs and macros</a></li><li><a href="studios.html">SculptForge for studios</a></li><li><a href="security.html">Security overview for IT reviews</a></li></ul><p class="toc-group" data-section="ref">Reference</p><ul><li><a href="shortcuts.html">Keyboard and mouse</a></li><li><a href="performance.html">Performance and big meshes</a></li><li><a href="troubleshooting.html">Troubleshooting: tablets, display, crashes and FAQ</a></li><li><a href="glossary.html">Glossary</a></li><li><a href="discord.html">Show SculptForge on Discord</a></li><li><a href="forge-deck.html">Forge Deck (prototype)</a></li><li><a href="preview-2027.html" class="current" aria-current="page">2027 preview (Ember look, Tool Shelf, Stroke Dock)</a><ul class="toc-sections"><li><a href="#switch-it-on-and-off">Switch it on and off</a></li><li><a href="#the-tool-shelf">The Tool Shelf</a></li><li><a href="#the-stroke-dock">The Stroke Dock</a></li><li><a href="#hiding-the-panels-and-the-way-back">Hiding the panels, and the way back</a></li><li><a href="#notes">Notes</a></li></ul></li><li><a href="support.html">Support and membership</a></li></ul></nav>
+        <nav class="toc" aria-label="User guide"><a class="toc-home" href="index.html">Contents</a><p class="toc-group" data-section="start">Getting started</p><ul><li><a href="welcome.html">Welcome to SculptForge</a></li><li><a href="first-sculpt.html">Your first sculpt in 10 minutes</a></li><li><a href="learn.html">Learn SculptForge: a lesson series</a></li><li><a href="learn-1-view-and-brush.html">Lesson 1: View, brush and symmetry</a></li><li><a href="learn-2-block-out-remesh.html">Lesson 2: Block out, then remesh</a></li><li><a href="coming-from-another-app.html">Coming from another sculpting app</a></li><li><a href="whats-new.html">What&#x27;s new</a></li><li><a href="quick-tour.html">Quick tour for experienced sculptors</a></li><li><a href="installing.html">Install SculptForge on Windows, macOS and Linux</a></li><li><a href="interface.html">The interface</a></li><li><a href="navigation.html">Navigating the view</a></li><li><a href="reference-images.html">Reference images</a></li></ul><p class="toc-group" data-section="sculpt">Sculpting</p><ul><li><a href="sculpting.html">Sculpting and brushes</a></li><li><a href="brush-lab.html">Brush Lab and sharing brushes</a></li><li><a href="brush-packs.html">Brush packs</a></li><li><a href="masking.html">Masking</a></li><li><a href="face-groups.html">Face Groups and visibility</a></li><li><a href="selection-sets.html">Selection sets and morph targets</a></li><li><a href="parts.html">Parts</a></li><li><a href="linked-duplicates.html">Linked Duplicates</a></li><li><a href="garments.html">Garments: sewing patterns at real size</a></li><li><a href="forge-spheres.html">Forge Spheres</a></li><li><a href="mannequins.html">Mannequins</a></li><li><a href="tube.html">Tube: draw in 3D space</a></li><li><a href="scatter.html">Scatter: copies over a surface</a></li><li><a href="vertex-paint.html">Vertex Paint and materials</a></li><li><a href="texture-painting.html">Texture painting</a></li><li><a href="uv-editor.html">UV Editor</a></li><li><a href="pbr-painting.html">Material painting (PBR)</a></li><li><a href="fill-layers.html">Fill layers, Mesh Maps and Material Recipes</a></li><li><a href="layers.html">Sculpt layers and blend shapes</a></li><li><a href="facial-shapes.html">Facial shapes and live face</a></li><li><a href="parametric-head.html">Parametric Head</a></li><li><a href="subdivision-levels.html">Subdivision levels</a></li><li><a href="edges.html">Edges: selecting and creasing edges</a></li><li><a href="polygon-mode.html">Polygon mode: modelling with points, edges and faces</a></li><li><a href="micro-levels.html">Micro levels: hundreds of millions of polygons</a></li><li><a href="dynamic-topology.html">Dynamic topology</a></li><li><a href="timeline.html">Sculpt Timeline and timelapse</a></li><li><a href="gizmo.html">Moving, rotating and posing (Gizmo)</a></li><li><a href="geometry.html">Subdivide, remesh, decimate and LODs</a></li><li><a href="cut.html">Cut: line, lasso, rectangle, circle and polyline</a></li><li><a href="retopology.html">Quad retopology and detail projection</a></li></ul><p class="toc-group" data-section="ai">AI and capture</p><ul><li><a href="generate-3d.html">Image and text to 3D</a></li><li><a href="splats.html">Gaussian splats</a></li><li><a href="scan-to-splat.html">Scan an object into a splat</a></li><li><a href="scan-to-sculptable.html">From scan to sculptable mesh</a></li><li><a href="phone-capture.html">Phone capture and AR</a></li></ul><p class="toc-group" data-section="files">Files and pipelines</p><ul><li><a href="baking.html">Baking normal and displacement maps</a></li><li><a href="exporting.html">Exporting, Unreal and Bridge</a></li><li><a href="render-bridge.html">Render with your renderer</a></li><li><a href="forge-notes.html">Forge Notes: client markup without a server</a></li><li><a href="export-presets.html">Export presets</a></li><li><a href="blender.html">Working with Blender</a></li><li><a href="maya.html">Working with Maya</a></li><li><a href="max.html">Working with 3ds Max</a></li><li><a href="artcraft.html">Working with ArtCraft</a></li><li><a href="projects.html">Projects, autosave and snapshots</a></li><li><a href="scripting.html">Scripting and automation</a></li><li><a href="python.html">Python scripting</a></li><li><a href="python-package.html">The Python package</a></li><li><a href="packs-and-macros.html">Packs and macros</a></li><li><a href="studios.html">SculptForge for studios</a></li><li><a href="security.html">Security overview for IT reviews</a></li></ul><p class="toc-group" data-section="ref">Reference</p><ul><li><a href="shortcuts.html">Keyboard and mouse</a></li><li><a href="performance.html">Performance and big meshes</a></li><li><a href="troubleshooting.html">Troubleshooting: tablets, display, crashes and FAQ</a></li><li><a href="glossary.html">Glossary</a></li><li><a href="discord.html">Show SculptForge on Discord</a></li><li><a href="forge-deck.html">Forge Deck (prototype)</a></li><li><a href="preview-2027.html" class="current" aria-current="page">The 2027 interface</a><ul class="toc-sections"><li><a href="#pick-it-on-the-first-start">Pick it on the first start</a></li><li><a href="#switch-it-on-and-off">Switch it on and off</a></li><li><a href="#the-bar">The bar</a></li><li><a href="#tools">Tools</a></li><li><a href="#the-right-panel-and-your-benches">The right panel and your Benches</a></li><li><a href="#more-room-and-the-way-back">More room, and the way back</a></li><li><a href="#on-a-phone">On a phone</a></li><li><a href="#notes">Notes</a></li></ul></li><li><a href="support.html">Support and membership</a></li></ul></nav>
       </div>
     </div>
     <main class="guide-main" id="top">
       <article class="guide-article">
-<h1 id="2027-preview-ember-look-tool-shelf-stroke-dock">2027 preview (Ember look, Tool Shelf, Stroke Dock)</h1>
-<aside class="callout callout-short"><p><strong>In short:</strong></p><ul><li>A first look at the 2027 interface, for people who want to try it early. It is off until you switch it on in <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Experimental</span><i>&#8250;</i><span>2027 preview</span></span>.</li><li>You get the <strong>Ember</strong> look, a <strong>Tool Shelf</strong> with the brushes in seven families, and a <strong>Stroke Dock</strong> with Size, Intensity and a Falloff curve, floating over the 3D view.</li><li>Every brush and every key works exactly as before. Switching it off brings the Classic look back as it was.</li></ul></aside>
+<h1 id="the-2027-interface">The 2027 interface</h1>
+<aside class="callout callout-short"><p><strong>In short:</strong></p><ul><li>2027 is the interface SculptForge opens in: a new install starts in it, and an existing one is switched once, with your own layout kept and <strong>Back to my layout</strong> one click away. You can switch any time in <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Interface</span><i>&#8250;</i><span>Interface</span></span>.</li><li>You get the <strong>Ember</strong> look, <strong>Tools</strong> (the brush families) down the left and one steady <strong>bar</strong> at the bottom: Brush, Size, Intensity, your own controls and <strong>More</strong>.</li><li>Every brush and every key works exactly as before. Switching it off brings the Classic look back as it was.</li></ul></aside>
+<h2 id="pick-it-on-the-first-start">Pick it on the first start<a class="anchor" href="#pick-it-on-the-first-start" aria-label="Link to this section">#</a></h2>
+<p>A new install opens on the lit clay sphere with one small card, <strong>Pick your interface</strong>, showing <strong>Classic</strong> and <strong>2027</strong> (a picture of each where there is room). Click or tap one (the suggested one is outlined and tagged <strong>Suggested</strong>: 2027, on phones too), or press <kbd>Esc</kbd> or the close button to keep the suggested one. Nothing is locked: you can sculpt with the card up (ignore it and, after three minutes, you keep the interface you have been sculpting in), and the line under the pictures says where to change it later, <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Interface</span><i>&#8250;</i><span>Interface</span></span>. The 2027 look is already there behind the card.</p>
+<p>An install that already ran is switched to 2027 <strong>once</strong>, at its first start of this version. Your layout, My Panel, saved layout and shortcuts are kept as they were (with a copy of the settings beside them), and a small note offers <strong>Back to my layout</strong>. If you go back, or had chosen Classic yourself, it stays Classic.</p>
 <h2 id="switch-it-on-and-off">Switch it on and off<a class="anchor" href="#switch-it-on-and-off" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>
-Open <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Experimental</span></span> and check <strong>2027 preview</strong>. The shell takes the SculptForge layout (the preview needs it) and the Ember look.
+Open <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Interface</span></span> and choose <strong>2027</strong> in the <strong>Interface</strong> row. The shell takes the SculptForge layout (2027 needs it) and the Ember look.
 </li>
 <li>
 Check <strong>Light (Daylight Atelier)</strong> for the plaster-and-bronze variant, or <strong>Solid panels</strong> if you want the panels opaque instead of tinted glass (clearest text over bright clay).
 </li>
 <li>
-Uncheck <strong>2027 preview</strong> to go back. The look and layout you had before come back exactly as they were; nothing is migrated.
+To go back, press <strong>Back to my layout</strong> (the small chip beside <strong>History</strong> at the top of the 3D view; on a phone inside <strong>More</strong>; or the button under the Interface row; also in <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Saving &amp; Layouts</span></span> and Search F3), or choose <strong>Classic</strong> there. The look and layout you had before come back exactly as they were: shelves, trays, My Panel, panel sizes, window places and your saved layout. The 2027 interface never changes your saved layout; <strong>Save my layout</strong> and <strong>Restore my saved layout</strong> inside it use a slot of their own, which goes with it.
 </li>
 </ol>
-<p><strong>Tool Shelf</strong> and <strong>Stroke Dock</strong> have a check box each in the same place, to show or hide them.</p>
-<h2 id="the-tool-shelf">The Tool Shelf<a class="anchor" href="#the-tool-shelf" aria-label="Link to this section">#</a></h2>
-<p>The shelf sits at the left of the 3D view. Its tiles are the brush families <strong>Build, Carve, Smooth, Move, Inflate, Trim, Detail</strong>, then <strong>Mask</strong> and <strong>Library</strong>.</p>
+<p><strong>Calm layout</strong>, in the same place, gives each control one home (on by default); untick it for the full set of rows and panels.</p>
+<h2 id="the-bar">The bar<a class="anchor" href="#the-bar" aria-label="Link to this section">#</a></h2>
+<p>The bar sits along the bottom of the 3D view and keeps its place: <strong>Brush</strong>, <strong>Size</strong>, <strong>Intensity</strong>, your own controls and <strong>More</strong>. It starts with <strong>Add / Sub</strong> and <strong>X</strong> symmetry where there is room. On a narrow screen the Brush button is its picture alone.</p>
 <ul>
 <li>
-<strong>Click a family</strong> to pick its brush. A small corner tick on a tile means the family has more brushes: its <strong>flyout</strong> opens beside the tile. The family remembers the brush it last had.
+<strong>Brush</strong> opens the brushes of the family you are using, your recent ones and the <strong>Library</strong>.
 </li>
 <li>
-<strong>Press and drag</strong> from a family tile onto a brush in the flyout and let go: that brush is picked. Or click a brush in the flyout.
+<strong>Size</strong> and <strong>Intensity</strong>: drag to change them; the value shows above your finger.
 </li>
 <li>
-Close a flyout with its <strong>Close</strong> button, by clicking anywhere outside it, or with <kbd>Esc</kbd>.
+<strong>More</strong> holds the stroke, symmetry, falloff and surface settings. Click the <strong>star</strong> beside a setting to put it in the bar, and again to take it out. When the bar is full, remove one first.
 </li>
 <li>
-<strong>Mask</strong> is the mask brush (the same as the Mask brush action); <strong>Library</strong> opens and closes the Library.
+A tray closes as soon as you sculpt, unless you tick <strong>Keep open</strong>.
 </li>
 <li>
-No brush was renamed or removed: the families only group the brushes you already have, and every brush key (1 to 0, and the ones you set) still works.
+Drag a button along the bar to move it (Falloff, the curve and Detail move from their menu). Right-click (long-press) a control you added to move or remove it, or to <strong>Reset bar</strong>.
+</li>
+<li>
+The <strong>Falloff curve</strong> (in More) draws how the brush gives up strength from the centre to the edge. Drag the dot to make the tip harder or softer; double-click resets it.
+</li>
+<li>
+Every value is the one <span class="path"><span>Sculpt</span><i>&#8250;</i><span>Draw &amp; Tablet</span></span> has.
+</li>
+</ul>
+<h2 id="tools">Tools<a class="anchor" href="#tools" aria-label="Link to this section">#</a></h2>
+<p><strong>Tools</strong> is one column down the left of the 3D view: <strong>Build, Carve, Smooth, Move, Inflate, Trim, Detail</strong> and <strong>Mask</strong>. On a tablet it starts folded to a <strong>Tools</strong> tab.</p>
+<ul>
+<li>
+Click a family to pick its brush; the family remembers the one it last had. A small corner tick means it has more: they open beside the tile and under <strong>Brush</strong> on the bar.
+</li>
+<li>
+No brush was renamed or removed: every brush key (1 to 0, and the ones you set) still works.
 </li>
 </ul>
 <div class="table-wrap"><table><thead><tr><th>Family</th><th>Brushes</th></tr></thead><tbody><tr><td>Build</td><td>Clay, Clay Block, Standard, Layer</td></tr><tr><td>Carve</td><td>Crease, Sharp Crease, Pinch</td></tr><tr><td>Smooth</td><td>Smooth, Smooth Peaks</td></tr><tr><td>Move</td><td>Move, Nudge, KelvinGrab, KelvinTwist, KelvinScale, Elastic Tendril, Tendril, Cloth, Morph</td></tr><tr><td>Inflate</td><td>Inflate</td></tr><tr><td>Trim</td><td>Trim, Flatten</td></tr><tr><td>Detail</td><td>DetailClone, VDM</td></tr></tbody></table></div>
-<h2 id="the-stroke-dock">The Stroke Dock<a class="anchor" href="#the-stroke-dock" aria-label="Link to this section">#</a></h2>
-<p>The dock sits along the bottom of the 3D view. From left to right: <strong>Raise / Lower</strong>, <strong>Size</strong>, <strong>Intensity</strong>, <strong>Falloff</strong> with its <strong>curve</strong>, <strong>Detail</strong> (only while Dynamic is on) and the <strong>X / Y / Z</strong> symmetry switches. On a narrow window it wraps to a second row.</p>
+<h2 id="the-right-panel-and-your-benches">The right panel and your Benches<a class="anchor" href="#the-right-panel-and-your-benches" aria-label="Link to this section">#</a></h2>
+<p>The tool row and the view buttons sit at the top of the right panel; close the panel and they go back to the view. The panel shows each Bench&#x27;s own <strong>Tool</strong> sections in your order. <strong>All tools</strong> at its foot has the rest, with a search and a star to pin. Right-click (long-press) a section for <strong>Pin to this Bench</strong>, to hide or move it, or drag its grip to reorder.</p>
+<h2 id="more-room-and-the-way-back">More room, and the way back<a class="anchor" href="#more-room-and-the-way-back" aria-label="Link to this section">#</a></h2>
 <ul>
 <li>
-Every value is the one <span class="path"><span>Sculpt</span><i>&#8250;</i><span>Draw &amp; Tablet</span></span> has: drag a slider, or <kbd>Ctrl</kbd>+click to type a number, or right-click to reset it.
+<strong>More space</strong> (<kbd>Shift</kbd>+<kbd>Tab</kbd>, or under <strong>More</strong> on the bar): the panels glide away and one slim bar stays, with <strong>Show panels</strong> to bring them back.
 </li>
 <li>
-The <strong>Falloff curve</strong> draws how the brush gives up strength from the centre (left) to the edge (right), with the brush&#x27;s own function. The dot marks where it is at half strength, the same place as the brush cursor&#x27;s inner ring. <strong>Drag the dot</strong> (or click on the curve) to make the tip harder or softer; double-click resets it.
+<span class="path"><span>View</span><i>&#8250;</i><span>Panels</span></span> switches each panel on its own. A folded panel leaves a labeled tab: click it to bring the panel back.
+</li>
+<li>
+With <span class="path"><span>Sculpt</span><i>&#8250;</i><span>Draw &amp; Tablet</span><i>&#8250;</i><span>Camera</span><i>&#8250;</i><span>View Figure</span></span> on, the figure sits beside <strong>Tools</strong>, never under it.
 </li>
 </ul>
-<h2 id="hiding-the-panels-and-the-way-back">Hiding the panels, and the way back<a class="anchor" href="#hiding-the-panels-and-the-way-back" aria-label="Link to this section">#</a></h2>
-<p>With <span class="path"><span>Sculpt</span><i>&#8250;</i><span>Draw &amp; Tablet</span><i>&#8250;</i><span>Camera</span><i>&#8250;</i><span>View Figure</span></span> on, the figure sits beside the <strong>Tool Shelf</strong> (open or folded to its <strong>Tools</strong> pill), never under it, and goes back to the corner when the shelf is hidden or Clean view is on. A <strong>double-click</strong> on the Falloff curve resets it: two presses within half a second and a few pixels of each other, with a mouse, a pen or a finger.</p>
-<p>Each panel has a <strong>Hide</strong> button in its header (or drag the header toward the edge). It folds to a labeled pill, <strong>Tools</strong> or <strong>Stroke Dock</strong>, in the same place: click or drag it to bring the panel back. <strong>Clean view</strong> hides both, and its usual way back works as before. Nothing is hidden unless you hide it.</p>
+<h2 id="on-a-phone">On a phone<a class="anchor" href="#on-a-phone" aria-label="Link to this section">#</a></h2>
+<p>On a phone (a touch screen whose short side is under 520 points), upright or sideways, the model comes first: there are no shelves, rails or edge lines.</p>
+<ul>
+<li>
+The same <strong>bar</strong> is along the bottom: tap <strong>Brush</strong> for the brushes; <strong>More</strong> opens a sheet.
+</li>
+<li>
+<strong>Tools</strong>, above the bar, opens a sheet with the brush families, <strong>Mask</strong>, the brushes of the family and the <strong>Library</strong>.
+</li>
+<li>
+<strong>Undo</strong>, <strong>Redo</strong>, <strong>Frame</strong> and <strong>View</strong> sit above the bar on the other side. <strong>View</strong> has <strong>Move / Zoom / Rotate</strong> for a pen, and the view switches.
+</li>
+<li>
+The <strong>More</strong> sheet has <strong>Draw, Move, Scale, Rotate, All</strong>, the stroke, alpha and material, all symmetry axes, <strong>Dynamic</strong>, the <strong>Tool</strong> panel and <strong>History</strong>. While a transform tool is on, the bar shows <strong>Done</strong> to get back to sculpting.
+</li>
+<li>
+Every sheet closes with <strong>Close</strong>, a tap outside it, or the Back gesture. One finger on the model still sculpts, and camera gestures are unchanged. <strong>Back to my layout</strong> is at the bottom of <strong>More</strong>.
+</li>
+</ul>
 <h2 id="notes">Notes<a class="anchor" href="#notes" aria-label="Link to this section">#</a></h2>
 <ul>
 <li>
-This is slice 1 of the new interface: the glass here is a tint over the 3D view (a blur behind it comes later), and the Parts, Layers and History panels, the top strip and the touch layouts are still the ones you know.
+The frosted glass is a soft blur of the 3D view under a tint; <strong>Solid panels</strong> turns it off.
 </li>
 <li>
-The preview is saved with your preferences. Tell us what works and what doesn&#x27;t in the Discord #testers channel.
+The choice is saved with your preferences. Tell us what works and what doesn&#x27;t in the Discord #testers channel.
 </li>
 </ul>
       </article>
@@ -121,7 +160,7 @@ The preview is saved with your preferences. Tell us what works and what doesn&#x
       <p class="guide-meta fine">Also in the app: <strong>Help &gt; User Guide</strong> (<kbd>Shift</kbd>+<kbd>F1</kbd>).
         Found a mistake? <a href="https://github.com/islandmed/SculptForge/edit/main/docs/guide/preview-2027.md">Edit this page on GitHub</a>.</p>
     </main>
-    <aside class="on-page" aria-label="On this page"><p>On this page</p><ul><li><a href="#switch-it-on-and-off">Switch it on and off</a></li><li><a href="#the-tool-shelf">The Tool Shelf</a></li><li><a href="#the-stroke-dock">The Stroke Dock</a></li><li><a href="#hiding-the-panels-and-the-way-back">Hiding the panels, and the way back</a></li><li><a href="#notes">Notes</a></li></ul></aside>
+    <aside class="on-page" aria-label="On this page"><p>On this page</p><ul><li><a href="#pick-it-on-the-first-start">Pick it on the first start</a></li><li><a href="#switch-it-on-and-off">Switch it on and off</a></li><li><a href="#the-bar">The bar</a></li><li><a href="#tools">Tools</a></li><li><a href="#the-right-panel-and-your-benches">The right panel and your Benches</a></li><li><a href="#more-room-and-the-way-back">More room, and the way back</a></li><li><a href="#on-a-phone">On a phone</a></li><li><a href="#notes">Notes</a></li></ul></aside>
   </div>
   <footer class="footer">
     <div class="wrap footer-grid">

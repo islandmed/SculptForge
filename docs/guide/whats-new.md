@@ -8,7 +8,7 @@ three versions in full, then the older ones in groups. Every detail is in the
 ## Version 0.16.19
 
 ```features
-date: unreleased
+date: 2026-12-21
 tagline: SculptForge opens in the new 2027 interface with more room for your model and one click back to your old layout, and Roll stroke lays your brush alpha along the stroke as one continuous strip
 highlight: The 2027 interface
 title: The 2027 interface
@@ -32,6 +32,32 @@ action: guide:linked-duplicates.md#mirror-copy
   so tight turns show steps at the joins. With Dynamic on, Roll can finish a few seconds after you lift the pen on
   very dense meshes (every tile is laid, none skipped). A new **Roll Stitch** brush (Cloth & Folds) and a seamless
   **Stitch Strip** alpha start you off. *Requested by a member*
+- **Blend across Parts** (Sculpt > Brush, off at first): smooth an appended Part into the one it overlaps. With
+  Dynamic on, a stroke that starts on the join merges the two Parts and the seam remeshes away; with Dynamic off,
+  Smooth rounds the join into a fillet and keeps the Parts apart. In the Classic layout it shows with **Show newer
+  menu rows**.
+- **Brush along curve** now follows the alpha's **Angle**, **Angle jitter** and **Follow stroke direction**, and a new
+  **Whole stamps** option fits a whole number of stamps to the curve.
+- A new install opens with a choice, **2027** or **Classic**, each with a picture. One click picks; **Preferences >
+  Interface** switches any time.
+- **Two-key shortcuts** switch (**Edit > Preferences > Input**, also in Search and Hotkeys): turn it off and single
+  keys run the moment you press them. Keys in no two-key shortcut never wait. *Requested by a member*
+- **Make Symmetric, both sides**: **Tool > Geometry > Symmetry > Both sides (average)** blends the two sides, then
+  mirrors the result. **Grow visible** also answers to **Ctrl+Shift+X**.
+- The experimental **Performance** settings now check there is memory for them, switch themselves back off if
+  SculptForge crashed with them on, and a crash or a hang leaves more in the log.
+- **Smoother trackpad zoom on macOS**: pinching follows your fingers and zooms where the pointer is; a two-finger
+  slide zooms gently, by how far you slide, and no longer flies into or away from the model.
+- **Polygon mode**: one Undo after **Span** puts the selection back too, and **Extrude** on a whole open plane now
+  closes the back (**Close bottom**, on by default) so the result is solid.
+- **My Panel** on its key stays as tall as what it holds: fold or unfold a section in it and the window follows, until
+  you size it yourself. *Requested by a member*
+- **Pose a Mirror Copy apart**: with **Follow** ticked the Gizmo moves, turns or scales one copy and its twin goes
+  mirrored, live. Untick **Follow** under **Tool > Parts > Mirrors** and the copy and its Part move and turn each on
+  their own, so the two ears can be posed differently. Strokes still change both, and **Symmetry > Local** still
+  mirrors about the Part's own centre and axes. **Re-mirror** snaps the copy back. *Requested by a member*
+- **Search help** (Ctrl+Shift+/) opens on every keyboard layout, including when Windows switches the input language on
+  Ctrl+Shift.
 
 ## Version 0.16.17
 
