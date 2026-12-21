@@ -15,6 +15,7 @@
 #include "app/App.h"
 #include "app/I18n.h"
 #include "app/Shell.h"
+#include "app/StartPick.h"
 #include "app/Theme.h"
 #include "app/ToolFamilies.h"
 #include "app/Ui.h"
@@ -71,7 +72,7 @@ void sheetHeader(const char* title, const char* closeId, float inner, ImFont* bo
 
 } // namespace
 
-bool App::phone2027() const { return calm2027() && touchLayout() && phoneSizedWindow() && !layout_.customize; }
+bool App::phone2027() const { return kPhoneLayout2027 && calm2027() && touchLayout() && phoneSizedWindow() && !layout_.customize; }
 
 void App::drawPhone2027(const CanvasRect& canvas) {
     const float s = uiScale_;

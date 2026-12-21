@@ -66,7 +66,8 @@ TEST(start_pick_is_asked_once_on_a_real_first_start) {
     CHECK(!startPickWanted(true, 0, false));   // answered Classic: never again
     CHECK(!startPickWanted(true, 1, false));   // answered the 2027 preview: never again
     CHECK(!startPickWanted(false, -1, false)); // an existing user, a demo, a test that did not ask: never
-    CHECK(startPickDefault() == kStartLookPreview); // the 2027 preview is the highlighted default, on every size
+    CHECK(startPickDefault() == kStartLookPreview); // the 2027 preview is the highlighted default
+    CHECK(startPickDefault(true) == (kPhoneLayout2027 ? kStartLookPreview : kStartLookClassic)); // on a phone with its own layout
 }
 
 TEST(start_pick_cards_lie_side_by_side_in_any_room) {

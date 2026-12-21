@@ -87,7 +87,7 @@ void App::setStartLook(int look) {
 }
 
 // Esc, the close and a long wait keep what is highlighted (the suggested look: the 2027 preview).
-void App::answerStartPick() { setStartLook(startPickDefault()); }
+void App::answerStartPick() { setStartLook(startPickDefault(phoneSizedWindow())); }
 
 void App::drawStartPick() {
     startPickShown_ = false;
@@ -149,7 +149,7 @@ void App::drawStartPick() {
         };
         const float labelH = ui::TouchHit(ImGui::GetFrameHeight());
         int picked = -1;
-        const int suggested = startPickDefault();
+        const int suggested = startPickDefault(phoneSizedWindow());
         ImDrawList* dl = ImGui::GetWindowDrawList();
         for (int i = 0; i < 2; ++i) {
             const Card& cd = cards[i];

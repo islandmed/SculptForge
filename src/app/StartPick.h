@@ -20,9 +20,13 @@ inline constexpr int kStartLookPreview = 1;
 // Whether the choice is on screen now: a real new install (or a test that asked), not answered, and nothing else holding the start.
 inline bool startPickWanted(bool allowed, int startLook, bool blocked) { return allowed && startLook < 0 && !blocked; }
 
-// The look the card highlights (Suggested) before any answer: the 2027 preview at every size (on a phone its own layout, Ui2027Phone.cpp,
-// which keeps clear of the first start's question and hint line).
-inline int startPickDefault() { return kStartLookPreview; }
+// THE switch for the 2027 preview's phone layout (Ui2027Phone.cpp). false: a phone gets the preview as it was before that layout and is
+// suggested Classic. CMakeLists.txt reads this line to choose the phone tests.
+inline constexpr bool kPhoneLayout2027 = true;
+
+// The look the card highlights (Suggested) before any answer: the 2027 preview at every size (on a phone its own layout, which keeps clear
+// of the first start's question and hint line).
+inline int startPickDefault(bool phoneSized = false) { return phoneSized && !kPhoneLayout2027 ? kStartLookClassic : kStartLookPreview; }
 
 // One card's size and the window's, in px. Two cards side by side at every width (a phone held upright: each about 40 % of the width);
 // the capture keeps 16:10; never wider than `maxImg`.
