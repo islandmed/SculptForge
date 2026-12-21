@@ -11,7 +11,7 @@ expect_text Restore purchases
 # It says so with a way to try again, with prices known (no trial to start: whether it was used is unknown) and without.
 expect_text Couldn't reach the store. Check the connection, then try again.
 expect_no_text Try free for 7 days
-expect "##store.retry"
+expect "Try again##store.retry"
 shot offline
 env SF_STORE_FAKE_NO_PRICES 1
 wait 1.0
@@ -22,7 +22,7 @@ shot no_prices
 # Back online: Try again brings the choices.
 env SF_STORE_FAKE_NO_PRICES 0
 env SF_STORE_FAKE_OFFLINE 0
-click "##store.retry"
+click "Try again##store.retry"
 wait 1.2
 expect_no_text Couldn't reach the store.
 expect_text Try free for 7 days
