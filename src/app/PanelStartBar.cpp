@@ -6,6 +6,7 @@
 // keeps the first-moves hint; experienced offers, in one tap, the Classic sculpting keys or Blender keys (never switched silently).
 // The answer is kept in ui.json (UiPrefs::startExperience) and changes in Preferences > Interface > Starting point.
 #include "app/App.h"
+#include "app/StartPick.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
 
@@ -37,6 +38,7 @@ bool App::calmStart() const {
 
 bool App::startBarWanted() const {
     if (!calmStart() || cleanView_ || previewLod_ >= 0) return false;
+    if (startPickPending()) return false; // (the interface choice first)
     if (!startKeysOffer_ && uiPrefs_.startExperience >= 0) return false; // (answered, nothing left to offer)
     return !firstLoadState().blocked && !firstLoadNotesPending();
 }
@@ -45,6 +47,7 @@ bool App::startBarWanted() const {
 // card wait for it to end (a card in front of the first stroke is what this start is for); a long first session ends it too.
 bool App::startSettling() const {
     if (!calmStart()) return false;
+    if (startPickPending()) return ImGui::GetTime() < 600.0;
     if (startKeysOffer_ || uiPrefs_.startExperience < 0) return ImGui::GetTime() < 600.0;
     return hintShown("first_moves") && ImGui::GetTime() < 600.0;
 }
@@ -63,9 +66,10 @@ void App::answerStartBar(int experience) {
 
 bool App::startBarEvent(const SDL_Event& e) {
     if (e.type != SDL_EVENT_KEY_DOWN || e.key.key != SDLK_ESCAPE || e.key.repeat) return false;
-    if (!calmStart() || !startBarShown_) return false;
+    if (!calmStart() || !(startBarShown_ || startPickShown_)) return false;
     if (ui::TextFieldFocused() || ImGui::GetTopMostPopupModal() != nullptr || drag_ != Drag::None) return false; // (Esc has its own job there)
-    if (startKeysOffer_) startKeysOffer_ = false;       // the keys offer: Esc keeps the keys as they are
+    if (startPickShown_) answerStartPick();                // the interface choice: Esc keeps the highlighted one
+    else if (startKeysOffer_) startKeysOffer_ = false;       // the keys offer: Esc keeps the keys as they are
     else if (uiPrefs_.startExperience < 0) answerStartBar(0); // the question: Esc is New
     return false; // (the key still does its own job)
 }
@@ -76,6 +80,7 @@ void App::drawStartBar() {
         calmSceneDone_ = true;
         applyCalmScene();
     }
+    drawStartPick(); // the interface choice comes first; the question below waits for it
     if (!startBarWanted()) return;
     const bool offer = startKeysOffer_;
     if (startBarShownAt_ < 0.0) startBarShownAt_ = ImGui::GetTime();

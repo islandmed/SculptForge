@@ -1,0 +1,35 @@
+# cold
+# The first start's interface choice on a phone (CMake runs it at 390x844 and 360x780; start_pick_phone_landscape.sfui is the 844x390 one): both cards fit side by side inside the safe area, 44 px labels, a tap picks (the 2027 preview is the suggested one, in its phone layout).
+env SF_FIRST_MOVES 1
+env SF_START_PICK 1
+touch_display 390 844 100
+ui_scale auto
+safe_area 0 47 0 34
+wait 0.6
+expect_value triangles > 0
+expect_value start_pick == 1
+expect_value start_bar == 0
+expect_value preview2027 == 0
+expect_text Pick your interface
+expect_text Change it any time in Preferences > Interface.
+expect "##startpick.classic"
+expect "##startpick.2027"
+shot 01_pick
+# (Nothing is blocked: the card is a small window, the desktop script strokes through it; the rest of the view takes fingers as ever.)
+# The 2027 preview is the suggested look: one tap takes it, in the phone layout, with the first start's question and hint line clear of it.
+expect_value start_look == -1
+touch_tap "##startpick.2027"
+wait_idle 30
+wait 0.6
+expect_value start_look == 1
+expect_value preview2027 == 1
+expect_value p27_phone == 1
+expect_value start_pick == 0
+expect_value start_bar == 1
+expect_value p27_clear_why == 0
+shot 02_picked_2027
+restart
+wait 0.6
+expect_value start_look == 1
+expect_value preview2027 == 1
+expect_value start_pick == 0
