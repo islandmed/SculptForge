@@ -340,14 +340,20 @@ void App::drawAllTools2027() {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(kSectionInset * s - 2.0f * s, std::max(0.0f, (h - ImGui::GetFontSize()) * 0.5f)));
     ImGui::SetNextItemWidth(std::max(40.0f * s, w - h));
     static std::string scrolledFor = "\1"; // (the field goes to the top of the panel on open and on a new search: its results show under it)
+    static int scrollFrames = 0;
     if (toolSearchFocus_) {
         ImGui::SetKeyboardFocusHere();
         toolSearchFocus_ = false;
         scrolledFor = "\1";
     }
     if (scrolledFor != toolSearch_) {
-        ImGui::SetScrollHereY(0.0f);
         scrolledFor = toolSearch_;
+        scrollFrames = 2; // (the second frame knows the new list's height)
+    }
+    if (scrollFrames > 0) {
+        --scrollFrames;
+        ImGui::SetScrollHereY(0.0f);
+        redrawIn(0.0);
     }
     char buf[96];
     std::snprintf(buf, sizeof buf, "%s", toolSearch_.c_str());
@@ -455,6 +461,7 @@ void App::drawAllTools2027() {
         ImGui::TextDisabled("%s", tr(q.empty() ? "Every tool is on this Bench" : "No tools match"));
         ImGui::Unindent(kSectionInset * s);
     }
+    ImGui::Dummy(ImVec2(0, ImGui::GetWindowHeight() * 0.6f)); // (room for the field to reach the top with its results under it)
     ImGui::PopID();
 }
 
