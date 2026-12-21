@@ -81,6 +81,10 @@ void App::setStartLook(int look) {
     look = std::clamp(look, kStartLookClassic, kStartLookPreview);
     uiPrefs_.startLook = look;
     setPreview2027(look == kStartLookPreview);
+    if (quietStart()) { // the first start: nothing else to ask; the hint line teaches the first moves
+        if (uiPrefs_.startExperience < 0) setStartExperience(0, false);
+        if (look == kStartLookPreview) applyTouchStartState();
+    }
     status_ = look == kStartLookPreview ? "Interface: 2027 preview (Preferences > Interface changes it)"
                                         : "Interface: Classic (Preferences > Interface changes it)";
     redrawIn(0.0);
@@ -117,7 +121,12 @@ void App::drawStartPick() {
     const float captionH = ImGui::CalcTextSize(tr("Change it any time in Preferences > Interface."), nullptr, false, 0.8f * room).y;
     const float fixedH = 2.0f * 8.0f * s + ui::TouchHit(ImGui::GetFrameHeight()) + labelHeight + captionH + 3.0f * ImGui::GetStyle().ItemSpacing.y;
     const float availH = (hintTop - 8.0f * s) - (view.y + 6.0f * s);
-    const StartPickLayout lay = startPickLayout(room, s, availH - fixedH); // (negative: no room for a picture)
+    StartPickLayout lay = startPickLayout(room, s, availH - fixedH); // (negative: no room for a picture)
+    // A picture narrower than its own label (a small phone on its side) goes: two labelled buttons instead, never words over words.
+    if (lay.imgH > 0.0f && lay.imgW < std::max(ImGui::CalcTextSize(tr("2027 preview")).x, ImGui::CalcTextSize(tr("Classic")).x) + 20.0f * s) {
+        lay.imgW = std::max((room - lay.gap) * 0.5f, 60.0f);
+        lay.imgH = 0.0f;
+    }
     ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, hintTop - 8.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
     ImGui::SetNextWindowBgAlpha(0.92f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, 8.0f * s));

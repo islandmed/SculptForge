@@ -325,6 +325,40 @@ void App::keepLook2027Mark() {
 
 // 2027 is the default (owner 12-20): a new install starts in it, an existing one is switched once. Nothing changes before ui.json is
 // copied beside itself and the layout snapshot is written; the done mark goes into the same write as the new look.
+void App::applyTouchStartState() {
+    if (!touchLayout() || !calm2027()) return;
+    uiPrefs_.preview2027Hidden |= 3; // the Tool Shelf as its labelled "Tools" tab, the dock as its one-row bar
+    layout_.handleHintSeen = true;   // (no bubble: one pop-up at most)
+    libraryBrowser_.setOpen(false);
+    p27_.shelfFoldedByDock = false;
+    p27_.framed = true;
+    p27_.reframeIn = 6; // (once the panels have settled)
+}
+
+// Touch: the model stands in the free area, never behind the dock or the Tools. Framed once when the panels first stand, and again after
+// the screen turns if it would be cut off. A scene somebody has worked in keeps its view unless the turn cut it off.
+void App::tickFrame2027() {
+    if (!uiPrefs_.preview2027 || !calm2027() || !touchLayout() || cleanView_ || p27_.dock.h <= 0.0f) return;
+    const ImVec2 view = ImGui::GetIO().DisplaySize;
+    const int portrait = view.y >= view.x ? 1 : 0;
+    if (p27_.wasPortrait >= 0 && portrait != p27_.wasPortrait) p27_.reframeIn = 3; // (the panels settle first)
+    p27_.wasPortrait = portrait;
+    const AABB box = sceneBounds();
+    if (!box.valid()) return;
+    if (p27_.reframeIn > 0) {
+        redrawIn(0.0);
+        if (--p27_.reframeIn == 0 && drag_ == Drag::None) { frameView(box); p27_.framed = true; }
+        return;
+    }
+    if (p27_.framed) return;
+    if (ImGui::GetFrameCount() < 4) { redrawIn(0.0); return; }
+    p27_.framed = true;
+    if (doc_.undo.undoCount() == 0 && options_.openPath.empty() && drag_ == Drag::None) {
+        frameView(box);
+        redrawIn(0.0);
+    }
+}
+
 void App::tickSwitch2027() {
     if (!switch2027Pending_ || !actionsReady_ || ImGui::GetFrameCount() < 2) return; // (ImGui's window settings are loaded by then)
     switch2027Pending_ = false;
@@ -364,6 +398,9 @@ void App::tickSwitch2027() {
         return;
     }
     switch2027Note_ = !newInstall && exists;
+    quietSwitch_ = true;
+    showWhatsNew_ = false; // (only the small note: What's New stays in the Help menu)
+    applyTouchStartState();
 }
 
 // Somebody who had their own layout, on the first start in 2027: what happened and the way back, one click, until closed.
@@ -619,6 +656,7 @@ void App::drawPreview2027() {
     p27_.sheet = 0;
     if (phone2027()) { // a phone: one pill, two sheets, no shelves (Ui2027Phone.cpp)
         drawPhone2027(canvas);
+        tickFrame2027();
         return;
     }
     CanvasRect dock;
@@ -626,6 +664,7 @@ void App::drawPreview2027() {
     drawShelvesTab2027(canvas);
     drawStrokePill2027(canvas); // (before the shelf: the pill is the dock's room on a pocket canvas, the shelf ends above it)
     drawToolShelf2027(canvas, dock.h > 0.0f ? dock.y : p27_.dock.h > 0.0f ? p27_.dock.y : canvas.y + canvas.h - 12.0f * uiScale_);
+    tickFrame2027();
     // A tight view (the first start's bar and hint line stand where the dock does, a short or narrow iPad canvas): when the open dock would
     // leave the open shelf less than its smallest size, the dock waits as its pill (next frame). Opening it folds the shelf instead.
     const float s = uiScale_;
@@ -748,10 +787,220 @@ void App::drawFalloffCurve2027(const char* id, ImVec2 size) {
     ui::DelayedTooltip(tr("Falloff curve: drag the dot to make the tip harder or softer (double-click resets)"));
 }
 
+// A canvas too narrow for the open dock: the one-row bar is all of it. A tablet's two-row dock fits from 540 units.
+bool App::pocketDock2027(const CanvasRect& canvas) const {
+    return pocketCanvas(canvas, uiScale_) && !(touchLayout() && canvas.w >= 540.0f * uiScale_);
+}
+
+bool App::compactDock2027(const CanvasRect& canvas) const {
+    if (!calm2027() || !touchLayout() || moreSpace2027() || phone2027()) return false;
+    return pocketDock2027(canvas) || (uiPrefs_.preview2027Hidden & 2) != 0 || p27_.dockAutoFold;
+}
+
+// One brush of the family, at the cursor.
+void App::drawDockBrush2027(ImDrawList* dl, int i, BrushType bt, float brushW, float tileH) {
+    const float s = uiScale_;
+    const bool inFam = doc_.activeBrush < 0 && !paintMode_ && !guidesMode_ && !faceGroupMode_ && !maskBrushActive();
+    ImGui::InvisibleButton(("##dock2027.brush" + std::to_string(i)).c_str(), ImVec2(brushW, tileH));
+    const bool hv = ImGui::IsItemHovered(), pressedNow = ImGui::IsItemActive(), clickedNow = ImGui::IsItemDeactivated() && hv;
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    const bool cur = inFam && brush_ == bt;
+    dl->AddRectFilled(a, b, theme::u32(cur ? theme::toggleOn : pressedNow ? theme::buttonPressed : hv ? theme::buttonHover : theme::toggleOff, cur || hv || pressedNow ? 1.0f : 0.55f), 8.0f * s);
+    if (cur) {
+        dl->AddRectFilled(ImVec2(a.x, a.y + 8.0f * s), ImVec2(a.x + 3.0f * s, b.y - 8.0f * s), theme::u32(theme::accent), 2.0f * s);
+        dl->AddRect(a, b, theme::u32(theme::accent, 0.55f), 8.0f * s, 0, 1.0f);
+    }
+    const float th = std::min(brushW - 12.0f * s, tileH - (fontSmall_ ? fontSmall_->FontSize : 12.0f * s) - 10.0f * s);
+    const ImVec2 p0(a.x + (brushW - th) * 0.5f, a.y + 4.0f * s);
+    if (ImTextureID tex = brushThumbnail(int(bt)))
+        dl->AddImageRounded(tex, p0, ImVec2(p0.x + th, p0.y + th), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
+    else
+        dl->AddCircleFilled(ImVec2(p0.x + th * 0.5f, p0.y + th * 0.5f), th * 0.4f, theme::u32(theme::tile), 24);
+    const char* label = tr(brushLabel(bt));
+    ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
+    if (ImGui::CalcTextSize(label).x > brushW - 4.0f * s && fontTiny_) lf = fontTiny_;
+    const ImVec2 ts = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, label);
+    dl->PushClipRect(ImVec2(a.x + 2.0f * s, a.y), ImVec2(b.x - 2.0f * s, b.y), true);
+    dl->AddText(lf, lf->FontSize, ImVec2(a.x + (brushW - ts.x) * 0.5f, b.y - lf->FontSize - 3.0f * s),
+                theme::u32(cur ? theme::textBright : hv ? theme::textHover : theme::text), label);
+    dl->PopClipRect();
+    if (hv) {
+        std::string tip = label;
+        if (const std::string key = actions_.shortcutText(actionIdOf(bt)); !key.empty()) tip += "  (" + key + ")";
+        ui::DelayedTooltip(tip.c_str());
+    }
+    if (clickedNow) pickBrush2027(bt);
+}
+
+// The Library's tile, at the cursor.
+void App::drawDockLibrary2027(ImDrawList* dl, float libW, float tileH) {
+    const float s = uiScale_;
+    ImGui::InvisibleButton("##dock2027.library", ImVec2(libW, tileH));
+    {
+        const bool hv = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        dl->AddRectFilled(a, b, theme::u32(layout_.libraryOpen ? theme::toggleOn : act ? theme::buttonPressed : hv ? theme::buttonHover : theme::toggleOff, layout_.libraryOpen || hv || act ? 1.0f : 0.55f), 8.0f * s);
+        drawGlyph(dl, ImVec2((a.x + b.x) * 0.5f, a.y + tileH * 0.36f), 9.5f * s, kLibraryTile, theme::u32(hv ? theme::textHover : theme::text), std::max(1.5f, 1.75f * s));
+        const char* label = tr("Library");
+        ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
+        const ImVec2 ts = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, label);
+        dl->AddText(lf, lf->FontSize, ImVec2(a.x + (libW - ts.x) * 0.5f, b.y - lf->FontSize - 3.0f * s), theme::u32(hv ? theme::textHover : theme::text), label);
+        ui::DelayedTooltip(tr("Library: brushes, materials, alphas and packs"));
+        if (ImGui::IsItemDeactivated() && hv)
+            if (const Action* a2 = actions_.find("ui.library"); a2 && a2->run) a2->run();
+    }
+}
+
+// The open dock on a tablet (a finger): two rows, a step smaller, every target 44 pt. Brushes, Library, the look, Roll and Hide, then the
+// controls. A family with more brushes than the row holds shows the rest under More (the one in hand always stands in the row).
+void App::drawTabletDock2027(const CanvasRect& canvas, float dockBottom, float e, CanvasRect& dockOut) {
+    const float s = uiScale_;
+    const float margin = 12.0f * s, pad = 8.0f * s, gap = 8.0f * s, tight = 6.0f * s;
+    const float rowH = std::max(44.0f * s, ImGui::GetFrameHeight());
+    const float maxInner = std::max(220.0f * s, std::min(canvas.w - 2.0f * margin, 1000.0f * s) - 2.0f * pad);
+    const ui2027::FamilyBrushes list = ui2027::familyBrushes(ui2027::familyOf(brush_));
+    const float small = fontSmall_ ? fontSmall_->FontSize : 12.0f * s;
+    const bool narrow = maxInner < 560.0f * s; // (an iPad mini upright)
+    const float lookW = (narrow ? 44.0f : 50.0f) * s, libW = (narrow ? 48.0f : 56.0f) * s, tileH = 50.0f * s + small + 4.0f * s;
+    const Action* roll = actions_.find("stroke.roll");
+    const float rollW = std::max(72.0f * s, (roll ? ImGui::CalcTextSize(tr(roll->label.c_str())).x : 0.0f) + 24.0f * s);
+    const float hideW = std::max((narrow ? 52.0f : 64.0f) * s, ImGui::CalcTextSize(tr("Hide")).x + (narrow ? 24.0f : 36.0f) * s);
+    const float spaceW = ImGui::CalcTextSize(tr("More space")).x + 36.0f * s;
+    const float fixed = libW + 3.0f * lookW + rollW + hideW + 5.0f * tight + 2.0f * gap;
+    const float room = maxInner - fixed;
+    const int slots = std::max(2, int(std::floor(room / (44.0f * s + tight))));
+    const int shown = std::min(list.count, slots);
+    const float brushW = std::clamp(room / float(std::max(1, shown)) - tight, 44.0f * s, 64.0f * s);
+    const float w1 = float(shown) * (brushW + tight) + fixed;
+    const bool space = w1 + spaceW + gap <= maxInner;
+    const bool dyn = doc_.sculptor.dyntopo.enabled;
+    const int sliders = dyn ? 4 : 3;
+    const float addW = std::clamp(maxInner * 0.12f, 88.0f * s, 112.0f * s), symW = std::clamp(maxInner * 0.19f, 144.0f * s, 176.0f * s), curveW = narrow ? 0.0f : 52.0f * s;
+    const float slider = std::clamp((maxInner - addW - symW - curveW - float(sliders + 2) * gap) / float(sliders), 72.0f * s, 160.0f * s);
+    const float w2 = addW + symW + curveW + float(sliders) * slider + float(sliders + 2) * gap;
+    const float w = std::max(w1 + (space ? spaceW + gap : 0.0f), w2) + 2.0f * pad, h = 2.0f * pad + tileH + gap + rowH;
+    ImVec2 pos(canvas.x + (canvas.w - w) * 0.5f, dockBottom - h);
+    p27_.dock = {pos.x, pos.y, w, h};
+    p27_.dockRows = 2;
+    p27_.dockOpenH = h;
+    dockOut = p27_.dock;
+    pos.y += (1.0f - e) * 14.0f * s;
+    ImGuiStyle& st = ImGui::GetStyle();
+    ImGui::SetNextWindowPos(pos);
+    ImGui::SetNextWindowSize(ImVec2(w, h));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(st.FramePadding.x, std::max(st.FramePadding.y, (rowH - ImGui::GetFontSize() * 0.92f) * 0.5f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+    bool openBrushes = false;
+    if (ImGui::Begin("##dock2027", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        ui::KeepUnderFloatingWindows();
+        ImGui::SetWindowFontScale(0.92f); // (a step smaller on a tablet)
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const int v0 = dl->VtxBuffer.Size;
+        drawGlass(dl, pos, ImVec2(pos.x + w, pos.y + h), 12.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light, glassBlurTexture());
+        const float y = pos.y + pad, mid = y + (tileH - rowH) * 0.5f;
+        float x = pos.x + pad;
+        ImGui::PushID("calm");
+        // The family's brushes. When they do not all fit, the last slot is More.
+        const bool overflow = list.count > shown;
+        const int direct = overflow ? shown - 1 : shown;
+        bool curShown = false;
+        for (int i = 0; i < direct; ++i) curShown = curShown || *(list.begin() + i) == brush_;
+        for (int i = 0; i < direct; ++i) {
+            BrushType bt = *(list.begin() + i);
+            if (overflow && !curShown && i == direct - 1 && ui2027::familyOf(brush_) == ui2027::familyOf(bt)) bt = brush_;
+            ImGui::SetCursorScreenPos(ImVec2(x, y));
+            drawDockBrush2027(dl, i, bt, brushW, tileH);
+            x += brushW + tight;
+        }
+        if (overflow) {
+            ImGui::SetCursorScreenPos(ImVec2(x, y));
+            ImGui::InvisibleButton("##dock2027.morebrushes", ImVec2(brushW, tileH));
+            const bool hv = ImGui::IsItemHovered();
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            dl->AddRectFilled(a, b, theme::u32(hv ? theme::buttonHover : theme::toggleOff, hv ? 1.0f : 0.55f), 8.0f * s);
+            for (int d = -1; d <= 1; ++d) dl->AddCircleFilled(ImVec2((a.x + b.x) * 0.5f + float(d) * 9.0f * s, a.y + tileH * 0.36f), 2.5f * s, theme::u32(theme::text), 12);
+            const char* label = tr("More");
+            ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
+            const ImVec2 ts = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, label);
+            dl->AddText(lf, lf->FontSize, ImVec2(a.x + (brushW - ts.x) * 0.5f, b.y - lf->FontSize - 3.0f * s), theme::u32(theme::text), label);
+            if (ImGui::IsItemDeactivated() && hv) openBrushes = true;
+            x += brushW + tight;
+        }
+        ImGui::SetCursorScreenPos(ImVec2(x, y));
+        drawDockLibrary2027(dl, libW, tileH);
+        x += libW + gap;
+        dl->AddLine(ImVec2(x - gap * 0.5f, y + 6.0f * s), ImVec2(x - gap * 0.5f, y + tileH - 6.0f * s), theme::u32(theme::header), 1.0f);
+        const ImVec2 look(lookW, tileH);
+        ImGui::SetCursorScreenPos(ImVec2(x, y));
+        drawStrokeTile("##dock2027.stroke", look);
+        ImGui::SetCursorScreenPos(ImVec2(x + lookW + tight, y));
+        drawAlphaTile("##dock2027.alpha", look);
+        ImGui::SetCursorScreenPos(ImVec2(x + 2.0f * (lookW + tight), y));
+        drawMaterialTile("##dock2027.material", look);
+        ImGui::PopID();
+        // Right end: More space (where there is room), Roll, Hide.
+        float rx = pos.x + w - pad - hideW;
+        ImGui::SetCursorScreenPos(ImVec2(rx, mid));
+        if (foldHandle("##dock2027.hide", ImVec2(hideW, rowH), tr("Hide"), 3, ImVec2(0, 1), s, false)) {
+            uiPrefs_.preview2027Hidden |= 2;
+            if (p27_.shelfFoldedByDock) {
+                p27_.shelfFoldedByDock = false;
+                uiPrefs_.preview2027Hidden &= ~1;
+            }
+        }
+        ui::DelayedTooltip(tr("Hide the Stroke Dock (a Stroke Dock pill brings it back)"));
+        rx -= rollW + tight;
+        ImGui::SetCursorScreenPos(ImVec2(rx, mid));
+        ui::ActionButton(*this, "stroke.roll", ImVec2(rollW, rowH));
+        if (space) {
+            ImGui::SetCursorScreenPos(ImVec2(rx - spaceW - tight, mid));
+            if (foldHandle("##dock2027.space", ImVec2(spaceW, rowH), tr("More space"), 3, ImVec2(0, 1), s, false)) setFocusMode(true);
+            ui::DelayedTooltip(tr("Every panel glides away and one pill stays (Shift+Tab; the pill's Show panels brings them back)"));
+        }
+        ImGui::SetCursorScreenPos(ImVec2(pos.x + pad, y + tileH + gap));
+        ui::Segmented(*this, {"draw.raise", "draw.lower"}, addW);
+        ImGui::SameLine(0.0f, gap);
+        ui::Segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z", "transform.symmetry_radial"}, symW);
+        ImGui::SameLine(0.0f, gap);
+        ImGui::SetNextItemWidth(slider);
+        drawSizeSlider("##dock2027.size", "Stroke Dock", "Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.", false);
+        ImGui::SameLine(0.0f, gap);
+        ImGui::SetNextItemWidth(slider);
+        drawZIntensitySlider("##dock2027.strength");
+        ImGui::SameLine(0.0f, gap);
+        ImGui::SetNextItemWidth(slider);
+        drawFalloffSlider2027("##dock2027.falloff");
+        if (dyn) {
+            ImGui::SameLine(0.0f, gap);
+            ImGui::SetNextItemWidth(slider);
+            drawDetailSlider("##dock2027.detail");
+        }
+        if (curveW > 0.0f) {
+            ImGui::SameLine(0.0f, gap);
+            drawFalloffCurve2027("##dock2027.curve", ImVec2(curveW, rowH));
+        }
+        fadeVerts(dl, v0, e);
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(3);
+    if (openBrushes) ImGui::OpenPopup("##dock2027.brushes");
+    ImGui::SetNextWindowPos(ImVec2(p27_.dock.x, p27_.dock.y - 6.0f * s), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+    if (ImGui::BeginPopup("##dock2027.brushes")) {
+        for (int i = 0; i < list.count; ++i) {
+            const BrushType bt = *(list.begin() + i);
+            if (ImGui::Selectable((std::string(tr(brushLabel(bt))) + "##dock2027.b" + std::to_string(i)).c_str(), brush_ == bt, 0, ImVec2(200.0f * s, rowH))) pickBrush2027(bt);
+        }
+        ImGui::EndPopup();
+    }
+}
+
 void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const float s = uiScale_;
     const float margin = 12.0f * s;
-    const bool away = moreSpace2027() || (calm2027() && pocketCanvas(canvas, s)); // more space (and a pocket canvas): the dock is the pill (drawStrokePill2027), its own pill stays out of the way
+    const bool away = moreSpace2027() || (calm2027() && pocketDock2027(canvas)); // more space (and a pocket canvas): the dock is the pill (drawStrokePill2027), its own pill stays out of the way
+    const bool tablet = calm2027() && touchLayout(); // (a touch screen: folded, the dock is a one-row bar, never a lone pill)
+    const bool compact = compactDock2027(canvas);
     const bool wantOpen = (uiPrefs_.preview2027Hidden & 2) == 0 && !p27_.dockAutoFold && !away;
     if (!p27_.dockInit) { p27_.dockT = wantOpen ? 1.0f : 0.0f; p27_.dockInit = true; } // (a saved folded dock starts as its pill, no glide at launch)
     const float dt = std::min(0.05f, ImGui::GetIO().DeltaTime);
@@ -764,7 +1013,11 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const bool touch = touchLayout();
     const float rowH = std::max(touch ? 44.0f * s : 30.0f * s, ImGui::GetFrameHeight());
     const float pad = 8.0f * s, gap = 8.0f * s, headH = (touch && calm2027() ? 44.0f : 22.0f) * s; // (calm on touch: Hide and More space are 44 px targets)
-    if (!away && e < 0.999f) { // the labeled way back: the pill fades in where the panel's bottom edge was
+    if (compact) {
+        const float barH = 2.0f * 8.0f * s + std::max(44.0f * s, ImGui::GetFrameHeight());
+        dockOut = {canvas.x, dockBottom - barH, canvas.w, barH}; // (the Tool Shelf ends above the bar)
+    }
+    if (!away && !tablet && e < 0.999f) { // the labeled way back: the pill fades in where the panel's bottom edge was
         const ImVec2 size(std::max(112.0f * s, ImGui::CalcTextSize(tr("Stroke Dock")).x + 44.0f * s), 44.0f * s);
         ImGui::SetNextWindowPos(ImVec2(canvas.x + canvas.w * 0.5f - size.x * 0.5f, dockBottom - size.y));
         ImGui::SetNextWindowSize(size);
@@ -791,7 +1044,11 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         }
         if (e <= 0.001f) return;
     }
-    if (away && e <= 0.001f) return;
+    if ((away || tablet) && e <= 0.001f) return;
+    if (tablet) {
+        drawTabletDock2027(canvas, dockBottom, e, dockOut);
+        return;
+    }
     // The cells, greedily packed into rows no wider than the canvas.
     struct Cell { float w; int kind; };
     const bool dyn = doc_.sculptor.dyntopo.enabled;
@@ -868,54 +1125,12 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
             float x = pos.x + pad;
             ImGui::PushID("calm");
             for (int i = 0; i < famList.count; ++i) {
-                const BrushType bt = *(famList.begin() + i);
                 ImGui::SetCursorScreenPos(ImVec2(x, y));
-                ImGui::InvisibleButton(("##dock2027.brush" + std::to_string(i)).c_str(), ImVec2(brushW, tileH));
-                const bool hv = ImGui::IsItemHovered(), pressedNow = ImGui::IsItemActive(), clickedNow = ImGui::IsItemDeactivated() && hv;
-                const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-                const bool cur = inFam && brush_ == bt;
-                dl->AddRectFilled(a, b, theme::u32(cur ? theme::toggleOn : pressedNow ? theme::buttonPressed : hv ? theme::buttonHover : theme::toggleOff, cur || hv || pressedNow ? 1.0f : 0.55f), 8.0f * s);
-                if (cur) {
-                    dl->AddRectFilled(ImVec2(a.x, a.y + 8.0f * s), ImVec2(a.x + 3.0f * s, b.y - 8.0f * s), theme::u32(theme::accent), 2.0f * s);
-                    dl->AddRect(a, b, theme::u32(theme::accent, 0.55f), 8.0f * s, 0, 1.0f);
-                }
-                const float th = std::min(brushW - 12.0f * s, tileH - (fontSmall_ ? fontSmall_->FontSize : 12.0f * s) - 10.0f * s);
-                const ImVec2 p0(a.x + (brushW - th) * 0.5f, a.y + 4.0f * s);
-                if (ImTextureID tex = brushThumbnail(int(bt)))
-                    dl->AddImageRounded(tex, p0, ImVec2(p0.x + th, p0.y + th), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
-                else
-                    dl->AddCircleFilled(ImVec2(p0.x + th * 0.5f, p0.y + th * 0.5f), th * 0.4f, theme::u32(theme::tile), 24);
-                const char* label = tr(brushLabel(bt));
-                ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
-                if (ImGui::CalcTextSize(label).x > brushW - 4.0f * s && fontTiny_) lf = fontTiny_;
-                const ImVec2 ts = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, label);
-                dl->PushClipRect(ImVec2(a.x + 2.0f * s, a.y), ImVec2(b.x - 2.0f * s, b.y), true);
-                dl->AddText(lf, lf->FontSize, ImVec2(a.x + (brushW - ts.x) * 0.5f, b.y - lf->FontSize - 3.0f * s),
-                            theme::u32(cur ? theme::textBright : hv ? theme::textHover : theme::text), label);
-                dl->PopClipRect();
-                if (hv) {
-                    std::string tip = label;
-                    if (const std::string key = actions_.shortcutText(actionIdOf(bt)); !key.empty()) tip += "  (" + key + ")";
-                    ui::DelayedTooltip(tip.c_str());
-                }
-                if (clickedNow) pickBrush2027(bt);
+                drawDockBrush2027(dl, i, *(famList.begin() + i), brushW, tileH);
                 x += brushW + gap;
             }
             ImGui::SetCursorScreenPos(ImVec2(x, y));
-            ImGui::InvisibleButton("##dock2027.library", ImVec2(libW, tileH));
-            {
-                const bool hv = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
-                const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-                dl->AddRectFilled(a, b, theme::u32(layout_.libraryOpen ? theme::toggleOn : act ? theme::buttonPressed : hv ? theme::buttonHover : theme::toggleOff, layout_.libraryOpen || hv || act ? 1.0f : 0.55f), 8.0f * s);
-                drawGlyph(dl, ImVec2((a.x + b.x) * 0.5f, a.y + tileH * 0.36f), 9.5f * s, kLibraryTile, theme::u32(hv ? theme::textHover : theme::text), std::max(1.5f, 1.75f * s));
-                const char* label = tr("Library");
-                ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
-                const ImVec2 ts = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, label);
-                dl->AddText(lf, lf->FontSize, ImVec2(a.x + (libW - ts.x) * 0.5f, b.y - lf->FontSize - 3.0f * s), theme::u32(hv ? theme::textHover : theme::text), label);
-                ui::DelayedTooltip(tr("Library: brushes, materials, alphas and packs"));
-                if (ImGui::IsItemDeactivated() && hv)
-                    if (const Action* a2 = actions_.find("ui.library"); a2 && a2->run) a2->run();
-            }
+            drawDockLibrary2027(dl, libW, tileH);
             x += libW + gap + 6.0f * s;
             dl->AddLine(ImVec2(x - gap * 0.5f - 3.0f * s, y + 6.0f * s), ImVec2(x - gap * 0.5f - 3.0f * s, y + tileH - 6.0f * s), theme::u32(theme::header), 1.0f);
             const ImVec2 look(lookW, tileH);
@@ -974,8 +1189,9 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
 // symmetry X, Size, Intensity and Falloff, and a labeled Show panels that brings everything back as it was. It is also what the phone layout is.
 void App::drawStrokePill2027(const CanvasRect& canvas) {
     const float s = uiScale_;
-    const bool pocket = calm2027() && pocketCanvas(canvas, s);
-    const bool want = moreSpace2027() || pocket; // (the pocket pill is the dock itself: no Show panels, nothing is away)
+    const bool pocket = calm2027() && pocketDock2027(canvas);
+    const bool compact = compactDock2027(canvas);
+    const bool want = moreSpace2027() || pocket || compact; // (the pocket pill is the dock itself: no Show panels, nothing is away)
     if (!p27_.pillInit) { p27_.pillT = want ? 1.0f : 0.0f; p27_.pillInit = true; }
     if (stepOpen(p27_.pillT, want, std::min(0.05f, ImGui::GetIO().DeltaTime))) redrawIn(0.0);
     const float e = easeFold(p27_.pillT);
@@ -987,6 +1203,12 @@ void App::drawStrokePill2027(const CanvasRect& canvas) {
     std::vector<Cell> cells = {{rowH + 4.0f * s, 0}, {112.0f * s, 1}, {44.0f * s, 2}, {150.0f * s, 3}, {150.0f * s, 4}, {140.0f * s, 5}};
     if (!pocket) cells.push_back({132.0f * s, 6});
     const float maxInner = std::max(220.0f * s, canvas.w - 2.0f * margin - 2.0f * pad);
+    if (compact) { // brushes, Size, Intensity, and everything else behind the labelled More
+        const float moreW = std::max(80.0f * s, ImGui::CalcTextSize(tr("More")).x + 36.0f * s);
+        const float brushCell = std::max(104.0f * s, ImGui::CalcTextSize(tr(brushLabel(brush_))).x + rowH + 14.0f * s); // (thumbnail and name)
+        const float slider = std::clamp((maxInner - brushCell - moreW - 3.0f * gap) * 0.5f, 96.0f * s, 140.0f * s);
+        cells = {{brushCell, 0}, {slider, 3}, {slider, 4}, {moreW, 7}};
+    }
     std::vector<std::vector<Cell>> rows(1);
     float used = 0.0f, widest = 0.0f;
     for (const Cell& c : cells) {
@@ -1011,7 +1233,7 @@ void App::drawStrokePill2027(const CanvasRect& canvas) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(st.FramePadding.x, std::max(st.FramePadding.y, (rowH - ImGui::GetFontSize()) * 0.5f)));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
-    bool openBrushes = false;
+    bool openBrushes = false, openMore = false;
     if (ImGui::Begin("##pill2027", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
         ui::KeepUnderFloatingWindows();
         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1035,6 +1257,8 @@ void App::drawStrokePill2027(const CanvasRect& canvas) {
                     const float th = rowH - 6.0f * s;
                     if (ImTextureID tex = brushThumbnail(int(brush_)))
                         dl->AddImageRounded(tex, ImVec2(a.x + 3.0f * s, a.y + 3.0f * s), ImVec2(a.x + 3.0f * s + th, a.y + 3.0f * s + th), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
+                    if (compact) // (room for the name: the bar says which brush is in hand)
+                        dl->AddText(ImVec2(a.x + th + 8.0f * s, (a.y + b.y - ImGui::GetFontSize()) * 0.5f), theme::u32(theme::text), tr(brushLabel(brush_)));
                     drawChevron(dl, ImVec2(b.x - 6.0f * s, b.y - 6.0f * s), 2.5f * s, 3, theme::u32(theme::textDim));
                     ui::DelayedTooltip((std::string(tr(brushLabel(brush_))) + ": " + tr("click for this family's brushes")).c_str());
                     if (ImGui::IsItemDeactivated() && hv) openBrushes = true;
@@ -1055,6 +1279,31 @@ void App::drawStrokePill2027(const CanvasRect& canvas) {
                     float focal = focalShift_ * 100.0f;
                     ui::DefaultNextOf(focalShift_, 100.0f);
                     if (ui::SliderInside("##pill2027.falloff", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
+                    break;
+                }
+                case 7: { // More: the whole Stroke Dock (a narrow canvas: the rest of the controls in a small sheet)
+                    ImGui::InvisibleButton("##dock2027.show", ImVec2(c.w, rowH));
+                    const bool hv = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
+                    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+                    dl->AddRectFilled(a, b, theme::u32(act ? theme::buttonPressed : hv ? theme::buttonHover : theme::button, 0.95f), 8.0f * s);
+                    dl->AddRect(a, b, theme::u32(theme::accent, hv ? 0.9f : 0.55f), 8.0f * s, 0, 1.0f);
+                    const char* label = tr("More");
+                    const ImVec2 ts = ImGui::CalcTextSize(label);
+                    drawChevron(dl, ImVec2(a.x + 14.0f * s, (a.y + b.y) * 0.5f), 4.0f * s, 2, theme::u32(theme::text));
+                    dl->AddText(ImVec2(a.x + 26.0f * s, (a.y + b.y - ts.y) * 0.5f), theme::u32(hv ? theme::textHover : theme::text), label);
+                    ui::DelayedTooltip(tr("Show the Stroke Dock"));
+                    if (ImGui::IsItemDeactivated() && hv) {
+                        if (pocket) {
+                            openMore = true;
+                        } else {
+                            uiPrefs_.preview2027Hidden &= ~2;
+                            if (p27_.dockAutoFold) { // (a tight view: the Tool Shelf makes room)
+                                p27_.dockAutoFold = false;
+                                p27_.shelfFoldedByDock = true;
+                                uiPrefs_.preview2027Hidden |= 1;
+                            }
+                        }
+                    }
                     break;
                 }
                 default: { // the labeled way back: Show panels (Shift+Tab does the same, so does View > Show all panels)
@@ -1082,6 +1331,23 @@ void App::drawStrokePill2027(const CanvasRect& canvas) {
     ImGui::End();
     ImGui::PopStyleVar(3);
     if (openBrushes) ImGui::OpenPopup("##pill2027.brushes");
+    if (openMore) ImGui::OpenPopup("##pill2027.more");
+    ImGui::SetNextWindowPos(ImVec2(p27_.dock.x + p27_.dock.w, p27_.dock.y - 6.0f * s), ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+    if (ImGui::BeginPopup("##pill2027.more")) { // a narrow tablet: what the one-row bar leaves out
+        const ImVec2 screen = ImGui::GetIO().DisplaySize;
+        if (ImGui::IsWindowAppearing()) p27_.sheetPortrait = screen.y >= screen.x ? 1 : 0;
+        else if (p27_.sheetPortrait != (screen.y >= screen.x ? 1 : 0)) ImGui::CloseCurrentPopup(); // (turned: it would stand over the model)
+        const float w2 = std::min(320.0f * s, canvas.w - 4.0f * margin);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, std::max(ImGui::GetStyle().FramePadding.y, (rowH - ImGui::GetFontSize()) * 0.5f)));
+        ui::Segmented(*this, {"draw.raise", "draw.lower"}, w2);
+        ui::Segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z", "transform.symmetry_radial"}, w2);
+        ImGui::SetNextItemWidth(w2);
+        drawFalloffSlider2027("##pill2027.more.falloff");
+        drawFalloffCurve2027("##pill2027.more.curve", ImVec2(w2, rowH));
+        ui::ActionButton(*this, "stroke.roll", ImVec2(w2, rowH));
+        ImGui::PopStyleVar();
+        ImGui::EndPopup();
+    }
     ImGui::SetNextWindowPos(ImVec2(p27_.dock.x, p27_.dock.y - 6.0f * s), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     if (ImGui::BeginPopup("##pill2027.brushes")) {
         const ui2027::FamilyBrushes list = ui2027::familyBrushes(ui2027::familyOf(brush_));

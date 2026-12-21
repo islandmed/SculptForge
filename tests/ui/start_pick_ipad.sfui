@@ -23,7 +23,7 @@ wait_idle 30
 expect_value start_look == 1
 expect_value preview2027 == 1
 expect_value start_pick == 0
-expect_value start_bar == 1
+expect_value start_bar == 0            # (the card was the one question: nothing else is asked, the hint line teaches)
 expect_value p27_clear == 1
 shot 02_picked_2027
 restart

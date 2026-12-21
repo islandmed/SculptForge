@@ -6391,7 +6391,10 @@ glm::vec2 App::axisGizmoCentre() const {
 
 CanvasRect App::axisGizmoRect() const {
     // (a very narrow phone in the 2027 preview has no corner gizmo: there is no room for it beside Back to my layout)
-    if (phone2027() && ImGui::GetIO().DisplaySize.x < 300.0f * uiScale_) return {};
+    const ImVec2 win = ImGui::GetIO().DisplaySize;
+    if (phone2027() && (win.x < 300.0f * uiScale_ || (win.x < 320.0f * uiScale_ && win.y < 600.0f * uiScale_) || // (a small phone,
+                        (win.x > win.y && win.y < 320.0f * uiScale_)))                                            // or a very low one on its side)
+        return {};
     const glm::vec2 c = axisGizmoCentre();
     const float r = kAxisGizmoDisc * axisGizmoUnit();
     return {c.x - r, c.y - r, 2.0f * r, 2.0f * r + axisGizmoLabelHeight()};

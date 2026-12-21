@@ -1186,7 +1186,7 @@ void App::drawProjectPopups() {
         openRecoveryCard(recoveryPath());
         offerRestore_ = false;
     }
-    if (showWhatsNew_ && !supportCard_ && !showWelcome_) { // after the membership card, if it showed
+    if (showWhatsNew_ && !supportCard_ && !showWelcome_ && !switch2027Pending_ && !quietStart()) { // after the membership card, if it showed
         showWhatsNew(whatsNewSince_);
         showWhatsNew_ = false;
     }

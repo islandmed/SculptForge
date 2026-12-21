@@ -2190,7 +2190,7 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
                 pressed = ImGui::SmallButton(act.c_str());
             }
             if (pressed && action) action();
-            ImGui::SameLine(0.0f, 12.0f * s);
+            if (buttonW <= room) ImGui::SameLine(0.0f, 12.0f * s); // (a narrow phone: Don't show again goes under)
         }
         if (ui::DismissButton(button.c_str(), {}, true)) {
             uiPrefs_.hiddenHints.insert(id);
@@ -2213,6 +2213,8 @@ void App::drawFirstMovesHint() {
         return;
     }
     if (startPickPending()) return; // the first start's interface choice takes its room; the line comes right after the answer
+    // (a phone's first session keeps its room)
+    if (quietStart() && phoneSizedWindow() && touchLayout()) return; // (from the next start)
     if (firstLoadState().blocked || firstLoadNotesPending()) return;
     const char* text = touchLayout() ? "Sculpt: drag on the model. Turn: drag beside it. Zoom: pinch. Move: two fingers. Undo: the Undo button."
                        : blenderStyle() ? "Sculpt: drag on the model. Turn: middle-drag. Zoom: wheel. Move: Shift+middle-drag. Undo: Ctrl+Z."

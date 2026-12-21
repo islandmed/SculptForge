@@ -8,7 +8,13 @@ added: **2027 preview on phones** (upright and sideways): no shelves or edge lin
 changed: **2027 is the default.** A new install starts in it (the first-start card keeps Classic one click away). An existing install is switched once at its next start: the
   layout, My Panel, saved layout and shortcuts are kept, a copy of the settings stays beside them (ui.before-2027.json), and a note offers the way back. Whoever goes back stays in
   Classic. The lowest hardware tier and software OpenGL start with Solid panels. **Back to my layout** is now a small chip beside History instead of a large button. The **Bench** list is compact: one short line per Bench, only as wide as it needs, about a quarter of the view; the rest scrolls.
+changed: **2027 on a tablet leaves the model the screen.** The first start is one pop-up (the 2027 or Classic card) and nothing else. The Library stays closed,
+  the Tool Shelf is its **Tools** tab and the Stroke Dock is one row (brush, Size, Intensity, **More**); More opens the whole dock in two rows, **Hide** takes it back to one. The model is framed
+  clear of the panels, upright and sideways. iPads and iPhones draw the interface a step smaller (targets stay above 44 points); phones keep their first screen free and show the
+  how-to line after the first stroke. Android's Back closes the brush list.
 testers:
+  - iPad, fresh install, upright: one card; choose 2027. The model is whole and clear; only Tools, Back to my layout, History and one row at the bottom. Tap More, then Hide. Turn the iPad and back.
+  - Android phone: open the brush list from the pill, press Back: the list closes, the app stays.
   - Any computer or iPad that already runs SculptForge in Classic with its own layout: update and start. It opens in 2027 with a note; Back to my layout gives your layout back exactly. Restart twice: Classic stays.
   - iPad or phone: tap the Bench button; the list is small, every row is easy to tap, and a finger scrolls to This Bench and New Bench.
   - Android phone or iPhone, upright and sideways: a fresh install starts in the new look. Sculpt with one finger, orbit and zoom with two, then Undo above the pill.

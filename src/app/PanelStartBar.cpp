@@ -39,6 +39,7 @@ bool App::calmStart() const {
 bool App::startBarWanted() const {
     if (!calmStart() || cleanView_ || previewLod_ >= 0) return false;
     if (startPickPending()) return false; // (the interface choice first)
+    if (quietStart()) return false;       // (that choice was the one question: the hint line teaches the rest)
     if (!startKeysOffer_ && uiPrefs_.startExperience >= 0) return false; // (answered, nothing left to offer)
     return !firstLoadState().blocked && !firstLoadNotesPending();
 }
@@ -79,6 +80,10 @@ void App::drawStartBar() {
     if (!calmSceneDone_ && calmStart()) { // (once, on the first frame: the lit scene and the Clay brush of a new install)
         calmSceneDone_ = true;
         applyCalmScene();
+        if (quietStart()) {
+            libraryBrowser_.setOpen(false);
+            applyTouchStartState(); // (behind the card too)
+        }
     }
     drawStartPick(); // the interface choice comes first; the question below waits for it
     if (!startBarWanted()) return;

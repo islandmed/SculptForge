@@ -5,6 +5,7 @@
 // Members in Help > About. Each only opens kSupportUrl in the browser (Support.h); the app is the same for everyone,
 // so nothing here checks, sends or stores anything else.
 #include "app/App.h"
+#include "app/Pickers.h"
 #include "app/StoreBilling.h"
 #include "app/BrandMark.h"
 #include "app/NativeDialog.h"
@@ -351,7 +352,7 @@ bool App::androidBackWanted() const {
     const int level = topClosablePopup();
     if (saveName_) return true;
     if (level == -2) return false; // (another modal on top: the system's Back, nothing behind it closes)
-    return level >= 0 || !dropdown_.empty() || supportCardOpen() || whatsNewOpen() || quickTourOpen_ ||
+    return level >= 0 || pickerOpen() || !dropdown_.empty() || supportCardOpen() || whatsNewOpen() || quickTourOpen_ ||
            showWelcome_ || languageBar_;
 }
 
@@ -359,6 +360,7 @@ bool App::androidBack() {
     const int level = topClosablePopup();
     if (saveName_) answerSaveNameSheet(false); // (the Save name sheet: Back is its Cancel)
     else if (level == -2) return false; // another modal (unsaved changes, a store gate): the system's Back (leave the app), nothing behind it closes
+    else if (pickerOpen()) dismissPickers(); // (the brush list and its like are not ImGui pop-ups)
     else if (level >= 0 || !dropdown_.empty()) {
         if (level >= 0) ImGui::ClosePopupToLevel(level, true);
         if (level <= 0) { // the menu itself (not a list opened from it): gone with what it holds

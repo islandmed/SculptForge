@@ -94,8 +94,11 @@ void App::drawPhone2027(const CanvasRect& canvas) {
     const float inner = pillW - 2.0f * pad;
     const bool wide = inner >= 600.0f * s; // a phone on its side: one row
     const bool squat = !wide && inner >= 400.0f * s && canvas.h < 420.0f * s; // a short view (on its side with the Tool panel out): two rows, Falloff in More, Tools in the pill
+    // (and wide enough for Tools, More, Undo, Redo, Frame and View on one thumb row)
+    const bool brief = !wide && !squat && canvas.h < 600.0f * s && right - left >= 270.0f * s; // a short upright phone: two rows, Falloff in More, More beside Tools
+    const bool slim = brief && inner >= 340.0f * s; // (room for one row: brush, Size, Intensity, More; a small tablet)
     const float brushH = wide ? 52.0f * s : 2.0f * rowH + gap;
-    const float pillH = 2.0f * pad + (wide || squat ? brushH : 3.0f * rowH + 2.0f * gap);
+    const float pillH = 2.0f * pad + (squat || slim ? rowH : wide || brief ? brushH : 3.0f * rowH + 2.0f * gap);
     const CanvasRect pill{std::floor((left + right - pillW) * 0.5f), std::floor(bottom - pillH), pillW, pillH};
 
     // While the first start's question and hint line take the bottom of a small phone there is no room for the pill: one thumb row (Tools,
@@ -113,8 +116,9 @@ void App::drawPhone2027(const CanvasRect& canvas) {
     const bool axisHere = axis.w > 0.0f && (axis.x + axis.w * 0.5f > canvas.x + canvas.w * 0.5f) != mirrored;
     const float columnH = 4.0f * cellH + 3.0f * cg + 2.0f * cg;
     const float ceiling = std::max({canvas.y + 56.0f * s, axisHere ? axis.y + axis.h + gap : 0.0f, mirrored ? 0.0f : back.y + back.h + gap});
-    const bool column = showPill && pill.y - gap - columnH >= ceiling;
-    const bool thumbRow = !showPill || (!toolsInPill && !column && pill.w < toolsW + gap + 4.0f * cellW + 5.0f * cg);
+    const bool column = showPill && !brief && pill.y - gap - columnH >= ceiling;
+    const bool thumbRow = !showPill || brief || (!toolsInPill && !column && pill.w < toolsW + gap + 4.0f * cellW + 5.0f * cg);
+    const int rowCells = brief && !slim && showPill ? 6 : 5; // (a short phone's row holds More too: the pill has no room for it)
     CanvasRect rail{};
     if (thumbRow) {
         const float y = showPill ? pill.y - gap - thumbH : bottom - thumbH;
@@ -127,8 +131,8 @@ void App::drawPhone2027(const CanvasRect& canvas) {
                     else hi = std::min(hi, o.x - gap);
                 }
         }
-        cellW = std::min(cellW, std::floor((hi - lo - 6.0f * cg) / 5.0f));
-        const float w = 5.0f * cellW + 6.0f * cg;
+        cellW = std::min(cellW, std::floor((hi - lo - float(rowCells + 1) * cg) / float(rowCells)));
+        const float w = float(rowCells) * cellW + float(rowCells + 1) * cg;
         if (cellW >= 36.0f * s && y >= canvas.y) rail = {mirrored ? lo : hi - w, y, w, thumbH};
     } else {
         const float w = column ? cellW + 2.0f * cg : 4.0f * cellW + 5.0f * cg;
@@ -137,8 +141,9 @@ void App::drawPhone2027(const CanvasRect& canvas) {
     }
     p27_.rail = rail;
     p27_.dock = showPill ? pill : rail;
-    p27_.dockRows = !showPill ? 0 : wide ? 1 : squat ? 2 : 3;
-    const bool pillFalloff = !wide && !squat; // (else More has it)
+    p27_.floorY = showPill ? (rail.w > rail.h && rail.h > 0.0f ? std::min(rail.y, pill.y) : pill.y) : rail.y; // (the model stands above this)
+    p27_.dockRows = !showPill ? 0 : wide || squat || slim ? 1 : brief ? 2 : 3;
+    const bool pillFalloff = !wide && !squat && !brief; // (else More has it)
     const Action* drawTool = actions_.find("tool.draw");
     const bool transforming = drawTool && drawTool->checked && !drawTool->checked(); // Move / Scale / Rotate / All holds the pointer: name it, and the way out
 
@@ -154,9 +159,9 @@ void App::drawPhone2027(const CanvasRect& canvas) {
             ui::KeepUnderFloatingWindows();
             ImDrawList* dl = ImGui::GetWindowDrawList();
             ui2027::glass(dl, ImVec2(pill.x, pill.y), ImVec2(pill.x + pill.w, pill.y + pill.h), 14.0f * s, s, uiPrefs_.preview2027Solid, uiPrefs_.preview2027Light, glassBlurTexture());
-            const float x0 = pill.x + pad, y0 = pill.y + pad, brushW = 64.0f * s;
+            const float x0 = pill.x + pad, y0 = pill.y + pad, brushW = (squat || slim ? 48.0f : 64.0f) * s;
             ImGui::SetCursorScreenPos(ImVec2(x0, y0));
-            drawBrushTile("##phone2027.brush", ImVec2(brushW, brushH));
+            drawBrushTile("##phone2027.brush", ImVec2(brushW, squat || slim ? rowH : brushH));
 
             auto direction = [&](float x, float y, float w) { // Add | Sub, or the transform tool's way out
                 ImGui::SetCursorScreenPos(ImVec2(x, y));
@@ -183,7 +188,29 @@ void App::drawPhone2027(const CanvasRect& canvas) {
             };
             const float x1 = x0 + brushW + gap, rest = inner - brushW - gap;
             const float dirW = 112.0f * s, symW = 44.0f * s;
-            if (wide) {
+            p27_.dirInMore = false;
+            if (slim) {
+                p27_.dirInMore = true;
+                const float slider = std::floor((rest - moreW - 2.0f * gap) * 0.5f);
+                sizeSlider(x1, y0, slider);
+                strengthSlider(x1 + slider + gap, y0, slider);
+                moreButton(x0 + inner - moreW, y0);
+            } else if (squat) { // a very short view (a small phone on its side): one row, the rest in More
+                const bool dir = rest - toolsW - moreW - 3.0f * gap - dirW - gap >= 200.0f * s;
+                p27_.dirInMore = !dir;
+                const float slider = std::floor((rest - toolsW - moreW - 3.0f * gap - (dir ? dirW + gap : 0.0f)) * 0.5f);
+                float x = x1;
+                if (dir) {
+                    direction(x, y0, dirW);
+                    x += dirW + gap;
+                }
+                sizeSlider(x, y0, slider);
+                strengthSlider(x + slider + gap, y0, slider);
+                tools = {x0 + inner - moreW - gap - toolsW, y0, toolsW, rowH};
+                ImGui::SetCursorScreenPos(ImVec2(tools.x, tools.y));
+                if (phoneButton("##phone2027.tools_btn", tr("Tools"), ImVec2(toolsW, rowH), false, s)) openTools = true;
+                moreButton(x0 + inner - moreW, y0);
+            } else if (wide) {
                 const float y = y0 + (brushH - rowH) * 0.5f;
                 const float slider = std::floor((rest - dirW - symW - moreW - 4.0f * gap) * 0.5f);
                 direction(x1, y, dirW);
@@ -193,19 +220,13 @@ void App::drawPhone2027(const CanvasRect& canvas) {
                 strengthSlider(x1 + dirW + symW + 3.0f * gap + slider, y, slider);
                 moreButton(x0 + inner - moreW, y);
             } else {
-                const float fill = rest - symW - gap - (squat ? moreW + toolsW + 2.0f * gap : 0.0f); // (the first row runs to the pill's edge)
+                const float fill = rest - symW - gap; // (the first row runs to the pill's edge)
                 direction(x1, y0, fill);
                 ImGui::SetCursorScreenPos(ImVec2(x1 + fill + gap, y0));
                 ui::Segmented(*this, {"transform.symmetry_x"}, symW);
                 const float half = std::floor((rest - gap) * 0.5f);
                 sizeSlider(x1, y0 + rowH + gap, half);
                 strengthSlider(x1 + half + gap, y0 + rowH + gap, half);
-                if (squat) { // no room above the pill beside the gizmo: Tools is in the pill
-                    tools = {x0 + inner - moreW - gap - toolsW, y0, toolsW, rowH};
-                    ImGui::SetCursorScreenPos(ImVec2(tools.x, tools.y));
-                    if (phoneButton("##phone2027.tools_btn", tr("Tools"), ImVec2(toolsW, rowH), false, s)) openTools = true;
-                    moreButton(x0 + inner - moreW, y0);
-                }
                 const float y2 = y0 + 2.0f * (rowH + gap);
                 const float curveW = std::floor(72.0f * s), falloffW = inner - curveW - moreW - 2.0f * gap;
                 if (pillFalloff) {
@@ -268,6 +289,10 @@ void App::drawPhone2027(const CanvasRect& canvas) {
                 tools = {at.x, at.y, cell.x, cell.y};
                 if (tile("##phone2027.tools_btn", ICON_LC_BRUSH, tr("Tools"))) openTools = true;
                 ImGui::SameLine();
+                if (brief && !slim && showPill) {
+                    if (tile("##phone2027.more_btn", ICON_LC_ELLIPSIS, tr("More"))) openMore = true;
+                    ImGui::SameLine();
+                }
             }
             for (const char* id : {"edit.undo", "edit.redo", "view.frame"}) {
                 ui::ActionButton(*this, id, cell, ui::Look::Tile);
@@ -454,13 +479,20 @@ void App::drawPhoneMoreSheet2027(float inner, bool falloff) {
     ImGui::SameLine(0.0f, g4);
     drawMaterialTile("##phone2027.material", look);
     if (paintMode_) drawColorWidget(std::min(inner, 240.0f * s), 0.8f);
+    if (p27_.dirInMore && !wide) ui::Segmented(*this, {"draw.raise", "draw.lower"}, std::min(inner, 320.0f * s));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, std::max(ImGui::GetStyle().FramePadding.y, (rowH - ImGui::GetFontSize()) * 0.5f)));
     float symW = std::min(inner, 320.0f * s);
     if (wide) { // beside the brush look
         ImGui::SameLine(0.0f, 2.0f * g4);
         symW = std::min(symW, inner - 3.0f * look.x - 4.0f * g4);
     }
-    ui::Segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z", "transform.symmetry_radial"}, symW);
+    const bool dirBeside = wide && p27_.dirInMore; // (held sideways there is no line to spare: Add / Sub shares symmetry's)
+    const float dirW = dirBeside ? std::floor(symW * 0.34f) : 0.0f;
+    ui::Segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z", "transform.symmetry_radial"}, symW - (dirBeside ? dirW + g4 : 0.0f));
+    if (dirBeside) {
+        ImGui::SameLine(0.0f, g4);
+        ui::Segmented(*this, {"draw.raise", "draw.lower"}, dirW);
+    }
     if (falloff) { // (else the pill has it)
         const float curveW = 96.0f * s;
         ImGui::SetNextItemWidth(inner - curveW - g4);
