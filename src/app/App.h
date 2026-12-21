@@ -2801,7 +2801,8 @@ private:
     void drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut);
     // The calm layout's bar (Ui2027Bar.cpp): one row that never moves, a Brush tray and a More tray above it, one open at a time.
     void drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut);
-    void drawBarControl2027(const std::string& id, float height);
+    void drawBarControl2027(const std::string& id, float height, float width = 0.0f);
+    float barSlotsWidth2027(const std::vector<std::string>& slots) const;
     void toggleBarSlot2027(const std::string& id);
     bool pocketDock2027(const CanvasRect& canvas) const;  // too narrow for the open dock
     bool compactDock2027(const CanvasRect& canvas) const; // touch: the dock as its one-row bar (folded, a tight view, a narrow tablet)
@@ -2860,6 +2861,9 @@ private:
         int barTray = 0;          // the bar's open tray: 0 none, 1 Brush, 2 More
         bool barKeepOpen = false; // "Keep open": a stroke or a tap outside leaves it
         float barTrayH = 0.0f;    // the tray's height as last drawn (it stands on the bar)
+        float barRoom = 0.0f;     // the width the bar has for slots with Size and Intensity at their smallest
+        bool barFull = false;     // a star was refused: the More tray says why
+        int barHidden = 0;        // slots this screen has no room for (a narrower screen than the one they were added on)
         std::string barMenuSlot;  // the slot whose right-click menu is open
         std::vector<BrushType> barRecent; // brushes used this session, newest first
         int reframeIn = 0;        // frames until the check after a turn
