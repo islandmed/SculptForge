@@ -1,1 +1,7 @@
-changed: **2027 preview: one steady bar** - Brush, Size, Intensity, your own controls and More, in one row that keeps its place. Brush opens only the brushes (with your recent ones and the Library); More holds the stroke, symmetry, falloff and surface settings, and a star puts any of them in the bar. A tray closes as soon as you sculpt, unless you tick Keep open. Long-press or right-click a control in the bar to move or remove it, or drag it along the bar.
+---
+changed: **One steady bar at the bottom**: Brush, Size, Intensity, your own controls and **More**, in one row that keeps its place. **More** holds the stroke, symmetry, falloff and surface settings; click the star to add any of them to the bar. A tray closes as soon as you sculpt, unless you tick **Keep open**. Drag a control along the bar to move it, or right-click (long-press) to remove it.
+testers:
+  - Any OS or tablet: tap Brush, pick another brush, sculpt; the tray closes by itself. Tap More, tick Keep open, sculpt: it stays.
+  - In More, tap the star beside Roll stroke: it appears in the bar. Drag it along the bar; right-click (long-press) it and choose Remove from bar. Restart: the bar is as you left it.
+  - iPad mini upright: the Brush button is its picture alone, and X symmetry is in the bar. Star controls until the bar is full: a note says so above the tray and no row moves.
+---

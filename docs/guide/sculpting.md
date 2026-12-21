@@ -561,7 +561,7 @@ type; see [Precision work](#precision-work).
 **Continuous**, under the stroke tiles in the stroke picker and in **Sculpt > Stroke**, keeps the brush working
 while you hold it still on the model (30 dabs a second), with any stroke type.
 
-**Roll stroke**, beside it (also on the Stroke Dock), lays the brush's alpha along the stroke like a wheel or a tape: one
+**Roll stroke**, beside it (also under **More** on the 2027 bar), lays the brush's alpha along the stroke like a wheel or a tape: one
 whole alpha per tile, its top pointing along the path and bending with it, each tile starting where the last one
 ended. Seams, stitches, chains, zips and treads come out as one continuous strip instead of stamped dabs. A tile
 appears once the pen has gone its length (the alpha is as long as the brush is wide), and on release the strip ends

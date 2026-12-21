@@ -1,3 +1,3 @@
 ---
-changed: **2027 preview: more room for the model** - the tool row and the view buttons now sit at the top of the right panel, and the Tools are one column down the left. Close the panel and they go back to the view.
+changed: **More room for the model**: **Tools** are one column down the left (Build, Carve, Smooth, Move, Inflate, Trim, Detail, Mask), and the tool row and view buttons sit at the top of the right panel. Close the panel and they go back to the view.
 ---

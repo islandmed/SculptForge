@@ -1,8 +1,8 @@
 ---
-whats_new: **Roll stroke** (Stroke settings and the Stroke Dock) lays a brush's alpha along the stroke like a tape, one whole alpha after another, end to end, so seams, stitches, chains, zips and treads come out as one strip instead of separate dabs. It works best with a patterned alpha (stitch, chain, belt) on gentle curves: each tile stays rigid, so tight turns show steps at the joins. With Dynamic on, Roll can finish a few seconds after you lift the pen on very dense meshes (every tile is laid, none skipped). A new **Roll Stitch** brush (Cloth & Folds) and a seamless **Stitch Strip** alpha start you off.
-tour: none (an option in the Stroke settings and the Stroke Dock)
+whats_new: **Roll stroke** (Sculpt > Stroke, or **More** on the bar) lays a brush's alpha along the stroke like a tape, one whole alpha after another, end to end, so seams, stitches, chains, zips and treads come out as one strip instead of separate dabs. It works best with a patterned alpha (stitch, chain, belt) on gentle curves: each tile stays rigid, so tight turns show steps at the joins. With Dynamic on, Roll can finish a few seconds after you lift the pen on very dense meshes (every tile is laid, none skipped). A new **Roll Stitch** brush (Cloth & Folds) and a seamless **Stitch Strip** alpha start you off.
+tour: none (an option in Sculpt > Stroke and More on the bar)
 member_request: true
-added: **Roll stroke** (Sculpt > Stroke, the Stroke Dock and the stroke picker; `brush_alpha_options roll=true`): the brush's alpha is laid along the
+added: **Roll stroke** (Sculpt > Stroke, **More** on the bar and the stroke picker; `brush_alpha_options roll=true`): the brush's alpha is laid along the
   stroke as one continuous strip. Tiles one alpha length long (the brush's diameter) are laid end to end along the path, each turning with it
   (best on gentle curves: tight turns show steps at the joins), each starting where the last ended, across fast or slow input, Lazy Stroke and curved paths. Pressure sets the depth;
   **Roll stroke width follows pressure** narrows the strip while each tile keeps its length. Works with symmetry, Local symmetry, Dynamic topology
