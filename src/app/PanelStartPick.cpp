@@ -96,18 +96,19 @@ void App::answerStartPick() { setStartLook(startPickDefault(phoneSizedWindow()))
 
 void App::drawStartPick() {
     startPickShown_ = false;
-    if (!startPickWanted()) return;
-    if (startPickShownAt_ < 0.0) startPickShownAt_ = ImGui::GetTime();
+    if (!startPickWanted()) {
+        startPickFrames_ = startPickAsked_ = 0;
+        return;
+    }
     // A long wait answers it, but never under a pen: not while a button or a finger is down or a drag runs. Somebody who has sculpted past
     // the card keeps the interface they are working in; only an untouched start takes the suggested one.
     double fold = kStartPickFoldSeconds;
     if (const char* test = options_.uiTest.empty() ? nullptr : std::getenv("SF_START_PICK_SECONDS")) fold = std::atof(test);
-    if (ImGui::GetTime() - startPickShownAt_ > fold && drag_ == Drag::None && touch_.fingers() == 0 && !ImGui::IsAnyMouseDown()) {
+    if (startPickShownAt_ >= 0.0 && ImGui::GetTime() - startPickShownAt_ > fold && drag_ == Drag::None && touch_.fingers() == 0 && !ImGui::IsAnyMouseDown()) {
         if (doc_.undo.undoCount() > 0) setStartLook(uiPrefs_.preview2027 ? kStartLookPreview : kStartLookClassic);
         else answerStartPick();
         return;
     }
-    startPickShown_ = true;
     const float s = uiScale_;
     const bool touch = touchLayout();
     const CanvasRect c = wholeCanvasRect();
@@ -137,6 +138,16 @@ void App::drawStartPick() {
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
                                    ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
     const bool open = ImGui::Begin("##startpick", nullptr, flags);
+    // Its first frame is hidden while it sizes itself. With nothing else moving (after a quiet machine check) an idle app never drew
+    // the next one: the card stayed unseen and the first tap answered it. So it asks for its frames, and it takes no press before one
+    // of them has been on screen: that one was aimed at the model.
+    if (startPickFrames_ == 0 && ImGui::IsAnyMouseDown()) startPickStale_ = true;
+    startPickShown_ = startPickFrames_ > 0; // (Esc too: only a card somebody has seen)
+    if (open && !ImGui::GetCurrentWindow()->Hidden) {
+        if (startPickShownAt_ < 0.0) startPickShownAt_ = ImGui::GetTime();
+        startPickFrames_ = std::min(startPickFrames_ + 1, 8);
+    }
+    if (startPickFrames_ < 4) redrawIn(0.0), ++startPickAsked_;
     if (open) {
         static PickTexture classicTex, previewTex;
         const float close = ui::TouchHit(ImGui::GetFrameHeight());
@@ -204,12 +215,14 @@ void App::drawStartPick() {
         ImGui::TextUnformatted(tr("Change it any time in Preferences > Interface."));
         ImGui::PopTextWrapPos();
         ImGui::PopStyleColor();
-        if (picked >= 0) setStartLook(picked);
+        if (startPickStale_) picked = -1;
         else if (closed) answerStartPick();
+        if (picked >= 0) setStartLook(picked);
     }
     ImGui::End();
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(3);
+    if (!ImGui::IsAnyMouseDown()) startPickStale_ = false;
 }
 
 } // namespace sf

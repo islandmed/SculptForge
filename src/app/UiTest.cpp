@@ -2093,6 +2093,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "calibrating") return app_.hardwareCalibrating() ? 1.0 : 0.0;
     if (name == "calibration_box") return app_.calibrationBoxShown() ? 1.0 : 0.0; // the machine check's box is up
     if (name == "calibration_box_frames_on_touch") return double(app_.calibrationBoxFramesOnTouch());
+    if (name == "start_pick_asked") return double(app_.startPickAsked_); // the frames the card asked for to get on screen
     if (name == "tools_over_gizmo") { // px² the Tool Shelf (or its Tools tab) covers of the view cube, this frame
         const CanvasRect axis = app_.p27_.axisRect, shelf = app_.p27_.shelf;
         if (axis.w <= 0.0f || shelf.w <= 0.0f) return 0.0;
