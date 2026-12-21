@@ -2441,6 +2441,7 @@ ShellMetrics App::shellMetrics() const {
     if (sculptForgeLayout()) {
         ShellMetrics m = sculptForgeMetrics(gap);
         m.bare = cleanView_;
+        m.noShelves = phone2027();
         m.benchBarH = benchBarHeight();
         m.bottomInset = homeIndicatorInset();
         m.overlaySides = touchLayout();
@@ -2451,6 +2452,7 @@ ShellMetrics App::shellMetrics() const {
     }
     ShellMetrics m;
     m.bare = cleanView_;
+    m.noShelves = phone2027();
     m.benchBarH = benchBarHeight();
     m.bottomInset = homeIndicatorInset();
     m.overlaySides = touchLayout();

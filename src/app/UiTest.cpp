@@ -1481,6 +1481,14 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "p27_dock_h") return std::round(app_.p27_.dock.h);
     if (name == "p27_dock_rows") return double(app_.p27_.dockRows);
     if (name == "p27_flyout_w") return std::round(app_.p27_.flyoutRect.w);
+    if (name == "p27_phone") return app_.uiPrefs_.preview2027 && app_.phone2027() ? 1.0 : 0.0; // the phone layout (Ui2027Phone.cpp)
+    if (name == "p27_sheet") return double(app_.p27_.sheet);                                  // its open sheet: 1 Tools, 2 More, 3 View
+    if (name == "p27_rail_x") return std::round(app_.p27_.rail.x);
+    if (name == "p27_rail_y") return std::round(app_.p27_.rail.y);
+    if (name == "p27_rail_w") return std::round(app_.p27_.rail.w);
+    if (name == "p27_rail_h") return std::round(app_.p27_.rail.h);
+    if (name == "p27_sheet_y") return std::round(app_.p27_.sheetRect.y);
+    if (name == "p27_sheet_h") return std::round(app_.p27_.sheetRect.h);
     // From the open flyout's family tile to its second brush (centre to centre): a press-and-drag test glides there.
     if (name == "p27_item1_dx" || name == "p27_item1_dy") {
         if (app_.p27_.flyout < 0 || app_.p27_.itemRects.size() < 2) return 0.0;
@@ -1531,6 +1539,13 @@ double Demo::query(const std::string& name, bool& known) const {
             if (touches(a, d)) return 11;
             if (touches(a, f)) return 12;
             if (!(inside(s) && inside(d) && inside(f))) return 13;
+            if (app_.phone2027()) { // a phone: the thumb cluster, the pill, Tools and Back to my layout, clear of each other and the gizmo
+                const CanvasRect& r = app_.p27_.rail;
+                const CanvasRect& back = app_.p27_.back;
+                if (touches(r, d) || touches(r, s) || touches(r, a)) return 14;
+                if (touches(back, a) || touches(back, r) || touches(back, s) || touches(back, d)) return 15;
+                if (!(inside(r) && inside(back))) return 16;
+            }
             return 0;
         };
         return name == "p27_clear" ? (why() == 0 ? 1.0 : 0.0) : double(why());

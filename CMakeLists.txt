@@ -743,6 +743,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/UserGlyphs.cpp
     src/app/Shell.cpp
     src/app/Ui2027.cpp
+    src/app/Ui2027Phone.cpp
     src/app/PanelWindows.cpp
     src/app/PanelMyPanel.cpp
     src/app/Palettes.cpp
