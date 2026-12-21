@@ -12,6 +12,7 @@ expect_value start_bar == 1
 run ui_2027 on=true light=false
 wait_idle 20
 expect_value calm_2027 == 1
+expect_value "item_h:Sculpt##bench.chip" >= 105     # (the only Bench switcher on touch: a 44 pt target at 2.4x; artist-qa 12-20 found 26 pt)
 expect_value p27_clear == 1
 expect_value start_bar == 1
 expect_value handle_hint_drawn == 0

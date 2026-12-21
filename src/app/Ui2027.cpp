@@ -365,7 +365,8 @@ void App::drawPreview2027() {
     const float reserve = firstStartReserve2027(canvas);
     if (shelfOpen && p27_.dockOpenH > 0.0f && p27_.shelfTop > 0.0f) {
         const float dockTopIfOpen = canvas.y + canvas.h - std::max(12.0f * s, reserve + 6.0f * s) - p27_.dockOpenH;
-        const float minShelfH = 2.0f * 8.0f * s + 22.0f * s + 2.0f * 52.0f * s + 8.0f * s;
+        const int minRows = (kTileCount - (calm2027() ? 1 : 0) + 2) / 3; // (the shelf's own most columns is 3: that many rows is the least it needs, else its last row hides under the dock)
+        const float minShelfH = 2.0f * 8.0f * s + 22.0f * s + 4.0f * s + float(minRows) * 52.0f * s + float(minRows - 1) * 4.0f * s;
         p27_.dockAutoFold = dockTopIfOpen - p27_.shelfTop < minShelfH;
     } else if (!shelfOpen) {
         p27_.dockAutoFold = false;
@@ -957,7 +958,8 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     perCol = (tileCount + cols - 1) / cols;
     const float w = 2.0f * pad + float(cols) * tileW + float(cols - 1) * gap;
     const float contentH = headH + gap + float(perCol) * tileH + float(perCol - 1) * gap;
-    const float h = std::min(2.0f * pad + contentH, std::max(2.0f * pad + headH + 2.0f * tileH, dockTop - 8.0f * s - top));
+    const int minRows = (tileCount + 2) / 3;
+    const float h = std::min(2.0f * pad + contentH, std::max(2.0f * pad + headH + gap + float(minRows) * tileH + float(minRows - 1) * gap, dockTop - 8.0f * s - top));
     ImVec2 pos(canvas.x + margin, top);
     p27_.shelfTop = top;
     p27_.shelf = {pos.x, pos.y, w, h};

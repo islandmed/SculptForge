@@ -2439,6 +2439,7 @@ ShellMetrics App::shellMetrics() const {
         m.benchBarH = benchBarHeight();
         m.bottomInset = homeIndicatorInset();
         m.overlaySides = touchLayout();
+        if (touchLayout() && bench2027Base()) m.titleH = std::max(m.titleH, 52.0f); // (the Bench pill is the only Bench switcher on touch: a 44 pt target inside the bar)
         if (libraryBrowser_.open() && !cleanView_) m.libraryH = LibraryBrowser::height(layout_, uiScale_); // (overlaid side shelves start below it)
         if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
         return m;
