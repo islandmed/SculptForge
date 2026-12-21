@@ -630,7 +630,7 @@ void App::drawExperimental2027() {
                  "Preferences > Experimental");
     bool shelf = (uiPrefs_.preview2027Hidden & 1) == 0, dock = (uiPrefs_.preview2027Hidden & 2) == 0;
     if (ui::Checkbox("Tool Shelf##experimental.preview2027_shelf", &shelf)) uiPrefs_.preview2027Hidden = shelf ? (uiPrefs_.preview2027Hidden & ~1) : (uiPrefs_.preview2027Hidden | 1);
-    if (ui::Checkbox("Stroke Dock##experimental.preview2027_dock", &dock)) uiPrefs_.preview2027Hidden = dock ? (uiPrefs_.preview2027Hidden & ~2) : (uiPrefs_.preview2027Hidden | 2);
+    if (!calm2027() && ui::Checkbox("Stroke Dock##experimental.preview2027_dock", &dock)) uiPrefs_.preview2027Hidden = dock ? (uiPrefs_.preview2027Hidden & ~2) : (uiPrefs_.preview2027Hidden | 2);
     ui::HelpText("Tool Shelf and Stroke Dock", nullptr, "Show or hide each panel. Each also folds to a labeled pill over the 3D view, and Clean view hides both.",
                  "Preferences > Experimental");
     ImGui::Unindent(14.0f * uiScale_);
@@ -1438,7 +1438,7 @@ void App::drawPanelToggles2027() {
     if (uiPrefs_.preview2027 && !phone2027()) { // (a phone's pill and Tools pill are its whole layout: nothing of them to switch off)
         if (toggle("Tool Shelf", "shelf", (uiPrefs_.preview2027Hidden & 1) == 0, "The families of brushes, Mask and the Library. Folded, a Tools pill brings it back."))
             uiPrefs_.preview2027Hidden ^= 1;
-        if (toggle("Stroke Dock", "dock", (uiPrefs_.preview2027Hidden & 2) == 0, "The brushes of the family, the brush look, Size, Intensity and Falloff. Folded, a Stroke Dock pill brings it back."))
+        if (!calm2027() && toggle("Stroke Dock", "dock", (uiPrefs_.preview2027Hidden & 2) == 0, "The brushes of the family, the brush look, Size, Intensity and Falloff. Folded, a Stroke Dock pill brings it back."))
             uiPrefs_.preview2027Hidden ^= 2;
     }
     for (const char* id : {"ui.shelf.top", "ui.shelf.left", "ui.shelf.right", "ui.shelf.bottom"}) {

@@ -2811,6 +2811,7 @@ private:
     void drawBarControl2027(const std::string& id, float height, float width = 0.0f);
     float barSlotsWidth2027(const std::vector<std::string>& slots) const;
     void toggleBarSlot2027(const std::string& id);
+    float barReserve2027(const CanvasRect& canvas);     // the first start's room under the bar, held while a stroke is in hand
     std::vector<std::string> barSlots2027() const; // the member's controls, or the defaults that fit this screen
     bool pocketDock2027(const CanvasRect& canvas) const;  // too narrow for the open dock
     bool compactDock2027(const CanvasRect& canvas) const; // touch: the dock as its one-row bar (folded, a tight view, a narrow tablet)
@@ -2881,6 +2882,8 @@ private:
         int barHidden = 0;        // slots this screen has no room for (a narrower screen than the one they were added on)
         std::string barMenuSlot;  // the slot whose right-click menu is open
         std::string barDrag;      // the slot being dragged along the bar to a new place
+        float barReserve = 0.0f;  // barReserve2027: the room kept under the bar
+        int barHold = 0;          // and the frame it is held to
         std::vector<BrushType> barRecent; // brushes used this session, newest first
         int reframeIn = 0;        // frames until the view is set after its size changed
     } p27_;

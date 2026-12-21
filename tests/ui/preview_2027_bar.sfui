@@ -113,3 +113,18 @@ click "Remove from bar"
 wait_idle 10
 expect_value bar_slot:stroke == -1
 expect_not "##bar.stroke"
+# The first start's hint line hides while the pen is down: the bar does not move for it
+env SF_FIRST_MOVES 1
+restart
+wait 2.0
+expect "Don't show again##hint.first_moves"
+remember "item_y:More##bar2027.more" hy
+pen_move 0.45 0.3
+pen_press 0.45 0.3 0.6
+pen_sample 0.5 0.3 0.6
+wait 0.5
+expect_value item_y:More##bar2027.more == $hy
+pen_lift
+pen_out
+wait 1.0
+expect_value item_y:More##bar2027.more == $hy

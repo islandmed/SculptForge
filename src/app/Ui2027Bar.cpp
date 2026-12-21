@@ -132,16 +132,26 @@ void App::drawBarControl2027(const std::string& id, float height, float width) {
     ImGui::PopID();
 }
 
+// The first start's hint line hides while a stroke is in hand; the bar stays where it is (and for two frames after, until the line is back).
+float App::barReserve2027(const CanvasRect& canvas) {
+    if (doc_.sculptor.strokeActive()) p27_.barHold = ImGui::GetFrameCount() + 2;
+    if (ImGui::GetFrameCount() > p27_.barHold) p27_.barReserve = ui2027::firstStartReserve(canvas);
+    return p27_.barReserve;
+}
+
 void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const float s = uiScale_;
-    const float margin = 12.0f * s, pad = 8.0f * s, gap = 8.0f * s;
+    const float margin = 12.0f * s, pad = 6.0f * s, gap = 8.0f * s;
     const float rowH = std::max(44.0f * s, ImGui::GetFrameHeight());
-    const float inner = std::max(220.0f * s, std::min(canvas.w - 2.0f * margin, 960.0f * s) - 2.0f * pad);
+    const float inner = std::max(220.0f * s, std::min(canvas.w - 2.0f * margin, 720.0f * s) - 2.0f * pad);
     const float w = inner + 2.0f * pad, h = rowH + 2.0f * pad;
-    const float bottom = canvas.y + canvas.h - std::max(margin, ui2027::firstStartReserve(canvas) + 6.0f * s);
+    // (a phone's canvas already ends above the first start's notes)
+    const float bottom = canvas.y + canvas.h - (phone2027() ? margin : std::max(margin, barReserve2027(canvas) + 6.0f * s));
     const ImVec2 pos(canvas.x + (canvas.w - w) * 0.5f, bottom - h);
     p27_.dock = {pos.x, pos.y, w, h};
     p27_.dockRows = 1;
+    p27_.dockT = 1.0f; // (the bar never folds to a pill)
+    p27_.pillT = 0.0f;
     p27_.dockOpenH = h;
     dockOut = p27_.dock;
 

@@ -4441,6 +4441,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             if (foldShown) continue;
             foldShown = true;
             prevShown = i;
+            if (railRow && !rects.empty() && rects.back().Max.x + 2.0f * s + railCellW_ <= r.x + r.w - pad.x + 1.0f) ImGui::SameLine(0.0f, 2.0f * s);
             drawShelfItem(shelf, i, "widget.view_fold", vertical);
             rects.push_back(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()));
             indices.push_back(i);

@@ -82,7 +82,7 @@ void App::drawPhone2027(const CanvasRect& canvas) {
     const SafeInsets in = safeInsets(), g = gestureInsets();
     const float left = std::max(canvas.x, std::max(in.l, g.l)), right = std::min(canvas.x + canvas.w, io.DisplaySize.x - std::max(in.r, g.r));
     const float floorY = std::min(canvas.y + canvas.h, io.DisplaySize.y - std::max(in.b, g.b));
-    const float bottom = std::min(floorY - margin, canvas.y + canvas.h - ui2027::firstStartReserve(canvas) - 6.0f * s);
+    const float bottom = std::min(floorY - margin, canvas.y + canvas.h - barReserve2027(canvas) - 6.0f * s);
     const bool mirrored = layout_.leftHanded;
     p27_.flyout = -1;
     p27_.shelfT = p27_.dockT = 0.0f;
@@ -93,7 +93,7 @@ void App::drawPhone2027(const CanvasRect& canvas) {
     const float pillW = std::max(std::min(right - left - 2.0f * margin, 720.0f * s), 200.0f * s); // (a budget phone is about 240 wide)
     const float inner = pillW - 2.0f * pad;
     const bool wide = inner >= 600.0f * s; // a phone on its side
-    const float pillH = 2.0f * pad + std::max(rowH, ImGui::GetFrameHeight()); // the bar (Ui2027Bar.cpp): one row at every size
+    const float pillH = 12.0f * s + std::max(rowH, ImGui::GetFrameHeight()); // the bar (Ui2027Bar.cpp): one row at every size
     const CanvasRect pill{std::floor((left + right - pillW) * 0.5f), std::floor(bottom - pillH), pillW, pillH};
     // While the first start's question and hint line take the bottom of a small phone there is no room for the pill: one thumb row (Tools,
     // Undo, Redo, Frame, View) stands above them, and the pill is back as soon as they are closed.
