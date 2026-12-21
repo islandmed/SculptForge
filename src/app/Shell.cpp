@@ -2300,29 +2300,37 @@ void App::benchListPopup(ImVec2 at) {
     const float s = uiScale_;
     std::string pick, menu;
     ImGui::SetNextWindowPos(at);
+    // Compact (owner 12-20: it covered the iPad): one short line per Bench, only as wide as its longest label, about a quarter of the
+    // view high (never under four and a half rows); the rest scrolls, by finger too.
+    const float rowH = touchLayout() ? 36.0f * s : std::round(ImGui::GetFontSize() * 1.6f);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, std::max(4.5f * rowH, 0.27f * ImGui::GetIO().DisplaySize.y)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f * s, 4.0f * s));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * s, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
     if (ImGui::BeginPopup("##bench.chiplist")) {
-        const float rowH = std::max(ImGui::GetFrameHeight(), 44.0f * s); // finger-sized rows
+        ImGui::SetWindowFontScale(0.9f);
         for (const Bench& b : benches_.benches) {
             const BenchDef* d = findBuiltinBench(b.id);
             const std::string label = std::string(d ? d->icon : ICON_LC_STAR) + "  " + benchShownName(b) + "##benchrow." + b.id;
             if (ImGui::Selectable(label.c_str(), b.id == benches_.active, ImGuiSelectableFlags_NoPadWithHalfSpacing,
-                                  ImVec2(220.0f * s, rowH - ImGui::GetStyle().ItemSpacing.y)))
+                                  ImVec2(0.0f, rowH)))
                 pick = b.id; // (no half-spacing pad: the active row's fill is the row, artist-qa 12-06)
         }
         ImGui::Separator();
-        if (ImGui::Selectable(tr(ICON_LC_SETTINGS "  This Bench..."), false, 0, ImVec2(0, rowH * 0.8f))) menu = benches_.active;
-        if (ImGui::Selectable(tr(ICON_LC_COPY "  New Bench from this one"), false, 0, ImVec2(0, rowH * 0.8f))) newBench();
-        if (ImGui::Selectable(tr(ICON_LC_LAYOUT_GRID "  New Bench with every tool"), false, 0, ImVec2(0, rowH * 0.8f))) newBench("", true);
-        if (ImGui::Selectable(tr(ICON_LC_UPLOAD "  Open Bench file..."), false, 0, ImVec2(0, rowH * 0.8f))) importBenchDialog();
+        if (ImGui::Selectable(tr(ICON_LC_SETTINGS "  This Bench..."), false, 0, ImVec2(0, rowH))) menu = benches_.active;
+        if (ImGui::Selectable(tr(ICON_LC_COPY "  New Bench from this one"), false, 0, ImVec2(0, rowH))) newBench();
+        if (ImGui::Selectable(tr(ICON_LC_LAYOUT_GRID "  New Bench with every tool"), false, 0, ImVec2(0, rowH))) newBench("", true);
+        if (ImGui::Selectable(tr(ICON_LC_UPLOAD "  Open Bench file..."), false, 0, ImVec2(0, rowH))) importBenchDialog();
         if (!uiPrefs_.benchTabs) {
             ImGui::Separator();
-            if (ImGui::Selectable(tr("Bench tabs"), false, 0, ImVec2(0, rowH * 0.8f))) {
+            if (ImGui::Selectable(tr("Bench tabs"), false, 0, ImVec2(0, rowH))) {
                 uiPrefs_.benchTabs = true;
                 updateCameraAspect();
             }
         }
         ImGui::EndPopup();
     }
+    ImGui::PopStyleVar(3);
     benchMenuPopup(menu);
     if (!pick.empty()) switchBench(pick);
 }
