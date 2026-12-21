@@ -9630,6 +9630,14 @@ constexpr Entry kGerman[] = {
     {"Sharp corner", "Scharfe Ecke"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Macht die ausgewählten Punkte zu Ecken: Die Kurve verläuft glatt bis zu einem scharfen Punkt, knickt dort ab, und die Röhre wird dort auf Gehrung verbunden, ohne Einschnürung. Erneut klicken für Glatt. Eckige Punkte sind scharf, runde sind glatt. Auch im Rechtsklickmenü eines Punkts."},
+    {"Back to my layout",
+     "Zurück zu meinem Layout"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "Die 2027-Vorschau hat ein eigenes gespeichertes Layout. Deines bleibt, wie es war, und kommt mit Zurück zu meinem Layout wieder."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "Die 2027-Vorschau ausschalten und dein Layout genau so zurückholen, wie es war"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "Die 2027-Vorschau ausschalten und dein Layout genau so zurückholen, wie es beim Einschalten war: Leisten, Ablagen, Mein Panel, Panelgrößen und Fensterplätze sowie dein gespeichertes Layout (die Vorschau rührt es nie an)."},
 };
 
 } // namespace

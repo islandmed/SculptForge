@@ -8651,6 +8651,14 @@ constexpr Entry kKorean[] = {
     {"Sharp corner", "날카로운 모서리"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "선택한 점을 모서리로 만듭니다. 곡선은 날카로운 점까지 부드럽게 이어지다가 급하게 꺾이고, 튜브는 그곳에서 오므라듦 없이 마이터로 접합됩니다. 다시 누르면 스무스로 돌아갑니다. 사각 점은 날카로운 점, 원형 점은 부드러운 점입니다. 점의 오른쪽 클릭 메뉴에서도 사용할 수 있습니다."},
+    {"Back to my layout",
+     "내 레이아웃으로 돌아가기"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "2027 미리보기에는 자체 저장 레이아웃이 있습니다. 내 레이아웃은 그대로 보관되며 '내 레이아웃으로 돌아가기'로 돌아옵니다."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "2027 미리보기를 끄고 레이아웃을 원래 그대로 되돌립니다"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "2027 미리보기를 끄고 켤 때 그대로 레이아웃을 되돌립니다: 선반, 트레이, 내 패널, 패널 크기와 창 위치, 저장한 레이아웃(미리보기는 건드리지 않습니다)."},
 };
 
 } // namespace

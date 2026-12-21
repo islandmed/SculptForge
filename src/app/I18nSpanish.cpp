@@ -8804,6 +8804,14 @@ constexpr Entry kSpanish[] = {
     {"Sharp corner", "Esquina viva"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Convierte los puntos seleccionados en esquinas: la curva es suave hasta un punto vivo, luego gira en seco, y el tubo se une en inglete sin estrecharse. Haz clic de nuevo para volver a Suave. Los puntos cuadrados son esquinas, los redondos son suaves. También está en el menú del clic derecho sobre un punto."},
+    {"Back to my layout",
+     "Volver a mi diseño"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "La vista previa 2027 tiene un diseño guardado propio. El tuyo se queda como estaba y vuelve con Volver a mi diseño."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "Desactiva la vista previa 2027 y deja tu diseño exactamente como estaba"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "Desactiva la vista previa 2027 y deja tu diseño exactamente como estaba al activarla: estantes, bandejas, Mi panel, tamaños de paneles y posiciones de ventanas, y tu diseño guardado (la vista previa nunca lo toca)."},
 };
 
 } // namespace

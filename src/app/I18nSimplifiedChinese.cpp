@@ -8310,6 +8310,14 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Sharp corner", "尖角"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "将所选点变为尖角：曲线平滑地通向尖点，然后急转，管子在此处斜接，不会收缩。再次点击恢复平滑。方形点为尖角，圆形点为平滑。也可在点上的右键菜单中使用。"},
+    {"Back to my layout",
+     "返回我的布局"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "2027 预览有它自己的已保存布局。你的布局保持原样，用“返回我的布局”即可恢复。"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "关闭 2027 预览，并把你的布局原样恢复"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "关闭 2027 预览，并把你的布局恢复成开启时的样子：工具架、托盘、我的面板、面板大小和窗口位置，以及你已保存的布局（预览绝不会改动它）。"},
 };
 
 } // namespace
