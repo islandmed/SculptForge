@@ -316,7 +316,7 @@ void App::registerBenchActions() {
     });
     ui::SetTouchPinSectionRows([this](const std::string& entry, int phase) {
         if (!drawingTray_ && !calm2027()) return;
-        const float rowH = 34.0f * uiScale_;
+        const float rowH = (touchLayout() ? 44.0f : 34.0f) * uiScale_;
         std::string sid;
         if (entry.rfind("section:", 0) == 0) sid = entry.substr(8);
         else if (entry.rfind("control:", 0) == 0) sid = entry.substr(8, entry.find('/') - 8);

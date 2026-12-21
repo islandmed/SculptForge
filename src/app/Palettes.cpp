@@ -294,7 +294,7 @@ bool SliderInt(const char* id, int* v, int lo, int hi, const char* format, ImGui
 // unpinned); the star pins or unpins it. Same 22 px as a section header: the panel is no taller than its old "More sections" row.
 void App::drawAllTools2027() {
     const float s = uiScale_;
-    const float h = kSectionHeaderH * s;
+    const float h = (touchLayout() ? 44.0f : kSectionHeaderH) * s; // (rows and the star: a finger's size on touch)
     const float w = ImGui::GetContentRegionAvail().x;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImFont* font = ImGui::GetFont();
@@ -329,6 +329,7 @@ void App::drawAllTools2027() {
         if (clicked) {
             allToolsOpen_ = true;
             toolSearchFocus_ = true;
+            starredHere_.clear();
         }
         ImGui::PopID();
         return;
@@ -355,6 +356,18 @@ void App::drawAllTools2027() {
         ImGui::SetScrollHereY(0.0f);
         redrawIn(0.0);
     }
+    // A star pins or unpins a section, and its header comes or goes above this list: scroll by as much, so the row that was
+    // clicked stays under the pointer (a second click undoes it).
+    const float fieldAt = ImGui::GetCursorPosY();
+    if (starHold_ > 0) {
+        --starHold_;
+        if (std::abs(fieldAt - toolFieldY_) > 0.5f) {
+            ImGui::SetScrollY(ImGui::GetScrollY() + (fieldAt - toolFieldY_));
+            toolFieldY_ = fieldAt;
+            starHold_ = 0;
+        }
+        redrawIn(0.0);
+    } else toolFieldY_ = fieldAt;
     char buf[96];
     std::snprintf(buf, sizeof buf, "%s", toolSearch_.c_str());
     ImGui::InputTextWithHint("##toolsearch", hint.c_str(), buf, sizeof buf, ImGuiInputTextFlags_EscapeClearsAll);
@@ -381,6 +394,7 @@ void App::drawAllTools2027() {
     if (closeIt) {
         allToolsOpen_ = false;
         toolSearch_.clear();
+        starredHere_.clear();
         ImGui::PopID();
         return;
     }
@@ -407,20 +421,39 @@ void App::drawAllTools2027() {
             }
         }
     }
-    int shown = 0;
+    struct Row {
+        int rank;
+        const std::string* id;
+        const std::string* title;
+        std::string hit;
+    };
+    std::vector<Row> rows;
     for (const auto& [id, title] : toolSecTable_) {
-        const bool pinned = benchSectionPinned(id);
-        if (q.empty() && pinned) continue; // (no text: the sections that are not on this Bench)
-        const char* tt = tr(title.c_str());
+        // (no text: the sections that are not on this Bench, and the ones starred since the list opened, so no row moves away)
+        if (q.empty() && benchSectionPinned(id) && std::find(starredHere_.begin(), starredHere_.end(), id) == starredHere_.end()) continue;
+        int rank = 0;
         std::string hitName;
         if (!q.empty()) {
-            if (lower(tt).find(q) == std::string::npos && lower(title).find(q) == std::string::npos) {
+            const std::string names[] = {lower(tr(title.c_str())), lower(title)};
+            rank = 3;
+            for (const std::string& n : names)
+                rank = std::min(rank, n == q ? 0 : n.rfind(q, 0) == 0 ? 1 : n.find(q) != std::string::npos ? 2 : 3);
+            if (rank == 3) {
                 const auto it = hits.find(id);
                 if (it == hits.end()) continue;
                 hitName = it->second;
             }
         }
-        ++shown;
+        rows.push_back({rank, &id, &title, std::move(hitName)});
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.rank < b.rank; });
+    toolRows_.clear();
+    for (const Row& row : rows) toolRows_.push_back(*row.id);
+    const int shown = int(rows.size());
+    for (const auto& [rank, idp, titlep, hitName] : rows) {
+        const std::string id = *idp, title = *titlep; // (a star changes the Bench's list, not the section table)
+        const bool pinned = benchSectionPinned(id);
+        const char* tt = tr(title.c_str());
         ImGui::PushID(id.c_str());
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const bool clicked = ImGui::InvisibleButton("##row", ImVec2(std::max(1.0f, w - h), h));
@@ -442,10 +475,25 @@ void App::drawAllTools2027() {
             const std::string t = "\xC2\xB7  " + hitName;
             if (x + ImGui::CalcTextSize(t.c_str()).x < p.x + w - h) dl->AddText(ImVec2(x, ty), theme::u32(theme::textDim), t.c_str());
         }
-        const ImVec2 gs = font->CalcTextSizeA(ImGui::GetFontSize() * 0.85f, FLT_MAX, 0.0f, ICON_LC_STAR);
-        dl->AddText(font, ImGui::GetFontSize() * 0.85f, ImVec2(std::floor(p.x + w - h * 0.5f - gs.x * 0.5f), std::floor(p.y + (h - gs.y) * 0.5f)),
-                    theme::u32(pinned ? theme::textBright : theme::textDim, pinned ? 1.0f : (starHover ? 0.9f : 0.5f)), ICON_LC_STAR);
+        if (pinned) { // a filled star in the accent: on this Bench's panel, at a glance (the icon font has no filled one)
+            const float r = ImGui::GetFontSize() * 0.46f;
+            const ImVec2 c(p.x + w - h * 0.5f, p.y + h * 0.5f);
+            ImVec2 pts[10];
+            for (int k = 0; k < 10; ++k) {
+                const float a = -1.5707963f + float(k) * 0.62831853f, len = k % 2 ? r * 0.46f : r;
+                pts[k] = ImVec2(c.x + std::cos(a) * len, c.y + std::sin(a) * len);
+            }
+            const ImU32 fill = theme::u32(theme::accent);
+            for (int k = 0; k < 10; ++k) dl->AddTriangleFilled(c, pts[k], pts[(k + 1) % 10], fill);
+            dl->AddPolyline(pts, 10, fill, ImDrawFlags_Closed, 1.0f * s);
+        } else {
+            const ImVec2 gs = font->CalcTextSizeA(ImGui::GetFontSize() * 0.85f, FLT_MAX, 0.0f, ICON_LC_STAR);
+            dl->AddText(font, ImGui::GetFontSize() * 0.85f, ImVec2(std::floor(p.x + w - h * 0.5f - gs.x * 0.5f), std::floor(p.y + (h - gs.y) * 0.5f)),
+                        theme::u32(theme::textDim, starHover ? 0.9f : 0.5f), ICON_LC_STAR);
+        }
         if (star) {
+            starHold_ = 3;
+            if (std::find(starredHere_.begin(), starredHere_.end(), id) == starredHere_.end()) starredHere_.push_back(id);
             if (pinned) hideBenchSection(id);
             else pinBenchSection(id);
         } else if (clicked) { // bring it up: shown for now when it is not pinned, opened, scrolled to and flashed

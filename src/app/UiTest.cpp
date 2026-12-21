@@ -2843,6 +2843,10 @@ double Demo::query(const std::string& name, bool& known) const {
         return it == v.end() ? -1.0 : double(it - v.begin());
     }
     if (name == "all_tools_more") return double(app_.benchHidden_); // the N of "All tools - N more"
+    if (name.compare(0, 9, "tool_row:") == 0) { // the place of a section in the All tools list (-1: not listed), e.g. tool_row:tool.bake
+        const auto it = std::find(app_.toolRows_.begin(), app_.toolRows_.end(), name.substr(9));
+        return it == app_.toolRows_.end() ? -1.0 : double(it - app_.toolRows_.begin());
+    }
     if (name == "all_tools_open") return app_.allToolsOpen_ ? 1.0 : 0.0;
     if (name == "temp_shown") return double(app_.tempShown_.size()); // sections brought up from All tools for now (not pinned)
     if (name == "more_space") return app_.moreSpace2027() ? 1.0 : 0.0;

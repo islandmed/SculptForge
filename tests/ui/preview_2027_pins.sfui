@@ -34,8 +34,16 @@ expect_value all_tools_open == 1
 type "##toolsearch" bake
 wait_idle 10
 expect_text "Bake"
+expect_value tool_row:tool.bake == 0          # the name match first, ahead of control-name hits
 click "##star"
-wait_idle 10
+wait 0.7
+expect_value pins_count == 6
+# the section's header came in above, and the list did not move: the same spot undoes the pin, and pins it again
+click_here
+wait 0.7
+expect_value pins_count == 5
+click_here
+wait 0.7
 expect_value pins_count == 6
 expect_value pin_index:tool.bake == 5
 expect "Bake##tool.bake"
