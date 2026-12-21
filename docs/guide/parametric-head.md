@@ -80,8 +80,10 @@ commands like any other ([Scripting](scripting.md)).
 face points per picture, from one to 16 pictures of the same person; `relaxed`: on by default; off when the pictures show an expression) fits a new
 Parametric Head to them: shape, expression and the head's pose in each picture. Several pictures from different
 sides give a much closer likeness than one; one picture is a rough likeness. It runs on your computer and nothing is
-sent anywhere. There is no button for it yet: a face-point finder in the app comes later. **Only use pictures of
-yourself or of someone who agreed.**
+sent anywhere. There is no button for it yet: a face-point finder in the app comes later. It needs a face-point model
+(about 33 MB) that SculptForge downloads once, only when you click to use it and agree: only from SculptForge's own
+release, signed with the same key as its updates, and checked before it's used. Nothing is uploaded, and a setting
+deletes the model again. **Only use pictures of yourself or of someone who agreed.**
 
 ## How it is made
 

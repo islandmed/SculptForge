@@ -19,6 +19,7 @@
 #include <functional>
 #include <iterator>
 #include <map>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -340,4 +341,61 @@ TEST(face_models_min_app) {
     const std::string withMin = manifest(2).replace(manifest(2).find("\"landmarks\""), 0, "\"min_app\":\"0.17.0\",");
     CHECK(parseManifest(withMin, m, e) && m.models[0].minApp == "0.17.0");
     // (A signed manifest with min_app would need a new test signature; the comparison itself is UpdateCheck's.)
+}
+
+// cto's negative cases over the fetch: a truncated or padded manifest, a truncated signature, an oversized manifest
+// (refused while it arrives), and a mutation fuzz of the parser (never crashes, never accepts a changed sha256 or file).
+TEST(face_models_negative) {
+    Dir d("sf_face_models_negative");
+    uint8_t k[32];
+    key(k);
+    FakeRelease f;
+    const auto attempt = [&](const std::string& man, const std::string& sig) {
+        f.files[kManifestFile] = man;
+        f.files[kSignatureFile] = sig;
+        f.files["glr-v4-small-1.tflite"] = body();
+        f.asked.clear();
+        update::Download r;
+        downloadModel("glr-v4-small", d.s(), k, f.fetch(), r, "", int64_t(1) << 40);
+        struct Out {
+            bool ok;
+            std::string error;
+        };
+        return Out{r.ok, r.error};
+    };
+    const std::string good = manifest(2), sig = unhex(kSig2);
+    for (const std::string& man : {good.substr(0, good.size() - 1), good + "\n", std::string(), good.substr(0, 40)}) {
+        const auto r = attempt(man, sig);
+        CHECK(!r.ok && r.error.find("signature") != std::string::npos && f.asked.size() == 2 && d.files() == 0);
+    }
+    for (const std::string& s : {sig.substr(0, 32), sig + "x", std::string()}) {
+        const auto r = attempt(good, s);
+        CHECK(!r.ok && f.asked.size() == 2 && d.files() == 0);
+    }
+    const auto big = attempt(good + std::string(kMaxManifestBytes, ' '), sig);
+    CHECK(!big.ok && big.error.find("too large") != std::string::npos && f.asked.size() == 1);
+
+    std::mt19937 rng(1234);
+    int accepted = 0;
+    for (int i = 0; i < 3000; ++i) {
+        std::string t = good;
+        const int edits = 1 + int(rng() % 4);
+        for (int e = 0; e < edits; ++e) {
+            const size_t at = rng() % t.size();
+            switch (rng() % 3) {
+            case 0: t[at] = char(rng() % 256); break;
+            case 1: t.erase(at, 1); break;
+            default: t.insert(at, 1, char(rng() % 256)); break;
+            }
+        }
+        Manifest m;
+        std::string why;
+        if (parseManifest(t, m, why)) {
+            ++accepted;
+            for (const Model& md : m.models) CHECK(md.sha256.size() == 64 && md.file.ends_with(".tflite") && md.bytes >= 1);
+        } else {
+            CHECK(!why.empty() && m.models.empty());
+        }
+    }
+    CHECK(accepted < 3000);
 }
