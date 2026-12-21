@@ -9791,6 +9791,9 @@ constexpr Entry kFrench[] = {
      "Déroule l'alpha le long de la courbe en une seule bande continue, un alpha entier par tampon. L'Espacement n'est pas utilisé."},
     {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
      "Déroule l'alpha le long du trait comme un ruban, un alpha entier après l'autre sans espace : coutures, piqûres, fermetures éclair et crampons en une seule bande. Fonctionne avec les types Points et Trait lent."},
+    {"Build", "Ajouter"},
+    {"Carve", "Creuser"},
+    {"Trim", "Rogner"},
 };
 
 } // namespace

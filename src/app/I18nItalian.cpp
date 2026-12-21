@@ -6025,6 +6025,9 @@ constexpr Entry kItalian[] = {
      "Stende l'alfa lungo la curva come un'unica striscia continua, un alfa intero per timbro. La Spaziatura non viene usata."},
     {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
      "Stende l'alfa lungo il tratto come un nastro, un alfa intero dopo l'altro senza spazi: cuciture, impunture, cerniere e battistrada in un'unica striscia. Funziona con i tipi Punti e Tratto ritardato."},
+    {"Build", "Costruire"},
+    {"Carve", "Incidere"},
+    {"Trim", "Rifilare"},
 };
 
 } // namespace

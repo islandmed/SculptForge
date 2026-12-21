@@ -8845,6 +8845,9 @@ constexpr Entry kSpanish[] = {
      "Coloca el alfa a lo largo de la curva como una tira continua, un alfa completo por sello. No se usa el Espaciado."},
     {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
      "Coloca el alfa a lo largo del trazo como una cinta, un alfa completo tras otro sin huecos: costuras, puntadas, cremalleras y bandas de rodadura en una sola tira. Funciona con los tipos Puntos y Trazo perezoso."},
+    {"Build", "Construir"},
+    {"Carve", "Tallar"},
+    {"Trim", "Recortar"},
 };
 
 } // namespace

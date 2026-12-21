@@ -9562,6 +9562,9 @@ constexpr Entry kJapanese[] = {
      "アルファを曲線に沿って切れ目のない1本の帯として配置します（1スタンプにつきアルファ1つ分）。間隔は使用されません。"},
     {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
      "テープのようにストロークに沿ってアルファを隙間なく連続配置します：縫い目、ステッチ、ジッパー、トレッドを1本の帯で表現できます。ドットおよびレイジーストロークタイプに対応しています。"},
+    {"Build", "盛り付け"},
+    {"Carve", "彫り込み"},
+    {"Trim", "トリム"},
 };
 
 } // namespace

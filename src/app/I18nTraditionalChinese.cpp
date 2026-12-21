@@ -8350,6 +8350,9 @@ constexpr Entry kTraditionalChinese[] = {
      "沿曲線將 Alpha 鋪成一條連續不斷的條帶，每次印記為一個完整 Alpha。不使用間距。"},
     {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
      "沿筆畫像膠帶一樣鋪開 Alpha，一個接一個完整連接無間隙：一條即可畫出接縫、縫線、拉鏈與花紋。適用於點狀與延遲筆畫類型。"},
+    {"Build", "堆積"},
+    {"Carve", "刻削"},
+    {"Trim", "修剪"},
 };
 
 } // namespace

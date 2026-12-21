@@ -8692,6 +8692,9 @@ constexpr Entry kKorean[] = {
      "곡선을 따라 알파를 끊김 없는 하나의 띠로 배치합니다(스탬프당 전체 알파 1개). 간격은 사용되지 않습니다."},
     {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
      "테이프처럼 스트로크를 따라 알파를 빈틈없이 하나씩 이어 배치합니다: 솔기, 스티치, 지퍼, 트레드를 한 줄의 띠로 표현할 수 있습니다. 도트 및 레이지 스트로크 유형에서 작동합니다."},
+    {"Build", "쌓기"},
+    {"Carve", "파내기"},
+    {"Trim", "다듬기"},
 };
 
 } // namespace

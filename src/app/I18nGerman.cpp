@@ -9671,6 +9671,9 @@ constexpr Entry kGerman[] = {
      "Legt das Alpha als einen durchgehenden Streifen entlang der Kurve an, ein ganzes Alpha pro Stempel. Abstand wird nicht verwendet."},
     {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
      "Legt das Alpha wie ein Band entlang des Strichs an, ein ganzes Alpha nach dem anderen ohne Lücken: Nähte, Stiche, Reißverschlüsse und Profile in einem Streifen. Funktioniert mit den Strichtypen Punkte und Träger Strich."},
+    {"Build", "Aufbauen"},
+    {"Carve", "Schnitzen"},
+    {"Trim", "Kappen"},
 };
 
 } // namespace

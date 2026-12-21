@@ -9545,6 +9545,9 @@ constexpr Entry kRussian[] = {
      "Укладывает альфу вдоль кривой одной непрерывной полосой, по одной целой альфе на отпечаток. Интервал не используется."},
     {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
      "Укладывает альфу вдоль штриха как ленту, одну целую альфу за другой без разрывов: швы, стежки, молнии и протекторы одной полосой. Работает с типами штриха Точки и Ленивый штрих."},
+    {"Build", "Объём"},
+    {"Carve", "Резьба"},
+    {"Trim", "Срез"},
 };
 
 } // namespace

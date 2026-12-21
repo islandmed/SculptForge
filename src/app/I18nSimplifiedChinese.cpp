@@ -8351,6 +8351,9 @@ constexpr Entry kSimplifiedChinese[] = {
      "沿曲线将 Alpha 铺成一条连续不断的条带，每次印记为一个完整 Alpha。不使用间距。"},
     {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
      "沿笔画像胶带一样铺开 Alpha，一个接一个完整连接无间隙：一条即可画出接缝、缝线、拉链和花纹。适用于点状和延迟笔画类型。"},
+    {"Build", "堆积"},
+    {"Carve", "挖刻"},
+    {"Trim", "修剪"},
 };
 
 } // namespace
