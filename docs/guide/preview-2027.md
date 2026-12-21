@@ -1,7 +1,7 @@
 # 2027 preview (Ember look, Tool Shelf, Stroke Dock)
 
 > **In short:**
-> - A first look at the 2027 interface. A new install asks on the first start whether to use **Classic** or the **2027 preview**; you can also switch any time in **Edit > Preferences > Interface > Interface** (or **Experimental > 2027 preview**).
+> - The 2027 interface. A new install starts with it unless you pick Classic; to switch, untick **Edit > Preferences > Experimental > 2027 preview** and the Classic interface is back.
 > - You get the **Ember** look, a **Tool Shelf** with the brushes in seven families, and a **Stroke Dock** with Size, Intensity and a Falloff curve, floating over the 3D view.
 > - Every brush and every key works exactly as before. Switching it off brings the Classic look back as it was.
 

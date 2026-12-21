@@ -5599,8 +5599,8 @@ constexpr Entry kItalian[] = {
     // --- 2027 preview ---
     {"2027 preview",
      "Anteprima 2027"},
-    {"A first look at the 2027 interface: the Ember look (graphite glass, ember for what is active), a Tool Shelf with the brushes in seven families and a Stroke Dock with Size, Intensity and a Falloff curve, over the 3D view. Every brush and every key works as before. Off by default; switching it off brings the Classic look back exactly as it was.",
-     "Un primo sguardo all'interfaccia 2027: l'aspetto Ember (vetro grafite, brace per ciò che è attivo), uno Scaffale strumenti con i pennelli in sette famiglie e una Barra del tratto con Dimensione, Intensità e una curva di Decadimento, sopra la vista 3D. Ogni pennello e ogni tasto funziona come prima. Disattivata di default; disattivandola torna l'aspetto Classic esattamente com'era."},
+    {"The 2027 interface, which a new install starts with; untick this to go back to Classic.",
+     "L'interfaccia 2027, quella di una nuova installazione; deseleziona per tornare a Classico."},
     {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.",
      "Raggio del pennello in pixel dello schermo (da 0,5 a 800). [ e ] lo cambiano del 10 per cento. Trascina, oppure Ctrl+clic per digitarlo."},
     {"Draw the Tool Shelf and Stroke Dock as solid panels, not tinted glass over the model (the clearest text on bright clay).",

@@ -361,9 +361,7 @@ void App::drawExperimental2027() {
         ui::ActionButton(*this, "config.back_to_layout", ImVec2(-FLT_MIN, 0.0f), ui::Look::IconLabel);
     }
     ui::HelpText("2027 preview", nullptr,
-                 "A first look at the 2027 interface: the Ember look (graphite glass, ember for what is active), a Tool Shelf with the "
-                 "brushes in seven families and a Stroke Dock with Size, Intensity and a Falloff curve, over the 3D view. Every brush "
-                 "and every key works as before. Off by default; switching it off brings the Classic look back exactly as it was.",
+                 "The 2027 interface, which a new install starts with; untick this to go back to Classic.",
                  "Preferences > Experimental");
     if (!uiPrefs_.preview2027) return;
     ImGui::Indent(14.0f * uiScale_);

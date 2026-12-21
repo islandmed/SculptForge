@@ -1141,7 +1141,7 @@ void App::registerShellActions() {
                                          (layoutKind == 1 ? ", SculptForge layout" : ", Classic layout")};
                    }});
     commands_.add({"ui_2027",
-                   "The 2027 preview (Preferences > Experimental): the Ember look, the Tool Shelf and the Stroke Dock. Off by default; off puts "
+                   "The 2027 preview (Preferences > Experimental): the Ember look, the Tool Shelf and the Stroke Dock. A new install starts with it; off puts "
                    "the Classic look and layout back as they were.",
                    {{"on", ParamSpec::Type::Bool, "Turn the preview on or off (default: unchanged).", false},
                     {"light", ParamSpec::Type::Bool, "The light variant, Daylight Atelier.", false},

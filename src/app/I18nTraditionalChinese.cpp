@@ -7911,8 +7911,8 @@ constexpr Entry kTraditionalChinese[] = {
     // --- 2027 preview ---
     {"2027 preview",
      "2027 預覽"},
-    {"A first look at the 2027 interface: the Ember look (graphite glass, ember for what is active), a Tool Shelf with the brushes in seven families and a Stroke Dock with Size, Intensity and a Falloff curve, over the 3D view. Every brush and every key works as before. Off by default; switching it off brings the Classic look back exactly as it was.",
-     "搶先體驗 2027 介面：Ember 外觀（石墨玻璃，使用中的項目為炭火色）、把筆刷分為七個系列的工具架，以及具備大小、強度與衰減曲線的筆觸工作列，覆蓋在 3D 檢視上。所有筆刷和按鍵的用法與以前相同。預設關閉；關閉後 Classic 外觀會原樣恢復。"},
+    {"The 2027 interface, which a new install starts with; untick this to go back to Classic.",
+     "2027 介面，全新安裝會以它開始；取消勾選即可回到經典介面。"},
     {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.",
      "筆刷半徑，單位為螢幕像素（0.5 到 800）。[ 和 ] 每次變更百分之十。可拖曳，或按住 Ctrl 點擊後輸入數值。"},
     {"Draw the Tool Shelf and Stroke Dock as solid panels, not tinted glass over the model (the clearest text on bright clay).",
