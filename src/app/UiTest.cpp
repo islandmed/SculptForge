@@ -2051,6 +2051,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "focus_mode") return app_.layout_.focusMode ? 1.0 : 0.0; // Shift+Tab / View > Hide all panels
     if (name == "focus_hint_seen") return app_.layout_.focusHintSeen ? 1.0 : 0.0;
     if (name == "shelves_hidden") return double(app_.layout_.shelvesHidden); // bits: 1 top, 2 left, 4 right, 8 bottom
+    if (name == "header_strips") return double((app_.shell_.topInHeader ? 1 : 0) + (app_.shell_.railInHeader ? 2 : 0)); // the 2027 panel header
     if (name == "left_tray") return app_.layout_.leftTrayOpen ? double(app_.layout_.leftTray.size()) : -1.0;
     if (name == "right_tray") return app_.layout_.rightTrayOpen ? double(app_.layout_.rightTray.size()) : -1.0;
     if (name == "ui_config") {

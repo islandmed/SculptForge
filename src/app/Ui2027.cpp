@@ -1416,8 +1416,10 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     const float s = uiScale_;
     const bool touch = touchLayout();
     p27_.hintDrawn = false;
-    const float margin = 12.0f * s;
+    const bool column = calm2027(); // (the calm shelf is one full-height column down the view's left side)
+    const float margin = (column ? 10.0f : 12.0f) * s;
     const bool away = moreSpace2027(); // more space: the shelf is away with every other panel (the pill below brings them back)
+    column2027W_ = 0.0f;
     if (!p27_.pocketInit && calm2027() && pocketCanvas(canvas, s)) { // a phone, upright: the Tool Shelf starts as its labeled "Tools" pill (a tap opens it)
         p27_.pocketInit = true;
         uiPrefs_.preview2027Hidden |= 1;
@@ -1432,6 +1434,7 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     // is a control too: a click on a dot turns the view).
     const CanvasRect& axis = p27_.axisRect;
     if (axis.w > 0.0f && axis.x < canvas.x + margin + 260.0f * s && axis.x + axis.w > canvas.x + margin) top = std::max(top, axis.y + axis.h + 6.0f * s);
+    if (column && wantOpen) top = canvas.y + 8.0f * s; // (the view-axis widget steps right of the column: column2027W_)
     p27_.shelf = {};
     p27_.flyoutRect = {};
     const ImGuiIO& scrimIo = ImGui::GetIO();
@@ -1516,7 +1519,10 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     const float tileW = 70.0f * s, pad = 8.0f * s, gap = 4.0f * s, headH = 22.0f * s;
     float tileH = 52.0f * s;
     const bool oneColumn = touch && calm2027(); // (two columns stood over the model on a small tablet)
-    const float avail = std::max(0.0f, dockTop - 8.0f * s - top - 2.0f * pad - headH - gap);
+    // The column runs to the bottom of the view, unless the bar is wide enough to reach under it: then it ends above the bar.
+    const bool underDock = !column || (p27_.dock.w > 0.0f && p27_.dock.x < canvas.x + margin + 2.0f * pad + tileW + 4.0f * s);
+    const float bottom = underDock ? dockTop - 8.0f * s : canvas.y + canvas.h - 8.0f * s;
+    const float avail = std::max(0.0f, bottom - top - 2.0f * pad - headH - gap);
     int perCol = std::max(1, int(std::floor((avail + gap) / (tileH + gap))));
     const int tileCount = calm2027() ? kTileCount - 1 : kTileCount; // (calm: the Library is the dock's tile, one home)
     int cols = std::clamp((tileCount + perCol - 1) / perCol, 1, 3);
@@ -1529,7 +1535,9 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     const float w = 2.0f * pad + float(cols) * tileW + float(cols - 1) * gap;
     const float contentH = headH + gap + float(perCol) * tileH + float(perCol - 1) * gap;
     const int minRows = oneColumn ? 4 : (tileCount + 2) / 3;
-    const float h = std::min(2.0f * pad + contentH, std::max(2.0f * pad + headH + gap + float(minRows) * tileH + float(minRows - 1) * gap, dockTop - 8.0f * s - top));
+    float h = std::min(2.0f * pad + contentH, std::max(2.0f * pad + headH + gap + float(minRows) * tileH + float(minRows - 1) * gap, bottom - top));
+    if (column && cols == 1) h = std::max(h, bottom - top);
+    if (column) column2027W_ = e * (margin + w);
     ImVec2 pos(canvas.x + margin, top);
     p27_.shelfTop = top;
     p27_.shelf = {pos.x, pos.y, w, h};

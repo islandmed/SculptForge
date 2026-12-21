@@ -2478,6 +2478,17 @@ ShellMetrics App::shellMetrics() const {
         if (touchLayout() && bench2027Base()) m.titleH = std::max(m.titleH, 52.0f); // (the Bench pill is the only Bench switcher on touch: a 44 pt target inside the bar)
         if (libraryBrowser_.open() && !cleanView_) m.libraryH = LibraryBrowser::height(layout_, uiScale_); // (overlaid side shelves start below it)
         if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
+        if (calm2027() && !phone2027() && gap <= 0.0f) { // the tool row and the view rail are the right panel's header
+            bool view = false, wide = false;
+            for (const std::string& id : layout_.rightShelf) {
+                if (id == "sep") continue;
+                if (foldsIntoView(id, true)) view = true;
+                else if (id.rfind("control:", 0) == 0 || id.rfind("widget.tile.", 0) == 0 || id == "widget.color") wide = true;
+                else ++m.headerRail;
+            }
+            m.headerRail = wide ? 0 : m.headerRail + (view ? 1 : 0); // (a slider or a tile on the rail: it needs its column)
+            if (touchLayout()) m.headerCell = m.headerRailRowH = 44.0f, m.headerTopH = 52.0f;
+        }
         return m;
     }
     ShellMetrics m;
@@ -4346,12 +4357,24 @@ void App::drawEdges() {
 
 void App::drawShelf(int shelf, const CanvasRect& r) {
     const float s = uiScale_;
-    const bool vertical = shelf == kShelfLeft || shelf == kShelfRight;
+    // (the 2027 header: the right shelf lies down as wrapped rows of buttons)
+    const bool railRow = shelf == kShelfRight && shell_.railInHeader;
+    const bool header = railRow || (shelf == kShelfTop && shell_.topInHeader);
+    const bool vertical = !railRow && (shelf == kShelfLeft || shelf == kShelfRight);
+    railCellW_ = 0.0f;
+    if (railRow) {
+        shelfFit_[kShelfRight] = touchLayout() ? 1.1f : 1.0f; // (40 px buttons, 44 under a finger)
+        const float cell = (touchLayout() ? 44.0f : 36.0f) * s, avail = r.w - 8.0f * s, gap = 2.0f * s;
+        const int n = std::max(1, shellMetrics().headerRail), perRow = std::max(1, int((avail + gap) / (cell + gap)));
+        const int cols = std::min(n, perRow);
+        railCellW_ = std::floor((avail - float(cols - 1) * gap) / float(cols));
+    }
     const ImVec2 pad = shelf == kShelfTop      ? ImVec2(6.0f * s, 4.0f * s)
                        : shelf == kShelfBottom ? ImVec2(6.0f * s, 3.0f * s)
                        : shelf == kShelfLeft   ? ImVec2(6.0f * s, 6.0f * s)
+                       : railRow               ? ImVec2(4.0f * s, 2.0f * s)
                                                : ImVec2(4.0f * s, 6.0f * s);
-    if (!beginShellWindow(kShelfWindows[shelf], r, theme::shellBg, pad,
+    if (!beginShellWindow(kShelfWindows[shelf], r, header ? theme::panelBg : theme::shellBg, pad,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse, false)) {
         ImGui::End();
         return;
@@ -4428,7 +4451,10 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             moreItems.push_back(i);
             continue;
         }
-        if (!vertical && !lineStart && prevShown >= 0) {
+        if (railRow && item == "sep") continue;
+        if (railRow) {
+            if (!rects.empty() && rects.back().Max.x + 2.0f * s + railCellW_ <= r.x + r.w - pad.x + 1.0f) ImGui::SameLine(0.0f, 2.0f * s);
+        } else if (!vertical && !lineStart && prevShown >= 0) {
             const std::string& prev = list[size_t(prevShown)];
             ImGui::SameLine(0.0f, prev == "sep" || item == "sep" ? 0.0f : segmentPair(prev, item) ? 1.0f * s : 4.0f * s);
         }
@@ -4729,8 +4755,11 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
     };
     // A side column's items never run past its padding: wider than that, the column would scroll sideways (dm4nd on
     // Discord: at some UI scales the 76 / 44 px tiles were a few pixels wider than the column's inside).
-    auto fitW = [&](float w) { return vertical ? std::min(w, std::floor(winW - 2.0f * padX)) : w; };
-    const float rowH = 26.0f * s;
+    auto fitW = [&](float w) {
+        if (shelf == kShelfRight && railCellW_ > 0.0f) return railCellW_;
+        return vertical ? std::min(w, std::floor(winW - 2.0f * padX)) : w;
+    };
+    const float rowH = shelf == kShelfTop && shell_.topInHeader && touchLayout() ? 44.0f * s : 26.0f * s;
     if (item == "sep") {
         if (vertical) {
             ImGui::Dummy(ImVec2(winW - 2.0f * padX, 4.0f * s));

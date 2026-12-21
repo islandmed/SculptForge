@@ -3430,6 +3430,8 @@ private:
     int menuRectChanges_ = 0;
     std::map<std::string, std::string> menuSection_; // each task menu's last section (palette id)
     void drawShelf(int shelf, const CanvasRect& rect);
+    float railCellW_ = 0.0f;     // the view rail lying in the panel header: one button's width (0: a column)
+    float column2027W_ = 0.0f;   // the 2027 Tools column's width while it stands at the canvas' left (the corner gizmo keeps clear)
     void drawEdges();                      // every panel's edge line: click to open or close, drag to resize (Shell.cpp)
     EdgeMetrics edgeMetrics() const;       // what computeEdges needs from the window and the input
     float edgeSize(int id) const;          // the size a drag on that edge works in (logical px)
