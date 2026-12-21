@@ -311,8 +311,8 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                                 ImGuiCond_Always, ImVec2(0.0f, 1.0f));
         p27_.barMenu = ImVec4(0, 0, 0, 0);
         if (ImGui::BeginPopup("##bar2027.menu")) {
-            const ImVec2 at = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-            p27_.barMenu = ImVec4(at.x, at.y, size.x, size.y);
+            const ImVec2 menuAt = ImGui::GetWindowPos(), menuSize = ImGui::GetWindowSize();
+            p27_.barMenu = ImVec4(menuAt.x, menuAt.y, menuSize.x, menuSize.y);
             std::vector<std::string> v = barSlots2027();
             const auto it = std::find(v.begin(), v.end(), p27_.barMenuSlot);
             const int at = it == v.end() ? -1 : int(it - v.begin());
