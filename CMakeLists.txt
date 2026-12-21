@@ -753,6 +753,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelHardwareTier.cpp
     src/app/CrashLog.cpp
     src/app/App.cpp
+    src/app/AppLifecycle.cpp
     src/app/Precision.cpp
     src/app/AsyncStroke.cpp
     src/app/Demo.cpp
@@ -3312,7 +3313,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The Welcome back card stays unanswered until restored or declined, across quits, kills and autosaves (the real app and
     # UI test runs on one settings folder: tests/recovery/check_recovery_card.py; three parts, each well under the 20 s budget).
     if(UNIX AND NOT APPLE AND Python3_Interpreter_FOUND)
-      foreach(half answer answered held copies)
+      foreach(half answer answered held copies background)
         add_test(NAME ui_recovery_unanswered_${half} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery/check_recovery_card.py
                  $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/recovery-card-test-${half} ${half})
         set_tests_properties(ui_recovery_unanswered_${half} PROPERTIES LABELS ui TIMEOUT 300)

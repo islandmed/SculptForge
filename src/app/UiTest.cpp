@@ -5918,7 +5918,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::AppFinish: {
         run([this, verb = found->second] {
             app_.projectTest_ = true;
-            if (verb == StepVerb::AppBackground) app_.saveForBackground();
+            if (verb == StepVerb::AppBackground) {
+#ifndef SF_IOS // SDL's own calls, as Android's pause makes them: they reach the app only through its watcher (AppLifecycle.cpp)
+                SDL_OnApplicationWillEnterBackground();
+                SDL_OnApplicationDidEnterBackground();
+#else
+                app_.saveForBackground();
+#endif
+            }
             else if (verb == StepVerb::AppTick) app_.tickProject(0.0f);
             else app_.finishProject();
             app_.projectTest_ = false;
@@ -5927,7 +5934,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::AppForeground: {
+#ifndef SF_IOS // (as Android's resume: the loop does the rest, AppLifecycle.cpp)
+        run([] { SDL_OnApplicationWillEnterForeground(), SDL_OnApplicationDidEnterForeground(); });
+#else
         run([this] { app_.setPerfSessionAsleep(false), app_.storeForeground(true); });
+#endif
         wait(1.2f); // (the stand-in answers on the next poll, twice a second)
         break;
     }

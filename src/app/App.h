@@ -3047,7 +3047,7 @@ private:
     void dropKeptAutosave();
     void showRecoveryCardForTest();
     std::string autosaveProjectName() const;
-    void markBackgroundSaved(); // the iPad: the marker file BackgroundRestore.h reads
+    void markBackgroundSaved(); // the iPad, Android: the marker file BackgroundRestore.h reads
     float instancePollTimer_ = 0.0f;
     bool instanceLockWaiting_ = false; // started without the one-copy lock (an update's restart): no prefs or autosave written until it is taken
     std::string instanceQueuedOpen_;   // a file opened by another launch while the lock was missing: opened once it is taken (PanelProject.cpp)
@@ -5119,6 +5119,13 @@ private:
     static constexpr double kFocusedActiveSeconds = 2.0;
     bool windowFocused_ = false; // keyboard focus (SDL_EVENT_WINDOW_FOCUS_GAINED / _LOST)
     bool inBackground_ = false;  // the iPad app is in the background: no frames (SDL_EVENT_WILL_ENTER_BACKGROUND)
+    // To the background and back (AppLifecycle.cpp): SDL tells event watchers only. The save happens in the watcher; the rest waits
+    // for the loop (lifecycleRun, true when there was something: draw a frame).
+    static bool SDLCALL lifecycleWatch(void* self, SDL_Event* e);
+    void lifecycleWatchStart(bool on);
+    bool lifecycleRun();
+    std::atomic<uint32_t> lifecyclePending_{0}; // what a watcher saw that the loop still has to do
+    bool lifecycleWatching_ = false;
     bool windowHidden_ = false;  // the iPad's window is minimised or has no pixels: no frames either (WindowVisibility.h)
     void windowVisibilityEvent(const SDL_Event& event); // (iOS: minimised, hidden or no pixels)
     void saveForBackground();    // the sculpt and the preferences, now (DID_ENTER_BACKGROUND, a minimised window)

@@ -271,6 +271,7 @@ bool App::init(const AppOptions& options) {
         return false;
     }
     mainWindowHidden_ = splashEnabled_;
+    lifecycleWatchStart(true); // to the background and back: SDL tells watchers only (AppLifecycle.cpp)
     wintab_.open(window_); // Windows: pressure from a tablet driver without Windows Ink (Wintab.h)
     // Focused from the start when the window system says so: the FOCUS_GAINED event can come before the loop runs.
     windowFocused_ = (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0;
@@ -486,6 +487,7 @@ bool App::init(const AppOptions& options) {
 }
 
 void App::shutdown() {
+    lifecycleWatchStart(false);
     // The network workers: cancelled now, joined at the end of the teardown (2 s at most), before anything they could
     // touch is gone. Detached, an update check still in a TLS handshake ran into the exit's cleanup (a crash on quit).
     ai::abortHttp();
@@ -804,6 +806,7 @@ int App::runUiTest(int w, int h, int fps) {
         while (SDL_PollEvent(&e)) // the script provides all input (its SpaceMouse is a virtual joystick)
             if (e.type >= SDL_EVENT_JOYSTICK_AXIS_MOTION && e.type < SDL_EVENT_GAMEPAD_AXIS_MOTION) spaceMouseEvent(e);
             else if (e.type >= SDL_EVENT_GAMEPAD_AXIS_MOTION && e.type <= SDL_EVENT_GAMEPAD_REMAPPED) controllerEvent(e);
+        lifecycleRun(); // (app_background / app_foreground go through SDL's own calls)
         if (demo_->finished()) {
             if (finalFrame) break;
             finalFrame = true; // one more frame, for a failure screenshot
@@ -1462,6 +1465,7 @@ int App::run() {
         phases = 0;
         mark();
         while (SDL_PollEvent(&e)) onEvent(e);
+        if (lifecycleRun()) draw = true; // back in front (Android: AppLifecycle.cpp)
 #ifdef SF_IOS
         if (inBackground_ || windowHidden_) { // (no GL calls until the app is in front again: the next event wakes the loop)
             if (SDL_WaitEvent(&e)) onEvent(e);
@@ -2321,9 +2325,7 @@ void App::saveForBackground() {
     tickProject(0.0f);
     setPerfSessionAsleep(true);
     autosavePrefs(true);
-#ifdef SF_IOS
     markBackgroundSaved(); // (after the autosave: the next start restores it without the crash prompt)
-#endif
 }
 
 void App::handleEvent(const SDL_Event& event) {
@@ -2432,21 +2434,18 @@ void App::dispatchEvent(const SDL_Event& event) {
     case SDL_EVENT_WILL_ENTER_BACKGROUND: // iPadOS ends an app that draws with OpenGL in the background: no frames until back
         inBackground_ = true;
         break;
-#endif
-#if defined(__ANDROID__) || defined(SF_IOS)
+    // (SDL queues none of these today, so the iPad goes by its window: windowVisibilityEvent. Android and the desktop: AppLifecycle.cpp)
     case SDL_EVENT_DID_ENTER_BACKGROUND:
         saveForBackground();
         trimProcessMemory(); // (Play's memory vitals count the background app's resident memory: give the freed heap back)
         break;
-    case SDL_EVENT_LOW_MEMORY: // Android's onTrimMemory (SDLActivity), iPadOS's memory warning
+    case SDL_EVENT_LOW_MEMORY: // iPadOS's memory warning
         trimProcessMemory();
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
         setPerfSessionAsleep(false);
-#ifdef SF_IOS
         inBackground_ = false;
         windowHidden_ = window_ && (SDL_GetWindowFlags(window_) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN));
-#endif
         storeForeground(true); // (a Play build: the purchases may have changed meanwhile; PanelStoreMembership.cpp)
         break;
 #endif
