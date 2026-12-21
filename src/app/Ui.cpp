@@ -943,10 +943,16 @@ void HelpAction(App& app, const char* actionId) {
     g_help.path = a->palette;
     g_help.command = a->command;
     g_help.disabled = a->enabled && !a->enabled();
-    g_help.description = tr(a->description);
+    // The active key style's keys (chet9999, 12-21: with the Blender keys the help still said Alt subtracts): Blender's and Maya's invert with Ctrl.
+    const bool ctrlInverts = app.ctrlInverts();
+    const bool raise = ctrlInverts && a->id == "draw.raise", lower = ctrlInverts && a->id == "draw.lower";
+    g_help.description = raise ? tr("Brushes add to the surface. Hold Ctrl to subtract for one stroke.")
+                         : lower ? tr("Brushes subtract from the surface. Hold Ctrl to add for one stroke.")
+                                 : tr(a->description);
     if (brushTypeOfAction(a->id) >= 0) // (ModifierBrush.cpp)
-        g_help.description += std::string(" ") + tr("Shift+click: hold Shift to use it instead of Smooth. Ctrl+click: hold "
-                                                     "Ctrl to use it instead of the mask.");
+        g_help.description += std::string(" ") + tr(ctrlInverts ? "Shift+click: hold Shift to use it instead of Smooth."
+                                                                : "Shift+click: hold Shift to use it instead of Smooth. Ctrl+click: hold "
+                                                                  "Ctrl to use it instead of the mask.");
     if (const Command* c = a->command.empty() ? nullptr : app.commands().find(a->command)) {
         if (g_help.description.empty()) g_help.description = tr(c->description);
         g_help.params = c->params;

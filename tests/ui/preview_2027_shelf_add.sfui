@@ -1,0 +1,82 @@
+# The calm 2027 layout (the default): what someone adds to a shelf is in sight at once and flashes, or the status line says where it is
+# (chet9999, 0.16.19: Add to the top shelf put Dynamic at the end of the header's tool row, behind its Options button, and said "Added to the
+# shelf"; the left shelf and the brush row are folded in this layout, so an add there landed out of sight too). Also: Dynamic has a star in
+# the bar's More drawer, Solo stands on the view rail (not inside the View button), and the tooltips name the active key set's keys.
+# Run at 1440, 2880 and an iPad held upright (touch). Shots: ui-shots/preview_2027_shelf_add_*/.
+run new_sphere subdivisions=3
+menu_size 0
+wait_idle 10
+run ui_2027 on=true light=false
+wait_idle 30
+expect_value calm_2027 == 1
+expect_value shelves_hidden == 10
+expect_value shelf_has_draw.dynamic == 1
+
+# Add to the top shelf: Dynamic was there, behind Options. It moves (no second copy) to just after the tools, in sight, and flashes.
+click "Viewport Look##tool.display"
+expect "Tool/Backface culling##display"
+right_click "Tool/Backface culling##display"
+expect_value touch_pin_menu == 1
+click "Add to the top shelf"
+wait 0.1
+expect_value "shelf_has_control:tool.display/Backface culling" == 1
+expect_value shelf_flash_seen == 1
+expect_status "Added to the top shelf"
+shot 01_top_added
+wait 2
+
+# The left shelf is folded in this layout: adding to it opens it, the item flashes there.
+right_click "Tool/Backface culling##display"
+click "Add to the left shelf"
+wait 0.1
+expect_value shelves_hidden == 8
+expect_value shelf_flash_seen == 1
+expect_status "Added to the left shelf"
+shot 02_left_added
+wait 2
+
+# The brush row, folded too: it opens, and the item lands before its [+] tile.
+right_click "Tool/Backface culling##display"
+click "Add to the bottom shelf"
+wait 0.1
+expect_value shelves_hidden == 0
+expect_value shelf_flash_seen == 1
+expect_status "Added to the bottom shelf"
+shot 03_bottom_added
+wait 2
+
+# The right shelf (the view rail in the header).
+right_click "Tool/Backface culling##display"
+click "Add to the right shelf"
+wait 0.1
+expect_value "shelf_has_control:tool.display/Backface culling" == 4
+expect_value shelf_flash_seen == 1
+expect_status "Added to the right shelf"
+click "Viewport Look##tool.display"
+
+# Solo is on the view rail, its own labeled button.
+expect "Solo##part.solo"
+shot 04_rail_solo
+
+# Dynamic and Detail in the bar's More drawer, each with a star that puts it on the bar.
+click "More##bar2027.more"
+wait_idle 5
+expect "##barstar.dynamic"
+click "##barstar.dynamic"
+wait_idle 5
+expect_value "bar_slot:dynamic" >= 0
+click "##bar.dynamic"
+wait_idle 5
+expect_value dynamic == 1
+expect "##barstar.detail"
+# (room for it: X and Add / Sub off the bar; they stay in More)
+click "##barstar.sym_x"
+click "##barstar.addsub"
+wait_idle 5
+click "##barstar.detail"
+wait_idle 5
+expect_value "bar_slot:detail" >= 0
+shot 05_more_dynamic_detail
+click "More##bar2027.more"
+wait_idle 5
+shot 06_bar_dynamic_detail
