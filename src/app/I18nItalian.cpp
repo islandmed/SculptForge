@@ -5050,6 +5050,8 @@ constexpr Entry kItalian[] = {
      "Questo codice membro è stato usato su 6 nuovi dispositivi negli ultimi 90 giorni, quindi ora non può accedere un altro. I dispositivi già connessi continuano a funzionare. Serve aiuto? Rispondi alla tua email di benvenuto."},
     {"Your yearly membership includes this app, also after it ends, unless the payment is refunded or disputed. Go online at least once every 90 days.",
      "Il tuo abbonamento annuale include questa app, anche dopo la sua fine, a meno che il pagamento non venga rimborsato o contestato. Vai online almeno una volta ogni 90 giorni."},
+    {"The membership service can't tell yet whether your membership includes this app. The app asks again by itself when you're online. With a yearly membership, wait before you buy it.",
+     "Il servizio abbonamenti non può ancora dire se il tuo abbonamento include questa app. L'app lo richiede da sola quando sei online. Con un abbonamento annuale, aspetta prima di acquistarla."},
     {"A yearly membership paid at its full price includes this app. With any other membership, try it free or own it with one payment.",
      "Un abbonamento annuale pagato a prezzo pieno include questa app. Con qualsiasi altro abbonamento, provala gratis o acquistala con un solo pagamento."},
     {"A yearly membership paid at its full price includes this app: sign in with the member code from your welcome mail.",

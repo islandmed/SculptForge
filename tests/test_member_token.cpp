@@ -310,6 +310,9 @@ TEST(member_token_own_is_not_membership) {
 TEST(member_token_owned_grant_outlives_the_membership) {
     State s = granted();
     CHECK(!appOwned(s, kNow + 2 * kD)); // (a plain grant: a member, nothing owned)
+    CHECK(!(s.flags & (kOwned | kOwnUnchecked | kNotOwned))); // (and nothing said about it)
+    CHECK(fold(s, fx::kGrantNotOwned, kNow + 2 * kD) == Answer::Granted); // (a clear no: a member still)
+    CHECK((s.flags & kNotOwned) && entitled(s, kNow + 2 * kD) && !appOwned(s, kNow + 2 * kD));
     State o = granted(fx::kGrantOwnedCancelled);
     CHECK(entitled(o, kNow) && appOwned(o, kNow + 2 * kD));
     observe(o, kNow + 5 * kD);

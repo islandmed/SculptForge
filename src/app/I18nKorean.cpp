@@ -7717,6 +7717,8 @@ constexpr Entry kKorean[] = {
      "이 멤버 코드는 지난 90일 동안 새 기기 6대에서 사용되어 지금은 새 기기에서 로그인할 수 없습니다. 이미 로그인한 기기는 계속 작동합니다. 도움이 필요하면 환영 메일에 답장하세요."},
     {"Your yearly membership includes this app, also after it ends, unless the payment is refunded or disputed. Go online at least once every 90 days.",
      "연간 멤버십에는 이 앱이 포함되며, 결제가 환불되거나 이의가 제기되지 않는 한 멤버십이 끝난 후에도 사용할 수 있습니다. 90일에 한 번 이상 온라인에 연결하세요."},
+    {"The membership service can't tell yet whether your membership includes this app. The app asks again by itself when you're online. With a yearly membership, wait before you buy it.",
+     "멤버십에 이 앱이 포함되는지 멤버십 서비스에서 아직 확인할 수 없습니다. 온라인일 때 앱이 자동으로 다시 확인합니다. 연간 멤버십이라면 구매하지 말고 기다려 주세요."},
     {"A yearly membership paid at its full price includes this app. With any other membership, try it free or own it with one payment.",
      "정가로 결제한 연간 멤버십에는 이 앱이 포함됩니다. 그 외 멤버십이라면 무료로 체험하거나 일회성 결제로 소장하세요."},
     {"A yearly membership paid at its full price includes this app: sign in with the member code from your welcome mail.",

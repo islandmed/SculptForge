@@ -8587,6 +8587,8 @@ constexpr Entry kJapanese[] = {
      "このメンバーコードは過去 90 日間に 6 台の新しいデバイスで使用されたため、現在は新しいデバイスでサインインできません。サインイン済みのデバイスは引き続き使えます。お困りの場合は、ウェルカムメールにご返信ください。"},
     {"Your yearly membership includes this app, also after it ends, unless the payment is refunded or disputed. Go online at least once every 90 days.",
      "年額メンバーシップにはこのアプリが含まれ、終了後もお使いいただけます（お支払いが返金された場合や、異議申し立てがあった場合を除きます）。90 日に一度はオンラインにしてください。"},
+    {"The membership service can't tell yet whether your membership includes this app. The app asks again by itself when you're online. With a yearly membership, wait before you buy it.",
+     "このアプリがメンバーシップに含まれるかどうか、メンバーシップサービスではまだ確認できません。オンラインのときにアプリが自動でもう一度確認します。年額メンバーシップの方は、購入せずにお待ちください。"},
     {"A yearly membership paid at its full price includes this app. With any other membership, try it free or own it with one payment.",
      "通常価格でお支払いの年額メンバーシップには、このアプリが含まれます。それ以外のメンバーシップの方は、無料で試すか、1回のお支払いで買い切り購入できます。"},
     {"A yearly membership paid at its full price includes this app: sign in with the member code from your welcome mail.",

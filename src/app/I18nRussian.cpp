@@ -8570,6 +8570,8 @@ constexpr Entry kRussian[] = {
      "За последние 90 дней этот код участника использовали на 6 новых устройствах, поэтому сейчас войти с ещё одного нельзя. Устройства, на которых вход уже выполнен, продолжают работать. Нужна помощь? Ответьте на приветственное письмо."},
     {"Your yearly membership includes this app, also after it ends, unless the payment is refunded or disputed. Go online at least once every 90 days.",
      "Ваша годовая подписка включает это приложение, в том числе после её окончания, если платёж не возвращён и не оспорен. Подключайтесь к интернету хотя бы раз в 90 дней."},
+    {"The membership service can't tell yet whether your membership includes this app. The app asks again by itself when you're online. With a yearly membership, wait before you buy it.",
+     "Сервис подписок пока не может сказать, включает ли ваша подписка это приложение. Приложение само спросит ещё раз, когда вы будете в сети. С годовой подпиской подождите с покупкой."},
     {"A yearly membership paid at its full price includes this app. With any other membership, try it free or own it with one payment.",
      "Годовая подписка, оплаченная по полной цене, включает это приложение. С любой другой подпиской попробуйте его бесплатно или купите одним платежом."},
     {"A yearly membership paid at its full price includes this app: sign in with the member code from your welcome mail.",

@@ -687,7 +687,7 @@ test("a yearly trial, a $0 or credit-covered year, a hand-marked or test payment
         assert.equal(onRecord(env), undefined, name);
     }
     const env = await yearlyEnv(Array.from({ length: 12 }, () => invoice("month", { amount: 500 })), { subs: [sub()] });
-    assert.equal((await ask(env)).flags, token.FLAG_RENEWING); // (twelve paid months are no year)
+    assert.equal((await ask(env)).flags, token.FLAG_RENEWING | token.FLAG_NOT_OWNED); // (twelve paid months are no year)
 });
 
 test("less than the full price in money earns nothing: coupons, balance, credit grants, a lower line, an unpaid credit", async () => {

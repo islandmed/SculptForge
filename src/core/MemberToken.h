@@ -24,7 +24,8 @@
 // answer says the app is theirs and they are not a member now; a member's grant says it with kOwned. Either holds for
 // kOwnLifetime after its iat, offline too, and each check online renews it, so it lasts as long as the payment does: a
 // returned one ends it at the next check (a grant with neither flag, or a refusal). kOwnUnchecked on a grant leaves what is
-// held as it is, its end too. The same stale, replay, install, member and clock rules apply.
+// held as it is, its end too. kNotOwned: the payments were read and the app isn't theirs; a grant with none of the three comes
+// from a service that doesn't look (yet), so the app never says "not included" from it. The same stale, replay, install, member and clock rules apply.
 //
 // Time is the latest of the clock and what this install has reached: the time it spent running counts too (observe), so a
 // clock that stands still or is set back a little uses a token up like one that runs.
@@ -55,7 +56,7 @@ inline constexpr int64_t kNoticeBefore = 3 * kDay;   // "Connect once to keep yo
 inline constexpr int64_t kRefreshSeconds = 12 * 3600; // asked again this often while the app runs (plus launch, foreground)
 inline constexpr size_t kInstallIdHex = 32;          // a random 128-bit install id, as lowercase hex
 
-enum Flags : uint8_t { kRenewing = 1, kPastDue = 2, kStudio = 4, kOwned = 8, kOwnUnchecked = 16 };
+enum Flags : uint8_t { kRenewing = 1, kPastDue = 2, kStudio = 4, kOwned = 8, kOwnUnchecked = 16, kNotOwned = 32 };
 enum class Kind : uint8_t { Grant = 1, Revoked = 2, Own = 3 };
 
 struct Keys {

@@ -203,6 +203,7 @@ void answer() { // (called with mu held)
            : h == "own_later"   ? kOwnLater // (asked again after 92 days)
            : h == "grant_owned" ? kGrantOwned
            : h == "grant_unchecked" ? kGrantUnchecked
+           : h == "grant_not_owned" ? kGrantNotOwned // (grant: a service that doesn't say)
                                     : kGrant;
 }
 } // namespace

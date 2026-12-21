@@ -58,6 +58,8 @@ app's one-time unlock in the store like anyone. With `KEEPER = "1"`:
   to the app). Only a "yes" read from Stripe now is ever sent as one.
 - The answer: a member's grant carries flag 8; someone whose membership ended gets a kind 3 answer (the app is theirs, no
   member perks). Both hold for 90 days and each check online renews them, so a returned payment ends it at the next check.
+- A clear "no" on a member's grant is flag 32. With none of the three flags (`KEEPER` off, or a service from before them) nobody
+  looked, and the app says it can't tell yet instead of "not included"; the next answer that knows puts that right.
 - The device limit applies as for members.
 
 Turning it on: add read access to Invoices to the restricted Stripe key, put the ids of the yearly membership's prices or products

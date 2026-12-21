@@ -17,6 +17,7 @@ export const FLAG_PAST_DUE = 2;
 export const FLAG_STUDIO = 4;
 export const FLAG_OWNED = 8;         // a member's grant: the app is also theirs, until iat + OWN_LIFETIME (older apps ignore the flag)
 export const FLAG_OWN_UNCHECKED = 16; // a member's grant: that couldn't be read just now; the app keeps what it holds
+export const FLAG_NOT_OWNED = 32;     // a member's grant: the payments were read in full and the app isn't theirs. None of 8, 16, 32: not looked at
 export const DOMAIN = new TextEncoder().encode("sculptforge-member-token-v1\0");
 export const DAY = 86400;
 export const MAX_LIFETIME = 14 * DAY;

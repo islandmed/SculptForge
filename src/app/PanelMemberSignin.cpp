@@ -173,8 +173,11 @@ void App::drawMemberSignin(bool gate) {
         if (storebilling::ownOffered()) // (a store build that sells the app: who has it already, who still buys it)
             ImGui::TextWrapped("%s", signinOwned() ? tr("Your yearly membership includes this app, also after it ends, unless the "
                                                         "payment is refunded or disputed. Go online at least once every 90 days.")
-                                                   : tr("A yearly membership paid at its full price includes this app. With any other "
-                                                        "membership, try it free or own it with one payment."));
+                                   : (signinToken_.flags & membertoken::kNotOwned)
+                                       ? tr("A yearly membership paid at its full price includes this app. With any other "
+                                            "membership, try it free or own it with one payment.")
+                                       : tr("The membership service can't tell yet whether your membership includes this app. The app "
+                                            "asks again by itself when you're online. With a yearly membership, wait before you buy it."));
         if (member && membertoken::noticeDue(signinToken_, now)) {
             ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
             ImGui::TextWrapped("%s", tr("Connect once to keep your membership active."));

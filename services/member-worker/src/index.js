@@ -367,7 +367,7 @@ export class Issuer {
         return text(404);
     }
 
-    // Is the app this customer's? true, false, or null (couldn't be read). One year paid in full earns it, also after the
+    // Is the app this customer's? true, false, null (couldn't be read), or undefined (KEEPER off: not looked at). One year paid in full earns it, also after the
     // membership (yearlyPayments), and it is worked out from Stripe's whole history each time, so there is no event to miss,
     // replay or get out of order: a refund, in part too, or a chargeback takes it away at the next check, unless another good
     // year remains. y:<customer> = { pay, at } (the payment's id and date, nothing else) only says who had it. It never
@@ -379,7 +379,7 @@ export class Issuer {
     async yearly(customer, { write = true } = {}) {
         const key = `y:${customer}`;
         const rec = await this.ctx.storage.get(key);
-        if (this.env.KEEPER !== "1") return { owns: rec ? null : false };
+        if (this.env.KEEPER !== "1") return { owns: rec ? null : undefined };
         const seen = await yearlyPayments(this.env, customer, this.fetchImpl, this.env.YEARLY_TIMEOUT_MS);
         if (seen === "denied") await this.count("yearly_denied");
         if (!seen || seen === "denied") return { owns: null };
@@ -524,7 +524,7 @@ export class Issuer {
         await this.ctx.storage.put(`c:${codeHash}`, rec);
         await this.count("granted");
         const flags = (status.renewing ? token.FLAG_RENEWING : 0) | (status.pastDue ? token.FLAG_PAST_DUE : 0) |
-            (owned === null ? token.FLAG_OWN_UNCHECKED : owned ? token.FLAG_OWNED : 0);
+            (owned === null ? token.FLAG_OWN_UNCHECKED : owned ? token.FLAG_OWNED : owned === false ? token.FLAG_NOT_OWNED : 0);
         const answer = memberUntil > now ? await this.answer(token.KIND_GRANT, { sub: member, installHash, flags, exp: memberUntil })
             : await this.answer(token.KIND_OWN, { sub: member, installHash, exp: now + token.OWN_LIFETIME });
         return pad(text(200, answer, { "Content-Type": "text/plain" }));

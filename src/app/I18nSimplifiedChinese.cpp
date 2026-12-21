@@ -7363,6 +7363,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "此会员代码在过去 90 天内已在 6 台新设备上使用，因此目前无法在新设备上登录。已登录的设备可继续使用。需要帮助？请回复您的欢迎邮件。"},
     {"Your yearly membership includes this app, also after it ends, unless the payment is refunded or disputed. Go online at least once every 90 days.",
      "您的年度会员资格包含此应用，到期后仍可使用，除非付款被退款或产生争议。请至少每 90 天联网一次。"},
+    {"The membership service can't tell yet whether your membership includes this app. The app asks again by itself when you're online. With a yearly membership, wait before you buy it.",
+     "会员服务暂时无法确认您的会员资格是否包含此应用。联网时，应用会自动再次查询。如果您是年度会员，请先不要购买。"},
     {"A yearly membership paid at its full price includes this app. With any other membership, try it free or own it with one payment.",
      "以原价付费的年度会员资格包含此应用。其他会员可免费试用，或一次付费买断。"},
     {"A yearly membership paid at its full price includes this app: sign in with the member code from your welcome mail.",

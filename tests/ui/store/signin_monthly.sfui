@@ -2,7 +2,8 @@
 # nothing by itself and says why; the trial and the purchase stay on offer, and buying opens the app.
 # Billing and sign-in builds only (CMakeLists.txt; tools/ci/store_t0.sh; the desktop stand-ins).
 env SF_STORE_FAKE_GATE 1
-env SF_SIGNIN_FAKE grant
+env SF_SIGNIN_FAKE grant_not_owned
+store_clock 2
 run new_sphere subdivisions=3
 wait 1.2
 expect_text A yearly membership paid at its full price includes this app: sign in with the member code from your welcome mail.

@@ -57,6 +57,7 @@ const cases = [
     ["kGrantOwned", "a member whose app is also theirs (flag 8)", { flags: token.FLAG_RENEWING | token.FLAG_OWNED }, current],
     ["kGrantOwnedCancelled", "the same, cancelled: the grant ends 5 days on", { flags: token.FLAG_OWNED, exp: T + 5 * DAY }, current],
     ["kGrantUnchecked", "two days later, the count couldn't be read (flag 16)", { flags: token.FLAG_RENEWING | token.FLAG_OWN_UNCHECKED, iat: T + 2 * DAY, exp: T + 16 * DAY }, current],
+    ["kGrantNotOwned", "two days later, the payments were read: not theirs (flag 32)", { flags: token.FLAG_RENEWING | token.FLAG_NOT_OWNED, iat: T + 2 * DAY, exp: T + 16 * DAY }, current],
     ["kGrantUncheckedOtherMember", "flag 16 for another member", { flags: token.FLAG_RENEWING | token.FLAG_OWN_UNCHECKED, sub: otherSub, iat: T + 2 * DAY, exp: T + 16 * DAY }, current],
     ["kRevokedLast", "a signed refusal five days after kGrant", { kind: token.KIND_REVOKED, flags: 0, iat: T + 5 * DAY, exp: T + 5 * DAY }, current],
 ];
