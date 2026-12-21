@@ -968,13 +968,14 @@ void main() {
     if (ortho) {
         clip.z += uProj[2][2] * bias; // toward the eye in depth only: x, y and w stay, so the line doesn't slide on screen
     } else {
-        // The same in perspective: x, y and w stay, and z becomes the depth of a point `s` nearer the eye. (Adding
-        // uProj[2][2] * bias to clip z, as the orthographic view does, moves the depth by bias * w / |uProj[3][2]| of view
-        // space there: with the pixel-sized bias that grows with the square of the distance, past half the way to the eye
-        // when the model is ~30x the orbit distance away, so lines of the far side shone through the front: the wireframe
-        // "leaked" after a pan or a pivot set on a near surface.) 50 = 1 / (2 x the near plane's share of the orbit
-        // distance, 0.01, Camera::nearPlane): s equals the old shift at the orbit distance, and grows with w from there.
-        float s = min(bias * 50.0, 0.5 * w); // never past the eye
+        // The same in perspective: x, y and w stay, and z becomes the depth of a point `s` nearer the eye: twice the
+        // orthographic shift (a line's samples sit up to half a pixel off the edge, and the slope there is per pixel),
+        // plus a few depth steps, which grow with the square of the distance (one 24-bit step is w^2 / (|B| 2^23) of view
+        // depth, B = uProj[3][2]) and matter once the model is many times the orbit distance away. Keep it a few pixels:
+        // anything nearer the line than `s` doesn't hide it. (50x the orthographic shift showed the buried end of a Part
+        // through the Part it was pushed into, and eye sockets and lips through a far head.)
+        float depthStep = w * w / (abs(uProj[3][2]) * 8388608.0);
+        float s = min(2.0 * bias + 4.0 * depthStep * side, 0.5 * w); // never past the eye
         clip.z += uProj[3][2] * s / (w - s);
     }
     gl_Position = clip;

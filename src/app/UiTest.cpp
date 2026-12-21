@@ -189,6 +189,7 @@
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
+//                            view_wire_px / view_wire_leak (pixels the wireframe's lines darken / those where another Part is in front),
 //                            view_stale (gh#184: the view vs the same mesh sent up whole again, mean pixel difference 0-255),
 //                            view_vs_mark (mean pixel difference to mark_view's view), view_nearer_mark (that, less the same to mark_view other's),
 //                            micro_pending_coarse (Focus Detail: tiles whose coarse shading still waits for a frame),
@@ -3165,6 +3166,47 @@ double Demo::query(const std::string& name, bool& known) const {
         size_t marks = 0;
         for (size_t i = 0; i < all.size(); i += 4) marks += std::abs(luma(all, i) - luma(solo, i)) > 25.0;
         return double(marks);
+    }
+    if (name == "view_wire_px" || name == "view_wire_leak") {
+        // The wireframe (the active Part's) as pixels the lines darken. view_wire_px: how many. view_wire_leak: those where
+        // another Part is in front, so no line may show: the view is the view with the active Part hidden, over the 5x5
+        // pixels around (a line's own half pixel at the seam and at silhouettes doesn't count).
+        const int w = 960, h = 540;
+        Camera cam = app_.camera_;
+        cam.aspect = float(w) / float(h);
+        RenderSettings plain = app_.renderSettings_;
+        plain.wireframe = false;
+        std::vector<uint8_t> wired, bare, others;
+        std::string error;
+        app_.syncScene();
+        if (!app_.renderer_.renderToImage(cam, w, h, app_.renderSettings_, wired, error) ||
+            !app_.renderer_.renderToImage(cam, w, h, plain, bare, error))
+            return -1.0;
+        Part& active = app_.doc_.parts[size_t(app_.doc_.activePart)];
+        const bool shown = active.visible;
+        active.visible = false;
+        app_.syncScene();
+        const bool ok = app_.renderer_.renderToImage(cam, w, h, plain, others, error);
+        active.visible = shown;
+        app_.syncScene();
+        if (!ok || wired.size() != bare.size() || others.size() != bare.size()) return -1.0;
+        const auto differs = [](const std::vector<uint8_t>& a, const std::vector<uint8_t>& b, size_t i, int by) {
+            return std::abs(int(a[i]) - int(b[i])) > by || std::abs(int(a[i + 1]) - int(b[i + 1])) > by || std::abs(int(a[i + 2]) - int(b[i + 2])) > by;
+        };
+        size_t lines = 0, leaked = 0;
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                if (!differs(wired, bare, (size_t(y) * w + x) * 4, 6)) continue;
+                ++lines;
+                bool behind = true;
+                for (int dy = -2; dy <= 2 && behind; ++dy)
+                    for (int dx = -2; dx <= 2 && behind; ++dx) {
+                        const size_t j = (size_t(std::clamp(y + dy, 0, h - 1)) * w + size_t(std::clamp(x + dx, 0, w - 1))) * 4;
+                        behind = !differs(bare, others, j, 2);
+                    }
+                leaked += behind;
+            }
+        return double(name == "view_wire_px" ? lines : leaked);
     }
     if (name == "view_stale") {
         // gh#184: the view as the GPU holds it after the edits so far, against the same mesh sent up whole again: the
