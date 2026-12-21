@@ -9,9 +9,9 @@ removed: **redundant controls in the 2027 interface** (one home each; the menus 
 testers:
   - Turn on Preferences > Interface > 2027: Tools, the bar, the slim right rail. Pick a brush from the bar's Brush tray; fold panels away and bring each back from its labeled tab.
   - Press Shift+Tab: everything glides away, the slim bar stays; click Show panels (or press Shift+Tab) and the panels come back where they were.
-  - View > Panels: switch each panel off and on; try Calm layout off and the preview off (Classic is exactly as before).
+  - View > Panels: switch each panel off and on; try Calm layout off, then switch to Classic (exactly as before).
   - Click a Bench in the menu bar row; right-click it; drag one of your own sideways. Press Tab twice: the Show panels tab is there; click it.
   - iPad / pen: every tab, bar control and tray tile is a 44 px target; Size, Intensity and Falloff (in More) drag and click.
 ---
 Stacked on feat/ui-2027-s3 (glass blur): land s3 first, this branch adds the calm layout on top of it. Member asks folded in: Falloff beside Intensity
-(one curve, in the dock) and fewer look-alike Clay brushes in view (the dock lists only the active family).
+(one curve, under More on the bar) and fewer look-alike Clay brushes in view (the Brush tray lists the active family).
