@@ -1,15 +1,17 @@
 {
-  "version": "0.16.17",
+  "version": "0.16.19",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Start from a parametric head"
+    "SculptForge opens in the new 2027 interface, with Roll stroke and one click back to your old layout",
+    "Roll stroke lays your brush alpha as one continuous strip",
+    "Mirror Copy follows the Gizmo"
   ],
   "support": {
     "founding": {
       "taken": 29,
       "limit": 100
     },
-    "member_requests_this_release": 10
+    "member_requests_this_release": 5
   }
 }
