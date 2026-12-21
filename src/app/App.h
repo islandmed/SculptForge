@@ -2748,6 +2748,15 @@ private:
 
     // The 2027 preview (Ui2027.cpp), Preferences > Experimental: the Ember look, the Tool Shelf and the Stroke Dock over the 3D view.
     void setPreview2027(bool on);
+    // The preview keeps the layout in use exactly as it was (the layout, the saved layout and when, ImGui's window settings) in
+    // ui.preview-before.json and puts all of it back when it goes off ("Back to my layout"); meanwhile Save my layout / Restore my saved
+    // layout work on the preview's own slot, so the member's saved layout is never touched.
+    bool keepLayoutBeforePreview2027();
+    bool restoreLayoutBeforePreview2027();
+    void backToMyLayout() { if (uiPrefs_.preview2027) setPreview2027(false); }
+    std::string preview2027BeforePath() const { return configDir_.empty() ? std::string() : configDir_ + "ui.preview-before.json"; }
+    Json preview2027Before_;           // the same, in memory (the file is for a restart in between)
+    std::string pendingIniRestore_;    // ImGui's window settings to load at the top of the next frame (never inside a window being drawn)
     void drawExperimental2027();   // its switches in Preferences > Experimental
     void drawPreview2027();        // the shelf, its flyout and the dock (after the shell, before the edge lines)
     void drawToolShelf2027(const CanvasRect& canvas, float dockTop);

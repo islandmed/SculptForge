@@ -9450,6 +9450,14 @@ constexpr Entry kRussian[] = {
     {"Sharp corner", "Острый угол"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Превращает выбранные точки в углы: кривая плавна до острой точки, затем резко поворачивает, а трубка стыкуется там под углом без сужения. Нажмите еще раз, чтобы вернуть плавную. Квадратные точки острые, круглые плавные. Также в меню правой кнопки на точке."},
+    {"Back to my layout",
+     "Вернуть мой макет"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "У предпросмотра 2027 свой сохранённый макет. Ваш остаётся как был и возвращается кнопкой «Вернуть мой макет»."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "Выключить предпросмотр 2027 и вернуть ваш макет точно таким, каким он был"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "Выключить предпросмотр 2027 и вернуть ваш макет точно таким, каким он был при включении: полки, лотки, Моя панель, размеры панелей и места окон, а также ваш сохранённый макет (предпросмотр его не трогает)."},
 };
 
 } // namespace

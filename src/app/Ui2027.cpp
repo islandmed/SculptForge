@@ -10,6 +10,7 @@
 // brings it back (click or drag); the flyout closes by its Close button, a click outside it or Esc; a press on a family tile
 // that drags onto a brush picks it; touch targets are 44 px (the dock raises its rows to that on a touch layout).
 #include "app/App.h"
+#include "app/UiLayout.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
 #include "app/ValueReset.h"
@@ -21,6 +22,8 @@
 #include <cfloat>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 namespace sf {
@@ -28,6 +31,8 @@ namespace sf {
 namespace {
 
 using ui2027::Family;
+
+std::filesystem::path fsPath(const std::string& utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
 
 constexpr ImGuiWindowFlags kPanelFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
                                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
@@ -139,7 +144,7 @@ void drawChevron(ImDrawList* dl, ImVec2 c, float r, int dir, ImU32 col) {
 
 // A labeled fold handle: click toggles it, and a drag past a few pixels toward `towards` (the edge for a fold, away from it for an
 // unfold) does too, once per press (ui-ux 3: a handle that toggles on click also follows a drag). Returns true on the toggle.
-bool foldHandle(const char* id, ImVec2 size, const char* label, int chevron, ImVec2 towards, float s, bool pill) {
+bool foldHandle(const char* id, ImVec2 size, const char* label, int chevron, ImVec2 towards, float s, bool pill, bool accentFill = false) {
     ImGui::InvisibleButton(id, size);
     const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
     static ImGuiID draggedFor = 0;
@@ -159,14 +164,16 @@ bool foldHandle(const char* id, ImVec2 size, const char* label, int chevron, ImV
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) draggedFor = 0;
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (pill || hovered || active) dl->AddRectFilled(a, b, theme::u32(active ? theme::buttonPressed : hovered ? theme::buttonHover : theme::button, pill ? 0.95f : 0.8f), 6.0f * s);
+    if (accentFill) dl->AddRectFilled(a, b, theme::u32(hovered || active ? theme::accentHover : theme::accent, 1.0f), 6.0f * s); // (the way out of a mode: easy to find)
+    else if (pill || hovered || active) dl->AddRectFilled(a, b, theme::u32(active ? theme::buttonPressed : hovered ? theme::buttonHover : theme::button, pill ? 0.95f : 0.8f), 6.0f * s);
     const ImFont* font = ImGui::GetFont();
     const float fs = font->FontSize;
     const float tw = ImGui::CalcTextSize(label).x;
     const float total = tw + 12.0f * s + 8.0f * s;
     const float x0 = a.x + (size.x - total) * 0.5f;
-    drawChevron(dl, ImVec2(x0 + 4.0f * s, (a.y + b.y) * 0.5f), 4.0f * s, chevron, theme::u32(theme::text));
-    dl->AddText(ImVec2(x0 + 12.0f * s, (a.y + b.y) * 0.5f - fs * 0.5f), theme::u32(hovered ? theme::textHover : theme::text), label);
+    const ImU32 ink = accentFill ? theme::u32(theme::textOnAccent) : theme::u32(theme::text);
+    drawChevron(dl, ImVec2(x0 + 4.0f * s, (a.y + b.y) * 0.5f), 4.0f * s, chevron, ink);
+    dl->AddText(ImVec2(x0 + 12.0f * s, (a.y + b.y) * 0.5f - fs * 0.5f), accentFill ? ink : theme::u32(hovered ? theme::textHover : theme::text), label);
     return toggled;
 }
 
@@ -176,15 +183,73 @@ bool foldHandle(const char* id, ImVec2 size, const char* label, int chevron, ImV
 // Switch, Preferences
 // ---------------------------------------------------------------------------------------------------------------------
 
+bool App::keepLayoutBeforePreview2027() {
+    Json j = Json::object();
+    j.set("version", 1.0);
+    j.set("shellLayout", double(uiPrefs_.shellLayout));
+    j.set("layout", toJson(layout_)); // all of it: the way back is exact
+    j.set("saved", storedLayout_);
+    j.set("savedAt", layoutSavedAt_);
+    const char* ini = ImGui::GetCurrentContext() ? ImGui::SaveIniSettingsToMemory(nullptr) : nullptr; // where every ImGui window was
+    j.set("ini", std::string(ini ? ini : ""));
+    preview2027Before_ = j;
+    const std::string path = preview2027BeforePath();
+    std::string err;
+    if (!path.empty() && !(uiConfigDeterministic_ && options_.uiTest.empty()) && !writeJsonAtomic(path, j, err)) {
+        SDL_Log("2027 preview: %s", err.c_str()); // (the copy in memory still brings the layout back this session)
+        return false;
+    }
+    return true;
+}
+
+bool App::restoreLayoutBeforePreview2027() {
+    Json snap = preview2027Before_;
+    const std::string path = preview2027BeforePath();
+    if (!snap.isObject() && !path.empty()) { // a restart in between: read from the settings folder
+        std::ifstream f(fsPath(path), std::ios::binary);
+        std::string err;
+        Json j;
+        if (f && Json::parse(std::string(std::istreambuf_iterator<char>(f), {}), j, err)) snap = std::move(j);
+    }
+    if (!snap.isObject() || !snap["layout"].isObject()) return false;
+    const int kind = std::clamp(int(snap["shellLayout"].asNumber(0.0)), 0, 1);
+    UiLayout layout = standardLayout(kind);
+    std::string err;
+    if (!fromJson(snap["layout"], layout, err, kind)) return false;
+    uiPrefs_.shellLayout = kind;
+    layout.customize = layout_.customize;
+    layout_ = std::move(layout);
+    storedLayout_ = snap["saved"].isObject() ? snap["saved"] : Json(); // Restore my saved layout returns to the member's own again
+    layoutSavedAt_ = storedLayout_.isObject() ? snap["savedAt"].asNumber(0.0) : 0.0;
+    pendingIniRestore_ = snap["ini"].asString();
+    dropdown_.clear();
+    updateCameraAspect();
+    layoutBaseline_ = layoutKey();
+    preview2027Before_ = Json();
+    std::error_code ec;
+    if (!path.empty()) std::filesystem::remove(fsPath(path), ec);
+    return true;
+}
+
 void App::setPreview2027(bool on) {
     if (on == uiPrefs_.preview2027) return;
     uiPrefs_.preview2027 = on;
     p27_.flyout = -1;
     if (on) {
-        uiPrefs_.preview2027Layout = uiPrefs_.shellLayout; // the Ember look comes with the SculptForge layout; switching off puts this one back
+        keepLayoutBeforePreview2027(); // before anything changes
+        uiPrefs_.preview2027Layout = uiPrefs_.shellLayout; // (older versions kept only this)
+        // The Ember look comes with the SculptForge layout. The member's saved layout stays out of reach of the preview: Save my layout and
+        // Restore my saved layout use a slot of the preview's own until it goes off (setShellLayout would otherwise rewrite the saved one).
+        storedLayout_ = Json();
+        layoutSavedAt_ = 0.0;
         setShellLayout(1);
+        status_ = "2027 preview on - Back to my layout (Preferences > Experimental) puts your layout back exactly as it was";
     } else {
-        if (uiPrefs_.preview2027Layout >= 0) setShellLayout(uiPrefs_.preview2027Layout);
+        if (restoreLayoutBeforePreview2027()) {
+            status_ = "Your layout is back exactly as it was";
+        } else { // a preview from before this kept anything: the shelves of the layout kind it found
+            if (uiPrefs_.preview2027Layout >= 0) setShellLayout(uiPrefs_.preview2027Layout);
+        }
         uiPrefs_.preview2027Layout = -1;
     }
     lookDirty_ = true;
@@ -194,6 +259,9 @@ void App::drawExperimental2027() {
     ImGui::Spacing();
     bool on = uiPrefs_.preview2027;
     if (ui::Checkbox("2027 preview##experimental.preview2027", &on)) setPreview2027(on);
+    if (uiPrefs_.preview2027) { // the labeled way back: the layout from before, exactly
+        ui::ActionButton(*this, "config.back_to_layout", ImVec2(-FLT_MIN, 0.0f), ui::Look::IconLabel);
+    }
     ui::HelpText("2027 preview", nullptr,
                  "A first look at the 2027 interface: the Ember look (graphite glass, ember for what is active), a Tool Shelf with the "
                  "brushes in seven families and a Stroke Dock with Size, Intensity and a Falloff curve, over the 3D view. Every brush "
@@ -253,6 +321,26 @@ void App::drawPreview2027() {
     const CanvasRect canvas = clearOfOverlaidShelves(shell_.canvas); // (an iPad's side shelves lie over the canvas: the panels sit between them)
     if (canvas.w <= 0.0f || canvas.h <= 0.0f) return;
     p27_.axisRect = axisGizmoRect();
+    { // The labeled way back, always in view: the layout from before the preview, exactly (also Preferences > Experimental, F3)
+        const float bs = uiScale_;
+        const ImVec2 size(std::max(120.0f * bs, ImGui::CalcTextSize(tr("Back to my layout")).x + 44.0f * bs), (touchLayout() ? 44.0f : 28.0f) * bs);
+        const float top = std::max(canvas.y + 8.0f * bs, timelineStripY_ >= 0.0f ? timelineStripY_ + timelineStripH_ + 6.0f * bs : 0.0f); // (under the Sculpt Timeline strip)
+        ImGui::SetNextWindowPos(ImVec2(canvas.x + canvas.w * 0.5f - size.x * 0.5f, top));
+        ImGui::SetNextWindowSize(size);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        bool back = false;
+        if (ImGui::Begin("##p27.back", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+            ui::KeepUnderFloatingWindows();
+            back = foldHandle("##p27.back_btn", size, tr("Back to my layout"), 0, ImVec2(0, 0), bs, true, true);
+            ui::DelayedTooltip(tr("Turn the 2027 preview off and put your layout back exactly as it was"));
+        }
+        ImGui::End();
+        ImGui::PopStyleVar();
+        if (back) {
+            backToMyLayout();
+            return;
+        }
+    }
     CanvasRect dock;
     drawStrokeDock2027(canvas, dock);
     drawToolShelf2027(canvas, dock.h > 0.0f ? dock.y : canvas.y + canvas.h - 12.0f * uiScale_);
