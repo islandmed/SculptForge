@@ -590,7 +590,11 @@ void App::captureGlassBackdrop(int fbW, int fbH) {
 void App::drawPreview2027() {
     p27_.shelf = p27_.dock = p27_.flyoutRect = p27_.axisRect = {};
     // Somebody who switched the preview on before the calm layout existed: it is on for them too, so fold what it folds, once.
-    if (calm2027() && uiPrefs_.preview2027ShelvesBefore < 0 && !cleanView_) setCalm2027(true);
+    if (calm2027() && uiPrefs_.preview2027ShelvesBefore < 0 && !cleanView_) {
+        if (layout_.shelvesVisible) setCalm2027(true);
+        // (everything hidden by their own hand: no folds on top of that, or their Tab would only undo ours and bring nothing back)
+        else uiPrefs_.preview2027ShelvesBefore = layout_.shelvesHidden;
+    }
     if (!uiPrefs_.preview2027 || cleanView_) {
         p27_.scrimDown = false;
         p27_.flyout = -1; // (a flyout or a held press must not wait behind Clean view and reappear with it)
