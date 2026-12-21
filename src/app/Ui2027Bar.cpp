@@ -257,6 +257,7 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
             if (ImGui::IsMouseHoveringRect(ImVec2(x, y), ImVec2(x + item->width * s, y + rowH)) && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
                 p27_.barMenuSlot = id;
                 slotMenu = true;
+                p27_.barMenuX = ImGui::GetIO().MousePos.x;
             }
             x += item->width * s + gap;
         }
@@ -303,11 +304,19 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
             p27_.barTray = p27_.barTray == 2 ? 0 : 2;
 
         if (slotMenu) ImGui::OpenPopup("##bar2027.menu");
+        float menuW = 220.0f * s;
+        for (const char* row : {"Remove from bar", "Move left", "Move right", "Reset bar"}) menuW = std::max(menuW, ImGui::CalcTextSize(tr(row)).x + 24.0f * s);
+        const float screenW = ImGui::GetIO().DisplaySize.x, menuOuter = menuW + 2.0f * ImGui::GetStyle().WindowPadding.x;
+        ImGui::SetNextWindowPos(ImVec2(std::clamp(p27_.barMenuX - menuOuter * 0.5f, 8.0f * s, std::max(8.0f * s, screenW - menuOuter - 8.0f * s)), pos.y - 6.0f * s),
+                                ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+        p27_.barMenu = ImVec4(0, 0, 0, 0);
         if (ImGui::BeginPopup("##bar2027.menu")) {
+            const ImVec2 at = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+            p27_.barMenu = ImVec4(at.x, at.y, size.x, size.y);
             std::vector<std::string> v = barSlots2027();
             const auto it = std::find(v.begin(), v.end(), p27_.barMenuSlot);
             const int at = it == v.end() ? -1 : int(it - v.begin());
-            const ImVec2 row(220.0f * s, rowH);
+            const ImVec2 row(menuW, rowH);
             if (ImGui::Selectable(tr("Remove from bar"), false, 0, row)) toggleBarSlot2027(p27_.barMenuSlot);
             if (ImGui::Selectable(tr("Move left"), false, at > 0 ? 0 : ImGuiSelectableFlags_Disabled, row)) {
                 std::swap(v[size_t(at)], v[size_t(at - 1)]);

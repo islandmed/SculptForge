@@ -560,7 +560,7 @@ void App::setPreview2027(bool on) {
         setShellLayout(1);
         uiPrefs_.preview2027ShelvesBefore = -1;
         if (uiPrefs_.preview2027Calm) setCalm2027(true);
-        status_ = "2027 preview on - Back to my layout (Preferences > Experimental) puts your layout back exactly as it was";
+        status_ = "2027 on - Back to my layout (Preferences > Experimental) puts your layout back exactly as it was";
     } else {
         setCalm2027(false); // (the History strip the calm layout folded comes back; the layout itself is restored below)
         if (restoreLayoutBeforePreview2027()) {
@@ -1651,9 +1651,12 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
             const char* label = tr(english);
             ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
             if (ImGui::CalcTextSize(label).x > tileW - 6.0f * s && fontTiny_) lf = fontTiny_;
-            const ImVec2 ts = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, label);
+            const float full = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, label).x; // (a long word shrinks, down to 65 %)
+            const float fs = full > tileW - 6.0f * s ? std::max(lf->FontSize * 0.65f, lf->FontSize * (tileW - 6.0f * s) / full) : lf->FontSize;
+            const ImVec2 ts = lf->CalcTextSizeA(fs, FLT_MAX, 0.0f, label);
+            if (ts.x > tileW - 4.0f * s) ++p27_.captionsCut;
             dl->PushClipRect(ImVec2(a.x + 2.0f * s, a.y), ImVec2(b.x - 2.0f * s, b.y), true);
-            dl->AddText(lf, lf->FontSize, ImVec2(a.x + (tileW - ts.x) * 0.5f, b.y - lf->FontSize - 6.0f * s), theme::u32(active ? theme::textBright : hovered ? theme::textHover : theme::text), label);
+            dl->AddText(lf, fs, ImVec2(a.x + (tileW - ts.x) * 0.5f, b.y - fs - 6.0f * s), theme::u32(active ? theme::textBright : hovered ? theme::textHover : theme::text), label);
             dl->PopClipRect();
             if (variants) // the corner tick: this tile has variants
                 dl->AddTriangleFilled(ImVec2(b.x - 3.0f * s, b.y - 10.0f * s), ImVec2(b.x - 3.0f * s, b.y - 3.0f * s), ImVec2(b.x - 10.0f * s, b.y - 3.0f * s),

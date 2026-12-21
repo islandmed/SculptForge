@@ -85,7 +85,7 @@ void App::setStartLook(int look) {
         if (uiPrefs_.startExperience < 0) setStartExperience(0, false);
         if (look == kStartLookPreview) applyTouchStartState();
     }
-    status_ = look == kStartLookPreview ? "Interface: 2027 preview (Preferences > Interface changes it)"
+    status_ = look == kStartLookPreview ? "Interface: 2027 (Preferences > Interface changes it)"
                                         : "Interface: Classic (Preferences > Interface changes it)";
     redrawIn(0.0);
 }

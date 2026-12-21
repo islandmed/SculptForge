@@ -1,7 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The 2027 preview on a phone (a touch window whose short side is under 600 logical px, either way up). The model owns the screen:
+// The 2027 preview on a phone (a touch window whose short side is under 520 logical px, either way up). The model owns the screen:
 // the shell draws no shelf at all (ShellMetrics::noShelves; the saved layout is not touched) and everything a thumb needs is here:
 //
 //  * the Stroke pill along the bottom: the brush (a tap: the brush picker), Add / Sub, X, Size, Intensity, Falloff with its curve
@@ -217,7 +217,9 @@ void App::drawPhone2027(const CanvasRect& canvas) {
     const float sheetLeft = std::max(in.l, g.l), sheetRight = io.DisplaySize.x - std::max(in.r, g.r), sheetFloor = io.DisplaySize.y - std::max(in.b, g.b);
     const float sheetW = std::min(sheetRight - sheetLeft - 2.0f * margin, 720.0f * s), sheetInner = sheetW - 2.0f * pad;
     // (held sideways a sheet may stand over the title bar: the whole safe height, so nothing in it has to scroll)
-    const float sheetTop = io.DisplaySize.x > io.DisplaySize.y ? std::max(in.t, g.t) : canvas.y;
+    // (upright it stays under the History chip: never half over it)
+    const float chipEnd = timelineStripY_ >= 0.0f ? timelineStripY_ + timelineStripH_ + 4.0f * s : 0.0f;
+    const float sheetTop = io.DisplaySize.x > io.DisplaySize.y ? std::max(in.t, g.t) : std::max(canvas.y, chipEnd);
     const float sheetMaxH = std::max(120.0f * s, sheetFloor - margin - sheetTop - margin);
     auto beginSheet = [&](const char* id, int which) {
         ImGui::SetNextWindowPos(ImVec2((sheetLeft + sheetRight) * 0.5f, sheetFloor - margin), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
@@ -383,8 +385,8 @@ void App::drawPhoneMoreSheet2027(float inner, bool falloff) {
     ImGui::SameLine(0.0f, g4);
     drawMaterialTile("##phone2027.material", look);
     if (paintMode_) drawColorWidget(std::min(inner, 240.0f * s), 0.8f);
-    if (p27_.dirInMore && !wide) ui::Segmented(*this, {"draw.raise", "draw.lower"}, std::min(inner, 320.0f * s));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, std::max(ImGui::GetStyle().FramePadding.y, (rowH - ImGui::GetFontSize()) * 0.5f)));
+    if (p27_.dirInMore && !wide) ui::Segmented(*this, {"draw.raise", "draw.lower"}, std::min(inner, 320.0f * s));
     float symW = std::min(inner, 320.0f * s);
     if (wide) { // beside the brush look
         ImGui::SameLine(0.0f, 2.0f * g4);
@@ -406,15 +408,16 @@ void App::drawPhoneMoreSheet2027(float inner, bool falloff) {
     }
     const bool dyn = doc_.sculptor.dyntopo.enabled;
     const float third = std::floor((inner - 2.0f * g4) / 3.0f), half = std::floor((inner - g4) * 0.5f);
-    ui::ActionButton(*this, "draw.dynamic", ImVec2(dyn ? 110.0f * s : wide ? third : inner, rowH));
+    const bool oneRow = !dyn && (wide || ImGui::GetIO().DisplaySize.y < 700.0f * s); // (no line to spare)
+    ui::ActionButton(*this, "draw.dynamic", ImVec2(dyn ? 110.0f * s : oneRow ? third : inner, rowH));
     if (dyn) {
         ImGui::SameLine(0.0f, g4);
         ImGui::SetNextItemWidth(inner - 110.0f * s - g4);
         drawDetailSlider("##phone2027.detail");
     }
     ImGui::PopStyleVar();
-    const float cell = wide && !dyn ? third : half;
-    if (wide && !dyn) ImGui::SameLine(0.0f, g4);
+    const float cell = oneRow ? third : half;
+    if (oneRow) ImGui::SameLine(0.0f, g4);
     if (phoneButton("##phone2027.toolpanel", tr("Tool"), ImVec2(cell, rowH), trayShown(true), s)) {
         setTrayOpen(true, !trayShown(true));
         ImGui::CloseCurrentPopup();

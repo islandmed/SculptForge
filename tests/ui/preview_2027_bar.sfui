@@ -82,6 +82,7 @@ wait_idle 10
 expect "Remove from bar"
 expect "Move left"
 expect "Reset bar"
+expect_value bar_menu_clear == 1          # (above the bar, wholly inside the window)
 shot 05_slot_menu
 click "Move left"
 wait_idle 10

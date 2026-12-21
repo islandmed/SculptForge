@@ -21,6 +21,7 @@ expect_value library_open == 0
 expect_value free_canvas_pct >= 65
 expect_value model_bottom_clear >= 0
 expect_value p27_clear == 1
+expect_not "##shelf.more"                  # (room in the top row: nothing is folded away, so no second "More")
 shot 01_upright
 touch_stroke 0.45 0.45 0.55 0.45
 wait 0.5

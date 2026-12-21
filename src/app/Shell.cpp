@@ -281,6 +281,22 @@ std::string elide(ImFont* font, const std::string& text, float width) {
     return s + "...";
 }
 
+// A rail caption: whole words, smaller where it must (down to 65 %), cut only past that. False when it was cut.
+bool captionFit(ImDrawList* dl, ImFont* font, ImVec2 a, ImVec2 b, ImU32 col, const std::string& text) {
+    if (!font) font = ImGui::GetFont();
+    const float width = b.x - a.x, full = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, text.c_str()).x;
+    if (full <= width) {
+        centredText(dl, font, a, b, col, text.c_str());
+        return true;
+    }
+    const float size = std::max(font->FontSize * 0.65f, font->FontSize * width / full);
+    const bool whole = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str()).x <= width + 0.5f;
+    const std::string shown = whole ? text : elide(font, text, width * font->FontSize / size);
+    const ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.0f, shown.c_str());
+    dl->AddText(font, size, ImVec2(std::floor((a.x + b.x - ts.x) * 0.5f), std::floor((a.y + b.y - ts.y) * 0.5f)), col, shown.c_str());
+    return whole;
+}
+
 // A left shelf caption: at its font's size, else smaller down to 80 % of it (still readable), else none, so a
 // column shrunk to fit (App::shelfFit_) never shows a cut word ("Stan..."); the tile's tooltip names it then.
 // Returns false when it was left out.
@@ -391,10 +407,9 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
         const char* shortName = a.id == "view.turntable" ? "Turn" : a.id == "view.ortho" ? "Ortho" : a.id == "view.floor_grid" ? "Floor"
                                 : a.id == "view.flat_shading" ? "Flat" : nullptr;
         const std::string shown = shortName ? std::string(tr(shortName)) : label;
-        if (!leftShelf)
-            centredText(dl, caption, ImVec2(p0.x, p1.y - capH), ImVec2(p1.x, p1.y - 1.0f * s), fg,
-                        elide(caption ? caption : ImGui::GetFont(), shown, size.x - 2.0f * s).c_str());
-        else if (!fitCaption(dl, caption, ImVec2(p0.x + 1.0f * s, p1.y - capH), ImVec2(p1.x - 1.0f * s, p1.y - 1.0f * s), fg, label) && hovered)
+        if (!leftShelf) {
+            if (!captionFit(dl, caption, ImVec2(p0.x + 1.0f * s, p1.y - capH), ImVec2(p1.x - 1.0f * s, p1.y - 1.0f * s), fg, shown)) ++app.p27_.captionsCut;
+        } else if (!fitCaption(dl, caption, ImVec2(p0.x + 1.0f * s, p1.y - capH), ImVec2(p1.x - 1.0f * s, p1.y - 1.0f * s), fg, label) && hovered)
             ui::ShortcutTooltip(label, app.actions().shortcutText(a.id), true);
         return clicked;
     }
@@ -1657,6 +1672,7 @@ CanvasRect App::clearOfOverlaidShelves(CanvasRect c) const {
 void App::drawShell() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     applyPendingLayoutOp(); // (Revert / Reset / Import asked last frame)
+    p27_.captionsCut = 0;
     tickSwitch2027();
     if (!uiPrefs_.preview2027) ++p27_.oldLookFrames; // (2027 from the very first frame: none, on a new install or once switched)
     if (!pendingIniRestore_.empty()) { // Back to my layout: where every ImGui window was (at the top of the frame, none is being drawn)
@@ -4415,6 +4431,12 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             if (toolsEnd == 0 && list[size_t(i)] == "tool.gizmo_all") toolsEnd = shownCount;
             if (groupEnd == 0 && shownCount > 1 && list[size_t(i)] == "sep") groupEnd = shownCount - 1;
         }
+        if (shownCount != topShelfItems_) { // other items than it was measured with: fold from the start again
+            topShelfItems_ = shownCount;
+            topShelfFold_ = 0;
+            topShelfCompact_ = topShelfTight_ = false;
+            redrawIn(0.0);
+        }
         // The mode and the tools stay; on a shelf without the tools (a Bench's) the first group does, and the rest can fold.
         keepCount = toolsEnd ? toolsEnd : groupEnd ? groupEnd : std::min(2, shownCount);
         const int fold = std::min(topShelfFold_, shownCount - keepCount);
@@ -4476,7 +4498,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
     if (!moreItems.empty()) { // the folded items' button: the shelf's last, labeled, a pop-over with them in a row
         ImGui::SameLine(0.0f, 4.0f * s);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f * s, (26.0f * s - ImGui::GetFontSize()) * 0.5f));
-        const std::string moreLabel = std::string(ICON_LC_ELLIPSIS " ") + tr("More") + "##shelf.more";
+        const std::string moreLabel = std::string(ICON_LC_ELLIPSIS " ") + tr(calm2027() ? "Options" : "More") + "##shelf.more"; // (2027: the bar has "More")
         if (ImGui::Button(moreLabel.c_str(), ImVec2(0.0f, 26.0f * s))) ImGui::OpenPopup("##shelfmore");
         ImGui::PopStyleVar();
         moreRect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
@@ -5413,7 +5435,7 @@ bool App::canvasNavButton(const char* id, const char* icon, const char* englishL
         if (hovered) ui::ShortcutTooltip(label, actions().shortcutText(id), true);
     } else {
         centredText(dl, fontIcons_, a, ImVec2(b.x, b.y - capH + 2.0f * s), fg, icon);
-        centredText(dl, fontTiny_, ImVec2(a.x, b.y - capH), ImVec2(b.x, b.y - 1.0f * s), fg, label);
+        if (!captionFit(dl, fontTiny_, ImVec2(a.x + 1.0f * s, b.y - capH), ImVec2(b.x - 1.0f * s, b.y - 1.0f * s), fg, label)) ++p27_.captionsCut;
     }
     ui::HelpAction(*this, id);
     return active;

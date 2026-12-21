@@ -2916,6 +2916,17 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "bar_bubbles") return double(app_.p27_.barBubbles);
     if (name == "old_look_frames") return double(app_.p27_.oldLookFrames);
+    if (name == "phone2027") return app_.phone2027() ? 1.0 : 0.0;
+    if (name == "captions_cut") return double(app_.p27_.captionsCut);
+    if (name == "bar_menu_clear") { // the slot menu: above the bar and wholly inside the window
+        const ImVec4 m = app_.p27_.barMenu;
+        const ImVec2 d = ImGui::GetIO().DisplaySize;
+        return m.z > 0.0f && m.x >= 0.0f && m.y >= 0.0f && m.x + m.z <= d.x && m.y + m.w <= app_.p27_.dock.y + 1.0f ? 1.0 : 0.0;
+    }
+    if (name == "sheet_cuts_history") { // a phone sheet's top edge inside the History chip
+        const float top = app_.p27_.sheetRect.y, y = app_.timelineStripY_;
+        return app_.p27_.sheet != 0 && y >= 0.0f && top > y + 1.0f && top < y + app_.timelineStripH_ - 1.0f ? 1.0 : 0.0;
+    }
     if (name == "bar_keep") return app_.p27_.barKeepOpen ? 1.0 : 0.0;
     if (name == "bar_full") return app_.p27_.barFull ? 1.0 : 0.0;
     if (name == "bar_hidden") return double(app_.p27_.barHidden);

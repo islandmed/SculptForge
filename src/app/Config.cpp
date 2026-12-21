@@ -2010,8 +2010,8 @@ void App::undoLastReset() {
         return;
     }
     if (backup["preview2027"].asBool(false) != uiPrefs_.preview2027) { // never one layout world's backup into the other
-        status_ = uiPrefs_.preview2027 ? "That backup is from before the 2027 preview - Back to my layout, then Undo last reset"
-                                       : "That backup is from the 2027 preview - turn the preview on to undo it";
+        status_ = uiPrefs_.preview2027 ? "That backup is from before 2027 - Back to my layout, then Undo last reset"
+                                       : "That backup is from 2027 - turn 2027 on to undo it";
         return;
     }
     std::string err;

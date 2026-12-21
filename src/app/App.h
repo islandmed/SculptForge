@@ -2884,6 +2884,9 @@ private:
         std::string barDrag;      // the slot being dragged along the bar to a new place
         float barReserve = 0.0f;  // barReserve2027: the room kept under the bar
         int barHold = 0;          // and the frame it is held to
+        int captionsCut = 0;      // rail captions cut short in the last frame (they shrink first)
+        ImVec4 barMenu{0, 0, 0, 0}; // the slot menu on screen: x, y, w, h
+        float barMenuX = 0.0f;    // where it was asked for
         int oldLookFrames = 0;    // frames of this start drawn in the old look
         int barBubbles = 0;       // frames the value stood above a finger dragging Size or Intensity
         std::vector<BrushType> barRecent; // brushes used this session, newest first
@@ -3955,6 +3958,7 @@ private:
     // (topShelfFoldNeed_[n]: the logical width the row needed with n folded, to unfold again only when it is there).
     static constexpr int kTopFoldMax = 24;
     int topShelfFold_ = 0;
+    int topShelfItems_ = 0;    // how many items the fold was measured with
     float topShelfFoldNeed_[kTopFoldMax] = {};
     bool topShelfPaired_ = true; // Intensity is on the row beside Size (not behind More)
     bool topShelfTight_ = false; // everything that can fold has: the Size slider drops its mm, the sliders take their least width
@@ -4166,7 +4170,7 @@ private:
     bool viewBackgroundLight() const;                   // the 3D view's background is light (the gizmo's disc darkens)
     glm::vec2 viewFigureCentre() const;                 // Draw > Camera > View Figure: where it sits, how big
     float viewFigureRadius() const;
-    bool phoneSizedWindow() const; // the shorter side is under 600 logical px
+    bool phoneSizedWindow() const; // the shorter side is under shell::kPhoneShortSide logical px at the base scale
     bool viewFigureOn() const; // the figure is shown (not off, and not on a phone-sized window)
     CanvasRect viewFigureRect() const;                  // its square (the 2027 preview's clear check)
     void drawViewFigure();

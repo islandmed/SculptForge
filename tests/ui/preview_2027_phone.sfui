@@ -71,6 +71,7 @@ expect_value p27_sheet == 0
 touch_tap "##phone2027.more_btn"
 wait 0.6
 expect_value p27_sheet == 2
+expect_value sheet_cuts_history == 0   # (under the History chip, or over all of it: never half)
 shot 03_more
 touch_tap "Move##tool.move"
 wait 0.6
