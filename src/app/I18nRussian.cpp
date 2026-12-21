@@ -6362,6 +6362,9 @@ constexpr Entry kRussian[] = {
     {"%s: shading as the scene (%s). Click: Smooth", "%s: затенение как в Сцене (%s). Клик: Сгладить"},
     {"%s: smooth shading. Click: Flat", "%s: гладкое затенение. Клик: Плоское"},
     {"Delete Masked", "Удалить маскированное"},
+    {"Trim Unmasked", "Обрезать немаскированное"},
+    {"Mask the part to keep first (Tool > Masking)", "Сначала замаскируйте часть, которую нужно оставить (Tool > Masking)"},
+    {"Trim away everything that is not masked and keep the masked part, in one click with nothing to set. Hidden triangles stay, and the mask clears on what is left so you can sculpt it at once. Ctrl+Z brings the rest back.", "Обрезает всё, что не замаскировано, и оставляет замаскированную часть: один щелчок, настраивать ничего не нужно. Скрытые треугольники остаются, а маска на оставшемся снимается, так что можно сразу лепить. Ctrl+Z возвращает остальное."},
     {"Delete masked", "Удалить маскированное"},
     {"Delete the masked triangles (average mask above 50%); undo brings them back", "Удалить маскированные треугольники (средняя маска выше 50%); Отменить вернет их назад"},
     {"Delete the masked triangles (the average mask of their corners above 50%) of the active Part. Ctrl+Z brings them back.", "Удалить маскированные треугольники (средняя маска в вершинах выше 50%) активной Части. Ctrl+Z "

@@ -6616,6 +6616,9 @@ constexpr Entry kFrench[] = {
     {"%s: shading as the scene (%s). Click: Smooth", "%s: ombrage comme la scène (%s). Clic: Lissé"},
     {"%s: smooth shading. Click: Flat", "%s: ombrage lissé. Clic: Plat"},
     {"Delete Masked", "Supprimer sous masque"},
+    {"Trim Unmasked", "Rogner le non masqué"},
+    {"Mask the part to keep first (Tool > Masking)", "Masquez d'abord la partie à garder (Tool > Masking)"},
+    {"Trim away everything that is not masked and keep the masked part, in one click with nothing to set. Hidden triangles stay, and the mask clears on what is left so you can sculpt it at once. Ctrl+Z brings the rest back.", "Supprime tout ce qui n'est pas masqué et garde la partie masquée, en un clic et sans rien à régler. Les triangles cachés restent et le masque est effacé sur ce qui reste, pour sculpter tout de suite. Ctrl+Z ramène le reste."},
     {"Delete masked", "Supprimer sous masque"},
     {"Delete the masked triangles (average mask above 50%); undo brings them back", "Supprimer les triangles sous masque (masque moyen supérieur à 50%); Annuler les rétablit"},
     {"Delete the masked triangles (the average mask of their corners above 50%) of the active Part. Ctrl+Z brings them back.", "Supprimer les triangles sous masque (masque moyen de leurs coins supérieur à 50%) de la Pièce "

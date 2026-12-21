@@ -160,7 +160,7 @@ void App::partClickMove(float x, float y) {
     partClickFrame_ = false;
     RayHit hit;
     if (previewLod_ < 0 && pick(partClickX_, partClickY_, hit)) {
-        beginStroke(partClickX_, partClickY_, hit);
+        beginSurfaceStroke(partClickX_, partClickY_, hit, inputMods());
         if (drag_ == Drag::Stroke) strokeTo(x, y);
     } else if (previewLod_ < 0) {
         drag_ = Drag::AirStroke;

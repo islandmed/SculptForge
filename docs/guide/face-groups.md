@@ -50,6 +50,10 @@ Each button is one undo step.
 since) and the group it just made gets **another colour**, so you can press until it stands out from its neighbours;
 each press is one undo step. Script: `facegroup_reroll group=N`.
 
+<kbd>Ctrl</kbd>+<kbd>W</kbd> takes the same triangles **From mask** does (corners averaging above 50% masked). A mask that is
+lighter than that everywhere (a heavily blurred edge, a faint stroke) makes no group and no merge: the status bar and a note
+over the view say the mask is too light, and **Sharpen Mask** (or painting it again) fixes it.
+
 ### Smooth group borders
 
 A border cut by **From mask**, **By normals** or the brush follows the mesh's triangles, so it can look jagged.
@@ -86,6 +90,9 @@ the group the next stroke makes.
 | <kbd>Shift</kbd>+click a group, or <kbd>C</kbd> over it | Pick that group: strokes now paint with it, so you can add to a group or give an area back to it. **New group each stroke** in **Tool > Face Groups** starts new groups again. |
 | <kbd>Alt</kbd>+drag | Take back the group you press on: its triangles under the brush go to the neighbouring group, so dragging along a border moves it. |
 | <kbd>Esc</kbd>, or any other brush | Leave the brush; strokes sculpt again. |
+
+The gestures work the same with the mouse, the pen and a touch. A press that starts just beside the model (with **Lock
+camera** on, a drag that starts off it and reaches it) picks or paints a group the same way, and never sculpts.
 
 A triangle joins when any part of it is inside the brush circle. The brush follows the mask (a triangle whose corners
 average half masked or more stays as it was), hidden parts, symmetry (the mirror gets the same group) and **Front

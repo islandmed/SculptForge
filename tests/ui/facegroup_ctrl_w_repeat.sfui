@@ -1,0 +1,614 @@
+# Ctrl+W (Group from Mask) makes its group every time it is pressed on a mask, 50 times in a row, and a mask too light to group
+# says so instead of doing nothing (a member: "the new Face group shortcut works only sometimes"). Generated: the same lines 50 times.
+run new_sphere subdivisions=4
+camera 0 0
+expect_value groups == 1
+# press 1
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 2
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 3
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 4
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 5
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 6
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 7
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 8
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 9
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 10
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 11
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 12
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 13
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 14
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 15
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 16
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 17
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 18
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 19
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 20
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 21
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 22
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 23
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 24
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 25
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 26
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 27
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 28
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 29
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 30
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 31
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 32
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 33
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 34
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 35
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 36
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 37
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 38
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 39
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 40
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 41
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 42
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 43
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 44
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 45
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 46
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 47
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 48
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 49
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+# press 50
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+key ctrl+z
+key ctrl+z
+key ctrl+z
+expect_value groups == 1
+expect_value masked == 0
+
+# A mask under 50% everywhere: Ctrl+W says why, makes no group and merges nothing.
+run mask_rect x0=-0.1 y0=-0.1 x1=0.1 y1=0.1
+run mask_blur iterations=40
+expect_value masked == 0
+key ctrl+w
+expect_value groups == 1
+expect_status "too light"
+

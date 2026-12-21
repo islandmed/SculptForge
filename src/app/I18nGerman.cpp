@@ -6509,6 +6509,9 @@ constexpr Entry kGerman[] = {
     {"%s: shading as the scene (%s). Click: Smooth", "%s: Schattierung wie die Szene (%s). Klick: Glatt"},
     {"%s: smooth shading. Click: Flat", "%s: glatte Schattierung. Klick: Flach"},
     {"Delete Masked", "Maskierte löschen"},
+    {"Trim Unmasked", "Nicht Maskiertes entfernen"},
+    {"Mask the part to keep first (Tool > Masking)", "Maskiere zuerst den Teil, der bleiben soll (Tool > Masking)"},
+    {"Trim away everything that is not masked and keep the masked part, in one click with nothing to set. Hidden triangles stay, and the mask clears on what is left so you can sculpt it at once. Ctrl+Z brings the rest back.", "Entfernt alles, was nicht maskiert ist, und behält den maskierten Teil: ein Klick, nichts einzustellen. Versteckte Dreiecke bleiben, und die Maske wird auf dem Rest gelöscht, damit du sofort sculpten kannst. Strg+Z bringt den Rest zurück."},
     {"Delete masked", "Maskierte löschen"},
     {"Delete the masked triangles (average mask above 50%); undo brings them back", "Die maskierten Dreiecke löschen (durchschnittliche Maske über 50%); Rückgängig bringt sie zurück"},
     {"Delete the masked triangles (the average mask of their corners above 50%) of the active Part. Ctrl+Z brings them back.", "Die maskierten Dreiecke (durchschnittliche Maske ihrer Ecken über 50%) des aktiven Teils "

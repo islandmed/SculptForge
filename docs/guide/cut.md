@@ -45,6 +45,14 @@ The keys are the same in every input style, the [Blender style](shortcuts.md#ble
 **Depth** is a share of the Part's size (0.10 = a tenth of its largest side), so it means the same on a small or
 large model.
 
+## Trim unmasked
+
+The button at the bottom of **Tool > Cut**, **Trim Unmasked**, keeps what you masked and trims everything else away, in one
+click with nothing to set: mask the part to keep ([Masking](masking.md)), then press it. A triangle counts as masked when
+its corners' mask averages above 50%; a quad goes in or out whole. Hidden triangles stay, the mask is cleared on what is
+left so you can sculpt it at once, and **Ctrl+Z** brings the rest back. Without a mask the button is grayed out and says so.
+Script: `trim_unmasked`.
+
 ## What the cut keeps
 
 - The surface outside the cut is kept exactly, with its mask, vertex colours, UVs, face groups and sculpt layers;

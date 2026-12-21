@@ -1077,6 +1077,32 @@ void registerFaceGroupCommands(CommandRegistry& reg) {
                  return {true, "Deleted " + std::to_string(masked) + " triangles, " +
                                    std::to_string(doc.mesh.triangleCount()) + " left"};
              }});
+
+    // Trim unmasked (a member): the other way round, in one step with nothing to set. The masked part stays (a quad goes in or
+    // out whole, as for a face group), the visible unmasked rest goes, the hidden part is not touched, and the mask clears so
+    // what is left can be sculpted at once.
+    reg.add({"trim_unmasked",
+             "Trim away everything that is not masked and keep the masked part (undoable). A triangle is masked when its corners' "
+             "average mask is above 0.5; hidden triangles stay; the mask is cleared on what is left.",
+             {},
+             [](Document& doc, const Args&) -> CommandResult {
+                 const std::vector<uint32_t> taken = trianglesFromMask(doc.mesh);
+                 if (taken.empty()) return {false, doc.mesh.hasMask() ? "The mask is too light to trim by (under 50%): Sharpen Mask, or paint it again"
+                                                                      : "Nothing is masked: mask the part to keep, then Trim unmasked"};
+                 std::vector<uint8_t> keep(doc.mesh.triangleCount(), 0);
+                 for (uint32_t t : taken) keep[t] = 1;
+                 size_t removed = 0;
+                 for (uint32_t t = 0; t < doc.mesh.triangleCount(); ++t) {
+                     if (doc.mesh.triangleHidden(t)) keep[t] = 1;
+                     removed += !keep[t];
+                 }
+                 if (removed == 0) return {false, "Everything visible is masked: nothing to trim"};
+                 Mesh out = extractTriangles(doc.mesh, keep);
+                 out.mask.clear();
+                 doc.replaceMeshUndoable(std::move(out), "Trim Unmasked");
+                 return {true, "Trimmed " + std::to_string(removed) + " unmasked triangles, " +
+                                   std::to_string(doc.mesh.triangleCount()) + " left (Ctrl+Z brings them back)"};
+             }});
 }
 
 } // namespace sf

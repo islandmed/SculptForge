@@ -472,6 +472,33 @@ TEST(part_split_by_selection) {
     doc.mesh.mask.assign(doc.mesh.vertexCount(), 1.0f);
     CHECK(!reg.execute(doc, "delete_masked").ok); // everything masked
     CHECK(!reg.execute(doc, "part_split_masked").ok);
+
+    // Trim unmasked (a member): the masked part stays, the rest goes, the mask clears, one undo brings it all back.
+    doc.mesh.hidden.clear();
+    CHECK(!reg.execute(doc, "trim_unmasked").ok); // everything masked: nothing to trim
+    for (size_t v = 0; v < doc.mesh.vertexCount(); ++v) doc.mesh.mask[v] = doc.mesh.positions[v].x > 0.0f ? 1.0f : 0.0f;
+    size_t kept = 0;
+    trianglesIn(doc.mesh, TriangleSet::Masked, &kept);
+    CHECK(kept > 0 && kept < total);
+    CHECK(reg.execute(doc, "trim_unmasked").ok);
+    CHECK(doc.mesh.triangleCount() == kept && !doc.mesh.hasMask());
+    CHECK(reg.execute(doc, "undo").ok && doc.mesh.triangleCount() == total && doc.mesh.hasMask());
+    doc.mesh.mask.assign(doc.mesh.vertexCount(), 0.0f);
+    CHECK(!reg.execute(doc, "trim_unmasked").ok); // nothing masked
+    doc.mesh.mask.assign(doc.mesh.vertexCount(), 0.3f);
+    CHECK(!reg.execute(doc, "trim_unmasked").ok); // a mask under 50% keeps nothing
+    // Hidden triangles stay, masked or not.
+    for (size_t v = 0; v < doc.mesh.vertexCount(); ++v) doc.mesh.mask[v] = doc.mesh.positions[v].x > 0.0f ? 1.0f : 0.0f;
+    doc.mesh.hidden.assign(total, uint8_t(0));
+    size_t hiddenUnmasked = 0;
+    {
+        const std::vector<uint8_t> in = trianglesIn(doc.mesh, TriangleSet::Unmasked);
+        for (size_t t = 0; t < total && hiddenUnmasked < 5; ++t)
+            if (in[t]) doc.mesh.hidden[t] = 1, ++hiddenUnmasked;
+    }
+    CHECK(hiddenUnmasked == 5);
+    CHECK(reg.execute(doc, "trim_unmasked").ok);
+    CHECK(doc.mesh.triangleCount() == kept + 5);
 }
 
 TEST(part_split_keep_original) {

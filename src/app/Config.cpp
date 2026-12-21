@@ -827,6 +827,10 @@ void App::initActions() {
         nullptr, "delete_masked", nullptr, [this] { return doc_.mesh.hasMask(); },
         "Delete the masked triangles (the average mask of their corners above 50%) of the active Part. Ctrl+Z "
         "brings them back.");
+    add("geometry.trim_unmasked", "Trim Unmasked", "Tool > Cut", nullptr, [this] { runCommand("trim_unmasked"); }, ICON_LC_SCISSORS,
+        "trim_unmasked", nullptr, [this] { return doc_.mesh.hasMask(); },
+        "Trim away everything that is not masked and keep the masked part, in one click with nothing to set. Hidden triangles "
+        "stay, and the mask clears on what is left so you can sculpt it at once. Ctrl+Z brings the rest back.");
     add("part.sculpt_under_cursor", "Sculpt the Part under the cursor", "Tool > Parts", "Alt+Q",
         [this] { sculptPartUnderCursor(); }, ICON_LC_MOUSE_POINTER_CLICK, nullptr, nullptr, nullptr,
         "Make the Part under the pointer the one you sculpt, without moving the view (each Part keeps its mask). "
