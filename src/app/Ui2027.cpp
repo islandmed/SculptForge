@@ -280,7 +280,11 @@ bool App::restoreLayoutBeforePreview2027() {
                 b.layout = toAutosaveJson(own);
             }
         }
-        if (findBench(was.active)) benches_.active = was.active;
+        if (const Bench* back = findBench(was.active); back && was.active != benches_.active) {
+            benches_.active = was.active;
+            if (back->mode == "paint") paintMode_ = true; // (as a Bench switch: leaving from the Paint Bench must not leave them painting)
+            else if (back->mode == "sculpt") paintMode_ = false;
+        }
     }
     storedLayout_ = snap["saved"].isObject() ? snap["saved"] : Json(); // Restore my saved layout returns to the member's own again
     layoutSavedAt_ = storedLayout_.isObject() ? snap["savedAt"].asNumber(0.0) : 0.0;

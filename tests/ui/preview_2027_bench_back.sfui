@@ -17,10 +17,14 @@ wait_idle 10
 run bench name=topology
 wait_idle 10
 expect_value shelves_hidden == 10
+run bench name=paint
+wait_idle 10
+expect_value paint_mode == 1
 run ui_2027 on=false
 wait_idle 30
 expect_value preview2027 == 0
 expect_value bench_active_index == 0
+expect_value paint_mode == 0
 expect_value shelves_hidden == 0
 run bench name=paint
 wait_idle 10
