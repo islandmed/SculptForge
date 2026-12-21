@@ -7912,8 +7912,8 @@ constexpr Entry kSimplifiedChinese[] = {
     // --- 2027 preview ---
     {"2027 preview",
      "2027 预览"},
-    {"The 2027 interface, which a new install starts with; untick this to go back to Classic.",
-     "2027 界面，新安装默认从它开始；取消勾选即可回到经典界面。"},
+    {"The 2027 interface, on by default; untick this to go back to Classic.",
+     "2027 界面默认开启；取消勾选即可回到经典界面。"},
     {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.",
      "笔刷半径，单位为屏幕像素（0.5 到 800）。[ 和 ] 每次改变百分之十。可拖动，或按住 Ctrl 点击后输入数值。"},
     {"Draw the Tool Shelf and Stroke Dock as solid panels, not tinted glass over the model (the clearest text on bright clay).",

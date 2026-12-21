@@ -1141,7 +1141,7 @@ void App::registerShellActions() {
                                          (layoutKind == 1 ? ", SculptForge layout" : ", Classic layout")};
                    }});
     commands_.add({"ui_2027",
-                   "The 2027 preview (Preferences > Experimental): the Ember look, the Tool Shelf and the Stroke Dock. A new install starts with it; off puts "
+                   "The 2027 preview (Preferences > Experimental): the Ember look, the Tool Shelf and the Stroke Dock. On by default; off puts "
                    "the Classic look and layout back as they were.",
                    {{"on", ParamSpec::Type::Bool, "Turn the preview on or off (default: unchanged).", false},
                     {"light", ParamSpec::Type::Bool, "The light variant, Daylight Atelier.", false},
@@ -1641,6 +1641,7 @@ CanvasRect App::clearOfOverlaidShelves(CanvasRect c) const {
 void App::drawShell() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     applyPendingLayoutOp(); // (Revert / Reset / Import asked last frame)
+    tickSwitch2027();
     if (!pendingIniRestore_.empty()) { // Back to my layout: where every ImGui window was (at the top of the frame, none is being drawn)
         const std::string ini = std::move(pendingIniRestore_);
         pendingIniRestore_.clear();

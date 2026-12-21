@@ -8266,8 +8266,8 @@ constexpr Entry kKorean[] = {
     // --- 2027 preview ---
     {"2027 preview",
      "2027 미리보기"},
-    {"The 2027 interface, which a new install starts with; untick this to go back to Classic.",
-     "새로 설치하면 시작되는 2027 인터페이스입니다. 체크를 해제하면 클래식으로 돌아갑니다."},
+    {"The 2027 interface, on by default; untick this to go back to Classic.",
+     "2027 인터페이스는 기본으로 켜져 있습니다. 체크를 해제하면 클래식으로 돌아갑니다."},
     {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.",
      "화면 픽셀 단위의 브러시 반지름(0.5~800). [ 와 ] 로 10퍼센트씩 바뀝니다. 드래그하거나 Ctrl+클릭으로 직접 입력하세요."},
     {"Draw the Tool Shelf and Stroke Dock as solid panels, not tinted glass over the model (the clearest text on bright clay).",

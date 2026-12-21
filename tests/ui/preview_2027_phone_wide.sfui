@@ -27,7 +27,7 @@ expect_value "item_h:##phone2027.more_btn" >= 132
 expect_value "item_h:##phone2027.view_btn" >= 132
 expect_value "item_h:##phone2027.brush" >= 132
 expect "Undo##edit.undo"
-expect "##p27.back_btn"
+expect_not "##p27.back_btn"                        # (a phone: the way back is in More, not over the view)
 shot 01_phone
 # The Tools sheet: a family picks its brush and stays, a brush picks and closes.
 expect_value brush_type == 0
@@ -113,7 +113,9 @@ wait_idle 30
 wait 0.6
 expect_value p27_clear_why == 0
 shot 07_tool_panel
-# The way back, always on screen: the layout from before the preview.
+# The way back, in More: the layout from before the preview.
+touch_tap "##phone2027.more_btn"
+wait 0.4
 touch_tap "##p27.back_btn"
 wait_idle 30
 wait 0.6

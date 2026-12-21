@@ -9245,8 +9245,8 @@ constexpr Entry kGerman[] = {
     // --- 2027 preview ---
     {"2027 preview",
      "2027-Vorschau"},
-    {"The 2027 interface, which a new install starts with; untick this to go back to Classic.",
-     "Die 2027-Oberfläche, mit der eine Neuinstallation startet; abwählen, um zu Klassisch zurückzukehren."},
+    {"The 2027 interface, on by default; untick this to go back to Classic.",
+     "Die 2027-Oberfläche, standardmäßig an; abwählen, um zu Klassisch zurückzukehren."},
     {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.",
      "Pinselradius in Bildschirmpixeln (0,5 bis 800). [ und ] ändern ihn um 10 Prozent. Ziehen, oder Strg+Klick zum Eintippen."},
     {"Draw the Tool Shelf and Stroke Dock as solid panels, not tinted glass over the model (the clearest text on bright clay).",

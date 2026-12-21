@@ -9136,8 +9136,8 @@ constexpr Entry kJapanese[] = {
     // --- 2027 preview ---
     {"2027 preview",
      "2027プレビュー"},
-    {"The 2027 interface, which a new install starts with; untick this to go back to Classic.",
-     "新規インストールで使われる2027インターフェースです。チェックを外すとクラシックに戻ります。"},
+    {"The 2027 interface, on by default; untick this to go back to Classic.",
+     "2027インターフェースは標準でオンです。チェックを外すとクラシックに戻ります。"},
     {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.",
      "ブラシの半径（画面のピクセル、0.5〜800）。[ と ] で10パーセントずつ変わります。ドラッグするか、Ctrl+クリックで数値を入力。"},
     {"Draw the Tool Shelf and Stroke Dock as solid panels, not tinted glass over the model (the clearest text on bright clay).",

@@ -280,6 +280,7 @@ Json toJson(const UiPrefs& p) {
     j.set("hiddenHints", std::move(hints));
     if (p.startExperience >= 0) j.set("startExperience", p.startExperience);
     if (p.startLook >= 0) j.set("startLook", p.startLook);
+    if (p.look2027Done) j.set("look2027Done", true);
     return j;
 }
 
@@ -495,6 +496,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.showHints = j["showHints"].asBool(p.showHints);
     if (j["startExperience"].isNumber()) p.startExperience = std::clamp(int(j["startExperience"].asNumber(-1)), -1, 1);
     if (j["startLook"].isNumber()) p.startLook = std::clamp(int(j["startLook"].asNumber(-1)), -1, 1);
+    p.look2027Done = j["look2027Done"].asBool(p.look2027Done);
     if (const Json& hints = j["hiddenHints"]; hints.size() > 0) {
         p.hiddenHints.clear();
         for (size_t i = 0; i < hints.size() && i < 64; ++i)
@@ -630,6 +632,7 @@ void App::initUiConfig(bool deterministic) {
         layout_.toolSections = beginnerSculptSections();
         applyTouchLayoutDefaults();
     }
+    switch2027Pending_ = true;
 }
 
 // Menu size: Compact / Normal / Large presets, a 70-130 % slider (a phone's tops out at 110 %) and Reset. The presets and Reset apply at once;
@@ -1618,6 +1621,7 @@ bool App::saveUiPrefs(std::string& err) {
     j.set("prefs", toJson(uiPrefs_));
     j.set("radialMenus", toJson(radialMenus_));
     if (!writeJsonAtomic(uiConfigPath(), j, err)) return false;
+    keepLook2027Mark();
     prefsSavedKey_ = prefsKey();
     layoutSavedKey_ = layoutKey();
     prefsSaveAt_ = 0.0;
@@ -1689,7 +1693,10 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     resetBackup_ = Json(); // (a start of its own: read again from the folder)
     resetBackupLoaded_ = false;
     std::string err;
+    ownUiOk_ = false;
     if (fileExists(uiConfigPath()) && !readUiConfig(uiConfigPath(), err, true)) status_ = err;
+    switch2027Pending_ = true; // (a start: the one switch to 2027 is looked at again)
+    switch2027Note_ = false;
     applyInputStyle();
     registerLibraryActions(); // as at a start: registered after the style is applied (#147)
     restoreBrushSet();
@@ -1742,6 +1749,7 @@ bool App::readUiConfig(const std::string& path, std::string& err, bool own) {
         layoutSavedAt_ = storedLayout_.isObject() ? j["layoutSavedAt"].asNumber(0.0) : 0.0;
     }
     uiPrefs_ = std::move(prefs);
+    if (own) ownUiOk_ = j["version"].asNumber(1.0) <= 1.0; // (a newer version's file is never switched under it)
     lookDirty_ = true;
     requestUiScale(); // its UI scale
     const bool customize = layout_.customize;
