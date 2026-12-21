@@ -17,7 +17,7 @@ action help.membership
 wait 0.4
 expect_text SculptForge is unlocked on this device. Thank you!
 expect_text Signed in with your member code.
-expect_text Yearly members keep the app for good.
+expect_text Your yearly membership includes this app, also after it ends, unless the payment is refunded or disputed.
 expect_no_text Own it,
 expect_no_text Thank you for being a member
 shot signin-own-window

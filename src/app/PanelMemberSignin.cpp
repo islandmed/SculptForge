@@ -171,9 +171,10 @@ void App::drawMemberSignin(bool gate) {
         ImGui::TextWrapped("%s", member ? tr("Signed in with your member code. Thank you for being a member!")
                                         : tr("Signed in with your member code."));
         if (storebilling::ownOffered()) // (a store build that sells the app: who has it already, who still buys it)
-            ImGui::TextWrapped("%s", signinOwned() ? tr("Yearly members keep the app for good.")
-                                                   : tr("Yearly members keep the app for good. With a monthly membership, try it "
-                                                        "free or own it with one payment."));
+            ImGui::TextWrapped("%s", signinOwned() ? tr("Your yearly membership includes this app, also after it ends, unless the "
+                                                        "payment is refunded or disputed. Go online at least once every 90 days.")
+                                                   : tr("A yearly membership paid at its full price includes this app. With any other "
+                                                        "membership, try it free or own it with one payment."));
         if (member && membertoken::noticeDue(signinToken_, now)) {
             ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
             ImGui::TextWrapped("%s", tr("Connect once to keep your membership active."));
@@ -206,7 +207,8 @@ void App::drawMemberSignin(bool gate) {
         ImGui::EndDisabled();
     }
     if (storebilling::ownOffered())
-        ImGui::TextWrapped("%s", tr("Yearly members keep the app for good: sign in with the member code from your welcome mail."));
+        ImGui::TextWrapped("%s", tr("A yearly membership paid at its full price includes this app: sign in with the member code from your "
+                                    "welcome mail."));
     else if (storebilling::enabled())
         ImGui::TextWrapped("%s", tr("Already a member? Sign in with the member code from your welcome mail."));
     else if (!gate) // (the gate's own heading already says where the code is)

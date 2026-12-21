@@ -615,7 +615,7 @@ test("what happens while Stripe is being asked is not written over: a sign-out, 
     assert.equal((await at(b)).kind, token.KIND_REVOKED);
 });
 
-// --- "Yearly members keep the app for good" (KEEPER) ---
+// --- "Yearly members keep the app" (KEEPER) ---
 
 let serial = 0;
 const PRICES = { month: "price_month1", year: "price_year1" };
