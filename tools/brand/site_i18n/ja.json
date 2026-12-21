@@ -1778,5 +1778,8 @@
  "The 2027 interface": "2027インターフェース",
  "Roll stroke": "ロールストローク",
  "88 brushes in 8 packs": "8パック・計88種のブラシ",
- "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "ストロークに沿って一本の連続した帯として敷かれた、隙間も継ぎ目もない縫い目。"
+ "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "ストロークに沿って一本の連続した帯として敷かれた、隙間も継ぎ目もない縫い目。",
+ "Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed": "メッシュメニューの「パーツ&ジオメトリ」を選ぶと、閉じているサイドパネルが再び開くようになりました",
+ "Menu sections always come up <1>new in {v}</1>": "メニューのセクションが必ず開く <1>{v}の新機能</1>",
+ "Menu sections always come up": "メニューのセクションが必ず開く"
 }

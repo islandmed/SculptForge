@@ -1778,5 +1778,8 @@
  "The 2027 interface": "2027 介面",
  "Roll stroke": "滾印筆畫",
  "88 brushes in 8 packs": "8 套筆刷包共 88 支筆刷",
- "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "沿筆畫鋪成一條連續帶子的縫線，沒有間隙，也沒有接縫。"
+ "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "沿筆畫鋪成一條連續帶子的縫線，沒有間隙，也沒有接縫。",
+ "Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed": "在「網格」選單中選擇「部件與幾何」時，已關閉的側邊面板會重新開啟",
+ "Menu sections always come up <1>new in {v}</1>": "選單中的區段一律能開啟 <1>{v} 新增</1>",
+ "Menu sections always come up": "選單中的區段一律能開啟"
 }

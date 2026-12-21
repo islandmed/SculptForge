@@ -1778,5 +1778,8 @@
  "The 2027 interface": "L'interface 2027",
  "Roll stroke": "Trait en rouleau",
  "88 brushes in 8 packs": "88 pinceaux en 8 packs",
- "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "Une couture de points déroulée le long du trait en une bande continue, sans trous ni raccords."
+ "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "Une couture de points déroulée le long du trait en une bande continue, sans trous ni raccords.",
+ "Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed": "Choisir Pièces & Géométrie dans le menu Maillage rouvre le panneau latéral quand il est fermé",
+ "Menu sections always come up <1>new in {v}</1>": "Les sections du menu s'ouvrent toujours <1>nouveau dans {v}</1>",
+ "Menu sections always come up": "Les sections du menu s'ouvrent toujours"
 }

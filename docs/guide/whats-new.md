@@ -5,6 +5,16 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.20
+
+```features
+date: unreleased
+tagline: Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed
+title: Menu sections always come up
+line: Mesh > Parts & Geometry opens again when the side panel is closed.
+action: guide:parts.md
+```
+
 ## Version 0.16.19
 
 ```features

@@ -1778,5 +1778,8 @@
  "The 2027 interface": "Die Oberfläche 2027",
  "Roll stroke": "Abrollstrich",
  "88 brushes in 8 packs": "88 Pinsel in 8 Paketen",
- "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "Eine Stichnaht, als durchgehender Streifen entlang des Strichs abgerollt, ohne Lücken oder Ansätze."
+ "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "Eine Stichnaht, als durchgehender Streifen entlang des Strichs abgerollt, ohne Lücken oder Ansätze.",
+ "Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed": "„Teile & Geometrie“ im Menü „Netz“ öffnet das Seitenpanel wieder, wenn es geschlossen ist",
+ "Menu sections always come up <1>new in {v}</1>": "Menübereiche öffnen sich immer <1>neu in {v}</1>",
+ "Menu sections always come up": "Menübereiche öffnen sich immer"
 }
