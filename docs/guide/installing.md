@@ -22,8 +22,8 @@ first time you open it, and how to build it from source.
 - **Network**: not needed for sculpting. The free AI features (Brush Lab and image or text to 3D) and the
   community brush gallery need an internet connection unless you run models on your own machine.
 
-> **Note:** SculptForge is a 64-bit desktop application. There is no web version; Android is coming to Google
-> Play for members, see [Android (early)](#android-early), and members get early iPad builds through TestFlight, see
+> **Note:** SculptForge is a 64-bit desktop application. There is no web version. An Android version is being
+> prepared, see [Android (early)](#android-early), and members get early iPad builds through TestFlight, see
 > [iPad (early)](#ipad-early).
 
 ## Download
@@ -53,17 +53,12 @@ turn the iPad and the layout turns with it, with a tray opening as a sheet along
 
 ### Android (early)
 
-SculptForge for Android (Android 9 or later: tablets, phones and Chromebooks, with touch and pen) is **coming to Google Play
-for members**: a 7-day free trial, then Member at $5 a month or $48 a year. It is an early build, and until its Google Play
-listing is public there is nothing to download. There is no `.apk` file to install, and the earlier test builds are no longer offered. Windows, macOS and Linux stay free for
-everyone.
+SculptForge for Android (Android 9 or later: tablets, phones and Chromebooks, with touch and pen) is **being prepared for
+Google Play**. Until its listing is public there is nothing to download from there.
 
-When the listing is public, install it from Google Play and sign in with your membership (members who joined on the website
-sign in). Google Play updates it, so the app makes no update check of its own. A build you installed earlier from an `.apk`
-keeps working, with its daily update check (see [Updating](#updating-and-uninstalling)); report bugs in #members on Discord or
-on [GitHub](https://github.com/islandmed/SculptForge/issues).
-
-Store builds ask you to sign in as a member the first time you open them; your membership works on every device you use.
+Google Play will keep it up to date, so that version makes no update check of its own. A test build you installed earlier from
+an `.apk` keeps working, with its daily update check (see [Updating](#updating-and-uninstalling)); report bugs in #members on
+Discord or on [GitHub](https://github.com/islandmed/SculptForge/issues).
 
 ### Android: signing in as a member (coming soon)
 
