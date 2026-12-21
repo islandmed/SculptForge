@@ -104,6 +104,7 @@ struct TopologyUndo {
 
 struct DyntopoStats {
     size_t splits = 0, collapses = 0, flips = 0;
+    size_t necksCut = 0;  // tiny rings (a neck thinned to nothing) cut out and capped by cutNecks
     size_t dissolved = 0; // vertices merged away by dissolvePass (hair-thin strands; 0 on any mesh without needles)
     size_t collapseTries = 0; // collapse candidates looked at (most can fail: features, link condition)
     size_t maxRegion = 0, maxOps = 0; // the most triangles one remesh looked at, and the most operations it did
@@ -271,6 +272,7 @@ private:
     // Smooth only (dissolveNeedles): a vertex all of whose triangles are needles (a hair-thin strand) is merged onto a
     // neighbour, a strand at a time from its end, until nothing of it is left.
     void dissolvePass();
+    void cutNecks(); // (dissolvePass's first step: a neck thinned to nothing is cut and both ends are capped)
     bool needleTriangle(uint32_t t) const;
     void collapse(uint32_t keep, uint32_t drop, const glm::vec3& p);
     void flipPass();

@@ -466,6 +466,14 @@
 //                            0.4 s: their span grows SCALE times, they turn TWIST degrees (clockwise > 0) and their
 //                            midpoint moves DX DY pixels. Touch screen (SDL's mouse events for the first finger too)
 //                            or trackpad; late: the first finger lands alone and drags 40 px first (a stroke starts)
+//   trackpad_scroll U V POINTS [MOMENTUM] [nofingers] [raw]   a macOS two-finger scroll over the model point U V, as SDL
+//                            sends it: two trackpad fingers down, 30 precise wheel events at 120 Hz (two a frame) adding up
+//                            to POINTS points (0.1 wheel unit each; + zooms in), the fingers lift, then MOMENTUM (0) events
+//                            of the system's decaying momentum; nofingers: no finger events (a Magic Mouse). Precise scroll
+//                            is on for it; raw: off (every delta a wheel notch, as before 0.16.18: before/after clips).
+//   trackpad_pinch U V SCALE  a macOS trackpad pinch over U V: SDL's pinch begin, 24 updates whose scales multiply to
+//                            SCALE (> 1 spreads, zooms in), end; before SDL 3.4 (macOS, Windows builds) two trackpad
+//                            fingers spreading SCALE times instead, a Mac's pinch there
 //   touch_stroke U0 V0 U1 V1 one finger on the touch screen from one point on the model to another (sculpts)
 //   touch_tap "label"        one finger taps an item as it is on screen (no wheel, no scrolling: a finger can't scroll a
 //                            window that doesn't drag-scroll; fails when the item is not visible)
@@ -2016,6 +2024,14 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "ui_state_hash") return double(std::hash<std::string>{}(app_.uiStateKey()) % 1000000000000ull); // layout + shortcuts + radial menus + panel windows
     if (name == "saved_layout") return app_.hasSavedLayout() ? 1.0 : 0.0;
+    if (name == "saved_layout_hash") return double(std::hash<std::string>{}(app_.storedLayout_.dump()) % 1000000000000ull); // what Restore my saved layout returns to
+    if (name == "preview_before_file") { // the 2027 preview's copy of the layout from before it (Back to my layout)
+        std::error_code ec;
+        const std::string p = app_.preview2027BeforePath();
+        return !p.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
+    }
+    if (name == "imgui_ini_hash") { const char* ini = ImGui::SaveIniSettingsToMemory(nullptr); return double(std::hash<std::string>{}(ini ? ini : "") % 1000000000000ull); }
+    if (name == "p27_back_w") return double(ImGui::FindWindowByName("##p27.back") && ImGui::FindWindowByName("##p27.back")->WasActive ? ImGui::FindWindowByName("##p27.back")->Size.x : 0.0f);
     if (name == "layout_autosaved") return app_.layoutKey() == app_.layoutSavedKey_ ? 1.0 : 0.0; // ui.json holds the layout in use
     if (name == "clean_exit_file") { // written by a quit (app_finish): the next start then offers no restore
         std::error_code ec;
@@ -3426,6 +3442,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name.rfind("touch_taps_", 0) == 0 && name.size() == 12 && name[11] >= '2' && name[11] <= '4')
         return double(app_.touchTapsRun_[name[11] - '0']);
+    if (name == "two_key_shortcuts") return app_.uiPrefs_.twoKeyShortcuts ? 1.0 : 0.0;
     if (name == "touch_drag_size") return app_.uiPrefs_.touchDragSize ? 1.0 : 0.0;
     if (name == "touch_fingers") return double(app_.touch_.fingers());
     if (name == "touch_finger_nav") return app_.touchFingersNavigate() ? 1.0 : 0.0;
@@ -3669,12 +3686,12 @@ enum class StepVerb { None,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, SetLeftHanded, Restart,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
-    PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
+    PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, TrackpadZoom, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
     SpacemouseEcho, PenRest, ViewTrace, Shot,
 };
@@ -3758,6 +3775,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"key_nav_speed", StepVerb::KeyNavSpeed},
         {"mouse_orbit_speed", StepVerb::MouseOrbitSpeed},
         {"two_key_window", StepVerb::TwoKeyWindow},
+        {"two_key_shortcuts", StepVerb::TwoKeyShortcuts},
         {"input_style", StepVerb::InputStyle},
         {"set_nav_drag", StepVerb::SetNavDrag},
         {"set_left_handed", StepVerb::SetLeftHanded},
@@ -3822,6 +3840,8 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"window_focus", StepVerb::WindowFocus},
         {"mouse_leave", StepVerb::MouseLeave},
         {"wheel", StepVerb::Wheel},
+        {"trackpad_scroll", StepVerb::TrackpadZoom},
+        {"trackpad_pinch", StepVerb::TrackpadZoom},
         {"wheel_item", StepVerb::WheelItem},
         {"mouse_move", StepVerb::MouseMove},
         {"click_here", StepVerb::ClickHere},
@@ -4354,6 +4374,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             run([this, dx, dy] {
                 const glm::vec2 c = app_.viewFigureCentre() + glm::vec2(dx, dy) * app_.viewFigureRadius();
                 mouseMotion(c.x, c.y);
+            });
+            wait(0.12f); // (a pointer arrives before it presses: the frames in between show what it is over)
+            run([this] {
                 mouseButton(true, SDL_BUTTON_RIGHT);
                 mouseButton(false, SDL_BUTTON_RIGHT);
             });
@@ -5745,6 +5768,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         run([this, v = num(1, 0.4f)] { app_.uiPrefs_.twoKeyWindow = v; });
         break;
     }
+    case StepVerb::TwoKeyShortcuts: { // two_key_shortcuts on|off (or 1|0): Preferences > Input's switch
+        if (!need(1)) return false;
+        run([this, on = w[1] == "on" || w[1] == "1"] { app_.uiPrefs_.twoKeyShortcuts = on; });
+        break;
+    }
     case StepVerb::InputStyle: {
         // input_style classic|sculptforge|blender|maya: as Preferences > Input sets it (scripts written for one style)
         if (!need(1)) return false;
@@ -7059,6 +7087,132 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         wait(0.05f);
         break;
     }
+    case StepVerb::TrackpadZoom: {
+        if (!need(3)) return false;
+        auto at = std::make_shared<ImVec2>();
+        run([this, at, u = num(1, 0.5f), v = num(2, 0.5f)] {
+            *at = onModel(u, v);
+            mouseMotion(at->x, at->y);
+        });
+        wait(0.05f); // (the panels let go of the mouse first)
+        // The events, as SDL would send them, 120 a second: two each frame, stamped with their own times.
+        struct Play {
+            std::vector<SDL_Event> events;
+            size_t next = 0;
+            bool raw = false, was = false;
+        };
+        auto pl = std::make_shared<Play>();
+        const bool pinch = verb == "trackpad_pinch";
+        bool fingers = true;
+        for (size_t i = 4; i < w.size(); ++i) {
+            if (w[i] == "nofingers") fingers = false;
+            if (w[i] == "raw") pl->raw = true;
+        }
+        run([this, at, pl, pinch, fingers, amount = num(3, pinch ? 1.0f : 0.0f),
+             momentum = w.size() > 4 && std::isdigit(static_cast<unsigned char>(w[4][0])) ? int(num(4, 0.0f)) : 0] {
+            const ImVec2 p = *at;
+            Uint64 ns = SDL_GetTicksNS();
+            const Uint64 kTick = 1000000000ull / 120ull;
+            const SDL_WindowID win = SDL_GetWindowID(app_.window_);
+            auto& out = pl->events;
+            if (pinch) {
+#if SDL_VERSION_ATLEAST(3, 4, 0)
+                SDL_Event e{};
+                e.type = SDL_EVENT_PINCH_BEGIN;
+                e.pinch.timestamp = ns;
+                e.pinch.windowID = win;
+                out.push_back(e);
+                const float s = std::pow(std::max(amount, 1e-3f), 1.0f / 24.0f);
+                for (int i = 0; i < 24; ++i) {
+                    e.type = SDL_EVENT_PINCH_UPDATE;
+                    e.pinch.timestamp = ns += kTick;
+                    e.pinch.scale = s;
+                    out.push_back(e);
+                }
+                e.type = SDL_EVENT_PINCH_END;
+                e.pinch.timestamp = ns += kTick;
+                e.pinch.scale = 0.0f;
+                out.push_back(e);
+#else
+                // SDL 3.2 (the macOS and Windows builds) has no pinch events: a Mac's pinch is the trackpad's two
+                // fingers spreading apart (the same 24 steps, about the pad's centre, no travel).
+                auto pad = [&](SDL_EventType type, SDL_FingerID id, float half) {
+                    SDL_Event e{};
+                    e.type = type;
+                    e.common.timestamp = ns;
+                    e.tfinger.touchID = App::kUiTestTrackpad;
+                    e.tfinger.fingerID = id;
+                    e.tfinger.x = 0.5f + (id == 1 ? -half : half);
+                    e.tfinger.y = 0.5f;
+                    e.tfinger.pressure = type == SDL_EVENT_FINGER_UP ? 0.0f : 1.0f;
+                    e.tfinger.windowID = win;
+                    out.push_back(e);
+                };
+                const float h0 = 0.1f, scale = std::max(amount, 1e-3f);
+                pad(SDL_EVENT_FINGER_DOWN, 1, h0);
+                pad(SDL_EVENT_FINGER_DOWN, 2, h0);
+                float h = h0;
+                for (int i = 1; i <= 24; ++i) {
+                    ns += kTick;
+                    h = h0 * std::pow(scale, float(i) / 24.0f);
+                    pad(SDL_EVENT_FINGER_MOTION, 1, h);
+                    pad(SDL_EVENT_FINGER_MOTION, 2, h);
+                }
+                ns += kTick;
+                pad(SDL_EVENT_FINGER_UP, 1, h);
+                pad(SDL_EVENT_FINGER_UP, 2, h);
+#endif
+                return;
+            }
+            auto finger = [&](SDL_EventType type, SDL_FingerID id) {
+                SDL_Event e{};
+                e.type = type;
+                e.common.timestamp = ns;
+                e.tfinger.touchID = App::kUiTestTrackpad;
+                e.tfinger.fingerID = id;
+                e.tfinger.x = 0.4f + 0.2f * float(id - 1);
+                e.tfinger.y = 0.5f;
+                e.tfinger.pressure = type == SDL_EVENT_FINGER_UP ? 0.0f : 1.0f;
+                e.tfinger.windowID = win;
+                out.push_back(e);
+            };
+            auto wheel = [&](float y) {
+                SDL_Event e{};
+                e.type = SDL_EVENT_MOUSE_WHEEL;
+                e.wheel.timestamp = ns += kTick;
+                e.wheel.windowID = win;
+                e.wheel.y = y;
+                e.wheel.mouse_x = p.x;
+                e.wheel.mouse_y = p.y;
+                out.push_back(e);
+            };
+            if (fingers) {
+                finger(SDL_EVENT_FINGER_DOWN, 1);
+                finger(SDL_EVENT_FINGER_DOWN, 2);
+            }
+            const float per = amount * 0.1f / 30.0f;
+            for (int i = 0; i < 30; ++i) wheel(per);
+            if (fingers) {
+                finger(SDL_EVENT_FINGER_UP, 1);
+                finger(SDL_EVENT_FINGER_UP, 2);
+            }
+            float m = per * (fingers ? 1.5f : 0.4f);
+            for (int i = 0; i < momentum; ++i, m *= 0.95f) wheel(m);
+        });
+        steps_.push_back([this, pl](float) {
+            // Precise scroll is on for it (macOS's default); raw: each delta taken as wheel notches (as before the fix).
+            if (pl->next == 0) {
+                pl->was = app_.preciseWheelOn_;
+                app_.preciseWheelOn_ = !pl->raw;
+            }
+            for (int n = 0; n < 2 && pl->next < pl->events.size(); ++n) app_.handleEvent(pl->events[pl->next++]);
+            if (pl->next < pl->events.size()) return false;
+            app_.preciseWheelOn_ = pl->was;
+            return true;
+        });
+        wait(0.05f);
+        break;
+    }
     case StepVerb::WheelItem: { // wheel_item LABEL X Y: the wheel over a UI item; X is sideways (a trackpad swipe)
         if (!need(3)) return false;
         const std::string label = w[1];
@@ -7967,7 +8121,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "click_part", "click_joint", "drag", "button_drag", "drag_landmark", "gizmo_hover", "gizmo_drag", "stroke_popup_item",
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "camera_target", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
-                "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "mouse_move", "mouse_by", "click_here",
+                "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
             if (!allowed.count(verb)) {
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +

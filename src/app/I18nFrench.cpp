@@ -5055,6 +5055,9 @@ constexpr Entry kFrench[] = {
      "réassignez-les dans Hotkeys). 1x correspond à un écran en environ deux secondes."},
     {"Pan and zoom key speed", "Vitesse touches pan/zoom"},
     {"Two-key window", "Délai entre deux touches"},
+    {"Two-key shortcuts", "Raccourcis à deux touches"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "Activé : une touche qui fait partie d'un raccourci à deux touches attend sa touche partenaire pendant le délai entre deux touches. Désactivé : chaque touche qui a sa propre action s'exécute dès qu'on appuie, et les raccourcis à deux touches ne fonctionnent que sur des touches qui ne font rien seules."},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.", "Temps accordé à la seconde touche d'un raccourci à deux touches (\"C then V\") après la "
      "première, que vous appuyiez sur les deux en même temps (l'une ou l'autre en premier) ou que "
      "vous les tapiez successivement. Une touche qui fait partie d'un raccourci à deux touches "
@@ -9706,6 +9709,14 @@ constexpr Entry kFrench[] = {
     {"Sharp corner", "Angle vif"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Transforme les points sélectionnés en angles : la courbe est lisse jusqu'à un point vif, puis tourne net, et le tube est raccordé en onglet sans pincement. Cliquez à nouveau pour revenir à Lisse. Les points carrés sont vifs, les ronds sont lisses. Aussi dans le menu du clic droit sur un point."},
+    {"Back to my layout",
+     "Retour à ma disposition"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "L'aperçu 2027 a sa propre disposition enregistrée. La vôtre reste telle quelle et revient avec Retour à ma disposition."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "Désactive l'aperçu 2027 et remet votre disposition exactement comme elle était"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "Désactive l'aperçu 2027 et remet votre disposition exactement comme elle était à son activation : étagères, tiroirs, Mon panneau, tailles des panneaux et places des fenêtres, ainsi que votre disposition enregistrée (l'aperçu n'y touche jamais)."},
 };
 
 } // namespace

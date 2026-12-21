@@ -706,6 +706,7 @@ void App::keyNavStep(const std::string& id) { keyNavTap_[id] = kKeyNavTapSeconds
 // half second out runs alone; the registry counts the frames' time, a hitch counts as 0.1 s at most).
 void App::tickKeySequence(float dt) {
     actions_.setSequenceWindow(uiPrefs_.twoKeyWindow);
+    actions_.setTwoKeyShortcuts(uiPrefs_.twoKeyShortcuts);
     actions_.tick(std::min(dt, 0.1f));
 }
 
@@ -1176,6 +1177,10 @@ void App::drawInputSection() {
                  &uiPrefs_.touchDragIntensity);
     ui::HelpText("Three fingers left/right: Intensity", nullptr,
                  "Drag three fingers right on the 3D view for a stronger brush, left for a weaker one.",
+                 "Preferences > Input");
+    ui::Checkbox("Two-key shortcuts##input.two_key_shortcuts", &uiPrefs_.twoKeyShortcuts);
+    ui::HelpText("Two-key shortcuts", nullptr,
+                 "On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
                  "Preferences > Input");
     {
         ImGui::TextDisabled("%s", tr("Two-key window"));

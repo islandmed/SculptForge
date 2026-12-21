@@ -177,6 +177,18 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
   tags it and promotes. Main's rolling run is where a Windows-only break on a non-platform path shows up; a red there is reverted, never shipped.
 - The nightly full run on main's tip bounds how long a break can sit unseen even when pushes pause or cancel each other.
 
+### Filter runs: a targeted `ctest -R` on a GitHub runner
+
+When the question is "does this test (or these few) pass on Linux", not "is my branch ready", skip the PC queue:
+`SF_T0_FILTER='<ctest -R regex>' [SF_T0_EXCLUDE='<-E regex>'] ~/Work/.sf/t0-ci.sh <worktree>`. It pushes the worktree's HEAD to
+`t0/filter/<branch>` with one extra commit that adds `.t0-filter` (the regexes; never in the branch's own tree), t0.yml builds as usual
+(compiler cache) and runs only those tests on Linux (offscreen, as T0), then prints pass/fail per test and exits 0/1.
+- **Guards** (`tools/ci/t0_filter.py`): the regex must match at least 1 test (a typo is red, not a green run of nothing), more than 400
+  means "use the plain T0" (refused), and the regexes reach ctest as program arguments, never through a shell.
+- **Never a READY verdict:** tier `filter` in `results.tsv` and `result.json`; `ready.sh`, `mergeq`, the land check, the train tick and
+  `t0_reuse.py` ignore it. Use the plain T0 for READY.
+- Use the PC (`pc.sh`) for what a GitHub runner cannot do: Windows-native, bench, shots, GPU, the floor.
+
 ## Brush and tool promises (geometric invariants)
 
 Every brush and tool states a promise in its description or the guide ("only cuts", "keeps the volume", "a clean

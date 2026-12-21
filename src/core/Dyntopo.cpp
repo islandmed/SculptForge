@@ -11,6 +11,11 @@
 #include <string>
 #include <cstdlib>
 #include <chrono>
+#include <functional>
+#include <map>
+#include <set>
+#include <unordered_map>
+#include <unordered_set>
 #include <cmath>
 #include <limits>
 
@@ -1906,11 +1911,217 @@ bool DynamicTopology::needleTriangle(uint32_t t) const {
     return area2 * area2 < w * w * longest2;
 }
 
+// Smooth with Dynamic on, a neck thinned to nothing: the ring of vertices round it has shrunk to a few tiny edges, and every
+// triangle across it is a sliver (one tiny edge, two long), which the collapse pass cannot take without pinching the surface
+// shut (the ring would end as a three-cycle that is not a face). The tiny ring is cut out: its vertices and the triangles
+// touching them go, and each of the two open ends is capped, so the neck becomes a clean cut with both sides closed (two bodies, or
+// one with the neck gone). Only a cluster whose edges are all tiny, that is small as a whole, and that leaves exactly two clean
+// loops round it, so a tiny knot (one loop) or anything odd is left to the other passes.
+void DynamicTopology::cutNecks() {
+    // SF_DYN_NECK=0 turns the cut off (to compare a pinched neck with and without it).
+    static const bool enabled = [] {
+        const char* e = std::getenv("SF_DYN_NECK");
+        return !(e && e[0] == '0');
+    }();
+    if (!enabled || !mirrorMaps_.empty() || guardOff("neck")) return; // (a symmetric stroke keeps the mirror's twin of every vertex: not cut)
+    Mesh& m = *mesh_;
+    const float tiny2 = 0.25f * 0.25f * target_ * target_;
+    // Vertices joined by tiny edges, in the region the dab looked at.
+    std::unordered_map<uint32_t, uint32_t> up;
+    std::function<uint32_t(uint32_t)> find = [&](uint32_t a) {
+        auto it = up.find(a);
+        if (it == up.end()) return a;
+        return it->second == a ? a : (it->second = find(it->second));
+    };
+    bool any = false;
+    for (uint32_t t : regionTris_) {
+        if (t >= m.triangleCount() || deadT_[t]) continue;
+        const glm::uvec3 tri = m.triangles[t];
+        for (int c = 0; c < 3; ++c) {
+            const uint32_t a = tri[c], b = tri[(c + 1) % 3];
+            if (!inside(a, b) || glm::dot(m.positions[a] - m.positions[b], m.positions[a] - m.positions[b]) >= tiny2) continue;
+            up.emplace(a, a), up.emplace(b, b);
+            up[find(a)] = find(b);
+            any = true;
+        }
+    }
+    if (!any) return;
+    std::map<uint32_t, std::vector<uint32_t>> clusters;
+    for (const auto& kv : up) clusters[find(kv.first)].push_back(kv.first);
+    for (auto& [root, verts] : clusters) {
+        if (ops_ >= maxOps_) break;
+        if (verts.size() < 3 || verts.size() > 64) continue;
+        std::sort(verts.begin(), verts.end());
+        auto inCluster = [&](uint32_t v) { return std::binary_search(verts.begin(), verts.end(), v); };
+        glm::vec3 lo(1e30f), hi(-1e30f);
+        bool ok = true;
+        for (uint32_t v : verts) {
+            uint32_t other[2];
+            if (deadV_[v] || locked(v) || featureEdges(v, other) != 0 || boundaryVertex(v)) ok = false;
+            lo = glm::min(lo, m.positions[v]), hi = glm::max(hi, m.positions[v]);
+        }
+        if (!ok || glm::length(hi - lo) > target_) continue; // (a neck: the whole cluster is under one edge across)
+        // The triangles touching the cluster, and the loops left round it: the edge each has opposite its cluster corner.
+        std::vector<uint32_t> star;
+        for (uint32_t v : verts)
+            for (uint32_t t : m.vertexTriangles(v)) star.push_back(t);
+        std::sort(star.begin(), star.end());
+        star.erase(std::unique(star.begin(), star.end()), star.end());
+        if (star.size() > 400) continue;
+        std::map<uint32_t, uint32_t> next;
+        std::map<uint32_t, uint32_t> like; // a triangle outside the star across each loop edge
+        for (uint32_t t : star) {
+            const glm::uvec3 tri = m.triangles[t];
+            int inN = 0;
+            for (int c = 0; c < 3; ++c) inN += inCluster(tri[c]) ? 1 : 0;
+            if (inN != 1) continue; // (two or three corners in the cluster: the edge opposite has a cluster end)
+            for (int c = 0; c < 3 && ok; ++c) {
+                if (inCluster(tri[c])) continue;
+                const uint32_t x = tri[c], y = tri[(c + 1) % 3];
+                if (inCluster(y)) continue;
+                if (!next.emplace(x, y).second) ok = false;
+                uint32_t two[4];
+                if (edgeTriangles(x, y, two) != 2) ok = false;
+                else like[x] = two[0] == t ? two[1] : two[0];
+            }
+        }
+        // Triangles with two cluster corners put their third corner on a loop as well: it must be on one (it is a loop vertex when
+        // some one-corner triangle shares it; a lone one means the shape is not a clean ring).
+        for (uint32_t t : star) {
+            const glm::uvec3 tri = m.triangles[t];
+            int inN = 0;
+            for (int c = 0; c < 3; ++c) inN += inCluster(tri[c]) ? 1 : 0;
+            if (inN == 3) continue;
+            for (int c = 0; c < 3; ++c)
+                if (!inCluster(tri[c]) && !next.count(tri[c])) ok = false;
+        }
+        if (!ok || next.size() < 6) continue;
+        std::map<uint32_t, uint32_t> prev;
+        for (const auto& [x, y] : next)
+            if (!prev.emplace(y, x).second) ok = false;
+        if (!ok || prev.size() != next.size()) continue;
+        std::vector<std::vector<uint32_t>> loops;
+        std::set<uint32_t> seen;
+        for (const auto& [start, nx] : next) {
+            if (seen.count(start)) continue;
+            std::vector<uint32_t> loop;
+            uint32_t v = start;
+            while (!seen.count(v)) {
+                seen.insert(v);
+                loop.push_back(v);
+                const auto it = next.find(v);
+                if (it == next.end()) {
+                    ok = false;
+                    break;
+                }
+                v = it->second;
+            }
+            if (!ok || v != start || loop.size() < 3 || loop.size() > 40) {
+                ok = false;
+                break;
+            }
+            loops.push_back(std::move(loop));
+        }
+        if (!ok || loops.size() != 2) continue;
+        // A cut that splits one body into two solid ones: flood from each loop outwards (not through the cluster's triangles). One
+        // side that reaches the other loop is a handle or a wall (the topology would change: left alone). A side that ends without
+        // reaching it is a body of its own, and must hold real volume (a hair-thin strand's tip, a blade's tip would be debris that
+        // other passes dissolve). If neither side ends within the cap, the mesh is too large to tell: left alone.
+        {
+            constexpr size_t kFloodCap = 200000;
+            const std::set<uint32_t> starSet(star.begin(), star.end());
+            auto flood = [&](const std::vector<uint32_t>& from, const std::vector<uint32_t>& other, bool& reached, double& volume) {
+                std::unordered_set<uint32_t> seenV, seenT;
+                std::vector<uint32_t> stack;
+                for (uint32_t v : from) seenV.insert(v), stack.push_back(v);
+                reached = false;
+                while (!stack.empty()) {
+                    const uint32_t v = stack.back();
+                    stack.pop_back();
+                    if (seenT.size() > kFloodCap) return false;
+                    for (uint32_t t : m.vertexTriangles(v)) {
+                        if (starSet.count(t) || !seenT.insert(t).second) continue;
+                        const glm::uvec3 tri = m.triangles[t];
+                        for (int c = 0; c < 3; ++c) {
+                            if (std::find(other.begin(), other.end(), tri[c]) != other.end()) {
+                                reached = true;
+                                return true;
+                            }
+                            if (seenV.insert(tri[c]).second) stack.push_back(tri[c]);
+                        }
+                    }
+                }
+                volume = 0.0;
+                for (uint32_t t : seenT) {
+                    const glm::uvec3 tri = m.triangles[t];
+                    volume += double(glm::dot(m.positions[tri.x], glm::cross(m.positions[tri.y], m.positions[tri.z]))) / 6.0;
+                }
+                // (the piece's open end closed by the cap it will get, so the volume does not depend on the origin)
+                for (size_t j = 1; j + 1 < from.size(); ++j)
+                    volume += double(glm::dot(m.positions[from[0]], glm::cross(m.positions[from[j]], m.positions[from[j + 1]]))) / 6.0;
+                volume = std::abs(volume);
+                return true; // (ended: the whole piece was seen)
+            };
+            bool reachedA = false, reachedB = false;
+            double volA = 0.0, volB = 0.0;
+            const bool endedA = flood(loops[0], loops[1], reachedA, volA);
+            if (endedA && reachedA) continue;
+            const bool endedB = flood(loops[1], loops[0], reachedB, volB);
+            if (endedB && reachedB) continue;
+            if (!endedA && !endedB) continue;
+            const double solid = 20.0 * double(target_) * target_ * target_;
+            if ((endedA && volA < solid) || (endedB && volB < solid)) continue;
+        }
+        // Cap each loop by a fan from the vertex that gives the best worst triangle; a diagonal that is already an edge is refused.
+        struct Cap {
+            std::vector<glm::uvec3> tris;
+            uint32_t like;
+        };
+        std::vector<Cap> caps;
+        for (const std::vector<uint32_t>& loop : loops) {
+            const size_t k = loop.size();
+            float bestQ = -1.0f;
+            size_t bestStart = 0;
+            for (size_t s0 = 0; s0 < k; ++s0) {
+                float q = 1e30f;
+                bool fine = true;
+                for (size_t j = 1; j + 1 < k && fine; ++j) {
+                    const uint32_t a = loop[s0], b = loop[(s0 + j) % k], c = loop[(s0 + j + 1) % k];
+                    uint32_t two[4];
+                    if (j > 1 && edgeTriangles(a, b, two) != 0) fine = false; // (a diagonal that exists would be on three triangles)
+                    const glm::vec3 pa = m.positions[a], pb = m.positions[b], pc = m.positions[c];
+                    const float l2 = glm::dot(pb - pa, pb - pa) + glm::dot(pc - pb, pc - pb) + glm::dot(pa - pc, pa - pc);
+                    const float area = 0.5f * glm::length(glm::cross(pb - pa, pc - pa));
+                    q = std::min(q, l2 > 0.0f ? 4.0f * 1.7320508f * area / l2 : 0.0f);
+                }
+                if (fine && q > bestQ) bestQ = q, bestStart = s0;
+            }
+            if (bestQ < 0.0f) {
+                ok = false;
+                break;
+            }
+            Cap cap;
+            cap.like = like[loop[0]];
+            for (size_t j = 1; j + 1 < k; ++j) cap.tris.emplace_back(loop[bestStart], loop[(bestStart + j) % k], loop[(bestStart + j + 1) % k]);
+            caps.push_back(std::move(cap));
+        }
+        if (!ok) continue;
+        for (uint32_t t : star) killTriangle(t);
+        for (uint32_t v : verts) killVertex(v);
+        for (const Cap& cap : caps)
+            for (const glm::uvec3& tri : cap.tris) newTriangle(tri, cap.like);
+        stats.dissolved += verts.size();
+        ++stats.necksCut;
+        ++ops_;
+    }
+}
+
 // Smooth with Dynamic on: a hair-thin strand (a Tendril pulled long and thin, then smoothed) has edges far longer than the
 // collapse length, so the collapse pass never takes them, and smoothing a straight line of vertices moves nothing. A vertex
 // whose every triangle is a needle is merged onto a neighbour (the one with the most ordinary triangles: the strand's base,
 // which does not move), from the strand's end inwards, until it is gone. Anything with a solid triangle around it is left.
 void DynamicTopology::dissolvePass() {
+    cutNecks();
     std::vector<uint32_t> work;
     for (uint32_t t : regionTris_) {
         if (t >= mesh_->triangleCount() || deadT_[t] || !needleTriangle(t)) continue;

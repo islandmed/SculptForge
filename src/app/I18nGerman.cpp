@@ -4961,6 +4961,9 @@ constexpr Entry kGerman[] = {
      "entspricht einem Bildschirm in etwa zwei Sekunden."},
     {"Pan and zoom key speed", "Tastentempo Schwenken/Zoom"},
     {"Two-key window", "Zwei-Tasten-Zeitfenster"},
+    {"Two-key shortcuts", "Zwei-Tasten-Kürzel"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "An: Eine Taste, die zu einem Zwei-Tasten-Kürzel gehört, wartet im Zwei-Tasten-Zeitfenster auf ihre Partnertaste. Aus: Jede Taste mit einer eigenen Aktion läuft sofort beim Drücken, und Zwei-Tasten-Kürzel funktionieren nur auf Tasten, die allein nichts tun."},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.", "Wie viel Zeit die zweite Taste eines Zwei-Tasten-Kürzels (\"C dann V\") nach der ersten hat, "
      "egal ob beide zusammen (eine zuerst) gedrückt oder nacheinander angetippt werden. Eine Taste, "
      "die Teil eines Zwei-Tasten-Kürzels ist, führt ihre eigene Aktion aus, sobald diese Zeit "
@@ -9586,6 +9589,14 @@ constexpr Entry kGerman[] = {
     {"Sharp corner", "Scharfe Ecke"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Macht die ausgewählten Punkte zu Ecken: Die Kurve verläuft glatt bis zu einem scharfen Punkt, knickt dort ab, und die Röhre wird dort auf Gehrung verbunden, ohne Einschnürung. Erneut klicken für Glatt. Eckige Punkte sind scharf, runde sind glatt. Auch im Rechtsklickmenü eines Punkts."},
+    {"Back to my layout",
+     "Zurück zu meinem Layout"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "Die 2027-Vorschau hat ein eigenes gespeichertes Layout. Deines bleibt, wie es war, und kommt mit Zurück zu meinem Layout wieder."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "Die 2027-Vorschau ausschalten und dein Layout genau so zurückholen, wie es war"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "Die 2027-Vorschau ausschalten und dein Layout genau so zurückholen, wie es beim Einschalten war: Leisten, Ablagen, Mein Panel, Panelgrößen und Fensterplätze sowie dein gespeichertes Layout (die Vorschau rührt es nie an)."},
 };
 
 } // namespace

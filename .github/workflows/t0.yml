@@ -9,6 +9,9 @@ name: T0
 #           FAST TIER (docs/testing-flow.md): a small set (estimated <= 8 min on one runner, tools/ci/shard.py --inline-s), a notes-only
 #           diff, or a run that ends red in the build job needs no other job: the build job runs the tests (and iwyu_lite when a C++ file
 #           changed) itself and writes t0-result (output `final`), so a push is ONE job. result.json says jobs and wall_min.
+#           FILTER TIER (tools/ci/t0_filter.py): a t0/filter/<branch> ref runs exactly the tests of a ctest -R (and -E) that
+#           ~/Work/.sf/t0-ci.sh put in the file .t0-filter of one extra commit (never in the branch). At least 1 and at most 400 tests, no iwyu,
+#           up to 4 runners; tier `filter`, never a READY verdict. The regexes reach ctest as program arguments, never through a shell.
 #   test    only for a larger set: at most 3 runners (8 for `[t0 full]` and t0/release/**), each downloads the build and runs its share
 #   iwyu    tools/ci/iwyu_lite.py on the changed C++ files, next to the tests (a larger set)
 #   verdict tools/ci/verdict.py merges them into the artifact t0-result (result.json, summary.md ...) t0-ci.sh and ready.sh read (skipped when final)

@@ -1628,6 +1628,11 @@ CanvasRect App::clearOfOverlaidShelves(CanvasRect c) const {
 void App::drawShell() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     applyPendingLayoutOp(); // (Revert / Reset / Import asked last frame)
+    if (!pendingIniRestore_.empty()) { // Back to my layout: where every ImGui window was (at the top of the frame, none is being drawn)
+        const std::string ini = std::move(pendingIniRestore_);
+        pendingIniRestore_.clear();
+        ImGui::LoadIniSettingsFromMemory(ini.c_str(), ini.size());
+    }
     if (lookDirty_) { // Preferences > Interface > Look changed: applied here, outside any pushed style
         lookDirty_ = false;
         applyLook();

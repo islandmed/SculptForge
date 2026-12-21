@@ -69,7 +69,8 @@ def inline_fits(names, costs, inline_s):
 
 def plan(a):
     run = load_run()
-    args = run.without_nightly(["-R", a.regex, "-E", "^marks$"])
+    # (an exclude regex joins the one -E ctest honours; the filter tier's -E, tools/ci/t0.sh)
+    args = run.without_nightly(["-R", a.regex, "-E", "^marks$" + (f"|({a.exclude})" if a.exclude else "")])
     tests = run.load_tests(os.path.abspath(a.build), args)
     if tests is None:
         print("shard.py: ctest can't list the tests", file=sys.stderr)
@@ -78,7 +79,9 @@ def plan(a):
     costs = read_costs(a.costs)
     shards, est = split(names, costs, a.target, a.max, a.inline_s)
     inline = inline_fits(names, costs, a.inline_s)
-    json.dump({"regex": a.regex, "tests": len(names), "n": len(shards), "estimate_s": est, "inline": inline, "shards": shards},
+    # With an exclude regex every shard (one too) names its tests: shard_regex() of a lone shard would otherwise give -R without the -E.
+    regex = "^(" + "|".join(re.escape(n) for n in names) + ")$" if a.exclude and len(names) <= MAX_NAMES else a.regex
+    json.dump({"regex": regex, "tests": len(names), "n": len(shards), "estimate_s": est, "inline": inline, "shards": shards},
               open(a.out, "w"), indent=1)
     print(f"shard.py: {len(names)} tests -> {len(shards)} shard(s), estimated {', '.join(str(int(x // SLOTS)) for x in est)} s each"
           + (" (inline: the build job runs them)" if inline else ""))
@@ -142,6 +145,7 @@ def main():
     p.add_argument("--target", type=float, default=240.0)
     p.add_argument("--max", type=int, default=8)
     p.add_argument("--inline-s", type=float, default=0.0)
+    p.add_argument("--exclude", default="")
     p = sub.add_parser("regex")
     p.add_argument("plan")
     p.add_argument("k", type=int)

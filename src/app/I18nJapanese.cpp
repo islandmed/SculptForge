@@ -4858,6 +4858,9 @@ constexpr Entry kJapanese[] = {
      "パン・ズームキーの速度"},
     {"Two-key window",
      "2キー入力待機時間"},
+    {"Two-key shortcuts", "2キーショートカット"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "オン: 2キーショートカットに含まれるキーは、相手のキーを2キー入力待機時間の間待ちます。オフ: 独自の操作を持つキーは押した瞬間に実行され、2キーショートカットは単独では何も起こらないキーでのみ動作します。"},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.",
      "2段階ショートカット(「Cの後にV」)で、同時押し(どちらが先でも可)または連続入力した際に、1つ目のキーの後に2つ目のキーを受け付ける有効時間です。2段階ショートカットの一部であるキーは、この時間が経過すると単体の機能が実行されます。その他のキーは即座に実行されます。"},
     {"It also works with both keys pressed together.",
@@ -9477,6 +9480,14 @@ constexpr Entry kJapanese[] = {
     {"Sharp corner", "シャープなコーナー"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "選択したポイントをコーナーにします。カーブはシャープなポイントまでスムーズに進み、そこで鋭く曲がり、チューブはくびれずに留め継ぎされます。もう一度押すとスムーズに戻ります。四角いドットはシャープ、丸いドットはスムーズです。ポイントの右クリックメニューからも使えます。"},
+    {"Back to my layout",
+     "自分のレイアウトに戻る"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "2027プレビューには専用の保存レイアウトがあります。あなたのレイアウトはそのまま残り、「自分のレイアウトに戻る」で戻ります。"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "2027プレビューをオフにして、レイアウトを元のとおりに戻します"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "2027プレビューをオフにして、オンにしたときのままにレイアウトを戻します：シェルフ、トレイ、マイパネル、パネルのサイズとウィンドウの位置、保存したレイアウト（プレビューは一切変更しません）。"},
 };
 
 } // namespace

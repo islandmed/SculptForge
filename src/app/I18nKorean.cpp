@@ -4261,6 +4261,9 @@ constexpr Entry kKorean[] = {
      "Hotkeys에서 재지정). 1x는 약 2초에 한 화면입니다."},
     {"Pan and zoom key speed", "화면 이동 및 줌 키 속도"},
     {"Two-key window", "두 키 대기 시간"},
+    {"Two-key shortcuts", "두 키 단축키"},
+    {"On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+     "켜짐: 두 키 단축키에 속한 키는 짝이 되는 키를 두 키 대기 시간 동안 기다립니다. 꺼짐: 자체 동작이 있는 모든 키는 누르는 즉시 실행되며, 두 키 단축키는 혼자서는 아무 동작도 하지 않는 키에서만 작동합니다."},
     {"How long the second key of a two-key shortcut (\"C then V\") has after the first, whether you press the two together (either one first) or tap them in a row. A key that is part of a two-key shortcut runs its own action once this time is up; every other key runs at once.", "두 키 바로가기(\"C 누른 후 V\")에서 두 키를 함께 누르든(어느 쪽이든 먼저) 연속으로 탭하든, 첫 번째 키 입력 후 두 번째 키를 누를 때까지 허용되는 "
      "시간입니다. 두 키 바로가기의 일부인 키는 이 시간이 지나면 해당 동작을 실행하며, 다른 모든 키는 즉시 실행됩니다."},
     {"It also works with both keys pressed together.", "두 키를 동시에 눌러도 작동합니다."},
@@ -8607,6 +8610,14 @@ constexpr Entry kKorean[] = {
     {"Sharp corner", "날카로운 모서리"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "선택한 점을 모서리로 만듭니다. 곡선은 날카로운 점까지 부드럽게 이어지다가 급하게 꺾이고, 튜브는 그곳에서 오므라듦 없이 마이터로 접합됩니다. 다시 누르면 스무스로 돌아갑니다. 사각 점은 날카로운 점, 원형 점은 부드러운 점입니다. 점의 오른쪽 클릭 메뉴에서도 사용할 수 있습니다."},
+    {"Back to my layout",
+     "내 레이아웃으로 돌아가기"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "2027 미리보기에는 자체 저장 레이아웃이 있습니다. 내 레이아웃은 그대로 보관되며 '내 레이아웃으로 돌아가기'로 돌아옵니다."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "2027 미리보기를 끄고 레이아웃을 원래 그대로 되돌립니다"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "2027 미리보기를 끄고 켤 때 그대로 레이아웃을 되돌립니다: 선반, 트레이, 내 패널, 패널 크기와 창 위치, 저장한 레이아웃(미리보기는 건드리지 않습니다)."},
 };
 
 } // namespace

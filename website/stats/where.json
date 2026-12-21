@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-20T16:37:01Z",
+ "updated": "2026-12-20T22:37:01Z",
  "note": "Aggregate counts only: by country, referrer domain, campaign tag and platform. No IPs, no per-person data.",
  "visitors": {
   "since_30d": "2026-11-21",
@@ -8,39 +8,39 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 3392
+     "visits": 3407
     },
     {
      "name": "Brazil",
-     "visits": 1174
+     "visits": 1181
     },
     {
      "name": "Japan",
-     "visits": 1105
+     "visits": 1109
     },
     {
      "name": "Canada",
-     "visits": 985
+     "visits": 989
     },
     {
      "name": "United Kingdom",
-     "visits": 975
+     "visits": 978
     },
     {
      "name": "France",
-     "visits": 950
+     "visits": 951
     },
     {
      "name": "Germany",
-     "visits": 936
+     "visits": 939
     },
     {
      "name": "Italy",
-     "visits": 790
+     "visits": 793
     },
     {
      "name": "India",
-     "visits": 675
+     "visits": 680
     },
     {
      "name": "Spain",
@@ -52,15 +52,15 @@
     },
     {
      "name": "Indonesia",
-     "visits": 428
+     "visits": 429
     },
     {
      "name": "Poland",
-     "visits": 352
+     "visits": 353
     },
     {
      "name": "Australia",
-     "visits": 314
+     "visits": 315
     },
     {
      "name": "Mexico",
@@ -70,23 +70,23 @@
    "referrers": [
     {
      "name": "Google",
-     "visits": 4956
+     "visits": 4982
     },
     {
      "name": "youtube.com",
-     "visits": 1381
+     "visits": 1383
     },
     {
      "name": "bing.com",
-     "visits": 590
+     "visits": 592
     },
     {
      "name": "chatgpt.com",
-     "visits": 294
+     "visits": 296
     },
     {
      "name": "duckduckgo.com",
-     "visits": 222
+     "visits": 225
     },
     {
      "name": "App",
@@ -94,7 +94,7 @@
     },
     {
      "name": "blendernation.com",
-     "visits": 133
+     "visits": 134
     },
     {
      "name": "Instagram",
@@ -122,7 +122,7 @@
     },
     {
      "name": "site",
-     "visits": 44
+     "visits": 45
     },
     {
      "name": "Yandex",
@@ -191,11 +191,11 @@
      "visits": 5
     }
    ],
-   "direct": 3785,
+   "direct": 3802,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 2298
+     "clicks": 2309
     },
     {
      "name": "macOS",
@@ -223,39 +223,39 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 9430
+     "visits": 9445
     },
     {
      "name": "Japan",
-     "visits": 3384
+     "visits": 3388
     },
     {
      "name": "Brazil",
-     "visits": 3064
+     "visits": 3071
     },
     {
      "name": "Germany",
-     "visits": 2743
+     "visits": 2746
     },
     {
      "name": "Canada",
-     "visits": 2521
+     "visits": 2525
     },
     {
      "name": "United Kingdom",
-     "visits": 2365
+     "visits": 2368
     },
     {
      "name": "France",
-     "visits": 2363
+     "visits": 2364
     },
     {
      "name": "India",
-     "visits": 2267
+     "visits": 2272
     },
     {
      "name": "Italy",
-     "visits": 2134
+     "visits": 2137
     },
     {
      "name": "South Korea",
@@ -267,15 +267,15 @@
     },
     {
      "name": "Indonesia",
-     "visits": 1232
+     "visits": 1233
     },
     {
      "name": "Poland",
-     "visits": 978
+     "visits": 979
     },
     {
      "name": "Vietnam",
-     "visits": 971
+     "visits": 972
     },
     {
      "name": "Mexico",
@@ -285,23 +285,23 @@
    "referrers": [
     {
      "name": "Google",
-     "visits": 14607
+     "visits": 14633
     },
     {
      "name": "youtube.com",
-     "visits": 9630
+     "visits": 9632
     },
     {
      "name": "bing.com",
-     "visits": 1519
+     "visits": 1521
     },
     {
      "name": "duckduckgo.com",
-     "visits": 703
+     "visits": 706
     },
     {
      "name": "chatgpt.com",
-     "visits": 527
+     "visits": 529
     },
     {
      "name": "github.com",
@@ -336,12 +336,12 @@
      "visits": 177
     },
     {
-     "name": "teams.public.onecdn.static.microsoft",
+     "name": "blendernation.com",
      "visits": 134
     },
     {
-     "name": "blendernation.com",
-     "visits": 133
+     "name": "teams.public.onecdn.static.microsoft",
+     "visits": 134
     }
    ],
    "campaigns": [
@@ -406,11 +406,11 @@
      "visits": 7
     }
    ],
-   "direct": 10263,
+   "direct": 10280,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 7779
+     "clicks": 7790
     },
     {
      "name": "Bridge plug-in",

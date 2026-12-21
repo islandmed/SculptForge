@@ -495,6 +495,7 @@ void MicroStroke::dab(Mesh& m, const BVH& bvh, BrushType type, const glm::vec3& 
     }
     microQueryTriangles(m, bvh, center, r * reach, cand_); // (each node grown by the displacement under it)
     std::erase_if(cand_, [&](uint32_t t) { return m.triangleHidden(t) || !triangleNear(m, mm, t, center, r * reach); });
+    if (!maskBrush && cand_.size() > 1) dropCoveredTriangles(m, bvh, viewDir, r * reach, cand_); // (a shell under another one the brush crosses: not this surface's plane or moves)
     if (cand_.empty()) return;
     for (uint32_t t : cand_) dabStamp_[t] = dabEpoch_;
     if (maskBrush && !mm.hasMask()) {

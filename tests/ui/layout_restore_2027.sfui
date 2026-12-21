@@ -1,0 +1,110 @@
+# The 2027 preview never takes your layout with it (Discord #bug-reports: "can't get back to my saved Classic layout after trying
+# the 2027 preview"). Off = the layout, My Panel and the saved layout exactly as they were; Save / Restore my saved layout inside the
+# preview use a slot of its own; the way back is labeled in three places (the pill over the 3D view, Preferences > Experimental,
+# Preferences > Saving & Layouts) and is a click; Undo last reset never crosses from one world to the other.
+run ui_look look=classic layout=classic
+wait 1.0 # (the first autosave look must pass: ui.json then holds the Classic layout the restart below reads back)
+run new_sphere subdivisions=3
+ui_scale 100
+menu_size 0
+
+# A custom Classic layout: My Panel with five buttons, the right tray folded; saved with Save my layout.
+mypanel_fill 5
+expect_value mypanel_entries == 5
+click "##rightdivider"
+expect_value right_tray_open == 0
+action config.save_layout
+expect_value saved_layout == 1
+remember ui_state_hash mine
+remember saved_layout_hash saved
+remember imgui_ini_hash ini
+
+# Preview on: its own slot (nothing saved there), the member's layout kept in a file for the way back.
+run ui_2027 on=true
+wait_idle 20
+expect_value preview2027 == 1
+expect_value preview_before_file == 1
+expect_value saved_layout == 0
+expect_value p27_back_w > 0
+shot 01_preview_on
+# Move things and Save my layout inside the preview: it lands in the preview's slot only.
+run ui_2027 shelf=false
+action config.save_layout
+expect_value saved_layout == 1
+expect_value saved_layout_hash != $saved
+# The preview's Preferences > Saving & Layouts says where the member's own went, and has the way back.
+click "Edit##menu.edit"
+click "Preferences##section.preferences"
+click "Saving & Layouts##preferences.config"
+expect_text "Back to my layout"
+expect_text "Yours is kept as it was"
+shot 02_prefs_in_preview
+key escape
+
+# Back to my layout (the pill over the 3D view, a click): exactly as it was.
+click "##p27.back_btn"
+wait_idle 20
+expect_value preview2027 == 0
+expect_value preview_before_file == 0
+expect_value ui_state_hash == $mine
+expect_value saved_layout == 1
+expect_value saved_layout_hash == $saved
+expect_value mypanel_entries == 5
+expect_value right_tray_open == 0
+expect_value imgui_ini_hash == $ini
+shot 03_back_exactly
+
+# Restore my saved layout after the preview = the saved one, shelves and My Panel included.
+click "##rightdivider"
+expect_value right_tray_open == 1
+action config.restore_custom
+wait 0.3
+expect_status "Saved layout restored"
+expect_value right_tray_open == 0
+expect_value mypanel_entries == 5
+expect_value ui_state_hash == $mine
+expect_value saved_layout_hash == $saved
+
+# Preferences > Experimental: the checkbox off and the labeled button both go back; a restart in between does too.
+run ui_2027 on=true
+wait_idle 20
+expect_value preview_before_file == 1
+restart
+wait 0.5
+expect_value preview2027 == 1
+expect_value preview_before_file == 1
+click "Edit##menu.edit"
+click "Preferences##section.preferences"
+click "Experimental##preferences.experimental"
+click "Back to my layout##config.back_to_layout"
+wait_idle 20
+expect_value preview2027 == 0
+expect_value ui_state_hash == $mine
+expect_value saved_layout_hash == $saved
+expect_value mypanel_entries == 5
+key escape
+
+# Undo last reset is each world's own: a reset made in the preview is not offered back in Classic.
+run ui_2027 on=true
+wait_idle 20
+action config.reset_layout
+click "Replace my layout##reset_confirm"
+wait 0.3
+expect_value reset_backup_file == 1
+run ui_2027 on=false
+wait_idle 20
+expect_value ui_state_hash == $mine
+action config.undo_reset
+wait 0.3
+expect_value ui_state_hash == $mine
+expect_value saved_layout_hash == $saved
+
+# A Reset in Classic after the preview still keeps its backup and Undo puts back exactly the layout (the backup never replaces the saved one).
+action config.reset_layout
+click "Replace my layout##reset_confirm"
+wait 0.3
+expect_value saved_layout_hash == $saved
+action config.undo_reset
+wait 0.3
+expect_value ui_state_hash == $mine
+expect_value saved_layout_hash == $saved
