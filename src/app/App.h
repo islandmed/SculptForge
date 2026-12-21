@@ -2799,9 +2799,13 @@ private:
     void drawPreview2027();        // the shelf, its flyout and the dock (after the shell, before the edge lines)
     void drawToolShelf2027(const CanvasRect& canvas, float dockTop);
     void drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut);
+    // The calm layout's bar (Ui2027Bar.cpp): one row that never moves, a Brush tray and a More tray above it, one open at a time.
+    void drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut);
+    void drawBarControl2027(const std::string& id, float height);
+    void toggleBarSlot2027(const std::string& id);
     bool pocketDock2027(const CanvasRect& canvas) const;  // too narrow for the open dock
     bool compactDock2027(const CanvasRect& canvas) const; // touch: the dock as its one-row bar (folded, a tight view, a narrow tablet)
-    void drawDockBrush2027(ImDrawList* dl, int i, BrushType bt, float brushW, float tileH);
+    bool drawDockBrush2027(ImDrawList* dl, int i, BrushType bt, float brushW, float tileH);
     void drawDockLibrary2027(ImDrawList* dl, float libW, float tileH);
     void drawTabletDock2027(const CanvasRect& canvas, float dockBottom, float e, CanvasRect& dockOut); // the open dock on a tablet: two rows
     void pickBrush2027(BrushType type);
@@ -2853,6 +2857,11 @@ private:
         bool dirInMore = false;   // a phone's one-row pill left Add / Sub to More
         float floorY = 0.0f;      // a phone: the top of the pill and what stands on its line
         int wasPortrait = -1;     // the screen last frame: 1 upright, 0 on its side
+        int barTray = 0;          // the bar's open tray: 0 none, 1 Brush, 2 More
+        bool barKeepOpen = false; // "Keep open": a stroke or a tap outside leaves it
+        float barTrayH = 0.0f;    // the tray's height as last drawn (it stands on the bar)
+        std::string barMenuSlot;  // the slot whose right-click menu is open
+        std::vector<BrushType> barRecent; // brushes used this session, newest first
         int reframeIn = 0;        // frames until the check after a turn
     } p27_;
     GlassBackdrop glassBackdrop_;         // the 2027 preview's blur behind its glass (render/GlassBackdrop.h)

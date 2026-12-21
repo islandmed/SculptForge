@@ -673,9 +673,14 @@ void App::drawPreview2027() {
         return;
     }
     CanvasRect dock;
-    drawStrokeDock2027(canvas, dock);
-    drawShelvesTab2027(canvas);
-    drawStrokePill2027(canvas); // (before the shelf: the pill is the dock's room on a pocket canvas, the shelf ends above it)
+    if (calm2027()) {
+        drawBar2027(canvas, dock);
+        drawShelvesTab2027(canvas);
+    } else {
+        drawStrokeDock2027(canvas, dock);
+        drawShelvesTab2027(canvas);
+        drawStrokePill2027(canvas); // (before the shelf: the pill is the dock's room on a pocket canvas, the shelf ends above it)
+    }
     drawToolShelf2027(canvas, dock.h > 0.0f ? dock.y : p27_.dock.h > 0.0f ? p27_.dock.y : canvas.y + canvas.h - 12.0f * uiScale_);
     tickFrame2027();
     // A tight view (the first start's bar and hint line stand where the dock does, a short or narrow iPad canvas): when the open dock would
@@ -811,7 +816,7 @@ bool App::compactDock2027(const CanvasRect& canvas) const {
 }
 
 // One brush of the family, at the cursor.
-void App::drawDockBrush2027(ImDrawList* dl, int i, BrushType bt, float brushW, float tileH) {
+bool App::drawDockBrush2027(ImDrawList* dl, int i, BrushType bt, float brushW, float tileH) {
     const float s = uiScale_;
     const bool inFam = doc_.activeBrush < 0 && !paintMode_ && !guidesMode_ && !faceGroupMode_ && !maskBrushActive();
     ImGui::InvisibleButton(("##dock2027.brush" + std::to_string(i)).c_str(), ImVec2(brushW, tileH));
@@ -843,6 +848,7 @@ void App::drawDockBrush2027(ImDrawList* dl, int i, BrushType bt, float brushW, f
         ui::DelayedTooltip(tip.c_str());
     }
     if (clickedNow) pickBrush2027(bt);
+    return clickedNow;
 }
 
 // The Library's tile, at the cursor.
