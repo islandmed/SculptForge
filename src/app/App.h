@@ -2775,6 +2775,7 @@ private:
     // The first session (a new install's start, or the session that switched somebody): one pop-up at most, everything else waits.
     bool quietStart() const { return quietSwitch_ || (calmStart() && startPickAllowed()); }
     void applyTouchStartState(); // 2027 on a touch screen, first session: Library closed, Tools as its tab, the dock as its one-row bar
+    void frameForTouch2027(const AABB& box);
     void tickFrame2027();        // touch 2027: the model framed in the free area (first draw, and after the screen turns)
     bool switch2027Allowed() const;  // a real start, or a test that asks (`env SF_SWITCH_2027 1`)
     void keepLook2027Mark();         // after a save: the mark beside ui.json (an older version drops keys it does not know)

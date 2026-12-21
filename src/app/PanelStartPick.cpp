@@ -123,12 +123,12 @@ void App::drawStartPick() {
     const float availH = (hintTop - 8.0f * s) - (view.y + 6.0f * s);
     StartPickLayout lay = startPickLayout(room, s, availH - fixedH); // (negative: no room for a picture)
     // A picture narrower than its own label (a small phone on its side) goes: two labelled buttons instead, never words over words.
-    if (lay.imgH > 0.0f && lay.imgW < std::max(ImGui::CalcTextSize(tr("2027 preview")).x, ImGui::CalcTextSize(tr("Classic")).x) + 20.0f * s) {
+    if (lay.imgH > 0.0f && (c.h < 420.0f * s || lay.imgW < std::max(ImGui::CalcTextSize(tr("2027 preview")).x, ImGui::CalcTextSize(tr("Classic")).x) + 20.0f * s)) {
         lay.imgW = std::max((room - lay.gap) * 0.5f, 60.0f);
         lay.imgH = 0.0f;
     }
     ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, hintTop - 8.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-    ImGui::SetNextWindowBgAlpha(0.92f);
+    ImGui::SetNextWindowBgAlpha(1.0f); // (opaque: the Dock's words showed through the card on phones)
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, 8.0f * s));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::rounding(6.0f * s));
@@ -158,7 +158,7 @@ void App::drawStartPick() {
         const Card cards[2] = {
             {"Classic", "##startpick.classic", "The menu bar and shelves you may know: the palettes along the sides, nothing floating over the model.",
              kStartLookClassic, &classicTex, assets::startPickClassic, assets::startPickClassic_size},
-            {"2027 preview", "##startpick.2027", "The new interface: a floating Tool Shelf with the brushes in seven families and a Stroke Dock, over the 3D view.",
+            {"2027", "##startpick.2027", "The new interface: a floating Tool Shelf with the brushes in seven families and a Stroke Dock, over the 3D view.",
              kStartLookPreview, &previewTex, assets::startPick2027, assets::startPick2027_size},
         };
         const float labelH = ui::TouchHit(ImGui::GetFrameHeight());
