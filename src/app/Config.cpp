@@ -303,6 +303,7 @@ Json toJson(const UiPrefs& p) {
     if (p.startExperience >= 0) j.set("startExperience", p.startExperience);
     if (p.startLook >= 0) j.set("startLook", p.startLook);
     if (p.look2027Done) j.set("look2027Done", true);
+    if (p.look2027NoEarlier) j.set("look2027NoEarlier", true);
     return j;
 }
 
@@ -522,6 +523,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     if (j["startExperience"].isNumber()) p.startExperience = std::clamp(int(j["startExperience"].asNumber(-1)), -1, 1);
     if (j["startLook"].isNumber()) p.startLook = std::clamp(int(j["startLook"].asNumber(-1)), -1, 1);
     p.look2027Done = j["look2027Done"].asBool(p.look2027Done);
+    p.look2027NoEarlier = j["look2027NoEarlier"].asBool(p.look2027NoEarlier);
     if (const Json& hints = j["hiddenHints"]; hints.size() > 0) {
         p.hiddenHints.clear();
         for (size_t i = 0; i < hints.size() && i < 64; ++i)
@@ -2873,7 +2875,7 @@ void drawConfigSection(App& app) {
     ImGui::SeparatorText(tr("My layout"));
     ui::ActionButton(app, "config.save_layout", full, ui::Look::IconLabel);
     ui::ActionButton(app, "config.restore_custom", full, ui::Look::IconLabel);
-    if (app.uiPrefs().preview2027) { // its own slot: the member's saved layout waits, untouched
+    if (app.uiPrefs().preview2027 && !app.uiPrefs().look2027NoEarlier) { // its own slot: the member's saved layout waits, untouched
         ui::ActionButton(app, "config.back_to_layout", full, ui::Look::IconLabel);
         note(tr("The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout."));
     }

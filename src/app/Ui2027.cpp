@@ -338,7 +338,8 @@ void App::applyTouchStartState() {
     libraryBrowser_.setOpen(false);
     p27_.shelfFoldedByDock = false;
     p27_.framed = true;
-    p27_.reframeIn = 6; // (once the panels have settled)
+    p27_.reframeIn = 6;
+    p27_.refit = true; // (once the panels have settled)
 }
 
 // (a phone on its side has little height: the model takes about two thirds of it, not all)
@@ -347,23 +348,62 @@ void App::frameForTouch2027(const AABB& box) {
     // (the fit is round the box's diagonal: a pad under 1 puts a ball at about 65 % of the free height; somebody's own model keeps the margin)
     if (phone2027() && view.x > view.y) camera_.frame(box, freeCanvasArea(), doc_.undo.undoCount() == 0 ? 0.85f : 1.1f);
     else frameView(box);
+    noteFramed2027();
 }
 
-// Touch: the model stands in the free area, never behind the dock or the Tools. Framed once when the panels first stand, and again after
-// the screen turns if it would be cut off. A scene somebody has worked in keeps its view unless the turn cut it off.
+// The view as an automatic framing or the Frame button left it: nobody has zoomed, panned or orbited since.
+void App::noteFramed2027() {
+    p27_.framedTarget = camera_.target;
+    p27_.framedDistance = camera_.distance;
+    p27_.framedTurn = camera_.orientation();
+}
+
+bool App::viewUntouched2027() const {
+    const auto at = [this](const glm::vec3& target, float distance, const glm::quat& turn) {
+        return camera_.target == target && camera_.distance == distance && camera_.orientation() == turn;
+    };
+    return at(p27_.framedTarget, p27_.framedDistance, p27_.framedTurn) || at(frameSeenTarget_, frameSeenDistance_, frameSeenOrientation_);
+}
+
+// The middle of the free area, as the camera's shift counts it.
+glm::vec2 App::freeCentre2027() const {
+    const glm::vec4 a = freeCanvasArea();
+    return {a.x + a.z - 1.0f, 1.0f - (a.y + a.w)};
+}
+
+// Touch: the model stands in the free area, never behind the dock or the Tools. Framed once when the panels first stand. When the view
+// changes size (a turn, Split View) a view nobody touched is framed again; a touched one keeps its angle and zoom, and what was in
+// the middle of the free area stays in the middle of it (so turning there and back is the same view).
 void App::tickFrame2027() {
     if (!uiPrefs_.preview2027 || !calm2027() || !touchLayout() || cleanView_ || p27_.dock.h <= 0.0f) return;
     const ImVec2 view = ImGui::GetIO().DisplaySize;
-    const int portrait = view.y >= view.x ? 1 : 0;
-    if (p27_.wasPortrait >= 0 && portrait != p27_.wasPortrait) p27_.reframeIn = 3; // (the panels settle first)
-    p27_.wasPortrait = portrait;
+    const bool resized = p27_.viewSize.x > 0.0f && (view.x != p27_.viewSize.x || view.y != p27_.viewSize.y);
+    p27_.viewSize = {view.x, view.y};
+    if (resized) {
+        const bool steady = p27_.reframeIn == 0;
+        if (steady) p27_.refit = viewUntouched2027(); // (centre and aspect are still those from before)
+        p27_.reframeIn = p27_.refit ? 3 : 30;                      // (the panels settle first; a panel still gliding moves the middle)
+        if (steady) p27_.offset = (p27_.centre - camera_.shift) * glm::vec2(p27_.aspect, 1.0f);
+    }
     const AABB box = sceneBounds();
     if (!box.valid()) return;
     if (p27_.reframeIn > 0) {
         redrawIn(0.0);
-        if (--p27_.reframeIn == 0 && drag_ == Drag::None) { frameForTouch2027(box); p27_.framed = true; }
+        --p27_.reframeIn;
+        if (drag_ != Drag::None) { // a hand on the view: an untouched one waits, a touched one is the hand's from here
+            p27_.reframeIn = p27_.refit ? 1 : 0;
+            return;
+        }
+        if (!p27_.refit) { // what was in the old middle stays in the new one (offsets across the width scale with the aspect)
+            camera_.shift = freeCentre2027() - p27_.offset * glm::vec2(1.0f / std::max(camera_.aspect, 1e-3f), 1.0f);
+        } else if (p27_.reframeIn == 0) {
+            frameForTouch2027(box);
+            p27_.framed = true;
+        }
         return;
     }
+    p27_.centre = freeCentre2027();
+    p27_.aspect = camera_.aspect;
     if (p27_.framed) return;
     if (ImGui::GetFrameCount() < 4) { redrawIn(0.0); return; }
     p27_.framed = true;
@@ -399,6 +439,8 @@ void App::tickSwitch2027() {
     const char* gpu = reinterpret_cast<const char*>(gl::GetString(GL_RENDERER));
     const std::string renderer = gpu ? gpu : "";
     setPreview2027(true);
+    uiPrefs_.look2027NoEarlier = newInstall;
+    if (newInstall) status_.clear(); // (there is no earlier layout to talk about)
     // The blur is measured on fast hardware only: the lowest tier and software OpenGL start with solid panels.
     if (currentTierConfig().hwTier == HwTier::Floor || renderer.find("llvmpipe") != std::string::npos ||
         renderer.find("softpipe") != std::string::npos || renderer.find("SwiftShader") != std::string::npos)
@@ -409,6 +451,7 @@ void App::tickSwitch2027() {
         setPreview2027(false);
         uiPrefs_.preview2027Solid = solidBefore;
         uiPrefs_.look2027Done = false;
+        uiPrefs_.look2027NoEarlier = false;
         return;
     }
     switch2027Note_ = !newInstall && exists;
@@ -446,7 +489,7 @@ void App::drawSwitchNote2027(const CanvasRect& canvas) {
 }
 
 float App::backChipWidth2027() const {
-    if (!uiPrefs_.preview2027 || cleanView_ || phone2027()) return 0.0f; // (a phone: in the More sheet)
+    if (!uiPrefs_.preview2027 || uiPrefs_.look2027NoEarlier || cleanView_ || phone2027()) return 0.0f; // (a phone: in the More sheet)
     const ImGuiStyle& st = ImGui::GetStyle();
     return ImGui::CalcTextSize(tr("Back to my layout")).x + 2.0f * (st.WindowPadding.x + st.FramePadding.x);
 }
@@ -504,6 +547,7 @@ void App::setPreview2027(bool on) {
     uiPrefs_.look2027Done = true; // (any choice of a look, this one too, is theirs for good)
     if (on == uiPrefs_.preview2027) return;
     uiPrefs_.preview2027 = on;
+    uiPrefs_.look2027NoEarlier = false; // (turned on or off by hand: from now on there is a layout to go back to)
     if (!on) switch2027Note_ = false;
     p27_.flyout = -1;
     if (on) {
@@ -561,7 +605,7 @@ void App::drawExperimental2027() {
     ImGui::Spacing();
     bool on = uiPrefs_.preview2027;
     if (ui::Checkbox("2027 preview##experimental.preview2027", &on)) setPreview2027(on);
-    if (uiPrefs_.preview2027) { // the labeled way back: the layout from before, exactly
+    if (uiPrefs_.preview2027 && !uiPrefs_.look2027NoEarlier) { // the labeled way back: the layout from before, exactly
         ui::ActionButton(*this, "config.back_to_layout", ImVec2(-FLT_MIN, 0.0f), ui::Look::IconLabel);
     }
     ui::HelpText("2027 preview", nullptr,
