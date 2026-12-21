@@ -279,6 +279,7 @@ struct TouchPinState {
 } g_touchPin;
 
 
+bool g_touchPinOff = false; // SetTouchPinOff
 bool g_pointerPen = false; // the last mouse event was the pen's (the SDL backend tells a mouse from a finger, not from a pen)
 
 bool fingerSource() { return g_pointerPen || ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen; }
@@ -356,6 +357,7 @@ void drawTouchPinMenu(const std::string& entry, const char* label) {
 
 // The item just drawn, as the entry `entry`: follow a press on it, a right-click on it, and its menu.
 void touchPinItem(const std::string& entry, const char* label) {
+    if (g_touchPinOff) return;
     ImGuiContext& g = *GImGui;
     ImGuiIO& io = g.IO;
     TouchPinState& t = g_touchPin;
@@ -502,6 +504,7 @@ void TouchPin(const std::string& entry, const char* label) {
     touchPinItem(entry, label);
 }
 
+void SetTouchPinOff(bool off) { g_touchPinOff = off; }
 void NotePointerPen(bool pen) { g_pointerPen = pen; }
 bool PointerIsFingerOrPen() { return fingerSource() || ImGui::GetIO().MouseSource == ImGuiMouseSource_Pen; }
 

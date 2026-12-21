@@ -2808,6 +2808,7 @@ private:
     // The calm layout's bar (Ui2027Bar.cpp): one row that never moves, a Brush tray and a More tray above it, one open at a time.
     void drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut);
     void drawBarControl2027(const std::string& id, float height, float width = 0.0f);
+    bool holdBarSlot2027(const std::string& id, ImVec2 a, ImVec2 b); // a held finger or pen on a slot (true as it lifts)
     float barSlotsWidth2027(const std::vector<std::string>& slots) const;
     void toggleBarSlot2027(const std::string& id);
     float barReserve2027(const CanvasRect& canvas);     // the first start's room under the bar, held while a stroke is in hand
@@ -2879,7 +2880,10 @@ private:
         float barRoom = 0.0f;     // the width the bar has for slots with Size and Intensity at their smallest
         bool barFull = false;     // a star was refused: the More tray says why
         int barHidden = 0;        // slots this screen has no room for (a narrower screen than the one they were added on)
-        std::string barMenuSlot;  // the slot whose right-click menu is open
+        std::string barMenuSlot;  // the slot whose menu is open (right-click, or a held finger or pen)
+        std::string holdSlot;     // the slot a finger or the pen is resting on
+        bool holdArmed = false;   // long enough: its menu opens as it lifts
+        float holdFocal = 0.0f, holdDetail = 0.0f; // the sliders' values before that press (a hold changes nothing)
         std::string barDrag;      // the slot being dragged along the bar to a new place
         float barReserve = 0.0f;  // barReserve2027: the room kept under the bar
         int barHold = 0;          // and the frame it is held to

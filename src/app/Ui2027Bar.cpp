@@ -108,6 +108,43 @@ void App::toggleBarSlot2027(const std::string& id) {
     layout_.barSlots = v;
 }
 
+// A finger or the pen held still on a slot opens the slot's menu, whatever its control would do with the press: no click, no picker,
+// no changed value. True once, as it lifts. A press that moves is a drag (a slider's, or the slot's own along the bar).
+bool App::holdBarSlot2027(const std::string& id, ImVec2 a, ImVec2 b) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const float s = uiScale_;
+    const bool value = id == "falloff" || id == "curve" || id == "detail"; // (these keep the press, so a late drag still drags)
+    if (io.MouseClicked[0] && ui::PointerIsFingerOrPen() && ImGui::IsMouseHoveringRect(a, b) &&
+        ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
+        p27_.holdSlot = id;
+        p27_.holdArmed = false;
+    }
+    if (p27_.holdSlot != id) return false;
+    if (!io.MouseDown[0]) {
+        p27_.holdSlot.clear();
+        if (!p27_.holdArmed) return false; // a tap
+        if (value) {
+            focalShift_ = p27_.holdFocal;
+            doc_.sculptor.dyntopo.detail = p27_.holdDetail;
+        }
+        return true;
+    }
+    const float dx = io.MousePos.x - io.MouseClickedPos[0].x, dy = io.MousePos.y - io.MouseClickedPos[0].y;
+    if (dx * dx + dy * dy > 64.0f * s * s) {
+        p27_.holdSlot.clear();
+        return false;
+    }
+    if (!p27_.holdArmed && ImGui::GetTime() - io.MouseClickedTime[0] >= 0.5) {
+        p27_.holdArmed = true;
+        if (!value) ImGui::ClearActiveID(); // (the control does not fire as the finger lifts)
+    }
+    if (p27_.holdArmed)
+        ImGui::GetForegroundDrawList()->AddRect(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s),
+                                                theme::u32(theme::accent), 6.0f * s, 0, 2.0f * s);
+    redrawIn(0.0); // (the finger is still: nothing else would draw the next frame)
+    return false;
+}
+
 void App::drawBarControl2027(const std::string& id, float height, float width) {
     const BarItem* item = barItem(id);
     if (!item) return;
@@ -273,6 +310,11 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         const float slotsEnd = moreX - gap - (space ? showW + gap : 0.0f);
         p27_.barHidden = 0;
         std::vector<std::pair<std::string, float>> drawn; // each slot drawn and its left edge
+        const ImGuiIO& touch = ImGui::GetIO();
+        if (!touch.MouseDown[0] && !touch.MouseReleased[0]) { // (what a hold on a slider puts back)
+            p27_.holdFocal = focalShift_;
+            p27_.holdDetail = doc_.sculptor.dyntopo.detail;
+        }
         for (const std::string& id : slots) {
             const BarItem* item = barItem(id);
             if (!item) continue;
@@ -281,12 +323,16 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                 continue;
             }
             ImGui::SetCursorScreenPos(ImVec2(x, y));
+            const ImVec2 slotMin(x, y), slotMax(x + item->width * s, y + rowH);
+            ui::SetTouchPinOff(true); // (in the bar a hold and a right-click are the slot's)
             drawBarControl2027(id, rowH);
+            ui::SetTouchPinOff(false);
             drawn.emplace_back(id, x);
-            if (ImGui::IsMouseHoveringRect(ImVec2(x, y), ImVec2(x + item->width * s, y + rowH)) && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+            const bool held = holdBarSlot2027(id, slotMin, slotMax);
+            if (held || (ImGui::IsMouseHoveringRect(slotMin, slotMax) && ImGui::IsMouseReleased(ImGuiMouseButton_Right))) {
                 p27_.barMenuSlot = id;
                 slotMenu = true;
-                p27_.barMenuX = ImGui::GetIO().MousePos.x;
+                p27_.barMenuX = held ? touch.MouseClickedPos[0].x : touch.MousePos.x;
             }
             x += item->width * s + gap;
         }

@@ -234,6 +234,9 @@ bool TakeTouchPin(std::string& entry, int& target);
 void NotePointerPen(bool pen);
 // The pointer is a finger or the pen (not a mouse): what starts a drag takes a hold first.
 bool PointerIsFingerOrPen();
+// While on, the controls drawn have no hold and no right-click menu of their own: they belong to what holds them (a slot of the 2027
+// bar, whose menu is the bar's).
+void SetTouchPinOff(bool off);
 // For UI tests: the menu is open for this entry ("" when it is not), and how many rings (a long press that took) were drawn.
 const std::string& TouchPinMenuEntry();
 int TouchPinArmed();
