@@ -17,12 +17,17 @@
 #include "app/Ui2027Parts.h"
 #include "app/ValueReset.h"
 #include "app/I18n.h"
+#include "app/StartPick.h"
+#include <IconsLucide.h>
+#include "core/TierConfig.h"
+#include "render/GL.h"
 
 #include <imgui_internal.h>
 
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -298,9 +303,157 @@ bool App::restoreLayoutBeforePreview2027() {
     return true;
 }
 
+namespace {
+bool onDisk(const std::string& path) {
+    std::error_code ec;
+    return std::filesystem::exists(fsPath(path), ec);
+}
+} // namespace
+
+bool App::switch2027Allowed() const {
+    if (!options_.demo.empty() || !options_.recordPath.empty() || options_.benchmark || !options_.benchmarkScript.empty() || cleanView_) return false;
+    if (!options_.uiTest.empty()) return std::getenv("SF_SWITCH_2027") != nullptr;
+    const char* driver = SDL_GetCurrentVideoDriver(); // (no screen: scripts and captures, which stay as they are)
+    return !uiConfigDeterministic_ && !(driver && (std::strcmp(driver, "offscreen") == 0 || std::strcmp(driver, "dummy") == 0));
+}
+
+// The mark beside ui.json, only once ui.json itself holds it (an older version drops keys it does not know, and then this stays).
+void App::keepLook2027Mark() {
+    if (!uiPrefs_.look2027Done || configDir_.empty() || !switch2027Allowed() || onDisk(configDir_ + "look-2027.done")) return;
+    std::ofstream(fsPath(configDir_ + "look-2027.done"), std::ios::binary | std::ios::trunc) << "1\n";
+}
+
+// 2027 is the default (owner 12-20): a new install starts in it, an existing one is switched once. Nothing changes before ui.json is
+// copied beside itself and the layout snapshot is written; the done mark goes into the same write as the new look.
+void App::tickSwitch2027() {
+    if (!switch2027Pending_ || !actionsReady_ || ImGui::GetFrameCount() < 2) return; // (ImGui's window settings are loaded by then)
+    switch2027Pending_ = false;
+    if (!switch2027Allowed() || configDir_.empty() || uiPrefs_.look2027Done) return;
+    const std::string path = uiConfigPath();
+    const bool newInstall = calmStart(), exists = onDisk(path);
+    if (!newInstall && exists && !ownUiOk_) return; // (damaged, or from a newer version: left exactly as it is)
+    if (uiPrefs_.preview2027 || uiPrefs_.startLook == kStartLookClassic || onDisk(configDir_ + "look-2027.done")) {
+        uiPrefs_.look2027Done = true; // chosen already: nothing changes, and the kept layout is not written over
+        return;
+    }
+    std::error_code ec;
+    if (exists) { // (a test makes the copy fail with `env SF_SWITCH_2027 nobackup`)
+        const char* test = options_.uiTest.empty() ? nullptr : std::getenv("SF_SWITCH_2027");
+        const std::string folder = test && std::strcmp(test, "nobackup") == 0 ? configDir_ + "missing-folder/" : configDir_;
+        std::filesystem::copy_file(fsPath(path), fsPath(folder + "ui.before-2027.json"), std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec) {
+            SDL_Log("2027: not switched, the settings could not be copied: %s", ec.message().c_str());
+            return; // (the next start tries again)
+        }
+    }
+    if (!keepLayoutBeforePreview2027()) return;
+    const bool solidBefore = uiPrefs_.preview2027Solid;
+    const char* gpu = reinterpret_cast<const char*>(gl::GetString(GL_RENDERER));
+    const std::string renderer = gpu ? gpu : "";
+    setPreview2027(true);
+    // The blur is measured on fast hardware only: the lowest tier and software OpenGL start with solid panels.
+    if (currentTierConfig().hwTier == HwTier::Floor || renderer.find("llvmpipe") != std::string::npos ||
+        renderer.find("softpipe") != std::string::npos || renderer.find("SwiftShader") != std::string::npos)
+        uiPrefs_.preview2027Solid = true;
+    std::string err;
+    if (!saveUiPrefs(err)) { // back as it was: the next start tries again
+        SDL_Log("2027: not switched, %s", err.c_str());
+        setPreview2027(false);
+        uiPrefs_.preview2027Solid = solidBefore;
+        uiPrefs_.look2027Done = false;
+        return;
+    }
+    switch2027Note_ = !newInstall && exists;
+}
+
+// Somebody who had their own layout, on the first start in 2027: what happened and the way back, one click, until closed.
+void App::drawSwitchNote2027(const CanvasRect& canvas) {
+    if (!switch2027Note_) return;
+    const float s = uiScale_;
+    const float w = std::min(380.0f * s, canvas.w - 16.0f * s);
+    const float y = std::max(canvas.y + 56.0f * s, timelineStripY_ >= 0.0f ? timelineStripY_ + timelineStripH_ + 20.0f * s : 0.0f);
+    ImGui::SetNextWindowPos(ImVec2(canvas.x + canvas.w * 0.5f, y), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(w, 0.0f));
+    bool back = false, close = false;
+    if (ImGui::Begin("##switch2027", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                                  ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav |
+                                                  ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted(tr("2027 preview"));
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(tr("The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout."));
+        ImGui::PopTextWrapPos();
+        const float h = (touchLayout() ? 44.0f : 28.0f) * s;
+        const std::string b = std::string(tr("Back to my layout")) + "##switch2027.back";
+        const std::string ok = std::string(tr("OK")) + "##switch2027.ok";
+        back = ImGui::Button(b.c_str(), ImVec2(0.0f, h));
+        ImGui::SameLine();
+        close = ImGui::Button(ok.c_str(), ImVec2(64.0f * s, h));
+    }
+    ImGui::End();
+    if (back || close) switch2027Note_ = false;
+    if (back) backToMyLayout();
+}
+
+float App::backChipWidth2027() const {
+    if (!uiPrefs_.preview2027 || cleanView_ || phone2027()) return 0.0f; // (a phone: in the More sheet)
+    const ImGuiStyle& st = ImGui::GetStyle();
+    return ImGui::CalcTextSize(tr("Back to my layout")).x + 2.0f * (st.WindowPadding.x + st.FramePadding.x);
+}
+
+// The way back, quiet (owner 12-20: the big button was lame): a text chip like History's, beside it on the same row, dim until a
+// pointer or finger is on it. The press area is finger-sized; the chip is not.
+void App::drawBackChip2027(const CanvasRect& canvas) {
+    p27_.back = {};
+    float w = backChipWidth2027();
+    const float s = uiScale_;
+    if (w <= 0.0f) return;
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const bool row = timelineStripY_ >= 0.0f;
+    const float h = row ? timelineStripH_ : ImGui::GetFontSize() + 2.0f * st.WindowPadding.y;
+    // A row with no room for the words on either side of History takes the short form.
+    const float right = canvas.x + canvas.w - 8.0f * s, gap = 6.0f * s;
+    const float room = row ? std::max(right - (timelineBandX1_ + gap), timelineBandX0_ - gap - (canvas.x + 8.0f * s)) : canvas.w - 16.0f * s;
+    std::string label = tr("Back to my layout");
+    if (w > room) {
+        label = std::string(ICON_LC_UNDO_2 " ") + tr("My layout");
+        w = ImGui::CalcTextSize(label.c_str()).x + 2.0f * (st.WindowPadding.x + st.FramePadding.x);
+    }
+    const float tapH = std::max(h, touchLayout() ? 44.0f * s : h);
+    float x = row ? timelineBandX1_ + gap : canvas.x + (canvas.w - w) * 0.5f;
+    if (x + w > right) x = row && timelineBandX0_ - gap - w >= canvas.x + 8.0f * s ? timelineBandX0_ - gap - w : right - w;
+    const float y = row ? timelineStripY_ : canvas.y + 8.0f * s;
+    const float top = std::max(canvas.y, y - (tapH - h) * 0.5f);
+    p27_.back = {x, top, w, tapH};
+    ImGui::SetNextWindowPos(ImVec2(x, top));
+    ImGui::SetNextWindowSize(ImVec2(w, tapH));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1, 1));
+    bool back = false;
+    if (ImGui::Begin("##p27.back", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        ui::KeepUnderFloatingWindows();
+        back = ImGui::InvisibleButton("##p27.back_btn", ImVec2(w, tapH));
+        const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
+        ImGui::LogText("%s", label.c_str());
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 a(x, y), e(x + w, y + h);
+        dl->AddRectFilled(a, e, ImGui::GetColorU32(ImGuiCol_WindowBg, hot ? 0.9f : 0.6f), st.WindowRounding);
+        if (hot) dl->AddRectFilled(ImVec2(a.x + st.WindowPadding.x, a.y + 2.0f * s), ImVec2(e.x - st.WindowPadding.x, e.y - 2.0f * s),
+                                   ImGui::GetColorU32(ImGuiCol_ButtonHovered), st.FrameRounding);
+        const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+        dl->AddText(ImVec2(std::floor(x + (w - ts.x) * 0.5f), std::floor(y + (h - ts.y) * 0.5f)),
+                    theme::u32(hot ? theme::textBright : theme::textDim), label.c_str());
+        ui::DelayedTooltip(tr("Turn the 2027 preview off and put your layout back exactly as it was"));
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+    if (back) backToMyLayout();
+}
+
 void App::setPreview2027(bool on) {
+    uiPrefs_.look2027Done = true; // (any choice of a look, this one too, is theirs for good)
     if (on == uiPrefs_.preview2027) return;
     uiPrefs_.preview2027 = on;
+    if (!on) switch2027Note_ = false;
     p27_.flyout = -1;
     if (on) {
         keepLayoutBeforePreview2027(); // before anything changes
@@ -454,34 +607,10 @@ void App::drawPreview2027() {
     const CanvasRect canvas = clearOfOverlaidShelves(shell_.canvas); // (an iPad's side shelves lie over the canvas: the panels sit between them)
     if (canvas.w <= 0.0f || canvas.h <= 0.0f) return;
     p27_.axisRect = axisGizmoRect();
-    { // The labeled way back, always in view: the layout from before the preview, exactly (also Preferences > Experimental, F3)
-        const float bs = uiScale_;
-        const ImVec2 size(std::max(120.0f * bs, ImGui::CalcTextSize(tr("Back to my layout")).x + 44.0f * bs), (touchLayout() ? 44.0f : 28.0f) * bs);
-        const float top = std::max(canvas.y + 8.0f * bs, timelineStripY_ >= 0.0f ? timelineStripY_ + timelineStripH_ + 6.0f * bs : 0.0f); // (under the Sculpt Timeline strip)
-        ImVec2 at(canvas.x + canvas.w * 0.5f - size.x * 0.5f, top);
-        if (phone2027()) { // a phone: against the right side, clear of the model (held sideways: in the History strip's own row)
-            const SafeInsets in = safeInsets(), g = gestureInsets();
-            at.x = std::min(canvas.x + canvas.w, ImGui::GetIO().DisplaySize.x - std::max(in.r, g.r)) - size.x - 8.0f * bs;
-            const ImVec2 screen = ImGui::GetIO().DisplaySize;
-            if (canvas.w >= 600.0f * bs || (screen.x > screen.y && firstStartReserve2027(canvas) > 0.0f)) at.y = canvas.y + 8.0f * bs;
-        }
-        p27_.back = {at.x, at.y, size.x, size.y};
-        ImGui::SetNextWindowPos(at);
-        ImGui::SetNextWindowSize(size);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-        bool back = false;
-        if (ImGui::Begin("##p27.back", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-            ui::KeepUnderFloatingWindows();
-            back = foldHandle("##p27.back_btn", size, tr("Back to my layout"), 0, ImVec2(0, 0), bs, true, true);
-            ui::DelayedTooltip(tr("Turn the 2027 preview off and put your layout back exactly as it was"));
-        }
-        ImGui::End();
-        ImGui::PopStyleVar();
-        if (back) {
-            backToMyLayout();
-            return;
-        }
-    }
+    drawBackChip2027(canvas);
+    if (!uiPrefs_.preview2027) return; // (it went back)
+    drawSwitchNote2027(canvas);
+    if (!uiPrefs_.preview2027) return;
     p27_.rail = p27_.sheetRect = {};
     p27_.sheet = 0;
     if (phone2027()) { // a phone: one pill, two sheets, no shelves (Ui2027Phone.cpp)

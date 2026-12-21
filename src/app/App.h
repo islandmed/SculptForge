@@ -2754,6 +2754,12 @@ private:
 
     // The 2027 preview (Ui2027.cpp), Preferences > Experimental: the Ember look, the Tool Shelf and the Stroke Dock over the 3D view.
     void setPreview2027(bool on);
+    void tickSwitch2027();           // top of a start's second frame: 2027 for everyone, once (the layout is kept first)
+    bool switch2027Allowed() const;  // a real start, or a test that asks (`env SF_SWITCH_2027 1`)
+    void keepLook2027Mark();         // after a save: the mark beside ui.json (an older version drops keys it does not know)
+    void drawSwitchNote2027(const CanvasRect& canvas);
+    void drawBackChip2027(const CanvasRect& canvas);
+    float backChipWidth2027() const; // the quiet Back to my layout chip beside History (0: none, a phone has it in More)
     // The preview keeps the layout in use exactly as it was (the layout, the saved layout and when, ImGui's window settings) in
     // ui.preview-before.json and puts all of it back when it goes off ("Back to my layout"); meanwhile Save my layout / Restore my saved
     // layout work on the preview's own slot, so the member's saved layout is never touched.
@@ -2762,6 +2768,9 @@ private:
     void backToMyLayout() { if (uiPrefs_.preview2027) setPreview2027(false); }
     std::string preview2027BeforePath() const { return configDir_.empty() ? std::string() : configDir_ + "ui.preview-before.json"; }
     Json preview2027Before_;           // the same, in memory (the file is for a restart in between)
+    bool ownUiOk_ = false;          // this start read its own ui.json (not damaged, not from a newer version)
+    bool switch2027Pending_ = false; // a start whose one switch to 2027 is still to be looked at (tickSwitch2027)
+    bool switch2027Note_ = false;    // the note after switching somebody who had their own layout: the way back, until closed
     std::string pendingIniRestore_;    // ImGui's window settings to load at the top of the next frame (never inside a window being drawn)
     void drawExperimental2027();   // its switches in Preferences > Experimental
     void drawPreview2027();        // the shelf, its flyout and the dock (after the shell, before the edge lines)

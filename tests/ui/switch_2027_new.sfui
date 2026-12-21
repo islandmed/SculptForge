@@ -1,0 +1,23 @@
+# cold
+# A new install starts in 2027: the first start's card stands over it with 2027 suggested, closing it keeps 2027, no note; going back to
+# Classic holds after a restart.
+env SF_FIRST_MOVES 1
+env SF_START_PICK 1
+env SF_SWITCH_2027 1
+restart
+wait 1.0
+expect_value preview2027 == 1
+expect_value start_pick == 1
+expect_not "Back to my layout##switch2027.back"
+shot 01_new_install_card
+key escape
+wait 1.0
+expect_value start_look == 1
+expect_value preview2027 == 1
+shot 02_new_install_2027
+run ui_2027 on=false
+wait 1.0
+expect_value preview2027 == 0
+restart
+wait 1.0
+expect_value preview2027 == 0

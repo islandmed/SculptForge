@@ -493,6 +493,10 @@ void App::drawPhoneMoreSheet2027(float inner, bool falloff) {
         setFocusMode(false);
         ImGui::CloseCurrentPopup();
     }
+    if (phoneButton("##p27.back_btn", tr("Back to my layout"), ImVec2(inner, rowH), false, s)) { // the way back (a phone: here only)
+        backToMyLayout();
+        ImGui::CloseCurrentPopup();
+    }
 }
 
 } // namespace sf

@@ -1,0 +1,22 @@
+# cold
+# A new phone install starts in 2027 too: the card stands over the phone layout, both cards and Classic one tap away.
+env SF_FIRST_MOVES 1
+env SF_START_PICK 1
+env SF_SWITCH_2027 1
+touch_display 390 844 100
+ui_scale auto
+safe_area 0 47 0 34
+restart
+wait 1.0
+expect_value preview2027 == 1
+expect_value start_pick == 1
+expect "##startpick.classic"
+expect "##startpick.2027"
+shot 01_new_phone_card
+touch_tap "##startpick.2027"
+wait 1.0
+expect_value start_look == 1
+expect_value preview2027 == 1
+expect_value p27_phone == 1
+expect_value p27_clear_why == 0
+shot 02_new_phone_2027

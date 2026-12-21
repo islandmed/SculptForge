@@ -194,6 +194,9 @@ struct UiPrefs {
     // The first start's interface choice (PanelStartPick.cpp), also Preferences > Interface: -1 not asked yet, 0 Classic, 1 the 2027 preview
     // (preview2027 holds what is on now; this says the person has answered).
     int startLook = -1;
+    // 2027 is everyone's look from this version on (owner 12-20): set by the one switch at a start, and by any choice of a look since, so a
+    // person's own choice stays for good (tickSwitch2027, Ui2027.cpp).
+    bool look2027Done = false;
     // Preferences > Interface > Timeline position (#63): the Sculpt Timeline strip along the top of the viewport
     // (true, the default: clear of the brush shelf below it) or its bottom.
     bool timelineTop = true;

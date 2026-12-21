@@ -1,8 +1,8 @@
 ---
-whats_new: **Back to my layout**: turning the 2027 preview off, or pressing **Back to my layout** (the pill over the 3D view, Preferences > Experimental, Preferences > Saving & Layouts), puts your layout back exactly as it was, and your saved layout was never touched.
+whats_new: **Back to my layout**: turning the 2027 preview off, or pressing **Back to my layout** (the chip beside History over the 3D view; on a phone in More; Preferences > Experimental, Preferences > Saving & Layouts), puts your layout back exactly as it was, and your saved layout was never touched.
 tour: none (a fix, no slide)
 fixed: **2027 preview**: trying it could replace your saved Classic layout (custom shelves, My Panel, panel sizes) with the preview's, so turning the preview off and **Restore my saved layout** gave a standard layout. The preview now keeps your layout, your saved layout and where every window was, exactly, and puts all of it back when it goes off, also after a restart. **Save my layout** and **Restore my saved layout** inside the preview use a slot of its own. **Undo last reset** no longer puts a Classic backup into the preview's layout or the other way round.
-added: **Back to my layout**: a labeled pill over the 3D view while the 2027 preview is on, also in Preferences > Experimental, Preferences > Saving & Layouts and Search (F3).
+added: **Back to my layout**: a labeled chip beside History while the 2027 look is on (on a phone in More), also in Preferences > Experimental, Preferences > Saving & Layouts and Search (F3).
 member_request: true
 testers:
   - macOS (Retina) or any OS: customize Classic (move a tray, put buttons in My Panel), Preferences > Saving & Layouts > Save my layout. Preferences > Experimental > 2027 preview on, move things, off: the layout is exactly yours; Restore my saved layout returns the same one.
