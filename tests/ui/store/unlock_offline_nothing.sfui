@@ -1,0 +1,10 @@
+# Store build, the one-time app unlock (core/StoreMembership.h kUnlockProduct; tests/flows/ipad.tsv). Billing builds only (CMakeLists.txt:
+# SCULPTFORGE_STORE_BILLING; the desktop stand-in store, app/StoreBilling.cpp: SF_STORE_FAKE_* switches, a placeholder price).
+# The store can't be asked and nothing is remembered: the gate stays closed (the app never opens for free), with Restore at hand.
+env SF_STORE_FAKE_GATE 1
+env SF_STORE_FAKE_OFFLINE 1
+run new_sphere subdivisions=3
+wait 1.2
+expect_value store_gate == 1
+expect_value store_unlocked == 0
+expect_text Restore purchases

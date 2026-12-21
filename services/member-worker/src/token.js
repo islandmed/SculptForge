@@ -1,5 +1,5 @@
 // Member tokens: the signed answer the member sign-in service gives the app (src/core/MemberToken.h reads it).
-//   payload (72 bytes) = "SFMT" | version 1 | key id | kind (1 grant, 2 revoked) | flags
+//   payload (72 bytes) = "SFMT" | version 1 | key id | kind (1 grant, 2 revoked, 3 own) | flags
 //                        | sub (16 bytes, opaque, not the Stripe id) | install hash (32 bytes) | iat (int64 LE) | exp (int64 LE)
 //   signature (64)     = Ed25519 over "sculptforge-member-token-v1\0" || payload
 //   wire               = base64url (no padding) of payload || signature, the whole response body
@@ -11,9 +11,12 @@ export const PAYLOAD_BYTES = 72;
 export const TOKEN_BYTES = PAYLOAD_BYTES + 64;
 export const KIND_GRANT = 1;
 export const KIND_REVOKED = 2;
+export const KIND_OWN = 3; // the app is theirs for good and they are NOT a member now; exp = iat (readers older than it: "unknown kind", offline)
 export const FLAG_RENEWING = 1;
 export const FLAG_PAST_DUE = 2;
 export const FLAG_STUDIO = 4;
+export const FLAG_OWNED = 8;         // a member's grant: the app is also theirs for good (older apps ignore the flag)
+export const FLAG_OWN_UNCHECKED = 16; // a member's grant: that couldn't be read just now; the app keeps what it holds
 export const DOMAIN = new TextEncoder().encode("sculptforge-member-token-v1\0");
 export const DAY = 86400;
 export const MAX_LIFETIME = 14 * DAY;

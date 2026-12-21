@@ -830,6 +830,8 @@ private:
     uint32_t storeRestoreGen_ = 0;               // the store's answers before the press
     double storeRestoreSince_ = 0.0;             // ImGui time of the press
     bool storeRestoreScroll_ = false;            // the answer just came: bring it into view
+    std::chrono::steady_clock::time_point storeTickedAt_{}; // the app trial counts running time too (store::tickTrial)
+    bool storeTrialTold_ = false;                // the days left were said this run
     // Member sign-in (the Android builds for members: app/MemberSignin.h, core/MemberToken.h, PanelMemberSignin.cpp). The
     // token is checked again against this install before it counts (signinRestored_). Off in every other build.
     membertoken::State signinToken_;             // project.json
@@ -853,6 +855,7 @@ private:
     bool signinAwaiting_ = false;                // a code was just sent: the next answer is reported in the box
     int64_t signinClock() const;                 // memberClock() (+ the desktop stand-in's shift)
     bool signinMember() const;                   // a valid token now
+    bool signinOwned() const;                    // the app is theirs for good: a paid yearly membership, also after it ended
     void tickMemberSignin();
     void drawMemberSignin(bool gate);            // the code box, or who is signed in
     CanvasRect signinRoom(const CanvasRect& safe); // `safe` cut to what the keyboard leaves while the box is typed in
@@ -868,8 +871,14 @@ private:
     void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
     void settleStoreRestore();                   // the store has answered a Restore: what to say
     void drawStoreRestoreAnswer(float width);    // ...said under the button, with OK
+    void drawStoreOwnChoices();                  // SCULPTFORGE_STORE_OWN: the app trial and "Own it"
+    void drawStoreOwnGateText(const std::function<void()>& underFirstLine); // SCULPTFORGE_STORE_OWN: what the gate screen says
+    int storeScreenFrame_ = -10; // the frame the gate's screen was last drawn (UiTest store_screen)
     void storeForeground();                      // back in front: ask the store again (a decision point)
     bool storeMember() const;
+    bool storeUnlocked() const;                  // the app is owned: the one-time unlock (no membership)
+    bool storeAppIncluded() const;               // sculpting needs no trial or purchase: owned, or a membership that opens this build
+    store::Trial storeTrial() const;             // the app's free trial now
     bool storeSculptLocked();                    // the gate is closed (also refuses a stroke that got through)
     bool storeGateEvent(const SDL_Event& e);     // while closed: input reaches the gate screen only
     bool storeGateBlocking() const;              // closed, or the start's first answer still awaited

@@ -46,6 +46,9 @@ option(SCULPTFORGE_STORE_BILLING "Membership through the store's billing (the Go
 # A members-only store build (core/StoreMembership.h: the gate): sculpting needs an active store subscription, its free trial
 # included; opening, saving and exporting your own files never do. The owner's decision (12-05: the Play build is members-only).
 option(SCULPTFORGE_STORE_GATE "Members-only store build: the store subscription (or its trial) unlocks the app" OFF)
+# The app's own 7-day trial and a one-time purchase, no plans (core/StoreMembership.h ownOnce; owner 12-20). The store scripts
+# turn it on (scripts/ios-build.sh, android-build.sh --play); OFF, a store build sells the membership and is members only.
+option(SCULPTFORGE_STORE_OWN "Store builds: a 7-day app trial and a one-time purchase instead of the plans" OFF)
 # Member sign-in (core/MemberToken.h, app/MemberSignin.h, docs/design/member-signin.md): a member enters the member code from
 # their welcome mail and the app keeps a signed token from our sign-in service (services/member-worker). ON for the Android
 # builds for members: the members' APK (scripts/android-build.sh --members, where it is the members-only gate on its own)
@@ -61,6 +64,9 @@ if(SCULPTFORGE_MEMBER_SIGNIN AND ANDROID)
 endif()
 if(SCULPTFORGE_STORE_BILLING AND SCULPTFORGE_EXTERNAL_PAYMENT_LINKS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS") # (the iPad block below forces them OFF)
   message(FATAL_ERROR "SCULPTFORGE_STORE_BILLING needs SCULPTFORGE_EXTERNAL_PAYMENT_LINKS=OFF (a store build sells only through the store)")
+endif()
+if(SCULPTFORGE_STORE_OWN AND NOT SCULPTFORGE_STORE_BILLING)
+  message(FATAL_ERROR "SCULPTFORGE_STORE_OWN needs SCULPTFORGE_STORE_BILLING (the trial and the purchase are the store's)")
 endif()
 if(SCULPTFORGE_STORE_GATE)
   # (cto review: never by accident, never without a way to become a member; the gate covers all input by construction,
@@ -633,10 +639,14 @@ if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
     if(SCULPTFORGE_MEMBER_SIGNIN)
       list(APPEND _sf_swift_src ${CMAKE_CURRENT_SOURCE_DIR}/src/app/IosMemberSignin.swift)
     endif()
+    set(_sf_swift_flags "")
+    if(SCULPTFORGE_STORE_OWN)
+      set(_sf_swift_flags -DSF_STORE_OWN)
+    endif()
     set(_sf_swift_lib_a ${CMAKE_CURRENT_BINARY_DIR}/libsf_storekit.a)
     add_custom_command(OUTPUT ${_sf_swift_lib_a}
       COMMAND xcrun --sdk ${_sf_sdk_name} swiftc -swift-version 5 -parse-as-library -O -target ${_sf_swift_triple}
-              -sdk ${_sf_swift_sdk} -wmo -module-name sf_ios_membership -c ${_sf_swift_src} -o ${CMAKE_CURRENT_BINARY_DIR}/IosStoreKit.o
+              -sdk ${_sf_swift_sdk} ${_sf_swift_flags} -wmo -module-name sf_ios_membership -c ${_sf_swift_src} -o ${CMAKE_CURRENT_BINARY_DIR}/IosStoreKit.o
       COMMAND xcrun libtool -static -o ${_sf_swift_lib_a} ${CMAKE_CURRENT_BINARY_DIR}/IosStoreKit.o
       DEPENDS ${_sf_swift_src} VERBATIM COMMENT "Compiling the iPad membership glue (StoreKit 2, member sign-in)")
     add_custom_target(sf_storekit_swift DEPENDS ${_sf_swift_lib_a})
@@ -646,10 +656,17 @@ if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
                           "-L${_sf_swift_sdk}/usr/lib/swift" "-L${_sf_swift_lib}" "-Wl,-rpath,/usr/lib/swift")
     target_link_libraries(sculptforge_appshared PUBLIC sf_storekit)
   endif()
+  # The UI tests' store verbs (the trial's clock, a crash left behind) exist only beside the desktop stand-in store: never in
+  # a build that is shipped (tests/store_build/check_store_release.py).
+  set(_sf_store_standin 0)
+  if(SCULPTFORGE_STORE_BILLING AND NOT ANDROID AND NOT SF_IOS)
+    set(_sf_store_standin 1)
+  endif()
+  set_property(SOURCE src/app/UiTest.cpp APPEND PROPERTY COMPILE_DEFINITIONS SF_STORE_STANDIN=${_sf_store_standin})
   # The store's billing and the cut-over: on this one file only (app/StoreBilling.h), so the Play and F-Droid builds of one
   # native folder differ by one object.
   set_source_files_properties(src/app/StoreBilling.cpp PROPERTIES COMPILE_DEFINITIONS
-    "SF_STORE_BILLING=$<BOOL:${SCULPTFORGE_STORE_BILLING}>;SF_STORE_GATE=$<BOOL:${SCULPTFORGE_STORE_GATE}>")
+    "SF_STORE_BILLING=$<BOOL:${SCULPTFORGE_STORE_BILLING}>;SF_STORE_GATE=$<BOOL:${SCULPTFORGE_STORE_GATE}>;SF_STORE_OWN=$<BOOL:${SCULPTFORGE_STORE_OWN}>")
   set_source_files_properties(src/app/MemberSignin.cpp PROPERTIES COMPILE_DEFINITIONS
     "SF_MEMBER_SIGNIN=$<BOOL:${SCULPTFORGE_MEMBER_SIGNIN}>;SF_STORE_BILLING=$<BOOL:${SCULPTFORGE_STORE_BILLING}>")
   if(MSVC)
@@ -1566,6 +1583,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     # A store build never shows the website's membership: every call site is behind kSiteMembershipShown or explained.
     add_test(NAME store_site_membership COMMAND ${Python3_EXECUTABLE}
              ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_site_membership.py ${CMAKE_CURRENT_SOURCE_DIR})
+    # What is shipped has no stand-in switch or store test verb; the trial and unlock are off unless asked; the Play build
+    # backs up the trial's preferences alone.
+    add_test(NAME store_release_sources COMMAND ${Python3_EXECUTABLE}
+             ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_store_release.py ${CMAKE_CURRENT_SOURCE_DIR})
     # ...and no label reaches ImGui without tr() unless tools/i18n/raw_allow.txt lists it (names that stay English, and
     # the 11-06 backlog, which only shrinks): coverage can't see a label that never goes through tr().
     add_test(NAME i18n_raw_labels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/i18n/coverage.py --raw-check)
@@ -1652,6 +1673,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
       add_test(NAME android_play_verify COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/android_play_verify_test.sh)
       set_tests_properties(android_play_verify PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+      # Play's subscriptions and one-time answers pair only within one refresh (PurchaseAnswers.java; skipped without a JDK).
+      add_test(NAME android_purchase_answers COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/android_purchase_answers_test.sh)
+      set_tests_properties(android_purchase_answers PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
     endif()
     # Every asset install/install.sh and install.ps1 download is one release.yml publishes (#159; release.sh checks
     # the real release's asset list too).
@@ -2353,19 +2377,68 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_hardware_tier ui_hardware_tier_2880 ui_hardware_tier_panel_1440 ui_hardware_tier_panel_2880 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     endif()
     # Putting the first-run tier card away: every way, first press, any scale, nothing under it sculpted (#161).
-    # A members-only store build's gate and the first-run cards on a phone held upright (tests/ui/store: not in the default
-    # glob; only a billing build, whose desktop stand-in store sells instantly, has the gate).
-    if(SCULPTFORGE_STORE_BILLING)
-      add_test(NAME ui_store_gate_first_run COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/store_gate_first_run.sfui
-               --size 1080x2424 --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_gate_first_run)
-      set_tests_properties(ui_store_gate_first_run PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT
+    # The store builds' screens (tests/ui/store: not in the default glob; only a billing build has them, with the desktop
+    # stand-in store, which sells instantly and never charges). T0 builds one and runs them with SCULPTFORGE_STORE_OWN off
+    # and on (tools/ci/store_t0.sh).
+    function(sculptforge_store_test name script size)
+      add_test(NAME ui_store_${name} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/${script}.sfui
+               --size ${size} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_${name})
+      set_tests_properties(ui_store_${name} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT
                            "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
-      # The welcome waits under the gate, then every footer button and its X act (owner 12-12, iPad TestFlight).
+    endfunction()
+    if(SCULPTFORGE_STORE_BILLING)
+      # A members-only build's gate and the first-run cards on a phone held upright, the welcome waiting under the gate then
+      # every footer button and its X (owner 12-12, iPad TestFlight), and the quick tour's last slide. OFF runs them as
+      # released; the app trial and one-time unlock have their own words for the same screens.
+      set(_sf_own "")
+      if(SCULPTFORGE_STORE_OWN)
+        set(_sf_own own_)
+      endif()
+      set(_sf_first_run store_gate_first_run)
+      if(SCULPTFORGE_STORE_OWN)
+        set(_sf_first_run own_gate_first_run)
+      endif()
+      sculptforge_store_test(gate_first_run ${_sf_first_run} 1080x2424)
       foreach(sz 2752x2064 2064x2752 2360x1640 1640x2360 1080x2424)
-        add_test(NAME ui_store_welcome_gate_${sz} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/welcome_gate_ipad.sfui
-                 --size ${sz} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_welcome_gate_${sz})
-        set_tests_properties(ui_store_welcome_gate_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+        sculptforge_store_test(welcome_gate_${sz} ${_sf_own}welcome_gate_ipad ${sz})
       endforeach()
+      sculptforge_store_test(quick_tour_trial ${_sf_own}quick_tour_trial 1280x900)
+      sculptforge_store_test(quick_tour_trial_used ${_sf_own}quick_tour_trial_used 1280x900)
+      if(SCULPTFORGE_STORE_OWN)
+        # The app trial and the one-time unlock: the gate's choices, buying, owning, no plans, the trial's
+        # start, end and clock, Restore purchases, offline from the remembered entitlement, work kept when the gate closes.
+        foreach(flow unlock_gate_options unlock_buy unlock_owned unlock_restore
+                     unlock_no_plans unlock_offline_nothing unlock_not_sold trial_start trial_over
+                     trial_ends_work_kept trial_clock_back trial_restore)
+          sculptforge_store_test(${flow} ${flow} 1280x900)
+        endforeach()
+      else()
+        sculptforge_store_test(off_members_only off_members_only 1280x900) # (the unlock and trial on offer change nothing)
+      endif()
+      # With member sign-in too: a code that says the app is theirs (core/MemberToken.h appOwned) opens the gate only with
+      # SCULPTFORGE_STORE_OWN, gives no member perks, and is kept between starts (check_signin_own_kept.py).
+      if(SCULPTFORGE_MEMBER_SIGNIN AND SCULPTFORGE_STORE_OWN)
+        foreach(flow signin_own signin_own_member signin_own_unchecked signin_own_over_member signin_monthly)
+          sculptforge_store_test(${flow} ${flow} 1280x900)
+        endforeach()
+        add_test(NAME ui_store_signin_own_kept COMMAND ${Python3_EXECUTABLE}
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_signin_own_kept.py $<TARGET_FILE:sculptforge>
+                 ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_signin_own_kept)
+        set_tests_properties(ui_store_signin_own_kept PROPERTIES LABELS ui TIMEOUT 300)
+      elseif(SCULPTFORGE_MEMBER_SIGNIN)
+        sculptforge_store_test(signin_own_off signin_own_off 1280x900)
+      endif()
+    endif()
+    # The gate's words in the flows below: a store build that sells the membership, or the app itself (SCULPTFORGE_STORE_OWN).
+    set(SF_GATE_TEXT "SculptForge on this device is for members.")
+    set(SF_GATE_START "Start the free trial, then US$4.99 a month##store.monthly")
+    set(SF_GATE_LAPSE "env SF_STORE_FAKE_LAPSED 1")
+    set(SF_GATE_ENDED "Your membership has ended.")
+    if(SCULPTFORGE_STORE_OWN)
+      set(SF_GATE_TEXT "Sculpt on this device: try the whole app first, or own it with one payment.")
+      set(SF_GATE_START "Try free for 7 days##store.trial")
+      set(SF_GATE_LAPSE "store_clock 8")
+      set(SF_GATE_ENDED "Your free trial has ended.")
     endif()
     # Android screens both ways up (WxH@dpi: a small, a 420 dpi and a large phone, a 10-inch tablet) and two desktop sizes
     # (@0). The tier card's Got it is whole (every build); a store build's gate answers Restore purchases on screen.
@@ -2392,16 +2465,20 @@ if(SCULPTFORGE_BUILD_TESTS)
     # A crash's autosave behind a closed gate (cto 12-13): the Welcome back card works (iPad and phone, by finger), and the real
     # app keeps the autosave and goes on offering it across quits (tests/store_build/check_recovery_under_gate.py).
     if(SCULPTFORGE_STORE_BILLING)
+      foreach(flow recover_under_gate recover_later_then_member recover_then_lapse)
+        configure_file(tests/ui/store/${flow}.sfui.in ui-scripts/${flow}.sfui @ONLY)
+      endforeach()
+      configure_file(tests/ui/store/recover_card_closed.sfui ui-scripts/recover_card_closed.sfui COPYONLY)
       foreach(flow recover_under_gate recover_later_then_member)
         foreach(sz 2752x2064 1640x2360 1080x2424 2424x1080)
-          add_test(NAME ui_store_${flow}_${sz} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/${flow}.sfui
+          add_test(NAME ui_store_${flow}_${sz} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_BINARY_DIR}/ui-scripts/${flow}.sfui
                    --size ${sz} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_${flow}_${sz})
           set_tests_properties(ui_store_${flow}_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
         endforeach()
       endforeach()
       foreach(flow recover_card_closed recover_then_lapse)
         foreach(sz 2752x2064 1080x2424)
-          add_test(NAME ui_store_${flow}_${sz} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/${flow}.sfui
+          add_test(NAME ui_store_${flow}_${sz} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_BINARY_DIR}/ui-scripts/${flow}.sfui
                    --size ${sz} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_${flow}_${sz})
           set_tests_properties(ui_store_${flow}_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
         endforeach()
@@ -2433,6 +2510,8 @@ if(SCULPTFORGE_BUILD_TESTS)
       set(_sf_kind "")
       if(NOT SCULPTFORGE_STORE_BILLING)
         set(_sf_kind signin)
+      elseif(SCULPTFORGE_STORE_OWN)
+        set(_sf_kind own)
       endif()
       foreach(device "1080x2424 263" "720x1600 200" "2752x2064 200" "1640x2360 200")
         string(REGEX MATCH "^([0-9]+)x([0-9]+) ([0-9]+)$" _ "${device}")
@@ -2442,17 +2521,6 @@ if(SCULPTFORGE_BUILD_TESTS)
                  ${CMAKE_MATCH_1} ${CMAKE_MATCH_2} ${CMAKE_MATCH_3} ${_sf_kind})
         set_tests_properties(ui_store_gate_save_${CMAKE_MATCH_1}x${CMAKE_MATCH_2} PROPERTIES LABELS ui TIMEOUT 600)
       endforeach()
-    endif()
-    # A store build's quick tour closes on the free trial, not the website's membership (tests/ui/store/quick_tour_trial.sfui).
-    if(SCULPTFORGE_STORE_BILLING)
-      add_test(NAME ui_store_quick_tour_trial COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/quick_tour_trial.sfui
-               --size 1280x900 --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_quick_tour_trial)
-      set_tests_properties(ui_store_quick_tour_trial PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT
-                           "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
-      add_test(NAME ui_store_quick_tour_trial_used COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/quick_tour_trial_used.sfui
-               --size 1280x900 --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_quick_tour_trial_used)
-      set_tests_properties(ui_store_quick_tour_trial_used PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT
-                           "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
     endif()
     # The members' APK's gate (member sign-in alone, the desktop stand-in service), and nothing of the code or the token in the
     # log or the shots (tests/store_build/check_signin_log.py runs tests/ui/store/member_signin_gate.sfui).
@@ -2470,7 +2538,7 @@ if(SCULPTFORGE_BUILD_TESTS)
         add_test(NAME ui_signin_keyboard_${CMAKE_MATCH_1}x${CMAKE_MATCH_2} COMMAND ${Python3_EXECUTABLE}
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_gate_keyboard.py $<TARGET_FILE:sculptforge>
                  ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/signin_keyboard_${CMAKE_MATCH_1}x${CMAKE_MATCH_2}
-                 ${CMAKE_MATCH_1} ${CMAKE_MATCH_2} ${CMAKE_MATCH_3})
+                 ${CMAKE_MATCH_1} ${CMAKE_MATCH_2} ${CMAKE_MATCH_3} ${_sf_kind})
         set_tests_properties(ui_signin_keyboard_${CMAKE_MATCH_1}x${CMAKE_MATCH_2} PROPERTIES LABELS ui TIMEOUT 300)
       endforeach()
     endif()

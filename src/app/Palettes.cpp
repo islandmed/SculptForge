@@ -984,7 +984,7 @@ void App::drawPalette_Preferences() {
         tray::Section section;
         drawIntegrationsPrefs(); // Show SculptForge on Discord (PanelIntegrations.cpp)
     }
-    if (membershipBuild() && subpalette("preferences.membership", "Membership")) {
+    if (membershipBuild() && subpalette("preferences.membership", storebilling::ownOffered() ? "Purchase and restore" : "Membership")) {
         tray::Section section;
         drawStoreMembershipPrefs(); // a store build's membership (PanelStoreMembership.cpp)
     }

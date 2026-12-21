@@ -27,7 +27,21 @@ std::string cleanValue(std::string_view v) {
 
 bool flag(std::string_view v) { return v == "1"; }
 
-int64_t latest(const Cache& c, int64_t now) { return std::max(now, c.highestSeen); }
+bool number(std::string_view v, int64_t& n) {
+    if (v.empty() || v.size() > 11) return false;
+    n = 0;
+    for (const char ch : v) {
+        if (ch < '0' || ch > '9') return false;
+        n = n * 10 + (ch - '0');
+    }
+    return true;
+}
+
+// The earliest start either side knows (0: neither).
+int64_t trialStartOf(const Cache& c, const Snapshot& s) {
+    if (c.trialStart <= 0) return std::max<int64_t>(s.trialStart, 0);
+    return s.trialStart > 0 ? std::min(c.trialStart, s.trialStart) : c.trialStart;
+}
 
 } // namespace
 
@@ -59,6 +73,15 @@ std::string parseSnapshot(std::string_view text, Snapshot& out) {
             s.gen = ok ? uint32_t(n) : 0;
         } else if (k == "member") {
             s.member = flag(v);
+        } else if (k == "unlock") {
+            s.unlock = flag(v);
+        } else if (k == "trial.app") {
+            s.trialSold = flag(v);
+        } else if (k == "trial.start" || k == "trial.seen") {
+            int64_t n = 0;
+            (k == "trial.start" ? s.trialStart : s.trialSeen) = number(v, n) ? n : 0;
+        } else if (k == "price.unlock") {
+            s.priceUnlock = cleanValue(v);
         } else if (k == "product") {
             s.product = isMemberProduct(v) ? std::string(v) : std::string();
         } else if (k == "renewing") {
@@ -78,11 +101,7 @@ std::string parseSnapshot(std::string_view text, Snapshot& out) {
                    : v == "error" ? Flow::Error : Flow::Idle;
         } else if (k == "floor") {
             int64_t n = 0;
-            bool ok = !v.empty() && v.size() <= 11;
-            for (const char ch : v) ok = ok && ch >= '0' && ch <= '9';
-            if (ok)
-                for (const char ch : v) n = n * 10 + int64_t(ch - '0');
-            s.clockFloor = ok ? n : 0;
+            s.clockFloor = number(v, n) ? n : 0;
         } else if (k == "key") {
             s.keyMissing = v == "missing";
         } else if (k == "env") {
@@ -94,15 +113,32 @@ std::string parseSnapshot(std::string_view text, Snapshot& out) {
         }
     }
     if (s.member && s.product.empty()) s.member = false; // (a membership is always one of our two products)
-    if (s.purchases != Query::Ok) s.member = false;
+    if (s.purchases != Query::Ok) s.member = s.unlock = false;
     out = std::move(s);
     return "";
+}
+
+void membersOnly(Snapshot& s) {
+    s.unlock = s.trialSold = false;
+    s.trialStart = s.trialSeen = 0;
+    s.priceUnlock.clear();
+}
+
+void ownOnce(Snapshot& s) {
+    s.priceMonthly.clear();
+    s.priceYearly.clear();
+    s.trialMonthly.clear();
+    s.trialYearly.clear();
+    s.member = s.renewing = false;
+    s.product.clear();
 }
 
 bool observe(Cache& c, const Snapshot& s, int64_t now) {
     const Cache before = c;
     now = std::max(now, s.clockFloor); // (a clock turned back can't hide behind what the store signed)
     if (now > c.highestSeen) c.highestSeen = now;
+    c.trialStart = trialStartOf(c, s); // (the glue's own record: no store answer needed)
+    if (c.trialStart > 0) c.trialSeen = std::max({c.trialSeen, s.trialSeen, now});
     if (s.purchases == Query::Ok && !clockBehind(c, now)) {
         if (s.member) {
             c.confirmedAt = now;
@@ -113,8 +149,11 @@ bool observe(Cache& c, const Snapshot& s, int64_t now) {
             c.confirmedAt = 0;
             c.product.clear();
         }
+        c.unlocked = s.unlock; // (the store answered: the app is owned or it isn't)
     }
     return c.confirmedAt != before.confirmedAt || c.product != before.product || c.ended != before.ended ||
+           c.unlocked != before.unlocked || c.trialStart != before.trialStart ||
+           c.trialSeen / 600 != before.trialSeen / 600 || // (the trial's time: every ten minutes)
            (c.highestSeen - before.highestSeen) >= 3600; // (the high-water mark is saved at most hourly)
 }
 
@@ -125,6 +164,35 @@ bool isMember(const Cache& c, const Snapshot& s, int64_t now) {
     if (s.purchases == Query::Ok) return s.member;
     if (c.confirmedAt <= 0 || clockBehind(c, now)) return false;
     return now - c.confirmedAt <= kOfflineGraceSeconds && now >= c.confirmedAt - kClockSlackSeconds;
+}
+
+bool isUnlocked(const Cache& c, const Snapshot& s) { return s.purchases == Query::Ok ? s.unlock : c.unlocked; }
+
+Trial trialState(const Cache& c, const Snapshot& s, int64_t now) {
+    const int64_t start = trialStartOf(c, s);
+    if (start <= 0) return Trial::None;
+    now = std::max(now, s.clockFloor);
+    const int64_t reached = std::max({c.trialSeen, s.trialSeen, start});
+    if (std::max(reached, now) - start >= kTrialSeconds) return Trial::Over;
+    return now < reached - kClockSlackSeconds ? Trial::ClockWrong : Trial::Running;
+}
+
+int trialDaysLeft(const Cache& c, const Snapshot& s, int64_t now) {
+    if (trialState(c, s, now) != Trial::Running) return 0;
+    const int64_t start = trialStartOf(c, s);
+    const int64_t used = std::max({c.trialSeen, s.trialSeen, start, now, s.clockFloor}) - start;
+    return int((kTrialSeconds - used + 86399) / 86400);
+}
+
+bool tickTrial(Cache& c, int64_t now, int64_t ran) {
+    if (c.trialStart <= 0 || ran <= 0) return false;
+    const int64_t before = c.trialSeen;
+    c.trialSeen = std::max(c.trialSeen + std::min(ran, kTrialSeconds), now);
+    return c.trialSeen / 600 != before / 600;
+}
+
+bool mayUseApp(const Cache& c, const Snapshot& s, int64_t now) {
+    return isMember(c, s, now) || isUnlocked(c, s) || trialState(c, s, now) == Trial::Running;
 }
 
 int trialDays(std::string_view iso) {
@@ -151,25 +219,17 @@ std::vector<std::string_view> splitOn(std::string_view v, char sep) {
     }
 }
 
-bool number(std::string_view v, int64_t& n) {
-    if (v.empty() || v.size() > 11) return false;
-    n = 0;
-    for (const char ch : v) {
-        if (ch < '0' || ch > '9') return false;
-        n = n * 10 + (ch - '0');
-    }
-    return true;
-}
-
 } // namespace
 
 std::string appleSnapshot(std::string_view raw, int64_t now, std::string& out) {
-    if (raw.size() > kSnapshotMax) return "too long";
+    if (raw.size() > kAppleRawMax) return "too long";
     if (raw.substr(0, 10) != "sfapple 1\n") return "not an App Store snapshot";
     std::string pass;      // the lines that go through as they are
     int64_t floor = 0;
     struct Txn { std::string product; int64_t expires = 0; bool renews = false; };
     std::vector<Txn> counted;
+    bool unlock = false;
+    int64_t trialStart = 0;
     size_t seen = 0;
     size_t at = 10;
     while (at < raw.size()) {
@@ -180,7 +240,9 @@ std::string appleSnapshot(std::string_view raw, int64_t now, std::string& out) {
         const size_t eq = line.find('=');
         if (eq == std::string_view::npos) continue;
         const std::string_view k = line.substr(0, eq), v = line.substr(eq + 1);
-        if (k == "member" || k == "product" || k == "renewing" || k == "floor") continue; // (only this fold says who is a member)
+        if (k == "member" || k == "product" || k == "renewing" || k == "floor" || k == "unlock" ||
+            k == "trial.start" || k == "trial.seen")
+            continue; // (only this fold says who is a member, an owner or on trial)
         if (k == "signed") {
             int64_t n = 0;
             if (number(v, n)) floor = std::max(floor, n);
@@ -198,12 +260,22 @@ std::string appleSnapshot(std::string_view raw, int64_t now, std::string& out) {
         const bool verified = f[1] == "1", renews = f[4] == "1", upgraded = f[5] == "1", own = f[6] == "1";
         const bool grace = f[3] == "grace";
         const int64_t t = std::max(now, floor);
+        if (f[0] == kUnlockProduct) { // the one-time unlock: verified, ours (not family-shared), "owned" (a refund says "revoked")
+            if (verified && own && f[3] == "owned") unlock = true;
+            continue;
+        }
+        if (f[0] == kTrialProduct) { // the trial, whatever became of it since: it was used
+            if (verified && own && expires > 0 && (trialStart == 0 || expires < trialStart)) trialStart = expires;
+            continue;
+        }
         if (!verified || upgraded || !own || !isMemberProduct(f[0])) continue;
         if (f[3] == "subscribed" ? expires <= t : !(grace && t < expires + kAppleGraceMaxSeconds)) continue;
         counted.push_back({std::string(f[0]), expires, renews});
     }
     std::string text = "sfstore 1\n" + pass;
     if (floor > 0) text += "floor=" + std::to_string(floor) + "\n";
+    if (unlock) text += "unlock=1\n";
+    if (trialStart > 0) text += "trial.start=" + std::to_string(trialStart) + "\n";
     if (!counted.empty()) {
         const Txn* best = &counted[0];
         for (const Txn& t : counted)
@@ -216,7 +288,7 @@ std::string appleSnapshot(std::string_view raw, int64_t now, std::string& out) {
 }
 
 Gate gateNow(const Snapshot& s, const Cache& c, int64_t now, bool waitedOut, bool signedIn) {
-    if (signedIn || isMember(c, s, now)) return Gate::Member;
+    if (signedIn || mayUseApp(c, s, now)) return Gate::Member;
     if (s.purchases == Query::Ok) return Gate::Locked; // the store answered: no membership
     if (s.keyMissing || s.billing == Billing::Unavailable || s.purchases == Query::Error || waitedOut)
         return Gate::Locked; // can't be asked, and nothing remembered (the window says why)

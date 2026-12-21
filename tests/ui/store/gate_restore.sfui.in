@@ -7,7 +7,7 @@ ui_scale auto
 run new_sphere subdivisions=3
 env SF_STORE_FAKE_GATE 1
 wait 1.0
-expect_text SculptForge on this device is for members.
+expect_text @SF_GATE_TEXT@
 expect_no_text No purchases found.
 touch_tap "Restore purchases##store.restore"
 wait 1.2
@@ -16,7 +16,7 @@ shot nothing
 touch_tap "OK##store.restore_ok"
 wait 0.5
 expect_no_text No purchases found.
-expect_text SculptForge on this device is for members.
+expect_text @SF_GATE_TEXT@
 # The App Store is still syncing (its password window): no answer yet, whatever the plain refresh said.
 env SF_STORE_FAKE_RESTORE asking
 wait 1.0
@@ -50,4 +50,4 @@ shot failed
 touch_tap "OK##store.restore_ok"
 wait 0.5
 expect_no_text Restore didn't work
-expect_text SculptForge on this device is for members.
+expect_text @SF_GATE_TEXT@

@@ -42,6 +42,12 @@ Desktop builds have none of this: they stay free and never contact the service.
 - **Refunds and disputes:** a refund or a dispute on the latest payment, or on any payment for the current period, ends
   the membership at the next check, like a cancellation that reached its end.
   A goodwill or partial refund in the current period counts too: access ends until the next paid period.
+- **Yearly members keep the app for good:** one paid yearly membership makes the store app theirs, also after the plan ends.
+  The service works it out from Stripe's paid invoices and keeps the payment's id and date; only a full refund or a lost
+  chargeback of that payment, with no other paid year, takes it back (rules: services/member-worker/README.md). A member's
+  token says it with a flag; after the membership a token of its own kind does, which gives no member perks. It has no end:
+  the device keeps the last confirmed answer, offline too, until a newer one says otherwise. It opens the store builds that sell
+  the app (iPad) and the members' APK. A monthly member tries or buys the app in the store like anyone.
 - **A typo never signs anyone out:** a new code is kept only once the service grants it.
 
 ## On the device
@@ -58,7 +64,8 @@ Desktop builds have none of this: they stay free and never contact the service.
 A Cloudflare Worker with one SQLite Durable Object. It keeps, per code, the SHA-256 of the code (never the code), the
 member's billing customer id, a random opaque id for tokens, and for up to 2 devices: the install hash, the device's
 public key, its model and the day it was last seen. A replaced code keeps only its hash and the member's opaque id (the
-last 8 per member, for 30 days), so its refusal ends the passes made with it. Rate limits are keyed by an HMAC of
+last 8 per member, for 30 days), so its refusal ends the passes made with it. For a yearly member, the payment's id and
+date. Rate limits are keyed by an HMAC of
 the IP with a random salt that changes daily and is deleted within two days, and per account (code). No request logs;
 hourly counts only, and per member daily counts of third-device attempts and sign-outs kept 8 days, for a weekly private report that
 also lists refund-then-resubscribe patterns. The report only flags: nothing acts on a member automatically. Every

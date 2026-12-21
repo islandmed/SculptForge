@@ -1271,7 +1271,10 @@ void App::initActions() {
             nullptr, nullptr,
             "SculptForge is free and stays free. A membership adds each release about two weeks early, starting with SculptForge 2027, Member Requests (one request "
             "a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.");
-    if (membershipBuild())
+    if (storebilling::ownOffered()) // (a store build that sells the app itself, once: PanelStoreMembership.cpp)
+        add("help.membership", "Purchase and restore...", "Help", nullptr, [this] { showStoreMembership_ = true; }, ICON_LC_KEY_ROUND,
+            nullptr, nullptr, nullptr, "Own the app, restore your purchase on this device or sign in with a member code.");
+    else if (membershipBuild())
         add("help.membership", "Membership...", "Help", nullptr, [this] { showStoreMembership_ = true; }, ICON_LC_HEART, nullptr,
             nullptr, nullptr, "Become a member, restore a membership on this device or manage it in the store.");
     add("help.discord", "Join the Discord...", "Help", nullptr, [this] { openDiscordPage(); }, ICON_LC_MESSAGE_CIRCLE,

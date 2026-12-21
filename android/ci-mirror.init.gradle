@@ -1,0 +1,9 @@
+// CI only (.github/workflows/android.yml and play.yml copy it to ~/.gradle/init.d): Google's mirror of Maven Central is asked before
+// Maven Central, which answers the shared runners' addresses with 429 (Too Many Requests) whenever the Gradle cache is cold
+// (11-25, 11-26, 11-28, 12-20). Same files, same HTTPS; what the mirror doesn't have still comes from the repositories of
+// android/settings.gradle. Not in settings.gradle: F-Droid and people who build it themselves use Maven Central directly.
+beforeSettings { settings ->
+    def mirror = { repos -> repos.maven { name = 'CentralMirror'; url = uri('https://maven-central.storage-download.googleapis.com/maven2/') } }
+    settings.pluginManagement.repositories { mirror(delegate) }
+    settings.dependencyResolutionManagement.repositories { mirror(delegate) }
+}

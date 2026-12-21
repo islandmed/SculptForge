@@ -574,3 +574,220 @@ test("what happens while Stripe is being asked is not written over: a sign-out, 
     assert.equal(old.replaced, true);
     assert.equal((await at(b)).kind, token.KIND_REVOKED);
 });
+
+// --- "Yearly members keep the app for good" (KEEPER) ---
+
+let serial = 0;
+// A paid Stripe invoice for one period of a plan, as the pinned API version lists it.
+function invoice(interval, { amount = 4800, at = T - 40 * DAY, charge = {}, lines, ...o } = {}) {
+    const n = ++serial;
+    const paid = o.amount_paid ?? amount;
+    return {
+        id: `in_${n}`, status: "paid", paid_out_of_band: false, amount_paid: paid, total: paid, post_payment_credit_notes_amount: 0,
+        charge: paid > 0 ? { id: `ch_${n}`, created: at, status: "succeeded", captured: true, livemode: true, amount_captured: paid,
+            amount_refunded: 0, refunded: false, disputed: false, ...charge } : null,
+        lines: { has_more: false, data: lines || [{ type: "subscription", proration: false, amount, price: { recurring: { interval, interval_count: 1 } } }] },
+        ...o,
+    };
+}
+const ENDED = [sub({ status: "canceled", current_period_end: T - DAY })];
+async function yearlyEnv(invoices, { subs = ENDED, on = "1" } = {}) {
+    const env = await setup();
+    env.KEEPER = on;
+    env.subs[CUS] = subs;
+    env.invoices[CUS] = invoices;
+    return env;
+}
+const next = (env, o) => { env.clock += 61000; return ask(env, o); };
+const onRecord = (env) => env.storage.map.get(`y:${CUS}`);
+const theirs = (t) => t.kind === token.KIND_OWN || (t.kind === token.KIND_GRANT && (t.flags & token.FLAG_OWNED) !== 0);
+
+test("yearly paid: a member's grant says the app is theirs, and it stays theirs after a cancel and the plan's end", async () => {
+    const inv = invoice("year");
+    const env = await yearlyEnv([inv], { subs: [sub()] });
+    let t = await ask(env);
+    assert.equal(t.kind, token.KIND_GRANT);
+    assert.equal(t.flags, token.FLAG_RENEWING | token.FLAG_OWNED);
+    assert.deepEqual(onRecord(env), { pay: inv.charge.id, at: inv.charge.created }); // (the payment and its date, nothing more)
+    env.subs[CUS] = [sub({ cancel_at_period_end: true })];
+    assert.equal((await next(env)).flags, token.FLAG_OWNED);
+    env.subs[CUS] = ENDED;
+    t = await next(env);
+    assert.equal(t.kind, token.KIND_OWN);
+    assert.equal(t.signed, true);
+    assert.equal(t.flags, 0);
+    assert.equal(t.exp, t.iat);
+    env.subs[CUS] = []; // (years later: nothing left but the payment)
+    env.clock += 900 * DAY * 1000;
+    assert.equal((await next(env)).kind, token.KIND_OWN);
+});
+
+test("a yearly trial, a $0 or credit-covered year, a hand-marked or test payment and a monthly plan earn nothing", async () => {
+    const year = { type: "subscription", proration: false, amount: 4800, price: { recurring: { interval: "year", interval_count: 1 } } };
+    const cases = {
+        trial: invoice("year", { amount: 0 }),
+        free: invoice("year", { amount_paid: 0 }),
+        credit: invoice("year", { amount_paid: 500, lines: [year, { type: "invoiceitem", proration: false, amount: 500, price: {} }] }),
+        byHand: invoice("year", { paid_out_of_band: true }),
+        testMode: invoice("year", { charge: { livemode: false } }),
+        failed: invoice("year", { charge: { status: "failed" } }),
+        monthly: invoice("month", { amount: 500 }),
+        shop: invoice("year", { lines: [{ type: "invoiceitem", proration: false, amount: 4800, price: { recurring: null } }] }),
+        proration: invoice("year", { lines: [{ ...year, proration: true }] }),
+    };
+    for (const [name, inv] of Object.entries(cases)) {
+        const env = await yearlyEnv([inv]);
+        assert.equal((await ask(env)).kind, token.KIND_REVOKED, name);
+        assert.equal(onRecord(env), undefined, name);
+    }
+    const env = await yearlyEnv(Array.from({ length: 12 }, () => invoice("month", { amount: 500 })), { subs: [sub()] });
+    assert.equal((await ask(env)).flags, token.FLAG_RENEWING); // (twelve paid months are no year)
+});
+
+test("a full refund takes it back, unless another paid year remains; a partial one doesn't", async () => {
+    const first = invoice("year", { at: T - 500 * DAY }), second = invoice("year", { at: T - 100 * DAY });
+    const env = await yearlyEnv([first]);
+    assert.equal((await ask(env)).kind, token.KIND_OWN);
+    first.charge.amount_refunded = 1000;
+    assert.equal((await next(env)).kind, token.KIND_OWN);
+    env.invoices[CUS] = [second, first];
+    first.charge.refunded = true;
+    assert.equal((await next(env)).kind, token.KIND_OWN);
+    assert.equal(onRecord(env).pay, second.charge.id);
+    second.post_payment_credit_notes_amount = second.amount_paid; // (returned with a credit note)
+    assert.equal((await next(env)).kind, token.KIND_REVOKED);
+    assert.equal(onRecord(env), undefined);
+});
+
+test("a chargeback: open changes nothing, won keeps it, lost takes it back", async () => {
+    const inv = invoice("year");
+    const env = await yearlyEnv([inv]);
+    inv.charge.disputed = true;
+    env.disputes[inv.charge.id] = [{ status: "needs_response" }];
+    assert.equal((await ask(env)).kind, token.KIND_REVOKED); // (not earned while it is open)
+    env.disputes[inv.charge.id] = [{ status: "won" }];
+    assert.equal((await next(env)).kind, token.KIND_OWN);
+    env.disputes[inv.charge.id] = [{ status: "won" }, { status: "under_review" }];
+    assert.equal((await next(env)).kind, token.KIND_OWN); // (on record: stays while it is open)
+    env.disputes[inv.charge.id] = [{ status: "won" }, { status: "lost" }];
+    assert.equal((await next(env)).kind, token.KIND_REVOKED);
+    assert.equal(onRecord(env), undefined);
+});
+
+test("monthly to yearly and back: the paid year counts, whatever the plan is now", async () => {
+    const month = invoice("month", { amount: 500, at: T - 60 * DAY });
+    const env = await yearlyEnv([month], { subs: [sub()] });
+    assert.equal(theirs(await ask(env)), false);
+    const credit = { type: "subscription", proration: true, amount: -300, price: { recurring: { interval: "month", interval_count: 1 } } };
+    const year = { type: "subscription", proration: false, amount: 4800, price: { recurring: { interval: "year", interval_count: 1 } } };
+    env.invoices[CUS] = [invoice("year", { amount_paid: 4500, lines: [credit, year] }), month];
+    assert.equal(theirs(await next(env)), true);
+    env.invoices[CUS] = [invoice("month", { amount: 500, amount_paid: 0 }), ...env.invoices[CUS]]; // (the month after, from credit)
+    assert.equal(theirs(await next(env)), true);
+    env.subs[CUS] = ENDED;
+    assert.equal((await next(env)).kind, token.KIND_OWN);
+});
+
+test("asked again, or first asked after everything happened: the same answer and the same record", async () => {
+    const lost = invoice("year", { at: T - 300 * DAY, charge: { refunded: true } }), kept = invoice("year", { at: T - 200 * DAY });
+    const late = await yearlyEnv([kept, lost]);
+    const early = await yearlyEnv([{ ...lost, charge: { ...lost.charge, refunded: false } }]);
+    assert.equal((await ask(early)).kind, token.KIND_OWN);
+    early.invoices[CUS] = [lost, kept]; // (and in another order)
+    for (const env of [late, early]) {
+        assert.equal((await next(env)).kind, token.KIND_OWN);
+        assert.equal((await next(env)).kind, token.KIND_OWN);
+        assert.deepEqual(onRecord(env), { pay: kept.charge.id, at: kept.charge.created });
+    }
+});
+
+test("an error never reads as no: the record stands, a member's grant says unchecked, anyone else hears 503", async () => {
+    const inv = invoice("year");
+    for (const fail of [500, 403, 429]) {
+        const env = await yearlyEnv([inv]);
+        assert.equal((await ask(env)).kind, token.KIND_OWN);
+        env.invoicesFail = fail;
+        assert.equal((await next(env)).kind, token.KIND_OWN, `on record, ${fail}`);
+        const fresh = await yearlyEnv([inv]);
+        fresh.invoicesFail = fail;
+        assert.equal((await ask(fresh)).status, 503, `nothing on record, ${fail}`);
+        fresh.subs[CUS] = [sub()];
+        assert.equal((await next(fresh)).flags, token.FLAG_RENEWING | token.FLAG_OWN_UNCHECKED);
+        assert.equal(onRecord(fresh), undefined);
+    }
+    // A payment history that is gone, or an unreadable part of it, is no proof against the record either.
+    const env = await yearlyEnv([inv]);
+    assert.equal((await ask(env)).kind, token.KIND_OWN);
+    env.invoices[CUS] = [];
+    assert.equal((await next(env)).kind, token.KIND_OWN);
+    const cut = await yearlyEnv([invoice("month", { lines: { length: 0 } })]);
+    cut.invoices[CUS][0].lines = { has_more: true, data: [] };
+    assert.equal((await ask(cut)).status, 503);
+});
+
+test("a year past the first page is found; past the last page it is unreadable, not no", async () => {
+    const months = (n) => Array.from({ length: n }, () => invoice("month", { amount: 500 }));
+    const env = await yearlyEnv([...months(150), invoice("year")]);
+    assert.equal((await ask(env)).kind, token.KIND_OWN);
+    assert.equal((await ask(await yearlyEnv([...months(501), invoice("year")]))).status, 503);
+});
+
+test("nothing the app sends earns it, and the device limit holds for owners too", async () => {
+    const env = await yearlyEnv([]);
+    const res = await env.issuer.fetch(post("/v1/token", deviceBody(env, { extra: { yearly: true } })));
+    assert.equal(res.status, 400);
+    env.MAX_DEVICES = 1;
+    env.invoices[CUS] = [invoice("year")];
+    assert.equal((await next(env)).kind, token.KIND_OWN);
+    assert.equal((await next(env, { install: "b".repeat(64) })).status, 409);
+});
+
+test("KEEPER off: nothing is read or recorded, answers are the membership's; a record made before still counts", async () => {
+    const env = await yearlyEnv([invoice("year")], { on: "0", subs: [sub()] });
+    assert.equal((await ask(env)).flags, token.FLAG_RENEWING);
+    env.subs[CUS] = ENDED;
+    assert.equal((await next(env)).kind, token.KIND_REVOKED);
+    assert.equal(onRecord(env), undefined);
+    assert.equal(env.calls.some((c) => c.url.includes("/v1/invoices")), false);
+    env.storage.map.set(`y:${CUS}`, { pay: "ch_x", at: T });
+    assert.equal((await next(env)).kind, token.KIND_OWN);
+});
+
+test("op yearly: signed only, a dry run writes nothing, applying records it, and only counts come back", async () => {
+    const env = await yearlyEnv([invoice("year")]);
+    const monthly = "cus_TestMember02";
+    await env.issuer.fetch(post("/v1/enrol", await enrolBody(env, { codeHash: await sha256Hex(normalizeCode(NEW_CODE)), customer: monthly })));
+    env.invoices[monthly] = [invoice("month", { amount: 500 })];
+    const run = async (more) => {
+        const res = await env.issuer.fetch(post("/v1/report", await opBody(env, "yearly", more)));
+        assert.equal(res.status, 200);
+        const body = await res.text();
+        assert.equal(/cus_|ch_|in_/.test(body), false);
+        return JSON.parse(body);
+    };
+    const counts = { members: 2, checked: 2, already: 0, earned: 1, removed: 0, none: 1, unreadable: 0, next: null };
+    assert.deepEqual(await run({}), { applied: false, ...counts });
+    assert.deepEqual(await run({ apply: "yes" }), { applied: false, ...counts });
+    assert.equal(onRecord(env), undefined);
+    assert.deepEqual(await run({ apply: true }), { applied: true, ...counts });
+    assert.ok(onRecord(env));
+    assert.deepEqual(await run({ apply: true }), { applied: true, ...counts, already: 1, earned: 0 });
+    assert.deepEqual(await run({ from: 2 }), { applied: false, ...counts, checked: 0, earned: 0, none: 0 });
+    assert.equal((await env.issuer.fetch(post("/v1/report", '{"op":"yearly","apply":true}'))).status, 400);
+    env.invoicesFail = 403;
+    assert.equal((await run({})).already, 1);
+    const report = await (await env.issuer.fetch(post("/v1/report", await opBody(env, "report")))).json();
+    assert.equal(report.yearly_denied, 2);
+});
+
+test("the APK download stays open to a yearly member after the plan ends, and to nobody else", async () => {
+    const page = (env) => env.issuer.fetch(post("/v1/apk", new URLSearchParams({ code: CODE }).toString(),
+        { Origin: "https://sculptforge.app", "Content-Type": "application/x-www-form-urlencoded" }));
+    const releases = [{ assets: [{ id: 7, name: "SculptForge-0.16.0-android-arm64-v8a.apk" }] }];
+    for (const [invoices, ok] of [[[invoice("year")], true], [[invoice("month")], false]]) {
+        const env = await yearlyEnv(invoices);
+        env.releases = releases;
+        const to = (await page(env)).headers.get("Location");
+        assert.equal(to.startsWith("https://objects.githubusercontent.com/"), ok, to);
+    }
+});

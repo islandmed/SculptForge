@@ -70,7 +70,10 @@ jobs:
       - name: Install dependencies
         run: |
           # (retries + mirror fallback: a half-synced Ubuntu mirror fails one apt run now and then)
-          sudo ./packaging/linux/apt-retry.sh update -qq && sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build >/dev/null
+          sudo ./packaging/linux/apt-retry.sh update -qq # (on its own line: `a && b` hides a failure from bash -e)
+          sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build >/dev/null
+          command -v ccache >/dev/null && command -v ninja >/dev/null || { echo "::error::ccache or ninja did not install (see the apt output above)"; exit 1; } # (CMake would call the compiler broken)
+          mkdir -p ~/.gradle/init.d && cp android/ci-mirror.init.gradle ~/.gradle/init.d/ # (Maven Central rate-limits the runners: 429)
           command -v gradle && gradle --version | head -3
           echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
       - name: Compiler cache
@@ -176,7 +179,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install dependencies
         run: |
-          sudo ./packaging/linux/apt-retry.sh update -qq && sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build >/dev/null
+          sudo ./packaging/linux/apt-retry.sh update -qq # (on its own line: `a && b` hides a failure from bash -e)
+          sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build >/dev/null
+          command -v ccache >/dev/null && command -v ninja >/dev/null || { echo "::error::ccache or ninja did not install (see the apt output above)"; exit 1; } # (CMake would call the compiler broken)
+          mkdir -p ~/.gradle/init.d && cp android/ci-mirror.init.gradle ~/.gradle/init.d/ # (Maven Central rate-limits the runners: 429)
           echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
       - name: Compiler cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -229,6 +235,10 @@ jobs:
           [ "$(count 'android.permission.INTERNET' < play-manifest.pb)" = 0 ] || fail "the Play bundle has INTERNET"
           [ "$(unzip -p "$aab" 'base/dex/classes*.dex' | count 'Lorg/sculptforge/app/PlayBilling;')" != 0 ] || fail "no PlayBilling in the bundle"
           [ "$(unzip -p "$aab" 'base/dex/classes*.dex' | count 'Lcom/android/billingclient/api/BillingClient;')" != 0 ] || fail "no billing library in the bundle"
+          # Nothing of the stand-in store or the store test verbs in what is shipped (from the bundle: the F-Droid build
+          # that follows it in the same folder replaces jniLibs).
+          unzip -p "$aab" base/lib/arm64-v8a/libmain.so > play-libmain.so
+          python3 -I tests/store_build/check_store_release.py --shipped play-libmain.so
           "$tools"/aapt2 dump badging "$apk" | grep -E "^package:|^targetSdkVersion|^sdkVersion" | tee -a "$GITHUB_STEP_SUMMARY"
           unzip -l "$apk" | grep -E 'lib/(arm64-v8a|x86_64)/lib(main|SDL3)\.so' | wc -l | grep -qx 4
           unzip -l "$apk" | grep -E 'assets/(LICENSE|THIRD_PARTY_NOTICES\.md)$' | wc -l | grep -qx 2
@@ -258,7 +268,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install dependencies
         run: |
-          sudo ./packaging/linux/apt-retry.sh update -qq && sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ninja-build >/dev/null
+          sudo ./packaging/linux/apt-retry.sh update -qq
+          sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ninja-build >/dev/null
           echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
       - name: Build twice
         shell: bash

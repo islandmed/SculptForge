@@ -10,6 +10,11 @@
 #include <cstdlib>
 #include <ctime>
 #include <mutex>
+#include <string>
+
+#ifndef SF_STORE_OWN
+#define SF_STORE_OWN 0
+#endif
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h> // (TARGET_OS_SIMULATOR for the demo plans below)
@@ -38,10 +43,14 @@ bool enabled() { return SF_STORE_BILLING != 0; }
 
 bool gateOn() { return false; }
 bool fakeEnded() { return false; }
+bool ownOffered() { return false; }
 void start() {}
 void refresh() {}
 void restore() {}
 bool buy(bool) { return false; }
+bool buyUnlock() { return false; }
+bool buyTrial() { return false; }
+void noteTrialSeen(int64_t) {}
 void manage() {}
 std::string state() { return ""; }
 
@@ -49,6 +58,7 @@ std::string state() { return ""; }
 
 bool gateOn() { return SF_STORE_GATE != 0; }
 bool fakeEnded() { return false; }
+bool ownOffered() { return SF_STORE_OWN != 0; }
 
 namespace {
 
@@ -115,6 +125,27 @@ bool buy(bool yearly) {
     return ok && !c.env->ExceptionCheck();
 }
 
+bool buyUnlock() {
+    Call c;
+    jmethodID m = c.method("buyUnlock", "(Landroid/app/Activity;)Z");
+    if (!m) return false;
+    const bool ok = c.env->CallStaticBooleanMethod(c.cls, m, c.activity);
+    return ok && !c.env->ExceptionCheck();
+}
+
+bool buyTrial() {
+    Call c;
+    jmethodID m = c.method("startTrial", "()Z");
+    if (!m) return false;
+    const bool ok = c.env->CallStaticBooleanMethod(c.cls, m);
+    return ok && !c.env->ExceptionCheck();
+}
+
+void noteTrialSeen(int64_t seen) {
+    Call c;
+    if (jmethodID m = c.method("noteTrialSeen", "(J)V")) c.env->CallStaticVoidMethod(c.cls, m, jlong(seen));
+}
+
 void manage() {
     Call c;
     if (jmethodID m = c.method("manage", "(Landroid/app/Activity;)V")) c.env->CallStaticVoidMethod(c.cls, m, c.activity);
@@ -146,20 +177,26 @@ void sf_iap_start(void);
 void sf_iap_refresh(void);
 void sf_iap_restore(void);
 int sf_iap_buy(int yearly);
+int sf_iap_buy_unlock(void);
+int sf_iap_buy_trial(void);
 void sf_iap_manage(void);
 long sf_iap_state(char* buffer, long capacity);
 }
 
 bool gateOn() { return SF_STORE_GATE != 0; }
 bool fakeEnded() { return false; }
+bool ownOffered() { return SF_STORE_OWN != 0; }
 void start() { sf_iap_start(); }
 void refresh() { sf_iap_refresh(); }
 void restore() { sf_iap_restore(); }
 bool buy(bool yearly) { return sf_iap_buy(yearly ? 1 : 0) != 0; }
+bool buyUnlock() { return sf_iap_buy_unlock() != 0; }
+bool buyTrial() { return sf_iap_buy_trial() != 0; }
+void noteTrialSeen(int64_t) {}
 void manage() { sf_iap_manage(); }
 
 std::string state() {
-    char raw[store::kSnapshotMax + 1];
+    char raw[store::kAppleRawMax + 1];
     const long n = sf_iap_state(raw, long(sizeof raw));
     if (n <= 0) return "";
     std::string out;
@@ -169,8 +206,10 @@ std::string state() {
     // can start from it (sf_iap_buy finds no product) and it never makes a member.
     // A device build has no such hook at all (cto 12-08): it is compiled for the simulator only.
 #if TARGET_OS_SIMULATOR
-    if (std::getenv("SF_STORE_DEMO_PLANS"))
+    if (std::getenv("SF_STORE_DEMO_PLANS")) {
         out += "billing=ready\nprice.monthly=$5.00\nprice.yearly=$48.00\ntrial.monthly=P7D\ntrial.yearly=P7D\n";
+        if (ownOffered()) out += "price.unlock=$12.34\ntrial.app=1\n"; // (a made-up number, not a price)
+    }
 #endif
     return out;
 }
@@ -179,7 +218,15 @@ std::string state() {
 
 namespace {
 std::mutex mu;
-bool member = std::getenv("SF_STORE_FAKE_MEMBER") != nullptr;
+bool envOn(const char* name) { return std::getenv(name) != nullptr; }
+bool restorableIs(const char* what) { // SF_STORE_FAKE_RESTORABLE=member|unlock|both
+    const char* v = std::getenv("SF_STORE_FAKE_RESTORABLE");
+    return v && (std::string(v) == what || (std::string(v) == "both" && (std::string(what) == "member" || std::string(what) == "unlock")));
+}
+// What the stand-in account bought here, and whether Restore has asked (a restorable purchase is listed from then on).
+bool boughtMember = false, boughtUnlock = false; // (the switches are read when asked: a script sets them after the app started)
+int64_t trialStarted = 0;
+bool restored = false;
 const char* product = store::kProductYearly;
 const char* flow = "idle";
 unsigned gen = 0;
@@ -187,6 +234,7 @@ unsigned gen = 0;
 
 bool gateOn() { return SF_STORE_GATE != 0 || std::getenv("SF_STORE_FAKE_GATE") != nullptr; } // (stand-in: UI tests)
 bool fakeEnded() { return std::getenv("SF_STORE_FAKE_ENDED") != nullptr; }
+bool ownOffered() { return SF_STORE_OWN != 0; }
 void start() {
     std::lock_guard<std::mutex> lock(mu);
     if (gen == 0) gen = 1; // (the stand-in answers at once)
@@ -195,28 +243,55 @@ void refresh() {
     std::lock_guard<std::mutex> lock(mu);
     ++gen;
 }
-void restore() { refresh(); }
+void restore() {
+    std::lock_guard<std::mutex> lock(mu);
+    restored = true;
+    ++gen;
+}
 bool buy(bool yearly) {
     std::lock_guard<std::mutex> lock(mu);
-    member = true;
+    boughtMember = true;
     product = yearly ? store::kProductYearly : store::kProductMonthly;
     flow = "done";
     ++gen;
     return true;
 }
+bool buyUnlock() {
+    std::lock_guard<std::mutex> lock(mu);
+    if (envOn("SF_STORE_FAKE_NO_UNLOCK")) return false;
+    boughtUnlock = true;
+    flow = "done";
+    ++gen;
+    return true;
+}
+bool buyTrial() {
+    std::lock_guard<std::mutex> lock(mu);
+    if (envOn("SF_STORE_FAKE_NO_TRIAL")) return false;
+    if (trialStarted == 0) trialStarted = int64_t(std::time(nullptr)); // (once, as the store does)
+    flow = "done";
+    ++gen;
+    return true;
+}
+void noteTrialSeen(int64_t) {}
 void manage() {}
 std::string state() {
     std::lock_guard<std::mutex> lock(mu);
-    if (std::getenv("SF_STORE_FAKE_LAPSED")) member = false; // (the membership ran out while the app was open)
     const char* price = std::getenv("SF_STORE_FAKE_PRICE"); // (a long local price, for the layout tests)
     std::string s = "sfstore 1\nbilling=ready\nprice.monthly=" + std::string(price ? price : "US$4.99") +
-                    "\nprice.yearly=" + (price ? price : "US$47.99") + "\nflow=";
-    s += flow;
-    s += "\n";
+                    "\nprice.yearly=" + (price ? price : "US$47.99") + "\n";
+    if (!envOn("SF_STORE_FAKE_NO_UNLOCK")) s += std::string("price.unlock=") + (price ? price : "US$12.34") + "\n"; // (a stand-in number)
+    s += std::string("flow=") + flow + "\n";
     if (!std::getenv("SF_STORE_FAKE_ENDED")) s += "trial.monthly=P7D\ntrial.yearly=P7D\n"; // (a trial is once per person)
+    if (envOn("SF_STORE_FAKE_OFFLINE")) return s + "purchases=error\ngen=" + std::to_string(gen) + "\nerror=offline\n"; // (no answer)
     if (gen > 0) s += "purchases=ok\ngen=" + std::to_string(gen) + "\n";
-    if (member) s += std::string("member=1\nrenewing=1\nproduct=") + product + "\n";
-    if (std::getenv("SF_STORE_FAKE_OFFLINE")) s += "purchases=error\n"; // (the last of a repeated key counts)
+    const bool lapsed = std::getenv("SF_STORE_FAKE_LAPSED"); // (the membership ran out while the app was open)
+    if (!lapsed && (boughtMember || envOn("SF_STORE_FAKE_MEMBER") || (restored && restorableIs("member")))) s += std::string("member=1\nrenewing=1\nproduct=") + product + "\n";
+    if (boughtUnlock || envOn("SF_STORE_FAKE_UNLOCK") || (restored && restorableIs("unlock"))) s += "unlock=1\n";
+    if (!envOn("SF_STORE_FAKE_NO_TRIAL")) s += "trial.app=1\n";
+    int64_t started = trialStarted;
+    if (const char* ago = std::getenv("SF_STORE_FAKE_TRIAL"); ago && (!restorableIs("trial") || restored))
+        started = int64_t(std::time(nullptr)) - std::atoll(ago) * 86400;
+    if (started > 0) s += "trial.start=" + std::to_string(started) + "\n";
     if (const char* r = std::getenv("SF_STORE_FAKE_RESTORE"); r && std::string(r) != "done")
         s += std::string("restore=") + r + "\n"; // (the App Store's: "asking", "failed", "cancelled")
     return s;
