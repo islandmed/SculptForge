@@ -602,7 +602,7 @@ def run_tests(argv=None):
         write_pending(a.remeasure_later, build, args, a.budget, [(d, n, known.get(n)) for d, n in slow], res)
         flakes = [n for n, (s, _) in res.items() if s == "flaky"]
         report(f"tests: {len(res)} run, {len(real)} failed{named(real)}, {len(flakes)} flaky{named(flakes)}, "
-               f"{len(slow)} over budget under load (remeasured in the next step)")
+               f"{len(slow)} over budget under load (remeasured in the next step)", red=bool(real))
         slow = []
     if slow and not a.no_alone:
         with tempfile.TemporaryDirectory() as tmp2:
@@ -956,7 +956,8 @@ def self_test_two_steps():
         alive = os.path.join(d, "alive").replace("\\", "/")
         body = f"import time; time.sleep(1.5); open('{alive}', 'a').write('x')"
         py = sys.executable.replace("\\", "/")
-        open(os.path.join(d, "CTestTestfile.cmake"), "w").write(f'add_test(slow_a "{py}" "-c" [==[{body}]==])\n')
+        open(os.path.join(d, "CTestTestfile.cmake"), "w").write(f'add_test(slow_a "{py}" "-c" [==[{body}]==])\n'
+                                                                f'add_test(red_b "{py}" "-c" "raise SystemExit(1)")\n')
         pending = os.path.join(d, "out", "remeasure.json")
 
         def run(*argv):
@@ -968,7 +969,7 @@ def self_test_two_steps():
         os.environ["SF_BUDGET_WARNINGS"] = os.path.join(d, "nodir", "w.tsv")
         try:
             rc, said = run("--build", d, "--budget", "0.5", "--slow-list", "none", "--remeasure-later", pending)
-            assert rc == 0 and "tests: 1 run, 0 failed" in said and "1 over budget under load" in said, (rc, said)
+            assert rc == 1 and "tests: 2 run, 1 failed (red_b)" in said and "1 over budget under load" in said, (rc, said)
             left = json.load(open(pending))
             assert [n for _, n, _ in left["slow"]] == ["slow_a"] and left["results"]["slow_a"][0] == "pass", left
             rc, said = run("--remeasure", pending)

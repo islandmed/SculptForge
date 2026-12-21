@@ -256,10 +256,15 @@ def check_remeasure(lines):
     limit = re.search(r"--time-limit[ =]+(\d+)", text)
     if not limit or not 0 < int(limit.group(1)) < step_minutes(text) * 60:
         errs.append("the remeasure step needs --time-limit under its timeout-minutes (or running out of time says nothing)")
-    if "!cancelled()" not in cond or "continue-on-error" in text or "||" in text.split("run:", 1)[-1]:
+    if "!cancelled()" not in (cond or "") or "success()" in cond or "continue-on-error" in text or "||" in text.split("run:", 1)[-1]:
         errs.append("the remeasure step must run after a red test step too (!cancelled()) and its red must count "
                     "(no continue-on-error, no ||)")
     errs += [f"the remeasure step doesn't read {f}" for f in sorted(set(lists)) if f not in text]
+    for step, _ in steps_of(lines):  # a test step the remeasure step never asks about can't make it run
+        if "--remeasure-later" in step:
+            i = re.search(r"^      (?:- |  )id:\s*([\w-]+)", step, re.M)
+            if not i or not re.search(rf"steps\.{i.group(1)}\.outcome\b", text):
+                errs.append("a --remeasure-later step needs an id whose steps.<id>.outcome the remeasure step reads")
     return errs
 
 
@@ -1037,7 +1042,10 @@ def check(files):
         errs += check_scheduled("nightly.yml", nt)
     ci = files.get("ci.yml")
     if ci is not None and "build" in jobs(ci):
-        errs += [f"ci.yml: job build: {e}" for e in job_cap(jobs(ci)["build"]) + check_remeasure(jobs(ci)["build"])]
+        errs += [f"ci.yml: job build: {e}" for e in job_cap(jobs(ci)["build"])]
+    for name, text in sorted(files.items()):
+        for job, lines in jobs(text).items():
+            errs += [f"{name}: job {job}: {e}" for e in check_remeasure(lines)]
     if ci is not None and "t0_reuse.py" in ci:
         errs += check_t0_reuse(ci)
     cs = files.get("ci-status.yml")
@@ -1927,6 +1935,10 @@ def self_test():
         "ci remeasure no time limit": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.replace(" --time-limit 840", "")}, 1),
         "ci remeasure skipped on red": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.replace("!cancelled() && ", "")}, 1),
         "ci remeasure can't fail": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.replace("--time-limit 840", "--time-limit 840 || true")}, 1),
+        "ci remeasure only on green": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.replace("!cancelled() && ", "!cancelled() && success() && ")}, 1),
+        "ci remeasure never asks about a test step": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.replace("steps.t.outcome", "steps.u.outcome")}, 1),
+        "ci remeasure in another job": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.replace("  build:", "  other:")}, 0),
+        "ci remeasure lists and nobody judges": ({"release.yml": GOOD, "x.yml": CI_REMEASURE.split("      - name: Test budget")[0]}, 1),
         "ci remeasure misses a list": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.replace("--remeasure build/r.json", "--remeasure build/x.json")}, 1),
         "ci t0 reuse good": ({"release.yml": GOOD, "ci.yml": CI_T0}, 0),
         "ci t0 reuse on pushes": ({"release.yml": GOOD, "ci.yml": CI_T0.replace("github.event_name == 'workflow_dispatch' && ", "")}, 1),
