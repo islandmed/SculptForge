@@ -13,9 +13,9 @@ An install that already ran is switched to 2027 **once**, at its first start of 
 
 ## Switch it on and off
 
-1. Open **Edit > Preferences > Interface** and choose **2027 preview** in the **Interface** row (or **Edit > Preferences > Experimental** and check **2027 preview**). The shell takes the SculptForge layout (the preview needs it) and the Ember look.
+1. Open **Edit > Preferences > Interface** and choose **2027** in the **Interface** row. The shell takes the SculptForge layout (2027 needs it) and the Ember look.
 2. Check **Light (Daylight Atelier)** for the plaster-and-bronze variant, or **Solid panels** if you want the panels opaque instead of tinted glass (clearest text over bright clay).
-3. To go back, press **Back to my layout** (the small chip beside **History** at the top of the 3D view; on a phone inside **More**; or the button under the checkbox; also in **Edit > Preferences > Saving & Layouts** and Search F3), or uncheck **2027 preview**. The look and layout you had before come back exactly as they were: shelves, trays, My Panel, panel sizes, window places and your saved layout. The 2027 interface never changes your saved layout; **Save my layout** and **Restore my saved layout** inside it use a slot of their own, which goes with it.
+3. To go back, press **Back to my layout** (the small chip beside **History** at the top of the 3D view; on a phone inside **More**; or the button under the Interface row; also in **Edit > Preferences > Saving & Layouts** and Search F3), or choose **Classic** there. The look and layout you had before come back exactly as they were: shelves, trays, My Panel, panel sizes, window places and your saved layout. The 2027 interface never changes your saved layout; **Save my layout** and **Restore my saved layout** inside it use a slot of their own, which goes with it.
 
 **Calm layout**, in the same place, gives each control one home (on by default); untick it for the full set of rows and panels.
 

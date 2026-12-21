@@ -45,6 +45,9 @@ inline constexpr SearchAlias kSearchAliases[] = {
     {"Falloff", "softness, hardness", false},
     {"Bake", "normal map, displacement map", false},
     {"Gizmo", "manipulator, transform handle", false},
+    {"Back to my layout", "2027 preview, classic", false}, // (the names 2027 had before its release)
+    {"Tools", "tool shelf", true},
+    {"Bar", "stroke dock", true},
 };
 
 namespace aliases {

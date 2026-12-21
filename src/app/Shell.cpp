@@ -1113,7 +1113,7 @@ void App::registerShellActions() {
                            const std::string key = argString(a, "look");
                            const looks::LookId id = looks::lookFromKey(key);
                            if (id == looks::LookId::Classic && key != "classic") return {false, "look must be classic, forge, phosphor or blueprint"};
-                           if (id == looks::LookId::Ember) return {false, "the Ember look belongs to the 2027 preview: use ui_2027"};
+                           if (id == looks::LookId::Ember) return {false, "the Ember look belongs to the 2027 interface: use ui_2027"};
                            l.look = int(id);
                            if (id != looks::LookId::Classic) layoutKind = 1;
                        }
@@ -1156,13 +1156,13 @@ void App::registerShellActions() {
                                          (layoutKind == 1 ? ", SculptForge layout" : ", Classic layout")};
                    }});
     commands_.add({"ui_2027",
-                   "The 2027 preview (Preferences > Experimental): the Ember look, the Tool Shelf and the Stroke Dock. On by default; off puts "
+                   "The 2027 interface (Preferences > Interface): the Ember look, Tools and the bar. On by default; off puts "
                    "the Classic look and layout back as they were.",
                    {{"on", ParamSpec::Type::Bool, "Turn the preview on or off (default: unchanged).", false},
                     {"light", ParamSpec::Type::Bool, "The light variant, Daylight Atelier.", false},
                     {"solid", ParamSpec::Type::Bool, "Solid panels instead of tinted glass.", false},
-                    {"shelf", ParamSpec::Type::Bool, "Show (true) or fold (false) the Tool Shelf.", false},
-                    {"dock", ParamSpec::Type::Bool, "Show (true) or fold (false) the Stroke Dock.", false},
+                    {"shelf", ParamSpec::Type::Bool, "Show (true) or fold (false) Tools.", false},
+                    {"dock", ParamSpec::Type::Bool, "Show (true) or fold (false) the bar.", false},
                     {"flyout", ParamSpec::Type::String, "Open a family's flyout: build, carve, smooth, move, trim or detail; none closes it.", false},
                     {"left_handed", ParamSpec::Type::Bool, "The left-handed layout (for tests).", false},
                     {"calm", ParamSpec::Type::Bool, "The calm layout (one home for each control; the left rail and the brush row fold). Default on with the preview.", false},
@@ -1187,7 +1187,7 @@ void App::registerShellActions() {
                            if (p27_.flyout < 0 && key != "none") return {false, "flyout must be build, carve, smooth, move, trim, detail or none"};
                        }
                        lookDirty_ = true;
-                       return {true, uiPrefs_.preview2027 ? std::string("2027 preview on") : std::string("2027 preview off")};
+                       return {true, uiPrefs_.preview2027 ? std::string("2027 on") : std::string("2027 off")};
                    }});
 
     int count = 0;

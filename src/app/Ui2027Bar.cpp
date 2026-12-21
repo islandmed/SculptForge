@@ -239,7 +239,7 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         std::snprintf(word, sizeof word, "%s 100", tr(heldIntensityName().c_str()));
         p27_.barShortStrength = ImGui::CalcTextSize(word).x > slider - 8.0f * s;
         ImGui::SetNextItemWidth(slider);
-        drawSizeSlider("##bar2027.size", "Stroke Dock", "Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.", false);
+        drawSizeSlider("##bar2027.size", "Bar", "Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.", false);
         // Under a finger the slider hides its own number: while it drags, the value stands above it.
         auto bubble = [&](float left, const std::string& text) {
             ++p27_.barBubbles;

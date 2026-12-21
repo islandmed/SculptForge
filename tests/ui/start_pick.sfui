@@ -48,8 +48,8 @@ click "Edit##menu.edit"
 click "Preferences##section.preferences"
 click "Interface##preferences.interface"
 expect_text Interface
-expect "2027 preview##start.look.1"
-click "2027 preview##start.look.1"
+expect "2027##start.look.1"
+click "2027##start.look.1"
 wait_idle 20
 expect_value preview2027 == 1
 expect_value start_look == 1
