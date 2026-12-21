@@ -27,7 +27,7 @@ struct BarItem {
     float width;
 };
 constexpr BarItem kItems[] = {
-    {"stroke", "Stroke", 46}, {"roll", "Stroke", 96}, {"addsub", "Stroke", 92},
+    {"stroke", "Stroke", 46}, {"detail", "Stroke", 120}, {"roll", "Stroke", 96}, {"addsub", "Stroke", 92},
     {"sym_x", "Symmetry", 44}, {"sym_y", "Symmetry", 44}, {"sym_z", "Symmetry", 44}, {"sym_r", "Symmetry", 44},
     {"falloff", "Falloff", 112}, {"curve", "Falloff", 48},
     {"alpha", "Surface", 46}, {"material", "Surface", 46},
@@ -37,15 +37,6 @@ const BarItem* barItem(const std::string& id) {
     for (const BarItem& it : kItems)
         if (id == it.id) return &it;
     return nullptr;
-}
-
-// The slots as they stand: the member's list, else the defaults. ("none": every control was taken off.)
-std::vector<std::string> barSlotsOf(const UiLayout& l) {
-    if (l.barSlots.empty()) return {"addsub", "sym_x"};
-    std::vector<std::string> out;
-    for (const std::string& id : l.barSlots)
-        if (barItem(id)) out.push_back(id);
-    return out;
 }
 
 void star(ImDrawList* dl, ImVec2 c, float r, bool filled, ImU32 col) {
@@ -75,6 +66,23 @@ bool barButton(const char* id, const char* label, ImVec2 size, bool lit, float s
 
 } // namespace
 
+// The member's list, else the defaults as far as they fit this screen (the rest are in More). ("none": every control was taken off.)
+std::vector<std::string> App::barSlots2027() const {
+    std::vector<std::string> out;
+    if (layout_.barSlots.empty()) {
+        float w = 0.0f;
+        for (const char* id : {"addsub", "sym_x"}) {
+            w += (barItem(id)->width + 8.0f) * uiScale_;
+            if (p27_.barRoom > 0.0f && w > p27_.barRoom) break;
+            out.push_back(id);
+        }
+        return out;
+    }
+    for (const std::string& id : layout_.barSlots)
+        if (barItem(id)) out.push_back(id);
+    return out;
+}
+
 float App::barSlotsWidth2027(const std::vector<std::string>& slots) const {
     float w = 0.0f;
     for (const std::string& id : slots)
@@ -83,7 +91,7 @@ float App::barSlotsWidth2027(const std::vector<std::string>& slots) const {
 }
 
 void App::toggleBarSlot2027(const std::string& id) {
-    std::vector<std::string> v = barSlotsOf(layout_);
+    std::vector<std::string> v = barSlots2027();
     if (auto it = std::find(v.begin(), v.end(), id); it != v.end()) v.erase(it);
     else {
         v.push_back(id);
@@ -109,6 +117,10 @@ void App::drawBarControl2027(const std::string& id, float height, float width) {
     else if (id == "sym_z") ui::Segmented(*this, {"transform.symmetry_z"}, w);
     else if (id == "sym_r") ui::Segmented(*this, {"transform.symmetry_radial"}, w);
     else if (id == "roll") ui::ActionButton(*this, "stroke.roll", ImVec2(w, height));
+    else if (id == "detail") {
+        ImGui::SetNextItemWidth(w);
+        drawDetailSlider("##bar.detail");
+    }
     else if (id == "stroke") drawStrokeTile("##bar.stroke", ImVec2(w, height));
     else if (id == "alpha") drawAlphaTile("##bar.alpha", ImVec2(w, height));
     else if (id == "material") drawMaterialTile("##bar.material", ImVec2(w, height));
@@ -144,12 +156,15 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
 
     // Positions come from the canvas alone: nothing here moves when a tray opens or a control joins the bar.
     const bool space = moreSpace2027();
-    const float brushW = std::clamp(inner * 0.15f, 88.0f * s, 140.0f * s);
+    const bool phone = phone2027(), tiny = inner < 420.0f * s; // (a phone held upright: the brush is its picture alone)
+    const Action* drawTool = actions_.find("tool.draw");
+    const bool done = phone && drawTool && drawTool->checked && !drawTool->checked(); // Move / Scale / Rotate holds the pointer: the way out
+    const float brushW = tiny ? 48.0f * s : std::clamp(inner * 0.15f, 112.0f * s, 140.0f * s);
     const float moreW = std::max(60.0f * s, ImGui::CalcTextSize(tr("More")).x + 24.0f * s);
     const float showW = space ? ImGui::CalcTextSize(tr("Show panels")).x + 24.0f * s : 0.0f;
     // Size and Intensity take what the slots leave, down to their smallest; a tray opening changes none of this.
-    const std::vector<std::string> slots = barSlotsOf(layout_);
-    const float sliderMin = 80.0f * s, sliderRoom = inner - brushW - moreW - 3.0f * gap - (space ? showW + gap : 0.0f);
+    const std::vector<std::string> slots = barSlots2027();
+    const float sliderMin = (tiny ? 64.0f : 80.0f) * s, sliderRoom = inner - brushW - moreW - 3.0f * gap - (space ? showW + gap : 0.0f);
     if (sliderRoom - 2.0f * sliderMin > p27_.barRoom + 0.5f) p27_.barFull = false; // (turned to a wider screen: there is room again)
     p27_.barRoom = sliderRoom - 2.0f * sliderMin;
     const float slider = std::clamp((sliderRoom - barSlotsWidth2027(slots)) * 0.5f, sliderMin, 180.0f * s);
@@ -169,15 +184,21 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         float x = pos.x + pad;
         const float y = pos.y + pad;
         ImGui::SetCursorScreenPos(ImVec2(x, y));
-        if (barButton("Brush##bar2027.brush", "", ImVec2(brushW, rowH), p27_.barTray == 1, s)) p27_.barTray = p27_.barTray == 1 ? 0 : 1;
-        {
+        if (done) {
+            if (barButton("##phone2027.done", tr("Done"), ImVec2(brushW, rowH), true, s) && drawTool->run) drawTool->run();
+        } else if (barButton("Brush##bar2027.brush", "", ImVec2(brushW, rowH), p27_.barTray == 1, s))
+            p27_.barTray = p27_.barTray == 1 ? 0 : 1;
+        if (!done) {
             const float th = rowH - 8.0f * s;
             if (ImTextureID tex = brushThumbnail(int(brush_)))
                 dl->AddImageRounded(tex, ImVec2(x + 4.0f * s, y + 4.0f * s), ImVec2(x + 4.0f * s + th, y + 4.0f * s + th), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
             dl->PushClipRect(ImVec2(x, y), ImVec2(x + brushW - 4.0f * s, y + rowH), true);
             ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
-            dl->AddText(lf, lf->FontSize, ImVec2(x + th + 10.0f * s, y + 6.0f * s), theme::u32(theme::textDim), tr("Brush"));
-            dl->AddText(lf, lf->FontSize, ImVec2(x + th + 10.0f * s, y + rowH - lf->FontSize - 6.0f * s), theme::u32(theme::textBright), tr(brushLabel(brush_)));
+            if (!tiny) dl->AddText(lf, lf->FontSize, ImVec2(x + th + 10.0f * s, y + 6.0f * s), theme::u32(theme::textDim), tr("Brush"));
+            const char* name = tr(brushLabel(brush_)); // (a long name is drawn a little smaller rather than cut)
+            const float nameW = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, name).x, avail = brushW - th - 14.0f * s;
+            const float nameSize = lf->FontSize * std::clamp(avail / std::max(nameW, 1.0f), 0.78f, 1.0f);
+            if (!tiny) dl->AddText(lf, nameSize, ImVec2(x + th + 10.0f * s, y + rowH - nameSize - 6.0f * s), theme::u32(theme::textBright), name);
             dl->PopClipRect();
         }
         x += brushW + gap;
@@ -193,6 +214,7 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         const float moreX = pos.x + w - pad - moreW;
         const float slotsEnd = moreX - gap - (space ? showW + gap : 0.0f);
         p27_.barHidden = 0;
+        std::vector<std::pair<std::string, float>> drawn; // each slot drawn and its left edge
         for (const std::string& id : slots) {
             const BarItem* item = barItem(id);
             if (!item) continue;
@@ -202,22 +224,58 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
             }
             ImGui::SetCursorScreenPos(ImVec2(x, y));
             drawBarControl2027(id, rowH);
+            drawn.emplace_back(id, x);
             if (ImGui::IsMouseHoveringRect(ImVec2(x, y), ImVec2(x + item->width * s, y + rowH)) && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
                 p27_.barMenuSlot = id;
                 slotMenu = true;
             }
             x += item->width * s + gap;
         }
+        // Drag a slot sideways to move it (the sliders keep their drag: move those from the slot's menu).
+        const ImGuiIO& io = ImGui::GetIO();
+        if (p27_.barDrag.empty() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 14.0f * s)) {
+            const ImVec2 from = io.MouseClickedPos[0], delta = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f);
+            for (const auto& [id, left] : drawn)
+                if (id != "falloff" && id != "curve" && id != "detail" && std::abs(delta.x) > std::abs(delta.y) && from.x >= left - 1.0f &&
+                    from.x < left + barItem(id)->width * s && from.y >= y - 1.0f && from.y < y + rowH && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
+                    p27_.barDrag = id;
+                    ImGui::ClearActiveID(); // (the control under the finger does not fire)
+                }
+        }
+        if (!p27_.barDrag.empty()) { // the line shows where it lands: before the first slot whose middle is past the pointer
+            std::string before;
+            float lineX = x - gap * 0.5f;
+            for (const auto& [id, left] : drawn)
+                if (id != p27_.barDrag && io.MousePos.x < left + barItem(id)->width * s * 0.5f) {
+                    before = id;
+                    lineX = left - gap * 0.5f;
+                    break;
+                }
+            ImGui::GetForegroundDrawList()->AddLine(ImVec2(lineX, y), ImVec2(lineX, y + rowH), theme::u32(theme::accent), 3.0f * s);
+            if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                std::vector<std::string> v = barSlots2027();
+                v.erase(std::remove(v.begin(), v.end(), p27_.barDrag), v.end());
+                v.insert(before.empty() ? v.end() : std::find(v.begin(), v.end(), before), p27_.barDrag);
+                layout_.barSlots = v;
+                p27_.barDrag.clear();
+            }
+        }
         if (space) {
             ImGui::SetCursorScreenPos(ImVec2(moreX - gap - showW, y));
             if (barButton("##bar2027.showpanels", tr("Show panels"), ImVec2(showW, rowH), false, s)) setFocusMode(false);
         }
         ImGui::SetCursorScreenPos(ImVec2(moreX, y));
-        if (barButton("More##bar2027.more", tr("More"), ImVec2(moreW, rowH), p27_.barTray == 2, s)) p27_.barTray = p27_.barTray == 2 ? 0 : 2;
+        if (phone) { // (a phone's More is its sheet: it holds the transform tools, the Tool panel, History and the way back too)
+            if (barButton("##phone2027.more_btn", tr("More"), ImVec2(moreW, rowH), false, s)) {
+                p27_.barPhoneMore = true;
+                p27_.barTray = 0;
+            }
+        } else if (barButton("More##bar2027.more", tr("More"), ImVec2(moreW, rowH), p27_.barTray == 2, s))
+            p27_.barTray = p27_.barTray == 2 ? 0 : 2;
 
         if (slotMenu) ImGui::OpenPopup("##bar2027.menu");
         if (ImGui::BeginPopup("##bar2027.menu")) {
-            std::vector<std::string> v = barSlotsOf(layout_);
+            std::vector<std::string> v = barSlots2027();
             const auto it = std::find(v.begin(), v.end(), p27_.barMenuSlot);
             const int at = it == v.end() ? -1 : int(it - v.begin());
             const ImVec2 row(220.0f * s, rowH);
@@ -255,6 +313,14 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
             if (!brushes && (p27_.barFull || p27_.barHidden > 0)) {
                 ImGui::SameLine(0.0f, 2.0f * gap);
                 ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(theme::u32(theme::accent)), "%s", tr("Bar is full, remove one first"));
+            }
+            if (!brushes && !moreSpace2027()) { // (a tablet has no Shift+Tab)
+                const float spaceW = ImGui::CalcTextSize(tr("More space")).x + 28.0f * s;
+                ImGui::SameLine(ImGui::GetWindowWidth() - pad - keepW - gap - spaceW);
+                if (barButton("##dock2027.space", tr("More space"), ImVec2(spaceW, rowH), false, s)) {
+                    p27_.barTray = 0;
+                    setFocusMode(true);
+                }
             }
             ImGui::SameLine(ImGui::GetWindowWidth() - pad - keepW);
             if (barButton("##bar2027.keep", "", ImVec2(keepW, rowH), p27_.barKeepOpen, s)) p27_.barKeepOpen = !p27_.barKeepOpen;
@@ -308,14 +374,16 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                 }
                 if (picked && !p27_.barKeepOpen) p27_.barTray = 0;
             } else {
-                const std::vector<std::string> slots = barSlotsOf(layout_);
+                const std::vector<std::string> slots = barSlots2027();
                 // Groups (a small label over each) stand side by side where they fit: sideways that is two rows, so the model's middle stays in sight.
                 const float left = ImGui::GetCursorScreenPos().x, right = wp.x + ws.x - pad;
                 const float labelH = ImGui::GetFontSize() + 4.0f * s;
                 float x = left, y = ImGui::GetCursorScreenPos().y;
                 const char* group = "";
                 auto trayWidth = [&](const BarItem& it) { return std::string(it.id) == "falloff" ? 220.0f * s : it.width * s; };
+                const bool dyn = doc_.sculptor.dyntopo.enabled;
                 for (const BarItem& item : kItems) {
+                    if (!dyn && std::string(item.id) == "detail") continue;
                     const float iw = trayWidth(item), cell = iw + rowH + gap;
                     if (std::string(group) != item.group) {
                         float groupW = 0.0f;

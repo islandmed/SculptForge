@@ -1,0 +1,115 @@
+# The 2027 bar: one row that never moves, a Brush tray and a More tray (one at a time), stars that add to the bar, the slot menu,
+# kept per Bench and across a restart. (The stroke that closes a tray still sculpts.)
+run new_sphere subdivisions=5
+run ui_2027 on=true
+run bench reset=true
+wait_idle 30
+expect_value calm_2027 == 1
+expect_value bar_tray == 0
+expect "Brush##bar2027.brush"
+expect "More##bar2027.more"
+remember "item_x:More##bar2027.more" mx
+remember "item_y:More##bar2027.more" my
+remember "item_x:Brush##bar2027.brush" bx
+shot 01_closed
+# Brush: only brushes; a pick closes it
+click "Brush##bar2027.brush"
+wait_idle 10
+expect_value bar_tray == 1
+expect "##dock2027.library"
+expect_not "##barstar.sym_y"
+expect_value item_x:Brush##bar2027.brush == $bx
+shot 02_brush
+click "##dock2027.brush1"
+wait_idle 10
+expect_value bar_tray == 0
+# More: settings in labelled groups; the other tray is not open
+click "Brush##bar2027.brush"
+wait_idle 5
+click "More##bar2027.more"
+wait_idle 10
+expect_value bar_tray == 2
+expect "##barstar.roll"
+expect "##barstar.sym_z"
+expect "##barstar.falloff"
+expect "##barstar.alpha"
+expect_value item_x:More##bar2027.more == $mx
+expect_value item_y:More##bar2027.more == $my
+shot 03_more
+# The same button closes it, and so does Esc
+click "More##bar2027.more"
+wait_idle 5
+expect_value bar_tray == 0
+click "More##bar2027.more"
+wait_idle 5
+key escape
+wait_idle 5
+expect_value bar_tray == 0
+# The first stroke closes it and still sculpts
+click "More##bar2027.more"
+wait_idle 10
+expect_value undo_steps == 0
+stroke 0.45 0.3 0.55 0.3
+wait_idle 10
+expect_value undo_steps == 1
+expect_value bar_tray == 0
+# Keep open: a stroke leaves the tray
+click "More##bar2027.more"
+wait_idle 10
+click "##bar2027.keep"
+expect_value bar_keep == 1
+stroke 0.45 0.25 0.55 0.25
+wait_idle 10
+expect_value undo_steps == 2
+expect_value bar_tray == 2
+click "##bar2027.keep"
+expect_value bar_keep == 0
+# A star puts a control in the bar; More does not move, the bar stays one row
+click "##barstar.sym_y"
+wait_idle 10
+expect_value bar_slot:sym_y == 2
+expect_value item_x:More##bar2027.more == $mx
+expect_value item_y:More##bar2027.more == $my
+click "##barstar.stroke"
+wait_idle 10
+expect_value bar_slot:stroke == 3
+click "More##bar2027.more"
+wait_idle 10
+shot 04_two_added
+# The slot menu: move, remove, reset
+right_click "##bar.stroke"
+wait_idle 10
+expect "Remove from bar"
+expect "Move left"
+expect "Reset bar"
+shot 05_slot_menu
+click "Move left"
+wait_idle 10
+expect_value bar_slot:stroke == 2
+expect_value bar_slot:sym_y == 3
+# Drag a slot along the bar to move it; the control under the finger does not fire
+remember "item_fx:##bar.stroke" sx
+remember "item_fy:##bar.stroke" sy
+remember "item_fx:##bar2027.strength" tx
+drag $sx $sy $tx $sy
+wait_idle 10
+expect_value bar_slot:stroke == 0
+remember "item_fx:##bar.stroke" sx
+drag $sx $sy 0.99 $sy
+wait_idle 10
+expect_value bar_slot:stroke == 3
+# Kept per Bench and across a restart
+run bench name=Paint
+wait_idle 20
+run bench name=Sculpt
+wait_idle 20
+expect_value bar_slot:stroke == 3
+restart
+wait 1.0
+expect_value bar_slot:stroke == 3
+right_click "##bar.stroke"
+wait_idle 10
+click "Remove from bar"
+wait_idle 10
+expect_value bar_slot:stroke == -1
+expect_not "##bar.stroke"

@@ -25,10 +25,18 @@ expect_not "##edge.righttray"
 expect_value "item_h:##phone2027.tools_btn" >= 132
 expect_value "item_h:##phone2027.more_btn" >= 132
 expect_value "item_h:##phone2027.view_btn" >= 132
-expect_value "item_h:##phone2027.brush" >= 132
+expect_value "item_h:Brush##bar2027.brush" >= 132
 expect "Undo##edit.undo"
 expect_not "##p27.back_btn"                        # (a phone: the way back is in More, not over the view)
 shot 01_phone
+# The bar's Brush button: a tray with only brushes; the same button closes it.
+touch_tap "Brush##bar2027.brush"
+wait 0.6
+expect_value bar_tray == 1
+shot 01b_brush_tray
+touch_tap "Brush##bar2027.brush"
+wait 0.6
+expect_value bar_tray == 0
 # The Tools sheet: a family picks its brush and stays, a brush picks and closes.
 expect_value brush_type == 0
 touch_tap "##phone2027.tools_btn"
