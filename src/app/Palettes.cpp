@@ -447,7 +447,7 @@ void App::drawAllTools2027() {
         const bool clicked = ImGui::InvisibleButton("##row", ImVec2(std::max(1.0f, w - h), h));
         const bool rowHover = ImGui::IsItemHovered();
         ImGui::SameLine(0.0f, 0.0f);
-        const bool star = ImGui::InvisibleButton("##star", ImVec2(h, h));
+        const bool star = ImGui::InvisibleButton(("##star." + id).c_str(), ImVec2(h, h)); // (named: UI tests press one row's star)
         const bool starHover = ImGui::IsItemHovered();
         ui::HelpText(pinned ? "Unpin" : "Pin to this Bench", nullptr,
                      pinned ? "Leave this section out of this Bench's panel (it stays here, in the menus and in F3)."

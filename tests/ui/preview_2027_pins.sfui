@@ -35,7 +35,7 @@ type "##toolsearch" bake
 wait_idle 10
 expect_text "Bake"
 expect_value tool_row:tool.bake == 0          # the name match first, ahead of control-name hits
-click "##star"
+click "##star.tool.bake"
 wait 0.7
 expect_value pins_count == 6
 # nothing above the list moves while it is open: the same spot undoes the pin, and pins it again
