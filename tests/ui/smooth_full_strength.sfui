@@ -1,0 +1,33 @@
+# Smooth at Intensity 100 flattens wider bumps (member report: "at max strength it still won't smooth out detail"): surface
+# noise on a dense sphere (bumps wider than the old step reached), then two Shift passes at Intensity 50 (the default: they
+# mostly stay) and two at 100 (they are gone). Shots: noisy, after 50, after 100.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=8
+run noise_apply type=Bumps scale=22 detail=1 strength=1.2
+wait_idle 60
+camera 0 0
+zoom 1.6
+brush_size 110
+shot smooth_full_noisy
+snapshot
+hold shift
+drag_path 0.32 0.42 0.68 0.42 0.68 0.5 0.32 0.5
+drag_path 0.32 0.42 0.68 0.42 0.68 0.5 0.32 0.5
+hold none
+wait_idle 60
+shot smooth_full_after_50
+key ctrl+z
+key ctrl+z
+expect_value moved == 0
+hold shift
+key u
+key 1
+key 0
+key 0
+key enter
+expect_value smooth_intensity == 100
+drag_path 0.32 0.42 0.68 0.42 0.68 0.5 0.32 0.5
+drag_path 0.32 0.42 0.68 0.42 0.68 0.5 0.32 0.5
+hold none
+wait_idle 60
+shot smooth_full_after_100

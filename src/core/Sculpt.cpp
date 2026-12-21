@@ -2993,15 +2993,38 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 glm::vec3 u = (P[i] - origin) * inv - 0.5f;
                 glm::ivec3 i0 = glm::clamp(glm::ivec3(glm::floor(u)), glm::ivec3(0), dim - 2);
                 const glm::vec3 t = glm::clamp(u - glm::vec3(i0), 0.0f, 1.0f);
+                // The cells the vertex reads, and their shares: the eight round it (trilinear). The wider step moves points far
+                // enough that the creases that leaves at every cell's face showed as bands, so it reads 27 (a quadratic B-spline,
+                // whose slope has no steps).
+                const float* near[27];
+                float share[27];
+                int reads = 8;
+                if (wide) {
+                    const glm::ivec3 mid = glm::clamp(glm::ivec3(glm::floor(u + 0.5f)), glm::ivec3(1), dim - 2);
+                    const glm::vec3 d = glm::clamp(u - glm::vec3(mid), -0.5f, 0.5f);
+                    const glm::vec3 b[3] = {0.5f * (0.5f - d) * (0.5f - d), 0.75f - d * d, 0.5f * (0.5f + d) * (0.5f + d)};
+                    reads = 0;
+                    for (int dz = 0; dz < 3; ++dz)
+                        for (int dy = 0; dy < 3; ++dy)
+                            for (int dx = 0; dx < 3; ++dx, ++reads) {
+                                near[reads] = grid + (size_t(mid.x + dx - 1) + strideY * size_t(mid.y + dy - 1) + strideZ * size_t(mid.z + dz - 1)) * 8;
+                                share[reads] = b[dx].x * b[dy].y * b[dz].z;
+                            }
+                } else {
+                    for (int corner = 0; corner < 8; ++corner) {
+                        const int dx = corner & 1, dy = corner >> 1 & 1, dz = corner >> 2 & 1;
+                        near[corner] = grid + (size_t(i0.x + dx) + strideY * size_t(i0.y + dy) + strideZ * size_t(i0.z + dz)) * 8;
+                        share[corner] = (dx ? t.x : 1.0f - t.x) * (dy ? t.y : 1.0f - t.y) * (dz ? t.z : 1.0f - t.z);
+                    }
+                }
                 glm::vec3 sum(0.0f), dirSum(0.0f);
                 float count = 0.0f, allW = 0.0f, faceW = 0.0f; // (allW, faceW: the points near it, and those whose normals do not cancel)
                 // The cells that face this vertex; a cell of the other layer of a shell is no neighbour of it. A spike's tip, whose
                 // normal turns away from its own cells, takes them all (the second pass; rare).
                 for (int pass = 0; pass < 2 && !(count > 1e-12f); ++pass)
-                    for (int corner = 0; corner < 8; ++corner) {
-                        const int dx = corner & 1, dy = corner >> 1 & 1, dz = corner >> 2 & 1;
-                        const float* g = grid + (size_t(i0.x + dx) + strideY * size_t(i0.y + dy) + strideZ * size_t(i0.z + dz)) * 8;
-                        const float w3 = (dx ? t.x : 1.0f - t.x) * (dy ? t.y : 1.0f - t.y) * (dz ? t.z : 1.0f - t.z);
+                    for (int corner = 0; corner < reads; ++corner) {
+                        const float* g = near[corner];
+                        const float w3 = share[corner];
                         if (pass == 0) allW += w3 * g[7], faceW += w3 * g[3];
                         if (!(g[3] > 0.0f)) continue; // (no points, or normals that cancel: the two layers of a thin shell)
                         float wt = w3 * g[3];
