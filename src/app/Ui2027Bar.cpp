@@ -182,8 +182,9 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const float s = uiScale_;
     // A short screen with a finger (a mini on its side): a narrower, slimmer bar, so the model keeps two thirds of the screen.
     const bool low = touchLayout() && !phone2027() && canvas.w > canvas.h && canvas.h < 560.0f * s;
-    // A narrow tablet held upright (a mini): the brush is its picture alone, so X symmetry and one slot of the member's own fit.
-    const bool narrow = touchLayout() && !phone2027() && canvas.w < canvas.h && canvas.w < 600.0f * s;
+    // A narrow tablet view (a mini held upright, its Tool panel open or not): the brush is its picture alone, so X symmetry and one slot
+    // of the member's own fit. By width alone: an open panel below makes the view wider than it is tall.
+    const bool narrow = touchLayout() && !phone2027() && canvas.w < 600.0f * s;
     const float margin = (narrow ? 8.0f : 12.0f) * s, pad = (low ? 4.0f : 6.0f) * s;
     float gap = 8.0f * s;
     const float rowH = std::max(44.0f * s, ImGui::GetFrameHeight());

@@ -6422,7 +6422,7 @@ bool App::viewBackgroundLight() const {
 
 float App::viewFigureRadius() const { return kViewFigureHalfSize * axisGizmoUnit(); }
 
-// A phone-sized window: its shorter side is under 600 logical px (an iPad of any size is over it, and so is a desktop window).
+// A phone-sized window: the shell's own measure (shell::kPhoneShortSide at the base UI scale; every iPad is over it, the mini too).
 // The app's one phone rule (menuSizeIsPhone, at the base scale): an iPad mini (590 logical px) is a tablet at any Menu size.
 bool App::phoneSizedWindow() const { return menuSizeIsPhone(); }
 

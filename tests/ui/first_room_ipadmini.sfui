@@ -24,6 +24,15 @@ expect_value free_canvas_pct >= 65
 expect_value model_bottom_clear >= 0
 expect_value p27_clear == 1
 shot 01_upright
+# the Tool panel open under the view makes the view wider than tall: X stays in the bar
+action ui.tray.right
+wait 1.5
+expect_value right_tray_open == 1
+expect "X##transform.symmetry_x"
+shot 01b_panel_open
+action ui.tray.right
+wait 1.5
+expect_value right_tray_open == 0
 touch_stroke 0.45 0.45 0.55 0.45
 wait 0.5
 expect_value undo_steps == 1

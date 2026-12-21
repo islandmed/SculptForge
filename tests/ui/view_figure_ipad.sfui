@@ -19,8 +19,9 @@ expect_value view_figure_kind == 3
 key escape
 shot anvil
 
-# An iPad shows the figure at every size (it is only a phone-sized window, a shorter side under 600 points, that has none):
-# a 13 inch iPad is 1067 points wide, still the narrow shell, then a phone's 390.
+# An iPad shows the figure at every size (it is only a phone-sized window, a shorter side under 520 points, that has none):
+# a 13 inch iPad is 1067 points wide, still the narrow shell; then a real phone's screen (a window squeezed to 390 is not one: the UI
+# scale stops at 300 %, which leaves 556 points, a small tablet's).
 touch_display off
 logical_width 1067
 wait_idle 30
@@ -30,7 +31,9 @@ shot ipad13
 logical_width 800
 wait_idle 30
 expect_value view_figure_drawn == 1
-logical_width 390
+window_size 1179 2556
+touch_display 1179 2556 300 fresh
+ui_scale auto
 wait_idle 30
 expect_value view_figure == 1                   # the choice is kept ...
 expect_value view_figure_drawn == 0             # ... and nothing is drawn on a phone
