@@ -5956,6 +5956,14 @@ constexpr Entry kPortuguese[] = {
     {"Sharp corner", "Canto vivo"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Transforma os pontos selecionados em cantos: a curva é suave até um ponto vivo, depois vira de forma brusca, e o tubo é unido em meia-esquadria, sem estrangulamento. Clique de novo para voltar a Suave. Pontos quadrados são cantos, pontos redondos são suaves. Também está no menu de clique direito em um ponto."},
+    {"Back to my layout",
+     "Voltar ao meu layout"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "A prévia 2027 tem um layout salvo próprio. O seu fica como estava e volta com Voltar ao meu layout."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "Desativa a prévia 2027 e deixa o seu layout exatamente como estava"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "Desativa a prévia 2027 e deixa o seu layout exatamente como estava ao ativá-la: prateleiras, bandejas, Meu painel, tamanhos de painéis e posições de janelas, e o seu layout salvo (a prévia nunca mexe nele)."},
 };
 
 } // namespace

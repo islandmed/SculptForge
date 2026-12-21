@@ -334,6 +334,50 @@ TEST(pen_predictor_stays_on_the_path_through_event_bursts) {
     CHECK(worstOff < 8.0); // px: half a frame's travel (whole-pixel rounding a frame ahead is ~4.5; before: ~2900)
 }
 
+TEST(pen_predictor_never_leads_the_pen_on_a_slow_machine) {
+    // A slow laptop (Essential tier, ~15 fps, samples handled late and unevenly) with a hand that starts, stops dead and
+    // reverses: the stroke preview's head must never sit ahead of the real pen (the "jelly cursor": it overshot a
+    // stop, then pulled back). Invariants at every frame: the head is within the last step's own speed times the look-
+    // ahead of the newest sample, it never points back against the last step, and a pen whose samples repeat one spot
+    // (a stall) predicts exactly where it is.
+    std::mt19937 rng(1577556);
+    std::uniform_real_distribution<double> jitter(0.0, 0.012);
+    struct Leg { double secs; glm::vec2 v; };
+    const Leg legs[] = {{0.30, {1400.0f, 0.0f}}, {0.20, {0.0f, 0.0f}}, {0.25, {-900.0f, 300.0f}}, {0.15, {0.0f, 0.0f}},
+                        {0.30, {0.0f, 1800.0f}}, {0.25, {600.0f, -600.0f}}};
+    PenPredictor pp;
+    glm::vec2 pos(300.0f, 300.0f), latest = pos;
+    double t = 0.0, worstLead = 0.0, stalledLead = 0.0;
+    pp.reset(pos, t);
+    int frames = 0;
+    for (const Leg& leg : legs) {
+        const double end = t + leg.secs;
+        while (t < end) {
+            // 120 Hz sampling, handled in bursts at a slow frame's end with timestamps jittered by up to 12 ms
+            const double frameEnd = std::min(end, t + 1.0 / 15.0);
+            for (double s = t; s < frameEnd; s += 1.0 / 120.0) {
+                pos += leg.v / 120.0f;
+                latest = glm::round(pos);
+                pp.add(latest, s + 1.0 / 120.0 + jitter(rng) * 0.25);
+            }
+            t = frameEnd;
+            const double ahead = 0.016 + jitter(rng) * 0.5;
+            const glm::vec2 head = pp.predict(t + ahead, latest);
+            const glm::vec2 d = head - latest;
+            if (leg.v == glm::vec2(0.0f)) {
+                if (frames > 0) stalledLead = std::max(stalledLead, double(glm::length(d)));
+            } else {
+                // never against the way the pen went, never more than the pen's speed over the look-ahead cap
+                CHECK(glm::dot(d, leg.v) >= -1e-3f);
+                worstLead = std::max(worstLead, double(glm::length(d)) / (glm::length(leg.v) * PenPredictor::kMaxAhead));
+            }
+            ++frames;
+        }
+    }
+    CHECK(worstLead < 1.15); // (whole-pixel rounding of the samples only)
+    CHECK(stalledLead < 1e-3); // ...and on the stops: nothing ahead of the pen at all, from the first stalled frame on
+}
+
 TEST(live_move_matches_the_grab) {
     // Live Move (SF_LIVE_MOVE, research prototype): the preview of a whole Move drag (GhostKind::Move, from the
     // grab's start positions) is where the grab puts every vertex, and one grab with the whole move lands where a

@@ -9722,6 +9722,14 @@ constexpr Entry kFrench[] = {
     {"Sharp corner", "Angle vif"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Transforme les points sélectionnés en angles : la courbe est lisse jusqu'à un point vif, puis tourne net, et le tube est raccordé en onglet sans pincement. Cliquez à nouveau pour revenir à Lisse. Les points carrés sont vifs, les ronds sont lisses. Aussi dans le menu du clic droit sur un point."},
+    {"Back to my layout",
+     "Retour à ma disposition"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "L'aperçu 2027 a sa propre disposition enregistrée. La vôtre reste telle quelle et revient avec Retour à ma disposition."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "Désactive l'aperçu 2027 et remet votre disposition exactement comme elle était"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "Désactive l'aperçu 2027 et remet votre disposition exactement comme elle était à son activation : étagères, tiroirs, Mon panneau, tailles des panneaux et places des fenêtres, ainsi que votre disposition enregistrée (l'aperçu n'y touche jamais)."},
 };
 
 } // namespace
