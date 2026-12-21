@@ -27,7 +27,7 @@ The bar sits along the bottom of the 3D view and keeps its place: **Brush**, **S
 - **Size** and **Intensity**: drag to change them; the value shows above your finger.
 - **More** holds the stroke, symmetry, falloff and surface settings. Click the **star** beside a setting to put it in the bar, and again to take it out. When the bar is full, remove one first.
 - A tray closes as soon as you sculpt, unless you tick **Keep open**.
-- Drag a control along the bar to move it, or right-click (long-press) it to move or remove it, or to **Reset bar**.
+- Drag a button along the bar to move it (Falloff, the curve and Detail move from their menu). Right-click (long-press) a control you added to move or remove it, or to **Reset bar**.
 - The **Falloff curve** (in More) draws how the brush gives up strength from the centre to the edge. Drag the dot to make the tip harder or softer; double-click resets it.
 - Every value is the one **Sculpt > Draw & Tablet** has.
 
