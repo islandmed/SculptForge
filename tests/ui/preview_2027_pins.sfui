@@ -38,7 +38,7 @@ expect_value tool_row:tool.bake == 0          # the name match first, ahead of c
 click "##star"
 wait 0.7
 expect_value pins_count == 6
-# the section's header came in above, and the list did not move: the same spot undoes the pin, and pins it again
+# nothing above the list moves while it is open: the same spot undoes the pin, and pins it again
 click_here
 wait 0.7
 expect_value pins_count == 5
@@ -46,7 +46,6 @@ click_here
 wait 0.7
 expect_value pins_count == 6
 expect_value pin_index:tool.bake == 5
-expect "Bake##tool.bake"
 shot 03_all_tools_search
 # Esc clears the text, Esc again closes the search
 key escape
@@ -55,6 +54,7 @@ expect_value all_tools_open == 1
 key escape
 wait_idle 10
 expect_value all_tools_open == 0
+expect "Bake##tool.bake"                  # the header is in once the list closes
 # One right-click menu on a section header: Move up / down, Hide, Reset
 right_click "Masking##tool.masking"
 wait_idle 10

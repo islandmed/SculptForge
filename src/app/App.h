@@ -3342,9 +3342,7 @@ private:
     std::string toolSearch_;                                // the All tools search text
     bool allToolsOpen_ = false;
     std::vector<std::string> toolRows_;    // the All tools list as last drawn (section ids, best match first)
-    std::vector<std::string> starredHere_; // starred since the list opened (they stay listed)
-    float toolFieldY_ = 0.0f;              // the search field's place, to hold the list still under a star click
-    int starHold_ = 0;
+    std::vector<std::pair<std::string, bool>> starredHere_; // starred since the list opened: id, pinned before (its header keeps that until it closes)
     bool toolSearchFocus_ = false;
     std::string gripId_;                                    // a section header being dragged by its grip
     float gripX0_ = 0.0f, gripX1_ = 0.0f;                    // the panel width the drop line spans

@@ -69,7 +69,8 @@ void App::switchBench(std::string id) {
         layout_ = std::move(next);
         benches_.active = id;
         collapsedPalettes_.clear();
-        tempShown_.clear();
+        starredHere_.clear();
+    tempShown_.clear();
         dropdown_.clear();
         updateCameraAspect();
         noteLayoutChanged();
@@ -223,6 +224,9 @@ bool App::benchSectionHidden(const char* id) const {
     if (std::find(toolSectionsSeen_.begin(), toolSectionsSeen_.end(), id) == toolSectionsSeen_.end()) toolSectionsSeen_.push_back(id);
     if (layout_.toolSections.empty()) return false;
     bool hidden = std::find(layout_.toolSections.begin(), layout_.toolSections.end(), id) == layout_.toolSections.end();
+    if (allToolsOpen_ && calm2027()) // (a star in the open All tools list: nothing above the list moves until it closes)
+        for (const auto& [sid, was] : starredHere_)
+            if (sid == id) hidden = !was;
     if (hidden && !tempShown_.empty() && calm2027() && std::find(tempShown_.begin(), tempShown_.end(), id) != tempShown_.end())
         hidden = false; // shown for now from All tools: not pinned, not saved
     benchHidden_ += hidden ? 1 : 0;

@@ -356,18 +356,6 @@ void App::drawAllTools2027() {
         ImGui::SetScrollHereY(0.0f);
         redrawIn(0.0);
     }
-    // A star pins or unpins a section, and its header comes or goes above this list: scroll by as much, so the row that was
-    // clicked stays under the pointer (a second click undoes it).
-    const float fieldAt = ImGui::GetCursorPosY();
-    if (starHold_ > 0) {
-        --starHold_;
-        if (std::abs(fieldAt - toolFieldY_) > 0.5f) {
-            ImGui::SetScrollY(ImGui::GetScrollY() + (fieldAt - toolFieldY_));
-            toolFieldY_ = fieldAt;
-            starHold_ = 0;
-        }
-        redrawIn(0.0);
-    } else toolFieldY_ = fieldAt;
     char buf[96];
     std::snprintf(buf, sizeof buf, "%s", toolSearch_.c_str());
     ImGui::InputTextWithHint("##toolsearch", hint.c_str(), buf, sizeof buf, ImGuiInputTextFlags_EscapeClearsAll);
@@ -430,7 +418,7 @@ void App::drawAllTools2027() {
     std::vector<Row> rows;
     for (const auto& [id, title] : toolSecTable_) {
         // (no text: the sections that are not on this Bench, and the ones starred since the list opened, so no row moves away)
-        if (q.empty() && benchSectionPinned(id) && std::find(starredHere_.begin(), starredHere_.end(), id) == starredHere_.end()) continue;
+        if (q.empty() && benchSectionPinned(id) && !std::any_of(starredHere_.begin(), starredHere_.end(), [&](const auto& s) { return s.first == id; })) continue;
         int rank = 0;
         std::string hitName;
         if (!q.empty()) {
@@ -492,11 +480,12 @@ void App::drawAllTools2027() {
                         theme::u32(theme::textDim, starHover ? 0.9f : 0.5f), ICON_LC_STAR);
         }
         if (star) {
-            starHold_ = 3;
-            if (std::find(starredHere_.begin(), starredHere_.end(), id) == starredHere_.end()) starredHere_.push_back(id);
+            // The headers above keep what they had until the list closes: the clicked row stays under the pointer, a second click undoes it.
+            if (!std::any_of(starredHere_.begin(), starredHere_.end(), [&](const auto& s) { return s.first == id; })) starredHere_.emplace_back(id, pinned);
             if (pinned) hideBenchSection(id);
             else pinBenchSection(id);
         } else if (clicked) { // bring it up: shown for now when it is not pinned, opened, scrolled to and flashed
+            std::erase_if(starredHere_, [&](const auto& s) { return s.first == id; });
             if (!pinned && std::find(tempShown_.begin(), tempShown_.end(), id) == tempShown_.end()) tempShown_.push_back(id);
             showMeSection_ = title;
             redrawIn(0.0);
