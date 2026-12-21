@@ -25,6 +25,13 @@ shot 01_upright
 touch_stroke 0.45 0.45 0.55 0.45
 wait 0.5
 expect_value undo_steps == 1
+# dragging Size or Intensity with a finger shows the value above it
+expect_value bar_bubbles == 0
+remember "item_fx:##bar2027.size" bx
+remember "item_fy:##bar2027.size" by
+drag $bx+0.04 $by+0.01 $bx+0.08 $by+0.01
+wait 0.5
+expect_value bar_bubbles > 0
 # the labelled More opens a tray over the one-row bar; the bar stays as it was
 touch_tap "More##bar2027.more"
 wait 1.0

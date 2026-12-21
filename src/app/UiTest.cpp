@@ -2913,6 +2913,7 @@ double Demo::query(const std::string& name, bool& known) const {
         const CanvasRect c = app_.canvasRect();
         return double(app_.p27_.dock.y - 8.0f * app_.uiScale_ - app_.p27_.barTrayH - (c.y + c.h * 0.5f));
     }
+    if (name == "bar_bubbles") return double(app_.p27_.barBubbles);
     if (name == "bar_keep") return app_.p27_.barKeepOpen ? 1.0 : 0.0;
     if (name == "bar_full") return app_.p27_.barFull ? 1.0 : 0.0;
     if (name == "bar_hidden") return double(app_.p27_.barHidden);

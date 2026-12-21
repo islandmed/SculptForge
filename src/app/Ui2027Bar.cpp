@@ -13,6 +13,7 @@
 #include <imgui_internal.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace sf {
 namespace {
@@ -215,10 +216,28 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         ImGui::SetCursorScreenPos(ImVec2(x, y));
         ImGui::SetNextItemWidth(slider);
         drawSizeSlider("##bar2027.size", "Stroke Dock", "Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10 percent. Drag, or Ctrl+click to type.", false);
+        // Under a finger the slider hides its own number: while it drags, the value stands above it.
+        auto bubble = [&](float left, const std::string& text) {
+            ++p27_.barBubbles;
+            ImFont* f = fontBold_ ? fontBold_ : ImGui::GetFont();
+            const float px = f->FontSize * 1.25f;
+            const ImVec2 ts = f->CalcTextSizeA(px, FLT_MAX, 0.0f, text.c_str()), half(ts.x * 0.5f + 14.0f * s, ts.y * 0.5f + 8.0f * s);
+            const float cx = std::clamp(ImGui::GetIO().MousePos.x, left + half.x, left + std::max(half.x, slider - half.x)), cy = pos.y - 14.0f * s - half.y;
+            ImDrawList* fg = ImGui::GetForegroundDrawList();
+            fg->AddRectFilled(ImVec2(cx - half.x, cy - half.y), ImVec2(cx + half.x, cy + half.y), theme::u32(theme::panelBg), 10.0f * s);
+            fg->AddRect(ImVec2(cx - half.x, cy - half.y), ImVec2(cx + half.x, cy + half.y), theme::u32(theme::accent), 10.0f * s, 0, 1.5f * s);
+            fg->AddText(f, px, ImVec2(cx - ts.x * 0.5f, cy - ts.y * 0.5f), theme::u32(theme::textBright), text.c_str());
+        };
+        if (touchLayout() && ImGui::IsItemActive()) bubble(x, drawSizeStatus());
         x += slider + gap;
         ImGui::SetCursorScreenPos(ImVec2(x, y));
         ImGui::SetNextItemWidth(slider);
         drawZIntensitySlider("##bar2027.strength");
+        if (touchLayout() && ImGui::IsItemActive()) {
+            char value[96];
+            std::snprintf(value, sizeof value, "%s %.0f", tr(heldIntensityName().c_str()), double(heldIntensity() * 100.0f));
+            bubble(x, value);
+        }
         x += slider + gap;
 
         const float moreX = pos.x + w - pad - moreW;

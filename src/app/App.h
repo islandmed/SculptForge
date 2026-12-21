@@ -2884,6 +2884,7 @@ private:
         std::string barDrag;      // the slot being dragged along the bar to a new place
         float barReserve = 0.0f;  // barReserve2027: the room kept under the bar
         int barHold = 0;          // and the frame it is held to
+        int barBubbles = 0;       // frames the value stood above a finger dragging Size or Intensity
         std::vector<BrushType> barRecent; // brushes used this session, newest first
         int reframeIn = 0;        // frames until the view is set after its size changed
     } p27_;
