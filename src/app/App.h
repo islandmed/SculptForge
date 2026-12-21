@@ -2040,7 +2040,7 @@ private:
     void drawHardwareTierSection();
     void drawTierCard();               // once per machine, after calibration (or a hardware change); never blocks
     bool tierCardCovered() const;      // a modal card is over it: the tier card waits (not drawn, no input)
-    bool calibrationQuiet() const;     // a finger screen's first session: the machine check shows nothing and runs only while idle
+    bool calibrationQuiet() const;     // a finger screen: the machine check shows nothing and runs only while idle
     bool calibrationBoxShown() const;
     bool tierCardShowing() const;
     int calibrationBoxFramesOnTouch() const; // (a check that was quiet all along reads 0)

@@ -2488,6 +2488,8 @@ if(SCULPTFORGE_BUILD_TESTS)
         # The app trial and the one-time unlock: the gate's choices, buying, owning, no plans, the trial's
         # start, end and clock, Restore purchases, offline from the remembered entitlement, work kept when the gate closes.
         sculptforge_store_test(own_start_pick own_start_pick 1080x2424)
+        sculptforge_store_test(own_second_start own_second_start 2048x2732)
+        set_tests_properties(ui_store_own_second_start PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SDL_VIDEO_DRIVER=offscreen")
         foreach(flow unlock_gate_options unlock_buy unlock_owned unlock_restore
                      unlock_no_plans unlock_offline_nothing unlock_not_sold trial_start trial_over
                      trial_ends_work_kept trial_clock_back trial_restore)
