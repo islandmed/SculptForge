@@ -2491,7 +2491,7 @@ if(SCULPTFORGE_BUILD_TESTS)
         sculptforge_store_test(own_second_start own_second_start 2048x2732)
         set_tests_properties(ui_store_own_second_start PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SDL_VIDEO_DRIVER=offscreen")
         foreach(flow unlock_gate_options unlock_buy unlock_owned unlock_restore
-                     unlock_no_plans unlock_offline_nothing unlock_not_sold trial_start trial_over
+                     unlock_no_plans unlock_offline_nothing unlock_not_sold unlock_outcomes trial_start trial_start_window trial_over
                      trial_ends_work_kept trial_clock_back trial_restore)
           sculptforge_store_test(${flow} ${flow} 1280x900)
         endforeach()

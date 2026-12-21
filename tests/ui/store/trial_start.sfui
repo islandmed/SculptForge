@@ -25,5 +25,15 @@ shot trial-window
 touch_tap "Own it, US$12.34##store.unlock"
 wait 1.2
 expect_value store_unlocked == 1
-expect_text SculptForge is unlocked on this device. Thank you!
+expect_text You own SculptForge. Thank you!
 expect_no_text Free trial, days left
+# The window itself says it, with a labeled way out (owner 12-21, TestFlight: "I paid and nothing changed").
+shot unlock-window-thanks
+touch_tap "OK##store.bought_ok"
+wait 0.6
+expect_no_text You own SculptForge. Thank you!
+action help.membership
+wait 0.8
+expect_text You own SculptForge. Thank you!
+expect_not "OK##store.bought_ok"
+expect_no_text Own it, US$12.34

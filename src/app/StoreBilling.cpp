@@ -290,6 +290,10 @@ std::string state() {
     if (gen > 0) s += "purchases=ok\ngen=" + std::to_string(gen) + "\n";
     const bool lapsed = std::getenv("SF_STORE_FAKE_LAPSED"); // (the membership ran out while the app was open)
     if (!lapsed && (boughtMember || envOn("SF_STORE_FAKE_MEMBER") || (restored && restorableIs("member")))) s += std::string("member=1\nrenewing=1\nproduct=") + product + "\n";
+    if (const char* end = envOn("SF_STORE_FAKE_FLOW") ? std::getenv("SF_STORE_FAKE_FLOW") : nullptr)
+        return s + "trial.start=" + std::to_string(std::time(nullptr) - 86400) + "\nflow=" + end + "\n"; // (the window ended so, and nothing is listed)
+    if (envOn("SF_STORE_FAKE_UNVERIFIED")) s += "unverified=1\nenv=Sandbox\nfacts=build 1; window error app_unlock unverified; products 2; app_unlock now 0/1/0\n";
+    if (envOn("SF_STORE_FAKE_UNVERIFIED")) boughtUnlock = false;
     if (boughtUnlock || envOn("SF_STORE_FAKE_UNLOCK") || (restored && restorableIs("unlock"))) s += "unlock=1\n";
     if (!envOn("SF_STORE_FAKE_NO_TRIAL")) s += "trial.app=1\n";
     int64_t started = trialStarted;
