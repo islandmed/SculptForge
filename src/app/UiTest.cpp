@@ -2893,6 +2893,10 @@ double Demo::query(const std::string& name, bool& known) const {
     // The calm layout and more space (Ui2027.cpp): how open each panel is (0 its pill, 1 open), where the dock / pill is.
     if (name == "p27_shelf_t") return double(app_.p27_.shelfT);
     if (name == "p27_dock_t") return double(app_.p27_.dockT);
+    if (name == "bar_tray") return double(app_.p27_.barTray); // the 2027 bar: 0 closed, 1 Brush, 2 More
+    if (name == "bar_keep") return app_.p27_.barKeepOpen ? 1.0 : 0.0;
+    if (name == "bar_full") return app_.p27_.barFull ? 1.0 : 0.0;
+    if (name == "bar_hidden") return double(app_.p27_.barHidden);
     if (name == "p27_pill_t") return double(app_.p27_.pillT);
     if (name == "calm_2027") return app_.calm2027() ? 1.0 : 0.0;
     if (name == "pins_count") return double(app_.layout_.toolSections.size()); // this Bench's pinned Tool sections (0 = every section)
