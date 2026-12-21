@@ -1368,6 +1368,7 @@ glm::vec4 App::freeCanvasArea() const {
 
 void App::frameView(const AABB& box, bool tight) {
     camera_.frame(box, freeCanvasArea(), tight ? Camera::kTightFramePad : 1.1f);
+    noteFramed2027();
 }
 
 // Every point the view shows, in world space: the corners of each shown Part's triangles that are not hidden (its array's

@@ -2780,6 +2780,9 @@ private:
     bool quietStart() const { return quietSwitch_ || (calmStart() && startPickAllowed()); }
     void applyTouchStartState(); // 2027 on a touch screen, first session: Library closed, Tools as its tab, the dock as its one-row bar
     void frameForTouch2027(const AABB& box);
+    void noteFramed2027();             // the camera as framed just now
+    bool viewUntouched2027() const;    // no zoom, pan or orbit since then (or since a Frame tap)
+    glm::vec2 freeCentre2027() const;
     void tickFrame2027();        // touch 2027: the model framed in the free area (first draw, and after the screen turns)
     bool switch2027Allowed() const;  // a real start, or a test that asks (`env SF_SWITCH_2027 1`)
     void keepLook2027Mark();         // after a save: the mark beside ui.json (an older version drops keys it does not know)
@@ -2852,12 +2855,18 @@ private:
         float shelfT = 1.0f, dockT = 1.0f; // how open each panel is, 0 = its pill, 1 = open: eased toward the target over ~180 ms (a fold is a short glide, not a pop)
         float pillT = 0.0f;               // the more-space pill's fade (0 = away, 1 = shown)
         bool shelfInit = false, dockInit = false, pillInit = false, pocketInit = false, hintDrawn = false, shelvesTab = false; // the eases start at their target (a saved fold shows no glide at launch)
+        float framedDistance = 0.0f;       // the view as it was last framed (a view still there is framed again after a turn)
+        glm::vec3 framedTarget{0.0f};
+        glm::quat framedTurn{1.0f, 0.0f, 0.0f, 0.0f};
+        glm::vec2 centre{0.0f}, viewSize{0.0f}; // last steady frame: the middle of the free area (camera shift), the view's size
+        float aspect = 1.0f;                    // and the camera's aspect then
+        glm::vec2 offset{0.0f};                 // the view's shift from that middle, as a touched view keeps it
+        bool refit = false;                     // the view was untouched when its size changed
         bool framed = false;      // the model was framed in the free area (touch)
         int sheetPortrait = -1;   // how the screen stood when the narrow tablet's More sheet opened
         bool dirInMore = false;   // a phone's one-row pill left Add / Sub to More
         float floorY = 0.0f;      // a phone: the top of the pill and what stands on its line
-        int wasPortrait = -1;     // the screen last frame: 1 upright, 0 on its side
-        int reframeIn = 0;        // frames until the check after a turn
+        int reframeIn = 0;        // frames until the view is set after its size changed
     } p27_;
     GlassBackdrop glassBackdrop_;         // the 2027 preview's blur behind its glass (render/GlassBackdrop.h)
     bool glassBlurReady_ = false;         // the last capture worked: the panels show it
