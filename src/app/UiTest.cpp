@@ -1532,7 +1532,7 @@ double Demo::query(const std::string& name, bool& known) const {
             if (app_.shell_.overlaySides && app_.shell_.shelves)
                 for (const CanvasRect* side : {&app_.shell_.leftShelf, &app_.shell_.rightShelf})
                     if (touches(s, *side) || touches(d, *side)) return 6; // (the flyout is a popover over them, closed by Esc, Close or a tap outside)
-            if (touches(s, d)) return 7;
+            if (touches(s, d) && !(app_.phone2027() && inside(s) && s.y >= d.y)) return 7; // (a short phone view has Tools inside the pill)
             if (touches(f, d)) return 8;
             if (touches(f, s)) return 9;
             if (touches(a, s)) return 10;

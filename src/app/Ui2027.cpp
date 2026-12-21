@@ -1037,7 +1037,8 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
             p27_.flyout = -1;
             // The one-time bubble, on a touch screen, beside the Tools pill while the shelf is folded: gone for good once the shelf has been
             // opened (or after a while). Never over an open shelf (artist-qa 12-20).
-            if (touch && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
+            if (touch && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending() &&
+                !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) { // (drawn on top of everything: not while anything is up)
                 static double hintSince = 0.0;
                 const double now = ImGui::GetTime();
                 if (hintSince <= 0.0) hintSince = now;

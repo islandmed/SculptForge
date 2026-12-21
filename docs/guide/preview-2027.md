@@ -51,7 +51,7 @@ Each panel has a **Hide** button in its header (or drag the header toward the ed
 On a phone (a touch screen whose short side is under 600 points), upright or sideways, the preview puts the model first: there are no shelves, rails or edge lines.
 
 - The **pill** along the bottom has the brush (tap it for the brush picker), **Add / Sub**, **X**, **Size**, **Intensity**, **Falloff** with its curve, and **More**. Held sideways it is one row, and Falloff is in **More**.
-- **Tools**, above the pill, opens a sheet with the brush families, **Mask**, the brushes of the family and the **Library**. A family tile picks its brush and shows the others; a brush tile picks it and closes the sheet.
+- **Tools**, above the pill (in the pill on a small phone held sideways with the Tool panel open), opens a sheet with the brush families, **Mask**, the brushes of the family and the **Library**. A family tile picks its brush and shows the others; a brush tile picks it and closes the sheet.
 - **Undo**, **Redo**, **Frame** and **View** sit above the pill on the other side. **View** has **Move / Zoom / Rotate** for a pen, and the view switches (Wire, Groups, Floor grid and so on).
 - **More** has **Draw, Move, Scale, Rotate, All**, the stroke, alpha and material, all symmetry axes, **Dynamic**, the **Tool** panel and **History**. While a transform tool is on, the pill shows **Done** to get back to sculpting.
 - Every sheet closes with **Close**, a tap outside it, or the Back gesture. One finger on the model still sculpts, and camera gestures are unchanged. **Back to my layout** stays at the top right.
