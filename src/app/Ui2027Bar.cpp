@@ -142,11 +142,13 @@ float App::barReserve2027(const CanvasRect& canvas) {
 
 void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const float s = uiScale_;
-    const float margin = 12.0f * s, pad = 6.0f * s;
+    // A short screen with a finger (a mini on its side): a narrower, slimmer bar, so the model keeps two thirds of the screen.
+    const bool low = touchLayout() && !phone2027() && canvas.w > canvas.h && canvas.h < 560.0f * s;
+    const float margin = 12.0f * s, pad = (low ? 4.0f : 6.0f) * s;
     float gap = 8.0f * s;
     const float rowH = std::max(44.0f * s, ImGui::GetFrameHeight());
     // (a very small phone gives up the side margins before anything, and is never wider than the view)
-    const float inner = std::min(canvas.w - 2.0f * pad, std::max(300.0f * s, std::min(canvas.w - 2.0f * margin, 720.0f * s) - 2.0f * pad));
+    const float inner = std::min(canvas.w - 2.0f * pad, std::max(300.0f * s, std::min(canvas.w - 2.0f * margin, (low ? 540.0f : 720.0f) * s) - 2.0f * pad));
     const float w = inner + 2.0f * pad, h = rowH + 2.0f * pad;
     // (a phone's canvas already ends above the first start's notes)
     const float bottom = canvas.y + canvas.h - (phone2027() ? margin : std::max(margin, barReserve2027(canvas) + 6.0f * s));

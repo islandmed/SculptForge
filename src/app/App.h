@@ -3960,6 +3960,7 @@ private:
     static constexpr int kTopFoldMax = 24;
     int topShelfFold_ = 0;
     int topShelfItems_ = 0;    // how many items the fold was measured with
+    float topShelfScreen_ = 0; // and on how wide a screen
     float topShelfFoldNeed_[kTopFoldMax] = {};
     bool topShelfPaired_ = true; // Intensity is on the row beside Size (not behind More)
     bool topShelfTight_ = false; // everything that can fold has: the Size slider drops its mm, the sliders take their least width

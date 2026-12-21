@@ -4431,8 +4431,10 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             if (toolsEnd == 0 && list[size_t(i)] == "tool.gizmo_all") toolsEnd = shownCount;
             if (groupEnd == 0 && shownCount > 1 && list[size_t(i)] == "sep") groupEnd = shownCount - 1;
         }
-        if (shownCount != topShelfItems_) { // other items than it was measured with: fold from the start again
+        // other items than it was measured with, or a turned screen: measure from the start again
+        if (const float screen = ImGui::GetIO().DisplaySize.x; shownCount != topShelfItems_ || screen != topShelfScreen_) {
             topShelfItems_ = shownCount;
+            topShelfScreen_ = screen;
             topShelfFold_ = 0;
             topShelfCompact_ = topShelfTight_ = false;
             redrawIn(0.0);
