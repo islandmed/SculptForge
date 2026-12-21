@@ -46,7 +46,17 @@ With **Sculpt > Draw & Tablet > Camera > View Figure** on, the figure sits besid
 
 Each panel has a **Hide** button in its header (or drag the header toward the edge). It folds to a labeled pill, **Tools** or **Stroke Dock**, in the same place: click or drag it to bring the panel back. **Clean view** hides both, and its usual way back works as before. Nothing is hidden unless you hide it.
 
+## On a phone
+
+On a phone (a touch screen whose short side is under 600 points), upright or sideways, the preview puts the model first: there are no shelves, rails or edge lines.
+
+- The **pill** along the bottom has the brush (tap it for the brush picker), **Add / Sub**, **X**, **Size**, **Intensity**, **Falloff** with its curve, and **More**. Held sideways it is one row, and Falloff is in **More**.
+- **Tools**, above the pill, opens a sheet with the brush families, **Mask**, the brushes of the family and the **Library**. A family tile picks its brush and shows the others; a brush tile picks it and closes the sheet.
+- **Undo**, **Redo**, **Frame** and **View** sit above the pill on the other side. **View** has **Move / Zoom / Rotate** for a pen, and the view switches (Wire, Groups, Floor grid and so on).
+- **More** has **Draw, Move, Scale, Rotate, All**, the stroke, alpha and material, all symmetry axes, **Dynamic**, the **Tool** panel and **History**. While a transform tool is on, the pill shows **Done** to get back to sculpting.
+- Every sheet closes with **Close**, a tap outside it, or the Back gesture. One finger on the model still sculpts, and camera gestures are unchanged. **Back to my layout** stays at the top right.
+
 ## Notes
 
-- This is slice 1 of the new interface: the glass here is a soft blur of the 3D view under a tint (Solid panels turns it off), and the Parts, Layers and History panels, the top strip and the touch layouts are still the ones you know.
+- This is slice 1 of the new interface: the glass here is a soft blur of the 3D view under a tint (Solid panels turns it off), and the Parts, Layers and History panels and the top strip are still the ones you know.
 - The preview is saved with your preferences. Tell us what works and what doesn't in the Discord #testers channel.

@@ -14,6 +14,7 @@
 #include "app/Theme.h"
 #include "app/Shell.h"
 #include "app/Ui.h"
+#include "app/Ui2027Parts.h"
 #include "app/ValueReset.h"
 #include "app/I18n.h"
 
@@ -185,7 +186,17 @@ bool foldHandle(const char* id, ImVec2 size, const char* label, int chevron, ImV
     return toggled;
 }
 
+static_assert(ui2027::kPartsMaskGlyph == kMaskTile && ui2027::kPartsLibraryGlyph == kLibraryTile);
+
 } // namespace
+
+// The same pieces for the phone layout (Ui2027Phone.cpp; Ui2027Parts.h).
+namespace ui2027 {
+void glass(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, float s, bool solid, bool light, unsigned blurTexture) { drawGlass(dl, a, b, rounding, s, solid, light, GLuint(blurTexture)); }
+void glyph(ImDrawList* dl, ImVec2 centre, float halfSize, int tile, ImU32 colour, float width) { drawGlyph(dl, centre, halfSize, tile, colour, width); }
+void chevron(ImDrawList* dl, ImVec2 centre, float r, int dir, ImU32 colour) { drawChevron(dl, centre, r, dir, colour); }
+bool handle(const char* id, ImVec2 size, const char* label, int chevronDir, ImVec2 towards, float s, bool pill) { return foldHandle(id, size, label, chevronDir, towards, s, pill); }
+} // namespace ui2027
 
 namespace {
 bool pocketCanvas(const CanvasRect& canvas, float s) { return canvas.w < 600.0f * s; }
@@ -379,6 +390,7 @@ static float firstStartReserve2027(const CanvasRect& canvas) {
     }
     return canvas.y + canvas.h - top;
 }
+float ui2027::firstStartReserve(const CanvasRect& canvas) { return firstStartReserve2027(canvas); }
 
 GLuint App::glassBlurTexture() {
     if (uiPrefs_.preview2027Solid) {
@@ -425,7 +437,14 @@ void App::drawPreview2027() {
         const float bs = uiScale_;
         const ImVec2 size(std::max(120.0f * bs, ImGui::CalcTextSize(tr("Back to my layout")).x + 44.0f * bs), (touchLayout() ? 44.0f : 28.0f) * bs);
         const float top = std::max(canvas.y + 8.0f * bs, timelineStripY_ >= 0.0f ? timelineStripY_ + timelineStripH_ + 6.0f * bs : 0.0f); // (under the Sculpt Timeline strip)
-        ImGui::SetNextWindowPos(ImVec2(canvas.x + canvas.w * 0.5f - size.x * 0.5f, top));
+        ImVec2 at(canvas.x + canvas.w * 0.5f - size.x * 0.5f, top);
+        if (phone2027()) { // a phone: against the right side, clear of the model (held sideways: in the History strip's own row)
+            const SafeInsets in = safeInsets(), g = gestureInsets();
+            at.x = std::min(canvas.x + canvas.w, ImGui::GetIO().DisplaySize.x - std::max(in.r, g.r)) - size.x - 8.0f * bs;
+            if (canvas.w >= 600.0f * bs) at.y = canvas.y + 8.0f * bs;
+        }
+        p27_.back = {at.x, at.y, size.x, size.y};
+        ImGui::SetNextWindowPos(at);
         ImGui::SetNextWindowSize(size);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
         bool back = false;
@@ -440,6 +459,12 @@ void App::drawPreview2027() {
             backToMyLayout();
             return;
         }
+    }
+    p27_.rail = p27_.sheetRect = {};
+    p27_.sheet = 0;
+    if (phone2027()) { // a phone: one pill, two sheets, no shelves (Ui2027Phone.cpp)
+        drawPhone2027(canvas);
+        return;
     }
     CanvasRect dock;
     drawStrokeDock2027(canvas, dock);
@@ -505,6 +530,67 @@ void App::drawShelvesTab2027(const CanvasRect& canvas) {
     }
     ImGui::End();
     ImGui::PopStyleVar();
+}
+
+// Falloff: the slider, and the brush's own curve with its half-strength point as a handle (click or drag; double-click resets).
+void App::drawFalloffSlider2027(const char* id) {
+    float focal = focalShift_ * 100.0f;
+    ui::DefaultNextOf(focalShift_, 100.0f);
+    if (ui::SliderInside(id, &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
+    ui::HelpTextKey(*this, "Falloff", "ui.focal_popup",
+                    "The brush falloff: below 0 a broad, hard tip, above 0 a soft point. The curve beside it shows how the strength "
+                    "drops from the centre to the edge.",
+                    "Stroke Dock");
+}
+
+void App::drawFalloffCurve2027(const char* id, ImVec2 size) {
+    const float s = uiScale_;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImGui::InvisibleButton(id, size);
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    const float ix = 6.0f * s, iy = 5.0f * s;
+    const float x0 = a.x + ix, x1 = b.x - ix, y0 = b.y - iy, y1 = a.y + iy;
+    // A double-click resets (our own count, not ImGui's: it wants the same 6 px and 0.30 s as ever, while Windows lets the
+    // user set their interval (0.2-0.9 s, 0.5 by default) and a pen's second tap lands a few px away). The press that comes
+    // within 0.5 s and ~14 px of where the last one let go is the second, whatever the first did (a click sets the curve, a
+    // drag moves it: neither eats the second). The reset holds until that press is up, so the held press is no drag.
+    const ImGuiIO& cio = ImGui::GetIO();
+    if (ImGui::IsItemDeactivated()) { // (a press that travelled far was a drag, a reset press is no first click of the next)
+        const float tx = cio.MousePos.x - p27_.curveDownPos.x, ty = cio.MousePos.y - p27_.curveDownPos.y;
+        p27_.curveLastUp = !p27_.curveResetHeld && tx * tx + ty * ty <= 24.0f * s * 24.0f * s ? ImGui::GetTime() : -1e9;
+        p27_.curveLastUpPos = cio.MousePos;
+    }
+    if (!cio.MouseDown[0]) p27_.curveResetHeld = false;
+    if (ImGui::IsItemActivated()) {
+        p27_.curveDownPos = cio.MousePos;
+        const float dx = cio.MousePos.x - p27_.curveLastUpPos.x, dy = cio.MousePos.y - p27_.curveLastUpPos.y;
+        if (ImGui::GetTime() - p27_.curveLastUp <= 0.5 && dx * dx + dy * dy <= 16.0f * s * 16.0f * s) {
+            focalShift_ = 0.0f;
+            p27_.curveResetHeld = true;
+            p27_.curveLastUp = -1e9; // (a third press starts a new count)
+        }
+    }
+    if (p27_.curveResetHeld) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    } else if (ImGui::IsItemActive()) {
+        const float d = (ImGui::GetIO().MousePos.x - x0) / std::max(1.0f, x1 - x0);
+        focalShift_ = ui2027::focalForHalfStrength(d);
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    } else if (ImGui::IsItemHovered()) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    }
+    const bool hov = ImGui::IsItemHovered() || ImGui::IsItemActive();
+    dl->AddRectFilled(a, b, theme::u32(hov ? theme::frameHover : theme::frame), 6.0f * s);
+    ImVec2 pts[28];
+    for (int i = 0; i < 28; ++i) {
+        const float u = float(i) / 27.0f;
+        pts[i] = ImVec2(x0 + (x1 - x0) * u, y0 + (y1 - y0) * ui2027::falloffAt(u, focalShift_));
+    }
+    dl->AddPolyline(pts, 28, theme::u32(theme::accent), 0, std::max(1.5f, 1.75f * s));
+    const float hx = x0 + (x1 - x0) * ui2027::halfStrengthAt(focalShift_), hy = y0 + (y1 - y0) * 0.5f;
+    dl->AddCircleFilled(ImVec2(hx, hy), 4.5f * s, theme::u32(theme::textBright));
+    dl->AddCircle(ImVec2(hx, hy), 4.5f * s, theme::u32(theme::accent), 16, 1.5f * s);
+    ui::DelayedTooltip(tr("Falloff curve: drag the dot to make the tip harder or softer (double-click resets)"));
 }
 
 void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
@@ -706,66 +792,11 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                     ImGui::SetNextItemWidth(c.w);
                     drawZIntensitySlider("##dock2027.strength");
                     break;
-                case 3: {
+                case 3:
                     ImGui::SetNextItemWidth(c.w);
-                    float focal = focalShift_ * 100.0f;
-                    ui::DefaultNextOf(focalShift_, 100.0f);
-                    if (ui::SliderInside("##dock2027.falloff", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
-                    ui::HelpTextKey(*this, "Falloff", "ui.focal_popup",
-                                    "The brush falloff: below 0 a broad, hard tip, above 0 a soft point. The curve beside it shows how the strength "
-                                    "drops from the centre to the edge.",
-                                    "Stroke Dock");
+                    drawFalloffSlider2027("##dock2027.falloff");
                     break;
-                }
-                case 4: { // the Falloff curve: the brush's own function, its half-strength point a handle that follows a click or a drag
-                    const ImVec2 size(c.w, rowH);
-                    ImGui::InvisibleButton("##dock2027.curve", size);
-                    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-                    const float ix = 6.0f * s, iy = 5.0f * s;
-                    const float x0 = a.x + ix, x1 = b.x - ix, y0 = b.y - iy, y1 = a.y + iy;
-                    // A double-click resets (our own count, not ImGui's: it wants the same 6 px and 0.30 s as ever, while Windows lets the
-                    // user set their interval (0.2-0.9 s, 0.5 by default) and a pen's second tap lands a few px away). The press that comes
-                    // within 0.5 s and ~14 px of where the last one let go is the second, whatever the first did (a click sets the curve, a
-                    // drag moves it: neither eats the second). The reset holds until that press is up, so the held press is no drag.
-                    const ImGuiIO& cio = ImGui::GetIO();
-                    if (ImGui::IsItemDeactivated()) { // (a press that travelled far was a drag, a reset press is no first click of the next)
-                        const float tx = cio.MousePos.x - p27_.curveDownPos.x, ty = cio.MousePos.y - p27_.curveDownPos.y;
-                        p27_.curveLastUp = !p27_.curveResetHeld && tx * tx + ty * ty <= 24.0f * s * 24.0f * s ? ImGui::GetTime() : -1e9;
-                        p27_.curveLastUpPos = cio.MousePos;
-                    }
-                    if (!cio.MouseDown[0]) p27_.curveResetHeld = false;
-                    if (ImGui::IsItemActivated()) {
-                        p27_.curveDownPos = cio.MousePos;
-                        const float dx = cio.MousePos.x - p27_.curveLastUpPos.x, dy = cio.MousePos.y - p27_.curveLastUpPos.y;
-                        if (ImGui::GetTime() - p27_.curveLastUp <= 0.5 && dx * dx + dy * dy <= 16.0f * s * 16.0f * s) {
-                            focalShift_ = 0.0f;
-                            p27_.curveResetHeld = true;
-                            p27_.curveLastUp = -1e9; // (a third press starts a new count)
-                        }
-                    }
-                    if (p27_.curveResetHeld) {
-                        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-                    } else if (ImGui::IsItemActive()) {
-                        const float d = (ImGui::GetIO().MousePos.x - x0) / std::max(1.0f, x1 - x0);
-                        focalShift_ = ui2027::focalForHalfStrength(d);
-                        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-                    } else if (ImGui::IsItemHovered()) {
-                        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-                    }
-                    const bool hov = ImGui::IsItemHovered() || ImGui::IsItemActive();
-                    dl->AddRectFilled(a, b, theme::u32(hov ? theme::frameHover : theme::frame), 6.0f * s);
-                    ImVec2 pts[28];
-                    for (int i = 0; i < 28; ++i) {
-                        const float u = float(i) / 27.0f;
-                        pts[i] = ImVec2(x0 + (x1 - x0) * u, y0 + (y1 - y0) * ui2027::falloffAt(u, focalShift_));
-                    }
-                    dl->AddPolyline(pts, 28, theme::u32(theme::accent), 0, std::max(1.5f, 1.75f * s));
-                    const float hx = x0 + (x1 - x0) * ui2027::halfStrengthAt(focalShift_), hy = y0 + (y1 - y0) * 0.5f;
-                    dl->AddCircleFilled(ImVec2(hx, hy), 4.5f * s, theme::u32(theme::textBright));
-                    dl->AddCircle(ImVec2(hx, hy), 4.5f * s, theme::u32(theme::accent), 16, 1.5f * s);
-                    ui::DelayedTooltip(tr("Falloff curve: drag the dot to make the tip harder or softer (double-click resets)"));
-                    break;
-                }
+                case 4: drawFalloffCurve2027("##dock2027.curve", ImVec2(c.w, rowH)); break;
                 case 5:
                     ImGui::SetNextItemWidth(c.w);
                     drawDetailSlider("##dock2027.detail");
@@ -918,13 +949,14 @@ void App::drawPanelToggles2027() {
         ui::HelpText(label, nullptr, help, "View > Panels");
         return changed;
     };
-    if (uiPrefs_.preview2027) {
+    if (uiPrefs_.preview2027 && !phone2027()) { // (a phone's pill and Tools pill are its whole layout: nothing of them to switch off)
         if (toggle("Tool Shelf", "shelf", (uiPrefs_.preview2027Hidden & 1) == 0, "The families of brushes, Mask and the Library. Folded, a Tools pill brings it back."))
             uiPrefs_.preview2027Hidden ^= 1;
         if (toggle("Stroke Dock", "dock", (uiPrefs_.preview2027Hidden & 2) == 0, "The brushes of the family, the brush look, Size, Intensity and Falloff. Folded, a Stroke Dock pill brings it back."))
             uiPrefs_.preview2027Hidden ^= 2;
     }
     for (const char* id : {"ui.shelf.top", "ui.shelf.left", "ui.shelf.right", "ui.shelf.bottom"}) {
+        if (phone2027()) break; // (a phone draws no shelf)
         const Action* a = actions().find(id);
         if (!a) continue;
         bool on = a->checked && a->checked();

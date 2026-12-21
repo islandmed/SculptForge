@@ -65,6 +65,7 @@ struct ShellGeometry {
     bool sheet = false;                 // upright and narrow with a tray open: the tray is a sheet along the bottom (full width,
                                         // its handle strip above it, the bottom shelf under it); the other tray's tab stays on its edge
     bool shelves = true;                // shelves and trays shown (Tab hides them)
+    bool noShelves = false;             // ShellMetrics::noShelves, as laid out: no shelf edge lines
     // A bottom sheet's two resting heights in px (0 = no sheet): Compact (UiLayout::sheetStep 1) and Full (2); dragging the grip
     // snaps to one of them, or folds the sheet.
     float sheetCompactH = 0.0f, sheetFullH = 0.0f;
@@ -162,6 +163,7 @@ struct ShellMetrics {
                       // (bars and shelves grow by the gap first, so what's inside keeps its size); the dividers
                       // become the gaps beside the trays
     bool bare = false; // Clean view: no bars, shelves, trays or console, the canvas fills the window below the notch
+    bool noShelves = false; // the 2027 preview on a phone: no shelf and no shelf edge line (the trays and the Library stay); Customize Shelves shows them
     float grow = 0.0f; // (internal) added to the bars' and shelves' sizes
     float windowW = 0.0f; // (internal) the whole window's width when laying out inside the gaps: narrow and the
                           // tray width follow the window, not the gap-inset span (#107)

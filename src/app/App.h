@@ -2773,6 +2773,12 @@ private:
     void showShelvesBack2027();
     void drawStrokePill2027(const CanvasRect& canvas); // the "more space" state of the dock: brush, Add / Sub, Size, Intensity, Falloff, Show panels
     void drawPanelToggles2027();                    // View > Panels: every panel on its own switch
+    bool phone2027() const;                         // the preview on a phone (Ui2027Phone.cpp): no shelves, the pill, two sheets
+    void drawPhone2027(const CanvasRect& canvas);
+    void drawPhoneToolsSheet2027(float inner);
+    void drawPhoneMoreSheet2027(float inner, bool falloff);
+    void drawFalloffSlider2027(const char* id);     // the Stroke Dock's Falloff slider and its curve (the phone pill draws them too)
+    void drawFalloffCurve2027(const char* id, ImVec2 size);
     struct Preview2027 {
         int flyout = -1;                  // the family whose flyout is open, else -1
         bool pressDrag = false;           // the flyout opened on this press: a release over an item picks it
@@ -2784,6 +2790,8 @@ private:
         bool scrimDown = false;           // a press began on the scrim under an open flyout: it stays until the button is up
         CanvasRect axisRect;              // the view-axis widget (the shelf keeps clear of it)
         CanvasRect shelf, dock, flyoutRect; // as last drawn: the tests and the input check where they are
+        CanvasRect rail, sheetRect, back;   // a phone: Undo / Redo / Frame / View and the open sheet; Back to my layout
+        int sheet = 0;                      // a phone: 0 none, 1 Tools, 2 More, 3 View
         int shelfColumns = 1;
         std::array<ImVec2, ui2027::kFamilyCount + 2> tileCenter{}; // the shelf's tiles, as last drawn (the tests press and drag from them)
         int dockRows = 1;
