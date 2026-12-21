@@ -3,6 +3,7 @@
 // the bar. A tray is a plain window, not a pop-up: the stroke that closes it still sculpts.
 
 #include "app/App.h"
+#include <IconsLucide.h>
 #include "app/I18n.h"
 #include "app/Shell.h"
 #include "app/Theme.h"
