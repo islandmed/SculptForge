@@ -1477,7 +1477,7 @@ void App::drawPalette_Tool() {
             const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
             partsGroup2027("p27g.solidify", "Solidify", [this, half] { drawSolidifyContents(half); });
             partsGroup2027("p27g.strips", "Panel strips", [this, half] { drawPanelStripsContents(half); },
-                           !doc_.mesh.hasMask() && !doc_.mesh.hasFaceGroups() ? tr("Mask or pick a Face group first") : nullptr);
+                           panel_.source != 2 && !doc_.mesh.hasMask() && !doc_.mesh.hasFaceGroups() ? tr("Mask or pick a Face group first") : nullptr);
         }
         Demo::pushScope("Project");
         partsGroup2027("p27g.project", "Project", [this] { drawProjectContents(); }); // ProjectAll (PanelRetopo.cpp)

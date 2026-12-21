@@ -23,9 +23,8 @@ expect "##alltools"
 expect_text "All tools"
 expect_value all_tools_more > 10
 shot 01_sculpt_pins
-# Dimmed, never hidden: Panel strips wants a mask or a Face group (Boolean only says so with a single Part: a head has two)
+# Dimmed, never hidden (the reasons: at the end, on a plain sphere; a head has two Parts and Face groups)
 expect "Boolean##p27g.boolean"
-expect_not "Needs 2 Parts"
 shot 02_dimmed_reason
 # All tools: the search finds a section by name (and by a control's name), the star pins it
 click "##alltools"
@@ -130,3 +129,9 @@ expect_value pins_count > 10
 expect_value pin_index:tool.param_head == 1     # one move reorders what is on screen, it does not reshuffle the rest
 # Every command is still reachable: the sections left out are in the menus and F3
 action geometry.remesh
+# A plain sphere (one Part, no mask, no Face group): Boolean and Panel strips say why they are dimmed
+run new_sphere subdivisions=3
+run bench reset=true
+wait_idle 20
+expect_text "Needs 2 Parts"
+expect_text "Mask or pick"
