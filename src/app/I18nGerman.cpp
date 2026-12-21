@@ -8678,6 +8678,8 @@ constexpr Entry kGerman[] = {
      "Du hast die App mit diesem Store-Konto gekauft (anderes Gerät, Neuinstallation)? Das fragt den Store erneut ab."},
     {"Free trial, days left: %d. To keep SculptForge after it, own it with one payment: Help > Purchase and restore.",
      "Kostenlose Testphase, verbleibende Tage: %d. Um SculptForge danach zu behalten, kaufe die App mit einer Zahlung: Hilfe > Kauf und Wiederherstellung."},
+    {"Own the app or restore your purchase on this device.",
+     "Kaufe die App oder stelle deinen Kauf auf diesem Gerät wieder her."},
     {"Own the app, restore your purchase on this device or sign in with a member code.",
      "Kaufe die App, stelle deinen Kauf auf diesem Gerät wieder her oder melde dich mit einem Mitgliedscode an."},
     {"Purchase and restore",

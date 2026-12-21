@@ -139,7 +139,7 @@ jobs:
           sudo ./packaging/linux/apt-retry.sh update -qq
           sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build zip >/dev/null
           command -v ccache >/dev/null && command -v ninja >/dev/null || { echo "::error::ccache or ninja did not install (see the apt output above)"; exit 1; } # (CMake would call the compiler broken)
-          mkdir -p ~/.gradle/init.d && cp android/ci-mirror.init.gradle ~/.gradle/init.d/ # (Maven Central rate-limits the runners: 429)
+          mkdir -p ~/.gradle/init.d && cp .github/ci-mirror.init.gradle ~/.gradle/init.d/ # (Maven Central rate-limits the runners: 429)
           echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
       - name: Compiler cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

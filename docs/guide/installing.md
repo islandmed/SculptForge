@@ -76,9 +76,6 @@ the Android build for members from the members' page of the website with the sam
   *Connect once to keep your membership active*.
 - **2 devices per membership.** On a third, SculptForge lists the two (model and the day each was last used) so you can
   sign one out; nothing is signed out unless you pick it.
-- **Yearly members keep the app for good:** after a paid yearly membership ends, the code still opens SculptForge on your
-  devices, without the member perks. A monthly membership's code signs in while it is active; after that SculptForge says
-  the code isn't active.
 - **Your files are always yours:** without a membership, the membership screen still opens, saves and exports your
   scenes; only sculpting waits.
 - **Safe on any network:** only an answer signed by SculptForge's sign-in service, naming your own membership, can end a

@@ -8569,6 +8569,8 @@ constexpr Entry kJapanese[] = {
      "このストアアカウントでアプリを購入済みですか（別の端末、再インストール）？ストアに再確認します。"},
     {"Free trial, days left: %d. To keep SculptForge after it, own it with one payment: Help > Purchase and restore.",
      "無料トライアル、残り日数: %d。終了後も SculptForge を使い続けるには、1回のお支払いで買い切り購入してください: ヘルプ > 購入と復元。"},
+    {"Own the app or restore your purchase on this device.",
+     "アプリの買い切り購入、この端末での購入の復元ができます。"},
     {"Own the app, restore your purchase on this device or sign in with a member code.",
      "アプリの買い切り購入、この端末での購入の復元、メンバーコードでのサインインができます。"},
     {"Purchase and restore",

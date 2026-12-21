@@ -6,6 +6,7 @@
 // Controls sheet (generated from the action registry) and classic
 // shortcut assignment.
 #include <cstdlib>
+#include "app/MemberSignin.h"
 #include "app/IconsUsed.h"
 #include "app/UiScale.h"
 #include "app/NativeDialog.h"
@@ -1273,7 +1274,9 @@ void App::initActions() {
             "a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.");
     if (storebilling::ownOffered()) // (a store build that sells the app itself, once: PanelStoreMembership.cpp)
         add("help.membership", "Purchase and restore...", "Help", nullptr, [this] { showStoreMembership_ = true; }, ICON_LC_KEY_ROUND,
-            nullptr, nullptr, nullptr, "Own the app, restore your purchase on this device or sign in with a member code.");
+            nullptr, nullptr, nullptr,
+            membersignin::enabled() ? "Own the app, restore your purchase on this device or sign in with a member code."
+                                    : "Own the app or restore your purchase on this device."); // (the Google Play build has no sign-in)
     else if (membershipBuild())
         add("help.membership", "Membership...", "Help", nullptr, [this] { showStoreMembership_ = true; }, ICON_LC_HEART, nullptr,
             nullptr, nullptr, "Become a member, restore a membership on this device or manage it in the store.");

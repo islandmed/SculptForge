@@ -7345,6 +7345,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "曾在此商店账号购买过应用（其他设备、重新安装）？这会再次向商店查询。"},
     {"Free trial, days left: %d. To keep SculptForge after it, own it with one payment: Help > Purchase and restore.",
      "免费试用，剩余天数：%d。试用结束后若想保留 SculptForge，请一次付费买断：帮助 > 购买与恢复。"},
+    {"Own the app or restore your purchase on this device.",
+     "买断应用，或在此设备上恢复购买。"},
     {"Own the app, restore your purchase on this device or sign in with a member code.",
      "买断应用、在此设备上恢复购买，或使用会员代码登录。"},
     {"Purchase and restore",

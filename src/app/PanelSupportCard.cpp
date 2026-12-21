@@ -10,6 +10,7 @@
 // The top bar's quiet heart opens Help > Support SculptForge (a member sees a small badge instead).
 // No countdowns, no guilt, nothing pre-selected; Close is always there. Every button only opens one of the fixed
 // links in Support.h in the browser, except "I'm already a member", which is the member builds' GitHub sign-in.
+#include "app/MemberSignin.h"
 #include "app/App.h"
 #include "app/StoreBilling.h"
 #include "app/NativeDialog.h"
@@ -1016,7 +1017,9 @@ bool App::drawSupportHeart(ImVec2 at, float size, ImDrawList* dl) {
     if (storeBuild) {
         if (member) ui::HelpText("Member", nullptr, "Thank you for being a member: you keep SculptForge growing.", "Top bar");
         else if (storebilling::ownOffered())
-            ui::HelpText("Purchase and restore", nullptr, "Own the app, restore your purchase on this device or sign in with a member code.",
+            ui::HelpText("Purchase and restore", nullptr,
+                         membersignin::enabled() ? "Own the app, restore your purchase on this device or sign in with a member code."
+                                                 : "Own the app or restore your purchase on this device.",
                          "Top bar");
         else ui::HelpText("Membership", nullptr, "Members keep SculptForge growing (Help > Membership).", "Top bar");
         if (clicked) showStoreMembership_ = true;

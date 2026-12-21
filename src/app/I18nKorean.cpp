@@ -7699,6 +7699,8 @@ constexpr Entry kKorean[] = {
      "이 스토어 계정으로 앱을 구매하셨나요(다른 기기, 재설치)? 스토어에 다시 확인합니다."},
     {"Free trial, days left: %d. To keep SculptForge after it, own it with one payment: Help > Purchase and restore.",
      "무료 체험, 남은 일수: %d. 체험 후에도 SculptForge를 계속 사용하려면 일회성 결제로 소장하세요: 도움말 > 구매 및 복원."},
+    {"Own the app or restore your purchase on this device.",
+     "앱을 소장하거나, 이 기기에서 구매를 복원하세요."},
     {"Own the app, restore your purchase on this device or sign in with a member code.",
      "앱을 소장하거나, 이 기기에서 구매를 복원하거나, 멤버 코드로 로그인하세요."},
     {"Purchase and restore",

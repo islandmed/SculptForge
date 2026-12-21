@@ -8552,6 +8552,8 @@ constexpr Entry kRussian[] = {
      "Покупали приложение с этой учетной записью магазина (на другом устройстве, после переустановки)? Это повторно запросит данные у магазина."},
     {"Free trial, days left: %d. To keep SculptForge after it, own it with one payment: Help > Purchase and restore.",
      "Бесплатный пробный период, осталось дней: %d. Чтобы сохранить SculptForge после него, купите приложение одним платежом: Справка > Покупка и восстановление."},
+    {"Own the app or restore your purchase on this device.",
+     "Купите приложение или восстановите покупку на этом устройстве."},
     {"Own the app, restore your purchase on this device or sign in with a member code.",
      "Купите приложение, восстановите покупку на этом устройстве или войдите с кодом участника."},
     {"Purchase and restore",
