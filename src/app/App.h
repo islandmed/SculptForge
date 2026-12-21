@@ -795,6 +795,9 @@ private:
     void tickPerfGuard();                                         // once a second: a setting the scene has outgrown is off for now
     void rollBackPerfTrial();                                     // at start: the last session didn't close, its trial settings go off
     void clearPerfTrial();                                        // at a normal quit: the trial settings are proven
+    void setPerfSessionAsleep(bool asleep);                       // to the background and back (an end there is a normal one)
+    bool restorePerfRolledBack();                                 // Restore: false when some stay off (perfRestoreRefused_)
+    std::string perfRestoreRefused_;                              // why, one "Not turned on: ..." line each
     void drawPerfRollbackNote();                                  // the note along the bottom (PanelSupport.cpp)
     PerfFlags perfGuardOff_;                                      // on in the prefs, off for now (tickPerfGuard)
     std::string perfGuardWhy_;                                    // why, for Preferences > Performance

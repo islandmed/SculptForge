@@ -234,8 +234,8 @@ void onSignal(int sig, siginfo_t* info, void*) {
             rawWriteNumber((unsigned long long)sig, 10);
             rawWrite(", code ");
             rawWriteNumber((unsigned long long)(info->si_code < 0 ? -info->si_code : info->si_code), 10);
-            rawWrite(info->si_code < 0 ? " (sent by a process, pid " : " (from the program, address ");
-            if (info->si_code < 0) rawWriteNumber((unsigned long long)info->si_pid, 10);
+            rawWrite(info->si_code <= 0 ? " (sent by a process, pid " : " (from the program, address "); // (0: a plain kill)
+            if (info->si_code <= 0) rawWriteNumber((unsigned long long)info->si_pid, 10);
             else rawWriteNumber(reinterpret_cast<unsigned long long>(info->si_addr), 16);
             rawWrite(")\n");
         }

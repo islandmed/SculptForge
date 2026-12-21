@@ -291,6 +291,7 @@ struct UiPrefs {
     // turns them back on or dismisses the note (app/PerfSafety.h, App::rollBackPerfTrial).
     PerfFlags perfTrial;
     PerfFlags perfRolledBack;
+    bool perfSessionAsleep = false; // saved on the way to the background with a trial open: a phone or tablet ending it there is no crash
     // Dynamic topology (Draw palette): false = the detail follows the brush size on screen (dynamic topology);
     // true = one detail size for the whole mesh.
     bool dyntopoConstantDetail = false;

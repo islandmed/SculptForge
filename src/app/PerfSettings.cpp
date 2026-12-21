@@ -130,7 +130,40 @@ void App::tickPerfGuard() {
     }
 }
 
+void App::setPerfSessionAsleep(bool asleep) {
+    const bool now = asleep && uiPrefs_.perfTrial.any();
+    if (uiPrefs_.perfSessionAsleep == now) return;
+    uiPrefs_.perfSessionAsleep = now;
+    std::string err;
+    if (!uiConfigPath().empty()) saveUiPrefs(err); // now: the app may be ended at any moment from here
+}
+
+bool App::restorePerfRolledBack() {
+    PerfFlags back;
+    perfRestoreRefused_.clear();
+    for (bool PerfFlags::* f : kAll) {
+        if (!(uiPrefs_.perfRolledBack.*f)) continue;
+        if (setPerfPref(f, true, false)) {
+            back.*f = true;
+            uiPrefs_.perfRolledBack.*f = false;
+        } else {
+            perfRestoreRefused_ += (perfRestoreRefused_.empty() ? "" : "\n") + status_; // it stays off, and stays listed
+        }
+    }
+    if (!perfRestoreRefused_.empty()) return false; // (the status line keeps the refusal)
+    status_ = perfFlagNames(back) + " on again";
+    return true;
+}
+
 void App::rollBackPerfTrial() {
+    // Android and iPadOS end a background app without a word (no closing line in the log): that session ended normally.
+    if (uiPrefs_.perfSessionAsleep) {
+        uiPrefs_.perfSessionAsleep = false;
+        uiPrefs_.perfTrial = PerfFlags();
+        std::string err;
+        if (!uiConfigPath().empty()) saveUiPrefs(err);
+        return;
+    }
     // (UI tests: SF_TEST_LAST_SESSION_CRASHED=1 says the last session did not close, as `restart` starts again)
     const char* forced = std::getenv("SF_TEST_LAST_SESSION_CRASHED");
     if (!crashlog::previousCrashed() && !(forced && *forced == '1')) return; // the last session closed: whatever it had on is proven
@@ -167,14 +200,14 @@ void App::drawPerfRollbackNote() {
         ImGui::Spacing();
         ImGui::TextWrapped("%s", "They are experimental; the log (Help > Open log folder) says what happened. Restore turns them back on, "
                            "here or any time in Preferences > Performance.");
+        if (!perfRestoreRefused_.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+            ImGui::TextWrapped("%s", perfRestoreRefused_.c_str());
+            ImGui::PopStyleColor();
+        }
         ImGui::Spacing();
         if (ImGui::Button(tr("Restore"), ImVec2(0.0f, ui::TouchHit(0.0f)))) {
-            for (bool PerfFlags::* f : kAll)
-                if (uiPrefs_.perfRolledBack.*f) setPerfPref(f, true, false);
-            const PerfFlags back = uiPrefs_.perfRolledBack;
-            uiPrefs_.perfRolledBack = PerfFlags();
-            status_ = perfFlagNames(back) + " on again";
-            open = false;
+            if (restorePerfRolledBack()) open = false; // (refused ones keep the note up, with why)
         }
         ImGui::SameLine();
         if (ImGui::Button(tr("Performance settings##bigmesh"), ImVec2(0.0f, ui::TouchHit(0.0f)))) {

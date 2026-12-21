@@ -2288,7 +2288,7 @@ void App::windowVisibilityEvent(const SDL_Event& event) {
         windowHidden_ = true;
         break;
     case visibility::Change::Shown:
-        if (!away) windowHidden_ = false;
+        if (!away) windowHidden_ = false, setPerfSessionAsleep(false);
         break;
     case visibility::Change::None:
         break;
@@ -2303,6 +2303,7 @@ void App::saveForBackground() {
     autosaveTimer_ = std::max(autosaveTimer_, float(std::max(autosaveMinutes_, 1)) * 60.0f);
     autosaveRevision_ = ~uint64_t(0);
     tickProject(0.0f);
+    setPerfSessionAsleep(true);
     autosavePrefs(true);
 #ifdef SF_IOS
     markBackgroundSaved(); // (after the autosave: the next start restores it without the crash prompt)
@@ -2424,6 +2425,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         trimProcessMemory();
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
+        setPerfSessionAsleep(false);
 #ifdef SF_IOS
         inBackground_ = false;
         windowHidden_ = window_ && (SDL_GetWindowFlags(window_) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN));

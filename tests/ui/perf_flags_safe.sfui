@@ -39,6 +39,22 @@ wait 1.5
 expect_value perf_guard_off == 0
 expect_value fast_upload == 1
 
+# A phone or tablet ends a background app without a word: that is no crash. Back in front, the trial is open again.
+app_background
+expect_value perf_asleep == 1
+app_foreground
+expect_value perf_asleep == 0
+
+# A start after a session that was ended in the background: the settings stay on, no note.
+env SF_TEST_LAST_SESSION_CRASHED 1
+restart data/prefs/ui_perf_trial_asleep.json
+wait 1.5
+expect_value fast_upload == 1
+expect_value keep_strokes_editable == 1
+expect_value perf_rolled_back == 0
+expect_value perf_trial == 0
+expect_value perf_rollback_note_open == 0
+
 # A start after a session that did not close: the trial's settings are off again (Fast Upload, Keep Strokes Editable); Fast Big
 # Brushes was not on trial and stays. The note says so and Restore puts them back.
 env SF_TEST_LAST_SESSION_CRASHED 1
@@ -53,7 +69,17 @@ expect_value perf_rollback_note_open == 1
 expect_text "The last start crashed"
 expect_text "Keep Strokes Editable, Fast Upload"
 shot perf_rollback_note
+# Restore with no room: they stay off, stay listed, and the note says why.
+env SF_AVAILABLE_MEMORY_MB 1
+wait 1.5
+click "Restore"
+expect_value fast_upload == 0
+expect_value perf_rolled_back == 1
+expect_value perf_rollback_note_open == 1
+expect_text "Not turned on: Fast Upload"
+shot perf_restore_refused
 env SF_AVAILABLE_MEMORY_MB 12000
+wait 1.5
 click "Restore"
 expect_value fast_upload == 1
 expect_value keep_strokes_editable == 1

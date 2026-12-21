@@ -372,6 +372,7 @@
       "fastUpload": false,
       "fastBigBrushes": false
     },
+    "perfSessionAsleep": false,
     "dyntopoConstantDetail": false,
     "flatShading": false,
     "viewportCursor": 0,

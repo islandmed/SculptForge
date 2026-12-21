@@ -314,11 +314,11 @@ void App::drawPerformanceSection() {
         ImGui::PushID("perf.rollback");
         const bool restore = ImGui::SmallButton(tr("Restore"));
         ImGui::PopID();
-        if (restore) {
-            for (bool PerfFlags::* f : {&PerfFlags::keepStrokesEditable, &PerfFlags::backgroundPreview, &PerfFlags::fastUpload,
-                                        &PerfFlags::fastBigBrushes})
-                if (uiPrefs_.perfRolledBack.*f) setPerfPref(f, true, false);
-            uiPrefs_.perfRolledBack = PerfFlags();
+        if (restore) restorePerfRolledBack();
+        if (!perfRestoreRefused_.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+            ImGui::TextWrapped("%s", perfRestoreRefused_.c_str());
+            ImGui::PopStyleColor();
         }
     }
 

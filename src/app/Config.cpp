@@ -274,6 +274,7 @@ Json toJson(const UiPrefs& p) {
     j.set("fastBigBrushes", p.fastBigBrushes);
     j.set("perfTrial", perfFlagsToJson(p.perfTrial));
     j.set("perfRolledBack", perfFlagsToJson(p.perfRolledBack));
+    j.set("perfSessionAsleep", p.perfSessionAsleep);
     j.set("dyntopoConstantDetail", p.dyntopoConstantDetail);
     j.set("flatShading", p.flatShading);
     j.set("viewportCursor", double(p.viewportCursor));
@@ -493,6 +494,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.fastBigBrushes = j["fastBigBrushes"].asBool(p.fastBigBrushes);
     p.perfTrial = perfFlagsFromJson(j["perfTrial"]);
     p.perfRolledBack = perfFlagsFromJson(j["perfRolledBack"]);
+    p.perfSessionAsleep = j["perfSessionAsleep"].asBool(false);
     p.dyntopoConstantDetail = j["dyntopoConstantDetail"].asBool(p.dyntopoConstantDetail);
     p.flatShading = j["flatShading"].asBool(p.flatShading);
     p.viewportCursor = std::clamp(int(j["viewportCursor"].asNumber(p.viewportCursor)), 0, 1);
