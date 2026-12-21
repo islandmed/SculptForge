@@ -685,7 +685,7 @@ def run_remeasure(paths, time_limit, warnings_path):
         scale = max(1.0, budget / 20.0)
         tests = load_tests(build, args)
         if tests is None:
-            unmeasured += [n for _, n in slow]
+            lost.append(f"{os.path.basename(path)}: ctest can't list its tests")
             continue
         missed = []
         with tempfile.TemporaryDirectory() as tmp:
@@ -706,7 +706,7 @@ def run_remeasure(paths, time_limit, warnings_path):
                 over.append(n)
                 print(f"over budget: {n} {d:.1f} s, over {why} (wait on events, use a smaller mesh, split it, or label it nightly)")
     if lost:
-        report(f"remeasure: the test step left no list ({' '.join(lost)}): not measured", red=True)
+        report(f"remeasure: no usable list from the test step ({', '.join(lost)}): not measured", red=True)
     if unmeasured:
         report(f"remeasure ran out of time: not measured{named(unmeasured)}", red=True)
     if over or not (lost or unmeasured):
@@ -979,7 +979,7 @@ def self_test_two_steps():
             time.sleep(1.5)
             assert not os.path.exists(alive), "the timed-out test's process was left running"
             rc, said = run("--remeasure", pending, os.path.join(d, "absent.json"), "--time-limit", "60")
-            assert rc == 1 and "left no list (absent.json): not measured" in said and "1 over budget" in said, (rc, said)
+            assert rc == 1 and "no usable list from the test step (absent.json): not measured" in said and "1 over budget" in said, (rc, said)
             left["slow"] = []
             json.dump(left, open(pending, "w"))
             rc, said = run("--remeasure", pending)
