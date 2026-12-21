@@ -14,25 +14,26 @@ start=$(date +%s); result=green; failed=""
 launcher=(); command -v ccache >/dev/null && launcher=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 gen=(); [ ! -f "$b/CMakeCache.txt" ] && gen=(-G Ninja)
 # The last two add member sign-in (only its one file compiles again) and run its flows alone: a code that says the app is
-# theirs opens the gate with the option on, never with it off.
-for pass in OFF:OFF ON:OFF ON:ON OFF:ON; do
-  own=${pass%:*}; signin=${pass#*:}; name=own-$own; only='^ui_store_'
+# theirs opens the gate with the option on, never with it off. "members" is the members' APK: sign-in is its gate, no store.
+for pass in OFF:OFF ON:OFF ON:ON OFF:ON members; do
+  own=${pass%:*}; signin=${pass#*:}; billing=ON; name=own-$own; only='^ui_store_'
   if [ "$signin" = ON ]; then name=own-$own-signin; only='^ui_store_signin_'; fi
   # (the iPad's build: its screen is the longest, so what it shows and the keyboard are checked on it too)
   [ "$pass" = ON:ON ] && only='^ui_(store_signin_|signin_keyboard_|store_gate_fit_)'
+  if [ "$pass" = members ]; then own=OFF; signin=ON; billing=OFF; name=members; only='^ui_member_signin_gate$'; fi
   log="$out/$name.log"
   if ! { cmake -S . -B "$b" "${gen[@]}" -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF "${launcher[@]}" \
-           -DSCULPTFORGE_STORE_BILLING=ON -DSCULPTFORGE_STORE_GATE=OFF -DSCULPTFORGE_EXTERNAL_PAYMENT_LINKS=OFF \
+           -DSCULPTFORGE_STORE_BILLING=$billing -DSCULPTFORGE_STORE_GATE=OFF -DSCULPTFORGE_EXTERNAL_PAYMENT_LINKS=OFF \
            -DSCULPTFORGE_STORE_OWN=$own -DSCULPTFORGE_MEMBER_SIGNIN=$signin && cmake --build "$b" --parallel 4 --target sculptforge; } > "$log" 2>&1; then
     result=red; failed+=" store_build_$name"
-    { echo "== store build, SCULPTFORGE_STORE_OWN=$own, MEMBER_SIGNIN=$signin"; grep -E -A3 'error|FAILED' "$log" | head -100; } >> "$out/output.txt"
+    { echo "== store build, $name: SCULPTFORGE_STORE_OWN=$own, MEMBER_SIGNIN=$signin"; grep -E -A3 'error|FAILED' "$log" | head -100; } >> "$out/output.txt"
     break
   fi
   gen=()
   if ! SDL_VIDEO_DRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
        ctest --test-dir "$b" -j 4 -R "$only" --no-tests=error --output-on-failure > "$out/ctest-$name.log" 2>&1; then
     result=red; failed+=" store_flows_$name"
-    { echo "== store flows, SCULPTFORGE_STORE_OWN=$own, MEMBER_SIGNIN=$signin"; tail -80 "$out/ctest-$name.log"; } >> "$out/output.txt"
+    { echo "== store flows, $name: SCULPTFORGE_STORE_OWN=$own, MEMBER_SIGNIN=$signin"; tail -80 "$out/ctest-$name.log"; } >> "$out/output.txt"
   fi
   grep -E 'tests passed|tests failed' "$out/ctest-$name.log" | sed "s/^/store flows, $name: /"
 done
