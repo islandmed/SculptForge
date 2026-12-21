@@ -149,7 +149,10 @@ bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, 
 
     // A dense line, then dabs `spacing` dab radii apart along it (wider when the line would need too many; with `fit`
     // the whole number of dabs that covers it, each in the middle of its own equal share of the line).
-    const float spacing = std::max(o.spacing >= 0.0f ? o.spacing : recipe ? recipe->spacing : 0.15f, 0.02f);
+    // Roll (core/RollStroke.h): one whole alpha per tile along the curve, its top along it (a stamp is 2 radii long), the first
+    // tile starting at the curve's end; with `fit` each tile takes an equal share of the line.
+    const bool roll = o.alpha.roll;
+    const float spacing = roll ? 2.0f : std::max(o.spacing >= 0.0f ? o.spacing : recipe ? recipe->spacing : 0.15f, 0.02f);
     const std::vector<TubeSample> line = tubeCenterline(shape, std::max(thinnest * 0.25f, 1e-6f));
     if (line.empty()) return error = "Brush along curve: the curve can't be followed", false;
     double length = 0.0, reach = 0.0;
@@ -165,14 +168,15 @@ bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, 
     };
     auto local = [&](const TubeSample& s) { return glm::vec3(toLocal * glm::vec4(s.position, 1.0f)); };
     std::vector<Spot> spots;
-    if (o.fit && reach > 0.0) {
+    if ((o.fit || roll) && reach > 0.0) {
         const double n = std::clamp(std::round(reach), 1.0, double(kCurveBrushMaxDabs));
-        result.spacing = float(double(spacing) * reach / n);
-        double done = 0.0, next = 0.5 * reach / n; // (in dabs' worth of line)
+        const double share = o.fit ? reach / n : 1.0; // (Roll without fit: whole tiles from the start, the last one when half of it is left)
+        result.spacing = float(double(spacing) * share);
+        double done = 0.0, next = 0.5 * share; // (in dabs' worth of line)
         for (size_t i = 1; i < line.size() && spots.size() < size_t(n); ++i) {
             const double seg = glm::distance(line[i].position, line[i - 1].position) * scale /
                                (spacing * dabRadius(0.5f * (line[i].radius + line[i - 1].radius)));
-            for (; seg > 0.0 && spots.size() < size_t(n) && next <= done + seg; next += reach / n) {
+            for (; seg > 0.0 && spots.size() < size_t(n) && next <= done + seg; next += share) {
                 const float t = float((next - done) / seg);
                 spots.push_back({glm::mix(local(line[i - 1]), local(line[i]), t), glm::mix(line[i - 1].radius, line[i].radius, t)});
             }
@@ -237,6 +241,7 @@ bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, 
     base.invert = o.invert;
     base.frontFacesOnly = recipe && recipe->frontFacesOnly;
     base.alpha = &doc.brushAlpha;
+    if (roll) base.focal = -1.0f; // (Falloff off: each tile fills its square, so the next one meets it)
     base.vdm = doc.brushVdm.get();
 
     // The alpha's top: along the curve (Follow stroke direction) or one direction (up), then Angle and its jitter.
@@ -249,7 +254,7 @@ bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, 
     bool haveLast = false;
     for (size_t si = 0; si < spots.size(); ++si) {
         const Spot& s = spots[si];
-        const float jitter = alphaJitterAngle(o.alpha.jitter, seed); // (drawn for every stamp: a miss doesn't shift the rest)
+        const float jitter = alphaJitterAngle(roll ? 0.0f : o.alpha.jitter, seed); // (drawn for every stamp: a miss doesn't shift the rest)
         const float radius = dabRadius(s.radius);
         glm::vec3 at, normal;
         // The curve lies on the surface, or within a few dab radii of it (a curve snapped half sunk, or drawn just off it).
@@ -268,7 +273,7 @@ bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, 
             return glm::length(v) > 1e-6f ? glm::normalize(v) : glm::vec3(0.0f);
         };
         glm::vec3 up(0.0f);
-        if (o.alpha.followStroke) // the line's direction here (across the neighbours), else the way the stroke came
+        if (o.alpha.followStroke || roll) // the line's direction here (across the neighbours), else the way the stroke came
             up = onSurface(spots[std::min(si + 1, spots.size() - 1)].p - spots[si > 0 ? si - 1 : 0].p);
         else
             up = onSurface(worldUp);
@@ -365,6 +370,7 @@ CommandResult curveStrokeCommand(Document& doc, const Args& a) {
     o.alpha.followStroke = argBool(a, "alpha_follow", true);
     o.alpha.angle = float(argNumber(a, "alpha_angle", 0.0));
     o.alpha.jitter = float(argNumber(a, "alpha_jitter", 0.0));
+    o.alpha.roll = argBool(a, "roll", false);
     o.alpha.clamp();
     o.alphaSeed = uint32_t(std::max(1.0, argNumber(a, "alpha_seed", 1.0)));
     o.reapply = argBool(a, "reapply", true);
@@ -461,6 +467,7 @@ void registerCurveBrushCommands(CommandRegistry& reg) {
               {"alpha_follow", T::Bool, "Turn the alpha's top along the curve (default true); false keeps it pointing up on the surface.", false},
               {"alpha_angle", T::Number, "Turn the alpha by this many degrees (-180..180, counter-clockwise seen from outside; default 0).", false},
               {"alpha_jitter", T::Number, "Turn each stamp by a random amount up to this many degrees either way (0..180; default 0).", false},
+              {"roll", T::Bool, "Roll: lay the alpha along the curve as one continuous strip, one whole alpha per tile with its top along the curve (spacing is not used; fit rounds the tiles to equal shares; default false).", false},
               {"alpha_seed", T::Number, "Seed of the random turns (default 1: the same curve gives the same stroke).", false},
               {"symmetry", T::String, "Mirror axes, e.g. \"x\" (default none; a curve with a mirror copy adds x).", false},
               {"reapply", T::Bool, "Put back the last stroke from this curve first, when the surface is still as it left it (default true).", false}},

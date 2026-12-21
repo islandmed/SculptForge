@@ -395,7 +395,7 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     // The cells, greedily packed into rows no wider than the canvas.
     struct Cell { float w; int kind; };
     const bool dyn = doc_.sculptor.dyntopo.enabled;
-    std::vector<Cell> cells = {{112.0f * s, 0}, {126.0f * s, 6}, {172.0f * s, 1}, {172.0f * s, 2}, {172.0f * s, 3}, {88.0f * s, 4}};
+    std::vector<Cell> cells = {{112.0f * s, 0}, {126.0f * s, 6}, {172.0f * s, 1}, {172.0f * s, 2}, {172.0f * s, 3}, {88.0f * s, 4}, {108.0f * s, 7}};
     if (dyn) cells.push_back({150.0f * s, 5});
     const float maxInner = std::max(220.0f * s, std::min(canvas.w - 2.0f * margin, 1000.0f * s) - 2.0f * pad);
     std::vector<std::vector<Cell>> rows(1);
@@ -523,6 +523,7 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                     ImGui::SetNextItemWidth(c.w);
                     drawDetailSlider("##dock2027.detail");
                     break;
+                case 7: ui::ActionButton(*this, "stroke.roll", ImVec2(c.w, rowH)); break; // Roll (core/RollStroke.h)
                 default: ui::Segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z"}, c.w); break;
                 }
                 ImGui::PopID();

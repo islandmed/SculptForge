@@ -8605,6 +8605,17 @@ constexpr Entry kKorean[] = {
      "2027 미리보기를 끄고 레이아웃을 원래 그대로 되돌립니다"},
     {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
      "2027 미리보기를 끄고 켤 때 그대로 레이아웃을 되돌립니다: 선반, 트레이, 내 패널, 패널 크기와 창 위치, 저장한 레이아웃(미리보기는 건드리지 않습니다)."},
+    // --- Roll stroke (Stroke settings) ---
+    {"Roll stroke",
+     "롤 스트로크"},
+    {"Roll stroke width follows pressure",
+     "롤 스트로크 너비에 필압 적용"},
+    {"A harder press lays a wider strip.",
+     "더 세게 누를수록 더 넓은 띠가 그려집니다."},
+    {"Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+     "곡선을 따라 알파를 끊김 없는 하나의 띠로 배치합니다(스탬프당 전체 알파 1개). 간격은 사용되지 않습니다."},
+    {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
+     "테이프처럼 스트로크를 따라 알파를 빈틈없이 하나씩 이어 배치합니다: 솔기, 스티치, 지퍼, 트레드를 한 줄의 띠로 표현할 수 있습니다. 도트 및 레이지 스트로크 유형에서 작동합니다."},
 };
 
 } // namespace

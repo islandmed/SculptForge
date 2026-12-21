@@ -79,6 +79,7 @@
 #include "core/SelectionSets.h"
 #include "core/StrokePopup.h"
 #include "core/Stroke.h"
+#include "core/RollStroke.h"
 #include "core/StrokePath.h"
 #include "core/SurfaceCursor.h"
 #include "core/Controller.h"
@@ -329,7 +330,9 @@ private:
     bool airMoved_ = false;           // it moved past the click slop (a Ctrl+click still inverts the mask)
     float airX_ = 0.0f, airY_ = 0.0f; // where it was pressed
     void strokeTo(float x, float y);
-    void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false); // pressure < 0: strokePressure()
+    // pressure < 0: strokePressure(). A Roll tile (core/RollStroke.h) is `roll`: its alpha turned by rollAngle, a whole tile.
+    void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false, bool roll = false, float rollAngle = 0.0f);
+    void dabAt(const PathDab& d) { dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle); }
     void endStroke();
     // Dynamic topology (dynamic topology, core/Dyntopo.h): turns it on or off (not on a mesh with
     // subdivision levels), saying so in the status bar; the Detail slider.
@@ -567,10 +570,12 @@ private:
     // Dabs are placed along the pointer's path (strokePath_), queued, and worked through for a limited time per
     // frame in the interactive loop, so a stroke on a huge mesh keeps its curve (core/StrokePath.h).
     StrokePath strokePath_;
+    bool rollStroke_ = false; // this stroke rolls (set at the press: Dots or Lazy stroke with Roll on)
+    RollTiler rollTiler_; // Roll (AlphaOptions::roll): the stroke lays tiles between the path's marks; rollTiler_.active() while it does
     DabQueue dabQueue_;
     double fusedDabs_ = 64.0; // how many dabs a fused batch takes (AsyncStroke.cpp: sized to kFusedBatchSeconds)
     double lastDabsQueued_ = 0.0; // when pumpStroke last handed the solver dabs (catch-up waits for a pause)
-    std::vector<PathDab> strokeScratch_;
+    std::vector<PathDab> strokeScratch_, rollScratch_;
     std::vector<glm::vec2>* strokeProbe_ = nullptr; // --measure-stroke: where each dab went (screen)
     std::vector<float>* strokeRadiusProbe_ = nullptr; // ... and its brush radius (px)
     std::vector<uint8_t>* strokeHitProbe_ = nullptr; // ... and whether it reached the surface (Help > Benchmark: 0 = off the model)

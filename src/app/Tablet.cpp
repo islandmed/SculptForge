@@ -558,7 +558,8 @@ void App::firstDab(float x, float y) {
         beginMaskStamp(x, y); // the stamp types of a mask stroke (PanelMasking.cpp)
         return;
     }
-    if (asyncStroke_) dabQueue_.push({x, y, lastStrokePressure_, true}); // the solver thread places it (AsyncStroke.cpp)
+    if (rollStroke_) rollTiler_.begin(x, y, lastStrokePressure_); // Roll: the strip begins here (core/RollStroke.h)
+    else if (asyncStroke_) dabQueue_.push({x, y, lastStrokePressure_, true}); // the solver thread places it (AsyncStroke.cpp)
     else dabAt(x, y, lastStrokePressure_, true);
 }
 

@@ -8264,6 +8264,17 @@ constexpr Entry kSimplifiedChinese[] = {
      "关闭 2027 预览，并把你的布局原样恢复"},
     {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
      "关闭 2027 预览，并把你的布局恢复成开启时的样子：工具架、托盘、我的面板、面板大小和窗口位置，以及你已保存的布局（预览绝不会改动它）。"},
+    // --- Roll stroke (Stroke settings) ---
+    {"Roll stroke",
+     "滚印笔画"},
+    {"Roll stroke width follows pressure",
+     "滚印笔画宽度跟随压感"},
+    {"A harder press lays a wider strip.",
+     "按压越重，绘制的条带越宽。"},
+    {"Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+     "沿曲线将 Alpha 铺成一条连续不断的条带，每次印记为一个完整 Alpha。不使用间距。"},
+    {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
+     "沿笔画像胶带一样铺开 Alpha，一个接一个完整连接无间隙：一条即可画出接缝、缝线、拉链和花纹。适用于点状和延迟笔画类型。"},
 };
 
 } // namespace

@@ -8758,6 +8758,17 @@ constexpr Entry kSpanish[] = {
      "Desactiva la vista previa 2027 y deja tu diseño exactamente como estaba"},
     {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
      "Desactiva la vista previa 2027 y deja tu diseño exactamente como estaba al activarla: estantes, bandejas, Mi panel, tamaños de paneles y posiciones de ventanas, y tu diseño guardado (la vista previa nunca lo toca)."},
+    // --- Roll stroke (Stroke settings) ---
+    {"Roll stroke",
+     "Trazo de rodillo"},
+    {"Roll stroke width follows pressure",
+     "El ancho del trazo de rodillo sigue la presión"},
+    {"A harder press lays a wider strip.",
+     "Una mayor presión traza una tira más ancha."},
+    {"Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+     "Coloca el alfa a lo largo de la curva como una tira continua, un alfa completo por sello. No se usa el Espaciado."},
+    {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
+     "Coloca el alfa a lo largo del trazo como una cinta, un alfa completo tras otro sin huecos: costuras, puntadas, cremalleras y bandas de rodadura en una sola tira. Funciona con los tipos Puntos y Trazo perezoso."},
 };
 
 } // namespace
