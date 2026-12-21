@@ -387,20 +387,18 @@ std::vector<AssetEntry> LibraryBrowser::entries(App& app) {
         out.push_back(up);
         const LibraryTab tab = place_.tab;
         if (place_.folder == app.library_.starter) {
-            // In the set's order (heads first), named as the set names them.
+            // The Parametric Head first (core/GnmHead.h), then the set's order (heads first), named as the set names them.
+            AssetEntry h;
+            h.kind = AssetKind::Project;
+            h.name = "Parametric Head";
+            h.path = utf8(fsPath(place_.folder) / (std::string(kGnmHeadStarterId) + kProjectExtension));
+            out.push_back(std::move(h));
             for (const StarterMesh& m : starterMeshes()) {
                 AssetEntry e;
                 e.kind = AssetKind::Project;
                 e.name = m.name;
                 e.path = utf8(fsPath(place_.folder) / (std::string(m.id) + kProjectExtension));
                 out.push_back(std::move(e));
-                if (std::string_view(m.id) == "human-head") { // the Parametric Head next to it (core/GnmHead.h)
-                    AssetEntry h;
-                    h.kind = AssetKind::Project;
-                    h.name = "Parametric Head";
-                    h.path = utf8(fsPath(place_.folder) / (std::string(kGnmHeadStarterId) + kProjectExtension));
-                    out.push_back(std::move(h));
-                }
             }
         } else if (place_.folder == app.library_.mannequins) {
             // The figures in their order (bodies first), their files written on the first visit (the thumbnails).

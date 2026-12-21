@@ -1029,6 +1029,7 @@ void App::drawPalette_File() {
     menuAction(*this, "file.new_sphere");
     menuAction(*this, "file.new_plane");
     if (const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); ImGui::BeginMenu(tr("New from Starter Mesh"))) {
+        menuAction(*this, "head.new"); // the Parametric Head first: shaped with sliders (PanelParamHead.cpp)
         for (const StarterMesh& m : starterMeshes()) {
             if (ImGui::MenuItem((std::string(m.name) + "##starter." + m.id).c_str())) {
                 const std::string id = m.id;
@@ -1037,7 +1038,6 @@ void App::drawPalette_File() {
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", m.description);
         }
         ImGui::Separator();
-        menuAction(*this, "head.new"); // shaped with sliders first (PanelParamHead.cpp)
         menuAction(*this, "file.new_starter");
         ImGui::EndMenu();
     }
@@ -1491,6 +1491,10 @@ void App::drawPalette_Tool() {
         partsGroup2027("p27g.project", "Project", [this] { drawProjectContents(); }); // ProjectAll (PanelRetopo.cpp)
         Demo::popScope();
     } });
+    sec("tool.param_head", "Parametric Head", [&] { if (subpalette("tool.param_head", "Parametric Head")) { // (near the top, under Parts: the owner, 12-20)
+        tray::Section section;
+        drawParamHeadContents(); // PanelParamHead.cpp
+    } });
     sec("tool.garments", "Garments", [&] { if (subpalette("tool.garments", "Garments")) {
         tray::Section section;
         Demo::pushScope("Garments");
@@ -1674,10 +1678,6 @@ void App::drawPalette_Tool() {
         Demo::pushScope("Scatter");
         drawScatterContents(); // PanelScatter.cpp
         Demo::popScope();
-    } });
-    sec("tool.param_head", "Parametric Head", [&] { if (subpalette("tool.param_head", "Parametric Head")) { // (last: added after 0.16.16, the sections above keep their places)
-        tray::Section section;
-        drawParamHeadContents(); // PanelParamHead.cpp
     } });
     runToolSections(secs);
 }
