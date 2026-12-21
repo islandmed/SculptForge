@@ -7,6 +7,7 @@ env SF_SWITCH_2027 1
 restart
 wait 1.0
 expect_value preview2027 == 1
+expect_value old_look_frames == 0
 expect_value start_pick == 1
 expect_not "Back to my layout##switch2027.back"
 shot 01_new_install_card

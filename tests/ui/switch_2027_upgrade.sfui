@@ -26,6 +26,7 @@ env SF_SWITCH_2027 1
 restart
 wait 1.0
 expect_value preview2027 == 1
+expect_value old_look_frames == 0
 expect_value preview_before_file == 1
 expect "Back to my layout##switch2027.back"
 expect "##p27.back_btn"

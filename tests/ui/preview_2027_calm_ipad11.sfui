@@ -31,20 +31,20 @@ expect_value undo_steps == 1
 expect_value p27_clear == 1
 wait 1.0
 shot 02_calm_after_stroke
-# A tight view (the first start's bar and hint line): the dock waits as its pill; opening it folds the shelf (as in the other 2027 iPad tests).
-touch_tap "##dock2027.show"
+# The labelled More opens its tray over the bar.
+touch_tap "More##bar2027.more"
 wait 0.6
-expect_value p27_dock_t == 1
+expect_value bar_tray == 2
 expect_value p27_clear == 1
-shot 02b_dock_open
-# More space by touch: the dock's labeled More space button, and the pill's labeled Show panels.
+shot 02b_more_open
+# More space by touch: the button in More; the bar stays, with its labeled Show panels.
 touch_tap "##dock2027.space"
 wait 0.6
 expect_value more_space == 1
-expect_value p27_pill_t == 1
+expect_value bar_tray == 0
 expect_value p27_dock_w > 0
 shot 03_more_space_pill
-touch_tap "##pill2027.show"
+touch_tap "##bar2027.showpanels"
 wait 0.6
 expect_value more_space == 0
 expect_value p27_dock_t == 1

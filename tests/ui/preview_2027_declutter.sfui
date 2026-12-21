@@ -14,11 +14,20 @@ expect_not "1##ui.preset.1"
 expect_not "3##ui.preset.3"
 expect_not "More##shelf.more"
 expect_not "##shelf2027.library"
+click "Brush##bar2027.brush"
+wait_idle 10
 expect "##dock2027.library"
-expect "R##transform.symmetry_radial"
+key escape
+wait_idle 10
+expect_value bar_tray == 0
 expect "X##transform.symmetry_x"
 expect_value title_overlaps == 0
 expect_value view_figure == 0                   # (the View Figure is off in the calm layout until asked for: the axes gizmo orients the view)
+click "More##bar2027.more"
+wait_idle 10
+expect "R##transform.symmetry_radial"          # (in More until it is starred into the bar)
+key escape
+wait_idle 10
 shot 01_one_home
 # The rail's View list: Wire stays, Solo and the Mask overlay are not there (Parts has Solo, the Tool Shelf the mask tool)
 click "View##widget.view_fold"

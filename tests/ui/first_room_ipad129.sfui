@@ -21,17 +21,27 @@ expect_value library_open == 0
 expect_value free_canvas_pct >= 65
 expect_value model_bottom_clear >= 0
 expect_value p27_clear == 1
+expect_not "##shelf.more"                  # (room in the top row: nothing is folded away, so no second "More")
 shot 01_upright
 touch_stroke 0.45 0.45 0.55 0.45
 wait 0.5
 expect_value undo_steps == 1
-# the labelled More opens the whole dock: two rows, under 22% of an upright screen
-touch_tap "##dock2027.show"
+# dragging Size or Intensity with a finger shows the value above it
+expect_value bar_bubbles == 0
+remember "item_fx:##bar2027.size" bx
+remember "item_fy:##bar2027.size" by
+drag $bx+0.04 $by+0.01 $bx+0.08 $by+0.01
+wait 0.5
+expect_value bar_bubbles > 0
+# the labelled More opens a tray over the one-row bar; the bar stays as it was
+touch_tap "More##bar2027.more"
 wait 1.0
-expect_value p27_dock_height_pct <= 22
-expect_value p27_dock_rows <= 2
+expect_value bar_tray == 2
+expect_value bar_tray_clear >= 0          # (the model's middle stays in sight)
+expect_value p27_dock_height_pct <= 8
+expect_value p27_dock_rows == 1
 expect_value p27_clear == 1
-shot 02_dock_open
+shot 02_more_open
 window_size 2732 2048
 touch_display 2732 2048 200
 wait 2.0
@@ -41,9 +51,11 @@ expect_value first_start_popups == 0
 expect_value p27_clear == 1
 expect_value model_bottom_clear >= 0
 shot 03_turned
-expect "##dock2027.hide"
-touch_tap "##dock2027.hide"
+expect_value bar_tray == 2
+expect_value bar_tray_clear >= 0
+touch_tap "More##bar2027.more"
 wait 1.0
+expect_value bar_tray == 0
 expect_value free_canvas_pct >= 65
 window_size 2048 2732
 touch_display 2048 2732 200

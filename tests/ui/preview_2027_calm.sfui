@@ -19,16 +19,20 @@ expect_value p27_clear == 1
 shot 01_calm_open
 
 # The dock holds the family's brushes: a click on Clay (Build family) picks it.
+click "Brush##bar2027.brush"
+wait_idle 5
+expect_value bar_tray == 1
 click "##dock2027.brush0"
 wait_idle 5
+expect_value bar_tray == 0
 shot 02_brush_picked
 
-# Each panel folds on its own and the other stays.
+# The Tool Shelf folds on its own; the bar stays whatever the old Stroke Dock switch says.
 run ui_2027 dock=false
 wait 0.4
-expect_value p27_dock_t == 0
+expect_value p27_dock_t == 1
 expect_value p27_shelf_t == 1
-shot 03_dock_pill
+shot 03_bar_stays
 run ui_2027 dock=true shelf=false
 wait 0.4
 expect_value p27_dock_t == 1
@@ -38,13 +42,13 @@ run ui_2027 shelf=true
 wait 0.4
 expect_value p27_shelf_t == 1
 
-# A fold glides: a few frames after the request neither panel is at its end yet.
-run ui_2027 dock=false
+# A fold glides: a few frames after the request the shelf is at neither end yet.
+run ui_2027 shelf=false
 wait 0.06
-expect_value p27_dock_t > 0
-expect_value p27_dock_t < 1
+expect_value p27_shelf_t > 0
+expect_value p27_shelf_t < 1
 wait 0.4
-run ui_2027 dock=true
+run ui_2027 shelf=true
 wait 0.4
 
 # More space glides: the 3D view eases to its new room over the shell's 0.16 s instead of jumping (shell_motion on: a test has it off by default).
@@ -59,16 +63,15 @@ wait 0.5
 shell_motion off
 expect_value more_space == 0
 
-# More space: one key, every panel away, the pill with its labeled way back; the same key and the pill's button bring everything back.
+# More space: one key, every panel away; the bar stays with its labeled Show panels, and the key or the button brings everything back.
 key shift+tab
 wait 0.5
 expect_value more_space == 1
-expect_value p27_pill_t == 1
 expect_value p27_shelf_t == 0
-expect_value p27_dock_t == 0
+expect_value p27_dock_t == 1
 expect_value focus_mode == 1
 shot 05_more_space
-click "##pill2027.show"
+click "##bar2027.showpanels"
 wait 0.5
 expect_value more_space == 0
 expect_value p27_shelf_t == 1

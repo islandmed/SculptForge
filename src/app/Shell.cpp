@@ -281,6 +281,22 @@ std::string elide(ImFont* font, const std::string& text, float width) {
     return s + "...";
 }
 
+// A rail caption: whole words, smaller where it must (down to 65 %), cut only past that. False when it was cut.
+bool captionFit(ImDrawList* dl, ImFont* font, ImVec2 a, ImVec2 b, ImU32 col, const std::string& text) {
+    if (!font) font = ImGui::GetFont();
+    const float width = b.x - a.x, full = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, text.c_str()).x;
+    if (full <= width) {
+        centredText(dl, font, a, b, col, text.c_str());
+        return true;
+    }
+    const float size = std::max(font->FontSize * 0.65f, font->FontSize * width / full);
+    const bool whole = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str()).x <= width + 0.5f;
+    const std::string shown = whole ? text : elide(font, text, width * font->FontSize / size);
+    const ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.0f, shown.c_str());
+    dl->AddText(font, size, ImVec2(std::floor((a.x + b.x - ts.x) * 0.5f), std::floor((a.y + b.y - ts.y) * 0.5f)), col, shown.c_str());
+    return whole;
+}
+
 // A left shelf caption: at its font's size, else smaller down to 80 % of it (still readable), else none, so a
 // column shrunk to fit (App::shelfFit_) never shows a cut word ("Stan..."); the tile's tooltip names it then.
 // Returns false when it was left out.
@@ -391,10 +407,9 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
         const char* shortName = a.id == "view.turntable" ? "Turn" : a.id == "view.ortho" ? "Ortho" : a.id == "view.floor_grid" ? "Floor"
                                 : a.id == "view.flat_shading" ? "Flat" : nullptr;
         const std::string shown = shortName ? std::string(tr(shortName)) : label;
-        if (!leftShelf)
-            centredText(dl, caption, ImVec2(p0.x, p1.y - capH), ImVec2(p1.x, p1.y - 1.0f * s), fg,
-                        elide(caption ? caption : ImGui::GetFont(), shown, size.x - 2.0f * s).c_str());
-        else if (!fitCaption(dl, caption, ImVec2(p0.x + 1.0f * s, p1.y - capH), ImVec2(p1.x - 1.0f * s, p1.y - 1.0f * s), fg, label) && hovered)
+        if (!leftShelf) {
+            if (!captionFit(dl, caption, ImVec2(p0.x + 1.0f * s, p1.y - capH), ImVec2(p1.x - 1.0f * s, p1.y - 1.0f * s), fg, shown)) ++app.p27_.captionsCut;
+        } else if (!fitCaption(dl, caption, ImVec2(p0.x + 1.0f * s, p1.y - capH), ImVec2(p1.x - 1.0f * s, p1.y - 1.0f * s), fg, label) && hovered)
             ui::ShortcutTooltip(label, app.actions().shortcutText(a.id), true);
         return clicked;
     }
@@ -1098,7 +1113,7 @@ void App::registerShellActions() {
                            const std::string key = argString(a, "look");
                            const looks::LookId id = looks::lookFromKey(key);
                            if (id == looks::LookId::Classic && key != "classic") return {false, "look must be classic, forge, phosphor or blueprint"};
-                           if (id == looks::LookId::Ember) return {false, "the Ember look belongs to the 2027 preview: use ui_2027"};
+                           if (id == looks::LookId::Ember) return {false, "the Ember look belongs to the 2027 interface: use ui_2027"};
                            l.look = int(id);
                            if (id != looks::LookId::Classic) layoutKind = 1;
                        }
@@ -1141,13 +1156,13 @@ void App::registerShellActions() {
                                          (layoutKind == 1 ? ", SculptForge layout" : ", Classic layout")};
                    }});
     commands_.add({"ui_2027",
-                   "The 2027 preview (Preferences > Experimental): the Ember look, the Tool Shelf and the Stroke Dock. Off by default; off puts "
+                   "The 2027 interface (Preferences > Interface): the Ember look, Tools and the bar. On by default; off puts "
                    "the Classic look and layout back as they were.",
                    {{"on", ParamSpec::Type::Bool, "Turn the preview on or off (default: unchanged).", false},
                     {"light", ParamSpec::Type::Bool, "The light variant, Daylight Atelier.", false},
                     {"solid", ParamSpec::Type::Bool, "Solid panels instead of tinted glass.", false},
-                    {"shelf", ParamSpec::Type::Bool, "Show (true) or fold (false) the Tool Shelf.", false},
-                    {"dock", ParamSpec::Type::Bool, "Show (true) or fold (false) the Stroke Dock.", false},
+                    {"shelf", ParamSpec::Type::Bool, "Show (true) or fold (false) Tools.", false},
+                    {"dock", ParamSpec::Type::Bool, "Show (true) or fold (false) the bar.", false},
                     {"flyout", ParamSpec::Type::String, "Open a family's flyout: build, carve, smooth, move, trim or detail; none closes it.", false},
                     {"left_handed", ParamSpec::Type::Bool, "The left-handed layout (for tests).", false},
                     {"calm", ParamSpec::Type::Bool, "The calm layout (one home for each control; the left rail and the brush row fold). Default on with the preview.", false},
@@ -1172,7 +1187,7 @@ void App::registerShellActions() {
                            if (p27_.flyout < 0 && key != "none") return {false, "flyout must be build, carve, smooth, move, trim, detail or none"};
                        }
                        lookDirty_ = true;
-                       return {true, uiPrefs_.preview2027 ? std::string("2027 preview on") : std::string("2027 preview off")};
+                       return {true, uiPrefs_.preview2027 ? std::string("2027 on") : std::string("2027 off")};
                    }});
 
     int count = 0;
@@ -1657,7 +1672,9 @@ CanvasRect App::clearOfOverlaidShelves(CanvasRect c) const {
 void App::drawShell() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     applyPendingLayoutOp(); // (Revert / Reset / Import asked last frame)
+    p27_.captionsCut = 0;
     tickSwitch2027();
+    if (!uiPrefs_.preview2027) ++p27_.oldLookFrames; // (2027 from the very first frame: none, on a new install or once switched)
     if (!pendingIniRestore_.empty()) { // Back to my layout: where every ImGui window was (at the top of the frame, none is being drawn)
         const std::string ini = std::move(pendingIniRestore_);
         pendingIniRestore_.clear();
@@ -2479,6 +2496,17 @@ ShellMetrics App::shellMetrics() const {
         if (touchLayout() && bench2027Base()) m.titleH = std::max(m.titleH, 52.0f); // (the Bench pill is the only Bench switcher on touch: a 44 pt target inside the bar)
         if (libraryBrowser_.open() && !cleanView_) m.libraryH = LibraryBrowser::height(layout_, uiScale_); // (overlaid side shelves start below it)
         if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
+        if (calm2027() && !phone2027() && gap <= 0.0f) { // the tool row and the view rail are the right panel's header
+            bool view = false, wide = false;
+            for (const std::string& id : layout_.rightShelf) {
+                if (id == "sep") continue;
+                if (foldsIntoView(id, true)) view = true;
+                else if (id.rfind("control:", 0) == 0 || id.rfind("widget.tile.", 0) == 0 || id == "widget.color") wide = true;
+                else ++m.headerRail;
+            }
+            m.headerRail = wide ? 0 : m.headerRail + (view ? 1 : 0); // (a slider or a tile on the rail: it needs its column)
+            if (touchLayout()) m.headerCell = m.headerRailRowH = 44.0f, m.headerTopH = 52.0f;
+        }
         return m;
     }
     ShellMetrics m;
@@ -3791,7 +3819,9 @@ void App::drawTray(bool right, const CanvasRect& r) {
             benchHidden_ = 0;
             drawPaletteBody(id);
             drawingTray_ = false;
-            if (benchHidden_ > 0) { // the sections this Bench leaves out: one quiet row, never a silent gap
+            if (id == "tool" && calm2027()) { // the 2027 right panel: "All tools - N more", a search box (Palettes.cpp)
+                drawAllTools2027();
+            } else if (benchHidden_ > 0) { // the sections this Bench leaves out: one quiet row, never a silent gap
                 const std::string more = std::string(tr("More sections")) + "##bench.more";
                 ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
@@ -4345,12 +4375,24 @@ void App::drawEdges() {
 
 void App::drawShelf(int shelf, const CanvasRect& r) {
     const float s = uiScale_;
-    const bool vertical = shelf == kShelfLeft || shelf == kShelfRight;
+    // (the 2027 header: the right shelf lies down as wrapped rows of buttons)
+    const bool railRow = shelf == kShelfRight && shell_.railInHeader;
+    const bool header = railRow || (shelf == kShelfTop && shell_.topInHeader);
+    const bool vertical = !railRow && (shelf == kShelfLeft || shelf == kShelfRight);
+    railCellW_ = 0.0f;
+    if (railRow) {
+        shelfFit_[kShelfRight] = touchLayout() ? 1.1f : 1.0f; // (40 px buttons, 44 under a finger)
+        const float cell = (touchLayout() ? 44.0f : 36.0f) * s, avail = r.w - 8.0f * s, gap = 2.0f * s;
+        const int n = std::max(1, shellMetrics().headerRail), perRow = std::max(1, int((avail + gap) / (cell + gap)));
+        const int cols = std::min(n, perRow);
+        railCellW_ = std::floor((avail - float(cols - 1) * gap) / float(cols));
+    }
     const ImVec2 pad = shelf == kShelfTop      ? ImVec2(6.0f * s, 4.0f * s)
                        : shelf == kShelfBottom ? ImVec2(6.0f * s, 3.0f * s)
                        : shelf == kShelfLeft   ? ImVec2(6.0f * s, 6.0f * s)
+                       : railRow               ? ImVec2(4.0f * s, 2.0f * s)
                                                : ImVec2(4.0f * s, 6.0f * s);
-    if (!beginShellWindow(kShelfWindows[shelf], r, theme::shellBg, pad,
+    if (!beginShellWindow(kShelfWindows[shelf], r, header ? theme::panelBg : theme::shellBg, pad,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse, false)) {
         ImGui::End();
         return;
@@ -4389,6 +4431,14 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             if (toolsEnd == 0 && list[size_t(i)] == "tool.gizmo_all") toolsEnd = shownCount;
             if (groupEnd == 0 && shownCount > 1 && list[size_t(i)] == "sep") groupEnd = shownCount - 1;
         }
+        // other items than it was measured with, or a turned screen: measure from the start again
+        if (const float screen = ImGui::GetIO().DisplaySize.x; shownCount != topShelfItems_ || screen != topShelfScreen_) {
+            topShelfItems_ = shownCount;
+            topShelfScreen_ = screen;
+            topShelfFold_ = 0;
+            topShelfCompact_ = topShelfTight_ = false;
+            redrawIn(0.0);
+        }
         // The mode and the tools stay; on a shelf without the tools (a Bench's) the first group does, and the rest can fold.
         keepCount = toolsEnd ? toolsEnd : groupEnd ? groupEnd : std::min(2, shownCount);
         const int fold = std::min(topShelfFold_, shownCount - keepCount);
@@ -4416,6 +4466,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             if (foldShown) continue;
             foldShown = true;
             prevShown = i;
+            if (railRow && !rects.empty() && rects.back().Max.x + 2.0f * s + railCellW_ <= r.x + r.w - pad.x + 1.0f) ImGui::SameLine(0.0f, 2.0f * s);
             drawShelfItem(shelf, i, "widget.view_fold", vertical);
             rects.push_back(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()));
             indices.push_back(i);
@@ -4427,7 +4478,10 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             moreItems.push_back(i);
             continue;
         }
-        if (!vertical && !lineStart && prevShown >= 0) {
+        if (railRow && item == "sep") continue;
+        if (railRow) {
+            if (!rects.empty() && rects.back().Max.x + 2.0f * s + railCellW_ <= r.x + r.w - pad.x + 1.0f) ImGui::SameLine(0.0f, 2.0f * s);
+        } else if (!vertical && !lineStart && prevShown >= 0) {
             const std::string& prev = list[size_t(prevShown)];
             ImGui::SameLine(0.0f, prev == "sep" || item == "sep" ? 0.0f : segmentPair(prev, item) ? 1.0f * s : 4.0f * s);
         }
@@ -4446,8 +4500,21 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
     if (!moreItems.empty()) { // the folded items' button: the shelf's last, labeled, a pop-over with them in a row
         ImGui::SameLine(0.0f, 4.0f * s);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f * s, (26.0f * s - ImGui::GetFontSize()) * 0.5f));
-        const std::string moreLabel = std::string(ICON_LC_ELLIPSIS " ") + tr("More") + "##shelf.more";
-        if (ImGui::Button(moreLabel.c_str(), ImVec2(0.0f, 26.0f * s))) ImGui::OpenPopup("##shelfmore");
+        const std::string moreLabel = std::string(ICON_LC_ELLIPSIS " ") + tr(calm2027() ? "Options" : "More") + "##shelf.more"; // (2027: the bar has "More")
+        const float wide = ImGui::CalcTextSize(moreLabel.c_str(), nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+        const float room = r.x + r.w - pad.x - ImGui::GetCursorScreenPos().x;
+        if (calm2027() && room < wide) { // a narrow header (a mini on its side): the icon over its name, never cut at the edge
+            const ImVec2 size(std::clamp(room, 36.0f * s, 56.0f * s), touchLayout() ? 44.0f * s : 26.0f * s);
+            if (ImGui::InvisibleButton((std::string(tr("Options")) + "##shelf.more").c_str(), size)) ImGui::OpenPopup("##shelfmore");
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            dl->AddRectFilled(a, b, theme::u32(ImGui::IsItemHovered() ? theme::buttonHover : theme::frame), theme::rounding(4.0f * s));
+            const float capH = touchLayout() && fontTiny_ ? fontTiny_->FontSize + 2.0f * s : 0.0f;
+            centredText(dl, fontIcons_, a, ImVec2(b.x, b.y - capH), theme::u32(theme::text), ICON_LC_ELLIPSIS);
+            if (capH > 0.0f && !captionFit(dl, fontTiny_, ImVec2(a.x + 1.0f * s, b.y - capH), ImVec2(b.x - 1.0f * s, b.y - 1.0f * s), theme::u32(theme::text), tr("Options")))
+                ++p27_.captionsCut;
+        } else if (ImGui::Button(moreLabel.c_str(), ImVec2(0.0f, 26.0f * s)))
+            ImGui::OpenPopup("##shelfmore");
         ImGui::PopStyleVar();
         moreRect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
         ui::HelpText("More", nullptr, "The rest of the tool row: it did not fit this window's width.", "Shell");
@@ -4728,8 +4795,11 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
     };
     // A side column's items never run past its padding: wider than that, the column would scroll sideways (dm4nd on
     // Discord: at some UI scales the 76 / 44 px tiles were a few pixels wider than the column's inside).
-    auto fitW = [&](float w) { return vertical ? std::min(w, std::floor(winW - 2.0f * padX)) : w; };
-    const float rowH = 26.0f * s;
+    auto fitW = [&](float w) {
+        if (shelf == kShelfRight && railCellW_ > 0.0f) return railCellW_;
+        return vertical ? std::min(w, std::floor(winW - 2.0f * padX)) : w;
+    };
+    const float rowH = shelf == kShelfTop && shell_.topInHeader && touchLayout() ? 44.0f * s : 26.0f * s;
     if (item == "sep") {
         if (vertical) {
             ImGui::Dummy(ImVec2(winW - 2.0f * padX, 4.0f * s));
@@ -5380,7 +5450,7 @@ bool App::canvasNavButton(const char* id, const char* icon, const char* englishL
         if (hovered) ui::ShortcutTooltip(label, actions().shortcutText(id), true);
     } else {
         centredText(dl, fontIcons_, a, ImVec2(b.x, b.y - capH + 2.0f * s), fg, icon);
-        centredText(dl, fontTiny_, ImVec2(a.x, b.y - capH), ImVec2(b.x, b.y - 1.0f * s), fg, label);
+        if (!captionFit(dl, fontTiny_, ImVec2(a.x + 1.0f * s, b.y - capH), ImVec2(b.x - 1.0f * s, b.y - 1.0f * s), fg, label)) ++p27_.captionsCut;
     }
     ui::HelpAction(*this, id);
     return active;
