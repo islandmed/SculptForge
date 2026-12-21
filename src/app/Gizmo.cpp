@@ -1607,14 +1607,25 @@ void App::drawGizmo() {
 
 void App::drawGizmoPanel() {
     const CanvasRect c = wholeCanvasRect();
-    ImGui::SetNextWindowPos(ImVec2(c.x + 12.0f * uiScale_, c.y + c.h - 12.0f * uiScale_), ImGuiCond_FirstUseEver,
-                            ImVec2(0.0f, 1.0f));
+    // A phone in the 2027 preview: it comes up folded to its title bar above the Tools pill (a finger's height, one tap opens it), so the
+    // pill with its Done button and the model stay clear.
+    const bool phone = phone2027() && p27_.shelf.h > 0.0f;
+    const float foot = phone ? std::min(p27_.shelf.y, p27_.dock.y) - 8.0f * uiScale_ : c.y + c.h - 12.0f * uiScale_; // it never grows past this
+    ImGui::SetNextWindowPos(ImVec2(c.x + (phone ? 8.0f : 12.0f) * uiScale_, foot),
+                            phone ? ImGuiCond_Appearing : ImGuiCond_FirstUseEver, ImVec2(0.0f, 1.0f));
     ImGui::SetNextWindowSize(ImVec2(270.0f * uiScale_, 0.0f), ImGuiCond_Always);
-    if (ImGui::Begin(tr("Gizmo"), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    if (phone) {
+        ImGui::SetNextWindowSizeConstraints(ImVec2(270.0f * uiScale_, 0.0f), ImVec2(270.0f * uiScale_, std::max(44.0f * uiScale_, foot - c.y))); // (then it scrolls)
+        ImGui::SetNextWindowCollapsed(true, ImGuiCond_Appearing);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, (44.0f * uiScale_ - ImGui::GetFontSize()) * 0.5f));
+    }
+    const bool open = ImGui::Begin(tr("Gizmo"), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
+    if (phone) ImGui::PopStyleVar();
+    if (open) {
         drawGizmoContents(true);
         // Opening Look makes the panel taller: it grows upward rather than off the bottom of the canvas.
         const ImVec2 pos = ImGui::GetWindowPos();
-        const float over = pos.y + ImGui::GetWindowHeight() - (c.y + c.h - 12.0f * uiScale_);
+        const float over = pos.y + ImGui::GetWindowHeight() - foot;
         if (over > 0.5f) ImGui::SetWindowPos(ImVec2(pos.x, std::max(c.y, pos.y - over)));
     }
     ImGui::End();

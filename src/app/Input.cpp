@@ -153,6 +153,16 @@ void App::registerInputActions() {
         "Continuous on or off: while you hold the brush still on the model it keeps adding, 30 dabs a second "
         "(build up a bump without moving). Not for Move, Tendril or the drag strokes.",
         [this] { strokeContinuous_ = !strokeContinuous_; }, [this] { return strokeContinuous_; });
+    add("stroke.roll", "Roll stroke", ICON_LC_SCROLL, "Stroke", "",
+        "Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads "
+        "in one strip. Works with the Dots and Lazy Stroke types.",
+        [this] { alphaOptions_.roll = !alphaOptions_.roll; status_ = alphaOptions_.roll ? "Roll on: the alpha is laid along the stroke" : "Roll off"; },
+        [this] { return alphaOptions_.roll; },
+        [this] { return strokeType_ == StrokeType::Dots || strokeType_ == StrokeType::LazyMouse; }); // (a path to lay it along)
+    add("stroke.roll_width", "Roll stroke width follows pressure", ICON_LC_MOVE_HORIZONTAL, "Stroke", "",
+        "A harder press lays a wider strip.",
+        [this] { alphaOptions_.rollWidth = !alphaOptions_.rollWidth; },
+        [this] { return alphaOptions_.rollWidth; }, [this] { return alphaOptions_.roll; });
     add("color.switch", "Switch Color", ICON_LC_ARROW_LEFT_RIGHT, "Color", "V",
         "Swap the main and the secondary colour.", [this] { std::swap(doc_.paintColor, secondaryColor_); });
 
@@ -394,7 +404,7 @@ void App::registerViewActions() {
         [this] { setViewFigure(ViewFigureKind::Skull); },
         [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Skull); });
     add("view.figure_show", "Show View Figure", "", "View Figure: show the small head in the corner again.",
-        [this] { uiPrefs_.showViewFigure = true; }, [this] { return uiPrefs_.showViewFigure; });
+        [this] { setShowViewFigure(true); }, [this] { return viewFigureOn(); });
     add("view.figure_anvil", "Anvil", "", "View Figure: an anvil, made in SculptForge.",
         [this] { setViewFigure(ViewFigureKind::Anvil); },
         [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Anvil); });

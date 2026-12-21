@@ -233,7 +233,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60 # (the slowest shard took ~27 until 12-01, 46.5 at 21bf1478: retros row; a hung test stops here, not after GitHub's 6 hours)
+    # 60 for the build and the tests (the slowest shard took ~27 until 12-01, 46.5 at 21bf1478: retros row; a hung test stops
+    # here, not after GitHub's 6 hours) + 15 for the budget remeasure's own step (tools/release/check_workflows.py).
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
@@ -354,24 +356,30 @@ jobs:
       # last tests of one group finish. tools/test/run.py (docs/testing-flow.md): leaves out label nightly, reruns a
       # failed test once (a pass on the rerun is reported as flaky and doesn't fail the job), and fails a test slower
       # than SF_TEST_BUDGET seconds: 20 on the PC's GPU, scaled here for software OpenGL on 4-core runners.
+      # Each test step gives its verdict (pass/fail, flake reruns) and lists the over-budget tests (--remeasure-later);
+      # the budget is judged by the remeasure step below.
       - name: Test (C++, Python API, UI tests with Xvfb + Mesa)
+        id: test_linux
         if: runner.os == 'Linux'
         run: |
           xvfb-run -a -s "-screen 0 1920x1080x24" env LIBGL_ALWAYS_SOFTWARE=1 \
-            python3 tools/test/run.py --build build --junit build/ctest.xml -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+            python3 tools/test/run.py --build build --junit build/ctest.xml --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
       - name: Test (C++ and Python API; the UI tests below)
+        id: test_macos
         if: runner.os == 'macOS'
-        run: python3 tools/test/run.py --build build --junit build/ctest.xml -- -C Release -LE ui -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+        run: python3 tools/test/run.py --build build --junit build/ctest.xml --remeasure-later build/remeasure.json -- -C Release -LE ui -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
       # The UI tests that matter most on a Mac: start-up, the update banner and one-click update, menus, the stubbed file
       # dialogs, Retina-size windows and UI scales. The runner is a VM without a GPU of its own; the app draws with SDL's
       # Cocoa driver and Apple Software Renderer (OpenGL 4.1, on the CPU) in the runner's logged-in session (11-29: correct at 1600 to 5120 px,
       # no Mesa needed). Left out: ui_render_matrix until mac-focus-link lands (Focus Detail shaders fail Apple's link: empty cells).
       - name: UI tests (macOS subset, Cocoa + Apple Software Renderer)
+        id: test_macos_ui
         if: runner.os == 'macOS'
         run: >
-          python3 tools/test/run.py --build build --junit build/ctest-ui.xml -- -C Release -L ui -LE nightly -j 3
+          python3 tools/test/run.py --build build --junit build/ctest-ui.xml --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 3
           -R '^ui_(startup_splash|first_run_modal_order|update_check|self_update|self_update_mac|prefs_updates_1440|prefs_updates_2880|menu_stable|menu_click_through|right_click_menu|no_native_dialogs|ui_scale|ui_scale_900|ui_scale_prefs_1440|ui_scale_prefs_2880|hidpi_5k)$'
       - name: Test (C++, Python API, UI tests with Mesa llvmpipe)
+        id: test_windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -379,8 +387,23 @@ jobs:
           # ccache above, tools/ci/fetch.sh).
           7z e .deps\351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695-mesa3d-26.2.4-release-msvc.7z x64/opengl32.dll x64/libgallium_wgl.dll -obuild/Release -y | Out-Null
           $env:GALLIUM_DRIVER = 'llvmpipe'
-          python tools/test/run.py --build build --junit build/ctest.xml -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+          python tools/test/run.py --build build --junit build/ctest.xml --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # The budget's second look, with its own time: each over-budget test of the steps above, alone. Red as
+      # "remeasure: N over budget" or "remeasure ran out of time: not measured", never silently green. (The name starts
+      # with "Test": scripts/release.sh reruns a red test step's job once.)
+      - name: Test budget remeasure (over-budget tests, each alone)
+        if: ${{ !cancelled() && (steps.test_linux.outcome != 'skipped' || steps.test_macos.outcome != 'skipped' || steps.test_windows.outcome != 'skipped') }}
+        timeout-minutes: 15
+        shell: bash
+        env:
+          UI_TESTS: ${{ steps.test_macos_ui.outcome }}
+        run: |
+          lists=(build/remeasure.json)
+          if [ "$UI_TESTS" != skipped ]; then lists+=(build/remeasure-ui.json); fi
+          wrap=()
+          if [ "$RUNNER_OS" = Linux ]; then wrap=(xvfb-run -a -s "-screen 0 1920x1080x24"); fi
+          "${wrap[@]}" python tools/test/run.py --remeasure "${lists[@]}" --time-limit 840
       - name: Slowest tests (job summary; tells which test to split when a shard is the long pole)
         if: always()
         run: python tools/ci/slowest_tests.py build/ctest.xml | tee -a "$GITHUB_STEP_SUMMARY"

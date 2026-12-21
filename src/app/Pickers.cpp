@@ -1415,6 +1415,11 @@ void openBrushPickerForShelf(ImVec2 anchor) {
 
 bool pickerOpen() { return st().open || st().slider >= 0; }
 
+void dismissPickers() {
+    closePicker();
+    st().slider = -1;
+}
+
 void PickerUi::sizePopup(App& app, Slider which) {
     State& s = st();
     s.slider = int(which);
@@ -1531,6 +1536,7 @@ void drawPickers(App& app) {
                     // Continuous (#31) here too, beside the strokes, as in the Stroke palette (#43)
                     ImGui::Spacing();
                     ui::ActionButton(app, "stroke.continuous", ImVec2(-1.0f, 0.0f));
+                    ui::ActionButton(app, "stroke.roll", ImVec2(-1.0f, 0.0f)); // Roll (core/RollStroke.h)
                 }
                 ImGui::End();
                 break;

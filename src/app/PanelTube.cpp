@@ -785,6 +785,10 @@ void App::drawCurveBrushControls(float full) {
                  "Spaces the stamps so a whole number of them covers the curve from end to end: the pattern starts and "
                  "ends clean, with the Spacing above rounded to what fits.",
                  kTubePath);
+    ui::Checkbox(tr("Roll stroke##curvebrush"), &alphaOptions_.roll); // (the same switch as Stroke > Roll stroke)
+    ui::HelpText("Roll stroke", nullptr,
+                 "Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+                 kTubePath);
     ui::Checkbox(tr("Follow thickness##curvebrush"), &curveBrushFollow_);
     ui::HelpText("Follow thickness", nullptr,
                  "The brush presses as hard as the curve is thick there, so a tapered curve fades the stroke out.", kTubePath);
@@ -813,7 +817,7 @@ void App::drawCurveBrushControls(float full) {
                {"follow_thickness", curveBrushFollow_}, {"invert", curveBrushInvert_}, {"fit", curveBrushFit_},
                // the alpha's own turn (Alpha palette): along the curve when Follow stroke direction is on, Angle, Angle jitter
                {"alpha_follow", alphaOptions_.followStroke}, {"alpha_angle", double(alphaOptions_.angle)},
-               {"alpha_jitter", double(alphaOptions_.jitter)}};
+               {"alpha_jitter", double(alphaOptions_.jitter)}, {"roll", alphaOptions_.roll}};
         if (curveBrushSpacing_ >= kCurveBrushSpacingMin) a["spacing"] = double(curveBrushSpacing_);
         if (!custom) a["brush"] = std::string(brushName(brush_));
         std::string axes;

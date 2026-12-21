@@ -59,6 +59,8 @@ struct BrushAlpha {
 
     static BrushAlpha round();
     static BrushAlpha square();
+    // A flat strip: full along its length (its top and bottom edges meet the next copy with no dip), soft at the sides. Roll's band.
+    static BrushAlpha band();
     static BrushAlpha noise(uint32_t seed = 1);
     // Every built-in in the pickers' order (Round, Square, Noise, then the patterns), generated on first use.
     static const std::vector<BrushAlpha>& builtins();

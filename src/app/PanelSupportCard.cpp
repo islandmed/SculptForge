@@ -146,6 +146,7 @@ void App::launchSupportCard(bool firstRun, int64_t now, bool testMode) {
 
 // The queued full card opens once the first-run boxes are away, so the one on top is always the one that answers.
 void App::tickSupportCardQueue() {
+    if (quietStart()) return; // (the first session: one pop-up; the card is owed to the next start)
     tickLaunchAppeal(); // (the launch appeal waits for the same boxes: PanelLaunchAppeal.cpp)
     if (!supportCardQueued_ || supportCard_) return;
     if (pleaBlocked()) { supportCardQueued_ = false; return; }
@@ -732,7 +733,7 @@ void App::tickMemberCard(float dt) {
                 if (std::exchange(appealOwesUpdate_, false)) memberMoment(MemberMoment::Updated);
             }
             else if (memberCardMayOpen(stroking, backgroundBusy(), supportCard_ || showWelcome_ || quickTourOpen_ || whatsNew_ ||
-                                                                       showWhatsNew_ || firstLoadNotesPending() || ImGui::GetTopMostPopupModal() != nullptr)) {
+                                                                       showWhatsNew_ || quietStart() || firstLoadNotesPending() || ImGui::GetTopMostPopupModal() != nullptr)) {
                 appealPending_ = false;
                 appealOpen_ = true;
                 supportCardPrefs_.appealVersion = appVersionLabel();

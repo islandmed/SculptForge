@@ -321,6 +321,7 @@ void App::initProject() {
     }
     launchAppeal(); // (after the update policy: a studio's update lock counts)
 
+    rollBackPerfTrial(); // (PerfSettings.cpp: the last session crashed with experimental settings on: back off, and a note)
     findRecovery();
 }
 
@@ -1199,7 +1200,7 @@ void App::drawProjectPopups() {
         openRecoveryCard(recoveryPath());
         offerRestore_ = false;
     }
-    if (showWhatsNew_ && !supportCard_ && !showWelcome_) { // after the membership card, if it showed
+    if (showWhatsNew_ && !supportCard_ && !showWelcome_ && !switch2027Pending_ && !quietStart()) { // after the membership card, if it showed
         showWhatsNew(whatsNewSince_);
         showWhatsNew_ = false;
     }

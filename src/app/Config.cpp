@@ -107,6 +107,24 @@ int splitLensFromName(const std::string& name, int fallback) {
     return fallback;
 }
 
+Json perfFlagsToJson(const PerfFlags& f) {
+    Json j = Json::object();
+    j.set("keepStrokesEditable", f.keepStrokesEditable);
+    j.set("backgroundPreview", f.backgroundPreview);
+    j.set("fastUpload", f.fastUpload);
+    j.set("fastBigBrushes", f.fastBigBrushes);
+    return j;
+}
+PerfFlags perfFlagsFromJson(const Json& j) {
+    PerfFlags f;
+    if (!j.isObject()) return f;
+    f.keepStrokesEditable = j["keepStrokesEditable"].asBool(false);
+    f.backgroundPreview = j["backgroundPreview"].asBool(false);
+    f.fastUpload = j["fastUpload"].asBool(false);
+    f.fastBigBrushes = j["fastBigBrushes"].asBool(false);
+    return f;
+}
+
 Json toJson(const UiPrefs& p) {
     Json j = Json::object();
     j.set("popupInfo", p.popupInfo);
@@ -255,7 +273,12 @@ Json toJson(const UiPrefs& p) {
     j.set("preview2027Layout", double(p.preview2027Layout));
     j.set("preview2027Solid", p.preview2027Solid);
     j.set("preview2027Hidden", double(p.preview2027Hidden));
+    j.set("preview2027Calm", p.preview2027Calm);
+    j.set("preview2027ShelvesBefore", double(p.preview2027ShelvesBefore));
     j.set("fastBigBrushes", p.fastBigBrushes);
+    j.set("perfTrial", perfFlagsToJson(p.perfTrial));
+    j.set("perfRolledBack", perfFlagsToJson(p.perfRolledBack));
+    j.set("perfSessionAsleep", p.perfSessionAsleep);
     j.set("dyntopoConstantDetail", p.dyntopoConstantDetail);
     j.set("flatShading", p.flatShading);
     j.set("viewportCursor", double(p.viewportCursor));
@@ -278,6 +301,8 @@ Json toJson(const UiPrefs& p) {
     for (const std::string& h : p.hiddenHints) hints.push(h);
     j.set("hiddenHints", std::move(hints));
     if (p.startExperience >= 0) j.set("startExperience", p.startExperience);
+    if (p.startLook >= 0) j.set("startLook", p.startLook);
+    if (p.look2027Done) j.set("look2027Done", true);
     return j;
 }
 
@@ -472,8 +497,13 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.preview2027Light = j["preview2027Light"].asBool(p.preview2027Light);
     p.preview2027Layout = std::clamp(int(j["preview2027Layout"].asNumber(double(p.preview2027Layout))), -1, 1);
     p.preview2027Solid = j["preview2027Solid"].asBool(p.preview2027Solid);
-    p.preview2027Hidden = std::clamp(int(j["preview2027Hidden"].asNumber(double(p.preview2027Hidden))), 0, 3);
+    p.preview2027Hidden = std::clamp(int(j["preview2027Hidden"].asNumber(double(p.preview2027Hidden))), 0, 15);
+    p.preview2027Calm = j["preview2027Calm"].asBool(p.preview2027Calm);
+    p.preview2027ShelvesBefore = std::clamp(int(j["preview2027ShelvesBefore"].asNumber(double(p.preview2027ShelvesBefore))), -1, 15);
     p.fastBigBrushes = j["fastBigBrushes"].asBool(p.fastBigBrushes);
+    p.perfTrial = perfFlagsFromJson(j["perfTrial"]);
+    p.perfRolledBack = perfFlagsFromJson(j["perfRolledBack"]);
+    p.perfSessionAsleep = j["perfSessionAsleep"].asBool(false);
     p.dyntopoConstantDetail = j["dyntopoConstantDetail"].asBool(p.dyntopoConstantDetail);
     p.flatShading = j["flatShading"].asBool(p.flatShading);
     p.viewportCursor = std::clamp(int(j["viewportCursor"].asNumber(p.viewportCursor)), 0, 1);
@@ -490,6 +520,8 @@ void fromJson(const Json& j, UiPrefs& p) {
     if (j["background"].isString()) p.gradientBackground = j["background"].asString() != "flat";
     p.showHints = j["showHints"].asBool(p.showHints);
     if (j["startExperience"].isNumber()) p.startExperience = std::clamp(int(j["startExperience"].asNumber(-1)), -1, 1);
+    if (j["startLook"].isNumber()) p.startLook = std::clamp(int(j["startLook"].asNumber(-1)), -1, 1);
+    p.look2027Done = j["look2027Done"].asBool(p.look2027Done);
     if (const Json& hints = j["hiddenHints"]; hints.size() > 0) {
         p.hiddenHints.clear();
         for (size_t i = 0; i < hints.size() && i < 64; ++i)
@@ -625,6 +657,7 @@ void App::initUiConfig(bool deterministic) {
         layout_.toolSections = beginnerSculptSections();
         applyTouchLayoutDefaults();
     }
+    switch2027Pending_ = true;
 }
 
 // Menu size: Compact / Normal / Large presets, a 70-130 % slider (a phone's tops out at 110 %) and Reset. The presets and Reset apply at once;
@@ -1620,6 +1653,7 @@ bool App::saveUiPrefs(std::string& err) {
     j.set("prefs", toJson(uiPrefs_));
     j.set("radialMenus", toJson(radialMenus_));
     if (!writeJsonAtomic(uiConfigPath(), j, err)) return false;
+    keepLook2027Mark();
     prefsSavedKey_ = prefsKey();
     layoutSavedKey_ = layoutKey();
     prefsSaveAt_ = 0.0;
@@ -1691,10 +1725,14 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     resetBackup_ = Json(); // (a start of its own: read again from the folder)
     resetBackupLoaded_ = false;
     std::string err;
+    ownUiOk_ = false;
     if (fileExists(uiConfigPath()) && !readUiConfig(uiConfigPath(), err, true)) status_ = err;
+    switch2027Pending_ = true; // (a start: the one switch to 2027 is looked at again)
+    switch2027Note_ = false;
     applyInputStyle();
     registerLibraryActions(); // as at a start: registered after the style is applied (#147)
     restoreBrushSet();
+    rollBackPerfTrial(); // as a start does (PerfSettings.cpp)
     layoutBaseline_ = layoutKey();
     prefsSavedKey_ = prefsKey();
     layoutSavedKey_ = layoutKey();
@@ -1744,6 +1782,7 @@ bool App::readUiConfig(const std::string& path, std::string& err, bool own) {
         layoutSavedAt_ = storedLayout_.isObject() ? j["layoutSavedAt"].asNumber(0.0) : 0.0;
     }
     uiPrefs_ = std::move(prefs);
+    if (own) ownUiOk_ = j["version"].asNumber(1.0) <= 1.0; // (a newer version's file is never switched under it)
     lookDirty_ = true;
     requestUiScale(); // its UI scale
     const bool customize = layout_.customize;
@@ -2184,7 +2223,7 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
                 pressed = ImGui::SmallButton(act.c_str());
             }
             if (pressed && action) action();
-            ImGui::SameLine(0.0f, 12.0f * s);
+            if (buttonW <= room) ImGui::SameLine(0.0f, 12.0f * s); // (a narrow phone: Don't show again goes under)
         }
         if (ui::DismissButton(button.c_str(), {}, true)) {
             uiPrefs_.hiddenHints.insert(id);
@@ -2206,6 +2245,9 @@ void App::drawFirstMovesHint() {
         uiPrefs_.hiddenHints.insert("first_moves"); // (learned: it has done its job)
         return;
     }
+    if (startPickPending()) return; // the first start's interface choice takes its room; the line comes right after the answer
+    // (a phone's first session keeps its room)
+    if (quietStart() && phoneSizedWindow() && touchLayout()) return; // (from the next start)
     if (firstLoadState().blocked || firstLoadNotesPending()) return;
     const char* text = touchLayout() ? "Sculpt: drag on the model. Turn: drag beside it. Zoom: pinch. Move: two fingers. Undo: the Undo button."
                        : blenderStyle() ? "Sculpt: drag on the model. Turn: middle-drag. Zoom: wheel. Move: Shift+middle-drag. Undo: Ctrl+Z."
@@ -2867,6 +2909,18 @@ void drawInterfaceSection(App& app) {
     ui::HelpText("Starting point", nullptr,
                  "New to sculpting keeps the short how-to line over the 3D view (how to turn, zoom and undo); I've sculpted before hides it. "
                  "Nothing is locked either way; Preferences > Hints and Preferences > Input change the rest.",
+                 "Preferences > Interface");
+    // Interface (the first start's choice, PanelStartPick.cpp): Classic or the 2027 preview. The Experimental entry still works too.
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(tr("Interface"));
+    for (const int choice : {0, 1}) {
+        ImGui::SameLine();
+        const std::string label = std::string(tr(choice == 0 ? "Classic" : "2027 preview")) + "##start.look." + std::to_string(choice);
+        if (ImGui::RadioButton(label.c_str(), p.preview2027 == (choice == 1))) app.setStartLook(choice);
+    }
+    ui::HelpText("Interface", nullptr,
+                 "Classic is the menu bar and shelves; the 2027 preview floats a Tool Shelf and a Stroke Dock over the 3D view, in the Ember "
+                 "look. Every brush and every key works in both, and switching back brings your Classic look back as it was.",
                  "Preferences > Interface");
     // Language (#44): each name in its own language, never translated, so it can be found in either.
     ImGui::AlignTextToFramePadding();

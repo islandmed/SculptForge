@@ -699,7 +699,7 @@ void App::drawTimelineUi() {
         if (!layout_.libraryBottom) c.y += lib;
         c.h -= lib;
     }
-    if (c.w < 200 || c.h < 150 || hideUi_) return;
+    if (c.w < 200 || c.h < 150 || hideUi_ || moreSpace2027()) return; // (more space: the History strip and its tab are away with the other panels)
     const float margin = 10 * sc;
     if (!s.visible) {
         const float off = shell::edgeClearance(sc, touchLayout()); // (clear of the edge's line, never resting on it)
@@ -737,13 +737,15 @@ void App::drawTimelineUi() {
     const float stripMargin = std::max((compact ? 6 : 10) * sc, shell::edgeClearance(sc, touchLayout())); // (clear of the edge's line)
     const float stripY = top ? c.y + stripMargin : c.y + c.h - stripMargin - height;
     ImGui::SetNextWindowPos(ImVec2(c.x + margin, stripY), ImGuiCond_Always);
+    const float back2027 = backChipWidth2027(); // the 2027 layout's quiet Back to my layout chip shares the row
+    const float stripW = c.w - 2 * margin - (back2027 > 0.0f ? back2027 + 6 * sc : 0.0f);
     timelineStripY_ = stripY;
     timelineStripX_ = c.x + margin;
-    timelineStripW_ = c.w - 2 * margin;
+    timelineStripW_ = stripW;
     timelineStripH_ = height;
-    timelineBandX0_ = c.x + margin, timelineBandX1_ = c.x + c.w - margin;
+    timelineBandX0_ = c.x + margin, timelineBandX1_ = c.x + margin + stripW;
     if (top) timelineTopInset_ = stripY + height - wholeCanvasRect().y;
-    ImGui::SetNextWindowSize(ImVec2(c.w - 2 * margin, height), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(stripW, height), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.88f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2((compact ? 6 : 8) * sc, padY));
     const bool open = ImGui::Begin("##timeline", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
