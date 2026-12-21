@@ -334,6 +334,7 @@ void App::keepLook2027Mark() {
 void App::applyTouchStartState() {
     if (!touchLayout() || !calm2027()) return;
     uiPrefs_.preview2027Hidden |= 3; // the Tool Shelf as its labelled "Tools" tab, the dock as its one-row bar
+    if (calmStart()) layout_.rightTrayOpen = false; // (a first start, on every tablet: the Sculpt Bench had opened it again)
     layout_.handleHintSeen = true;   // (no bubble: one pop-up at most)
     libraryBrowser_.setOpen(false);
     p27_.shelfFoldedByDock = false;

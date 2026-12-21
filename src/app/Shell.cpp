@@ -4499,7 +4499,20 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         ImGui::SameLine(0.0f, 4.0f * s);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f * s, (26.0f * s - ImGui::GetFontSize()) * 0.5f));
         const std::string moreLabel = std::string(ICON_LC_ELLIPSIS " ") + tr(calm2027() ? "Options" : "More") + "##shelf.more"; // (2027: the bar has "More")
-        if (ImGui::Button(moreLabel.c_str(), ImVec2(0.0f, 26.0f * s))) ImGui::OpenPopup("##shelfmore");
+        const float wide = ImGui::CalcTextSize(moreLabel.c_str(), nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+        const float room = r.x + r.w - pad.x - ImGui::GetCursorScreenPos().x;
+        if (calm2027() && room < wide) { // a narrow header (a mini on its side): the icon over its name, never cut at the edge
+            const ImVec2 size(std::clamp(room, 36.0f * s, 56.0f * s), touchLayout() ? 44.0f * s : 26.0f * s);
+            if (ImGui::InvisibleButton((std::string(tr("Options")) + "##shelf.more").c_str(), size)) ImGui::OpenPopup("##shelfmore");
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            dl->AddRectFilled(a, b, theme::u32(ImGui::IsItemHovered() ? theme::buttonHover : theme::frame), theme::rounding(4.0f * s));
+            const float capH = touchLayout() && fontTiny_ ? fontTiny_->FontSize + 2.0f * s : 0.0f;
+            centredText(dl, fontIcons_, a, ImVec2(b.x, b.y - capH), theme::u32(theme::text), ICON_LC_ELLIPSIS);
+            if (capH > 0.0f && !captionFit(dl, fontTiny_, ImVec2(a.x + 1.0f * s, b.y - capH), ImVec2(b.x - 1.0f * s, b.y - 1.0f * s), theme::u32(theme::text), tr("Options")))
+                ++p27_.captionsCut;
+        } else if (ImGui::Button(moreLabel.c_str(), ImVec2(0.0f, 26.0f * s)))
+            ImGui::OpenPopup("##shelfmore");
         ImGui::PopStyleVar();
         moreRect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
         ui::HelpText("More", nullptr, "The rest of the tool row: it did not fit this window's width.", "Shell");
