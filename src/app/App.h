@@ -3510,6 +3510,7 @@ private:
     void removePaletteFromTrays(const std::string& id);
     // In a tray that is drawn: below 1280 px the right tray isn't, and its palettes open as drop-downs instead.
     bool paletteInShownTray(const std::string& id) const;
+    bool showInTray(const std::string& id);
     // Panels in windows of their own, for a second monitor (PanelWindows.cpp, docs/design/detach-panels.md):
     // "palette.<id>", "guide" or "controls". Each has an SDL window and its own ImGui context sharing the fonts,
     // the GL context and the renderer; with no window system to make one (offscreen tests) a palette floats inside

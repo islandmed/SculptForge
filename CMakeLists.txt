@@ -2751,6 +2751,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # at 1440 px of UI and at 200 % (2880 px).
     sculptforge_ui_test(layout_revert_1440 layout_revert --size 1440x900)
     sculptforge_ui_test(layout_revert_2880 layout_revert --size 2880x1800)
+    # A menu section kept in a tray comes up although that tray is folded away (tests/ui/menu_section_in_closed_tray.sfui).
+    sculptforge_ui_test(menu_section_in_closed_tray_1440 menu_section_in_closed_tray --size 1440x900)
+    sculptforge_ui_test(menu_section_in_closed_tray_2880 menu_section_in_closed_tray --size 2880x1800)
     # Reset keeps a backup and asks once; Undo last reset puts it back, also after a restart (tests/ui/layout_reset_undo.sfui).
     sculptforge_ui_test(layout_reset_undo_1440 layout_reset_undo --size 1440x900)
     sculptforge_ui_test(layout_reset_undo_2880 layout_reset_undo --size 2880x1800)
