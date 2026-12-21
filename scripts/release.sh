@@ -1518,7 +1518,7 @@ release_apk() {
     done
     # The members' download service (stable only: a beta must not replace what members get): the verified arm64 APK, SF_APK_PUBLISH=1.
     f=$(printf '%s\n' "${files[@]}" | grep -m1 'android-arm64-v8a.*\.apk$' || true)
-    [ -z "$f" ] || a64=$(sha256 "$f") # (the bytes the verification above accepted: the R2 check and the #members post carry it)
+    [ -z "$f" ] || a64=$(sha256 "$f") # (the bytes the verification above accepted: the R2 check carries it; the #members post does not)
     if [ "${SF_APK_PUBLISH:-}" = 1 ] && [ -z "$PRE" ]; then
         if [ -n "$f" ]; then apk_publish_r2 "$f" "$a64"; else apk_missing "the members' APK was not put in R2: no arm64-v8a APK among run $id's files"; fi
     fi
@@ -1529,7 +1529,7 @@ release_apk() {
     done
     if [ ! -s "$work/apk-missing" ]; then
         # A beta's #members post comes from release.yml; a stable release's Android drop is posted by sfmonitor.
-        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up for members: https://github.com/$INSIDERS_REPO/releases/tag/$T; arm64-v8a for phones and tablets; its SHA-256: $a64" >/dev/null 2>&1 & } 2>/dev/null || true
+        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up for members: https://github.com/$INSIDERS_REPO/releases/tag/$T; arm64-v8a for phones and tablets" >/dev/null 2>&1 & } 2>/dev/null || true
     fi
     return 0
 }
