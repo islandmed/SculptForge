@@ -118,6 +118,7 @@ void App::drawPhone2027(const CanvasRect& canvas) {
     const float ceiling = std::max({canvas.y + 56.0f * s, axisHere ? axis.y + axis.h + gap : 0.0f, mirrored ? 0.0f : back.y + back.h + gap});
     const bool column = showPill && !brief && pill.y - gap - columnH >= ceiling;
     const bool thumbRow = !showPill || brief || (!toolsInPill && !column && pill.w < toolsW + gap + 4.0f * cellW + 5.0f * cg);
+    const bool square = showPill && !column && !thumbRow && canvas.w > canvas.h && pill.y - gap - (2.0f * cellH + 3.0f * cg) >= canvas.y + 40.0f * s;
     const int rowCells = brief && !slim && showPill ? 6 : 5; // (a short phone's row holds More too: the pill has no room for it)
     CanvasRect rail{};
     if (thumbRow) {
@@ -135,13 +136,13 @@ void App::drawPhone2027(const CanvasRect& canvas) {
         const float w = float(rowCells) * cellW + float(rowCells + 1) * cg;
         if (cellW >= 36.0f * s && y >= canvas.y) rail = {mirrored ? lo : hi - w, y, w, thumbH};
     } else {
-        const float w = column ? cellW + 2.0f * cg : 4.0f * cellW + 5.0f * cg;
-        const float h = column ? columnH : thumbH;
+        const float w = column ? cellW + 2.0f * cg : square ? 2.0f * cellW + 3.0f * cg : 4.0f * cellW + 5.0f * cg;
+        const float h = column ? columnH : square ? 2.0f * cellH + 3.0f * cg : thumbH;
         rail = {mirrored ? pill.x : pill.x + pill.w - w, pill.y - gap - h, w, h};
     }
     p27_.rail = rail;
     p27_.dock = showPill ? pill : rail;
-    p27_.floorY = showPill ? (rail.w > rail.h && rail.h > 0.0f ? std::min(rail.y, pill.y) : pill.y) : rail.y; // (the model stands above this)
+    p27_.floorY = showPill ? (rail.w >= 0.6f * canvas.w && rail.h > 0.0f ? std::min(rail.y, pill.y) : pill.y) : rail.y; // (the model stands above this)
     p27_.dockRows = !showPill ? 0 : wide || squat || slim ? 1 : brief ? 2 : 3;
     const bool pillFalloff = !wide && !squat && !brief; // (else More has it)
     const Action* drawTool = actions_.find("tool.draw");
@@ -294,9 +295,11 @@ void App::drawPhone2027(const CanvasRect& canvas) {
                     ImGui::SameLine();
                 }
             }
+            int cellAt = 0;
             for (const char* id : {"edit.undo", "edit.redo", "view.frame"}) {
                 ui::ActionButton(*this, id, cell, ui::Look::Tile);
-                if (!column) ImGui::SameLine();
+                if (!column && !(square && cellAt == 1)) ImGui::SameLine(); // (the square: two and two)
+                ++cellAt;
             }
             if (tile("##phone2027.view_btn", ICON_LC_EYE, tr("View"))) openView = true;
         }

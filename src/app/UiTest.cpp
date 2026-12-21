@@ -2364,7 +2364,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     // What stands in a person's way: the first start's card and bar, the switch note, any other note, card, tour, sheet or modal, the
     // one-time bubble and the Library strip.
-    if (name == "popups_open")
+    if (name == "first_start_popups")
         return double(int(app_.startPickShown_) + int(app_.startBarShown_) + int(app_.switch2027Note_) + int(app_.supportCardOpen()) +
                       int(app_.whatsNewOpen()) + int(app_.showWelcome_) + int(app_.quickTourOpen_) + int(app_.launchAppealOpen_) +
                       int(app_.firstLoadTurn_ != FirstLoadNote::None) + int(ImGui::GetTopMostPopupModal() != nullptr) +

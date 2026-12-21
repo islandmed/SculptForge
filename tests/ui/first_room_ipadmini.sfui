@@ -9,12 +9,12 @@ touch_display 1488 2266 200
 ui_scale 240
 restart
 wait 2.0
-expect_value popups_open == 1
+expect_value first_start_popups == 1
 expect_value preview2027 == 1
 touch_tap "##startpick.2027"
 wait 2.0
 expect_value preview2027 == 1
-expect_value popups_open == 0
+expect_value first_start_popups == 0
 expect_value library_open == 0
 expect_value free_canvas_pct >= 65
 expect_value model_bottom_clear >= 0
@@ -35,7 +35,7 @@ touch_display 2266 1488 200
 wait 2.0
 expect_value undo_steps == 1
 expect_value preview2027 == 1
-expect_value popups_open == 0
+expect_value first_start_popups == 0
 expect_value p27_clear == 1
 expect_value model_bottom_clear >= 0
 shot 03_turned

@@ -1351,9 +1351,12 @@ glm::vec4 App::freeCanvasArea() const {
         if (p27_.dock.h > 0.0f) bottom = std::min(bottom, p27_.dock.y - 8.0f * uiScale_);
         if (phone2027()) { // a phone: above the pill's band, and beside the thumb column
             if (p27_.floorY > 0.0f) bottom = std::min(bottom, p27_.floorY - 8.0f * uiScale_);
-            if (p27_.rail.h > p27_.rail.w) {
-                if (p27_.rail.x > c.x + c.w * 0.5f) right = std::min(right, p27_.rail.x);
-                else left = std::max(left, p27_.rail.x + p27_.rail.w);
+            if (p27_.rail.w > 0.0f && p27_.rail.w < 0.6f * c.w) { // the thumb cluster at a side
+                const bool onRight = p27_.rail.x > c.x + c.w * 0.5f;
+                const float inset = onRight ? c.x + c.w - p27_.rail.x : p27_.rail.x + p27_.rail.w - c.x;
+                const bool sideways = c.w > c.h && c.w - 2.0f * inset > 0.3f * c.w; // (the model stays in the middle)
+                if (sideways || onRight) right = std::min(right, c.x + c.w - inset);
+                if (sideways || !onRight) left = std::max(left, c.x + inset);
             }
         }
         if (p27_.shelf.h > 100.0f * uiScale_ && p27_.shelf.x + p27_.shelf.w < c.x + c.w * 0.5f) left = std::max(left, p27_.shelf.x + p27_.shelf.w);
@@ -2163,16 +2166,22 @@ float App::drawBenchChip(float x, float y, float h) {
     ImGui::SetCursorScreenPos(ImVec2(x, y));
     const bool pressed = ImGui::InvisibleButton((name + "##bench.chip").c_str(), ImVec2(w, h));
     const bool hovered = ImGui::IsItemHovered();
-    const ImVec2 a = ImGui::GetItemRectMin(), c = ImGui::GetItemRectMax();
+    ImVec2 a = ImGui::GetItemRectMin(), c = ImGui::GetItemRectMax();
+    if (touchLayout()) { // (what is seen: about 32 pt, the menu text's row; what is tapped: the whole height, 44 pt)
+        const float seen = std::min(h, ImGui::GetFontSize() + 11.0f * s);
+        a.y = std::floor(a.y + (h - seen) * 0.5f);
+        c.y = a.y + seen;
+    }
+    const float ph = c.y - a.y;
     const bool ember = bench2027Base(); // (the 2027 layout: the same Ember pill as the Bench row's active Bench)
     if (ember) {
-        dl->AddRectFilled(a, c, theme::u32(theme::accent, hovered ? 1.0f : 0.92f), theme::rounding(h * 0.5f));
+        dl->AddRectFilled(a, c, theme::u32(theme::accent, hovered ? 1.0f : 0.92f), theme::rounding(ph * 0.5f));
     } else {
         dl->AddRectFilled(a, c, theme::u32(hovered ? theme::headerHover : theme::header, 0.9f), theme::rounding(4.0f * s));
         dl->AddRectFilled(ImVec2(a.x + 4.0f * s, c.y - 2.0f * s), ImVec2(c.x - 4.0f * s, c.y), theme::u32(theme::accent));
     }
     if (touchLayout()) dl->AddRect(a, c, theme::u32(theme::accent, 0.6f), theme::rounding(4.0f * s), 0, std::max(1.0f, 1.5f * s)); // (no hover on a finger: an outline says it is a button)
-    const float ty = std::floor(a.y + (h - ImGui::GetFontSize()) * 0.5f);
+    const float ty = std::floor(a.y + (ph - ImGui::GetFontSize()) * 0.5f);
     float tx = a.x + pad;
     dl->AddText(ImVec2(tx, ty), theme::u32(ember ? theme::textOnAccent : theme::accent), icon);
     tx += ImGui::CalcTextSize(icon).x + 6.0f * s;

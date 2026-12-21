@@ -145,6 +145,12 @@ void drawGlass(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, float s, bool
 }
 
 // A small triangle: the fold handle's chevron (dir 0 left, 1 right, 2 up, 3 down).
+// A brush tile whose picture is still being made: the plain brush glyph, never an empty disc.
+void thumbWaiting(ImDrawList* dl, ImVec2 centre) {
+    const ImVec2 ts = ImGui::CalcTextSize(ICON_LC_BRUSH);
+    dl->AddText(ImVec2(centre.x - ts.x * 0.5f, centre.y - ts.y * 0.5f), theme::u32(theme::textDim), ICON_LC_BRUSH);
+}
+
 void drawChevron(ImDrawList* dl, ImVec2 c, float r, int dir, ImU32 col) {
     ImVec2 p[3];
     switch (dir) {
@@ -335,6 +341,14 @@ void App::applyTouchStartState() {
     p27_.reframeIn = 6; // (once the panels have settled)
 }
 
+// (a phone on its side has little height: the model takes about two thirds of it, not all)
+void App::frameForTouch2027(const AABB& box) {
+    const ImVec2 view = ImGui::GetIO().DisplaySize;
+    // (the fit is round the box's diagonal: a pad under 1 puts a ball at about 65 % of the free height; somebody's own model keeps the margin)
+    if (phone2027() && view.x > view.y) camera_.frame(box, freeCanvasArea(), doc_.undo.undoCount() == 0 ? 0.85f : 1.1f);
+    else frameView(box);
+}
+
 // Touch: the model stands in the free area, never behind the dock or the Tools. Framed once when the panels first stand, and again after
 // the screen turns if it would be cut off. A scene somebody has worked in keeps its view unless the turn cut it off.
 void App::tickFrame2027() {
@@ -347,14 +361,14 @@ void App::tickFrame2027() {
     if (!box.valid()) return;
     if (p27_.reframeIn > 0) {
         redrawIn(0.0);
-        if (--p27_.reframeIn == 0 && drag_ == Drag::None) { frameView(box); p27_.framed = true; }
+        if (--p27_.reframeIn == 0 && drag_ == Drag::None) { frameForTouch2027(box); p27_.framed = true; }
         return;
     }
     if (p27_.framed) return;
     if (ImGui::GetFrameCount() < 4) { redrawIn(0.0); return; }
     p27_.framed = true;
     if (doc_.undo.undoCount() == 0 && options_.openPath.empty() && drag_ == Drag::None) {
-        frameView(box);
+        frameForTouch2027(box);
         redrawIn(0.0);
     }
 }
@@ -646,6 +660,7 @@ void App::drawPreview2027() {
     const CanvasRect canvas = clearOfOverlaidShelves(shell_.canvas); // (an iPad's side shelves lie over the canvas: the panels sit between them)
     if (canvas.w <= 0.0f || canvas.h <= 0.0f) return;
     p27_.axisRect = axisGizmoRect();
+    for (const BrushType bt : ui2027::familyBrushes(ui2027::familyOf(brush_))) brushThumbnail(int(bt)); // (made before the dock is opened)
     drawBackChip2027(canvas);
     if (!uiPrefs_.preview2027) return; // (it went back)
     drawSwitchNote2027(canvas);
@@ -813,7 +828,7 @@ void App::drawDockBrush2027(ImDrawList* dl, int i, BrushType bt, float brushW, f
     if (ImTextureID tex = brushThumbnail(int(bt)))
         dl->AddImageRounded(tex, p0, ImVec2(p0.x + th, p0.y + th), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
     else
-        dl->AddCircleFilled(ImVec2(p0.x + th * 0.5f, p0.y + th * 0.5f), th * 0.4f, theme::u32(theme::tile), 24);
+        thumbWaiting(dl, ImVec2(p0.x + th * 0.5f, p0.y + th * 0.5f));
     const char* label = tr(brushLabel(bt));
     ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
     if (ImGui::CalcTextSize(label).x > brushW - 4.0f * s && fontTiny_) lf = fontTiny_;
@@ -1255,6 +1270,7 @@ void App::drawStrokePill2027(const CanvasRect& canvas) {
                     const float th = rowH - 6.0f * s;
                     if (ImTextureID tex = brushThumbnail(int(brush_)))
                         dl->AddImageRounded(tex, ImVec2(a.x + 3.0f * s, a.y + 3.0f * s), ImVec2(a.x + 3.0f * s + th, a.y + 3.0f * s + th), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
+                    if (!brushThumbnail(int(brush_))) thumbWaiting(dl, ImVec2(a.x + 3.0f * s + th * 0.5f, a.y + 3.0f * s + th * 0.5f));
                     if (compact) // (room for the name: the bar says which brush is in hand)
                         dl->AddText(ImVec2(a.x + th + 8.0f * s, (a.y + b.y - ImGui::GetFontSize()) * 0.5f), theme::u32(theme::text), tr(brushLabel(brush_)));
                     drawChevron(dl, ImVec2(b.x - 6.0f * s, b.y - 6.0f * s), 2.5f * s, 3, theme::u32(theme::textDim));
@@ -1491,15 +1507,22 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
         p27_.flyout = -1;
         return;
     }
-    const float tileW = 70.0f * s, tileH = 52.0f * s, pad = 8.0f * s, gap = 4.0f * s, headH = 22.0f * s;
+    const float tileW = 70.0f * s, pad = 8.0f * s, gap = 4.0f * s, headH = 22.0f * s;
+    float tileH = 52.0f * s;
+    const bool oneColumn = touch && calm2027(); // (two columns stood over the model on a small tablet)
     const float avail = std::max(0.0f, dockTop - 8.0f * s - top - 2.0f * pad - headH - gap);
     int perCol = std::max(1, int(std::floor((avail + gap) / (tileH + gap))));
     const int tileCount = calm2027() ? kTileCount - 1 : kTileCount; // (calm: the Library is the dock's tile, one home)
     int cols = std::clamp((tileCount + perCol - 1) / perCol, 1, 3);
     perCol = (tileCount + cols - 1) / cols;
+    if (oneColumn) {
+        cols = 1;
+        perCol = tileCount;
+        tileH = std::clamp((avail + gap) / float(tileCount) - gap, 44.0f * s, 52.0f * s);
+    }
     const float w = 2.0f * pad + float(cols) * tileW + float(cols - 1) * gap;
     const float contentH = headH + gap + float(perCol) * tileH + float(perCol - 1) * gap;
-    const int minRows = (tileCount + 2) / 3;
+    const int minRows = oneColumn ? 4 : (tileCount + 2) / 3;
     const float h = std::min(2.0f * pad + contentH, std::max(2.0f * pad + headH + gap + float(minRows) * tileH + float(minRows - 1) * gap, dockTop - 8.0f * s - top));
     ImVec2 pos(canvas.x + margin, top);
     p27_.shelfTop = top;
@@ -1672,7 +1695,7 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
                 if (ImTextureID tex = brushThumbnail(int(bt)))
                     dl->AddImageRounded(tex, p0, ImVec2(p0.x + th, p0.y + th), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
                 else
-                    dl->AddCircleFilled(ImVec2(p0.x + th * 0.5f, p0.y + th * 0.5f), th * 0.4f, theme::u32(theme::tile), 24);
+                    thumbWaiting(dl, ImVec2(p0.x + th * 0.5f, p0.y + th * 0.5f));
                 const char* label = tr(brushLabel(bt));
                 const ImFont* font = ImGui::GetFont();
                 dl->AddText(ImVec2(p0.x + th + 10.0f * s, a.y + (rowH - font->FontSize) * 0.5f), theme::u32(isCur ? theme::textBright : theme::text), label);

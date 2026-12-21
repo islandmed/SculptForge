@@ -7,7 +7,7 @@
 
 ## Pick it on the first start
 
-A new install opens on the lit clay sphere with one small card, **Pick your interface**, showing a picture of **Classic** and of the **2027 preview**. Click or tap one (the suggested one is outlined and tagged **Suggested**: the 2027 preview, on phones too), or press <kbd>Esc</kbd> or the close button to keep the suggested one. Nothing is locked: you can sculpt with the card up (ignore it and, after three minutes, you keep the interface you have been sculpting in), and the line under the pictures says where to change it later, **Edit > Preferences > Interface > Interface**. The 2027 look is already there behind the card.
+A new install opens on the lit clay sphere with one small card, **Pick your interface**, showing **Classic** and **2027** (a picture of each where there is room). Click or tap one (the suggested one is outlined and tagged **Suggested**: 2027, on phones too), or press <kbd>Esc</kbd> or the close button to keep the suggested one. Nothing is locked: you can sculpt with the card up (ignore it and, after three minutes, you keep the interface you have been sculpting in), and the line under the pictures says where to change it later, **Edit > Preferences > Interface > Interface**. The 2027 look is already there behind the card.
 
 An install that already ran is switched to 2027 **once**, at its first start of this version. Your layout, My Panel, saved layout and shortcuts are kept as they were (with a copy of the settings beside them), and a small note offers **Back to my layout**. If you go back, or had chosen Classic yourself, it stays Classic.
 
