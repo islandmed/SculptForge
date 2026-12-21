@@ -111,6 +111,9 @@ public final class PlayBilling {
             connect();
             return;
         }
+        final boolean noPrices;
+        synchronized (lock) { noPrices = details.isEmpty(); }
+        if (noPrices) queryProducts(); // (they failed while offline: Try again and Restore ask once more)
         c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build(),
                 (result, list) -> onPurchases(result, list, false));
     }

@@ -217,6 +217,7 @@ std::string state() {
     if (gen > 0) s += "purchases=ok\ngen=" + std::to_string(gen) + "\n";
     if (member) s += std::string("member=1\nrenewing=1\nproduct=") + product + "\n";
     if (std::getenv("SF_STORE_FAKE_OFFLINE")) s += "purchases=error\n"; // (the last of a repeated key counts)
+    if (std::getenv("SF_STORE_FAKE_NO_PRICES")) s += "price.monthly=\nprice.yearly=\nerror=Play billing 2\n"; // (offline)
     if (const char* r = std::getenv("SF_STORE_FAKE_RESTORE"); r && std::string(r) != "done")
         s += std::string("restore=") + r + "\n"; // (the App Store's: "asking", "failed", "cancelled")
     return s;

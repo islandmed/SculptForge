@@ -43,6 +43,7 @@ expect_no_text Restore didn't work
 env SF_STORE_FAKE_RESTORE done
 env SF_STORE_FAKE_OFFLINE 1
 wait 1.0
+expect_text Couldn't reach the store. Check the connection, then try again.
 touch_tap "Restore purchases##store.restore"
 wait 1.2
 expect_text Restore didn't work: couldn't reach the store. Check the connection and that you are signed in, then try again.
@@ -51,3 +52,12 @@ touch_tap "OK##store.restore_ok"
 wait 0.5
 expect_no_text Restore didn't work
 expect_text SculptForge on this device is for members.
+# Offline with no prices either: said so with Try again, never an endless "Asking the store for the prices...".
+env SF_STORE_FAKE_NO_PRICES 1
+wait 1.0
+expect_text Couldn't reach the store. Check the connection, then try again.
+expect_no_text Asking the store for the prices...
+touch_tap "Try again##store.retry"
+wait 1.0
+expect_text Couldn't reach the store. Check the connection, then try again.
+shot no_prices
