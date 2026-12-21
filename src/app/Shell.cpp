@@ -1201,8 +1201,7 @@ void App::registerShellActions() {
              [this, id] {
                  if (openTrayHolding(id)) return;
                  if (paletteInShownTray(id)) {
-                     flashPalette_ = id;
-                     flashStart_ = ImGui::GetTime();
+                     showInTray(id);
                      return;
                  }
                  int n = 0;
@@ -1605,6 +1604,18 @@ void App::movePaletteToTray(const std::string& id, bool right) {
     flashPalette_ = id;
     flashStart_ = ImGui::GetTime();
     noteLayoutChanged();
+}
+
+// A palette kept in a tray, asked for by name: its tray opens if it is folded away (a flash in a closed tray shows nothing),
+// scrolls to it and flashes it. True when the tray had to be opened.
+bool App::showInTray(const std::string& id) {
+    const bool left = std::find(layout_.leftTray.begin(), layout_.leftTray.end(), id) != layout_.leftTray.end();
+    const bool shut = !trayShown(!left);
+    if (shut) setTrayOpen(!left, true);
+    collapsedPalettes_.erase(std::remove(collapsedPalettes_.begin(), collapsedPalettes_.end(), id), collapsedPalettes_.end());
+    flashPalette_ = id;
+    flashStart_ = ImGui::GetTime();
+    return shut;
 }
 
 // ---------------------------------------------------------------------------
@@ -2425,8 +2436,7 @@ void App::drawPaletteBar(const ShellGeometry& g) {
         if (pressed || switchTo) {
             if (openTrayHolding(p.id)) { // (its tray opened)
             } else if (inTray) {
-                flashPalette_ = p.id;
-                flashStart_ = ImGui::GetTime();
+                showInTray(p.id);
             } else if (!open) {
                 dropdown_ = p.id;
                 dropdownX_ = ImGui::GetItemRectMin().x;
@@ -2871,8 +2881,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
                 if (!inTray(m.sections[k])) section = m.sections[k];
         }
         if (section.empty()) {
-            flashPalette_ = m.sections[0];
-            flashStart_ = ImGui::GetTime();
+            showInTray(m.sections[0]);
         } else {
             dropdown_ = section;
             menuX_ = atX;
@@ -3481,8 +3490,8 @@ void App::drawTaskMenu() {
             if (inTray) dl->AddText(ImVec2(b.x - 22.0f * s, ty), theme::u32(theme::textDim), ICON_LC_PANEL_RIGHT);
             if (clicked) {
                 if (inTray) {
-                    flashPalette_ = p->id;
-                    flashStart_ = ImGui::GetTime();
+                    const bool wasShut = showInTray(p->id);
+                    if (wasShut) ImGui::CloseCurrentPopup(); // (the menu would cover the tray it opened)
                 } else {
                     dropdown_ = p->id;
                 }
