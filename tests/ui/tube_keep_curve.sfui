@@ -1,0 +1,59 @@
+# Keep curve (Tool > Tube, core/TubeSource.cpp): Bake leaves the curve hidden in the Curves folder, Edit curve shows it and the
+# baked tube follows its edits, Back to the tube hides it; and Ring round model wraps a closed tube round a model.
+# Requested by _wacom on Discord.
+run ui_look look=classic layout=classic
+wait 0.3
+click "Tube##tool.tube"
+# Ring first, on the starting model: a plane through its middle makes a closed tube round it.
+run tube_ring plane_point=0,0.2,0 plane_normal=0,1,0 radius=0.05
+expect_status "Ring"
+wait 0.3
+shot ring-round-model
+action tube.ring
+wait 0.2
+expect "Tube/Ring round model"
+shot ring-toggle-on
+action tube.ring
+# The real gesture: Draw Tube on, Shift+drag a line across the model (the Pipe is not there yet, so the sphere is under it).
+click "Tube/Draw Tube"
+expect_value tube_draw == 1
+remember tube_parts ringed
+hold shift
+view_drag 0.34 0.64 0.66 0.56
+hold none
+wait 0.3
+expect_status "Ring"
+expect_value tube_parts > $ringed
+shot ring-shift-drag
+# ... and the toggle does the same with a plain drag (touch and pen have no Shift).
+action tube.ring
+remember tube_parts ringed
+view_drag 0.34 0.38 0.66 0.40
+wait 0.3
+expect_status "Ring"
+expect_value tube_parts > $ringed
+action tube.ring
+click "Tube/Draw Tube"
+expect_value tube_draw == 0
+run part_select name=Sphere
+run tube_new points=-1.4,2.2,0|-0.6,3.0,0|0.2,1.6,0|1.0,2.8,0 radius=0.12 name=Pipe
+run part_select name=Pipe
+key f
+wait 0.3
+expect "Tube/Bake"
+expect "Tube/Keep curve"
+shot keep-curve-before
+run tube_bake
+wait 0.3
+expect "Tube/Edit curve"
+shot keep-curve-baked
+click "Tube/Edit curve"
+wait 0.3
+expect "Tube/Back to the tube"
+run tube_set_point index=1 position=-0.6,3.8,0
+wait 0.3
+shot keep-curve-editing
+click "Tube/Back to the tube"
+wait 0.3
+expect "Tube/Edit curve"
+shot keep-curve-back

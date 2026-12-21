@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Tube.h"
+#include "core/TubeSource.h"
 
 #include "core/Arrangement.h"
 #include "core/BVH.h"
@@ -1726,6 +1727,7 @@ CommandResult tubeEdit(Document& doc, TubeShape shape, const std::string& label)
     if (const std::string err = tubeValidate(shape); !err.empty()) return {false, "Tube: " + err};
     Mesh m = tubeMesh(shape);
     if (m.triangleCount() == 0) return {false, "Tube: too long or too fine to sweep; fewer points or a thicker radius"};
+    m.tubeSource = doc.mesh.tubeSource; // (its kept curve stays: the tube stops following it once its own points change)
     doc.replaceMeshUndoable(std::move(m), label);
     return {true, label + "; " + std::to_string(shape.points.size()) + " points"};
 }
@@ -2190,9 +2192,11 @@ void registerTubeCommands(CommandRegistry& reg) {
              }});
     reg.add({"tube_from_curve",
              "Tube from curve: make the active Curve Part a tube (the Tube tool's sweep, with the options below). Without "
-             "radius it keeps the radii the curve was drawn with. One undo step.",
+             "radius it keeps the radii the curve was drawn with. The curve is kept (keep_curve, default true) as a hidden Curve "
+             "Part in the Curves folder: tube_edit_curve shows it, and editing it sweeps the tube again. One undo step.",
              withShape({capsParam, symParam, edgeParam,
-                        {"radius", T::Number, "Set every point's radius to this (default: keep them).", false}}),
+                        {"radius", T::Number, "Set every point's radius to this (default: keep them).", false},
+                        {"keep_curve", T::Bool, "Keep the curve as a hidden source the tube follows (default true).", false}}),
              [](Document& doc, const Args& a) -> CommandResult {
                  TubeShape s = doc.mesh.tube;
                  if (s.empty() || !s.curve) return {false, "The active Part is not a Curve Part (tube_new curve=true makes one)"};
@@ -2203,7 +2207,16 @@ void registerTubeCommands(CommandRegistry& reg) {
                      for (TubePoint& p : s.points) p.radius = r;
                  }
                  s.curve = false;
-                 return tubeEdit(doc, std::move(s), "Tube from curve");
+                 const bool keep = argBool(a, "keep_curve", true);
+                 UndoBatchScope batch; // (the kept curve and the tube are one undo step)
+                 const std::string name = doc.activePartInfo().name;
+                 const uint32_t kept = keep ? tubeKeepCurve(doc, s, name + " source") : 0;
+                 CommandResult r = tubeEdit(doc, s, "Tube from curve");
+                 if (r.ok && kept) {
+                     tubeSourceLink(doc, kept, false, false);
+                     r.message += "; the curve is kept (hidden, in the Curves folder): Edit curve changes it and the tube follows";
+                 }
+                 return r;
              }});
     const std::vector<ParamSpec> repeatLook{
         {"spacing", T::Number, "How far apart the copies' centres are, in lengths of the piece (0.1 to 4, default 1: end to end; 0.8 overlaps like chain links).", false},
@@ -2278,17 +2291,28 @@ void registerTubeCommands(CommandRegistry& reg) {
              [=](Document& doc, const Args& a) -> CommandResult { return tubeRepeatStop(doc, findPartArg(doc, a)); }});
     reg.add({"tube_bake",
              "Bake the active Tube Part into a plain, sculptable mesh (its points are no longer editable). "
-             "uniform=true re-sweeps it with even edge lengths (triangles) for dynamic topology; else it keeps its quads.",
-             {{"uniform", T::Bool, "Even edge lengths (default false).", false}},
+             "uniform=true re-sweeps it with even edge lengths (triangles) for dynamic topology; else it keeps its quads. "
+             "The curve is kept (keep_curve, default true) as a hidden Curve Part in the Curves folder: tube_edit_curve shows it, "
+             "and changing its points or Shape sweeps the tube again (until the tube is sculpted).",
+             {{"uniform", T::Bool, "Even edge lengths (default false).", false},
+              {"keep_curve", T::Bool, "Keep the curve as a hidden source (default true).", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  if (doc.mesh.tube.empty()) return {false, kNotTube};
                  if (doc.mesh.tube.curve) return {false, "Tube: a curve is a guide line; tube_from_curve makes it a tube to bake"};
-                 Mesh m = argBool(a, "uniform", false) ? tubeSweep(doc.mesh.tube, true) : doc.mesh;
+                 const bool uniform = argBool(a, "uniform", false);
+                 Mesh m = uniform ? tubeSweep(doc.mesh.tube, true) : doc.mesh;
+                 const TubeShape shape = doc.mesh.tube;
+                 const uint32_t had = doc.mesh.tubeSource.curve;
                  m.tube = {};
+                 m.tubeSource = {};
                  const size_t tris = m.triangleCount();
                  if (tris == 0) return {false, "Tube: too long or too fine to sweep; fewer points or a thicker radius"};
+                 UndoBatchScope batch; // (the kept curve and the bake are one undo step)
+                 const uint32_t kept = argBool(a, "keep_curve", true) ? tubeKeepCurve(doc, shape, doc.activePartInfo().name + " source", had) : 0;
                  doc.replaceMeshUndoable(std::move(m), "Tube bake");
-                 return {true, "Baked the tube: " + std::to_string(tris) + " triangles, ready to sculpt"};
+                 if (kept) tubeSourceLink(doc, kept, true, uniform);
+                 return {true, "Baked the tube: " + std::to_string(tris) + " triangles, ready to sculpt" +
+                                   (kept ? "; its curve is kept (hidden, in the Curves folder): Edit curve changes it and the tube follows until you sculpt it" : "")};
              }});
 }
 

@@ -21,6 +21,7 @@
 #include "core/FigurePose.h"
 #include "core/ForgeSpheres.h"
 #include "core/CurveBridge.h"
+#include "core/TubeSource.h"
 #include "core/Tube.h"
 #include "io/Zip.h"
 #include "core/Utf8Path.h"
@@ -1341,6 +1342,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         }
         if (const Mesh& m = doc.partMesh(i); !m.tube.empty()) st.set("tube", tubeToJson(m.tube)); // a Tube Part (core/Tube.h); optional
         if (const Mesh& m = doc.partMesh(i); m.bridge.active()) st.set("curve_bridge", bridgeToJson(m.bridge, doc)); // a bridge strip (core/CurveBridge.h); optional
+        if (const Mesh& m = doc.partMesh(i); m.tubeSource.active() && doc.partIndex(m.tubeSource.curve) >= 0) st.set("tube_source", tubeSourceToJson(m, doc)); // the kept curve of a tube (core/TubeSource.h); optional
         if (const Mesh& m = doc.partMesh(i); !m.frame.identity()) st.set("frame", frameJson(m.frame)); // optional: where the Part is (axes, origin, scale)
         if (const Mesh& m = doc.partMesh(i); m.frozen && m.frozen->top) { // Freeze Levels' kept top level (core/Multires.h); optional
             Json fj = Json::object();
@@ -1582,6 +1584,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             s.mesh.forgespherePreview = !s.mesh.forgespheres.empty() && sj["forgesphere_preview"].asBool(false);
             s.mesh.tube = tubeFromJson(sj["tube"]);
             s.mesh.bridge = bridgeFromJson(sj["curve_bridge"]);
+            s.mesh.tubeSource = tubeSourceFromJson(sj["tube_source"]);
             readSelectionSets(r, sj["selection_sets"], s.mesh, skippedSets);
             readSkeleton(r, sj["skeleton"], s.mesh);
             // The BVH builds (on the pool) while the levels and topology load (off it), then the normals.
@@ -1795,6 +1798,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     }
     doc.selectPart(activePart);
     bridgeResolveIds(doc); // (bridge strips name their curves by list position in the file)
+    tubeSourceResolveIds(doc); // (so do tubes with a kept curve)
     if (const double scale = manifest["unitless_scale"].asNumber(0.0); scale > 0.0 && std::isfinite(scale)) {
         doc.unitlessScale = scale;
         const std::string& format = manifest["unitless_format"].asString();

@@ -2421,6 +2421,9 @@ private:
     void drawScatterContents();                             // Tool > Scatter (PanelScatter.cpp)
     void runScatter();                                      // ... with the settings below (a setting changed: redoes the last one)
     void drawTubeShapeControls(float width);                // its Shape group
+    void drawKeptCurveControls(float width);                // Edit curve / Back to the tube (core/TubeSource.h)
+    void drawKeepCurveCheckbox(const char* id);
+    bool keptCurveActive() const;
     bool tubeMouseDown(float x, float y, SDL_Keymod mod);   // true if it took the click
     void tubeDragTo(float x, float y);
     void tubeRelease();
@@ -2526,6 +2529,7 @@ private:
     float tubePressure_ = 0.7f;    // how much pen pressure thins the tube (0 = none)
     float tubeSmoothing_ = 0.5f;
     bool tubeSnap_ = true;         // points over a surface sit on it (and the plane follows them)
+    bool tubeRingMode_ = false;    // a plain drag is a Ring (a line across the model; Shift does it for one drag)
     bool tubeFlatCaps_ = false;
     float tubeSpacing_ = 1.25f;    // drawn strokes' control points, this many radii apart
     TubeShape tubeLook_;           // new tubes' profile, thickness, turn and taper (its points unused)
@@ -2585,6 +2589,7 @@ private:
     void pollCurveReapply();   // once a frame
     void flushCurveReapply();  // now (a press, a release)
     bool tubeBakeUniform_ = false; // Bake re-sweeps with even edges (dynamic topology)
+    bool tubeKeepCurve_ = true;    // Bake and Tube from curve leave the curve as a hidden source (core/TubeSource.h)
     // Tool > Scatter (PanelScatter.cpp, core/Scatter.h): the piece (a Part's id, 0 = the built-in shape) and the settings.
     uint32_t scatterPiece_ = 0;
     int scatterShape_ = 0;         // index into the built-in shapes (Pebble first)
@@ -2617,6 +2622,7 @@ private:
         bool select = false;        // Shift held: let go without moving toggles the point's selection
         bool placing = false;       // Points style: a click adds a point where the button is let go
         bool lasso = false;         // Ctrl+Shift+drag: a loop that selects the points inside it
+        bool ring = false;          // Shift+drag (or Ring on): a line across the model; a plane through it and the view slices the model into a closed curve
         std::vector<ImVec2> path;   // ... its outline on screen
         TubeShape start, preview; // the curve when the drag began, and now
         Mesh before;
@@ -2624,6 +2630,7 @@ private:
         float x = 0.0f, y = 0.0f;
         bool changed = false;
     } tubeDrag_;
+    void tubeRingRelease();                                 // a Ring drag let go: the section round the model becomes a curve or tube
     TubeShape tubeStrokeShape(const TubeDrag& d) const;     // the tube a drawn stroke makes (what a release adds)
     void updateTubeCarvePreview();                          // Subtract: the cut so far, worked out on another thread
     Mesh* tubeCarvePreviewMesh();                           // ... its result while it stands in for the active Part, else null

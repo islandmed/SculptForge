@@ -306,6 +306,16 @@ Part show, but a plain drag always draws a new tube, even over a dot: hold <kbd>
 - **Simplify** takes out about a third of the points, the ones the curve needs least (the ends stay). Press it
   again for fewer still.
 
+### Ring round the model
+
+With **Draw Tube** on, hold <kbd>Shift</kbd> and drag a line across the model (or press **Ring round model**, then a plain drag does it).
+A plane through that line and your view direction slices the model, and the closed section it makes (over the back, all the way round)
+becomes the curve or tube, lying just outside the skin. Release to make it; <kbd>Esc</kbd> or a drag shorter than a click makes nothing.
+It follows **Size**, **Point spacing**, the Shape settings and **Result > Curve** like a drawn stroke, and it is one undo step. Only the
+Part under the line is sliced (the first the line crosses, else the active one), and a section with a hole in the model is refused. The
+`tube_ring` command does the same from a plane (`plane_point`, `plane_normal`). With **X** symmetry, a ring round one side (an arm) is
+mirrored to the other; a ring that crosses the middle stays a single ring.
+
 Each drag and button is one undo step. A Tube Part isn't sculpted while its points are editable: brushes leave it
 alone until you bake it. If you move, mirror or otherwise change the Part's mesh, its points no longer fit it and
 editing them is refused (undo the change, or bake it as it is).
@@ -315,6 +325,17 @@ editing them is refused (undo the change, or bake it as it is).
 **Bake** turns the active Tube Part into a plain mesh to sculpt, in quads, with one face group for the body and one
 for each end. Tick **Even edges** first to bake it in triangles of one size instead, ready for
 [dynamic topology](dynamic-topology.md). Undo brings the points back.
+
+### Keep curve: change a baked tube later
+
+**Keep curve** (on by default, next to Bake and **Tube from curve**) leaves the curve behind as a hidden Curve Part in a **Curves** folder in
+the Parts list, with every Shape and Ends setting it had. Select the tube and press **Edit curve** at the top of Tool > Tube: the curve shows
+and is selected, and while you move, add or resize its points, change **Shape**, **Ends**, **Taper** or the modifiers, or **Edge**
+(the resolution), the tube is swept again from it (undo and redo follow too). **Back to the tube** hides the curve again. A tube follows its
+curve until you sculpt or paint it; after that it is yours and stays as it is, and **Edit curve** on it sweeps it again on purpose (the
+sculpting is replaced; select the tube and undo to get it back). A tube baked with **Even edges** is swept again in even triangles. Untick
+**Keep curve** to bake as before. Projects save the link; delete the kept curve and the tube becomes a plain Part. Commands: `tube_bake` and
+`tube_from_curve` take `keep_curve`, `tube_edit_curve` and `tube_edit_curve_done`.
 
 **Result > Merge** skips the Tube Part: each stroke goes straight into the active Part as one undo step, with even
 edges close to that Part's own edge length, so dynamic topology carries on smoothly across it. A Part with
