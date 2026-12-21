@@ -61,11 +61,10 @@ the gates, what each step does, and how to recover.
    - **Discord**: the #announcements post is automatic once the `DISCORD_ANNOUNCE_WEBHOOK` secret is set
      (.github/workflows/discord-announce.yml). It waits for step `site` to put this version's highlights in
      website/latest.json (up to 45 minutes), then for the release card at website/media/release-X.Y.Z.jpg to be live on
-     the site (up to 20 more; the launch kit commits it, site lane) and posts "## SculptForge X.Y.Z", the headline, the
-     whole CHANGELOG section of the tag (**New** = every Added item, **Fixed** = every Fixed item, one **Security** line; one
-     line each, credits as plain names; trimmed longest first, then continued in a second message, never dropped), the
-     card and masked Download / What's new links. A wrong post is fixed in place: Actions > Discord announcement with
-     `edit_message_id` and `text` (or `file`); `launch.py --check` is RED when the post lists under 70% of the Added items. While `website/media/TEXT_ONLY.md` exists the post is text only (no card wait,
+     the site (up to 20 more; the launch kit commits it, site lane) and posts ONE short message, never the full notes:
+     the text of `.github/announcements/release-X.Y.Z.md` (step `bump` writes it from the launch file's `post`), else the
+     headline and up to 3 more highlights; then the masked Download / What's new links, and the card. A wrong post is fixed in place: Actions > Discord announcement with
+     `edit_message_id` and `text` (or `file`). While `website/media/TEXT_ONLY.md` exists the post is text only (no card wait,
      no embed; a manual run with an `image` is refused); delete the file to allow cards again. Other posts: .github/announcements/*.md, Actions > Discord announcement.
      One post per release: a successful post leaves a `discord-posted-<tag>` artifact, and a run (or rerun) that finds
      it posts nothing. Once the Release workflow has started, nobody posts the release by hand; posting by hand is the

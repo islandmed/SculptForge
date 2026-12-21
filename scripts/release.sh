@@ -885,6 +885,20 @@ PY
     # made from the CHANGELOG section written above and committed with the other bumped files, so the tag carries them.
     [ -n "$PRE" ] || { python3 -I tools/android/fastlane_changelog.py "$V" >/dev/null && git add fastlane/metadata/android/en-US/changelogs; } ||
         die "tools/android/fastlane_changelog.py $V failed (the Play release notes)" "fix the CHANGELOG entry, commit, $(resume bump)"
+    # Discord's one release message (discord-announce.yml): the launch file's approved "post", carried by the release commit. No file or
+    # no post: the workflow uses the highlights.
+    local lf=${SF_LAUNCH_DIR:-$HOME/Work/.sf/state/launch}/$V.json rp=.github/announcements/release-$V.md
+    if [ -z "$PRE" ] && [ -f "$lf" ]; then
+        python3 -I - "$lf" "$rp" <<'PY' || die "$lf: its post can't be written to $rp" "fix the launch file, $(resume bump)"
+import json, pathlib, sys
+post = str(json.load(open(sys.argv[1], encoding="utf-8")).get("post") or "").strip()
+if post:
+    out = pathlib.Path(sys.argv[2])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(post + "\n", encoding="utf-8")
+PY
+        [ ! -f "$rp" ] || git add "$rp"
+    fi
     git add CMakeLists.txt CITATION.cff packaging/rez/package.py packaging/linux/org.sculptforge.SculptForge.metainfo.xml CHANGELOG.md website/index.html docs/guide/whats-new.md
     git add website/founding.json docs/supporters.txt
     [ ! -f README.md ] || git add README.md # build_site.py rewrites its "New in" line (a sparse test checkout has no README)

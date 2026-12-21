@@ -29,11 +29,11 @@ tag=$(git -C "$ROOT" describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 
 # --- the sandbox -----------------------------------------------------------------------------------------------------
 git clone -q --shared --no-checkout "$ROOT" "$S/repo"
 cd "$S/repo"
-git sparse-checkout set --no-cone /.github/workflows/ /.github/allowed-actions.txt /CMakeLists.txt /CHANGELOG.md /CITATION.cff /packaging/ /docs/ /tools/ /website/ \
+git sparse-checkout set --no-cone /.github/workflows/ /.github/announcements/ /.github/allowed-actions.txt /CMakeLists.txt /CHANGELOG.md /CITATION.cff /packaging/ /docs/ /tools/ /website/ \
     /scripts/ /changes/ /install/ /fastlane/ /tests/ui/whats_new.sfui
 git checkout -q -B main "$(git -C "$ROOT" rev-parse HEAD)"
 # This checkout's uncommitted changes (the tree being tested), then one commit on main.
-paths=(.github/workflows .github/allowed-actions.txt CMakeLists.txt CHANGELOG.md packaging docs tools website scripts changes fastlane tests/ui/whats_new.sfui)
+paths=(.github/announcements .github/workflows .github/allowed-actions.txt CMakeLists.txt CHANGELOG.md packaging docs tools website scripts changes fastlane tests/ui/whats_new.sfui)
 (cd "$ROOT" && git diff --name-only HEAD -- "${paths[@]}" && git ls-files --others --exclude-standard -- "${paths[@]}") |
     while read -r f; do
         if [ -e "$ROOT/$f" ]; then mkdir -p "$(dirname "$f")" && cp "$ROOT/$f" "$f"; else rm -f "$f"; fi
@@ -209,7 +209,12 @@ open(p, "w", encoding="utf-8").write(t.replace(head, head + "tagline: The beta, 
 EOF
 grep -q '^tagline: The beta, finished.$' docs/guide/whats-new.md || fail "test setup: couldn't add the tagline"
 git commit -q -am "What's New 9.0.0 tagline" && git push -q origin main
-quiet scripts/release.sh 9.0.0 --rebuild --only bump
+# The launch file's approved post becomes Discord's one release message, carried by the release commit (discord-announce.yml).
+mkdir -p "$S/launch" && printf '{"line": "The beta, finished", "keywords": [], "post": "  SculptForge 9.0.0 is out.\\n\\nOne short text. "}\n' > "$S/launch/9.0.0.json"
+SF_LAUNCH_DIR=$S/launch quiet scripts/release.sh 9.0.0 --rebuild --only bump
+[ "$(git show HEAD:.github/announcements/release-9.0.0.md)" = "$(printf 'SculptForge 9.0.0 is out.\n\nOne short text.')" ] ||
+    fail "stable bump: the release commit doesn't carry the launch post: $(git show HEAD:.github/announcements/release-9.0.0.md 2>&1)"
+[ -z "$(git ls-tree -r --name-only v9.0.0-beta.1 .github/announcements | grep release-9 || true)" ] || fail "a beta wrote a public release post"
 grep -qx 'set(SCULPTFORGE_PRERELEASE "")' CMakeLists.txt || fail "stable bump didn't clear the prerelease"
 grep -q '^## \[9.0.0\] - ' CHANGELOG.md || fail "stable bump: no CHANGELOG [9.0.0]"
 grep -qx 'version: 9.0.0' CITATION.cff || fail "stable bump: CITATION.cff not at 9.0.0"
