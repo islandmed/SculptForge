@@ -1628,6 +1628,8 @@ constexpr Entry kFrench[] = {
     {"Checking", "Vérification"},
     {"This build gets its updates from your package manager.",
      "Cette version reçoit ses mises à jour depuis votre gestionnaire de paquets."},
+    {"This app doesn't look for updates itself: new versions come from where you installed it.",
+     "Cette appli ne cherche pas de mises à jour toute seule : les nouvelles versions arrivent de là où vous l'avez installée."},
 
     // --- Sculpt Timeline ---
     {"Sculpt Timeline", "Chronologie de sculpture"},
@@ -8830,8 +8832,10 @@ constexpr Entry kFrench[] = {
      "Mensuel : %s par mois"},
     {"Yearly: %s a year",
      "Annuel : %s par an"},
-    {"%s can't be reached for the membership on this device right now. Check that the %s app is installed, up to date and signed in, then try again.",
-     "Impossible de joindre %s pour vérifier l'abonnement sur cet appareil pour le moment. Vérifiez que l'application %s est installée, à jour et connectée, puis réessayez."},
+    {"%s can't be reached for the membership on this device right now. Check the connection, and that the %s app is installed, up to date and signed in, then try again.",
+     "Impossible de joindre %s pour l'abonnement sur cet appareil pour le moment. Vérifiez la connexion et que l'appli %s est installée, à jour et connectée, puis réessayez."},
+    {"Couldn't reach %s. Check the connection, then try again.",
+     "Impossible de joindre %s. Vérifiez la connexion, puis réessayez."},
     {"%s isn't answering right now; your membership is remembered on this device for two weeks.",
      "%s ne répond pas pour le moment ; votre abonnement est mémorisé sur cet appareil pendant deux semaines."},
     {"Billed by %s to your account. It renews until you cancel it in %s (Subscriptions); cancelling keeps it on until the end of the period you paid for.",

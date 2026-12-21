@@ -218,7 +218,10 @@ std::string state() {
 
 namespace {
 std::mutex mu;
-bool envOn(const char* name) { return std::getenv(name) != nullptr; }
+bool envOn(const char* name) { // (a script can switch it off again with 0)
+    const char* v = std::getenv(name);
+    return v && std::string(v) != "0";
+}
 bool restorableIs(const char* what) { // SF_STORE_FAKE_RESTORABLE=member|unlock|both
     const char* v = std::getenv("SF_STORE_FAKE_RESTORABLE");
     return v && (std::string(v) == what || (std::string(v) == "both" && (std::string(what) == "member" || std::string(what) == "unlock")));
@@ -282,6 +285,7 @@ std::string state() {
     if (!envOn("SF_STORE_FAKE_NO_UNLOCK")) s += std::string("price.unlock=") + (price ? price : "US$12.34") + "\n"; // (a stand-in number)
     s += std::string("flow=") + flow + "\n";
     if (!std::getenv("SF_STORE_FAKE_ENDED")) s += "trial.monthly=P7D\ntrial.yearly=P7D\n"; // (a trial is once per person)
+    if (envOn("SF_STORE_FAKE_NO_PRICES")) s += "price.monthly=\nprice.yearly=\nprice.unlock=\nerror=Play billing 2\n"; // (offline; the last of a repeated key counts)
     if (envOn("SF_STORE_FAKE_OFFLINE")) return s + "purchases=error\ngen=" + std::to_string(gen) + "\nerror=offline\n"; // (no answer)
     if (gen > 0) s += "purchases=ok\ngen=" + std::to_string(gen) + "\n";
     const bool lapsed = std::getenv("SF_STORE_FAKE_LAPSED"); // (the membership ran out while the app was open)

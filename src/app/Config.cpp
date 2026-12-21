@@ -1261,10 +1261,12 @@ void App::initActions() {
                  "texturing and rendering are, each with a Show me button.");
     add("help.whats_new", "What's New", "Help", nullptr, [this] { showWhatsNew(); }, ICON_LC_SPARKLES, nullptr,
         nullptr, nullptr, "What changed in this version and the ones before it (opens once by itself after an update).");
+#if SF_UPDATE_CHECK || !defined(__ANDROID__) // (an Android store build has no network: the store updates it, so no control asks the website)
     add("help.check_updates", "Check for updates", "Help", nullptr, [this] { startUpdateCheck(true); }, ICON_LC_REFRESH_CW,
         nullptr, nullptr, [this] { return !updateJob_; },
         "Ask the SculptForge website whether a newer version is out. SculptForge also checks by itself once a day "
         "(Preferences > Updates).");
+#endif
     add("help.about", "About SculptForge", "Help", nullptr, [this] { showAbout_ = true; }, ICON_LC_INFO, nullptr, nullptr, nullptr,
         "Version, licence and the open-source components SculptForge is built with.");
     if (kSiteMembershipShown) // (a store build: the store's membership instead, below; Support.h)

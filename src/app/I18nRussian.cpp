@@ -1563,6 +1563,8 @@ constexpr Entry kRussian[] = {
     {"Checking", "Проверка"},
     {"This build gets its updates from your package manager.",
      "Эта сборка получает обновления через ваш менеджер пакетов."},
+    {"This app doesn't look for updates itself: new versions come from where you installed it.",
+     "Это приложение само не проверяет обновления: новые версии приходят оттуда, откуда вы его установили."},
 
     // --- Sculpt Timeline ---
     {"Sculpt Timeline", "Sculpt Timeline"},
@@ -8584,8 +8586,10 @@ constexpr Entry kRussian[] = {
      "Ежемесячно: %s в месяц"},
     {"Yearly: %s a year",
      "Ежегодно: %s в год"},
-    {"%s can't be reached for the membership on this device right now. Check that the %s app is installed, up to date and signed in, then try again.",
-     "Сейчас не удается связаться с %s для проверки подписки на этом устройстве. Убедитесь, что приложение %s установлено, обновлено и в нем выполнен вход, а затем повторите попытку."},
+    {"%s can't be reached for the membership on this device right now. Check the connection, and that the %s app is installed, up to date and signed in, then try again.",
+     "Сейчас на этом устройстве не удаётся связаться с %s по поводу подписки. Проверьте подключение и что приложение %s установлено, обновлено и в него выполнен вход, затем повторите попытку."},
+    {"Couldn't reach %s. Check the connection, then try again.",
+     "Не удалось связаться с %s. Проверьте подключение и повторите попытку."},
     {"%s isn't answering right now; your membership is remembered on this device for two weeks.",
      "%s сейчас не отвечает; ваша подписка сохраняется на этом устройстве в течение двух недель."},
     {"Billed by %s to your account. It renews until you cancel it in %s (Subscriptions); cancelling keeps it on until the end of the period you paid for.",

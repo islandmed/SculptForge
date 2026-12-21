@@ -1507,6 +1507,8 @@ constexpr Entry kSpanish[] = {
     {"Checking", "Comprobando"},
     {"This build gets its updates from your package manager.",
      "Esta compilación se actualiza desde tu gestor de paquetes."},
+    {"This app doesn't look for updates itself: new versions come from where you installed it.",
+     "Esta app no busca actualizaciones por sí misma: las nuevas versiones llegan desde donde la instalaste."},
 
     // --- Sculpt Timeline ---
     {"Sculpt Timeline", "Línea de tiempo de esculpido"},
@@ -7871,8 +7873,10 @@ constexpr Entry kSpanish[] = {
      "Mensual: %s al mes"},
     {"Yearly: %s a year",
      "Anual: %s al año"},
-    {"%s can't be reached for the membership on this device right now. Check that the %s app is installed, up to date and signed in, then try again.",
-     "No se puede conectar con %s en este momento para verificar la membresía en este dispositivo. Comprueba que la aplicación %s esté instalada, actualizada y con la sesión iniciada, y vuelve a intentarlo."},
+    {"%s can't be reached for the membership on this device right now. Check the connection, and that the %s app is installed, up to date and signed in, then try again.",
+     "No se puede contactar con %s para la membresía en este dispositivo ahora mismo. Comprueba la conexión y que la app %s esté instalada, actualizada y con la sesión iniciada, y vuelve a intentarlo."},
+    {"Couldn't reach %s. Check the connection, then try again.",
+     "No se pudo contactar con %s. Comprueba la conexión y vuelve a intentarlo."},
     {"%s isn't answering right now; your membership is remembered on this device for two weeks.",
      "%s no responde en este momento; tu membresía se recuerda en este dispositivo durante dos semanas."},
     {"Billed by %s to your account. It renews until you cancel it in %s (Subscriptions); cancelling keeps it on until the end of the period you paid for.",

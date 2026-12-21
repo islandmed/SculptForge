@@ -1526,9 +1526,15 @@ void App::drawUpdatesSection() {
         saveProjectPrefs();
     }
 #else
+#ifdef __ANDROID__ // (no update check, no network: the store, or the page the member installed from, brings new versions)
+    ImGui::TextWrapped("%s", tr("This app doesn't look for updates itself: new versions come from where you installed it."));
+#else
     ImGui::TextWrapped("%s", tr("This build gets its updates from your package manager."));
 #endif
+#endif
+#if SF_UPDATE_CHECK || !defined(__ANDROID__) // (Config.cpp: an Android store build has no such action)
     ui::ActionButton(*this, "help.check_updates", ImVec2(-1, 0));
+#endif
     if (updateJob_) ImGui::TextDisabled("%s", tr("Checking..."));
     else if (!updateStatus_.empty()) ImGui::TextWrapped("%s", updateStatus_.c_str());
 #if SF_UPDATE_CHECK && !defined(__ANDROID__) // (no GitHub sign-in on Android: its builds come from the download page)

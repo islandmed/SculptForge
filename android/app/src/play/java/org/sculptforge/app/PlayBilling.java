@@ -169,7 +169,13 @@ public final class PlayBilling {
             return;
         }
         final int asked;
-        synchronized (lock) { asked = answers.next(); }
+        final boolean noPrices; // (of what this build sells)
+        synchronized (lock) {
+            asked = answers.next();
+            noPrices = BuildConfig.STORE_OWN ? !details.containsKey(UNLOCK) : details.isEmpty();
+        }
+        if (noPrices && BuildConfig.STORE_OWN) queryUnlock(); // (they failed while offline: Try again and Restore ask once more)
+        else if (noPrices) queryProducts();
         c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build(),
                 (result, list) -> onPurchases(result, list, false, true, asked));
         if (BuildConfig.STORE_OWN)
@@ -216,7 +222,10 @@ public final class PlayBilling {
         products.add(QueryProductDetailsParams.Product.newBuilder().setProductId(UNLOCK)
                 .setProductType(BillingClient.ProductType.INAPP).build());
         c.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(products).build(), (result, found) -> {
-            if (result.getResponseCode() != BillingClient.BillingResponseCode.OK || found == null) return;
+            if (result.getResponseCode() != BillingClient.BillingResponseCode.OK || found == null) {
+                synchronized (lock) { error = shortText(result); } // (the screen says the store can't be reached)
+                return;
+            }
             synchronized (lock) {
                 for (ProductDetails d : found.getProductDetailsList()) {
                     ProductDetails.OneTimePurchaseOfferDetails offer = d.getOneTimePurchaseOfferDetails();

@@ -289,8 +289,8 @@ void App::drawStorePlans(bool gate) {
         ImGui::TextWrapped("%s", tr("The App Store can't be reached for the membership right now. Check the connection and that "
                                     "you are signed in to the App Store, then try again."));
 #else
-        ImGui::TextWrapped(tr("%s can't be reached for the membership on this device right now. Check that the %s app is "
-                              "installed, up to date and signed in, then try again."),
+        ImGui::TextWrapped(tr("%s can't be reached for the membership on this device right now. Check the connection, and that "
+                              "the %s app is installed, up to date and signed in, then try again."),
                            storeName(), storeName());
 #endif
         ImGui::PopStyleColor();
@@ -304,13 +304,29 @@ void App::drawStorePlans(bool gate) {
     } else if (s.pending) {
         ImGui::TextWrapped(tr("Your payment is waiting to be completed in %s. SculptForge opens as soon as it goes through."),
                            storeName());
-    } else if (s.priceMonthly.empty() && s.priceYearly.empty() && s.priceUnlock.empty()) {
-        char asking[256];
-        std::snprintf(asking, sizeof asking, tr("Asking %s for the prices..."), storeName());
-        storeNote(asking);
     } else {
+        // Offline with the store app there: its question fails. Say so, never an endless "Asking" or silent plans.
+        const bool own = storebilling::ownOffered();
+        const bool settled = own && storeAppIncluded(); // (theirs already: no price or answer to wait for)
+        const bool noPrices = !settled && s.priceMonthly.empty() && s.priceYearly.empty() && s.priceUnlock.empty();
+        const bool unreachable = !settled && (s.purchases == store::Query::Error || (noPrices && !s.error.empty()));
+        if (unreachable && storeRestore_ == RestoreAsk::None) { // (a Restore answer on screen says it already)
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
+            ImGui::TextWrapped(tr("Couldn't reach %s. Check the connection, then try again."), storeName());
+            ImGui::PopStyleColor();
+        }
+        if (unreachable && (noPrices || own)) { // (own: the trial waits for the purchases answer, so prices alone are not enough)
+            if (storeButton(tr("Try again##store.retry"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
+                storeRestore_ = RestoreAsk::None;
+                storeForeground();
+            }
+        } else if (noPrices) {
+            char asking[256];
+            std::snprintf(asking, sizeof asking, tr("Asking %s for the prices..."), storeName());
+            storeNote(asking);
+        }
         ImGui::BeginDisabled(s.flow == store::Flow::Open);
-        if (storebilling::ownOffered()) drawStoreOwnChoices(); // (the trial and "Own it"; no plan has a price then)
+        if (own) drawStoreOwnChoices(); // (the trial and "Own it"; no plan has a price then)
         for (const bool yearly : {false, true}) {
             const std::string& price = yearly ? s.priceYearly : s.priceMonthly;
             if (price.empty()) continue;
