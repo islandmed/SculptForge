@@ -9388,7 +9388,7 @@ constexpr Entry kFrench[] = {
     {"Show the Stroke Dock",
      "Afficher la Barre de trait"},
     {"Keep open", "Garder ouvert"},
-    {"Bar is full, remove one first", "La barre est pleine, retirez-en un d’abord"},
+    {"Bar is full, remove one first", "La barre est pleine, retirez-en un d'abord"},
     {"Remove from bar", "Retirer de la barre"},
     {"Move left", "Déplacer à gauche"},
     {"Move right", "Déplacer à droite"},

@@ -2909,6 +2909,10 @@ double Demo::query(const std::string& name, bool& known) const {
         const auto it = std::find(v.begin(), v.end(), name.substr(9));
         return it == v.end() ? -1.0 : double(it - v.begin());
     }
+    if (name == "bar_tray_clear") { // the open tray's top, in window px under the middle of the view (< 0: it covers the middle)
+        const CanvasRect c = app_.canvasRect();
+        return double(app_.p27_.dock.y - 8.0f * app_.uiScale_ - app_.p27_.barTrayH - (c.y + c.h * 0.5f));
+    }
     if (name == "bar_keep") return app_.p27_.barKeepOpen ? 1.0 : 0.0;
     if (name == "bar_full") return app_.p27_.barFull ? 1.0 : 0.0;
     if (name == "bar_hidden") return double(app_.p27_.barHidden);

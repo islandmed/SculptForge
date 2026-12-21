@@ -29,6 +29,7 @@ expect_value undo_steps == 1
 touch_tap "More##bar2027.more"
 wait 1.0
 expect_value bar_tray == 2
+expect_value bar_tray_clear >= 0          # (the model's middle stays in sight)
 expect_value p27_dock_height_pct <= 8
 expect_value p27_dock_rows == 1
 expect_value p27_clear == 1
@@ -43,6 +44,7 @@ expect_value p27_clear == 1
 expect_value model_bottom_clear >= 0
 shot 03_turned
 expect_value bar_tray == 2
+expect_value bar_tray_clear >= 0
 touch_tap "More##bar2027.more"
 wait 1.0
 expect_value bar_tray == 0
