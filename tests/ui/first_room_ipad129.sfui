@@ -10,6 +10,8 @@ ui_scale 256
 restart
 wait 2.0
 expect_value first_start_popups == 1
+expect_value p27_back_w == 0
+expect_value tools_over_gizmo == 0
 expect_value preview2027 == 1
 touch_tap "##startpick.2027"
 wait 2.0
@@ -51,3 +53,28 @@ expect_value free_canvas_pct >= 65
 expect_value model_bottom_clear >= 0
 expect_value p27_clear == 1
 shot 04_upright_again
+# somebody who sculpted and zoomed in keeps that view through a turn and back, and through a Split View width and back
+camera_distance 1.5
+wait 1.0
+remember camera_shift_y shift0
+window_size 2732 2048
+touch_display 2732 2048 200
+wait 2.0
+expect_value camera_distance >= 1.49
+expect_value camera_distance <= 1.51
+window_size 2048 2732
+touch_display 2048 2732 200
+wait 2.0
+expect_value camera_distance >= 1.49
+expect_value camera_distance <= 1.51
+expect_value camera_shift_y == $shift0
+window_size 1014 2732
+touch_display 1014 2732 200
+wait 2.0
+expect_value camera_distance >= 1.49
+expect_value camera_distance <= 1.51
+window_size 2048 2732
+touch_display 2048 2732 200
+wait 2.0
+expect_value camera_distance <= 1.51
+expect_value camera_shift_y == $shift0

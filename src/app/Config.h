@@ -197,6 +197,7 @@ struct UiPrefs {
     int startLook = -1;
     // 2027 is everyone's look from this version on (owner 12-20): set by the one switch at a start, and by any choice of a look since, so a
     // person's own choice stays for good (tickSwitch2027, Ui2027.cpp).
+    bool look2027NoEarlier = false; // 2027 from a new install's first start: no earlier layout, so no way-back button
     bool look2027Done = false;
     // Preferences > Interface > Timeline position (#63): the Sculpt Timeline strip along the top of the viewport
     // (true, the default: clear of the brush shelf below it) or its bottom.
