@@ -28,7 +28,8 @@ FirstLoadState App::firstLoadState() const {
     FirstLoadState s;
     const bool scripted = options_.benchmark || !options_.benchmarkScript.empty() || !options_.demo.empty();
     s.blocked = showWelcome_ || supportCardOpen() || whatsNewOpen() || showWhatsNew_ || quickTourOpen_ || launchAppealOpen_ ||
-                memberCard_ != MemberMoment::None || appealOpen_ || memberVerifying_ || hardwareCalibrating() || storeGateBlocking() ||
+                memberCard_ != MemberMoment::None || appealOpen_ || memberVerifying_ || storeGateBlocking() ||
+                (hardwareCalibrating() && !calibrationQuiet()) || // (a quiet check has no box: the first start's card does not wait for it)
                 doc_.sculptor.strokeActive() || ImGui::GetTopMostPopupModal() != nullptr;
     s.pendingLanguage = languageBar_ && language() == languageBarFor_;
     s.pendingTourOffer = quickTourOffer_ && !quickTourOpen_;

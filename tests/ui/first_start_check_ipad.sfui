@@ -23,6 +23,10 @@ touch_stroke 0.45 0.3 0.55 0.3
 action perf.recalibrate
 expect_value calibrating == 1
 expect_value calibration_box == 0
+# the card does not wait for a check nobody sees: a slow iPad would sit without it for a minute or more
+wait 0.3
+expect_value calibrating == 1
+expect_value start_pick == 1
 wait 5
 expect_value calibrating == 0
 expect_value calibration_box_frames_on_touch == 0
