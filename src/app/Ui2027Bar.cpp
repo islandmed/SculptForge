@@ -585,7 +585,9 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                 ImGui::SetCursorScreenPos(ImVec2(edge, y));
                 ImGui::Dummy(ImVec2(1.0f, rowH));
             }
-            p27_.barTrayH = ImGui::GetWindowHeight();
+            const float trayH = ImGui::GetWindowHeight();
+            if (trayH != p27_.barTrayH || p27_.barTray != p27_.barTrayShown) p27_.barTrayFrames = 0;
+            p27_.barTrayH = trayH, p27_.barTrayShown = p27_.barTray;
         }
         ImGui::End();
         // It closes on a press outside (the stroke goes on to the model: a tray swallows nothing) and on Esc / Back.
@@ -596,9 +598,11 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
             if (!p27_.barKeepOpen && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !in(tray) && !in(p27_.dock)) p27_.barTray = 0;
             if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) p27_.barTray = 0;
         }
-        redrawIn(0.0);
+        // A new tray is hidden while it sizes itself, so it asks for its frames until it has settled, then the app rests.
+        // (closed this frame: one more, to take it off)
+        if (p27_.barTray == 0 || p27_.barTrayFrames < 4) redrawIn(0.0), ++p27_.barTrayFrames, ++p27_.barTrayAsked;
     }
-    if (p27_.barTray == 0) p27_.barFull = false;
+    if (p27_.barTray == 0) p27_.barFull = false, p27_.barTrayFrames = 0;
     ImGui::PopStyleVar(3);
 }
 

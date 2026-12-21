@@ -2877,6 +2877,8 @@ private:
         bool barKeepOpen = false; // "Keep open": a stroke or a tap outside leaves it
         bool barPhoneMore = false; // a phone: the bar's More asks for the phone's More sheet
         float barTrayH = 0.0f;    // the tray's height as last drawn (it stands on the bar)
+        int barTrayShown = 0, barTrayFrames = 0; // the tray (and its height) last asked for, and the frames asked for it to settle
+        int barTrayAsked = 0;                    // ... in all (tests: a tray left open stops asking)
         float barRoom = 0.0f;     // the width the bar has for slots with Size and Intensity at their smallest
         bool barFull = false;     // a star was refused: the More tray says why
         int barHidden = 0;        // slots this screen has no room for (a narrower screen than the one they were added on)
