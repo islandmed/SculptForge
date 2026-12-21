@@ -7,7 +7,7 @@
 // network and the secure storage are the platform's (android/app/src/member/.../MemberSignin.java), and they hand the
 // answer's body over as it came.
 //
-//   payload (72 bytes) = "SFMT" | version 1 | key id | kind (1 grant, 2 revoked) | flags
+//   payload (72 bytes) = "SFMT" | version 1 | key id | kind (1 grant, 2 revoked, 3 own) | flags
 //                        | sub (16 bytes, opaque) | install hash (32 bytes) | iat (int64 LE) | exp (int64 LE)
 //   signature (64)     = Ed25519 (core/Ed25519.h) over "sculptforge-member-token-v1\0" || payload
 //   answer body        = base64url (no padding) of payload || signature, at most kAnswerMax bytes
@@ -19,6 +19,16 @@
 // no member id (an unknown code) applies only while no pass is held. The clock: refused while it reads more than a day
 // before the latest time seen; a newer genuine grant resets that time to max(its iat, now), so a clock once set
 // forward recovers at the next answer.
+//
+// "The app is yours" (one paid yearly membership) is kept apart from membership: appOwned(), never entitled(). A kind-3
+// answer says the app is theirs and they are not a member now; a member's grant says it with kOwned. Either holds for
+// kOwnLifetime after its iat, offline too, and each check online renews it, so it lasts as long as the payment does: a
+// returned one ends it at the next check (a grant with neither flag, or a refusal). kOwnUnchecked on a grant leaves what is
+// held as it is, its end too. kNotOwned: the payments were read and the app isn't theirs; a grant with none of the three comes
+// from a service that doesn't look (yet), so the app never says "not included" from it. The same stale, replay, install, member and clock rules apply.
+//
+// Time is the latest of the clock and what this install has reached: the time it spent running counts too (observe), so a
+// clock that stands still or is set back a little uses a token up like one that runs.
 #pragma once
 
 #include <cstddef>
@@ -39,13 +49,15 @@ inline constexpr size_t kTokenBytes = kPayloadBytes + 64;
 inline constexpr size_t kAnswerMax = 4096;           // bytes of answer body; longer is refused before decoding
 inline constexpr int64_t kDay = 86400;
 inline constexpr int64_t kMaxLifetime = 14 * kDay;   // exp - iat of a grant
+inline constexpr int64_t kOwnLifetime = 90 * kDay;   // "the app is yours" after its answer; exp - iat of a kind 3 at most
+inline constexpr int64_t kOwnNoticeBefore = 14 * kDay; // "Go online once to keep SculptForge unlocked"
 inline constexpr int64_t kClockSlack = kDay;         // the clock may read this far before the latest time seen
 inline constexpr int64_t kNoticeBefore = 3 * kDay;   // "Connect once to keep your membership active"
 inline constexpr int64_t kRefreshSeconds = 12 * 3600; // asked again this often while the app runs (plus launch, foreground)
 inline constexpr size_t kInstallIdHex = 32;          // a random 128-bit install id, as lowercase hex
 
-enum Flags : uint8_t { kRenewing = 1, kPastDue = 2, kStudio = 4 };
-enum class Kind : uint8_t { Grant = 1, Revoked = 2 };
+enum Flags : uint8_t { kRenewing = 1, kPastDue = 2, kStudio = 4, kOwned = 8, kOwnUnchecked = 16, kNotOwned = 32 };
+enum class Kind : uint8_t { Grant = 1, Revoked = 2, Own = 3 };
 
 struct Keys {
     uint8_t current[32] = {};
@@ -83,28 +95,37 @@ std::string verify(const std::vector<uint8_t>& bytes, const Keys& keys, const ui
 // What this install keeps (app-private storage: not secret, it is signed and bound to the install).
 struct State {
     std::string token;        // the held grant's answer body ("": none)
-    int64_t iat = 0;          // the held grant's (or the latest refusal's) iat
+    std::string own;          // the answer body that last said the app is theirs (kind 3, or a grant with kOwned); store it too
+    int64_t iat = 0;          // the latest accepted answer's iat (grant, own or refusal)
     int64_t exp = 0;
     uint8_t flags = 0;
-    int64_t highestSeen = 0;  // the latest time this install has seen (seconds since 1970)
+    int64_t ownExp = 0;       // when `own` ends (read from it, not stored)
+    int64_t highestSeen = 0;  // the latest time this install has reached: the clock, or time spent running since (seconds since 1970)
     bool revoked = false;     // a signed refusal newer than any grant: not a member
     bool ended = false;       // had a grant here that ended (expired or refused): the gate says so
 };
 
-enum class Answer { Granted, Revoked, Stale, Offline };
+enum class Answer { Granted, Revoked, Stale, Offline, Owned };
 // Folds an answer body from the service in at `now`: Granted (a newer genuine grant), Revoked (a newer genuine refusal),
-// Stale (genuine but not newer: ignored), Offline (not a genuine answer for this install: ignored, the held token stays).
+// Owned (a newer genuine kind 3: the app is theirs, any membership held here is over: store it like a grant), Stale (genuine but not newer: ignored), Offline (not a genuine answer for this install: ignored, the held token stays).
 Answer accept(State& s, std::string_view body, const Keys& keys, const uint8_t install[32], int64_t now);
-// At start: the stored token must still verify for this install (an edited file counts as none). True when it changed.
+// At start: the stored token and own must still verify for this install (an edited file counts as none), and ownership is
+// read from them again. True when something changed.
 bool restore(State& s, const Keys& keys, const uint8_t install[32]);
-// Notes `now` as seen (unless the clock is behind). True when it changed.
-bool observe(State& s, int64_t now);
+// The time moves on: the clock reads `now` and the app ran `ran` seconds since the last call. True when it is worth saving
+// (once an hour), or a restart would forget it.
+bool observe(State& s, int64_t now, int64_t ran = 0);
 // Forget the token (the member replaced their code, or signed out).
 void clear(State& s);
 
 enum class Status { None, Active, Expired, Revoked, ClockBehind };
 Status status(const State& s, int64_t now);
 inline bool entitled(const State& s, int64_t now) { return status(s, now) == Status::Active; }
+// Whether the app is theirs (not the same as being a member: ask entitled() for that). None: nothing says so.
+Status ownStatus(const State& s, int64_t now);
+inline bool appOwned(const State& s, int64_t now) { return ownStatus(s, now) == Status::Active; }
+// It is theirs, and the answer that says so runs out within kOwnNoticeBefore (offline for a long time).
+bool ownNoticeDue(const State& s, int64_t now);
 // Offline for long enough that a renewing membership's grant runs out within kNoticeBefore.
 bool noticeDue(const State& s, int64_t now);
 
@@ -112,8 +133,8 @@ bool noticeDue(const State& s, int64_t now);
 // bytes; unknown keys are skipped, a repeated key: the last counts. ---
 inline constexpr size_t kStateMax = kAnswerMax + 512;
 // The last request: none yet, answered, no answer (or not ours), rate limited, or the membership has all its devices (the
-// service listed them: sign one out first; nobody was signed out).
-enum class Net { None, Ok, Offline, Limited, Devices };
+// service listed them: sign one out first; nobody was signed out), or its code was used on too many new devices lately.
+enum class Net { None, Ok, Offline, Limited, Devices, NewDevices };
 inline constexpr size_t kDevicesMax = 8;
 inline constexpr size_t kDeviceNameMax = 40;
 struct Device {

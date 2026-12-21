@@ -75,7 +75,7 @@ inline std::string withPasted(const std::string& text, const std::string& clip, 
 
 // iPadOS: ImGui's IME hook is ours (imeStep; no text area, so SDL never slides the view). Elsewhere ImGui's backend keeps it.
 void install(ImGuiPlatformIO& platformIo);
-// The keyboard's top in window pixels, 0 when none covers the window (iPadOS and Android 11+ report it; UI tests set it).
+// The keyboard's top in ImGui's coordinates (iPadOS: points; Android: pixels), 0 when none covers the window (iPadOS and Android 11+ report it; UI tests set it).
 float keyboardTop(SDL_Window* window);
 void setTestKeyboardTop(float px); // (UI tests: soft_keyboard; 0 = none)
 

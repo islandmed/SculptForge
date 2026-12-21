@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9 to 11: only the app trial's times are backed up. Naming one file leaves every other file out. -->
+<full-backup-content>
+    <include domain="sharedpref" path="sf_trial.xml" />
+</full-backup-content>

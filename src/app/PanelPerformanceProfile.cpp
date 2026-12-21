@@ -213,10 +213,13 @@ void App::finishCalibration() {
     SDL_Log("Hardware profile: %s (%.0f ms)", p.reason.c_str(), p.calibration.durationMs);
     const std::string said = status_;
     applyHardwareProfile(p, hw.announce);
-    if (calibrationQuiet()) status_ = said; // (a finger screen is told nothing)
+    const bool quiet = calibrationQuiet() && !hw.asked;
+    if (quiet) status_ = said; // (a finger screen is told nothing, unless the person asked for the check)
     hw.announce = false;
     // First launch, or another machine: the tier card says what it found (once per machine).
     hw.tierCard = !tierCardSeen(p.overrides.tierCardFor, p.hardware);
+    if (quiet) dismissTierCard();
+    hw.asked = false;
 }
 
 void App::shutdownHardwareProfile() {
@@ -321,7 +324,7 @@ void App::hardwareProfileFrameEnd() {
 }
 
 bool App::hardwareCalibrating() const { return hwProfile_ && hwProfile_->calibrator; }
-bool App::calibrationQuiet() const { return touchLayout() && (quietStart() || switch2027Pending_); } // (the first session on a finger screen)
+bool App::calibrationQuiet() const { return touchLayout(); } // (a finger screen, on every start: its box over the model also hid the store's screen)
 bool App::calibrationBoxShown() const { return hardwareCalibrating() && !calibrationQuiet(); }
 int App::calibrationBoxFramesOnTouch() const { return hwProfile_ ? hwProfile_->boxFramesOnTouch : 0; }
 bool App::tierCardShowing() const { return hwProfile_ && !hwProfile_->calibrator && hwProfile_->tierCard; }
@@ -329,7 +332,7 @@ bool App::tierCardShowing() const { return hwProfile_ && !hwProfile_->calibrator
 void App::drawHardwareProfileOverlay() {
     // The first-run card is for people: benchmarks, takes and demos run without it (a take's stroke would land on it).
     const bool scripted = options_.benchmark || !options_.benchmarkScript.empty() || !options_.demo.empty();
-    if (calibrationQuiet() && tierCardShowing()) dismissTierCard(); // (a finger screen: no result card either)
+    if (calibrationQuiet() && (quietStart() || switch2027Pending_) && tierCardShowing()) dismissTierCard(); // (the first session on a finger screen: no result card either)
     if (hwProfile_ && !hwProfile_->calibrator && hwProfile_->tierCard && !scripted && !tierCardCovered()) drawTierCard();
     if (!calibrationBoxShown()) return;
     HwProfileUi& hw = *hwProfile_;
@@ -373,7 +376,7 @@ void App::registerPerformanceProfileUiActions() {
             }
             hwProfile_->calibrator = std::make_unique<Calibrator>(false);
             hwProfile_->calibrationFrames = 0;
-            hwProfile_->announce = true;
+            hwProfile_->announce = hwProfile_->asked = true;
             status_ = "Calibrating...";
         };
         a.description = "Measure this computer again (about 2 seconds): the GPU's triangle throughput and upload speed, "

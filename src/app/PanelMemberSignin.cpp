@@ -19,8 +19,9 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
-#include <cstdio>
 #include <algorithm>
+#include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <random>
@@ -31,6 +32,14 @@ int64_t App::signinClock() const { return memberClock() + membersignin::clockShi
 
 bool App::signinMember() const {
     return membersignin::enabled() && signinRestored_ && membertoken::entitled(signinToken_, signinClock());
+}
+
+// The app is theirs (a paid yearly membership, also after it ended; renewed at every check online). It opens a store build
+// that sells the app, and the members' APK (Google Play's app has no member codes); a store build that sells plans opens for
+// members alone.
+bool App::signinOwned() const {
+    return (storebilling::ownOffered() || !storebilling::enabled()) && membersignin::enabled() && signinRestored_ &&
+           membertoken::appOwned(signinToken_, signinClock());
 }
 
 void App::tickMemberSignin() {
@@ -73,36 +82,63 @@ void App::tickMemberSignin() {
             membertoken::State trial;
             trial.highestSeen = signinToken_.highestSeen;
             const membertoken::Answer a = answered ? membertoken::accept(trial, r.body, keys, install, now) : membertoken::Answer::Offline;
-            const bool held = !signinToken_.token.empty();
+            const bool held = !signinToken_.token.empty() || !signinToken_.own.empty();
+            // "No membership, the app is theirs": not for a store build that sells plans (signinOwned).
+            const bool owner = a == membertoken::Answer::Owned && (storebilling::ownOffered() || !storebilling::enabled());
+            // Folded into what is held, never put over it: a grant whose ownership couldn't be counted keeps what is here,
+            // and another member's ownership code leaves a membership alone. (The same second as the held answer counts.)
+            membertoken::State next = signinToken_;
+            next.iat = std::min(next.iat, trial.iat - 1);
+            const bool folded = (a == membertoken::Answer::Granted || owner) &&
+                                membertoken::accept(next, r.body, keys, install, now) == a;
             if (r.net == membertoken::Net::Devices) {
                 signinMessage_.clear(); // (the code stays pending: the list below signs one device out, then asks again)
-            } else if (a == membertoken::Answer::Granted && (!held || trial.iat >= signinToken_.iat)) {
-                const bool was = signinMember();
-                signinToken_ = trial;
+            } else if (owner && !folded && signinMember()) {
+                membersignin::commit(false);
+                signinMessage_ = tr("That code has no membership, so your current one stays.");
+            } else if ((a == membertoken::Answer::Granted || owner) && (!held || trial.iat >= signinToken_.iat)) {
+                const bool was = signinMember(), wasOwned = signinOwned();
+                signinToken_ = folded ? next : trial;
                 changed = true;
                 membersignin::commit(true);
                 signinMessage_.clear();
                 signinReplacing_ = false;
-                if (!was) status_ = tr("Signed in. Thank you for being a member!");
+                if (!was && signinMember()) status_ = tr("Signed in. Thank you for being a member!");
+                else if (!wasOwned && signinOwned() && !signinMember()) status_ = tr("Thank you! SculptForge is unlocked.");
             } else {
                 membersignin::commit(false); // (the code that was stored, if any, stays: a typo signs nobody out)
-                if (a == membertoken::Answer::Revoked)
+                if (a == membertoken::Answer::Revoked || a == membertoken::Answer::Owned)
                     signinMessage_ = tr("That member code isn't active. Check it against your welcome mail; a code that was "
                                         "replaced stops working.");
+                else if (r.net == membertoken::Net::NewDevices)
+                    signinMessage_ = tr("This member code was used on 6 new devices in the last 90 days, so a new one can't sign in "
+                                        "now. Devices signed in already keep working. Need help? Reply to your welcome mail.");
                 else if (r.net == membertoken::Net::Limited)
                     signinMessage_ = tr("Too many tries for now. Wait a few minutes, then try again.");
                 else
                     signinMessage_ = tr("The membership service couldn't be reached. Check the connection and try again.");
             }
         } else if (!signinAwaiting_ && answered) { // the stored code's regular check
-            const bool was = signinMember();
+            const bool was = signinMember(), wasOwned = signinOwned();
             const membertoken::Answer a = membertoken::accept(signinToken_, r.body, keys, install, now);
-            changed = changed || a == membertoken::Answer::Granted || a == membertoken::Answer::Revoked;
+            changed = changed || a == membertoken::Answer::Granted || a == membertoken::Answer::Revoked ||
+                      a == membertoken::Answer::Owned;
             if (a == membertoken::Answer::Granted && !was) status_ = tr("Signed in. Thank you for being a member!");
+            else if (!wasOwned && signinOwned() && !signinMember()) status_ = tr("Thank you! SculptForge is unlocked.");
         }
     }
-    membertoken::observe(signinToken_, now);
+    // The time moves on while the app runs, so a clock that stands still keeps nothing open; saved, so a restart knows it.
+    const auto ticked = std::chrono::steady_clock::now();
+    if (signinTickedAt_ == std::chrono::steady_clock::time_point{}) signinTickedAt_ = ticked;
+    const auto ran = std::chrono::duration_cast<std::chrono::seconds>(ticked - signinTickedAt_);
+    signinTickedAt_ += ran;
+    if (membertoken::observe(signinToken_, now, ran.count())) changed = true;
     signinReport_ = r; // (after the answer is folded in: the gate counts it from here)
+    // Once a run, after this start's own check didn't renew it: the app is theirs, and it has to go online soon.
+    if (!signinOwnTold_ && r.gen > 0 && !r.busy && signinOwned() && !signinMember() && membertoken::ownNoticeDue(signinToken_, now)) {
+        signinOwnTold_ = true;
+        status_ = tr("Go online once to keep SculptForge unlocked on this device.");
+    }
     if (changed) saveProjectPrefs();
 }
 
@@ -130,17 +166,31 @@ void App::drawMemberSignin(bool gate) {
     const float w = ImGui::GetContentRegionAvail().x;
     const int64_t now = signinClock();
     const membertoken::Status st = membertoken::status(signinToken_, now);
-    if (signinMember() && !signinReplacing_) {
-        ImGui::TextWrapped("%s", tr("Signed in with your member code. Thank you for being a member!"));
-        if (membertoken::noticeDue(signinToken_, now)) {
+    if ((signinMember() || signinOwned()) && !signinReplacing_) {
+        const bool member = signinMember();
+        ImGui::TextWrapped("%s", member ? tr("Signed in with your member code. Thank you for being a member!")
+                                        : tr("Signed in with your member code."));
+        if (storebilling::ownOffered()) // (a store build that sells the app: who has it already, who still buys it)
+            ImGui::TextWrapped("%s", signinOwned() ? tr("Your yearly membership includes this app, also after it ends, unless the "
+                                                        "payment is refunded or disputed. Go online at least once every 90 days.")
+                                   : (signinToken_.flags & membertoken::kNotOwned)
+                                       ? tr("A yearly membership paid at its full price includes this app. With any other "
+                                            "membership, try it free or own it with one payment.")
+                                       : tr("The membership service can't tell yet whether your membership includes this app. The app "
+                                            "asks again by itself when you're online. With a yearly membership, wait before you buy it."));
+        if (member && membertoken::noticeDue(signinToken_, now)) {
             ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
             ImGui::TextWrapped("%s", tr("Connect once to keep your membership active."));
             ImGui::PopStyleColor();
-        } else if (!(signinToken_.flags & membertoken::kRenewing)) {
+        } else if (member && !(signinToken_.flags & membertoken::kRenewing)) {
             const std::time_t end = std::time_t(signinToken_.exp - membersignin::clockShift());
             char day[32] = "";
             if (const std::tm* tm = std::localtime(&end)) std::strftime(day, sizeof day, "%Y-%m-%d", tm);
             ImGui::TextWrapped(tr("Your membership doesn't renew: it ends on %s."), day);
+        } else if (!member && membertoken::ownNoticeDue(signinToken_, now)) {
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
+            ImGui::TextWrapped("%s", tr("Go online once to keep SculptForge unlocked on this device."));
+            ImGui::PopStyleColor();
         }
         if (ImGui::Button(tr("Replace code##signin.replace"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
             signinReplacing_ = true;
@@ -150,11 +200,23 @@ void App::drawMemberSignin(bool gate) {
                      gate ? "Membership screen" : "Help > Membership");
         return;
     }
-    if (storebilling::enabled())
+    const membertoken::Status own = storebilling::ownOffered() || !storebilling::enabled() ? membertoken::ownStatus(signinToken_, now)
+                                                                                           : membertoken::Status::None; // (signinOwned)
+    if (own == membertoken::Status::Expired) { // theirs, but offline for 90 days: one check opens it again, no code to type
+        if (!gate || !storebilling::ownOffered()) // (that screen says it at the top: drawStoreOwnGateText)
+            ImGui::TextWrapped("%s", tr("Go online once to unlock SculptForge on this device again."));
+        ImGui::BeginDisabled(signinReport_.busy);
+        if (ImGui::Button(tr("Try again##signin.retry"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) storeForeground();
+        ImGui::EndDisabled();
+    }
+    if (storebilling::ownOffered())
+        ImGui::TextWrapped("%s", tr("A yearly membership paid at its full price includes this app: sign in with the member code from your "
+                                    "welcome mail."));
+    else if (storebilling::enabled())
         ImGui::TextWrapped("%s", tr("Already a member? Sign in with the member code from your welcome mail."));
     else if (!gate) // (the gate's own heading already says where the code is)
         ImGui::TextWrapped("%s", tr("Your member code is in your welcome mail."));
-    if (st == membertoken::Status::ClockBehind) {
+    if (st == membertoken::Status::ClockBehind || own == membertoken::Status::ClockBehind) {
         ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
         ImGui::TextWrapped("%s", tr("This device's date and time look wrong. Set them right, then try again."));
         ImGui::PopStyleColor();

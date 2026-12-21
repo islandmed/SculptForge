@@ -853,6 +853,8 @@ private:
     uint32_t storeRestoreGen_ = 0;               // the store's answers before the press
     double storeRestoreSince_ = 0.0;             // ImGui time of the press
     bool storeRestoreScroll_ = false;            // the answer just came: bring it into view
+    std::chrono::steady_clock::time_point storeTickedAt_{}; // the app trial counts running time too (store::tickTrial)
+    bool storeTrialTold_ = false;                // the days left were said this run
     // Member sign-in (the Android builds for members: app/MemberSignin.h, core/MemberToken.h, PanelMemberSignin.cpp). The
     // token is checked again against this install before it counts (signinRestored_). Off in every other build.
     membertoken::State signinToken_;             // project.json
@@ -861,6 +863,8 @@ private:
     bool signinRestored_ = false;                // the stored token was checked against this install
     bool signinStarted_ = false;
     double signinNextPoll_ = 0.0;                // ImGui time of the next look at the report
+    std::chrono::steady_clock::time_point signinTickedAt_{}; // time spent running, up to here, is counted (membertoken::observe)
+    bool signinOwnTold_ = false;                 // this run said once that the app is theirs, but it has to go online soon
     int64_t signinNextCheck_ = 0;                // signinClock() of the next request
     std::string signinMessage_;                  // the code box's last outcome ("" for none)
     char signinCode_[256] = {};                  // the code box (cleared once sent; never saved, never shown again)
@@ -876,6 +880,7 @@ private:
     bool signinAwaiting_ = false;                // a code was just sent: the next answer is reported in the box
     int64_t signinClock() const;                 // memberClock() (+ the desktop stand-in's shift)
     bool signinMember() const;                   // a valid token now
+    bool signinOwned() const;                    // the app is theirs: a paid yearly membership, also after it ended
     void tickMemberSignin();
     void drawMemberSignin(bool gate);            // the code box, or who is signed in
     CanvasRect signinRoom(const CanvasRect& safe); // `safe` cut to what the keyboard leaves while the box is typed in
@@ -891,8 +896,19 @@ private:
     void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
     void settleStoreRestore();                   // the store has answered a Restore: what to say
     void drawStoreRestoreAnswer(float width);    // ...said under the button, with OK
+    void storeGap() const;
+    void drawStoreOwnChoices();                  // SCULPTFORGE_STORE_OWN: the app trial and "Own it"
+    void drawStoreOwnGateText(const std::function<void()>& underFirstLine); // SCULPTFORGE_STORE_OWN: what the gate screen says
+    bool storeAnswerDue(double t) const;         // the store or the sign-in service owes an answer: frames to read it on
+    void storeScreenSettle(bool gate);           // last in the store's window or gate screen: frames until it stands still
+    ImVec4 storeScreenAt_{};                     // its place, height and content last frame
+    int storeScreenAsked_ = 0;                   // the frames it asked for (tests: an idle app draws no others)
+    int storeScreenFrame_ = -10; // the frame the gate's screen was last drawn (UiTest store_screen)
     void storeForeground();                      // back in front: ask the store again (a decision point)
     bool storeMember() const;
+    bool storeUnlocked() const;                  // the app is owned: the one-time unlock (no membership)
+    bool storeAppIncluded() const;               // sculpting needs no trial or purchase: owned, or a membership that opens this build
+    store::Trial storeTrial() const;             // the app's free trial now
     bool storeSculptLocked();                    // the gate is closed (also refuses a stroke that got through)
     bool storeGateEvent(const SDL_Event& e);     // while closed: input reaches the gate screen only
     bool storeGateBlocking() const;              // closed, or the start's first answer still awaited
@@ -2025,7 +2041,7 @@ private:
     void drawHardwareTierSection();
     void drawTierCard();               // once per machine, after calibration (or a hardware change); never blocks
     bool tierCardCovered() const;      // a modal card is over it: the tier card waits (not drawn, no input)
-    bool calibrationQuiet() const;     // a finger screen's first session: the machine check shows nothing and runs only while idle
+    bool calibrationQuiet() const;     // a finger screen: the machine check shows nothing and runs only while idle
     bool calibrationBoxShown() const;
     bool tierCardShowing() const;
     int calibrationBoxFramesOnTouch() const; // (a check that was quiet all along reads 0)

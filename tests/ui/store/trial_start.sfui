@@ -1,0 +1,29 @@
+# Store build, the app trial: Try says how long, what stops and the price first; it opens the app (no member, not owned), and Help >
+# Membership shows the days left with Own it at hand. Billing builds only (CMakeLists.txt: SCULPTFORGE_STORE_BILLING; the desktop stand-in store,
+# app/StoreBilling.cpp: SF_STORE_FAKE_* switches, placeholder prices).
+env SF_STORE_FAKE_GATE 1
+run new_sphere subdivisions=3
+wait 1.2
+expect_value store_gate == 1
+expect_value store_trial == 0
+expect_text Try free for 7 days
+expect_text After that, sculpting stops until you own it (US$12.34, one time). Your files
+touch_tap "Try free for 7 days##store.trial"
+wait 1.2
+expect_value store_gate == 0
+expect_value store_trial == 1
+expect_value store_trial_days == 7
+expect_value store_unlocked == 0
+expect_value store_member == 0
+expect_status "Your free 7-day trial has started."
+action help.membership
+wait 0.8
+expect_text Free trial, days left: 7
+expect_text Own it, US$12.34
+expect_no_text Try free for 7 days
+shot trial-window
+touch_tap "Own it, US$12.34##store.unlock"
+wait 1.2
+expect_value store_unlocked == 1
+expect_text SculptForge is unlocked on this device. Thank you!
+expect_no_text Free trial, days left

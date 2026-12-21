@@ -1,6 +1,9 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
+// SF_STORE_OWN (CMake SCULPTFORGE_STORE_OWN, default off): the app trial and the one-time unlock. Off,
+// this asks for the two subscriptions only and reports what it did before.
+//
 // The iPad's membership through the App Store (StoreKit 2): the iOS target only (CMake SCULPTFORGE_STORE_BILLING on iOS compiles
 // this one file; desktop and Android never see it). The native side (src/app/StoreBilling.cpp) calls the sf_iap_* functions
 // below from the app's main loop and reads sf_iap_state(): text, "sfapple 1" then lines. It holds no policy: it reports the raw
@@ -18,6 +21,10 @@ import UIKit
 
 private let monthlyID = "app.sculptforge.ipad.member.monthly"
 private let yearlyID = "app.sculptforge.ipad.member.yearly"
+// The one-time app unlock (a non-consumable): the app and nothing else, no membership (core/StoreMembership.h kUnlockProduct).
+private let unlockID = "app_unlock"
+// The app's free trial: a free non-consumable named for its length (App Review 3.1.1); its signed purchase date starts it.
+private let trialID = "app_trial7"
 
 private let lock = NSLock()
 private var started = false
@@ -31,6 +38,7 @@ private var pendingPurchase = false
 private var gen = 0
 private var signedFloor: Int64 = 0              // the newest time the App Store itself signed (a floor for the device clock)
 private var txnLines: [String] = []
+private var pastLines: [String] = []            // the history: the trial, if it was ever used
 private var prices: [String: String] = [:]
 private var trials: [String: String] = [:]
 private var products: [String: Product] = [:]
@@ -82,12 +90,23 @@ private func stateName(_ state: Product.SubscriptionInfo.RenewalState) -> String
 private func txnLine(_ t: Transaction, verified: Bool, state: String, renews: Bool) -> String {
     let revoked = t.revocationDate != nil
     let own = t.ownershipType == .purchased // (a family-shared one is never ours: sharing is off)
+    if t.productID == trialID { // the trial: the expiry field carries when it was first taken (the fold counts from there)
+        return "txn=\(t.productID),\(verified ? 1 : 0),\(epoch(t.originalPurchaseDate)),\(revoked ? "revoked" : "owned"),0,0,\(own ? 1 : 0)"
+    }
+    if t.productID == unlockID { // the unlock never expires: "owned" until a refund says "revoked"
+        return "txn=\(t.productID),\(verified ? 1 : 0),0,\(revoked ? "revoked" : "owned"),0,0,\(own ? 1 : 0)"
+    }
     return "txn=\(t.productID),\(verified ? 1 : 0),\(epoch(t.expirationDate)),\(revoked ? "revoked" : state),\(renews ? 1 : 0),\(t.isUpgraded ? 1 : 0),\(own ? 1 : 0)"
 }
 
 private func loadProducts() async {
     do {
-        let found = try await Product.products(for: [monthlyID, yearlyID])
+#if SF_STORE_OWN
+        let ids = [monthlyID, yearlyID, unlockID, trialID]
+#else
+        let ids = [monthlyID, yearlyID]
+#endif
+        let found = try await Product.products(for: ids)
         var newPrices: [String: String] = [:]
         var newTrials: [String: String] = [:]
         var byID: [String: Product] = [:]
@@ -117,6 +136,19 @@ private func loadProducts() async {
         }
     }
 }
+
+#if SF_STORE_OWN
+// A trial once taken stays taken: the account's history lists it even where its current purchases don't.
+private func history(_ seen: inout Set<UInt64>) async -> [String] {
+    var past: [String] = []
+    for await result in Transaction.all {
+        guard case .verified(let t) = result, t.productID == trialID else { continue }
+        noteSigned(t)
+        if seen.insert(t.id).inserted { past.append(txnLine(t, verified: true, state: "owned", renews: false)) }
+    }
+    return Array(past.prefix(4))
+}
+#endif
 
 // Reads every transaction and subscription state: the answer the gate decides from. One at a time: false when another
 // run was already at it.
@@ -157,14 +189,20 @@ private func queryEntitlements() async -> Bool {
             noteSigned(t)
             if seen.insert(t.id).inserted {
                 let live = t.revocationDate == nil && (t.expirationDate ?? .distantFuture) > Date()
-                lines.append(txnLine(t, verified: true, state: live ? "subscribed" : "expired", renews: true))
+                lines.append(txnLine(t, verified: true, state: live ? "subscribed" : "expired", renews: true)) // (the unlock's line ignores `state`)
             }
         case .unverified:
             sawUnverified = true
         }
     }
+#if SF_STORE_OWN
+    let past = await history(&seen)
+#else
+    let past: [String] = []
+#endif
     locked {
         txnLines = lines
+        pastLines = past
         purchases = "ok"
         if failed && lines.isEmpty { purchases = "error"; errorText = "can't reach the App Store" }
         else if sawUnverified && lines.isEmpty { errorText = "couldn't verify a purchase" }
@@ -246,7 +284,10 @@ public func sf_iap_restore() {
 
 @_cdecl("sf_iap_buy")
 public func sf_iap_buy(_ yearly: Int32) -> Int32 {
-    let id = yearly != 0 ? yearlyID : monthlyID
+    return startPurchase(yearly != 0 ? yearlyID : monthlyID)
+}
+
+private func startPurchase(_ id: String) -> Int32 {
     guard let product = locked({ products[id] }) else { return 0 }
     locked { flow = "open"; errorText = "" }
     Task {
@@ -275,6 +316,18 @@ public func sf_iap_buy(_ yearly: Int32) -> Int32 {
     return 1
 }
 
+// Starts the app trial: the App Store's own window for the free "7-day Trial".
+@_cdecl("sf_iap_buy_trial")
+public func sf_iap_buy_trial() -> Int32 {
+    return startPurchase(trialID)
+}
+
+// The one-time unlock's purchase window (the same flow states as a plan's).
+@_cdecl("sf_iap_buy_unlock")
+public func sf_iap_buy_unlock() -> Int32 {
+    return startPurchase(unlockID)
+}
+
 @_cdecl("sf_iap_manage")
 public func sf_iap_manage() {
     Task { @MainActor in
@@ -296,9 +349,15 @@ public func sf_iap_state(_ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int
         if signedFloor > 0 { s += "signed=\(signedFloor)\n" }
         if let p = prices[monthlyID] { s += "price.monthly=\(p)\n" }
         if let p = prices[yearlyID] { s += "price.yearly=\(p)\n" }
+        if let p = prices[unlockID] { s += "price.unlock=\(p)\n" }
+        if products[trialID] != nil { s += "trial.app=1\n" }
         if let t = trials[monthlyID] { s += "trial.monthly=\(t)\n" }
         if let t = trials[yearlyID] { s += "trial.yearly=\(t)\n" }
+#if SF_STORE_OWN
+        for line in txnLines.prefix(12) + pastLines { s += line + "\n" }
+#else
         for line in txnLines.prefix(16) { s += line + "\n" }
+#endif
         return s
     }
     let bytes = Array(text.utf8)

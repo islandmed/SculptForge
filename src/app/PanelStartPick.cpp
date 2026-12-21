@@ -70,6 +70,7 @@ bool App::startPickAllowed() const {
 
 bool App::startPickWanted() const {
     if (cleanView_ || previewLod_ >= 0) return false;
+    if (storeGateBlocking()) return false; // (a store build's first screen comes first: the card would fold unseen behind it)
     return sf::startPickWanted(startPickAllowed(), uiPrefs_.startLook, firstLoadState().blocked || firstLoadNotesPending());
 }
 

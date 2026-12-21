@@ -2,10 +2,11 @@
 # stands in front of the gate (the gate's pop-up used to close it at once), "Later" keeps the autosave, "Restore my work"
 # loads it for Save As and Export, and subscribing brings the card back. Every button by finger.
 # Billing builds only (CMakeLists.txt: SCULPTFORGE_STORE_BILLING; the desktop stand-in store).
+# (CMake fills in what opens the gate and what ends it: a membership, or the app trial with SCULPTFORGE_STORE_OWN.)
 run new_sphere subdivisions=3
 env SF_STORE_FAKE_GATE 1
 wait 1.0
-expect_text SculptForge on this device is for members.
+expect_value store_screen == 1
 crashed
 expect_value recovery_card_open == 1
 expect_value recovery_card_outside_px == 0
@@ -18,7 +19,7 @@ shot card-under-gate
 touch_tap "Later##recovery"
 wait 0.5
 expect_value recovery_card_open == 0
-expect_text SculptForge on this device is for members.
+expect_value store_screen == 1
 expect_value autosave_file == 1
 shot gate-after-later
 touch_tap "Your last autosave##store.recover"
@@ -35,7 +36,7 @@ expect_text Save As...
 expect_text Export OBJ...
 shot restored-under-gate
 # Subscribing opens the gate.
-touch_tap "Start the free trial, then US$4.99 a month##store.monthly"
+touch_tap "@SF_GATE_START@"
 wait 1.2
-expect_no_text SculptForge on this device is for members.
+expect_value store_screen == 0
 expect_value autosave_file == 1

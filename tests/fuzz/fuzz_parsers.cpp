@@ -624,7 +624,7 @@ def SkelRoot "Arm"
     // token is refused and changes nothing; the genuine one is kept byte for byte.
     r.push_back({"member_token", "txt", true,
                  [](const std::string& p, Bytes& s) {
-                     s = member_token_fixtures::kGrant;
+                     s = member_token_fixtures::kOwn;
                      writeAll(p, s);
                      return true;
                  },
@@ -635,15 +635,33 @@ def SkelRoot "Arm"
                      uint8_t install[32];
                      mt::installHash(member_token_fixtures::kInstall, install);
                      const std::string body = readAll(p);
+                     namespace fx = member_token_fixtures;
                      mt::State s;
                      const mt::Answer a = mt::accept(s, body, keys, install, 1800000000);
-                     if (a == mt::Answer::Granted && s.token != member_token_fixtures::kGrant) std::abort();
-                     if (a == mt::Answer::Offline && (!s.token.empty() || s.revoked || s.highestSeen != 0)) std::abort();
+                     if (a == mt::Answer::Granted && s.token != fx::kGrant) std::abort();
+                     if (a == mt::Answer::Offline && (!s.token.empty() || !s.own.empty() || s.revoked || s.highestSeen != 0)) std::abort();
                      mt::State stored;
                      stored.token = body.size() <= mt::kAnswerMax ? body : std::string();
                      mt::restore(stored, keys, install);
-                     if (!stored.token.empty() && stored.token != member_token_fixtures::kGrant) std::abort();
+                     if (!stored.token.empty() && stored.token != fx::kGrant) std::abort();
                      (void)mt::status(stored, 1800000000);
+                     // Against a held membership and a held ownership: only a genuine answer changes either, and a kind 3 is
+                     // never a membership. As the stored own: kept only when it is genuine and says so.
+                     for (const char* held : {fx::kGrantOwned, fx::kOwn}) {
+                         mt::State h;
+                         (void)mt::accept(h, held, keys, install, 1800000000);
+                         const mt::State before = h;
+                         const mt::Answer b = mt::accept(h, body, keys, install, 1800000000);
+                         if ((b == mt::Answer::Offline || b == mt::Answer::Stale) && (h.token != before.token || h.own != before.own))
+                             std::abort();
+                         if (b == mt::Answer::Owned && (mt::entitled(h, 1800000000) || !h.token.empty())) std::abort();
+                     }
+                     mt::State owned;
+                     owned.own = body.size() <= mt::kAnswerMax ? body : std::string();
+                     mt::restore(owned, keys, install);
+                     if (mt::entitled(owned, 1800000000)) std::abort();
+                     if (mt::appOwned(owned, 1800000000 + 91 * mt::kDay)) std::abort(); // (whatever is stored, 90 days at most)
+                     if (!owned.own.empty() && owned.own != fx::kOwn && owned.own != fx::kGrantOwned) std::abort();
                  }});
     // `sculptforge --hid-probe` (core/HidProbe.h): raw SpaceMouse input reports as a device hands them. The file is a run of
     // [id][length][length bytes] records (a length past the end of the file is cut to it); every record reaches
