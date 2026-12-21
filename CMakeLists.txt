@@ -825,6 +825,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelTurntable.cpp
     src/app/PanelSculptable.cpp
     src/app/PanelPerformance.cpp
+    src/app/PerfSettings.cpp
     src/app/PanelBridge.cpp
     src/app/PanelBlender.cpp
     src/app/PanelUsdWatch.cpp
@@ -1887,6 +1888,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/qremesh_fuse_overlap\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/texture_16k_gate\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/first_room_[a-z0-9]+\\.sfui$") # (the first start's free room, each at its screen's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/switch_2027_(new|new_phone|upgrade)\\.sfui$") # (2027 for everyone: the one switch, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/start_pick(_2027|_esc|_existing|_ipad|_phone|_phone_landscape|_capture|_timeout_held|_timeout_sculpted)?\\.sfui$") # (the first start's interface choice: 1440 + 2880, an iPad and phone sizes, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_wide\\.sfui$") # (only at 1440 and 2880, below)
@@ -2042,6 +2044,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(preview_2027_first_start_ipad11_portrait preview_2027_first_start_ipad11_portrait --size 1668x2388)
     sculptforge_ui_test(preview_2027_first_start_ipad13 preview_2027_first_start_ipad13 --size 2752x2064)
     # The first start's interface choice (PanelStartPick.cpp): Classic or the 2027 preview, each with a capture.
+    sculptforge_ui_test(first_room_ipad129 first_room_ipad129 --size 2048x2732)
+    sculptforge_ui_test(first_room_ipad11 first_room_ipad11 --size 1668x2388)
+    sculptforge_ui_test(first_room_ipadmini first_room_ipadmini --size 1488x2266)
+    sculptforge_ui_test(first_room_ipad102 first_room_ipad102 --size 1620x2160)
+    sculptforge_ui_test(first_room_android600 first_room_android600 --size 1200x1920)
+    sculptforge_ui_test(first_room_phone360 first_room_phone360 --size 720x1280)
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
     sculptforge_ui_test(switch_2027_upgrade_2880 switch_2027_upgrade --size 2880x1800)
     sculptforge_ui_test(switch_2027_new_1440 switch_2027_new --size 1440x900)
@@ -3202,6 +3210,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     # A crash leaves a note in the log file (#16). Needs no window.
     add_test(NAME crash_log COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sculptforge>
              -DDIR=${CMAKE_CURRENT_BINARY_DIR}/crash-log-test -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/crash_log.cmake)
+    # The benchmark with all four experimental Performance settings on (12-20 crash on the owner's laptop): it ends normally.
+    add_test(NAME bench_all_flags COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sculptforge>
+             -DDIR=${CMAKE_CURRENT_BINARY_DIR}/bench-all-flags -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_all_flags.cmake)
+    set_tests_properties(bench_all_flags PROPERTIES LABELS ui TIMEOUT 320 RUN_SERIAL TRUE)
     # A portable copy keeps its data beside the program (src/core/DataDir.h): the real program, copied to a folder with
     # spaces with portable.txt, saves a value and the crash log there and nothing under the machine's own folders; the
     # folder moved, it finds the value; without the marker it is per-user again. Needs no window.

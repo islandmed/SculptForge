@@ -136,6 +136,8 @@ class ChildProcess; // ai/Process.h (the updater's restart)
 }
 
 struct ImRect; // imgui_internal.h
+struct ImDrawList;
+
 namespace sf {
 
 // macOS: SDL's fractional wheel deltas are a trackpad's or Magic Mouse's precise scroll (PreciseWheelZoom). Elsewhere
@@ -803,6 +805,21 @@ private:
     // The one big-mesh tip (BigMeshTip.h): the first scene over ~20M triangles; shown once, never again (project.json).
     bool bigMeshTipDone_ = false;
     bool bigMeshTipOpen_ = false;
+    // The four experimental Performance settings and their safety (PerfSafety.h, PerfSettings.cpp).
+    PerfMachine perfMachine() const;                              // this computer and scene, as the check reads them
+    bool setPerfPref(bool PerfFlags::* which, bool on, bool announce = true); // the one way a checkbox, an action or a note turns one on or off
+    void tickPerfGuard();                                         // once a second: a setting the scene has outgrown is off for now
+    void rollBackPerfTrial();                                     // at start: the last session didn't close, its trial settings go off
+    void clearPerfTrial();                                        // at a normal quit: the trial settings are proven
+    void setPerfSessionAsleep(bool asleep);                       // to the background and back (an end there is a normal one)
+    bool restorePerfRolledBack();                                 // Restore: false when some stay off (perfRestoreRefused_)
+    std::string perfRestoreRefused_;                              // why, one "Not turned on: ..." line each
+    void drawPerfRollbackNote();                                  // the note along the bottom (PanelSupport.cpp)
+    PerfFlags perfGuardOff_;                                      // on in the prefs, off for now (tickPerfGuard)
+    std::string perfGuardWhy_;                                    // why, for Preferences > Performance
+    double perfGuardAt_ = -1.0;
+    bool perfRollbackNoteOpen_ = false;
+    bool fastUploadOn() const { return uiPrefs_.fastUpload && !perfGuardOff_.fastUpload; }
     size_t sceneTrianglesWithMicro() const; // visible base triangles, micro levels counted in full
     void openPerformancePrefs();            // Preferences > Performance, opened and flashed
     void tickBigMeshTip();                  // every frame (drawSupportUi): shows the tip when due
@@ -2755,6 +2772,10 @@ private:
     // The 2027 preview (Ui2027.cpp), Preferences > Experimental: the Ember look, the Tool Shelf and the Stroke Dock over the 3D view.
     void setPreview2027(bool on);
     void tickSwitch2027();           // top of a start's second frame: 2027 for everyone, once (the layout is kept first)
+    // The first session (a new install's start, or the session that switched somebody): one pop-up at most, everything else waits.
+    bool quietStart() const { return quietSwitch_ || (calmStart() && startPickAllowed()); }
+    void applyTouchStartState(); // 2027 on a touch screen, first session: Library closed, Tools as its tab, the dock as its one-row bar
+    void tickFrame2027();        // touch 2027: the model framed in the free area (first draw, and after the screen turns)
     bool switch2027Allowed() const;  // a real start, or a test that asks (`env SF_SWITCH_2027 1`)
     void keepLook2027Mark();         // after a save: the mark beside ui.json (an older version drops keys it does not know)
     void drawSwitchNote2027(const CanvasRect& canvas);
@@ -2771,11 +2792,17 @@ private:
     bool ownUiOk_ = false;          // this start read its own ui.json (not damaged, not from a newer version)
     bool switch2027Pending_ = false; // a start whose one switch to 2027 is still to be looked at (tickSwitch2027)
     bool switch2027Note_ = false;    // the note after switching somebody who had their own layout: the way back, until closed
+    bool quietSwitch_ = false;       // this session switched them: no other pop-up
     std::string pendingIniRestore_;    // ImGui's window settings to load at the top of the next frame (never inside a window being drawn)
     void drawExperimental2027();   // its switches in Preferences > Experimental
     void drawPreview2027();        // the shelf, its flyout and the dock (after the shell, before the edge lines)
     void drawToolShelf2027(const CanvasRect& canvas, float dockTop);
     void drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut);
+    bool pocketDock2027(const CanvasRect& canvas) const;  // too narrow for the open dock
+    bool compactDock2027(const CanvasRect& canvas) const; // touch: the dock as its one-row bar (folded, a tight view, a narrow tablet)
+    void drawDockBrush2027(ImDrawList* dl, int i, BrushType bt, float brushW, float tileH);
+    void drawDockLibrary2027(ImDrawList* dl, float libW, float tileH);
+    void drawTabletDock2027(const CanvasRect& canvas, float dockBottom, float e, CanvasRect& dockOut); // the open dock on a tablet: two rows
     void pickBrush2027(BrushType type);
     // The calm layout and "more space" (owner 12-20): calm2027() = the preview with its declutter on (duplicates gone: one home for each control);
     // moreSpace2027() = the preview in focus mode (Shift+Tab, View > Hide all panels): the Tool Shelf, rails, View Figure, gizmo and History
@@ -2820,6 +2847,12 @@ private:
         float shelfT = 1.0f, dockT = 1.0f; // how open each panel is, 0 = its pill, 1 = open: eased toward the target over ~180 ms (a fold is a short glide, not a pop)
         float pillT = 0.0f;               // the more-space pill's fade (0 = away, 1 = shown)
         bool shelfInit = false, dockInit = false, pillInit = false, pocketInit = false, hintDrawn = false, shelvesTab = false; // the eases start at their target (a saved fold shows no glide at launch)
+        bool framed = false;      // the model was framed in the free area (touch)
+        int sheetPortrait = -1;   // how the screen stood when the narrow tablet's More sheet opened
+        bool dirInMore = false;   // a phone's one-row pill left Add / Sub to More
+        float floorY = 0.0f;      // a phone: the top of the pill and what stands on its line
+        int wasPortrait = -1;     // the screen last frame: 1 upright, 0 on its side
+        int reframeIn = 0;        // frames until the check after a turn
     } p27_;
     GlassBackdrop glassBackdrop_;         // the 2027 preview's blur behind its glass (render/GlassBackdrop.h)
     bool glassBlurReady_ = false;         // the last capture worked: the panels show it

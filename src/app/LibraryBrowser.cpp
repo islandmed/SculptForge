@@ -1065,7 +1065,7 @@ void LibraryBrowser::draw(App& app, const CanvasRect& canvas) {
     if (onlyFolders) {
         const char* hint = filter_[0] ? nullptr
                            : place_.tab == LibraryTab::Project
-                               ? "Nothing here yet. Projects you save (Ctrl+S) into the User folder show up here."
+                               ? (app.touchLayout() ? "Nothing here yet." : "Nothing here yet. Projects you save (Ctrl+S) into the User folder show up here.")
                            : place_.tab == LibraryTab::QuickSave
                                ? "Nothing here yet. Save Snapshot keeps timestamped copies of your scene here."
                            : place_.tab == LibraryTab::Recent ? "Nothing here yet. Files you open show up here."
@@ -1271,7 +1271,7 @@ void App::initLibraryBrowser() {
 
     // classic opens the Library at startup on the Project tab (never in tests, renders or recordings).
     if (uiPrefs_.libraryAtStartup && interactive() && options_.uiTest.empty() && options_.openPath.empty() &&
-        !options_.blender)
+        !options_.blender && !calmFirstStart_ && !(touchLayout() && uiPrefs_.preview2027)) // (not over a new install, nor a tablet's 2027)
         libraryBrowser_.show(LibraryTab::Project);
 }
 

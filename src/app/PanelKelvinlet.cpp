@@ -145,7 +145,7 @@ bool App::kelvinPump() {
     s.view.hitProbe = nullptr;
     s.view.settings = dabSettings();
     s.uploadId = doc_.meshKey(doc_.activePart);
-    renderer_.setPersistentUpload(uiPrefs_.fastUpload);
+    renderer_.setPersistentUpload(fastUploadOn());
     renderer_.bindStrokeUpload(s.uploadId, s.upload);
     s.prepare = &displayedMesh() == &doc_.mesh;
     renderer_.setDraftNormals(doc_.sculptor.draftActive() ? s.uploadId : 0);

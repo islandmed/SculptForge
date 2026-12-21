@@ -1,0 +1,43 @@
+# cold
+# The first start on a small Android tablet (600x960) (owner 12-20: the model was mostly covered): one pop-up (the 2027 or Classic card) and nothing else, then
+# at least 65% of the screen free canvas upright and 60% on its side, the model standing clear of the panels; turning the screen
+# and back keeps the stroke, the settings and the open dock. Shots: ui-shots/first_room_android600/.
+env SF_FIRST_MOVES 1
+env SF_START_PICK 1
+env SF_SWITCH_2027 1            # (a new install is made 2027 behind the card, as for a person)
+touch_display 1200 1920 200
+ui_scale auto
+restart
+wait 2.0
+expect_value popups_open == 1
+expect_value preview2027 == 1
+touch_tap "##startpick.2027"
+wait 2.0
+expect_value preview2027 == 1
+expect_value popups_open == 0
+expect_value library_open == 0
+expect_value free_canvas_pct >= 65
+expect_value model_bottom_clear >= 0
+expect_value p27_clear == 1
+shot 01_upright
+touch_stroke 0.45 0.45 0.55 0.45
+wait 0.5
+expect_value undo_steps == 1
+window_size 1920 1200
+touch_display 1920 1200 200
+wait 2.0
+expect_value undo_steps == 1
+expect_value preview2027 == 1
+expect_value popups_open == 0
+expect_value p27_clear == 1
+expect_value model_bottom_clear >= 0
+shot 03_turned
+expect_value free_canvas_pct >= 60
+window_size 1200 1920
+touch_display 1200 1920 200
+wait 2.0
+expect_value undo_steps == 1
+expect_value free_canvas_pct >= 65
+expect_value model_bottom_clear >= 0
+expect_value p27_clear == 1
+shot 04_upright_again

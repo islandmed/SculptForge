@@ -25,7 +25,7 @@ expect_value start_look == 1
 expect_value preview2027 == 1
 expect_value p27_phone == 1
 expect_value start_pick == 0
-expect_value start_bar == 1
+expect_value start_bar == 0            # (the card was the one question: nothing else is asked, the hint line teaches)
 expect_value p27_clear_why == 0
 # Undo and Tools are there while the notes are up (the pill is back once they are closed).
 expect "Undo##edit.undo"

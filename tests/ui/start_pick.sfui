@@ -33,8 +33,7 @@ wait_idle 20
 expect_value start_look == 0
 expect_value preview2027 == 0
 expect_value start_pick == 0
-expect_value start_bar == 1
-expect_text Where are you starting from?
+expect_value start_bar == 0            # (the card was the one question: nothing else is asked, the hint line teaches)
 shot 02_picked_classic
 
 # A restart keeps it, and nothing is asked again.

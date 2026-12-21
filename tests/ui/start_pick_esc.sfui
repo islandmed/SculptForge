@@ -10,7 +10,7 @@ wait_idle 20
 expect_value start_look == 1
 expect_value preview2027 == 1
 expect_value start_pick == 0
-expect_value start_bar == 1
+expect_value start_bar == 0            # (the card was the one question: nothing else is asked, the hint line teaches)
 stroke 0.3 0.5 0.7 0.5 0.5
 wait 0.4
 expect_value undo_steps == 1

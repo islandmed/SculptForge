@@ -1346,9 +1346,21 @@ glm::vec4 App::freeCanvasArea() const {
         if (uiPrefs_.timelineTop) top += h;
         else bottom -= h;
     }
+    float left = c.x, right = c.x + c.w;
+    if (uiPrefs_.preview2027 && calm2027() && touchLayout()) { // the floating panels of the 2027 layout: the dock below, an open Tool Shelf at the side
+        if (p27_.dock.h > 0.0f) bottom = std::min(bottom, p27_.dock.y - 8.0f * uiScale_);
+        if (phone2027()) { // a phone: above the pill's band, and beside the thumb column
+            if (p27_.floorY > 0.0f) bottom = std::min(bottom, p27_.floorY - 8.0f * uiScale_);
+            if (p27_.rail.h > p27_.rail.w) {
+                if (p27_.rail.x > c.x + c.w * 0.5f) right = std::min(right, p27_.rail.x);
+                else left = std::max(left, p27_.rail.x + p27_.rail.w);
+            }
+        }
+        if (p27_.shelf.h > 100.0f * uiScale_ && p27_.shelf.x + p27_.shelf.w < c.x + c.w * 0.5f) left = std::max(left, p27_.shelf.x + p27_.shelf.w);
+    }
     // Nothing sensible left (a tiny window): the whole canvas.
     if (bottom - top < c.h * 0.25f) return glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
-    return glm::vec4(0.0f, (top - c.y) / c.h, 1.0f, (bottom - c.y) / c.h);
+    return glm::vec4((left - c.x) / c.w, (top - c.y) / c.h, (right - c.x) / c.w, (bottom - c.y) / c.h);
 }
 
 void App::frameView(const AABB& box, bool tight) {

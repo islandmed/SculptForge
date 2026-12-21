@@ -1131,6 +1131,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "keep_strokes_editable") return app_.uiPrefs_.keepStrokesEditable ? 1.0 : 0.0;
     if (name == "background_preview") return app_.uiPrefs_.backgroundPreview ? 1.0 : 0.0;
     if (name == "fast_upload") return app_.uiPrefs_.fastUpload ? 1.0 : 0.0;
+    if (name == "fast_big_brushes") return app_.uiPrefs_.fastBigBrushes ? 1.0 : 0.0;
+    if (name == "perf_trial") return app_.uiPrefs_.perfTrial.any() ? 1.0 : 0.0;           // settings on trial (PerfSafety.h)
+    if (name == "perf_rolled_back") return app_.uiPrefs_.perfRolledBack.any() ? 1.0 : 0.0; // turned back off by the last start
+    if (name == "perf_asleep") return app_.uiPrefs_.perfSessionAsleep ? 1.0 : 0.0;
+    if (name == "perf_rollback_note_open") return app_.perfRollbackNoteOpen_ ? 1.0 : 0.0;
+    if (name == "perf_guard_off") return app_.perfGuardOff_.any() ? 1.0 : 0.0;             // on in the settings, off for now
     if (name == "live_move_active") return app_.liveMove_.active ? 1.0 : 0.0; // (a Move drag drawn by the GPU)
     if (name == "last_stroke_dabs") return double(app_.perf_.lastStroke.dabs);
     if (name == "texture_size") return hasTexture(m) ? double(m.texture->width) : 0.0;
@@ -1484,6 +1490,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "p27_shelf_w") return std::round(app_.p27_.shelf.w);
     if (name == "p27_shelf_h") return std::round(app_.p27_.shelf.h);
     if (name == "p27_shelf_cols") return double(app_.p27_.shelfColumns);
+    if (name == "p27_dock_height_pct") return 100.0 * double(app_.p27_.dock.h) / double(std::max(1.0f, ImGui::GetIO().DisplaySize.y));
     if (name == "p27_dock_x") return std::round(app_.p27_.dock.x);
     if (name == "p27_dock_y") return std::round(app_.p27_.dock.y);
     if (name == "p27_dock_w") return std::round(app_.p27_.dock.w);
@@ -2325,6 +2332,43 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(past.size());
     }
     if (name == "library_open") return app_.libraryBrowser_.open() ? 1.0 : 0.0;
+    // The share of the screen that is free canvas, in percent: inside the 3D view and under no window (panels, pills, notes, sheets).
+    if (name == "free_canvas_pct") {
+        const CanvasRect c = app_.canvasRect();
+        const ImVec2 view = ImGui::GetIO().DisplaySize;
+        const ImGuiContext& g = *ImGui::GetCurrentContext();
+        constexpr int kN = 120;
+        int freeCells = 0;
+        if (std::getenv("SF_FREE_DEBUG")) {
+            std::printf("canvas %g %g %g %g of %g %g\n", c.x, c.y, c.w, c.h, view.x, view.y);
+            for (const ImGuiWindow* w : g.Windows)
+                if (w->WasActive && !w->Hidden && !(w->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Tooltip)))
+                    std::printf("win %s %g %g %g %g\n", w->Name, w->Pos.x, w->Pos.y, w->Size.x, w->Size.y);
+        }
+        for (int iy = 0; iy < kN; ++iy)
+            for (int ix = 0; ix < kN; ++ix) {
+                const ImVec2 at((float(ix) + 0.5f) * view.x / kN, (float(iy) + 0.5f) * view.y / kN);
+                if (at.x < c.x || at.x >= c.x + c.w || at.y < c.y || at.y >= c.y + c.h) continue;
+                bool covered = false;
+                for (const ImGuiWindow* w : g.Windows)
+                    if (w->WasActive && !w->Hidden && !(w->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Tooltip)) &&
+                        std::strncmp(w->Name, "##Edge", 6) != 0 && !std::strstr(w->Name, "Divider") && // (the fold lines: hit areas, a hairline on screen)
+                        (w->Size.x < view.x * 0.98f || w->Size.y < view.y * 0.98f) && at.x >= w->Pos.x && at.x < w->Pos.x + w->Size.x &&
+                        at.y >= w->Pos.y && at.y < w->Pos.y + w->Size.y) {
+                        covered = true;
+                        break;
+                    }
+                if (!covered) ++freeCells;
+            }
+        return 100.0 * double(freeCells) / double(kN * kN);
+    }
+    // What stands in a person's way: the first start's card and bar, the switch note, any other note, card, tour, sheet or modal, the
+    // one-time bubble and the Library strip.
+    if (name == "popups_open")
+        return double(int(app_.startPickShown_) + int(app_.startBarShown_) + int(app_.switch2027Note_) + int(app_.supportCardOpen()) +
+                      int(app_.whatsNewOpen()) + int(app_.showWelcome_) + int(app_.quickTourOpen_) + int(app_.launchAppealOpen_) +
+                      int(app_.firstLoadTurn_ != FirstLoadNote::None) + int(ImGui::GetTopMostPopupModal() != nullptr) +
+                      int(app_.p27_.hintDrawn) + int(app_.libraryBrowser_.open()));
     if (name == "timeline_covers_windows") { // floating windows (not the shell) the Timeline strip or its tab is drawn over
         const ImGuiContext& g = *GImGui;
         int n = 0;
@@ -5807,7 +5851,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::AppForeground: {
-        run([this] { app_.storeForeground(); });
+        run([this] { app_.setPerfSessionAsleep(false), app_.storeForeground(); });
         wait(1.2f); // (the stand-in answers on the next poll, twice a second)
         break;
     }

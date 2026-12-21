@@ -4,7 +4,7 @@
 // The first-load pop-ups: one at a time, in one order, in one place (owner 12-08, the iPad TestFlight build: "the placements of
 // the pop ups on first load", "kinda small"). The pure rules; App::firstLoadNote / beginNote (PanelFirstLoad.cpp) apply them.
 //
-//  * Order: the welcome (it carries the language row), then the notes along the bottom (the language note, the quick tour offer, the
+//  * Order: the welcome (it carries the language row), then the notes along the bottom (the language note, the crash note about settings turned back off, the quick tour offer, the
 //    tier card, the new look note, the big mesh tip), then the full cards and the small membership cards. A modal card (the
 //    membership card, What's New, the launch appeal) or a stroke in hand holds every note back; a note waits a beat after the one
 //    before it went away, so a second tap can't land on the next one.
@@ -18,12 +18,13 @@
 
 namespace sf {
 
-enum class FirstLoadNote { None, Language, TourOffer, TierCard, NewLook, BigMesh };
+enum class FirstLoadNote { None, Language, TourOffer, TierCard, NewLook, BigMesh, PerfRollback }; // numbers are used by the UI tests: new notes go last
 
 // What is on screen and what is waiting, as the frame sees it.
 struct FirstLoadState {
     bool blocked = false;       // the welcome, a modal card, the tour itself, a stroke in hand, a dialog: no note now
     bool pendingLanguage = false;
+    bool pendingPerfRollback = false; // the last start crashed: settings turned back off (PerfSafety.h)
     bool pendingTourOffer = false;
     bool pendingTierCard = false;
     bool pendingNewLook = false;
@@ -34,6 +35,7 @@ struct FirstLoadState {
 inline FirstLoadNote firstLoadNextNote(const FirstLoadState& s) {
     if (s.blocked) return FirstLoadNote::None;
     if (s.pendingLanguage) return FirstLoadNote::Language;
+    if (s.pendingPerfRollback) return FirstLoadNote::PerfRollback;
     if (s.pendingTourOffer) return FirstLoadNote::TourOffer;
     if (s.pendingTierCard) return FirstLoadNote::TierCard;
     if (s.pendingNewLook) return FirstLoadNote::NewLook;
@@ -43,7 +45,7 @@ inline FirstLoadNote firstLoadNextNote(const FirstLoadState& s) {
 
 // Whether any note is still to come (the full and small membership cards wait for all of them).
 inline bool firstLoadNotesPending(const FirstLoadState& s) {
-    return s.pendingLanguage || s.pendingTourOffer || s.pendingTierCard || s.pendingNewLook || s.pendingBigMesh;
+    return s.pendingLanguage || s.pendingPerfRollback || s.pendingTourOffer || s.pendingTierCard || s.pendingNewLook || s.pendingBigMesh;
 }
 
 // The seconds a note waits after the one before it went away.

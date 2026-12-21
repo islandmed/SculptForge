@@ -41,6 +41,8 @@ The shelf sits at the left of the 3D view. Its tiles are the brush families **Bu
 
 ## The Stroke Dock
 
+On a tablet the dock starts as one row: the brush, **Size**, **Intensity** and **More**. **More** opens the whole dock in two rows; its **Hide** takes it back to one row.
+
 The dock sits along the bottom of the 3D view. From left to right: **Raise / Lower**, **Size**, **Intensity**, **Falloff** with its **curve**, **Detail** (only while Dynamic is on) and the **X / Y / Z** symmetry switches. On a narrow window it wraps to a second row.
 
 - Every value is the one **Sculpt > Draw & Tablet** has: drag a slider, or <kbd>Ctrl</kbd>+click to type a number, or right-click to reset it.

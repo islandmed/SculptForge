@@ -35,6 +35,9 @@ FirstLoadState App::firstLoadState() const {
     s.pendingTierCard = hwProfile_ && !hwProfile_->calibrator && hwProfile_->tierCard && !scripted && !startSettling(); // (a new install: after the first moves)
     s.pendingNewLook = newLookCard_;
     s.pendingBigMesh = bigMeshTipOpen_;
+    s.pendingPerfRollback = perfRollbackNoteOpen_;
+    // The first session: one pop-up. (A crash's performance rollback still says so.)
+    if (quietStart()) s.pendingLanguage = s.pendingTourOffer = s.pendingTierCard = s.pendingNewLook = false;
     return s;
 }
 
