@@ -236,6 +236,7 @@ bool App::keepLayoutBeforePreview2027() {
     j.set("version", 1.0);
     j.set("shellLayout", double(uiPrefs_.shellLayout));
     j.set("layout", toJson(layout_)); // all of it: the way back is exact
+    j.set("benches", benchesJsonNow()); // every Bench's own layout and which is active: a switch during the preview writes into them
     j.set("saved", storedLayout_);
     j.set("savedAt", layoutSavedAt_);
     const char* ini = ImGui::GetCurrentContext() ? ImGui::SaveIniSettingsToMemory(nullptr) : nullptr; // where every ImGui window was
@@ -267,6 +268,20 @@ bool App::restoreLayoutBeforePreview2027() {
     uiPrefs_.shellLayout = kind;
     layout.customize = layout_.customize;
     layout_ = std::move(layout);
+    if (snap["benches"].isObject()) { // each Bench back as it was; one made during the preview stays, without the calm layout's folds
+        constexpr int kCalmShelves = (1 << kShelfLeft) | (1 << kShelfBottom);
+        const BenchState was = benchesFromJson(snap["benches"]);
+        for (Bench& b : benches_.benches) {
+            const auto it = std::find_if(was.benches.begin(), was.benches.end(), [&](const Bench& o) { return o.id == b.id; });
+            if (it != was.benches.end()) {
+                b.layout = it->layout;
+            } else if (UiLayout own; b.layout.isObject() && fromJson(b.layout, own, err, kind)) {
+                own.shelvesHidden = (own.shelvesHidden & ~kCalmShelves) | (layout_.shelvesHidden & kCalmShelves);
+                b.layout = toAutosaveJson(own);
+            }
+        }
+        if (findBench(was.active)) benches_.active = was.active;
+    }
     storedLayout_ = snap["saved"].isObject() ? snap["saved"] : Json(); // Restore my saved layout returns to the member's own again
     layoutSavedAt_ = storedLayout_.isObject() ? snap["savedAt"].asNumber(0.0) : 0.0;
     pendingIniRestore_ = snap["ini"].asString();
@@ -417,6 +432,8 @@ void App::captureGlassBackdrop(int fbW, int fbH) {
 
 void App::drawPreview2027() {
     p27_.shelf = p27_.dock = p27_.flyoutRect = p27_.axisRect = {};
+    // Somebody who switched the preview on before the calm layout existed: it is on for them too, so fold what it folds, once.
+    if (calm2027() && uiPrefs_.preview2027ShelvesBefore < 0 && !cleanView_) setCalm2027(true);
     if (!uiPrefs_.preview2027 || cleanView_) {
         p27_.scrimDown = false;
         p27_.flyout = -1; // (a flyout or a held press must not wait behind Clean view and reappear with it)
@@ -441,7 +458,8 @@ void App::drawPreview2027() {
         if (phone2027()) { // a phone: against the right side, clear of the model (held sideways: in the History strip's own row)
             const SafeInsets in = safeInsets(), g = gestureInsets();
             at.x = std::min(canvas.x + canvas.w, ImGui::GetIO().DisplaySize.x - std::max(in.r, g.r)) - size.x - 8.0f * bs;
-            if (canvas.w >= 600.0f * bs) at.y = canvas.y + 8.0f * bs;
+            const ImVec2 screen = ImGui::GetIO().DisplaySize;
+            if (canvas.w >= 600.0f * bs || (screen.x > screen.y && firstStartReserve2027(canvas) > 0.0f)) at.y = canvas.y + 8.0f * bs;
         }
         p27_.back = {at.x, at.y, size.x, size.y};
         ImGui::SetNextWindowPos(at);

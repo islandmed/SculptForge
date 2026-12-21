@@ -1542,7 +1542,9 @@ double Demo::query(const std::string& name, bool& known) const {
             if (app_.phone2027()) { // a phone: the thumb cluster, the pill, Tools and Back to my layout, clear of each other and the gizmo
                 const CanvasRect& r = app_.p27_.rail;
                 const CanvasRect& back = app_.p27_.back;
-                if (touches(r, d) || touches(r, s) || touches(r, a)) return 14;
+                const bool noPill = app_.p27_.dockRows == 0; // (the first start's notes: one thumb row, which is the "dock" too)
+                const bool inRow = s.x >= r.x && s.y >= r.y && s.x + s.w <= r.x + r.w + 0.5f && s.y + s.h <= r.y + r.h + 0.5f;
+                if ((!noPill && touches(r, d)) || (!inRow && touches(r, s)) || touches(r, a)) return 14;
                 if (touches(back, a) || touches(back, r) || touches(back, s) || touches(back, d)) return 15;
                 if (!(inside(r) && inside(back))) return 16;
                 for (const char* wn : {"##startbar", "##hint.first_moves"}) { // nor the thumb cluster and Tools on the first start's bar

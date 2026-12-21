@@ -93,8 +93,13 @@ void App::drawStartPick() {
     startPickShown_ = false;
     if (!startPickWanted()) return;
     if (startPickShownAt_ < 0.0) startPickShownAt_ = ImGui::GetTime();
-    if (ImGui::GetTime() - startPickShownAt_ > kStartPickFoldSeconds) {
-        answerStartPick();
+    // A long wait answers it, but never under a pen: not while a button or a finger is down or a drag runs. Somebody who has sculpted past
+    // the card keeps the interface they are working in; only an untouched start takes the suggested one.
+    double fold = kStartPickFoldSeconds;
+    if (const char* test = options_.uiTest.empty() ? nullptr : std::getenv("SF_START_PICK_SECONDS")) fold = std::atof(test);
+    if (ImGui::GetTime() - startPickShownAt_ > fold && drag_ == Drag::None && touch_.fingers() == 0 && !ImGui::IsAnyMouseDown()) {
+        if (doc_.undo.undoCount() > 0) setStartLook(uiPrefs_.preview2027 ? kStartLookPreview : kStartLookClassic);
+        else answerStartPick();
         return;
     }
     startPickShown_ = true;
