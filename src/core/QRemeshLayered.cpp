@@ -565,6 +565,7 @@ bool refineLayout(const Layout& base, int n, int axis, const TriangleBVH& surfac
     poolFor(quads.size(), [&](size_t b, size_t e) {
         for (size_t f = b; f < e; ++f) refresh(f);
     }, 16384);
+    if (!step(0.87f)) return false;
     std::vector<uint8_t> isBad(quads.size(), 0);
     poolFor(quads.size(), [&](size_t b, size_t e) {
         for (size_t f = b; f < e; ++f) isBad[f] = isFolded(f);
@@ -591,6 +592,7 @@ bool refineLayout(const Layout& base, int n, int axis, const TriangleBVH& surfac
     std::vector<vec3> bestP;
     if (best) bestP = P;
     for (; rounds < 60 && !badQuads.empty(); ++rounds) {
+        if (!step(0.88f + 0.1f * float(rounds) / 60.0f)) return false; // (Cancel: a round over many folds takes a while)
         move.clear();
         auto add = [&](uint32_t f) {
             for (int k = 0; k < 4; ++k)

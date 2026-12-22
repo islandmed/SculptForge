@@ -282,6 +282,7 @@ add_library(sculptforge_core STATIC
   src/core/UvCommands.cpp
   src/core/UvPack.cpp
   src/core/UvTransfer.cpp
+  src/core/RemeshCarry.cpp
   src/core/UvUnwrap.cpp
   src/core/TileImage.cpp
   src/core/Wavelet.cpp

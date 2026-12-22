@@ -21,7 +21,7 @@
 #include "core/Texture.h"
 #include "core/QuickRemesh.h"
 #include "core/TextureTransfer.h"
-#include "core/UvTransfer.h"
+#include "core/RemeshCarry.h"
 #include "core/Voxel.h"
 
 #include <IconsLucide.h>
@@ -222,8 +222,8 @@ void App::startQRemesh() {
             std::string holes = keep.empty() ? dropDuplicateTrianglesFirst(*source) : std::string();
             if (keep.empty()) holes += weldSeamsFirst(*source);
             if (keep.empty()) holes += closeHolesFirst(*source, closeHoles);
-            // With a texture to keep, QRemesh takes the first 80% of the bar and Auto UV + transfer the rest.
-            const float share = hasTexture(*source) && keepTexture ? 0.8f : 1.0f;
+            // With a texture or a UV map to keep, the remesh takes the first part of the bar and the carry the rest.
+            const float share = quadRemeshShare(*source, keepTexture);
             // Keep Masked: the unmasked part is remeshed on its own, then the masked part is joined back to it.
             ok = qremesh(keep.empty() ? *source : unmaskedPart(*source, keep), o, *result, *error, [&](float f) {
                 progress->store(f * share);
@@ -237,11 +237,10 @@ void App::startQRemesh() {
                 else *error = "Quad Remesh (Keep Masked): " + *error;
             }
             if (ok) {
-                *note = holes + carryTextureNote(*source, *result, keepTexture, [&](float f) {
-                    progress->store(share + (1.0f - share) * f);
+                *note = holes + carryAfterQuadRemesh(*source, *result, keepTexture, [&](float f) {
+                    progress->store(f);
                     return !cancel->load();
                 });
-                if (!cancel->load()) *note += carryUvsNote(*source, *result, keepTexture);
             }
             if (ok && cancel->load()) {
                 ok = false;

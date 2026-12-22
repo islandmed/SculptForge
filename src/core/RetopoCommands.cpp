@@ -8,8 +8,7 @@
 #include "core/MeshCheck.h"
 #include "core/Projection.h"
 #include "core/QRemesh.h"
-#include "core/TextureTransfer.h"
-#include "core/UvTransfer.h"
+#include "core/RemeshCarry.h"
 
 #include <algorithm>
 #include <cmath>
@@ -185,19 +184,27 @@ bool runQRemeshCommand(QRemeshCommandPlan& plan, QRemeshCommandResult& done, std
             }
         }
         std::string keepNote;
+        const float share = quadRemeshShare(source, plan.keepTexture);
+        const QRemeshProgress remeshing = progress ? QRemeshProgress([&](float f) { return progress(share * f); }) : QRemeshProgress();
         if (plan.keeping) { // remesh the unmasked part on its own, then put the masked part back beside it
-            if (!qremesh(unmaskedPart(source, plan.keep), plan.options, done.out, error, progress, &done.stats)) return false;
+            if (!qremesh(unmaskedPart(source, plan.keep), plan.options, done.out, error, remeshing, &done.stats)) return false;
             Mesh stitched;
             if (!stitchKeptTriangles(source, plan.keep, done.out, stitched, error, &keepNote)) {
                 error = "Quad Remesh (Keep masked): " + error;
                 return false;
             }
             done.out = std::move(stitched);
-        } else if (!qremesh(source, plan.options, done.out, error, progress, &done.stats)) {
+        } else if (!qremesh(source, plan.options, done.out, error, remeshing, &done.stats)) {
             if (qremeshLeftHoles(error)) error += ": the Part is unchanged (Fill Holes First or a different Target Quads may help)";
             return false;
         }
-        done.notes = holesNote + carryTextureNote(source, done.out, plan.keepTexture) + carryUvsNote(source, done.out, plan.keepTexture) +
+        bool stopped = false;
+        const std::string carried = carryAfterQuadRemesh(source, done.out, plan.keepTexture, [&](float f) { return !(stopped = stopped || (progress && !progress(f))); });
+        if (stopped) {
+            error = "Quad Remesh cancelled";
+            return false;
+        }
+        done.notes = holesNote + carried +
                      (keepNote.empty() ? "" : "; Keep masked: " + keepNote);
         return true;
     } catch (const std::exception& e) {
