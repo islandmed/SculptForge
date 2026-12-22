@@ -538,11 +538,18 @@ def run_tests(argv=None):
             flaky, why = [], {}
             if failed:
                 print(f"\nrerunning {len(failed)} failed test(s) once: {' '.join(failed)}", flush=True)
-                ctest(build, names_args(failed, args), os.path.join(tmp, "b.xml"))
-                again = results(os.path.join(tmp, "b.xml"))
-                said = outputs(os.path.join(tmp, "b.xml"))
-                gpu_lost = [n for n in failed if again.get(n, ("fail",))[0] != "pass" and GPU_LOST.search(said.get(n, ""))]
                 first = outputs(os.path.join(tmp, "a.xml"))
+                entry = {t["name"]: t for t in tests}
+                cases = {n: c for n in failed if (c := failed_cases(entry[n], first.get(n, "")))}
+                whole = [n for n in failed if n not in cases]
+                again = {}
+                if whole:
+                    ctest(build, names_args(whole, args), os.path.join(tmp, "b.xml"))
+                    again = results(os.path.join(tmp, "b.xml"))
+                    said = outputs(os.path.join(tmp, "b.xml"))
+                for n, red in cases.items():
+                    again[n], said[n] = rerun_cases(entry[n], red)
+                gpu_lost = [n for n in failed if again.get(n, ("fail",))[0] != "pass" and GPU_LOST.search(said.get(n, ""))]
                 for n in failed:
                     if again.get(n, ("fail",))[0] == "pass":
                         res[n] = ("pass", again[n][1])
@@ -622,6 +629,33 @@ def run_tests(argv=None):
         print(f"GPU lost: {len(gpu_lost)} test(s) failed twice with the graphics device gone ({' '.join(gpu_lost[:8])}): "
               "the machine, not the code; run them again (ctest --rerun-failed)")
     return 1 if real or slow else 4 if gpu_lost else 0
+
+
+CASES_RAN = re.compile(r"^\d+ tests, \d+ checks, \d+ failures\s*$", re.M)
+CASE_FAILED = re.compile(r"^\[FAIL\] (\S+) \(\d+ ms\)\s*$", re.M)
+
+
+def failed_cases(t, out):
+    """The TEST cases that failed in a `sculptforge_tests --nightly ...` entry that ran to its end. A rerun repeats only those, not
+    minutes of cases that passed (12-22: one red case repeated all of nightly_voxel). Otherwise, a crash say, []: the whole entry."""
+    if "--nightly" not in t["command"] or not CASES_RAN.search(out):
+        return []
+    return list(dict.fromkeys(CASE_FAILED.findall(out)))
+
+
+def rerun_cases(t, cases, limit=900):
+    """((status, seconds), output) of these cases once more, in the entry's own program and environment. A pass needs each of them
+    reported OK and the program's own exit 0."""
+    env = dict(os.environ)
+    env.update(kv.split("=", 1) for kv in (t["env"] if isinstance(t["env"], list) else []) if "=" in kv)
+    cmd = [*t["command"][:t["command"].index("--nightly") + 1], *cases]
+    print("+ " + " ".join(cmd), flush=True)
+    t0 = time.monotonic()
+    r = bounded(cmd, t0 + limit, cwd=t["cwd"], env=env, capture_output=True, text=True, errors="replace")
+    out = "" if r is None else r.stdout + r.stderr
+    print(out[-20000:] if r is not None else f"timed out after {limit} s", flush=True)
+    ok = r is not None and r.returncode == 0 and all(re.search(rf"^\[ OK \] {re.escape(c)} \(", out, re.M) for c in cases)
+    return ("pass" if ok else "fail", time.monotonic() - t0), out
 
 
 def alone_runner(build, args, tests, tmp, deadline=None):
@@ -937,6 +971,7 @@ def self_test():
         open(os.path.join(d, "slow.txt"), "w").write("# x\nui_bake 40 smaller mesh\nsculptforge_tests: lion 50.5 nightly\n")
         assert load_slow_list(os.path.join(d, "slow.txt")) == {"ui_bake": 40.0, "sculptforge_tests: lion": 50.5}
     self_test_two_steps()
+    self_test_cases()
     assert parallel_jobs(["-j10"]) == 10 and parallel_jobs(["-C", "Release", "-j", "4"]) == 4 and parallel_jobs([]) == 1
     assert rerun_args(["-C", "Release", "-j", "4", "-L", "ui"]) == ["-C", "Release", "-j", "4"]
     assert rerun_args(["-j10", "-CRelease", "-R", "x"]) == ["-j10", "-CRelease"] and rerun_args(["-j"]) == ["-j"]
@@ -987,6 +1022,53 @@ def self_test_two_steps():
             assert rc == 0 and "remeasure: 0 over budget" in said, (rc, said)
         finally:
             os.environ.pop("SF_BUDGET_WARNINGS", None)
+            os.environ.update({k: v for k, v in saved.items() if v is not None})
+
+
+def self_test_cases():
+    """A red nightly entry repeats only its failed case; one that fails again stays red; a crash repeats the whole entry."""
+    import contextlib
+    import io
+    with tempfile.TemporaryDirectory() as d:
+        prog, log = (os.path.join(d, f).replace("\\", "/") for f in ("prog.py", "log"))
+        # Stands in for sculptforge_tests: cases a and b, b fails in the first BAD runs; notes what each run was asked for.
+        with open(prog, "w") as f:
+            f.write(f"""import os, sys
+want = sys.argv[2:]
+with open({log!r}, "a") as f:
+    f.write(" ".join(want) + "\\n")
+runs, red = len(open({log!r}).readlines()), 0
+for c in ("case_a", "case_b"):
+    if any(w in c for w in want):
+        bad = c == "case_b" and runs <= int(os.environ["BAD"])
+        if bad and os.environ.get("CRASH"):
+            os._exit(9)
+        red += bad
+        print(("[FAIL] " if bad else "[ OK ] ") + c + " (5 ms)")
+print(f"\\n2 tests, 2 checks, {{red}} failures")
+sys.exit(1 if red else 0)
+""")
+        py = sys.executable.replace("\\", "/")
+        with open(os.path.join(d, "CTestTestfile.cmake"), "w") as f:
+            f.write(f'add_test(sculptforge_tests_nightly_x "{py}" "{prog}" "--nightly" "case")\n'
+                    'set_tests_properties(sculptforge_tests_nightly_x PROPERTIES LABELS "nightly_area")\n')
+        saved = {k: os.environ.pop(k, None) for k in ("GITHUB_STEP_SUMMARY", "CI", "BAD", "CRASH")}
+        try:
+            for bad, crash, code, asked in (("1", "", 0, ["case", "case_b"]), ("9", "", 1, ["case", "case_b"]),
+                                            ("1", "1", 0, ["case", "case"])):
+                os.environ.update(BAD=bad, CRASH=crash)
+                if os.path.exists(log):
+                    os.unlink(log)
+                said = io.StringIO()
+                with contextlib.redirect_stdout(said):
+                    rc = run_tests(["--build", d, "--budget", "0"])
+                with open(log) as f:
+                    got = f.read().splitlines()
+                assert (rc, got) == (code, asked), (bad, crash, rc, got, said.getvalue())
+                assert ("flaky: sculptforge_tests_nightly_x" in said.getvalue()) == (code == 0), said.getvalue()
+        finally:
+            for k in ("BAD", "CRASH"):
+                os.environ.pop(k, None)
             os.environ.update({k: v for k, v in saved.items() if v is not None})
 
 
