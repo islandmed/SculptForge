@@ -9,12 +9,16 @@
 // and a closed model that still comes out open is capped, redone by the Legacy method, or refused (closeRemeshHoles, qremesh).
 #include "TestHarness.h"
 
+#include "core/CloseHoles.h"
 #include "core/Commands.h"
 #include "core/MeshCheck.h"
 #include "core/Primitives.h"
 #include "core/QRemesh.h"
+#include "core/QRemesh2.h"
+#include "core/SurfaceQuery.h"
 #include "core/Solidify.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -244,4 +248,138 @@ TEST(qremesh_closes_holes_a_remesh_left_in_a_closed_model) {
     CHECK(closeRemeshHoles(punched) == open);
     const TopologyReport t = topologyReport(punched);
     CHECK(t.boundaryEdges == 0 && t.manifold());
+}
+
+// rand_gogh (0.16.19): Quad Remesh of a 2.8M-triangle sculpt, 1.43M quads, left a big hole down the front; the closed-model check
+// above never looked, because the sculpt had an opening of its own somewhere. An open model now keeps its own openings and only
+// those: a hole the remesh made (a rim along none of the model's open edges) is capped.
+namespace {
+
+Mesh withoutCap(Mesh m, float above) { // a sphere open at the top (a head open at the neck, a cup)
+    std::vector<glm::uvec3> kept;
+    for (const glm::uvec3& t : m.triangles) {
+        const glm::vec3 c = (m.positions[t.x] + m.positions[t.y] + m.positions[t.z]) / 3.0f;
+        if (c.y < above) kept.push_back(t);
+    }
+    m.triangles = kept;
+    m.quadPartners.clear();
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    return m;
+}
+
+Mesh punchedAt(Mesh m, glm::vec3 at, float radius) { // the quads round `at` taken out, as a layout that dropped them would leave it
+    std::vector<glm::uvec3> kept;
+    for (const glm::uvec3& t : m.triangles) {
+        const glm::vec3 c = (m.positions[t.x] + m.positions[t.y] + m.positions[t.z]) / 3.0f;
+        if (glm::length(c - at) > radius) kept.push_back(t);
+    }
+    m.triangles = kept;
+    m.quadPartners.clear();
+    m.rebuildTopology();
+    return m;
+}
+
+} // namespace
+
+TEST(qremesh_invariant_open_input_keeps_only_its_own_openings) {
+    const Mesh cup = withoutCap(makeIcosphere(4), 0.6f);
+    Mesh kitbash = makeIcosphere(4); // a closed body with one open piece beside it (a visor, a strap)
+    {
+        Mesh strap = withoutCap(makeIcosphere(3, 0.3f), 0.1f);
+        for (glm::vec3& p : strap.positions) p.x += 1.4f;
+        const uint32_t base = uint32_t(kitbash.positions.size());
+        kitbash.positions.insert(kitbash.positions.end(), strap.positions.begin(), strap.positions.end());
+        for (const glm::uvec3& t : strap.triangles) kitbash.triangles.push_back(t + glm::uvec3(base));
+        kitbash.rebuildTopology();
+        kitbash.recomputeAllNormals();
+    }
+    const Mesh holes = punchedAt(punchedAt(makeIcosphere(4), {0.0f, 0.0f, 1.0f}, 0.25f), {0.0f, -1.0f, 0.0f}, 0.3f);
+    struct Shape {
+        const char* name;
+        const Mesh* mesh;
+        int symmetry;
+    };
+    const Shape shapes[] = {{"cup", &cup, 0}, {"kitbash", &kitbash, -2}, {"two holes", &holes, 0}};
+    for (const Shape& s : shapes) {
+        const size_t ownLoops = boundaryLoops(*s.mesh).size();
+        CHECK(ownLoops > 0);
+        for (int target : {300, 1500, 5000})
+            for (int symmetry : {-1, s.symmetry}) {
+                if (symmetry == -2) continue;
+                for (QRemeshMethod method : {QRemeshMethod::V2, QRemeshMethod::Legacy}) {
+                    const Done d = remesh(*s.mesh, method, false, symmetry, target);
+                    CHECK(d.ok);
+                    if (!d.ok) continue;
+                    const size_t loops = boundaryLoops(d.out).size(), made = newRemeshHoleEdges(*s.mesh, d.out);
+                    std::printf("  %-9s %s target %d sym %d: %zu open edges in %zu loops (the model has %zu), %zu on new holes\n", s.name,
+                                method == QRemeshMethod::V2 ? "v2" : "legacy", target, symmetry, topologyReport(d.out).boundaryEdges,
+                                loops, ownLoops, made);
+                    CHECK(made == 0);         // no hole the model doesn't have
+                    CHECK(loops == ownLoops); // and every opening it has is kept
+                }
+            }
+    }
+}
+
+TEST(qremesh_caps_a_hole_the_remesh_made_in_an_open_model) {
+    const Mesh cup = withoutCap(makeIcosphere(4), 0.6f);
+    Done d = remesh(cup, QRemeshMethod::V2, false, -1, 1500);
+    CHECK(d.ok);
+    const size_t own = topologyReport(d.out).boundaryEdges;
+    CHECK(own > 0);
+    CHECK(newRemeshHoleEdges(cup, d.out) == 0);
+    CHECK(closeNewRemeshHoles(cup, d.out) == 0); // only its own opening: untouched
+    CHECK(topologyReport(d.out).boundaryEdges == own);
+    // Quads missing on the side and at the bottom, far from the rim (as a layout that dropped them would leave it).
+    Mesh torn = punchedAt(punchedAt(d.out, {0.0f, 0.0f, 1.0f}, 0.2f), {0.0f, -1.0f, 0.0f}, 0.25f);
+    const size_t made = topologyReport(torn).boundaryEdges - own;
+    CHECK(made > 0);
+    CHECK(newRemeshHoleEdges(cup, torn) == made);
+    CHECK(closeNewRemeshHoles(cup, torn) == made);
+    const TopologyReport t = topologyReport(torn);
+    CHECK(t.boundaryEdges == own); // the cup's own rim stays open
+    CHECK(t.nonManifoldEdges == 0);
+    CHECK(newRemeshHoleEdges(cup, torn) == 0);
+    CHECK(boundaryLoops(torn).size() == 1);
+}
+
+// With Symmetry the half's open boundary may leave the plane and come back (a bite: the layout missed the plane's points there);
+// mirrored, it is a slit across the middle. Bites were closed up to 48 points by Quad Remesh 2 and not at all by the legacy method,
+// so a fine Target kept them (rand_gogh: 1.43M quads). A half grid on x >= 0 with bites of 3 and of 400 points at the plane: both are
+// closed, with quads, and the only open edges left off the plane are the grid's own outline.
+TEST(qremesh_invariant_symmetry_bites_closed_at_any_size) {
+    for (int bite : {3, 400}) {
+        const int nx = 8, ny = 2 * bite + 40;
+        std::vector<glm::vec3> P;
+        for (int j = 0; j <= ny; ++j)
+            for (int i = 0; i <= nx; ++i) P.push_back({0.1f * float(i), 0.1f * float(j), 0.0f});
+        auto at = [&](int i, int j) { return uint32_t(j * (nx + 1) + i); };
+        std::vector<glm::uvec4> quads;
+        for (int j = 0; j < ny; ++j)
+            for (int i = 0; i < nx; ++i)
+                if (!(i == 0 && j >= 20 && j < 20 + bite)) quads.push_back({at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)});
+        // The grid's own outline off the plane (x = 0.8, y = 0, y = top): not a bite.
+        std::vector<glm::vec3> a, b;
+        const glm::vec3 c0{0.0f, 0.0f, 0.0f}, c1{0.8f, 0.0f, 0.0f}, c2{0.8f, 0.1f * float(ny), 0.0f}, c3{0.0f, 0.1f * float(ny), 0.0f};
+        a = {c0, c1, c2}, b = {c1, c2, c3};
+        SegmentBVH own;
+        own.build(a, b);
+        const size_t closed = qr::closeSymmetryBites(P, quads, {}, 0, 0.03f, &own, 0.05f);
+        std::printf("  bite of %d quads: %zu closed\n", bite, closed);
+        CHECK(closed == 1);
+        std::map<std::pair<uint32_t, uint32_t>, int> use;
+        for (const glm::uvec4& q : quads)
+            for (int k = 0; k < 4; ++k) ++use[std::minmax(q[k], q[(k + 1) % 4])];
+        size_t offPlaneInside = 0;
+        for (auto& [e, n] : use) {
+            CHECK(n <= 2);
+            if (n != 1) continue;
+            const glm::vec3 p = P[e.first], q = P[e.second];
+            const bool onPlane = std::abs(p.x) < 0.03f && std::abs(q.x) < 0.03f;
+            const bool outline = (p.x > 0.79f && q.x > 0.79f) || (p.y < 0.01f && q.y < 0.01f) || (p.y > 0.1f * float(ny) - 0.01f && q.y > 0.1f * float(ny) - 0.01f);
+            offPlaneInside += !onPlane && !outline;
+        }
+        CHECK(offPlaneInside == 0);
+    }
 }
