@@ -3068,3 +3068,16 @@ TEST(tube_subdivide_invariant_halves_the_edges_before_bake_and_stays_watertight)
     CHECK(doc.mesh.tube.empty() && doc.mesh.triangleCount() == last);
     CHECK(!reg.execute(doc, "tube_set", {{"subdiv", 9.0}}).ok);
 }
+
+TEST(tube_set_point_invariant_a_bare_number_in_indices_means_that_one_point) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string(kStraight)}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_set_point", {{"indices", 2.0}, {"radius", 0.3}}).ok);
+    CHECK(doc.mesh.tube.points[2].radius == 0.3f && doc.mesh.tube.points[0].radius == 0.1f);
+    CHECK(reg.execute(doc, "tube_set_point", {{"indices", 1.0}, {"twist", 20.0}}).ok);
+    CHECK(doc.mesh.tube.points[1].twist == 20.0f && doc.mesh.tube.points[0].twist == 0.0f);
+    CHECK(!reg.execute(doc, "tube_set_point", {{"indices", 7.0}, {"radius", 0.3}}).ok);
+    CHECK(!reg.execute(doc, "tube_set_point", {{"indices", 1.5}, {"radius", 0.3}}).ok);
+}

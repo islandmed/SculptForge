@@ -12,6 +12,14 @@ wait 0.2
 expect_text "Along the tube"
 expect_text "Spread"
 shot spiral-whole
+# Unticking hides the group; undo brings a twisted tube back, and the group with it.
+run tube_set twist=90
+wait 0.2
+click "Tube/Spiral"
+wait 0.2
+key ctrl+z
+wait 0.2
+expect_text "Along the tube"
 click "Tube/Start and end"
 wait 0.2
 expect_status "Tube settings"

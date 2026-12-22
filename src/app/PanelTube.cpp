@@ -992,7 +992,8 @@ void App::drawTubeSpiral(float full, const TubeShape& shown, bool active, const 
     const bool sleeve = shown.profile == TubeShape::Profile::Sleeve;
     const bool strands = shown.profile == TubeShape::Profile::Rope || shown.profile == TubeShape::Profile::Braid;
     if (shown.profile == TubeShape::Profile::Round) return;
-    bool on = tubeSpiralOpen_;
+    // A tube that has a twist or spin (after undo, or opened from a project) always shows the group.
+    bool on = tubeSpiralOpen_ || shown.twist != 0.0f || shown.spin != 0.0f || shown.along != Along::Whole;
     if (ui::Checkbox(tr("Spiral##tube_spiral"), &on)) {
         tubeSpiralOpen_ = on;
         if (!on) { // off: no twist or spin, one value again

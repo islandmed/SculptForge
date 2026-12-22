@@ -2167,6 +2167,19 @@ std::string applyOptions(TubeShape& s, const Args& a) {
     return {};
 }
 
+// The `indices` argument as text; a bare number (indices=2) is that one point, never "none" (which means every point).
+std::string indicesArg(const Args& a) {
+    const auto it = a.find("indices");
+    if (it == a.end()) return {};
+    if (const double* v = std::get_if<double>(&it->second)) {
+        char b[32];
+        std::snprintf(b, sizeof b, "%.17g", *v);
+        return b;
+    }
+    if (std::holds_alternative<bool>(it->second)) return "?"; // (refused below)
+    return argString(a, "indices");
+}
+
 // "1 3 5" (spaces, ',' or ';' between them) as point indices of `s`, each once, in order; empty text = none.
 bool parseIndices(const std::string& text, const TubeShape& s, std::vector<int>& out, std::string& error) {
     out.clear();
@@ -2304,7 +2317,7 @@ void registerTubeCommands(CommandRegistry& reg) {
                  if (a.contains("twist") || a.contains("spin") || a.contains("spread")) {
                      std::vector<int> which;
                      std::string err;
-                     if (a.contains("indices") && !parseIndices(argString(a, "indices"), s, which, err)) return {false, "Tube: " + err};
+                     if (a.contains("indices") && !parseIndices(indicesArg(a), s, which, err)) return {false, "Tube: " + err};
                      if (a.contains("index")) {
                          const int one = int(argNumber(a, "index", -1));
                          if (!validPoint(s, one)) return {false, "index must be from 0 to " + std::to_string(s.points.size() - 1)};
@@ -2324,7 +2337,7 @@ void registerTubeCommands(CommandRegistry& reg) {
                  if (a.contains("indices") || a.contains("radius_scale") || (a.contains("radius") && !a.contains("index"))) {
                      std::vector<int> which;
                      std::string err;
-                     if (a.contains("indices") && !parseIndices(argString(a, "indices"), s, which, err)) return {false, "Tube: " + err};
+                     if (a.contains("indices") && !parseIndices(indicesArg(a), s, which, err)) return {false, "Tube: " + err};
                      if (!a.contains("indices"))
                          for (size_t i = 0; i < s.points.size(); ++i) which.push_back(int(i));
                      if (a.contains("radius")) { // Set: one radius for all of them (an absolute value, not a factor)
@@ -2359,7 +2372,7 @@ void registerTubeCommands(CommandRegistry& reg) {
                  std::vector<int> which;
                  std::string err;
                  if (a.contains("indices")) {
-                     if (!parseIndices(argString(a, "indices"), s, which, err)) return {false, "Tube: " + err};
+                     if (!parseIndices(indicesArg(a), s, which, err)) return {false, "Tube: " + err};
                  } else {
                      const int i = int(argNumber(a, "index", -1));
                      if (!validPoint(s, i)) return {false, "index must be from 0 to " + std::to_string(s.points.size() - 1)};
@@ -2434,7 +2447,7 @@ void registerTubeCommands(CommandRegistry& reg) {
                  std::vector<int> gone;
                  std::string err;
                  if (a.contains("indices")) {
-                     if (!parseIndices(argString(a, "indices"), s, gone, err)) return {false, "Tube: " + err};
+                     if (!parseIndices(indicesArg(a), s, gone, err)) return {false, "Tube: " + err};
                  } else {
                      const int i = int(argNumber(a, "index", -1));
                      if (!validPoint(s, i)) return {false, "index must be from 0 to " + std::to_string(s.points.size() - 1)};
@@ -2455,7 +2468,7 @@ void registerTubeCommands(CommandRegistry& reg) {
                  if (s.empty()) return {false, kNotTube};
                  std::vector<int> which;
                  std::string err;
-                 if (a.contains("indices") && !parseIndices(argString(a, "indices"), s, which, err)) return {false, "Tube: " + err};
+                 if (a.contains("indices") && !parseIndices(indicesArg(a), s, which, err)) return {false, "Tube: " + err};
                  return tubeSnapPoints(doc, which, float(argNumber(a, "sink", s.curve ? 0.0 : 0.5)));
              }});
     reg.add({"tube_set", "Change the active Tube Part's cross-section, taper, ends, mirror copy, density, thickness or line (smooth / straight).",
