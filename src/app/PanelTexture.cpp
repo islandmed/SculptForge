@@ -187,6 +187,11 @@ void App::registerTextureUiActions() {
         "is projected onto it from the old surface, in the same undo step. Off: the texture is dropped. Merging "
         "Parts keeps textures too. Shown under Remesh and Quad Remesh when the Part has a texture.",
         "");
+    add("geometry.keep_layers", "Keep Sculpt Layers", "Tool > Remesh", [this] { keepLayers_ = !keepLayers_; },
+        [this] { return keepLayers_; }, nullptr,
+        "Voxel Remesh, Quick Remesh and Remesh after each stroke keep the Part's sculpt layers, each with its name, "
+        "weight and offsets. Off: they are baked into the shape. Shown under Remesh when the Part has sculpt layers.",
+        "");
     for (int i = 0; i < 2; ++i) g_dialogs[i] = {this, TextureFile(i)};
 }
 

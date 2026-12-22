@@ -123,7 +123,10 @@ lighter.
 
 What happens to your data:
 
-- Sculpt layers are baked into the surface: the result has no layers.
+- Sculpt layers are kept, each with its name, weight and offsets, over a new base: the weight sliders work as before.
+  A layer's detail finer than a voxel is softened, as the surface itself is. Untick **Keep Sculpt Layers** (under the
+  button when the Part has layers, on by default) to bake them into the shape instead. Command:
+  `remesh keep_layers=false`.
 - Mask is transferred from the nearest original vertex. Vertex paint too, unless the result has more triangles than
   the Part had: then it takes the colour at the closest point of the original surface, blended across its triangle,
   so a paint edge stays smooth. Paint lives on the vertices, so a result with fewer vertices than the Part had
@@ -200,9 +203,17 @@ remeshed in the background. Strokes that don't stretch anything, and masking or 
 
 Sculpting never waits for it. A Part with a painted texture keeps it (**Keep Texture** carries it to the new surface in
 the background, as the button does). A Part with subdivision levels asks first, in the same dialog as the Remesh button
-(**Freeze Levels and Proceed**, and Undo brings the levels back); **Cancel** leaves the Part alone and the status bar
-says why, once. A Part with sculpt layers is skipped, since a remesh would bake them into the shape; use the button or
-<kbd>Shift</kbd>+<kbd>R</kbd> there.
+(Undo brings the levels back whichever you pick):
+
+- **Flatten Levels and Proceed** turns the level shown into one plain mesh and remeshes it; later strokes then remesh
+  without asking.
+- **Freeze Levels and Proceed** does the same but keeps the sculpted detail aside for **Unfreeze Levels**.
+- **Cancel** leaves the Part alone and the status bar says why, once. To be asked again, untick **Remesh after each
+  stroke** and tick it again.
+
+A Part with [sculpt layers](layers.md) keeps them (**Keep Sculpt Layers**): a stroke into a layer or into the base mesh remeshes the
+surface, every layer comes through and the active layer stays active. With **Keep Sculpt Layers** off such a Part is
+skipped, so no stroke bakes your layers unasked.
 
 ## Quad Remesh
 
@@ -361,7 +372,7 @@ each of them. Before a big change on a heavy sculpt:
 | Command | Options |
 |---|---|
 | `subdivide` | `levels` 1-4 (default 1) |
-| `remesh` | `resolution` 32-4096 voxels across the longest side (default 200; above 512 it stops with a message when it won't fit in the free memory); `keep_texture` (default true) |
+| `remesh` | `resolution` 32-4096 voxels across the longest side (default 200; above 512 it stops with a message when it won't fit in the free memory); `keep_texture` (default true); `keep_layers` (default true) |
 | `decimate` | `ratio` 0.01-1 of the triangles to keep (default 0.5), or `triangles` for an exact target |
 | `qremesh` | `target` quads (default 5000), `adaptive`, `keep_groups`, `detect_edges`, `use_vertexpaint`, `symmetry`, `keep_original`, `keep_texture`; see [Quad retopology](retopology.md#scripting) |
 | `close_holes` | `max_edges` closes only holes with at most that many boundary edges (default 0: all); `refine` (default true; false: as few triangles as possible); `new_group` (default true) |

@@ -1906,7 +1906,10 @@ VoxelRemeshEstimate estimateVoxelRemesh(const Mesh& mesh, int resolution, double
         grid = cellsOfArea * 26.0 * 15.0 + bricks.x * bricks.y * bricks.z * 6.0;
     }
     e.bytes = size_t(grid + double(e.triangles) * kVoxelResultBytesPerTriangle);
-    if (remeshInterpolatesPaint(mesh, e.triangles)) e.bytes += size_t(double(mesh.triangleCount()) * kVoxelPaintBvhBytesPerTriangle);
+    // (one tree at a time: the paint's is freed before the sculpt layers' is built, core/LayerTransfer.h)
+    if (remeshInterpolatesPaint(mesh, e.triangles) || !mesh.layers.empty())
+        e.bytes += size_t(double(mesh.triangleCount()) * kVoxelPaintBvhBytesPerTriangle);
+    if (!mesh.layers.empty()) e.bytes += e.triangles / 2 * (mesh.layers.size() + 1) * sizeof(glm::vec3); // (base + offsets)
     return e;
 }
 

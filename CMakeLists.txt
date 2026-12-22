@@ -232,6 +232,7 @@ add_library(sculptforge_core STATIC
   src/core/Voxel.cpp
   src/core/VoxelSparse.cpp
   src/core/QuickRemesh.cpp
+  src/core/LayerTransfer.cpp
   src/core/EnginePresets.cpp
   src/core/Masking.cpp
   src/core/Cut.cpp

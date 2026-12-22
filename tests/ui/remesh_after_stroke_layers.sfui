@@ -1,0 +1,64 @@
+# Remesh after each stroke on a Part with sculpt layers: a stretching stroke remeshes it, in the base or into a layer, and
+# the layers stay (names, weights, the active one); each weight slider works on the new surface. Keep Sculpt Layers off:
+# the Part is skipped and says why, once.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+key f
+camera 0 0
+click "Remesh##tool.remesh"
+expect_not "Keep Sculpt Layers##remesh"
+click "Remesh after each stroke##remesh.after_stroke"
+run layer_add name=Smile
+expect_value layers == 1
+expect_value active_layer == 0
+expect "Keep Sculpt Layers##remesh"
+expect_value keep_layers == 1
+remember triangles before
+
+# A long Move pull into the layer: remeshed, the layer is kept and still the active one.
+click "Move##brush.move"
+snapshot
+stroke 0.86 0.5 0.98 0.38
+expect_value moved > 0
+wait_idle 120
+expect_status Remeshed after the stroke
+expect_status 1 sculpt layer kept
+expect_value triangles != $before
+expect_value layers == 1
+expect_value active_layer == 0
+expect_value remesh_skip_notes == 0
+expect_mesh_valid
+shot layer_kept
+
+# The slider takes the pull away on the new surface.
+snapshot
+run layer_set_weight index=0 weight=0
+expect_value moved_max > 0.05
+expect_mesh_valid
+shot layer_off
+run layer_set_weight index=0 weight=1
+shot layer_back
+
+# The same in the base mesh.
+run layer_set_active index=-1
+remember triangles kept
+stroke 0.8 0.68 0.95 0.86
+wait_idle 120
+expect_status Remeshed after the stroke
+expect_value triangles != $kept
+expect_value layers == 1
+key ctrl+z
+expect_value triangles == $kept
+expect_value layers == 1
+key ctrl+z
+
+# Keep Sculpt Layers off: skipped, said once.
+click "Keep Sculpt Layers##remesh"
+expect_value keep_layers == 0
+stroke 0.8 0.68 0.95 0.86
+wait_idle 30
+expect_value voxel_remesh_running == 0
+expect_value layers == 1
+expect_value triangles == $kept
+expect_value remesh_skip_notes == 1
+expect_status this Part has sculpt layers

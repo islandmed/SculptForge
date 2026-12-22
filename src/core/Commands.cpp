@@ -13,6 +13,7 @@
 #include "core/Decimate.h"
 #include "core/OpControl.h"
 #include "core/KeepMasked.h"
+#include "core/LayerTransfer.h"
 #include "core/Macro.h"
 #include "core/Pack.h"
 #include "core/Plugin.h"
@@ -352,7 +353,7 @@ CommandRegistry::CommandRegistry() {
 
     add({"remesh",
          "Voxel remesh (like Voxel Remesh): rebuild the sculpt as an even surface, merging overlapping "
-         "parts and fixing broken scans or generated models. Gaps under about a voxel close; wider gaps stay open, so run close_holes first (solidify for a flat shell). Sculpt layers are baked in. A painted texture is "
+         "parts and fixing broken scans or generated models. Gaps under about a voxel close; wider gaps stay open, so run close_holes first (solidify for a flat shell). Sculpt layers are kept unless keep_layers=false. A painted texture is "
          "kept (new Auto UVs, colour projected from the old surface) unless keep_texture=false. Reports progress and can be cancelled (the scene stays as it was).",
          {{"resolution", T::Number, "Voxels across the longest side (32-4096). Default 200; higher keeps more detail. "
                                   "Above 512 it can make tens of millions of triangles; it stops with a message when "
@@ -362,7 +363,9 @@ CommandRegistry::CommandRegistry() {
           {"keep_masked", T::Bool, "Keep masked: masked areas keep their triangles exactly; the rest is remeshed and "
                                    "joined to them watertight. Default false.", false},
           {"keep_groups", T::Bool, "Keep Face Groups: each new polygon takes the face group of the original surface nearest "
-                                   "its centre (hard borders). Default false: one face group.", false}},
+                                   "its centre (hard borders). Default false: one face group.", false},
+          {"keep_layers", T::Bool, "Keep Sculpt Layers: the layers come through with their names, weights and offsets. "
+                                   "Default true; false bakes them into the shape.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string err;
              const std::vector<uint8_t> keep = argBool(a, "keep_masked", false) ? keepMaskedTriangles(doc.mesh) : std::vector<uint8_t>();
@@ -385,7 +388,8 @@ CommandRegistry::CommandRegistry() {
              }
              opProgress(0.95f, "Carrying the texture");
              if (opCancelled()) return {false, "Remesh cancelled; the scene is unchanged"};
-             const std::string texture = carryTextureNote(doc.mesh, m, argBool(a, "keep_texture", true)) + vertexPaintNote(doc.mesh, m);
+             const std::string texture = carryTextureNote(doc.mesh, m, argBool(a, "keep_texture", true)) +
+                                         carryLayersNote(doc.mesh, m, argBool(a, "keep_layers", true)) + vertexPaintNote(doc.mesh, m);
              doc.replaceMeshUndoable(std::move(m), "Remesh", true);
              return {true, voxelRemeshNote(notes) + "Remeshed to " + std::to_string(doc.mesh.triangleCount()) + " triangles" + texture +
                            (keepNote.empty() ? "" : "; Keep masked: " + keepNote)};

@@ -1556,6 +1556,7 @@ void App::drawPalette_Tool() {
             }
             ImGui::Checkbox(tr("Keep Face Groups##remesh"), &voxelKeepGroups_); // (its own row: three boxes don't fit a tray)
             ui::HelpText("Keep Face Groups", nullptr, kKeepGroupsHelp, "Tool > Remesh");
+            if (!doc_.mesh.layers.empty()) drawKeepLayersCheckbox(); // only for a Part with sculpt layers
         }
         drawQuickRemeshContents(); // Quick Remesh, Remesh after each stroke (#121, PanelRetopo.cpp)
     } });

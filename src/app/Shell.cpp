@@ -5346,7 +5346,7 @@ void App::drawDynamicOffer() {
                         n, op);
             // What each button does (areas/mesh.md 11-30: the old single button dropped the levels under a Freeze label).
             ImGui::TextDisabled("%s", tr("With Freeze Levels and Proceed, the detail is kept: Unfreeze Levels puts it back on new levels afterwards."));
-            ImGui::TextDisabled(tr("With Proceed, %s works on the level shown and the levels go (Undo brings them back)."), op);
+            ImGui::TextDisabled(tr("With Flatten Levels and Proceed, %s works on the level shown and the levels go (Undo brings them back)."), op);
             ImGui::PopTextWrapPos();
             bool ask = !uiPrefs_.confirmRemeshLevels;
             if (ImGui::Checkbox(tr("Don't ask again##remesh_levels"), &ask)) uiPrefs_.confirmRemeshLevels = !ask;
@@ -5365,7 +5365,7 @@ void App::drawDynamicOffer() {
             };
             if (ImGui::Button(tr("Freeze Levels and Proceed"))) go(true);
             ImGui::SameLine();
-            if (ImGui::Button(tr("Proceed##remesh_levels"))) go(false);
+            if (ImGui::Button(tr("Flatten Levels and Proceed##remesh_levels"))) go(false);
             ImGui::SameLine();
             if (ImGui::Button(tr("Cancel##remesh_levels")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 levelsProceed_ = nullptr;

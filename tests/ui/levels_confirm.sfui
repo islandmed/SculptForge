@@ -25,27 +25,27 @@ expect_value sdiv_levels == 3
 # Voxel Remesh and Quad Remesh ask too (Escape cancels).
 action geometry.remesh
 expect "Levels/Freeze Levels and Proceed"
-expect_text "With Proceed, Voxel Remesh works on the level shown"
+expect_text "With Flatten Levels and Proceed, Voxel Remesh works on the level shown"
 key escape
 expect_value sdiv_levels == 3
 click "Remesh##tool.remesh"
 click "QRemesh/Quad Remesh"
 expect "Levels/Freeze Levels and Proceed"
-expect_text "With Proceed, Quad Remesh works on the level shown"
+expect_text "With Flatten Levels and Proceed, Quad Remesh works on the level shown"
 key escape
 expect_value sdiv_levels == 3
 click "Geometry##tool.geometry"
 
 # Proceed: Decimate runs as before; undo brings the levels back.
 click "Geometry/Decimate"
-click "Levels/Proceed##remesh_levels"
+click "Levels/Flatten Levels and Proceed##remesh_levels"
 expect_value sdiv_levels == 0
 key ctrl+z
 expect_value sdiv_levels == 3
 
 # No levels, no prompt.
 click "Geometry/Decimate"
-click "Levels/Proceed##remesh_levels"
+click "Levels/Flatten Levels and Proceed##remesh_levels"
 expect_value sdiv_levels == 0
 click "Geometry/Decimate"
 expect_not "Levels/Freeze Levels and Proceed"
@@ -56,7 +56,7 @@ key ctrl+z
 expect_value sdiv_levels == 3
 click "Geometry/Decimate"
 click "Levels/Don't ask again##remesh_levels"
-click "Levels/Proceed##remesh_levels"
+click "Levels/Flatten Levels and Proceed##remesh_levels"
 expect_value sdiv_levels == 0
 key ctrl+z
 click "Geometry/Decimate"

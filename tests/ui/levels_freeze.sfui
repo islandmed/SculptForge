@@ -14,9 +14,9 @@ expect_value sdiv_levels == 3
 # The prompt says what each button does.
 click "Geometry/Decimate"
 expect "Levels/Freeze Levels and Proceed"
-expect "Levels/Proceed##remesh_levels"
+expect "Levels/Flatten Levels and Proceed##remesh_levels"
 expect_text "With Freeze Levels and Proceed, the detail is kept"
-expect_text "With Proceed, Decimate works on the level shown"
+expect_text "With Flatten Levels and Proceed, Decimate works on the level shown"
 shot prompt-freeze
 click "Levels/Freeze Levels and Proceed"
 expect_value sdiv_levels == 0

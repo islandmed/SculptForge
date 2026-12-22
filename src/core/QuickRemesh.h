@@ -10,6 +10,7 @@
 
 #include <glm/vec3.hpp>
 #include <span>
+#include <vector>
 
 namespace sf {
 
@@ -25,6 +26,10 @@ inline constexpr size_t kStretchedEdges = 6;   // this many stretched edges reme
 // moved[i] is a vertex the stroke moved and before[i] its position before the stroke (UndoRecord::positions of a
 // base-mesh stroke); the mesh holds the positions after it.
 StrokeStretch strokeStretch(const Mesh& mesh, std::span<const uint32_t> moved, std::span<const glm::vec3> before);
+// Where the vertices a stroke moved were on the shown surface before it, from its undo step's old values: positions on a
+// Part without sculpt layers, else the base's (`layer` -1) or that layer's offsets, which its weight scales.
+std::vector<glm::vec3> strokePositionsBefore(const Mesh& mesh, int layer, std::span<const uint32_t> moved,
+                                             std::span<const glm::vec3> old);
 inline bool stretchWantsRemesh(const StrokeStretch& s) { return s.stretched >= kStretchedEdges; }
 
 // The Part's own detail: the median edge length of its triangles (every edge on a mesh up to ~100k triangles, else an

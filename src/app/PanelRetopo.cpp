@@ -15,6 +15,7 @@
 
 #include "core/HardwareProfile.h"
 #include "core/KeepMasked.h"
+#include "core/LayerTransfer.h"
 #include "core/MeshCheck.h"
 #include "core/MemoryGuard.h"
 #include "core/Dyntopo.h"
@@ -541,6 +542,7 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     }
     job->keepMasked = !keep.empty();
     job->keepTexture = keepTexture_;
+    job->keepLayers = keepLayers_;
     job->keepGroups = voxelKeepGroups_ && doc_.mesh.hasFaceGroups();
     job->allowSwap = allowSwap;
     const bool texture = hasTexture(doc_.mesh) && keepTexture_;
@@ -557,7 +559,7 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     std::thread([promise = std::move(promise), source = std::move(source), res = job->resolution, allowSwap,
                  progress = job->progress, cancel = job->cancel, result = job->result, error = job->error,
                  note = job->note, lead = job->lead, keep = std::move(keep), texture, keepTexture = keepTexture_,
-                 keepGroups = job->keepGroups]() mutable {
+                 keepGroups = job->keepGroups, keepLayers = job->keepLayers]() mutable {
         bool ok = false;
         try {
             progress->store(0.02f);
@@ -581,7 +583,8 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
             if (ok) *note = carryTextureNote(*source, *result, keepTexture, [&](float f) {
                 progress->store(0.15f + 0.85f * f);
                 return !cancel->load();
-            }) + vertexPaintNote(*source, *result) + *note;
+            }) + (cancel->load() ? std::string() : carryLayersNote(*source, *result, keepLayers, [&] { return !cancel->load(); })) +
+                             vertexPaintNote(*source, *result) + *note;
             if (ok && cancel->load()) {
                 ok = false;
                 *error = "Voxel Remesh cancelled";
@@ -644,6 +647,7 @@ void App::pollVoxelRemesh() {
         return;
     }
     const JobPart part(*this, index);
+    adoptLayerWeights(doc_.mesh, *job->result);
     try {
         doc_.replaceMeshUndoable(std::move(*job->result), "Remesh", true); // as the remesh command
     } catch (const std::bad_alloc&) { // (replaceMeshUndoable put the Part back)
@@ -666,13 +670,14 @@ void App::pollVoxelRemesh() {
     status_ = r.message;
     lastCommandOk_ = true;
     clearLods();
-    playingLayer_ = -1;
+    if (playingLayer_ >= int(doc_.mesh.layers.size())) playingLayer_ = -1; // (kept layers go on playing)
     uvLinesKey_ = 0;
     updateTitle();
     Args echo{{"resolution", double(job->resolution)}};
     if (job->keepMasked) echo["keep_masked"] = true;
     if (job->keepGroups) echo["keep_groups"] = true;
     if (!job->keepTexture && job->note->find("texture") != std::string::npos) echo["keep_texture"] = false;
+    if (!job->keepLayers && job->note->find("sculpt layer") != std::string::npos) echo["keep_layers"] = false;
     consoleEcho("remesh", echo, r);
 }
 
@@ -699,15 +704,16 @@ void App::quickRemesh(RemeshTrigger trigger) {
 
 void App::strokeEndedForRemesh(const UndoRecord& stroke) {
     lastStrokeStretched_ = 0;
-    if (!uiPrefs_.remeshAfterStroke || stroke.positions.empty() || stroke.layer >= 0 || stroke.topology || stroke.mesh ||
+    if (!uiPrefs_.remeshAfterStroke || stroke.positions.empty() || stroke.topology || stroke.mesh ||
         stroke.micro || stroke.subdiv)
         return;
     // Subdivision levels: the remesh asks first (the levels confirm), and a Cancel is remembered for the Part. A painted
-    // texture is carried over (Keep Texture) in the background. Sculpt layers would be baked into the shape with no way to
-    // keep them, so a stroke that would have remeshed such a Part says so once, or the checkbox looks broken.
+    // texture (Keep Texture) and sculpt layers (Keep Sculpt Layers) are carried over in the background. With Keep Sculpt
+    // Layers off every stroke would bake the layers unasked, so such a Part is skipped and says so once.
     const uint32_t part = doc_.activePartInfo().id;
-    const int reason = !doc_.mesh.layers.empty() ? 1 : doc_.mesh.multires && remeshSkipNoted_.count({part, 0}) ? 0 : -1;
-    const StrokeStretch s = strokeStretch(doc_.mesh, stroke.positions.indices, stroke.positions.values);
+    const int reason = !doc_.mesh.layers.empty() && !keepLayers_ ? 1 : doc_.mesh.multires && remeshSkipNoted_.count({part, 0}) ? 0 : -1;
+    const StrokeStretch s = strokeStretch(doc_.mesh, stroke.positions.indices,
+                                          strokePositionsBefore(doc_.mesh, stroke.layer, stroke.positions.indices, stroke.positions.values));
     if (reason >= 0) {
         if (stretchWantsRemesh(s) && remeshSkipNoted_.insert({part, reason}).second)
             toastInViewport(remeshSkippedNote(reason)); // (also the status line, which elides a note this long)
@@ -847,13 +853,25 @@ void App::drawQuickRemeshContents() {
         " Both keys change in Preferences > Hotkeys.";
     ui::HelpText("Quick Remesh", nullptr, help.c_str(), "Tool > Remesh");
     bool after = uiPrefs_.remeshAfterStroke;
-    if (ImGui::Checkbox(tr("Remesh after each stroke##remesh.after_stroke"), &after)) uiPrefs_.remeshAfterStroke = after;
+    if (ImGui::Checkbox(tr("Remesh after each stroke##remesh.after_stroke"), &after)) {
+        uiPrefs_.remeshAfterStroke = after;
+        remeshSkipNoted_.clear(); // (ticked again: a Part whose levels question was cancelled is asked about again)
+    }
     ui::HelpText("Remesh after each stroke", nullptr,
                  "After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the "
                  "active Part is remeshed at the Resolution above in the background. Sculpting never waits: a stroke "
                  "made meanwhile remeshes again. Each remesh is one undo step. A Part with subdivision levels asks "
-                 "first (Freeze Levels and Proceed); a painted texture is carried over (Keep Texture); not on a Part "
-                 "with sculpt layers.",
+                 "first (Flatten or Freeze Levels); a painted texture and sculpt layers are carried over (Keep Texture, "
+                 "Keep Sculpt Layers).",
+                 "Tool > Remesh");
+}
+
+void App::drawKeepLayersCheckbox() {
+    ImGui::Checkbox(tr("Keep Sculpt Layers##remesh"), &keepLayers_);
+    ui::HelpText("Keep Sculpt Layers", nullptr,
+                 "Keep the Part's sculpt layers: the new surface gets every layer with its name, weight and offsets, so the "
+                 "weight sliders work as before. Off: the layers are baked into the shape as it looks now. "
+                 "Scripts: keep_layers=false.",
                  "Tool > Remesh");
 }
 

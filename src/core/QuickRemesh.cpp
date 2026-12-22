@@ -41,6 +41,21 @@ StrokeStretch strokeStretch(const Mesh& mesh, std::span<const uint32_t> moved, s
     return s;
 }
 
+std::vector<glm::vec3> strokePositionsBefore(const Mesh& mesh, int layer, std::span<const uint32_t> moved,
+                                             std::span<const glm::vec3> old) {
+    const size_t n = std::min(moved.size(), old.size());
+    std::vector<glm::vec3> before(old.begin(), old.begin() + std::ptrdiff_t(n));
+    if (mesh.layers.empty()) return before;
+    const bool inLayer = layer >= 0 && layer < int(mesh.layers.size());
+    const std::vector<glm::vec3>& now = inLayer ? mesh.layers[size_t(layer)].delta : mesh.base;
+    const float weight = mesh.layerTargetWeight(layer);
+    for (size_t i = 0; i < n; ++i) {
+        const uint32_t v = moved[i];
+        if (v < now.size() && v < mesh.positions.size()) before[i] = mesh.positions[v] - weight * (now[v] - old[i]);
+    }
+    return before;
+}
+
 namespace {
 template <class Next> float medianEdge(const Mesh& mesh, size_t count, Next next) {
     const size_t nv = mesh.positions.size(), nt = mesh.triangleCount();

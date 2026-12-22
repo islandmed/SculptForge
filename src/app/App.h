@@ -1200,6 +1200,7 @@ private:
         "Masked areas keep their triangles exactly as they are (their detail too); only the rest is rebuilt, and "
         "it's joined to them along the mask's edge so the model stays closed. Mask what to keep first (Ctrl). "
         "If the mask's edge is too ragged to join up, the status line says so and nothing changes.";
+    bool keepLayers_ = true;  // Keep Sculpt Layers: a Voxel Remesh carries them over (core/LayerTransfer.h)
     bool keepTexture_ = true; // Keep Texture: remeshes carry a painted texture over (core/TextureTransfer.h)
     int remeshResolution_ = 256; // Generate 3D's sculpting base (its Voxel Remesh resolution)
     bool removeBackground_ = true; // Generate 3D's "Remove flat background" (core/Backdrop.h)
@@ -2093,6 +2094,7 @@ private:
     void drawQRemeshContents();
     void drawProjectContents();
     void startQRemesh();
+    void drawKeepLayersCheckbox();                          // Keep Sculpt Layers under Remesh, on a Part that has some (PanelRetopo.cpp)
     void drawKeepTextureCheckbox(const char* id, const char* path); // Keep Texture under Remesh and QRemesh (PanelTexture.cpp)
     // Voxel Remesh of a painted Part with Keep Texture: the remesh, Auto UV and texture transfer run on a
     // worker thread (PanelRetopo.cpp); otherwise Voxel Remesh is the plain remesh command.
@@ -2103,7 +2105,7 @@ private:
     void pollVoxelRemesh();
     void quickRemesh(RemeshTrigger trigger); // Quick Remesh / Remesh after each stroke: checks, then startVoxelRemesh
     void drawQuickRemeshContents();          // their checkboxes under Tool > Remesh (PanelRetopo.cpp)
-    std::string remeshSkippedNote(int reason);           // why Remesh after each stroke passed over this Part (0 levels, 1 layers, 2 texture)
+    std::string remeshSkippedNote(int reason);           // why Remesh after each stroke passed over this Part (0 levels, 1 layers with Keep Sculpt Layers off)
     void strokeEndedForRemesh(const UndoRecord& stroke); // Remesh after each stroke: did it stretch the surface?
     bool quickRemeshDragDown(float x, float y);          // a press with the drag key held: background = whole Part, model = refresh
     void quickRemeshKey(SDL_Keycode key, SDL_Keymod mods, bool down); // tracks the held drag key
@@ -2155,7 +2157,7 @@ private:
         uint32_t part = 0;
         size_t triangles = 0;
         int resolution = 200;
-        bool keepMasked = false, keepTexture = true, keepGroups = false;
+        bool keepMasked = false, keepTexture = true, keepGroups = false, keepLayers = true;
         bool allowSwap = false; // the person agreed to a remesh past the free memory (MemoryTier::NeedsSwap)
         int restarts = 0;       // quick ones: how often this job started again because the Part changed meanwhile
     };

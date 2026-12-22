@@ -95,8 +95,9 @@ top level for the fine detail of an expression, and it stays with the Part whate
   blend shapes instead.
 
 The tools that rebuild the mesh (Voxel Remesh, Quad Remesh, Decimate, Subdivide) work on the current level and drop
-the levels, as described in [Subdivision levels](subdivision-levels.md); Voxel Remesh and Quad Remesh bake the layers
-into the surface.
+the levels, as described in [Subdivision levels](subdivision-levels.md). Voxel Remesh, Quick Remesh and **Remesh after
+each stroke** keep the layers (**Keep Sculpt Layers**, see [Voxel remesh](geometry.md#voxel-remesh)); Quad Remesh bakes
+them into the surface.
 
 ## Export blend shapes
 

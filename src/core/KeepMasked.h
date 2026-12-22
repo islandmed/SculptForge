@@ -31,7 +31,7 @@ Mesh unmaskedPart(const Mesh& source, const std::vector<uint8_t>& keep);
 // them is cut away and each edge loop of the kept area is bridged to the cut's matching edge loop with a
 // strip of triangles. Kept triangles along the edge are split down to the new surface's edge length (midpoints,
 // so the surface is unchanged; every original corner is kept bit for bit). Sculpt layers, levels and paint layers
-// are dropped (the remeshers bake them). Spots where
+// are dropped (the remeshers bake them; core/LayerTransfer.h puts sculpt layers back). Spots where
 // the new surface meets itself (voxel remeshing leaves them where parts of a model touch) are fine. A mask edge
 // the stitch can't follow is tidied and tried again (#67): triangles where the edge touches itself and masked
 // spots smaller than the new polygons are remeshed, narrow gaps between masked areas are kept; `note` (when

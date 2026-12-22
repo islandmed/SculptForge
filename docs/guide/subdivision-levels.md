@@ -128,7 +128,8 @@ The palette then reads "4 levels frozen (detail kept)".
 - Each step is one undo step, and projects save a frozen Part as it is.
 - When **Voxel Remesh**, **Quad Remesh**, **Decimate** and the other tools that need one plain mesh run on a Part with
   levels, they ask first. Both buttons work on the level shown: **Freeze Levels and Proceed** keeps the detail
-  (Unfreeze Levels puts it back on new levels afterwards); **Proceed** lets the levels go (undo brings them back).
+  (Unfreeze Levels puts it back on new levels afterwards); **Flatten Levels and Proceed** makes the level shown one plain
+  mesh and lets the levels go (undo brings them back).
 
 ## Undo, projects and exporting
 
