@@ -1054,6 +1054,20 @@ def check_attest_retry(files):
     return errs
 
 
+def check_bsd_wc(files):
+    """macOS's wc pads its number with spaces, so in a job that isn't on ubuntu `[ "$(... | wc -l)" = 1 ]` and `wc -l | grep -qx 1`
+    are never true (0.16.19: the signing job went red on one .dmg): `wc -l | tr -d ' '`, or compare with -eq."""
+    errs = []
+    for name, text in files.items():
+        for job, lines in jobs(text).items():
+            if any(re.match(r"^    runs-on:\s*ubuntu-[\w.-]+\s*(#.*)?$", l) for l in lines):
+                continue
+            for l in lines:
+                if re.search(r"""\bwc\s+-\w+[^|)]*(\)["']?\s*(=|==|!=)\s|\|\s*grep\s+-\w*x)""", l.split(" # ")[0]):
+                    errs.append(f"{name}: job {job}: `{l.strip()[:80]}` compares wc's output as text (macOS pads it with spaces): add | tr -d ' '")
+    return errs
+
+
 def check(files):
     """files: {name: text}. Returns the list of problems."""
     errs = []
@@ -1091,6 +1105,7 @@ def check(files):
     errs += check_mac_sign(files)
     errs += check_mac_smoke(files)
     errs += check_attest_retry(files)
+    errs += check_bsd_wc(files)
     errs += check_ios(files)
     errs += check_play(files)
     errs += check_tag_inputs(files)
@@ -1831,6 +1846,11 @@ def self_test():
         "attest: windows retry good": ({"release.yml": GOOD, "packages.yml": SIGNED}, 0),
         "attest: windows first try fails open elsewhere": ({"release.yml": GOOD, "packages.yml": SIGNED.replace("        continue-on-error: true\n", "        continue-on-error: true\n", 1).replace("      - run: Write-Host", "      - continue-on-error: true\n        run: Write-Host")}, 1),
         "mac: retry lost its condition": ({"release.yml": GOOD_MAC.replace("      - if: steps.attest.outcome == 'failure'\n        uses:", "      - uses:")}, 1),
+        **{f"mac: {k}": ({"release.yml": GOOD_MAC.replace("          xcrun notarytool submit x.dmg\n", f"          {v}\n          xcrun notarytool submit x.dmg\n")}, n)
+           for k, v, n in (("wc compared as text", """[ "$(echo "$dmg" | wc -l)" = 1 ] || exit 1""", 1), ("wc piped to grep -x", "ls x | wc -l | grep -qx 1", 1),
+                           ("wc of a file compared", """[ "$(wc -l < x)" != 0 ]""", 1), ("wc trimmed", """[ "$(ls x | wc -l | tr -d ' ')" = 1 ]""", 0),
+                           ("wc compared with -eq", """[ "$(ls x | wc -l)" -eq 1 ]""", 0))},
+        "wc on ubuntu": ({"release.yml": GOOD, "x.yml": "jobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: ls x | wc -l | grep -qx 1\n"}, 0),
         "mac: retry good": ({"release.yml": GOOD_MAC}, 0),
         "packages attests less": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("            build/*.mcpb\n  sums:", "  sums:")}, 1),
         "packages secret": ({"release.yml": GOOD, "packages.yml": PACKAGES + "        env: { K: '${{ secrets.X }}' }\n"}, 1),

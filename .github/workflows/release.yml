@@ -497,7 +497,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dmg=$(ls pkg/SculptForge-*-darwin-universal.dmg); [ "$(echo "$dmg" | wc -l)" = 1 ] || { echo "::error::expected one .dmg in pkg/"; exit 1; }
+          dmg=$(ls pkg/SculptForge-*-darwin-universal.dmg); [ "$(echo "$dmg" | wc -l | tr -d ' ')" = 1 ] || { echo "::error::expected one .dmg in pkg/"; exit 1; }
           echo "DMG=$dmg" >> "$GITHUB_ENV"
           echo "DMG_NAME=${dmg##*/}" >> "$GITHUB_ENV"
       - if: steps.gate.outputs.on == 'true' && !(inputs.mac_sign_test == true && inputs.dry_run == true) # (a test run takes any Packages run's .dmg, unverified)
