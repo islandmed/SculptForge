@@ -38,6 +38,7 @@ key f
 click "Parts/Append"
 hover "Insert on the model"
 click "Eyes"
+wait 0.3
 click "Insert/###Next in set"
 expect_value insert_item == 0
 stroke 0.62 0.4 0.66 0.4

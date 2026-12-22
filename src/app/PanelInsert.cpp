@@ -311,6 +311,10 @@ void App::drawInsertBar() {
         if (!insertNewPart() && subdivLevelCount(doc_.mesh) > 0)
             ImGui::TextWrapped("%s", tr("This Part has levels: the piece becomes a new Part, so no level changes."));
         if (ImGui::Button((std::string(tr("Done")) + "  (Esc)###Done").c_str(), ImVec2(-1.0f, h))) open = false;
+        // It opened anchored by its bottom but grows downward (a set after a single shape, Variations): keep it on the canvas.
+        const ImVec2 pos = ImGui::GetWindowPos();
+        const float over = pos.y + ImGui::GetWindowSize().y - (c.y + c.h - 12.0f * s);
+        if (over > 0.5f) ImGui::SetWindowPos(ImVec2(pos.x, pos.y - over));
     }
     ImGui::End();
     if (!open) {
