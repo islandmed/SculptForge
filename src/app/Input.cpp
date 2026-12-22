@@ -1401,6 +1401,7 @@ void App::openQuickMenu() {
         return;
     }
     closeStrokePopup();
+    polyMenu_.open = false;
     quickMenu_.open = true;
     quickMenu_.at = ImVec2(mouseX_, mouseY_);
     quickMenu_.openedAt = ImGui::GetTime();
@@ -1429,6 +1430,11 @@ void App::rightClickRelease() {
         return;
     }
     if (!click || !uiPrefs_.rightClickQuickMenu) return;
+    if (polyMode_) { // Polygon mode: the Polygon menu (Space still opens the Quick Menu)
+        polyMenu_.open = false;
+        openPolyMenu(rightClick_.x, rightClick_.y);
+        return;
+    }
     // Opened as a tap of Space would: it stays until a click elsewhere or Esc.
     quickMenu_.open = true;
     quickMenu_.at = ImVec2(rightClick_.x, rightClick_.y);

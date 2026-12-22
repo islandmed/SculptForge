@@ -1,0 +1,77 @@
+# The Polygon menu (PolyMenu.cpp): its key, a right click and a pen held still open it; a row for Points / Edges / Faces, the
+# selection helpers, Shortest path and the operations of the picked element; a labelled close button and Esc as ways back.
+window_size 1280 720
+run new_sphere subdivisions=1
+run part_append type=cube name=Box
+run part_delete index=0
+run qremesh target=600 detect_edges=true keep_groups=true adaptive=0 quality=false
+wait_idle 60
+orbit 120 -60
+key f
+zoom 0.7
+expect_value shortcut_conflicts == 0
+expect_shortcut polygon.menu Shift+Q
+
+# The key turns Polygon mode on and opens the menu at the pointer; Esc closes it and stays in the mode.
+hover_window 0.3 0.4
+key shift+q
+expect_value poly_mode == 1
+expect_value poly_menu == 1
+shot poly-menu-faces
+key escape
+expect_value poly_menu == 0
+expect_value poly_mode == 1
+
+# Select, then an operation from the menu: it runs and the menu gets out of the way.
+remember triangles tris
+click_part Box 0.5 0.5 1
+expect_value poly_selected == 1
+key shift+q
+click "Polygon menu/Extrude"
+expect_value poly_menu == 0
+expect_value triangles > $tris
+key ctrl+z
+expect_value triangles == $tris
+
+# Edges: its own list (Loop, Ring, Edge loop); Shortest path between two edges.
+key shift+q
+click "Polygon menu/Edges"
+expect_value poly_element == 1
+click "Polygon menu/None"
+expect_value poly_selected == 0
+shot poly-menu-edges
+click "Polygon menu/Points"
+expect_value poly_element == 0
+shot poly-menu-points
+click "Polygon menu/All"
+remember poly_total all
+expect_value poly_selected == $all
+click "Polygon menu/None"
+click "Polygon menu/##polymenu.close"
+expect_value poly_menu == 0
+
+# A right click opens it in Polygon mode (Space keeps the Quick Menu).
+button_drag right 0.45 0.5 0.45 0.5 0.1
+expect_value poly_menu == 1
+expect_value quickmenu_open == 0
+key escape
+
+# A pen held still on the model: the menu, and nothing gets selected by the lift.
+click_part Box 0.5 0.5 1 pen 1.0
+expect_value poly_menu == 1
+expect_value poly_selected == 0
+shot poly-menu-pen
+key escape
+
+# Search finds it.
+key f3
+type_here "Polygon menu"
+key enter
+expect_value poly_menu == 1
+ui_scale 200
+shot poly-menu-200
+# Too tall for the window at 200%: the wheel scrolls to the last operations.
+wheel 0.75 0.5 -20
+wait 0.3
+shot poly-menu-200-scrolled
+ui_scale 100

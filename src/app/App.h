@@ -4785,6 +4785,16 @@ private:
         bool untilLeave = false; // Space let go over the menu: it closes when the pointer leaves it
         int openedFrame = -1;
     } quickMenu_;
+    // ---- Polygon menu (PolyMenu.cpp): a card at the pointer for Polygon mode ----
+    void openPolyMenu(float x, float y); // turns Polygon mode on if needed; again while open: closes
+    void drawPolyMenu();                 // also a finger's or the pen's long press on the view
+    struct PolyMenu {
+        bool open = false;
+        ImVec2 at{0, 0};
+        int openedFrame = -1;
+        double pressAt = -1.0; // a left press on the view in Polygon mode, waiting to see whether it is a hold
+        ImVec2 press{0, 0};
+    } polyMenu_;
     // ---- Packs and macros (PanelPacks.cpp, core/Pack.h, core/Macro.h, #20) ----
     // Library > Packs: install (a review screen first: what's inside, the license, the author), list, switch on and
     // off, remove, and New Pack. Pack items join the brush, alpha, Lit Sphere, Material Recipe, keymap, pie menu and

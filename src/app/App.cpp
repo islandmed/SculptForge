@@ -2847,6 +2847,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
             return;
         }
         if (touchOrbitPress_) { // a finger with Fingers navigate on: it turns the view, only the pen sculpts (Touch.cpp)
+            if (polyMode_) polyMenu_.pressAt = ImGui::GetTime(), polyMenu_.press = ImVec2(x, y);
             drag_ = Drag::Orbit;
             rightClick_.pending = false;
             return;
@@ -2857,6 +2858,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         if (referenceMouseDown(x, y, nav)) return; // Adjust Reference: move, scale it (ReferenceImages.cpp)
         if (stencilMouseDown(x, y, nav)) return; // Adjust Stencil: move, scale, turn it (StencilOverlay.cpp)
         if (gradientMouseDown(x, y, nav)) return; // Line Gradient: a new line or an end handle (LineGradient.cpp)
+        if (polyMode_) polyMenu_.pressAt = ImGui::GetTime(), polyMenu_.press = ImVec2(x, y); // (a hold opens the Polygon menu)
         if (polyMouseDown(x, y, mod)) return;  // Polygon mode: clicks and boxes select points / edges / faces (PanelPolygon.cpp)
         if (edgesMouseDown(x, y, mod)) return; // Edges mode: clicks select edges (PanelEdges.cpp)
         if (facegroupMouseDown(x, y, mod)) return;
@@ -3446,6 +3448,10 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
     if (key == SDLK_ESCAPE && drag_ == Drag::Gizmo && gizmoCancel()) return; // a drag under way: put back (Gizmo.cpp)
     if (key == SDLK_ESCAPE && radial_.menu >= 0) {
         closeRadialMenu();
+        return;
+    }
+    if (key == SDLK_ESCAPE && polyMenu_.open) { // the Polygon menu first; the next Esc leaves Polygon mode
+        polyMenu_.open = false;
         return;
     }
     if (key == SDLK_ESCAPE && strokePopup_.open) { // one Esc: the popup closes and a latch it left on ends with it
@@ -4874,6 +4880,7 @@ void App::drawUi() {
     drawPreview2027(); // the 2027 preview's Tool Shelf and Stroke Dock (Ui2027.cpp); nothing while it is off
     drawLibraryBrowserUi(); // thumbnails, the Library over the canvas, pickers, size / strength pop-ups
     drawQuickMenu();  // Space (Input.cpp)
+    drawPolyMenu();   // Polygon mode's (PolyMenu.cpp)
     drawRadialMenu(); // radial menus (RadialMenu.cpp)
     drawStrokePopup(); // the stroke popup and a latched modifier's label at the cursor (StrokePopup.cpp)
     drawPartPopups();

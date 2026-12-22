@@ -117,6 +117,10 @@ size_t polySelectInvert(PolySelection& sel, const Mesh& mesh);
 // unselected one (so Shrink takes back what Grow added).
 size_t polySelectGrow(PolySelection& sel, const Mesh& mesh);
 size_t polySelectShrink(PolySelection& sel, const Mesh& mesh);
+// Shortest path: with exactly two points, edges or faces selected, adds those on the shortest way between them (points and
+// edges along the edges, faces across their shared edges; length measured on the surface), never through hidden ones.
+// Returns how many were added; 0 when the selection is not two, or nothing connects them.
+size_t polySelectPath(PolySelection& sel, const Mesh& mesh);
 // The faces of face group `group` (in Faces; in Points / Edges: their points / edges).
 size_t polySelectFaceGroup(PolySelection& sel, const Mesh& mesh, uint32_t group, PolySelectMode mode);
 // The edge loop through `e` (edgeLoop) or the edge ring across the quads beside it (polyEdgeRing), in Edges; in

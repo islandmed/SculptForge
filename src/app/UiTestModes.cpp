@@ -97,6 +97,7 @@ std::vector<std::string> App::latchedForTest() const {
     add(strokePopup_.open, "overlay: stroke popup");
     add(radial_.menu >= 0, "overlay: radial menu");
     add(quickMenu_.open, "overlay: quick menu");
+    add(polyMenu_.open, "overlay: polygon menu");
     add(palette_.isOpen(), "overlay: command palette");
     add(quickTourOpen_, "overlay: Quick tour");
     add(memoryConfirm_.open, "overlay: memory confirm");
@@ -136,6 +137,7 @@ void App::unlatchForTest() {
     strokePopup_.open = false;
     radial_.menu = -1;
     quickMenu_.open = false;
+    polyMenu_.open = false;
     if (quickTourOpen_) closeQuickTour();
     memoryConfirm_.open = false;
     if (ImGuiContext* g = ImGui::GetCurrentContext()) {

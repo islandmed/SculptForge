@@ -107,6 +107,9 @@ void App::registerPolygonUiActions() {
     select("polygon.shrink", "Shrink", ICON_LC_MINUS, "shrink",
            "Drop the selected points, edges or faces at the selection's border (Shrink takes back what Grow added; a closed "
            "edge loop keeps every edge).");
+    add("polygon.path", "Shortest path", nullptr, [this] { runCommand("poly_select", {{"op", std::string("path")}}); },
+        "With exactly two points, edges or faces selected: select the shortest way between them.", "poly_select",
+        [this] { return polyMode_ && doc_.polySelection.count() == 2; });
     add("polygon.loop", "Loop", nullptr,
         [this] {
             for (uint32_t e : doc_.polySelection.edgeList(doc_.mesh))
@@ -137,6 +140,15 @@ void App::registerPolygonUiActions() {
         },
         "Extend the selection to the whole face groups the selected faces are in (a double-click on a face does the same).",
         "poly_select", [this] { return polyMode_ && !doc_.polySelection.triangles(doc_.mesh).empty(); });
+    add("polygon.menu", "Polygon menu", ICON_LC_LAYOUT_GRID, [this] { openPolyMenu(mouseX_, mouseY_); },
+        "A menu at the pointer: Points, Edges or Faces, the selection helpers and the operations for what is picked. In "
+        "Polygon mode a right click, or a finger or the pen held still on the view, opens it too.",
+        nullptr, [this] { return doc_.mesh.triangleCount() > 0; }, [this] { return polyMenu_.open; });
+    {
+        Action a = *actions_.find("polygon.menu");
+        a.shortcut = "Shift+Q";
+        actions_.add(std::move(a));
+    }
     // One action per operation of the registry, so each can take a key or a shelf slot like any command.
     for (const PolyOp& op : PolyOpRegistry::instance().all()) {
         const std::string id = "polygon.op." + op.id, opId = op.id;
@@ -492,6 +504,7 @@ void App::drawPolygonContents() {
         ImGui::TextWrapped("%s", why.empty() ? tr("Polygon mode selects points, edges and faces of the Part to model with") : why.c_str());
         ImGui::PopStyleColor();
     }
+    ui::ActionButton(*this, "polygon.menu", ImVec2(-1, 0), ui::Look::IconLabel);
     ImGui::BeginDisabled(!polyMode_);
     ui::Segmented(*this, {"polygon.points", "polygon.edges", "polygon.faces"});
     ui::ActionButton(*this, "polygon.select_all", ImVec2(third, 0));
@@ -507,6 +520,7 @@ void App::drawPolygonContents() {
     ui::ActionButton(*this, "polygon.ring", ImVec2(third, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "polygon.group", ImVec2(-1, 0));
+    ui::ActionButton(*this, "polygon.path", ImVec2(-1, 0));
     if (polyMode_) ImGui::TextDisabled("%s", polySelectionText(doc_.polySelection, doc_.mesh).c_str());
     ui::Checkbox(tr("Box select from empty space"), &uiPrefs_.polyBoxFromEmpty);
     ui::HelpText("Box select from empty space", nullptr,

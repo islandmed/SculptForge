@@ -16,6 +16,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <limits>
+#include <queue>
 #include <unordered_set>
 
 namespace sf {
@@ -525,6 +527,99 @@ size_t polySelectGrow(PolySelection& sel, const Mesh& m) {
     return 0;
 }
 
+namespace {
+// Dijkstra over `count` nodes from `from` (cost 0) until one of `to` is reached; `next(node, visit)` calls visit(neighbour,
+// length) for each step. Returns the nodes from the reached end back to a start, empty when nothing connects them.
+template <class Next>
+std::vector<uint32_t> shortestWay(size_t count, const std::vector<uint32_t>& from, const std::vector<uint32_t>& to, const Next& next) {
+    std::vector<float> cost(count, std::numeric_limits<float>::max());
+    std::vector<uint32_t> back(count, ~0u);
+    using Item = std::pair<float, uint32_t>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
+    for (uint32_t n : from) cost[n] = 0.0f, open.push({0.0f, n});
+    while (!open.empty()) {
+        const auto [c, n] = open.top();
+        open.pop();
+        if (c > cost[n]) continue;
+        if (std::find(to.begin(), to.end(), n) != to.end()) {
+            std::vector<uint32_t> way;
+            for (uint32_t i = n; i != ~0u; i = back[i]) way.push_back(i);
+            return way;
+        }
+        next(n, [&](uint32_t u, float length) {
+            if (c + length < cost[u]) cost[u] = c + length, back[u] = n, open.push({c + length, u});
+        });
+    }
+    return {};
+}
+} // namespace
+
+size_t polySelectPath(PolySelection& sel, const Mesh& m) {
+    if (!sel.topo || !sel.fits(m) || sel.count() != 2) return 0;
+    const EdgeTopology& topo = *sel.topo;
+    auto other = [&](uint32_t e, uint32_t v) { return topo.ends[e].x == v ? topo.ends[e].y : topo.ends[e].x; };
+    // Over the points: a step along each shown edge.
+    auto alongEdges = [&](uint32_t v, const auto& visit) {
+        for (uint32_t i = topo.vertexOffsets[v]; i < topo.vertexOffsets[v + 1]; ++i) {
+            const uint32_t e = topo.vertexEdges[i], u = other(e, v);
+            if (edgeVisible(m, topo, e) && pointVisible(m, u)) visit(u, glm::distance(m.positions[v], m.positions[u]));
+        }
+    };
+    size_t added = 0;
+    if (sel.element == PolyElement::Points) {
+        std::vector<uint32_t> two;
+        for (uint32_t v = 0; v < sel.points.size(); ++v)
+            if (sel.points[v]) two.push_back(v);
+        if (two.size() != 2) return 0;
+        for (uint32_t v : shortestWay(m.vertexCount(), {two[0]}, {two[1]}, alongEdges))
+            if (!sel.pointSelected(v)) sel.setPoint(v, true), ++added;
+    } else if (sel.element == PolyElement::Edges) {
+        std::vector<uint32_t> two;
+        for (uint32_t e = 0; e < sel.edges.size(); ++e)
+            if (sel.edges[e]) two.push_back(e);
+        if (two.size() != 2) return 0;
+        const glm::uvec2 a = topo.ends[two[0]], b = topo.ends[two[1]];
+        const std::vector<uint32_t> way = shortestWay(m.vertexCount(), {a.x, a.y}, {b.x, b.y}, alongEdges);
+        for (size_t i = 0; i + 1 < way.size(); ++i)
+            for (uint32_t k = topo.vertexOffsets[way[i]]; k < topo.vertexOffsets[way[i] + 1]; ++k) {
+                const uint32_t e = topo.vertexEdges[k];
+                if (other(e, way[i]) == way[i + 1] && !sel.edgeSelected(e)) {
+                    sel.setEdge(e, true), ++added;
+                    break;
+                }
+            }
+    } else {
+        std::vector<uint32_t> two;
+        for (uint32_t t = 0; t < sel.faces.size(); ++t)
+            if (sel.faces[t] && polygonOf(m, t) == t) two.push_back(t);
+        if (two.size() != 2) return 0;
+        auto centre = [&](uint32_t t) {
+            uint32_t tris[2];
+            const int n = polygonTriangles(m, t, tris);
+            glm::vec3 c(0.0f);
+            for (int i = 0; i < n; ++i)
+                for (int k = 0; k < 3; ++k) c += m.positions[m.triangles[tris[i]][k]];
+            return c / float(3 * n);
+        };
+        const auto acrossFaces = [&](uint32_t t, const auto& visit) {
+            uint32_t edges[4];
+            const int n = polygonEdges(m, topo, t, edges);
+            const glm::vec3 from = centre(t);
+            for (int i = 0; i < n; ++i) {
+                const glm::uvec2 sides = edgeSides(m, topo, edges[i]);
+                for (uint32_t u : {sides.x, sides.y}) {
+                    if (u == kNoEdge || m.triangleHidden(u)) continue;
+                    const uint32_t p = polygonOf(m, u);
+                    if (p != t) visit(p, glm::distance(from, centre(p)));
+                }
+            }
+        };
+        for (uint32_t t : shortestWay(m.triangleCount(), {two[0]}, {two[1]}, acrossFaces))
+            if (!sel.faceSelected(t)) sel.setFace(m, t, true), ++added;
+    }
+    return added;
+}
+
 size_t polySelectShrink(PolySelection& sel, const Mesh& m) {
     if (!sel.topo) return 0;
     const EdgeTopology& topo = *sel.topo;
@@ -674,9 +769,10 @@ void registerPolySelectCommands(CommandRegistry& reg) {
              "Select points, edges or faces of the active Part in Polygon mode (poly_mode element=... picks which). op: "
              "point / edge / face (element `index`: a vertex, an edge of the Part's edge list, or a triangle), loop / ring "
              "(the edge loop or edge ring through edge `index`), group (face group `group`), rect (x0 y0 x1 y1 in -1..1 "
-             "under `view_proj`; `eye` x y z: only elements facing it), grow, shrink, all, none, invert, info. point / edge / "
+             "under `view_proj`; `eye` x y z: only elements facing it), grow, shrink, all, none, invert, path (the shortest way "
+             "between the two selected), info. point / edge / "
              "face / loop / ring / group / rect replace the selection unless `add` or `remove`.",
-             {{"op", T::String, "point, edge, face, loop, ring, group, rect, grow, shrink, all, none, invert or info", true},
+             {{"op", T::String, "point, edge, face, loop, ring, group, rect, grow, shrink, all, none, invert, path or info", true},
               {"index", T::Number, "point / edge / face / loop / ring: the element", false},
               {"group", T::Number, "group: the face group id", false},
               {"x0", T::Number, "rect: left (-1..1)", false},
@@ -740,13 +836,18 @@ void registerPolySelectCommands(CommandRegistry& reg) {
                      polySelectRect(sel, m, vp, lo, hi, mode, haveEye ? &eye : nullptr);
                      return done();
                  }
+                 if (op == "path") {
+                     if (sel.count() != 2) return {false, "Shortest path needs exactly two selected: click one, Shift+click another"};
+                     const size_t n = polySelectPath(sel, m);
+                     return done("Shortest path: " + std::to_string(n) + " added; ");
+                 }
                  if (op == "grow") polySelectGrow(sel, m);
                  else if (op == "shrink") polySelectShrink(sel, m);
                  else if (op == "all") polySelectAll(sel, m, true);
                  else if (op == "none") polySelectAll(sel, m, false);
                  else if (op == "invert") polySelectInvert(sel, m);
                  else if (op != "info")
-                     return {false, "op must be point, edge, face, loop, ring, group, rect, grow, shrink, all, none, invert or info"};
+                     return {false, "op must be point, edge, face, loop, ring, group, rect, grow, shrink, all, none, invert, path or info"};
                  return done();
              }});
 }

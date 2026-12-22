@@ -832,6 +832,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelGeometry.cpp
     src/app/PanelEdges.cpp
     src/app/PanelPolygon.cpp
+    src/app/PolyMenu.cpp
     src/app/Gizmo.cpp
     src/app/CornerGizmo.cpp
     src/app/ScreencastKeys.cpp

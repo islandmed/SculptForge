@@ -182,6 +182,42 @@ TEST(poly_select_all_invert_grow_shrink) {
     CHECK(sel.pointSelected(0));
 }
 
+TEST(poly_shortest_path_joins_two_points_edges_and_faces) {
+    const Mesh m = makePlane(8);
+    PolySelection sel;
+    const EdgeTopology& topo = sel.sync(m);
+    const uint32_t e = innerEdge(topo);
+    CHECK(e != kNoEdge);
+    sel.setElement(m, PolyElement::Edges);
+    CHECK(polySelectPath(sel, m) == 0); // nothing selected
+    // Two edges of one ring: the path joins them through their points, so the result is one connected run.
+    const std::vector<uint32_t> ring = polyEdgeRing(m, topo, e);
+    CHECK(ring.size() >= 4);
+    sel.setEdge(ring.front(), true);
+    sel.setEdge(ring[3], true);
+    const size_t added = polySelectPath(sel, m);
+    CHECK(added > 0);
+    CHECK(sel.count() == 2 + added);
+    // Points: two ends of one edge are already joined.
+    polySelectAll(sel, m, false);
+    sel.setElement(m, PolyElement::Points);
+    sel.setPoint(topo.ends[e].x, true);
+    sel.setPoint(topo.ends[e].y, true);
+    CHECK(polySelectPath(sel, m) == 0);
+    CHECK(sel.count() == 2);
+    // Faces: the first and last of a row of quads across the plane come back as one strip, never fewer than the straight way.
+    polySelectAll(sel, m, false);
+    sel.setElement(m, PolyElement::Faces);
+    std::vector<uint32_t> faces;
+    for (uint32_t t = 0; t < m.triangleCount(); ++t)
+        if (edgePolygon(m, t) == t) faces.push_back(t);
+    sel.setFace(m, faces.front(), true);
+    sel.setFace(m, faces.back(), true);
+    CHECK(polySelectPath(sel, m) == 13); // corner to corner of 8 x 8: 15 faces
+    CHECK(sel.count() == 15);
+    CHECK(polySelectPath(sel, m) == 0); // more than two: unchanged
+}
+
 TEST(poly_edge_loop_and_ring_on_a_grid) {
     const Mesh m = makePlane(4); // a 4x4 grid of quads
     PolySelection sel;

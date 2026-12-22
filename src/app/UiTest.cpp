@@ -1241,6 +1241,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     // Polygon mode (Tool > Polygon, PanelPolygon.cpp, core/PolyMode.h)
     if (name == "poly_mode") return app_.polyMode_ ? 1.0 : 0.0;
+    if (name == "poly_menu") return app_.polyMenu_.open ? 1.0 : 0.0;
     if (name == "poly_box_from_empty") return app_.uiPrefs_.polyBoxFromEmpty ? 1.0 : 0.0; // Tool > Polygon > Box select from empty space
     if (name == "poly_element") return double(int(app_.doc_.polySelection.element)); // 0 Points, 1 Edges, 2 Faces
     if (name == "poly_selected") return double(app_.doc_.polySelection.count());

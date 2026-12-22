@@ -22,6 +22,17 @@ Open the **Tool** panel on the right (not the Library's **Tool** tab, which hold
 - **Auto Face group**: every operation that makes new faces puts them in one new face group of its own (see *Operations*). Off by default; remembered in the preferences.
 - **Operations**: one button per operation, each with its settings underneath.
 
+## The Polygon menu
+
+<kbd>Shift</kbd>+<kbd>Q</kbd> (or **Tool > Polygon > Polygon menu**, or Search) opens a small menu at the pointer and turns
+Polygon mode on if it is off. In Polygon mode a right click on the view opens it too, and so does a finger or the pen held
+still on the view (<kbd>Space</kbd> still opens the Quick Menu). It has **Points**, **Edges** and **Faces**, the selection
+helpers, and the operations for what is picked; the operations use the settings in **Tool > Polygon**. An operation closes
+the menu. Close it with its **X** button, <kbd>Esc</kbd> or a click outside.
+
+**Shortest path**: select exactly two points, edges or faces (click one, <kbd>Shift</kbd>+click the other) and it selects
+the shortest way between them, along the surface.
+
 Every button is an action you can put on a key or a shelf (**Edit > Preferences > Input**).
 
 ## Turning it on
