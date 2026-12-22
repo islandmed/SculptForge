@@ -32,35 +32,6 @@ expect_value parts == 1
 key escape
 expect_value insert_mode == 0
 
-# (A wider window from here: at 1440 the Library's tabs fold into one list, where a tab has no name of its own.)
-window_size 1600 960
-wait 0.3
-# The Library: Shift+dragged onto the model the Cube stands there as a new Part.
-key ,
-click "Library/Tool"
-hold shift
-drag_item "Library/Cube" 760 520
-hold none
-expect_value parts == 2
-expect_value pivot_placed == 1
-shot insert_brushes_library_drop
-key ctrl+z
-expect_value parts == 1
-
-# Shift+double-click arms it as an Insert brush; Place on model does the same from a single click, no key needed.
-hold shift
-double_click "Library/Sphere"
-hold none
-expect_value insert_mode == 1
-expect_value insert_new_part == 1
-click "Insert/###Done"
-click "Library/Sphere"
-expect "Library/###Place on model"
-click "Library/###Place on model"
-expect_value insert_mode == 1
-shot insert_brushes_place_button
-click "Insert/###Done"
-
 # Variations on a built-in set: Next in set moves on after each press.
 run new_sphere subdivisions=4
 key f

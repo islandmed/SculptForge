@@ -957,7 +957,7 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
         const glm::mat4 place = from.transform; // (a moved linked copy: the piece stays where it was placed)
         const uint32_t was = from.id;
         std::string partName = label;
-        if (!partName.empty()) partName[0] = char(std::toupper(static_cast<unsigned char>(partName[0])));
+        if (asPart && !partName.empty()) partName[0] = char(std::toupper(static_cast<unsigned char>(partName[0])));
         const int index = doc.addPart(std::move(piece), doc.uniquePartName(partName), false, doc.activePart + 1);
         Part& added = doc.parts[size_t(index)];
         added.visible = visible;
