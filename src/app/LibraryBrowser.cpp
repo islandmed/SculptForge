@@ -721,11 +721,8 @@ void LibraryBrowser::drawHeader(App& app, float width) {
     const float iconW = ImGui::CalcTextSize(ICON_LC_FOLDER_PLUS).x + 2.0f * style.FramePadding.x;
     const float compactGroupW = 70.0f * scale + 4 * (ImGui::GetFrameHeight() + 2.0f) + 3.0f * iconW + 4 * 8.0f * scale +
                                 (place_.tab == LibraryTab::QuickSave ? iconW + 8.0f * scale : 0.0f);
-    const float placeShortW = placeable_.name.empty() ? 0.0f
-                                  : ImGui::CalcTextSize((std::string(ICON_LC_CROSSHAIR "  ") + tr("Place")).c_str()).x +
-                                        2.0f * style.FramePadding.x + 8.0f * scale;
     const float roomForTabs = origin.x + width - ImGui::GetCursorScreenPos().x - ImGui::GetFrameHeight() - 16.0f * scale -
-                              compactGroupW - placeShortW - 16.0f * scale;
+                              compactGroupW - 16.0f * scale;
     if (tabsW > roomForTabs) {
         float widest = 0.0f;
         for (int i = 0; i < int(LibraryTab::Count); ++i)
