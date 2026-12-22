@@ -370,7 +370,7 @@ void readGnmHeadSliders(Document& doc, const Json& manifest) {
         const size_t first = model.parts[size_t(i)].firstVertex;
         for (size_t v = 0; v < m.positions.size(); ++v) {
             const glm::vec3 d = glm::abs(m.positions[v] - all[first + v]);
-            if (std::max({d.x, d.y, d.z}) > 0.02f) return; // (sculpted since: centimetres)
+            if (std::max({d.x, d.y, d.z}) > 0.001f) return; // (sculpted since: 10 micrometres, only float maths may differ)
         }
     }
     doc.parametricHead = ParametricHead{std::move(p), headShapeHash(doc)};
