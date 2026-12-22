@@ -36,7 +36,7 @@ export async function fakeEnv({ subs = {}, releases = [], stripeDown = false } =
         SIGNING_KEY: signing.pkcs8, SIGNING_KID: "1", ENROL_PUBLIC_KEY: enrol.rawHex, STRIPE_KEY: "rk_test_x",
         GITHUB_TOKEN: "github_pat_x", APK_REPO: "sculptforge/sculptforge-insiders", APK_PAGE: "https://sculptforge.app/android-members.html",
         ALLOWED_ORIGINS: "https://sculptforge.app,https://www.sculptforge.app", NO_PAD: true,
-        clock: 1800000000 * 1000, calls: [], subs, charges: {}, releases, stripeDown, signing, enrol,
+        clock: 1800000000 * 1000, calls: [], subs, charges: {}, invoices: {}, disputes: {}, releases, stripeDown, signing, enrol,
     };
     env.NOW = () => env.clock;
     env.FETCH = async (url, init = {}) => {
@@ -44,6 +44,13 @@ export async function fakeEnv({ subs = {}, releases = [], stripeDown = false } =
         const u = new URL(url);
         if (u.host === "api.stripe.com") {
             if (env.stripeDown) return new Response("{}", { status: 500 });
+            if (u.pathname === "/v1/invoices" || u.pathname === "/v1/disputes") {
+                if (env.invoicesFail) return new Response("{}", { status: env.invoicesFail });
+                if (u.pathname === "/v1/disputes") return Response.json({ data: env.disputes[u.searchParams.get("charge")] || [] });
+                const all = env.invoices[u.searchParams.get("customer")] || []; // (newest first, 100 a page)
+                const at = u.searchParams.get("starting_after") ? all.findIndex((i) => i.id === u.searchParams.get("starting_after")) + 1 : 0;
+                return Response.json({ data: all.slice(at, at + 100), has_more: all.length > at + 100 });
+            }
             if (u.pathname === "/v1/charges") return Response.json({ data: env.charges[u.searchParams.get("customer")] || [] });
             return Response.json({ data: env.subs[u.searchParams.get("customer")] || [] });
         }
@@ -82,9 +89,9 @@ export function device(install) {
 }
 
 // A signed request from the onboarding tool for another op (the weekly report).
-export async function opBody(env, op, { ts = Math.floor(env.clock / 1000), nonce } = {}) {
+export async function opBody(env, op, { ts = Math.floor(env.clock / 1000), nonce, ...more } = {}) {
     nonce = nonce || Buffer.from(webcrypto.getRandomValues(new Uint8Array(16))).toString("hex");
-    const payload = new TextEncoder().encode(JSON.stringify({ op, ts, nonce }));
+    const payload = new TextEncoder().encode(JSON.stringify({ op, ts, nonce, ...more }));
     const domain = new TextEncoder().encode("sculptforge-member-enrol-v1\0");
     const sig = new Uint8Array(await webcrypto.subtle.sign("Ed25519", env.enrol.privateKey, Buffer.concat([domain, payload])));
     return JSON.stringify({ payload: b64url(payload), sig: b64url(sig) });

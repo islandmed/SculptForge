@@ -65,7 +65,8 @@ void App::registerParamHeadUiActions() {
     add("head.random", "Random Face", ICON_LC_DICES,
         [this] {
             const GnmHeadModel* m = gnmHeadModel();
-            if (!m) return;
+            if (!m || !gnmHeadSlidersLive(doc_)) return;
+            paramHead_ = doc_.parametricHead->params;
             const GnmHeadParams r = randomGnmHeadParams(*m, paramHeadSeed_++);
             paramHead_.identity = r.identity;
             paramHead_.feminine = r.feminine;
@@ -73,30 +74,36 @@ void App::registerParamHeadUiActions() {
             paramHead_.strength = r.strength;
             setGnmHeadShape(doc_, paramHead_);
         },
-        [this] { return isGnmHeadScene(doc_); },
+        [this] { return gnmHeadSlidersLive(doc_); },
         "A new random face (the expression stays): a varied, natural face, never extreme. Click again for another; Reset "
         "Face goes back to the average.",
         "");
     add("head.reset_face", "Reset Face", ICON_LC_ROTATE_CCW,
         [this] {
+            if (!gnmHeadSlidersLive(doc_)) return;
+            paramHead_ = doc_.parametricHead->params;
             std::fill(paramHead_.identity.begin(), paramHead_.identity.end(), 0.0f);
             paramHead_.feminine = 0.0f;
             paramHead_.ancestry.assign(kGnmAncestryNames.size(), kGnmAncestryDefault);
             paramHead_.strength = 1.0f;
             setGnmHeadShape(doc_, paramHead_);
         },
-        [this] { return isGnmHeadScene(doc_); },
+        [this] { return gnmHeadSlidersLive(doc_); },
         "Ancestry back to an even mix, Strength to 1, Masculine - Feminine and every face-shape slider back to 0: the "
         "average head.",
         "");
     add("head.reset_expression", "Reset Expression", ICON_LC_ROTATE_CCW,
         [this] {
+            if (!gnmHeadSlidersLive(doc_)) return;
+            paramHead_ = doc_.parametricHead->params;
             std::fill(paramHead_.expression.begin(), paramHead_.expression.end(), 0.0f);
             setGnmHeadShape(doc_, paramHead_);
         },
-        [this] { return isGnmHeadScene(doc_); }, "Every mouth and eye slider back to 0: a neutral face.", "");
+        [this] { return gnmHeadSlidersLive(doc_); }, "Every mouth and eye slider back to 0: a neutral face.", "");
     add("head.apply", "Sculpt It", ICON_LC_CHECK,
         [this] {
+            if (!gnmHeadSlidersLive(doc_)) return;
+            paramHead_ = doc_.parametricHead->params;
             paramHeadApplied_ = paramHead_;
             paramHeadHasApplied_ = true;
             runCommand("new_parametric_head", {{"shape", paramList(paramHead_.identity)},
@@ -106,7 +113,7 @@ void App::registerParamHeadUiActions() {
                                                {"strength", double(paramHead_.strength)},
                                                {"levels", 2.0}});
         },
-        [this] { return isGnmHeadScene(doc_); },
+        [this] { return gnmHeadSlidersLive(doc_); },
         "Done shaping: divide the head twice (about 250,000 polygons, step down with the subdivision levels) so it is "
         "ready for brushes. The sliders stop here; Shape Again brings them back.",
         "new_parametric_head");
@@ -142,13 +149,14 @@ void App::newParamHeadUi(const GnmHeadParams& params) {
 
 void App::drawParamHeadContents() {
     const GnmHeadModel* m = gnmHeadModel();
-    const bool live = m && isGnmHeadScene(doc_);
+    const bool live = m && gnmHeadSlidersLive(doc_);
     if (!live) {
         if (paramHeadHasApplied_) ui::ActionButton(*this, "head.shape_again", ImVec2(ImGui::GetContentRegionAvail().x, 0));
         dimText(tr("A realistic human head you shape with sliders, then sculpt."));
         ui::ActionButton(*this, "head.new", ImVec2(ImGui::GetContentRegionAvail().x, 0));
         return;
     }
+    paramHead_ = doc_.parametricHead->params; // (the scene's own: a reopened project brings them back)
     paramHead_.identity.resize(m->identity.size(), 0.0f);
     paramHead_.expression.resize(m->expression.size(), 0.0f);
     paramHead_.ancestry.resize(kGnmAncestryNames.size(), kGnmAncestryDefault);

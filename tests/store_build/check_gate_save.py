@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Behind a closed gate a phone or iPad still saves and exports: the gate's own buttons ask the name in the app's sheet.
 
-  check_gate_save.py APP DIR WIDTH HEIGHT DENSITY [signin]
+  check_gate_save.py APP DIR WIDTH HEIGHT DENSITY [signin|own]
       APP: a store build (its stand-ins); DIR: emptied, then used; WIDTH HEIGHT DENSITY: the screen faked, in pixels and
-      percent; signin: the members' build (member sign-in, no store): the same screen, without the steps that buy.
+      percent; signin: the members' build (member sign-in, no store): the same screen, without the steps that buy;
+      own: the build that sells the app itself (SCULPTFORGE_STORE_OWN): its trial ends instead of a membership.
 
 Every step by finger. Save As, Export OBJ and Export GLB each write a file; Cancel, Android Back and a lost pop-up write
 nothing and the gate is back; a taken name asks to Replace; a save asked past the gate is refused; after a crash the
@@ -17,18 +18,20 @@ import subprocess
 import sys
 
 app, root, width, height, density = sys.argv[1], pathlib.Path(sys.argv[2]).resolve(), *sys.argv[3:6]
-signin = sys.argv[6:] == ["signin"]
+signin, own = sys.argv[6:] == ["signin"], sys.argv[6:] == ["own"]
 shutil.rmtree(root, ignore_errors=True)
 root.mkdir(parents=True)
 
-GATE = "SculptForge on this device is for members."
-SAVE = 'touch_tap "Save As...##store.save_as"\nwait 0.6\n'
+# (On a small phone with the longer buy-the-app screen the file buttons are below the fold: scrolled to first, then tapped.)
+SAVE = ('wheel_item "Save As...##store.save_as" 0 -20\nwait 0.4\n'
+        'touch_tap "Save As...##store.save_as"\nwait 0.6\n')
 OK = 'touch_tap "Save##savename.save"\nwait 1.0\n'
-CLOSED = f"expect_value save_name_open == 0\nexpect_text {GATE}\n"
+CLOSED = f"expect_value save_name_open == 0\nexpect_value store_screen == 1\n"
 
 
 def export(kind):
-    return f'touch_tap "Export {kind.upper()}...##store.export_{kind}"\nwait 0.6\nexpect_value save_name_open == 1\n'
+    item = f'"Export {kind.upper()}...##store.export_{kind}"'
+    return f'wheel_item {item} 0 -20\nwait 0.4\ntouch_tap {item}\nwait 0.6\nexpect_value save_name_open == 1\n'
 
 
 head = f"""env SF_STORE_FAKE_GATE 1
@@ -38,7 +41,7 @@ touch_display {width} {height} {density}
 ui_scale auto
 save_name_sheet saved
 wait 1.5
-expect_text {GATE}
+expect_value store_screen == 1
 """
 # Cancel, Back and a lost pop-up: nothing written, the gate is there again.
 closed = head + SAVE + f"""expect_value save_name_open == 1
@@ -71,22 +74,24 @@ expect_value dirty == 1
 """ + SAVE + 'type "##savename.name" Recovered work\n' + OK + CLOSED + """expect_value dirty == 0
 expect_value autosave_file == 1
 """, ["Recovered work.sfproj"])
-    # The membership ends while the sheet is up: it stays, saves, and then the gate is there.
-    flows["lapse"] = (head + f"""touch_tap "Start the free trial, then US$4.99 a month##store.monthly"
+    # The membership (or the trial) ends while the sheet is up: it stays, saves, and then the gate is there.
+    start, end, ended = ("Try free for 7 days##store.trial", "store_clock 8", "Your free trial has ended.") if own else (
+        "Start the free trial, then US$4.99 a month##store.monthly", "env SF_STORE_FAKE_LAPSED 1", "Your membership has ended.")
+    flows["lapse"] = (head + f"""touch_tap "{start}"
 wait 1.5
-expect_no_text {GATE}
+expect_value store_screen == 0
 run subdivide
 action file.save_as
 wait 0.6
 expect_value save_name_open == 1
-env SF_STORE_FAKE_LAPSED 1
+{end}
 app_foreground
 wait 1.5
 expect_value store_gate == 1
 expect_value save_name_open == 1
 type "##savename.name" Lapsed work
-""" + OK + """expect_value save_name_open == 0
-expect_text Your membership has ended.
+""" + OK + f"""expect_value save_name_open == 0
+expect_text {ended}
 """, ["Lapsed work.sfproj"])
 
 env = dict(os.environ, SF_HW_PROFILE_IN_TESTS="1", SF_NO_CALIBRATION="1", SF_HW_SIMULATE="high", SDL_VIDEO_DRIVER="offscreen")

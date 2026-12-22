@@ -25,7 +25,7 @@ The bar sits along the bottom of the 3D view and keeps its place: **Brush**, **S
 
 - **Brush** opens the brushes of the family you are using, your recent ones and the **Library**.
 - **Size** and **Intensity**: drag to change them; the value shows above your finger.
-- **More** holds the stroke, symmetry, falloff and surface settings. Click the **star** beside a setting to put it in the bar, and again to take it out. When the bar is full, remove one first.
+- **More** holds the stroke, symmetry, falloff and surface settings, with **Dynamic** (dynamic topology) and, while it is on, its **Detail**. Click the **star** beside a setting to put it in the bar, and again to take it out. When the bar is full, remove one first.
 - A tray closes as soon as you sculpt, unless you tick **Keep open**.
 - Drag a button along the bar to move it (Falloff, the curve and Detail move from their menu). Right-click (long-press) a control you added to move or remove it, or to **Reset bar**.
 - The **Falloff curve** (in More) draws how the brush gives up strength from the centre to the edge. Drag the dot to make the tip harder or softer; double-click resets it.
@@ -50,7 +50,7 @@ The bar sits along the bottom of the 3D view and keeps its place: **Brush**, **S
 
 ## The right panel and your Benches
 
-The tool row and the view buttons sit at the top of the right panel; close the panel and they go back to the view. The panel shows each Bench's own **Tool** sections in your order. **All tools** at its foot has the rest, with a search and a star to pin. Right-click (long-press) a section for **Pin to this Bench**, to hide or move it, or drag its grip to reorder.
+The tool row and the view buttons sit at the top of the right panel; close the panel and they go back to the view. **Solo** (show only the active Part) has its own button there; the other view switches share one **View** button. What you add to a shelf (right-click or long-press a control, **Add to the top shelf**) lands where you can see it and flashes; a folded shelf opens for it, and the status line says when it is under the tool row's **Options** button. The panel shows each Bench's own **Tool** sections in your order. **All tools** at its foot has the rest, with a search and a star to pin. Right-click (long-press) a section for **Pin to this Bench**, to hide or move it, or drag its grip to reorder.
 
 ## More room, and the way back
 

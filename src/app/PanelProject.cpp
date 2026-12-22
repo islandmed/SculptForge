@@ -9,6 +9,7 @@
 #include "app/App.h"
 #include "app/Demo.h"
 #include "app/NativeDialog.h"
+#include "app/StoreBilling.h"
 #include "app/Support.h"
 #include "app/BackgroundRestore.h"
 #include "app/RecoveryFiles.h"
@@ -190,9 +191,17 @@ void App::initProject() {
         if (prefs["store_member_product"].isString() && store::isMemberProduct(prefs["store_member_product"].asString()))
             storeCache_.product = prefs["store_member_product"].asString();
         storeCache_.ended = prefs["store_member_ended"].asBool(false);
+        if (storebilling::ownOffered()) { // (members only: nothing remembered counts)
+            storeCache_.confirmedAt = 0; // (no plan bought in a store opens this build: store::ownOnce)
+            storeCache_.unlocked = prefs["store_app_unlocked"].asBool(false);
+            storeCache_.trialStart = int64_t(prefs["store_trial_start"].asNumber(0));
+            storeCache_.trialSeen = int64_t(prefs["store_trial_seen"].asNumber(0));
+        }
         // Member sign-in's token (core/MemberToken.h): counts only once it verifies for this install (tickMemberSignin).
         if (prefs["signin_token"].isString() && prefs["signin_token"].asString().size() <= membertoken::kAnswerMax)
             signinToken_.token = prefs["signin_token"].asString();
+        if (prefs["signin_own"].isString() && prefs["signin_own"].asString().size() <= membertoken::kAnswerMax)
+            signinToken_.own = prefs["signin_own"].asString(); // (verified like the token)
         signinToken_.iat = int64_t(prefs["signin_iat"].asNumber(0));
         signinToken_.highestSeen = int64_t(prefs["signin_clock_seen"].asNumber(0));
         signinToken_.revoked = prefs["signin_revoked"].asBool(false);
@@ -320,13 +329,12 @@ void App::initProject() {
 void App::findRecovery() {
     recoveryFile_ = recovery::offered(prefDir_);
     offerRestore_ = recoveryUnanswered_ = !recoveryFile_.empty();
-#ifdef SF_IOS
-    // (iPadOS ends apps without a clean quit; a sculpt saved on the way to the background comes back without the crash prompt)
+    // (iPadOS and Android end apps without a clean quit; a sculpt saved on the way to the background comes back without the crash
+    // prompt. Only those two write the marker: App::saveForBackground)
     std::error_code ec, ec3;
     const auto saved = std::filesystem::last_write_time(fsPath(recoveryFile_), ec);
     const auto bgSaved = std::filesystem::last_write_time(fsPath(prefDir_ + "background_saved"), ec3);
     if (background::restoresQuietly(offerRestore_, !ec3, saved, bgSaved)) offerRestore_ = false, restoreQuietly_ = true;
-#endif
     recoveryHeld_ = offerRestore_ || restoreQuietly_;
 }
 
@@ -399,7 +407,11 @@ void App::saveProjectPrefs() {
     if (storeCache_.highestSeen > 0) prefs.set("store_clock_seen", double(storeCache_.highestSeen));
     if (!storeCache_.product.empty()) prefs.set("store_member_product", storeCache_.product);
     if (storeCache_.ended) prefs.set("store_member_ended", true);
+    if (storeCache_.unlocked) prefs.set("store_app_unlocked", true);
+    if (storeCache_.trialStart > 0) prefs.set("store_trial_start", double(storeCache_.trialStart));
+    if (storeCache_.trialSeen > 0) prefs.set("store_trial_seen", double(storeCache_.trialSeen));
     if (!signinToken_.token.empty()) prefs.set("signin_token", signinToken_.token); // (signed, bound to this install: not secret)
+    if (!signinToken_.own.empty()) prefs.set("signin_own", signinToken_.own);
     if (signinToken_.iat > 0) prefs.set("signin_iat", double(signinToken_.iat));
     if (signinToken_.highestSeen > 0) prefs.set("signin_clock_seen", double(signinToken_.highestSeen));
     if (signinToken_.revoked) prefs.set("signin_revoked", true);
@@ -1177,7 +1189,7 @@ void App::drawProjectPopups() {
         ImGui::EndPopup();
     }
 
-    if (restoreQuietly_) { // (the iPad: saved on the way to the background, BackgroundRestore.h)
+    if (restoreQuietly_) { // (the iPad, Android: saved on the way to the background, BackgroundRestore.h)
         restoreQuietly_ = false;
         restoreAutosave();
     }
@@ -1514,9 +1526,15 @@ void App::drawUpdatesSection() {
         saveProjectPrefs();
     }
 #else
+#ifdef __ANDROID__ // (no update check, no network: the store, or the page the member installed from, brings new versions)
+    ImGui::TextWrapped("%s", tr("This app doesn't look for updates itself: new versions come from where you installed it."));
+#else
     ImGui::TextWrapped("%s", tr("This build gets its updates from your package manager."));
 #endif
+#endif
+#if SF_UPDATE_CHECK || !defined(__ANDROID__) // (Config.cpp: an Android store build has no such action)
     ui::ActionButton(*this, "help.check_updates", ImVec2(-1, 0));
+#endif
     if (updateJob_) ImGui::TextDisabled("%s", tr("Checking..."));
     else if (!updateStatus_.empty()) ImGui::TextWrapped("%s", updateStatus_.c_str());
 #if SF_UPDATE_CHECK && !defined(__ANDROID__) // (no GitHub sign-in on Android: its builds come from the download page)

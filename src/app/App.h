@@ -222,6 +222,7 @@ class App {
 
 public:
     App();
+    bool ctrlInverts() const { return uiPrefs_.inputStyle == 2 || uiPrefs_.inputStyle == 3; } // the Blender and Maya keys invert a stroke with Ctrl, the others with Alt
     void setMaskColor(bool custom, const glm::vec3& srgb); // Preferences > Interface > Mask colour (false: the default look)
     void setMaskDarkness(float k); // 0-1: the preference and the view (Preferences > Interface, Tool > Masking)
     ~App();
@@ -848,11 +849,18 @@ private:
     double storeDecideSince_ = 0.0;              // ImGui time of the last decision point (start, back in front)
     bool storeGateLocked_ = false;
     // Restore purchases was pressed: what the screen says under the button until OK (PanelStoreMembership.cpp).
-    enum class RestoreAsk { None, Asking, Nothing, Failed };
+    enum class RestoreAsk { None, Asking, Nothing, Unverified, Failed };
     RestoreAsk storeRestore_ = RestoreAsk::None;
     uint32_t storeRestoreGen_ = 0;               // the store's answers before the press
     double storeRestoreSince_ = 0.0;             // ImGui time of the press
     bool storeRestoreScroll_ = false;            // the answer just came: bring it into view
+    std::chrono::steady_clock::time_point storeTickedAt_{}; // the app trial counts running time too (store::tickTrial)
+    bool storeTrialTold_ = false;                // the days left were said this run
+    // What was just bought here: the open window says it on top until OK or closed (the status line behind it is easy to miss).
+    enum class StoreBought { None, Trial, App };
+    StoreBought storeAsked_ = StoreBought::None; // the button last pressed: how its purchase window ended is said until ours closes (not while the store's is open)
+    StoreBought storeBought_ = StoreBought::None;
+    bool storeBoughtScroll_ = false;             // it was bought this moment: bring the window's top into view
     // Member sign-in (the Android builds for members: app/MemberSignin.h, core/MemberToken.h, PanelMemberSignin.cpp). The
     // token is checked again against this install before it counts (signinRestored_). Off in every other build.
     membertoken::State signinToken_;             // project.json
@@ -860,7 +868,10 @@ private:
     uint32_t signinSeenGen_ = 0;                 // the last report generation folded in
     bool signinRestored_ = false;                // the stored token was checked against this install
     bool signinStarted_ = false;
+    int64_t signinAnsweredAt_ = 0;               // signinClock() of the service's last answer (0: none this run)
     double signinNextPoll_ = 0.0;                // ImGui time of the next look at the report
+    std::chrono::steady_clock::time_point signinTickedAt_{}; // time spent running, up to here, is counted (membertoken::observe)
+    bool signinOwnTold_ = false;                 // this run said once that the app is theirs, but it has to go online soon
     int64_t signinNextCheck_ = 0;                // signinClock() of the next request
     std::string signinMessage_;                  // the code box's last outcome ("" for none)
     char signinCode_[256] = {};                  // the code box (cleared once sent; never saved, never shown again)
@@ -876,6 +887,7 @@ private:
     bool signinAwaiting_ = false;                // a code was just sent: the next answer is reported in the box
     int64_t signinClock() const;                 // memberClock() (+ the desktop stand-in's shift)
     bool signinMember() const;                   // a valid token now
+    bool signinOwned() const;                    // the app is theirs: a paid yearly membership, also after it ended
     void tickMemberSignin();
     void drawMemberSignin(bool gate);            // the code box, or who is signed in
     CanvasRect signinRoom(const CanvasRect& safe); // `safe` cut to what the keyboard leaves while the box is typed in
@@ -891,8 +903,21 @@ private:
     void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
     void settleStoreRestore();                   // the store has answered a Restore: what to say
     void drawStoreRestoreAnswer(float width);    // ...said under the button, with OK
-    void storeForeground();                      // back in front: ask the store again (a decision point)
+    void storeGap() const;
+    void drawStoreOutcome();  // how the last purchase window ended, when it isn't owned or on trial after it
+    void drawStoreThanks(const char* text); // the window's first lines after a purchase or the trial's start
+    void drawStoreOwnChoices();                  // SCULPTFORGE_STORE_OWN: the app trial and "Own it"
+    void drawStoreOwnGateText(const std::function<void()>& underFirstLine); // SCULPTFORGE_STORE_OWN: what the gate screen says
+    bool storeAnswerDue(double t) const;         // the store or the sign-in service owes an answer: frames to read it on
+    void storeScreenSettle(bool gate);           // last in the store's window or gate screen: frames until it stands still
+    ImVec4 storeScreenAt_{};                     // its place, height and content last frame
+    int storeScreenAsked_ = 0;                   // the frames it asked for (tests: an idle app draws no others)
+    int storeScreenFrame_ = -10; // the frame the gate's screen was last drawn (UiTest store_screen)
+    void storeForeground(bool returned = false); // ask the store and the sign-in service again (a decision point); returned: back in front
     bool storeMember() const;
+    bool storeUnlocked() const;                  // the app is owned: the one-time unlock (no membership)
+    bool storeAppIncluded() const;               // sculpting needs no trial or purchase: owned, or a membership that opens this build
+    store::Trial storeTrial() const;             // the app's free trial now
     bool storeSculptLocked();                    // the gate is closed (also refuses a stroke that got through)
     bool storeGateEvent(const SDL_Event& e);     // while closed: input reaches the gate screen only
     bool storeGateBlocking() const;              // closed, or the start's first answer still awaited
@@ -2025,7 +2050,7 @@ private:
     void drawHardwareTierSection();
     void drawTierCard();               // once per machine, after calibration (or a hardware change); never blocks
     bool tierCardCovered() const;      // a modal card is over it: the tier card waits (not drawn, no input)
-    bool calibrationQuiet() const;     // a finger screen's first session: the machine check shows nothing and runs only while idle
+    bool calibrationQuiet() const;     // a finger screen: the machine check shows nothing and runs only while idle
     bool calibrationBoxShown() const;
     bool tierCardShowing() const;
     int calibrationBoxFramesOnTouch() const; // (a check that was quiet all along reads 0)
@@ -3030,7 +3055,7 @@ private:
     void dropKeptAutosave();
     void showRecoveryCardForTest();
     std::string autosaveProjectName() const;
-    void markBackgroundSaved(); // the iPad: the marker file BackgroundRestore.h reads
+    void markBackgroundSaved(); // the iPad, Android: the marker file BackgroundRestore.h reads
     float instancePollTimer_ = 0.0f;
     bool instanceLockWaiting_ = false; // started without the one-copy lock (an update's restart): no prefs or autosave written until it is taken
     std::string instanceQueuedOpen_;   // a file opened by another launch while the lock was missing: opened once it is taken (PanelProject.cpp)
@@ -3501,6 +3526,7 @@ private:
     void removePaletteFromTrays(const std::string& id);
     // In a tray that is drawn: below 1280 px the right tray isn't, and its palettes open as drop-downs instead.
     bool paletteInShownTray(const std::string& id) const;
+    bool showInTray(const std::string& id);
     // Panels in windows of their own, for a second monitor (PanelWindows.cpp, docs/design/detach-panels.md):
     // "palette.<id>", "guide" or "controls". Each has an SDL window and its own ImGui context sharing the fonts,
     // the GL context and the renderer; with no window system to make one (offscreen tests) a palette floats inside
@@ -3545,6 +3571,11 @@ private:
     void fillPanelHost(ImGuiWindowFlags& flags);
     void registerPanelActions();
     void finishShelfDrag();
+    // Add to a shelf (the right-click / long-press menu, an Alt+drop): where it shows at once, flashing; a folded shelf opens. at < 0: the
+    // shelf's own visible place (the top row: after its mode and tools, never behind its Options button). The status line says where it is.
+    void addToShelf(int shelf, const std::string& item, int at = -1);
+    int shelfVisibleInsert(int shelf) const;
+    void settleShelfFlash(int shelf, int how, const ImRect& rect); // drawShelf: 1 drawn, 2 behind a fold button, 3 not drawn
     std::string myPanelSection_;      // while drawMyPanelScope runs: the section whose body subpalette() lets through
     bool myPanelPaletteLevel_ = false; // ... or (myPanelSection_ = a palette id) the palette's own controls, no section
     struct PinnedControlPlace {       // where one control sits in its scope's body, measured (PanelMyPanel.cpp drawPinnedControl)
@@ -3615,6 +3646,7 @@ private:
                          float height = 0.0f); // (a short height: the icon alone, no caption)
     void drawBrushTile(const char* id, ImVec2 size);
     void drawStrokeTile(const char* id, ImVec2 size);
+    void drawDynamicTile(const char* id, ImVec2 size); // dynamic topology on / off, lit while on (the 2027 bar)
     void drawStrokeIcon(ImDrawList* dl, ImVec2 a, ImVec2 b, StrokeType type); // the shelf tile's picture
     void drawAlphaTile(const char* id, ImVec2 size);
     void drawMaterialTile(const char* id, ImVec2 size);
@@ -3995,6 +4027,12 @@ private:
         bool active = false, accepted = false;
         int shelf = -1, index = -1;
     } shelfDrag_;
+    struct ShelfFlash {
+        int shelf = -1;
+        std::string item;
+        double since = 0.0;
+        int seen = 0; // 0 not drawn yet, 1 drawn on the shelf, 2 behind its More / Options / View button, 3 not shown (UI tests: shelf_flash_seen)
+    } shelfFlash_;
     // ---- end Shell (A) ----
 
     // ---- Library (B): Library, thumbnails, pickers ----
@@ -4004,6 +4042,8 @@ private:
     friend void drawAlphaGrid(App&, GridMode);
     friend void drawMaterialGrid(App&, GridMode);
     friend void litsphereMenu(App&, int, const std::function<void()>&);
+    friend std::string materialListGroup(const App&, int);
+    friend void materialFavouriteItem(App&, int);
     friend void drawStrokeGrid(App&, GridMode);
     void initLibraryBrowser();   // end of init(): library folders, thumbnail cache, actions, project thumbnails
     void showStarterMeshes(); // the Library at Tool > Starter meshes (File > New from Starter Mesh, the welcome)
@@ -5102,6 +5142,13 @@ private:
     static constexpr double kFocusedActiveSeconds = 2.0;
     bool windowFocused_ = false; // keyboard focus (SDL_EVENT_WINDOW_FOCUS_GAINED / _LOST)
     bool inBackground_ = false;  // the iPad app is in the background: no frames (SDL_EVENT_WILL_ENTER_BACKGROUND)
+    // To the background and back (AppLifecycle.cpp): SDL tells event watchers only. The save happens in the watcher; the rest waits
+    // for the loop (lifecycleRun, true when there was something: draw a frame).
+    static bool SDLCALL lifecycleWatch(void* self, SDL_Event* e);
+    void lifecycleWatchStart(bool on);
+    bool lifecycleRun();
+    std::atomic<uint32_t> lifecyclePending_{0}; // what a watcher saw that the loop still has to do
+    bool lifecycleWatching_ = false;
     bool windowHidden_ = false;  // the iPad's window is minimised or has no pixels: no frames either (WindowVisibility.h)
     void windowVisibilityEvent(const SDL_Event& event); // (iOS: minimised, hidden or no pixels)
     void saveForBackground();    // the sculpt and the preferences, now (DID_ENTER_BACKGROUND, a minimised window)

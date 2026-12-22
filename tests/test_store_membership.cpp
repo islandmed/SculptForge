@@ -323,7 +323,7 @@ TEST(apple_fold_ignores_what_the_glue_must_not_say_and_bad_text) {
     std::string out;
     CHECK(!appleSnapshot("sfstore 1\n", kNow, out).empty());
     CHECK(!appleSnapshot("", kNow, out).empty());
-    CHECK(!appleSnapshot(std::string("sfapple 1\n") + std::string(kSnapshotMax, 'x'), kNow, out).empty());
+    CHECK(!appleSnapshot(std::string("sfapple 1\n") + std::string(kAppleRawMax, 'x'), kNow, out).empty());
     CHECK(!folded(apple("purchases=ok\ntxn=" + kAm + ",1,notanumber,subscribed,1,0,1\n")).member); // malformed line skipped
     CHECK(!folded(apple("purchases=ok\ntxn=" + kAm + ",1\n")).member);
     std::string many = "purchases=ok\n";
@@ -364,4 +364,218 @@ TEST(apple_fold_a_store_error_keeps_a_fresh_membership_and_no_answer_shows_the_p
     CHECK(gateNow(err, Cache{}, kNow, false) == Gate::Locked);
     const Snapshot silent = folded(apple("billing=ready\npurchases=unknown\n"));
     CHECK(gateNow(silent, Cache{}, kNow, true) == Gate::Locked);
+}
+
+// --- The one-time app unlock (kUnlockProduct): the app and nothing else ---
+TEST(unlock_snapshot_needs_an_answer_and_is_not_a_membership) {
+    const Snapshot s = parsed(snap("billing=ready\npurchases=ok\nunlock=1\nprice.unlock=US$12.34\n"));
+    CHECK(s.unlock && s.priceUnlock == "US$12.34" && !s.member);
+    CHECK(!isMember(Cache{}, s, kNow) && isUnlocked(Cache{}, s) && mayUseApp(Cache{}, s, kNow)); // (perks stay with members)
+    CHECK(!parsed(snap("billing=ready\npurchases=error\nunlock=1\n")).unlock); // (no store answer: the line says nothing)
+    CHECK(!parsed(snap("purchases=ok\nunlock=0\n")).unlock);
+}
+
+TEST(unlock_gate_opens_for_an_unlock_alone_a_membership_alone_and_both) {
+    const Snapshot none = parsed(snap("billing=ready\npurchases=ok\ngen=1\n"));
+    const Snapshot unlockOnly = parsed(snap("billing=ready\npurchases=ok\ngen=1\nunlock=1\n"));
+    const Snapshot memberOnly = parsed(snap(std::string("billing=ready\npurchases=ok\ngen=1\nmember=1\nproduct=") + kProductYearly + "\n"));
+    const Snapshot both = parsed(snap(std::string("billing=ready\npurchases=ok\ngen=1\nunlock=1\nmember=1\nproduct=") + kProductYearly + "\n"));
+    CHECK(gateNow(none, Cache{}, kNow, false) == Gate::Locked);
+    CHECK(gateNow(unlockOnly, Cache{}, kNow, false) == Gate::Member);
+    CHECK(gateNow(memberOnly, Cache{}, kNow, false) == Gate::Member);
+    CHECK(gateNow(both, Cache{}, kNow, false) == Gate::Member);
+    CHECK(!isMember(Cache{}, unlockOnly, kNow) && isMember(Cache{}, both, kNow));
+}
+
+TEST(unlock_is_remembered_with_no_expiry_and_cleared_by_a_store_answer) {
+    Cache c;
+    CHECK(observe(c, parsed(snap("billing=ready\npurchases=ok\ngen=1\nunlock=1\n")), kNow) && c.unlocked);
+    // Offline for a year (and the store down): the remembered unlock keeps the app open, a membership's grace would not.
+    const Snapshot down = parsed(snap("billing=unavailable\npurchases=error\ngen=2\n"));
+    CHECK(gateNow(down, c, kNow + 365 * kDay, false) == Gate::Member);
+    CHECK(isUnlocked(c, down) && !isMember(c, down, kNow + 365 * kDay));
+    // Nothing remembered and the store can't be asked: the paywall, never a free app.
+    CHECK(gateNow(down, Cache{}, kNow, false) == Gate::Locked);
+    // The store answers and no longer lists it (a refund): the memory goes with it.
+    CHECK(observe(c, parsed(snap("billing=ready\npurchases=ok\ngen=3\n")), kNow + kDay) && !c.unlocked);
+    // With the clock turned back a refund still counts, and stays counted offline; a purchase isn't remembered from there.
+    Cache c2;
+    observe(c2, parsed(snap("purchases=ok\nunlock=1\n")), kNow);
+    CHECK(observe(c2, parsed(snap("purchases=ok\n")), kNow - 30 * kDay) && !c2.unlocked);
+    CHECK(gateNow(down, c2, kNow - 30 * kDay, false) == Gate::Locked);
+    observe(c2, parsed(snap("purchases=ok\nunlock=1\n")), kNow - 30 * kDay);
+    CHECK(!c2.unlocked);
+    observe(c2, down, kNow - 30 * kDay); // (no answer is no "no")
+    CHECK(c.unlocked == false && isUnlocked(c2, parsed(snap("purchases=ok\nunlock=1\n"))));
+}
+
+TEST(unlock_gate_closes_only_at_a_decision_point_and_never_on_a_buyer) {
+    GateLatch g;
+    Cache c;
+    CHECK(gateUpdate(g, parsed(snap("billing=ready\npurchases=ok\ngen=1\nunlock=1\n")), c, kNow, false) && g.state == Gate::Member);
+    observe(c, parsed(snap("purchases=ok\ngen=1\nunlock=1\n")), kNow);
+    // The store is unreachable at the next start: the buyer stays in.
+    gateResume(g, 1);
+    gateUpdate(g, parsed(snap("billing=unavailable\npurchases=error\ngen=2\n")), c, kNow + kDay, false);
+    CHECK(g.state == Gate::Member);
+}
+
+TEST(apple_fold_the_unlock_transaction) {
+    const Snapshot s = folded(apple("billing=ready\npurchases=ok\ngen=1\nprice.unlock=$29.99\n" + txn(kUnlockProduct, true, 0, "owned")));
+    CHECK(s.unlock && !s.member && s.priceUnlock == "$29.99");
+    CHECK(!folded(apple("purchases=ok\n" + txn(kUnlockProduct, true, 0, "revoked"))).unlock);          // refunded
+    CHECK(!folded(apple("purchases=ok\n" + txn(kUnlockProduct, false, 0, "owned"))).unlock);           // unverified: fails closed
+    CHECK(!folded(apple("purchases=ok\n" + txn(kUnlockProduct, true, 0, "owned", true, false, false))).unlock); // family-shared
+    CHECK(!folded(apple("purchases=ok\nunlock=1\n")).unlock);                                           // the glue can't claim it
+    const Snapshot both = folded(apple("purchases=ok\n" + txn(kUnlockProduct, true, 0, "owned") + txn(kAm, true, kNow + kDay, "subscribed")));
+    CHECK(both.unlock && both.member && both.product == kAppleProductMonthly);
+    CHECK(!isMemberProduct(kUnlockProduct)); // (a membership product list never holds it)
+}
+
+// --- The app's own trial (app_trial7: 7 days, once; its clock never goes back) ---
+
+namespace {
+Snapshot trialSnap(int64_t start, const std::string& more = "") {
+    return parsed(snap("billing=ready\npurchases=ok\ngen=1\ntrial.app=1\n" +
+                       (start > 0 ? "trial.start=" + std::to_string(start) + "\n" : std::string()) + more));
+}
+const Snapshot& noStore() {
+    static const Snapshot s = parsed(snap("billing=unavailable\npurchases=error\ngen=2\n"));
+    return s;
+}
+} // namespace
+
+TEST(store_trial_runs_seven_days_and_opens_the_gate) {
+    Cache c;
+    CHECK(trialState(c, trialSnap(0), kNow) == Trial::None);
+    CHECK(gateNow(trialSnap(0), c, kNow, false) == Gate::Locked);
+    const Snapshot s = trialSnap(kNow);
+    CHECK(s.trialSold && s.trialStart == kNow);
+    CHECK(observe(c, s, kNow));
+    CHECK(c.trialStart == kNow && c.trialSeen == kNow);
+    CHECK(trialState(c, s, kNow) == Trial::Running && trialDaysLeft(c, s, kNow) == 7);
+    CHECK(gateNow(s, c, kNow, false) == Gate::Member);
+    CHECK(!isMember(c, s, kNow) && !isUnlocked(c, s)); // (a trial is neither)
+    CHECK(trialDaysLeft(c, s, kNow + 6 * kDay + 1) == 1);
+    CHECK(trialState(c, s, kNow + kTrialSeconds - 1) == Trial::Running);
+    CHECK(trialState(c, s, kNow + kTrialSeconds) == Trial::Over);
+    CHECK(trialDaysLeft(c, s, kNow + kTrialSeconds) == 0);
+    CHECK(gateNow(s, c, kNow + kTrialSeconds, false) == Gate::Locked);
+    // Offline, from what the device remembers: the trial still runs, and still ends.
+    CHECK(gateNow(noStore(), c, kNow + 3 * kDay, false) == Gate::Member);
+    CHECK(gateNow(noStore(), c, kNow + 8 * kDay, false) == Gate::Locked);
+    // Owning after the trial opens it again.
+    CHECK(gateNow(trialSnap(kNow, "unlock=1\n"), c, kNow + 8 * kDay, false) == Gate::Member);
+}
+
+// SCULPTFORGE_STORE_OWN off (the build every release is): whatever the store reports, only a membership opens the app.
+TEST(store_members_only_drops_the_trial_and_the_unlock) {
+    for (const char* offer : {"", "unlock=1\n", "unlock=1\nprice.unlock=$1\n"}) {
+        Snapshot s = trialSnap(kNow, offer);
+        membersOnly(s);
+        CHECK(!s.unlock && !s.trialSold && s.trialStart == 0 && s.trialSeen == 0 && s.priceUnlock.empty());
+        Cache c;
+        observe(c, s, kNow);
+        CHECK(!isUnlocked(c, s) && trialState(c, s, kNow) == Trial::None);
+        CHECK(gateNow(s, c, kNow, false) == Gate::Locked);
+    }
+    Snapshot member = parsed(snap(std::string("purchases=ok\nmember=1\ngen=1\nproduct=") + kProductYearly + "\n"));
+    membersOnly(member);
+    CHECK(gateNow(member, Cache{}, kNow, false) == Gate::Member);
+}
+
+TEST(store_trial_a_clock_set_back_adds_nothing) {
+    Cache c;
+    const Snapshot s = trialSnap(kNow);
+    observe(c, s, kNow);
+    observe(c, s, kNow + 5 * kDay); // the latest time it has reached: day 5
+    CHECK(trialDaysLeft(c, s, kNow + 5 * kDay) == 2);
+    CHECK(trialDaysLeft(c, s, kNow + 5 * kDay - 3600) == 2); // (inside the slack: still running, no day back)
+    CHECK(trialState(c, s, kNow) == Trial::ClockWrong);      // five days back: waits for the right date
+    CHECK(gateNow(s, c, kNow, false) == Gate::Locked);
+    CHECK(trialState(c, s, kNow + 5 * kDay) == Trial::Running);
+    observe(c, s, kNow + 8 * kDay); // it ran out
+    CHECK(trialState(c, s, kNow) == Trial::Over);            // and stays out, whatever the clock says
+    CHECK(trialState(c, noStore(), kNow - 30 * kDay) == Trial::Over);
+}
+
+TEST(store_trial_a_clock_that_stands_still_is_used_up_by_running) {
+    Cache c;
+    const Snapshot s = trialSnap(kNow);
+    observe(c, s, kNow);
+    bool saved = false;
+    for (int hour = 0; hour < 7 * 24; ++hour) saved |= tickTrial(c, kNow, 3600); // the clock never moves
+    CHECK(saved);
+    CHECK(trialState(c, s, kNow) == Trial::Over);
+    Cache fresh;
+    CHECK(!tickTrial(fresh, kNow, 3600) && fresh.trialSeen == 0); // (no trial: nothing to use up)
+    observe(fresh, s, kNow);
+    CHECK(!tickTrial(fresh, kNow + 1, 1)); // (saved every ten minutes, not every second)
+}
+
+TEST(store_trial_is_once_and_the_earliest_start_counts) {
+    // Reinstalled (nothing remembered): the App Store's own record of the start decides.
+    Cache c;
+    const Snapshot old = trialSnap(kNow - 30 * kDay);
+    CHECK(trialState(c, old, kNow) == Trial::Over);
+    observe(c, old, kNow);
+    // A later "start" (another account, rewritten preferences) doesn't begin it again.
+    const Snapshot again = trialSnap(kNow);
+    observe(c, again, kNow);
+    CHECK(c.trialStart == kNow - 30 * kDay && trialState(c, again, kNow) == Trial::Over);
+    // Play's glue keeps the latest time reached too (it comes back with the backup on a reinstall).
+    Cache restored;
+    const Snapshot backup = trialSnap(kNow - 8 * kDay, "trial.seen=" + std::to_string(kNow) + "\n");
+    CHECK(trialState(restored, backup, kNow - 6 * kDay) == Trial::Over);
+    CHECK(parsed(snap("trial.start=soon\ntrial.seen=-1\n")).trialStart == 0);
+}
+
+TEST(store_trial_a_first_start_ahead_of_the_clock_waits_for_the_date) {
+    // The App Store signs the start with its own time; a device clock days behind it gets no extra days.
+    Cache c;
+    const Snapshot s = trialSnap(kNow);
+    CHECK(trialState(c, s, kNow - 3 * kDay) == Trial::ClockWrong);
+    CHECK(trialState(c, s, kNow - 3600) == Trial::Running);
+}
+
+TEST(apple_fold_the_trial_transaction_starts_the_trial) {
+    const std::string line = std::string("txn=") + kTrialProduct + ",1," + std::to_string(kNow - kDay) + ",owned,0,0,1\n";
+    const Snapshot s = folded(apple("purchases=ok\ntrial.app=1\n" + line));
+    CHECK(s.trialSold && s.trialStart == kNow - kDay && !s.member && !s.unlock);
+    // Only Apple's verified record of this account counts, and the raw text can't write a start of its own.
+    CHECK(folded(apple(std::string("purchases=ok\ntxn=") + kTrialProduct + ",0,1000,owned,0,0,1\n")).trialStart == 0);
+    CHECK(folded(apple(std::string("purchases=ok\ntxn=") + kTrialProduct + ",1,1000,owned,0,0,0\n")).trialStart == 0);
+    CHECK(folded(apple("purchases=ok\ntrial.start=1000\n")).trialStart == 0);
+}
+
+// SCULPTFORGE_STORE_OWN: the unlock and the trial open the app; a plan the store still lists doesn't, nor has it a price.
+TEST(store_own_once_drops_every_plan) {
+    for (const char* plan : {kProductMonthly, kProductYearly, kAppleProductMonthly, kAppleProductYearly}) {
+        Snapshot s = parsed(snap(std::string("billing=ready\npurchases=ok\ngen=1\nmember=1\nrenewing=1\nproduct=") + plan +
+                                 "\nprice.monthly=$1\nprice.yearly=$2\ntrial.monthly=P7D\ntrial.yearly=P7D\nprice.unlock=$3\ntrial.app=1\n"));
+        ownOnce(s);
+        CHECK(!s.member && !s.renewing && s.product.empty() && s.priceMonthly.empty() && s.priceYearly.empty());
+        CHECK(s.trialMonthly.empty() && s.trialYearly.empty() && s.priceUnlock == "$3" && s.trialSold);
+        Cache c;
+        observe(c, s, kNow);
+        CHECK(!isMember(c, s, kNow) && gateNow(s, c, kNow, false) == Gate::Locked);
+    }
+    Snapshot bought = trialSnap(kNow, "unlock=1\n");
+    ownOnce(bought);
+    CHECK(bought.unlock && bought.trialStart == kNow && gateNow(bought, Cache{}, kNow, false) == Gate::Member);
+}
+
+// An unverified purchase never counts, but the screen hears of it; the testers' line passes through, printable and bounded.
+TEST(apple_fold_an_unverified_unlock_is_said_and_never_counts) {
+    Snapshot s = folded(apple(std::string("purchases=ok\nunverified=1\nfacts=build 1; now 0/1/0\ntxn=") + kUnlockProduct + ",0,0,owned,0,0,1\n"));
+    CHECK(s.unverified && !s.unlock && s.facts == "build 1; now 0/1/0");
+    CHECK(gateNow(s, Cache{}, kNow, false) == Gate::Locked);
+    membersOnly(s);
+    CHECK(!s.unverified);
+    CHECK(parsed(snap("facts=" + std::string(600, 'a') + "\n")).facts.size() == kFactsMax);
+    CHECK(parsed(snap("facts=a\x01\xc3\xa9z\n")).facts == "az");
+    // A refunded purchase never counts, whichever line comes first; a new one bought after the refund does.
+    const std::string gone = std::string("txn=") + kUnlockProduct + ",1,0,revoked,0,0,1\n", owned = std::string("txn=") + kUnlockProduct + ",1,0,owned,0,0,1\n";
+    CHECK(!folded(apple("purchases=ok\n" + gone)).unlock);
+    CHECK(folded(apple("purchases=ok\n" + gone + owned)).unlock);
 }

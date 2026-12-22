@@ -3,6 +3,7 @@
 #include "render/Renderer.h"
 #include "render/MicroRenderer.h"
 
+#include "core/LitMaterial.h"
 #include "core/LitSphere.h"
 #include "core/Tangents.h"
 #include "core/Texture.h"
@@ -1326,6 +1327,8 @@ bool g_keepPrograms = false;
 std::unordered_map<std::string, GLuint> g_keptPrograms;
 int g_keptVertexIdBase = -1; // checkVertexIdBase's answer (-1: not asked yet)
 std::vector<GLuint> g_keptLitSpheres; // the built-in lit spheres' textures
+std::vector<char> g_keptLitSpheresFilled; // and which of them hold their pixels
+constexpr int kLitSphereSize = 256;
 
 GLuint linkNew(const char* vs, const char* fs, std::string& error, const char* fsPrefix, const char* gs);
 
@@ -1404,10 +1407,18 @@ void Renderer::keepPrograms(bool keep) {
         g_keptVertexIdBase = -1;
         if (!g_keptLitSpheres.empty()) gl::DeleteTextures(GLsizei(g_keptLitSpheres.size()), g_keptLitSpheres.data());
         g_keptLitSpheres.clear();
+        g_keptLitSpheresFilled.clear();
     }
 }
 
 static GLenum noteGlError(const char* what);
+
+struct Renderer::LitSphereBake {
+    explicit LitSphereBake(size_t n) : pixels(n), ready(n) {}
+    std::vector<std::vector<uint8_t>> pixels;
+    std::vector<std::atomic<bool>> ready; // set after pixels[i] is written
+    std::atomic<bool> stop{false};
+};
 
 bool Renderer::init(std::string& error) {
     gl::enableDebugLog();
@@ -1489,20 +1500,26 @@ bool Renderer::init(std::string& error) {
         gl::BindTexture(GL_TEXTURE_2D, 0);
     }
 
-    // Built-in lit spheres, generated once (256 KB each, together on the thread pool) and uploaded (with keepPrograms,
-    // kept for the next Renderer: an upload is slow on some drivers, WSL's d3d12); custom ones upload in syncLitSpheres.
-    if (g_keepPrograms && !g_keptLitSpheres.empty()) litsphereTextures_ = g_keptLitSpheres;
-    else {
-        constexpr int kLitSphereSize = 256;
-        std::vector<std::vector<uint8_t>> pixels(static_cast<size_t>(builtinLitSphereCount()));
-        poolFor(pixels.size(), [&](size_t b, size_t e) {
-            for (size_t i = b; i < e; ++i) pixels[i] = generateLitSphere(int(i), kLitSphereSize);
-        }, 1, 2);
-        litsphereTextures_.assign(pixels.size(), 0);
+    // Built-in lit spheres (256 KB each): names now, pixels on first use (fillLitSphere), drawn ahead on a thread.
+    // With keepPrograms the textures are kept for the next Renderer: an upload is slow on some drivers, WSL's d3d12.
+    // Custom ones upload in syncLitSpheres.
+    if (g_keepPrograms && !g_keptLitSpheres.empty()) {
+        litsphereTextures_ = g_keptLitSpheres;
+        litsphereFilled_ = g_keptLitSpheresFilled;
+    } else {
+        litsphereTextures_.assign(size_t(builtinLitSphereCount()), 0);
         gl::GenTextures(GLsizei(litsphereTextures_.size()), litsphereTextures_.data());
-        for (size_t i = 0; i < pixels.size(); ++i) uploadLitSphere(litsphereTextures_[i], kLitSphereSize, pixels[i]);
-        if (g_keepPrograms) g_keptLitSpheres = litsphereTextures_;
+        litsphereFilled_.assign(litsphereTextures_.size(), 0);
+        if (g_keepPrograms) g_keptLitSpheres = litsphereTextures_, g_keptLitSpheresFilled = litsphereFilled_;
     }
+    litsphereBake_ = std::make_shared<LitSphereBake>(litsphereFilled_.size());
+    litsphereBakeJob_ = std::async(std::launch::async, [bake = litsphereBake_, filled = litsphereFilled_] {
+        for (size_t i = 0; i < filled.size() && !bake->stop; ++i) {
+            if (filled[i]) continue;
+            bake->pixels[i] = generateLitMaterial(litMaterialPresets()[i], kLitSphereSize);
+            bake->ready[i] = true;
+        }
+    });
     litsphereHashes_.assign(size_t(builtinLitSphereCount()), 0);
     syncLitSpheres();
     noteGlError("start-up (shader programs, Lit Spheres)");
@@ -1699,8 +1716,25 @@ void Renderer::syncLitSpheres() {
     }
 }
 
+void Renderer::fillLitSphere(int index) const {
+    const size_t i = size_t(index);
+    if (i >= litsphereFilled_.size() || litsphereFilled_[i]) return;
+    GLint bound = 0; // (asked for mid-draw: leave the active unit's texture as it was)
+    gl::GetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+    if (litsphereBake_ && litsphereBake_->ready[i]) {
+        uploadLitSphere(litsphereTextures_[i], kLitSphereSize, litsphereBake_->pixels[i]);
+        litsphereBake_->pixels[i] = std::vector<uint8_t>(); // the texture has them now (the thread is done with this one)
+    } else
+        uploadLitSphere(litsphereTextures_[i], kLitSphereSize, generateLitMaterial(litMaterialPresets()[i], kLitSphereSize));
+    gl::BindTexture(GL_TEXTURE_2D, GLuint(bound));
+    litsphereFilled_[i] = 1;
+    if (i < g_keptLitSpheres.size() && g_keptLitSpheres[i] == litsphereTextures_[i]) g_keptLitSpheresFilled[i] = 1;
+}
+
 GLuint Renderer::litsphereTexture(int index) const {
-    return index >= 0 && index < int(litsphereTextures_.size()) ? litsphereTextures_[size_t(index)] : 0;
+    if (index < 0 || index >= int(litsphereTextures_.size())) return 0;
+    fillLitSphere(index);
+    return litsphereTextures_[size_t(index)];
 }
 
 Renderer::MeshSlot& Renderer::slot(uint32_t id) {
@@ -1889,6 +1923,10 @@ void Renderer::shutdown() {
     for (GLuint& t : litsphereTextures_) // (not the kept built-ins: keepPrograms)
         if (std::find(g_keptLitSpheres.begin(), g_keptLitSpheres.end(), t) == g_keptLitSpheres.end()) gl::DeleteTextures(1, &t);
     litsphereTextures_.clear();
+    if (litsphereBake_) litsphereBake_->stop = true;
+    litsphereBakeJob_ = {};
+    litsphereBake_.reset();
+    litsphereFilled_.clear();
     litsphereHashes_.clear();
     litsphereRevision_ = 0;
     freeBackDepth();

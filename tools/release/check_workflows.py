@@ -539,6 +539,13 @@ def check_play(files):
     for n, line in enumerate(text.splitlines(), 1):
         if re.search(r"\$\{\{[^}]*\binputs\.", line) and not re.match(r"^\s*(?:-\s+)?(?:if|run-name):|^\s+[A-Z][A-Z0-9_]*:\s*\$\{\{", line):
             errs.append(f"play.yml:{n}: `${{{{ inputs.* }}}}` outside an `if:`, run-name or env value (a typed input would be code in a script)")
+    # (send_all sends every waiting change of the app for review: only a person's typed input may fill it, never the workflow)
+    if any(m != '"$SEND_ALL"' for m in re.findall(r"--send-all[ =]+(\"[^\"]*\"|\S+)", text)) or \
+            any(v.strip() != "${{ inputs.send_all }}" for v in re.findall(r"\bSEND_ALL\s*[:=](.*)", text)):
+        errs.append("play.yml: --send-all may only pass on the typed input (SEND_ALL: ${{ inputs.send_all }}, --send-all \"$SEND_ALL\")")
+    sa = re.search(r"^      send_all:\s*\n((?:        .*\n)+)", text, re.M)
+    if "--send-all" in text and not (sa and re.search(r"^        default: ''\s*$", sa.group(1), re.M)):
+        errs.append("play.yml: the input send_all must exist with default '' (a run holds unless a person types the words)")
     if re.search(r"\bset\s+-\w*x|\bset\s+-o\s+xtrace", text):
         errs.append("play.yml: turns on shell tracing (it would log passwords)")
     pj = jobs(text)
@@ -606,7 +613,9 @@ def check_play_commit(text, name=PLAY_UPLOAD):
     (Play production 15008, 12-06). The default commit (`?{q}`, one call) must carry ERROR_IF_IN_REVIEW and changesNotSentForReview=true
     (nothing goes to review except by the owner's Console click, no conditional) and no code may ask for the cancelling value.
     A draft app answers that pair with HTTP 400, so ONE more commit is allowed (`?{q_unheld}`: ERROR_IF_IN_REVIEW alone), only as
-    `e.commit_unheld()` in mode internal right after guard_draft_app(...); every URL still names ERROR_IF_IN_REVIEW."""
+    `e.commit_unheld()` in mode internal right after require_send_all(a) and guard_draft_app(...); every URL still names ERROR_IF_IN_REVIEW.
+    That commit sends every waiting change of the app for review and the API can't list them (run 50993152543, 12-22: 11 listing and content
+    changes went), so it needs the words a person typed: require_send_all compares them, and the option's default is empty."""
     code = [l for l in text.splitlines() if not l.lstrip().startswith("#")]
     commits = [l for l in code if ":commit" in l and "call(" in l]
     held = [l for l in commits if "?{q}" in l]
@@ -623,6 +632,13 @@ def check_play_commit(text, name=PLAY_UPLOAD):
         calls = [i for i, l in enumerate(code) if re.search(r"\.commit_unheld\(\)", l) and not l.lstrip().startswith("def ")]
         ok = len(calls) == 1 and any(re.search(r"^\s*guard_draft_app\(", l) for l in code[max(0, calls[0] - 4):calls[0]])
         ok = ok and any(re.search(r"^\s*if a\.mode == [\"']internal[\"']:\s*$", l) for l in code[max(0, calls[0] - 6):calls[0]])
+        typed = len(calls) == 1 and any(re.match(r"\s*require_send_all\(a\)\s*$", l) for l in code[max(0, calls[0] - 4):calls[0]])
+        typed = typed and any(re.match(r"def require_send_all\(a\):", l) for l in code)
+        typed = typed and any(re.match(r"\s*if a\.send_all != SEND_ALL:\s*$", l) for l in code)
+        typed = typed and any(re.search(r"add_argument\(\"--send-all\", default=\"\"", l) for l in code)
+        if not typed:
+            errs.append(f"{name}: the commit without the hold needs require_send_all(a) right before it (the typed words, empty by default): "
+                        "it sends every waiting change of the app for review, and the API can't list them")
         if not ok:
             errs.append(f"{name}: the commit without the hold may only run as e.commit_unheld() in `if a.mode == \"internal\":` right after "
                         "guard_draft_app(...) (production never falls back; every other track must be empty first)")
@@ -1989,10 +2005,15 @@ def self_test():
     fallback = ('        def commit_unheld(self):\n'
                 '            q_unheld = "changesInReviewBehavior=ERROR_IF_IN_REVIEW"\n'
                 '            call("POST", f"{self.api}/edits/{self.id}:commit?{q_unheld}", t, b"")\n'
+                'def require_send_all(a):\n'
+                '    if a.send_all != SEND_ALL:\n'
+                '        raise Fail("x")\n'
                 'def guard_draft_app(e, code):\n'
                 '    pass\n'
+                '    p.add_argument("--send-all", default="", help="x")\n'
                 '        except AutoSend:\n'
                 '            if a.mode == "internal":\n'
+                '                require_send_all(a)\n'
                 '                guard_draft_app(e, got)\n'
                 '                e.commit_unheld()\n')
     commit_cases = {
@@ -2005,6 +2026,9 @@ def self_test():
         "commit second call": (commit_good + '        call("POST", f"{a}:commit", t)\n', 1),
         "commit fallback good": (commit_good + fallback, 0),
         "commit fallback no guard": (commit_good + fallback.replace("                guard_draft_app(e, got)\n", ""), 1),
+        "commit fallback nobody typed it": (commit_good + fallback.replace("                require_send_all(a)\n", ""), 1),
+        "commit fallback typed by default": (commit_good + fallback.replace('default=""', "default=SEND_ALL"), 1),
+        "commit fallback words not compared": (commit_good + fallback.replace("if a.send_all != SEND_ALL:", "if False:"), 1),
         "commit fallback in production": (commit_good + fallback.replace('"internal"', '"production"'), 1),
         "commit fallback no mode condition": (commit_good + fallback.replace('            if a.mode == "internal":\n', "            if True:\n"), 1),
         "commit fallback no ERROR_IF_IN_REVIEW": (commit_good + fallback.replace("q_unheld = \"changesInReviewBehavior=ERROR_IF_IN_REVIEW\"", 'q_unheld = "x=1"'), 1),

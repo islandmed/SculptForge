@@ -703,8 +703,13 @@ void App::drawPalette_Brush() {
     ImGui::Checkbox(tr("Front faces only"), &frontFacesOnly_);
     ui::HelpAction(*this, "draw.front_faces");
     ImGui::SameLine();
-    ImGui::Checkbox(tr("Invert (Alt)"), &invertToggle_);
-    ui::HelpText("Invert", "Alt", "Brushes subtract instead of add. Holding Alt flips it for one stroke.", "Brush");
+    // The key the active style inverts with (chet9999, 12-21: the Blender keys on, the tooltips named the Classic ones): Ctrl in Blender's and Maya's.
+    const bool ctrlInverts = this->ctrlInverts();
+    ImGui::Checkbox((std::string(tr(ctrlInverts ? "Invert (Ctrl)" : "Invert (Alt)")) + "##draw.invert").c_str(), &invertToggle_);
+    ui::HelpText("Invert", ctrlInverts ? "Ctrl" : "Alt",
+                 ctrlInverts ? "Brushes subtract instead of add. Holding Ctrl flips it for one stroke."
+                             : "Brushes subtract instead of add. Holding Alt flips it for one stroke.",
+                 "Brush");
     ui::Checkbox("Connected only##draw.connected_only", &uiPrefs_.connectedOnly);
     ui::HelpAction(*this, "draw.connected_only");
     ImGui::SameLine();
@@ -1249,7 +1254,7 @@ void App::drawPalette_Preferences() {
         tray::Section section;
         drawIntegrationsPrefs(); // Show SculptForge on Discord (PanelIntegrations.cpp)
     }
-    if (membershipBuild() && subpalette("preferences.membership", "Membership")) {
+    if (membershipBuild() && subpalette("preferences.membership", storebilling::ownOffered() ? "Purchase and restore" : "Membership")) {
         tray::Section section;
         drawStoreMembershipPrefs(); // a store build's membership (PanelStoreMembership.cpp)
     }

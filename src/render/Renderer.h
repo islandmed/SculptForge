@@ -941,6 +941,13 @@ private:
     std::vector<uint32_t> visibleGroups_; // scratch for uploadFaces
     std::vector<glm::vec2> visibleUvs_;   // scratch for uploadFaces
     std::vector<GLuint> litsphereTextures_; // one per lit sphere (core/Lit Sphere.h): the built-ins, then custom ones
+    // The built-ins' pixels are drawn on a thread after start-up (~60 of them: too many to wait for) and uploaded on first
+    // use; one asked for before the thread got to it is drawn there and then.
+    struct LitSphereBake;
+    std::shared_ptr<LitSphereBake> litsphereBake_;
+    std::future<void> litsphereBakeJob_; // joins the thread when the Renderer goes
+    mutable std::vector<char> litsphereFilled_; // built-ins whose texture holds its pixels
+    void fillLitSphere(int index) const;
     std::vector<uint64_t> litsphereHashes_; // the custom lit sphere pixels each texture holds
     uint64_t litsphereRevision_ = 0;
     void syncLitSpheres(); // uploads custom lit spheres added or changed since the last call (syncScene and draw call it)

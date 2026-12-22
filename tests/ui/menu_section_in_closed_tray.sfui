@@ -1,0 +1,17 @@
+# A menu section whose palette lives in a tray (Mesh > Parts & Geometry: the Tool palette, right tray) comes up even when that
+# tray is folded away (0.16.19: it only flashed the closed tray, so nothing seemed to happen).
+run ui_look look=forge layout=sculptforge
+run new_head
+expect_value right_tray_open == 1
+action ui.tray.right
+expect_value right_tray_open == 0
+click "Mesh##menu.mesh"
+click "Parts & Geometry##section.tool"
+expect_value right_tray_open == 1
+expect "Parts/Append"
+
+# With the tray open already it stays open.
+click "Mesh##menu.mesh"
+click "Parts & Geometry##section.tool"
+expect_value right_tray_open == 1
+expect "Parts/Append"

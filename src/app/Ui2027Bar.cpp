@@ -29,7 +29,8 @@ struct BarItem {
     float width;
 };
 constexpr BarItem kItems[] = {
-    {"stroke", "Stroke", 46}, {"detail", "Stroke", 120}, {"roll", "Stroke", 96}, {"addsub", "Stroke", 92},
+    // (chet9999, 12-21: Dynamic was out of sight in this layout. A tile beside Stroke, so the rows keep their count; Detail shows while it is on.)
+    {"stroke", "Stroke", 46}, {"dynamic", "Stroke", 52}, {"detail", "Stroke", 120}, {"roll", "Stroke", 96}, {"addsub", "Stroke", 92},
     {"sym_x", "Symmetry", 44}, {"sym_y", "Symmetry", 44}, {"sym_z", "Symmetry", 44}, {"sym_r", "Symmetry", 44},
     {"falloff", "Falloff", 112}, {"curve", "Falloff", 48},
     {"alpha", "Surface", 46}, {"material", "Surface", 46},
@@ -156,6 +157,7 @@ void App::drawBarControl2027(const std::string& id, float height, float width) {
     else if (id == "sym_z") ui::Segmented(*this, {"transform.symmetry_z"}, w);
     else if (id == "sym_r") ui::Segmented(*this, {"transform.symmetry_radial"}, w);
     else if (id == "roll") ui::ActionButton(*this, "stroke.roll", ImVec2(w, height));
+    else if (id == "dynamic") drawDynamicTile("##bar.dynamic", ImVec2(w, height));
     else if (id == "detail") {
         ImGui::SetNextItemWidth(w);
         drawDetailSlider("##bar.detail");
@@ -174,7 +176,9 @@ void App::drawBarControl2027(const std::string& id, float height, float width) {
 // The first start's hint line hides while a stroke is in hand; the bar stays where it is (and for two frames after, until the line is back).
 float App::barReserve2027(const CanvasRect& canvas) {
     if (doc_.sculptor.strokeActive()) p27_.barHold = ImGui::GetFrameCount() + 2;
+    const float was = p27_.barReserve;
     if (ImGui::GetFrameCount() > p27_.barHold) p27_.barReserve = ui2027::firstStartReserve(canvas);
+    if (p27_.barReserve != was) redrawIn(0.0); // (the hint line just came or went, its first frame at no real place yet: an idle app draws the next)
     return p27_.barReserve;
 }
 
@@ -510,10 +514,14 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                 const bool dyn = doc_.sculptor.dyntopo.enabled;
                 // Wide and low (a tablet on its side), Surface goes up beside Stroke: two rows, so even a small one keeps the model's middle in sight.
                 const bool wide = sideways && trayW >= 780.0f * s;
+                const std::vector<std::string> barNow = barSlots2027();
+                const bool dynOnBar = std::find(barNow.begin(), barNow.end(), "dynamic") != barNow.end(); // (then its star stays, to take it off)
                 std::vector<const BarItem*> order;
                 for (const char* g : {"Stroke", wide ? "Surface" : "Symmetry", wide ? "Symmetry" : "Falloff", wide ? "Falloff" : "Surface"})
                     for (const BarItem& item : kItems)
-                        if (std::string(item.group) == g && (dyn || std::string(item.id) != "detail")) order.push_back(&item);
+                        if (std::string(item.group) == g && (dyn || std::string(item.id) != "detail") &&
+                            !(wide && !dynOnBar && std::string(item.id) == "dynamic")) // (on its side the tool row above shows Dynamic, and two rows must hold the tray)
+                            order.push_back(&item);
                 const float firstY = y;
                 float firstEnd = 0.0f; // where the first row's controls end (for the tail)
                 int rows = 1;
