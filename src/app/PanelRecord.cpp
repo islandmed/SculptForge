@@ -161,6 +161,8 @@ void App::startRecording() {
     ui.frames = 0;
     ui.saved = false;
     status_ = tr("Recording. Stop recording saves the video.");
+    viewportToast_.clear(); // (the last "Video saved: <path>" would be filmed: the path carries the account's name)
+    viewportToastUntil_ = 0.0;
     redrawIn(0.0);
 }
 
@@ -379,6 +381,7 @@ double App::recordTestValue(const std::string& name) {
     if (name == "record_width") return record_ ? double(record_->width) : 0.0;
     if (name == "record_height") return record_ ? double(record_->height) : 0.0;
     if (name == "record_saved") return record_ && record_->saved ? 1.0 : 0.0;
+    if (name == "record_old_message") return viewportToast_.find(tr("Video saved: ")) != std::string::npos ? 1.0 : 0.0;
     return std::nan("");
 }
 

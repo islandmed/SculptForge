@@ -33,6 +33,7 @@ expect_value recording == 0
 expect_value record_saved == 1
 expect_value record_frames >= 45
 expect_status "Video saved"
+expect_value record_old_message == 1
 
 action file.record
 wait 0.3
@@ -41,6 +42,7 @@ click "Top left"
 click "Start recording"
 wait 0.3
 expect_value recording == 1
+expect_value record_old_message == 0   # the last "Video saved: <path>" is not filmed (it names the account)
 stroke 0.40 0.55 0.62 0.60
 wait 0.5
 shot record-running-view
