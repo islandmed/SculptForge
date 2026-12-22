@@ -857,7 +857,7 @@ private:
     bool storeTrialTold_ = false;                // the days left were said this run
     // What was just bought here: the open window says it on top until OK or closed (the status line behind it is easy to miss).
     enum class StoreBought { None, Trial, App };
-    StoreBought storeAsked_ = StoreBought::None; // the button last pressed: how its purchase window ended is said until the window closes
+    StoreBought storeAsked_ = StoreBought::None; // the button last pressed: how its purchase window ended is said until ours closes (not while the store's is open)
     StoreBought storeBought_ = StoreBought::None;
     bool storeBoughtScroll_ = false;             // it was bought this moment: bring the window's top into view
     // Member sign-in (the Android builds for members: app/MemberSignin.h, core/MemberToken.h, PanelMemberSignin.cpp). The
