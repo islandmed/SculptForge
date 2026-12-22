@@ -7,6 +7,7 @@
 #include "core/Document.h"
 #include "core/Json.h"
 #include "core/Parts.h"
+#include "GeomInvariants.h"
 #include "core/Primitives.h"
 #include "io/GltfIO.h"
 #include "io/ObjIO.h"
@@ -666,5 +667,41 @@ TEST(insert_conformed_twin_is_an_exact_mirror) {
         for (size_t k = before; k < p.size(); ++k)
             nearest = std::min(nearest, glm::length(p[k] - glm::vec3(-p[i].x, p[i].y, p[i].z)));
         CHECK(nearest < radius * 2e-4f);
+    }
+}
+
+// Conform on a coarse and on a dense model: the model itself is untouched, and no face of the piece flips or breaks.
+TEST(insert_conform_keeps_the_model_and_flips_no_face) {
+    for (const double subdivisions : {3.0, 7.0}) {
+        Document doc;
+        CommandRegistry reg;
+        CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", subdivisions}}).ok);
+        float radius = 0.0f;
+        for (const glm::vec3& p : doc.mesh.positions) radius = std::max(radius, glm::length(p));
+        const std::vector<glm::vec3> before = doc.mesh.positions;
+        const float size = radius / 3.0f;
+        Args a{{"x", 0.0}, {"y", double(radius)}, {"z", 0.0}, {"nx", 0.0}, {"ny", 1.0}, {"nz", 0.0},
+               {"size", double(size)}, {"sink", 0.0}};
+        auto piece = [&](double conform) {
+            a["conform"] = conform;
+            Mesh m;
+            std::string error;
+            CHECK(makeInsertPrimitive("cube", size, m, error));
+            std::vector<Mesh> out;
+            bool radial = false;
+            CHECK(placeInsertPieces(doc, std::move(m), a, out, radial, error));
+            return out.front();
+        };
+        const Mesh rigid = piece(0.0), bent = piece(1.0);
+        CHECK(doc.mesh.positions == before);
+        CHECK(geom::nonFinite(bent) == 0);
+        CHECK(bent.triangles == rigid.triangles);
+        const auto face = [](const Mesh& m, const glm::uvec3& t) {
+            return glm::cross(m.positions[t.y] - m.positions[t.x], m.positions[t.z] - m.positions[t.x]);
+        };
+        int flipped = 0;
+        for (const glm::uvec3& t : bent.triangles)
+            if (glm::dot(face(bent, t), face(rigid, t)) <= 0.0f) ++flipped;
+        CHECK(flipped == 0);
     }
 }
