@@ -39,8 +39,7 @@ wait 0.3
 shot small_tiles
 key escape
 expect_value id_conflicts == 0
-# Compact menus, folded.
-click "Brush##palette.brush"
+# Compact menus, folded. (Esc closed the panel.)
 menu_size 85
 run ui_look look=classic layout=classic
 wait 0.3
