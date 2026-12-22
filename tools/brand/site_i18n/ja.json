@@ -1789,5 +1789,9 @@
  "More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them": "50種類以上の新しいマテリアルを追加。保存したパラメトリックヘッドは、スライダーが設定したままの状態で開きます",
  "More than 50 new materials, Parametric Head keeps your sliders <1>new in {v}</1>": "50種類以上の新しいマテリアル、パラメトリックヘッドのスライダーを保持 <1>{v}の新機能</1>",
  "More than 50 new materials": "50種類以上の新しいマテリアル",
- "Parametric Head keeps your sliders": "パラメトリックヘッドのスライダーを保持"
+ "Parametric Head keeps your sliders": "パラメトリックヘッドのスライダーを保持",
+ "Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target": "ボクセルリメッシュの解像度を4まで下げて、粗い形から始められるようになりました。対称を使った高いターゲットのQuad Remeshで中央に穴が開く問題も修正しました",
+ "Voxel Remesh from Resolution 4, Quad Remesh fix with Symmetry <1>new in {v}</1>": "ボクセルリメッシュが解像度4から使用可能に、対称を使ったQuad Remeshの修正 <1>{v}の新機能</1>",
+ "Voxel Remesh from Resolution 4": "ボクセルリメッシュが解像度4から使用可能に",
+ "Quad Remesh fix with Symmetry": "対称を使ったQuad Remeshの修正"
 }
