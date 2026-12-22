@@ -1789,5 +1789,9 @@
  "More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them": "新增 50 多種材質；儲存的參數化頭部重新開啟時，滑桿保持在你設定的位置",
  "More than 50 new materials, Parametric Head keeps your sliders <1>new in {v}</1>": "新增 50 多種材質，參數化頭部會保留你的滑桿 <1>{v} 新增</1>",
  "More than 50 new materials": "新增 50 多種材質",
- "Parametric Head keeps your sliders": "參數化頭部會保留你的滑桿"
+ "Parametric Head keeps your sliders": "參數化頭部會保留你的滑桿",
+ "Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target": "體素重新網格化的解析度現在可低至 4，適合從粗略形狀開始；並修正了在對稱和高目標值下四邊形重新網格化中間出現孔洞的問題",
+ "Voxel Remesh from Resolution 4, Quad Remesh fix with Symmetry <1>new in {v}</1>": "體素重新網格化解析度低至 4，修正對稱下的四邊形重新網格化 <1>{v} 新增</1>",
+ "Voxel Remesh from Resolution 4": "體素重新網格化解析度低至 4",
+ "Quad Remesh fix with Symmetry": "修正對稱下的四邊形重新網格化"
 }
