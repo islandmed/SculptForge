@@ -26,7 +26,7 @@ using namespace sf;
 
 namespace {
 
-constexpr int kTarget = 20000, kLayout = 1500;
+constexpr int kTarget = 20000, kLayout = 1500, kOneMap = -1; // (QRemeshOptions::layoutQuads: that many, never)
 constexpr double kPi = 3.14159265358979;
 
 Mesh bumpySphere(int r = 70) {
@@ -133,7 +133,7 @@ TEST(qremesh_layered_attrs_invariant_face_groups) {
     }
     QRemeshOptions o;
     o.keepGroups = true;
-    const Result a = remesh(src, o, 0, "one map"), b = remesh(src, o, kLayout, "layered");
+    const Result a = remesh(src, o, kOneMap, "one map"), b = remesh(src, o, kLayout, "layered");
     const Border x = borderOf(src, a), y = borderOf(src, b);
     printBorder("one map", x, a);
     printBorder("layered", y, b);
@@ -199,7 +199,7 @@ TEST(qremesh_layered_attrs_invariant_painted_density) {
     o.adaptive = 0.0f;
     double ratio[2] = {0.0, 0.0};
     for (int k = 0; k < 2; ++k) {
-        const Result r = remesh(src, o, k ? kLayout : 0, k ? "layered" : "one map");
+        const Result r = remesh(src, o, k ? kLayout : kOneMap, k ? "layered" : "one map");
         const double red = meanEdge(r.out, [](const glm::vec3& p) { return p.y > 0.55f; });
         const double white = meanEdge(r.out, [](const glm::vec3& p) { return std::abs(p.y) < 0.25f; });
         const double blue = meanEdge(r.out, [](const glm::vec3& p) { return p.y < -0.55f; });
@@ -226,7 +226,7 @@ TEST(qremesh_layered_attrs_invariant_size_variation) {
         for (int v = 0; v < 2; ++v) {
             QRemeshOptions o;
             o.adaptive = float(v);
-            const Result r = remesh(src, o, k ? kLayout : 0, k ? "layered" : "one map");
+            const Result r = remesh(src, o, k ? kLayout : kOneMap, k ? "layered" : "one map");
             const double bump = meanEdge(r.out, [&](const glm::vec3& p) { return glm::distance(p, at) < 0.12f; });
             const double rest = meanEdge(r.out, [&](const glm::vec3& p) { return glm::distance(p, at) > 0.8f; });
             ratio[k][v] = rest / bump;
@@ -276,7 +276,7 @@ TEST(qremesh_layered_attrs_invariant_uvs) {
     }
     double length[2] = {0.0, 0.0};
     for (int k = 0; k < 2; ++k) {
-        Result r = remesh(src, {}, k ? kLayout : 0, k ? "layered" : "one map");
+        Result r = remesh(src, {}, k ? kLayout : kOneMap, k ? "layered" : "one map");
         UvTransferStats st;
         CHECK(transferUvs(src, r.out, &st));
         length[k] = double(st.seamEdges) * r.edge;
@@ -306,7 +306,7 @@ TEST(qremesh_layered_attrs_invariant_guides) {
         o.guides = {g};
         double worst[2] = {0.0, 0.0};
         for (int k = 0; k < 2; ++k) {
-            const Result r = remesh(src, o, k ? kLayout : 0, k ? "layered" : "one map");
+            const Result r = remesh(src, o, k ? kLayout : kOneMap, k ? "layered" : "one map");
             CHECK(r.st.guides == 1);
             std::vector<glm::vec3> a, b; // the result's quad edges
             for (uint32_t t = 0; t < r.out.triangleCount(); ++t) {
@@ -348,7 +348,7 @@ Mesh creasedCube(int n) {
 // Edge creases stay on the hard edges they were set on, with their values, on both sides of the edge, by either method.
 TEST(qremesh_layered_attrs_invariant_creases) {
     const Mesh src = creasedCube(40);
-    for (int layout : {0, kLayout}) {
+    for (int layout : {kOneMap, kLayout}) {
         Result r = remesh(src, {}, layout, "creases");
         CreaseTransferStats st;
         CHECK(transferCreases(src, r.out, &st));
@@ -377,9 +377,9 @@ TEST(qremesh_layered_attrs_invariant_creases) {
     CHECK(carryCreasesNote(plain, out).empty());
 }
 
-// The whole command on a Part that carries everything: one undo step brings all of it back, the bar only moves forward and ends
-// full, and a Cancel at any point leaves the Part alone.
-TEST(qremesh_layered_attrs_invariant_command_undo_cancel_and_bar) {
+namespace {
+// Mask, vertex paint, two face groups, a hidden side, a UV map and creases.
+Mesh carriesEverything() {
     Mesh src = creasedCube(40);
     src.ensureMask(), src.ensureColors(), src.ensureFaceGroups(), src.ensureHidden();
     src.uvs.resize(src.triangleCount() * 3);
@@ -392,6 +392,14 @@ TEST(qremesh_layered_attrs_invariant_command_undo_cancel_and_bar) {
             src.uvs[t * 3 + size_t(k)] = glm::vec2(middle(src, t).z > 0.0f ? 0.25f : 0.75f, 0.5f) + 0.1f * glm::vec2(p.x, p.y);
         }
     }
+    return src;
+}
+} // namespace
+
+// The whole command on a Part that carries everything: one undo step brings all of it back, the bar only moves forward and ends
+// full, and a Cancel at any point leaves the Part alone.
+TEST(qremesh_layered_attrs_invariant_command_undo_cancel_and_bar) {
+    const Mesh src = carriesEverything();
     Document doc = sf::test::makeDoc(src);
     QRemeshCommandPlan plan;
     std::string error;
@@ -429,4 +437,28 @@ TEST(qremesh_layered_attrs_invariant_command_undo_cancel_and_bar) {
         CHECK(error.find("cancelled") != std::string::npos);
         CHECK(after <= 2); // (it stops at the first no, not some passes later)
     }
+}
+
+// Automatic, as the app runs it: a high Target takes the refined layout, its check passes, and the Part comes back with all it had.
+TEST(qremesh_layered_attrs_invariant_automatic_carries_everything) {
+    Document doc = sf::test::makeDoc(carriesEverything());
+    QRemeshCommandPlan plan;
+    QRemeshCommandResult done;
+    std::string error;
+    CHECK(planQRemeshCommand(doc, {{"target", 1.5 * kQRemeshLayeredFrom}, {"keep_groups", true}}, plan, error));
+    CHECK(plan.options.layoutQuads == 0);
+    CHECK(runQRemeshCommand(plan, done, error, {}));
+    std::printf("  %zu pieces by the refined layout, %zu refused, %zu to legacy%s\n", done.stats.layeredPieces, done.stats.layeredRefused,
+                done.stats.fallbackPieces, done.notes.c_str());
+    CHECK(done.stats.layeredPieces == 1 && done.stats.layeredRefused == 0);
+    const Mesh& m = done.out;
+    CHECK(m.hasMask() && m.hasColors() && m.hasFaceGroups() && m.hasHidden() && !m.creases.empty() && m.uvs.size() == m.triangleCount() * 3);
+    float paint = 0.0f;
+    for (size_t v = 0; v < m.vertexCount(); ++v) paint = std::max(paint, glm::distance(m.colors[v], 0.5f + 0.5f * m.positions[v]));
+    size_t wrongGroup = 0;
+    for (size_t t = 0; t < m.triangleCount(); ++t)
+        if (const float x = middle(m, t).x; std::abs(x) > 0.02f) wrongGroup += m.facegroupAt(uint32_t(t)) != (x > 0.0f ? 7u : 3u);
+    std::printf("  paint off by %.4f at most, %zu triangles in the wrong group\n", double(paint), wrongGroup);
+    CHECK(paint < 0.01f);
+    CHECK(wrongGroup == 0);
 }

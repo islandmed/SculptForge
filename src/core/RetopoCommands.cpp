@@ -85,6 +85,8 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
         sym += "; " + std::to_string(st.guidesSkipped) + (st.guidesSkipped == 1 ? " guide is" : " guides are") +
                " off the surface and were ignored (draw them again after moving the Part)";
     if (st.method == QRemeshMethod::Legacy) sym += "; legacy method";
+    else if (st.layeredPieces && !st.fallbackPieces)
+        sym += st.layeredPieces == 1 ? "; built as a coarse layout refined into grids" : "; " + std::to_string(st.layeredPieces) + " pieces built as coarse layouts refined into grids";
     else if (st.fallbackPieces)
         sym += "; " + std::to_string(st.fallbackPieces) + (st.fallbackPieces == 1 ? " piece" : " pieces") + " used the legacy method";
     sym += qualitySummary(st.quality);

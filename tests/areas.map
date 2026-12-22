@@ -191,6 +191,7 @@ figure_pose_bench           mesh
 decimate_valence_ab         mesh
 boolean_bench               mesh
 remesh_bench                mesh
+remesh_proof                mesh
 python_api                  io
 blender_*                   io
 maya_*                      io
@@ -340,6 +341,7 @@ test_qremesh*               mesh
 test_quads                  mesh
 test_quick_remesh           mesh
 test_remesh_speed           mesh
+test_proof_models           mesh
 test_retopo*                mesh
 test_sculptable             mesh
 test_selection_sets         mesh

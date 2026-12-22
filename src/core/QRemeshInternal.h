@@ -66,12 +66,28 @@ bool remeshPieceV2(const WorkMesh& piece, int axis, double wantQuads, const QRem
                    const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
                    FieldPieceResult& out, bool& cancelled, const TriangleBVH* surface = nullptr);
 
+// What a piece's result must not have, counted on the result itself against the piece it was made from. Distances are in
+// quad edges of the size asked (h).
+struct PieceCheck {
+    size_t nonManifold = 0; // edges with more than two faces or two facing the same way, vertices with more than one fan
+    size_t turned = 0;      // triangles facing against both the sculpt under them and a neighbour across an edge
+    size_t zeroArea = 0;
+    size_t strayOpen = 0;   // open edges away from the piece's own (its openings, the symmetry cut)
+    float farthest = 0.0f;  // the sculpt point farthest from the result
+    float most = 0.0f;      // 99.9 % of the sculpt points lie within this
+    size_t defects() const { return nonManifold + turned + zeroArea + strayOpen; }
+    // On the sculpt: a pit bridged by a quad (the head's: 2.8 edges, 99.9 % at 1.4) erases what was sculpted.
+    bool passes() const { return defects() == 0 && farthest <= 2.0f && most <= 1.0f; }
+    bool betterThan(const PieceCheck& o) const { return defects() != o.defects() ? defects() < o.defects() : farthest < o.farthest; }
+};
+PieceCheck checkPiece(const QuadMesh& result, const WorkMesh& piece, const TriangleBVH& surface, float h);
+
 // The same at a high Target (QRemeshOptions::layoutQuads, core/QRemeshLayered.cpp): a layout of some ten thousand quads from
 // remeshPieceV2, each refined into n x n on the sculpt. A low Target goes to remeshPieceV2 as it is. False only when
 // cancelled or when the piece has no area: a layout that doesn't come out clean is replaced by one that can't fail.
 bool remeshPieceLayered(const WorkMesh& piece, int axis, double wantQuads, const QRemeshOptions& opt, float diag,
                         const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
-                        FieldPieceResult& out, bool& cancelled);
+                        FieldPieceResult& out, bool& cancelled, PieceCheck* check = nullptr);
 
 // Symmetry: closes the bites of a half's open boundary (paths of open edges that leave the plane, within `onPlaneWithin` of
 // it, and come back) with quads, so the mirror image leaves no slit across the middle; a path that mostly runs within

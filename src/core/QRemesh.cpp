@@ -2355,11 +2355,43 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         PieceResult r;
         double want = budget[i];
         bool doneByV2 = false;
-        if (opt.method == QRemeshMethod::V2) {
+        // A high Target: the layout refined into grids first. Its result is kept when it passes its check (always, when the
+        // layout's size was given); else the one-map method and what follows it run as ever, and the better of the two stays.
+        qr::FieldPieceResult refused;
+        qr::PieceCheck refusedCheck;
+        const size_t fallbacksBefore = st.fallbackPieces;
+        const float pieceEdge = float(std::sqrt(partArea[i] / std::max(want, 1.0)));
+        if (opt.method == QRemeshMethod::V2 && (opt.layoutQuads > 0 || (opt.layoutQuads == 0 && want > double(kQRemeshLayeredFrom)))) {
+            qr::FieldPieceResult fr;
+            qr::PieceCheck check;
+            bool cancelled = false;
+            const bool checked = opt.layoutQuads == 0;
+            const bool ok = qr::remeshPieceLayered(parts[i], axis, want, opt, diag, guides, pieceReport, fr, cancelled, checked ? &check : nullptr);
+            if (cancelled) {
+                error = "Quad Remesh cancelled";
+                return false;
+            }
+            st.attempts += fr.attempts;
+            if (ok && !fr.mesh.quads.empty() && (!checked || check.passes())) {
+                st.singularities += fr.singularities;
+                r.mesh = std::move(fr.mesh);
+                r.seam = std::move(fr.seam);
+                doneByV2 = true;
+                ++st.layeredPieces;
+            } else if (ok && !fr.mesh.quads.empty()) {
+                ++st.layeredRefused;
+                if (timing)
+                    std::fprintf(stderr, "  piece %zu: refined layout refused (%zu non-manifold, %zu turned over, %zu without area, %zu open, farthest %.2f, 99.9%% within %.2f quad edges)\n",
+                                 i, check.nonManifold, check.turned, check.zeroArea, check.strayOpen, double(check.farthest), double(check.most));
+                refused = std::move(fr);
+                refusedCheck = check;
+            }
+        }
+        if (opt.method == QRemeshMethod::V2 && !doneByV2) {
             qr::FieldPieceResult fr;
             bool cancelled = false;
             const bool ok = opt.layoutQuads > 0
-                                ? qr::remeshPieceLayered(parts[i], axis, want, opt, diag, guides, pieceReport, fr, cancelled)
+                                ? false
                                 : qr::remeshPieceV2(parts[i], axis, want, opt, diag, guides, pieceReport, fr, cancelled);
             if (cancelled) {
                 error = "Quad Remesh cancelled";
@@ -2408,6 +2440,25 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             }
             st.attempts += other.attempts;
             if (!other.mesh.quads.empty() && other.guideDefects < r.guideDefects) r = std::move(other);
+        }
+        if (!refused.mesh.quads.empty()) { // both failed their check: the one with fewer defects
+            bool keep = r.mesh.quads.empty();
+            if (!keep) {
+                TriangleBVH surface;
+                surface.build(parts[i].P, parts[i].T);
+                const qr::PieceCheck other = qr::checkPiece(r.mesh, parts[i], surface, pieceEdge);
+                keep = !other.passes() && refusedCheck.betterThan(other);
+                if (timing)
+                    std::fprintf(stderr, "  piece %zu: the one-map path gave %zu defects, farthest %.2f quad edges: %s kept\n", i, other.defects(),
+                                 double(other.farthest), keep ? "the refined layout" : "it");
+            }
+            if (keep) {
+                r = PieceResult{};
+                r.mesh = std::move(refused.mesh);
+                r.seam = std::move(refused.seam);
+                ++st.layeredPieces;
+                st.fallbackPieces = fallbacksBefore; // (the legacy method ran, but its result isn't the one used)
+            }
         }
         const uint32_t base = uint32_t(qm.P.size());
         if (r.mesh.quads.empty()) {

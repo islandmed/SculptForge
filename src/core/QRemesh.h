@@ -58,12 +58,16 @@ constexpr float kQRemeshLowMaxDistance = 9.0f; // the largest distance to the sc
 constexpr int kQRemeshRaiseCap = 140; // a raised target stops here at the latest (a head blockout needs 60-130 on the way)
 
 constexpr int kQRemeshLayoutQuads = 24000;
+// A piece asked for more quads than this is built as a layout refined into grids first (one map tears above some size:
+// the proxy has too few triangles per quad). PROVISIONAL until the sweep of the one-map method per Target is in.
+constexpr int kQRemeshLayeredFrom = 40000;
 
 struct QRemeshOptions {
     QRemeshMethod method = QRemeshMethod::V2;
     // Quad Remesh 2 at a high Target as a coarse layout of about this many quads refined into grids
-    // (core/QRemeshLayered.cpp). 0 = off, while it is measured against the one-map method (sf_remesh_bench --layered).
-    // kQRemeshLayoutQuads is a size one map does cleanly.
+    // (core/QRemeshLayered.cpp). 0 = automatic: only a piece asked for more than kQRemeshLayeredFrom quads, and the
+    // one-map method takes over when the refined layout fails its check (qr::PieceCheck); below that nothing changes.
+    // -1 = never. N > 0 = always, with a layout of about N quads and no check (benches, tests).
     int layoutQuads = 0;
     int targetQuads = 5000;  // the classic Target Quads Count (here in polygons, not thousands)
     float adaptive = 0.5f;   // Size Variation: 0 = even quads, 1 = sizes follow the curvature strongly
@@ -126,6 +130,8 @@ struct QRemeshStats {
     int targetAsked = 0, targetUsed = 0; // Target Quads as asked and as used (higher when a very low target did not make a clean layout)
     QRemeshMethod method = QRemeshMethod::V2;
     size_t fallbackPieces = 0;   // V2: pieces it couldn't do well, remeshed with the legacy method
+    size_t layeredPieces = 0;    // V2: pieces built as a layout refined into grids (a high Target)
+    size_t layeredRefused = 0;   // ... and pieces whose refined layout failed its check, so the one-map method ran too
     size_t singularities = 0;    // V2: cross-field singularities (poles the layout needs)
     size_t fusedPieces = 0;      // Fuse Overlapping Pieces: pieces fused into one surface first (0: none overlapped)
     size_t holesClosed = 0;      // a closed model came out with this many open edges: they were capped (the result is closed again)
