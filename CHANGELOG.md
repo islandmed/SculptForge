@@ -34,6 +34,13 @@ All notable changes to SculptForge are listed here. The format follows
   longer caps a whole half across the middle (an open neck at a fine Target). A model with openings of its own keeps
   those. Reported by rand_gogh on Discord.
 
+### Security
+- **Live mode** (Preferences > AI > Let AI tools control this window, off by default): an AI tool you had approved could
+  read or replace files outside the project folder, and replace files inside it, without the app asking first. The app
+  now works out the full path before it checks, asks and runs a command, asks before replacing a file or going outside
+  the project folder and the files you picked, and asks when it isn't sure. Affects 0.11.4 to 0.16.22 with live mode
+  turned on. We know of no case where this happened. If you use live mode, please update.
+
 ## [0.16.22] - 2026-12-22
 
 ### Added
