@@ -164,6 +164,11 @@ Json toJson(const UiPrefs& p) {
         for (const std::string& t : p.brushFolded) titles.push(t);
         j.set("brushFolded", titles);
     }
+    if (!p.favouriteMaterials.empty()) {
+        Json names = Json::array();
+        for (const std::string& n : p.favouriteMaterials) names.push(n);
+        j.set("favouriteMaterials", names);
+    }
     if (!p.importedAlphas.empty()) {
         Json files = Json::array();
         for (const std::string& f : p.importedAlphas) files.push(f);
@@ -369,6 +374,9 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.brushFolded.clear();
     for (const Json& t : j["brushFolded"].items())
         if (t.isString() && !t.asString().empty() && p.brushFolded.size() < 64) p.brushFolded.push_back(t.asString());
+    p.favouriteMaterials.clear();
+    for (const Json& f : j["favouriteMaterials"].items())
+        if (f.isString() && !f.asString().empty() && f.asString().size() <= 100 && p.favouriteMaterials.size() < 200) p.favouriteMaterials.push_back(f.asString());
     p.importedAlphas.clear();
     for (const Json& f : j["importedAlphas"].items())
         if (f.isString() && !f.asString().empty() && p.importedAlphas.size() < 200) p.importedAlphas.push_back(f.asString());

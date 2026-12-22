@@ -77,6 +77,7 @@ struct UiPrefs {
     // visible rows per section (0 = all, 1-4 scroll) and the folded sections' titles.
     int brushIconSize = 0, brushRows = 0;
     std::vector<std::string> brushFolded;
+    std::vector<std::string> favouriteMaterials; // names of the looks starred in the material lists (their Favourites group)
     std::vector<std::string> importedAlphas; // image files loaded as an alpha (Load image...): listed in the Alpha picker until removed
     std::string brushSet; // the brush set last switched to (#143): its shelf comes back at the next start; "" = none
     bool rightClickQuickMenu = true; // a right click on the canvas (no drag) opens the QuickMenu (#22)
