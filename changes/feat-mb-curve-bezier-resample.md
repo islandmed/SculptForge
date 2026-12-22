@@ -1,5 +1,5 @@
 ---
-whats_new: **Curve handles and Push along curve**: drag Bezier handles on a curve's points, resample to any count without losing the shape, and move the surface along a whole curve with one drag (**Tool > Tube**).
+whats_new: **Curve handles and Push along curve**: drag Bezier handles on a curve's points, resample to a new count and keep the shape, and move the surface along a whole curve with one drag (**Tool > Tube**).
 highlight: Curve handles, shape-keeping Resample and Push along curve
 tour: none (inside Tool > Tube)
 added: **Curve handles** (**Tool > Tube**, a Smooth curve or tube): select a point to see its two handles and drag

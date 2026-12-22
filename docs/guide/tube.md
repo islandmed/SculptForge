@@ -235,7 +235,8 @@ Set **Result > Curve** and each stroke becomes a **Curve Part**: a thin guide li
 
 - **Resample** sets the number of points exactly, evenly spaced along the curve (the ends stay): drag the slider or
   type the number beside it. A **Smooth** curve keeps its shape: where fewer points would cut its bends, the new points
-  get [handles](#handles-shape-the-bend-at-a-point) along the old line.
+  get [handles](#handles-shape-the-bend-at-a-point) along the old line. With enough points the shape is kept; very few
+  (4 or 5 on a curve with several bends) cannot hold it.
 - **Tube from curve** turns it into a tube with the Shape, Ends, Taper and the modifiers above. Undo brings the
   curve back; **Size** sets the tube's thickness when you draw, and the point **Radius** changes it per point.
 
