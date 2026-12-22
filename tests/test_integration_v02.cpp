@@ -83,7 +83,7 @@ TEST(v02_every_brush_and_alpha_respects_painted_mask) {
     for (const char* alpha : {"round", "square", "noise"}) {
         for (int i = 0; i < int(BrushType::Count); ++i) {
             const auto type = BrushType(i);
-            if (type == BrushType::Move) continue; // grab, not a dab brush
+            if (isGrabBrush(type)) continue; // grabs, not dab brushes (grab_shapes_mirror_mask_and_edge holds their mask)
             Document d = maskedPlane();
             CHECK(run(d, "brush_set_alpha", {{"name", std::string(alpha)}}));
             const auto before = d.mesh.positions;
