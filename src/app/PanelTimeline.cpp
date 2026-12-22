@@ -118,6 +118,7 @@ struct TimelineUiState {
     // The same dialog for File > Export > Turntable video (a GIF, or an MP4 where the system has no H.264 encoder): what goes
     // on once ffmpeg is found, and the two ways on without it (PNG frames now; an MP4 where this computer makes one itself).
     bool ffmpegTurntable = false;
+    bool ffmpegRecording = false; // (... opened by Record video, which goes through the turntable's path)
     std::function<void()> ffmpegThen, ffmpegFrames, ffmpegMp4;
 };
 
@@ -232,7 +233,7 @@ void App::drawFfmpegNeeded() {
     const float fit = std::max(200.0f, screen.x - 40.0f * sc);
     const float wrapW = std::min(500.0f * sc, fit - 2.0f * ImGui::GetStyle().WindowPadding.x);
     ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(fit, std::max(200.0f, screen.y - 40.0f * sc)));
-    if (!ImGui::BeginPopupModal(turntable ? tr("The turntable needs ffmpeg###timelapse.ffmpeg") : tr("The timelapse needs ffmpeg###timelapse.ffmpeg"),
+    if (!ImGui::BeginPopupModal(s.ffmpegRecording && turntable ? tr("Recording needs ffmpeg###timelapse.ffmpeg") : turntable ? tr("The turntable needs ffmpeg###timelapse.ffmpeg") : tr("The timelapse needs ffmpeg###timelapse.ffmpeg"),
                                 nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         if (turntable) { // closed: the dialog goes back to the timelapse (and the turntable's costs nothing while closed)
             s.ffmpegTurntable = false;
@@ -297,7 +298,8 @@ void App::drawFfmpegNeeded() {
     ui::HelpText("Pick ffmpeg", nullptr, "Choose the ffmpeg program you already have; SculptForge remembers it.", "Export timelapse");
     ImGui::Unindent(12 * sc);
     ImGui::Spacing();
-    ImGui::TextUnformatted(tr("Then press Check again: the export starts. No restart needed."));
+    ImGui::TextUnformatted(turntable && s.ffmpegRecording ? tr("Then press Check again: recording starts. No restart needed.")
+                                                        : tr("Then press Check again: the export starts. No restart needed."));
     ImGui::PopTextWrapPos();
     if (!s.ffmpegNote.empty()) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapW);
@@ -321,7 +323,8 @@ void App::drawFfmpegNeeded() {
             s.ffmpegNoteBad = true;
         }
     }
-    if (turntable) ui::HelpText("Check again", nullptr, "Look for ffmpeg again and, when it is there, make the turntable.", "Turntable video");
+    if (turntable && s.ffmpegRecording) ui::HelpText("Check again", nullptr, "Look for ffmpeg again and, when it is there, start recording.", "File");
+    else if (turntable) ui::HelpText("Check again", nullptr, "Look for ffmpeg again and, when it is there, make the turntable.", "Turntable video");
     else ui::HelpText("Check again", nullptr, "Look for ffmpeg again and, when it is there, export the timelapse.", "Export timelapse");
     if (turntable && s.ffmpegMp4) nextButton(tr("Make an MP4 instead##timelapse.ff_mp4"));
     if (turntable && s.ffmpegMp4 && ImGui::Button(tr("Make an MP4 instead##timelapse.ff_mp4"))) { // (this computer makes MP4s itself)
@@ -347,7 +350,8 @@ void App::drawFfmpegNeeded() {
         s.message.clear();
         ImGui::CloseCurrentPopup();
     }
-    if (turntable) ui::HelpText("Close", nullptr, "Back to sculpting; File > Export > Turntable video brings this back.", "Turntable video");
+    if (turntable && s.ffmpegRecording) ui::HelpText("Close", nullptr, "Back to sculpting; File > Record video brings this back.", "File");
+    else if (turntable) ui::HelpText("Close", nullptr, "Back to sculpting; File > Export > Turntable video brings this back.", "Turntable video");
     else ui::HelpText("Close", nullptr, "Back to sculpting; Export timelapse brings this back.", "Export timelapse");
     ImGui::EndPopup();
 }
@@ -480,6 +484,7 @@ void App::openFfmpegNeeded(const std::string& what, std::function<void()> then, 
     if (!timelineUi_) timelineUi_ = std::make_shared<TimelineUiState>();
     TimelineUiState& s = *timelineUi_;
     s.ffmpegTurntable = true;
+    s.ffmpegRecording = what == "recording";
     s.ffmpegThen = std::move(then);
     s.ffmpegFrames = std::move(framesInstead);
     s.ffmpegMp4 = std::move(mp4Instead);

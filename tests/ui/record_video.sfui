@@ -1,0 +1,65 @@
+# File > Record video... (PanelRecord.cpp): the window of choices with a Cancel, then a recording of the whole window and one of
+# the 3D view only. A red Stop recording button stays on screen while it runs. Needs ffmpeg where the system has no encoder.
+run ui_look look=classic layout=sculptforge
+run new_sphere subdivisions=4
+expect_value recording == 0
+action file.record
+wait 0.3
+expect_value record_window == 1
+expect_text "Whole app window"
+expect_text "3D view only"
+expect_text "Logo in a corner"
+expect_text "SculptForge logo"
+expect_text "Cancel"
+shot record-window
+click "Cancel"
+wait 0.3
+expect_value record_window == 0
+action file.record
+wait 0.3
+dialog_answer $SHOTS/videos
+click "Choose..."
+wait 0.3
+click "Start recording"
+wait 0.5
+expect_value recording == 1
+expect_text "Stop recording"
+stroke 0.35 0.40 0.60 0.45
+wait 1.0
+shot record-running-app
+click "###record.stop"
+wait 0.3
+expect_value recording == 0
+expect_value record_saved == 1
+expect_value record_frames >= 45
+expect_status "Video saved"
+
+action file.record
+wait 0.3
+click "3D view only"
+click "Top left"
+click "Start recording"
+wait 0.3
+expect_value recording == 1
+stroke 0.40 0.55 0.62 0.60
+wait 0.5
+shot record-running-view
+action file.record_stop
+wait 0.3
+expect_value recording == 0
+expect_value record_saved == 1
+expect_value record_frames >= 24
+
+# No encoder at all: the steps to get ffmpeg, under Record video's own title, and Close is the way back
+env SCULPTFORGE_FFMPEG /no/such/folder/ffmpeg
+env SF_VIDEO_ENCODER ffmpeg
+action file.record
+wait 0.3
+click "Start recording"
+wait 0.4
+expect_value recording == 0
+expect_text "Recording needs ffmpeg"
+shot record-needs-ffmpeg
+click "Close##timelapse.ff_close"
+wait 0.3
+expect_no_text "Recording needs ffmpeg"

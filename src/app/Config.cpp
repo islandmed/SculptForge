@@ -221,6 +221,12 @@ Json toJson(const UiPrefs& p) {
         j.set("viewFigure", std::string(kNames[p.viewFigureKind]));
     }
     if (p.screencastKeys) j.set("screencastKeys", true); // (off is the default: not written, so the saved prefs of everyone else stay as they were)
+    if (p.recordViewOnly) j.set("recordViewOnly", true); // (Record video: defaults not written, as above)
+    if (p.recordFps != 30) j.set("recordFps", p.recordFps);
+    if (!p.recordFolder.empty()) j.set("recordFolder", p.recordFolder);
+    if (!p.recordLogo) j.set("recordLogo", false);
+    if (p.recordLogoCorner != 3) j.set("recordLogoCorner", p.recordLogoCorner);
+    if (!p.recordLogoFile.empty()) j.set("recordLogoFile", p.recordLogoFile);
     if (p.cornerWidget >= 0) j.set("cornerGizmo", std::string(p.cornerWidget == 1 ? "orientation" : "axes"));
     if (p.cornerPosition == 1) j.set("cornerGizmoPosition", std::string("top-right"));
     if (p.gizmoSize != 1.0f) j.set("gizmoSize", double(p.gizmoSize)); // (the defaults are not written)
@@ -431,6 +437,12 @@ void fromJson(const Json& j, UiPrefs& p) {
             if (j["viewFigure"].asString() == kNames[i]) p.viewFigureKind = i;
     }
     p.screencastKeys = j["screencastKeys"].asBool(p.screencastKeys);
+    p.recordViewOnly = j["recordViewOnly"].asBool(p.recordViewOnly);
+    p.recordFps = j["recordFps"].asNumber(p.recordFps) >= 45.0 ? 60 : 30;
+    if (j["recordFolder"].isString()) p.recordFolder = j["recordFolder"].asString();
+    p.recordLogo = j["recordLogo"].asBool(p.recordLogo);
+    p.recordLogoCorner = std::clamp(int(j["recordLogoCorner"].asNumber(p.recordLogoCorner)), 0, 3);
+    if (j["recordLogoFile"].isString()) p.recordLogoFile = j["recordLogoFile"].asString();
     if (j["cornerGizmo"].isString()) p.cornerWidget = j["cornerGizmo"].asString() == "orientation" ? 1 : 0;
     if (j["cornerGizmoPosition"].isString()) p.cornerPosition = j["cornerGizmoPosition"].asString() == "top-right" ? 1 : 0;
     p.gizmoSize = std::clamp(float(j["gizmoSize"].asNumber(p.gizmoSize)), 0.7f, 1.6f);
@@ -1473,6 +1485,7 @@ void App::initActions() {
     registerRenderBridgeUi();  // File > Render with... (PanelRenderBridge.cpp)
     registerStillRenderUi();   // Material > Still Render (PanelStillRender.cpp)
     registerTurntableUi();     // File > Export > Turntable video (PanelTurntable.cpp)
+    registerRecordUi();        // File > Record video (PanelRecord.cpp)
     registerSculptableUiActions(); // Splats > Make sculptable (PanelSculptable.cpp)
     registerVdmActions();      // Brush > Vector Displacement (PanelVdm.cpp)
     registerKelvinletActions(); // Brush > Kelvinlet & Capture: Capture from view (PanelKelvinlet.cpp)

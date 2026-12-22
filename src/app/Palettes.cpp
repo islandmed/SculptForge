@@ -1054,6 +1054,8 @@ void App::drawPalette_File() {
     menuAction(*this, "file.export_fbx_plain");
     menuAction(*this, "file.export_fbx");
     if (kDesktopExchange) menuAction(*this, "file.export_turntable"); // an MP4 or a GIF through ffmpeg: desktop only (PanelTurntable.cpp)
+    if (recordingVideo()) menuAction(*this, "file.record_stop"); // (PanelRecord.cpp)
+    else if (record_ && newerMenuRows()) menuAction(*this, "file.record"); // (Classic keeps its File menu: F3 finds it)
     if (kDesktopExchange) menuAction(*this, "file.send_unreal");
     menuAction(*this, "file.save_splats");
     if (kDesktopExchange && policy::renderBridgeAllowed() && (newerMenuRows() || renderBridgeSetUp())) menuAction(*this, "file.render_with"); // (PanelRenderBridge.cpp)

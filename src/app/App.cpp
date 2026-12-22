@@ -491,6 +491,7 @@ bool App::init(const AppOptions& options) {
 
 void App::shutdown() {
     lifecycleWatchStart(false);
+    stopRecording(); // (the video is finished and saved, not lost)
     // The network workers: cancelled now, joined at the end of the teardown (2 s at most), before anything they could
     // touch is gone. Detached, an update check still in a TLS handshake ran into the exit's cleanup (a crash on quit).
     ai::abortHttp();
@@ -908,7 +909,7 @@ int App::runUiTest(int w, int h, int fps) {
         }
         ++frames;
         const std::string shot = demo_->takeShotRequest();
-        if (shot.empty() && !video) continue;
+        if (shot.empty() && !video && !recordingVideo()) continue;
         if (!renderer_.beginCapture(w, h, err)) {
             SDL_Log("%s", err.c_str());
             return 1;
@@ -920,8 +921,9 @@ int App::runUiTest(int w, int h, int fps) {
             drawSceneCapture(w, h);
         }
         renderer_.captureViewDrawn();
+        recordGrabView(w, h);
         captureGlassBackdrop(w, h);
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        recordRenderUi(w, h);
         renderer_.endCapture(rgba);
         if (video) {
             if (!video->write(rgba.data(), rgba.size()) && !videoBroken) {
@@ -1804,6 +1806,7 @@ int App::run() {
             renderSettings_.resolutionScale = std::min(renderSettings_.resolutionScale, turbo_ ? std::min(motionResolution(), 0.75f) : motionResolution());
         hardwareProfileDrawStart();
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
+        recordGrabView(fbW, fbH);          // Record video, 3D view only (PanelRecord.cpp)
         if (snapshotEnv && *snapshotEnv && (sm.moving || sm.releasing)) {
             // Three points of the stroke, and the end (the frame the last dab reached the screen).
             const double u = sm.moving ? (seconds() - sm.start) / double(options_.measureStroke) : 2.0;
@@ -1842,7 +1845,7 @@ int App::run() {
             for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeBefore[k]);
         }
         captureGlassBackdrop(fbW, fbH);
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        recordRenderUi(fbW, fbH); // the UI (and Record video's frame of the whole window)
         if (probeUi) {
             for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeAfter[k]);
             gl::BindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(readFboBefore));
@@ -2320,6 +2323,7 @@ void App::windowVisibilityEvent(const SDL_Event& event) {
 #endif
 
 void App::saveForBackground() {
+    stopRecording(); // (Record video: the file is finished while the app can still write)
     // Android and iPadOS may end a background app without a word: the sculpt and the preferences are saved now, not in
     // the next autosave interval (the restore offer brings the sculpt back at the next start).
     touchReset();
@@ -4935,6 +4939,7 @@ void App::drawUi() {
     drawRenderBridgeOverlay(); // the Render window, the render helper prompt (PanelRenderBridge.cpp)
     drawStillRenderOverlay();  // the Still Render window (PanelStillRender.cpp)
     drawTurntableUi();         // File > Export > Turntable video (PanelTurntable.cpp)
+    drawRecordUi();            // File > Record video (PanelRecord.cpp)
     drawSculptableOverlay(); // Make sculptable: crop box, face landmarks (PanelSculptable.cpp)
     drawCaptureOverlay();    // Capture from view: the square, the result window (PanelKelvinlet.cpp)
     drawGradientOverlay();   // Line Gradient: the line and its end handles (LineGradient.cpp)

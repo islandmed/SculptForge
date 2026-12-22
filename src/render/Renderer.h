@@ -312,6 +312,9 @@ public:
 
     // Persistent offscreen target (4x MSAA) for recording: draw between these calls.
     bool beginCapture(int width, int height, std::string& error);
+    // The framebuffer to read what is drawn now from: the one bound for drawing, or, mid-capture, the multisample
+    // capture resolved.
+    unsigned readableFramebuffer();
     void endCapture(std::vector<uint8_t>& rgba); // top-down RGBA rows
     // Between draw() and the interface drawn over it: the view's shadows and AO into the capture (never on the UI).
     void captureViewDrawn();

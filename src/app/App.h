@@ -1977,6 +1977,17 @@ private:
     void drawTurntableUi();
     double turntableTestValue(const std::string& name); // turntable_running, _window, _frame, _frames, _ok, _ms_per_frame, _bytes
     std::shared_ptr<struct TurntableUi> turntable_;
+    // File > Record video... (PanelRecord.cpp, ai/ScreenRecorder.h): the window or the 3D view to an MP4 while working.
+    // None of it on Android (no video encoder there): record_ stays null.
+    void registerRecordUi();
+    void drawRecordUi();       // the window of choices, and the Stop recording button
+    void startRecording();
+    bool recordingVideo() const;
+    void stopRecording();      // saves what was recorded (also on quit and when the app goes to the background)
+    void recordGrabView(int fbW, int fbH); // after the 3D view is drawn, before the UI
+    void recordRenderUi(int fbW, int fbH); // draws the UI; the whole-window frame is read before the Stop button goes on top
+    double recordTestValue(const std::string& name); // recording, record_window, record_frames, record_width, record_height, record_saved
+    std::shared_ptr<struct RecordUi> record_;
     std::string lastExportFolder_; // where the last export went: the default folder for baked maps
     // Cached UV wireframe of the active Part for the UV view: segments in 0..1 UV space.
     std::vector<glm::vec2> uvLines_;

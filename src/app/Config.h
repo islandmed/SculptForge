@@ -171,6 +171,13 @@ struct UiPrefs {
     bool showViewFigure = kViewFigureShownByDefault;
     int viewFigureKind = 0;            // ... which figure: 0 the head, 1 the skull, 2 the user's model (ViewFigureKind, core/ViewFigure.h)
     bool screencastKeys = false;       // Draw > Camera > Screencast keys: pressed keys and buttons in a corner of the canvas (ScreencastKeys.h)
+    // File > Record video (PanelRecord.cpp).
+    bool recordViewOnly = false;       // the 3D view without the menus and panels
+    int recordFps = 30;                // 30 or 60
+    std::string recordFolder;          // "" = Videos/SculptForge
+    bool recordLogo = true;            // a logo in a corner
+    int recordLogoCorner = 3;          // ai::LogoCorner (bottom right)
+    std::string recordLogoFile;        // "" = the SculptForge logo
     // Draw > Camera > Corner gizmo: what the disc in the corner shows while showAxes is on: -1 by layout (Classic the
     // X / Y / Z axes, SculptForge the orientation widget), 0 the axes, 1 the orientation widget (OrientationWidget.h).
     int cornerWidget = -1;

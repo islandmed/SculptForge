@@ -4514,6 +4514,18 @@ void Renderer::captureViewDrawn() {
     gl::BindFramebuffer(GL_FRAMEBUFFER, captureFbo_[0]);
 }
 
+unsigned Renderer::readableFramebuffer() {
+    constexpr GLenum kDrawFramebufferBinding = 0x8CA6;
+    GLint draw = 0;
+    gl::GetIntegerv(kDrawFramebufferBinding, &draw);
+    if (!captureFbo_[0] || GLuint(draw) != captureFbo_[0]) return unsigned(draw);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, captureFbo_[0]);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, captureFbo_[1]);
+    gl::BlitFramebuffer(0, 0, captureW_, captureH_, 0, 0, captureW_, captureH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, captureFbo_[0]);
+    return captureFbo_[1];
+}
+
 void Renderer::endCapture(std::vector<uint8_t>& rgba) {
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, captureFbo_[0]);
     gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, captureFbo_[1]);

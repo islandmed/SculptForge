@@ -114,6 +114,25 @@ sculptforge-cli -c 'open path=bust.sfproj; export_fbx path=bust.fbx lods=3 ratio
 sculptforge-cli -c 'open path=bust.sfproj; export_stl path=bust.stl; export_ply path=bust.ply'
 ```
 
+## Record video
+
+**File > Record video...** saves an MP4 of what you do while you work: for a tutorial, a progress post or a bug report.
+There is no sound, and the video stays on your computer.
+
+1. **Record**: the **Whole app window** (menus and panels included) or the **3D view only**.
+2. **Frame rate**: 30 (the default) or 60.
+3. **Folder**: **Videos > SculptForge** unless you choose another. Each recording gets its own name with the date and
+   time; nothing is replaced.
+4. **Logo in a corner**: on by default, in any of the four corners. **Choose image...** puts your own PNG or JPG there,
+   **Use the SculptForge logo** goes back, and unticking the box leaves it out.
+5. **Start recording**. A red **Stop recording** button with the time stays at the top of the canvas; it is not in the
+   video. **File > Stop recording** does the same, and quitting SculptForge saves the video too.
+
+The pointer is drawn as a ring, filled while a button or the pen is down. With **3D view only** the video is the model
+without the panels, the brush circle or the gizmo. A panel you moved into a window of its own is not recorded. The longer
+side is at most 1920 pixels. Windows 10/11, macOS and iPad need nothing installed; Linux needs ffmpeg (SculptForge shows
+the steps). Not on Android yet. With Classic's File menu, find it with Search (**F3**): "Record video".
+
 ## Turntable video and GIF
 
 **File > Export > Turntable video...** turns the model once round (360 degrees) and writes ONE file you can post: an MP4
