@@ -564,3 +564,18 @@ TEST(store_own_once_drops_every_plan) {
     ownOnce(bought);
     CHECK(bought.unlock && bought.trialStart == kNow && gateNow(bought, Cache{}, kNow, false) == Gate::Member);
 }
+
+// An unverified purchase never counts, but the screen hears of it; the testers' line passes through, printable and bounded.
+TEST(apple_fold_an_unverified_unlock_is_said_and_never_counts) {
+    Snapshot s = folded(apple(std::string("purchases=ok\nunverified=1\nfacts=build 1; now 0/1/0\ntxn=") + kUnlockProduct + ",0,0,owned,0,0,1\n"));
+    CHECK(s.unverified && !s.unlock && s.facts == "build 1; now 0/1/0");
+    CHECK(gateNow(s, Cache{}, kNow, false) == Gate::Locked);
+    membersOnly(s);
+    CHECK(!s.unverified);
+    CHECK(parsed(snap("facts=" + std::string(600, 'a') + "\n")).facts.size() == kFactsMax);
+    CHECK(parsed(snap("facts=a\x01\xc3\xa9z\n")).facts == "az");
+    // A refunded purchase never counts, whichever line comes first; a new one bought after the refund does.
+    const std::string gone = std::string("txn=") + kUnlockProduct + ",1,0,revoked,0,0,1\n", owned = std::string("txn=") + kUnlockProduct + ",1,0,owned,0,0,1\n";
+    CHECK(!folded(apple("purchases=ok\n" + gone)).unlock);
+    CHECK(folded(apple("purchases=ok\n" + gone + owned)).unlock);
+}

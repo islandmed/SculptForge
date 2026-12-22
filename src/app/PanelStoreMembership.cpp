@@ -188,10 +188,17 @@ void App::tickStoreBilling(int64_t now, double t) {
             // was bought a poll before it says "done")
             const bool bought = storeSnap_.flow == store::Flow::Done || (own && storeSnap_.flow == store::Flow::Open);
             if (!wasMember && storeMember() && bought) status_ = tr("Thank you for becoming a member!");
-            else if (!wasUnlocked && storeUnlocked() && bought) status_ = tr("Thank you! SculptForge is unlocked.");
-            else if (!hadTrial && storeCache_.trialStart > 0 && bought) {
+            else if (!wasUnlocked && storeUnlocked() && bought) {
+                status_ = tr("Thank you! SculptForge is unlocked.");
+                storeBought_ = StoreBought::App;
+                storeBoughtScroll_ = true;
+                redrawIn(0.0);
+            } else if (!hadTrial && storeCache_.trialStart > 0 && bought) {
                 status_ = tr("Your free 7-day trial has started.");
                 storeTrialTold_ = true;
+                storeBought_ = StoreBought::Trial;
+                storeBoughtScroll_ = true;
+                redrawIn(0.0);
             }
             if (!hadTrial && storeCache_.trialStart > 0) storeRestore_ = RestoreAsk::None; // (Restore found a running trial)
             // Once a run, while the trial is what lets the person in: how long is left.
@@ -206,6 +213,20 @@ void App::tickStoreBilling(int64_t now, double t) {
     settleStoreRestore();
 }
 
+namespace {
+const char* unverifiedText() {
+    return tr("%s lists your purchase, but this device couldn't verify it, so it doesn't count yet. Restart the device, then try "
+              "Restore purchases again.");
+}
+// A line that names the store, also as its first word ("The App Store finished...").
+std::string storeSentence(const char* text) {
+    char line[600];
+    std::snprintf(line, sizeof line, text, storeName());
+    if (line[0] >= 'a' && line[0] <= 'z') line[0] = char(line[0] - 'a' + 'A');
+    return line;
+}
+} // namespace
+
 // The answer to Restore purchases: the first one newer than the press, once the App Store's sync is over. A membership or
 // the app's purchase opens the screen by itself and a waiting payment has its own line; anything else is said under the button.
 void App::settleStoreRestore() {
@@ -217,7 +238,7 @@ void App::settleStoreRestore() {
     if (!answered && ImGui::GetTime() - storeRestoreSince_ < 2.0 * store::kDecideWaitSeconds) return;
     if (s.restore == "cancelled") storeRestore_ = RestoreAsk::None; // (they closed the App Store's password window)
     else if (!answered || !s.restore.empty() || s.purchases != store::Query::Ok) storeRestore_ = RestoreAsk::Failed;
-    else storeRestore_ = s.pending ? RestoreAsk::None : RestoreAsk::Nothing;
+    else storeRestore_ = s.pending ? RestoreAsk::None : s.unverified ? RestoreAsk::Unverified : RestoreAsk::Nothing;
     storeRestoreScroll_ = true;
     redrawIn(0.0);
 }
@@ -386,13 +407,15 @@ void App::drawStorePlans(bool gate) {
             }
         }
         ImGui::EndDisabled();
-        if (s.flow == store::Flow::Error && !s.error.empty()) storeNote(s.error.c_str());
+        if (own) drawStoreOutcome(); // (not dimmed with the buttons while the store's window is open)
+        if (!own && s.flow == store::Flow::Error && !s.error.empty()) storeNote(s.error.c_str());
     }
     if (storebilling::ownOffered()) storeGap();
     if (storeButton(tr("Restore purchases##store.restore"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
         store::Snapshot before; // (read now: the polled one may be half a second old)
         storeRestoreGen_ = store::parseSnapshot(storebilling::state(), before).empty() ? before.gen : storeSnap_.gen;
         storeRestore_ = RestoreAsk::Asking;
+        storeAsked_ = StoreBought::None; // (its answer replaces the last window's)
         storeRestoreSince_ = ImGui::GetTime();
         storebilling::restore(); // (the App Store syncs with the account first)
         storeForeground(); // (also a decision point: what the store says now counts)
@@ -420,14 +443,14 @@ void App::drawStoreRestoreAnswer(float width) {
         redrawIn(0.5);
         return;
     }
-    char text[600];
-    std::snprintf(text, sizeof text,
-                  storeRestore_ == RestoreAsk::Nothing
+    const std::string text = storeSentence(
+                  storeRestore_ == RestoreAsk::Unverified
+                      ? unverifiedText()
+                  : storeRestore_ == RestoreAsk::Nothing
                       ? tr("No purchases found. If you bought with another account, sign in to it in %s, then try again.")
-                      : tr("Restore didn't work: couldn't reach %s. Check the connection and that you are signed in, then try again."),
-                  storeName());
+                      : tr("Restore didn't work: couldn't reach %s. Check the connection and that you are signed in, then try again."));
     ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
-    ImGui::TextWrapped("%s", text);
+    ImGui::TextWrapped("%s", text.c_str());
     ImGui::PopStyleColor();
     const bool ok = storeButton(tr("OK##store.restore_ok"), ImVec2(width, ui::TouchHit(ImGui::GetFrameHeight())));
     if (storeRestoreScroll_) { // (a sideways phone scrolls the screen: OK comes up whole; where all fits, nothing moves)
@@ -451,8 +474,11 @@ void App::drawStoreOwnChoices() {
     const float w = ImGui::GetContentRegionAvail().x;
     const bool included = storeAppIncluded(); // (nothing to buy)
     const float tall = ui::TouchHit(ImGui::GetFrameHeight()) * 1.25f; // (the two ways to get the app lead)
-    const auto failed = [&] {
-        status_ = std::string(storeName()) + ": " + tr("the purchase window didn't open; try again in a moment");
+    const auto pressed = [&](StoreBought what, bool opened) {
+        storeAsked_ = opened ? what : StoreBought::None;
+        storeRestore_ = RestoreAsk::None;
+        storeNextPoll_ = 0.0; // (the last window's end is not this one's)
+        if (!opened) status_ = std::string(storeName()) + ": " + tr("the purchase window didn't open; try again in a moment");
     };
     // The free trial (once). Before it starts it says how long, what stops and what owning costs (App Review 3.1.1), so it
     // waits for the store's price.
@@ -460,7 +486,7 @@ void App::drawStoreOwnChoices() {
         storeTrial() == store::Trial::None) {
         char label[200];
         std::snprintf(label, sizeof label, tr("Try free for %d days##store.trial"), store::kTrialDays);
-        if (storeButton(label, ImVec2(w, tall), StoreLook::Main) && !storebilling::buyTrial()) failed();
+        if (storeButton(label, ImVec2(w, tall), StoreLook::Main)) pressed(StoreBought::Trial, storebilling::buyTrial());
         char text[400];
         std::snprintf(text, sizeof text,
                       tr("The whole app for %d days, nothing to pay. After that, sculpting stops until you own it (%s, one "
@@ -473,9 +499,35 @@ void App::drawStoreOwnChoices() {
     if (!s.priceUnlock.empty() && !included) {
         char label[200];
         std::snprintf(label, sizeof label, tr("Own it, %s##store.unlock"), unbrokenPrice(s.priceUnlock).c_str()); // (never split over two lines)
-        if (storeButton(label, ImVec2(w, tall), StoreLook::Second) && !storebilling::buyUnlock()) failed();
+        if (storeButton(label, ImVec2(w, tall), StoreLook::Second)) pressed(StoreBought::App, storebilling::buyUnlock());
         storeNote(tr("One payment, no subscription. The app is yours to keep."));
     }
+}
+
+// Every end of a purchase window is said on the screen (owner 12-21: paid, and nothing changed). A waiting payment has its own
+// line in drawStorePlans; one that worked shows as owned or on trial.
+void App::drawStoreOutcome() {
+    const store::Snapshot& s = storeSnap_;
+    if (storeAppIncluded()) return;
+    const char* text = nullptr;
+    if (s.unverified && storeRestore_ != RestoreAsk::Unverified)
+        text = unverifiedText();
+    else if (storeAsked_ == StoreBought::None || s.flow == store::Flow::Idle)
+        return;
+    else if (storeAsked_ == StoreBought::Trial && storeTrial() != store::Trial::None)
+        return;
+    else if (s.flow == store::Flow::Open)
+        text = tr("Not finished yet: confirm it in the window of %s. Nothing is charged until you do.");
+    else if (s.flow == store::Flow::Cancelled)
+        text = tr("The purchase wasn't finished in the window of %s: nothing was charged. Press the button again to finish it.");
+    else if (s.flow == store::Flow::Error)
+        text = tr("%s didn't complete the purchase. Try again, or press Restore purchases if you were charged.");
+    else
+        text = tr("%s finished, but doesn't list the purchase yet. Wait a minute, then press Restore purchases.");
+    if (!text) return;
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
+    ImGui::TextWrapped("%s", storeSentence(text).c_str());
+    ImGui::PopStyleColor();
 }
 
 // SCULPTFORGE_STORE_OWN: what the gate screen says above the choices.
@@ -536,6 +588,21 @@ void App::drawStoreTerms() {
 #endif
 }
 
+// Said in the window itself, big and on top; right after the purchase with an OK button that closes the window.
+void App::drawStoreThanks(const char* text) {
+    if (storeBoughtScroll_) ImGui::SetScrollY(0.0f); // (a sideways phone or iPad may have scrolled down to the button)
+    storeBoughtScroll_ = false;
+    const float scale = ImGui::GetCurrentWindow()->FontWindowScale;
+    ImGui::SetWindowFontScale(scale * 1.25f);
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
+    ImGui::SetWindowFontScale(scale);
+    if (storeBought_ == StoreBought::None) return;
+    const ImVec2 size(ImGui::GetContentRegionAvail().x, ui::TouchHit(ImGui::GetFrameHeight()));
+    if (storeButton(tr("OK##store.bought_ok"), size, StoreLook::Main)) showStoreMembership_ = false;
+}
+
 void App::drawStoreMembershipPrefs() {
     const store::Snapshot& s = storeSnap_;
     const float w = ImGui::GetContentRegionAvail().x;
@@ -564,15 +631,22 @@ void App::drawStoreMembershipPrefs() {
         ImGui::TextWrapped("%s", tr("A membership funds SculptForge's development: new tools, fixes and the apps on every device."));
         ImGui::Spacing();
     } else if (storeUnlocked()) { // owned
-        ImGui::TextWrapped("%s", tr("SculptForge is unlocked on this device. Thank you!"));
+        drawStoreThanks(tr("You own SculptForge. Thank you!"));
         ImGui::Spacing();
     } else if (storeTrial() == store::Trial::Running) {
+        if (storeBought_ == StoreBought::Trial) drawStoreThanks(tr("Your free 7-day trial has started."));
         ImGui::TextWrapped(tr("Free trial, days left: %d"), store::trialDaysLeft(storeCache_, storeSnap_, memberClock()));
         ImGui::Spacing();
     }
     if (storebilling::enabled()) drawStorePlans(false);
     if (storebilling::enabled() && storebilling::ownOffered()) storeGap();
     if (membersignin::enabled()) drawMemberSignin(false);
+    // Our diagnosis builds, in the sandbox: what the App Store answered, to screenshot or copy.
+    if (storebilling::factsShown() && !s.facts.empty() && !s.environment.empty() && s.environment != "Production") {
+        ImGui::Spacing();
+        storeNote(s.facts.c_str());
+        if (storeButton(tr("Copy##store.copy_facts"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) ImGui::SetClipboardText(s.facts.c_str());
+    }
 }
 
 void App::drawStoreMembership() {
@@ -581,7 +655,10 @@ void App::drawStoreMembership() {
         drawStoreGate();
         return;
     }
-    if (!showStoreMembership_) return;
+    if (!showStoreMembership_) {
+        storeBought_ = storeAsked_ = StoreBought::None; // (said, or bought on the first screen, which closed by itself)
+        return;
+    }
     const CanvasRect safe = safeRect(); // (inside the safe area, and on a finger layout wider and with bigger text: FirstLoad.h)
     const float boost = firstLoadTextBoost(touchLayout(), uiScale_);
     const float w = firstLoadNoteWidth(touchLayout(), 440.0f * boost, uiScale_, safe.w, std::min(safe.w, safe.h), 8.0f * uiScale_);

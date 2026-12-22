@@ -104,6 +104,12 @@ std::string parseSnapshot(std::string_view text, Snapshot& out) {
             s.clockFloor = number(v, n) ? n : 0;
         } else if (k == "key") {
             s.keyMissing = v == "missing";
+        } else if (k == "unverified") {
+            s.unverified = flag(v);
+        } else if (k == "facts") {
+            s.facts.clear();
+            for (const char ch : v.substr(0, kFactsMax))
+                if (ch >= 0x20 && ch < 0x7f) s.facts += ch;
         } else if (k == "env") {
             s.environment = cleanValue(v);
         } else if (k == "error") {
@@ -119,7 +125,7 @@ std::string parseSnapshot(std::string_view text, Snapshot& out) {
 }
 
 void membersOnly(Snapshot& s) {
-    s.unlock = s.trialSold = false;
+    s.unlock = s.trialSold = s.unverified = false;
     s.trialStart = s.trialSeen = 0;
     s.priceUnlock.clear();
 }

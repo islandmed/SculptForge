@@ -49,6 +49,9 @@ option(SCULPTFORGE_STORE_GATE "Members-only store build: the store subscription 
 # The app's own 7-day trial and a one-time purchase, no plans (core/StoreMembership.h ownOnce; owner 12-20). The store scripts
 # turn it on (scripts/ios-build.sh, android-build.sh --play); OFF, a store build sells the membership and is members only.
 option(SCULPTFORGE_STORE_OWN "Store builds: a 7-day app trial and a one-time purchase instead of the plans" OFF)
+# Our own diagnosis only, never in a build that goes to a store or to testers' review: Purchase and restore in the App Store's sandbox
+# shows one line with what the App Store answered (product names and counts, no ids or account; src/app/IosStoreKit.swift).
+option(SCULPTFORGE_STORE_FACTS "iPad store builds: a line with the App Store's raw answer (diagnosis only)" OFF)
 # Member sign-in (core/MemberToken.h, app/MemberSignin.h, docs/design/member-signin.md): a member enters the member code from
 # their welcome mail and the app keeps a signed token from our sign-in service (services/member-worker). ON for the Android
 # builds for members: the members' APK (scripts/android-build.sh --members, where it is the members-only gate on its own)
@@ -642,6 +645,9 @@ if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
     set(_sf_swift_flags "")
     if(SCULPTFORGE_STORE_OWN)
       set(_sf_swift_flags -DSF_STORE_OWN)
+      if(SCULPTFORGE_STORE_FACTS)
+        list(APPEND _sf_swift_flags -DSF_STORE_FACTS)
+      endif()
     endif()
     set(_sf_swift_lib_a ${CMAKE_CURRENT_BINARY_DIR}/libsf_storekit.a)
     add_custom_command(OUTPUT ${_sf_swift_lib_a}
@@ -666,7 +672,7 @@ if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
   # The store's billing and the cut-over: on this one file only (app/StoreBilling.h), so the Play and F-Droid builds of one
   # native folder differ by one object.
   set_source_files_properties(src/app/StoreBilling.cpp PROPERTIES COMPILE_DEFINITIONS
-    "SF_STORE_BILLING=$<BOOL:${SCULPTFORGE_STORE_BILLING}>;SF_STORE_GATE=$<BOOL:${SCULPTFORGE_STORE_GATE}>;SF_STORE_OWN=$<BOOL:${SCULPTFORGE_STORE_OWN}>")
+    "SF_STORE_BILLING=$<BOOL:${SCULPTFORGE_STORE_BILLING}>;SF_STORE_GATE=$<BOOL:${SCULPTFORGE_STORE_GATE}>;SF_STORE_OWN=$<BOOL:${SCULPTFORGE_STORE_OWN}>;SF_STORE_FACTS=$<BOOL:${SCULPTFORGE_STORE_FACTS}>")
   set_source_files_properties(src/app/MemberSignin.cpp PROPERTIES COMPILE_DEFINITIONS
     "SF_MEMBER_SIGNIN=$<BOOL:${SCULPTFORGE_MEMBER_SIGNIN}>;SF_STORE_BILLING=$<BOOL:${SCULPTFORGE_STORE_BILLING}>")
   if(MSVC)
@@ -2491,7 +2497,7 @@ if(SCULPTFORGE_BUILD_TESTS)
         sculptforge_store_test(own_second_start own_second_start 2048x2732)
         set_tests_properties(ui_store_own_second_start PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SDL_VIDEO_DRIVER=offscreen")
         foreach(flow unlock_gate_options unlock_buy unlock_owned unlock_restore
-                     unlock_no_plans unlock_offline_nothing unlock_not_sold trial_start trial_over
+                     unlock_no_plans unlock_offline_nothing unlock_not_sold unlock_outcomes trial_start trial_start_window trial_over
                      trial_ends_work_kept trial_clock_back trial_restore)
           sculptforge_store_test(${flow} ${flow} 1280x900)
         endforeach()

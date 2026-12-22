@@ -52,6 +52,7 @@ inline constexpr int64_t kTrialSeconds = kTrialDays * int64_t(86400);
 inline constexpr size_t kSnapshotMax = 4096;            // bytes; a longer snapshot is refused as a whole
 inline constexpr size_t kAppleRawMax = 4096;            // the App Store glue's raw text
 inline constexpr size_t kValueMax = 48;                 // bytes per value (price text, error text), cut on a UTF-8 boundary
+inline constexpr size_t kFactsMax = 400;                // the testers' facts line, printable ASCII
 inline constexpr int64_t kOfflineGraceSeconds = 14 * 86400;
 inline constexpr int64_t kClockSlackSeconds = 86400;
 inline constexpr int64_t kRefreshSeconds = 6 * 3600;    // the purchases are asked again this often while the app runs
@@ -83,6 +84,8 @@ struct Snapshot {
     bool keyMissing = false;     // the build carries no store verification key: nothing can verify (fail closed)
     std::string environment;     // the App Store's environment ("Sandbox" in TestFlight and the simulator): shown to testers, never required
     std::string error;           // the store's last error, short, for the window's small print
+    bool unverified = false;     // the store lists the app's purchase, but it failed verification (it never counts; the screen says so)
+    std::string facts;           // testers' line (the App Store's sandbox only): counts and outcomes, no ids
     std::string restore;         // Restore Purchases: "asking" (at work), "failed" or "cancelled"; the App Store only
 };
 

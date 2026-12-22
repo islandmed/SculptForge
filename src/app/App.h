@@ -848,13 +848,18 @@ private:
     double storeDecideSince_ = 0.0;              // ImGui time of the last decision point (start, back in front)
     bool storeGateLocked_ = false;
     // Restore purchases was pressed: what the screen says under the button until OK (PanelStoreMembership.cpp).
-    enum class RestoreAsk { None, Asking, Nothing, Failed };
+    enum class RestoreAsk { None, Asking, Nothing, Unverified, Failed };
     RestoreAsk storeRestore_ = RestoreAsk::None;
     uint32_t storeRestoreGen_ = 0;               // the store's answers before the press
     double storeRestoreSince_ = 0.0;             // ImGui time of the press
     bool storeRestoreScroll_ = false;            // the answer just came: bring it into view
     std::chrono::steady_clock::time_point storeTickedAt_{}; // the app trial counts running time too (store::tickTrial)
     bool storeTrialTold_ = false;                // the days left were said this run
+    // What was just bought here: the open window says it on top until OK or closed (the status line behind it is easy to miss).
+    enum class StoreBought { None, Trial, App };
+    StoreBought storeAsked_ = StoreBought::None; // the button last pressed: how its purchase window ended is said until the window closes
+    StoreBought storeBought_ = StoreBought::None;
+    bool storeBoughtScroll_ = false;             // it was bought this moment: bring the window's top into view
     // Member sign-in (the Android builds for members: app/MemberSignin.h, core/MemberToken.h, PanelMemberSignin.cpp). The
     // token is checked again against this install before it counts (signinRestored_). Off in every other build.
     membertoken::State signinToken_;             // project.json
@@ -897,6 +902,8 @@ private:
     void settleStoreRestore();                   // the store has answered a Restore: what to say
     void drawStoreRestoreAnswer(float width);    // ...said under the button, with OK
     void storeGap() const;
+    void drawStoreOutcome();  // how the last purchase window ended, when it isn't owned or on trial after it
+    void drawStoreThanks(const char* text); // the window's first lines after a purchase or the trial's start
     void drawStoreOwnChoices();                  // SCULPTFORGE_STORE_OWN: the app trial and "Own it"
     void drawStoreOwnGateText(const std::function<void()>& underFirstLine); // SCULPTFORGE_STORE_OWN: what the gate screen says
     bool storeAnswerDue(double t) const;         // the store or the sign-in service owes an answer: frames to read it on
