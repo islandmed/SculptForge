@@ -6,6 +6,30 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.21] - 2026-12-21
+
+### Added
+- The 2027 bar's **More** holds **Dynamic** (dynamic topology) beside **Detail**, each with a star that puts it on the
+  bar.
+
+### Changed
+- Nothing a desktop user sees: store builds ask the member sign-in service less often when you switch between apps.
+
+### Fixed
+- 2027 interface: **Add to the top shelf** put the item at the end of the tool row, behind its **Options** button, and
+  the status line still said "Added to the shelf"; adding to the left shelf or the brush row, which this layout folds,
+  landed out of sight too. An added item now goes where it shows, flashes, an item already there moves instead of
+  being added twice, and the status line names the shelf (or the button it is under, or why it does not show).
+- 2027 interface: **Solo** was hidden inside the **View** button; it is a button of its own on the view rail again.
+- With the Blender or Maya keys, the Brush palette still said **Invert (Alt)** and the Add / Sub help said Alt flips a
+  stroke; both now name Ctrl, the key those styles invert with.
+- Android: your sculpt is saved the moment you switch away from the app and comes back as it was, even when Android
+  closed the app meanwhile; coming back also checks your membership again.
+- Store builds: buying the app shows right away, also when the store was being asked at that moment, and the open
+  window says so.
+- Nothing a desktop user sees: store builds keep saying "Not finished yet" when their purchase window is closed and
+  opened again while the store's own window is open, and name the store without the English "the" in other languages.
+
 ## [0.16.20] - 2026-12-21
 
 ### Fixed
