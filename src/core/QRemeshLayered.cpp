@@ -883,12 +883,21 @@ PieceCheck checkPiece(const QuadMesh& m, const WorkMesh& piece, const TriangleBV
     return c;
 }
 
+bool layeredTaken(double wantQuads, const QRemeshOptions& opt) {
+    return opt.method == QRemeshMethod::V2 && (opt.layoutQuads > 0 || (opt.layoutQuads == 0 && wantQuads > double(kQRemeshLayeredFrom)));
+}
+
+int layeredSide(double wantQuads, const QRemeshOptions& opt) {
+    const double layoutQuads = double(opt.layoutQuads > 0 ? opt.layoutQuads : kQRemeshLayoutQuads);
+    return wantQuads <= 1.5 * layoutQuads ? 1 : std::max(2, int(std::ceil(std::sqrt(wantQuads / layoutQuads))));
+}
+
 bool remeshPieceLayered(const WorkMesh& piece, int axis, double wantQuads, const QRemeshOptions& opt, float diag,
                         const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report, FieldPieceResult& out,
                         bool& cancelled, PieceCheck* check) {
     static const bool timing = std::getenv("SF_QREMESH_TIMING") != nullptr;
-    const double layoutQuads = double(opt.layoutQuads > 0 ? opt.layoutQuads : kQRemeshLayoutQuads);
-    if (wantQuads <= 1.5 * layoutQuads) return remeshPieceV2(piece, axis, wantQuads, opt, diag, guides, report, out, cancelled);
+    const int first = layeredSide(wantQuads, opt);
+    if (first == 1) return remeshPieceV2(piece, axis, wantQuads, opt, diag, guides, report, out, cancelled);
     // A closed guide, or one whose two ends lie on the symmetry plane (half of a loop): remeshPieceV2 refuses it at any size, so no
     // layout has it; the caller's next method holds it.
     for (const QRemeshGuide& g : guides) {
@@ -912,7 +921,6 @@ bool remeshPieceLayered(const WorkMesh& piece, int axis, double wantQuads, const
     if (!surface.build(piece.P, piece.T, [&] { return step(at); })) return false;
     const float h = float(std::sqrt(area / wantQuads));
     const int smooth = std::getenv("SF_QR_RELAX") ? std::atoi(std::getenv("SF_QR_RELAX")) : 0;
-    const int first = std::max(2, int(std::ceil(std::sqrt(wantQuads / layoutQuads))));
     Layout base;
     SegmentBVH lines, openLines;
     int n = first, attempts = 0;

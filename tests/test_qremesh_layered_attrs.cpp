@@ -600,3 +600,48 @@ TEST(qremesh_layered_attrs_invariant_pieces_and_parts) {
         CHECK(reg.execute(doc, "undo", {}).ok);
     }
 }
+
+// Small pieces beside a big one (eyes, teeth, buttons): a layout refined n x n has only a few quads for them, so they get a map of their
+// own: as dense as the one map makes them and no dent, whatever n is.
+TEST(qremesh_layered_attrs_invariant_small_pieces) {
+    constexpr double kWant = 60000.0;
+    for (double share : {110.0, 200.0, 400.0}) {
+        const float r = float(std::sqrt(share / kWant));
+        Mesh src = makeQuadSphere(120, 2.0f);
+        const Mesh ball = makeQuadSphere(24, 2.0f);
+        for (int k = 0; k < 4; ++k) {
+            const uint32_t base = uint32_t(src.vertexCount());
+            for (const glm::vec3& p : ball.positions) src.positions.push_back(p * r + glm::vec3(2.0f + float(k), 0.0f, 0.0f));
+            for (const glm::uvec3& t : ball.triangles) src.triangles.push_back(t + glm::uvec3(base));
+        }
+        src.quadPartners.clear();
+        src.rebuildTopology();
+        src.recomputeAllNormals();
+        double oneMap = 0.0;
+        for (int layout : {kOneMap, 4000, 1300, 620}) { // n = 1, 4, 7, 10
+            QRemeshOptions o;
+            o.targetQuads = int(kWant);
+            o.layoutQuads = layout;
+            QRemeshStats st;
+            std::string error;
+            Mesh out;
+            CHECK(qremesh(src, o, out, error, {}, &st));
+            size_t tris = 0;
+            float nearest = 9.0f, farthest = 0.0f;
+            for (const glm::uvec3& t : out.triangles) tris += out.positions[t.x].x > 1.5f;
+            for (const glm::vec3& p : out.positions)
+                if (p.x > 1.5f) {
+                    const float d = glm::length(p - glm::vec3(std::round(p.x), 0.0f, 0.0f)) / r;
+                    nearest = std::min(nearest, d), farthest = std::max(farthest, d);
+                }
+            const TopologyReport topo = topologyReport(out);
+            if (layout == kOneMap) oneMap = double(tris);
+            std::printf("  %4.0f quads by area, n %2.0f: small balls %zu triangles (%.2f of the one map), radius %.3f to %.3f, %zu in all, %zu legacy\n", share,
+                        layout == kOneMap ? 1.0 : std::ceil(std::sqrt(kWant / layout)), tris, double(tris) / oneMap, nearest, farthest, out.triangleCount(), st.fallbackPieces);
+            CHECK(topo.boundaryEdges == 0 && topo.nonManifoldEdges == 0);
+            CHECK(st.layeredPieces == (layout == kOneMap ? 0 : 1) && st.fallbackPieces == 0);
+            CHECK(std::abs(double(tris) - oneMap) <= 0.1 * oneMap);
+            CHECK(nearest >= 0.97f && farthest <= 1.03f);
+        }
+    }
+}

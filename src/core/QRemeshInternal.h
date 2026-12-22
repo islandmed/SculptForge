@@ -88,6 +88,9 @@ PieceCheck checkPiece(const QuadMesh& result, const WorkMesh& piece, const Trian
 // The same at a high Target (QRemeshOptions::layoutQuads, core/QRemeshLayered.cpp): a layout of some ten thousand quads from
 // remeshPieceV2, each refined into n x n on the sculpt. A low Target goes to remeshPieceV2 as it is. False only when
 // cancelled or when the piece has no area: a layout that doesn't come out clean is replaced by one that can't fail.
+// Whether a piece asked for this many quads goes to it, and the n it starts from (1: so few that it is the one map after all).
+bool layeredTaken(double wantQuads, const QRemeshOptions& opt);
+int layeredSide(double wantQuads, const QRemeshOptions& opt);
 bool remeshPieceLayered(const WorkMesh& piece, int axis, double wantQuads, const QRemeshOptions& opt, float diag,
                         const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
                         FieldPieceResult& out, bool& cancelled, PieceCheck* check = nullptr);

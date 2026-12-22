@@ -2270,6 +2270,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
     constexpr double kOwnFieldBelow = 100.0, kMinPieceQuads = 32.0;
     std::vector<WorkMesh> parts;
     std::vector<double> partArea, budget;
+    std::vector<uint8_t> ownMap; // per part: too small for the big ones' refined layout, so one map of its own
     {
         size_t count = 0;
         const std::vector<uint32_t> piece = pieceOfTriangles(work, count);
@@ -2304,6 +2305,38 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             smallBudget[i] = std::max(share * weight, kMinPieceQuads);
             smallTotal += smallBudget[i];
         }
+        // The big ones as a layout refined n x n: a piece of a few n^2 quads would get only a few of the layout's (dented, half as
+        // dense), so it is solved alone too, with the quads the shared map would give it: by its area, its size (as above, from the
+        // biggest piece's on) and its painted density.
+        std::vector<uint8_t> own(count, 0);
+        const double sharedBudget = smallTotal == 0.0 ? wantQuads : std::max(wantQuads - smallTotal, 0.5 * wantQuads);
+        if (const int side = qr::layeredTaken(sharedBudget, opt) ? qr::layeredSide(sharedBudget, opt) : 1; side > 1) {
+            std::vector<double> weight(count, 0.0); // area x density
+            for (size_t t = 0; t < work.T.size(); ++t) {
+                const glm::uvec3 tri = work.T[t];
+                double density = 0.5 * glm::length(glm::cross(work.P[tri.y] - work.P[tri.x], work.P[tri.z] - work.P[tri.x]));
+                if (!work.color.empty()) {
+                    const vec3 c = (work.color[tri.x] + work.color[tri.y] + work.color[tri.z]) / 3.0f;
+                    density *= std::exp2(2.0 * (std::clamp(c.x - std::max(c.y, c.z), 0.0f, 1.0f) - std::clamp(c.z - std::max(c.x, c.y), 0.0f, 1.0f)));
+                }
+                weight[piece[t]] += density;
+            }
+            double all = 0.0;
+            for (size_t i = 0; i < count; ++i) {
+                if (small[i]) continue;
+                if (opt.adaptive > 0.01f)
+                    weight[i] *= std::min(std::pow(std::sqrt(biggest / std::max(pieceArea[i], 1e-30)), 1.2 * double(opt.adaptive)), 4.9);
+                all += weight[i];
+            }
+            const double ownBelow = std::max(kOwnFieldBelow, 8.0 * side * side);
+            for (size_t i = 0; i < count; ++i) {
+                if (small[i] || pieceArea[i] >= biggest || wantQuads * pieceArea[i] / std::max(area, 1e-30) >= ownBelow) continue;
+                small[i] = own[i] = 1;
+                bigArea -= pieceArea[i];
+                smallBudget[i] = std::max(sharedBudget * weight[i] / std::max(all, 1e-30), kMinPieceQuads);
+                smallTotal += smallBudget[i];
+            }
+        }
         if (smallTotal == 0.0) {
             parts.push_back(std::move(work));
             partArea.push_back(bigArea);
@@ -2323,9 +2356,12 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
                 slot[i] = uint32_t(slots++);
                 partArea.push_back(pieceArea[i]);
                 budget.push_back(smallBudget[i]);
+                ownMap.resize(budget.size(), 0);
+                ownMap.back() = own[i];
             }
             parts = gatherPieces(work, piece, slot, slots);
         }
+        ownMap.resize(parts.size(), 0);
         work = WorkMesh{};
     }
     size_t totalTris = 0;
@@ -2361,7 +2397,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         qr::PieceCheck refusedCheck;
         const size_t fallbacksBefore = st.fallbackPieces;
         const float pieceEdge = float(std::sqrt(partArea[i] / std::max(want, 1.0)));
-        if (opt.method == QRemeshMethod::V2 && (opt.layoutQuads > 0 || (opt.layoutQuads == 0 && want > double(kQRemeshLayeredFrom)))) {
+        if (!ownMap[i] && qr::layeredTaken(want, opt)) {
             qr::FieldPieceResult fr;
             qr::PieceCheck check;
             bool cancelled = false;
@@ -2391,7 +2427,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             qr::FieldPieceResult fr;
             bool cancelled = false;
             // (a refused layout: one map tears at this size, its three tries are skipped for the legacy method)
-            const bool ok = opt.layoutQuads > 0 || !refused.mesh.quads.empty()
+            const bool ok = (opt.layoutQuads > 0 && !ownMap[i]) || !refused.mesh.quads.empty()
                                 ? false
                                 : qr::remeshPieceV2(parts[i], axis, want, opt, diag, guides, pieceReport, fr, cancelled);
             if (cancelled) {
