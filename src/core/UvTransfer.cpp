@@ -93,27 +93,46 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats, const
     TriangleBVH whole;
     if (!step(0.05f) || !whole.build(source.positions, source.triangles, still) || !step(0.15f)) return false;
     std::vector<TriangleBVH> trees(topo.islandCount);
-    const bool built = parallelForPolled(topo.islandCount, [&](size_t b, size_t e) {
-        std::vector<uint32_t> remap(source.positions.size(), ~0u);
-        for (size_t i = b; i < e; ++i) {
-            std::vector<glm::vec3> pos;
-            std::vector<glm::uvec3> tris;
-            std::vector<uint32_t> used;
-            for (uint32_t k = topo.islandOffsets[i]; k < topo.islandOffsets[i + 1]; ++k) {
-                glm::uvec3 tri = source.triangles[topo.islandTriangles[k]];
-                for (int c = 0; c < 3; ++c) {
-                    uint32_t& r = remap[tri[c]];
-                    if (r == ~0u) {
-                        r = uint32_t(pos.size());
-                        pos.push_back(source.positions[tri[c]]);
-                        used.push_back(tri[c]);
-                    }
-                    tri[c] = r;
+    // `remap`: ~0 at every point, and again so on return.
+    const auto buildTree = [&](size_t i, std::vector<uint32_t>& remap, const std::function<bool()>& stop) {
+        std::vector<glm::vec3> pos;
+        std::vector<glm::uvec3> tris;
+        std::vector<uint32_t> used;
+        for (uint32_t k = topo.islandOffsets[i]; k < topo.islandOffsets[i + 1]; ++k) {
+            glm::uvec3 tri = source.triangles[topo.islandTriangles[k]];
+            for (int c = 0; c < 3; ++c) {
+                uint32_t& r = remap[tri[c]];
+                if (r == ~0u) {
+                    r = uint32_t(pos.size());
+                    pos.push_back(source.positions[tri[c]]);
+                    used.push_back(tri[c]);
                 }
-                tris.push_back(tri);
+                tri[c] = r;
             }
-            trees[i].build(std::move(pos), std::move(tris));
-            for (uint32_t v : used) remap[v] = ~0u;
+            tris.push_back(tri);
+        }
+        for (uint32_t v : used) remap[v] = ~0u;
+        return trees[i].build(std::move(pos), std::move(tris), stop);
+    };
+    // The big islands from this thread: the build spreads its own work, and Cancel is asked inside it (one island of a 10M sculpt is
+    // seconds). The small ones side by side.
+    constexpr uint32_t kBigIsland = 200000;
+    const auto big = [&](size_t i) { return topo.islandOffsets[i + 1] - topo.islandOffsets[i] >= kBigIsland; };
+    {
+        std::vector<uint32_t> remap;
+        for (size_t i = 0; i < topo.islandCount; ++i) {
+            if (!big(i)) continue;
+            remap.resize(source.positions.size(), ~0u);
+            if (!still() || !buildTree(i, remap, still)) return false;
+            if (!step(0.15f + 0.15f * float(topo.islandOffsets[i + 1]) / float(sn))) return false;
+        }
+    }
+    const bool built = parallelForPolled(topo.islandCount, [&](size_t b, size_t e) {
+        std::vector<uint32_t> remap;
+        for (size_t i = b; i < e; ++i) {
+            if (big(i)) continue;
+            remap.resize(source.positions.size(), ~0u);
+            buildTree(i, remap, {});
         }
     }, [&](float f) { return step(0.15f + 0.15f * f); }, std::max<size_t>(1024, size_t(topo.islandCount) / 4));
     if (!built) return false;

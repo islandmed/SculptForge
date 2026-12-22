@@ -61,7 +61,7 @@ bool g_cacheValid = false;
 constexpr double kMeshBytesPerTriangle = 150.0;
 // A micro level, per micro triangle: about 0.6 grid points x (2 bytes + 1 of mask + 6 on the GPU) + undo.
 constexpr double kMicroBytesPerTriangle = 6.0;
-constexpr double kQuadRemeshBytesPerTriangle = 200.0, kQuadRemeshCarryBytesPerTriangle = 350.0, kQuadRemeshBytesPerQuad = 600.0;
+constexpr double kQuadRemeshBytesPerTriangle = 200.0, kQuadRemeshCarryBytesPerTriangle = 300.0, kQuadRemeshBytesPerQuad = 800.0;
 
 size_t systemAvailable() {
 #if defined(_WIN32)

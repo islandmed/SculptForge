@@ -242,7 +242,9 @@ int conjugateGradients(const ReducedOp& A, const std::vector<double>& b, const s
         if (converged) {
             if (it == 0) r0 = rn;
             const double way = std::log(r0 / (tol * bn));
-            best = std::max({best, double(it) / double(maxIt), way > 0.0 ? std::log(r0 / rn) / way : 0.0});
+            // (both ways count: the residual can rest for hundreds of iterations, and a good solve needs only a tenth of them)
+            const double down = way > 0.0 ? std::clamp(std::log(r0 / rn) / way, 0.0, 1.0) : 0.0;
+            best = std::max(best, 1.0 - (1.0 - double(it) / double(maxIt)) * (1.0 - down));
             converged(std::min(best, 1.0));
         }
         if (cancelled && cancelled()) { // every iteration (gh#226: a 2000-iteration solve held Cancel for minutes)
