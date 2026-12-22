@@ -5,6 +5,7 @@ key f
 key w
 expect_value gizmo_mode == 1
 wait 0.1
+snapshot
 expect_value gizmo_turned == 0
 expect_value gizmo_axis_y_y > 0.999
 expect_value part_max_x > 0.999

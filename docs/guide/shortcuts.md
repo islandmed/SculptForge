@@ -241,7 +241,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Frame Part | <kbd>Numpad .</kbd> | Fit the active Part in the view (Blender: View Selected; Maya keys: Alt+F). |
 | Front view | <kbd>Numpad 1</kbd> | Look at the model from the front (orthographic). |
 | Left view | <kbd>Ctrl</kbd>+<kbd>Numpad 3</kbd> | Look at the model's left side (orthographic). |
-| Move | <kbd>W</kbd> | Gizmo, Move: drag an arrow to move along an axis, a square to move in a plane, the centre to move in the view. Masked parts stay; Shift snaps to the grid; Alt+drag moves only the gizmo. W again: back to Draw. |
+| Move | <kbd>W</kbd> | Gizmo, Move: drag an arrow to move along an axis, a square to move in a plane, the centre to move in the view. Masked parts stay; Shift snaps to the grid; Alt+drag an arrow turns only the gizmo toward the pointer (Ctrl: 15 degree steps), Alt+drag a square or the centre moves only the gizmo. W again: back to Draw. |
 | Opposite side | <kbd>Numpad 9</kbd> | Look at the model from the other side. |
 | Orbit down | <kbd>Numpad 2</kbd> | Turn the view 15 degrees down under the model. |
 | Orbit left | <kbd>Numpad 4</kbd> | Turn the view 15 degrees to the left around the model. |
