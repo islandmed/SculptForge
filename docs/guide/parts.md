@@ -28,7 +28,7 @@ hiding, reordering, merging, combining with Booleans and splitting Parts, and ho
 
 The list is in **Tool > Parts**, which is open in the right tray by default.
 
-Each row shows a small picture of the Part, its name, its triangle count, its [Boolean](#booleans), its shading and an eye. The pictures are drawn from
+Each row shows a small picture of the Part, its name, its triangle count, its [Boolean](#booleans), its shading and an eye. Once a Part has UVs (or while the [UV Editor](uv-editor.md) is open), a **UV** mark shows which Parts have them, a dash the ones that don't. The pictures are drawn from
 the model the viewport already has on the graphics card, so they cost almost nothing even on very dense Parts,
 and they catch up a moment after you stop changing a Part (not during a stroke).
 

@@ -750,3 +750,31 @@ TEST(nightly_uv_unwrap_lion_head_by_sharp_edges) {
         CHECK(st.mean < 0.25f);
     }
 }
+
+TEST(uv_unwrap_all_parts_is_one_undo_step) {
+    Document doc = makeDoc(cube()); // Part 0: unwrapped by hand first, so it is left alone
+    CHECK(run(doc, "uv_unwrap", {{"method", std::string("facegroups")}}).ok);
+    const std::vector<glm::vec2> kept = doc.mesh.uvs;
+    doc.addPart(cube(), "B", false);
+    doc.addPart(cube(), "C", false);
+    CHECK(run(doc, "uv_unwrap", {{"all_parts", true}, {"method", std::string("facegroups")}}).ok);
+    CHECK(doc.activePart == 0);
+    CHECK(doc.partMesh(1).hasUvs());
+    CHECK(doc.partMesh(2).hasUvs());
+    CHECK(doc.partMesh(0).uvs == kept);
+    // Ctrl+Z on the Part that took none undoes the whole batch, not its own older unwrap.
+    CHECK(run(doc, "undo", {}).ok);
+    CHECK(!doc.partMesh(1).hasUvs());
+    CHECK(!doc.partMesh(2).hasUvs());
+    CHECK(doc.partMesh(0).uvs == kept);
+    CHECK(run(doc, "redo", {}).ok);
+    CHECK(doc.partMesh(1).hasUvs());
+    CHECK(doc.partMesh(2).hasUvs());
+    CHECK(doc.activePart == 0);
+    // Nothing left to do without redo; with it, every Part, and one undo brings the old layout back.
+    CHECK(!run(doc, "uv_unwrap", {{"all_parts", true}}).ok);
+    CHECK(run(doc, "uv_unwrap", {{"all_parts", true}, {"redo", true}, {"method", std::string("planar")}, {"margin", 64.0}}).ok);
+    CHECK(doc.partMesh(0).uvs != kept);
+    CHECK(run(doc, "undo", {}).ok);
+    CHECK(doc.partMesh(0).uvs == kept);
+}

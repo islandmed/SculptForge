@@ -4648,6 +4648,13 @@ constexpr Entry kSpanish[] = {
     {"Stretch", "Estiramiento"},
     {"Texel Density", "Densidad de téxeles"},
     {"Trim Sheet", "Trim sheet"},
+    {"Has UVs", "Tiene UV"},
+    {"No UVs", "Sin UV"},
+    {"Redo Parts with UVs", "Rehacer las Piezas con UV"},
+    {"Unwrap all Parts", "Desenvolver todas las Piezas"},
+    {"Unwrap all Parts (%d)", "Desenvolver todas las Piezas (%d)"},
+    {"Unwrap all Parts also unwraps the Parts that have UVs already.", "Desenvolver todas las Piezas también desenvuelve las que ya tienen UV."},
+    {"Unwrap every Part that has no UVs, hidden ones too, with the chosen method (Redo Parts with UVs: every Part). One undo step. Runs in the background (Cancel under the view stops it, and no UVs change).", "Desenvuelve cada Pieza sin UV, también las ocultas, con el método elegido (Rehacer las Piezas con UV: todas). Un solo paso de deshacer. Se ejecuta en segundo plano (Cancelar, bajo la vista, lo detiene y no cambia ninguna UV)."},
     {"Unwrap Selected", "Desenvolver selección"},
     // --- Brush palette (tools/i18n/coverage.py) ---
     {"Filter brushes", "Filtrar pinceles"},
