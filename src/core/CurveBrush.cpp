@@ -545,7 +545,7 @@ CommandResult curveStrokeCommand(Document& doc, const Args& a) {
     std::string err;
     const std::string name = argString(a, "brush");
     const DetailPreset* detail = findDetailPreset(name);
-    o.width = float(argNumber(a, "width", 1.0));
+    o.width = float(argNumber(a, "width", a.contains("distance") || a.contains("vector") ? kCurvePushWidth : 1.0));
     o.radius = float(argNumber(a, "radius", 0.0));
     o.strength = float(argNumber(a, "strength", detail ? detail->strength : 0.5));
     o.invert = argBool(a, "invert", false) != (detail && detail->invert);
@@ -674,7 +674,7 @@ void registerCurveBrushCommands(CommandRegistry& reg) {
              {{"curve", T::String, "The Curve or Tube Part (name or index from part_list).", true},
               {"distance", T::Number, "How far along the surface normal, scene units (negative pushes in).", false},
               {"vector", T::String, "Instead: move by \"x,y,z\" (the active Part's space).", false},
-              {"width", T::Number, "Reach as a multiple of the curve's thickness there (default 1).", false},
+              {"width", T::Number, "Reach as a multiple of the curve's thickness there (default 4).", false},
               {"radius", T::Number, "A fixed reach in scene units instead.", false},
               {"taper", T::Number, "0 to 1: the push eases to nothing at the curve's ends (default 0).", false},
               {"symmetry", T::String, "Mirror axes, e.g. \"x\" (default none; a curve with a mirror copy adds x).", false},

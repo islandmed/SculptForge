@@ -47,6 +47,9 @@ inline AlphaOptions followingCurve() {
     return a;
 }
 
+// Push along curve reaches further than a dab by default: a long drag over a thin reach raises a fin a few edges wide.
+inline constexpr float kCurvePushWidth = 4.0f;
+
 struct CurveBrushOptions {
     int curve = -1;          // the Curve or Tube Part (index in doc.parts); not the active Part
     float width = 1.0f;      // dab radius = the curve's radius there times this

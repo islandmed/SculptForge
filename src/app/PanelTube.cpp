@@ -810,7 +810,7 @@ bool App::curvePushDown(float x, float y) {
     CurveBrushOptions& o = curvePush_.options;
     o.curve = curve;
     o.push = true;
-    o.width = curveBrushWidth_;
+    o.width = curvePushWidth_;
     o.taper = curvePushTaper_;
     o.screenPlane = curvePushScreen_;
     o.symmetry = symmetry_;
@@ -881,7 +881,7 @@ void App::drawCurveBrushControls(float full) {
                  "or take it from edges.",
                  kTubePath);
     ImGui::SetNextItemWidth(full);
-    ui::SliderInside("##curvebrushwidth", &curveBrushWidth_, 0.25f, 8.0f, tr("Width %.2f"), ImGuiSliderFlags_Logarithmic);
+    ui::SliderInside("##curvebrushwidth", curvePushMode_ ? &curvePushWidth_ : &curveBrushWidth_, 0.25f, curvePushMode_ ? 16.0f : 8.0f, tr("Width %.2f"), ImGuiSliderFlags_Logarithmic);
     ui::HelpText("Curve brush width", nullptr,
                  "How wide the brush is, in thicknesses of the curve: make a point thicker or thinner to widen or narrow "
                  "the stroke there.",

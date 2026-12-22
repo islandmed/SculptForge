@@ -221,7 +221,7 @@ drop it. **Done pushing** or <kbd>Esc</kbd> ends the mode.
 | Setting | What it does |
 |---|---|
 | **Surface normal / Screen plane** | Out from and into the surface under the curve, or the way you drag across the screen |
-| **Width** | How far the push reaches to each side, in thicknesses of the curve |
+| **Width** | How far the push reaches to each side, in thicknesses of the curve. Push has its own value on this slider and starts at 4: widen it for a long push, or the ridge gets thin and ragged |
 | **Taper ends** | Eases the push to nothing towards both ends (not on a closed loop) |
 
 The mask and hidden faces hold still, symmetry mirrors it, and **Stroke follows curve** makes the push again when you
