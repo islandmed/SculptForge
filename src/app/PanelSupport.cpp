@@ -655,7 +655,8 @@ void App::drawSupportUi() {
             }
             // The guide, the community (Discord, GitHub, X, Bluesky, Instagram, Facebook) and, on the right, the memberships.
             // (a store build: Membership, the store's; F-Droid: neither)
-            const char* support = kSiteMembershipShown ? "Support SculptForge##welcome" : membershipBuild() ? "Membership##welcome" : nullptr;
+            const char* support = kSiteMembershipShown ? "Support SculptForge##welcome" : storebilling::ownOffered() ? "Purchase and restore##welcome"
+                                  : membershipBuild() ? "Membership##welcome" : nullptr;
             if (sheet) { // a phone: Support SculptForge fills the row, Close beside it
                 const float closeW = std::max(ui::kMinTouchTarget, ImGui::CalcTextSize(tr("Close")).x + 4.0f * ImGui::GetStyle().FramePadding.x);
                 if (support) {

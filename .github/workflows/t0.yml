@@ -14,6 +14,8 @@ name: T0
 #           up to 4 runners; tier `filter`, never a READY verdict. The regexes reach ctest as program arguments, never through a shell.
 #   test    only for a larger set: at most 3 runners (8 for `[t0 full]` and t0/release/**), each downloads the build and runs its share
 #   iwyu    tools/ci/iwyu_lite.py on the changed C++ files, next to the tests (a larger set)
+#   store   only when store code, its flows or SCULPTFORGE_STORE_OWN change: builds with a store (the option off, then on)
+#           and runs the store flows (tools/ci/store_t0.sh); required when it runs
 #   verdict tools/ci/verdict.py merges them into the artifact t0-result (result.json, summary.md ...) t0-ci.sh and ready.sh read (skipped when final)
 # (CPU: Mesa llvmpipe, SDL offscreen; GITHUB_ACTIONS gives the time limits their CI slack.) Every job ends green: the verdict
 # is the run summary and the artifact t0-result, so a red T0 emails nobody.
@@ -52,6 +54,7 @@ jobs:
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
       iwyu: ${{ steps.plan.outputs.iwyu }}
+      store: ${{ steps.plan.outputs.store }}
       early: ${{ steps.plan.outputs.early }}
       final: ${{ steps.plan.outputs.final }} # the build job wrote t0-result itself: no test, iwyu or verdict job
     steps:
@@ -227,9 +230,48 @@ jobs:
           path: t0-iwyu
           retention-days: 7
 
+  store:
+    name: T0 store builds
+    needs: build
+    if: ${{ needs.build.outputs.store == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35 # a cold build (the main build's max 17), the second setting a minute, the flows two
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Downloads (ci.yml's, restored only)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .deps
+          key: deps-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/ci.yml') }}
+          restore-keys: deps-build-${{ runner.os }}-${{ runner.arch }}-
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install dependencies
+        run: |
+          sudo ./packaging/linux/install-build-deps.sh >/dev/null
+          sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build libgl1-mesa-dri libegl1 glslang-tools >/dev/null
+      - name: Compiler cache (restore only)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-t0-linux.${{ github.sha }}
+          restore-keys: |
+            ccache-t0-linux.
+            ccache-ci-linux-x86_64.
+      - name: Store builds and their screens (never fails; the verdict is the summary and t0-result)
+        run: bash tools/ci/t0.sh --store t0-store
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: t0-store
+          path: t0-store
+          retention-days: 7
+
   verdict:
     name: T0 verdict
-    needs: [build, test, iwyu]
+    needs: [build, test, iwyu, store]
     if: ${{ always() && github.ref != 'refs/heads/main' && needs.build.outputs.final != 'true' }} # (final: the build job's t0-result stands)
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # measured < 1
@@ -239,7 +281,7 @@ jobs:
       - name: Download the plan and the results
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: t0-[psi]* # t0-plan, t0-shard-N, t0-iwyu (not the build)
+          pattern: t0-[psi]* # t0-plan, t0-shard-N, t0-iwyu, t0-store (not the build)
           path: parts
       - name: Verdict (never fails; the verdict is the summary and t0-result)
         run: |
@@ -248,7 +290,7 @@ jobs:
           if [ -f parts/plan.json ] && [ ! -d parts/t0-plan ]; then
             mkdir parts/t0-plan && find parts -maxdepth 1 -type f -exec mv {} parts/t0-plan/ \;
           fi
-          bash tools/ci/t0.sh --verdict t0-result parts/t0-plan parts/t0-shard-* parts/t0-iwyu
+          bash tools/ci/t0.sh --verdict t0-result parts/t0-plan parts/t0-shard-* parts/t0-iwyu parts/t0-store
           [ -f t0-result/summary.md ] && cat t0-result/summary.md >> "$GITHUB_STEP_SUMMARY"
           ls -l t0-result
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

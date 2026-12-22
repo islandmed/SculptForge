@@ -145,10 +145,43 @@ jobs:
           if [ "$EVENT" = pull_request ] && [ "$FULL" != true ]; then
             plat=$(gh api "repos/$REPO/contents/tools/ci/platform_paths.txt?ref=$BASE" -H 'Accept: application/vnd.github.raw' 2>/dev/null | grep -v -e '^#' -e '^[[:space:]]*$') || plat=""
             [ -n "$plat" ] || plat='^(CMakeLists\.txt|cmake/|packaging/|third_party/|\.github/)' # (a base from before the list)
+            plat_in=$(grep -v -e '^[-+]' <<< "$plat") # (the '-' and '+' lines are read by platform_filter.py below; an old base has none)
+            # A '-' line of the list skips licence, notice, readme, text and json files of third_party unless CMake names them, and a
+            # CMakeLists.txt diff that only registers tests or comments is skipped too: tools/ci/platform_filter.py (read from the base like
+            # the list; no copy there yet, or any error of it: every match counts, as before).
+            plat_left=$(grep -E -f <(echo "$plat_in") <<< "${files:-}" | head -50) || plat_left=""
+            if [ -n "$plat_left" ] &&
+               gh api "repos/$REPO/contents/tools/ci/platform_filter.py?ref=$BASE" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/platform_filter.py" 2>/dev/null &&
+               printf '%s\n' "$plat" > "$RUNNER_TEMP/plat.txt" && printf '%s\n' "$files" > "$RUNNER_TEMP/files.txt"; then
+              fargs=("$RUNNER_TEMP/plat.txt" "$RUNNER_TEMP/files.txt")
+              # CMake's own text at the base: the top CMakeLists.txt, then every other CMakeLists.txt and *.cmake of the tree (one tree call,
+              # recursive; a third_party/<lib>/CMakeLists.txt names its own data files), each after a '@@@ <path>' line. A truncated tree or
+              # any failed fetch: no text, so every skipped path counts (fail closed).
+              if cm=$(gh api "repos/$REPO/git/trees/$BASE?recursive=1" --jq 'if .truncated then error("truncated") else .tree[] | select(.type == "blob") | .path | select(test("(^|/)CMakeLists\\.txt$|\\.cmake$")) end' 2>/dev/null) &&
+                 gh api "repos/$REPO/contents/CMakeLists.txt?ref=$BASE" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/cmake.txt" 2>/dev/null; then
+                for c in $(grep -vx 'CMakeLists.txt' <<< "$cm"); do
+                  { echo "@@@ $c"; gh api "repos/$REPO/contents/$c?ref=$BASE" -H 'Accept: application/vnd.github.raw'; } >> "$RUNNER_TEMP/cmake.txt" 2>/dev/null || { rm -f "$RUNNER_TEMP/cmake.txt"; break; }
+                done
+                if [ -f "$RUNNER_TEMP/cmake.txt" ]; then fargs+=(--cmake-text "$RUNNER_TEMP/cmake.txt"); fi
+              fi
+              if gh api "repos/$REPO/compare/$base...$HEAD" --jq '.files[] | select(.filename == "CMakeLists.txt") | .patch // empty' > "$RUNNER_TEMP/cmake.patch" 2>/dev/null &&
+                 [ -s "$RUNNER_TEMP/cmake.patch" ]; then fargs+=(--cmake-patch "$RUNNER_TEMP/cmake.patch"); fi
+              fl=$(python3 -I "$RUNNER_TEMP/platform_filter.py" "${fargs[@]}" 2>/dev/null) && rc=0 || rc=$?
+              # Trust exit 0 or 1 only when the run printed its completion marker (#filter-ok, last line): a crash, a syntax error or a
+              # kill exits 2 or leaves no marker, and then the unfiltered list stands (fail closed; reviewer-be 12-20).
+              if { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } && [ "$(tail -n 1 <<< "$fl")" = '#filter-ok' ]; then
+                fl=$(grep -vx '#filter-ok' <<< "$fl") || fl=""
+                if [ "$rc" = 1 ] && [ -z "$fl" ]; then
+                  echo "::notice::platform paths skipped (tools/ci/platform_paths.txt '-' lines, CMakeLists.txt test lines): $(head -3 <<< "$plat_left" | paste -sd' ')"; plat_left=""
+                elif [ "$rc" = 0 ] && [ -n "$fl" ]; then plat_left="$fl"; fi
+              else
+                echo "::warning::platform_filter.py failed (exit $rc, no completion marker): every platform-path match counts"
+              fi
+            fi
             if [ -z "${files:-}" ]; then
               echo "::notice::full matrix: the change list is unknown or has 300+ files"; FULL=true
-            elif grep -qE -f <(echo "$plat") <<< "$files"; then
-              echo "::notice::full matrix: the diff touches platform paths (tools/ci/platform_paths.txt)"; FULL=true
+            elif [ -n "$plat_left" ]; then
+              echo "::notice::full matrix: the diff touches platform paths (tools/ci/platform_paths.txt): $(head -3 <<< "$plat_left" | paste -sd' ')"; FULL=true
             elif [ "$(gh api "repos/$REPO/compare/$base...$HEAD" --jq '[.files[] | select((.filename | test("\\.(c|cc|cpp|cxx|h|hh|hpp|m|mm)$")) and (.patch == null))] | length')" != 0 ]; then
               echo "::notice::full matrix: a C/C++ file has no patch in the compare API (too large to read), so its macro lines are unknown"; FULL=true
             elif gh api "repos/$REPO/compare/$base...$HEAD" --jq '.files[].patch // empty' | grep -qE '^[+-]([^+-]|$).*(_WIN32|__APPLE__|__ANDROID__)'; then

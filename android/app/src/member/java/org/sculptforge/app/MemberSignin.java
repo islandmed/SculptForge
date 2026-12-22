@@ -202,7 +202,8 @@ public final class MemberSignin {
         long offset = clockOffsetS;
         int status = post("/v1/token", code, "token", null);
         if (status == 400 && Math.abs(clockOffsetS - offset) > 300) status = post("/v1/token", code, "token", null); // (clock learnt: once more)
-        if (status != 200 && status != 409) finish(status == 429 ? "limited" : "offline", "");
+        // (423: this member's code was used on too many new devices lately)
+        if (status != 200 && status != 409) finish(status == 429 ? "limited" : status == 423 ? "newdevices" : "offline", "");
     }
 
     // One signed request. /v1/token: finishes itself on 200 (the body) and 409 (the device list); every other case is left to

@@ -2,11 +2,10 @@
 # DISCORD_ANNOUNCE_WEBHOOK secret; without the secret the job skips. No checkout of untrusted code, no other secrets.
 # Message text comes only from this repository or the release itself (tag, URL), never from issues or pull requests.
 #
-# - A release: "## SculptForge X.Y.Z", the headline (the feed's first highlight) in bold, then the release's whole CHANGELOG
-#   section (the tag's CHANGELOG.md): **New** (every "### Added" item), **Fixed** (every "### Fixed" item), one **Security**
-#   line, and masked [Download] · [What's new] links. Every item is one line (its first sentence; credits as plain names,
-#   never GitHub logins); over 2000 characters the longest lines are trimmed first, then the post continues in a second
-#   message, and no item is dropped. Without a CHANGELOG section it falls back to the feed's highlights. The release card (website/media/release-X.Y.Z.jpg, committed to the site by the
+# - A release: ONE short message, never the full notes. Its text is .github/announcements/release-X.Y.Z.md on the default branch
+#   (release.sh step bump writes it from the launch kit's approved post) and the masked [Download] · [What's new] links;
+#   without that file: "## SculptForge X.Y.Z", the headline (the feed's first highlight) in bold, up to 3 more highlights, the
+#   links. The release card (website/media/release-X.Y.Z.jpg, committed to the site by the
 #   launch kit) as the embed image. The job waits up to CARD_WAIT_MINUTES for the card to be live and posts without it after.
 #   While website/media/TEXT_ONLY.md exists the post is text only: no wait, no request to the card URL, no embed.
 #   The Release workflow publishes with GITHUB_TOKEN, and GitHub sends no `release` event for that, so its
@@ -130,147 +129,12 @@ jobs:
                   lines.append(f"[Download](<{SITE}>) · [What's new](<{SITE}/guide/whats-new.html#{anchor}>)")
               return "\n".join(lines)
 
-          def plain(s):
-              """A changelog item as plain Discord text: no comments, links, code ticks or line breaks."""
-              s = re.sub(r"<!--.*?-->", "", s)
-              s = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)
-              return re.sub(r"\s+", " ", s.replace("`", "")).strip()
-
-          def no_logins(s):
-              """Credits to GitHub logins (@name) never go public in the post (Discord names are plain words)."""
-              s = re.sub(r",?\s*(?:thanks|reported by|requested by|suggested by)\s+@[\w.-]+", "", s, flags=re.I)
-              s = re.sub(r"\s*\((?:thanks|reported by|requested by|suggested by)[^)]*\)", "", s, flags=re.I)  # credited apart
-              s = re.sub(r"\s*@[\w.-]+", "", s)
-              return re.sub(r"\(\s*\)", "", s)
-
-          def credit(s):
-              """The plain Discord name an item credits ("reported by X on Discord", "thanks X"), or ''."""
-              m = (re.search(r"(?:reported|requested|suggested) by ([A-Za-z0-9_][\w.-]*) on Discord", s, re.I)
-                   or re.search(r"\bthanks (?!to\b|for\b)([A-Za-z0-9_][\w.-]*)", s, re.I))
-              return m[1] if m else ""
-
-          def first_sentence(s):
-              return re.split(r"(?<=[.!?])\s+(?=[A-Z*])", s, maxsplit=1)[0]
-
-          def compact(s, cap):
-              """s made to fit cap before any cut: a menu-path parenthesis keeps only its path ("(View > Silhouette view,
-              the command, ...)" -> "(View > Silhouette view)"), then other asides in parentheses go, the rightmost first."""
-              s = re.sub(r"\(([^()]*?>[^(),]*),[^()]*\)", r"(\1)", s)
-              while len(s) > cap and (m := list(re.finditer(r"\s*\((?![^()]*[>#])[^()]*\)", s))):
-                  s = s[:m[-1].start()] + s[m[-1].end():]
-              return s
-
-          def shorten(s, cap):
-              """s cut to at most cap characters at a clause boundary outside parentheses (bold kept balanced, no dangling
-              'the' or 'of'), ending in a period."""
-              s = s.strip()
-              if len(s) <= cap:
-                  return s
-              depth, marks = 0, []  # marks: where a clause ends, outside any parentheses
-              for i, c in enumerate(s[:cap + 1]):
-                  depth += (c == "(") - (c == ")")
-                  if depth == 0 and c in ";,:" and s[i + 1:i + 2] == " " and i > 24:
-                      marks.append(i)
-                  elif depth == 0 and c == " " and s[i + 1:i + 2] == "(" and i > 24:
-                      marks.append(i)
-              cut = s[:marks[-1]] if marks else s[:max(s[:cap].rfind(" "), 1)]
-              while cut.count("(") > cut.count(")"):
-                  cut = cut[:cut.rfind("(")]
-              if cut.count("**") % 2:
-                  cut = cut[:cut.rfind("**")]
-              cut = cut.rstrip(" ,;:(-")
-              while (m := re.search(r"\s(?:the|a|an|of|to|for|and|or|with|in|on|at|that|by|as|than|its|their|your|from)$", cut)):
-                  cut = cut[:m.start()]
-              return cut.rstrip(" ,;:(-") + "."
-
-          def item_line(raw, cap, dot=True, bullet="• ", whole=False):
-              """One changelog item as one line: the first sentence (bold name, what it does, the menu path), at most cap
-              characters, no GitHub logins, a Discord name credited as (thanks Name)."""
-              who = credit(plain(raw))
-              s = plain(raw)
-              s = no_logins(s if whole else first_sentence(s))
-              s = shorten(compact(s, cap), cap).rstrip(".")
-              if who and who not in s:
-                  s += f" (thanks {who})"
-              return bullet + s + ("." if dot else "")
-
-          def changelog_sections(text, version):
-              """{'Added': [item, ...], 'Fixed': [...], 'Security': [...]} of the "## [version]" section: each item one
-              string (its wrapped lines joined); {} when the section is not there."""
-              m = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
-              out, cur, open_item = {}, None, False
-              for line in (m[1] if m else "").split("\n"):
-                  if h := re.fullmatch(r"### (\w[\w ]*?)\s*", line):
-                      cur, open_item = h[1], False
-                      out.setdefault(cur, [])
-                  elif cur is None:
-                      continue
-                  elif line.startswith("- "):
-                      out[cur].append(line[2:].strip()); open_item = True
-                  elif open_item and line.startswith(" ") and line.strip():
-                      out[cur][-1] += " " + line.strip()
-                  elif line.strip():
-                      open_item = False
-              return {k: v for k, v in out.items() if v}
-
-          def security_line(raw):
-              """A Security item for the one plain line: its first and last sentence (the change and the rule), no bold."""
-              parts = re.split(r"(?<=[.!?])\s+(?=[A-Z*])", plain(no_logins(raw)).replace("**", ""))
-              return " ".join(dict.fromkeys([parts[0], parts[-1]]))
-
-          def compose_release(version, headline, sections, links, limit=2000, minimum=140):
-              """The release post from its CHANGELOG sections: a list of messages, each at most `limit` characters.
-              One message when it fits after trimming the longest lines first (never below `minimum` characters); else the
-              untrimmed lines are split over several messages at line boundaries. No item is ever dropped."""
-              head = [f"## SculptForge {version}"] + ([f"**{headline.rstrip('.')}.**"] if headline else [])
-              rows = [{"text": t} for t in head]  # a row: {"text": fixed line} or {"raw", "cap", "dot", "bullet"}
-              for title, key, cap, dot in (("**New**", "Added", 300, True), ("**Fixed**", "Fixed", 230, False)):
-                  if sections.get(key):
-                      rows += [{"text": ""}, {"text": title, "head": True}]
-                      rows += [{"raw": r, "cap": cap, "dot": dot, "bullet": "• "} for r in sections[key]]
-              if sections.get("Security"):
-                  rows += [{"text": ""}, {"raw": " ".join(security_line(r) for r in sections["Security"]),
-                                          "cap": 330, "dot": True, "bullet": "**Security:** ", "whole": True}]
-              rows += [{"text": ""}, {"text": links}]
-
-              def render(row):
-                  return row["text"] if "text" in row else item_line(row["raw"], row["cap"], row["dot"], row["bullet"], row.get("whole", False))
-
-              full = [render(r) for r in rows]
-              base = [dict(r) for r in rows]
-              while sum(len(render(r)) + 1 for r in rows) - 1 > limit:
-                  open_rows = [r for r in rows if "raw" in r and not r.get("locked") and len(render(r)) > minimum and r["cap"] > minimum]
-                  if not open_rows:
-                      break
-                  longest = max(open_rows, key=lambda r: len(render(r)))
-                  before = longest["cap"]
-                  longest["cap"] = max(minimum, min(before - 1, int(len(render(longest)) * 0.8)))
-                  if len(render(longest)) < minimum:  # a clause cut that short says too little: keep it as it was, stop trimming it
-                      longest["cap"], longest["locked"] = before, True
-              lines = [render(r) for r in rows]
-              if len("\n".join(lines)) <= limit:
-                  return ["\n".join(lines)]
-              lines, rows = full, base  # still too long: the untrimmed lines, split over messages
-              msgs, cur = [], []  # cur: (line, row) pairs of the message being filled
-              for line, row in zip(lines, rows):
-                  if cur and len("\n".join(l for l, _ in cur) + "\n" + line) > limit:
-                      at = len(cur) - (1 if cur[-1][1].get("head") else 0)  # a section title never ends a message
-                      for i in range(len(cur) - 1, 0, -1):  # better: break between sections, when the rest still fits
-                          if not cur[i][0] and len("\n".join(l for l, _ in cur[i + 1:]) + "\n" + line) <= limit:
-                              at = i; break
-                      msgs.append("\n".join(l for l, _ in cur[:at]).strip("\n")); cur = cur[at:]
-                  cur.append((line, row))
-              msgs.append("\n".join(l for l, _ in cur).strip("\n"))
-              return [m for m in msgs if m]
-
-          def changelog_for(tag, branch):
-              """CHANGELOG.md as the tag has it (else the default branch's), or ''."""
-              for ref in (["tag", tag], [branch]):
-                  if subprocess.run(["git", "fetch", "-q", "--depth=1", "origin", *ref]).returncode == 0:
-                      shown = subprocess.run(["git", "show", "FETCH_HEAD:CHANGELOG.md"], capture_output=True, text=True)
-                      if shown.returncode == 0 and shown.stdout:
-                          return shown.stdout
-              return ""
+          def short_post(text, links, limit=2000):
+              """The one release message from the approved short text: the text and the links, or '' when there is no usable text
+              (the caller then posts the feed's highlights). Never cut in the middle: a text that does not fit is not used."""
+              text = (text or "").strip()
+              msg = f"{text}\n\n{links}"
+              return msg if text and len(msg) <= limit else ""
 
           def check_marks_hits(text):
               """Line numbers of `text` that hold a mark of tools/check_marks.py (what the push guard refuses). Fails closed:
@@ -319,7 +183,6 @@ jobs:
                   print(f"::warning::{SITE}/media/release-{version}.jpg never went live; posting without the card")
               return card
 
-          messages = []  # the release path may post several (a long release continues in a second message)
           edit_id = env("EDIT_ID", "").strip() if event == "workflow_dispatch" else ""
           if event == "workflow_dispatch":
               base = pathlib.Path(".github/announcements").resolve()
@@ -393,21 +256,19 @@ jobs:
                   if time.time() >= deadline:
                       print(f"::warning::website/latest.json never said {version}; posting without highlights"); break
                   time.sleep(60)
-              sections = {} if pre else changelog_sections(changelog_for(tag, env("BRANCH", "main")), version)
-              if sections.get("Added") or sections.get("Fixed"):
-                  links = compose(version, label, pre, url, []).split("\n")[-1]
-                  messages = compose_release(version, highlights[0] if highlights else "", sections, links)
-                  print(f"{tag}: {len(messages)} message(s) from the CHANGELOG ({len(sections.get('Added', []))} added, "
-                        f"{len(sections.get('Fixed', []))} fixed)")
-                  text = messages[0]
-              else:
-                  if not pre:
-                      print("::warning::no CHANGELOG section for this version; posting the feed's highlights")
-                  while True:
-                      text = compose(version, label, pre, url, highlights)
-                      if len(text) <= 2000 or not highlights:
-                          break
+              text = ""
+              if not pre:  # the approved short text, from the default branch fetched above
+                  shown = subprocess.run(["git", "show", f"FETCH_HEAD:.github/announcements/release-{version}.md"],
+                                         capture_output=True, text=True, encoding="utf-8")
+                  text = short_post(shown.stdout if shown.returncode == 0 else "",
+                                    compose(version, label, pre, url, []).split("\n")[-1])
+                  if not text:
+                      print(f"no usable release-{version}.md in .github/announcements/: posting the feed's highlights")
+              while not text:
+                  text = compose(version, label, pre, url, highlights)
+                  if len(text) > 2000 and highlights:
                       highlights.pop()
+                      text = ""
               if not pre:  # the release card leads the post; the launch kit commits it to the site shortly after the release
                   if card := release_card(version, float(env("CARD_WAIT_MINUTES", "20"))):
                       payload["embeds"] = [{"image": {"url": card}}]
@@ -420,11 +281,6 @@ jobs:
               sys.exit(f"the message has {len(text)} characters; Discord allows 2000")
           payload["content"] = text
           print(what, len(text), send("POST", hook, payload))
-          for more in messages[1:]:  # a long release continues: its own messages, in order, no previews
-              try:
-                  print(what, "continued", len(more), send("POST", hook, {**payload, "content": more, "flags": 4, "embeds": []}))
-              except Exception as e:  # the first message is out: keep the marker, so a rerun does not post it twice
-                  print(f"::warning::the continuation of {what} was not posted ({type(e).__name__}); post it by hand")
           if event != "workflow_dispatch":  # a release post: leave its marker (the next step uploads it)
               pathlib.Path("discord-posted.txt").write_text(f"{what}\n")
               with open(os.environ["GITHUB_OUTPUT"], "a") as out:

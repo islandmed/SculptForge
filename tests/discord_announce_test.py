@@ -157,8 +157,8 @@ with tempfile.TemporaryDirectory() as d:
     finally:
         os.chdir(here)
 
-# 12-16: the release post carries the whole release (0.16.15 went out as "Silhouette view and saved camera angles. Morph Switch
-# button" for 6 additions and 7 fixes). The whole script runs here against a local stand-in for Discord: a fake webhook that
+# 12-21: a release is ONE short message (the approved text, or the feed's highlights) that links to the notes and never lists them
+# (0.16.19 went out as four messages). The whole script runs here against a local stand-in for Discord: a fake webhook that
 # only records what it gets (nothing reaches a real channel), a fake GitHub API (no earlier post), and a local git "origin" with
 # the real CHANGELOG.md at tag v0.16.15.
 import http.server
@@ -204,13 +204,20 @@ def git(cwd, *args):
                     "-c", "tag.gpgsign=false", *args], cwd=cwd, check=True, capture_output=True)
 
 
-def run_script(tmp, event, changelog=CHANGELOG, extra=None):
-    """Run the workflow's script in a throw-away clone whose origin has `changelog` and the feed at tag v0.16.15."""
+def run_script(tmp, event, short=None, extra=None):
+    """Run the workflow's script in a throw-away clone whose origin has the real CHANGELOG and the feed at tag v0.16.15, and
+    `short` as the release's approved text (None: no such file)."""
     src, work = tmp / "origin", tmp / "work"
     for d in (src, work):
         d.mkdir(exist_ok=True)
     (src / "website").mkdir(exist_ok=True)
-    (src / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
+    (src / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
+    note = src / ".github" / "announcements" / "release-0.16.15.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    if note.exists():
+        note.unlink()
+    if short is not None:
+        note.write_text(short, encoding="utf-8")
     (src / "website" / "latest.json").write_text(json.dumps(FEED), encoding="utf-8")
     if not (src / ".git").exists():
         git(src, "init", "-q", "-b", "main")
@@ -240,32 +247,23 @@ def run_script(tmp, event, changelog=CHANGELOG, extra=None):
 d = tempfile.mkdtemp()
 try:  # (not TemporaryDirectory(ignore_cleanup_errors=): that is Python 3.10+, CY2027 runs 3.9; git's read-only files on Windows)
     tmp = pathlib.Path(d)
-    r, seen, out = run_script(tmp, "release")
-    if r.returncode or TOKEN in r.stdout + r.stderr:
-        fail(f"release run: rc={r.returncode} {r.stdout[-400:]} {r.stderr[-800:]}")
-    if not seen or {(m, p) for m, p, _ in seen} != {("POST", f"/api/webhooks/123/{TOKEN}")}:
-        fail(f"release run posted {[(m, p) for m, p, _ in seen]}")
-    if len(seen) > 2 or any(len(b["content"]) > 2000 or b.get("flags") != 4 or b["allowed_mentions"] != {"parse": []} for _, _, b in seen):
-        fail(f"posts {[len(b['content']) for _, _, b in seen]}: not at most 2 messages of 2000 characters, previews off, no mentions")
-    post = "\n".join(b["content"] for _, _, b in seen)
-    if not post.startswith("## SculptForge 0.16.15\n**Silhouette view and saved camera angles.**\n\n**New**\n"):
-        fail("post head: " + post[:200])
-    sections = load(["plain", "no_logins", "credit", "first_sentence", "compact", "shorten", "item_line", "changelog_sections"],
-                    re=re)["changelog_sections"](CHANGELOG, "0.16.15")
-    if len(sections["Added"]) != 6 or len(sections["Fixed"]) != 7 or len(sections["Security"]) != 1:
-        fail({k: len(v) for k, v in sections.items()})
-    for name in ("save_image", "Spacing", "Switch", "Silhouette view", "Meshy 7.5", "Pose all Parts"):
-        if f"**{name}**" not in post.replace("**`", "**").replace("`**", "**") and name not in post:
-            fail(f"an Added item is missing from the post: {name}")
-    bullets = [l for l in post.split("\n") if l.startswith("• ")]
-    if len(bullets) != 13 or "**Fixed**" not in post or "**Security:**" not in post or "member code" not in post:
-        fail(f"{len(bullets)} bullets (want 6 + 7), Fixed/Security lines: {post}")
-    if "@" in post or "`" in post or "<!--" in post or "thanks Hameron" not in post and "Hameron" not in post:
-        fail("logins, code ticks or comments in the post (or Hameron not credited): " + post)
-    if not post.endswith("[Download](<https://sculptforge.app>) · [What's new](<https://sculptforge.app/guide/whats-new.html#version-01615>)"):
-        fail("links: " + post[-200:])
-    if "posted=v0.16.15" not in out.read_text():
-        fail("a posted release leaves its marker output")
+    LINKS = "[Download](<https://sculptforge.app>) · [What's new](<https://sculptforge.app/guide/whats-new.html#version-01615>)"
+    SHORT = "SculptForge 0.16.15 is out: silhouette view, and a **Morph** switch.\n\nThanks to Hameron for the idea."
+    HIGH = f"## SculptForge 0.16.15\n**Silhouette view and saved camera angles.**\n• Morph Switch button\n{LINKS}"
+    # the approved text as it is; without it, with an empty one or one too long for a message: the highlights. Always one message.
+    for short, want in ((SHORT + "\n", f"{SHORT}\n\n{LINKS}"), (None, HIGH), (" \n", HIGH), ("x" * 1990, HIGH)):
+        r, seen, out = run_script(tmp, "release", short)
+        if r.returncode or TOKEN in r.stdout + r.stderr:
+            fail(f"release run: rc={r.returncode} {r.stdout[-400:]} {r.stderr[-800:]}")
+        if [(m, p) for m, p, _ in seen] != [("POST", f"/api/webhooks/123/{TOKEN}")]:
+            fail(f"a release is one message, got {[(m, p) for m, p, _ in seen]}")
+        b = seen[0][2]
+        if b["content"] != want or b.get("flags") != 4 or b["allowed_mentions"] != {"parse": []}:
+            fail(f"release post (previews off, no mentions): {b}")
+        if "posted=v0.16.15" not in out.read_text():
+            fail("a posted release leaves its marker output")
+    if any(w in script() for w in ("CHANGELOG", "**Fixed**")):
+        fail("the poster reads the changelog again: a release post links to the notes, it never lists them")
 
     # edit mode: a PATCH of that message (same secret, no username/avatar, no previews), no new post, the token never printed
     out.unlink()
@@ -298,39 +296,7 @@ try:  # (not TemporaryDirectory(ignore_cleanup_errors=): that is Python 3.10+, C
     if r.returncode or [m for m, _, _ in seen] != ["POST"] or seen[0][2]["content"] != "A note.":
         fail(f"file post: {seen} {r.stderr[-300:]}")
 
-    # a long release is trimmed longest line first, then continued in a second message; no item is dropped
-    long_items = "".join(f"- **Feature {i}** (Tool > Thing {i}): does a thing that takes a good while to explain, "
-                         f"with a second clause that keeps going and going, and more words after it so it is long. Next sentence.\n"
-                         for i in range(40))
-    big = f"# C\n\n## [0.16.15] - 2026-12-16\n\n### Added\n{long_items}\n### Fixed\n- Fixed a thing (reported by Someone on Discord).\n"
-    r, seen, _ = run_script(tmp, "release", changelog=big)
-    if r.returncode or len(seen) < 2 or any(len(b["content"]) > 2000 for _, _, b in seen):
-        fail(f"long release: rc={r.returncode} {[len(b['content']) for _, _, b in seen]} {r.stderr[-500:]}")
-    allmsg = "\n".join(b["content"] for _, _, b in seen)
-    if any(f"**Feature {i}**" not in allmsg for i in range(40)) or "Fixed a thing (thanks Someone)" not in allmsg:
-        fail("an item was dropped from a long release")
-    if "[Download](" not in seen[-1][2]["content"] or any(b.get("flags") != 4 for _, _, b in seen):
-        fail("links on the last message, previews off on all")
-    # a version with no CHANGELOG section falls back to the feed's highlights
-    r, seen, _ = run_script(tmp, "release", changelog="# C\n\n## [0.1.0] - x\n\n### Added\n- **A**: b.\n")
-    if r.returncode or len(seen) != 1 or "• Morph Switch button" not in seen[0][2]["content"]:
-        fail(f"fallback: {r.stderr[-300:]} {seen}")
 finally:
     shutil.rmtree(d, ignore_errors=True)
 
-# 7. the pieces: credits, logins, trimming
-f = load(["plain", "no_logins", "credit", "first_sentence", "compact", "shorten", "item_line"], re=re)
-il = f["item_line"]
-if il("**Dynamic topology on thin walls** (#244, thanks @cheteron): raising the detail no longer folds. More text.", 200, False) \
-        != "• **Dynamic topology on thin walls** (#244): raising the detail no longer folds":
-    fail(il("**Dynamic topology on thin walls** (#244, thanks @cheteron): raising the detail no longer folds. More text.", 200, False))
-if il("**Meshy 7.5** in the list. Suggested by @ChenZiHong-Gavin (#277).", 200) != "• **Meshy 7.5** in the list.":
-    fail("a GitHub login leaked: " + il("**Meshy 7.5** in the list. Suggested by @ChenZiHong-Gavin (#277).", 200))
-if not il("Dark patches (reported by rand_gogh on Discord).", 200).endswith("(thanks rand_gogh)."):
-    fail("a Discord name is credited as plain text")
-if il("A (reported by a member).", 200, False) != "• A":
-    fail("a member is not a name")
-short = il("**X** " + "word, " * 60, 100)
-if len(short) > 108 or short.count("(") != short.count(")"):
-    fail("shortened: " + short)
 print("discord_announce ok")

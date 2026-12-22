@@ -27,6 +27,15 @@ click "Sign in##signin.send"
 wait 1.2
 expect_text The membership service couldn't be reached.
 expect_text SculptForge on this device is for members.
+# The code was used on six new devices lately: said so, still locked, no device list.
+env SF_SIGNIN_FAKE new_devices
+type "##signin.code" 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1
+click "Sign in##signin.send"
+wait 1.2
+expect_text This member code was used on 6 new devices in the last 90 days
+expect_no_text Sign out one of them
+expect_text SculptForge on this device is for members.
+shot signin-new-devices-phone
 # The membership is on its devices (2): the list, nobody signed out until the member picks one; then it signs in.
 env SF_SIGNIN_FAKE full
 type "##signin.code" 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1

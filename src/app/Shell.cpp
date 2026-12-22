@@ -353,9 +353,10 @@ constexpr float kCaptionTileH = 34.0f;
 
 static bool foldsIntoView(const std::string& item, bool calm = false) {
     if (item == "view.turntable" || item == "view.ortho" || item == "view.floor_grid" || item == "view.flat_shading" || item == "view.unlit") return true;
-    // The calm 2027 layout: the rail keeps Undo, Redo, Frame and the three camera buttons; the rest wait in the View button (lit while one is on).
+    // The calm 2027 layout: the rail keeps Undo, Redo, Frame, the three camera buttons and Solo (chet9999 and wacom could not find it in
+    // the View button, 12-21); the rest wait in the View button (lit while one is on).
     return calm && (item == "view.wire" || item == "view.facegroups" || item == "view.mask" || item == "view.vertexpaint" || item == "view.micro" ||
-                    item == "view.splats" || item == "part.solo");
+                    item == "view.splats");
 }
 
 // ---------------------------------------------------------------------------
@@ -1201,8 +1202,7 @@ void App::registerShellActions() {
              [this, id] {
                  if (openTrayHolding(id)) return;
                  if (paletteInShownTray(id)) {
-                     flashPalette_ = id;
-                     flashStart_ = ImGui::GetTime();
+                     showInTray(id);
                      return;
                  }
                  int n = 0;
@@ -1605,6 +1605,18 @@ void App::movePaletteToTray(const std::string& id, bool right) {
     flashPalette_ = id;
     flashStart_ = ImGui::GetTime();
     noteLayoutChanged();
+}
+
+// A palette kept in a tray, asked for by name: its tray opens if it is folded away (a flash in a closed tray shows nothing),
+// scrolls to it and flashes it. True when the tray had to be opened.
+bool App::showInTray(const std::string& id) {
+    const bool left = std::find(layout_.leftTray.begin(), layout_.leftTray.end(), id) != layout_.leftTray.end();
+    const bool shut = !trayShown(!left);
+    if (shut) setTrayOpen(!left, true);
+    collapsedPalettes_.erase(std::remove(collapsedPalettes_.begin(), collapsedPalettes_.end(), id), collapsedPalettes_.end());
+    flashPalette_ = id;
+    flashStart_ = ImGui::GetTime();
+    return shut;
 }
 
 // ---------------------------------------------------------------------------
@@ -2425,8 +2437,7 @@ void App::drawPaletteBar(const ShellGeometry& g) {
         if (pressed || switchTo) {
             if (openTrayHolding(p.id)) { // (its tray opened)
             } else if (inTray) {
-                flashPalette_ = p.id;
-                flashStart_ = ImGui::GetTime();
+                showInTray(p.id);
             } else if (!open) {
                 dropdown_ = p.id;
                 dropdownX_ = ImGui::GetItemRectMin().x;
@@ -2871,8 +2882,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
                 if (!inTray(m.sections[k])) section = m.sections[k];
         }
         if (section.empty()) {
-            flashPalette_ = m.sections[0];
-            flashStart_ = ImGui::GetTime();
+            showInTray(m.sections[0]);
         } else {
             dropdown_ = section;
             menuX_ = atX;
@@ -3481,8 +3491,8 @@ void App::drawTaskMenu() {
             if (inTray) dl->AddText(ImVec2(b.x - 22.0f * s, ty), theme::u32(theme::textDim), ICON_LC_PANEL_RIGHT);
             if (clicked) {
                 if (inTray) {
-                    flashPalette_ = p->id;
-                    flashStart_ = ImGui::GetTime();
+                    const bool wasShut = showInTray(p->id);
+                    if (wasShut) ImGui::CloseCurrentPopup(); // (the menu would cover the tray it opened)
                 } else {
                     dropdown_ = p->id;
                 }
@@ -4418,7 +4428,8 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
     bool lineStart = true;
     int prevShown = -1; // the last item drawn on this line (contextual items may be skipped)
     const bool folded = shelf == kShelfRight && (rightShelfFolded_ || calm2027()) && !layout_.customize; // (calm: the view toggles share one View button)
-    bool foldShown = false;
+    bool foldShown = false, flashFold = false;
+    ImRect viewFoldRect;
     // A one-row top shelf too narrow even with its icons alone (an iPad's 1032 pt): the last items go behind a labeled More
     // button, never cut off. The sliders and everything up to Intensity always stay (topShelfFold_, settled after the layout).
     const bool foldable = shelf == kShelfTop && !layout_.customize && std::find(list.begin(), list.end(), "row") == list.end();
@@ -4454,6 +4465,9 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
     }
     topShelfPaired_ = true;
     std::vector<int> moreItems;
+    const bool flashHere = shelfFlash_.shelf == shelf && !shelfFlash_.item.empty();
+    int flashHow = 0; // where the item just added is (settleShelfFlash): 1 drawn, 2 behind More / View, 3 not shown
+    ImRect flashRect;
     for (int i = foldFrom; i < int(list.size()); ++i)
         if (list[size_t(i)] == "widget.strength") topShelfPaired_ = false; // (Intensity behind More: Size has the row's width alone)
     for (int i = 0; i < int(list.size()); ++i) {
@@ -4463,6 +4477,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             continue;
         }
         if (folded && foldsIntoView(item, calm2027())) { // one View button where the first of them was
+            if (flashHere && item == shelfFlash_.item) flashHow = 2, flashFold = true;
             if (foldShown) continue;
             foldShown = true;
             prevShown = i;
@@ -4470,10 +4485,14 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             drawShelfItem(shelf, i, "widget.view_fold", vertical);
             rects.push_back(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()));
             indices.push_back(i);
+            viewFoldRect = rects.back();
             continue;
         }
         if (item == "sep" && calm2027() && (prevShown < 0 || list[size_t(prevShown)] == "sep")) continue; // (what the dock has left a separator hanging)
-        if (!shelfItemShown(shelf, item)) continue;
+        if (!shelfItemShown(shelf, item)) {
+            if (flashHere && item == shelfFlash_.item) flashHow = 3;
+            continue;
+        }
         if (i >= foldFrom) {
             moreItems.push_back(i);
             continue;
@@ -4494,7 +4513,15 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         drawShelfItem(shelf, i, item, vertical);
         rects.push_back(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()));
         indices.push_back(i);
+        if (flashHere && item == shelfFlash_.item) {
+            flashHow = 1;
+            flashRect = rects.back();
+            // (a side column taller than its window, or a row wider: past the edge it is out of sight)
+            const ImRect win = ImGui::GetCurrentWindow()->Rect();
+            if (!win.Contains(flashRect.GetCenter())) flashHow = 3;
+        }
     }
+    if (flashFold) flashRect = viewFoldRect;
     if (std::all_of(moreItems.begin(), moreItems.end(), [&](int i) { return list[size_t(i)] == "sep"; })) moreItems.clear(); // (a lone separator behind More is nothing to open)
     ImRect moreRect(ImVec2(0, 0), ImVec2(0, 0));
     if (!moreItems.empty()) { // the folded items' button: the shelf's last, labeled, a pop-over with them in a row
@@ -4517,6 +4544,9 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             ImGui::OpenPopup("##shelfmore");
         ImGui::PopStyleVar();
         moreRect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        if (flashHere)
+            for (int i : moreItems)
+                if (list[size_t(i)] == shelfFlash_.item) flashHow = 2, flashRect = moreRect;
         ui::HelpText("More", nullptr, "The rest of the tool row: it did not fit this window's width.", "Shell");
         { // right edge under the button, but never past either side of the screen: its width is last frame's (0 on the first)
             const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -4550,6 +4580,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         }
     }
     ImGui::PopStyleVar();
+    if (flashHere) settleShelfFlash(shelf, flashHow, flashRect);
     // Controls their palette hides now: looked for again twice a second, after the layout, so nothing on the shelf moves for it.
     for (int i = 0; i < int(list.size()); ++i) {
         const std::string& item = list[size_t(i)];
@@ -4722,9 +4753,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             if (const ImGuiPayload* p = altItem.empty() ? nullptr : ImGui::AcceptDragDropPayload(ui::kMyPanelPayload, ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
                 // (an entry dragged out of My Panel is not accepted there: finishMyPanelDrag removes it from the panel, so this is a move)
                 (void)p;
-                items.insert(items.begin() + std::clamp(insert, 0, int(items.size())), altItem);
-                status_ = "Added to the shelf";
-                noteLayoutChanged();
+                addToShelf(shelf, altItem, insert >= foldFrom && foldFrom < int(list.size()) ? -1 : insert); // (dropped on More: where it shows)
             } else if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(ui::kUiItemPayload, ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
                 ui::UiItemPayload item;
                 std::memcpy(&item, p->Data, std::min(size_t(p->DataSize), sizeof item));
@@ -5387,7 +5416,105 @@ void App::drawDetailSlider(const char* id) {
                  "Draw");
 }
 
+// Where an added item shows at once (chet9999, 0.16.19: Add to the top shelf put Dynamic at the end of the calm 2027 header's row,
+// behind its Options button, and said "Added to the shelf"). The top row folds its LAST items behind that button and always keeps
+// its mode and tools (drawShelf, keepCount): an addition goes right after those. The brush row keeps its [+] tile last.
+int App::shelfVisibleInsert(int shelf) const {
+    const std::vector<std::string>& list = shelf == kShelfTop    ? layout_.topShelf
+                                           : shelf == kShelfLeft  ? layout_.leftShelf
+                                           : shelf == kShelfRight ? layout_.rightShelf
+                                                                  : layout_.bottomShelf;
+    const int end = int(list.size());
+    if (shelf == kShelfBottom) return int(std::find(list.begin(), list.end(), "widget.add_brush") - list.begin());
+    if (shelf != kShelfTop || std::find(list.begin(), list.end(), "row") != list.end()) return end; // (two rows: the end of the second shows)
+    int shown = 0, toolsEnd = -1, groupEnd = -1, firstTwo = -1;
+    for (int i = 0; i < end; ++i) {
+        const std::string& item = list[size_t(i)];
+        if (!shelfItemShown(shelf, item)) continue;
+        ++shown;
+        if (toolsEnd < 0 && item == "tool.gizmo_all") toolsEnd = i + 1;
+        if (groupEnd < 0 && shown > 1 && item == "sep") groupEnd = i;
+        if (firstTwo < 0 && shown == 2) firstTwo = i + 1;
+    }
+    return std::clamp(toolsEnd >= 0 ? toolsEnd : groupEnd >= 0 ? groupEnd : firstTwo >= 0 ? firstTwo : end, 0, end);
+}
+
+void App::addToShelf(int shelf, const std::string& item, int at) {
+    if (shelf < 0 || shelf >= kShelfCount || item.empty()) return;
+    std::vector<std::string>& list = shelf == kShelfTop    ? layout_.topShelf
+                                     : shelf == kShelfLeft  ? layout_.leftShelf
+                                     : shelf == kShelfRight ? layout_.rightShelf
+                                                            : layout_.bottomShelf;
+    if (item != "sep" && item != "row") // already there: it moves to the new place, never a second copy
+        if (const auto old = std::find(list.begin(), list.end(), item); old != list.end()) {
+            const int was = int(old - list.begin());
+            list.erase(old);
+            if (at > was) --at;
+        }
+    if (at < 0) at = shelfVisibleInsert(shelf);
+    list.insert(list.begin() + std::clamp(at, 0, int(list.size())), item);
+    // A folded or hidden shelf opens: what was just added is in sight (the calm 2027 layout folds the left shelf and the brush row).
+    if (layout_.focusMode) setFocusMode(false);
+    layout_.shelvesVisible = true;
+    if (layout_.shelvesHidden & (1 << shelf)) setShelfHidden(shelf, false);
+    static const char* const kAdded[kShelfCount] = {"Added to the top shelf", "Added to the left shelf", "Added to the right shelf",
+                                                    "Added to the bottom shelf"};
+    status_ = kAdded[shelf];
+    shelfFlash_ = {shelf, item, ImGui::GetTime(), 0};
+    noteLayoutChanged();
+    redrawIn(0.0);
+}
+
+// drawShelf's report on the item addToShelf just put there: it flashes where it is, and the status line names a place out of sight.
+void App::settleShelfFlash(int shelf, int how, const ImRect& rect) {
+    ShelfFlash& f = shelfFlash_;
+    if (f.shelf != shelf || f.item.empty()) return;
+    const double age = ImGui::GetTime() - f.since;
+    // The verdict waits for the row to settle (a palette's control is measured on its first frames, the top row folds over a few):
+    // till then it flashes where it is now and the status keeps "Added to the ... shelf".
+    const bool settled = age >= 0.3;
+    if (how > 0 && f.seen != how && settled) {
+        f.seen = how;
+        if (how == 1) // (in sight after all: a control is measured on its first frames)
+            status_ = shelf == kShelfTop ? "Added to the top shelf" : shelf == kShelfLeft ? "Added to the left shelf"
+                      : shelf == kShelfRight ? "Added to the right shelf" : "Added to the bottom shelf";
+        else if (how == 2)
+            status_ = shelf == kShelfRight ? "Added to the right shelf, under its View button"
+                      : calm2027()         ? "Added to the top shelf, under its Options button"
+                                           : "Added to the top shelf, under its More button";
+        else if (how == 3) {
+            const bool dock = calm2027() && shelf == kShelfTop &&
+                              (f.item == "draw.raise" || f.item == "draw.lower" || f.item == "widget.draw_size" || f.item == "widget.strength" ||
+                               f.item.rfind("transform.symmetry_", 0) == 0);
+            status_ = dock ? "In this layout it is on the Stroke Dock: More has a star that puts it on the bar"
+                           : "Added to the shelf: it shows when it applies";
+        }
+        if (how >= 2) toastInViewport(tr(status_.c_str()), 3.0); // (out of sight: said where it can be read, not only in the narrow status strip)
+    }
+    if (age > 1.6) { // the flash is over: later folds or layout changes say nothing more (seen stays for the UI tests)
+        f.item.clear();
+        return;
+    }
+    if (how == 1 || how == 2) {
+        const float s = uiScale_, pulse = 0.55f + 0.45f * std::sin(float(age) * 9.0f);
+        ImGui::GetForegroundDrawList()->AddRect(ImVec2(rect.Min.x - 2.0f * s, rect.Min.y - 2.0f * s), ImVec2(rect.Max.x + 2.0f * s, rect.Max.y + 2.0f * s),
+                                                theme::u32(theme::accent, pulse), theme::rounding(4.0f * s), 0, 2.5f * s);
+    }
+    redrawIn(0.03);
+}
+
 void App::finishShelfDrag() {
+    // An item added to a shelf this layout does not draw (a phone's 2027 layout has none): the status line says so, never a quiet "Added".
+    if (!shelfFlash_.item.empty() && shelfFlash_.seen == 0 && ImGui::GetTime() - shelfFlash_.since > 0.6) {
+        shelfFlash_.seen = 3;
+        status_ = shelfFlash_.shelf == kShelfBottom && shell_.sheet ? "Added to the bottom shelf: it shows when the Tool panel is folded"
+                                                                    : "Added to the shelf, which this layout does not show";
+        toastInViewport(tr(status_.c_str()), 3.0);
+    }
+    if (!shelfFlash_.item.empty()) {
+        if (ImGui::GetTime() - shelfFlash_.since > 1.6) shelfFlash_.item.clear(); // (drawn or not, the flash is over)
+        else if (shelfFlash_.seen == 0) redrawIn(0.1); // (an idle window still reaches the verdict above)
+    }
     const ImGuiPayload* payload = ImGui::GetDragDropPayload();
     if (payload && payload->IsDataType(ui::kUiItemPayload)) {
         ui::UiItemPayload item;
@@ -5632,6 +5759,23 @@ void App::drawStrokeTile(const char* id, ImVec2 size) {
     ui::HelpText("Stroke", nullptr, "How dabs follow the cursor: Dots, Drag Stamp, Slide Stamp, Spray or Lazy Stroke. Click to choose. In Slide Stamp, hold Shift "
                  "while dragging to turn the alpha toward the cursor (Preferences > Input).",
                  "Left shelf");
+}
+
+// Dynamic topology as a tile (the 2027 bar's More drawer and its bar slot): lit while on, a click turns it on or off. A tile, not a
+// wide button, so the drawer keeps its rows (an iPad mini on its side has room for two).
+void App::drawDynamicTile(const char* id, ImVec2 size) {
+    const float s = uiScale_;
+    const Action* a = actions_.find("draw.dynamic");
+    if (!a) return;
+    const bool on = a->checked && a->checked();
+    ImVec2 p0, p1;
+    ui::TileLiftScope lift;
+    const bool clicked = tileFrame(id, size, lift.lift, fontSmall_, trAction(a->id, a->label), s, p0, p1);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (on) dl->AddRectFilled(p0, p1, theme::u32(theme::toggleOn), theme::rounding(4.0f * s));
+    centredText(dl, fontIcons_, p0, p1, theme::u32(on ? theme::textBright : theme::text), ICON_LC_TRIANGLE);
+    ui::HelpAction(*this, "draw.dynamic");
+    if (clicked && a->run) a->run();
 }
 
 void App::drawAlphaTile(const char* id, ImVec2 size) {

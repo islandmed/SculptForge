@@ -6,6 +6,7 @@
 // Controls sheet (generated from the action registry) and classic
 // shortcut assignment.
 #include <cstdlib>
+#include "app/MemberSignin.h"
 #include "app/IconsUsed.h"
 #include "app/UiScale.h"
 #include "app/NativeDialog.h"
@@ -156,6 +157,11 @@ Json toJson(const UiPrefs& p) {
     j.set("alphaSort", p.alphaSort);
     j.set("materialSort", p.materialSort);
     j.set("librarySort", p.librarySort);
+    if (!p.favouriteMaterials.empty()) {
+        Json names = Json::array();
+        for (const std::string& n : p.favouriteMaterials) names.push(n);
+        j.set("favouriteMaterials", names);
+    }
     if (!p.importedAlphas.empty()) {
         Json files = Json::array();
         for (const std::string& f : p.importedAlphas) files.push(f);
@@ -356,6 +362,9 @@ void fromJson(const Json& j, UiPrefs& p) {
     for (auto [key, v] : {std::pair{"brushSort", &p.brushSort}, std::pair{"alphaSort", &p.alphaSort},
                           std::pair{"materialSort", &p.materialSort}, std::pair{"librarySort", &p.librarySort}})
         if (j[key].isString()) *v = listSortId(listSortFromId(j[key].asString()));
+    p.favouriteMaterials.clear();
+    for (const Json& f : j["favouriteMaterials"].items())
+        if (f.isString() && !f.asString().empty() && f.asString().size() <= 100 && p.favouriteMaterials.size() < 200) p.favouriteMaterials.push_back(f.asString());
     p.importedAlphas.clear();
     for (const Json& f : j["importedAlphas"].items())
         if (f.isString() && !f.asString().empty() && p.importedAlphas.size() < 200) p.importedAlphas.push_back(f.asString());
@@ -1295,10 +1304,12 @@ void App::initActions() {
                  "texturing and rendering are, each with a Show me button.");
     add("help.whats_new", "What's New", "Help", nullptr, [this] { showWhatsNew(); }, ICON_LC_SPARKLES, nullptr,
         nullptr, nullptr, "What changed in this version and the ones before it (opens once by itself after an update).");
+#if SF_UPDATE_CHECK || !defined(__ANDROID__) // (an Android store build has no network: the store updates it, so no control asks the website)
     add("help.check_updates", "Check for updates", "Help", nullptr, [this] { startUpdateCheck(true); }, ICON_LC_REFRESH_CW,
         nullptr, nullptr, [this] { return !updateJob_; },
         "Ask the SculptForge website whether a newer version is out. SculptForge also checks by itself once a day "
         "(Preferences > Updates).");
+#endif
     add("help.about", "About SculptForge", "Help", nullptr, [this] { showAbout_ = true; }, ICON_LC_INFO, nullptr, nullptr, nullptr,
         "Version, licence and the open-source components SculptForge is built with.");
     if (kSiteMembershipShown) // (a store build: the store's membership instead, below; Support.h)
@@ -1306,7 +1317,12 @@ void App::initActions() {
             nullptr, nullptr,
             "SculptForge is free and stays free. A membership adds each release about two weeks early, starting with SculptForge 2027, Member Requests (one request "
             "a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.");
-    if (membershipBuild())
+    if (storebilling::ownOffered()) // (a store build that sells the app itself, once: PanelStoreMembership.cpp)
+        add("help.membership", "Purchase and restore...", "Help", nullptr, [this] { showStoreMembership_ = true; }, ICON_LC_KEY_ROUND,
+            nullptr, nullptr, nullptr,
+            membersignin::enabled() ? "Own the app, restore your purchase on this device or sign in with a member code."
+                                    : "Own the app or restore your purchase on this device."); // (the Google Play build has no sign-in)
+    else if (membershipBuild())
         add("help.membership", "Membership...", "Help", nullptr, [this] { showStoreMembership_ = true; }, ICON_LC_HEART, nullptr,
             nullptr, nullptr, "Become a member, restore a membership on this device or manage it in the store.");
     add("help.discord", "Join the Discord...", "Help", nullptr, [this] { openDiscordPage(); }, ICON_LC_MESSAGE_CIRCLE,

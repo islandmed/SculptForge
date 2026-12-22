@@ -1,11 +1,12 @@
 // SculptForge member sign-in service (Cloudflare Worker). Design: docs/design/member-signin.md. Three routes:
 //
 //   POST /v1/token  {"code","install_hash","app_version","device_key","device_name","ts","sig"}  (JSON, 1 KB max)
-//        -> 200 text/plain: a signed member token (src/token.js), a grant or a refusal, for that install;
-//           409 {"devices":[{id,name,last_seen}]}: the membership is at the device limit (MAX_DEVICES, 3 by default), sign
-//           one out first
+//        -> 200 text/plain: a signed member token (src/token.js), a grant, "the app is yours" or a refusal, for that install;
+//           409 {"devices":[{id,name,last_seen}]}: the membership is at the device limit (MAX_DEVICES, 2 by default), sign
+//           one out first; 423: this member's code was used on MAX_NEW_DEVICES new devices in 90 days, no new one signs in now
 //   POST /v1/devices/remove  the same fields + "remove" (a device id from the 409): signs that device out
-//   POST /v1/report {"payload","sig"}  (the onboarding tool, weekly): attempts past the device limit and sign-outs per customer, 7 days
+//   POST /v1/report {"payload","sig"}  (the onboarding tool, weekly): attempts past the device limit and sign-outs per customer, 7 days;
+//        op "yearly": records who has paid for a year, a batch at a time (a dry run unless "apply" is true); counts only
 //   POST /v1/enrol  {"payload","sig"}  (the onboarding tool registers a member's code: a signed, fresh, one-time request)
 //        -> 200 {"ok":true}
 //   POST /v1/apk    form field "code"  (the members page of the website)
@@ -20,10 +21,14 @@ import * as token from "./token.js";
 
 export const MAX_BODY = 1024;
 export const MIN_TOKEN_MS = 600;          // every /v1/token answer takes at least this long (same timing for every refusal)
-export const MAX_INSTALLS = 3;            // the device limit when MAX_DEVICES (wrangler.toml) is missing or bad
+export const MAX_INSTALLS = 2;            // the device limit when MAX_DEVICES (wrangler.toml) is missing or bad
+// New devices per member (the customer, so a new code doesn't start the count again) over a rolling NEW_DEVICES_S. Past it
+// no new device signs in; those signed in go on. It bounds what signing out and in again can pass around.
+export const MAX_NEW_DEVICES = 6;
+export const NEW_DEVICES_S = 90 * 86400;
 export const MAX_REMOVED = 32;            // signed-out devices remembered per code (they get the refusal)
 export const MAX_REPLACED = 8;            // replaced codes remembered per member (they get the refusal with the member's id)
-export const REPLACED_KEEP_S = 30 * 86400; // ...this long: every pass made with one has run out after 14 days
+export const REPLACED_KEEP_S = 100 * 86400; // ...this long: everything made with one has run out by then (token.OWN_LIFETIME)
 export const CHARGE_SLACK_S = 300;        // a period's first charge may be stamped this far before the period starts
 export const TS_SKEW_S = 600;             // a device's signed request time may be this far off
 export const OVER_LIMIT_KEEP_S = 8 * 86400; // per-day counts (over the device limit, sign-outs), for the weekly private report
@@ -36,6 +41,12 @@ export const LIMITS = {
 export const FAIL_BLOCK_S = 86400;
 export const APK_OBJECT = "android/SculptForge-android-arm64-v8a.apk"; // (the release uploads the members' APK here, metadata version)
 export const APK_LINK_S = 300;
+// "Yearly members keep the app" (yearlyPayments, Issuer.ownsApp).
+export const YEARLY_STRIPE_VERSION = "2025-02-24.acacia"; // (these requests only: invoice.charge and line.price)
+export const YEARLY_MAX_PAGES = 5;      // of 100 invoices; more and no answer yet = unreadable
+export const YEARLY_TIMEOUT_MS = 4000;  // for all its requests together (the app gives a request 10 s)
+export const YEARLY_PRICE_ID = /^(price|prod)_[A-Za-z0-9]{4,64}$/;
+export const YEARLY_BATCH = 10;         // members per op "yearly" (a Worker may make 50 requests per call)
 const CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEX32 = /^[0-9a-f]{32}$/;
@@ -163,6 +174,102 @@ export async function stripeStatus(env, customer, fetchImpl = fetch, now = Math.
     return best;
 }
 
+// The prices and products that are the yearly membership: YEARLY_PRICES (a secret: price_... and prod_... ids, comma
+// separated). Empty or with anything else in it: null, and nobody's year can be read.
+export function yearlyPrices(env) {
+    const ids = String(env.YEARLY_PRICES ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+    return ids.length && ids.every((x) => YEARLY_PRICE_ID.test(x)) ? new Set(ids) : null;
+}
+
+const sum = (list) => (list || []).reduce((n, x) => n + (x.amount || 0), 0);
+const discountOn = (o) => !!(o.discount || o.discounts?.length || sum(o.discount_amounts) > 0 || sum(o.total_discount_amounts) > 0);
+
+// The money that came in for a Stripe invoice and stayed: { cash, clean }, or null when none did (a free trial, $0, marked
+// paid by hand, a failed or test payment). `returned`: any refund or credit note after it, in part too.
+function moneyFor(inv) {
+    const charge = inv.charge;
+    if (typeof charge === "string") throw new Error("charge not expanded");
+    if (inv.status !== "paid" || inv.paid_out_of_band || !charge) return null;
+    if (charge.status !== "succeeded" || !charge.captured || !charge.livemode || charge.currency !== inv.currency) return null;
+    const cash = Math.min(inv.amount_paid, charge.amount_captured);
+    if (!(cash > 0)) return null;
+    const returned = !!charge.refunded || charge.amount_refunded > 0 || inv.post_payment_credit_notes_amount > 0;
+    const discounted = discountOn(inv) || inv.lines.data.some(discountOn);
+    // All of it money: nothing taken from the account's balance, a credit grant or a credit note before it was paid.
+    const whole = cash >= inv.total && !(sum(inv.total_pretax_credit_amounts) > 0);
+    return { cash, returned, discounted, whole, disputed: !!charge.disputed };
+}
+
+// The payment for a year of the membership, from a Stripe invoice, or null when it didn't pay for one (moneyFor, a monthly
+// plan, another product, a proration, a one-off item): { pay: the charge's id, at, returned, disputed, less, credit }.
+// `less`: money was paid, but not the plan's full price: a coupon or discount anywhere on it, account credit, a line below
+// its price. It earns nothing (counted for the owner: op "yearly"). `credit`: the full price less this much for the unused
+// time of an earlier plan (monthly to yearly), which has to have been paid itself (yearlyPayments).
+export function yearlyPayment(inv, prices) {
+    const money = moneyFor(inv);
+    if (!money) return null;
+    let year = 0, others = 0, credit = 0, below = false;
+    for (const l of inv.lines.data) {
+        const price = l.price, product = typeof price?.product === "string" ? price.product : price?.product?.id;
+        if (l.type === "subscription" && !l.proration && price?.recurring?.interval === "year" && l.amount > 0 &&
+            (prices.has(price.id) || prices.has(product))) {
+            year += l.amount;
+            if (l.currency !== inv.currency) below = true;
+            if (price.currency === l.currency && Number.isInteger(price.unit_amount) && l.amount < price.unit_amount * (l.quantity ?? 1)) below = true;
+        } else if (l.amount > 0) {
+            others += l.amount;
+        } else if (l.type === "subscription" && l.proration) {
+            credit -= l.amount;
+        }
+    }
+    if (!year || money.cash <= others) return null;
+    const less = below || money.discounted || !money.whole || money.cash < year + others - credit;
+    return { pay: inv.charge.id, at: inv.charge.created, returned: money.returned, disputed: money.disputed, less, credit };
+}
+
+// Every payment for a year this customer ever made, read from Stripe's own records (never from anything the app sends):
+// { pays: [{ pay, at, good, less }], complete }. `good`: it earns the year: the full price in money, none of it returned, and
+// no dispute but one that was won. null = couldn't be read (any error, no YEARLY_PRICES); "denied" = the key may not read it
+// (401/403: counted, so it shows). It never throws and the membership never depends on it.
+export async function yearlyPayments(env, customer, fetchImpl = fetch, timeoutMs = YEARLY_TIMEOUT_MS) {
+    const prices = yearlyPrices(env);
+    if (!prices || !CUSTOMER.test(customer)) return null;
+    try {
+        const headers = { Authorization: `Bearer ${env.STRIPE_KEY}`, "Stripe-Version": YEARLY_STRIPE_VERSION };
+        const signal = AbortSignal.timeout(timeoutMs);
+        const get = (path, query) => fetchImpl(`https://api.stripe.com/v1/${path}?${new URLSearchParams(query)}`, { headers, signal });
+        const pays = [], paid = [];
+        let after = null, complete = false, cut = false;
+        for (let page = 0; page < YEARLY_MAX_PAGES && !complete; ++page) {
+            const res = await get("invoices", { customer, status: "paid", limit: "100", "expand[]": "data.charge", ...(after && { starting_after: after }) });
+            if (!res.ok) return res.status === 401 || res.status === 403 ? "denied" : null;
+            const body = await res.json();
+            for (const inv of body.data) {
+                if (inv.lines.has_more) cut = true; // (lines we haven't seen could be the year)
+                const m = moneyFor(inv);
+                if (m && m.whole && !m.discounted && !m.returned && !m.disputed) paid.push({ at: inv.charge.created, cash: m.cash });
+                const p = yearlyPayment(inv, prices);
+                if (p) pays.push(p);
+            }
+            complete = !body.has_more;
+            after = body.data.at(-1)?.id;
+        }
+        for (const p of pays) {
+            // Credit for an earlier plan counts as money only when one earlier full-price payment, still kept, covers it.
+            if (p.credit > 0 && !paid.some((e) => e.at < p.at && e.cash >= p.credit)) p.less = true;
+            p.good = !p.less && !p.returned;
+            if (!p.good || !p.disputed) continue;
+            const res = await get("disputes", { charge: p.pay, limit: "10" });
+            if (!res.ok) return res.status === 401 || res.status === 403 ? "denied" : null;
+            const list = await res.json();
+            p.good = !list.has_more && list.data.length > 0 && list.data.every((d) => d.status === "won" || d.status === "warning_closed");
+        }
+        return { pays: pays.map(({ pay, at, good, less, returned }) => ({ pay, at, good, less: less && !returned })), complete: complete && !cut };
+    } catch {
+        return null;
+    }
+}
+
 export class Issuer {
     constructor(ctx, env) {
         this.ctx = ctx;
@@ -183,10 +290,14 @@ export class Issuer {
     }
     async alarm() {
         const now = this.nowS();
-        for (const prefix of ["r:", "n:", "b:", "salt:", "m:", "o:", "s:", "c:"]) { // (c: only replaced codes have an end)
+        for (const prefix of ["r:", "n:", "b:", "salt:", "m:", "o:", "s:", "d:", "c:"]) { // (c: only replaced codes have an end)
             const all = await this.ctx.storage.list({ prefix });
             const gone = [...all].filter(([, v]) => v && v.until !== undefined && v.until <= now).map(([k]) => k);
             for (let i = 0; i < gone.length; i += 128) await this.ctx.storage.delete(gone.slice(i, i + 128));
+        }
+        for (const [k, v] of await this.ctx.storage.list({ prefix: "d:" })) { // (each device leaves the list after its own 90 days)
+            const list = v.list.filter((d) => d.t > now - NEW_DEVICES_S);
+            if (list.length < v.list.length) await this.ctx.storage.put(k, { ...v, list });
         }
         await this.ctx.storage.setAlarm(this.now() + 6 * 3600 * 1000);
     }
@@ -254,6 +365,39 @@ export class Issuer {
         if (path === "/v1/enrol") return this.enrolRoute(request);
         if (path === "/v1/apk") return this.apkRoute(request);
         return text(404);
+    }
+
+    // Is the app this customer's? true, false, null (couldn't be read), or undefined (KEEPER off: not looked at). One year paid in full earns it, also after the
+    // membership (yearlyPayments), and it is worked out from Stripe's whole history each time, so there is no event to miss,
+    // replay or get out of order: a refund, in part too, or a chargeback takes it away at the next check, unless another good
+    // year remains. y:<customer> = { pay, at } (the payment's id and date, nothing else) only says who had it. It never
+    // answers for Stripe: a "yes" is good for OWN_LIFETIME, and one made from the record would renew a returned payment.
+    // KEEPER anything but "1": nothing new is read or written, and whoever is on record is "couldn't be read".
+    async ownsApp(customer, opts) {
+        return (await this.yearly(customer, opts)).owns;
+    }
+    async yearly(customer, { write = true } = {}) {
+        const key = `y:${customer}`;
+        const rec = await this.ctx.storage.get(key);
+        if (this.env.KEEPER !== "1") return { owns: rec ? null : undefined };
+        const seen = await yearlyPayments(this.env, customer, this.fetchImpl, this.env.YEARLY_TIMEOUT_MS);
+        if (seen === "denied") await this.count("yearly_denied");
+        if (!seen || seen === "denied") return { owns: null };
+        const good = seen.pays.filter((p) => p.good).sort((a, b) => a.at - b.at || (a.pay < b.pay ? -1 : 1));
+        if (good.length) {
+            if (write && !good.some((p) => p.pay === rec?.pay)) await this.ctx.storage.put(key, { pay: good[0].pay, at: good[0].at });
+            return { owns: true };
+        }
+        if (!seen.complete) return { owns: null };
+        if (rec && write) await this.ctx.storage.delete(key);
+        return { owns: false, less: seen.pays.some((p) => p.less) };
+    }
+
+    // The devices that signed in with this customer's codes for the first time in the last NEW_DEVICES_S: d:<customer> =
+    // { list: [{ h: install hash, t }], until }.
+    async newDevices(customer) {
+        const list = (await this.getLive(`d:${customer}`))?.list || [];
+        return list.filter((d) => d.t > this.nowS() - NEW_DEVICES_S);
     }
 
     async signingKey() {
@@ -336,37 +480,54 @@ export class Issuer {
         if (!(await deviceSigned(deviceKey, r.sig, "token", install, r.ts))) return pad(text(403));
         if (rec.removed.includes(install)) return refuse(unhex(rec.sub));
         const member = unhex(rec.sub);
+        // Both at once, so the second adds no time to a member's answer and, failing, changes nothing about the membership.
+        const owning = this.ownsApp(rec.cus);
         let status;
         try {
             status = await stripeStatus(this.env, rec.cus, this.fetchImpl, now);
         } catch {
+            await owning;
             return pad(text(503));
         }
-        if (!status.active) return refuse(member);
+        const owned = await owning;
+        const memberUntil = status.active ? token.grantExp({ iat: now, renewing: status.renewing, pastDue: status.pastDue, periodEnd: status.periodEnd }) : 0;
+        if (memberUntil <= now && !owned) {
+            if (owned === null) return pad(text(503)); // (neither a refusal nor a renewal we can't back: what the device holds runs on)
+            return refuse(member);
+        }
         // Other requests ran while Stripe was asked (a new code, a sign-out, another device): go on from the record as it is
         // now, so nothing they did is written over.
         rec = await this.getLive(`c:${codeHash}`);
         if (!rec || rec.replaced || rec.removed.includes(install)) return refuse(member);
         const known = rec.installs.find((i) => i.h === install);
+        const recent = await this.newDevices(rec.cus);
+        const counted = !!known || recent.some((d) => d.h === install);
         if (known && known.k !== deviceKey) return pad(text(403)); // (the same install, first seen with another key meanwhile)
         if (known) {
             known.t = now;
             if (r.name) known.n = r.name;
+        } else if (!counted && recent.length >= MAX_NEW_DEVICES) {
+            // One new device too many for this member in 90 days: it isn't signed in, nor asked to sign another out for nothing.
+            await this.bump("o:", rec.cus);
+            await this.count("new_devices");
+            return pad(text(423));
         } else if (rec.installs.length >= deviceLimit(this.env)) {
-            // A new device past the device limit (MAX_DEVICES, 3 by default): nobody is signed out, the member picks one (409, unsigned: it can only show a list, never lock).
+            // A new device past the device limit (MAX_DEVICES, 2 by default): nobody is signed out, the member picks one (409, unsigned: it can only show a list, never lock).
             await this.bump("o:", rec.cus);
             await this.count("full");
             const devices = rec.installs.map((i) => ({ id: i.h.slice(0, 12), name: i.n || "", last_seen: i.t - (i.t % 86400) }));
             return pad(text(409, JSON.stringify({ devices }), { "Content-Type": "application/json" }));
         } else {
             rec.installs.push({ h: install, t: now, k: r.key, n: r.name });
+            if (!counted) await this.ctx.storage.put(`d:${rec.cus}`, { list: [...recent, { h: install, t: now }], until: now + NEW_DEVICES_S });
         }
         await this.ctx.storage.put(`c:${codeHash}`, rec);
-        const exp = token.grantExp({ iat: now, renewing: status.renewing, pastDue: status.pastDue, periodEnd: status.periodEnd });
-        if (exp <= now) return refuse(member);
-        const flags = (status.renewing ? token.FLAG_RENEWING : 0) | (status.pastDue ? token.FLAG_PAST_DUE : 0);
         await this.count("granted");
-        return pad(text(200, await this.answer(token.KIND_GRANT, { sub: member, installHash, flags, exp }), { "Content-Type": "text/plain" }));
+        const flags = (status.renewing ? token.FLAG_RENEWING : 0) | (status.pastDue ? token.FLAG_PAST_DUE : 0) |
+            (owned === null ? token.FLAG_OWN_UNCHECKED : owned ? token.FLAG_OWNED : owned === false ? token.FLAG_NOT_OWNED : 0);
+        const answer = memberUntil > now ? await this.answer(token.KIND_GRANT, { sub: member, installHash, flags, exp: memberUntil })
+            : await this.answer(token.KIND_OWN, { sub: member, installHash, exp: now + token.OWN_LIFETIME });
+        return pad(text(200, answer, { "Content-Type": "text/plain" }));
     }
 
     // "Sign out" one of the member's devices from a new one (the 409's list): the code and the new device's signature over
@@ -404,11 +565,41 @@ export class Issuer {
     // The weekly private report (the onboarding tool's abuse-report.py): per customer, attempts past the device limit and
     // sign-outs in the last 7 days. Signed like an enrol (op "report"); counts only, flags only.
     async reportRoute(request) {
-        const p = await this.signedOp(request, ["report"]);
+        const p = await this.signedOp(request, ["report", "yearly"]);
         if (p instanceof Response) return p;
+        if (p.op === "yearly") return this.yearlyBatch(p);
         const since = new Date(this.now() - 7 * 86400 * 1000).toISOString().slice(0, 10);
         const report = { since, over_limit: await this.tally("o:", since), sign_outs: await this.tally("s:", since) };
+        // (KEEPER on, but the Stripe key may not read invoices: only when it happened)
+        let denied = 0;
+        for (const [k, v] of await this.ctx.storage.list({ prefix: "m:" }))
+            if (Number(k.slice(2)) * 3600 >= this.nowS() - 7 * 86400) denied += v.yearly_denied || 0;
+        if (denied) report.yearly_denied = denied;
         return text(200, JSON.stringify(report), { "Content-Type": "application/json" });
+    }
+
+    // Everyone with a code, past members included, YEARLY_BATCH at a time from number `from`: who has paid for a year. It
+    // writes nothing unless `apply` is true, and answers with counts and the next `from` only. `discounted` (also in none or
+    // removed): paid for a year, but less than its full price, so it earned nothing: the owner decides those. `prices`: how
+    // many ids YEARLY_PRICES holds (0: every member is unreadable). (Not needed for anyone to get
+    // what is theirs, the next sign-in or check does the same: it puts it on record before a payment history can go missing.)
+    async yearlyBatch(p) {
+        const from = p.from ?? 0;
+        if (this.env.KEEPER !== "1") return text(409);
+        if (!Number.isInteger(from) || from < 0) return text(400);
+        const all = [...(await this.ctx.storage.list({ prefix: "u:" })).keys()].map((k) => k.slice(2));
+        const out = { applied: p.apply === true, members: all.length, checked: 0, already: 0, earned: 0, removed: 0, none: 0, unreadable: 0, discounted: 0,
+            prices: yearlyPrices(this.env)?.size || 0 };
+        const batch = all.slice(from, from + YEARLY_BATCH);
+        for (const customer of batch) {
+            const had = !!(await this.ctx.storage.get(`y:${customer}`));
+            const { owns, less } = await this.yearly(customer, { write: out.applied });
+            out.checked += 1;
+            out[owns === null ? "unreadable" : owns ? (had ? "already" : "earned") : had ? "removed" : "none"] += 1;
+            if (less) out.discounted += 1;
+        }
+        out.next = from + batch.length < all.length ? from + batch.length : null;
+        return text(200, JSON.stringify(out), { "Content-Type": "application/json" });
     }
 
     // A request from the onboarding tool: Ed25519 over ENROL_DOMAIN || payload under the enrol key (its private half is the
@@ -531,10 +722,15 @@ export class Issuer {
         let status;
         try {
             status = await stripeStatus(this.env, rec.cus, this.fetchImpl, this.nowS());
+            // The app is theirs: so is its download, after the membership too.
+            if (!status.active) {
+                const owned = await this.ownsApp(rec.cus);
+                if (owned === null) return back("down");
+                if (!owned) return back("code");
+            }
         } catch {
             return back("down");
         }
-        if (!status.active) return back("code");
         if (this.env.APKS) { // the members' APK in R2: a link to /v1/apk/file, signed and good for APK_LINK_S
             const head = await this.env.APKS.head(APK_OBJECT);
             if (!head) return back("none");

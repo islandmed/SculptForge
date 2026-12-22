@@ -1,0 +1,33 @@
+# Member sign-in, back in front: someone signed in is asked for again only when the service's last answer is over an hour old (it answers a
+# code 30 times a day); "refuse" shows whether it was asked. The desktop stand-in service: fixed tokens, no real code (SF_SIGNIN_FAKE).
+env SF_STORE_FAKE_GATE 1
+env SF_SIGNIN_FAKE own
+run new_sphere subdivisions=3
+wait 1.2
+type "##signin.code" 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1
+click "Sign in##signin.send"
+wait 1.5
+expect_value store_gate == 0
+env SF_SIGNIN_FAKE refuse
+store_resume
+wait 1.5
+expect_value store_gate == 0
+store_clock 0.03
+store_resume
+wait 1.5
+expect_value store_gate == 0
+# An hour and more later it asks, and the answer counts.
+store_clock 0.05
+store_resume
+wait 6.5
+expect_value store_gate == 1
+# Not in any more: every return asks, also seconds after an answer, so a renewed membership opens at once.
+store_clock 92
+store_resume
+wait 6.5
+expect_value store_gate == 1
+env SF_SIGNIN_FAKE own_later
+store_resume
+wait 1.5
+expect_value store_gate == 0
+shot signin-return

@@ -237,6 +237,11 @@ bool PointerIsFingerOrPen();
 // While on, the controls drawn have no hold and no right-click menu of their own: they belong to what holds them (a slot of the 2027
 // bar, whose menu is the bar's).
 void SetTouchPinOff(bool off);
+// For an item with a menu of its own: true once as a finger or the pen lifts after being held still on the last item
+// (the press no longer clicks). Wrap the item's HelpText in SetTouchPinOff so the My Panel hold stays out of the way.
+bool ItemHeld();
+// Rows drawn at the top of the My Panel hold menu of the items whose HelpText follows, until cleared (empty).
+void SetTouchPinItemRows(std::function<void()> rows);
 // For UI tests: the menu is open for this entry ("" when it is not), and how many rings (a long press that took) were drawn.
 const std::string& TouchPinMenuEntry();
 int TouchPinArmed();
@@ -244,6 +249,7 @@ int TouchPinArmed();
 // Called for each labelled control a Tool section draws (the All tools search keeps their names by section).
 void SetControlSeenSink(std::function<void(const std::string& section, const std::string& label)> sink);
 void SetTouchPinSectionRows(std::function<void(const std::string& entry, int phase)> rows);
+void SetTouchPinShelves(std::function<bool()> shown); // whether the layout has shelves for the menu's "Add to the ... shelf" rows (a phone's has none)
 
 // One control as a My Panel or shelf entry ("control:<scope>/<key>", UiLayout.h; PanelMyPanel.cpp drawPinnedControl draws
 // it in either). HelpText and HelpAction mark the control drawn just before them: while Alt (without Ctrl) is held it is a

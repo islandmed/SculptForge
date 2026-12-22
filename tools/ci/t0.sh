@@ -11,6 +11,7 @@
 #                                         The build prints `ccache -s` before and after into DIR/build.log, its hit rate goes into result.json.
 #   tools/ci/t0.sh --iwyu PLAN_DIR [DIR]  iwyu_lite on the changed files -> DIR/iwyu.json
 #   tools/ci/t0.sh --test K PLAN_DIR [DIR] shard K of the plan -> DIR/shard.json (+ ctest.log, times.tsv, failed.txt, output.txt)
+#   tools/ci/t0.sh --store [DIR]          the store builds' screens (tools/ci/store_t0.sh), its own job -> DIR/store.json
 #   tools/ci/t0.sh --verdict DIR PLAN_DIR RESULT_DIR...   merges them into DIR/result.json + summary.md (tools/ci/verdict.py)
 #   tools/ci/t0.sh [DIR]                  all of it on this machine, one test shard (default DIR t0-result)
 # The fast tier (cto 12-19, docs/testing-flow.md "Fast tier"): with SF_T0_FINAL=1 (t0.yml's plan step) a small run is ONE job. The build job
@@ -27,6 +28,7 @@ case "$1" in
   --build) mode=build; shift ;;
   --iwyu) mode=iwyu; shift ;;
   --test) mode=test; k=$2; shift 2 ;;
+  --store) shift; exec bash tools/ci/store_t0.sh "${1:-t0-store}" ;;
   --verdict) shift; mkdir -p "$1"; exec python3 -I tools/ci/verdict.py merge "$@" ;;
 esac
 SELF=$0
@@ -38,6 +40,7 @@ if [ $mode = all ]; then
   if [ "$(j early)" != True ]; then
     [ "$(j iwyu)" = True ] && { bash "$SELF" --iwyu "$out/build" "$out/iwyu"; dirs+=("$out/iwyu"); }
     [ "$(j n)" != 0 ] && { bash "$SELF" --test 0 "$out/build" "$out/shard0"; dirs+=("$out/shard0"); }
+    [ "$(j store)" = True ] && { bash "$SELF" --store "$out/store"; dirs+=("$out/store"); }
   fi
   exec bash "$SELF" --verdict "$out" "$out/build" "${dirs[@]}"
 fi
@@ -55,7 +58,7 @@ finish() {
   python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1])); p["jobs"]=int(sys.argv[2]); json.dump(p, open(sys.argv[1], "w"))' "$out/plan.json" "$([ -n "$SF_T0_FINAL" ] && echo 1 || echo 2)"
   final=false
   if [ -n "$SF_T0_FINAL" ] && [ $mode = build ]; then python3 -I tools/ci/verdict.py merge t0-result "$out" > /dev/null && final=true; fi
-  [ -n "$GITHUB_OUTPUT" ] && printf 'shards=[]\niwyu=false\nearly=true\nfinal=%s\n' "$final" >> "$GITHUB_OUTPUT"
+  [ -n "$GITHUB_OUTPUT" ] && printf 'shards=[]\niwyu=false\nstore=false\nearly=true\nfinal=%s\n' "$final" >> "$GITHUB_OUTPUT"
   echo "T0 $result${failed:+: $failed}$([ "$tier" = push ] && echo ' (push tier: not a READY verdict)')$([ "$tier" = filter ] && echo ' (filter tier: a targeted test run, not a READY verdict)')$([ "$tier" = notes ] && echo ' (notes tier: only changes/, docs/, website/ changed; no build, no tests)')"
   exit 0
 }
@@ -80,6 +83,8 @@ if [ $mode = build ] || [ $mode = warm ]; then
   if [ $mode = build ] && ! python3 -I tools/ci/check_test_timing.py > "$out/output.txt" 2>&1; then failed=test_timing_guard; finish; fi
   # Every test that runs the app with --ui-test (or another window/GL flag) has the `ui` label (tools/ci/check_ui_labels.py): ctest -LE ui skips it.
   if [ $mode = build ] && ! python3 -I tools/ci/check_ui_labels.py > "$out/output.txt" 2>&1; then failed=ui_label_guard; finish; fi
+  # Every workflow cache save is main-only or allow-listed (tools/ci/check_cache_saves.py): a tag's or one-off branch's cache is dead weight that evicts main's.
+  if [ $mode = build ] && ! python3 -I tools/ci/check_cache_saves.py > "$out/output.txt" 2>&1; then failed=cache_save_guard; finish; fi
   : > "$out/output.txt"
 
   base=$(git merge-base origin/main HEAD 2>/dev/null || echo origin/main)
@@ -177,7 +182,11 @@ if [ $mode = build ] || [ $mode = warm ]; then
   fi
   echo "T0 ($tier): ${#files[@]} changed file(s) -> ${regex:-no tests}${unit_areas:+ (unit cases of: $unit_areas)}"
   fi # (not the filter tier)
-  if [ -z "$regex" ] && [ "$iwyu" = false ]; then result=green; finish; fi
+  # The store builds have screens this build doesn't: their own job (--store), when store code, its flows or the option change.
+  store=false
+  if [ "$tier" != filter ] && { printf '%s\n' "${files[@]}" | grep -qE '^(src/app/(Store|PanelStoreMembership|PanelMemberSignin|MemberSignin\.|QuickTour|IosStoreKit)|src/core/(StoreMembership|MemberToken\.)|tests/ui/store/|tests/store_build/|android/app/(build\.gradle|src/play/)|scripts/(android-build|ios-build|ios-install)\.sh|tools/ci/store_t0\.sh)' ||
+       grep -qE '^[+-].*(STORE_|[Ss]tore_t0|ui_store)' "$out/cmake.diff"; } && [ "$tier" != push ] && [ -f tools/ci/store_t0.sh ]; then store=true; fi
+  if [ -z "$regex" ] && [ "$iwyu" = false ] && [ $store = false ]; then result=green; finish; fi
   # "[t0 full]" in the branch tip's subject runs every test (proof that a full run completes here).
   # (t0-ci tests a branch that is behind its base merged with it: the subject to read is the branch commit's, the merge's first parent.)
   subj=$(git log -1 --format=%s "$tip"); case "$subj" in "t0-ci: "*" merged with "*) subj=$(git log -1 --format=%s "$tip^1") ;; esac
@@ -207,16 +216,17 @@ if [ $mode = build ] || [ $mode = warm ]; then
       python3 -I -c 'import json,sys; json.dump({"regex": sys.argv[1], "tests": 0, "n": 1, "shards": [[]]}, open(sys.argv[2], "w"))' "$regex" "$out/shards.json"; }
     n=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["n"])' "$out/shards.json")
   fi
+  # (a run that also needs the store builds is never inline: they are their own job, and the verdict waits for it)
   # inline: this job runs the one shard and iwyu itself (a final-verdict run, a plan that shard.py says fits, or nothing to test but iwyu)
-  inline=false; [ -n "$SF_T0_FINAL" ] && [ "$inline_s" != 0 ] && [ "$n" -le 1 ] && inline=true
+  inline=false; [ -n "$SF_T0_FINAL" ] && [ "$inline_s" != 0 ] && [ "$n" -le 1 ] && [ $store = false ] && inline=true
   if [ "$inline" = true ] && [ "$n" = 1 ] && [ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("inline", False))' "$out/shards.json")" != True ]; then inline=false; fi
-  python3 -I - "$out" "$regex" "$unit_areas" "$tier" "$base" "$build_s" "$start" "$n" "$iwyu" "$full" "$inline" "$([ ${#files[@]} -gt 0 ] && printf '%s\n' "${files[@]}" | paste -sd' ')" <<'EOF'
+  python3 -I - "$out" "$regex" "$unit_areas" "$tier" "$base" "$build_s" "$start" "$n" "$iwyu" "$full" "$inline" "$store" "$([ ${#files[@]} -gt 0 ] && printf '%s\n' "${files[@]}" | paste -sd' ')" <<'EOF'
 import json, os, sys
-out, regex, areas, tier, base, build_s, start, n, iwyu, full, inline, files = sys.argv[1:]
+out, regex, areas, tier, base, build_s, start, n, iwyu, full, inline, store, files = sys.argv[1:]
 p = {"regex": regex, "unit_areas": areas, "tier": tier, "base": base, "build_s": int(build_s), "started": float(start),
-     "n": int(n), "iwyu": iwyu == "true", "full": full == "true", "inline": inline == "true", "files": files.split()}
+     "n": int(n), "iwyu": iwyu == "true", "full": full == "true", "inline": inline == "true", "store": store == "true", "files": files.split()}
 # runner jobs of this push: inline = the build job alone; else build + one per test shard + iwyu + the verdict job
-p["jobs"] = 1 if p["inline"] else 2 + p["n"] + (1 if p["iwyu"] else 0)
+p["jobs"] = 1 if p["inline"] else 2 + p["n"] + (1 if p["iwyu"] else 0) + (1 if p["store"] else 0)
 if os.path.exists(f"{out}/extra.json"):  # (the compiler cache numbers: verdict.py puts them in result.json and the summary)
     ex = json.load(open(f"{out}/extra.json"))
     p["fields"], p["lines"] = ex.get("fields", {}), ex.get("lines", [])
@@ -227,7 +237,7 @@ json.dump(p, open(f"{out}/plan.json", "w"))
 if os.environ.get("GITHUB_OUTPUT"):
     # inline: the test and iwyu jobs stay out of the matrix (this job runs them below); final: no verdict job either
     sh, iw = ([], False) if p["inline"] else (list(range(p["n"])), p["iwyu"])
-    open(os.environ["GITHUB_OUTPUT"], "a").write(f"shards={json.dumps(sh)}\niwyu={'true' if iw else 'false'}\nearly=false\nfinal={'true' if p['inline'] else 'false'}\n")
+    open(os.environ["GITHUB_OUTPUT"], "a").write(f"shards={json.dumps(sh)}\niwyu={'true' if iw else 'false'}\nstore={'true' if p['store'] else 'false'}\nearly=false\nfinal={'true' if p['inline'] else 'false'}\n")
 EOF
   if [ "$inline" = true ]; then
     # The fast tier: this job runs what the test and iwyu jobs would, from this build folder, then writes the verdict itself.
@@ -238,7 +248,7 @@ EOF
     bash "$SELF" --verdict t0-result "$out" "${dirs[@]}"
     exit 0
   fi
-  echo "T0: ${n} test job(s)$([ "$iwyu" = true ] && echo ', iwyu_lite')"
+  echo "T0: ${n} test job(s)$([ "$iwyu" = true ] && echo ', iwyu_lite')$([ $store = true ] && echo ', store builds')"
   exit 0
 fi
 

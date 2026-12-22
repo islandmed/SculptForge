@@ -1,0 +1,13 @@
+# To the background (Android's pause): SDL tells event watchers only, never the queue, and then waits in its event pump until the app
+# is in front again, so the work is put on disk in the watcher, before anything else runs (AppLifecycle.cpp). app_background makes
+# SDL's own calls; no app_tick here, so only the watcher can have saved it.
+run new_sphere subdivisions=3
+wait 0.6
+click "Clay##brush.clay"
+stroke 0.35 0.4 0.65 0.6
+expect_value dirty == 1
+expect_value autosave_file == 0
+app_background
+expect_value autosave_file == 1
+app_foreground
+expect_value dirty == 1

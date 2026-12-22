@@ -319,7 +319,7 @@ TEST(vertexpaint_commands_in_schema) {
 }
 
 TEST(litsphere_builtin_materials) {
-    CHECK(builtinLitSphereCount() >= 4 && builtinLitSphereCount() <= 8);
+    CHECK(builtinLitSphereCount() >= 8);
     for (int i = 0; i < builtinLitSphereCount(); ++i) {
         CHECK(std::string(litsphereName(i)).size() > 0);
         CHECK(findLitSphere(litsphereName(i)) == i);
@@ -357,11 +357,11 @@ TEST(litsphere_builtin_materials) {
     const glm::ivec4 sc = pixel(sculpt, size / 2, size / 2);
     CHECK(sc.x >= sc.z && sc.x - sc.z < 60);
     CHECK(pixel(sculpt, size / 4, size * 3 / 4).x > pixel(sculpt, size * 3 / 4, size / 4).x + 60);
-    for (int i = 1; i < builtinLitSphereCount(); ++i) CHECK(litsphereCavity(0).crease > litsphereCavity(i).crease);
+    for (int i = 1; i < 8; ++i) CHECK(litsphereCavity(0).crease > litsphereCavity(i).crease); // (of the first eight)
 
-    // Soft Clay, the default (last, so the others keep their indices): a matte warm light grey, lit
+    // Soft Clay, the default (the eighth: the looks after it are new): a matte warm light grey, lit
     // from the upper left, with no highlight anywhere near white.
-    CHECK(defaultLitSphere() == findLitSphere("soft clay") && defaultLitSphere() == builtinLitSphereCount() - 1);
+    CHECK(defaultLitSphere() == findLitSphere("soft clay") && defaultLitSphere() == 7);
     const std::vector<uint8_t> clay = generateLitSphere(defaultLitSphere(), size);
     const glm::ivec4 cl = pixel(clay, size / 2, size / 2);
     CHECK(cl.x >= cl.z && cl.x - cl.z < 30 && cl.x > 120);
