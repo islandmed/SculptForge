@@ -14,7 +14,7 @@ expect_value p27_dock_w == 0
 shot 00_classic_off
 
 # On: the shelf and the dock draw, apart from each other and inside the 3D view.
-run ui_2027 on=true light=false
+run ui_2027 on=true calm=false light=false
 wait_idle 20
 expect_value preview2027 == 1
 expect_value p27_shelf_w > 0

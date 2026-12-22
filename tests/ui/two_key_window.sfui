@@ -6,6 +6,12 @@ click "Preferences##palette.preferences"
 click "Input##preferences.input"
 wait 0.5
 shot preferences_input_two_key_window
+expect_value two_key_shortcuts == 1
+click "Two-key shortcuts##input.two_key_shortcuts"
+expect_value two_key_shortcuts == 0
+shot preferences_input_two_key_off
+click "Two-key shortcuts##input.two_key_shortcuts"
+expect_value two_key_shortcuts == 1
 click "Hotkeys##preferences.hotkeys"
 type "##hotkeys_filter" "Wireframe"
 wait 0.5

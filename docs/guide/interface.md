@@ -518,7 +518,8 @@ The Library is a strip of thumbnails across the top of the canvas for browsing e
 <kbd>,</kbd> (comma) or click **Library** on the top shelf to show or hide it. Its edge toward the model is a
 thin line: click it to close the Library, drag it to make the strip taller or shorter (it settles on one to four rows of
 thumbnails). Closed, the Library leaves the same line on its edge of the model: click it, or drag it out, to open it.
-<kbd>Esc</kbd> closes it too. It opens on its own at start-up (see [Preferences](#interface-preferences)).
+<kbd>Esc</kbd> and the **x** at the right end of its header close it too. In the 2027 layout the Tool Shelf on the left starts
+below the open Library, so none of its tools hide under it. It opens on its own at start-up (see [Preferences](#interface-preferences)).
 
 ![The Library on the Tool tab](images/library.jpg)
 

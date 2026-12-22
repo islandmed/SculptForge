@@ -28,6 +28,12 @@ struct AlphaOptions {
     float scaleJitter = 0.0f;    // percent, 0..90: each dab is this much bigger or smaller at most
     float positionJitter = 0.0f; // percent of the dab's radius, 0..100: each dab moves this far at most
     int tileX = 1, tileY = 1; // 1..8
+    // Roll (core/RollStroke.h): the alpha is laid along the stroke like a wheel or tape, one tile per alpha length, its top
+    // along the path, so a seam, zip or tread comes out as one strip. Follow stroke direction, Angle jitter, Scale and
+    // Position jitter, the pool and Falloff do not apply to it (Angle still turns the pattern). rollWidth: pen pressure
+    // narrows the strip (its length stays one tile).
+    bool roll = false;
+    bool rollWidth = false;
 
     bool operator==(const AlphaOptions&) const = default;
     void clamp();

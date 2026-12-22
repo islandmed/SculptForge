@@ -113,7 +113,7 @@ void App::StrokeSolver::loop() {
         app.doc_.sculptor.beginBatch(); // (a big brush's dabs go through the vertices together: core/SculptBatch.cpp)
         for (const PathDab& d : batch) {
             const auto t0 = std::chrono::steady_clock::now();
-            app.dabAt(d.x, d.y, d.pressure, d.stamp);
+            app.dabAt(d);
             spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
         {
@@ -178,7 +178,7 @@ bool App::fastBigBrushes() const {
         const char* v = std::getenv("SF_ADAPTIVE_DABS");
         return v && *v ? (*v == '0' ? 0 : 1) : -1;
     }();
-    return env >= 0 ? env == 1 : uiPrefs_.fastBigBrushes;
+    return env >= 0 ? env == 1 : uiPrefs_.fastBigBrushes && !perfGuardOff_.fastBigBrushes;
 }
 
 bool App::keepStrokesEditable() {
@@ -186,7 +186,7 @@ bool App::keepStrokesEditable() {
         const char* v = std::getenv("SF_KEEP_EDITABLE");
         return v && *v ? (*v == '0' ? 0 : 1) : -1;
     }();
-    if (!(env >= 0 ? env == 1 : uiPrefs_.keepStrokesEditable)) return false;
+    if (!(env >= 0 ? env == 1 : uiPrefs_.keepStrokesEditable && !perfGuardOff_.keepStrokesEditable)) return false;
     // (the history's own memory is small: dabs and hashes; the tiles are the undo history's, inside its budget. What
     // it guards is the replay's working set on a machine that is already short.)
     constexpr size_t kGB = size_t(1) << 30;
@@ -229,7 +229,7 @@ bool App::previewStrokes() const {
         const char* v = std::getenv("SF_BG_GHOST");
         return v && *v ? (*v == '0' ? 0 : 1) : -1;
     }();
-    return predictiveStrokes() || ((env >= 0 ? env == 1 : uiPrefs_.backgroundPreview) && backgroundDabs());
+    return predictiveStrokes() || ((env >= 0 ? env == 1 : uiPrefs_.backgroundPreview && !perfGuardOff_.backgroundPreview) && backgroundDabs());
 }
 
 bool App::asyncStrokeAllowed() const {
@@ -384,7 +384,7 @@ void App::pumpStroke() {
         s.view.hitProbe = nullptr;
         s.view.settings = dabSettings();
         s.uploadId = doc_.meshKey(doc_.activePart);
-        renderer_.setPersistentUpload(uiPrefs_.fastUpload);
+        renderer_.setPersistentUpload(fastUploadOn());
     renderer_.bindStrokeUpload(s.uploadId, s.upload); // (the slot, found here: the thread doesn't walk the renderer's list)
         s.prepare = &displayedMesh() == &doc_.mesh;
         s.start();
@@ -443,7 +443,7 @@ void App::pumpStroke() {
     s.view.hitProbe = strokeHitProbe_ ? &s.hitProbe : nullptr;
     s.view.settings = dabSettings();
     s.uploadId = doc_.activePartInfo().id;
-    renderer_.setPersistentUpload(uiPrefs_.fastUpload);
+    renderer_.setPersistentUpload(fastUploadOn());
     renderer_.bindStrokeUpload(s.uploadId, s.upload); // (the slot, found here: the thread doesn't walk the renderer's list)
     s.prepare = &displayedMesh() == &doc_.mesh; // (a previewed LOD shows instead: nothing to pack)
     renderer_.setDraftNormals(doc_.sculptor.draftActive() ? s.uploadId : 0);
@@ -669,7 +669,7 @@ void App::buildGhost() {
     // pointer's path: Steady Stroke, the precision drag, a Shift line, jitter or spray), in part, as the dabs the pen is about to lay.
     const float spacing = dabSpacingPx(radiusPx_, strokeRecipe() ? strokeRecipe()->spacing : 0.15f);
     if (drag_ == Drag::Stroke && !steadyOn() && !precisionActive_ && precision_.caughtUp() &&
-        strokeType_ != StrokeType::Spray && !straight_.active &&
+        strokeType_ != StrokeType::Spray && !straight_.active && !rollStroke_ && // (Roll: a tile is laid once the pen has passed it)
         !(strokeRecipe() && strokeRecipe()->jitter > 0.0f)) {
         const glm::vec2 head = predictedPointer();
         const glm::vec2 from = !pending.empty() ? glm::vec2(pending.back().x, pending.back().y) : lastDabScreen_;

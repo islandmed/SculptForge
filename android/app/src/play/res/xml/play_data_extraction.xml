@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: only the app trial's times are backed up or moved to a new device. Naming one file leaves every other out. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="sf_trial.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="sf_trial.xml" />
+    </device-transfer>
+</data-extraction-rules>

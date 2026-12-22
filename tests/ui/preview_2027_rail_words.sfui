@@ -1,0 +1,54 @@
+# cold
+# The 2027 rails' words on an iPad with fingers, in all ten languages (German "Verschieben" ran out of its button): every caption
+# under an icon, and every tool family's name, stands whole (shrunk if it must). Shots: ui-shots/preview_2027_rail_words/.
+env SF_SWITCH_2027 1
+touch_display 2048 2732 200
+ui_scale 256
+restart
+wait 2.0
+expect_value preview2027 == 1
+expect_value captions_cut == 0
+ui_language de
+wait 1.0
+expect_value captions_cut == 0
+shot de
+ui_language fr
+wait 1.0
+expect_value captions_cut == 0
+shot fr
+ui_language es
+wait 1.0
+expect_value captions_cut == 0
+shot es
+ui_language it
+wait 1.0
+expect_value captions_cut == 0
+shot it
+ui_language pt-BR
+wait 1.0
+expect_value captions_cut == 0
+shot pt-BR
+ui_language ru
+wait 1.0
+expect_value captions_cut == 0
+shot ru
+ui_language ja
+wait 1.0
+expect_value captions_cut == 0
+shot ja
+ui_language ko
+wait 1.0
+expect_value captions_cut == 0
+shot ko
+ui_language zh-CN
+wait 1.0
+expect_value captions_cut == 0
+shot zh-CN
+ui_language zh-TW
+wait 1.0
+expect_value captions_cut == 0
+shot zh-TW
+ui_language en
+wait 1.0
+expect_value captions_cut == 0
+shot en

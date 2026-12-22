@@ -1,0 +1,24 @@
+# cold
+# An existing user is never asked (1440x900): a start that is not a new install's calm first start shows no card and changes nothing (the
+# look they have stays), and a ui.json that already holds an answer is read as it is.
+env SF_FIRST_MOVES 1
+wait 0.6
+expect_value start_pick == 0
+expect_value start_look == -1
+expect_value preview2027 == 0
+expect_value start_bar == 1
+# A saved 2027 preview from before this choice existed: kept as it is, no card.
+restart data/prefs/ui_start_pick_old_2027.json
+wait 0.6
+expect_value start_pick == 0
+expect_value start_look == -1
+expect_value preview2027 == 1
+shot 01_existing_2027_kept
+# An answer already in ui.json (the card asked on a test that wants it): not asked again, and the Classic answer stays.
+env SF_START_PICK 1
+restart data/prefs/ui_start_pick_answered_classic.json
+wait 0.6
+expect_value start_look == 0
+expect_value preview2027 == 0
+expect_value start_pick == 0
+shot 02_answered_classic_no_card

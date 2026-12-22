@@ -25,6 +25,8 @@ inline float touchUiScale(float density, float pixelW, float pixelH) {
     const float d = density > 0.0f && std::isfinite(density) ? density : 1.0f;
     const float base = d * 1.5f;
     const float shortPx = std::min(pixelW, pixelH);
+    if (shortPx > 0.0f && shortPx / d < 380.0f) // a small phone: by the width there is (1.5 left 240 units of a 360 dp screen)
+        return d * std::clamp(shortPx / d / 300.0f, 1.2f, 1.5f);
     if (!(shortPx > 0.0f) || shortPx / d < 720.0f) return base; // a phone or a small tablet: as before
     // A big tablet: the logical short side stays near 800 (the desktop's 1600x900 shape: a landscape 12in panel is then
     // 1280 wide and keeps both trays), but never below 1.2 x the density (rows about 26 dp, 30 dp at the Lenovo's).
@@ -33,7 +35,16 @@ inline float touchUiScale(float density, float pixelW, float pixelH) {
 
 inline float automaticUiScale(float displayScale, float pixelDensity, float windowPixelW = 0.0f, float windowPixelH = 0.0f) {
     float s = displayScale / (pixelDensity > 0.0f ? pixelDensity : 1.0f);
-#if defined(__ANDROID__) || defined(SF_IOS)
+#if defined(SF_IOS)
+    // iOS: the scale here is per point, so the window is given in points too (in pixels every iPad read as a huge tablet and got the
+    // 1.5 ceiling: an owner's 12.9in upright had 680 units of width, the panels over most of it).
+    const float perPoint = pixelDensity > 0.0f ? pixelDensity : 1.0f;
+    const float shortPt = std::min(windowPixelW, windowPixelH) / perPoint;
+    if (shortPt > 0.0f && shortPt < 720.0f) // an iPhone or an iPad's narrow split view: by the width there is (about 300 units across)
+        s *= std::clamp(shortPt / 300.0f, 1.2f, 1.5f);
+    else
+        s = touchUiScale(s, windowPixelW / perPoint, windowPixelH / perPoint);
+#elif defined(__ANDROID__)
     s = touchUiScale(s, windowPixelW, windowPixelH);
 #else
     (void)windowPixelW;

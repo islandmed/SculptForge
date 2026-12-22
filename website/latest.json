@@ -1,15 +1,14 @@
 {
-  "version": "0.16.17",
+  "version": "0.16.21",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Start from a parametric head"
+    "On Android, your sculpt is saved when you switch away and comes back as it was"
   ],
   "support": {
     "founding": {
       "taken": 29,
       "limit": 100
-    },
-    "member_requests_this_release": 10
+    }
   }
 }

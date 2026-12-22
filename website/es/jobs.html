@@ -72,6 +72,8 @@
     .job-where { color: var(--muted); font-size: 0.93rem; overflow-wrap: anywhere; }
     .job time { color: var(--muted); font-size: 0.88rem; text-align: right; font-variant-numeric: tabular-nums; }
     .tag { display: inline-block; font-size: 0.75rem; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--text); margin-left: 4px; }
+    .tag-new { color: var(--accent-2); border-color: var(--accent-2); font-weight: 600; margin-left: 8px; vertical-align: 1px; }
+    .jobs-bar label.check-new { color: var(--text); }
     .job-empty, .jobs-none { color: var(--muted); padding: 24px 4px; }
     .jobs-about { color: var(--muted); font-size: 0.93rem; max-width: 52em; margin-top: 36px; }
     .jobs-about p { margin: 0 0 10px; }
@@ -125,6 +127,7 @@
           <select id="region" aria-label="Región"><option value="">Todas las regiones</option><!-- jobs:regions --><option value="North America" lang="en">North America (6)</option><option value="Latin America" lang="en">Latin America (1)</option><option value="UK/Ireland" lang="en">UK/Ireland (1)</option><option value="Europe" lang="en">Europe (5)</option><option value="Middle East/Africa" disabled lang="en">Middle East/Africa (0)</option><option value="India" disabled lang="en">India (0)</option><option value="Greater China" lang="en">Greater China (5)</option><option value="Japan" disabled lang="en">Japan (0)</option><option value="Korea" lang="en">Korea (2)</option><option value="Southeast Asia" lang="en">Southeast Asia (2)</option><option value="Oceania" disabled lang="en">Oceania (0)</option><!-- /jobs:regions --></select>
           <select id="sector" aria-label="Sector"><option value="">Todos los sectores</option><!-- jobs:sectors --><option value="games" lang="en">Games (22)</option><option value="film-vfx" disabled lang="en">Film &amp; VFX (0)</option><option value="animation" disabled lang="en">Animation (0)</option><option value="collectibles" disabled lang="en">Collectibles &amp; toys (0)</option><option value="3d-printing" disabled lang="en">3D printing (0)</option><option value="jewelry" disabled lang="en">Jewelry (0)</option><option value="medical-dental" disabled lang="en">Medical &amp; dental (0)</option><option value="product-viz" disabled lang="en">Product visualization (0)</option><option value="ar-vr" disabled lang="en">AR/VR &amp; 3D tech (0)</option><option value="advertising" disabled lang="en">Advertising &amp; CGI (0)</option><option value="archviz" disabled lang="en">Architectural visualization (0)</option><option value="outsourcing" disabled lang="en">Outsourcing (0)</option><!-- /jobs:sectors --></select>
           <select id="role" aria-label="Puesto"><option value="">Todos los puestos</option><!-- jobs:roles --><option value="character" lang="en">Character &amp; creature (9)</option><option value="environment" lang="en">Environment (7)</option><option value="prop" disabled lang="en">Props &amp; hard surface (0)</option><option value="print" disabled lang="en">Sculptor, figures &amp; print (0)</option><option value="cad" disabled lang="en">Jewelry &amp; dental CAD (0)</option><option value="generalist" lang="en">3D artist &amp; modeler (6)</option><!-- /jobs:roles --></select>
+          <label class="check check-new"><input type="checkbox" id="fresh"> Nuevos esta semana (<!-- jobs:new -->0<!-- /jobs:new -->)</label>
           <label class="check"><input type="checkbox" id="remote"> Remoto</label>
           <label class="check"><input type="checkbox" id="contract"> Contrato o freelance</label>
         </form>
@@ -158,7 +161,7 @@
         <p class="jobs-none" id="none" hidden>No hay puestos que coincidan con estos filtros ahora mismo. Llegan nuevos cada día.</p>
         <div class="jobs-about">
           <p>Las ofertas proceden de los listados públicos que las empresas publican en sus propias páginas de empleo. Mostramos el título tal como se publicó, la empresa, el lugar y la fecha, y enlazamos a la oferta original: postúlate allí.</p>
-          <p>Un puesto sale de esta página cuando se cierra la oferta o tras <!-- jobs:maxage -->90<!-- /jobs:maxage --> días. SculptForge no está afiliado a estas empresas.</p>
+          <p>Un puesto sale de esta página cuando se cierra la oferta o tras <!-- jobs:maxage -->30<!-- /jobs:maxage --> días. «New» marca los puestos que vimos por primera vez en los últimos <!-- jobs:newdays -->7<!-- /jobs:newdays --> días. SculptForge no está afiliado a estas empresas.</p>
           <p>¿Buscas escultores o modeladores 3D, o falta algún estudio? Cuéntanoslo en el <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">Discord de SculptForge</a>.</p>
         </div>
       </div>
@@ -198,7 +201,7 @@
     (() => {
       const $ = (id) => document.getElementById(id);
       const rows = [...document.querySelectorAll('#jobs .job')];
-      const ids = ['q', 'region', 'sector', 'role', 'remote', 'contract'];
+      const ids = ['q', 'region', 'sector', 'role', 'fresh', 'remote', 'contract'];
       const val = (id) => $(id).type === 'checkbox' ? ($(id).checked ? '1' : '') : $(id).value.trim();
       function apply() {
         const f = Object.fromEntries(ids.map((id) => [id, val(id)]));
@@ -207,12 +210,13 @@
         for (const li of rows) {
           const d = li.dataset;
           const ok = (!f.region || d.regions.split('|').includes(f.region)) && (!f.sector || d.sector === f.sector) &&
-            (!f.role || d.role === f.role) && (!f.remote || d.remote === '1') && (!f.contract || d.contract === '1') &&
+            (!f.role || d.role === f.role) && (!f.fresh || d.new === '1') && (!f.remote || d.remote === '1') && (!f.contract || d.contract === '1') &&
             (!q || li.textContent.toLowerCase().includes(q));
           li.hidden = !ok;
           n += ok;
         }
         $('shown').textContent = n;
+        $('fresh').disabled = !document.querySelector('#jobs .job[data-new="1"]');
         $('none').hidden = n > 0 || rows.length === 0;
         const h = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
         history.replaceState(null, '', h ? '#' + h : location.pathname);

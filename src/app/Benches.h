@@ -47,7 +47,8 @@ BenchState defaultBenches();
 // tray widths, the left shelf's width, custom brush ids). Sculpt is the standard layout with every Tool section;
 // `beginner` (a new install) gives it the short Sculpt list too.
 void keepPersonalLayout(UiLayout& l, const UiLayout& keep);
-UiLayout builtinBenchLayout(const std::string& id, int shellLayout, const UiLayout& keep, bool beginner = false);
+// pins2027: the 2027 right panel's short lists (Sculpt: Parts, Masking, Visibility, Reshape, Layers; Topology and Paint their own), the rest in All tools.
+UiLayout builtinBenchLayout(const std::string& id, int shellLayout, const UiLayout& keep, bool beginner = false, bool pins2027 = false);
 // Sculpt's short list of Tool sections for a new install (the whole Tool palette stays under Mesh and F3).
 const std::vector<std::string>& beginnerSculptSections();
 

@@ -168,7 +168,10 @@ struct StartupTimer {
 } // namespace
 
 App::App() = default;
-App::~App() { dialogs::setSaveNamer(nullptr, nullptr); }
+App::~App() {
+    lifecycleWatchStart(false); // (an init that failed half-way: no shutdown)
+    dialogs::setSaveNamer(nullptr, nullptr);
+}
 
 bool App::usesProfileThreads(const AppOptions& options) {
     const bool recording = !options.recordPath.empty() || !options.uiTest.empty();
@@ -195,6 +198,11 @@ bool App::init(const AppOptions& options) {
     // the stroke (pen displays with touch).
     SDL_SetHint(SDL_HINT_PEN_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_PEN_TOUCH_EVENTS, "0");
+#if defined(__APPLE__) && !defined(SF_IOS) && SDL_VERSION_ATLEAST(3, 4, 0)
+    // A macOS trackpad's pinch comes as SDL's pinch events: its fingers' spread never zooms as well, not even before the
+    // first pinch event (the fingers move before the system calls it a pinch: the first pinch zoomed twice).
+    touchNativePinch_ = SDL_GetVersion() >= SDL_VERSIONNUM(3, 4, 0);
+#endif
     // Full screen on one monitor stays up when the pointer clicks on another (Windows multi-monitor, Discord).
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
     // The graphics card chosen in Preferences > Performance, before the GL context (a failed start falls back).
@@ -477,10 +485,12 @@ bool App::init(const AppOptions& options) {
         splitSetMode(std::atoi(v));
     splashCheckpoint();
     initialised_ = true;
+    lifecycleWatchStart(true); // to the background and back: SDL tells watchers only (AppLifecycle.cpp; not before all is set up)
     return true;
 }
 
 void App::shutdown() {
+    lifecycleWatchStart(false);
     // The network workers: cancelled now, joined at the end of the teardown (2 s at most), before anything they could
     // touch is gone. Detached, an update check still in a TLS handshake ran into the exit's cleanup (a crash on quit).
     ai::abortHttp();
@@ -506,6 +516,7 @@ void App::shutdown() {
     discordClient_.reset();
     saveWindowState();
     closePanelWindows(); // (panels.json keeps them for the next start)
+    clearPerfTrial(); // a session that closes normally proves the experimental settings it ran with
     autosavePrefs(true); // a change still waiting for its moment
     if (doc_.sculptor.strokeActive()) endStroke();
     if (!drainQueue_.empty()) runDrainQueue(); // (a save asked during the stroke's end still happens)
@@ -533,6 +544,7 @@ void App::shutdown() {
         if (c) SDL_DestroyCursor(c);
         c = nullptr;
     }
+    glassBackdrop_.release();
     renderer_.shutdown();
     if (sharedWindow_) { // --ui-serve: the window, its context and SDL stay for the next script
         wintab_.close();
@@ -797,6 +809,7 @@ int App::runUiTest(int w, int h, int fps) {
         while (SDL_PollEvent(&e)) // the script provides all input (its SpaceMouse is a virtual joystick)
             if (e.type >= SDL_EVENT_JOYSTICK_AXIS_MOTION && e.type < SDL_EVENT_GAMEPAD_AXIS_MOTION) spaceMouseEvent(e);
             else if (e.type >= SDL_EVENT_GAMEPAD_AXIS_MOTION && e.type <= SDL_EVENT_GAMEPAD_REMAPPED) controllerEvent(e);
+        lifecycleRun(); // (app_background / app_foreground go through SDL's own calls)
         if (demo_->finished()) {
             if (finalFrame) break;
             finalFrame = true; // one more frame, for a failure screenshot
@@ -907,6 +920,7 @@ int App::runUiTest(int w, int h, int fps) {
             drawSceneCapture(w, h);
         }
         renderer_.captureViewDrawn();
+        captureGlassBackdrop(w, h);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         renderer_.endCapture(rgba);
         if (video) {
@@ -1130,6 +1144,7 @@ int App::runRecording() {
         }
         drawSceneCapture(w, h);
         renderer_.captureViewDrawn();
+        captureGlassBackdrop(w, h);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         renderer_.endCapture(rgba);
         ImVec2 vc;
@@ -1358,6 +1373,7 @@ int App::run() {
     const bool verify = verifyEnv && *verifyEnv && *verifyEnv != '0';
     const char* snapshotEnv = std::getenv("SF_MEASURE_SNAPSHOT");
     while (running_) {
+        crashlog::beat(); // (CrashLog.h: a loop that stops turning is a hang, and the log says so)
         if (mainWindowHidden_) splashCheckpoint(); // (before the first frame: restoring panel windows and the first frame can be slow too)
         const double t0 = seconds();
         if (options_.measureIdle > 0.0f) {
@@ -1452,6 +1468,7 @@ int App::run() {
         phases = 0;
         mark();
         while (SDL_PollEvent(&e)) onEvent(e);
+        if (lifecycleRun()) draw = true; // back in front (Android: AppLifecycle.cpp)
 #ifdef SF_IOS
         if (inBackground_ || windowHidden_) { // (no GL calls until the app is in front again: the next event wakes the loop)
             if (SDL_WaitEvent(&e)) onEvent(e);
@@ -1824,6 +1841,7 @@ int App::run() {
             gl::BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
             for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeBefore[k]);
         }
+        captureGlassBackdrop(fbW, fbH);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         if (probeUi) {
             for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeAfter[k]);
@@ -2286,7 +2304,14 @@ void App::windowVisibilityEvent(const SDL_Event& event) {
         windowHidden_ = true;
         break;
     case visibility::Change::Shown:
-        if (!away) windowHidden_ = false;
+        if (!away) {
+            const bool back = windowHidden_;
+            windowHidden_ = false;
+            setPerfSessionAsleep(false);
+            // Back in front (also from the App Store's own window). SDL hands DID_ENTER_FOREGROUND to event watchers only, never to
+            // the queue our loop reads, so that case below is not reached here.
+            if (back) storeForeground(true);
+        }
         break;
     case visibility::Change::None:
         break;
@@ -2301,10 +2326,9 @@ void App::saveForBackground() {
     autosaveTimer_ = std::max(autosaveTimer_, float(std::max(autosaveMinutes_, 1)) * 60.0f);
     autosaveRevision_ = ~uint64_t(0);
     tickProject(0.0f);
+    setPerfSessionAsleep(true);
     autosavePrefs(true);
-#ifdef SF_IOS
     markBackgroundSaved(); // (after the autosave: the next start restores it without the crash prompt)
-#endif
 }
 
 void App::handleEvent(const SDL_Event& event) {
@@ -2354,7 +2378,8 @@ void App::dispatchEvent(const SDL_Event& event) {
          event.type != SDL_EVENT_KEYMAP_CHANGED && event.type != SDL_EVENT_KEYBOARD_ADDED &&
          event.type != SDL_EVENT_KEYBOARD_REMOVED && event.type != SDL_EVENT_MOUSE_ADDED &&
          event.type != SDL_EVENT_MOUSE_REMOVED) ||
-        (event.type >= SDL_EVENT_PEN_PROXIMITY_IN && event.type <= SDL_EVENT_PEN_AXIS))
+        (event.type >= SDL_EVENT_PEN_PROXIMITY_IN && event.type <= SDL_EVENT_PEN_AXIS) ||
+        (event.type >= SDL_EVENT_FINGER_DOWN && event.type <= SDL_EVENT_FINGER_CANCELED))
         lastInputAt_ = double(SDL_GetTicksNS()) * 1e-9; // (focusKeepsDrawing)
     trackModOrder();    // (before the event: Maya's Alt, then Ctrl roll, #134)
     wintabEvent(event); // Windows Ink off: the tablet driver's pressure for its mouse events (Tablet.cpp)
@@ -2412,21 +2437,19 @@ void App::dispatchEvent(const SDL_Event& event) {
     case SDL_EVENT_WILL_ENTER_BACKGROUND: // iPadOS ends an app that draws with OpenGL in the background: no frames until back
         inBackground_ = true;
         break;
-#endif
-#if defined(__ANDROID__) || defined(SF_IOS)
+    // (SDL queues none of these today, so the iPad goes by its window: windowVisibilityEvent. Android and the desktop: AppLifecycle.cpp)
     case SDL_EVENT_DID_ENTER_BACKGROUND:
         saveForBackground();
         trimProcessMemory(); // (Play's memory vitals count the background app's resident memory: give the freed heap back)
         break;
-    case SDL_EVENT_LOW_MEMORY: // Android's onTrimMemory (SDLActivity), iPadOS's memory warning
+    case SDL_EVENT_LOW_MEMORY: // iPadOS's memory warning
         trimProcessMemory();
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
-#ifdef SF_IOS
+        setPerfSessionAsleep(false);
         inBackground_ = false;
         windowHidden_ = window_ && (SDL_GetWindowFlags(window_) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN));
-#endif
-        storeForeground(); // (a Play build: the purchases may have changed meanwhile; PanelStoreMembership.cpp)
+        storeForeground(true); // (a Play build: the purchases may have changed meanwhile; PanelStoreMembership.cpp)
         break;
 #endif
     case SDL_EVENT_JOYSTICK_ADDED:
@@ -2551,9 +2574,14 @@ void App::dispatchEvent(const SDL_Event& event) {
             const int pane = splitPaneAt(e.wheel.mouse_x, e.wheel.mouse_y);
             if (pane >= 0) splitActivate(pane);
         }
+        if (!touchDirect_ && touch_.fingers() >= 2) touchPadLock_.scrolled(e.wheel.y); // (the trackpad's fingers scroll: they don't pinch)
         if (!io.WantCaptureMouse && !touchPinching_ && canvasRect().contains(e.wheel.mouse_x, e.wheel.mouse_y) &&
-            !ui::FloatingWindowAt(ImVec2(e.wheel.mouse_x, e.wheel.mouse_y)))
-            wheelZoom(e.wheel.mouse_x, e.wheel.mouse_y, e.wheel.y);
+            !ui::FloatingWindowAt(ImVec2(e.wheel.mouse_x, e.wheel.mouse_y))) {
+            float steps = e.wheel.y;
+            if (preciseWheelOn_) // a trackpad's precise scroll: gentle and proportional, its momentum fades (PreciseWheelZoom)
+                steps = preciseWheel_.steps(e.wheel.y, touchTime(e), touchDirect_ ? -1 : int(touch_.fingers()));
+            if (steps != 0.0f) wheelZoom(e.wheel.mouse_x, e.wheel.mouse_y, steps);
+        }
         break;
     case SDL_EVENT_KEY_DOWN:
         // While a text field has the keyboard (live: io's flags are a frame behind) the keys are the field's alone: ImGui
@@ -3125,11 +3153,13 @@ void App::trackModOrder() {
 // The mouse wheel: toward the view's centre, or (Preferences > Input > Wheel zooms toward the pointer, #134) toward
 // the surface point under the pointer, which stays under it: the camera and its target scale about that point.
 // Beside the model, the point at the target's depth under the pointer.
-void App::wheelZoom(float x, float y, float steps) {
+void App::wheelZoom(float x, float y, float steps) { zoomAt(x, y, steps, uiPrefs_.wheelZoomToPointer); }
+
+void App::zoomAt(float x, float y, float steps, bool toPointer) {
     navLearned_ |= 2;
     const float before = camera_.distance;
     camera_.zoom(steps);
-    if (!uiPrefs_.wheelZoomToPointer || before <= 0.0f) return;
+    if (!toPointer || before <= 0.0f) return;
     const float f = camera_.distance / before;
     glm::vec3 origin, dir;
     canvasRay(x, y, origin, dir);
@@ -3497,6 +3527,7 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         key = key == SDLK_0 ? SDLK_KP_0 : SDL_Keycode(SDLK_KP_1 + (key - SDLK_1));
     keyDown_ = key; // a radial menu's key holds it open until this key is let go (RadialMenu.cpp)
     actions_.setSequenceWindow(uiPrefs_.twoKeyWindow);
+    actions_.setTwoKeyShortcuts(uiPrefs_.twoKeyShortcuts);
     if (key == SDLK_ESCAPE && !drainQueue_.empty()) { // Esc drops the commands waiting for the stroke
         drainQueue_.clear();
         heldPointer_.clear();
@@ -3668,6 +3699,8 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
     lastX_ = x;
     lastY_ = y;
     strokePath_.reset(x, y);
+    rollTiler_ = RollTiler();
+    rollStroke_ = alphaOptions_.roll && (strokeType_ == StrokeType::Dots || strokeType_ == StrokeType::LazyMouse);
     dabQueue_.clear();
     dabSeconds_ = prepSeconds_ = 0.0; // measured again: the mesh and the brush may have changed
     // Predictive strokes (AsyncStroke.cpp): the solver thread, the ghost's first estimate (the picked triangle);
@@ -3856,7 +3889,8 @@ void App::strokeTo(float x, float y) {
         }
         firstDabPending_ = false;
         lastStrokePressure_ = strokePressure();
-        if (asyncStroke_) dabQueue_.push({lastX_, lastY_, lastStrokePressure_, true}); // (the solver thread places it)
+        if (rollStroke_) rollTiler_.begin(lastX_, lastY_, lastStrokePressure_); // (Roll: the strip begins here; its tiles come with the path)
+        else if (asyncStroke_) dabQueue_.push({lastX_, lastY_, lastStrokePressure_, true}); // (the solver thread places it)
         else dabAt(lastX_, lastY_, lastStrokePressure_, true);
     }
 
@@ -3866,12 +3900,20 @@ void App::strokeTo(float x, float y) {
     // dab of a long gap before the next look at the pointer made the gaps longer still, until the stroke was one
     // straight line. The interactive loop works through the queue for a limited time per frame (drainStrokeDabs),
     // and a gap between samples that is long is drawn as a curve (core/StrokePath.h).
-    const float spacing = dabSpacingPx(radiusPx_, recipe ? recipe->spacing : 0.15f); // (tiny brushes: closer)
+    // Roll: a mark every tile (the alpha's length), each pair of marks one tile (core/RollStroke.h).
+    const bool rolling = rollStroke_ && rollTiler_.active();
+    const float spacing = rolling ? rollTilePx(radiusPx_) : dabSpacingPx(radiusPx_, recipe ? recipe->spacing : 0.15f); // (tiny brushes: closer)
     const float p0 = lastStrokePressure_, p1 = strokePressure();
     strokeScratch_.clear();
     // (a Shift line stays straight: no curve through its corner)
     strokePath_.addSample(x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, strokeScratch_);
-    for (const PathDab& d : strokeScratch_) dabQueue_.push(d);
+    if (rolling) {
+        for (const PathDab& d : strokeScratch_) rollTiler_.mark(d, rollScratch_);
+        for (const PathDab& d : rollScratch_) dabQueue_.push(d);
+        rollScratch_.clear();
+    } else {
+        for (const PathDab& d : strokeScratch_) dabQueue_.push(d);
+    }
     lastX_ = x;
     lastY_ = y;
     lastStrokePressure_ = p1;
@@ -3893,7 +3935,8 @@ void App::strokeTo(float x, float y) {
         }();
         // (the queued work: the tier's stroke_backlog_ms, SF_TIER_STROKE_BACKLOG_MS; more for a large brush)
         const double backlogSeconds = strokeBacklogSecondsFor(radiusPx_, currentTierConfig().budgets.strokeBacklogMs / 1000.0);
-        dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
+        if (!rolling) // (a thinned tile leaves a gap in the strip: Roll keeps every one)
+            dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
     } else {
         drainStrokeDabs(0.0); // scripts, UI tests and recordings place every dab at once, as before
     }
@@ -3931,7 +3974,7 @@ void App::drainStrokeDabs(double budgetSeconds) {
         const PathDab d = dabQueue_.pop();
         const auto dabStart = std::chrono::steady_clock::now();
         const bool wasRescaled = live && live->rescaled;
-        dabAt(d.x, d.y, d.pressure, d.stamp);
+        dabAt(d);
         ++placed;
         if (live && !wasRescaled && live->rescaled && slowWiden()) {
             live->resendLater = true;
@@ -3967,7 +4010,7 @@ void App::drainStrokeDabs(double budgetSeconds) {
     }
 }
 
-void App::dabAt(float x, float y, float pressure, bool stamp) {
+void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float rollAngle) {
     // (tests: SF_DAB_DELAY_MS slows every dab, on the stroke thread too, so a stroke is still draining when the next input comes)
     static const int delayMs = [] {
         const char* v = std::getenv("SF_DAB_DELAY_MS");
@@ -3990,7 +4033,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     const Camera cam = dabView_ ? dabView_->camera : partCamera(); // (a moved linked copy: its own space)
     const glm::vec2 pathPoint(x, y); // (before any scatter: the rake follows the stroke itself)
     const BrushRecipe* recipe = st.recipe;
-    if (recipe && recipe->jitter > 0.0f) {
+    if (recipe && recipe->jitter > 0.0f && !roll) { // (a rolled tile stays on the strip)
         // Deterministic per-stroke scatter (xorshift).
         auto rnd = [this] {
             jitterSeed_ ^= jitterSeed_ << 13;
@@ -4052,7 +4095,8 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     p.eye = cam.position(), p.hasEye = !cam.ortho;
     p.pickDir = cam.ortho ? cam.forward() : hit.position - cam.position();
     p.pickNormal = glm::length(hit.normal) > 0.0f ? glm::normalize(hit.normal) : glm::vec3(0.0f);
-    p.radius = baseRadius * (st.pressureSize ? std::max(pressure, 0.05f) : 1.0f) * dabRadiusScale_;
+    // (a rolled tile keeps its whole length, one alpha per tile: pressure narrows the strip instead, Roll > Width)
+    p.radius = baseRadius * (st.pressureSize && !roll ? std::max(pressure, 0.05f) : 1.0f) * dabRadiusScale_;
     { // (the view's scale at the dab, kept with a Forge Ink dab record: detail depth is picked from it, never re-derived)
         const float wpp = cam.worldPerPixel(hit.position, canvasH);
         p.pxPerUnit = wpp > 0.0f ? 1.0f / wpp : 0.0f;
@@ -4094,8 +4138,17 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     }
     if (st.pool && !st.pool->empty()) p.alpha = st.pool->pick(alphaSeed_).get(); // (the stroke's pool keeps it alive)
     alphaRake_.update(pathPoint);
-    dabAngle_ += alphaDabAngle(st.alphaOptions, alphaRake_, alphaSeed_);
-    if (const AlphaDabJitter j = alphaDabJitter(st.alphaOptions, alphaSeed_); j.scale != 1.0f || j.offset != glm::vec2(0.0f)) {
+    if (roll) { // Roll (core/RollStroke.h): the alpha's top along the path, whole and square, as wide as pressure says (Width)
+        dabAngle_ += rollAngle + glm::radians(st.alphaOptions.angle);
+        p.focal = -1.0f; // (Falloff off: the tile fills its square to the corners, so the next one meets it with no gap)
+        if (!p.alpha || p.alpha->empty()) { // (no alpha: a plain flat band)
+            static const BrushAlpha band = BrushAlpha::band();
+            p.alpha = &band;
+        }
+        if (st.alphaOptions.rollWidth) p.alphaWidth = rollWidthFor(pressure);
+    } else
+        dabAngle_ += alphaDabAngle(st.alphaOptions, alphaRake_, alphaSeed_);
+    if (const AlphaDabJitter j = roll ? AlphaDabJitter() : alphaDabJitter(st.alphaOptions, alphaSeed_); j.scale != 1.0f || j.offset != glm::vec2(0.0f)) {
         p.radius *= j.scale;
         // Moved on the screen's plane, kept on the surface (along the tangent plane at the hit).
         glm::vec3 move = cam.rotate(glm::vec3(j.offset.x, j.offset.y, 0.0f)) * p.radius;
@@ -4167,6 +4220,13 @@ void App::flushGrab() {
 
 void App::endStroke() {
     flushGrab(); // (Move: the last samples' move)
+    if (rollTiler_.active()) { // Roll: the last tile, when half a tile or more is left (or the only one: a click)
+        rollScratch_.clear();
+        rollTiler_.end(lastX_, lastY_, lastStrokePressure_, rollTilePx(radiusPx_), rollScratch_);
+        for (const PathDab& d : rollScratch_) dabQueue_.push(d);
+        rollScratch_.clear();
+    }
+    rollStroke_ = false;
     if (asyncStroke_) solverWait(); // (the dabs in flight; then the solver thread is idle)
     doc_.sculptor.microBaseFuse = true; // (big dabs on a micro level's base: these go through together)
     drainStrokeDabs(0.0); // the dabs still waiting belong to this stroke
@@ -4880,14 +4940,14 @@ void App::drawUi() {
     drawSculptableOverlay(); // Make sculptable: crop box, face landmarks (PanelSculptable.cpp)
     drawCaptureOverlay();    // Capture from view: the square, the result window (PanelKelvinlet.cpp)
     drawGradientOverlay();   // Line Gradient: the line and its end handles (LineGradient.cpp)
-    if (uiPrefs_.showAxes && !cleanView_) drawCornerGizmo(); // X / Y / Z or the orientation widget in the canvas corner (#31, CornerGizmo.cpp)
+    if (uiPrefs_.showAxes && !cleanView_ && !moreSpace2027()) drawCornerGizmo(); // X / Y / Z or the orientation widget in the canvas corner (#31, CornerGizmo.cpp)
     drawSplitViewUi();                        // the divider and the lens chips of a split view (SplitView.cpp)
-    if (viewFigureOn() && !cleanView_) drawViewFigure();
-    else if (!cleanView_) drawViewFigureShowButton();
+    if (viewFigureOn() && !cleanView_ && !moreSpace2027()) drawViewFigure();
+    else if (!cleanView_ && !moreSpace2027()) drawViewFigureShowButton();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
-    drawStartBar();           // the first start's one question, just above it (PanelStartBar.cpp)
+    drawStartBar();           // the first start's interface choice, then its one question, just above it (PanelStartBar.cpp, PanelStartPick.cpp)
     drawViewportToast();
     drawUndoNote(); // "Material left the tray  Undo" and the like (Config.cpp)
     drawExportFormats(); // the Export action asked from elsewhere than the Tool panel (Palettes.cpp)
@@ -6339,13 +6399,19 @@ bool App::drawSurfaceCursor(ImDrawList* dl, float x, float y, float radiusPx, fl
 glm::vec2 App::axisGizmoCentre() const {
     // Top left of the canvas, below the timeline strip when that is at the top (timelineTopInset_); the disc's edge
     // 10 px from the canvas edges.
-    const CanvasRect canvas = clearOfOverlaidShelves(canvasRect());
+    CanvasRect canvas = clearOfOverlaidShelves(canvasRect());
+    canvas.x += column2027W_, canvas.w -= column2027W_;
     const float r = kAxisGizmoDisc * axisGizmoUnit() + 10.0f * uiScale_;
     // Draw > Camera > Corner gizmo > Position: the top left (as always), or the top right.
     return glm::vec2(orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, r), canvas.y + timelineTopInset_ + r);
 }
 
 CanvasRect App::axisGizmoRect() const {
+    // (a very narrow phone in the 2027 preview has no corner gizmo: there is no room for it beside Back to my layout)
+    const ImVec2 win = ImGui::GetIO().DisplaySize;
+    if (phone2027() && (win.x < 300.0f * uiScale_ || (win.x < 320.0f * uiScale_ && win.y < 600.0f * uiScale_) || // (a small phone,
+                        (win.x > win.y && win.y < 320.0f * uiScale_)))                                            // or a very low one on its side)
+        return {};
     const glm::vec2 c = axisGizmoCentre();
     const float r = kAxisGizmoDisc * axisGizmoUnit();
     return {c.x - r, c.y - r, 2.0f * r, 2.0f * r + axisGizmoLabelHeight()};
@@ -6367,14 +6433,20 @@ bool App::viewBackgroundLight() const {
 
 float App::viewFigureRadius() const { return kViewFigureHalfSize * axisGizmoUnit(); }
 
-// A phone-sized window: its shorter side is under 600 logical px (an iPad of any size is over it, and so is a desktop window).
-bool App::phoneSizedWindow() const {
-    const ImVec2 d = ImGui::GetIO().DisplaySize;
-    return std::min(d.x, d.y) / std::max(uiScale_, 0.01f) < 600.0f;
-}
+// A phone-sized window: the shell's own measure (shell::kPhoneShortSide at the base UI scale; every iPad is over it, the mini too).
+// The app's one phone rule (menuSizeIsPhone, at the base scale): an iPad mini (590 logical px) is a tablet at any Menu size.
+bool App::phoneSizedWindow() const { return menuSizeIsPhone(); }
 
 // On, and room for it: a phone-sized window has none, so the choice is kept but nothing is drawn there.
-bool App::viewFigureOn() const { return uiPrefs_.showViewFigure && !phoneSizedWindow(); }
+bool App::viewFigureOn() const {
+    return uiPrefs_.showViewFigure && (!calm2027() || (uiPrefs_.preview2027Hidden & 8)) && !phoneSizedWindow() && !moreSpace2027();
+}
+
+void App::setShowViewFigure(bool on) {
+    uiPrefs_.showViewFigure = on;
+    if (on) uiPrefs_.preview2027Hidden |= 8;
+    else uiPrefs_.preview2027Hidden &= ~8;
+}
 
 glm::vec2 App::viewFigureCentre() const {
     // In the axes' place when they are off, else just below them (and the view's name under them).
@@ -6542,7 +6614,7 @@ const Mesh& App::viewFigureMesh() {
 
 void App::setViewFigure(ViewFigureKind kind) {
     uiPrefs_.viewFigureKind = int(kind);
-    uiPrefs_.showViewFigure = true; // choosing a figure is asking to see it
+    setShowViewFigure(true); // choosing a figure is asking to see it
 }
 
 void App::setViewFigureFromMesh(const Mesh& source) {
@@ -6563,7 +6635,7 @@ void App::setViewFigureFromMesh(const Mesh& source) {
     ++viewFigureSerial_;
     uiPrefs_.viewFigureKind = int(ViewFigureKind::Model);
     viewFigureBuilt_ = uiPrefs_.viewFigureKind;
-    uiPrefs_.showViewFigure = true;
+    setShowViewFigure(true);
 }
 
 void App::chooseViewFigureFile() {
@@ -6641,7 +6713,7 @@ void App::drawViewFigureShowButton() {
                                         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
                                         ImGuiWindowFlags_NoFocusOnAppearing;
     if (ImGui::Begin("##viewfigure_show", nullptr, kFlags)) {
-        if (ImGui::Button((std::string(tr("Show View Figure")) + "##viewfigure_show_button").c_str())) uiPrefs_.showViewFigure = true;
+        if (ImGui::Button((std::string(tr("Show View Figure")) + "##viewfigure_show_button").c_str())) setShowViewFigure(true);
     }
     ImGui::End();
 }
@@ -6669,7 +6741,7 @@ void App::drawViewFigureMenu() {
     }
     ImGui::Separator();
     if (ImGui::MenuItem(tr("Hide View Figure"))) {
-        uiPrefs_.showViewFigure = false;
+        setShowViewFigure(false);
         figHiddenAt_ = ImGui::GetTime(); // (drawViewFigureShowButton: the way back, named, where the figure was)
     }
     ImGui::EndPopup();

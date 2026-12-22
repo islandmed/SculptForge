@@ -41,6 +41,38 @@ expect_status "material: the scene's"
 # (a frame between the tile's click that closed the picker and the key that reopens it)
 wait 0.2
 
+# The material library works the same with This Part on: families, search (the Scene tile, the way back, stays), the star.
+click "Material##palette.material"
+wait_idle 20
+expect "Scene##mat"
+type "##matfilter" metal
+wait_idle 20
+expect "Material/Satin Steel"
+expect "Scene##mat"
+expect_not "Material/Skin"
+shot this-part-search
+right_click "Material/Satin Steel"
+expect "Use for the whole scene##litsphere"
+click "Add to favourites"
+wait_idle 20
+expect_value favourite_materials == 1
+click "Material/Satin Steel"
+expect_status "material: Satin Steel"
+expect_value part_material != -2
+right_click "Material/Satin Steel"
+click "Remove from favourites"
+wait_idle 20
+expect_value favourite_materials == 0
+type "##matfilter" nothingmatchesthis
+wait_idle 20
+expect_text "No look matches"
+click "Scene##mat"
+expect_value part_material == -2
+type "##matfilter" ""
+wait_idle 20
+key escape
+wait 0.2
+
 # Right-click on Scene mode: Use for this Part only.
 key m
 click "Scene##material.target_scene"

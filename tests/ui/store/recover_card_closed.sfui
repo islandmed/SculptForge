@@ -9,7 +9,7 @@ expect_value recovery_card_open == 1
 close_popups
 wait 0.3
 expect_value recovery_card_open == 0
-expect_text SculptForge on this device is for members.
+expect_value store_screen == 1
 expect_value autosave_file == 1
 app_tick
 app_finish
@@ -18,7 +18,7 @@ expect_value clean_exit_file == 0
 touch_tap "Your last autosave##store.recover"
 wait 0.6
 expect_value recovery_card_open == 1
-expect_no_text SculptForge on this device is for members.
+expect_value store_screen == 0
 touch_tap "Restore my work##recovery"
 wait 1.0
 expect_value dirty == 1
@@ -29,3 +29,4 @@ app_background
 app_finish
 expect_value autosave_file == 1
 expect_value clean_exit_file == 0
+delete_file sf_ui_recover_saved.sfproj

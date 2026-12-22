@@ -13,9 +13,10 @@ heart-shaped face, big amber eyes under stern brows and a little orange beak.
 It ends with a render you can share. You only need the built-in brushes, a mouse (a pen tablet is nicer, but not
 required) and these twelve steps.
 
-The lesson uses the default look: the **SculptForge layout**, with the menus **File, Edit, Sculpt, Paint, Mesh,
-View, Render, Help** along the top, a tool shelf under them, the brushes along the bottom and the **Tool** panel
-on the right. If you switched to the **Classic layout**, the **Classic layout** notes say where things
+The lesson works in the **2027** interface SculptForge opens in: the menus **File, Edit, Sculpt, Paint, Mesh,
+View, Render, Help** along the top, **Tools** down the left, the bar along the bottom (**Brush**, **Size**,
+**Intensity**, **More**) and the **Tool** panel on the right. The pictures show the earlier look; the steps and
+the keys are the same. If you switched to the **Classic layout**, the **Classic layout** notes say where things
 are there; Preferences, for one, has its own name in the palette bar there instead of sitting under Edit
 ([where Preferences is](interface.md#interface-preferences)). Every step can be undone with <kbd>Ctrl</kbd>+<kbd>Z</kbd>, so experiment freely.
 
@@ -33,7 +34,7 @@ it smaller and bigger.
 1. Press <kbd>Ctrl</kbd>+<kbd>N</kbd> (**File > New Sphere**).
 2. Press <kbd>F</kbd> to frame it. To look around: drag on the empty background to rotate, <kbd>Alt</kbd> + drag
    on the background to move the view, scroll to zoom. Press <kbd>F</kbd> again whenever you lose it.
-3. Check that **X** is lit on the tool shelf: symmetry is on, so everything you do on one side happens on the other.
+3. Check that **X** is lit (on the bar, or under **More**): symmetry is on, so everything you do on one side happens on the other.
 
 ![The default sphere in the SculptForge layout](images/first-sculpt/01-sphere.jpg)
 
@@ -43,7 +44,7 @@ it smaller and bigger.
 
 **Goal:** two pointed tufts on top of the head.
 
-1. Pick **Move**: press <kbd>4</kbd>, or click **Move** on the bottom shelf. Set its size to **110**.
+1. Pick **Move**: press <kbd>4</kbd>, or click **Move** in **Tools**. Set its size to **110**.
 2. Start on the top of the sphere, a little left of the middle, and drag up and out. Symmetry pulls the right tuft.
 
 ![Two ear tufts pulled up with Move](images/first-sculpt/02-tufts.jpg)
@@ -123,7 +124,7 @@ it smaller and bigger.
 
 **Goal:** soft cream face discs.
 
-1. Press <kbd>P</kbd> (or click **Paint** on the tool shelf): the brush now paints colour without changing the
+1. Press <kbd>P</kbd>: the brush now paints colour without changing the
    shape. Set its size to **100**.
 2. Make the edge soft: with the cursor over the canvas press <kbd>O</kbd> (**Falloff**), type `0` and press
    <kbd>Enter</kbd>.

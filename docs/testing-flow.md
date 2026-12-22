@@ -158,7 +158,9 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
 
 - **Platform paths** are `tools/ci/platform_paths.txt` (read from the PR's base, so a PR can't narrow it): `CMakeLists.txt`, `cmake/`, `packaging/`,
   `third_party/`, `.github/`, `android/`, the GL/SDL/window/per-OS files of `src/app` and `src/render/GL.*`, `.mm` files. A diff line adding or
-  removing `_WIN32`, `__APPLE__` or `__ANDROID__`, or a change list the compare API can't give (300+ files, an error), is full too. The run says why (`::notice::full matrix: ...`).
+  removing `_WIN32`, `__APPLE__` or `__ANDROID__`, or a change list the compare API can't give (300+ files, an error), is full too.
+  Not platform (`tools/ci/platform_filter.py`, `-`/`+` lines of the list; self-test `python3 -I tools/ci/platform_filter.py --self-test`): a `third_party/` licence, notice, readme, `.md`, `.txt` or `.json`
+  file that CMake doesn't name (`install(FILES ...)`, `file(READ ...)`, a folder glob), and a `CMakeLists.txt` diff whose every changed line is `sculptforge_ui_test(`, `add_test(`, `set_tests_properties(` or a `#` comment. The run says why (`::notice::full matrix: ...`).
 - **Full** = Windows, macOS, ARM64, Linux x86_64, oldest Linux headers, VFX Reference Platform, Blender add-on. `vfxpy` (a PR that changes Python
   under `tests/`, `tools/`, `scripts/`) still runs the VFX legs on its own, as before.
 - **Concurrency**: a newer push cancels a branch's run, never main's: a main run that started finishes (the daily cut and `release.sh wait_run` read it, and a
@@ -176,6 +178,32 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
 - **A release** needs a full-matrix green on the exact release tree. The daily cut script (merge-0106's) takes the newest main sha for which `full_reuse.py --sha` finds one,
   tags it and promotes. Main's rolling run is where a Windows-only break on a non-platform path shows up; a red there is reverted, never shipped.
 - The nightly full run on main's tip bounds how long a break can sit unseen even when pushes pause or cancel each other.
+
+### Filter runs: a targeted `ctest -R` on a GitHub runner
+
+When the question is "does this test (or these few) pass on Linux", not "is my branch ready", skip the PC queue:
+`SF_T0_FILTER='<ctest -R regex>' [SF_T0_EXCLUDE='<-E regex>'] ~/Work/.sf/t0-ci.sh <worktree>`. It pushes the worktree's HEAD to
+`t0/filter/<branch>` with one extra commit that adds `.t0-filter` (the regexes; never in the branch's own tree), t0.yml builds as usual
+(compiler cache) and runs only those tests on Linux (offscreen, as T0), then prints pass/fail per test and exits 0/1.
+- **Guards** (`tools/ci/t0_filter.py`): the regex must match at least 1 test (a typo is red, not a green run of nothing), more than 400
+  means "use the plain T0" (refused), and the regexes reach ctest as program arguments, never through a shell.
+- **Never a READY verdict:** tier `filter` in `results.tsv` and `result.json`; `ready.sh`, `mergeq`, the land check, the train tick and
+  `t0_reuse.py` ignore it. Use the plain T0 for READY.
+- Use the PC (`pc.sh`) for what a GitHub runner cannot do: Windows-native, bench, shots, GPU, the floor.
+
+### READY by reuse: a docs or guide commit on top of a green T0 (cto 12-20)
+
+A commit X whose first-parent chain reaches P, a commit with a **real green full or ready T0** in `results.tsv` (never a filter, push, notes or
+guide row, and never typed by hand), and whose delta `diff(P..X)` is only notes or only guide, needs no new T0, just one cheap run on X:
+- **notes delta** (changes/, docs/, website/ that nothing built reads, `t0_notes.py classify`): `SF_T0_TIER=notes ~/Work/.sf/t0-ci.sh <worktree>`
+  pushes `t0/notes/<branch>`: the notes tier (marks, guide site, the Python-only checks), no build.
+- **guide delta** (docs/guide and the generated website/guide, plus changes/ and plain notes files; `docs/guide` is compiled into the app by
+  embed_guide, so it is never notes-only): `SF_T0_TIER=guide ~/Work/.sf/t0-ci.sh <worktree>` pushes `t0/guide/<branch>`: tier `guide` = a real app
+  build, the notes checks, and exactly `guide_regex()` of **origin/main's** `tools/ci/t0_notes.py` (the guide tests and every UI test whose script opens
+  the guide window; the list is frozen in `GUIDE_UI_TESTS` and the self-test fails when it goes stale). Not `full`, never fed to `t0_reuse.py`.
+- Anything else in the delta (a code file, docs/legal, supporters.txt, founding.json, tests, a merge that brings main's code) is a normal T0.
+- Both runs are throttle-exempt (t0-throttle.sh). `ready.sh` finds P itself, judges the delta with origin/main's classifier, and prints
+  `reused <P8> + notes|guide <run>` in the READY line; without such a pair it asks for the normal T0.
 
 ## Brush and tool promises (geometric invariants)
 
@@ -286,6 +314,12 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   `$SF_BUDGET_WARNINGS`; written only where that folder exists) for whoever fixes that flake next. One re-run per test,
   and more than 8 tests over budget in one run is a real slowdown: none is rerun, all fail. The limit alone is the
   budget itself, so the gate is no looser (0.16.8: one unit case ran 20.9 s against 20 s under load and the 60 min stage reran).
+  **On ci.yml the remeasure is its own step.** Each test step gives its verdict first (`--remeasure-later FILE`: pass/fail,
+  flake reruns, a `tests: N run, ...` line in the job summary) and lists its over-budget tests; the step "Test budget
+  remeasure" (`--remeasure FILE... --time-limit 840`, 15 min of its own on top of the job's 60) runs them alone and ends
+  with `remeasure: N over budget` or `remeasure ran out of time: not measured`. Not measured is red (so is a missing
+  list): the budget is never skipped silently, and a long remeasure never takes the test verdict with it.
+  `tools/release/check_workflows.py` holds the two together.
   **Stage still red on budget only?** `t1.sh` (`--result` of run.py) logs that commit in `~/Work/.sf/t1/red.tsv` and prints
   the rerun: `~/Work/.sf/t1.sh --only-tests a,case:NAME [worktree]` runs just those tests, alone, on the PC (seconds:
   `run.py --only` / `$SF_RUN_ONLY`, no other test) and, green, logs the commit in `t1/green.tsv`, which
