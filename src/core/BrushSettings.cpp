@@ -166,12 +166,23 @@ bool BrushSettingsStore::storeAlpha(const std::string& key, const BrushToolSetti
     const bool hadPicture = it != saved_.end() && !it->second.alphaPath.empty();
     if (live.alphaPath.empty() && !hadPicture) return false;
     BrushToolSettings s = it != saved_.end() ? it->second : shipped(key);
-    if (s.alphaName == live.alphaName && s.alphaPath == live.alphaPath && s.alphaInvert == live.alphaInvert) return false;
+    if (s.alphaName == live.alphaName && s.alphaPath == live.alphaPath && s.alphaInvert == live.alphaInvert &&
+        s.alphaOptions == live.alphaOptions)
+        return false;
     s.alphaName = live.alphaName;
     s.alphaPath = live.alphaPath;
     s.alphaInvert = live.alphaInvert;
+    s.alphaOptions = live.alphaOptions; // (a rolled picture without Roll is another brush)
     s.inheritedAlpha.clear();
     saved_[key] = s;
+    return true;
+}
+
+bool BrushSettingsStore::storeAlphaOptions(const std::string& key, const BrushToolSettings& live) {
+    const auto it = saved_.find(key);
+    if (it == saved_.end() || it->second.alphaPath.empty() || it->second.alphaPath != live.alphaPath) return false;
+    if (it->second.alphaOptions == live.alphaOptions) return false;
+    it->second.alphaOptions = live.alphaOptions;
     return true;
 }
 

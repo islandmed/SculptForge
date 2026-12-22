@@ -29,6 +29,17 @@ expect_text Grit
 shot after_restart
 key escape
 
+# Roll switched on after the pick stays with the picture over a restart (artist-qa: a row of stars came back smeared).
+expect_value alpha_roll == 0
+run brush_alpha_options roll=true
+wait 0.1
+restart_brushes
+wait 0.1
+expect_value alpha_roll == 1
+expect_value alpha_index == -1
+run brush_alpha_options roll=false
+wait 0.1
+
 # Another alpha replaces the kept one for the next start too.
 run brush_set_alpha name=square
 wait 0.1

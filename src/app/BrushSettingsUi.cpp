@@ -133,7 +133,11 @@ void App::applyBrushSettings(const BrushToolSettings& in) {
     BrushAlpha a;
     std::string err;
     if (!BrushAlpha::fromFile(s.alphaPath, s.alphaName, s.alphaInvert, a, err)) {
-        status_ = "Saved alpha '" + (s.alphaName.empty() ? s.alphaPath : s.alphaName) + "' not found (moved?): pick it again";
+        // Plain Round without Roll, never the last brush's alpha rolled. (What to do first: a narrow status line is cut.)
+        BrushAlpha round;
+        if (BrushAlpha::builtin("Round", round)) doc_.brushAlpha = std::move(round);
+        alphaOptions_.roll = false;
+        status_ = "Alpha not found, pick it again: '" + (s.alphaName.empty() ? s.alphaPath : s.alphaName) + "' (moved?)";
         return;
     }
     doc_.brushAlpha = std::move(a);
@@ -418,6 +422,14 @@ void App::keepPickedAlpha() {
     std::string err;
     if (!brushSettings_.save(brushSettingsPath(), err)) status_ = err;
     else if (!doc_.brushAlpha.path.empty()) status_ = "Alpha '" + doc_.brushAlpha.name + "' kept for this brush";
+}
+
+// Roll, angle or tiling changed after the pick (any switch, key or command): the kept picture keeps them too. Every frame.
+void App::keepAlphaOptions() {
+    if (!brushSettingsOn_ || drag_ != Drag::None || doc_.sculptor.strokeActive() || currentBrushKey() != brushSettingsKey_) return;
+    if (doc_.brushAlpha.path.empty() || !brushSettings_.storeAlphaOptions(brushSettingsKey_, liveBrushSettings())) return;
+    std::string err;
+    if (const std::string path = brushSettingsPath(); !path.empty() && !brushSettings_.save(path, err)) status_ = err;
 }
 
 void App::restartBrushSettingsForTest() {

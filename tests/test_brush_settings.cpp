@@ -475,6 +475,25 @@ TEST(brush_settings_invariant_picture_alpha_is_kept_by_itself) {
     CHECK(store.storeAlpha(clay, live));
     CHECK(store.savedFor(clay, got) && got.alphaPath.empty() && got.alphaName == "scales");
 
+    // Roll switched on after the pick stays with the kept picture, over a restart; not once another alpha is live.
+    live.alphaName = "photo";
+    live.alphaPath = "/a/photo.png";
+    CHECK(store.storeAlpha(clay, live));
+    live.alphaOptions.roll = true;
+    CHECK(store.storeAlphaOptions(clay, live));
+    CHECK(!store.storeAlphaOptions(clay, live));
+    BrushSettingsStore rolled;
+    rolled.applyJson(store.toJson());
+    CHECK(rolled.savedFor(clay, got) && got.alphaOptions.roll && got.radiusPx == BrushSettingsStore::shipped(clay).radiusPx);
+    BrushToolSettings other = live;
+    other.alphaPath = "/a/other.png";
+    other.alphaOptions.roll = false;
+    CHECK(!store.storeAlphaOptions(clay, other));
+    live.alphaOptions.roll = false;
+    live.alphaName = "scales";
+    live.alphaPath.clear();
+    CHECK(store.storeAlpha(clay, live));
+
     BrushToolSettings kept; // Save Brush Settings values stay when only the alpha changes
     kept.radiusPx = 33.0f;
     store.store(clay, kept);
