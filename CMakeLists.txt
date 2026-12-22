@@ -2055,7 +2055,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(shelf_chips_slim_classic_2880 shelf_chips_slim_classic --size 2880x1800)
     sculptforge_ui_test(shelf_chips_slim_states_1440 shelf_chips_slim_states --size 1440x900)
     sculptforge_ui_test(shelf_chips_slim_states_2880 shelf_chips_slim_states --size 2880x1800)
-    # The Library strip in the 2027 layout (fxrtst 12-21): never over the Tool Shelf, a close button, Esc and the Library button close it.
+    # The Library strip in the 2027 layout (fxrtst 12-21): never over the Tool Shelf; its edge line, Esc and the Library button close it.
     sculptforge_ui_test(library_2027_close_1440 library_2027_close --size 1440x900)
     sculptforge_ui_test(library_2027_close_2880 library_2027_close --size 2880x1800)
     sculptforge_ui_test(library_2027_close_ipad library_2027_close_ipad --size 2388x1668)

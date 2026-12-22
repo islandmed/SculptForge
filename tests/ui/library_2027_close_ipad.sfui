@@ -1,6 +1,6 @@
 # cold
 # The Library in the calm 2027 layout on an 11-inch iPad (touch, real density; fxrtst 12-21): the open strip never covers the Tool Shelf,
-# and a finger closes it with its labelled close button or the Library button again. Desktop: library_2027_close.
+# and a finger closes it with a tap on its edge line or the Library button again. Desktop: library_2027_close.
 touch_display 2388 1668 200
 ui_scale auto
 safe_area 0 24 0 20
@@ -18,8 +18,7 @@ expect_value library_open == 1
 remember library_y1 libBottom
 expect_value p27_shelf_y >= $libBottom
 shot 01_ipad_open
-expect_value "item_h:Library/###Close Library" > 0   # (the header row's height; the dock's Library tile and the edge line are the 44 pt ways)
-touch_tap "Library/###Close Library"
+touch_tap "##edge.library"
 wait_idle 10
 expect_value library_open == 0
 shot 02_ipad_closed

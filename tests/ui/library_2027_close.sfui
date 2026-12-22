@@ -1,7 +1,7 @@
 # cold
 # The Library in the calm 2027 layout (fxrtst 12-21, 0.16.19 Windows): the open strip covered the top of the Tool Shelf's column and looked
-# stuck open (no close button; only its edge line, Esc and comma closed it). Now the column starts below the open strip, and a labelled
-# close button, Esc and the Library button each close it. Run at 1440 and 2880 by CMake; the iPad has library_2027_close_ipad.
+# stuck open. The column starts below the open strip; its edge line (lit under the pointer), Esc and the Library button each close it (no
+# close button: owner 12-11). Run at 1440 and 2880 by CMake; the iPad has library_2027_close_ipad.
 run new_head
 ui_scale 100
 menu_size 0
@@ -22,15 +22,18 @@ expect_value library_y1 > 0
 expect_value p27_shelf_y >= $libBottom
 expect_value p27_clear == 1
 shot 01_open_column_below
-# The close button is on screen and labelled.
-expect_value "item_w:Library/###Close Library" > 0
-hover "Library/###Close Library"
-expect_tooltip Close the Library
-click "Library/###Close Library"
+# Its edge line lights and shows the resize arrow under the pointer and while pressed; a click on it closes the strip.
+expect_value grabbers_shown == 0
+hover "##edge.library"
+wait_idle 30
+expect_value grabbers_shown == 1
+expect_value mouse_cursor == 3
+shot 02_edge_hover
+click "##edge.library"
 wait_idle 10
 expect_value library_open == 0
 expect_value p27_shelf_y == $shelfTop
-shot 02_closed_column_back
+shot 03_closed_column_back
 
 # Esc closes it.
 click "Brush##bar2027.brush"

@@ -817,10 +817,9 @@ void LibraryBrowser::drawHeader(App& app, float width) {
         const float sortW = buttonW("Sort: Recent") + 8.0f * scale;
         return saveW + filterW + sortW + folderW + feedbackW + 3 * 8.0f * scale;
     };
-    // The group gets what is left between the tabs and the close button, clipped if even the compact group doesn't fit. The close
-    // button is always there, never clipped (fxrtst 12-21: with only the edge line, Esc and comma, the strip looked stuck open).
-    const float closeW = ImGui::GetFrameHeight();
-    const float groupRight = right - closeW - 8.0f * scale;
+    // The group gets what is left between the tabs and the right edge, clipped if even the compact group doesn't fit (no close
+    // button: the strip's edge toward the model closes it, owner 12-11; Esc and comma too).
+    const float groupRight = right;
     const float room = groupRight - leftEnd - 8.0f;
     if (room < groupW()) compact = true;
     // A shorter filter before an icon-only "Fixes & suggestions" (it is the startup screen's way to reach us).
@@ -859,11 +858,6 @@ void LibraryBrowser::drawHeader(App& app, float width) {
     }
     ui::HelpAction(app, "help.feedback");
     ImGui::PopClipRect();
-    ImGui::SetCursorScreenPos(ImVec2(right - closeW, origin.y));
-    if (ui::GlyphButton("###Close Library", ICON_LC_X, ImVec2(closeW, closeW))) open_ = false;
-    ui::DelayedTooltip(tr("Close the Library (Esc)"));
-    ui::HelpText("Close Library", nullptr, "Closes the Library strip. Esc, the comma key or the Library button open and close it too.",
-                 "Library");
 
     const float y = origin.y + kHeader * scale - 2.0f;
     dl->AddLine(ImVec2(origin.x - 8, y), ImVec2(right + 8, y), kHeaderLine, 1.0f);
