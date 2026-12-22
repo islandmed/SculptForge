@@ -625,7 +625,10 @@ bool resolveInsertSetPath(const std::string& path, std::string& file, std::strin
     static std::mutex mutex;
     static std::map<std::string, std::string> written;
     std::lock_guard<std::mutex> lock(mutex);
-    if (auto it = written.find(id); it != written.end()) return file = it->second, true;
+    std::error_code gone; // (the folder can be cleared under a running app: then it is written again)
+    if (auto it = written.find(id);
+        it != written.end() && std::filesystem::exists(std::filesystem::path(std::u8string(it->second.begin(), it->second.end())), gone))
+        return file = it->second, true;
     int len = 0;
     const std::unique_ptr<char, decltype(&std::free)> obj(
         stbi_zlib_decode_malloc(reinterpret_cast<const char*>(data), int(size), &len), &std::free);
