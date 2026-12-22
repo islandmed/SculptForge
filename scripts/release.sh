@@ -1046,17 +1046,31 @@ step_stage() {
     # cover them. Red, a busy PC (NOT RUN) and an unreachable one all stop here: no release without one real run. Only a hotfix whose
     # diff hotfix_eligible.py itself cleared of the PC suite skips them (timing_skipped). STAGE_TIMING_TEST: another command, or empty
     # for none, as STAGE_NOTES_TEST.
-    local timing=${STAGE_TIMING_TEST-} trc=0
+    # Then the same on our own Mac (a slowdown can show on macOS alone, and hosted runners do not judge speed): red stops the stage too. A Mac
+    # that is asleep or busy does not, but it is reported as NOT RUN, here and at the end of the stage, never as green. STAGE_MAC_TIMING_TEST.
+    local timing=${STAGE_TIMING_TEST-} trc=0 mtiming=${STAGE_MAC_TIMING_TEST-} mrc=0 mout mnot=""
     if timing_skipped; then
-        timing=""; ok "strict speed checks skipped: hotfix_eligible.py found no engine code in this hotfix (every file is on its allowlist)"
+        timing=""; mtiming=""; ok "strict speed checks skipped: hotfix_eligible.py found no engine code in this hotfix (every file is on its allowlist)"
     elif [ -z "${STAGE_TIMING_TEST+x}" ] && [ -n "${STAGE_WITH-default}" ]; then
         timing="SF_PC_HOST=sfwin SF_NO_CACHE=1 $HOME/Work/.sf/pc.sh . -L '^timing\$'"
+        [ -n "${STAGE_MAC_TIMING_TEST+x}" ] || mtiming="SF_NEED=os=macos SF_NO_CACHE=1 $HOME/Work/.sf/pc.sh . -L '^timing\$'"
     fi
     if [ -n "$timing" ]; then
         echo "   the strict speed checks: $timing" >&2
         SF_PC_PRIO=1 bash -c "$timing" || trc=$?
         [ $trc = 0 ] || die "the strict speed checks are not green on ${sha:0:8} (above: RED, NOT RUN on a busy PC, or the PC did not answer); nothing was pushed" "RED: fix the slowdown, never the limit. NOT RUN: quiet the PC, then $(resume stage)"
         ok "strict speed checks green on ${sha:0:8} (the PC, alone)"
+    fi
+    if [ -n "$mtiming" ]; then
+        echo "   the strict speed checks on the Mac: $mtiming" >&2
+        mout=$(mktemp)
+        ( set -o pipefail; SF_PC_PRIO=1 bash -c "$mtiming" 2>&1 | tee "$mout" >&2 ) || mrc=$?
+        if [ $mrc = 0 ] && grep -q '^timing gate: green' "$mout"; then ok "strict speed checks green on ${sha:0:8} (the Mac)"
+        elif [ $mrc = 3 ]; then mnot="the Mac did not answer"
+        elif grep -q '^timing gate: NOT RUN' "$mout"; then mnot=$(sed -n 's/^timing gate: NOT RUN: //p' "$mout" | tail -1)
+        else rm -f "$mout"; die "the strict speed checks are not green on the Mac for ${sha:0:8} (above); nothing was pushed" "RED: fix the slowdown, never the limit; then $(resume stage)"; fi
+        rm -f "$mout"
+        [ -z "$mnot" ] || printf '   warning: %s\n' "strict speed checks on the Mac: NOT RUN ($mnot): a slowdown on macOS alone would not show"
     fi
     # The release's own suite goes first on the PC (pc.sh priority lane), not behind benches (0.11.14 waited for one).
     # A failed staging CI run gets one rerun of its failed jobs (merge-queue.sh wait_ci calls the exported infra_retry); a PC test that
@@ -1069,6 +1083,7 @@ step_stage() {
         why=$(sed -n "s/^flaky: $t passed after retry (\(.*\))\$/\1/p" "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | head -1 | tr '|' '/')
         flaky_note "$t" "PC suite, rerun${why:+: $why}"; done
     stage_flaky_summary
+    [ -z "$mnot" ] || printf '   %s\n' "NOT RUN in this stage: the strict speed checks on the Mac ($mnot)"
     [ $mq_rc = 0 ] || die "staging ${sha:0:8} is red, or main moved (above)" "fix the batch (main moved: merge origin/main), then $(resume bump)"
     if [ -n "$HOTFIX" ]; then
         ok "staging is the hotfix head ${sha:0:8} ($V); main did not move; packages.yml is building its packages on the staging push"

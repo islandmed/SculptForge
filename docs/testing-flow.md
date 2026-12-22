@@ -498,15 +498,18 @@ all one colour; the picture goes to `--ui-out` as `FAIL-cell-*.png`. A failing c
 ## Timing gate
 
 `timing_gate` (tools/test/timing_gate.py, label `timing`) runs the strict speed checks where a time means something: the
-maintainers' PC, with nothing beside them. Today: the Smooth fold step on/off, Smooth along the mirror plane, and Quad Remesh of a
+maintainers' PC and a Mac of our own, with nothing beside them. Today: the Smooth fold step on/off, Smooth along the mirror plane, and Quad Remesh of a
 small mesh, each at the limit in its test. `scripts/release.sh --stage` runs it for the exact commit it stages, before anything is
 pushed, also when the full suite of the batch is reused. A hotfix skips it only when `hotfix_eligible.py` answers that its diff may skip the PC
-suite (no engine code); the stage prints that. By hand: `SF_PC_HOST=sfwin SF_NO_CACHE=1 ~/Work/.sf/pc.sh . -L '^timing$'`.
+suite (no engine code); the stage prints that. By hand: `SF_PC_HOST=sfwin SF_NO_CACHE=1 ~/Work/.sf/pc.sh . -L '^timing$'`, on the Mac with
+`SF_NEED=os=macos` in place of `SF_PC_HOST=sfwin`.
 
 - **Red** = over the limit: fix the slowdown, never the limit. No rerun, no cache.
 - **NOT RUN** = other programs used more than 2 cores (Windows' own counter, so programs outside WSL count too), or the load could
-  not be read. That is no pass: the stage stops until it has run once. It waits 3 minutes for a quiet machine first.
-- It is registered only on that PC, so a hosted runner never runs or judges it.
+  not be read. That is no pass: on the PC the stage stops until it has run once. It waits 3 minutes for a quiet machine first.
+- **The Mac** is there for a slowdown that shows on macOS alone. Red stops the stage. Asleep or busy does not, but the stage says NOT RUN
+  for it, once more at its end, never green.
+- It is registered only on those machines, so a hosted runner never runs or judges it.
 - A new strict speed check: add its test's name to `TESTS` there.
 
 ## Speculative CI

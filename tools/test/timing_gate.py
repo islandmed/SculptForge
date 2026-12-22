@@ -7,8 +7,9 @@ number they print, and says one of:
   red      exit 1   a test failed (or didn't run: renamed or removed) on a quiet machine
   NOT RUN  exit 3   the machine was busy (it never got quiet within --wait seconds, or got busy during the run) or its load could not
                     be read. The numbers mean nothing then: never a pass, and never blamed on the code.
-Nothing is retried. ctest has it as `timing_gate` (label timing) only on the maintainers' PC, where scripts/release.sh --stage runs it.
-The load is the whole PC's: under WSL Windows' own counter (typeperf), as /proc/stat there only sees the Linux side.
+Nothing is retried. ctest has it as `timing_gate` (label timing) only on the maintainers' PC and on a Mac that is no hosted runner:
+scripts/release.sh --stage runs it on both, as a slowdown can show on one system alone.
+The load is the whole machine's: under WSL Windows' own counter (typeperf), as /proc/stat there only sees the Linux side; top on macOS.
   timing_gate.py --self-test
 """
 import argparse, os, re, resource, subprocess, sys, threading, time
@@ -28,6 +29,12 @@ def typeperf_percent(text):
     return [float(v) for v in re.findall(r'^"\d[^"]*","\s*([\d.]+)"', text.replace("\r", ""), re.M)]
 
 
+def top_percent(text):
+    """CPU in use from macOS' `top -l 2`: its last report (the first one counts from boot); None without two of them."""
+    idle = re.findall(r"^CPU usage:.*?([\d.]+)% idle", text, re.M)
+    return 100.0 - float(idle[-1]) if len(idle) > 1 else None
+
+
 def busy_cores(seconds=3):
     """Cores in use on the whole machine, averaged over some seconds; None when it can't be read."""
     cores = os.cpu_count() or 1
@@ -37,6 +44,10 @@ def busy_cores(seconds=3):
                                  capture_output=True, text=True, timeout=seconds + 30, cwd="/mnt/c").stdout
             got = typeperf_percent(out)
             return sum(got) / len(got) * cores / 100 if got else None
+        if sys.platform == "darwin":
+            got = top_percent(subprocess.run(["/usr/bin/top", "-l", "2", "-n", "0", "-s", str(seconds)],
+                                             capture_output=True, text=True, timeout=seconds + 30).stdout)
+            return None if got is None else got * cores / 100
 
         def stat():
             v = [int(x) for x in open("/proc/stat").readline().split()[1:9]]
@@ -121,6 +132,8 @@ def self_test():
     loads = iter([5.0, None, 1.0])
     assert gate("x", 60, lambda: next(loads), lambda e: (ok, 0.0), lambda s: None)[0] == GREEN, "it did not wait for quiet"
     assert typeperf_percent('\r\n"(PDH-CSV 4.0)","\\\\PC\\x"\r\n"12/22/2026 04:36:02.843","53.5"\r\n"12/22/2026 04:36:05.2"," 1.5"\r\nExiting') == [53.5, 1.5]
+    cpu = "CPU usage: 9.52% user, 14.28% sys, 76.19% idle \nSharedLibs: 1M\n"
+    assert top_percent(cpu + cpu.replace("76.19", "95.0")) == 5.0 and top_percent(cpu) is None and top_percent("") is None
     import glob  # each test of the list exists
     src = "".join(open(f, encoding="utf-8").read() for f in glob.glob(os.path.join(os.path.dirname(__file__), "../../tests/test_*.cpp")))
     for t in TESTS:

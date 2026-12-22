@@ -281,7 +281,15 @@ for rc in 1 3 5; do
     MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_TIMING_TEST="exit $rc" scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a stage passed without green speed checks (exit $rc)"
     grep -q 'the strict speed checks are not green.*nothing was pushed' "$S/out.log" && [ ! -e "$S/mq.args" ] || fail "speed checks, exit $rc: $(cat "$S/out.log")"
 done
-MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_NOTES_TEST="touch $S/notes-ran" STAGE_TIMING_TEST="touch $S/timing-ran" quiet scripts/release.sh 9.0.1 --stage
+# on the Mac: red (or an answer nobody can read) stops it as well
+for cmd in "echo 'timing gate: RED: over the limit: x'; exit 1" "exit 1" "exit 0"; do
+    MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_MAC_TIMING_TEST="$cmd" scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a stage passed without a green or NOT RUN from the Mac ($cmd)"
+    grep -q 'not green on the Mac.*nothing was pushed' "$S/out.log" && [ ! -e "$S/mq.args" ] || fail "speed checks on the Mac, $cmd: $(cat "$S/out.log")"
+done
+MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_NOTES_TEST="touch $S/notes-ran" STAGE_TIMING_TEST="touch $S/timing-ran" \
+    STAGE_MAC_TIMING_TEST="exit 3" scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 || fail "the stage: $(cat "$S/out.log")"
+# an unreachable Mac lets it go on, says NOT RUN at the end too, and never green
+[ "$(grep -c 'NOT RUN.*the Mac did not answer' "$S/out.log")" = 2 ] && ! grep -q 'green on .*the Mac' "$S/out.log" || fail "an unreachable Mac: $(cat "$S/out.log")"
 [ -e "$S/notes-ran" ] || fail "--stage didn't run the notes tests"
 [ -e "$S/timing-ran" ] || fail "--stage didn't run the strict speed checks"
 staged=$(git rev-parse HEAD)
@@ -306,7 +314,9 @@ if [ -x "$REAL_HOME/Work/.sf/sitepush.sh" ]; then
 fi
 # a stage that stops (merge queue red) leaves hold-main and says how to lift it
 printf '#!/bin/sh\nexit 1\n' > "$S/bin/mq-red"; chmod +x "$S/bin/mq-red"
-MERGE_QUEUE=$S/bin/mq-red STAGE_WITH= STAGE_NOTES_TEST='exit 3' scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a red staging passed"
+MERGE_QUEUE=$S/bin/mq-red STAGE_WITH= STAGE_NOTES_TEST='exit 3' STAGE_MAC_TIMING_TEST="echo 'timing gate: NOT RUN: 5.0 cores busy'; exit 1" \
+    scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a red staging passed"
+grep -q 'NOT RUN in this stage: the strict speed checks on the Mac (5.0 cores busy)' "$S/out.log" || fail "a busy Mac wasn't named: $(cat "$S/out.log")"
 [ -f "$HOLD" ] || fail "an aborted stage lifted hold-main"
 grep -q 'the PC is unreachable' "$S/out.log" || fail "an unreachable PC wasn't named: $(cat "$S/out.log")"
 grep -q "hold-main stays set.*rm $HOLD" "$S/out.log" || fail "no lift message after an aborted stage: $(tail -5 "$S/out.log")"
