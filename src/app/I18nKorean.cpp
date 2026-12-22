@@ -3896,8 +3896,8 @@ constexpr Entry kKorean[] = {
     {"Metallic %.2f", "메탈릭 %.2f"},
     {"How much the sculpt's creases darken, so detail reads under even light. 0 is plain PBR.",
      "균일한 조명 아래에서도 디테일이 보이도록 스컬프트의 주름을 얼마나 어둡게 할지 결정합니다. 0은 일반 PBR입니다."},
-    {"How much the Lit Sphere and Studio shading darken creases and lift ridges. 100% is the material's own look, 0% turns it off. Saved with the project.",
-     "Lit Sphere 및 Studio 셰이딩이 주름을 어둡게 하고 능선을 밝히는 정도입니다. 100%는 재질 고유의 모습이고 0%는 끕니다. 프로젝트에 저장됩니다."},
+    {"How much the Lit Sphere and Studio shading darken creases and lift ridges. 100 is the material's own look, 0 turns it off. Saved with the project.",
+     "Lit Sphere 및 Studio 셰이딩이 주름을 어둡게 하고 능선을 밝히는 정도입니다. 100은 재질 고유의 모습이고 0은 끕니다. 프로젝트에 저장됩니다."},
     // --- PanelView.cpp (tools/i18n/coverage.py) ---
     {"See through the other Parts to the active one (again: solid). With only the active Part shown, it is "
      "see-through itself (#80, #91).",

@@ -866,8 +866,8 @@ void App::drawViewportShadingControls() {
         if (ImGui::IsItemDeactivatedAfterEdit())
             runCommand("viewport_shading", {{"lit_cavity", double(renderSettings_.litsphereCavity)}});
         ui::HelpText("Cavity", nullptr,
-                     "How much the Lit Sphere and Studio shading darken creases and lift ridges. 100% is the material's "
-                     "own look, 0% turns it off. Saved with the project.",
+                     "How much the Lit Sphere and Studio shading darken creases and lift ridges. 100 is the material's "
+                     "own look, 0 turns it off. Saved with the project.",
                      "Material > Viewport Shading");
         if (renderSettings_.litsphereCavity < 1.0f && ImGui::SmallButton((std::string(tr("Reset")) + "##litcavity").c_str()))
             runCommand("viewport_shading", {{"lit_cavity", 1.0}});
