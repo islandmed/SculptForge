@@ -28,7 +28,7 @@ shot ring-shift-drag
 # A line beside the model crosses nothing: it says so and makes nothing.
 remember tube_parts ringed
 hold shift
-view_drag 0.05 0.12 0.16 0.10
+view_drag 0.14 0.82 0.22 0.84
 hold none
 wait 0.3
 expect_status "doesn't cross the model"
