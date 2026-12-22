@@ -1,6 +1,7 @@
 # Tool > Visibility > Hide edge loop / Show edge loop: the key on the edge under the pointer, the button arming a click,
 # Esc to leave, one undo step each. Shots: the loop hidden, the pick armed with the loop tinted.
-run part_primitive type=torus
+run part_append type=torus
+run part_delete index=0
 camera 0 90
 wait 0.2
 remember hidden g0
