@@ -348,8 +348,72 @@ Layout pairedLayout(const WorkMesh& piece, const TriangleBVH& surface, const Seg
     return splitFaces(p.P, quads, tris, feature, featureEdges);
 }
 
+// A pit narrower than a layout quad: no point of a patch starts over it, and the closest point from its flat start is on the
+// rim, so the grid bridges it though its own quads are fine enough to go in. Here the sculpt asks instead (fitting in both
+// directions, e.g. Kobbelt, Vorsatz, Labsik & Seidel, "A shrink wrapping approach to remeshing polygonal surfaces", 1999):
+// each of its points left farther than `tau` from the result pulls the corners of the nearest triangle to it, the farther the
+// harder, and the grid round them is evened out again on the sculpt. Returns the points left far after the last round.
+template <class Even>
+size_t reachIn(std::vector<vec3>& P, const std::vector<glm::uvec4>& quads, const Corners& at, const std::vector<vec3>& source,
+               const TriangleBVH& surface, float h, const std::function<bool(uint32_t)>& mayMove, const Even& even) {
+    const float tau = 0.6f * h;
+    const size_t stride = std::max<size_t>(1, source.size() / 2000000);
+    std::vector<glm::uvec3> tris(quads.size() * 2);
+    size_t far = 0;
+    std::vector<uint8_t> mark(P.size(), 0);
+    for (int round = 0; round < 10; ++round) {
+        for (size_t f = 0; f < quads.size(); ++f) {
+            const glm::uvec4 q = quads[f];
+            tris[2 * f] = {q.x, q.y, q.z}, tris[2 * f + 1] = {q.x, q.z, q.w};
+        }
+        TriangleBVH result;
+        if (!result.build(P, tris)) return far;
+        std::vector<SurfaceHit> hits(source.size() / stride);
+        std::vector<float> off(hits.size(), 0.0f);
+        poolFor(hits.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                const vec3 p = source[i * stride];
+                SurfaceHit near;
+                if (result.closestPoint(p, tau, near)) continue;
+                if (result.closestPoint(p, 40.0f * h, hits[i])) off[i] = glm::length(p - hits[i].position);
+            }
+        }, 1024);
+        std::vector<glm::vec4> pull(P.size(), glm::vec4(0.0f));
+        far = 0;
+        for (size_t i = 0; i < hits.size(); ++i) {
+            if (off[i] == 0.0f) continue;
+            ++far;
+            const glm::uvec3 t = tris[hits[i].prim];
+            const vec3 d = source[i * stride] - hits[i].position;
+            for (int k = 0; k < 3; ++k) {
+                const float w = hits[i].bary[k] * off[i] * off[i];
+                pull[t[k]] += glm::vec4(w * d, w);
+            }
+        }
+        if (!far) break;
+        std::vector<uint32_t> move;
+        for (uint32_t v = 0; v < P.size(); ++v) {
+            if (!(pull[v].w > 0.0f) || !mayMove(v)) continue;
+            const vec3 to = P[v] + vec3(pull[v]) / pull[v].w;
+            SurfaceHit hit;
+            P[v] = surface.closestPoint(to, 4.0f * h, hit) ? hit.position : to;
+            move.push_back(v), mark[v] = 1;
+        }
+        // The pulled points and three rings round them, so that the quads follow into the pit instead of one point alone.
+        const size_t pulled = move.size();
+        for (int ring = 0; ring < 3; ++ring)
+            for (size_t i = 0, was = move.size(); i < was; ++i)
+                for (uint32_t c = at.off[move[i]]; c < at.off[move[i] + 1]; ++c)
+                    for (uint32_t u : {quads[at.at[c] / 4].x, quads[at.at[c] / 4].y, quads[at.at[c] / 4].z, quads[at.at[c] / 4].w})
+                        if (!mark[u] && mayMove(u)) mark[u] = 1, move.push_back(u);
+        even(move, pulled);
+        for (uint32_t v : move) mark[v] = 0;
+    }
+    return far;
+}
+
 // Refines every quad of the layout into n x n on the sculpt.
-bool refineLayout(const Layout& base, int n, int axis, const TriangleBVH& surface, const SegmentBVH& lines, float h, int smooth,
+bool refineLayout(const Layout& base, int n, int axis, const std::vector<vec3>& source, const TriangleBVH& surface, const SegmentBVH& lines, float h, int smooth,
                   const std::function<bool(float)>& step, FieldPieceResult& out) {
     StageClock clock("layered");
     const std::vector<vec3>& B = base.P;
@@ -526,6 +590,21 @@ bool refineLayout(const Layout& base, int n, int axis, const TriangleBVH& surfac
     }
     clock.lap("relax");
     if (clock.on) std::fprintf(stderr, "  layered: relaxed corners %.2f degrees off square\n", angleDeviation(P, quads));
+    {
+        std::vector<vec3> to;
+        const size_t far = reachIn(
+            P, quads, at, source, surface, h, [&](uint32_t v) { return kind[v] == Free && !rim[v] && !(axis >= 0 && onPlane[v]); },
+            [&](const std::vector<uint32_t>& move, size_t pulled) {
+                for (int it = 0; it < 3; ++it) {
+                    normals();
+                    // (the pulled points keep their place in the first pass: their neighbours come down to them)
+                    for (size_t i = it == 0 ? pulled : 0; i < move.size(); ++i) next[move[i]] = moved(move[i], 0.6f);
+                    for (size_t i = it == 0 ? pulled : 0; i < move.size(); ++i) P[move[i]] = next[move[i]];
+                }
+            });
+        if (clock.on) std::fprintf(stderr, "  layered: %zu sculpt points still out of reach\n", far);
+        clock.lap("reach");
+    }
     // Untangle: a quad one of whose corners turns against the surface round it (a tight crease, a fold of the layout), or
     // that faces against both the sculpt under it and a quad next to it: its points go to the middle of their neighbours, on
     // the sculpt first, then (a pit narrower than a quad) free of it. The best round's points are kept.
@@ -907,7 +986,7 @@ bool remeshPieceLayered(const WorkMesh& piece, int axis, double wantQuads, const
     out.attempts = attempts;
     out.singularities = singularities;
     const float kRefined = check ? 0.93f : 1.0f;
-    if (!refineLayout(base, n, axis, surface, lines, h, smooth > 0 ? smooth : 2 * n + 4, [&](float f) { return step(kLayout + (kRefined - kLayout) * f); }, out)) return false;
+    if (!refineLayout(base, n, axis, piece.P, surface, lines, h, smooth > 0 ? smooth : 2 * n + 4, [&](float f) { return step(kLayout + (kRefined - kLayout) * f); }, out)) return false;
     if (check) {
         *check = checkPiece(out.mesh, piece, surface, h, [&](float f) { return step(kRefined + (1.0f - kRefined) * f); });
         if (cancelled) return false;

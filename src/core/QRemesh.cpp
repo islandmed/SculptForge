@@ -2390,7 +2390,8 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         if (opt.method == QRemeshMethod::V2 && !doneByV2) {
             qr::FieldPieceResult fr;
             bool cancelled = false;
-            const bool ok = opt.layoutQuads > 0
+            // (a refused layout: one map tears at this size, its three tries are skipped for the legacy method)
+            const bool ok = opt.layoutQuads > 0 || !refused.mesh.quads.empty()
                                 ? false
                                 : qr::remeshPieceV2(parts[i], axis, want, opt, diag, guides, pieceReport, fr, cancelled);
             if (cancelled) {
@@ -2445,8 +2446,12 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             bool keep = r.mesh.quads.empty();
             if (!keep) {
                 TriangleBVH surface;
-                surface.build(parts[i].P, parts[i].T);
-                const qr::PieceCheck other = qr::checkPiece(r.mesh, parts[i], surface, pieceEdge);
+                const bool built = surface.build(parts[i].P, parts[i].T, [&] { return asked(); });
+                const qr::PieceCheck other = built ? qr::checkPiece(r.mesh, parts[i], surface, pieceEdge, [&](float) { return asked(); }) : qr::PieceCheck{};
+                if (!built || !asked()) {
+                    error = "Quad Remesh cancelled";
+                    return false;
+                }
                 keep = !other.passes() && refusedCheck.betterThan(other);
                 if (timing)
                     std::fprintf(stderr, "  piece %zu: the one-map path gave %zu defects, farthest %.2f quad edges: %s kept\n", i, other.defects(),
@@ -2516,6 +2521,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
                 }
             });
     }
+    if (!report(0.95f)) return false; // (Cancel is asked between the output's steps too: seconds each at 10M triangles)
 
     // Output mesh: each quad as two triangles split along corner 0 - 2, then any pieces kept as triangles.
     Mesh m;
@@ -2591,8 +2597,10 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         }
     }
     if (needAttr && hides) transferHidden(source, m, &full); // a Hide Outside stays hidden (#244)
+    if (!report(0.97f)) return false;
     m.rebuildTopology();
     m.recomputeAllNormals();
+    if (!report(0.98f)) return false;
 
     const TopologyReport topo = topologyReport(m);
     st.quads = topo.quads;
@@ -2608,6 +2616,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
     }
     st.method = opt.method;
     st.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    if (opt.measureQuality && !report(0.99f)) return false;
     if (opt.measureQuality) st.quality = quadQuality(m, &source, asked); // (Cancel is asked inside; stopped, the report below says so)
     if (stats) *stats = st;
     if (!report(1.0f)) return false; // (a Cancel at the very end writes nothing either)
