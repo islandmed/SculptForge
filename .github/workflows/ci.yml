@@ -51,7 +51,7 @@ concurrency:
 # Runners: repository variables SF_RUNNER_LINUX, SF_RUNNER_LINUX_ARM, SF_RUNNER_MAC, SF_RUNNER_WIN name other runners
 # for the build and test jobs (unset: GitHub's standard ones); the jobs that read the repository's change list stay on
 # GitHub's runners. No job here gets a secret.
-# The release packages are built by packages.yml (on pushes to main), the Flatpak check for pull requests is flatpak.yml.
+# The release packages are built by packages.yml (on pushes to staging, nightly on main), the Flatpak check for pull requests is flatpak.yml.
 
 jobs:
   # Site-lane changes (every file on tools/ci/site_lane.txt) skip the build and test jobs on every event, the merge

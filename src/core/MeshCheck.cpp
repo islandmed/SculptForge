@@ -904,6 +904,7 @@ bool fixHoles(const Mesh& mesh, Mesh& out, HoleFixStats& stats, const HoleFixOpt
     CloseHolesOptions cap;
     cap.refine = options.refine;
     cap.newGroup = options.newGroup;
+    cap.only = options.only;
     if (!closeHoles(m, cap, capped, error)) capped = {};
     const size_t added = m.triangleCount() - first;
     stats.loose = capped.loose; // (loose triangles: Fill Holes leaves them, their cap would only repeat them)

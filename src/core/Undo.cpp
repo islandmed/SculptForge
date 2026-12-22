@@ -345,6 +345,13 @@ bool UndoStack::redo(Mesh& mesh, BVH& bvh) {
     return true;
 }
 
+void UndoStack::dropRedo() {
+    if (listener) listener->redoDropped(redo_); // (also with nothing to redo: a timeline keeps side branches)
+    if (redo_.empty()) return;
+    redo_.clear();
+    ++revision_;
+}
+
 void UndoStack::clear() {
     ++gClearEpoch;
     undo_.clear();
