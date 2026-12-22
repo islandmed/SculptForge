@@ -89,6 +89,9 @@ expect "Scene material##part.material_scene"
 shot material-palette
 click "Scene material##part.material_scene"
 expect_value part_material == -2
+# (Classic keeps its menu as it was while the Part follows the scene: no extra row)
+wait_idle 20
+expect_not "Scene material##part.material_scene"
 key escape
 
 # Scripted, as a Python or MCP client would: by name, Studio, and an unknown name refused.
@@ -130,3 +133,21 @@ wait 0.3
 shot glass-own-chrome
 expect_value glass_drawn == 1
 expect_value view_vs_mark > 0.3   # (the mean over the whole view; an unchanged view is under 0.01)
+
+# A preview that stands in for the Part (Noise) wears the Part's own material, not the scene's.
+run part_glass preset=off
+run part_material material=Skin
+run part_select index=1
+run part_visibility index=0 visible=false
+run part_material material=Skin
+click "Tool##palette.tool"
+click "Reshape##tool.deformation"
+click "Noise/Make Noise...##noise_open"
+wait_value noise_preview == 1 5
+wait 0.3
+mark_view
+run part_material material=Chrome
+wait 0.3
+expect_value noise_preview == 1
+shot noise-own-chrome
+expect_value view_vs_mark > 0.3

@@ -993,10 +993,13 @@ void App::drawShadingControls() {
     ImGui::TextDisabled("%s", tr("This Part"));
     ui::Segmented(*this, {"part.shading_default", "part.shading_smooth", "part.shading_flat"});
     // Its own material (the grid's This Part): a button that takes the Part back to the scene's material (greyed while it
-    // follows it already).
-    ImGui::BeginDisabled(doc_.activePartInfo().litsphere == kLitSphereScene);
-    ui::ActionButton(*this, "part.material_scene", ImVec2(-1, 0));
-    ImGui::EndDisabled();
+    // follows it already). Classic keeps its menus as they were, as with the glass rows below: only once the Part has one.
+    const bool ownMaterial = doc_.activePartInfo().litsphere != kLitSphereScene;
+    if (newerMenuRows() || ownMaterial) {
+        ImGui::BeginDisabled(!ownMaterial);
+        ui::ActionButton(*this, "part.material_scene", ImVec2(-1, 0));
+        ImGui::EndDisabled();
+    }
     // Glass (core/PartGlass.h). Classic keeps its menus as they were: the rows come with "Show newer menu rows", or while
     // the Part is already glass (a file, a project or a command made it).
     Part& part = doc_.activePartInfo();

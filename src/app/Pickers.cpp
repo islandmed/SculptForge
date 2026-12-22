@@ -114,6 +114,7 @@ struct State {
     bool materialForPart = false;
     bool previewForPart = false; // the running preview changed the Part's material (savedPartLitSphere), not the scene's
     int savedPartLitSphere = kLitSphereScene;
+    uint32_t previewPart = 0; // ... and that Part's id: the one it goes back to, whichever is active when the preview ends
     // Size / Intensity / Colour intensity / Falloff at the cursor.
     int slider = -1; // PickerUi::Slider, -1 = closed
     bool sliderSmooth = false; // Intensity of the Smooth brush (Shift was held)
@@ -1323,7 +1324,7 @@ void PickerUi::endMaterialPreview(App& app) {
     State& s = st();
     if (!s.previewing) return;
     if (s.previewForPart) {
-        if (app.doc_.activePart < app.doc_.partCount()) app.doc_.activePartInfo().litsphere = s.savedPartLitSphere;
+        if (const int i = app.doc_.partIndex(s.previewPart); i >= 0) app.doc_.parts[size_t(i)].litsphere = s.savedPartLitSphere;
     } else {
         app.renderSettings_.litsphere = s.savedLitSphere;
     }
@@ -1538,12 +1539,14 @@ void drawMaterialGrid(App& app, GridMode mode) {
     // This Part mode on the active Part alone).
     if (popup && st().open) {
         if (hovered >= kLitSphereScene) {
-            if (s.previewing && s.previewForPart != s.materialForPart) PickerUi::endMaterialPreview(app); // (the toggle changed mid-hover)
+            if (s.previewing && (s.previewForPart != s.materialForPart || (s.previewForPart && s.previewPart != app.doc_.activePartInfo().id)))
+                PickerUi::endMaterialPreview(app); // (the toggle or the active Part changed mid-hover)
             if (!s.previewing) {
                 s.previewing = true;
                 s.previewForPart = s.materialForPart;
                 s.savedLitSphere = app.renderSettings_.litsphere;
                 s.savedPartLitSphere = app.doc_.activePartInfo().litsphere;
+                s.previewPart = app.doc_.activePartInfo().id;
             }
             if (s.previewForPart) app.doc_.activePartInfo().litsphere = hovered;
             else app.renderSettings_.litsphere = hovered;

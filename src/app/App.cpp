@@ -4727,6 +4727,7 @@ void App::syncScene() {
     if (tubeCarve) {
         scene.push_back({kTubeCarveKey, tubeCarve, true, true, nullptr, renderSettings_.wireframe, renderSettings_.flatShading});
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().litsphere = doc_.activePartInfo().litsphere; // (a preview of the Part wears the Part's own material)
         scene.back().model = gizmoDrawnTransform(doc_.activePart); // (the Part's place; the cut is in its own space)
     }
     if (noisePreview) {
@@ -4734,6 +4735,7 @@ void App::syncScene() {
         scene.push_back({kNoisePreviewKey, noisePreview, true, p.visible, nullptr, renderSettings_.wireframe,
                          p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading)});
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().litsphere = p.litsphere;
         scene.back().hideMicro = !renderSettings_.showMicro;
         scene.back().model = gizmoDrawnTransform(doc_.activePart);
     }
@@ -4742,6 +4744,7 @@ void App::syncScene() {
         const bool flat = p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading);
         scene.push_back({kPanelPatchKey, panelPatch, true, p.visible, nullptr, renderSettings_.wireframe, flat});
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().litsphere = p.litsphere;
         scene.back().hideMicro = !renderSettings_.showMicro;
         scene.back().model = gizmoDrawnTransform(doc_.activePart);
     }
@@ -4752,6 +4755,9 @@ void App::syncScene() {
         scene.push_back({BooleanPreviewState::kKey, booleanResult, activeSource, true, nullptr,
                          activeSource && renderSettings_.wireframe, renderSettings_.flatShading});
         scene.back().pbr = renderSettings_.pbr();
+        // (one mesh: the base Part's material, as Apply leaves it on the base)
+        if (const int base = boolPreview_ && !boolPreview_->shown.ids.empty() ? doc_.partIndex(boolPreview_->shown.ids.front()) : -1; base >= 0)
+            scene.back().litsphere = doc_.parts[size_t(base)].litsphere;
     }
     renderer_.syncScene(scene);
     renderer_.syncSplats(doc_.splats, doc_.splatsVersion,

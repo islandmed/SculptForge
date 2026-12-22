@@ -1,6 +1,5 @@
 ---
 whats_new: **A material per Part**: in the material picker (<kbd>M</kbd>) or **Render > Materials**, switch **Scene | This Part** and pick a Lit Sphere for the active Part alone: chrome eyes in a clay head. The **Scene** tile puts it back on the scene's material; saved in the project. *Requested by members*
-highlight: A Lit Sphere material per Part (requested by members)
 added: **A Lit Sphere material per Part** (requested by members): the material picker and **Render > Materials** have a
   **Scene | This Part** toggle. **Scene** (the default) is the one material every Part shares, as before; **This Part** gives
   the active Part a Lit Sphere or Studio of its own (right-click any material: **Use for this Part only** / **Use for the
