@@ -631,16 +631,18 @@ def run_tests(argv=None):
     return 1 if real or slow else 4 if gpu_lost else 0
 
 
-CASES_RAN = re.compile(r"^\d+ tests, \d+ checks, \d+ failures\s*$", re.M)
-CASE_FAILED = re.compile(r"^\[FAIL\] (\S+) \(\d+ ms\)\s*$", re.M)
+CASES_RAN = re.compile(r"^(\d+) tests, \d+ checks, \d+ failures\s*$", re.M)
+CASE_ENDED = re.compile(r"^\[( OK |FAIL)\] (\S+) \(\d+ ms\)\s*$", re.M)
 
 
 def failed_cases(t, out):
     """The TEST cases that failed in a `sculptforge_tests --nightly ...` entry that ran to its end. A rerun repeats only those, not
-    minutes of cases that passed (12-22: one red case repeated all of nightly_voxel). Otherwise, a crash say, []: the whole entry."""
-    if "--nightly" not in t["command"] or not CASES_RAN.search(out):
+    minutes of cases that passed (12-22: one red case repeated all of nightly_voxel). Otherwise []: the whole entry. That is after a
+    crash, and when there are not as many result lines as cases that ran: one hidden behind unfinished output may be a second red case."""
+    ran, ended = CASES_RAN.search(out), CASE_ENDED.findall(out)
+    if "--nightly" not in t["command"] or not ran or len(ended) != int(ran[1]):
         return []
-    return list(dict.fromkeys(CASE_FAILED.findall(out)))
+    return list(dict.fromkeys(name for how, name in ended if how == "FAIL"))
 
 
 def rerun_cases(t, cases, limit=900):
@@ -1026,7 +1028,8 @@ def self_test_two_steps():
 
 
 def self_test_cases():
-    """A red nightly entry repeats only its failed case; one that fails again stays red; a crash repeats the whole entry."""
+    """A red nightly entry repeats only its failed case; one that fails again stays red; a crash, or a result line that
+    can't be read, repeats the whole entry."""
     import contextlib
     import io
     with tempfile.TemporaryDirectory() as d:
@@ -1040,11 +1043,12 @@ with open({log!r}, "a") as f:
 runs, red = len(open({log!r}).readlines()), 0
 for c in ("case_a", "case_b"):
     if any(w in c for w in want):
-        bad = c == "case_b" and runs <= int(os.environ["BAD"])
+        loose = os.environ.get("LOOSE") == "1"  # case_a is red once, and case_b's result follows output without a line end
+        bad = runs <= int(os.environ["BAD"]) if c == "case_b" else loose and runs == 1
         if bad and os.environ.get("CRASH"):
             os._exit(9)
         red += bad
-        print(("[FAIL] " if bad else "[ OK ] ") + c + " (5 ms)")
+        print(("50 %..." if loose and c == "case_b" else "") + ("[FAIL] " if bad else "[ OK ] ") + c + " (5 ms)")
 print(f"\\n2 tests, 2 checks, {{red}} failures")
 sys.exit(1 if red else 0)
 """)
@@ -1052,11 +1056,12 @@ sys.exit(1 if red else 0)
         with open(os.path.join(d, "CTestTestfile.cmake"), "w") as f:
             f.write(f'add_test(sculptforge_tests_nightly_x "{py}" "{prog}" "--nightly" "case")\n'
                     'set_tests_properties(sculptforge_tests_nightly_x PROPERTIES LABELS "nightly_area")\n')
-        saved = {k: os.environ.pop(k, None) for k in ("GITHUB_STEP_SUMMARY", "CI", "BAD", "CRASH")}
+        saved = {k: os.environ.pop(k, None) for k in ("GITHUB_STEP_SUMMARY", "CI", "BAD", "CRASH", "LOOSE")}
         try:
-            for bad, crash, code, asked in (("1", "", 0, ["case", "case_b"]), ("9", "", 1, ["case", "case_b"]),
-                                            ("1", "1", 0, ["case", "case"])):
-                os.environ.update(BAD=bad, CRASH=crash)
+            for bad, crash, loose, code, asked in (("1", "", "", 0, ["case", "case_b"]), ("9", "", "", 1, ["case", "case_b"]),
+                                                   ("1", "1", "", 0, ["case", "case"]),
+                                                   ("9", "", "1", 1, ["case", "case"])):  # two red, one of them hard to read: it stays red
+                os.environ.update(BAD=bad, CRASH=crash, LOOSE=loose)
                 if os.path.exists(log):
                     os.unlink(log)
                 said = io.StringIO()
@@ -1067,7 +1072,7 @@ sys.exit(1 if red else 0)
                 assert (rc, got) == (code, asked), (bad, crash, rc, got, said.getvalue())
                 assert ("flaky: sculptforge_tests_nightly_x" in said.getvalue()) == (code == 0), said.getvalue()
         finally:
-            for k in ("BAD", "CRASH"):
+            for k in ("BAD", "CRASH", "LOOSE"):
                 os.environ.pop(k, None)
             os.environ.update({k: v for k, v in saved.items() if v is not None})
 
