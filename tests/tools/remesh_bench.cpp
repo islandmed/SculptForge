@@ -453,6 +453,13 @@ static int runBench(int argc, char** argv) {
                     o.symmetryAxis = symmetry >= 0 && symmetry <= 2 ? symmetry : -1;
                     QRemeshStats st;
                     ok = qremesh(src, o, out, error, mark, &st);
+                    // OPEN line: the result's open edges against the source's (a closed source must come out closed), and how
+                    // the pieces went (fix/remesh-no-holes: a 2.8M-triangle sculpt came out with a hole).
+                    if (ok)
+                        std::fprintf(stderr, "OPEN %s %zu: source %zu result %zu new %zu (target %d, pieces to legacy %zu, holes capped %zu, new capped %zu%s)\n",
+                                     path, src.triangleCount(), topologyReport(src).boundaryEdges, topologyReport(out).boundaryEdges,
+                                     newRemeshHoleEdges(src, out), target, st.fallbackPieces, st.holesClosed, st.newHolesClosed,
+                                     st.legacyForHoles ? ", legacy for holes" : "");
                     fallbacks = st.fallbackPieces + size_t(st.legacyForHoles);
                     if (ok) std::printf("SOLVE %s %zu target %d: %.1f s without the quality report\n", path, src.triangleCount(), target, st.seconds);
                     if (const char* dump = std::getenv("SF_BENCH_DUMP")) { // SF_BENCH_DUMP=<file>: the (last) result as OBJ

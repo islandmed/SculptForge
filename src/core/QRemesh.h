@@ -130,6 +130,7 @@ struct QRemeshStats {
     size_t fusedPieces = 0;      // Fuse Overlapping Pieces: pieces fused into one surface first (0: none overlapped)
     size_t holesClosed = 0;      // a closed model came out with this many open edges: they were capped (the result is closed again)
     bool legacyForHoles = false; // ... or Quad Remesh 2 left holes it could not cap and the Legacy method's closed result was used
+    size_t newHolesClosed = 0;   // an open model: open edges of holes the remesh made (not the model's own openings), capped
     QuadQuality quality;         // with measureQuality
 };
 
@@ -147,6 +148,13 @@ bool qremesh(const Mesh& source, const QRemeshOptions& options, Mesh& out, std::
 // whose source had none; the Legacy method is tried when Quad Remesh 2's result cannot be closed, and a result that stays open is
 // an error ("never ship a hole").
 size_t closeRemeshHoles(Mesh& out);
+// The same promise for a model with openings of its own (a head open at the neck, a shell, a kitbash with one open piece): the result
+// keeps those and nothing else. A hole of `out` whose rim runs along none of `source`'s open edges (most of its points more than a
+// few of its own edges from them) is one the remesh made: newRemeshHoleEdges counts their open edges, closeNewRemeshHoles caps them
+// (plain caps, as above) and returns that count (0: none, nothing done). rand_gogh, 0.16.19: a 2.8M-triangle sculpt with one open
+// piece came out of Quad Remesh with a big hole down the front, which the closed-model check above never looked at.
+size_t newRemeshHoleEdges(const Mesh& source, const Mesh& out);
+size_t closeNewRemeshHoles(const Mesh& source, Mesh& out);
 // qremesh's refusal to hand back a hole in a closed model: its error text starts so. The plain message names no panel; each caller
 // adds its own advice (Tool > Remesh: Fill Holes First / Target Quads; Generate: Resolution; Make sculptable: Detail).
 inline bool qremeshLeftHoles(const std::string& error) { return error.rfind("Quad Remesh left ", 0) == 0; }
