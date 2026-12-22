@@ -716,6 +716,42 @@ vec3 bezier(const vec3& a, const vec3& b, const vec3& c, const vec3& d, float t)
     return u * u * u * a + 3.0f * u * u * t * b + 3.0f * u * t * t * c + t * t * t * d;
 }
 
+// The two handle lengths that bring a Bezier span closest to the old line between samples `from` and `to`, with its
+// directions at the ends held (least squares; each sample's place on the span is refined a few times).
+std::pair<float, float> fitHandles(const std::vector<TubeSample>& line, const std::vector<double>& at, size_t from, size_t to,
+                                   const vec3& p0, const vec3& t0, const vec3& p3, const vec3& t1) {
+    const double arc = at[to] - at[from];
+    double a = arc / 3.0, b = arc / 3.0;
+    if (to < from + 3 || !(arc > 0.0)) return {float(a), float(b)};
+    std::vector<float> u(to - from + 1);
+    for (size_t j = from; j <= to; ++j) u[j - from] = float((at[j] - at[from]) / arc);
+    for (int pass = 0; pass < 8; ++pass) {
+        double c11 = 0, c12 = 0, c22 = 0, x1 = 0, x2 = 0;
+        for (size_t j = from; j <= to; ++j) {
+            const float t = u[j - from], s = 1.0f - t;
+            const vec3 a1 = t0 * (3.0f * s * s * t), a2 = -t1 * (3.0f * s * t * t);
+            const vec3 r = line[j].position - bezier(p0, p0, p3, p3, t);
+            c11 += glm::dot(a1, a1), c12 += glm::dot(a1, a2), c22 += glm::dot(a2, a2);
+            x1 += glm::dot(a1, r), x2 += glm::dot(a2, r);
+        }
+        const double det = c11 * c22 - c12 * c12;
+        if (!(std::abs(det) > 1e-12 * std::max(c11 * c22, 1e-30))) break;
+        const double na = (x1 * c22 - x2 * c12) / det, nb = (c11 * x2 - c12 * x1) / det;
+        if (!(na > 0.0 && nb > 0.0 && na < arc && nb < arc)) break;
+        a = na, b = nb;
+        const vec3 c1 = p0 + t0 * float(a), c2 = p3 - t1 * float(b);
+        for (size_t j = from + 1; j < to; ++j) { // (one Newton step towards the nearest place on the span)
+            const float t = u[j - from], s = 1.0f - t;
+            const vec3 d = bezier(p0, c1, c2, p3, t) - line[j].position;
+            const vec3 d1 = 3.0f * (s * s * (c1 - p0) + 2.0f * s * t * (c2 - c1) + t * t * (p3 - c2));
+            const vec3 d2 = 6.0f * (s * (c2 - 2.0f * c1 + p0) + t * (p3 - 2.0f * c2 + c1));
+            const float below = glm::dot(d1, d1) + glm::dot(d, d2);
+            if (std::abs(below) > 1e-12f) u[j - from] = std::clamp(t - glm::dot(d, d1) / below, 0.0f, 1.0f);
+        }
+    }
+    return {float(a), float(b)};
+}
+
 } // namespace
 
 static vec3 spanAt(const std::vector<TubePoint>& p, bool closed, size_t i, float f) {
@@ -871,17 +907,20 @@ std::vector<TubePoint> tubeResample(const std::vector<TubePoint>& points, size_t
         const vec3 d = line[to].position - line[from].position;
         return glm::length(d) > 1e-12f ? glm::normalize(d) : vec3(0.0f);
     };
+    std::vector<vec3> leave(count, vec3(0.0f)), arrive(count, vec3(0.0f)); // unit directions of travel
     for (size_t k = 0; k < count; ++k) {
         const size_t j = where[k];
         const bool corner = taken[k] != 0;
         // (a corner leaves in another direction than it arrives: each side's own; elsewhere one tangent)
-        const vec3 before = corner ? direction(j > 0 ? j - 1 : 0, j) : line[j].tangent;
-        const vec3 after = corner ? direction(j, std::min(j + 1, line.size() - 1)) : line[j].tangent;
-        const double prev = k > 0 ? at[j] - at[where[k - 1]] : 0.0;
-        const double next = k + 1 < count ? at[where[k + 1]] - at[j] : 0.0;
+        arrive[k] = corner ? direction(j > 0 ? j - 1 : 0, j) : line[j].tangent;
+        leave[k] = corner ? direction(j, std::min(j + 1, line.size() - 1)) : line[j].tangent;
         out[k].handles = true;
-        out[k].hin = -before * float(prev / 3.0);
-        out[k].hout = after * float(next / 3.0);
+        out[k].hin = out[k].hout = vec3(0.0f);
+    }
+    for (size_t k = 0; k + 1 < count; ++k) {
+        const auto [a, b] = fitHandles(line, at, where[k], where[k + 1], out[k].position, leave[k], out[k + 1].position, arrive[k + 1]);
+        out[k].hout = leave[k] * a;
+        out[k + 1].hin = -arrive[k + 1] * b;
     }
     return custom || drift(out) < plainDrift ? out : plain;
 }
