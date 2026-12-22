@@ -8,6 +8,7 @@
 
 #include "core/Primitives.h"
 #include "core/QRemesh.h"
+#include "core/QRemeshInternal.h"
 #include "core/RemeshCarry.h"
 #include "core/SurfaceQuery.h"
 #include "core/Uv.h"
@@ -476,4 +477,50 @@ TEST(qremesh_layered_attrs_invariant_automatic_carries_everything) {
         CHECK(error.find("cancelled") != std::string::npos);
         CHECK(after <= 2);
     }
+}
+
+// The check that decides whether a refined layout is kept, on a result damaged by hand: every defect is counted, a clean one has
+// none, and a stop ends it at once.
+TEST(qremesh_layered_attrs_invariant_piece_check_counts) {
+    const Mesh ball = makeQuadSphere(40, 2.0f);
+    qr::WorkMesh piece;
+    piece.P = ball.positions, piece.T = ball.triangles, piece.group.assign(piece.T.size(), 0);
+    TriangleBVH surface;
+    surface.build(piece.P, piece.T);
+    qr::QuadMesh clean;
+    clean.P = ball.positions;
+    for (uint32_t t = 0; t < ball.triangleCount(); ++t) {
+        glm::uvec4 f;
+        if (ball.exportFace(t, f) == 4) clean.quads.push_back(f);
+    }
+    CHECK(2 * clean.quads.size() == ball.triangleCount());
+    const float h = 0.08f;
+    const auto check = [&](const qr::QuadMesh& m) { return qr::checkPiece(m, piece, surface, h); };
+    qr::PieceCheck c = check(clean);
+    CHECK(c.passes() && c.defects() == 0 && c.farthest < 1e-3f);
+
+    qr::QuadMesh m = clean; // a quad gone: its four edges are open, and the sculpt has none
+    m.quads.erase(m.quads.begin() + 100);
+    c = check(m);
+    CHECK(c.strayOpen == 4 && c.nonManifold == 0 && c.turned == 0 && c.zeroArea == 0 && !c.passes());
+
+    m = clean; // a fin: one edge used three times, its two ends no longer one fan, and two open edges
+    const glm::uvec4 q = m.quads[500];
+    m.tris.push_back({q.x, q.y, uint32_t(m.P.size())});
+    m.P.push_back(1.1f * m.P[q.x]);
+    c = check(m);
+    CHECK(c.nonManifold == 3 && c.strayOpen == 2 && c.zeroArea == 0 && !c.passes());
+
+    m = clean; // a face with no area
+    m.tris.push_back({q.x, q.y, q.y});
+    CHECK(check(m).zeroArea == 1);
+
+    m = clean; // a corner pulled across its neighbours turns faces over, and nothing else
+    m.P[q.x] += 2.5f * (m.P[q.z] - m.P[q.x]);
+    c = check(m);
+    CHECK(c.turned > 0 && c.nonManifold == 0 && c.strayOpen == 0);
+
+    size_t calls = 0;
+    qr::checkPiece(clean, piece, surface, h, [&](float) { return ++calls < 3; });
+    CHECK(calls == 3);
 }
