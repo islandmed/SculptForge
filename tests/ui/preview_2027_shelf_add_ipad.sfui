@@ -23,8 +23,10 @@ expect "Tool/Wireframe##display"
 touch_hold "Tool/Wireframe##display"
 expect_value touch_pin_menu == 1
 click "Add to the top shelf"
-wait 0.1
-expect_value shelf_flash_seen == 1
+wait 0.5
+# (the header row is narrow: a wide control may settle under Options, and then the status line and a note over the view say so)
+expect_value shelf_flash_seen >= 1
+expect_value shelf_flash_seen <= 2
 expect_status "Added to the top shelf"
 shot 01_top_added
 wait 2
@@ -32,7 +34,7 @@ wait 2
 # The left shelf is folded in this layout: adding to it opens it, the item flashes there.
 touch_hold "Tool/Wireframe##display"
 click "Add to the left shelf"
-wait 0.1
+wait 0.5
 expect_value shelves_hidden == 8
 expect_value shelf_flash_seen == 1
 expect_status "Added to the left shelf"
@@ -42,7 +44,7 @@ wait 2
 # The brush row, folded too: it opens, and the item lands before its [+] tile.
 touch_hold "Tool/Wireframe##display"
 click "Add to the bottom shelf"
-wait 0.5
+wait 1
 expect_value shelves_hidden == 0
 # (upright, the open Tool panel is a sheet over the brush row: the status line says where it is, never a quiet "Added")
 expect_value shelf_flash_seen == 3
@@ -53,7 +55,7 @@ wait 2
 # The right shelf (the view rail in the header).
 touch_hold "Tool/Wireframe##display"
 click "Add to the right shelf"
-wait 0.1
+wait 0.5
 expect_value shelf_flash_seen == 1
 expect_status "Added to the right shelf"
 click "Viewport Look##tool.display"

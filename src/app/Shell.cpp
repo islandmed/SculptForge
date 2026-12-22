@@ -5470,7 +5470,10 @@ void App::settleShelfFlash(int shelf, int how, const ImRect& rect) {
     ShelfFlash& f = shelfFlash_;
     if (f.shelf != shelf || f.item.empty()) return;
     const double age = ImGui::GetTime() - f.since;
-    if (how > 0 && f.seen != how) {
+    // The verdict waits for the row to settle (a palette's control is measured on its first frames, the top row folds over a few):
+    // till then it flashes where it is now and the status keeps "Added to the ... shelf".
+    const bool settled = age >= 0.3;
+    if (how > 0 && f.seen != how && settled) {
         f.seen = how;
         if (how == 1) // (in sight after all: a control is measured on its first frames)
             status_ = shelf == kShelfTop ? "Added to the top shelf" : shelf == kShelfLeft ? "Added to the left shelf"
@@ -5502,7 +5505,7 @@ void App::settleShelfFlash(int shelf, int how, const ImRect& rect) {
 
 void App::finishShelfDrag() {
     // An item added to a shelf this layout does not draw (a phone's 2027 layout has none): the status line says so, never a quiet "Added".
-    if (!shelfFlash_.item.empty() && shelfFlash_.seen == 0 && ImGui::GetTime() - shelfFlash_.since > 0.3) {
+    if (!shelfFlash_.item.empty() && shelfFlash_.seen == 0 && ImGui::GetTime() - shelfFlash_.since > 0.6) {
         shelfFlash_.seen = 3;
         status_ = shelfFlash_.shelf == kShelfBottom && shell_.sheet ? "Added to the bottom shelf: it shows when the Tool panel is folded"
                                                                     : "Added to the shelf, which this layout does not show";
