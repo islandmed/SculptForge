@@ -1,7 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The iPad ends apps whenever it likes (a second swipe up in the app switcher), with no clean quit. When the sculpt was saved on the
+// The iPad ends apps whenever it likes (a second swipe up in the app switcher), and Android a background app, with no clean quit. When the sculpt was saved on the
 // way to the background (the marker file "background_saved", written after the autosave), the next start restores it without
 // asking: the "did not close normally" prompt is for a real crash, where nothing was saved on the way out. No window system in here.
 #pragma once

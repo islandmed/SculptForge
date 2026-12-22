@@ -305,6 +305,7 @@ bool touchPinWanted() {
 
 
 std::function<void(const std::string&, const std::string&)> g_controlSeen; // every labelled control a Tool section draws (App: the All tools search)
+std::function<bool()> g_touchPinShelves; // SetTouchPinShelves
 std::function<void(const std::string&, int)> g_touchPinSectionRows; // (entry, phase): the Bench rows before / after Add to My Panel (App::registerBenchActions)
 
 void openTouchPinMenu(const std::string& entry) {
@@ -344,7 +345,7 @@ void drawTouchPinMenu(const std::string& entry, const char* label) {
     };
     if (g_touchPinSectionRows) g_touchPinSectionRows(entry, 0);
     row("Add to My Panel", HostMyPanel);
-    if (entry.rfind("section:", 0) != 0) { // (a section is My Panel's alone)
+    if (entry.rfind("section:", 0) != 0 && (!g_touchPinShelves || g_touchPinShelves())) { // (a section is My Panel's alone; a phone has no shelves)
         row("Add to the top shelf", ShelfTop);
         row("Add to the left shelf", ShelfLeft);
         row("Add to the right shelf", ShelfRight);
@@ -523,6 +524,7 @@ const std::string& TouchPinMenuEntry() {
 
 int TouchPinArmed() { return g_touchPin.armedCount; }
 
+void SetTouchPinShelves(std::function<bool()> shown) { g_touchPinShelves = std::move(shown); }
 void SetTouchPinSectionRows(std::function<void(const std::string& entry, int phase)> rows) { g_touchPinSectionRows = std::move(rows); }
 
 void SetControlSeenSink(std::function<void(const std::string& section, const std::string& label)> sink) { g_controlSeen = std::move(sink); }
@@ -943,10 +945,16 @@ void HelpAction(App& app, const char* actionId) {
     g_help.path = a->palette;
     g_help.command = a->command;
     g_help.disabled = a->enabled && !a->enabled();
-    g_help.description = tr(a->description);
+    // The active key style's keys (chet9999, 12-21: with the Blender keys the help still said Alt subtracts): Blender's and Maya's invert with Ctrl.
+    const bool ctrlInverts = app.ctrlInverts();
+    const bool raise = ctrlInverts && a->id == "draw.raise", lower = ctrlInverts && a->id == "draw.lower";
+    g_help.description = raise ? tr("Brushes add to the surface. Hold Ctrl to subtract for one stroke.")
+                         : lower ? tr("Brushes subtract from the surface. Hold Ctrl to add for one stroke.")
+                                 : tr(a->description);
     if (brushTypeOfAction(a->id) >= 0) // (ModifierBrush.cpp)
-        g_help.description += std::string(" ") + tr("Shift+click: hold Shift to use it instead of Smooth. Ctrl+click: hold "
-                                                     "Ctrl to use it instead of the mask.");
+        g_help.description += std::string(" ") + tr(ctrlInverts ? "Shift+click: hold Shift to use it instead of Smooth."
+                                                                : "Shift+click: hold Shift to use it instead of Smooth. Ctrl+click: hold "
+                                                                  "Ctrl to use it instead of the mask.");
     if (const Command* c = a->command.empty() ? nullptr : app.commands().find(a->command)) {
         if (g_help.description.empty()) g_help.description = tr(c->description);
         g_help.params = c->params;

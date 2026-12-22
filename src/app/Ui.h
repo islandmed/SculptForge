@@ -244,6 +244,7 @@ int TouchPinArmed();
 // Called for each labelled control a Tool section draws (the All tools search keeps their names by section).
 void SetControlSeenSink(std::function<void(const std::string& section, const std::string& label)> sink);
 void SetTouchPinSectionRows(std::function<void(const std::string& entry, int phase)> rows);
+void SetTouchPinShelves(std::function<bool()> shown); // whether the layout has shelves for the menu's "Add to the ... shelf" rows (a phone's has none)
 
 // One control as a My Panel or shelf entry ("control:<scope>/<key>", UiLayout.h; PanelMyPanel.cpp drawPinnedControl draws
 // it in either). HelpText and HelpAction mark the control drawn just before them: while Alt (without Ctrl) is held it is a

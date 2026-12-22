@@ -222,6 +222,7 @@ class App {
 
 public:
     App();
+    bool ctrlInverts() const { return uiPrefs_.inputStyle == 2 || uiPrefs_.inputStyle == 3; } // the Blender and Maya keys invert a stroke with Ctrl, the others with Alt
     void setMaskColor(bool custom, const glm::vec3& srgb); // Preferences > Interface > Mask colour (false: the default look)
     void setMaskDarkness(float k); // 0-1: the preference and the view (Preferences > Interface, Tool > Masking)
     ~App();
@@ -3047,7 +3048,7 @@ private:
     void dropKeptAutosave();
     void showRecoveryCardForTest();
     std::string autosaveProjectName() const;
-    void markBackgroundSaved(); // the iPad: the marker file BackgroundRestore.h reads
+    void markBackgroundSaved(); // the iPad, Android: the marker file BackgroundRestore.h reads
     float instancePollTimer_ = 0.0f;
     bool instanceLockWaiting_ = false; // started without the one-copy lock (an update's restart): no prefs or autosave written until it is taken
     std::string instanceQueuedOpen_;   // a file opened by another launch while the lock was missing: opened once it is taken (PanelProject.cpp)
@@ -3563,6 +3564,11 @@ private:
     void fillPanelHost(ImGuiWindowFlags& flags);
     void registerPanelActions();
     void finishShelfDrag();
+    // Add to a shelf (the right-click / long-press menu, an Alt+drop): where it shows at once, flashing; a folded shelf opens. at < 0: the
+    // shelf's own visible place (the top row: after its mode and tools, never behind its Options button). The status line says where it is.
+    void addToShelf(int shelf, const std::string& item, int at = -1);
+    int shelfVisibleInsert(int shelf) const;
+    void settleShelfFlash(int shelf, int how, const ImRect& rect); // drawShelf: 1 drawn, 2 behind a fold button, 3 not drawn
     std::string myPanelSection_;      // while drawMyPanelScope runs: the section whose body subpalette() lets through
     bool myPanelPaletteLevel_ = false; // ... or (myPanelSection_ = a palette id) the palette's own controls, no section
     struct PinnedControlPlace {       // where one control sits in its scope's body, measured (PanelMyPanel.cpp drawPinnedControl)
@@ -3633,6 +3639,7 @@ private:
                          float height = 0.0f); // (a short height: the icon alone, no caption)
     void drawBrushTile(const char* id, ImVec2 size);
     void drawStrokeTile(const char* id, ImVec2 size);
+    void drawDynamicTile(const char* id, ImVec2 size); // dynamic topology on / off, lit while on (the 2027 bar)
     void drawStrokeIcon(ImDrawList* dl, ImVec2 a, ImVec2 b, StrokeType type); // the shelf tile's picture
     void drawAlphaTile(const char* id, ImVec2 size);
     void drawMaterialTile(const char* id, ImVec2 size);
@@ -4013,6 +4020,12 @@ private:
         bool active = false, accepted = false;
         int shelf = -1, index = -1;
     } shelfDrag_;
+    struct ShelfFlash {
+        int shelf = -1;
+        std::string item;
+        double since = 0.0;
+        int seen = 0; // 0 not drawn yet, 1 drawn on the shelf, 2 behind its More / Options / View button, 3 not shown (UI tests: shelf_flash_seen)
+    } shelfFlash_;
     // ---- end Shell (A) ----
 
     // ---- Library (B): Library, thumbnails, pickers ----
@@ -5120,6 +5133,13 @@ private:
     static constexpr double kFocusedActiveSeconds = 2.0;
     bool windowFocused_ = false; // keyboard focus (SDL_EVENT_WINDOW_FOCUS_GAINED / _LOST)
     bool inBackground_ = false;  // the iPad app is in the background: no frames (SDL_EVENT_WILL_ENTER_BACKGROUND)
+    // To the background and back (AppLifecycle.cpp): SDL tells event watchers only. The save happens in the watcher; the rest waits
+    // for the loop (lifecycleRun, true when there was something: draw a frame).
+    static bool SDLCALL lifecycleWatch(void* self, SDL_Event* e);
+    void lifecycleWatchStart(bool on);
+    bool lifecycleRun();
+    std::atomic<uint32_t> lifecyclePending_{0}; // what a watcher saw that the loop still has to do
+    bool lifecycleWatching_ = false;
     bool windowHidden_ = false;  // the iPad's window is minimised or has no pixels: no frames either (WindowVisibility.h)
     void windowVisibilityEvent(const SDL_Event& event); // (iOS: minimised, hidden or no pixels)
     void saveForBackground();    // the sculpt and the preferences, now (DID_ENTER_BACKGROUND, a minimised window)
