@@ -2077,22 +2077,32 @@ release_signing_note() {
            echo "             say so in the release notes and #announcements (\"the Windows build of $V is not code-signed\"); the next release signs again" ;;
     esac
 }
-# mac_signing_line: the Release run's mac-sign job leaves a notice (check-run annotation "macOS signing"): "macOS: Developer ID +
-# notarized" or "macOS: ad-hoc (no Developer ID secret)"; empty if the job didn't run (yet).
+# mac_signing_line: the Release run's mac-result job leaves a notice (check-run annotation "macOS signing"): "macOS: Developer ID +
+# notarized", "macOS: ad-hoc (no Developer ID secret)" or "macOS: NOT SIGNED (signing X, notarization Y): ..." (a failure: the
+# ad-hoc .dmg shipped); empty if the job didn't run (yet).
 mac_signing_line() {
     local run jid
     run=$(gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
     [ -n "$run" ] || return 0
-    jid=$(gh run view "$run" -R "$REPO" --json jobs -q '.jobs[] | select(.name | startswith("macOS Developer ID")) | .databaseId' 2>/dev/null | head -1)
+    jid=$(gh run view "$run" -R "$REPO" --json jobs -q '.jobs[] | select(.name == "macOS signing result") | .databaseId' 2>/dev/null | head -1)
     [ -z "$jid" ] || gh api "repos/$REPO/check-runs/$jid/annotations" -q '.[] | select(.title == "macOS signing") | .message' 2>/dev/null | head -1
 }
 release_mac_note() {
-    local line
+    local line run
     line=$(mac_signing_line || true)
     case "$line" in
         "macOS: Developer ID + notarized") echo "   macOS:    Developer ID + notarized" ;;
         "macOS: ad-hoc (no Developer ID secret)") echo "   macOS:    ad-hoc (no Developer ID secret)" ;;
-        *) echo "   macOS:    signing state unknown (see job mac-sign of the Release run of $T)" ;;
+        "macOS: NOT SIGNED"*)
+            echo "   macOS:    NOT SIGNED this release (${line#macOS: NOT SIGNED }): the ad-hoc .dmg shipped"
+            echo "             fix the failed job (mac-sign or mac-notarize) of the Release run of $T; the next release signs again"
+            # the release still shipped, so nobody is waiting: wake input once with the reason (not on every status call)
+            if [ ! -e "$HOME/Work/.sf/state/mac-unsigned-woke-$T" ]; then
+                : > "$HOME/Work/.sf/state/mac-unsigned-woke-$T" 2>/dev/null || true
+                run=$(gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+                herdr agent prompt input "SculptForge $V shipped with the ad-hoc macOS .dmg: Developer ID signing or notarization failed ${line#macOS: NOT SIGNED }. Reason: the failed job of https://github.com/$REPO/actions/runs/$run (mac-sign or mac-notarize); the owner may need to act (environment testflight must accept tags v*, secrets). Not blocking the release." >/dev/null 2>&1 || true
+            fi ;;
+        *) echo "   macOS:    signing state unknown (see job mac-result of the Release run of $T)" ;;
     esac
 }
 step_status() {
