@@ -13,7 +13,6 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
-#include <cfloat>
 #include <initializer_list>
 
 namespace sf {
@@ -40,12 +39,12 @@ void App::openPolyMenu(float x, float y) {
 void App::drawPolyMenu() {
     const float s = uiScale_;
     if (polyMenu_.pressAt >= 0.0) { // a press on the view: still held, still in place, by a finger or the pen
-        const bool held = polyMode_ && (drag_ == Drag::Orbit || (drag_ == Drag::Select && selectTarget_ == SelectTarget::Poly)) &&
-                          ImGui::IsMouseDown(ImGuiMouseButton_Left);
+        const bool held = polyMode_ && (drag_ == Drag::Orbit || (drag_ == Drag::Select && selectTarget_ == SelectTarget::Poly));
         const float dx = mouseX_ - polyMenu_.press.x, dy = mouseY_ - polyMenu_.press.y;
-        if (!held || dx * dx + dy * dy > 64.0f * s * s) {
-            if (ImGui::GetTime() > polyMenu_.pressAt) polyMenu_.pressAt = -1.0; // (the press's own frame may not show it yet)
-        } else if (ImGui::GetTime() - polyMenu_.pressAt >= kPolyHold && ui::PointerIsFingerOrPen()) {
+        const double age = ImGui::GetTime() - polyMenu_.pressAt;
+        if (!held || dx * dx + dy * dy > 64.0f * s * s || (age > 0.1 && !ui::PointerIsFingerOrPen())) { // a mouse never holds
+            polyMenu_.pressAt = -1.0;
+        } else if (age >= kPolyHold) {
             polyMenu_.pressAt = -1.0;
             drag_ = Drag::None; // the press is the menu's: no click, box or turn on the release
             selectPath_.clear();
@@ -70,23 +69,22 @@ void App::drawPolyMenu() {
     const float margin = 6.0f * s;
     ImGui::SetNextWindowPos(ImVec2(std::clamp(polyMenu_.at.x + 12.0f * s, margin, std::max(margin, vp->Size.x - size.x - margin)),
                                    std::clamp(polyMenu_.at.y - row, margin, std::max(margin, vp->Size.y - size.y - margin))));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, vp->Size.y - 2.0f * margin)); // (scrolls when too tall)
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::u32(theme::panelBg));
     bool close = false;
     if (ImGui::Begin(name, nullptr,
-                     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing)) {
         const float gap = ImGui::GetStyle().ItemSpacing.x;
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(tr("Polygon menu"));
-        ImGui::SameLine(width - row);
+        ImGui::SameLine(ImGui::GetStyle().WindowPadding.x + width - row);
         close = ui::GlyphButton("##polymenu.close", ICON_LC_X, ImVec2(row, row));
         ui::DelayedTooltip("Close (Esc)");
         // One row of buttons, equal widths, over the card's width.
         auto buttons = [&](std::initializer_list<const char*> ids) {
-            const float w = (width - gap * float(ids.size() - 1)) / float(ids.size());
+            const float w = (ImGui::GetContentRegionAvail().x - gap * float(ids.size() - 1)) / float(ids.size());
             bool clicked = false, first = true;
             for (const char* id : ids) {
                 if (!first) ImGui::SameLine();
@@ -98,6 +96,10 @@ void App::drawPolyMenu() {
         buttons({"polygon.points", "polygon.edges", "polygon.faces"});
         ImGui::TextDisabled("%s", polySelectionText(doc_.polySelection, doc_.mesh).c_str());
         const PolyElement e = doc_.polySelection.element;
+        // The rest scrolls when the window is too low for it; the title, the close button and the element row stay.
+        const float room = vp->Size.y - 2.0f * margin - ImGui::GetCursorPosY() - ImGui::GetStyle().WindowPadding.y;
+        ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0), ImVec2(width, std::max(2.0f * row, room)));
+        ImGui::BeginChild("##polymenu.body", ImVec2(width, 0), ImGuiChildFlags_AutoResizeY);
         ImGui::SeparatorText(tr("Select"));
         buttons({"polygon.select_all", "polygon.select_none", "polygon.invert"});
         buttons({"polygon.grow", "polygon.shrink"});
@@ -121,6 +123,7 @@ void App::drawPolyMenu() {
             ran |= buttons({"polygon.op.bevel", "polygon.op.delete"});
         }
         ImGui::TextDisabled("%s", tr("Settings: Tool > Polygon"));
+        ImGui::EndChild();
         close |= ran;
         const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right);
         const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);

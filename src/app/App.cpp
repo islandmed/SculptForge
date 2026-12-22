@@ -2858,7 +2858,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         if (referenceMouseDown(x, y, nav)) return; // Adjust Reference: move, scale it (ReferenceImages.cpp)
         if (stencilMouseDown(x, y, nav)) return; // Adjust Stencil: move, scale, turn it (StencilOverlay.cpp)
         if (gradientMouseDown(x, y, nav)) return; // Line Gradient: a new line or an end handle (LineGradient.cpp)
-        if (polyMode_) polyMenu_.pressAt = ImGui::GetTime(), polyMenu_.press = ImVec2(x, y); // (a hold opens the Polygon menu)
+        if (polyMode_ && !(mod & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT))) polyMenu_.pressAt = ImGui::GetTime(), polyMenu_.press = ImVec2(x, y); // (a hold opens the Polygon menu)
         if (polyMouseDown(x, y, mod)) return;  // Polygon mode: clicks and boxes select points / edges / faces (PanelPolygon.cpp)
         if (edgesMouseDown(x, y, mod)) return; // Edges mode: clicks select edges (PanelEdges.cpp)
         if (facegroupMouseDown(x, y, mod)) return;

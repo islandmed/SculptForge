@@ -33,7 +33,7 @@ expect_value triangles > $tris
 key ctrl+z
 expect_value triangles == $tris
 
-# Edges: its own list (Loop, Ring, Edge loop); Shortest path between two edges.
+# Edges: its own list (Loop, Ring, Edge loop). Shortest path itself: test_poly_mode.
 key shift+q
 click "Polygon menu/Edges"
 expect_value poly_element == 1
@@ -54,6 +54,20 @@ expect_value poly_menu == 0
 button_drag right 0.45 0.5 0.45 0.5 0.1
 expect_value poly_menu == 1
 expect_value quickmenu_open == 0
+key escape
+
+# The key again closes it.
+key shift+q
+expect_value poly_menu == 1
+key shift+q
+expect_value poly_menu == 0
+
+# A mouse held still is a plain click, never the menu.
+view_drag 0.45 0.5 0.45 0.5 1.0
+expect_value poly_menu == 0
+expect_value poly_selected == 1
+key shift+q
+click "Polygon menu/None"
 key escape
 
 # A pen held still on the model: the menu, and nothing gets selected by the lift.

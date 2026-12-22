@@ -205,6 +205,11 @@ TEST(poly_shortest_path_joins_two_points_edges_and_faces) {
     sel.setPoint(topo.ends[e].y, true);
     CHECK(polySelectPath(sel, m) == 0);
     CHECK(sel.count() == 2);
+    // Points further apart: two edges along the ring are bridged by the points between.
+    polySelectAll(sel, m, false);
+    sel.setPoint(0, true);
+    sel.setPoint(4, true);
+    CHECK(polySelectPath(sel, m) == 3); // one row of the plane: points 1, 2, 3
     // Faces: the first and last of a row of quads across the plane come back as one strip, never fewer than the straight way.
     polySelectAll(sel, m, false);
     sel.setElement(m, PolyElement::Faces);

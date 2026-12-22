@@ -25,8 +25,9 @@ Open the **Tool** panel on the right (not the Library's **Tool** tab, which hold
 ## The Polygon menu
 
 <kbd>Shift</kbd>+<kbd>Q</kbd> (or **Tool > Polygon > Polygon menu**, or Search) opens a small menu at the pointer and turns
-Polygon mode on if it is off. In Polygon mode a right click on the view opens it too, and so does a finger or the pen held
-still on the view (<kbd>Space</kbd> still opens the Quick Menu). It has **Points**, **Edges** and **Faces**, the selection
+Polygon mode on if it is off. In Polygon mode a right click on the view opens it too (where a right click opens the Quick Menu
+in the other modes, as set in Preferences), and so does a finger or the pen held still on the view (<kbd>Space</kbd> still opens
+the Quick Menu). It has **Points**, **Edges** and **Faces**, the selection
 helpers, and the operations for what is picked; the operations use the settings in **Tool > Polygon**. An operation closes
 the menu. Close it with its **X** button, <kbd>Esc</kbd> or a click outside.
 

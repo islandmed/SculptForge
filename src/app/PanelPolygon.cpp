@@ -140,7 +140,8 @@ void App::registerPolygonUiActions() {
         },
         "Extend the selection to the whole face groups the selected faces are in (a double-click on a face does the same).",
         "poly_select", [this] { return polyMode_ && !doc_.polySelection.triangles(doc_.mesh).empty(); });
-    add("polygon.menu", "Polygon menu", ICON_LC_LAYOUT_GRID, [this] { openPolyMenu(mouseX_, mouseY_); },
+    add("polygon.menu", "Polygon menu", ICON_LC_LAYOUT_GRID, [this] { if (drag_ == Drag::None) openPolyMenu(mouseX_, mouseY_); }, // (not mid-stroke or view drag)
+
         "A menu at the pointer: Points, Edges or Faces, the selection helpers and the operations for what is picked. In "
         "Polygon mode a right click, or a finger or the pen held still on the view, opens it too.",
         nullptr, [this] { return doc_.mesh.triangleCount() > 0; }, [this] { return polyMenu_.open; });
