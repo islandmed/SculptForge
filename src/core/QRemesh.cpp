@@ -8,6 +8,7 @@
 // THIRD_PARTY_NOTICES.md.
 #include "core/QRemesh.h"
 
+#include "core/CloseHoles.h"
 #include "core/FaceGroups.h"
 #include "core/MeshBoolean.h"
 #include "core/MeshCheck.h"
@@ -1099,7 +1100,10 @@ PolyMesh extractPolygons(const Level& l) {
         if (f.size() >= 5) {
             size_t onBoundary = 0;
             for (uint32_t v : f) onBoundary += boundary[v];
-            if (onBoundary * 10 >= f.size() * 6) continue;
+            // ... or over 400 sides, as Quad Remesh 2 has it: with Symmetry the outside runs along the whole cut and dips into
+            // its bites, so at a fine Target (1.46M quads on a 2.2M-triangle head) under 40% of it was on the boundary and it was
+            // kept, a cap across the half; the bites it leaves are closed with the others (closeSymmetryBites).
+            if (onBoundary * 10 >= f.size() * 6 || f.size() > 400) continue;
         }
         // Drop a face whose edge appears twice (left after the retrace limit).
         bool twice = false;
@@ -1771,6 +1775,20 @@ bool remeshPiece(WorkMesh work, int axis, double wantQuads, const QRemeshOptions
     bool cancelled = false;
     relax(qm, snap, std::max(opt.smoothIterations, 0), sp * 0.5f, progress, 0.85f, 0.95f, cancelled);
     if (cancelled) return false;
+
+    // Symmetry: bites of the open boundary into the half (the lattice missed the plane there) are closed, else the mirror
+    // image leaves slits across the middle (rand_gogh, 0.16.19: a fine Target on a 2.8M-triangle sculpt).
+    if (axis >= 0) {
+        SegmentBVH modelOpen; // the piece's own open edges (not the cut)
+        std::vector<vec3> a, b;
+        for (size_t s = 0; s < boundarySegs.size(); ++s)
+            if (s >= boundaryIsCut.size() || !boundaryIsCut[s]) a.push_back(boundarySegs[s].first), b.push_back(boundarySegs[s].second);
+        if (!a.empty()) modelOpen.build(std::move(a), std::move(b));
+        const size_t before = qm.P.size();
+        const size_t bites = qr::closeSymmetryBites(qm.P, qm.quads, qm.tris, axis, 0.3f * sp, &modelOpen, 0.5f * sp);
+        if (qm.feature.size() == before) qm.feature.resize(qm.P.size(), 0);
+        if (timing && bites) std::fprintf(stderr, "  legacy: %zu bites at the symmetry plane closed\n", bites);
+    }
 
     // Vertices on the symmetry cut: open edges lying on the plane.
     res.seam.assign(qm.P.size(), 0);
@@ -2696,12 +2714,78 @@ size_t closeRemeshHoles(Mesh& out) {
     return open;
 }
 
+namespace {
+
+// The open edges of `source` as segments (empty: it is closed).
+SegmentBVH openRim(const Mesh& source) {
+    std::vector<vec3> a, b;
+    for (const std::vector<uint32_t>& loop : boundaryLoops(source))
+        for (size_t k = 0; k < loop.size(); ++k)
+            a.push_back(source.positions[loop[k]]), b.push_back(source.positions[loop[(k + 1) % loop.size()]]);
+    SegmentBVH rim;
+    if (!a.empty()) rim.build(std::move(a), std::move(b));
+    return rim;
+}
+
+// A rim of the result is the model's own opening when most of its points lie within a few of its own (mean) edges of the
+// model's open edges; the remesh's rim follows the model's within about one quad.
+bool rimIsNew(const SegmentBVH& rim, const Mesh& m, const std::vector<uint32_t>& loop) {
+    if (loop.empty()) return false;
+    if (rim.empty()) return true;
+    double length = 0.0;
+    for (size_t k = 0; k < loop.size(); ++k) length += glm::length(m.positions[loop[(k + 1) % loop.size()]] - m.positions[loop[k]]);
+    const float reach = 3.0f * float(length / double(loop.size()));
+    size_t near = 0;
+    for (uint32_t v : loop) {
+        SurfaceHit hit;
+        near += rim.closestPoint(m.positions[v], reach, hit);
+    }
+    return 2 * near < loop.size();
+}
+
+} // namespace
+
+size_t newRemeshHoleEdges(const Mesh& source, const Mesh& out) {
+    const std::vector<std::vector<uint32_t>> loops = boundaryLoops(out);
+    if (loops.empty()) return 0;
+    const SegmentBVH rim = openRim(source);
+    size_t edges = 0;
+    for (const std::vector<uint32_t>& loop : loops)
+        if (rimIsNew(rim, out, loop)) edges += loop.size();
+    return edges;
+}
+
+size_t closeNewRemeshHoles(const Mesh& source, Mesh& out) {
+    if (topologyReport(out).boundaryEdges == 0) return 0;
+    const SegmentBVH rim = openRim(source);
+    size_t found = 0;
+    for (const std::vector<uint32_t>& loop : boundaryLoops(out))
+        if (rimIsNew(rim, out, loop)) found += loop.size();
+    if (!found) return 0;
+    HoleFixOptions o;
+    o.newGroup = false;
+    o.refine = false;
+    o.only = [&rim](const Mesh& m, const std::vector<uint32_t>& loop) { return rimIsNew(rim, m, loop); };
+    HoleFixStats hs;
+    Mesh closed;
+    if (fixHoles(out, closed, hs, o) && closed.triangleCount()) out = std::move(closed);
+    return found;
+}
+
 bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::string& error, const QRemeshProgress& progress,
              QRemeshStats* stats) {
     // A source with an open edge may have a hole the result keeps by design; a closed one has none to keep.
     const bool sourceClosed = topologyReport(source).boundaryEdges == 0;
     if (!qremeshChecked(source, opt, out, error, progress, stats)) return false;
-    if (!sourceClosed || topologyReport(out).boundaryEdges == 0) return true;
+    if (topologyReport(out).boundaryEdges == 0) return true;
+    if (!sourceClosed) {
+        // An open model keeps its own openings, and only those: a hole the remesh made is capped. (SF_QR_KEEP_NEW_HOLES: not,
+        // for measuring what the remesh itself leaves.)
+        if (std::getenv("SF_QR_KEEP_NEW_HOLES")) return true;
+        const size_t made = closeNewRemeshHoles(source, out);
+        if (stats) stats->newHolesClosed = made, stats->boundaryEdges = topologyReport(out).boundaryEdges;
+        return true;
+    }
     // A closed model came out with holes (a layout that missed a corner, a piece the lattice dropped): cap them.
     const size_t open = closeRemeshHoles(out);
     if (topologyReport(out).boundaryEdges == 0) {
