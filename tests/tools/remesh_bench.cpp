@@ -13,6 +13,8 @@
 // --no-crease-snap: Voxel Remesh without its crease pass (A/B). --keep-groups: with Keep Face Groups.
 // --shape creased: a sphere with V-creases under two voxels wide at Resolution 200 (tests/CreaseProbe.h, gh#240; --tris
 // is ignored); each voxel row is followed by a CREASE line: serration and distances along the creases.
+// --layered N: Quad Remesh 2 as a layout of about N quads refined (1: the default size, core/QRemeshLayered.cpp).
+// --env-args (first): the arguments from SF_REMESH_BENCH_ARGS (ctest remesh_bench_scale), see main.
 // --cancel-after MS: Cancel each run MS ms after it starts (from another thread, as the app's button does) and print
 // the Cancel latency (gh#226: how long the remesh takes to notice and return). One CSV row per run on stdout: path,
 // input triangles, run, total ms, the time between progress marks (stages), the output size and the Hausdorff / mean
@@ -23,6 +25,8 @@
 #include "core/Primitives.h"
 #include "core/QRemesh.h"
 #include "core/StarterMeshes.h"
+#include "core/SurfaceQuery.h"
+#include "core/ThreadPool.h"
 #include "core/Voxel.h"
 
 #include "../CreaseProbe.h"
@@ -67,6 +71,7 @@ Mesh sphere(size_t tris, bool bumpy, const std::string& shape) {
                 if (d.partMesh(i).triangleCount() > best.triangleCount()) best = d.partMesh(i);
             if (double(best.triangleCount()) >= 0.7 * double(tris)) break;
         }
+        while (best.triangleCount() > 0 && best.triangleCount() * 2 <= tris) best = loopSubdivide(best); // past the library's own levels
         return best;
     }
     const int r = std::max(2, int(std::lround(std::sqrt(double(tris) / 12.0))));
@@ -210,6 +215,122 @@ size_t seamPoles(const Mesh& mesh, int axis, size_t* near) {
     return on;
 }
 
+// What a result must not have, counted without hash maps so a 10M-quad result is checked in seconds: open and non-manifold
+// edges, vertices whose faces form more than one fan, triangles of (next to) no area, and flipped triangles (facing against
+// both the source under them and a neighbour across an edge).
+struct Defects {
+    size_t quads = 0, tris = 0, open = 0, nonManifoldEdges = 0, nonManifoldVertices = 0, zeroArea = 0, flipped = 0;
+};
+Defects defects(const Mesh& m, const TriangleBVH& source) {
+    Defects d;
+    const size_t nt = m.triangleCount();
+    std::vector<glm::vec3> n(nt);
+    std::vector<uint8_t> against(nt, 0);
+    poolFor(nt, [&](size_t b, size_t e) {
+        for (size_t t = b; t < e; ++t) {
+            const glm::uvec3 q = m.triangles[t];
+            const glm::vec3 a = m.positions[q.x], u = m.positions[q.y] - a, v = m.positions[q.z] - a, w = v - u;
+            const glm::vec3 c = glm::cross(u, v);
+            const float l = glm::length(c), longest = std::max({glm::dot(u, u), glm::dot(v, v), glm::dot(w, w)});
+            if (!(l > 1e-4f * longest)) continue; // (n stays 0: no area)
+            n[t] = c / l;
+            SurfaceHit hit;
+            const glm::vec3 mid = a + (u + v) / 3.0f;
+            if (source.closestPoint(mid, 1e30f, hit)) against[t] = glm::dot(n[t], source.faceNormal(hit.prim)) < 0.0f;
+        }
+    });
+    struct He {
+        uint64_t key;
+        uint32_t tri;
+        uint8_t forward;
+    };
+    std::vector<He> he(3 * nt);
+    for (uint32_t t = 0; t < nt; ++t)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = m.triangles[t][k], b = m.triangles[t][(k + 1) % 3];
+            he[3 * size_t(t) + size_t(k)] = {a < b ? (uint64_t(a) << 32) | b : (uint64_t(b) << 32) | a, t, uint8_t(a < b)};
+        }
+    std::sort(he.begin(), he.end(), [](const He& x, const He& y) { return x.key < y.key; });
+    std::vector<uint8_t> flip(nt, 0);
+    std::vector<uint32_t> degree(m.vertexCount(), 0), openAt(m.vertexCount(), 0), corners(m.vertexCount(), 0);
+    for (size_t i = 0; i < he.size();) {
+        size_t j = i, fw = 0;
+        while (j < he.size() && he[j].key == he[i].key) fw += he[j++].forward;
+        const uint32_t a = uint32_t(he[i].key >> 32), b = uint32_t(he[i].key & 0xffffffffu);
+        ++degree[a], ++degree[b];
+        if (j - i == 1) ++d.open, ++openAt[a], ++openAt[b];
+        else if (j - i > 2 || fw != 1) ++d.nonManifoldEdges;
+        else if (glm::dot(n[he[i].tri], n[he[i + 1].tri]) < 0.0f) flip[he[i].tri] = flip[he[i + 1].tri] = 1;
+        i = j;
+    }
+    for (const glm::uvec3& t : m.triangles) ++corners[t.x], ++corners[t.y], ++corners[t.z];
+    // Fans at a vertex, by its Euler count: a closed fan has as many edges as corners, an open one more by one. Two closed
+    // fans on one vertex keep edges == corners, so those are walked.
+    std::vector<uint32_t> off(m.vertexCount() + 1, 0), at(3 * nt);
+    for (size_t v = 0; v < m.vertexCount(); ++v) off[v + 1] = off[v] + corners[v];
+    {
+        std::vector<uint32_t> fill(off.begin(), off.end() - 1);
+        for (uint32_t t = 0; t < nt; ++t)
+            for (int k = 0; k < 3; ++k) at[fill[m.triangles[t][k]]++] = t;
+    }
+    std::vector<std::pair<uint32_t, uint32_t>> ring;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+        if (corners[v] == 0) continue;
+        ring.clear(); // (next, prev) round v
+        for (uint32_t i = off[v]; i < off[v + 1]; ++i) {
+            const glm::uvec3 t = m.triangles[at[i]];
+            const int k = t.x == v ? 0 : t.y == v ? 1 : 2;
+            ring.push_back({t[(k + 1) % 3], t[(k + 2) % 3]});
+        }
+        size_t start = 0;
+        if (openAt[v])
+            for (size_t i = 0; i < ring.size(); ++i)
+                if (std::none_of(ring.begin(), ring.end(), [&](const auto& r) { return r.second == ring[i].first; })) start = i;
+        size_t walked = 1;
+        for (uint32_t to = ring[start].second; walked <= ring.size(); ++walked) {
+            const auto it = std::find_if(ring.begin(), ring.end(), [&](const auto& r) { return r.first == to; });
+            if (it == ring.end() || size_t(it - ring.begin()) == start) break;
+            to = it->second;
+        }
+        if (walked != ring.size()) ++d.nonManifoldVertices;
+    }
+    for (uint32_t t = 0; t < nt; ++t) {
+        d.zeroArea += glm::dot(n[t], n[t]) == 0.0f;
+        if (against[t] && flip[t] && ++d.flipped <= 12) {
+            const glm::vec3 p = m.positions[m.triangles[t].x];
+            std::printf("  flipped at %.4f %.4f %.4f\n", p.x, p.y, p.z);
+        }
+        glm::uvec4 f;
+        const int c = m.exportFace(t, f);
+        d.quads += c == 4, d.tris += c == 3;
+    }
+    return d;
+}
+
+// Where the two surfaces lie farthest apart, each way (the Hausdorff distance alone doesn't say which feature is lost).
+void printFarthest(const Mesh& src, const Mesh& out, const TriangleBVH& source) {
+    TriangleBVH result;
+    result.build(out);
+    auto far = [](const char* what, const Mesh& from, const TriangleBVH& to) {
+        std::vector<float> d(from.vertexCount(), 0.0f);
+        poolFor(d.size(), [&](size_t b, size_t e) {
+            for (size_t v = b; v < e; ++v) {
+                SurfaceHit hit;
+                if (to.closestPoint(from.positions[v], 1e30f, hit)) d[v] = glm::distance(hit.position, from.positions[v]);
+            }
+        });
+        if (d.empty()) return;
+        const size_t v = size_t(std::max_element(d.begin(), d.end()) - d.begin());
+        const glm::vec3 p = from.positions[v];
+        std::vector<float> s = d;
+        const size_t k = s.size() - 1 - s.size() / 1000;
+        std::nth_element(s.begin(), s.begin() + long(k), s.end());
+        std::printf("FAR %s: %.4f at %.3f %.3f %.3f, 99.9%% under %.4f\n", what, d[v], p.x, p.y, p.z, s[k]);
+    };
+    far("source to result", src, result);
+    far("result to source", out, source);
+}
+
 std::vector<long> parseList(const char* s) {
     std::vector<long> v;
     std::stringstream ss(s);
@@ -220,8 +341,8 @@ std::vector<long> parseList(const char* s) {
 
 } // namespace
 
-int main(int argc, char** argv) {
-    int runs = 5, target = 5000, voxelRes = 200, cancelAfter = -1, holes = 0;
+static int runBench(int argc, char** argv) {
+    int runs = 5, target = 5000, voxelRes = 200, cancelAfter = -1, holes = 0, layered = 0;
     float noise = 0.0f, adaptive = -1.0f; // (adaptive < 0: the option's default)
     std::string detail;
     int symmetry = -1;
@@ -246,13 +367,14 @@ int main(int argc, char** argv) {
         else if (a == "--holes" && more) holes = std::atoi(argv[++i]);
         else if (a == "--detail" && more)
             detail = argv[++i];
+        else if (a == "--layered" && more) layered = std::atoi(argv[++i]) > 1 ? std::atoi(argv[i]) : kQRemeshLayoutQuads;
         else if (a == "--symmetry" && more)
             symmetry = argv[++i][0] - 'x'; // x, y or z (the app's Symmetry)
         else {
             std::fprintf(stderr,
                          "usage: sf_remesh_bench [--runs N] [--tris a,b,c] [--paths qr2,legacy,voxel] [--bumpy] "
                          "[--shape sphere|cube|torus|horn|creased|starter:<id>] [--target Q] [--voxel-res R] [--cancel-after "
-                         "MS] [--noise A] [--holes N] [--detail KIND] [--symmetry x|y|z]\n");
+                         "MS] [--noise A] [--holes N] [--detail KIND] [--symmetry x|y|z] [--layered 1|QUADS]\n");
             return 2;
         }
     }
@@ -317,6 +439,7 @@ int main(int argc, char** argv) {
                 Mesh out;
                 std::string error;
                 QuadQuality q;
+                size_t fallbacks = 0;
                 bool ok;
                 if (std::string(path) == "voxel") {
                     out = voxelRemesh(src, voxelRes, &error, mark, false, keepGroups);
@@ -325,10 +448,20 @@ int main(int argc, char** argv) {
                     QRemeshOptions o; // the UI defaults (App::startQRemesh with retopo_ untouched)
                     o.method = std::string(path) == "legacy" ? QRemeshMethod::Legacy : QRemeshMethod::V2;
                     o.targetQuads = target;
+                    o.layoutQuads = layered;
                     if (adaptive >= 0.0f) o.adaptive = adaptive;
                     o.symmetryAxis = symmetry >= 0 && symmetry <= 2 ? symmetry : -1;
                     QRemeshStats st;
                     ok = qremesh(src, o, out, error, mark, &st);
+                    // OPEN line: the result's open edges against the source's (a closed source must come out closed), and how
+                    // the pieces went (fix/remesh-no-holes: a 2.8M-triangle sculpt came out with a hole).
+                    if (ok)
+                        std::fprintf(stderr, "OPEN %s %zu: source %zu result %zu new %zu (target %d, pieces to legacy %zu, holes capped %zu, new capped %zu%s)\n",
+                                     path, src.triangleCount(), topologyReport(src).boundaryEdges, topologyReport(out).boundaryEdges,
+                                     newRemeshHoleEdges(src, out), target, st.fallbackPieces, st.holesClosed, st.newHolesClosed,
+                                     st.legacyForHoles ? ", legacy for holes" : "");
+                    fallbacks = st.fallbackPieces + size_t(st.legacyForHoles);
+                    if (ok) std::printf("SOLVE %s %zu target %d: %.1f s without the quality report\n", path, src.triangleCount(), target, st.seconds);
                     if (const char* dump = std::getenv("SF_BENCH_DUMP")) { // SF_BENCH_DUMP=<file>: the (last) result as OBJ
                         if (std::FILE* fo = std::fopen(dump, "w")) {
                             for (const glm::vec3& q : out.positions) std::fprintf(fo, "v %g %g %g\n", q.x, q.y, q.z);
@@ -350,6 +483,18 @@ int main(int argc, char** argv) {
                 if (!ok) {
                     std::fprintf(stderr, "%s %ld: %s\n", path, n, error.c_str());
                     continue;
+                }
+                std::printf("PEAK %s %zu: %.0f MB\n", path, src.triangleCount(), peakRssMb()); // (before the checks below add to it)
+                {
+                    TriangleBVH under;
+                    under.build(src);
+                    const Defects d = defects(out, under);
+                    std::printf("DEFECTS %s %zu: %zu quads, %zu tris, %zu open, %zu non-manifold edges, %zu non-manifold vertices, "
+                                "%zu flipped, %zu zero-area, %zu legacy pieces, total %.1f s\n",
+                                path, src.triangleCount(), d.quads, d.tris, d.open, d.nonManifoldEdges, d.nonManifoldVertices, d.flipped,
+                                d.zeroArea, fallbacks, total / 1000.0);
+                    printFarthest(src, out, under);
+                    std::fflush(stdout);
                 }
                 if (!q.measured) q = quadQuality(out, &src); // (voxel: measured here, outside its time)
                 size_t nearSeam = 0;
@@ -391,4 +536,24 @@ int main(int argc, char** argv) {
     }
     for (const std::string& line : summary) std::printf("%s\n", line.c_str());
     return 0;
+}
+
+int main(int argc, char** argv) {
+    // --env-args: the arguments come from SF_REMESH_BENCH_ARGS when it is set (the remesh_bench_scale test on another
+    // machine): + between words, / between runs (one after another in this process, so PEAK is the highest so far).
+    const char* env = argc > 1 && std::string(argv[1]) == "--env-args" ? std::getenv("SF_REMESH_BENCH_ARGS") : nullptr;
+    if (!env) return argc > 1 && std::string(argv[1]) == "--env-args" ? runBench(argc - 1, argv + 1) : runBench(argc, argv);
+    int code = 0;
+    std::stringstream sets(env);
+    for (std::string set; std::getline(sets, set, '/');) {
+        std::vector<std::string> words{"sf_remesh_bench"};
+        std::stringstream ss(set);
+        for (std::string w; std::getline(ss, w, '+');)
+            if (!w.empty()) words.push_back(w);
+        std::vector<char*> args;
+        for (std::string& w : words) args.push_back(w.data());
+        std::printf("RUNS %s\n", set.c_str());
+        code = std::max(code, runBench(int(args.size()), args.data()));
+    }
+    return code;
 }

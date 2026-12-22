@@ -602,14 +602,21 @@ qr::WorkMesh preDecimate(const ProxySource& source, float edge, std::unordered_s
     const size_t nt = m.T.size(), nv = m.P.size();
     // Spatial blocks: recursive median splits of the triangle centres along the longest axis.
     const int levels = 6; // 64 blocks
-    std::vector<uint32_t> order(nt);
-    std::iota(order.begin(), order.end(), 0u);
-    std::vector<vec3> centre(nt);
-    parallelFor(nt, [&](size_t b, size_t e) {
+    const bool own = !source.blocksFromSurface || !source.surface || source.surface->order().size() != nt;
+    std::vector<uint32_t> split(own ? nt : 0);
+    std::iota(split.begin(), split.end(), 0u);
+    std::vector<uint32_t>& order = split;
+    const std::vector<uint32_t>& blockOrder = own ? split : source.surface->order();
+    std::vector<vec3> centre(own ? nt : 0);
+    parallelFor(centre.size(), [&](size_t b, size_t e) {
         for (size_t t = b; t < e; ++t) centre[t] = (m.P[m.T[t].x] + m.P[m.T[t].y] + m.P[m.T[t].z]) / 3.0f;
     });
     std::vector<std::pair<size_t, size_t>> ranges{{0, nt}};
-    for (int l = 0; l < levels; ++l) {
+    if (!own) {
+        ranges.clear();
+        for (size_t k = 0; k < (size_t(1) << levels); ++k) ranges.push_back({nt * k >> levels, nt * (k + 1) >> levels});
+    }
+    for (int l = 0; l < levels && own; ++l) {
         std::vector<std::pair<size_t, size_t>> next;
         for (auto [b, e] : ranges) {
             if (e - b < 2) {
@@ -630,7 +637,8 @@ qr::WorkMesh preDecimate(const ProxySource& source, float edge, std::unordered_s
     }
     std::vector<uint32_t> blockOf(nt);
     for (uint32_t k = 0; k < ranges.size(); ++k)
-        for (size_t i = ranges[k].first; i < ranges[k].second; ++i) blockOf[order[i]] = k;
+        for (size_t i = ranges[k].first; i < ranges[k].second; ++i) blockOf[blockOrder[i]] = k;
+    std::vector<uint32_t> localId(nv, kNone); // a vertex of one block only: its number there (that block's worker alone uses it)
     // Vertices used by more than one block stay.
     std::vector<uint32_t> vblock(nv, kNone);
     std::vector<uint8_t> shared(nv, 0);
@@ -659,21 +667,27 @@ qr::WorkMesh preDecimate(const ProxySource& source, float edge, std::unordered_s
     std::atomic<bool> stopped{false};
     {
         std::atomic<size_t> next{0}, done{0};
-        const size_t workers = std::max<size_t>(1, size_t(parallelThreads()) - (source.cancelled ? 1 : 0));
+        // (as many workers as threads: this one sleeps between its looks at Cancel, and at 2 threads a worker less was half)
+        const size_t workers = source.cancelled ? size_t(parallelThreads()) : std::max<size_t>(1, size_t(parallelThreads()) - 1);
         auto work = [&] {
             tInJob = true; // (the blocks' own parallel loops run inline, as they did in parallelJobs' workers)
             for (size_t k = next++; k < ranges.size(); k = next++) {
                 if (stopNow.load(std::memory_order_relaxed)) return;
                 qr::WorkMesh local;
-                std::unordered_map<uint32_t, uint32_t> l;
+                std::unordered_map<uint32_t, uint32_t> l; // (the shared ones)
                 std::vector<uint32_t> g;
                 auto id = [&](uint32_t v) {
-                    auto [it, inserted] = l.try_emplace(v, uint32_t(g.size()));
-                    if (inserted) g.push_back(v), local.P.push_back(m.P[v]);
-                    return it->second;
+                    uint32_t& at = shared[v] ? l.try_emplace(v, kNone).first->second : localId[v];
+                    if (at == kNone) at = uint32_t(g.size()), g.push_back(v), local.P.push_back(m.P[v]);
+                    return at;
+                };
+                auto known = [&](uint32_t v) {
+                    if (!shared[v]) return vblock[v] == k ? localId[v] : kNone;
+                    const auto it = l.find(v);
+                    return it == l.end() ? kNone : it->second;
                 };
                 for (size_t i = ranges[k].first; i < ranges[k].second; ++i) {
-                    const uint32_t t = order[i];
+                    const uint32_t t = blockOrder[i];
                     local.T.push_back({id(m.T[t].x), id(m.T[t].y), id(m.T[t].z)});
                     local.group.push_back(m.group.empty() ? 0u : m.group[t]);
                 }
@@ -682,8 +696,8 @@ qr::WorkMesh preDecimate(const ProxySource& source, float edge, std::unordered_s
                 ls.cancelled = [&] { return stopNow.load(std::memory_order_relaxed); }; // (a flag read, never the caller's callback)
                 ls.sharp.clear();
                 for (uint64_t key : source.sharp) {
-                    const auto a = l.find(uint32_t(key >> 32)), b = l.find(uint32_t(key & 0xffffffffu));
-                    if (a != l.end() && b != l.end()) ls.sharp.insert(edgeKey(a->second, b->second));
+                    const uint32_t a = known(uint32_t(key >> 32)), b = known(uint32_t(key & 0xffffffffu));
+                    if (a != kNone && b != kNone) ls.sharp.insert(edgeKey(a, b));
                 }
                 ProxyBuilder::Impl impl(ls);
                 impl.locked.assign(local.P.size(), 0);

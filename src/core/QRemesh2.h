@@ -77,6 +77,10 @@ struct ProxySource {
     const SegmentBVH* features = nullptr;   // the source's feature lines (to keep feature vertices on them)
     std::unordered_set<uint64_t> sharp;     // hard-edge source edges (vertex pairs) that must stay
     bool keepGroups = false;
+    // preDecimate takes its blocks from `surface`'s own order instead of splitting the triangles again (six serial
+    // rounds of a median over all of them). `surface` must be of `mesh`. (Layered only: the blocks differ a little, and so
+    // does the result.)
+    bool blocksFromSurface = false;
     // Cancel (gh#226): asked on the calling thread between passes; true stops the build early (the caller checks it
     // again and drops the unfinished proxy). Empty: never.
     std::function<bool()> cancelled;

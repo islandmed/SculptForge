@@ -1129,6 +1129,77 @@ void relaxLoops(std::vector<vec3>& P, const std::vector<glm::uvec4>& quads, cons
 
 } // namespace
 
+// Symmetry: the half's only open edges should lie on the plane. Where a layout left the plane's lattice points out, the
+// open boundary bites into the surface (a path of open edges leaving the plane and coming back), and the mirror image
+// leaves a slit across the middle: each bite is closed with a face (a middle vertex on the plane when it is odd) split
+// into quads. A path that mostly runs along the model's own open edges (a bust's base reaching the plane) is no bite.
+// Bites used to be closed up to 48 points (Quad Remesh 2 only): at a fine Target a bite of the same size has more
+// points, so 1.43M quads on a 2.8M-triangle sculpt kept its bites as slits (rand_gogh, 0.16.19), and the legacy method
+// closed none.
+size_t closeSymmetryBites(std::vector<vec3>& P, std::vector<glm::uvec4>& quads, const std::vector<glm::uvec3>& tris, int axis,
+                          float onPlaneWithin, const SegmentBVH* modelOpen, float openReach) {
+    if (axis < 0) return 0;
+    auto onPlane = [&](uint32_t v) { return std::abs(P[v][axis]) < onPlaneWithin; };
+    std::unordered_map<uint64_t, int> use;
+    std::unordered_map<uint64_t, std::pair<uint32_t, uint32_t>> dir; // open edge -> (from, to) as wound
+    for (const auto& q : quads)
+        for (int k = 0; k < 4; ++k) {
+            ++use[edgeKey(q[k], q[(k + 1) % 4])];
+            dir[edgeKey(q[k], q[(k + 1) % 4])] = {q[k], q[(k + 1) % 4]};
+        }
+    for (const auto& t : tris)
+        for (int k = 0; k < 3; ++k) {
+            ++use[edgeKey(t[k], t[(k + 1) % 3])];
+            dir[edgeKey(t[k], t[(k + 1) % 3])] = {t[k], t[(k + 1) % 3]};
+        }
+    std::unordered_map<uint32_t, uint32_t> nextOf; // reversed winding: the hole's own order
+    for (auto [key, n] : use) {
+        if (n != 1) continue;
+        const auto [a, b] = dir[key];
+        if (onPlane(a) && onPlane(b)) continue;
+        nextOf[b] = a;
+    }
+    size_t fixed = 0;
+    std::unordered_set<uint32_t> done;
+    std::vector<uint32_t> starts;
+    for (auto [v, unused] : nextOf) {
+        (void)unused;
+        if (onPlane(v)) starts.push_back(v);
+    }
+    std::sort(starts.begin(), starts.end()); // (a fixed order: the same result every run)
+    for (uint32_t startV : starts) {
+        if (done.count(startV)) continue;
+        std::vector<uint32_t> path{startV};
+        uint32_t v = startV;
+        while (nextOf.count(v) && path.size() <= kMaxBitePoints) {
+            v = nextOf[v];
+            path.push_back(v);
+            if (onPlane(v)) break;
+        }
+        done.insert(startV);
+        if (path.size() < 3 || path.size() > kMaxBitePoints || !onPlane(path.back())) continue;
+        // A hole touching the plane at one point (back where it started), or ends already joined by an edge: capping across
+        // the plane would repeat a vertex or make that edge non-manifold; the hole nets after the remesh close those.
+        if (path.back() == path.front() || use.count(edgeKey(path.front(), path.back()))) continue;
+        size_t alongOpen = 0;
+        for (size_t i = 1; i + 1 < path.size(); ++i) {
+            SurfaceHit hit;
+            if (modelOpen && !modelOpen->empty() && modelOpen->closestPoint(P[path[i]], openReach, hit)) ++alongOpen;
+        }
+        if (alongOpen * 2 > path.size() - 2) continue;
+        if (path.size() % 2 == 1) { // odd: a middle vertex on the plane
+            vec3 m = 0.5f * (P[path.front()] + P[path.back()]);
+            m[axis] = 0.0f;
+            path.push_back(uint32_t(P.size()));
+            P.push_back(m);
+        }
+        splitEven(P, path, quads);
+        ++fixed;
+    }
+    return fixed;
+}
+
+
 namespace {
 
 // Quads forming a 2-manifold: every edge in at most two quads, wound opposite ways, and each vertex's quads one fan.
@@ -1180,13 +1251,13 @@ bool quadsManifold(size_t nv, const std::vector<glm::uvec4>& quads, const std::v
 
 bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QRemeshOptions& opt, float diag,
                      const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
-                     FieldPieceResult& out, bool& cancelled, float density);
+                     FieldPieceResult& out, bool& cancelled, float density, const TriangleBVH* prebuilt);
 
 } // namespace
 
 bool remeshPieceV2(const WorkMesh& piece, int axis, double wantQuads, const QRemeshOptions& opt, float diag,
                    const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
-                   FieldPieceResult& out, bool& cancelled) {
+                   FieldPieceResult& out, bool& cancelled, const TriangleBVH* surface) {
     for (const QRemeshGuide& g : guides)
         if (!std::getenv("SF_QR2_LOOPS") && (g.closed || (axis >= 0 && g.points.size() >= 2 && std::abs(g.points.front()[axis]) < 1e-5f * diag &&
                          std::abs(g.points.back()[axis]) < 1e-5f * diag))) { // a loop across the symmetry plane, halved
@@ -1207,7 +1278,7 @@ bool remeshPieceV2(const WorkMesh& piece, int axis, double wantQuads, const QRem
     for (int i = dense ? 1 : 0; i < 3; ++i) {
         const float d = densities[i];
         out = FieldPieceResult{};
-        const bool ok = remeshPieceOnce(piece, axis, wantQuads, opt, diag, guides, report, out, cancelled, d);
+        const bool ok = remeshPieceOnce(piece, axis, wantQuads, opt, diag, guides, report, out, cancelled, d, surface);
         if (cancelled) return false;
         if (!ok && out.why == "hard edges") continue;
         if (!ok && out.why == "proxy overgrown") return false; // (finer densities only grow it more: the legacy method)
@@ -1221,7 +1292,7 @@ namespace {
 
 bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QRemeshOptions& opt, float diag,
                      const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
-                     FieldPieceResult& out, bool& cancelled, float density) {
+                     FieldPieceResult& out, bool& cancelled, float density, const TriangleBVH* prebuilt) {
     static const bool timing = std::getenv("SF_QREMESH_TIMING") != nullptr;
     const auto start = std::chrono::steady_clock::now();
     auto mark = [&](const char* what) {
@@ -1263,8 +1334,9 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
     const float curvRadius = tune("SF_QR2_CURV", 1.0f) * h0;
 
     // Source structures: the surface, its feature lines.
-    TriangleBVH surface;
-    if (!surface.build(piece.P, piece.T, [&] { return !isCancelled(); })) return false; // (half a second at 5M: Cancel lands inside)
+    TriangleBVH built;
+    if (!prebuilt && !built.build(piece.P, piece.T, [&] { return !isCancelled(); })) return false; // (half a second at 5M: Cancel lands inside)
+    const TriangleBVH& surface = prebuilt ? *prebuilt : built;
     mark("surface bvh");
     if (isCancelled()) return false;
     const float sharpCos = opt.detectEdges ? std::cos(glm::radians(60.0f)) : 2.0f;
@@ -1289,6 +1361,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
             const bool border = !open && opt.keepGroups && piece.group[e.t0] != piece.group[e.t1];
             if (open || border) {
                 segA.push_back(piece.P[e.a]), segB.push_back(piece.P[e.b]);
+                if (open) out.openA.push_back(piece.P[e.a]), out.openB.push_back(piece.P[e.b]);
                 continue;
             }
             if (sharpCos < 1.0f && glm::dot(fn[e.t0], fn[e.t1]) < sharpCos) sharpEdges.push_back(i);
@@ -1347,6 +1420,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
     if (isCancelled()) return false;
     SegmentBVH features;
     if (!segA.empty()) features.build(segA, segB);
+    out.lineA = std::move(segA), out.lineB = std::move(segB);
     mark("features");
     if (!step(0.08f)) return false;
 
@@ -1357,6 +1431,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
     ps.features = features.empty() ? nullptr : &features;
     ps.sharp = std::move(sharp);
     ps.keepGroups = opt.keepGroups;
+    ps.blocksFromSurface = opt.layoutQuads > 0;
     ps.cancelled = isCancelled;
     // About three proxy edges per quad edge, at most ~400k proxy triangles.
     const float minEdge = float(std::sqrt(area / (0.433 * 400000.0)));
@@ -1661,6 +1736,8 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
     applyGuides(proxy, guides, opt.guideStrength, h0, fs, frames);
     if (!guides.empty()) {
         frames.build(proxy);
+        for (uint32_t c = 0; c < proxy.guide.size(); ++c)
+            if (proxy.guide[c]) out.lineA.push_back(proxy.P[proxy.T[c / 3][c % 3]]), out.lineB.push_back(proxy.P[proxy.T[c / 3][(c % 3 + 1) % 3]]);
         mark("guides");
     }
 
@@ -1883,7 +1960,6 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
     // out, the open boundary bites into the surface (a path of open edges leaving the plane and coming back): close
     // each bite with a face (a middle vertex on the plane when it is odd) and split it into quads.
     if (axis >= 0) {
-        auto onPlane = [&](uint32_t v) { return std::abs(qp[v][axis]) < 0.05f * h0; };
         SegmentBVH modelOpen; // the proxy's open edges off the plane: the model's own outline
         {
             std::vector<vec3> a, b;
@@ -1895,51 +1971,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
             }
             if (!a.empty()) modelOpen.build(a, b);
         }
-        std::unordered_map<uint64_t, int> use;
-        std::unordered_map<uint64_t, std::pair<uint32_t, uint32_t>> dir; // open edge -> (from, to) as wound
-        for (const auto& q : quads)
-            for (int k = 0; k < 4; ++k) {
-                ++use[edgeKey(q[k], q[(k + 1) % 4])];
-                dir[edgeKey(q[k], q[(k + 1) % 4])] = {q[k], q[(k + 1) % 4]};
-            }
-        std::unordered_map<uint32_t, uint32_t> nextOf; // reversed winding: the hole's own order
-        for (auto [key, n] : use) {
-            if (n != 1) continue;
-            const auto [a, b] = dir[key];
-            if (onPlane(a) && onPlane(b)) continue;
-            nextOf[b] = a;
-        }
-        size_t fixedBites = 0;
-        std::unordered_set<uint32_t> done;
-        for (auto [startV, unused] : nextOf) {
-            (void)unused;
-            if (!onPlane(startV) || done.count(startV)) continue;
-            std::vector<uint32_t> path{startV};
-            uint32_t v = startV;
-            while (nextOf.count(v) && path.size() < 64) {
-                v = nextOf[v];
-                path.push_back(v);
-                if (onPlane(v)) break;
-            }
-            done.insert(startV);
-            if (path.size() < 3 || !onPlane(path.back())) continue;
-            // A bite is a hole; a path along the model's own open edges reaching the plane (a bust's base) is not.
-            if (path.size() > 48) continue;
-            size_t alongOpen = 0;
-            for (size_t i = 1; i + 1 < path.size(); ++i) {
-                SurfaceHit hit;
-                if (!modelOpen.empty() && modelOpen.closestPoint(qp[path[i]], 0.1f * h0, hit)) ++alongOpen;
-            }
-            if (alongOpen * 2 > path.size() - 2) continue;
-            if (path.size() % 2 == 1) { // odd: a middle vertex on the plane
-                vec3 m = 0.5f * (qp[path.front()] + qp[path.back()]);
-                m[axis] = 0.0f;
-                path.push_back(uint32_t(qp.size()));
-                qp.push_back(m);
-            }
-            splitEven(qp, path, quads);
-            ++fixedBites;
-        }
+        const size_t fixedBites = closeSymmetryBites(qp, quads, {}, axis, 0.05f * h0, &modelOpen, 0.1f * h0);
         if (timing && fixedBites) std::fprintf(stderr, "  v2 %zu bites at the symmetry plane closed\n", fixedBites);
     }
 
