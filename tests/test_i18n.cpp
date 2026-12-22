@@ -10,6 +10,7 @@
 
 #include "app/I18n.h"
 #include "app/NavBindings.h"
+#include "core/LitMaterial.h"
 #include "core/Parts.h"
 
 #include <cstdint>
@@ -563,4 +564,12 @@ TEST(i18n_nav_gesture_names_are_translated) {
             for (const char* key : {"Ctrl", "Shift", "Alt"})
                 CHECK((keys.find(key) != std::string::npos) == (std::string(tr).find(key) != std::string::npos));
         }
+}
+
+// The material families are headings, handed to tr() at run time: the coverage script does not see them.
+TEST(i18n_material_families_translated) {
+    for (int lang = int(Language::English) + 1; lang < kLanguageCount; ++lang) {
+        LanguageScope scope{Language(lang)};
+        for (const std::string& family : litMaterialFamilies()) CHECK(std::string(tr(family.c_str())) != family);
+    }
 }

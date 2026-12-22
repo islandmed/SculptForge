@@ -458,6 +458,15 @@ static int runMain(int argc, char** argv) {
                                                            SCULPTFORGE_VERSION);
             !why.empty() && why != "none")
             std::fprintf(stderr, "ui-test: '# prefs:' %s\n", why.c_str());
+        // What's New shows a fixed release's cards in every UI test, so a new release's notes can't break one (0.16.20's stage).
+        // A script names another with "env SF_WHATS_NEW_VERSION 0.13.8", or this build's own with "current" (whats_new_fresh.sfui).
+        if (!std::getenv("SF_WHATS_NEW_VERSION")) {
+#if defined(_WIN32)
+            _putenv_s("SF_WHATS_NEW_VERSION", "0.12.0");
+#else
+            setenv("SF_WHATS_NEW_VERSION", "0.12.0", 1);
+#endif
+        }
     }
     // The floor tier's threads before a scene below is written on the pool (the first standard-1b run of an install
     // wrote its asset on every core, and then sculpted on all 12 of the PC's threads: 2x the later runs, on 4).

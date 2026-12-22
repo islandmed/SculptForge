@@ -24,6 +24,32 @@ namespace {
 
 constexpr Entry kRussian[] = {
     // --- Palettes (the palette bar) and their sub-palettes ---
+    {"Search looks",
+     "Поиск видов"},
+    {"Add to favourites",
+     "Добавить в избранное"},
+    {"Remove from favourites",
+     "Удалить из избранного"},
+    {"No look matches \"%s\"",
+     "Ни один вид не соответствует \"%s\""},
+    {"Favourites",
+     "Избранное"},
+    {"Clay & sculpt",
+     "Глина и скульптура"},
+    {"Wax, gel & jade",
+     "Воск, гель и нефрит"},
+    {"Ceramic & plastic",
+     "Керамика и пластик"},
+    {"Metals",
+     "Металлы"},
+    {"Toon & ink",
+     "Тун и тушь"},
+    {"Reading aids",
+     "Чтение формы"},
+    {"Skin",
+     "Кожа"},
+    {"Stylised",
+     "Стилизованные"},
     {"Alpha", "Alpha"},
     {"Brush", "Кисть"},
     {"Color", "Цвет"},
@@ -350,6 +376,9 @@ constexpr Entry kRussian[] = {
     {"Tile size", "Размер плитки"},
     {"Small", "Маленький"},
     {"Medium", "Средний"},
+    {"Coarse", "Грубо"},
+    {"Fine", "Мелко"},
+    {"Very fine", "Очень мелко"},
     {"Show panel",
      "Показать панель"},
     {"Hide panel",
@@ -2666,6 +2695,9 @@ constexpr Entry kRussian[] = {
     {"How strongly the brush changes the surface.", "Насколько сильно кисть изменяет поверхность."},
     {"How strongly painting colours the surface.", "Насколько сильно рисование окрашивает поверхность."},
     // --- LibraryBrowser.cpp (tools/i18n/coverage.py) ---
+    {"Closes the Library strip. Esc, the comma key or the Library button open and close it too.",
+     "Закрывает полосу Библиотеки. Esc, клавиша «запятая» или кнопка Библиотека тоже открывают и закрывают её."},
+    {"Close the Library (Esc)", "Закрыть Библиотеку (Esc)"},
     {"Library tabs", "Вкладки Библиотеки"},
     {"What the Library shows: projects, models, brushes, alphas, materials, images, splats, snapshots, recent files "
      "and packs.",
@@ -7184,13 +7216,8 @@ constexpr Entry kRussian[] = {
      "число будет меньше). При значении выше 512 также отображается требуемая память; оранжевым, если "
      "она превышает текущий свободный объем, но может выполниться через swap (медленно), и красным, "
      "если компьютеру вовсе не хватает памяти."},
-    {"Voxels across the model, 32 to 4096: higher keeps more detail and makes more triangles (about 4x for each doubling). The line under it estimates the result. Above 512 a remesh can make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. Ctrl+click to type a value.",
-     "Количество вокселей по габаритам модели, от 32 до 4096: более высокие значения сохраняют больше "
-     "деталей и создают больше треугольников (примерно в 4 раза при каждом удвоении). Строка ниже "
-     "оценивает результат. При значении выше 512 remesh может создать десятки миллионов треугольников "
-     "и занять несколько минут; сначала выводится один запрос. Если требуется больше свободной "
-     "памяти, запрос выводится каждый раз (из-за swap процесс идет медленно), а если памяти совсем "
-     "недостаточно, процесс не запустится. Ctrl+клик для ввода значения."},
+    {"Voxels across the model, 4 to 4096: higher keeps more detail and makes more triangles (about 4x for each doubling). 4 to 16 gives about 100 to 2,000 triangles to start a sculpt from; a loose piece smaller than a voxel can vanish (the status line says so). The buttons under it jump to Coarse, Medium, Fine and Very fine. The line under the buttons estimates the result. Above 512 a remesh can make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. Ctrl+click or double-click to type a value; Medium goes back to 200.",
+     "Воксели по ширине модели, от 4 до 4096: большее значение сохраняет больше деталей и создаёт больше треугольников (примерно в 4 раза при каждом удвоении). От 4 до 16 дают примерно от 100 до 2 000 треугольников для начала скульптинга; отдельный фрагмент меньше одного вокселя может исчезнуть (строка состояния сообщит об этом). Кнопки ниже переключают на «Грубо», «Средний», «Мелко» и «Очень мелко». Строка под кнопками оценивает результат. Выше 512 ремеш может создать десятки миллионов треугольников и занять минуты; сначала программа спросит один раз. Если требуется больше свободной памяти, она будет спрашивать каждый раз (подкачка замедляет работу), и не запустится, если компьютер вообще не сможет это вместить. Ctrl+клик или двойной клик, чтобы ввести значение; «Средний» возвращает 200."},
     {"High resolution remesh",
      "Remesh высокого разрешения"},
     {"Voxel Remesh at resolution %d makes about %s triangles and needs about %s of memory (%s free).",

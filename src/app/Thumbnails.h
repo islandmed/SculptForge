@@ -107,7 +107,9 @@ private:
     std::unordered_set<std::string> builtinLooks_;
     int regenerated_ = 0;
     std::unordered_map<std::string, Entry> entries_;
-    std::deque<std::pair<std::string, Producer>> queue_; // newest first: what is on screen now
+    std::deque<std::pair<std::string, Producer>> queue_; // newest frame first: what is on screen now, top to bottom
+    int queueFrame_ = -1;
+    size_t queueAt_ = 0; // where this frame's next request goes
     struct Job {
         std::string key;
         std::future<Result> result;

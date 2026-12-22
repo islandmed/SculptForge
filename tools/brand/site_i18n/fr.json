@@ -1727,7 +1727,6 @@
  "Fuller USD authoring (layers, variants, references, <1>.usdc</1>) is not done. Sources: <2>Formats in a pipeline</2>, <3>Exporting</3>, <4>Selection sets</4>, <5>Facial shapes</5>. Output is checked with OpenUSD's validation framework by <6>tools/export_check/run.sh</6> (see Pipeline).": "La création USD plus complète (calques, variantes, références, <1>.usdc</1>) n'est pas encore implémentée. Sources : <2>Formats en pipeline</2>, <3>Exporter</3>, <4>Ensembles de sélection</4>, <5>Formes faciales</5>. La sortie est vérifiée avec le framework de validation d'OpenUSD par <6>tools/export_check/run.sh</6> (voir Pipeline).",
  "On main, in each merge batch before it reaches main, and on request:": "Sur main, dans chaque lot de fusion avant son arrivée sur main, et à la demande :",
  "<1><2/></1> roles from <3/> companies, updated <4/>.": "<1><2/></1> postes dans <3/> entreprises, mis à jour le <4/>.",
- "A role leaves this page when its posting closes or after <1/> days. SculptForge isn't affiliated with these companies.": "Un poste quitte cette page lorsque l'offre ferme ou après <1/> jours. SculptForge n'est pas affilié à ces entreprises.",
  "Close": "Fermer",
  "Your download is starting. It's free, and it stays free.": "Votre téléchargement commence. C'est gratuit, et ça le restera.",
  "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "Les membres financent le travail. 5 $ par mois ou 48 $ par an : vous votez sur ce qui sera développé ensuite.",
@@ -1784,5 +1783,11 @@
  "Menu sections always come up": "Les sections du menu s'ouvrent toujours",
  "On Android your sculpt is saved the moment you switch away and comes back as it was": "Sur Android, ta sculpture est enregistrée dès que tu changes d'app et revient telle quelle",
  "Android keeps your sculpt <1>new in {v}</1>": "Android garde ta sculpture <1>nouveau dans {v}</1>",
- "Android keeps your sculpt": "Android garde ta sculpture"
+ "Android keeps your sculpt": "Android garde ta sculpture",
+ "A role leaves this page when its posting closes or after <1/> days. \"New\" marks roles we first saw in the last <2/> days. SculptForge isn't affiliated with these companies.": "Un poste quitte cette page lorsque l'offre ferme ou après <1/> jours. « New » signale les postes que nous avons vus pour la première fois ces <2/> derniers jours. SculptForge n'est pas affilié à ces entreprises.",
+ "New this week (<1/>)": "Nouveautés de la semaine (<1/>)",
+ "More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them": "Plus de 50 nouveaux matériaux pour ta sculpture, et une Tête paramétrique enregistrée se rouvre avec ses curseurs là où tu les as laissés",
+ "More than 50 new materials, Parametric Head keeps your sliders <1>new in {v}</1>": "Plus de 50 nouveaux matériaux, La Tête paramétrique garde tes curseurs <1>nouveau dans {v}</1>",
+ "More than 50 new materials": "Plus de 50 nouveaux matériaux",
+ "Parametric Head keeps your sliders": "La Tête paramétrique garde tes curseurs"
 }

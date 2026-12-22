@@ -1,0 +1,59 @@
+# cold
+# The Library in the calm 2027 layout (fxrtst 12-21, 0.16.19 Windows): the open strip covered the top of the Tool Shelf's column and looked
+# stuck open (no close button; only its edge line, Esc and comma closed it). Now the column starts below the open strip, and a labelled
+# close button, Esc and the Library button each close it. Run at 1440 and 2880 by CMake; the iPad has library_2027_close_ipad.
+run new_head
+ui_scale 100
+menu_size 0
+wait_idle 10
+run ui_2027 on=true light=false
+wait_idle 30
+expect_value calm_2027 == 1
+expect_value library_open == 0
+remember p27_shelf_y shelfTop
+
+# The Library button in the dock opens it; the column moves down below the strip, never under it.
+click "Brush##bar2027.brush"
+click "##dock2027.library"
+wait_idle 30
+expect_value library_open == 1
+remember library_y1 libBottom
+expect_value library_y1 > 0
+expect_value p27_shelf_y >= $libBottom
+expect_value p27_clear == 1
+shot 01_open_column_below
+# The close button is on screen and labelled.
+expect_value "item_w:Library/###Close Library" > 0
+hover "Library/###Close Library"
+expect_tooltip Close the Library
+click "Library/###Close Library"
+wait_idle 10
+expect_value library_open == 0
+expect_value p27_shelf_y == $shelfTop
+shot 02_closed_column_back
+
+# Esc closes it.
+click "Brush##bar2027.brush"
+click "##dock2027.library"
+wait_idle 10
+expect_value library_open == 1
+key escape
+wait_idle 10
+expect_value library_open == 0
+
+# The Library button again closes it.
+click "Brush##bar2027.brush"
+click "##dock2027.library"
+wait_idle 10
+expect_value library_open == 1
+click "##dock2027.library"   # (the tray stays open beside the Library)
+wait_idle 10
+expect_value library_open == 0
+
+# The comma key opens and closes it too; the column stays clear.
+key ,
+wait_idle 10
+expect_value library_open == 1
+expect_value p27_shelf_y >= $libBottom
+key ,
+expect_value library_open == 0

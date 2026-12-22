@@ -5,6 +5,24 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.22
+
+```features
+date: 2026-12-22
+tagline: More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them
+title: More than 50 new materials
+line: Skin tones, metals, wax, jade, ceramics, toon and ink looks. Search them, group them by family and star your favourites.
+action: guide:vertex-paint.md#materials-lit-spheres
+title: Parametric Head keeps your sliders
+line: Save before Sculpt It, and the head reopens with every slider where you left it.
+action: guide:parametric-head.md#shape-the-face
+```
+
+- **More than 50 new materials**, drawn by the app from a few numbers: nine skin tones, metals, wax, jade, ceramics,
+  toon and ink looks, and reading aids such as **Form Reader**. Search them, group them by family, and star your
+  favourites.
+- A saved **Parametric Head** reopens with its sliders where you left them.
+
 ## Version 0.16.21
 
 ```features
