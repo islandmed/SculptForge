@@ -305,6 +305,7 @@ bool touchPinWanted() {
 
 
 std::function<void(const std::string&, const std::string&)> g_controlSeen; // every labelled control a Tool section draws (App: the All tools search)
+std::function<bool()> g_touchPinShelves; // SetTouchPinShelves
 std::function<void(const std::string&, int)> g_touchPinSectionRows; // (entry, phase): the Bench rows before / after Add to My Panel (App::registerBenchActions)
 
 void openTouchPinMenu(const std::string& entry) {
@@ -344,7 +345,7 @@ void drawTouchPinMenu(const std::string& entry, const char* label) {
     };
     if (g_touchPinSectionRows) g_touchPinSectionRows(entry, 0);
     row("Add to My Panel", HostMyPanel);
-    if (entry.rfind("section:", 0) != 0) { // (a section is My Panel's alone)
+    if (entry.rfind("section:", 0) != 0 && (!g_touchPinShelves || g_touchPinShelves())) { // (a section is My Panel's alone; a phone has no shelves)
         row("Add to the top shelf", ShelfTop);
         row("Add to the left shelf", ShelfLeft);
         row("Add to the right shelf", ShelfRight);
@@ -523,6 +524,7 @@ const std::string& TouchPinMenuEntry() {
 
 int TouchPinArmed() { return g_touchPin.armedCount; }
 
+void SetTouchPinShelves(std::function<bool()> shown) { g_touchPinShelves = std::move(shown); }
 void SetTouchPinSectionRows(std::function<void(const std::string& entry, int phase)> rows) { g_touchPinSectionRows = std::move(rows); }
 
 void SetControlSeenSink(std::function<void(const std::string& section, const std::string& label)> sink) { g_controlSeen = std::move(sink); }

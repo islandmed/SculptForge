@@ -376,7 +376,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Added to the right shelf, under its View button", "已新增至右側工具列的「檢視」按鈕下"},
     {"Added to the top shelf, under its Options button", "已新增至頂部工具列的「選項」按鈕下"},
     {"Added to the top shelf, under its More button", "已新增至頂部工具列的「更多」按鈕下"},
-    {"In this layout it is on the Stroke Dock: More has a star that puts it on the bar", "在此版面配置中，它位於「筆觸停駐欄」：「更多」中有星號可將它放到工具列上"},
+    {"In this layout it is on the Stroke Dock: More has a star that puts it on the bar", "在此版面配置中，它位於「筆觸停靠欄」：「更多」中有星號可將它放到工具列上"},
     {"Added to the shelf: it shows when it applies", "已新增至工具列：適用時會顯示"},
     {"Added to the shelf, which this layout does not show", "已新增至工具列，但此版面配置不會顯示該工具列"},
     {"Invert (Ctrl)", "反轉 (Ctrl)"},
