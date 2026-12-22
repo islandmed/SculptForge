@@ -512,11 +512,13 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                 const bool dyn = doc_.sculptor.dyntopo.enabled;
                 // Wide and low (a tablet on its side), Surface goes up beside Stroke: two rows, so even a small one keeps the model's middle in sight.
                 const bool wide = sideways && trayW >= 780.0f * s;
+                const std::vector<std::string> barNow = barSlots2027();
+                const bool dynOnBar = std::find(barNow.begin(), barNow.end(), "dynamic") != barNow.end(); // (then its star stays, to take it off)
                 std::vector<const BarItem*> order;
                 for (const char* g : {"Stroke", wide ? "Surface" : "Symmetry", wide ? "Symmetry" : "Falloff", wide ? "Falloff" : "Surface"})
                     for (const BarItem& item : kItems)
                         if (std::string(item.group) == g && (dyn || std::string(item.id) != "detail") &&
-                            !(wide && std::string(item.id) == "dynamic")) // (on its side the tool row above shows Dynamic, and two rows must hold the tray)
+                            !(wide && !dynOnBar && std::string(item.id) == "dynamic")) // (on its side the tool row above shows Dynamic, and two rows must hold the tray)
                             order.push_back(&item);
                 const float firstY = y;
                 float firstEnd = 0.0f; // where the first row's controls end (for the tail)

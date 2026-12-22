@@ -436,7 +436,7 @@ constexpr Entry kGerman[] = {
     {"In this layout it is on the Stroke Dock: More has a star that puts it on the bar", "In diesem Layout befindet es sich im Strich-Dock: Unter „Mehr“ gibt es einen Stern, um es in die Leiste zu setzen"},
     {"Added to the shelf: it shows when it applies", "Zur Leiste hinzugefügt: wird angezeigt, wenn es zutrifft"},
     {"Added to the shelf, which this layout does not show", "Zur Leiste hinzugefügt, die dieses Layout nicht anzeigt"},
-    {"Invert (Ctrl)", "Umkehren (Ctrl)"},
+    {"Invert (Ctrl)", "Invertieren (Ctrl)"},
     {"Brushes subtract instead of add. Holding Ctrl flips it for one stroke.", "Pinsel subtrahieren statt hinzuzufügen. Ctrl gedrückt halten kehrt dies für einen Strich um."},
     {"Brushes add to the surface. Hold Ctrl to subtract for one stroke.", "Pinsel fügen der Oberfläche hinzu. Ctrl gedrückt halten, um für einen Strich zu subtrahieren."},
     {"Brushes subtract from the surface. Hold Ctrl to add for one stroke.", "Pinsel subtrahieren von der Oberfläche. Ctrl gedrückt halten, um für einen Strich hinzuzufügen."},

@@ -5491,8 +5491,8 @@ void App::settleShelfFlash(int shelf, int how, const ImRect& rect) {
         }
         if (how >= 2) toastInViewport(tr(status_.c_str()), 3.0); // (out of sight: said where it can be read, not only in the narrow status strip)
     }
-    if (age > 1.6) { // the flash is over (seen stays for the UI tests)
-        if (age > 4.0) f.item.clear();
+    if (age > 1.6) { // the flash is over: later folds or layout changes say nothing more (seen stays for the UI tests)
+        f.item.clear();
         return;
     }
     if (how == 1 || how == 2) {
@@ -5510,6 +5510,10 @@ void App::finishShelfDrag() {
         status_ = shelfFlash_.shelf == kShelfBottom && shell_.sheet ? "Added to the bottom shelf: it shows when the Tool panel is folded"
                                                                     : "Added to the shelf, which this layout does not show";
         toastInViewport(tr(status_.c_str()), 3.0);
+    }
+    if (!shelfFlash_.item.empty()) {
+        if (ImGui::GetTime() - shelfFlash_.since > 1.6) shelfFlash_.item.clear(); // (drawn or not, the flash is over)
+        else if (shelfFlash_.seen == 0) redrawIn(0.1); // (an idle window still reaches the verdict above)
     }
     const ImGuiPayload* payload = ImGui::GetDragDropPayload();
     if (payload && payload->IsDataType(ui::kUiItemPayload)) {
