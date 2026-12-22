@@ -1841,8 +1841,9 @@ private:
     bool showGarments_ = false;
     // Auto UV on a worker (xatlas takes seconds on big meshes): the button, New Texture, and the uv_auto command from
     // the console, an AI tool or a UI test (resolution 0: the texture's size, or the size chosen under Texture Image).
-    void startAutoUv(int resolution = 0, bool keepTexture = true, bool command = false);
+    void startAutoUv(int resolution = 0, bool keepTexture = true, bool command = false, double timeLimit = kAutoUvTimeLimit);
     CommandResult startAutoUvCommand(const Args& args); // runCommand's uv_auto (macros keep the synchronous one)
+    void decimateCopyForAutoUv();
     void startNewTexture(); // New Texture on the top shelf / Color palette: Auto UV first when there are no UVs
     void pollAutoUv();
     // A command that runs on a worker (uv_auto): it returned at once and its result comes later. The console, the AI
@@ -1871,6 +1872,8 @@ private:
     struct AutoUvJob {
         std::future<bool> done;
         std::shared_ptr<std::atomic<float>> progress;
+        std::shared_ptr<std::atomic<AutoUvStage>> stage;
+        std::chrono::steady_clock::time_point started;
         std::shared_ptr<std::atomic<bool>> cancel;
         std::shared_ptr<AutoUvResult> result;
         std::shared_ptr<std::string> error;
@@ -1881,6 +1884,7 @@ private:
     };
     std::unique_ptr<AutoUvJob> autoUv_;
     bool textureAfterAutoUv_ = false;    // the running Auto UV came from New Texture: make the texture after it
+    uint32_t autoUvTooDetailed_ = 0;     // Part id whose Auto UV reached the time limit: the panel says what to do
     int textureSizeChoice_ = 1;          // 1K, 2K, 4K, 8K, 16K (opt-in)
     bool showUvView_ = false;            // Texture Image > Show UVs
     // Material channels (PanelPbr.cpp): channel toggles, the solo channel view and map export under Texture Image,

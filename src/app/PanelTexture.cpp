@@ -50,6 +50,30 @@ std::vector<std::pair<TextureFile, std::string>> g_files;
 // A big texture's PNG export runs on a worker over a shared snapshot of the texture (an edit meanwhile copies it first:
 // mutableTexture), with progress and Cancel; small ones go through the texture_export command as ever.
 constexpr int kBackgroundExportSide = 8192;
+
+// The size "Decimate a copy" reduces to after an Auto UV that ran out of time: a detailed head of this size unwraps in
+// about a minute.
+constexpr size_t kCopyTriangles = 150000;
+
+std::string elapsedText(std::chrono::steady_clock::time_point since) {
+    const int s = int(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - since).count());
+    char text[16];
+    std::snprintf(text, sizeof text, "%d:%02d", s / 60, s % 60);
+    return text;
+}
+
+const char* stageText(AutoUvStage stage) {
+    switch (stage) {
+    case AutoUvStage::Reading: return tr("Reading the mesh");
+    case AutoUvStage::Cutting: return tr("Cutting into islands");
+    case AutoUvStage::Growing: return tr("Growing islands");
+    case AutoUvStage::Merging: return tr("Merging islands");
+    case AutoUvStage::Flattening: return tr("Flattening islands");
+    case AutoUvStage::Packing: return tr("Packing islands");
+    case AutoUvStage::Quads: return tr("Keeping quads whole");
+    }
+    return "";
+}
 struct ExportJob {
     std::future<bool> done;
     std::shared_ptr<std::atomic<float>> progress = std::make_shared<std::atomic<float>>(0.0f);
@@ -209,6 +233,15 @@ void App::startNewTexture() {
     runCommand("texture_create", {{"size", std::to_string(kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)])}});
 }
 
+void App::decimateCopyForAutoUv() {
+    autoUvTooDetailed_ = 0;
+    runCommand("part_duplicate");
+    if (!lastCommandOk_) return;
+    runCommand("decimate", {{"triangles", std::to_string(kCopyTriangles)}});
+    if (lastCommandOk_)
+        status_ = "Made a decimated copy: run Auto UV on it, then bake the original's detail onto it";
+}
+
 CommandResult App::startAutoUvCommand(const Args& a) {
     if (doc_.mesh.triangleCount() == 0) return {false, "There is no mesh to unwrap"};
     if (autoUv_) return {false, "Auto UV is already running"};
@@ -216,17 +249,20 @@ CommandResult App::startAutoUvCommand(const Args& a) {
     const int res = a.contains("resolution") ? int(argNumber(a, "resolution", kDefaultTextureSize))
                     : doc_.mesh.texture       ? std::max(doc_.mesh.texture->width, doc_.mesh.texture->height)
                                               : kDefaultTextureSize;
-    startAutoUv(res, argBool(a, "keep_texture", true), true);
+    startAutoUv(res, argBool(a, "keep_texture", true), true, argNumber(a, "time_limit", kAutoUvTimeLimit));
     return {true, "Auto UV: unwrapping " + std::to_string(doc_.mesh.triangleCount()) + " triangles in the background"};
 }
 
-void App::startAutoUv(int resolution, bool keepTexture, bool command) {
+void App::startAutoUv(int resolution, bool keepTexture, bool command, double timeLimit) {
     if (autoUv_ || doc_.mesh.triangleCount() == 0) return;
     commandResult_.reset();
+    autoUvTooDetailed_ = 0;
     auto job = std::make_unique<AutoUvJob>();
     job->keepTexture = keepTexture;
     job->command = command;
     job->progress = std::make_shared<std::atomic<float>>(0.0f);
+    job->stage = std::make_shared<std::atomic<AutoUvStage>>(AutoUvStage::Reading);
+    job->started = std::chrono::steady_clock::now();
     job->cancel = std::make_shared<std::atomic<bool>>(false);
     job->result = std::make_shared<AutoUvResult>();
     job->error = std::make_shared<std::string>();
@@ -238,11 +274,12 @@ void App::startAutoUv(int resolution, bool keepTexture, bool command) {
     std::promise<bool> promise;
     job->done = promise.get_future();
     std::thread([promise = std::move(promise), positions = doc_.mesh.positions, triangles = doc_.mesh.triangles, mates = autoUvQuadMates(doc_.mesh), res,
-                 progress = job->progress, cancel = job->cancel, result = job->result, error = job->error]() mutable {
+                 progress = job->progress, stage = job->stage, cancel = job->cancel, result = job->result, error = job->error,
+                 timeLimit]() mutable {
         const bool ok = computeAutoUv(positions, triangles, res, *result, *error, [&](float f) {
             progress->store(f);
             return !cancel->load();
-        }, mates);
+        }, mates, timeLimit, stage.get());
         promise.set_value(ok);
     }).detach();
     autoUv_ = std::move(job);
@@ -290,11 +327,12 @@ void App::pollAutoUv() {
     }
 
     if (!autoUv_) return;
-    // Cancel: xatlas only looks at it between its stages (the charts stage is most of the time), so the job is
-    // dropped now; the detached worker owns copies of what it reads and its result goes nowhere.
+    // Cancel: the job is dropped now; the detached worker sees it at its next tick and stops (it owns copies of what it
+    // reads, and its result goes nowhere).
     const bool cancelled = autoUv_->cancel->load();
     if (!cancelled && autoUv_->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-        status_ = "Auto UV: " + std::to_string(int(autoUv_->progress->load() * 100.0f)) + "%";
+        status_ = std::string("Auto UV: ") + autoUvStageName(autoUv_->stage->load()) + " " +
+                  std::to_string(int(autoUv_->progress->load() * 100.0f)) + "%, " + elapsedText(autoUv_->started);
         return;
     }
     if (jobWaitsForStroke()) return; // (the result lands when the stroke ends)
@@ -315,6 +353,7 @@ void App::pollAutoUv() {
         return;
     }
     if (!job->done.get()) {
+        if (job->result->timedOut) autoUvTooDetailed_ = job->part;
         finish(false, *job->error);
         return;
     }
@@ -355,7 +394,9 @@ void App::drawTextureMapContents() {
 
     // Status line: UVs, texture size, where paint goes.
     if (autoUv_) {
-        ImGui::ProgressBar(autoUv_->progress->load(), ImVec2(half, 0), tr("Unwrapping..."));
+        // (the stage and the running time move even while a long stage's percent sits)
+        ImGui::TextWrapped("%s  %s", stageText(autoUv_->stage->load()), elapsedText(autoUv_->started).c_str());
+        ImGui::ProgressBar(autoUv_->progress->load(), ImVec2(half, 0));
         ui::HelpText("Auto UV", nullptr, "Unwrapping the Part in the background; you can keep working.", kPath);
         ImGui::SameLine();
         if (ImGui::Button(tr("Cancel##autouv"), ImVec2(-1, 0))) autoUv_->cancel->store(true);
@@ -367,6 +408,15 @@ void App::drawTextureMapContents() {
         const PaintTexture& t = *m.texture;
         ImGui::TextDisabled(tr(t.layers.empty() ? "%dx%d texture, %d layer" : "%dx%d texture, %d layers"), t.width, t.height,
                             int(t.layers.size()) + 1);
+    }
+
+    if (!autoUv_ && autoUvTooDetailed_ != 0 && autoUvTooDetailed_ == doc_.activePartInfo().id) {
+        ImGui::TextWrapped("%s", tr("This mesh is too detailed for Auto UV at this size. Decimate a copy, unwrap that, and bake the detail onto it."));
+        if (m.triangleCount() > kCopyTriangles) {
+            if (ImGui::Button(tr("Decimate a copy"), ImVec2(-1, 0))) decimateCopyForAutoUv();
+            ui::DelayedTooltip("Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.");
+        }
+        if (ImGui::Button(tr("Run without time limit"), ImVec2(-1, 0))) startAutoUv(0, true, false, 0.0);
     }
 
     ui::ActionButton(*this, "texture.auto_uv", ImVec2(half, 0));

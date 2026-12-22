@@ -24,6 +24,17 @@ namespace {
 
 constexpr Entry kRussian[] = {
     // --- Palettes (the palette bar) and their sub-palettes ---
+    {"Reading the mesh", "Чтение сетки"},
+    {"Cutting into islands", "Разрезание на острова"},
+    {"Growing islands", "Рост островов"},
+    {"Merging islands", "Объединение островов"},
+    {"Flattening islands", "Развёртывание островов"},
+    {"Packing islands", "Упаковка островов"},
+    {"Keeping quads whole", "Сохранение квадов"},
+    {"Decimate a copy", "Упростить копию"},
+    {"Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.", "Дублирует эту Part и упрощает копию до 150 000 треугольников. Оригинал остаётся."},
+    {"Run without time limit", "Запустить без ограничения времени"},
+    {"This mesh is too detailed for Auto UV at this size. Decimate a copy, unwrap that, and bake the detail onto it.", "Эта сетка слишком детальна для Auto UV при таком размере. Упростите копию, сделайте развёртку на ней и запеките на неё детали."},
     {"Search looks",
      "Поиск видов"},
     {"Add to favourites",

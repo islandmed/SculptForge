@@ -19,6 +19,17 @@ namespace sf::i18n {
 namespace {
 
 constexpr Entry kPortuguese[] = {
+    {"Reading the mesh", "Lendo a malha"},
+    {"Cutting into islands", "Cortando em ilhas"},
+    {"Growing islands", "Expandindo ilhas"},
+    {"Merging islands", "Unindo ilhas"},
+    {"Flattening islands", "Planificando ilhas"},
+    {"Packing islands", "Empacotando ilhas"},
+    {"Keeping quads whole", "Mantendo os quads inteiros"},
+    {"Decimate a copy", "Dizimar uma cópia"},
+    {"Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.", "Duplica esta Part e reduz a cópia para 150.000 triângulos. O original permanece."},
+    {"Run without time limit", "Executar sem limite de tempo"},
+    {"This mesh is too detailed for Auto UV at this size. Decimate a copy, unwrap that, and bake the detail onto it.", "Esta malha é detalhada demais para o Auto UV neste tamanho. Dizime uma cópia, desdobre-a e faça o bake do detalhe nela."},
     {"Search looks",
      "Buscar visuais"},
     {"Add to favourites",

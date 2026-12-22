@@ -53,3 +53,20 @@ expect_text "UV islands"
 expect_text "New 1K texture"
 wait 0.2
 shot console
+
+# The time limit: a run that reaches it changes nothing, and the panel says what to do with a button past the limit.
+key backtick
+run new_sphere subdivisions=5
+key backtick
+type Console/##console "uv_auto time_limit=0.000001"
+key enter
+wait_value auto_uv_running == 0 120
+expect_value uvs == 0
+expect_status "too detailed"
+key backtick
+wait 0.2
+shot too-detailed
+click "Texture Image/Run without time limit"
+wait_value auto_uv_running == 0 120
+expect_value uvs == 1
+expect_status "UV islands"
