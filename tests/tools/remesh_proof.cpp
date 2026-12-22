@@ -320,7 +320,7 @@ int run(int argc, char** argv) {
     const double before = peakMb();
     QRemeshOptions o; // the app's defaults
     o.targetQuads = target;
-    o.layoutQuads = method == "layered" ? kQRemeshLayoutQuads : 0;
+    o.layoutQuads = method == "layered" ? kQRemeshLayoutQuads : method == "auto" ? 0 : -1;
     o.symmetryAxis = name == "head-sym" || name == "body" || name == "horns" ? 0 : -1; // (as makeModel)
     o.measureQuality = false;
     QRemeshStats st;

@@ -13,7 +13,8 @@
 // --no-crease-snap: Voxel Remesh without its crease pass (A/B). --keep-groups: with Keep Face Groups.
 // --shape creased: a sphere with V-creases under two voxels wide at Resolution 200 (tests/CreaseProbe.h, gh#240; --tris
 // is ignored); each voxel row is followed by a CREASE line: serration and distances along the creases.
-// --layered N: Quad Remesh 2 as a layout of about N quads refined (1: the default size, core/QRemeshLayered.cpp).
+// --layered N: Quad Remesh 2 as a layout of about N quads refined (1: the default size, core/QRemeshLayered.cpp);
+// --layered auto: as the app decides. Without it: the one-map method only, as before the layout existed.
 // --env-args (first): the arguments from SF_REMESH_BENCH_ARGS (ctest remesh_bench_scale), see main.
 // --cancel-after MS: Cancel each run MS ms after it starts (from another thread, as the app's button does) and print
 // the Cancel latency (gh#226: how long the remesh takes to notice and return). One CSV row per run on stdout: path,
@@ -342,7 +343,7 @@ std::vector<long> parseList(const char* s) {
 } // namespace
 
 static int runBench(int argc, char** argv) {
-    int runs = 5, target = 5000, voxelRes = 200, cancelAfter = -1, holes = 0, layered = 0;
+    int runs = 5, target = 5000, voxelRes = 200, cancelAfter = -1, holes = 0, layered = -1;
     float noise = 0.0f, adaptive = -1.0f; // (adaptive < 0: the option's default)
     std::string detail;
     int symmetry = -1;
@@ -367,14 +368,17 @@ static int runBench(int argc, char** argv) {
         else if (a == "--holes" && more) holes = std::atoi(argv[++i]);
         else if (a == "--detail" && more)
             detail = argv[++i];
-        else if (a == "--layered" && more) layered = std::atoi(argv[++i]) > 1 ? std::atoi(argv[i]) : kQRemeshLayoutQuads;
+        else if (a == "--layered" && more) { // auto: as the app; 1: always, the default layout size; N: always, that size
+            const std::string v = argv[++i];
+            layered = v == "auto" ? 0 : std::atoi(v.c_str()) > 1 ? std::atoi(v.c_str()) : kQRemeshLayoutQuads;
+        }
         else if (a == "--symmetry" && more)
             symmetry = argv[++i][0] - 'x'; // x, y or z (the app's Symmetry)
         else {
             std::fprintf(stderr,
                          "usage: sf_remesh_bench [--runs N] [--tris a,b,c] [--paths qr2,legacy,voxel] [--bumpy] "
                          "[--shape sphere|cube|torus|horn|creased|starter:<id>] [--target Q] [--voxel-res R] [--cancel-after "
-                         "MS] [--noise A] [--holes N] [--detail KIND] [--symmetry x|y|z] [--layered 1|QUADS]\n");
+                         "MS] [--noise A] [--holes N] [--detail KIND] [--symmetry x|y|z] [--layered auto|1|QUADS]\n");
             return 2;
         }
     }
@@ -461,6 +465,7 @@ static int runBench(int argc, char** argv) {
                                      newRemeshHoleEdges(src, out), target, st.fallbackPieces, st.holesClosed, st.newHolesClosed,
                                      st.legacyForHoles ? ", legacy for holes" : "");
                     fallbacks = st.fallbackPieces + size_t(st.legacyForHoles);
+                    if (ok && layered == 0) std::printf("AUTO %s %zu: %zu pieces by the refined layout, %zu refused\n", path, src.triangleCount(), st.layeredPieces, st.layeredRefused);
                     if (ok) std::printf("SOLVE %s %zu target %d: %.1f s without the quality report\n", path, src.triangleCount(), target, st.seconds);
                     if (const char* dump = std::getenv("SF_BENCH_DUMP")) { // SF_BENCH_DUMP=<file>: the (last) result as OBJ
                         if (std::FILE* fo = std::fopen(dump, "w")) {

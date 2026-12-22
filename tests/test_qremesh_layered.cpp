@@ -170,6 +170,45 @@ TEST(qremesh_topology_report_matches_a_plain_count) {
     CHECK(!r.manifold());
 }
 
+// Automatic (the app's setting): at or under kQRemeshLayeredFrom quads a piece nothing may change, bit for bit; above it
+// the layout comes first and its result is the one kept when it is clean and on the sculpt.
+TEST(qremesh_layered_invariant_automatic_leaves_lower_targets_alone) {
+    const Mesh src = makeQuadSphere(40, 2.0f); // (a small source: the switch point's own Target is the slow one)
+    for (int target : {3000, kQRemeshLayeredFrom}) {
+        QRemeshOptions o;
+        o.targetQuads = target;
+        Mesh a, b;
+        std::string error;
+        QRemeshStats sa, sb;
+        o.layoutQuads = -1;
+        CHECK(qremesh(src, o, a, error, {}, &sa));
+        o.layoutQuads = 0;
+        CHECK(qremesh(src, o, b, error, {}, &sb));
+        CHECK(sb.layeredPieces == 0 && sb.layeredRefused == 0);
+        CHECK(a.positions == b.positions);
+        CHECK(a.triangles == b.triangles);
+    }
+}
+
+TEST(qremesh_layered_invariant_automatic_takes_a_high_target) {
+    const Mesh src = bumpySphere();
+    QRemeshOptions o;
+    o.targetQuads = 2 * kQRemeshLayeredFrom;
+    Mesh out;
+    std::string error;
+    QRemeshStats st;
+    CHECK(qremesh(src, o, out, error, {}, &st));
+    std::printf("  automatic at %d: %zu by the layout, %zu refused, %zu legacy, %zu quads, Hausdorff %.3f%%\n", o.targetQuads, st.layeredPieces,
+                st.layeredRefused, st.fallbackPieces, st.quads, double(st.quality.hausdorff));
+    CHECK(st.layeredPieces == 1);
+    CHECK(st.layeredRefused == 0);
+    CHECK(st.fallbackPieces == 0);
+    const TopologyReport topo = topologyReport(out);
+    CHECK(topo.manifold());
+    CHECK(topo.boundaryEdges == 0);
+    CHECK(topo.triangles == 0);
+}
+
 TEST(qremesh_layered_low_target_is_the_one_map) {
     const Mesh src = makeQuadSphere(40, 2.0f);
     QRemeshOptions o;
