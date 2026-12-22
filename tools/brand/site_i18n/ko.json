@@ -1781,5 +1781,8 @@
  "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "스트로크를 따라 하나의 이어진 띠로 깔린 바늘땀 솔기, 틈도 이음매도 없습니다.",
  "Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed": "메시 메뉴에서 파트 & 지오메트리를 선택하면 닫혀 있던 사이드 패널이 다시 열립니다",
  "Menu sections always come up <1>new in {v}</1>": "메뉴 섹션이 항상 열림 <1>{v} 신규</1>",
- "Menu sections always come up": "메뉴 섹션이 항상 열림"
+ "Menu sections always come up": "메뉴 섹션이 항상 열림",
+ "On Android your sculpt is saved the moment you switch away and comes back as it was": "Android에서 다른 앱으로 전환하는 순간 스컬프트가 저장되고, 돌아오면 그대로 이어집니다",
+ "Android keeps your sculpt <1>new in {v}</1>": "Android에서 스컬프트 유지 <1>{v} 신규</1>",
+ "Android keeps your sculpt": "Android에서 스컬프트 유지"
 }

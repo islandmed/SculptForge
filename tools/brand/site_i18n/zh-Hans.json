@@ -1781,5 +1781,8 @@
  "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "沿笔画铺成一条连续带子的缝线，没有间隙，也没有接缝。",
  "Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed": "在“网格”菜单中选择“部件与几何”时，已关闭的侧边面板会重新打开",
  "Menu sections always come up <1>new in {v}</1>": "菜单中的部分始终能打开 <1>{v} 新增</1>",
- "Menu sections always come up": "菜单中的部分始终能打开"
+ "Menu sections always come up": "菜单中的部分始终能打开",
+ "On Android your sculpt is saved the moment you switch away and comes back as it was": "在 Android 上，切换到其他应用时会立即保存你的雕刻，回来时一切如初",
+ "Android keeps your sculpt <1>new in {v}</1>": "Android 会保留你的雕刻 <1>{v} 新增</1>",
+ "Android keeps your sculpt": "Android 会保留你的雕刻"
 }

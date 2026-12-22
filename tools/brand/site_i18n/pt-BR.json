@@ -1781,5 +1781,8 @@
  "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "Uma costura de pontos estendida ao longo do traço como uma faixa contínua, sem falhas nem emendas.",
  "Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed": "Escolher Peças e geometria no menu Malha volta a abrir o painel lateral quando ele está fechado",
  "Menu sections always come up <1>new in {v}</1>": "As seções do menu sempre abrem <1>novo na {v}</1>",
- "Menu sections always come up": "As seções do menu sempre abrem"
+ "Menu sections always come up": "As seções do menu sempre abrem",
+ "On Android your sculpt is saved the moment you switch away and comes back as it was": "No Android, sua escultura é salva assim que você troca de app e volta como estava",
+ "Android keeps your sculpt <1>new in {v}</1>": "O Android guarda sua escultura <1>novo na {v}</1>",
+ "Android keeps your sculpt": "O Android guarda sua escultura"
 }

@@ -5,6 +5,16 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.21
+
+```features
+date: unreleased
+tagline: On Android your sculpt is saved the moment you switch away and comes back as it was
+title: Android keeps your sculpt
+line: On Android, your sculpt is saved when you switch away and comes back as it was.
+action: guide:projects.md#autosave-and-crash-recovery
+```
+
 ## Version 0.16.20
 
 ```features

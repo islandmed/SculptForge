@@ -1781,5 +1781,8 @@
  "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "Eine Stichnaht, als durchgehender Streifen entlang des Strichs abgerollt, ohne Lücken oder Ansätze.",
  "Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed": "„Teile & Geometrie“ im Menü „Netz“ öffnet das Seitenpanel wieder, wenn es geschlossen ist",
  "Menu sections always come up <1>new in {v}</1>": "Menübereiche öffnen sich immer <1>neu in {v}</1>",
- "Menu sections always come up": "Menübereiche öffnen sich immer"
+ "Menu sections always come up": "Menübereiche öffnen sich immer",
+ "On Android your sculpt is saved the moment you switch away and comes back as it was": "Unter Android wird deine Skulptur gespeichert, sobald du die App verlässt, und kommt unverändert zurück",
+ "Android keeps your sculpt <1>new in {v}</1>": "Android behält deine Skulptur <1>neu in {v}</1>",
+ "Android keeps your sculpt": "Android behält deine Skulptur"
 }

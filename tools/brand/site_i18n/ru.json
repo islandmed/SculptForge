@@ -1781,5 +1781,8 @@
  "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "Шов из стежков, уложенный вдоль штриха одной непрерывной полосой, без разрывов и стыков.",
  "Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed": "Пункт «Части и геометрия» в меню «Сетка» снова открывает боковую панель, если она закрыта",
  "Menu sections always come up <1>new in {v}</1>": "Разделы меню всегда открываются <1>новое в {v}</1>",
- "Menu sections always come up": "Разделы меню всегда открываются"
+ "Menu sections always come up": "Разделы меню всегда открываются",
+ "On Android your sculpt is saved the moment you switch away and comes back as it was": "На Android скульпт сохраняется, как только вы переключаетесь на другое приложение, и возвращается таким, каким был",
+ "Android keeps your sculpt <1>new in {v}</1>": "Android сохраняет ваш скульпт <1>новое в {v}</1>",
+ "Android keeps your sculpt": "Android сохраняет ваш скульпт"
 }
