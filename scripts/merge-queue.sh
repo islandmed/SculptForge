@@ -270,6 +270,10 @@ land_staging() { # land_staging [--hotfix] [--with CMD] [REF]
     fi
     t0=$(date +%s)
     say "staging ${sha:0:8} ($(git log -1 --format=%s "$sha" | cut -c1-60)) on main $(git rev-parse --short origin/main)"
+    # release.sh --stage exports before_staging_push: input's go is used up here, after every check that can still stop the push.
+    if declare -F before_staging_push >/dev/null; then
+        before_staging_push "$sha" || die "nothing was pushed: ${sha:0:8} has no go from input, or it could not be written down (above)"
+    fi
     git push -q --force origin "$sha:refs/heads/staging"
     git fetch -q origin staging
     # The push itself starts Packages on staging (packages.yml on: push). Not waited for: a red Packages run doesn't

@@ -187,16 +187,62 @@ STAGING_LOCK="$(git rev-parse --git-common-dir)/sf-staging"
 # Releases go out in batches (owner 12-21): no stage and no new tag of any version, hotfixes and betas too, without input's go for that
 # version. The go is a file input writes, one line "input: <why>"; nobody else writes it. A stage asks before the locks and hold-main, step
 # tag again (a bump landed with --only bump --staged, or a beta, never went through --stage). SF_BATCH_GO: the folder (tests).
+# A go is good for one staged commit (12-22: a second cut of 0.16.22 started from a go its stage had already used). Right before the push
+# to staging it moves to used/X.Y.Z and gets "staged: <sha> <date>"; a restage appends, nothing is ever overwritten. The commit staged
+# last may be staged again and tagged with that record; any other commit needs a new go. Without a stage the tag uses the go up
+# ("tagged: <sha>"). Input withdraws a go by deleting the file, used or not.
 BATCH_GO=${SF_BATCH_GO:-$HOME/Work/.sf/state/batch-go}
-batch_go() {
-    if ! grep -qE '^input: *[^ ]' "$BATCH_GO/$V" 2>/dev/null; then
-        printf '%s\n' "no go for $V: releases go out in batches, when input says so ($BATCH_GO/$V is missing or has no \"input: <why>\" line)" \
+go_unused() { grep -qE '^input: *[^ ]' "$BATCH_GO/$V" 2>/dev/null; }
+go_last() { sed -nE 's/^(staged|tagged): ([0-9a-f]{40,64})( .*)?$/\2/p' "$BATCH_GO/used/$V" 2>/dev/null | tail -1 || true; } # the commit the used go stands for
+go_refuse() { # go_refuse SHA
+    local last
+    last=$(go_last)
+    if [ -n "$last" ]; then
+        printf '%s\n' "no go for $V at ${1:0:8}: input's go was used for ${last:0:8} ($BATCH_GO/used/$V), and another commit needs a new one" \
+            "  stage or tag ${last:0:8} itself, or ask input for a new go ($BATCH_GO/$V)" >&2
+    else
+        printf '%s\n' "no go for $V: releases go out in batches, when input says so ($BATCH_GO/$V is missing or has no \"input: <why>\" line; input withdraws a go by deleting it, there or in used/)" \
             "  approved branches keep landing on main without a release; ask input (a crash, lost work, a security hole or a store blocker can't wait)" >&2
-        exit 2
     fi
+}
+# go_use SHA WORD: uses the go up for SHA (WORD: staged or tagged). Fails, with the reason, when there is none for SHA or it can't be written down.
+# merge-queue.sh calls it through before_staging_push, so it prints and returns, never exits.
+go_use() {
+    local used="$BATCH_GO/used/$V" new
+    if go_unused; then
+        new="$used.new.$$"
+        { mkdir -p "$BATCH_GO/used" && mv "$BATCH_GO/$V" "$new" && { [ ! -s "$used" ] || [ -z "$(tail -c1 "$used")" ] || echo >> "$used"; } &&
+            cat "$new" >> "$used" && { [ -z "$(tail -c1 "$used")" ] || echo >> "$used"; } && rm -f "$new"; } ||
+            { echo "input's go for $V could not be moved to $used: fix that folder$([ ! -e "$new" ] || echo ", then mv $new $BATCH_GO/$V")" >&2; return 1; }
+    elif [ "$(go_last)" != "$1" ]; then
+        go_refuse "$1"; return 1
+    fi
+    printf '%s: %s %s\n' "$2" "$1" "$(date '+%F %H:%M')" >> "$used" && [ "$(go_last)" = "$1" ] ||
+        { echo "$used could not be written: ${1:0:8} is not on record as $2" >&2; return 1; }
+}
+before_staging_push() { go_use "$1" staged; } # exported to scripts/merge-queue.sh
+# go_landed SHA: while an earlier version was promoted, main got its paperwork, and the queue landed SHA merged with that (checked there:
+# paperwork only). Main, which the promote tags, is then that merge: on record too.
+go_landed() {
+    local c
+    git fetch -q origin main && c=$(git rev-parse origin/main) || return 1
+    [ "$c" != "$1" ] && [ "$(git rev-parse -q --verify "$c^1")" = "$1" ] && git rev-parse -q --verify "$c^2" >/dev/null || return 0
+    printf 'staged: %s %s (%s + the paperwork main got meanwhile)\n' "$c" "$(date '+%F %H:%M')" "${1:0:8}" >> "$BATCH_GO/used/$V" && [ "$(go_last)" = "$c" ]
+}
+stage_go() { # before the locks: an unused go, or a restage of the commit staged last (go_use asks again at the push)
+    local head
+    if go_unused; then echo "   go for $V: $(grep -m1 -E '^input: ' "$BATCH_GO/$V")"; return; fi
+    head=$(git rev-parse HEAD)
+    [ -z "$HOTFIX" ] || head=$(git rev-parse -q --verify "refs/heads/hotfix/$V" || echo "$head")
+    [ "$(go_last)" = "$head" ] || { go_refuse "$head"; exit 2; }
+    echo "   go for $V: used for ${head:0:8}, which is staged again"
+}
+tag_go() { # tag_go SHA: the commit staged last, or an unused go for a commit that was never staged and then replaced
+    if [ "$(go_last)" = "$1" ]; then echo "   go for $V: used for ${1:0:8}"; return; fi
+    go_unused && ! grep -qE "^staged: $1( |\$)" "$BATCH_GO/used/$V" 2>/dev/null || { go_refuse "$1"; exit 2; }
     echo "   go for $V: $(grep -m1 -E '^input: ' "$BATCH_GO/$V")"
 }
-[ $MODE != stage ] || batch_go
+[ $MODE != stage ] || stage_go
 if [ $MODE != stage ] && [ -z "$STAGED" ]; then
     echo "$$ $(cut -d' ' -f22 /proc/$$/stat 2>/dev/null || echo 0) $V" > "$PROMOTE_LOCK"
     trap 'rm -rf "$work"; [ "$(cut -d" " -f1 "$PROMOTE_LOCK" 2>/dev/null)" = $$ ] && rm -f "$PROMOTE_LOCK"' EXIT
@@ -1042,7 +1088,9 @@ step_stage() {
     # The release's own suite goes first on the PC (pc.sh priority lane), not behind benches (0.11.14 waited for one).
     # A failed staging CI run gets one rerun of its failed jobs (merge-queue.sh wait_ci calls the exported infra_retry); a PC test that
     # failed, then passed on run.py's rerun is logged below. Red twice stays red, named.
-    export REPO V; export -f infra_retry infra_rerun flaky_note run_failed_where server_error gh_watch
+    # Input's go is used up by the merge queue right before its push (before_staging_push): what stops earlier has used nothing.
+    export REPO V BATCH_GO; export -f infra_retry infra_rerun flaky_note run_failed_where server_error gh_watch
+    export -f before_staging_push go_use go_unused go_last go_refuse
     local mq_rc=0 t
     SF_STAGE_CI_REUSED=$reused SF_PC_PRIO=1 "${MERGE_QUEUE:-scripts/merge-queue.sh}" staging ${hot[@]+"${hot[@]}"} ${with:+--with "$with"} "$sha" || mq_rc=$?
     local why   # (run.py: "flaky: NAME passed after retry (<the first failure's line>)")
@@ -1051,6 +1099,8 @@ step_stage() {
         flaky_note "$t" "PC suite, rerun${why:+: $why}"; done
     stage_flaky_summary
     [ $mq_rc = 0 ] || die "staging ${sha:0:8} is red, or main moved (above)" "fix the batch (main moved: merge origin/main), then $(resume bump)"
+    [ "$(go_last)" = "$sha" ] || go_use "$sha" staged || die "${sha:0:8} is not on record as staged with input's go (above)" "$(resume stage)"
+    [ -n "$HOTFIX" ] || go_landed "$sha" || die "$BATCH_GO/used/$V could not be written: main's commit is not on record as staged" "fix that file, then $(resume stage)"
     if [ -n "$HOTFIX" ]; then
         ok "staging is the hotfix head ${sha:0:8} ($V); main did not move; packages.yml is building its packages on the staging push"
         mkdir -p "$HOTFIX_STATE" && printf 'version: %s\nsha: %s\nbase: %s\npicks: %s\nrecord: %s\nstaged: %s\n' \
@@ -1173,9 +1223,9 @@ step_ci() {
 
 step_tag() {
     if gh api "repos/$REPO/git/ref/tags/$T" >/dev/null 2>&1; then ok "$T is already pushed"; return; fi
-    batch_go
     local sha
     sha=$(git rev-parse HEAD)
+    tag_go "$sha"
     if [ -n "$HOTFIX" ]; then # the tag goes on exactly the staged hotfix head, which is staging (main did not move)
         git fetch -q origin staging || die "no staging branch on origin" "$(stage_fix)"
         [ "$sha" = "$(git rev-parse origin/staging)" ] || die "HEAD ${sha:0:8} is not origin/staging $(git rev-parse --short origin/staging)" "staging moved (a train staged since?): stage the hotfix again: $(MODE_FLAG=" --stage --hotfix" resume stage)"
@@ -1190,6 +1240,7 @@ step_tag() {
     fi
     confirm "Tag $T at $(git log -1 --format='%h %s' "$sha") and push it? This publishes SculptForge $V${PRE:+ for members, in $INSIDERS_REPO}." ||
         die "not confirmed" "run again and answer y (or YES=1) once the owner has said ship it for $V"
+    [ "$(go_last)" = "$sha" ] || go_use "$sha" tagged || die "input's go for $V could not be used up (above)" "fix it, then $(resume tag)"
     git rev-parse -q --verify "refs/tags/$T" >/dev/null || git tag "$T" "$sha"
     gitp push -q origin "$T" || die "pushing $T failed" "git push origin $T (check gh auth status)"
     ok "pushed $T"

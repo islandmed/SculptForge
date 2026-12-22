@@ -260,6 +260,7 @@ cat > "$S/bin/mq" <<EOF
 #!/usr/bin/env bash
 echo "\$*" > "$S/mq.args"
 cp "$S/home/Work/.sf/hold-main" "$S/hold-during-stage" # the stage holds main before it moves it
+before_staging_push "\${@: -1}" || exit 1 # as the real queue does right before its push
 git push -q origin "\${@: -1}:refs/heads/staging" "\${@: -1}:refs/heads/main"
 EOF
 chmod +x "$S/bin/mq"
@@ -276,9 +277,11 @@ echo 'input: test batch' > "$go/9.0.1"
 # a red test of the release's words stops the stage before the push
 MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_NOTES_TEST='exit 1' scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "red notes tests passed"
 grep -q 'nothing was pushed' "$S/out.log" && [ ! -e "$S/mq.args" ] || fail "red notes tests: $(cat "$S/out.log")"
+[ -s "$go/9.0.1" ] && [ ! -e "$go/used/9.0.1" ] || fail "a stage that pushed nothing used input's go up"
 MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_NOTES_TEST="touch $S/notes-ran" quiet scripts/release.sh 9.0.1 --stage
 [ -e "$S/notes-ran" ] || fail "--stage didn't run the notes tests"
 staged=$(git rev-parse HEAD)
+[ ! -e "$go/9.0.1" ] && grep -q "^staged: $staged " "$go/used/9.0.1" || fail "the stage did not use input's go up: $(cat "$go/used/9.0.1" 2>&1)"
 # T0's stale_tree on the bump: the note it folded in is named as removed on purpose (from the bump's own list), and only that one
 [ "$(git log -1 --format=%b | grep '^Removed on purpose:')" = "Removed on purpose: changes/promote-test.md" ] || fail "the bump commit names: $(git log -1 --format=%B)"
 python3 tools/ci/no_revert.py --stale "$lost" "$staged" >"$S/out.log" 2>&1 || fail "stale_tree refuses the bump's own deletions: $(cat "$S/out.log")"
@@ -337,10 +340,13 @@ STAGED_ACTOR=mallory scripts/release.sh 9.0.1 --only tag >"$S/out.log" 2>&1 && f
 git -C "$S/origin.git" rev-parse -q --verify v9.0.1 >/dev/null && fail "a refused promotion pushed the tag"
 quiet scripts/release.sh 9.0.1 --only ci
 grep -q "Packages run 77 built and tested 9.0.1" "$S/out.log" || fail "promote ci: $(cat "$S/out.log")"
-mv "$go/9.0.1" "$go/away" # no tag without input's go either: a bump can reach main without --stage
+mv "$go/used/9.0.1" "$go/away" # no tag without input's go either: a bump can reach main without --stage
 scripts/release.sh 9.0.1 --only tag >"$S/out.log" 2>&1 && fail "tagged without input's go"
 grep -q 'no go for 9.0.1' "$S/out.log" && ! git -C "$S/origin.git" rev-parse -q --verify refs/tags/v9.0.1 >/dev/null || fail "tag without a go: $(cat "$S/out.log")"
-mv "$go/away" "$go/9.0.1"
+{ cat "$go/away"; echo "staged: $notes_main 2026-01-01 00:00"; } > "$go/used/9.0.1" # another commit was staged after this one
+scripts/release.sh 9.0.1 --only tag >"$S/out.log" 2>&1 && fail "tagged a commit that is not the one staged last"
+grep -q "was used for ${notes_main:0:8}" "$S/out.log" || fail "tag of an older stage: $(cat "$S/out.log")"
+mv "$go/away" "$go/used/9.0.1"
 quiet scripts/release.sh 9.0.1 --only tag
 [ "$(git -C "$S/origin.git" rev-parse 'v9.0.1^{commit}')" = "$staged" ] || fail "v9.0.1 doesn't tag the staged commit"
 # The headline check still asks the CMO (the stand-in got it, so nothing real did). It runs in the background.
