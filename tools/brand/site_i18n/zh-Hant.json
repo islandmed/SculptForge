@@ -1785,5 +1785,9 @@
  "Android keeps your sculpt <1>new in {v}</1>": "Android 會保留你的雕刻 <1>{v} 新增</1>",
  "Android keeps your sculpt": "Android 會保留你的雕刻",
  "A role leaves this page when its posting closes or after <1/> days. \"New\" marks roles we first saw in the last <2/> days. SculptForge isn't affiliated with these companies.": "當職缺關閉或超過 <1/> 天後，即會從本頁移除。「New」標示最近 <2/> 天內首次發現的職缺。SculptForge 與上述公司並無隸屬關係。",
- "New this week (<1/>)": "本週新增 (<1/>)"
+ "New this week (<1/>)": "本週新增 (<1/>)",
+ "More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them": "新增 50 多種材質；儲存的參數化頭部重新開啟時，滑桿保持在你設定的位置",
+ "More than 50 new materials, Parametric Head keeps your sliders <1>new in {v}</1>": "新增 50 多種材質，參數化頭部會保留你的滑桿 <1>{v} 新增</1>",
+ "More than 50 new materials": "新增 50 多種材質",
+ "Parametric Head keeps your sliders": "參數化頭部會保留你的滑桿"
 }
