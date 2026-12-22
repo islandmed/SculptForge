@@ -222,12 +222,15 @@ go_use() {
 }
 before_staging_push() { go_use "$1" staged; } # exported to scripts/merge-queue.sh
 # go_landed SHA: while an earlier version was promoted, main got its paperwork, and the queue landed SHA merged with that (checked there:
-# paperwork only). Main, which the promote tags, is then that merge: on record too.
+# paperwork only). Main, which the promote tags, is then that merge: on record too, after the same check. A branch landed on top is refused.
 go_landed() {
     local c
-    git fetch -q origin main && c=$(git rev-parse origin/main) || return 1
+    git fetch -q origin main && c=$(git rev-parse origin/main) || { echo "origin/main could not be read" >&2; return 1; }
     [ "$c" != "$1" ] && [ "$(git rev-parse -q --verify "$c^1")" = "$1" ] && git rev-parse -q --verify "$c^2" >/dev/null || return 0
-    printf 'staged: %s %s (%s + the paperwork main got meanwhile)\n' "$c" "$(date '+%F %H:%M')" "${1:0:8}" >> "$BATCH_GO/used/$V" && [ "$(go_last)" = "$c" ]
+    python3 tools/release/paperwork_only.py --post-tag "$1" "$c" >&2 ||
+        { echo "main ${c:0:8} is a merge on the staged ${1:0:8} that brings more than release paperwork (above)" >&2; return 1; }
+    printf 'staged: %s %s (%s + the paperwork main got meanwhile)\n' "$c" "$(date '+%F %H:%M')" "${1:0:8}" >> "$BATCH_GO/used/$V" && [ "$(go_last)" = "$c" ] ||
+        { echo "$BATCH_GO/used/$V could not be written" >&2; return 1; }
 }
 stage_go() { # before the locks: an unused go, or a restage of the commit staged last (go_use asks again at the push)
     local head
@@ -1088,11 +1091,18 @@ step_stage() {
     # The release's own suite goes first on the PC (pc.sh priority lane), not behind benches (0.11.14 waited for one).
     # A failed staging CI run gets one rerun of its failed jobs (merge-queue.sh wait_ci calls the exported infra_retry); a PC test that
     # failed, then passed on run.py's rerun is logged below. Red twice stays red, named.
-    # Input's go is used up by the merge queue right before its push (before_staging_push): what stops earlier has used nothing.
-    export REPO V BATCH_GO; export -f infra_retry infra_rerun flaky_note run_failed_where server_error gh_watch
-    export -f before_staging_push go_use go_unused go_last go_refuse
+    export REPO V; export -f infra_retry infra_rerun flaky_note run_failed_where server_error gh_watch
     local mq_rc=0 t
-    SF_STAGE_CI_REUSED=$reused SF_PC_PRIO=1 "${MERGE_QUEUE:-scripts/merge-queue.sh}" staging ${hot[@]+"${hot[@]}"} ${with:+--with "$with"} "$sha" || mq_rc=$?
+    # Input's go is used up by the merge queue right before its push (before_staging_push): what stops earlier has used nothing.
+    # A hotfix checkout has its base tag's merge-queue.sh, and up to v0.16.22 that one never asks: the go is used up here, before it pushes.
+    local mq=${MERGE_QUEUE:-scripts/merge-queue.sh}
+    if grep -q before_staging_push "$mq"; then
+        export BATCH_GO; export -f before_staging_push go_use go_unused go_last go_refuse
+    else
+        go_use "$sha" staged || die "${sha:0:8} has no go from input, or it could not be written down (above); nothing was pushed" "$(resume stage)"
+    fi
+    SF_STAGE_CI_REUSED=$reused SF_PC_PRIO=1 "$mq" staging ${hot[@]+"${hot[@]}"} ${with:+--with "$with"} "$sha" || mq_rc=$?
+    export -n BATCH_GO; export -fn before_staging_push go_use go_unused go_last go_refuse
     local why   # (run.py: "flaky: NAME passed after retry (<the first failure's line>)")
     for t in $(sed -n 's/^flaky: \([^ ]*\).*/\1/p' "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | sort -u); do
         why=$(sed -n "s/^flaky: $t passed after retry (\(.*\))\$/\1/p" "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | head -1 | tr '|' '/')
@@ -1100,7 +1110,7 @@ step_stage() {
     stage_flaky_summary
     [ $mq_rc = 0 ] || die "staging ${sha:0:8} is red, or main moved (above)" "fix the batch (main moved: merge origin/main), then $(resume bump)"
     [ "$(go_last)" = "$sha" ] || go_use "$sha" staged || die "${sha:0:8} is not on record as staged with input's go (above)" "$(resume stage)"
-    [ -n "$HOTFIX" ] || go_landed "$sha" || die "$BATCH_GO/used/$V could not be written: main's commit is not on record as staged" "fix that file, then $(resume stage)"
+    [ -n "$HOTFIX" ] || go_landed "$sha" || die "main's commit is not on record as staged with input's go (above)" "fix what it names, then $(resume stage)"
     if [ -n "$HOTFIX" ]; then
         ok "staging is the hotfix head ${sha:0:8} ($V); main did not move; packages.yml is building its packages on the staging push"
         mkdir -p "$HOTFIX_STATE" && printf 'version: %s\nsha: %s\nbase: %s\npicks: %s\nrecord: %s\nstaged: %s\n' \

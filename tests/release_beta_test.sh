@@ -303,8 +303,10 @@ if [ -x "$REAL_HOME/Work/.sf/sitepush.sh" ]; then
 fi
 # a stage that stops (merge queue red) leaves hold-main and says how to lift it
 printf '#!/bin/sh\nexit 1\n' > "$S/bin/mq-red"; chmod +x "$S/bin/mq-red"
+records=$(grep -c '^staged: ' "$go/used/9.0.1") # (mq-red never asks for the go, like the queue of a tag up to v0.16.22)
 MERGE_QUEUE=$S/bin/mq-red STAGE_WITH= STAGE_NOTES_TEST='exit 3' scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a red staging passed"
 [ -f "$HOLD" ] || fail "an aborted stage lifted hold-main"
+[ "$(grep -c '^staged: ' "$go/used/9.0.1")" = $((records + 1)) ] || fail "a red stage with an older merge queue did not record its commit"
 grep -q 'the PC is unreachable' "$S/out.log" || fail "an unreachable PC wasn't named: $(cat "$S/out.log")"
 grep -q "hold-main stays set.*rm $HOLD" "$S/out.log" || fail "no lift message after an aborted stage: $(tail -5 "$S/out.log")"
 # the hold functions: a hand-set hold is never replaced or lifted; another version's promote leaves ours; ours is lifted by its promote

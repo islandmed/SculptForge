@@ -273,6 +273,8 @@ land_staging() { # land_staging [--hotfix] [--with CMD] [REF]
     # release.sh --stage exports before_staging_push: input's go is used up here, after every check that can still stop the push.
     if declare -F before_staging_push >/dev/null; then
         before_staging_push "$sha" || die "nothing was pushed: ${sha:0:8} has no go from input, or it could not be written down (above)"
+        # Not for what runs from here on: a suite in --with tests this script, and would ask the real go folder about its made-up commits.
+        unset -f before_staging_push go_use go_unused go_last go_refuse; unset BATCH_GO
     fi
     git push -q --force origin "$sha:refs/heads/staging"
     git fetch -q origin staging
