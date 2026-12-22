@@ -80,7 +80,10 @@ struct PieceCheck {
     bool passes() const { return defects() == 0 && farthest <= 2.0f && most <= 1.0f; }
     bool betterThan(const PieceCheck& o) const { return defects() != o.defects() ? defects() < o.defects() : farthest < o.farthest; }
 };
-PieceCheck checkPiece(const QuadMesh& result, const WorkMesh& piece, const TriangleBVH& surface, float h);
+// `step` (optional) gets the fraction done, on the calling thread only; once it returned false the check stops, unfinished: the caller
+// knows it was cancelled and must not use it.
+PieceCheck checkPiece(const QuadMesh& result, const WorkMesh& piece, const TriangleBVH& surface, float h,
+                      const std::function<bool(float)>& step = {});
 
 // The same at a high Target (QRemeshOptions::layoutQuads, core/QRemeshLayered.cpp): a layout of some ten thousand quads from
 // remeshPieceV2, each refined into n x n on the sculpt. A low Target goes to remeshPieceV2 as it is. False only when

@@ -84,6 +84,8 @@ struct ProxySource {
     // Cancel (gh#226): asked on the calling thread between passes; true stops the build early (the caller checks it
     // again and drops the unfinished proxy). Empty: never.
     std::function<bool()> cancelled;
+    // How far preDecimate is (0..1), told on the calling thread just before it asks `cancelled`. Empty: nobody asks.
+    std::function<void(float)> progressed;
 };
 
 // Dense sculpts: the piece cut into spatial blocks, each decimated towards `edge` on its own thread (vertices shared

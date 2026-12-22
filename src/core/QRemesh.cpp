@@ -2608,7 +2608,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
     }
     st.method = opt.method;
     st.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    if (opt.measureQuality) st.quality = quadQuality(m, &source);
+    if (opt.measureQuality) st.quality = quadQuality(m, &source, asked); // (Cancel is asked inside; stopped, the report below says so)
     if (stats) *stats = st;
     if (!report(1.0f)) return false; // (a Cancel at the very end writes nothing either)
     out = std::move(m);

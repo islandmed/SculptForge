@@ -1433,6 +1433,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
     ps.keepGroups = opt.keepGroups;
     ps.blocksFromSurface = opt.layoutQuads > 0;
     ps.cancelled = isCancelled;
+    ps.progressed = [&](float f) { at = 0.08f + 0.12f * f; }; // (called and read on this thread only)
     // About three proxy edges per quad edge, at most ~400k proxy triangles.
     const float minEdge = float(std::sqrt(area / (0.433 * 400000.0)));
     const float L0 = std::max(h0 / tune("SF_QR2_DENSITY", density), minEdge);

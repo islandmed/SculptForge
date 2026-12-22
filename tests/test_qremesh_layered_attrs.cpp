@@ -447,7 +447,10 @@ TEST(qremesh_layered_attrs_invariant_automatic_carries_everything) {
     std::string error;
     CHECK(planQRemeshCommand(doc, {{"target", 1.5 * kQRemeshLayeredFrom}, {"keep_groups", true}}, plan, error));
     CHECK(plan.options.layoutQuads == 0);
-    CHECK(runQRemeshCommand(plan, done, error, {}));
+    std::vector<float> bar;
+    const QRemeshCommandPlan again = plan;
+    CHECK(runQRemeshCommand(plan, done, error, [&](float f) { return bar.push_back(f), true; }));
+    CHECK(std::is_sorted(bar.begin(), bar.end()));
     std::printf("  %zu pieces by the refined layout, %zu refused, %zu to legacy%s\n", done.stats.layeredPieces, done.stats.layeredRefused,
                 done.stats.fallbackPieces, done.notes.c_str());
     CHECK(done.stats.layeredPieces == 1 && done.stats.layeredRefused == 0);
@@ -461,4 +464,16 @@ TEST(qremesh_layered_attrs_invariant_automatic_carries_everything) {
     std::printf("  paint off by %.4f at most, %zu triangles in the wrong group\n", double(paint), wrongGroup);
     CHECK(paint < 0.01f);
     CHECK(wrongGroup == 0);
+    // A Cancel while the layout is refined, checked or measured ends the run there; it isn't taken for a refused layout.
+    for (float at : {0.7f, 0.75f, 0.8f}) {
+        QRemeshCommandPlan p = again;
+        QRemeshCommandResult none;
+        size_t after = 0;
+        CHECK(!runQRemeshCommand(p, none, error, [&](float f) {
+            after += f >= at;
+            return f < at;
+        }));
+        CHECK(error.find("cancelled") != std::string::npos);
+        CHECK(after <= 2);
+    }
 }

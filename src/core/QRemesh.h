@@ -111,7 +111,8 @@ struct QuadQuality {
     bool measured = false;          // distances filled in
 };
 // Valences and angles of `mesh` (faces as exported); with `source`, also the distances to it.
-QuadQuality quadQuality(const Mesh& mesh, const Mesh* source = nullptr);
+// `goOn` (optional) is asked on the calling thread as it works; once false the rest is left out (the caller drops the result).
+QuadQuality quadQuality(const Mesh& mesh, const Mesh* source = nullptr, const std::function<bool()>& goOn = {});
 
 struct QRemeshStats {
     size_t quads = 0, triangles = 0; // faces of the result (triangles only for degenerate leftovers)
