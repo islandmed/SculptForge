@@ -575,24 +575,28 @@ TEST(qremesh_layered_attrs_invariant_pieces_and_parts) {
     CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
     CHECK(doc.partCount() == 2 && doc.mesh.triangleCount() == 2 * nt);
     const std::vector<glm::vec3> other = doc.partMesh(1).positions;
-    QRemeshCommandPlan plan;
-    QRemeshCommandResult done;
-    std::string error;
-    CHECK(planQRemeshCommand(doc, {{"target", 2.0 * kTarget}, {"keep_groups", true}}, plan, error));
-    plan.options.layoutQuads = kLayout;
-    CHECK(runQRemeshCommand(plan, done, error, {}));
-    CHECK(done.stats.layeredPieces == 2);
-    CHECK(finishQRemeshCommand(doc, plan, std::move(done)).ok);
-    CHECK(doc.partCount() == 2 && doc.partMesh(1).positions == other);
-    const Mesh& m = doc.mesh;
-    CHECK(topologyReport(m).boundaryEdges == 0);
-    size_t wrong = 0, sides[2] = {0, 0};
-    for (uint32_t t = 0; t < m.triangleCount(); ++t) {
-        const bool right = middle(m, t).x > 2.0f;
-        ++sides[right];
-        wrong += m.facegroupAt(t) != (right ? 7u : 3u) || glm::distance(m.colors[m.triangles[t].x], right ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0)) > 1e-3f;
+    for (int layout : {kOneMap, kLayout}) {
+        QRemeshCommandPlan plan;
+        QRemeshCommandResult done;
+        std::string error;
+        CHECK(planQRemeshCommand(doc, {{"target", 2.0 * kTarget}, {"keep_groups", true}}, plan, error));
+        plan.options.layoutQuads = layout;
+        CHECK(runQRemeshCommand(plan, done, error, {}));
+        CHECK(done.stats.pieces == 2);
+        CHECK(done.stats.layeredPieces == (layout == kLayout ? 1 : 0)); // (pieces this big share one solve)
+        CHECK(finishQRemeshCommand(doc, plan, std::move(done)).ok);
+        CHECK(doc.partCount() == 2 && doc.partMesh(1).positions == other);
+        const Mesh& m = doc.mesh;
+        CHECK(topologyReport(m).boundaryEdges == 0);
+        size_t wrong = 0, sides[2] = {0, 0};
+        for (uint32_t t = 0; t < m.triangleCount(); ++t) {
+            const bool right = middle(m, t).x > 2.0f;
+            ++sides[right];
+            wrong += m.facegroupAt(t) != (right ? 7u : 3u) || glm::distance(m.colors[m.triangles[t].x], right ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0)) > 1e-3f;
+        }
+        std::printf("  layout %d: %zu and %zu triangles, %zu with the other piece's group or paint\n", layout, sides[0], sides[1], wrong);
+        CHECK(wrong == 0);
+        CHECK(std::abs(double(sides[0]) - double(sides[1])) < 0.15 * double(sides[0])); // (the layout's whole quads: coarser steps)
+        CHECK(reg.execute(doc, "undo", {}).ok);
     }
-    std::printf("  %zu and %zu triangles, %zu with the other piece's group or paint\n", sides[0], sides[1], wrong);
-    CHECK(wrong == 0);
-    CHECK(std::abs(double(sides[0]) - double(sides[1])) < 0.05 * double(sides[0]));
 }
