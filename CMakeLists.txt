@@ -753,6 +753,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelHardwareTier.cpp
     src/app/CrashLog.cpp
     src/app/App.cpp
+    src/app/AppLifecycle.cpp
     src/app/Precision.cpp
     src/app/AsyncStroke.cpp
     src/app/Demo.cpp
@@ -1930,6 +1931,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_header\\.sfui$") # (1280x720, 1440, 2880 below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_bar\\.sfui$") # (1440 and 2880 below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_calm(_ipad11|_phone)?\\.sfui$") # (1280x720, 1440, 2880, an iPad and a phone, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_shelf_add(_ipad|_phone)?\\.sfui$") # (1440, 2880, an iPad held upright and a phone, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_(bench_strip(_narrow)?|declutter|pins(_budget)?)\\.sfui$") # (1280x720, 1440, 2880 and a narrow 1100 px window, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_(figure(_ipad11|_rightclick)?|glass)\\.sfui$") # (1280x720, 1440, 2880 and an iPad, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_phone(_wide)?\\.sfui$") # (6.1 and 6.7 inch phones, upright and sideways, below)
@@ -2061,6 +2063,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(preview_2027_calm_1440 preview_2027_calm --size 1440x900)
     sculptforge_ui_test(preview_2027_calm_2880 preview_2027_calm --size 2880x1800)
     sculptforge_ui_test(preview_2027_calm_ipad11 preview_2027_calm_ipad11 --size 2388x1668)
+    sculptforge_ui_test(preview_2027_shelf_add_1440 preview_2027_shelf_add --size 1440x900)
+    sculptforge_ui_test(preview_2027_shelf_add_2880 preview_2027_shelf_add --size 2880x1800)
+    sculptforge_ui_test(preview_2027_shelf_add_ipad preview_2027_shelf_add_ipad --size 1668x2388)
+    sculptforge_ui_test(preview_2027_shelf_add_phone preview_2027_shelf_add_phone --size 1179x2556) # (no shelves: no shelf rows)
     sculptforge_ui_test(preview_2027_header_1280 preview_2027_header --size 1280x720)
     sculptforge_ui_test(preview_2027_header_1440 preview_2027_header --size 1440x900)
     sculptforge_ui_test(preview_2027_header_2880 preview_2027_header --size 2880x1800)
@@ -3316,9 +3322,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME portable_data COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sculptforge>
              -DDIR=${CMAKE_CURRENT_BINARY_DIR}/portable-data-test -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/portable_data.cmake)
     # The Welcome back card stays unanswered until restored or declined, across quits, kills and autosaves (the real app and
-    # UI test runs on one settings folder: tests/recovery/check_recovery_card.py; three parts, each well under the 20 s budget).
+    # UI test runs on one settings folder: tests/recovery/check_recovery_card.py; each part well under the 20 s budget).
     if(UNIX AND NOT APPLE AND Python3_Interpreter_FOUND)
-      foreach(half answer answered held copies)
+      foreach(half answer answered held copies background)
         add_test(NAME ui_recovery_unanswered_${half} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery/check_recovery_card.py
                  $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/recovery-card-test-${half} ${half})
         set_tests_properties(ui_recovery_unanswered_${half} PROPERTIES LABELS ui TIMEOUT 300)

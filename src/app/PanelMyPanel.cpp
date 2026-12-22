@@ -647,13 +647,7 @@ void App::finishMyPanelDrag() {
         if (target == ui::HostMyPanel) {
             if (myPanelAdd(pinned, int(layout_.myPanel.size()))) status_ = "Added to My Panel";
         } else if (const std::string item = shelfItemForEntry(pinned); !item.empty()) {
-            auto& list = target == ui::ShelfTop     ? layout_.topShelf
-                         : target == ui::ShelfLeft  ? layout_.leftShelf
-                         : target == ui::ShelfRight ? layout_.rightShelf
-                                                    : layout_.bottomShelf;
-            list.push_back(item);
-            status_ = "Added to the shelf";
-            noteLayoutChanged();
+            addToShelf(target == ui::ShelfTop ? kShelfTop : target == ui::ShelfLeft ? kShelfLeft : target == ui::ShelfRight ? kShelfRight : kShelfBottom, item);
         }
     }
     if (myPanelWindowDrop_.pending && ImGui::GetTime() - myPanelWindowDrop_.since > 3.0) { // its window never drew (minimised): at the end

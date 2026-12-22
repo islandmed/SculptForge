@@ -329,13 +329,12 @@ void App::initProject() {
 void App::findRecovery() {
     recoveryFile_ = recovery::offered(prefDir_);
     offerRestore_ = recoveryUnanswered_ = !recoveryFile_.empty();
-#ifdef SF_IOS
-    // (iPadOS ends apps without a clean quit; a sculpt saved on the way to the background comes back without the crash prompt)
+    // (iPadOS and Android end apps without a clean quit; a sculpt saved on the way to the background comes back without the crash
+    // prompt. Only those two write the marker: App::saveForBackground)
     std::error_code ec, ec3;
     const auto saved = std::filesystem::last_write_time(fsPath(recoveryFile_), ec);
     const auto bgSaved = std::filesystem::last_write_time(fsPath(prefDir_ + "background_saved"), ec3);
     if (background::restoresQuietly(offerRestore_, !ec3, saved, bgSaved)) offerRestore_ = false, restoreQuietly_ = true;
-#endif
     recoveryHeld_ = offerRestore_ || restoreQuietly_;
 }
 
@@ -1190,7 +1189,7 @@ void App::drawProjectPopups() {
         ImGui::EndPopup();
     }
 
-    if (restoreQuietly_) { // (the iPad: saved on the way to the background, BackgroundRestore.h)
+    if (restoreQuietly_) { // (the iPad, Android: saved on the way to the background, BackgroundRestore.h)
         restoreQuietly_ = false;
         restoreAutosave();
     }
