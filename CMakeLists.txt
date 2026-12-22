@@ -2664,6 +2664,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # contrast on the orange, nothing past the window's edge; at the sizes of the owner's video (1366, 1920) and a phone.
     sculptforge_ui_test(whats_new_fresh_1366 whats_new_fresh --size 1366x768)
     sculptforge_ui_test(whats_new_fresh_1920 whats_new_fresh --size 1920x1080)
+    sculptforge_ui_test(whats_new_fresh_2880 whats_new_fresh --size 2880x1800)
     sculptforge_ui_test(whats_new_fresh_phone whats_new_fresh --size 800x1280)
     # The panel's body is opaque from its first frame (tests/ui/whats_new_no_see_through.sfui), at the sizes of the owner's PC.
     sculptforge_ui_test(whats_new_no_see_through_1366 whats_new_no_see_through --size 1366x768)
