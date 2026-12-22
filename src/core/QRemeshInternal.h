@@ -15,10 +15,15 @@
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
+
+namespace sf {
+class SegmentBVH;
+}
 
 namespace sf::qr {
 
@@ -56,5 +61,12 @@ struct FieldPieceResult {
 bool remeshPieceV2(const WorkMesh& piece, int axis, double wantQuads, const QRemeshOptions& opt, float diag,
                    const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
                    FieldPieceResult& out, bool& cancelled);
+
+// Symmetry: closes the bites of a half's open boundary (paths of open edges that leave the plane, within `onPlaneWithin` of
+// it, and come back) with quads, so the mirror image leaves no slit across the middle; a path that mostly runs within
+// `openReach` of `modelOpen` (the model's own open edges off the plane) is kept. Returns the bites closed. Both methods.
+inline constexpr size_t kMaxBitePoints = 512;
+size_t closeSymmetryBites(std::vector<glm::vec3>& P, std::vector<glm::uvec4>& quads, const std::vector<glm::uvec3>& tris, int axis,
+                          float onPlaneWithin, const SegmentBVH* modelOpen, float openReach);
 
 } // namespace sf::qr
