@@ -249,13 +249,18 @@ bool dabKeepsVisibleOnly(const DabParams& p);
 // keepVisibleSurface's test for one vertex `v` (unit `toward` = from it to the camera): false when it faces well away or a
 // triangle covers it. `radius` sets the hair it lifts the ray by. Mesh normals must be current. Also the Mask shapes' (core/Masking.h).
 bool visibleAlong(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3& toward, float radius);
-// Covered front (Sculpt.cpp dropCoveredFront; `shell`: each vertex's shell, Sculptor::shellsOf, when the mesh has several: then a covered
+// Covered front (Sculpt.cpp dropCoveredFront; `shells`: gives each vertex's shell, Sculptor::shellsOf, or null when the mesh has one; asked only once a
+// sampled vertex is covered, for working them out reads the whole mesh. With several a covered
 // vertex is dropped when the triangle in its way is of another shell, whatever the region's size; none: the region's pieces answer): drops from `verts` every vertex that faces the camera but lies under ANOTHER shell of the
 // model (the inside of one sphere under the sphere crossing it), found by a ray towards the camera and the region's own pieces (a fold of
 // the same surface stays). A sample of rays first: a one-shell model pays a few rays. Past kCoverMaxRegion vertices it does nothing. Returns
 // how many it dropped. Sculptor::dab's plane and moves, the micro levels' triangles (dropCoveredTriangles) and the fused batches take it.
+using CoverShells = std::function<const std::vector<uint32_t>*()>;
 size_t dropCoveredFront(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts,
-                        const std::vector<uint32_t>* shell = nullptr);
+                        const CoverShells& shells = {});
+// The shells of a mesh (pieces connected by triangle edges): each vertex's shell in `id`, numbered by first vertex, ~0u for one that no
+// triangle uses. Returns how many. Reads the whole mesh, on the pool; the same every run.
+uint32_t meshShells(const Mesh& mesh, std::vector<uint32_t>& id);
 // The same for base triangles (a micro level's dab): a triangle with two or more corners covered leaves `tris`.
 size_t dropCoveredTriangles(const Mesh& mesh, const BVH& bvh, const glm::vec3& viewDir, float radius, std::vector<uint32_t>& tris);
 // Along the normal (from the discussions: Move, Tendril, Elastic Tendril and Elastic Grab with Alt): the
@@ -509,6 +514,8 @@ public:
     bool adaptiveDabs = false;
     // This stroke's dabs dropped because a brush computed a non-finite offset (displaceAll; gh#229); the app logs it.
     size_t nonFiniteDabs = 0;
+    // Times the mesh's shells were worked out (shellsOf, a pass over the whole mesh): 0 for strokes with nothing covered under them.
+    size_t shellMaps = 0;
     // The same adaptive path (sampled plane, normals from the brush's own derivative, exact ones behind the brush and
     // at the end) without fused batches: on by default (perf plan item 2: the normals were half of a big brush's
     // time). Fused batches stay with adaptiveDabs (Fast Big Brushes, Experimental).

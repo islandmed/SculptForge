@@ -54,6 +54,64 @@ void Sculptor::endBatch(Mesh& mesh, BVH& bvh) {
     batching_ = false;
 }
 
+uint32_t meshShells(const Mesh& mesh, std::vector<uint32_t>& id) {
+    const size_t nv = mesh.vertexCount(), nt = mesh.triangles.size();
+    // Union-find over the triangles' corners, on the pool: a root always hangs under a smaller one, so a parent never exceeds its child, what
+    // each piece ends under is its smallest vertex whatever order the triangles were taken in, and the numbers below (by first vertex)
+    // are the same every run. (Relaxed: a parent read late is still an ancestor, and a link is made only by the exchange that finds its root one.)
+    constexpr size_t kBlock = 32768;
+    constexpr auto kRelaxed = std::memory_order_relaxed;
+    std::vector<std::atomic<uint32_t>> parent(nv);
+    std::vector<std::atomic<uint8_t>> used(nv);
+    poolFor(nv, [&](size_t b, size_t e) {
+        for (size_t v = b; v < e; ++v) parent[v].store(uint32_t(v), kRelaxed), used[v].store(0, kRelaxed);
+    }, kBlock);
+    const auto find = [&](uint32_t v) {
+        for (uint32_t p = parent[v].load(kRelaxed); p != v;) {
+            const uint32_t up = parent[p].load(kRelaxed);
+            if (up != p) parent[v].store(up, kRelaxed);
+            v = p, p = up;
+        }
+        return v;
+    };
+    const auto join = [&](uint32_t a, uint32_t b) {
+        for (;;) {
+            a = find(a), b = find(b);
+            if (a == b) return;
+            if (a < b) std::swap(a, b);
+            uint32_t root = a;
+            if (parent[a].compare_exchange_strong(root, b, kRelaxed)) return;
+        }
+    };
+    poolFor(nt, [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const glm::uvec3& t = mesh.triangles[i];
+            for (int k = 0; k < 3; ++k)
+                if (!used[t[k]].load(kRelaxed)) used[t[k]].store(1, kRelaxed);
+            join(t.x, t.y);
+            join(t.y, t.z);
+        }
+    }, kBlock);
+    // The roots numbered in order (counted per block first), then every vertex its root's number.
+    id.assign(nv, ~0u);
+    std::vector<uint32_t> before((nv + kBlock - 1) / kBlock + 1, 0);
+    const auto isRoot = [&](size_t v) { return used[v].load(kRelaxed) && parent[v].load(kRelaxed) == uint32_t(v); };
+    poolFor(nv, [&](size_t b, size_t e) {
+        for (size_t v = b; v < e; ++v) before[b / kBlock + 1] += isRoot(v);
+    }, kBlock);
+    for (size_t k = 1; k < before.size(); ++k) before[k] += before[k - 1];
+    poolFor(nv, [&](size_t b, size_t e) {
+        uint32_t next = before[b / kBlock];
+        for (size_t v = b; v < e; ++v)
+            if (isRoot(v)) id[v] = next++;
+    }, kBlock);
+    poolFor(nv, [&](size_t b, size_t e) {
+        for (size_t v = b; v < e; ++v)
+            if (const uint32_t root = find(uint32_t(v)); root != uint32_t(v)) id[v] = id[root];
+    }, kBlock);
+    return before.back();
+}
+
 const Sculptor::ShellMap& Sculptor::shellsOf(const Mesh& mesh) {
     ShellMap& m = shells_;
     const size_t nv = mesh.vertexCount(), nt = mesh.triangles.size();
@@ -64,29 +122,8 @@ const Sculptor::ShellMap& Sculptor::shellsOf(const Mesh& mesh) {
         m.id.size() == nv)
         return m;
     m.positions = mesh.positions.data(), m.triangles = mesh.triangles.data(), m.vertices = nv, m.triangleCount = nt, m.sig = sig;
-    // Union-find over the triangles' corners (a pass of 3 finds a triangle: a second for 28M).
-    std::vector<uint32_t> parent(nv);
-    for (size_t v = 0; v < nv; ++v) parent[v] = uint32_t(v);
-    std::vector<uint8_t> used(nv, 0);
-    const auto find = [&](uint32_t v) {
-        while (parent[v] != v) v = parent[v] = parent[parent[v]];
-        return v;
-    };
-    for (const glm::uvec3& t : mesh.triangles) {
-        used[t.x] = used[t.y] = used[t.z] = 1;
-        const uint32_t a = find(t.x), b = find(t.y), c = find(t.z);
-        parent[b] = a;
-        parent[find(c)] = find(a);
-    }
-    m.id.assign(nv, ~0u);
-    std::vector<uint32_t> label(nv, ~0u);
-    m.count = 0;
-    for (size_t v = 0; v < nv; ++v) {
-        if (!used[v]) continue;
-        uint32_t& l = label[find(uint32_t(v))];
-        if (l == ~0u) l = m.count++;
-        m.id[v] = l;
-    }
+    ++shellMaps;
+    m.count = meshShells(mesh, m.id);
     return m;
 }
 
@@ -249,8 +286,10 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
     // Covered by another shell (dropCoveredFront, Sculpt.cpp, for the dab-by-dab path): a vertex facing the camera with a triangle of a
     // DIFFERENT shell between it and the camera is the inside of the shell the brush crosses. It would tilt the plane, set Clay Slab's
     // depth and be moved with the rest; the batch takes it out of the group first. Shells are the mesh's connected pieces (shellsOf), so
-    // a model of one shell (a scan, a head: folds cover themselves) is not tested at all, and a few rays say whether the rest is.
-    if (const ShellMap& sh = shellsOf(mesh); sh.count > 1) {
+    // a model of one shell (a scan, a head: folds cover themselves) has none, and a few rays say whether the rest is. The shells are worked
+    // out only when one of those rays meets something: a pass over the whole mesh is a hitch in the stroke.
+    {
+        const ShellMap* shells = nullptr;
         constexpr float kLift = 0.03f, kFacing = 0.1f; // (Sculpt.cpp's kVisibleLift, kCoveredFacing)
         constexpr size_t kProbe = 96;
         constexpr float kDeepCover = 0.1f; // (of the radius: how far under the other skin a vertex lies before the batch leaves it out)
@@ -260,24 +299,35 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             const float len = glm::length(p0.viewDir);
             if (len < 1e-9f) continue;
             const glm::vec3 parallel = -p0.viewDir / len;
-            const auto coveredByOther = [&](uint32_t v) {
+            // (the triangle over `v`, deep enough to count, or ~0u)
+            const auto coveredBy = [&](uint32_t v) -> uint32_t {
                 glm::vec3 toward = parallel;
                 if (p0.hasEye) {
                     toward = p0.eye - mesh.positions[v];
                     const float d = glm::length(toward);
                     toward = d > 1e-9f ? toward / d : parallel;
                 }
-                if (glm::dot(mesh.normals[v], toward) <= kFacing || sh.id[v] == ~0u) return false;
+                if (glm::dot(mesh.normals[v], toward) <= kFacing) return ~0u;
                 RayHit hit;
-                if (!bvh.raycast(mesh, mesh.positions[v] + toward * (kLift * maxRadius), toward, hit)) return false;
-                const uint32_t other = sh.id[mesh.triangles[hit.triangle].x];
+                if (!bvh.raycast(mesh, mesh.positions[v] + toward * (kLift * maxRadius), toward, hit)) return ~0u;
                 // (not a vertex a hair under the other skin: where the shells cross, which of them is on top changes dab by dab as the batch moves
                 // the surface, and this test is made once for the batch; the dab-by-dab path decides it dab by dab)
-                return other != ~0u && other != sh.id[v] && hit.t > kDeepCover * maxRadius;
+                return hit.t > kDeepCover * maxRadius ? hit.triangle : ~0u;
+            };
+            const auto coveredByOther = [&](uint32_t v) { // (`shells` known)
+                const uint32_t tri = coveredBy(v);
+                if (tri == ~0u) return false;
+                const uint32_t own = shells->id[v], other = shells->id[mesh.triangles[tri].x];
+                return own != ~0u && other != ~0u && other != own;
             };
             const size_t stride = std::max<size_t>(1, g.verts.size() / kProbe);
+            size_t at = 0;
+            while (at < g.verts.size() && coveredBy(g.verts[at]) == ~0u) at += stride;
+            if (at >= g.verts.size()) continue;
+            if (!shells) shells = &shellsOf(mesh);
+            if (shells->count < 2) break;
             bool any = false;
-            for (size_t i = 0; i < g.verts.size() && !any; i += stride) any = coveredByOther(g.verts[i]);
+            for (size_t i = at; i < g.verts.size() && !any; i += stride) any = coveredByOther(g.verts[i]);
             if (!any) continue;
             std::vector<uint8_t> keep(g.verts.size());
             poolFor(g.verts.size(), [&](size_t b, size_t e) {
