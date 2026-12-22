@@ -82,12 +82,17 @@ struct PieceCheck {
     //    such vertices), so those count only in numbers no sound result had;
     //  - torn ones are far beyond that: the head without Symmetry at 200k has 74 loose pieces, 418-644 stray open edges and
     //    78,000 poles (a sound layout: a few hundred), at 400k 11,000 loose pieces.
-    bool torn() const {
-        return extraShells > faces / 50000 || nonManifold > 16 + faces / 5000 || strayOpen > 0 || // (a loose piece or a new hole: never silently) folded + zeroArea > 64 + faces / 50 ||
-               poles > 64 + faces / 25 || farthest > 6.0f;
+    // Broken: never handed over as if all were well (one loose piece or one new hole is enough). Pole-heavy alone (a tenth of the
+    // vertices: the map lost its grid) is worth a second try with the legacy method, and the one with fewer poles stays, but it
+    // is a whole mesh and is never refused.
+    bool broken() const {
+        return extraShells > faces / 50000 || nonManifold > 16 + faces / 5000 || strayOpen > 0 || folded + zeroArea > 64 + faces / 50 ||
+               farthest > 6.0f;
     }
+    bool torn() const { return broken() || poles > 64 + faces / 25; }
     bool betterThan(const PieceCheck& o) const {
-        if (torn() != o.torn()) return !torn();
+        if (broken() != o.broken()) return !broken();
+        if (!broken() && poles != o.poles) return poles < o.poles;
         if (defects() != o.defects()) return defects() < o.defects();
         return farthest < o.farthest;
     }

@@ -2379,7 +2379,9 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             }
             if (ok && !torn && !fr.mesh.quads.empty() && want >= double(kQRemeshCheckedTarget)) {
                 tornCheck = qr::checkPiece(fr.mesh, parts[i], pieceEdge, quick);
-                if (tornCheck.torn()) {
+                if (quick) { // a small Target: the result and the time stay as they were; loose pieces are named in the status line
+                    if (tornCheck.extraShells) ++st.tornKept, st.badLoose += tornCheck.extraShells;
+                } else if (tornCheck.torn()) {
                     if (timing)
                         std::fprintf(stderr, "  piece %zu: Quad Remesh 2's result is torn (%zu loose pieces, %zu stray open edges, %zu non-manifold, %zu folded, "
                                              "%zu poles, farthest %.1f quad edges), trying legacy\n",
@@ -2432,8 +2434,8 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         if (opt.method == QRemeshMethod::V2 && !doneByV2 && tornResult.mesh.quads.empty() && !r.mesh.quads.empty() &&
             want >= double(kQRemeshCheckedTarget)) { // the legacy method stood in for another reason: its result is counted too
             const qr::PieceCheck only = qr::checkPiece(r.mesh, parts[i], pieceEdge, quick);
-            if (only.torn()) {
-                ++(quick ? st.tornKept : st.badPieces), st.badLoose += only.extraShells, st.badOpen += only.strayOpen;
+            if (quick ? only.extraShells > 0 : only.broken()) {
+                ++(quick ? st.tornKept : st.badPieces), st.badLoose += only.extraShells, st.badOpen += quick ? 0 : only.strayOpen;
                 if (timing)
                     std::fprintf(stderr, "  piece %zu: legacy's result is torn (%zu loose pieces, %zu stray open edges, %zu non-manifold, %zu folded, %zu poles, farthest %.1f)\n",
                                  i, only.extraShells, only.strayOpen, only.nonManifold, only.folded + only.zeroArea, only.poles, double(only.farthest));
@@ -2446,14 +2448,14 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
                 other = qr::checkPiece(r.mesh, parts[i], pieceEdge, quick);
                 keepFirst = tornCheck.betterThan(other);
                 if (timing)
-                    std::fprintf(stderr, "  piece %zu: legacy's result: %s (%zu loose pieces, %zu stray open edges, %zu non-manifold, %zu folded, farthest %.1f): %s kept\n",
-                                 i, other.torn() ? "torn too" : "sound", other.extraShells, other.strayOpen, other.nonManifold, other.folded + other.zeroArea,
-                                 double(other.farthest), keepFirst ? "Quad Remesh 2's" : "it is");
+                    std::fprintf(stderr, "  piece %zu: legacy's result: %s (%zu loose pieces, %zu stray open edges, %zu non-manifold, %zu folded, %zu poles, farthest %.1f): %s kept\n",
+                                 i, other.broken() ? "torn too" : "whole", other.extraShells, other.strayOpen, other.nonManifold, other.folded + other.zeroArea,
+                                 other.poles, double(other.farthest), keepFirst ? "Quad Remesh 2's" : "it is");
             }
-            if (keepFirst || other.torn()) {
-                ++(quick ? st.tornKept : st.badPieces);
-                st.badLoose += keepFirst ? tornCheck.extraShells : other.extraShells;
-                st.badOpen += keepFirst ? tornCheck.strayOpen : other.strayOpen;
+            if (const qr::PieceCheck& kept = keepFirst ? tornCheck : other; kept.broken()) {
+                ++st.badPieces;
+                st.badLoose += kept.extraShells;
+                st.badOpen += kept.strayOpen;
             }
             if (keepFirst) {
                 r = std::move(tornResult);
@@ -2483,7 +2485,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         if (st.badLoose) error += " (" + std::to_string(st.badLoose) + " loose " + (st.badLoose == 1 ? "piece" : "pieces") + ")";
         else if (st.badOpen) error += " (" + std::to_string(st.badOpen) + " open " + (st.badOpen == 1 ? "edge" : "edges") + " that the model does not have)";
         error += ". The Part is unchanged. ";
-        error += axis < 0 && opt.targetQuads > 100000 ? "Turn Symmetry on if the model is symmetric, or try a Target of 100,000 or less."
+        error += axis < 0 && opt.targetQuads > 100000 ? "Turn Symmetry on if the model is symmetric, or try a Target of 400,000 or less."
                  : opt.targetQuads > 100000           ? "Try a lower Target (100,000 quads a side came out sound in our tests)."
                                                       : "Try a lower Target, or Voxel Remesh first to clean the surface.";
         if (stats) *stats = st;
@@ -2854,7 +2856,10 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
         const size_t made = closeNewRemeshHoles(source, out);
         if (stats) stats->newHolesClosed = made, stats->boundaryEdges = topologyReport(out).boundaryEdges;
         // A hole that could not be capped is not handed over as if all were well.
-        if (const size_t left = opt.targetQuads >= kQRemeshCountedFrom ? newRemeshHoleEdges(source, out) : 0) {
+        const size_t left = newRemeshHoleEdges(source, out);
+        if (left && opt.targetQuads < kQRemeshCountedFrom) { // a small Target: handed over as before, and the status line says so
+            if (stats) ++stats->tornKept, stats->badOpen += left;
+        } else if (left) {
             error = "Quad Remesh left " + std::to_string(left) + (left == 1 ? " open edge" : " open edges") +
                     " that the model does not have. The Part is unchanged. Try a lower Target, or Symmetry if the model is symmetric.";
             return false;
