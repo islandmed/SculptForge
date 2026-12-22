@@ -24,7 +24,9 @@ Set-Content (Join-Path $content 'sculptforge.exe') 'app'
 Set-Content (Join-Path $content 'portable.txt') ''
 Set-Content (Join-Path $release "$name.exe") 'installer'
 Compress-Archive (Join-Path $release $name) (Join-Path $release "$name.zip")
-$good = ("$name.exe", "$name.zip" | ForEach-Object { (Get-FileHash (Join-Path $release $_) -Algorithm SHA256).Hash.ToLower() + '  ' + $_ }) -join "`n"
+$sha = [Security.Cryptography.SHA256]::Create()
+$good = ("$name.exe", "$name.zip" | ForEach-Object {
+    [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes((Join-Path $release $_)))).Replace('-', '').ToLower() + '  ' + $_ }) -join "`n"
 $global:sums = $good
 
 # As GitHub answers: SHA256SUMS.txt is application/octet-stream, so without -OutFile .Content is bytes, not text.
@@ -35,9 +37,12 @@ function Invoke-WebRequest([Parameter(Position = 0)][string]$Uri, [string]$OutFi
   if ($OutFile) { [IO.File]::WriteAllBytes($OutFile, $bytes) } else { [pscustomobject]@{ Content = $bytes } }
 }
 function Start-Process($FilePath, [switch]$Wait) { $global:started += @([IO.Path]::GetFileName($FilePath)) }
+# (as in a Windows PowerShell that inherited PowerShell 7's module path: the script has to do without it)
+function Get-FileHash { throw 'Get-FileHash is not there' }
+function Expand-Archive { throw 'Expand-Archive does not work there' }
 # (the Start menu shortcut: made nowhere)
 function New-Object([Parameter(Position = 0)]$TypeName, [Parameter(Position = 1)]$ArgumentList, $Property, $ComObject) {
-  if (-not $ComObject) { return Microsoft.PowerShell.Utility\New-Object @PSBoundParameters } # (Expand-Archive makes its own)
+  if (-not $ComObject) { return Microsoft.PowerShell.Utility\New-Object @PSBoundParameters } # (everything else as it is)
   $shortcut = [pscustomobject]@{ TargetPath = '' } | Add-Member -PassThru ScriptMethod Save { }
   [pscustomobject]@{ Shortcut = $shortcut } | Add-Member -PassThru ScriptMethod CreateShortcut { param($path) $this.Shortcut }
 }
@@ -57,6 +62,10 @@ try {
   if ($portable) {
     $e = Run @{ Portable = $true }
     Check ($e -eq '' -and (Test-Path (Join-Path $installed 'bin/sculptforge.exe'))) "the portable zip is installed when its checksum matches ($e)"
+    New-Item -ItemType Directory -Force (Join-Path $work "sculptforge-0.0.1/$name/bin") | Out-Null
+    Set-Content (Join-Path $work "sculptforge-0.0.1/$name/bin/sculptforge.exe") 'left by a stopped run'
+    $e = Run @{ Portable = $true }
+    Check ($e -eq '' -and (Get-Content (Join-Path $installed 'bin/sculptforge.exe')) -eq 'app') "a second install over the first, after a stopped run ($e)"
     Check ((Test-Path $installed) -and -not (Test-Path (Join-Path $installed 'bin/portable.txt'))) 'its settings stay per user'
     Remove-Item -Recurse -Force $installed -ErrorAction SilentlyContinue
   }
