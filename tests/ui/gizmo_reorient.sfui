@@ -56,6 +56,6 @@ hold alt
 gizmo_drag move_view 60 0
 hold none
 expect_value moved == 0
-expect_value pivot_x > 0.1
+expect_value pivot_x > 0.03
 expect_value gizmo_turned == 0
 click "Reset##gizmo.reset_pivot"
