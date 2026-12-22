@@ -337,6 +337,10 @@ STAGED_ACTOR=mallory scripts/release.sh 9.0.1 --only tag >"$S/out.log" 2>&1 && f
 git -C "$S/origin.git" rev-parse -q --verify v9.0.1 >/dev/null && fail "a refused promotion pushed the tag"
 quiet scripts/release.sh 9.0.1 --only ci
 grep -q "Packages run 77 built and tested 9.0.1" "$S/out.log" || fail "promote ci: $(cat "$S/out.log")"
+mv "$go/9.0.1" "$go/away" # no tag without input's go either: a bump can reach main without --stage
+scripts/release.sh 9.0.1 --only tag >"$S/out.log" 2>&1 && fail "tagged without input's go"
+grep -q 'no go for 9.0.1' "$S/out.log" && ! git -C "$S/origin.git" rev-parse -q --verify refs/tags/v9.0.1 >/dev/null || fail "tag without a go: $(cat "$S/out.log")"
+mv "$go/away" "$go/9.0.1"
 quiet scripts/release.sh 9.0.1 --only tag
 [ "$(git -C "$S/origin.git" rev-parse 'v9.0.1^{commit}')" = "$staged" ] || fail "v9.0.1 doesn't tag the staged commit"
 # The headline check still asks the CMO (the stand-in got it, so nothing real did). It runs in the background.
