@@ -2240,6 +2240,9 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Colour intensity", "色彩强度"},
     {"How strongly painting colours the surface.", "绘制为表面上色的强度。"},
     // --- LibraryBrowser.cpp (tools/i18n/coverage.py) ---
+    {"Closes the Library strip. Esc, the comma key or the Library button open and close it too.",
+     "关闭资源库条。Esc、逗号键或资源库按钮也可打开和关闭它。"},
+    {"Close the Library (Esc)", "关闭资源库 (Esc)"},
     {"Library tabs", "资源库选项卡"},
     {"What the Library shows: projects, models, brushes, alphas, materials, images, splats, snapshots, recent files "
      "and packs.",
