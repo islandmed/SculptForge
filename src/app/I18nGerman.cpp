@@ -9789,7 +9789,7 @@ constexpr Entry kGerman[] = {
     {"Low-poly segments",
      "Low-Poly-Segmente"},
     {"Make the active Tube Part a coarse mesh of pure quads you choose the size of: Rings bands along the curve of Segments quads round it, one Face group per band, so you can move it with the gizmo or sculpt it. Undo brings the tube back.",
-     "Wandelt das aktive Rohr-Teil in ein grobes Mesh aus reinen Quads in der gewünschten Größe um: „Ringe“ Bänder entlang der Kurve mit „Segmente“ Quads rundherum, eine Flächengruppe pro Band, damit du es mit dem Gizmo verschieben oder sculpten kannst. Rückgängig stellt das Rohr wieder her."},
+     "Wandelt das aktive Rohr-Teil in ein grobes Mesh aus reinen Quads in der gewünschten Größe um: \"Ringe\" Bänder entlang der Kurve mit \"Segmente\" Quads rundherum, eine Flächengruppe pro Band, damit du es mit dem Gizmo verschieben oder sculpten kannst. Rückgängig stellt das Rohr wieder her."},
     {"Repeat vary along curve",
      "Wiederholung entlang Kurve variieren"},
     {"Rings %.0f",
