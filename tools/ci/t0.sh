@@ -14,6 +14,10 @@
 #   tools/ci/t0.sh --store [DIR]          the store builds' screens (tools/ci/store_t0.sh), its own job -> DIR/store.json
 #   tools/ci/t0.sh --verdict DIR PLAN_DIR RESULT_DIR...   merges them into DIR/result.json + summary.md (tools/ci/verdict.py)
 #   tools/ci/t0.sh [DIR]                  all of it on this machine, one test shard (default DIR t0-result)
+# The guide tier (cto 12-20, tools/ci/t0_notes.py "GUIDE-ONLY"): a t0/guide/<branch> ref (~/Work/.sf/t0-ci.sh SF_T0_TIER=guide, only for a delta of docs/guide
+# and website/guide on a commit with a green T0) builds the app (embed_guide compiles docs/guide in), runs the notes checks and exactly the tests of
+# .t0-filter (origin/main's guide_regex(), written by t0-ci.sh): tier `guide`, never `full`, never reused (t0_reuse.py). A t0/notes/<branch> ref is the
+# notes tier forced for a delta that ready.sh classified (the same checks, no build). Both only count for READY through ready.sh's reuse rule.
 # The fast tier (cto 12-19, docs/testing-flow.md "Fast tier"): with SF_T0_FINAL=1 (t0.yml's plan step) a small run is ONE job. The build job
 # runs the tests itself when the picked set is estimated at <= SF_T0_INLINE_S (480) s on one runner (tools/ci/shard.py --inline-s) and
 # build + tests fit SF_T0_INLINE_TOTAL_S (1200 s: the job's timeout less setup and iwyu), runs iwyu_lite itself when a C++ file changed, and writes t0-result: no test matrix,
@@ -47,7 +51,7 @@ fi
 if [ $mode = iwyu ] || [ $mode = test ]; then plan=$1; out=${2:-t0-$mode}; else out=${1:-t0-build}; fi
 mkdir -p "$out"
 start=$(date +%s); build_s=0; test_s=0; stage=marks; regex=""; failed=""; result=red; base=""; tier=ready
-case "${GITHUB_REF_NAME:-}" in t0/filter/*) tier=filter ;; esac # (a targeted test run: every verdict it writes, red ones too, says so)
+case "${GITHUB_REF_NAME:-}" in t0/filter/*) tier=filter ;; t0/guide/*) tier=guide ;; esac # (a targeted test run: every verdict it writes, red ones too, says so)
 
 # The build phase ended the run (red, or green with nothing to test): result.json + summary.md, and a plan.json saying so.
 finish() {
@@ -59,7 +63,7 @@ finish() {
   final=false
   if [ -n "$SF_T0_FINAL" ] && [ $mode = build ]; then python3 -I tools/ci/verdict.py merge t0-result "$out" > /dev/null && final=true; fi
   [ -n "$GITHUB_OUTPUT" ] && printf 'shards=[]\niwyu=false\nstore=false\nearly=true\nfinal=%s\n' "$final" >> "$GITHUB_OUTPUT"
-  echo "T0 $result${failed:+: $failed}$([ "$tier" = push ] && echo ' (push tier: not a READY verdict)')$([ "$tier" = filter ] && echo ' (filter tier: a targeted test run, not a READY verdict)')$([ "$tier" = notes ] && echo ' (notes tier: only changes/, docs/, website/ changed; no build, no tests)')"
+  echo "T0 $result${failed:+: $failed}$([ "$tier" = push ] && echo ' (push tier: not a READY verdict)')$([ "$tier" = filter ] && echo ' (filter tier: a targeted test run, not a READY verdict)')$([ "$tier" = guide ] && echo ' (guide tier: the guide build and its tests, a READY basis only for a guide-only delta)')$([ "$tier" = notes ] && echo ' (notes tier: only changes/, docs/, website/ changed; no build, no tests)')"
   exit 0
 }
 
@@ -117,6 +121,13 @@ if [ $mode = build ] || [ $mode = warm ]; then
       result=green; finish
     fi
   fi
+  # The guide tier's notes checks (c): Python only, ~20 s, before the build so a red one costs no build.
+  if [ $mode = build ] && [ "$tier" = guide ] && [ -f tools/ci/t0_notes.py ]; then
+    stage=notes
+    python3 -I tools/ci/t0_notes.py checks --skip marks --out "$out" > "$out/notes-checks.out" 2>&1; nrc=$?
+    cat "$out/notes-checks.out"
+    if [ $nrc -ne 0 ]; then failed=$(tr '\n' ' ' < "$out/failed.txt" 2>/dev/null); [ -n "$failed" ] || failed=notes_checks; finish; fi
+  fi
   stage=configure
   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF \
     -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
@@ -147,17 +158,17 @@ if [ $mode = build ] || [ $mode = warm ]; then
   stage=test
   # Tier (docs/testing-flow.md "Tiers"): a t0/push/<branch> ref (t0-ci.sh with SF_T0_TIER=push) or SF_T0_TIER=push is the per-push
   # smoke: impacted.py's direct picks and PUSH_SMOKE. Any other ref is the READY T0 (smoke, areas, mode matrix, monkey).
-  case "${GITHUB_REF_NAME:-}" in t0/push/*) tier=push ;; t0/filter/*) tier=filter ;; esac; [ "${SF_T0_TIER:-}" = push ] && tier=push
+  case "${GITHUB_REF_NAME:-}" in t0/push/*) tier=push ;; t0/filter/*) tier=filter ;; t0/guide/*) tier=guide ;; esac; [ "${SF_T0_TIER:-}" = push ] && tier=push
   # The filter tier (tools/ci/t0_filter.py, docs/testing-flow.md "Filter runs"): a t0/filter/<branch> ref carries a ctest -R (and -E) in
   # .t0-filter, added by one extra commit that is not in the branch. No test selection, no iwyu: exactly the tests it names, and never a READY verdict.
   fexclude=""
-  if [ "$tier" = filter ]; then
+  if [ "$tier" = filter ] || [ "$tier" = guide ]; then
     mapfile -t files < /dev/null; iwyu=false; unit_areas=""
     mapfile -t fsel < <(python3 -I tools/ci/t0_filter.py pick --build build --file .t0-filter 2> "$out/filter.err")
     cat "$out/filter.err"
     regex=${fsel[0]:-}; fexclude=${fsel[1]:-}
     if [ -z "$regex" ]; then failed=filter; stage=filter; cp "$out/filter.err" "$out/output.txt"; finish; fi
-    echo "T0 (filter): -R '$regex'${fexclude:+ -E '$fexclude'}"
+    echo "T0 ($tier): -R '$regex'${fexclude:+ -E '$fexclude'}"
   else
   tierarg=(); grep -q -- '--tier' tools/test/impacted.py && tierarg=(--tier "$tier")
   mapfile -t files < <(git diff --name-only "$base" "$tip")
@@ -184,16 +195,16 @@ if [ $mode = build ] || [ $mode = warm ]; then
   fi # (not the filter tier)
   # The store builds have screens this build doesn't: their own job (--store), when store code, its flows or the option change.
   store=false
-  if [ "$tier" != filter ] && { printf '%s\n' "${files[@]}" | grep -qE '^(src/app/(Store|PanelStoreMembership|PanelMemberSignin|MemberSignin\.|QuickTour|IosStoreKit)|src/core/(StoreMembership|MemberToken\.)|tests/ui/store/|tests/store_build/|android/app/(build\.gradle|src/play/)|scripts/(android-build|ios-build|ios-install)\.sh|tools/ci/store_t0\.sh)' ||
+  if [ "$tier" != filter ] && [ "$tier" != guide ] && { printf '%s\n' "${files[@]}" | grep -qE '^(src/app/(Store|PanelStoreMembership|PanelMemberSignin|MemberSignin\.|QuickTour|IosStoreKit)|src/core/(StoreMembership|MemberToken\.)|tests/ui/store/|tests/store_build/|android/app/(build\.gradle|src/play/)|scripts/(android-build|ios-build|ios-install)\.sh|tools/ci/store_t0\.sh)' ||
        grep -qE '^[+-].*(STORE_|[Ss]tore_t0|ui_store)' "$out/cmake.diff"; } && [ "$tier" != push ] && [ -f tools/ci/store_t0.sh ]; then store=true; fi
   if [ -z "$regex" ] && [ "$iwyu" = false ] && [ $store = false ]; then result=green; finish; fi
   # "[t0 full]" in the branch tip's subject runs every test (proof that a full run completes here).
   # (t0-ci tests a branch that is behind its base merged with it: the subject to read is the branch commit's, the merge's first parent.)
   subj=$(git log -1 --format=%s "$tip"); case "$subj" in "t0-ci: "*" merged with "*) subj=$(git log -1 --format=%s "$tip^1") ;; esac
   forced_full=false
-  [ "$tier" != filter ] && grep -qF '[t0 full]' <<< "$subj" && { forced_full=true; regex=.; unit_areas=""; echo "T0: [t0 full] in the commit subject: every test (every unit case too: no SF_TEST_AREA)"; }
+  [ "$tier" != filter ] && [ "$tier" != guide ] && grep -qF '[t0 full]' <<< "$subj" && { forced_full=true; regex=.; unit_areas=""; echo "T0: [t0 full] in the commit subject: every test (every unit case too: no SF_TEST_AREA)"; }
   # "full" (tools/ci/t0_reuse.py): every test ran, none left to the changed areas: the stage's Linux x86_64 shards may stand on this verdict.
-  full=false; [ "$regex" = . ] && [ -z "$unit_areas" ] && [ "$tier" != push ] && [ "$tier" != filter ] && full=true
+  full=false; [ "$regex" = . ] && [ -z "$unit_areas" ] && [ "$tier" != push ] && [ "$tier" != filter ] && [ "$tier" != guide ] && full=true
   n=0
   # Runners for the tests: at most 3 (the fast tier), 8 for `[t0 full]` and a release batch's T0 (t0/release/**). An explicit
   # SF_T0_MAX_SHARDS (1 on a laptop) wins. A small set (SF_T0_INLINE_S) runs in this job: only a final-verdict run (t0.yml), only
@@ -202,7 +213,7 @@ if [ $mode = build ] || [ $mode = warm ]; then
   if [ -z "${SF_T0_MAX_SHARDS:-}" ]; then
     [ "$forced_full" = true ] && maxs=8
     case "${GITHUB_REF_NAME:-}" in t0/release/*) maxs=8 ;; esac
-    [ "$tier" = filter ] && maxs=4 # (a targeted set: as many runners as its estimate needs, at most 4)
+    { [ "$tier" = filter ] || [ "$tier" = guide ]; } && maxs=4 # (a targeted set: as many runners as its estimate needs, at most 4)
   fi
   # The tests, the build and iwyu must fit the job's 26 minutes (setup ~2, iwyu ~2): the build and the tests together stay within
   # SF_T0_INLINE_TOTAL_S (1020), so a slow cold build leaves less room and a set that is only seconds long still runs inline.

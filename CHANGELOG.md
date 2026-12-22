@@ -6,6 +6,32 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.22] - 2026-12-22
+
+### Added
+- **Material library (slice 1)**: Lit Sphere materials are now made by a procedural generator (a small set of numbers
+  per look, deterministic), and the built-in list grows from 8 to about 60 looks in eight families (Clay & sculpt,
+  Skin, Wax gel & jade, Ceramic & plastic, Metals, Toon & ink, Reading aids, Stylised). The first eight keep their
+  exact pixels so projects look the same. The Material list and the Library's Material tab gain a **Search looks**
+  field, family headings and **Favourites** (right-click or hold a look > Add to favourites; saved with the
+  preferences).
+
+### Changed
+- Nothing a user sees: a Google Play upload never sends waiting store changes for review unless a person typed that it
+  may.
+- Nothing a user sees: UI tests show a fixed release's What's New cards, so a new release's notes cannot break one;
+  one test opens the cards of the release being built, at four window sizes.
+
+### Fixed
+- The Library has its close button again (the x at the right end of its header), and in the 2027 layout the Tool Shelf
+  starts below the open Library instead of hiding under it.
+- A **Parametric Head** project saved before **Sculpt It** now keeps its slider values: it reopens with the sliders
+  live and where you left them. Before, the panel showed every slider at 0 and the first drag replaced your face.
+  Heads saved by 0.16.17 to 0.16.21 have no stored values and open as ordinary meshes, so nothing overwrites them.
+
+### Security
+- The plugin sandbox engine is updated with upstream's security fixes (part of #281).
+
 ## [0.16.21] - 2026-12-21
 
 ### Added

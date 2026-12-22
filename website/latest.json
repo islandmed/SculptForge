@@ -1,9 +1,10 @@
 {
-  "version": "0.16.21",
+  "version": "0.16.22",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "On Android, your sculpt is saved when you switch away and comes back as it was"
+    "More than 50 new materials, and a saved Parametric Head reopens with its sliders where you left them",
+    "The new materials: skin tones, metals, wax, jade, ceramics, toon and ink looks, with search, families and favourites"
   ],
   "support": {
     "founding": {

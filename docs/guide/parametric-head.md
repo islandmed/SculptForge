@@ -67,6 +67,9 @@ let you step down to the cage) and the sliders stop: it is a sculpt now. **Shape
 with the settings you last sculpted from, back on the sliders (the sculpting is discarded, so save it first if you
 want it).
 
+Save before **Sculpt It** and the project reopens with the sliders where you left them. A head saved by SculptForge
+0.16.17 to 0.16.21 has no stored slider values: it opens as an ordinary mesh.
+
 Sculpting the head, dividing it yourself or adding a [sculpt layer](layers.md) also ends the sliders. For blend
 shapes for animation, use [Facial shapes](facial-shapes.md) on the finished sculpt.
 

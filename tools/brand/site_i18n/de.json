@@ -1785,5 +1785,9 @@
  "Android keeps your sculpt <1>new in {v}</1>": "Android behält deine Skulptur <1>neu in {v}</1>",
  "Android keeps your sculpt": "Android behält deine Skulptur",
  "A role leaves this page when its posting closes or after <1/> days. \"New\" marks roles we first saw in the last <2/> days. SculptForge isn't affiliated with these companies.": "Eine Stelle verschwindet von dieser Seite, sobald die Anzeige geschlossen wird oder nach <1/> Tagen. „New“ kennzeichnet Stellen, die wir in den letzten <2/> Tagen zum ersten Mal gesehen haben. SculptForge steht in keiner Verbindung zu diesen Unternehmen.",
- "New this week (<1/>)": "Neu diese Woche (<1/>)"
+ "New this week (<1/>)": "Neu diese Woche (<1/>)",
+ "More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them": "Über 50 neue Materialien für deine Skulptur, und ein gespeicherter Parametrischer Kopf öffnet sich mit den Reglern so, wie du sie eingestellt hast",
+ "More than 50 new materials, Parametric Head keeps your sliders <1>new in {v}</1>": "Über 50 neue Materialien, Parametrischer Kopf behält deine Regler <1>neu in {v}</1>",
+ "More than 50 new materials": "Über 50 neue Materialien",
+ "Parametric Head keeps your sliders": "Parametrischer Kopf behält deine Regler"
 }

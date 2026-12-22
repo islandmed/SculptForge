@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SculptForge VERSION 0.16.21 LANGUAGES C CXX)
+project(SculptForge VERSION 0.16.22 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX) # src/app/MacAppMenu.mm (here: enabled later, CMake leaves its rule variables unset)
 endif()
@@ -2837,6 +2837,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The first-use notice for online AI services (tests/ui/ai_consent.sfui, 100% and 200% inside).
     sculptforge_ui_test(ai_consent_1440 ai_consent --size 1440x900)
     sculptforge_ui_test(ai_consent_2880 ai_consent --size 2880x1800) # its 200% shots: 1440 px of UI
+    # Parametric Head also at both review sizes (tests/ui/parametric_head.sfui).
+    sculptforge_ui_test(parametric_head_1440 parametric_head --size 1440x900)
+    sculptforge_ui_test(parametric_head_2880 parametric_head --size 2880x1800)
     # Generate 3D's first run with a paid service: key on paste, one confirm, the Part lands, undo (tests/ui/generate_first_run*.sfui).
     sculptforge_ui_test(generate_first_run_1440 generate_first_run --size 1440x900)
     sculptforge_ui_test(generate_first_run_2880 generate_first_run --size 2880x1800)
@@ -2900,6 +2903,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     # #182: the high-resolution and may-use-swap remesh dialogs at the review sizes (tests/ui/voxel_highres.sfui).
     sculptforge_ui_test(voxel_highres_1440 voxel_highres --size 1440x900)
     sculptforge_ui_test(voxel_highres_2880 voxel_highres --size 2880x1800)
+    sculptforge_ui_test(voxel_presets_1440 voxel_presets --size 1440x900) # Resolution 4-4096: presets, drag, type, double-click reset
+    sculptforge_ui_test(voxel_presets_2880 voxel_presets --size 2880x1800)
     sculptforge_ui_test(unlit_view_1440 unlit_view --size 1440x1300) # #168: the Unlit button and the unlit colours at 1440 and 2880 px
     sculptforge_ui_test(unlit_view_2880 unlit_view --size 2880x3200)
     sculptforge_ui_test(geometry_groups_1024 narrow/geometry_groups --size 1024x768)

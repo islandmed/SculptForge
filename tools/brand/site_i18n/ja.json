@@ -1785,5 +1785,9 @@
  "Android keeps your sculpt <1>new in {v}</1>": "Android でスカルプトが失われない <1>{v}の新機能</1>",
  "Android keeps your sculpt": "Android でスカルプトが失われない",
  "A role leaves this page when its posting closes or after <1/> days. \"New\" marks roles we first saw in the last <2/> days. SculptForge isn't affiliated with these companies.": "募集が終了するか、<1/>日経過するとこのページから削除されます。「New」は、直近<2/>日以内に初めて確認した求人です。SculptForgeはこれらの企業と提携関係にはありません。",
- "New this week (<1/>)": "今週の新着（<1/>）"
+ "New this week (<1/>)": "今週の新着（<1/>）",
+ "More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them": "50種類以上の新しいマテリアルを追加。保存したパラメトリックヘッドは、スライダーが設定したままの状態で開きます",
+ "More than 50 new materials, Parametric Head keeps your sliders <1>new in {v}</1>": "50種類以上の新しいマテリアル、パラメトリックヘッドのスライダーを保持 <1>{v}の新機能</1>",
+ "More than 50 new materials": "50種類以上の新しいマテリアル",
+ "Parametric Head keeps your sliders": "パラメトリックヘッドのスライダーを保持"
 }
