@@ -64,8 +64,7 @@ void install(ImGuiPlatformIO& platformIo) {
 float keyboardTop(SDL_Window* window) {
     if (const float t = gTestTop; t >= 0.0f) return t;
 #ifdef SF_IOS
-    const float points = window ? iosKeyboardTopPoints(window) : 0.0f;
-    return points > 0.0f ? points * SDL_GetWindowPixelDensity(window) : 0.0f;
+    return window ? iosKeyboardTopPoints(window) : 0.0f; // (points, as ImGui lays out there: never times the pixel density)
 #elif defined(__ANDROID__)
     const float keyboard = androidKeyboardPx();
     int w = 0, h = 0;

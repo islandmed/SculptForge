@@ -1,6 +1,9 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/Skeleton.h"
 #include "core/GnmHead.h"
+
+#include "core/FaceFit.h"
 
 #include "core/Multires.h"
 #include "core/Project.h"
@@ -301,6 +304,78 @@ const GnmHeadModel::Preset* findGnmPreset(const GnmHeadModel& model, const std::
     return nullptr;
 }
 
+namespace {
+
+uint64_t headShapeHash(const Document& doc) {
+    uint64_t h = 0;
+    for (int i = 0; i < doc.partCount(); ++i) h = h * 0x100000001b3ull ^ meshShapeHash(doc.partMesh(i));
+    return h;
+}
+
+Json numbers(const std::vector<float>& v) {
+    Json a = Json::array();
+    for (const float x : v) a.push(double(x));
+    return a;
+}
+
+// A file's list: at most `most` finite numbers (what is not one reads as 0).
+std::vector<float> numbersFrom(const Json& j, size_t most) {
+    std::vector<float> v;
+    for (const Json& x : j.items()) {
+        if (v.size() >= most) break;
+        const float f = float(x.asNumber(0.0));
+        v.push_back(std::isfinite(f) ? f : 0.0f);
+    }
+    return v;
+}
+
+float numberFrom(const Json& j, float fallback) {
+    const float f = float(j.asNumber(double(fallback)));
+    return std::isfinite(f) ? f : fallback;
+}
+
+} // namespace
+
+bool gnmHeadSlidersLive(const Document& doc) {
+    return doc.parametricHead && isGnmHeadScene(doc) && doc.parametricHead->sceneHash == headShapeHash(doc);
+}
+
+void writeGnmHeadSliders(const Document& doc, Json& manifest) {
+    if (!gnmHeadSlidersLive(doc)) return;
+    const GnmHeadParams& p = doc.parametricHead->params;
+    Json head = Json::object();
+    head.set("identity", numbers(p.identity));
+    head.set("expression", numbers(p.expression));
+    head.set("feminine", double(p.feminine));
+    head.set("ancestry", numbers(p.ancestry));
+    head.set("strength", double(p.strength));
+    manifest.set("parametric_head", std::move(head));
+}
+
+void readGnmHeadSliders(Document& doc, const Json& manifest) {
+    doc.parametricHead.reset();
+    const Json& j = manifest["parametric_head"];
+    if (!j.isObject() || !isGnmHeadScene(doc)) return;
+    const GnmHeadModel& model = *gnmHeadModel();
+    GnmHeadParams p;
+    p.identity = numbersFrom(j["identity"], model.identity.size());
+    p.expression = numbersFrom(j["expression"], model.expression.size());
+    p.feminine = numberFrom(j["feminine"], 0.0f);
+    p.ancestry = numbersFrom(j["ancestry"], kGnmAncestryNames.size());
+    p.strength = numberFrom(j["strength"], 1.0f);
+    std::vector<glm::vec3> all;
+    evaluateGnmHead(model, p, all);
+    for (int i = 0; i < doc.partCount(); ++i) {
+        const Mesh& m = doc.partMesh(i);
+        const size_t first = model.parts[size_t(i)].firstVertex;
+        for (size_t v = 0; v < m.positions.size(); ++v) {
+            const glm::vec3 d = glm::abs(m.positions[v] - all[first + v]);
+            if (std::max({d.x, d.y, d.z}) > 0.001f) return; // (sculpted since: 10 micrometres, only float maths may differ)
+        }
+    }
+    doc.parametricHead = ParametricHead{std::move(p), headShapeHash(doc)};
+}
+
 bool newGnmHead(Document& doc, const GnmHeadParams& params, int levels, std::string& error) {
     const GnmHeadModel* model = gnmHeadModel(&error);
     if (!model) return false;
@@ -317,6 +392,8 @@ bool newGnmHead(Document& doc, const GnmHeadParams& params, int levels, std::str
     for (size_t i = 1; i < meshes.size(); ++i) doc.addPart(std::move(meshes[i]), model->parts[i].name, false);
     doc.selectPart(0);
     doc.path.clear();
+    doc.parametricHead.reset();
+    if (isGnmHeadScene(doc)) doc.parametricHead = ParametricHead{params, headShapeHash(doc)};
     return true;
 }
 
@@ -334,7 +411,7 @@ bool isGnmHeadScene(const Document& doc) {
 }
 
 bool setGnmHeadShape(Document& doc, const GnmHeadParams& params) {
-    if (!isGnmHeadScene(doc)) return false;
+    if (!gnmHeadSlidersLive(doc)) return false;
     const GnmHeadModel& model = *gnmHeadModel();
     std::vector<glm::vec3> all;
     evaluateGnmHead(model, params, all);
@@ -348,6 +425,8 @@ bool setGnmHeadShape(Document& doc, const GnmHeadParams& params) {
         if (doc.checkedOut(i)) doc.bvhDirty = true;
         else doc.parts[size_t(i)].data->bvhDirty = true;
     }
+    for (int i = 0; i < doc.partCount(); ++i) doc.partUndo(i).dropRedo(); // (it holds positions of the old shape)
+    doc.parametricHead = ParametricHead{params, headShapeHash(doc)};
     doc.modified = true;
     return true;
 }
@@ -446,7 +525,7 @@ void registerGnmHeadCommands(CommandRegistry& registry) {
                       if (a.count("seed")) {
                           const GnmHeadModel* model = gnmHeadModel(&error);
                           if (!model) return {false, error};
-                          const GnmHeadParams r = randomGnmHeadParams(*model, uint32_t(argNumber(a, "seed", 0)));
+                          const GnmHeadParams r = randomGnmHeadParams(*model, uint32_t(std::clamp(argNumber(a, "seed", 0), 0.0, 4294967295.0)));
                           p.identity = r.identity;
                           p.feminine = r.feminine;
                           p.ancestry = r.ancestry;
@@ -477,6 +556,7 @@ void registerGnmHeadCommands(CommandRegistry& registry) {
                                          "new_parametric_head"};
                       return {true, "Parametric Head reshaped"};
                   }});
+    registerFaceFitCommands(registry); // parametric_head_from_landmarks (core/FaceFit.h)
 }
 
 } // namespace sf

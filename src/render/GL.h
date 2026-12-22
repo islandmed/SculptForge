@@ -38,6 +38,7 @@ constexpr GLenum GL_SRC_ALPHA = 0x0302;
 constexpr GLenum GL_ONE_MINUS_SRC_ALPHA = 0x0303;
 constexpr GLenum GL_FRONT_AND_BACK = 0x0408;
 constexpr GLenum GL_DEPTH_TEST = 0x0B71;
+constexpr GLenum GL_TEXTURE_BINDING_2D = 0x8069;
 constexpr GLenum GL_BLEND = 0x0BE2;
 constexpr GLenum GL_UNSIGNED_INT = 0x1405;
 constexpr GLenum GL_FLOAT = 0x1406;

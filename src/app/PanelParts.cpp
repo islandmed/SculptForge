@@ -950,6 +950,26 @@ void App::drawPartsContents() {
                                        "Make Unique lets go but keeps the mirrored place."));
         ui::PinControl("Apply mirror");
     }
+    if (const int partner = doc_.mirrorPartner(doc_.activePart); partner >= 0) {
+        // Either end of a Mirror Copy pair: Follow (ticked: a move or turn of either carries across mirrored) or move apart (unticked:
+        // each is posed on its own; the shared mesh still mirrors and Local symmetry still works about the mesh's own centre
+        // and axes), with Re-mirror beside it as the way back to the mirrored place. Ctrl+Z undoes either.
+        const Part& copy = doc_.parts[size_t(doc_.parts[size_t(doc_.activePart)].mirrorOf ? doc_.activePart : partner)];
+        bool follow = !copy.mirrorData || copy.mirrorData->follow;
+        if (ImGui::Checkbox(tr("Follow##mirror_follow"), &follow))
+            runCommand("part_mirror_follow", {{"index", double(doc_.activePart)}, {"follow", follow}});
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Ticked: move or turn either Part and the other goes mirrored. Untick to pose the copy on its own; sculpting "
+                                       "still changes both, and Symmetry > Local still mirrors about the Part's own centre and axes."));
+        ui::PinControl("Mirror follow");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(follow);
+        if (ImGui::Button(tr("Re-mirror##mirror_remirror"))) runCommand("part_mirror_follow", {{"index", double(doc_.activePart)}, {"follow", true}});
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Snap the copy back to the mirrored place of its Part and follow it again. Ctrl+Z undoes it."));
+        ui::PinControl("Re-mirror");
+    }
     drawPrimitiveSection();
 
     const float arrowW = ImGui::GetFrameHeight();
@@ -1111,11 +1131,15 @@ void App::drawPartsContents() {
             ImGui::SetTooltip("%s", tr("Split copies the triangles into the new Part and leaves this Part as it is"));
         ui::PinControl("Keep original");
     }
-    drawBooleanSection();
-    drawArraySection();
-    if (fontSmall_) ImGui::PushFont(fontSmall_);
-    ImGui::TextDisabled("%s", tr("Alt+click a Part to select it"));
-    if (fontSmall_) ImGui::PopFont();
+    auto selectHint = [this] {
+        if (fontSmall_) ImGui::PushFont(fontSmall_);
+        ImGui::TextDisabled("%s", tr("Alt+click a Part to select it"));
+        if (fontSmall_) ImGui::PopFont();
+    };
+    if (calm2027()) selectHint(); // (the hint belongs to the Parts list: above the folded groups)
+    partsGroup2027("p27g.boolean", "Boolean", [this] { drawBooleanSection(); }, doc_.partCount() < 2 ? tr("Needs 2 Parts") : nullptr);
+    partsGroup2027("p27g.array", "Array", [this] { drawArraySection(); });
+    if (!calm2027()) selectHint();
 }
 
 // Primitive settings (core/PrimitiveKit.h): shown while the active Part is still exactly the primitive Append made.

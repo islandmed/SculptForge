@@ -60,8 +60,8 @@ branch.
 - Changes to the areas below also get a security review from a code owner (`.github/CODEOWNERS`): CI and release
   scripts, the build and its dependencies (`CMakeLists.txt`, `cmake/`, `third_party/`, `packaging/`), readers of
   files people open or download (`src/io/`, projects, packs, images), and anything that talks to the network or
-  other programs (AI and MCP, app links, plugins, scripting, self-update). Expect more questions there, and keep
-  those changes small; a new dependency needs a good reason, a pinned version and its license notice.
+  other programs (AI and MCP, app links, plugins, scripting, self-update), and store billing and member sign-in.
+  Expect more questions there, and keep those changes small; a new dependency needs a good reason, a pinned version and its license notice.
 - Every commit needs its sign-off (the DCO check above runs on each pull request).
 
 ## Code style

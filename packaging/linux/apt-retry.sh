@@ -19,6 +19,9 @@
 #   7. A failed attempt whose log has `Failed to fetch ... 404` waits and retries on the same mirror: sleep APT_RETRY_404_WAIT seconds (default
 #      300), apt-get update, the attempt again; at most 3 waits per run (each logged to stderr), then the normal mirror flow carries on.
 #   8. The `apt-get -f install -y` of the repair runs under the install timeout too (SIGTERM only, still never fatal).
+# 12-20 (Microsoft 403): the runner images list packages.microsoft.com, which answered 403 for a while; apt-get update then fails as a whole on every
+#   Ubuntu mirror. Nothing we install comes from there.
+#   9. On a GitHub runner every source file that names packages.microsoft.com is taken out first (renamed to *.sf-off, logged).
 set -u
 [ "$(id -u)" -eq 0 ] || [ -n "${APT_RETRY_ETC:-}" ] || exec sudo "$0" "$@"   # (APT_RETRY_ETC / APT_RETRY_APT_GET: tests/apt_retry_test.sh)
 etc=${APT_RETRY_ETC:-/etc/apt}
@@ -85,6 +88,13 @@ switch_mirror() {
   done
   return $changed
 }
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  for f in "$etc"/sources.list.d/*.list "$etc"/sources.list.d/*.sources; do
+    if [ -f "$f" ] && grep -q 'packages\.microsoft\.com' "$f"; then
+      mv "$f" "$f.sf-off" && echo "apt-retry: left out $(basename "$f") (packages.microsoft.com: nothing here comes from it)" >&2
+    fi
+  done
+fi
 [ -z "$(ls -A "$dpkgdir/updates" 2>/dev/null)" ] || repair
 for mirror in "" "http://archive.ubuntu.com/ubuntu/" "mirror+http://mirrors.ubuntu.com/mirrors.txt"; do
   if [ -n "$mirror" ]; then

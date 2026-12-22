@@ -11,7 +11,7 @@
 ci.yml's Linux x86_64 shards run the whole suite on the CPU (Mesa llvmpipe), which a full T0 (t0.yml, `[t0 full]` or a
 change that picks everything) already ran on the same build. A shard job is dropped from the matrix only when ALL of this holds:
   - the commit's TREE hash (not the commit: a squash, a merge or a reworded subject has another hash) equals the tree of the
-    head commit of a t0.yml run of this repository on a t0/<branch> ref (never t0/push/..., the per-push smoke tier);
+    head commit of a t0.yml run of this repository on a t0/<branch> ref (never t0/push/..., the per-push smoke tier, nor t0/filter/... or t0/guide/..., targeted test runs);
   - that run is recent (T0 artifacts live 7 days; MAX_AGE_H), completed, and its artifact t0-result says result green,
     full true (every test: regex ".", no unit-case areas), a tier other than push, and a sha equal to the run's own head;
   - the caller is a full dispatch (workflow_dispatch with full=true: the merge queue's staging batch, never a push or a pull
@@ -48,7 +48,7 @@ def candidates(runs, repo, tree, now):
     for r in runs:
         branch = r.get("head_branch") or ""
         if (r.get("path") != ".github/workflows/t0.yml" or r.get("event") != "push" or r.get("status") != "completed"
-                or not branch.startswith("t0/") or branch.startswith("t0/push/")
+                or not branch.startswith("t0/") or branch.startswith(("t0/push/", "t0/filter/", "t0/guide/"))
                 or (r.get("head_repository") or {}).get("full_name") != repo
                 or (r.get("head_commit") or {}).get("tree_id") != tree
                 or now - ts(r["created_at"]) > timedelta(hours=MAX_AGE_H)):
@@ -63,8 +63,8 @@ def covers(result, run):
         return f"result {result.get('result')}"
     if result.get("full") is not True:
         return "not a full run (only the tests the change could break)"
-    if result.get("tier") == "push":
-        return "push tier"
+    if result.get("tier") in ("push", "filter", "guide"):
+        return f"{result['tier']} tier"
     if result.get("sha") != run.get("head_sha"):
         return "the artifact is not this run's"
     return None
@@ -191,6 +191,10 @@ def self_test():
             ("push tier result", [run()], {1: result(tier="push")}, ()),
             ("another sha in the artifact", [run()], {1: result(sha="b" * 40)}, ()),
             ("push-tier ref", [run(branch="t0/push/fix/x")], {1: result()}, ()),
+            ("filter ref (a targeted test run)", [run(branch="t0/filter/fix/x")], {1: result()}, ()),
+            ("filter tier result", [run()], {1: result(tier="filter")}, ()),
+            ("guide ref (the guide tier: a delta run, never a full one)", [run(branch="t0/guide/fix/x")], {1: result()}, ()),
+            ("guide tier result", [run()], {1: result(tier="guide")}, ()),
             ("not a t0 ref", [run(branch="main")], {1: result()}, ()),
             ("older than the limit", [run(age_h=MAX_AGE_H + 1)], {1: result()}, ()),
             ("expired artifact", [run()], {1: result()}, (1,)),

@@ -37,6 +37,19 @@ input_style classic
 hover "##focalshift"
 hover "##rgbintensity"
 expect_tooltip "Colour intensity (I)"
+# The invert key is the active style's (chet9999, 12-21: with the Blender keys on, the Brush palette still said "Invert (Alt)"): Ctrl in Blender's
+# and Maya's, Alt in the others (the Add / Sub help says the same).
+click "Brush##palette.brush"
+expect "Invert (Alt)##draw.invert"
+hover "Invert (Alt)##draw.invert"
+expect_tooltip "Invert (Alt)"
+input_style blender
+expect "Invert (Ctrl)##draw.invert"
+hover "Clay##brush.clay"
+hover "Invert (Ctrl)##draw.invert"
+expect_tooltip "Invert (Ctrl)"
+input_style maya
+expect "Invert (Ctrl)##draw.invert"
 input_style sculptforge
 run ui_look look=forge layout=sculptforge
 

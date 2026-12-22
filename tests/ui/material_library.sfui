@@ -1,0 +1,62 @@
+# The material library: every built-in look is listed under its family, the Material list searches by name or family, and a
+# right-click stars a look into Favourites (kept in the preferences). CMake runs it at 1440 and 2880 px wide.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=4
+expect_value builtin_looks >= 60
+click "Material##palette.material"
+wait_idle 20
+shot families
+
+# Search finds by name and by family; what doesn't match goes.
+type "##matfilter" metal
+wait_idle 20
+expect "Material/Gold"
+expect "Material/Satin Steel"
+expect_not "Material/Skin"
+expect_not "Material/Jade"
+shot search-metal
+type "##matfilter" jade
+wait_idle 20
+expect "Material/Jade"
+expect_not "Material/Gold"
+type "##matfilter" nothingmatchesthis
+wait_idle 20
+expect_text "No look matches"
+
+# Pick one; star another; the star lives in the preferences and the look moves under Favourites.
+type "##matfilter" copper
+wait_idle 20
+click "Material/Copper"
+expect_status "Material: Copper"
+expect_value favourite_materials == 0
+right_click "Material/Copper"
+expect "Add to favourites"
+click "Add to favourites"
+wait_idle 20
+expect_value favourite_materials == 1
+right_click "Material/Copper"
+expect "Remove from favourites"
+shot favourite
+click "Remove from favourites"
+wait_idle 20
+expect_value favourite_materials == 0
+
+# A finger held still stars a look too: in the palette from the hold menu (with My Panel's rows), in the M list from the look's menu.
+touch_hold "Material/Copper" 0.8
+expect "Add to favourites"
+expect "Add to My Panel"
+click "Add to favourites"
+wait_idle 20
+expect_value favourite_materials == 1
+click "Material##palette.material"
+wait_idle 20
+key m
+wait_idle 20
+type "##matfilter" copper
+touch_hold "Materials/Copper" 0.8
+expect "Remove from favourites"
+click "Remove from favourites"
+wait_idle 20
+expect_value favourite_materials == 0
+key escape
+wait_idle 20

@@ -95,6 +95,7 @@ Json toJson(const UiLayout& l) {
     j.set("rightTray", stringArray(l.rightTray));
     j.set("openSubpalettes", stringArray(l.openSubpalettes));
     if (!l.toolSections.empty()) j.set("toolSections", stringArray(l.toolSections));
+    if (!l.barSlots.empty()) j.set("barSlots", stringArray(l.barSlots));
     if (!l.myPanel.empty()) j.set("myPanel", stringArray(l.myPanel));
     // My Panel's settings: only what differs from the default, so a panel nobody changed writes exactly what it always did.
     if (l.myPanelFree) j.set("myPanelFree", true);
@@ -342,6 +343,8 @@ bool fromJson(const Json& j, UiLayout& l, std::string& error, int shellLayout) {
     readStrings(j["openSubpalettes"], out.openSubpalettes);
     readStrings(j["toolSections"], out.toolSections);
     if (out.toolSections.size() > 64) out.toolSections.resize(64);
+    readStrings(j["barSlots"], out.barSlots);
+    if (out.barSlots.size() > 24) out.barSlots.resize(24);
     readStrings(j["myPanel"], out.myPanel);
     // Only well-formed entries, no repeats, at most kMyPanelMax (a hand-edited or shared file).
     {

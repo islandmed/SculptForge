@@ -5,6 +5,107 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.22
+
+```features
+date: 2026-12-22
+tagline: More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them
+title: More than 50 new materials
+line: Skin tones, metals, wax, jade, ceramics, toon and ink looks. Search them, group them by family and star your favourites.
+action: guide:vertex-paint.md#materials-lit-spheres
+title: Parametric Head keeps your sliders
+line: Save before Sculpt It, and the head reopens with every slider where you left it.
+action: guide:parametric-head.md#shape-the-face
+```
+
+- **More than 50 new materials**, drawn by the app from a few numbers: nine skin tones, metals, wax, jade, ceramics,
+  toon and ink looks, and reading aids such as **Form Reader**. Search them, group them by family, and star your
+  favourites.
+- A saved **Parametric Head** reopens with its sliders where you left them.
+
+## Version 0.16.21
+
+```features
+date: 2026-12-21
+tagline: On Android your sculpt is saved the moment you switch away and comes back as it was
+title: Android keeps your sculpt
+line: On Android, your sculpt is saved when you switch away and comes back as it was.
+action: guide:projects.md#autosave-and-crash-recovery
+```
+
+- **Add to a shelf shows where it went**: in the 2027 interface, **Add to the top shelf** (right-click or long-press a
+  control) puts it right after the tools, where you can see it, and it flashes; a folded shelf opens for it, and the
+  status line says when it sits under a button.
+- **Dynamic in the bar's More**: the 2027 bar's **More** has **Dynamic** (and its **Detail** while it is on), each
+  with a star that puts it on the bar. **Solo** has its own button beside the view buttons again.
+
+## Version 0.16.20
+
+```features
+date: 2026-12-21
+tagline: Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed
+highlight: Menu sections always come up
+title: Menu sections always come up
+line: Mesh > Parts & Geometry opens again when the side panel is closed.
+action: guide:parts.md
+```
+
+- **Mesh > Parts & Geometry** opens again when the side panel is closed.
+
+## Version 0.16.19
+
+```features
+date: 2026-12-21
+tagline: SculptForge opens in the new 2027 interface with more room for your model and one click back to your old layout, and Roll stroke lays your brush alpha along the stroke as one continuous strip
+highlight: The 2027 interface
+title: The 2027 interface
+line: SculptForge now opens in it for everyone, once. Back to my layout, beside History, brings your old setup back.
+action: guide:preview-2027.md#switch-it-on-and-off
+title: Roll stroke
+line: Your brush alpha rolls along the stroke as one continuous strip.
+action: guide:sculpting.md#strokes
+title: Mirror Copy follows the Gizmo
+line: Move, turn or scale one copy and its twin mirrors live, as one undo step.
+action: guide:linked-duplicates.md#mirror-copy
+```
+
+- **A new interface: 2027.** SculptForge now opens in it, once, for everyone: more room for your model, and one place
+  for each control. Want your old setup? Press **Back to my layout** beside **History** at the top of the 3D view
+  (phones: **More > Back to my layout**), or choose Classic in **Edit > Preferences > Interface**. Your own layout
+  comes back exactly as it was.
+- **Roll stroke** (Sculpt > Stroke, or **More** on the bar) lays a brush's alpha along the stroke like a tape, one
+  whole alpha after another, end to end, so seams, stitches, chains, zips and treads come out as one strip instead of
+  separate dabs. It works best with a patterned alpha (stitch, chain, belt) on gentle curves: each tile stays rigid,
+  so tight turns show steps at the joins. With Dynamic on, Roll can finish a few seconds after you lift the pen on
+  very dense meshes (every tile is laid, none skipped). A new **Roll Stitch** brush (Cloth & Folds) and a seamless
+  **Stitch Strip** alpha start you off. *Requested by a member*
+- **Blend across Parts** (Sculpt > Brush, off at first): smooth an appended Part into the one it overlaps. With
+  Dynamic on, a stroke that starts on the join merges the two Parts and the seam remeshes away; with Dynamic off,
+  Smooth rounds the join into a fillet and keeps the Parts apart. In the Classic layout it shows with **Show newer
+  menu rows**.
+- **Brush along curve** now follows the alpha's **Angle**, **Angle jitter** and **Follow stroke direction**, and a new
+  **Whole stamps** option fits a whole number of stamps to the curve.
+- A new install opens with a choice, **2027** or **Classic**, each with a picture. One click picks; **Preferences >
+  Interface** switches any time.
+- **Two-key shortcuts** switch (**Edit > Preferences > Input**, also in Search and Hotkeys): turn it off and single
+  keys run the moment you press them. Keys in no two-key shortcut never wait. *Requested by a member*
+- **Make Symmetric, both sides**: **Tool > Geometry > Symmetry > Both sides (average)** blends the two sides, then
+  mirrors the result. **Grow visible** also answers to **Ctrl+Shift+X**.
+- The experimental **Performance** settings now check there is memory for them, switch themselves back off if
+  SculptForge crashed with them on, and a crash or a hang leaves more in the log.
+- **Smoother trackpad zoom on macOS**: pinching follows your fingers and zooms where the pointer is; a two-finger
+  slide zooms gently, by how far you slide, and no longer flies into or away from the model.
+- **Polygon mode**: one Undo after **Span** puts the selection back too, and **Extrude** on a whole open plane now
+  closes the back (**Close bottom**, on by default) so the result is solid.
+- **My Panel** on its key stays as tall as what it holds: fold or unfold a section in it and the window follows, until
+  you size it yourself. *Requested by a member*
+- **Pose a Mirror Copy apart**: with **Follow** ticked the Gizmo moves, turns or scales one copy and its twin goes
+  mirrored, live. Untick **Follow** under **Tool > Parts > Mirrors** and the copy and its Part move and turn each on
+  their own, so the two ears can be posed differently. Strokes still change both, and **Symmetry > Local** still
+  mirrors about the Part's own centre and axes. **Re-mirror** snaps the copy back. *Requested by a member*
+- **Search help** (Ctrl+Shift+/) opens on every keyboard layout, including when Windows switches the input language on
+  Ctrl+Shift.
+
 ## Version 0.16.17
 
 ```features

@@ -1,0 +1,19 @@
+# As recover_under_gate.sfui, but the person leaves the card for later and subscribes: the card comes back by itself with its
+# usual buttons. Billing builds only (CMakeLists.txt: SCULPTFORGE_STORE_BILLING).
+# (CMake fills in what opens the gate and what ends it: a membership, or the app trial with SCULPTFORGE_STORE_OWN.)
+run new_sphere subdivisions=3
+env SF_STORE_FAKE_GATE 1
+wait 1.0
+crashed
+touch_tap "Later##recovery"
+wait 0.5
+touch_tap "@SF_GATE_START@"
+wait 1.5
+expect_value recovery_card_open == 1
+expect_text Start fresh
+expect_no_text Later keeps your autosave
+expect_value autosave_file == 1
+shot card-after-subscribing
+touch_tap "Restore my work##recovery"
+wait 1.0
+expect_value triangles > 1000

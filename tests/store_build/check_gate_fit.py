@@ -21,7 +21,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     flow = ["run new_sphere subdivisions=3", "run subdivide",  # (unsaved work: the "save first" line shows too)
             f"touch_display {width} {height} {density} fresh", "ui_scale auto", "env SF_STORE_FAKE_GATE 1", "wait 1.0",
-            "expect_text SculptForge on this device is for members."]
+            "expect_value store_screen == 1"]
     for name, price in (("short", "US$4.99"), ("long", "US$ 1.234,99")):
         flow += [f"env SF_STORE_FAKE_PRICE {price}", "wait 1.0"]
         for language in LANGUAGES:

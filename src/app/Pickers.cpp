@@ -19,6 +19,8 @@
 #include "core/BrushLibrary.h"
 #include "core/BrushPacks.h"
 #include "core/ListSort.h"
+#include "core/HelpSearch.h"
+#include "core/LitMaterial.h"
 #include "core/LitSphere.h"
 
 #include <IconsLucide.h>
@@ -1233,6 +1235,8 @@ void litsphereMenu(App& app, int index, const std::function<void()>& beforeRemov
         ImGui::TextDisabled("%s", reinterpret_cast<const char*>(file.c_str()));
     }
     ImGui::Separator();
+    materialFavouriteItem(app, index);
+    ImGui::Separator();
     const std::string locked = app.litsphereLocked(index);
     const auto lockedTip = [&] {
         if (!locked.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", locked.c_str());
@@ -1301,39 +1305,99 @@ void litsphereMenu(App& app, int index, const std::function<void()>& beforeRemov
     }
 }
 
+// The family counts, in English and as it is shown: "metal" (or "Metalle" in German) finds every metal.
+bool materialMatches(int index, const std::string& name, const std::string& needle) {
+    if (helpsearch::lowerUtf8(name).find(needle) != std::string::npos) return true;
+    const std::string family = index < 0 ? std::string() : litsphereFamily(index);
+    return !family.empty() && (helpsearch::lowerUtf8(family).find(needle) != std::string::npos ||
+                               helpsearch::lowerUtf8(tr(family.c_str())).find(needle) != std::string::npos);
+}
+
+std::string materialListGroup(const App& app, int index) {
+    if (index < 0) return std::string(); // Studio
+    const std::string name = litsphereName(index);
+    const auto& fav = app.uiPrefs_.favouriteMaterials;
+    if (std::find(fav.begin(), fav.end(), name) != fav.end()) return "Favourites";
+    if (const CustomLitSphere* c = customLitSphere(index)) return c->group;
+    // The eight looks of earlier versions stay together at the top, where hands expect them.
+    return index <= defaultLitSphere() ? std::string() : std::string(litsphereFamily(index));
+}
+
+int materialListGroupRank(const App& app, const std::string& group) {
+    (void)app;
+    if (group.empty()) return 0;
+    if (group == "Favourites") return 1;
+    const std::vector<std::string>& families = litMaterialFamilies();
+    for (size_t i = 0; i < families.size(); ++i)
+        if (families[i] == group) return 2 + int(i);
+    const std::vector<std::string> groups = litsphereGroups();
+    return 2 + int(families.size()) + int(std::find(groups.begin(), groups.end(), group) - groups.begin());
+}
+
+void materialFavouriteItem(App& app, int index) {
+    if (index < 0) return;
+    auto& fav = app.uiPrefs_.favouriteMaterials;
+    const std::string name = litsphereName(index);
+    const bool is = std::find(fav.begin(), fav.end(), name) != fav.end();
+    // A row a finger can hit, as the hold menus' rows are.
+    if (ImGui::Selectable(tr(is ? "Remove from favourites" : "Add to favourites"), false, 0,
+                          ImVec2(std::max(220.0f * app.uiScale_, ImGui::CalcTextSize(tr("Remove from favourites")).x),
+                                 34.0f * app.uiScale_))) {
+        if (is) fav.erase(std::remove(fav.begin(), fav.end(), name), fav.end());
+        else fav.push_back(name);
+        std::string err;
+        app.saveUiPrefs(err);
+    }
+}
+
 void drawMaterialGrid(App& app, GridMode mode) {
     State& s = st();
     const bool popup = mode == GridMode::Popup;
     const float tile = pickerTilePx(app.uiScale_);
-    const int columns = columnsFor(tile, mode);
+    int columns = columnsFor(tile, mode);
     int column = 0;
     int hovered = -2;
     const int active = s.previewing ? s.savedLitSphere : app.renderSettings_.litsphere;
     app.materialListShown(); // just opened: pick up images added to the Lit Spheres folder meanwhile
+    static char filter[64] = "";
+    if (ImGui::IsWindowAppearing()) filter[0] = '\0'; // a search left over from last time would hide the list
+    ImGui::SetNextItemWidth(popup ? 200.0f * app.uiScale_ : -SortMenuWidth());
+    ImGui::InputTextWithHint("##matfilter", tr(ICON_LC_SEARCH "  Search looks"), filter, sizeof filter);
+    ImGui::SameLine();
     SortMenu("materialsort", app.uiPrefs_.materialSort, false);
-    std::vector<int> list; // the Lit Spheres and Studio (-1), in the chosen order (A-Z by default)
+    const std::string f = helpsearch::lowerUtf8(filter);
+    std::vector<int> list; // the Lit Spheres and Studio (-1) that match the search, in the chosen order (A-Z by default)
     std::vector<ListSortKey> keys;
     for (int k = 0; k <= litsphereCount(); ++k) {
         const int i = k < litsphereCount() ? litsphereInListOrder(k) : -1;
         if (i >= 0 && !isLitSphereListed(i)) continue; // removed
+        const std::string name = i < 0 ? "Studio" : litsphereName(i);
+        if (!f.empty() && !materialMatches(i, name, f)) continue;
         list.push_back(i);
-        keys.push_back({i < 0 ? "Studio" : litsphereName(i), "", recentRank(s.recentMaterials, std::to_string(i))});
+        keys.push_back({name, "", recentRank(s.recentMaterials, std::to_string(i))});
     }
-    // The chosen order, then grouped (#124): ungrouped first, then each sub-folder of the Lit Spheres folder under its heading.
+    // The chosen order, then grouped: Studio and the default first, then Favourites, then each family of looks, then
+    // each sub-folder of the Lit Spheres folder (#124), every group under its heading.
     std::vector<size_t> order = listSortOrder(keys, listSortFromId(app.uiPrefs_.materialSort));
-    const std::vector<std::string> groups = litsphereGroups();
-    const auto groupRank = [&](size_t o) {
-        const CustomLitSphere* c = customLitSphere(list[o]);
-        if (!c || c->group.empty()) return 0;
-        return int(std::find(groups.begin(), groups.end(), c->group) - groups.begin()) + 1;
-    };
-    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return groupRank(a) < groupRank(b); });
+    std::vector<std::string> groupOf(list.size());
+    std::vector<int> rankOf(list.size());
+    for (size_t o = 0; o < list.size(); ++o) {
+        groupOf[o] = materialListGroup(app, list[o]);
+        rankOf[o] = materialListGroupRank(app, groupOf[o]);
+    }
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return rankOf[a] < rankOf[b]; });
     int shownGroup = 0;
+    // In the palette the looks scroll in their own box, so the settings under them (the light ball) stay in reach.
+    if (!popup) {
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, ImGui::GetFrameHeight() * 3.0f + tile * 4.5f));
+        ImGui::BeginChild("##looks", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
+        columns = columnsFor(tile, mode);
+    }
     for (size_t o : order) {
         const int i = list[o];
-        if (const int g = groupRank(o); g != shownGroup) {
-            shownGroup = g;
-            sectionHeader(groups[size_t(g - 1)].c_str());
+        if (rankOf[o] != shownGroup) {
+            shownGroup = rankOf[o];
+            sectionHeader(groupOf[o].c_str());
             column = 0;
         }
         tileGrid(column, columns);
@@ -1346,6 +1410,19 @@ void drawMaterialGrid(App& app, GridMode mode) {
             if (popup) closePicker();
         }
         if (ImGui::IsItemHovered()) hovered = i;
+        // The look's own menu (its star; your own ones' rename, folders, remove): a right-click, or a finger held still.
+        const auto menu = [&] {
+            if (isCustomLitSphere(i))
+                litsphereMenu(app, i, [&] {
+                    if (popup && s.previewing) { // put the real material back before it can go
+                        app.renderSettings_.litsphere = s.savedLitSphere;
+                        s.previewing = false;
+                    }
+                });
+            else materialFavouriteItem(app, i);
+        };
+        const bool pinned = !popup; // (the palette's hold is My Panel's: the star goes at the top of that menu)
+        if (i >= 0 && pinned) ui::SetTouchPinItemRows([&] { materialFavouriteItem(app, i); });
         ui::HelpText(name, nullptr,
                      i < 0                ? "Soft studio lighting with cavity shading, in the Base colour."
                      : i == defaultLitSphere() ? "The default: a matte warm clay with a clear key light and a soft "
@@ -1353,18 +1430,24 @@ void drawMaterialGrid(App& app, GridMode mode) {
                      : i == 0 ? "Made for sculpting: a strong key light, crisp highlights and deep cavities so "
                                 "every stroke reads."
                      : isCustomLitSphere(i) ? "Your own Lit Sphere. Right-click to rename it, move it to a folder or remove it."
-                              : "Lit Sphere material: the whole lit look in one image.",
+                     : *litsphereNote(i)     ? litsphereNote(i)
+                              : "Lit Sphere material: the whole lit look in one image. Right-click or hold to add it to your favourites.",
                      "Material");
-        if (isCustomLitSphere(i) && ImGui::BeginPopupContextItem()) {
-            litsphereMenu(app, i, [&] {
-                if (popup && s.previewing) { // put the real material back before it can go
-                    app.renderSettings_.litsphere = s.savedLitSphere;
-                    s.previewing = false;
-                }
-            });
+        ui::SetTouchPinItemRows({});
+        // (after HelpText: it notes the popups open before a right-click, so its own menu does not come over this one)
+        const std::string menuId = std::string(name) + "##lookmenu";
+        if (i >= 0 && !pinned && ui::ItemHeld()) ImGui::OpenPopup(menuId.c_str());
+        if (i >= 0 && ImGui::BeginPopupContextItem(menuId.c_str())) {
+            if (!isCustomLitSphere(i)) {
+                ImGui::TextDisabled("%s", name);
+                ImGui::Separator();
+            }
+            menu();
             ImGui::EndPopup();
         }
     }
+    if (list.empty()) ImGui::TextDisabled(tr("No look matches \"%s\""), filter);
+    if (!popup) ImGui::EndChild();
     // the classic "Preview Material On Mesh": hovering a material shows it on the model until the pointer leaves.
     if (popup && st().open) {
         if (hovered >= -1) {
@@ -1414,6 +1497,11 @@ void openBrushPickerForShelf(ImVec2 anchor) {
 }
 
 bool pickerOpen() { return st().open || st().slider >= 0; }
+
+void dismissPickers() {
+    closePicker();
+    st().slider = -1;
+}
 
 void PickerUi::sizePopup(App& app, Slider which) {
     State& s = st();
@@ -1531,6 +1619,7 @@ void drawPickers(App& app) {
                     // Continuous (#31) here too, beside the strokes, as in the Stroke palette (#43)
                     ImGui::Spacing();
                     ui::ActionButton(app, "stroke.continuous", ImVec2(-1.0f, 0.0f));
+                    ui::ActionButton(app, "stroke.roll", ImVec2(-1.0f, 0.0f)); // Roll (core/RollStroke.h)
                 }
                 ImGui::End();
                 break;

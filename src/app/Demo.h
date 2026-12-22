@@ -126,6 +126,13 @@ private:
     // A number in a script: plain, or a remembered value ($NAME, $NAME*K, $NAME+K, $NAME-K; fails the line when unknown).
     double rememberedNumber(int line, const std::string& text, bool* found = nullptr);
     void testClick(int line, const std::string& label, int button, bool doubleClick);
+    // Click, drag and hover steps bring their target into view first, as a person would: wheel its nearest scroll parent a
+    // notch a frame until the item's centre is inside the panel's clip. Wait: keep stepping (item not there yet, or just
+    // wheeled); Seen: `to` is the item's centre, on screen (clipOut: its panel's rectangle); Failed: fail() was called
+    // with where the item is, what its panel shows and why the wheel could not bring it.
+    struct ScrollProbe { float lastY = -1e9f; int notches = 0, stuck = 0; };
+    enum class Reach { Wait, Seen, Failed };
+    Reach reachItem(int line, const std::string& label, ImVec2& to, float t, ScrollProbe& probe, ImVec4* clipOut = nullptr);
     // phase: 0 press and release, 1 press only (key_down), 2 release only (key_up).
     void testKey(int line, const std::string& combo, int phase = 0, int repeats = 1);
     void testKeyNow(SDL_Keycode key, SDL_Keymod mods);
@@ -255,6 +262,15 @@ private:
     std::string frameText_, shotRequest_, shotDir_, scriptName_, lineText_;
     std::vector<uint8_t> lastShot_;
     int lastShotW_ = 0, lastShotH_ = 0;
+    // watch_layout (UiTest.cpp): how often My Panel's window and every item in it moved or resized from one frame to the next.
+    uint64_t layoutLast_ = 0, layoutBefore_ = 0;
+    int layoutFlips_ = 0, layoutFrames_ = 0, layoutPingPong_ = 0;
+    void sampleLayout(bool reset);
+    std::set<uint64_t> layoutSeen_;
+    std::string layoutNote_;
+    std::map<std::string, std::array<float, 4>> layoutLabelled_; // label -> min x, min y, max x, max y
+    std::string panelLayoutNote() const;
+    uint64_t panelLayoutHash() const; // the last frame's My Panel rects, rounded to 0.1 px
     std::string scriptDir_; // the .sfui script's folder: relative `drop` paths, $SCRIPT_DIR in env steps
     std::string expandLibrary(std::string text) const; // $LIBRARY -> the Library library folder (UiTest.cpp)
     SDL_Keymod held_ = SDL_KMOD_NONE; // modifiers held by `hold` (Ctrl to mask, Ctrl+Shift to hide...)

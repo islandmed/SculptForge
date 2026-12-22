@@ -7,6 +7,7 @@
 #include "core/BrushAlpha.h"
 #include "core/BrushRecipe.h"
 #include "core/EdgeSelect.h"
+#include "core/GnmHeadParams.h"
 #include "core/Json.h"
 #include "core/Mesh.h"
 #include "core/PartArray.h"
@@ -26,6 +27,7 @@
 #include "core/Vdm.h"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -97,6 +99,10 @@ struct Part {
     struct MirrorData {
         glm::mat4 plane{1.0f};                                    // the reflection (world)
         glm::mat4 sourceSeen{1.0f}, selfSeen{1.0f};              // both transforms as the last sync left them (who moved leads)
+        // False = "Move apart": the copy and its Part are moved and turned each on their own (the link no longer carries a move across),
+        // while the shared mesh stays mirrored and Local symmetry still works about the mesh's own pivot and axes. Re-mirror
+        // (Document::setMirrorFollow) snaps the copy back to the mirrored place and sets it again. Saved (optional key).
+        bool follow = true;
     };
     std::unique_ptr<MirrorData> mirrorData; // set while mirrorOf is
     const glm::mat4& mirrorPlane() const { static const glm::mat4 none(1.0f); return mirrorData ? mirrorData->plane : none; }
@@ -169,6 +175,10 @@ struct PartStep {
     // With `isName` it instead renamed Part `id` (Document::renamePart): `name` holds the other name (swapped like `transform`).
     bool isName = false;
     std::string name;
+    // With `isFollow` it instead changed the Mirror Copy `id`'s follow flag (Document::setMirrorFollow): `follow` holds the other
+    // flag and `transform` the copy's other transform (Re-mirror snaps it), both swapped like `transform` above.
+    bool isFollow = false;
+    bool follow = true;
 };
 
 // Extract's preview (core/ExtractMirror.h): Part `id`, made from the mask of Part `source` as it was at
@@ -183,6 +193,7 @@ struct ExtractPreview {
 // structure and edit history. UI-independent so it can be driven by tests,
 // scripts or an AI assistant through the command registry.
 struct Document {
+    std::optional<ParametricHead> parametricHead; // the Parametric Head sliders (core/GnmHead.h), saved with the project
     // The active Part's working data (see Part).
     Mesh mesh;
     BVH bvh;
@@ -302,6 +313,10 @@ struct Document {
     bool applyMirror(int i);
     // The Part `i` mirrors, or that mirrors Part `i` (the other end of a mirror pair), -1 for none.
     int mirrorPartner(int i) const;
+    // Mirror Copy `i` (or the Part it mirrors): follow = false lets the pair be moved and turned apart; follow = true is Re-mirror, the
+    // copy snaps back to the mirrored place of its Part and the pair follows again. One undo step. False when `i` has no mirror
+    // partner, or nothing would change.
+    bool setMirrorFollow(int i, bool follow);
     // Puts mirror copies back in step with the Parts they mirror (after a move, an undo, a load) and lets go of those whose Part
     // is gone or no longer shares their mesh. Cheap: a loop over the Parts, nothing when there is no mirror copy.
     void syncMirrors();

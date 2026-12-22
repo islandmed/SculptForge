@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -94,6 +95,7 @@ struct HoleFixOptions {
     bool refine = true;   // the caps are split and curved to the surface around them (false: plain triangulation)
     bool newGroup = true; // the caps get a face group of their own
     bool dropStray = false; // delete loose single triangles (all three edges open: a cap could only repeat them) first
+    std::function<bool(const Mesh& mesh, const std::vector<uint32_t>& loop)> only; // cap only these rims (CloseHolesOptions::only; empty: every one)
     bool splitNonManifold = false; // (Find Problems > Holes > Fix: true) loosen the extra triangles of non-manifold edges first (a hole along one can't be capped otherwise)
 };
 bool fixHoles(const Mesh& mesh, Mesh& out, HoleFixStats& stats, const HoleFixOptions& options = {});

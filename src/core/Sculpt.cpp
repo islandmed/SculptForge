@@ -405,7 +405,7 @@ void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, fl
 // lay in the brush's sphere, so the dab's plane (mean of normals and centre of everything inside, Clay Slab's cut depth too) was
 // part its surface, part the hidden one, and shifted with how much of it each dab reached: a stroke across the seam cut twice as
 // deep there, pinched, and left ridges; a building brush pulled the hidden shell up through the skin.
-// "Another shell": what covers it is a piece of the brush's region the vertex has no way to along the region's edges. A fold of
+// "Another shell": what covers it is a piece of the brush's region that the vertex has no way to reach along the region's edges. A fold of
 // its own surface (a ridge's far flank, an ear) is the same piece and stays, as before. A sample of the region is cast first (a
 // smooth model has none covered: a few rays a dab); only when the sample finds one is the region split into pieces and tested.
 static constexpr float kCoveredFacing = 0.1f; // (cosine: a vertex turned this far towards the camera, covered by a hit)
@@ -415,9 +415,10 @@ static constexpr size_t kCoverSamples = 96;
 // laying a plane across a seam. The dab keeps its old plane.
 static constexpr size_t kCoverMaxRegion = 60000;
 
-static size_t dropCoveredFront(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts) {
+size_t dropCoveredFront(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts,
+                         const std::vector<uint32_t>* shell) {
     const float len = glm::length(p.viewDir);
-    if (verts.size() < 2 || verts.size() > kCoverMaxRegion || len < 1e-9f || mesh.normals.size() != mesh.vertexCount()) return 0;
+    if (verts.size() < 2 || (!shell && verts.size() > kCoverMaxRegion) || len < 1e-9f || mesh.normals.size() != mesh.vertexCount()) return 0;
     const glm::vec3 parallel = -p.viewDir / len;
     // The covering triangle's index, or ~0u when nothing covers `v` (or it faces away).
     const auto coveredBy = [&](uint32_t v) -> uint32_t {
@@ -432,6 +433,29 @@ static size_t dropCoveredFront(const Mesh& mesh, const BVH& bvh, const DabParams
         return bvh.raycast(mesh, mesh.positions[v] + toward * (kVisibleLift * radius), toward, hit) ? hit.triangle : ~0u;
     };
     const size_t stride = std::max<size_t>(1, verts.size() / kCoverSamples);
+    if (shell) { // the mesh's shells are known (Sculptor::shellsOf): another shell covers a vertex when the triangle in its way is not of its own
+        const auto otherShell = [&](uint32_t v) {
+            const uint32_t tri = coveredBy(v);
+            if (tri == ~0u) return false;
+            const uint32_t a = (*shell)[mesh.triangles[tri].x], b = (*shell)[v];
+            return a != ~0u && b != ~0u && a != b;
+        };
+        bool anyOther = false;
+        for (size_t i = 0; i < verts.size() && !anyOther; i += stride) anyOther = otherShell(verts[i]);
+        if (!anyOther) return 0;
+        static thread_local std::vector<uint8_t> keepShell;
+        std::vector<uint8_t>& keepS = keepShell;
+        keepS.resize(verts.size());
+        poolFor(verts.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) keepS[i] = !otherShell(verts[i]);
+        }, 512);
+        size_t kept = 0;
+        for (size_t i = 0; i < verts.size(); ++i)
+            if (keepS[i]) verts[kept++] = verts[i];
+        const size_t droppedS = verts.size() - kept;
+        verts.resize(kept);
+        return droppedS;
+    }
     bool any = false;
     for (size_t i = 0; i < verts.size() && !any; i += stride) any = coveredBy(verts[i]) != ~0u;
     if (!any) return 0;
@@ -485,6 +509,30 @@ static size_t dropCoveredFront(const Mesh& mesh, const BVH& bvh, const DabParams
         if (keep[i]) verts[n++] = verts[i];
     const size_t dropped = verts.size() - n;
     verts.resize(n);
+    return dropped;
+}
+
+size_t dropCoveredTriangles(const Mesh& mesh, const BVH& bvh, const glm::vec3& viewDir, float radius, std::vector<uint32_t>& tris) {
+    if (tris.size() < 2) return 0;
+    static thread_local std::vector<uint32_t> cornersStore;
+    std::vector<uint32_t>& corners = cornersStore;
+    corners.clear();
+    for (uint32_t t : tris)
+        for (int k = 0; k < 3; ++k) corners.push_back(mesh.triangles[t][k]);
+    std::sort(corners.begin(), corners.end());
+    corners.erase(std::unique(corners.begin(), corners.end()), corners.end());
+    std::vector<uint32_t> kept = corners;
+    DabParams p;
+    p.viewDir = viewDir;
+    if (dropCoveredFront(mesh, bvh, p, radius, kept) == 0) return 0;
+    const auto covered = [&](uint32_t v) { return !std::binary_search(kept.begin(), kept.end(), v); }; // (kept stays sorted: it is a subsequence)
+    size_t n = 0;
+    for (uint32_t t : tris) {
+        const glm::uvec3 c = mesh.triangles[t];
+        if (int(covered(c.x)) + int(covered(c.y)) + int(covered(c.z)) < 2) tris[n++] = t;
+    }
+    const size_t dropped = tris.size() - n;
+    tris.resize(n);
     return dropped;
 }
 
@@ -800,6 +848,8 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     tendrilTravel_ = 0.0f;
     lastRemesh_ = false;
     topologyHeld_ = false;
+    blendMoves_.clear();
+    blendTargets_.clear();
     microMesh_ = nullptr;
     microBase_ = -1;
     inkKeep_ = keepEditable, inkOk_ = true, inkHead_ = false;
@@ -1464,6 +1514,8 @@ void Sculptor::flushDraft(Mesh& mesh, const BVH& bvh) {
 }
 
 UndoRecord Sculptor::endStroke() {
+    blendMoves_ = {}; // (Blend across Parts' per-stroke places: their memory too)
+    blendTargets_ = {};
     droppedSetsNote.clear();
     if (!pending_.empty() && pendingMesh_ && pendingBvh_) flushBatch(*pendingMesh_, *pendingBvh_); // (callers that didn't)
     pending_.clear();
@@ -1641,6 +1693,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     }
     if (!dabVerts_.empty() || !dabLeaves_.empty() || lastLazyLeaves_.empty()) updateDabNormals(mesh, bvh);
     if (type != BrushType::Move) repairDab(mesh, bvh);
+    if (type == BrushType::Smooth && partBlend && !dyntopo.enabled) blendDab(mesh, bvh, p, sym); // (PartBlend.cpp)
     if (type == BrushType::Tendril && !dyntopo.enabled && !topologyHeld_) {
         tendrilTravel_ += glm::length(p.strokeDelta);
         if (p.tendrilRefine) refineTendril(mesh, bvh, p, sym);
@@ -1906,6 +1959,14 @@ bool Sculptor::autoMaskDab(const Mesh& mesh, const DabParams& p, bool facing) {
     return true;
 }
 
+// The mesh's shell ids when it has more than one and the topology holds still (not while dynamic topology rewires it: the pieces
+// of the region answer there), else null.
+const std::vector<uint32_t>* Sculptor::coverShells(const Mesh& mesh) {
+    if (dynTopo_.active() || draft_) return nullptr;
+    const ShellMap& sh = shellsOf(mesh);
+    return sh.count > 1 ? &sh.id : nullptr;
+}
+
 void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p) {
     auto clock = std::chrono::steady_clock::now();
     // Alphas and the square Clay Block tip reach into the corners of their square.
@@ -1929,7 +1990,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         keepVisibleSurface(mesh, bvh, p, p.radius * reach, verts_);
         if (verts_.empty()) return;
     }
-    dropCoveredFront(mesh, bvh, p, p.radius * reach, verts_); // (a shell inside another one the brush crosses stays out of its plane)
+    dropCoveredFront(mesh, bvh, p, p.radius * reach, verts_, coverShells(mesh)); // (a shell inside another one the brush crosses stays out of its plane)
     if (verts_.empty()) return;
     bool facing = p.contactFacing && keepFacing(mesh, bvh, p, reach);
     if (p.contactFacing && verts_.empty()) return;
@@ -2136,6 +2197,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const float tendrilRadius = type == BrushType::Tendril && dyntopo.enabled && !topologyHeld_
                                     ? kTendrilRingEdges * dyntopoEdgeLength(dyntopo, p.radius, strokeDiagonal_)
                                     : 0.0f;
+    const float alphaWidth = std::clamp(p.alphaWidth, 0.1f, 1.0f); // (Roll > Width)
     const float alphaSpacing = useAlpha ? BrushAlpha::footprintOf(verts_.size(), kAlphaReach) : 0.0f; // (the points' spacing, in stamp radii: a big alpha is read at what it can show)
     const auto offset = [&](size_t i, uint32_t v, const glm::vec3& x) -> glm::vec3 {
         float reachFade = facing ? facing_[i] : 1.0f; // (Contact facing: a function of v's normal before the dab, not of x)
@@ -2157,7 +2219,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             if (t > 0.0f) xw = x + (st - x) * (t * t * (3.0f - 2.0f * t));
         }
         const glm::vec3 o = xw - p.center;
-        float f = useAlpha ? p.alpha->stamp(glm::dot(o, right) / r, glm::dot(o, up) / r, p.focal, alphaSpacing)
+        float f = useAlpha ? p.alpha->stamp(glm::dot(o, right) / (r * alphaWidth), glm::dot(o, up) / r, p.focal, alphaSpacing)
                            : brushFalloff(brushDistance(p, xw), r, p.focal);
         if (useStencil && f > 0.0f) f *= stencil.weight(x);
         glm::vec3 d(0.0f);
@@ -3278,10 +3340,11 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
     aUp = glm::length(aUp) > 1e-6f ? glm::normalize(aUp) : glm::vec3(0, 1, 0);
     // (a mirror swaps the handedness of a cross: the stamp reflects with the copy instead of turning, #197)
     const glm::vec3 aRight = glm::cross(aUp, -p.viewDir) * m.handedness();
+    const float alphaWidth = std::clamp(p.alphaWidth, 0.1f, 1.0f); // (Roll > Width)
     const float alphaSpacing = useAlpha ? BrushAlpha::footprintOf(verts_.size(), kAlphaReach) : 0.0f; // (the points' spacing, in stamp radii)
     auto alphaWeight = [&](const glm::vec3& x) {
         const glm::vec3 o = x - p.center;
-        return p.alpha->sample(glm::dot(o, aRight) / p.radius, glm::dot(o, aUp) / p.radius, alphaSpacing);
+        return p.alpha->sample(glm::dot(o, aRight) / (p.radius * alphaWidth), glm::dot(o, aUp) / p.radius, alphaSpacing);
     };
     if (p.frontFacesOnly) {
         std::erase_if(verts_, [&](uint32_t v) { return glm::dot(nrm[v], p.viewDir) > 0.0f; });
@@ -3291,7 +3354,7 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
         keepVisibleSurface(mesh, bvh, p, p.radius * (useAlpha ? kAlphaReach : 1.0f), verts_);
         if (verts_.empty()) return;
     }
-    dropCoveredFront(mesh, bvh, p, p.radius * (useAlpha ? kAlphaReach : 1.0f), verts_); // (as dabSingle)
+    dropCoveredFront(mesh, bvh, p, p.radius * (useAlpha ? kAlphaReach : 1.0f), verts_, coverShells(mesh)); // (as dabSingle)
     if (verts_.empty()) return;
     // A locked Flatten cut never moves a point below its plane (Crisp Flatten only cuts), and once a stroke has cut
     // deep, as much of a dab's sphere lies under the facet as above it: those points leave the region here, before
