@@ -13,6 +13,7 @@
 #include "core/Project.h"
 #include "core/SelectionSets.h"
 #include "io/UsdIO.h"
+#include "io/Zip.h"
 
 #include <algorithm>
 #include <cmath>
@@ -425,6 +426,74 @@ TEST(morph_panel_store_apply_slider_axes_project) {
     CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
 }
 
+// Tool > Morph > Switch: the surface and the stored shape trade places (one undo step), again returns, the Morph brush pulls
+// toward the new target, a different mesh refuses, a sculpt layer takes the move.
+TEST(morph_switch_swaps_surface_and_target) {
+    Document d = makeDoc(makeIcosphere(4));
+    CHECK(!morphSwitchBlocker(d).empty());
+    CHECK(!registry().execute(d, "morph_switch").ok); // no target yet
+    const std::vector<glm::vec3> original = d.mesh.positions;
+    CHECK(run(d, "morph_store").ok);
+    CHECK(morphSwitchBlocker(d).empty());
+    CHECK(run(d, "stroke", {{"points", "-0.3,0,2 0.3,0,2"}, {"brush", "Standard"}, {"radius", 0.5}, {"strength", 1.0}}).ok);
+    const std::vector<glm::vec3> detailed = d.mesh.positions;
+    CHECK(maxDistance(detailed, original) > 0.01f);
+
+    // A mask and a hidden face hold nothing back: it is a swap, not a blend.
+    d.mesh.ensureMask();
+    for (size_t v = 0; v < d.mesh.vertexCount(); ++v) d.mesh.mask[v] = v % 3 == 0 ? 1.0f : 0.0f;
+    CHECK(run(d, "morph_switch").ok);
+    CHECK(maxDistance(d.mesh.positions, original) < 1e-6f);
+    {
+        // The target is now the detailed shape.
+        SelectionSetData data;
+        std::string err;
+        const SelectionSetList* list = d.mesh.selectionSets.get();
+        CHECK(list && list->morphTarget == kMorphTargetName && setCount(d.mesh) == 1);
+        CHECK(selectionSetAt(d.mesh, *list->sets[size_t(list->find(kMorphTargetName))], kSetMorph, data, err));
+        CHECK(maxDistance(data.positions, detailed) < 1e-6f);
+    }
+    // Switch again returns both; every step is one undo step.
+    CHECK(run(d, "morph_switch").ok);
+    CHECK(maxDistance(d.mesh.positions, detailed) < 1e-6f);
+    CHECK(run(d, "undo").ok);
+    CHECK(maxDistance(d.mesh.positions, original) < 1e-6f);
+    CHECK(run(d, "undo").ok); // (the first Switch)
+    CHECK(maxDistance(d.mesh.positions, detailed) < 1e-6f);
+    CHECK(run(d, "redo").ok);
+    CHECK(maxDistance(d.mesh.positions, original) < 1e-6f);
+    d.mesh.clearMask();
+
+    // The Morph brush pulls toward the detailed shape now: reintroduce it selectively (a stroke moves part of the way).
+    {
+        Sculptor probe;
+        const std::vector<glm::vec3>* t = probe.morphTarget(d.mesh);
+        CHECK(t && maxDistance(*t, detailed) < 1e-6f);
+    }
+    CHECK(run(d, "stroke", {{"points", "-0.3,0,2 0.3,0,2"}, {"brush", "Morph"}, {"radius", 0.6}, {"strength", 1.0}}).ok);
+    CHECK(maxDistance(d.mesh.positions, original) > 0.005f);
+    CHECK(run(d, "undo").ok);
+    CHECK(maxDistance(d.mesh.positions, original) < 1e-6f);
+
+    // With a sculpt layer the move goes into the active layer's offsets and the evaluated surface still lands on the target.
+    CHECK(run(d, "layer_add").ok);
+    CHECK(run(d, "morph_switch").ok);
+    CHECK(maxDistance(d.mesh.positions, detailed) < 1e-4f);
+    CHECK(run(d, "undo").ok);
+    CHECK(maxDistance(d.mesh.positions, original) < 1e-4f);
+
+    // A different mesh refuses with a clear line and changes nothing: a target stored on 4 subdivisions put onto a coarser Part.
+    Document small = makeDoc(makeIcosphere(1));
+    auto list = std::make_shared<SelectionSetList>(*d.mesh.selectionSets);
+    small.mesh.selectionSets = std::shared_ptr<const SelectionSetList>(list);
+    const std::vector<glm::vec3> coarse = small.mesh.positions;
+    const std::string why = morphSwitchBlocker(small);
+    CHECK(!why.empty() && why.find("topology") != std::string::npos);
+    const CommandResult refused = registry().execute(small, "morph_switch");
+    CHECK(!refused.ok && refused.message.find("topology") != std::string::npos);
+    CHECK(small.mesh.positions == coarse);
+}
+
 // Project Morph on the two shapes artist-qa found rough: a ring-shaped bump and a bump cut with crease lines. Whatever Reach, the move
 // changes by a small part of itself from one vertex to its neighbour (no saw-toothed ring, no torn lines).
 TEST(morph_project_ring_and_creased_bump_move_is_smooth) {
@@ -674,4 +743,170 @@ TEST(stored_masks_roundtrip_merge_flatten_wipe_order) {
     CHECK(setCount(m) == 0);
     CHECK(!m.selectionSets);
     CHECK(run(d, "selection_set_wipe").ok); // nothing left: harmless
+}
+
+// A set is sized for one topology: Decimate (or any op that rebuilds the mesh) clears the sets it no longer fits, with
+// a note and an undo step; the saved project doesn't carry them.
+TEST(selection_sets_invariant_cleared_when_the_mesh_changes) {
+    Document d = makeDoc(makeIcosphere(5)); // 10k triangles
+    paintState(d.mesh);
+    CHECK(run(d, "selection_set_store", {{"name", "Big A"}, {"channels", "all"}}).ok);
+    CHECK(run(d, "selection_set_store", {{"name", "Big B"}, {"channels", "mask,morph"}}).ok);
+    CHECK(run(d, "selection_set_morph_target", {{"name", "Big B"}}).ok);
+    CHECK(setCount(d.mesh) == 2);
+    const std::string path = tempPath("sf_stale_sets_big.sfproj");
+    std::string err;
+    CHECK(saveProject(path, d, err));
+    const auto withSets = std::filesystem::file_size(path);
+
+    const CommandResult r = run(d, "decimate", {{"triangles", 200.0}});
+    CHECK(r.ok);
+    CHECK(r.message.find("2 selection sets cleared: the mesh changed") != std::string::npos);
+    CHECK(setCount(d.mesh) == 0 && !d.mesh.selectionSets);
+    const std::string small = tempPath("sf_stale_sets_small.sfproj");
+    CHECK(saveProject(small, d, err));
+    CHECK(std::filesystem::file_size(small) * 10 < withSets);
+    Document back;
+    CHECK(loadProject(small, back, err));
+    CHECK(setCount(back.mesh) == 0);
+
+    // Undo brings the sets (and the target) back with the mesh; redo clears them again.
+    CHECK(run(d, "undo").ok);
+    CHECK(setCount(d.mesh) == 2 && d.mesh.selectionSets->morphTarget == "Big B");
+    CHECK(run(d, "redo").ok);
+    CHECK(setCount(d.mesh) == 0);
+    std::filesystem::remove(path);
+    std::filesystem::remove(small);
+}
+
+TEST(selection_sets_invariant_survive_levels_but_not_removed_levels) {
+    Document d = makeDoc(makeCube(3));
+    CHECK(run(d, "selection_set_store", {{"name", "Base"}, {"channels", "mask,visibility"}}).ok);
+    CHECK(run(d, "subdiv_divide").ok); // maps between the levels: stays
+    CHECK(setCount(d.mesh) == 1);
+    const CommandResult r = run(d, "subdiv_delete_lower"); // the level it was stored on goes
+    CHECK(r.ok && r.message.find("1 selection set cleared") != std::string::npos);
+    CHECK(setCount(d.mesh) == 0);
+    CHECK(run(d, "undo").ok);
+    CHECK(setCount(d.mesh) == 1 && subdivLevelCount(d.mesh) == 2);
+    CHECK(run(d, "redo").ok);
+    CHECK(setCount(d.mesh) == 0);
+}
+
+// A list that holds a set for another mesh (a file from before this) never reaches a saved project, and one that
+// does reach a loaded project is dropped with a note.
+TEST(selection_sets_invariant_for_another_mesh_are_not_saved_or_loaded) {
+    Document d = makeDoc(makeIcosphere(3));
+    CHECK(run(d, "selection_set_store", {{"name", "Fits"}, {"channels", "mask"}}).ok);
+    Mesh other = makeIcosphere(5);
+    paintState(other);
+    auto list = std::make_shared<SelectionSetList>(*d.mesh.selectionSets);
+    list->sets.push_back(std::make_shared<const SelectionSet>(captureSelectionSet(other, "Stale", kSetAllChannels)));
+    list->morphTarget = "Stale";
+    d.mesh.selectionSets = list;
+    CHECK(!selectionSetFits(d.mesh, *list->sets[1]));
+    const std::string path = tempPath("sf_stale_sets_guard.sfproj");
+    std::string err;
+    CHECK(saveProject(path, d, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    CHECK(setCount(back.mesh) == 1 && setNamed(back.mesh, "Fits") && back.mesh.selectionSets->morphTarget.empty());
+    CHECK(back.notice.find("selection set") == std::string::npos);
+
+    // An older file that carries one: swap a set's packed data for one sized for a bigger mesh.
+    std::vector<ZipEntry> entries;
+    CHECK(readStoredZip(path, entries, err));
+    const std::vector<uint8_t> stale = packSelectionSet(*list->sets[1]);
+    bool swapped = false;
+    for (ZipEntry& e : entries)
+        if (e.name == "parts/0/sets/0.bin") {
+            e.external = nullptr;
+            e.externalSize = 0;
+            e.data = stale;
+            swapped = true;
+        }
+    CHECK(swapped);
+    bool patched = false;
+    for (ZipEntry& e : entries)
+        if (e.name == "manifest.json") {
+            std::string manifest(reinterpret_cast<const char*>(e.bytes()), e.size());
+            const size_t file = manifest.find("\"parts/0/sets/0.bin\""); // its descriptor: file, type, components, count
+            const std::string key = "\"count\":";
+            const size_t at = file == std::string::npos ? file : manifest.find(key, file);
+            if (at != std::string::npos) {
+                const size_t from = at + key.size();
+                manifest.replace(from, manifest.find_first_of(",}", from) - from, std::to_string(stale.size()));
+                e.external = nullptr;
+                e.externalSize = 0;
+                e.data.assign(manifest.begin(), manifest.end());
+                patched = true;
+            }
+        }
+    CHECK(patched);
+    const std::string old = tempPath("sf_stale_sets_old.sfproj");
+    CHECK(writeStoredZip(old, entries, 1, err));
+    Document loaded;
+    CHECK(loadProject(old, loaded, err)); // no crash
+    CHECK(setCount(loaded.mesh) == 0);
+    CHECK(loaded.notice.find("1 selection set cleared") != std::string::npos);
+    std::filesystem::remove(path);
+    std::filesystem::remove(old);
+}
+
+// The invariant behind all of it: whatever rebuilds the mesh, no set the Part holds is sized for another mesh, and
+// undo / redo keep it true.
+TEST(selection_sets_invariant_every_set_fits_after_any_topology_change) {
+    auto allFit = [](const Mesh& m) {
+        if (!m.selectionSets) return true;
+        for (const auto& s : m.selectionSets->sets)
+            if (!selectionSetFits(m, *s)) return false;
+        return m.selectionSets->morphTarget.empty() || m.selectionSets->find(m.selectionSets->morphTarget) >= 0;
+    };
+    const std::vector<std::pair<std::string, Args>> ops = {
+        {"decimate", {{"ratio", 0.4}}}, {"remesh", {{"resolution", 24.0}}}, {"subdivide", {}}, {"mirror", {}}};
+    for (const auto& [op, args] : ops) {
+        Document d = makeDoc(makeIcosphere(3));
+        paintState(d.mesh);
+        CHECK(run(d, "selection_set_store", {{"name", "A"}, {"channels", "all"}}).ok);
+        CHECK(run(d, "selection_set_morph_target", {{"name", "A"}}).ok);
+        const CommandResult r = registry().execute(d, op, args);
+        if (!r.ok) std::printf("  (%s unavailable here: %s)\n", op.c_str(), r.message.c_str());
+        CHECK(allFit(d.mesh));
+        if (r.ok && d.undo.canUndo()) {
+            CHECK(run(d, "undo").ok);
+            CHECK(allFit(d.mesh));
+            CHECK(run(d, "redo").ok);
+            CHECK(allFit(d.mesh));
+        }
+    }
+}
+
+// The Morph panel's stored shape is a set like the others (the "Morph Target" set): Decimate clears it and the target
+// pointer, a project never holds it for a mesh it doesn't fit, and a stale one in a file is dropped on load.
+TEST(selection_sets_invariant_morph_target_follows_the_mesh) {
+    Document d = makeDoc(makeIcosphere(5));
+    CHECK(run(d, "morph_store").ok);
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
+    const std::string big = tempPath("sf_stale_morph_big.sfproj"), small = tempPath("sf_stale_morph_small.sfproj");
+    std::string err;
+    CHECK(saveProject(big, d, err));
+    CHECK(run(d, "decimate", {{"triangles", 200.0}}).ok);
+    CHECK(!d.mesh.selectionSets); // the target and its shape are gone together
+    CHECK(saveProject(small, d, err));
+    CHECK(std::filesystem::file_size(small) * 4 < std::filesystem::file_size(big)); // (200 triangles and no 10k-vertex shape)
+    Document back;
+    CHECK(loadProject(small, back, err));
+    CHECK(!back.mesh.selectionSets);
+    // The Morph panel's stored shape of a mesh that then changed under it (a list put back by hand): not saved either.
+    d.mesh.selectionSets = std::make_shared<SelectionSetList>(*[&] {
+        Document o = makeDoc(makeIcosphere(5));
+        run(o, "morph_store");
+        return o.mesh.selectionSets;
+    }());
+    CHECK(saveProject(small, d, err));
+    Document again;
+    CHECK(loadProject(small, again, err));
+    CHECK(!again.mesh.selectionSets);
+    std::filesystem::remove(big);
+    std::filesystem::remove(small);
 }

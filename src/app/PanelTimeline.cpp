@@ -7,7 +7,10 @@
 // Right-click a stroke to re-tune its strength. Timelapse renders the history as a turntable video. The data
 // side is core/Timeline.h; Help > Benchmark (proof mode) is in ProofMode.cpp.
 #include "app/App.h"
+#include "ai/OsVideoEncoder.h"
+#include "ai/SplatTrainer.h"
 #include "ai/VideoEncoder.h"
+#include "app/NativeDialog.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
@@ -25,6 +28,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 
 namespace sf {
@@ -104,6 +108,17 @@ struct TimelineUiState {
     float timelapseSeconds = 20.0f;
     char timelapsePath[1024] = "";
     std::unique_ptr<TimelapseJob> job;
+    // ffmpeg isn't found: a dialog with the steps (install command, or pick a copy), then the export goes on
+    bool ffmpegOpen = false;
+    std::string ffmpegNote; // what Check again / the pick found ("" = nothing yet)
+    bool ffmpegNoteBad = false;
+    bool ffmpegClose = false; // a good pick: the export runs, the dialog closes
+    bool ffmpegDrawn = false; // the dialog was drawn on the last frame (UI tests: timelapse_ffmpeg_dialog)
+    struct { std::string path; int width = 1920, height = 1080, fps = 30; float seconds = 20.0f; } pending; // the export to go on with
+    // The same dialog for File > Export > Turntable video (a GIF, or an MP4 where the system has no H.264 encoder): what goes
+    // on once ffmpeg is found, and the two ways on without it (PNG frames now; an MP4 where this computer makes one itself).
+    bool ffmpegTurntable = false;
+    std::function<void()> ffmpegThen, ffmpegFrames, ffmpegMp4;
 };
 
 namespace {
@@ -135,6 +150,7 @@ void loadPrefs(TimelineUiState& s, const std::string& configDir, bool determinis
     s.record = j["record"].asBool(s.record);
     s.saveHistory = j["save_history"].asBool(s.saveHistory);
     s.compact = j["compact"].asBool(s.compact);
+    if (j["ffmpeg"].isString()) ai::setPickedFfmpeg(j["ffmpeg"].asString()); // (Pick ffmpeg: used while the file is there)
 }
 
 void savePrefs(const TimelineUiState& s, const std::string& configDir, bool deterministic) {
@@ -144,11 +160,197 @@ void savePrefs(const TimelineUiState& s, const std::string& configDir, bool dete
     j.set("record", s.record);
     j.set("save_history", s.saveHistory);
     j.set("compact", s.compact);
+    if (const std::string ff = ai::pickedFfmpeg(); !ff.empty()) j.set("ffmpeg", ff);
     std::ofstream f(fsPathOf(prefsFile(configDir)));
     f << j.dump(true);
 }
 
+// The ffmpeg the user picked (a native dialog's callback, maybe on another thread), taken by the next frame.
+std::mutex g_ffmpegPickMutex;
+std::string g_ffmpegPicked;
+bool g_ffmpegPickedSet = false;
+
+void SDLCALL onFfmpegPicked(void*, const char* const* files, int) {
+    std::lock_guard lock(g_ffmpegPickMutex);
+    if (!files || !files[0]) return; // cancelled (or failed): nothing changes
+    g_ffmpegPicked = files[0];
+    g_ffmpegPickedSet = true;
+    wakeMainLoop();
+}
+
 } // namespace
+
+// "The timelapse needs ffmpeg" (#off-topic 12-17: a member stuck 3 h on "set SCULPTFORGE_FFMPEG"): the steps for this computer
+// in plain words, the install command with a Copy button, a Pick button for a copy they already have (an unzipped download:
+// no PATH or environment variable needed), and Check again, which goes on with the export. Remembered for next time.
+void App::drawFfmpegNeeded() {
+    if (!timelineUi_) return;
+    TimelineUiState& s = *timelineUi_;
+    auto found = [&](const std::string& exe) {
+        s.ffmpegNote = std::string(tr("Found ffmpeg: ")) + exe;
+        s.ffmpegNoteBad = false;
+        SDL_Log("Timelapse: ffmpeg found: %s", exe.c_str());
+        s.message.clear(); // the strip's "needs ffmpeg" (artist-qa 12-17: it stayed during the render)
+        if (s.ffmpegTurntable) {
+            if (s.ffmpegThen) s.ffmpegThen();
+        } else {
+            startTimelapse(s.pending.path, s.pending.width, s.pending.height, s.pending.seconds, s.pending.fps);
+        }
+    };
+    {
+        std::string picked;
+        {
+            std::lock_guard lock(g_ffmpegPickMutex);
+            if (g_ffmpegPickedSet) picked = g_ffmpegPicked;
+            g_ffmpegPickedSet = false;
+        }
+        if (!picked.empty()) {
+            std::string why;
+            if (ai::checkFfmpeg(picked, why, configDir_.empty() ? std::string() : configDir_ + "ffmpeg-check")) {
+                ai::setPickedFfmpeg(picked);
+                savePrefs(s, configDir_, uiConfigDeterministic_);
+                s.ffmpegClose = true;
+                found(picked);
+            } else {
+                s.ffmpegNote = why;
+                s.ffmpegNoteBad = true;
+                SDL_Log("Timelapse: picked ffmpeg refused: %s", why.c_str());
+            }
+        }
+    }
+    if (s.ffmpegOpen) {
+        s.ffmpegClose = false;
+        ImGui::OpenPopup("###timelapse.ffmpeg");
+        s.ffmpegOpen = false;
+    }
+    const float sc = uiScale_;
+    s.ffmpegDrawn = false;
+    const bool turntable = s.ffmpegTurntable;
+    // Never wider than the screen (artist-qa 12-17: a phone held upright, de / ru, pushed Close off the right edge): the text
+    // wraps at the width that fits, and a row of buttons breaks onto the next line.
+    const ImVec2 screen = ImGui::GetMainViewport()->Size;
+    const float fit = std::max(200.0f, screen.x - 40.0f * sc);
+    const float wrapW = std::min(500.0f * sc, fit - 2.0f * ImGui::GetStyle().WindowPadding.x);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(fit, std::max(200.0f, screen.y - 40.0f * sc)));
+    if (!ImGui::BeginPopupModal(turntable ? tr("The turntable needs ffmpeg###timelapse.ffmpeg") : tr("The timelapse needs ffmpeg###timelapse.ffmpeg"),
+                                nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (turntable) { // closed: the dialog goes back to the timelapse (and the turntable's costs nothing while closed)
+            s.ffmpegTurntable = false;
+            s.ffmpegThen = s.ffmpegFrames = s.ffmpegMp4 = nullptr;
+        }
+        return;
+    }
+    s.ffmpegDrawn = true;
+    if (s.ffmpegClose) { // a good pick: the export runs, nothing more to say here
+        s.ffmpegClose = false;
+        s.ffmpegDrawn = false;
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    const std::string command = ai::ffmpegInstallCommand();
+#if defined(_WIN32)
+    const char* pickLabel = tr("Pick ffmpeg...##timelapse.ff_pick"); // (one label on every system: the steps name ffmpeg.exe)
+    const char* step1 = tr("1. Install it: open PowerShell (Start menu, type PowerShell), paste this command and press Enter. It works on "
+                        "Windows 10 and 11:");
+    const char* step1b = tr("If PowerShell says winget is not recognized, install \"App Installer\" from the Microsoft Store, or use step 2.");
+    const char* step2 = tr("2. Or, if you already have ffmpeg (a zip you downloaded and extracted), pick ffmpeg.exe: it is in the zip's "
+                        "bin folder. Nothing else to set up.");
+#elif defined(__APPLE__)
+    const char* pickLabel = tr("Pick ffmpeg...##timelapse.ff_pick");
+    const char* step1 = tr("1. Install it: open Terminal (Applications > Utilities), paste this command and press Enter:");
+    const char* step1b = tr("This needs Homebrew (brew.sh). No Homebrew? Use step 2.");
+    const char* step2 = tr("2. Or, if you already have an ffmpeg program file, pick it. Nothing else to set up.");
+#else
+    const char* pickLabel = tr("Pick ffmpeg...##timelapse.ff_pick");
+    const char* step1 = tr("1. Install it: open a terminal, paste this command and press Enter:");
+    const char* step1b = "";
+    const char* step2 = tr("2. Or, if you already have an ffmpeg program file (a static build you extracted), pick it. Nothing else to set up.");
+#endif
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapW);
+    ImGui::TextUnformatted(tr("SculptForge makes the video with ffmpeg, a free video program. It isn't on this computer yet. "
+                              "Two ways to get it:"));
+    ImGui::Spacing();
+    ImGui::TextUnformatted(step1);
+    ImGui::Indent(12 * sc);
+    ImGui::TextUnformatted(command.c_str()); // (normal colour: the text people copy)
+    if (ImGui::Button(tr("Copy command##timelapse.ff_copy"))) {
+        ImGui::SetClipboardText(command.c_str());
+        s.ffmpegNote = tr("Copied. Paste it, press Enter, wait until it finishes, then press Check again.");
+        s.ffmpegNoteBad = false;
+    }
+    ui::HelpText("Copy command", nullptr, "Copy the install command, to paste in a terminal.", "Export timelapse");
+    ImGui::Unindent(12 * sc);
+    if (step1b[0]) ImGui::TextDisabled("%s", step1b);
+    ImGui::Spacing();
+    ImGui::TextUnformatted(step2);
+    ImGui::Indent(12 * sc);
+    if (ImGui::Button(pickLabel)) {
+#if defined(_WIN32)
+        static const SDL_DialogFileFilter filters[] = {{"ffmpeg.exe", "exe"}, {"All files", "*"}};
+        sf::dialogs::openFile(onFfmpegPicked, nullptr, window_, filters, 2, nullptr, false, "Pick ffmpeg.exe");
+#else
+        static const SDL_DialogFileFilter filters[] = {{"All files", "*"}};
+        sf::dialogs::openFile(onFfmpegPicked, nullptr, window_, filters, 1, nullptr, false, "Pick ffmpeg");
+#endif
+    }
+    ui::HelpText("Pick ffmpeg", nullptr, "Choose the ffmpeg program you already have; SculptForge remembers it.", "Export timelapse");
+    ImGui::Unindent(12 * sc);
+    ImGui::Spacing();
+    ImGui::TextUnformatted(tr("Then press Check again: the export starts. No restart needed."));
+    ImGui::PopTextWrapPos();
+    if (!s.ffmpegNote.empty()) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapW);
+        if (s.ffmpegNoteBad) ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1), "%s", s.ffmpegNote.c_str());
+        else ImGui::TextUnformatted(s.ffmpegNote.c_str());
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::Separator();
+    const float rowRight = ImGui::GetCursorScreenPos().x + wrapW;
+    auto nextButton = [&](const char* label) { // beside the last one when it fits, else on the next line
+        const float w = ImGui::CalcTextSize(label, nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+        if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + w <= rowRight) ImGui::SameLine();
+    };
+    if (ImGui::Button(tr("Check again##timelapse.ff_check"))) {
+        if (const std::string exe = ai::findFfmpegExe(); !exe.empty()) {
+            ImGui::CloseCurrentPopup();
+            found(exe);
+        } else {
+            s.ffmpegNote = tr("ffmpeg is still not found. If the install just finished, wait a moment and press Check again; "
+                              "or pick the program (step 2).");
+            s.ffmpegNoteBad = true;
+        }
+    }
+    if (turntable) ui::HelpText("Check again", nullptr, "Look for ffmpeg again and, when it is there, make the turntable.", "Turntable video");
+    else ui::HelpText("Check again", nullptr, "Look for ffmpeg again and, when it is there, export the timelapse.", "Export timelapse");
+    if (turntable && s.ffmpegMp4) nextButton(tr("Make an MP4 instead##timelapse.ff_mp4"));
+    if (turntable && s.ffmpegMp4 && ImGui::Button(tr("Make an MP4 instead##timelapse.ff_mp4"))) { // (this computer makes MP4s itself)
+        s.message.clear();
+        ImGui::CloseCurrentPopup();
+        s.ffmpegMp4();
+    }
+    if (turntable && s.ffmpegMp4) {
+        ui::HelpText("Make an MP4 instead", nullptr, "This computer makes MP4 videos with nothing to install: the same turn as an MP4.", "Turntable video");
+    }
+    if (turntable && s.ffmpegFrames) nextButton(tr("Save PNG frames instead##timelapse.ff_frames"));
+    if (turntable && s.ffmpegFrames && ImGui::Button(tr("Save PNG frames instead##timelapse.ff_frames"))) {
+        s.message.clear();
+        ImGui::CloseCurrentPopup();
+        s.ffmpegFrames();
+    }
+    if (turntable && s.ffmpegFrames) {
+        ui::HelpText("Save PNG frames instead", nullptr, "Write the frames to a folder now, with the command that makes the video from them.", "Turntable video");
+    }
+    nextButton(tr("Close##timelapse.ff_close"));
+    if (ImGui::Button(tr("Close##timelapse.ff_close")) ||
+        (ImGui::IsKeyPressed(ImGuiKey_Escape) && !ImGui::IsAnyItemActive())) {
+        s.message.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    if (turntable) ui::HelpText("Close", nullptr, "Back to sculpting; File > Export > Turntable video brings this back.", "Turntable video");
+    else ui::HelpText("Close", nullptr, "Back to sculpting; Export timelapse brings this back.", "Export timelapse");
+    ImGui::EndPopup();
+}
 
 void App::registerTimelineUiActions() {
     auto add = [this](const char* id, const char* label, const char* icon, const char* palette, const char* description,
@@ -210,6 +412,22 @@ void App::registerTimelineUiActions() {
         [this] { startProofMode(); });
 }
 
+// The model is framed on where it is across the whole history (a Part moved or scaled part-way, a sculpt that grows), so
+// one distance and one centre hold it at every step; nothing of the live camera (zoom, ortho, roll, pan) is used. Leaves
+// the history at the step it was.
+Camera App::timelapseCamera(Timeline* t, float aspect) {
+    const size_t steps = t->cursor();
+    AABB bounds = sceneBounds();
+    const size_t samples = std::min<size_t>(steps, 24);
+    std::string err;
+    for (size_t k = 0; k < samples; ++k) {
+        const size_t at = samples > 1 ? steps * k / (samples - 1) : 0;
+        if (t->seek(doc_, at, &err)) bounds.expand(sceneBounds());
+    }
+    t->seek(doc_, steps, &err);
+    return Camera::turntable(bounds, aspect, camera_.yaw, camera_.pitch);
+}
+
 void App::startTimelapse(const std::string& path, int width, int height, float seconds, int fps) {
     if (!timelineUi_) timelineUi_ = std::make_shared<TimelineUiState>();
     TimelineUiState& s = *timelineUi_;
@@ -231,11 +449,7 @@ void App::startTimelapse(const std::string& path, int width, int height, float s
     job->hold1 = std::min(job->frames / 4, job->fps * 3 / 2);
     job->steps = t->cursor(); // the history up to what the view shows now
     job->restore = t->cursor();
-    job->camera = camera_;
-    job->camera.frame(sceneBounds()); // framed on the finished model
-    job->camera.pitch = camera_.pitch;
-    job->camera.distance *= 0.72f; // frame() leaves room for any view direction; a turntable can come closer
-    job->camera.aspect = float(job->width) / float(std::max(job->height, 1));
+    job->camera = timelapseCamera(t, float(job->width) / float(std::max(job->height, 1)));
     job->yaw0 = camera_.yaw;
     ai::VideoEncoderSpec spec;
     spec.output = path;
@@ -244,6 +458,7 @@ void App::startTimelapse(const std::string& path, int width, int height, float s
     spec.fps = job->fps;
     spec.what = "timelapse";
     spec.outputArgs = {"-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart"};
+    spec.osEncoder = true; // Windows / macOS: the system's H.264 encoder, nothing to install; ffmpeg elsewhere or if it fails
     spec.log = [](const std::string& m) { SDL_Log("%s", m.c_str()); };
     std::string error;
     if (!job->encoder.start(spec, error)) { // (said once to the log by the encoder)
@@ -258,6 +473,24 @@ void App::startTimelapse(const std::string& path, int width, int height, float s
 }
 
 bool App::timelapseBusy() const { return timelineUi_ && timelineUi_->job; }
+bool App::timelapseFfmpegDialogOpen() const { return timelineUi_ && timelineUi_->ffmpegDrawn; }
+
+void App::openFfmpegNeeded(const std::string& what, std::function<void()> then, std::function<void()> framesInstead,
+                           std::function<void()> mp4Instead) {
+    if (!timelineUi_) timelineUi_ = std::make_shared<TimelineUiState>();
+    TimelineUiState& s = *timelineUi_;
+    s.ffmpegTurntable = true;
+    s.ffmpegThen = std::move(then);
+    s.ffmpegFrames = std::move(framesInstead);
+    s.ffmpegMp4 = std::move(mp4Instead);
+    s.ffmpegNote.clear();
+    s.ffmpegOpen = true;
+    status_ = ai::VideoEncoder::notFoundMessage(what);
+    SDL_Log("%s", status_.c_str());
+}
+
+bool App::turntableFfmpegDialog() const { return timelineUi_ && timelineUi_->ffmpegTurntable; }
+bool App::turntableFfmpegMp4Offered() const { return turntableFfmpegDialog() && timelineUi_->ffmpegMp4 != nullptr; }
 
 bool App::timelapseStep(double budgetSeconds) {
     if (!timelineUi_ || !timelineUi_->job) return false;
@@ -346,9 +579,16 @@ int App::runTimelapseCli() {
         std::fprintf(stderr, "%s\n", status_.c_str());
         return 1;
     }
+    const std::string backend = timelineUi_->job->encoder.backend();
+    const auto t0 = std::chrono::steady_clock::now();
     while (timelapseStep(0.0)) {
     }
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     std::printf("%s\n", status_.c_str());
+    std::error_code ec;
+    const auto bytes = std::filesystem::file_size(fsPathOf(options_.timelapsePath), ec);
+    // (one line for comparisons: which encoder, how long, how big)
+    std::printf("Timelapse encoder: %s, %.1f s, %.1f MB\n", backend.c_str(), took, ec ? 0.0 : double(bytes) / 1e6);
     return lastCommandOk_ ? 0 : 1;
 }
 
@@ -356,7 +596,9 @@ void App::drawTimelineUi() {
     // What the strip covers this frame (set where it is drawn below); framing keeps the model clear of it.
     timelineTopInset_ = 0.0f;
     timelineStripY_ = -1.0f;
+    timelineStripW_ = 0.0f;
     timelineStripH_ = 0.0f;
+    timelineBandX0_ = timelineBandX1_ = 0.0f;
     timelineDrawn_ = true;
     if (!timelineUi_) timelineUi_ = std::make_shared<TimelineUiState>();
     TimelineUiState& s = *timelineUi_;
@@ -422,7 +664,17 @@ void App::drawTimelineUi() {
         ImGui::InputText(tr("File"), s.timelapsePath, sizeof s.timelapsePath);
         if (ImGui::Button(tr("Export"))) {
             const bool k4 = s.timelapseRes == 1;
-            startTimelapse(s.timelapsePath, k4 ? 3840 : 1920, k4 ? 2160 : 1080, s.timelapseSeconds, 30);
+            s.pending = {s.timelapsePath, k4 ? 3840 : 1920, k4 ? 2160 : 1080, 30, s.timelapseSeconds};
+            if (ai::findFfmpegExe().empty() && !ai::osVideoEncoderAvailable()) {
+                // No ffmpeg and no system encoder (Linux, Windows N without the Media Feature Pack): the steps to get it (not an error to read); the export goes on from there with these settings.
+                s.ffmpegNote.clear();
+                s.ffmpegTurntable = false;
+                s.ffmpegOpen = true;
+                status_ = s.message = ai::VideoEncoder::notFoundMessage("timelapse");
+                SDL_Log("%s", status_.c_str());
+            } else {
+                startTimelapse(s.pending.path, s.pending.width, s.pending.height, s.pending.seconds, s.pending.fps);
+            }
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
@@ -432,10 +684,12 @@ void App::drawTimelineUi() {
         ImGui::EndPopup();
     }
 
+    if (!s.ffmpegTurntable) drawFfmpegNeeded(); // (the turntable's is drawn by drawTurntableUi: one owner a frame)
+
     // The strip: along the bottom of the canvas, or its top (Preferences > Interface > Timeline position, #63:
     // away from the brush shelf). At the top it sits below the top shelf (the canvas starts there) and what else
     // the canvas shows at its top (the axis gizmo, the update banner) moves down below it (timelineTopInset_).
-    CanvasRect c = wholeCanvasRect();
+    CanvasRect c = clearOfOverlaidShelves(wholeCanvasRect());
     const float sc = uiScale_;
     const bool top = uiPrefs_.timelineTop;
     // The open Library takes the canvas's top (or bottom) edge: the strip moves off it, so it never covers the
@@ -445,25 +699,32 @@ void App::drawTimelineUi() {
         if (!layout_.libraryBottom) c.y += lib;
         c.h -= lib;
     }
-    if (c.w < 200 || c.h < 150 || hideUi_) return;
+    if (c.w < 200 || c.h < 150 || hideUi_ || moreSpace2027()) return; // (more space: the History strip and its tab are away with the other panels)
     const float margin = 10 * sc;
     if (!s.visible) {
-        if (top) ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + 4 * sc), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
-        else ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 4 * sc), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+        const float off = shell::edgeClearance(sc, touchLayout()); // (clear of the edge's line, never resting on it)
+        if (top) ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + off), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+        else ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - off), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
         ImGui::SetNextWindowBgAlpha(0.85f);
         if (ImGui::Begin("##timeline_tab", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                                         ImGuiWindowFlags_NoNav)) {
-            const std::string label = std::string(ICON_LC_HISTORY " Timeline  ") + std::to_string(t->cursor()) + "/" +
+            ui::KeepUnderFloatingWindows(); // a floating window (the User Guide) is over the tab, never the tab over its header
+            const std::string label = std::string(ICON_LC_HISTORY " ") + tr("History") + "  " + std::to_string(t->cursor()) + "/" +
                                       std::to_string(t->path().size() - 1);
             if (ImGui::SmallButton(label.c_str())) {
                 s.visible = true;
                 savePrefs(s, configDir_, uiConfigDeterministic_);
             }
-            ui::HelpText("Sculpt Timeline", nullptr, "Open the history strip.", "Edit");
-            timelineStripY_ = ImGui::GetWindowPos().y;
-            timelineStripH_ = ImGui::GetWindowSize().y;
-            if (top) timelineTopInset_ = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y - wholeCanvasRect().y;
+            ui::HelpText("Sculpt Timeline", nullptr, "Open the history strip: every step you made, to go back to any of them.", "Edit");
+            // From where it is put, not from where ImGui has it: a window placed by its centre is still at ImGui's default on its
+            // first frame, which put the view cube under the top bar and the Tools tab over it.
+            const float tabH = std::max(ImGui::GetWindowSize().y, ImGui::GetFontSize() + 2.0f * ImGui::GetStyle().WindowPadding.y);
+            const float tabW = ImGui::GetWindowSize().x;
+            timelineStripY_ = top ? c.y + off : c.y + c.h - off - tabH;
+            timelineStripH_ = tabH;
+            timelineBandX0_ = c.x + (c.w - tabW) * 0.5f, timelineBandX1_ = timelineBandX0_ + tabW;
+            if (top) timelineTopInset_ = timelineStripY_ + tabH - wholeCanvasRect().y;
         }
         ImGui::End();
         return;
@@ -477,13 +738,18 @@ void App::drawTimelineUi() {
     const float padY = (compact ? 3 : 5) * sc;
     const float height = compact ? 2 * padY + trackH + float(lanes) * (laneH + laneGap)
                                  : 30 * sc + trackH + float(lanes) * (laneH + laneGap);
-    const float stripMargin = (compact ? 6 : 10) * sc;
+    const float stripMargin = std::max((compact ? 6 : 10) * sc, shell::edgeClearance(sc, touchLayout())); // (clear of the edge's line)
     const float stripY = top ? c.y + stripMargin : c.y + c.h - stripMargin - height;
     ImGui::SetNextWindowPos(ImVec2(c.x + margin, stripY), ImGuiCond_Always);
+    const float back2027 = backChipWidth2027(); // the 2027 layout's quiet Back to my layout chip shares the row
+    const float stripW = c.w - 2 * margin - (back2027 > 0.0f ? back2027 + 6 * sc : 0.0f);
     timelineStripY_ = stripY;
+    timelineStripX_ = c.x + margin;
+    timelineStripW_ = stripW;
     timelineStripH_ = height;
+    timelineBandX0_ = c.x + margin, timelineBandX1_ = c.x + margin + stripW;
     if (top) timelineTopInset_ = stripY + height - wholeCanvasRect().y;
-    ImGui::SetNextWindowSize(ImVec2(c.w - 2 * margin, height), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(stripW, height), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.88f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2((compact ? 6 : 8) * sc, padY));
     const bool open = ImGui::Begin("##timeline", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
@@ -494,6 +760,7 @@ void App::drawTimelineUi() {
         ImGui::End();
         return;
     }
+    ui::KeepUnderFloatingWindows(); // under the User Guide, the palettes and the other floating windows, however it was made or clicked
     const auto& path = t->path();
     const size_t n = path.size();
     timelineSpans_.clear(); // (UI tests check that nothing in the strip's row overlaps)
@@ -505,7 +772,13 @@ void App::drawTimelineUi() {
         const float padX = 6 * sc, rowY = wp.y + padY + float(lanes) * (laneH + laneGap), mid = rowY + trackH * 0.5f;
         const float right = wp.x + ImGui::GetWindowWidth() - padX;
         ImGui::SetCursorScreenPos(ImVec2(wp.x + padX, std::floor(mid - ImGui::GetTextLineHeight() * 0.5f)));
-        ImGui::Text("%s %zu/%zu", ICON_LC_HISTORY, t->cursor(), n - 1);
+        // A word, not only a clock (first-session finding); a strip too narrow for the word and one button (a 360 dp phone between
+        // its shelves) keeps the clock and the count.
+        char countBuf[48];
+        std::snprintf(countBuf, sizeof countBuf, "%s %s %zu/%zu", ICON_LC_HISTORY, tr("History"), t->cursor(), n - 1);
+        if (ImGui::CalcTextSize(countBuf).x + 10 * sc + trackH + 24 * sc > right - (wp.x + padX))
+            std::snprintf(countBuf, sizeof countBuf, "%s %zu/%zu", ICON_LC_HISTORY, t->cursor(), n - 1);
+        ImGui::TextUnformatted(countBuf);
         timelineSpans_.push_back({ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().x});
         if (ImGui::IsItemHovered()) {
             std::string tip = std::string(tr("Sculpt Timeline")) + "\n";
@@ -531,9 +804,14 @@ void App::drawTimelineUi() {
             timelineSpans_.push_back({left, left + w});
             left += w + 10 * sc;
         }
-        // Icon buttons, right to left: hide, full strip, timelapse, save with project (lit when on).
+        // Icon buttons, right to left: hide, full strip, timelapse, save with project (lit when on). A strip too narrow for all
+        // four beside the count (a 360 dp phone between its shelves: they were drawn over each other) keeps Hide, then the rest
+        // from the right as they fit; the full strip has them all.
         const float b = trackH, gap = 2 * sc;
-        float bx = right - 4 * b - 3 * gap;
+        int buttons = 4;
+        while (buttons > 1 && right - float(buttons) * b - float(buttons - 1) * gap < left + 24 * sc) --buttons;
+        const float buttonsW = float(buttons) * b + float(buttons - 1) * gap;
+        float bx = right - buttonsW;
         auto iconButton = [&](const char* id, const char* glyph, bool on) {
             ImGui::SetCursorScreenPos(ImVec2(bx, rowY));
             const bool clicked = ImGui::InvisibleButton(id, ImVec2(b, b));
@@ -544,32 +822,38 @@ void App::drawTimelineUi() {
             bx += b + gap;
             return clicked;
         };
-        if (iconButton("Save with project", ICON_LC_SAVE, s.saveHistory)) {
-            s.saveHistory = !s.saveHistory;
-            Timeline::saveWithProject = s.saveHistory;
-            savePrefs(s, configDir_, uiConfigDeterministic_);
+        if (buttons >= 4) {
+            if (iconButton("Save with project", ICON_LC_SAVE, s.saveHistory)) {
+                s.saveHistory = !s.saveHistory;
+                Timeline::saveWithProject = s.saveHistory;
+                savePrefs(s, configDir_, uiConfigDeterministic_);
+            }
+            ui::HelpText(s.saveHistory ? "Save with project: on" : "Save with project: off", nullptr,
+                         "Also save the history beside the project as <name>.sfhist (strokes, masks, vertex paint, visibility; "
+                         "a topology change cuts it). Opening the project brings it back.",
+                         "Edit > Sculpt Timeline");
         }
-        ui::HelpText(s.saveHistory ? "Save with project: on" : "Save with project: off", nullptr,
-                     "Also save the history beside the project as <name>.sfhist (strokes, masks, vertex paint, visibility; "
-                     "a topology change cuts it). Opening the project brings it back.",
-                     "Edit > Sculpt Timeline");
-        if (iconButton("##timelapse", ICON_LC_FILM, false)) s.timelapseDialog = true;
-        ui::HelpText("Export timelapse", nullptr, "Render this history as a turntable timelapse video.", "Edit > Sculpt Timeline");
-        if (iconButton("##timeline.full", ICON_LC_UNFOLD_VERTICAL, false)) {
-            s.compact = false;
-            savePrefs(s, configDir_, uiConfigDeterministic_);
+        if (buttons >= 3) {
+            if (iconButton("##timelapse", ICON_LC_FILM, false)) s.timelapseDialog = true;
+            ui::HelpText("Export timelapse", nullptr, "Render this history as a turntable timelapse video.", "Edit > Sculpt Timeline");
         }
-        ui::HelpText("Full timeline", nullptr,
-                     "Show the timeline with its header row (Preferences > Interface > Compact timeline).",
-                     "Edit > Sculpt Timeline");
+        if (buttons >= 2) {
+            if (iconButton("##timeline.full", ICON_LC_UNFOLD_VERTICAL, false)) {
+                s.compact = false;
+                savePrefs(s, configDir_, uiConfigDeterministic_);
+            }
+            ui::HelpText("Full timeline", nullptr,
+                         "Show the timeline with its header row (Preferences > Interface > Compact timeline).",
+                         "Edit > Sculpt Timeline");
+        }
         if (iconButton("##timeline.hide", top ? ICON_LC_CHEVRON_UP : ICON_LC_CHEVRON_DOWN, false)) {
             s.visible = false;
             savePrefs(s, configDir_, uiConfigDeterministic_);
         }
         ui::HelpText("Hide", nullptr, "Fold the timeline into a tab.", "Edit > Sculpt Timeline");
-        timelineSpans_.push_back({right - 4 * b - 3 * gap, right});
+        timelineSpans_.push_back({right - buttonsW, right});
         x0 = left + 6 * sc;
-        x1 = right - 4 * b - 3 * gap - 12 * sc;
+        x1 = right - buttonsW - 12 * sc;
         y = wp.y + padY;
     } else {
         // Header row: what it is, where the cursor is, the controls. The controls are measured and right-aligned;
@@ -591,7 +875,7 @@ void App::drawTimelineUi() {
             timelineSpans_.push_back({ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().x});
         };
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(ICON_LC_HISTORY);
+        ImGui::TextUnformatted((std::string(ICON_LC_HISTORY " ") + tr("History")).c_str());
         timelineSpans_.push_back({ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().x});
         {
             char stepText[64];

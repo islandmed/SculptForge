@@ -174,3 +174,130 @@ a delegate that phones home is the user's installed software, as when they run i
 
 Reviewed by: input 11-17 (conditions 1-3: cleaned child environment, policy switch, confirm + fingerprint; Windows
 job folder under LocalAppData).
+
+## Addendum (2026-12-10): Eevee through headless Blender (feat/render-eevee)
+
+Status: **design for cto review, no code yet.** Owner OK 12-10 (opt-in, reuses this bridge). Blender's name is used only to
+describe what the user's own program is; our viewport stays where you sculpt, Eevee is preview and output only.
+
+**Goal.** In the Render window a second backend, **Eevee (Blender)**, next to the Hydra renderers. Two one-click jobs:
+**Hero still** (one PNG) and **Turntable** (a PNG sequence around the target), each with a lighting preset: **Studio**,
+**Rim**, **Outdoor**. Off until the user has chosen a Blender and confirmed it, exactly like `usdrecord`.
+
+### Same machinery, second trusted program
+
+- Job folder, `scene.usda` (the normal USD export), `jobRoot()` (0700, newest 5 kept), `Job` (worker writes + spawns,
+  `poll()` once a frame, `cancel()`, time limit), `cleanEnvironment`, `loadImage`, `keepRender`, the Render window and the
+  policy switch are reused as they are. The additions: `RenderBlender` (arg and job-file builders, version parse, engine
+  detection helper, path candidates) and a `blender` + `blenderSha256` pair in `Settings` (render_bridge.json), with the same
+  rule as the helper: **runs only the absolute path the user confirmed, with the SHA-256 recorded then; a changed file asks
+  again and is never run unconfirmed** (app and CLI). The fingerprint covers the executable only (as it covers a `usdrecord`
+  script only): Blender's own Python and add-on folders in the install are the user's installed software.
+- **Blender path.** Auto-detect only *suggests* (stat, nothing runs): `blender` on PATH, `/usr/bin/blender`,
+  `/snap/bin/blender`, `/opt/blender*/blender`, `~/blender*/blender`, `~/Applications`; macOS
+  `/Applications/Blender*.app/Contents/MacOS/Blender`; Windows `%ProgramFiles%\Blender Foundation\Blender X.Y\blender.exe`
+  and the Steam folder. **Use Found** opens the prompt naming the absolute path (nothing runs until **Use This Blender**);
+  **Choose...** (file dialog) is the confirmation itself. A macOS `.app` pick resolves to its `Contents/MacOS/Blender`.
+  Flatpak Blender is not auto-detected (its sandbox cannot see our job folder under the cache dir; the message says so).
+- **Version.** After confirmation, once, on a worker: `blender -b --factory-startup --disable-autoexec --version` (exits
+  before any Python), killed after 20 s; parsed "Blender X.Y.Z". Under 3.6 refuses with the version in the message.
+
+### What runs, exactly
+
+```
+<blender> -b --factory-startup --disable-autoexec -noaudio --python-exit-code 2 --python <job>/render.py -- <job>
+```
+
+- Argument vector, no shell; `<job>` is our fresh folder. Windows: `.exe` only (a `.bat`/`.cmd` is refused as today).
+  Output to `<job>/render.log`; own process group / Job Object, Cancel kills the group, closing the app ends it.
+- **Environment** is given whole: `cleanEnvironment` (no `SF_*`, secrets, AppImage entries) and in addition **no
+  `PYTHONPATH`, `PYTHONHOME`, `PYTHONSTARTUP`, `PYTHONUSERBASE`, `PYTHONINSPECT`, `PYTHONEXECUTABLE` and no `BLENDER_*`**
+  (`BLENDER_USER_SCRIPTS`, `BLENDER_USER_CONFIG`, `BLENDER_SYSTEM_SCRIPTS`, `BLENDER_USER_DATAFILES`...). `TMPDIR` /
+  `TMP` / `TEMP` point to `<job>/tmp`, so anything Blender drops there (crash file, temp images) is deleted with the job.
+  (This differs from `usdrecord`, which keeps the user's `PYTHONPATH`/`PXR_*`: Blender's Python is its own bundled one and
+  has no reason to read the user's.) `--factory-startup` means no user preferences, no user add-ons, no startup `.blend`;
+  `--disable-autoexec` means no script in any loaded file runs. **No `.blend` is ever opened, saved or passed**; `render.py`
+  contains no `save_*`/`open_mainfile` call (a test greps for it).
+- **render.py is ours**: a template in the repo (`src/ai/blender/sf_render.py`, embedded with the existing
+  `cmake/EmbedFile.cmake`, CMake row for cto) that the app writes into the job folder at each render. Never user-editable,
+  never read from the user's data folder. It reads **only data** from `<job>/job.json` (written by us: mode, preset name,
+  resolution, frame count, camera matrix/lens/ortho/shift, target), with `json.load`, each field type- and range-checked, the
+  preset an enum of exactly `studio|rim|outdoor`; no `eval`/`exec`/`import` of anything from the job folder beyond that JSON.
+  It never touches the network, never starts a process, never writes outside `<job>`.
+- **render.py steps:** `bpy.ops.wm.usd_import` of `scene.usda` (cameras and lights off; our own camera is made from
+  `job.json`, matching the viewport, with the same Y-up to Z-up as the importer: checked by a real-Blender test on an
+  asymmetric marker mesh); engine = first of the engine enum's items from `bpy.types.RenderSettings.bl_rna` that exists in
+  `("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE")` (4.2 to 4.5 name it NEXT, 3.6 to 4.1 and 5.x name it `BLENDER_EEVEE`; detected, not
+  version-compared, so a rename never breaks us; neither present = exit 3); the preset (area/sun lights + a world made of
+  nodes, **no HDRI files, no downloads**: Studio = soft key/fill/rim on a light grey world, Rim = dark world, two strong back
+  lights, faint fill, Outdoor = sun + Sky Texture); fixed Eevee sample counts (still 64, turntable 24), filmic/AgX default as
+  Blender ships it; render to `<job>/still.png` or `<job>/frame_0001.png`... (`render.render(write_still=True)` per frame,
+  the camera orbiting the target about the up axis; frame count 36 by default, capped at 120, size capped at 4096 a side).
+- **Exit codes:** 0 done; 2 any Python error (`--python-exit-code`); 3 no Eevee engine in this build; 4 the render itself
+  failed (typically no GPU/GL context); 5 the job file is bad; 6 scene import failed. The window turns the code plus the
+  `render.log` tail into one sentence: Blender missing / too old (min 3.6, with the found version) / "Eevee needs a GPU and
+  a display or EGL, this machine has neither (headless Linux): use a Hydra renderer or another machine".
+- **We read back only PNGs:** exactly `still.png` and `frame_NNNN.png` in the job folder (regular files, not symlinks,
+  name pattern checked), through the existing `loadImage` (stb_image, 16384 px cap). A stray `.blend`, script or anything
+  else in the folder is ignored and deleted with the job. Nothing is ever written to a `.blend`.
+
+### UI (Normal and Compact; ui-ux.md)
+
+```
++-- Render -------------------------------------------------- x -+
+|  Renderer  [ Eevee (Blender)  v ]   <- listed after the Hydra renderers; one click picks it
+|  Blender   /usr/bin/blender 4.2.1   [Choose...] [Use Found]   (until set: "Eevee needs Blender 3.6+.
+|                                                                 Choose Blender... to turn it on.")
+|  Look      (Studio) (Rim) (Outdoor)            thumbnails of the three presets, one selected
+|  [ Hero still ]  [ Turntable 36 frames ]                       0:07  [Stop]   <- Stop = the way back
+|  Turntable: frame 12 / 36  [=====>      ]  [Cancel]
+|  finished still / the frames play as a loop; [Open in image editor] [Show in folder] [Save As...]
++----------------------------------------------------------------+
+```
+
+Progress for the turntable is **counting `frame_NNNN.png` files** appearing in the job folder (a directory listing once a
+frame; no IPC). Cancel kills the group; frames already written stay until the job folder is pruned. Time limits: still 15 min,
+turntable 45 min, and no new frame for 5 min kills it. One render at a time (any backend). Click and drag: the 3-preset
+choice and the buttons are clicks; the frame count is a slider with a number field. Eevee never changes the viewport.
+Where a turntable is kept: a folder `<name>_NNNN/` of frames under the Renders folder (an mp4 only if the existing
+`ai/VideoEncoder` finds ffmpeg; never required).
+
+### Policy, CLI, MCP
+
+- `"render": {"bridge": "never"}` already turns the bridge off; Eevee is part of it, so **one switch**: no window, no
+  menu, and `render_bridge` refuses, checked at each use (a UI test + a CLI test cover the Eevee path too).
+- `render_bridge` gains `backend=eevee preset=studio|rim|outdoor mode=still|turntable frames=N`. **No command takes a
+  Blender path** (commands are MCP tools: an AI tool must never choose what runs); the CLI's Blender is the one confirmed in
+  the app or `sculptforge-cli --blender PATH`, typed by a person or a pipeline script.
+
+### What is *not* here (needs a separate owner OK)
+
+No persistent Blender process, no socket, pipe, Python server or add-on, no live preview, no IPC beyond spawn + files +
+exit code, no network, no `.blend` import or export, no user scripts, no HDRI downloads, no Cycles (can come later by the same
+path), nothing run at start-up (Blender is run only after the user confirmed it and pressed a render/Detect button).
+
+### Attack surface review (delta to the section above)
+
+The one new thing that runs is *a program the user chose, by absolute path, SHA-pinned, by a user action*, the same trust as
+`usdrecord`, with a stricter environment. The new input it parses is `scene.usda` written by us from mesh data (imported USD
+is flattened on import, so no reference/variant/script comes through) read by Blender's own USD importer; a bug in that
+importer hits Blender's process, never ours. Our parsers of Blender output: the existing PNG loader on two fixed names.
+
+### Tests
+
+Unit (tests/test_render_bridge.cpp): the argument vector (exact), env stripping (PYTHON*/BLENDER_* gone, SF_*/secrets gone,
+TMP* set), version parse and the 3.6 floor, path candidates (pure), engine-id choice (`pick_engine` in render.py is a pure
+function, run by plain `python3` over the enum lists of 3.6/4.1/4.2/4.5/5.0), job.json validation (bad values refused),
+policy refusal (app + CLI), SHA re-ask on a changed file, turntable progress counting, only-named-PNG read-back. A
+**fake-blender helper script** (like the Python stand-in `usdrecord`) drives the spawn path in T0: writes the PNGs, or exits
+3/4/6, or hangs for the timeout/Cancel. Real Blender 3.6, 4.2 and 4.4 runs on the PC through `pc.sh`, shots of the still and
+a turntable frame for each preset; UI test (.sfui) for the window, set-up, still, turntable, Cancel, policy; shots dark and
+light, Normal and Compact. Guide: the render section of `docs/guide/render-bridge.md`; `changes/feat-render-eevee.md` with a
+`tour:` line.
+
+### Open for cto (my picks unless you say otherwise)
+
+1. One policy switch for both backends (pick) vs a second key `render.eevee`.
+2. `blender` settings fields in the existing render_bridge.json (pick) vs a second file.
+3. Env: stripping the user's `PYTHONPATH` for Blender (pick; Blender uses its bundled Python).
+4. CMake: one `embed_files` entry for `sf_render.py` (the cto row).

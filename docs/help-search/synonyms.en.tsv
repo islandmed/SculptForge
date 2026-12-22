@@ -1,0 +1,151 @@
+# Help search: what a first-time sculptor types, and where it leads (read by src/core/HelpSearch.h).
+# Columns (TAB): phrases separated by " | "  <TAB>  targets separated by spaces (action:ID or guide:FILE#anchor).
+# Every word of a phrase has to be in what they type; "smooth" also matches "smoother". Plain words only: never another
+# program's feature names (docs/legal/trademarks.md). The first target of a row is its best answer.
+@stop	make the a an to my it its i me we you your how do does can could would should want need like please this that these of on in at for with is are was be what where which when and or just some any get gets
+# --- Undo, save, files ---
+undo | go back | take it back | step back | oops | mistake | revert | cancel last | i messed up	action:edit.undo guide:sculpting.md#your-first-stroke
+redo | go forward | bring it back | put it back	action:edit.redo
+save | save my work | save my model | keep my work | store my work | do not lose my work	action:file.save action:file.save_as guide:projects.md#save-a-project
+save as | save a copy | save under another name | rename my file | copy of my project	action:file.save_as guide:projects.md#save-a-project
+open | open a file | open my project | load a model | load my work | continue my work | import a model	action:file.open guide:projects.md#open-a-project-or-model
+new | start over | new sculpt | new model | start again | blank scene | clear everything	action:file.new_sphere action:file.new_plane
+start from a head | head | face | human head | bust | body | character start | starter mesh	action:file.new_starter guide:projects.md#start-from-a-starter-mesh
+autosave | crash | recover | lost my work | restore after crash | computer crashed	guide:projects.md#autosave-and-crash-recovery
+snapshot | checkpoint | backup | save a version | try something risky	guide:projects.md#snapshots
+quit | exit | close the app | leave	action:file.quit
+# --- Export and print ---
+export | send to someone | share my model | get my model out | save as obj | export model	action:file.export guide:exporting.md#export-a-model
+export for 3d print | 3d print | print | printer | make it printable | stl | slicer | send to printer	action:file.export_stl guide:exporting.md#3d-printing
+export for a game | game engine | glb | gltf | unreal | unity | game ready | low poly for game	action:file.export_glb guide:exporting.md#lod-chains-for-games
+export obj | obj file	action:file.export_obj
+export fbx | fbx file | animation file	action:file.export_fbx_plain
+send to blender | blender | open in blender | use in blender	action:file.send_blender guide:blender.md
+take a picture | screenshot | picture of my model | render | final image | save an image | nice image | beauty render	action:render.still guide:first-sculpt.md#12-shade-it-and-save-a-render
+turntable | spin video | rotating video | movie | animation of my model	action:render.still_turntable
+# --- Camera and view ---
+orbit | rotate view | turn the view | spin the model | look around | turn around | move the camera	guide:navigation.md#mouse-and-pen
+zoom | zoom in | get closer | closer | bigger view | look closer | magnify	action:view.zoom_in guide:navigation.md#how-the-camera-works
+zoom out | farther | further away | smaller view | see all	action:view.zoom_out
+pan | move the view | slide the view | shift the view | scroll the canvas	guide:navigation.md#mouse-and-pen
+lost my model | cannot find my model | cant find my model | where did my model go | model disappeared | model is gone | model vanished | nothing on screen | blank screen | empty screen	action:view.frame action:view.reset guide:navigation.md#framing
+cant see it | cannot see it | not visible | too far | too small on screen | tiny | off screen | out of view	action:view.frame action:view.reset guide:troubleshooting.md
+frame | center | centre | fit to screen | show everything | show whole model | find the model | recenter	action:view.frame guide:navigation.md#framing
+reset view | default view | normal view | back to start view | view is weird | view is tilted | fix the view | straighten the view	action:view.reset action:view.front
+front view | look from the front | from front	action:view.front
+back view | look from behind | from the back	action:view.back
+side view | from the side | left view | right view	action:view.right action:view.left
+top view | from above | look down | from the top	action:view.top
+bottom view | from below | look up	action:view.bottom
+three quarter view | 3/4 view | angle view | nice angle	action:view.three_quarter
+save view | remember view | bookmark this view | save camera	action:view.save_view guide:navigation.md#saved-views
+wireframe | see the mesh | show triangles | show polygons | show edges | see the grid | topology view | show wires	action:view.wireframe
+see through | x-ray | xray | transparent | see inside | see behind | ghost	action:view.xray
+silhouette | outline view | shape only | check the shape | outline | contour | black shape | shadow view	action:view.silhouette guide:navigation.md#silhouette-view
+split view | two views | compare views | front and side at once	action:view.split guide:navigation.md#split-view
+fullscreen | full screen | hide the interface | more room | bigger canvas | clean view | hide panels | hide the toolbars	action:view.clean action:view.fullscreen
+floor | grid | ground | show the floor | hide the floor | floor grid	action:view.floor_grid
+background | background colour | background color | change the background | white background | gradient background	action:view.background_flat action:view.background_gradient
+perspective | orthographic | flat view | no perspective | lens | field of view | camera lens	action:view.ortho guide:navigation.md#lens
+# --- Brushes and strokes ---
+move | push | pull | drag the shape | grab | grab and pull | move the surface | push and pull | reshape | change the shape	action:brush.move guide:sculpting.md#built-in-brushes
+smooth | smoother | soften | softer | blur | even out | remove bumps | remove lumps | relax | less bumpy | fix rough surface | clean up surface | polish | smooth it out	action:brush.smooth guide:sculpting.md#built-in-brushes
+make smoother | make it smooth | make it softer | too bumpy | too rough	action:brush.smooth action:geometry.smt
+add clay | clay | build up | add material | add volume | make it thicker | add mass | make it bigger here | lump	action:brush.clay action:brush.clayblock
+inflate | puff | puff up | balloon | swell | make it fatter | fatter | chubby | round it out | blow up	action:brush.inflate
+crease | cut a line | carve a line | wrinkle | fold | groove | scratch | engrave | draw a line in	action:brush.crease action:brush.sharpcrease
+pinch | sharpen | sharper | crisp edge | tighten | make an edge sharp | sharp edge	action:brush.pinch
+flatten | flat | make flat | level | plane | even surface | straighten	action:brush.flatten
+dig | carve | cut in | hollow | make a dent | dent | push in | engrave deep	action:draw.lower action:brush.clay
+build up | raise | add | pull out | make a bump | bump | bulge | stick out | pull up	action:draw.raise
+smaller brush | brush too big | decrease brush size | reduce brush | shrink the brush | tiny brush | finer brush | thinner brush	action:brush.size_down
+bigger brush | larger brush | brush too small | increase brush size | enlarge brush | wide brush | fat brush | brush bigger	action:brush.size_up
+brush size | size of the brush | change the size | radius | how big the brush is	action:brush.size_up action:brush.size_down guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+brush strength | stronger | weaker | too strong | too weak | gentle | stronger strokes | intensity | pressure of the brush | lighter touch	guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+soft edge | hard edge | brush falloff | brush edge | softness of brush | brush hardness	guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+pen pressure | tablet | pen | stylus | wacom | apple pencil | pressure | pen not working | tablet not working	guide:troubleshooting.md#pen-tablets
+pick a brush | brushes | choose a brush | list of brushes | all brushes | which brush | other brushes | change brush	action:ui.picker.brush guide:sculpting.md#pick-a-brush
+brush settings | reset brush | brush acts strange | brush is wrong | default brush settings | reset the brush	action:brush.reset_settings
+stroke type | dotted line | spray | dots | drag a shape | stamp	action:ui.picker.stroke
+stamp | alpha | texture brush | pattern | skin texture | pores | noise brush | surface pattern | image brush	action:ui.picker.alpha
+steady | shaky hand | wobbly line | stabilize | stabiliser | smooth my line | lazy mouse | lazy line | smooth stroke	action:stroke.lazy
+# --- Symmetry ---
+mirror | symmetry | symmetrical | same on both sides | both sides | left and right | copy to the other side | mirror my work | even both sides	action:transform.symmetry_x guide:sculpting.md
+make symmetric | fix symmetry | not symmetrical | uneven sides | one side different | copy left to right | make both sides equal	action:geometry.mirror_weld
+turn off symmetry | no symmetry | symmetry off | only one side | just one side | it draws on both sides | works on both sides	action:transform.symmetry_x
+radial symmetry | repeat around | around an axis | flower | spiral | repeat the stroke around	action:transform.symmetry_radial
+# --- Mask, hide ---
+mask | protect | protect an area | lock an area | freeze an area | cover an area | do not touch | keep it safe | stop the brush here	action:mask.brush guide:masking.md#how-masks-work
+paint a mask | mask brush | draw a mask	action:mask.brush guide:masking.md#paint-a-mask
+mask a shape | mask with a rectangle | mask with a lasso | draw a shape to mask	action:mask.lasso action:mask.rect guide:masking.md#mask-with-a-lasso-rectangle-or-circle
+clear mask | remove mask | unmask | erase mask | get rid of the mask | delete mask | mask is stuck | cannot sculpt mask	action:mask.clear
+invert mask | flip mask | swap mask | other side of the mask | reverse mask	action:mask.invert
+hide | hide a part | hide an area | get it out of the way | temporarily hide | hide something	action:visibility.hide_group guide:face-groups.md#hide-and-show-parts
+show all | unhide | show everything | bring back hidden | make visible | reveal | show hidden parts | part disappeared	action:visibility.show_all
+isolate | show only this | focus on one part | only this part | solo | work on one part	action:visibility.isolate_group action:part.solo
+remove hidden | cut away hidden | throw away hidden	action:visibility.delete_hidden
+# --- Cut, split, booleans ---
+make a hole | hole | cut a hole | punch a hole | drill | pierce | window | opening	action:cut.circle action:cut.rect guide:cut.md#pick-a-shape
+cut | slice | cut off | trim | chop | cut it in two | cut a piece off | remove a piece | cut a shape out | knife	action:cut.line action:cut.lasso guide:cut.md
+split | split in two | separate | break apart | cut into pieces | make two pieces | detach | separate a piece	action:part.split_masked action:part.split_unmasked action:part.split_hidden guide:parts.md
+join | merge | combine | put together | weld pieces | attach | glue | make one piece | union | add two shapes together	action:part.make_boolean_mesh guide:parts.md
+subtract | boolean | difference | take away a shape | carve with a shape | intersect | overlap	action:part.make_boolean_mesh
+duplicate | copy | clone a piece | copy of a part | make another | copy and paste a shape | repeat a shape | second one	action:part.duplicate
+add a shape | add a sphere | add a cube | extra shape | add something | primitive | add object | new part | add a ball | add a cylinder	action:ui.my_panel guide:parts.md#add-a-part
+parts | objects | list of objects | pieces | layers of objects | scene list | outliner | all my pieces	guide:parts.md#the-parts-list
+thicken | solidify | make it thick | give it thickness | wall thickness | hollow shell | shell | make a shell | thin sheet to solid | paper thin	action:part.solidify action:part.extract
+# --- Detail, mesh ---
+more detail | add detail | not enough detail | too blocky | looks low poly | looks faceted | angular | jagged | lumpy edges | pixelated	action:geometry.divide guide:subdivision-levels.md
+subdivide | add level | more polygons | more triangles | higher resolution | finer mesh | add polygons | double the polygons | smoother mesh | add geometry	action:geometry.divide guide:geometry.md#subdivide
+lower level | fewer polygons | less detail | go down a level | previous level | back to lower resolution	action:geometry.lower_res guide:subdivision-levels.md#stepping-between-levels
+higher level | go up a level | next level | back to higher resolution	action:geometry.higher_res
+remesh | voxel remesh | rebuild the mesh | even out triangles | stretched triangles | triangles are stretched | uneven polygons | fix the mesh | clean mesh | start sculpting a rough shape | blob to mesh | stretched polygons	action:geometry.remesh guide:geometry.md#voxel-remesh
+quick remesh | fast remesh | remesh quickly	action:geometry.quick_remesh guide:geometry.md#quick-remesh
+retopology | retopo | quads | quad mesh | clean quads | animation mesh | clean topology | quad remesh | good edge flow | edge loops	action:geometry.qremesh guide:retopology.md
+dynamic topology | adaptive detail | add detail as i sculpt | detail where i draw | detail where i paint | dyntopo | dynamic	action:draw.dynamic guide:dynamic-topology.md
+fill holes | hole in my mesh | gap | not watertight | open mesh | cap | seal | plug the hole	action:geometry.close_holes guide:geometry.md#fill-holes
+find problems | check my mesh | mesh errors | broken mesh | repair | fix errors | mesh is broken | print check | non manifold	action:geometry.mesh_check guide:geometry.md#find-problems
+decimate | reduce polygons | fewer triangles | lighter model | too heavy | too many polygons | simplify | low poly | optimize | optimise | make it lighter | reduce size of file | shrink the model | slow with many polygons	action:cmd.decimate guide:geometry.md#decimate
+slow | lagging | laggy | sluggish | choppy | low frame rate | takes forever | too slow | performance | speed up	guide:troubleshooting.md#the-viewport-is-slow guide:performance.md
+face groups | groups | regions | sections | areas of the model | colour regions | color regions	guide:face-groups.md#create-face-groups
+# --- Paint, colour, materials ---
+paint | colour | color | add color | add colour | paint my model | coloring | colouring | brush with colour | tint | dye	action:draw.paint guide:vertex-paint.md#paint-with-the-paint-brush
+choose a colour | pick a colour | colour picker | pick a color | change color | which colour | swatch | palette of colours	action:color.pick guide:vertex-paint.md#choose-a-colour
+eyedropper | pick colour from model | copy a colour | sample a colour | match a colour	action:color.eyedropper
+fill with colour | fill colour | paint everything | colour whole model | one colour all over	action:color.fill guide:vertex-paint.md#fill-cavity-paint-and-clear
+gradient | fade colour | colour fade | blend colours | ombre	action:paint.line_gradient guide:vertex-paint.md#line-gradient
+paint layers | layers of paint | paint on a layer | undo paint later | colour layers	guide:vertex-paint.md#paint-layers
+shiny | glossy | metal | metallic | material | shine | plastic | wood | skin look | change the look | shading | how it looks | lighting | light | lit sphere | surface look	action:ui.picker.material guide:pbr-painting.md
+texture | texture map | image on model | uv | unwrap | flat | unwrap the model | lay flat | uv map | texture coordinates | make it flat for texturing	action:uv.unwrap guide:uv-editor.md#unwrapping
+bake | normal map | bake details | transfer detail | detail onto low poly | displacement map | bake textures | ao map | ambient occlusion	guide:baking.md
+# --- Layers, morph, pose ---
+layer | sculpt layer | non destructive | change later | adjust later | tweak later | try a variation | variation | blend shape | morph	guide:layers.md#how-layers-work
+pose | move the arm | bend the arm | move the legs | change the pose | make it stand | posing | bend | rotate a limb | skeleton | armature | bones | rig	guide:mannequins.md action:part.figure_pose
+move a part | rotate a part | scale a part | resize a part | transform | move an object | gizmo | handles | arrows | widget | move it somewhere else | turn it around | make it bigger | make it smaller overall | scale the whole model	action:tool.gizmo_all guide:gizmo.md
+center on origin | move to center | put in the middle | centre the model | drop to floor | on the ground	action:transform.reset_local_axes guide:gizmo.md
+reference | reference image | picture to copy | image behind | photo | trace a picture | use a photo | background picture | concept art	guide:reference-images.md
+photo to 3d | image to 3d | make a model from a picture | generate | ai | text to 3d | make a model from text | generate a model	action:ui.generate3d guide:generate-3d.md
+scan | photogrammetry | phone scan | scan my face | camera capture | use my phone	guide:phone-capture.md
+# --- Help, interface, preferences ---
+help | how do i | tutorial | learn | lesson | guide | manual | documentation | getting started | beginner | first time | new to this | what do i do first | teach me	action:help.first_sculpt action:help.guide guide:first-sculpt.md
+tour | quick tour | where is everything | where are things | show me around | where is it	action:help.quick_tour
+keys | keyboard | shortcuts | hotkeys | key list | which key | keyboard shortcuts | key bindings	action:help.controls guide:shortcuts.md
+change a shortcut | change a key | remap a key | rebind | my own keys | different keys | key style | blender keys | classic keys	guide:shortcuts.md#changing-shortcuts
+preferences | settings | options | configure | change settings | setup | customise | customize	action:ui.palette.preferences
+bigger buttons | text too small | interface too small | interface too big | ui scale | make the interface bigger | make the interface smaller | cant read the text | small text | menu size | touch size | fingers	action:ui.menu_size guide:interface.md
+language | change language | other language | translate the interface | spanish | german | french | japanese | korean | chinese | russian | italian | portuguese | speak	guide:interface.md
+dark mode | light mode | theme | colours of the interface | change look | change the look of the interface | interface colours | skin of the app	guide:interface.md#looks-and-layouts
+layout | move the panels | panels | toolbars | where did my panel go | panel disappeared | bring back the panel | missing toolbar | missing menu | rearrange | reset layout | arrange the screen	guide:interface.md#the-regions-at-a-glance
+update | new version | check for updates | latest version | upgrade	action:help.check_updates
+whats new | what is new | changes | release notes | new features	action:help.whats_new
+problem | bug | something is wrong | it crashed | not working | error | report a bug | feedback | contact | ask for help | broken | support	action:help.report guide:troubleshooting.md
+find a command | search commands | command palette | search everything | search for a tool | where is the tool	action:ui.command_palette
+console | type a command | script | scripting | python | macro | automate | repeat steps | record steps	action:ui.console guide:scripting.md
+timeline | history | what did i do | steps | review my steps | replay | video of my work | record my sculpting	guide:timeline.md
+library | assets | my files | browse files | brushes library | browse	action:ui.library
+brush packs | more brushes | download brushes | install brushes | share brushes | brush gallery | custom brush | make a brush | new brush | design a brush	action:ui.brush_gallery guide:brush-lab.md
+scatter | many copies | spread objects | scales | fur | hair | grass | studs | rivets | pebbles | cover with shapes | instances	guide:scatter.md
+garment | clothes | clothing | dress | shirt | cloth | fabric | sew | drape | cape | scarf | cloak	guide:garments.md
+tube | pipe | cable | snake | tentacle | horn | tail | tail or horn | rope | hose | worm | tentacles | branches | a tube	guide:tube.md
+face | facial expressions | blend shapes face | expression | smile | eyes | mouth | brows	guide:facial-shapes.md
+gaussian splat | splats | scan to splat	guide:splats.md

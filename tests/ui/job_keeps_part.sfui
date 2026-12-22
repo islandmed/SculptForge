@@ -2,7 +2,7 @@
 # after another Part was picked made its own Part active again. Now its result goes onto its own Part, the Part the
 # user picked stays active, and the status bar says where the result went.
 run new_sphere subdivisions=6
-click "Geometry##tool.geometry"
+click "Remesh##tool.remesh"
 click "QRemesh/Quad Remesh"
 expect_value qremesh_running == 1
 # Another Part while it runs (appended: it becomes the active one).

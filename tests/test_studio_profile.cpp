@@ -147,6 +147,17 @@ TEST(studio_mode_locks_ai_off) {
     net::NetworkPolicy n;
     n.offline = true;
     net::setNetworkPolicy(n);
+    if (!ai::aiAvailable()) { // iPad / Android: no HTTP transport, so the profile's "ai": true can't turn it on
+        for (bool allowed : {false, true}) {
+            ai::setStudioAiAllowed(allowed);
+            CHECK(!ai::aiFeaturesAllowed(true) && !ai::aiFeaturesAllowed(false) && ai::aiPolicyLocked());
+            CHECK(ai::aiOffError() == ai::kAiUnavailable);
+        }
+        ai::setStudioAiAllowed(false);
+        net::setNetworkPolicy({});
+        CHECK(!ai::aiFeaturesAllowed(true) && ai::aiPolicyLocked());
+        return;
+    }
     ai::setStudioAiAllowed(false);
     CHECK(!ai::aiFeaturesAllowed(true) && ai::aiPolicyLocked());
     ai::setStudioAiAllowed(true); // "ai": true in the profile

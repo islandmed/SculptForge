@@ -10,21 +10,21 @@ run new_sphere subdivisions=3
 generator_stub sphere torus cube
 drop ../../assets/demo/teddy-sketch.png
 wait_for "Generate 3D/Generate 3D model" 5
+expect_not "Generate 3D/Candidates"              # folded under Options until wanted
+expect_not "Generate 3D/Use as sculpting base"   # (the Result section comes with a picked model)
+click "Generate 3D/Options##generate"
 expect "Generate 3D/Candidates"
 expect "Generate 3D/Sculpting base##result"
 expect "Generate 3D/Reference##result"
-expect "Generate 3D/Use as sculpting base"
-expect_text Generate a model and pick one first.
-expect_text The AI gives the form; SculptForge gives the topology.
+expect_text The model you pick becomes:
 expect_value ai_provenance == 0
 shot generate-flow-start
 
 # Reference first: the pick stays exactly as generated (no remesh, no button).
 click "Generate 3D/Reference##result"
-expect_not "Generate 3D/Use as sculpting base"
-expect_text it stays exactly as generated
+expect_text High fidelity, exactly as generated
 click "Generate 3D/Generate 3D model"
-click "Allow##send"                              # the first-use notice for the Hugging Face Space (ai_consent.sfui)
+click "Allow and generate##send"                              # the first-use notice for the Hugging Face Space (ai_consent.sfui)
 click OK                                         # the one-time Hunyuan3D licence notice (the default model)
 wait_value generate_candidates == 3 30
 expect_status 3 candidates ready: pick the strongest form
@@ -44,6 +44,8 @@ expect_value visible_parts == 1
 expect_value generated_part == 0
 expect_value subdiv_levels == 0
 expect_value ai_provenance == 3                  # the tag: a reference
+expect_text Kept exactly as generated
+expect_not "Generate 3D/Use as sculpting base"
 expect_text AI: Hunyuan3D 2.1 (Tencent), Hugging Face
 expect_value http_requests == 0
 shot generate-flow-picked

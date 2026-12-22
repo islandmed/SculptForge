@@ -1,16 +1,16 @@
 {
- "_recorded": "2026-11-11 from https://microsoft-trellis-2.hf.space/config, trimmed to the endpoints Generate 3D calls",
+ "_recorded": "2026-12-02 from https://microsoft-trellis-2.hf.space/config, trimmed to the endpoints Generate 3D calls (image_to_3d + extract_glb became generate_glb)",
  "version": "6.1.0",
  "components": [
   {
-   "id": 4,
+   "id": 6,
    "type": "image",
    "props": {
     "label": "Image Prompt"
    }
   },
   {
-   "id": 5,
+   "id": 7,
    "type": "radio",
    "props": {
     "label": "Resolution",
@@ -18,7 +18,7 @@
    }
   },
   {
-   "id": 6,
+   "id": 8,
    "type": "slider",
    "props": {
     "label": "Seed",
@@ -26,7 +26,7 @@
    }
   },
   {
-   "id": 8,
+   "id": 10,
    "type": "slider",
    "props": {
     "label": "Decimation Target",
@@ -34,7 +34,7 @@
    }
   },
   {
-   "id": 9,
+   "id": 11,
    "type": "slider",
    "props": {
     "label": "Texture Size",
@@ -42,7 +42,14 @@
    }
   },
   {
-   "id": 14,
+   "id": 13,
+   "type": "downloadbutton",
+   "props": {
+    "label": "Download GLB"
+   }
+  },
+  {
+   "id": 17,
    "type": "slider",
    "props": {
     "label": "Guidance Strength",
@@ -50,7 +57,7 @@
    }
   },
   {
-   "id": 15,
+   "id": 18,
    "type": "slider",
    "props": {
     "label": "Guidance Rescale",
@@ -58,7 +65,7 @@
    }
   },
   {
-   "id": 16,
+   "id": 19,
    "type": "slider",
    "props": {
     "label": "Sampling Steps",
@@ -66,7 +73,7 @@
    }
   },
   {
-   "id": 17,
+   "id": 20,
    "type": "slider",
    "props": {
     "label": "Rescale T",
@@ -74,7 +81,7 @@
    }
   },
   {
-   "id": 21,
+   "id": 24,
    "type": "slider",
    "props": {
     "label": "Guidance Strength",
@@ -82,7 +89,7 @@
    }
   },
   {
-   "id": 22,
+   "id": 25,
    "type": "slider",
    "props": {
     "label": "Guidance Rescale",
@@ -90,7 +97,7 @@
    }
   },
   {
-   "id": 23,
+   "id": 26,
    "type": "slider",
    "props": {
     "label": "Sampling Steps",
@@ -98,7 +105,7 @@
    }
   },
   {
-   "id": 24,
+   "id": 27,
    "type": "slider",
    "props": {
     "label": "Rescale T",
@@ -106,7 +113,7 @@
    }
   },
   {
-   "id": 28,
+   "id": 31,
    "type": "slider",
    "props": {
     "label": "Guidance Strength",
@@ -114,7 +121,7 @@
    }
   },
   {
-   "id": 29,
+   "id": 32,
    "type": "slider",
    "props": {
     "label": "Guidance Rescale",
@@ -122,7 +129,7 @@
    }
   },
   {
-   "id": 30,
+   "id": 33,
    "type": "slider",
    "props": {
     "label": "Sampling Steps",
@@ -130,39 +137,12 @@
    }
   },
   {
-   "id": 31,
+   "id": 34,
    "type": "slider",
    "props": {
     "label": "Rescale T",
     "value": 3.0
    }
-  },
-  {
-   "id": 37,
-   "type": "html",
-   "props": {
-    "label": "3D Asset Preview",
-    "value": "\n<div class=\"previewer-container\">\n    <svg style=\" opacity: .5; height: var(--size-5); color: var(--body-text-color);\"\n    xmlns=\"http://www.w3.org/2000/svg\" width=\"100%\" height=\"100%\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"feather feather-image\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" ry=\"2\"></rect><circle cx=\"8.5\" cy=\"8.5\" r=\"1.5\"></circle><polyline points=\"21 15 16 10 5 21\"></polyline></svg>\n</div>\n"
-   }
-  },
-  {
-   "id": 40,
-   "type": "model3d",
-   "props": {
-    "label": "Extracted GLB"
-   }
-  },
-  {
-   "id": 41,
-   "type": "downloadbutton",
-   "props": {
-    "label": "Download GLB"
-   }
-  },
-  {
-   "id": 45,
-   "type": "state",
-   "props": {}
   }
  ],
  "dependencies": [
@@ -176,48 +156,36 @@
    "id": 4,
    "api_name": "preprocess_image",
    "inputs": [
-    4
+    6
    ],
    "outputs": [
-    4
+    6
    ]
   },
   {
-   "id": 7,
-   "api_name": "image_to_3d",
+   "id": 6,
+   "api_name": "generate_glb",
    "inputs": [
-    4,
     6,
-    5,
-    14,
-    15,
-    16,
-    17,
-    21,
-    22,
-    23,
-    24,
-    28,
-    29,
-    30,
-    31
-   ],
-   "outputs": [
-    45,
-    37
-   ]
-  },
-  {
-   "id": 9,
-   "api_name": "extract_glb",
-   "inputs": [
-    45,
     8,
-    9
+    7,
+    17,
+    18,
+    19,
+    20,
+    24,
+    25,
+    26,
+    27,
+    31,
+    32,
+    33,
+    34,
+    10,
+    11
    ],
    "outputs": [
-    40,
-    41
+    13
    ]
   }
  ],

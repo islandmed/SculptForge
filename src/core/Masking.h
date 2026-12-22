@@ -8,6 +8,7 @@
 // changed. The mask_* commands wrap them with an undo step.
 #pragma once
 
+#include "core/AutoMask.h"
 #include "core/Commands.h"
 #include "core/Mesh.h"
 #include "core/Symmetry.h"
@@ -20,6 +21,7 @@
 
 namespace sf {
 
+class BVH;
 class NoiseField;
 
 class CommandRegistry;
@@ -84,6 +86,18 @@ bool maskBorder(Mesh& mesh, int rings, bool facegroups, bool soft, float strengt
 // `frontFacesOnly` (#91.3): only vertices whose normal faces the viewer (for a mirror image, its mirrored normal).
 bool maskInShape(Mesh& mesh, const glm::mat4& viewProj, const ScreenPolygon& shape, float strength, bool unmask,
                  const std::vector<SymCopy>& mirrors = {}, bool frontFacesOnly = false);
+// What a shape holds back of the surface behind it, opt-in (all off: the shape masks straight through the model). Back faces
+// and View angle are the Mask brush's Auto-masking kinds (their Strength and Curve, the Limit angle; `autoMask`'s other kinds are
+// ignored), weighed by each vertex's normal against the view ray through it (core/AutoMask.h FacingWeight, the brushes' own).
+// `visibleOnly` (Visible surface only; needs `bvh`, current) drops what another part of the model covers along that ray.
+struct ShapeFilter {
+    bool frontFacesOnly = false;
+    AutoMask autoMask;
+    bool visibleOnly = false;
+    const BVH* bvh = nullptr;
+};
+bool maskInShape(Mesh& mesh, const glm::mat4& viewProj, const ScreenPolygon& shape, float strength, bool unmask,
+                 const std::vector<SymCopy>& mirrors, const ShapeFilter& filter);
 // Whether any visible vertex (or, with `mirrors`, its mirror image) projects
 // inside `shape`: a selection that covers none of the model clears the mask
 // instead (Ctrl+drag on the background).

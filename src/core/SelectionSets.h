@@ -122,6 +122,12 @@ void decodeSelectionSet(const SelectionSet& s, uint32_t channels, SelectionSetDa
 bool selectionSetAt(const Mesh& mesh, const SelectionSet& s, uint32_t channels, SelectionSetData& out, std::string& error);
 // True when selectionSetAt can place the set on this mesh.
 bool selectionSetFits(const Mesh& mesh, const SelectionSet& s);
+// Drops the sets that fit no level of the mesh (its topology changed: Decimate, a remesh, Dynamic strokes, removed
+// levels ...), and the Morph target with them when its set goes; sets that still fit stay (a level change maps them).
+// Returns how many went. A set is data sized for one topology: it is never kept for another.
+size_t dropStaleSelectionSets(Mesh& mesh);
+// "2 selection sets cleared: the mesh changed" (+ " (undo restores them)" when `undoable`).
+std::string staleSelectionSetsNote(size_t count, bool undoable);
 
 void combineMask(std::vector<float>& current, const std::vector<float>& other, SetOp op);
 void combineHidden(std::vector<uint8_t>& current, const std::vector<uint8_t>& other, SetOp op);
@@ -172,6 +178,12 @@ struct MorphAxes {
 bool storeMorphTarget(Document& doc, std::string& message);
 // Deletes the Part's morph target (the shape the Morph brush pulls toward, whichever set it is); one undo step.
 bool deleteMorphTarget(Document& doc, std::string& message);
+// Swaps the surface with the morph target: the surface becomes the stored shape and the target (the set "Morph Target")
+// becomes the shape it was. Positions only, the whole Part (mask and hidden faces hold nothing back, so a second Switch
+// returns exactly); one undo step. Needs the same topology.
+bool switchMorphTarget(Document& doc, std::string& message);
+// "" when Switch can run, else why not in one plain line (no target, the mesh changed since it was stored...).
+std::string morphSwitchBlocker(const Document& doc);
 // Moves the surface `amount` (0..1) of the way from where it is to the morph target, scaled by 1 - mask, hidden
 // faces and the axes; one undo step. amount 0 changes nothing, 1 puts every unmasked vertex on the stored shape.
 bool applyMorph(Document& doc, float amount, const MorphAxes& axes, std::string& message);
@@ -199,7 +211,7 @@ private:
 };
 
 // selection_set_store, _restore, _rename, _delete, _move, _merge, _flatten, _wipe, _list, _combine, _from_visible, _morph_target, _morph,
-// selection_sets_export, selection_sets_import; morph_store, morph_delete, morph_apply, morph_project.
+// selection_sets_export, selection_sets_import; morph_store, morph_delete, morph_switch, morph_apply, morph_project.
 void registerSelectionSetCommands(CommandRegistry& registry);
 
 } // namespace sf

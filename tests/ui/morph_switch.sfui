@@ -1,0 +1,30 @@
+# Tool > Morph > Switch: swaps the surface with the stored Morph Target. The button is drawn at a glance (full width, under
+# Store / Delete Morph Target), greyed with the reason when there is no target, and works at the small interface size too.
+run new_sphere subdivisions=5
+key f
+click "Morph##tool.morph"
+expect "Switch##morph"
+expect_text No morph target yet
+shot morph_switch_no_target
+click "Store Morph Target##morph"
+expect_value morph_target == 1
+snapshot
+run stroke points="-0.3,0,2 0.3,0,2" brush=Standard radius=0.4 strength=1
+run stroke points="-0.3,0,2 0.3,0,2" brush=Standard radius=0.4 strength=1
+expect_value moved_max > 0.01
+remember moved_max bump
+shot morph_switch_before
+click "Switch##morph"
+expect_status Switched
+expect_value moved_max < 0.001
+shot morph_switch_after
+click "Switch##morph"
+expect_value moved_max > 0.01
+click "Switch##morph"
+expect_value moved_max < 0.001
+key ctrl+z
+expect_value moved_max > 0.01
+ui_scale 70
+wait_idle 30
+shot morph_switch_small
+ui_scale 100

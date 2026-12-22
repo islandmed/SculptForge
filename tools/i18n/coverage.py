@@ -59,6 +59,8 @@ DYNAMIC = {
     "PanelNoise.cpp noise types and presets": ["Bumps", "Ridges", "Cells", "Alpha", "Fine Pores", "Wrinkles", "Rough Stone",
                                                "Pebbles", "Hammered"],
     "Input.cpp along-normal key": ["With Alt", "With Ctrl"],
+    "PanelMannequins.cpp starter pose names (core/Mannequins.cpp)": ["Standing", "A-pose", "T-pose", "Sitting", "Walking",
+                                                                      "Open", "Fist", "Point"],
     "Tablet.cpp pressureStatus": ["Pressure: no pen seen yet", "Pressure: on", "Pressure: not detected",
                                   "Pressure: touch the tablet to check"],
     "PanelUvEditor.cpp mode, colour and image labels": ["Vertex", "Edge", "Face", "Island", "Islands", "Stretch",
@@ -76,6 +78,19 @@ DYNAMIC = {
         "Where the selection bends, every face still moves the full distance along its own normal.",
         "Move the whole region along one direction (its average normal) so it keeps its shape.",
         "Edges: the strip stands on the surface instead of extending it."],
+    "core/PolyDissolve.cpp + PolyMerge.cpp op labels and help, Gizmo.cpp Surface help": [
+        "Dissolve", "Merge", "Collapse", "Remove leftover points",
+        "Remove the selected edges and keep the surface: the faces on both sides of each edge become one face, and a whole edge "
+        "loop merges the strip it ran through. Points left with only two edges go too, so a quad mesh stays quads. Borders, UV "
+        "seams and edges that would leave a hole are left alone and counted. One undo step; the merged faces stay selected.",
+        "Weld all the selected points (or the points of the selected edges or faces) into one point at their centre: close a gap, "
+        "join two corners, or pull a whole face or edge to a single corner. Faces left with fewer than three corners go. One "
+        "undo step; the merged point stays selected.",
+        "Shrink each connected group of selected points to one point at its own centre: every selected edge, or every run of "
+        "selected faces, becomes a point; groups apart from each other stay apart (Merge joins them into one). Faces left with "
+        "fewer than three corners go. One undo step.",
+        "Also remove the points the dissolve leaves with only two edges (the straight-through points of a loop). Off: they stay "
+        "as extra corners of the merged faces."],
     "Pickers.cpp sections and core/ListSort.h listSortLabel": ["Built-in", "Custom", "Recent", "Pack"],
     "link/AiLinkSession.cpp and PanelAiLink.cpp confirm reasons (AiDecision::format, shown through tr())": [
         "Connects to the network", "Runs a macro or script", "Runs outside programs (splat training)",
@@ -83,11 +98,13 @@ DYNAMIC = {
         "Writes %s (outside the project folder and the files you picked)",
         "Reads %s (outside the project folder and the files you picked)", "Saves over the project",
         "Replaces the scene: your unsaved changes would be lost"],
+    "link/AiLinkSession.cpp kSessionAsks labels (the AI connected badge, PanelAiLink.cpp)": [
+        "Start a new scene over unsaved changes"],
     "ai/ImageTo3DService.cpp hfPresets, falModels labels and kHunyuanLicenceNote (App::drawImageTo3D)": [
-        "Hunyuan3D 2.1 (Tencent) - free, no token", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs token)",
+        "Hunyuan3D 2.1 (Tencent) - free, no token", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs a Hugging Face PRO token)",
         "Hunyuan3D 2 mini Turbo (Tencent) - free, fastest", "Hunyuan3D 2 (Tencent) - free",
         "Stable Fast 3D (Stability AI) - free, quick and simple", "TRELLIS.2 (Microsoft) - detailed, open model",
-        "Hunyuan3D 3.1 Pro (Tencent)", "Hunyuan3D 3.1 Rapid (Tencent) - fast", "Meshy 6", "Rodin 2.5 (Hyper3D)",
+        "Hunyuan3D 3.1 Pro (Tencent)", "Hunyuan3D 3.1 Rapid (Tencent) - fast", "Meshy 7.5", "Meshy 6", "Rodin 2.5 (Hyper3D)",
         "Rodin 2.5 Fast (Hyper3D) - cheaper",
         "Hunyuan3D models are under the Tencent Hunyuan Community License, which doesn't cover use in the EU, UK or "
         "South Korea. There, choose TRELLIS.2 (free token) or another model."],
@@ -102,7 +119,7 @@ DYNAMIC = {
         "The most photographic look.",
         "Shared GPUs with a daily allowance: no key, no account.",
         "The fastest free one; works from text too.",
-        "The best free detail; needs a free Hugging Face token.",
+        "The best detail; needs a Hugging Face PRO token.",
         "Switched off", "May be slow to start"],
     "ai/AiPolicy.h kPrivacyLine (PanelAi.cpp)": [
         "Your art is never uploaded or used for training. AI features run only when you use them and can be turned off."],

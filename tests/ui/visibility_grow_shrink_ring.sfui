@@ -1,0 +1,44 @@
+# Tool > Visibility > Grow visible / Shrink visible: hide most of a sphere, then walk one ring of faces a press (the buttons and
+# Ctrl+] / Ctrl+[), one undo step each. Shots: the palette with both buttons, three rings out, one back.
+run new_sphere subdivisions=4
+camera 0 0
+remember hidden g0
+hold ctrl+shift
+click "##tile.stroke"
+wait 0.1
+click "Rect##held.select.rect"
+hold none
+hold ctrl+shift
+drag_path -0.2 -0.05 0.3 1.2
+hold none
+expect_value hidden > 100
+remember hidden isolated
+# (an earlier step can leave a long Tool section open: click scrolls Visibility into view itself)
+click "Visibility"
+shot visibility-palette
+
+action visibility.grow_ring
+expect_value hidden < $isolated
+remember hidden ring1
+key ctrl+]
+expect_value hidden < $ring1
+key ctrl+]
+shot three-rings-out
+remember hidden ring3
+expect_value hidden < $ring1
+
+key ctrl+[
+expect_value hidden > $ring3
+remember hidden ring2
+action visibility.shrink_ring
+expect_value hidden > $ring2
+shot one-ring-back
+key ctrl+z
+expect_value hidden == $ring2
+action visibility.shrink_ring
+expect_value hidden > $ring2
+
+# Ctrl+Shift+X is Grow visible too (a habit from other sculpting apps); Ctrl+Shift+S stays Save As.
+remember hidden afterShrink
+key ctrl+shift+x
+expect_value hidden < $afterShrink

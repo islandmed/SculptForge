@@ -1,5 +1,5 @@
 # Every hour (at :41; GitHub delays schedules at busy minutes): GitHub release download totals -> a per-day history for the stats page (sculptforge.app/stats/),
-# by tools/download-stats.py. counts.json (last totals) and history.json live on the download-stats branch.
+# by tools/download-stats.py, plus SourceForge's daily totals (sourceforge.json). counts.json (last totals), history.json and sourceforge.json live on the download-stats branch.
 name: Download stats
 
 on:
@@ -26,7 +26,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/state"
           if git fetch --depth=1 origin download-stats 2>/dev/null; then
-            for f in counts.json history.json; do
+            for f in counts.json history.json sourceforge.json; do
               git show "FETCH_HEAD:$f" > "$RUNNER_TEMP/state/$f" 2>/dev/null || rm -f "$RUNNER_TEMP/state/$f"
             done
           fi
@@ -38,7 +38,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/state"
           git init -q -b download-stats
-          git add counts.json history.json
+          git add counts.json history.json $(ls sourceforge.json 2>/dev/null)
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -qm "Download totals $(date -u +%FT%RZ)"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" download-stats

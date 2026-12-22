@@ -54,6 +54,7 @@ CommandResult importGenerated(Document& doc, const Args& a, const GeneratorResul
     if (!r.privateDir.empty()) std::filesystem::remove_all(std::filesystem::path(std::u8string(r.privateDir.begin(), r.privateDir.end())), ec);
     if (!opened.ok) return opened;
     doc.path.clear();
+    doc.activePartInfo().name = "Generated"; // (not the temp file's name)
     BackdropRemoval backdrop;
     if (argBool(a, "remove_background", true)) removeFlatBackdrop(doc.mesh, &backdrop);
     GeneratedRemeshStats st;
@@ -219,6 +220,7 @@ void addAiFeatureCommands(CommandRegistry& registry, std::function<AiSettings()>
                       std::vector<ChatMessage> history = {composeUserMessage(argString(a, "prompt"), nullptr)};
                       BrushSuggestion r = requestBrush(s, history, nullptr);
                       if (!r.ok) return {false, r.error};
+                      r.recipe.name = nameForReply(doc.brushes, r.recipe.name, {}); // (never over a brush of the artist's)
                       doc.activeBrush = doc.addBrush(r.recipe);
                       return {true, "'" + r.recipe.name + "': " + r.reply};
                   }});

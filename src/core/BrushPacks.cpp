@@ -178,6 +178,10 @@ void clothAndFolds(PackBuilder b) {
         r.depth = 0.55f; r.alpha = "Stitches"; r.alphaFollow = true; r.hardness = 0.8f; r.spacing = 0.85f;
         r.frontFacesOnly = true;
     });
+    b("Roll Stitch", "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.",
+      [](BrushRecipe& r) {
+          r.depth = 0.55f; r.alpha = "Stitch Strip"; r.alphaRoll = true; r.hardness = 0.8f; r.frontFacesOnly = true;
+      });
     b("Woven Cloth", "Threads woven over and under, for canvas, denim and sacking.", [](BrushRecipe& r) {
         r.depth = 0.45f; r.alpha = "Fabric Weave"; r.spacing = 0.6f; r.frontFacesOnly = true;
     });

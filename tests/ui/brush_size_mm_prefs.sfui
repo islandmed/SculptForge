@@ -1,0 +1,25 @@
+# Show brush size in mm in the Classic layout: the Draw palette's Size slider (right-click menu) and Preferences > Interface.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+mouse_move 0.5 0.5
+wait 0.2
+expect_value show_brush_mm_pref == 0
+expect_no_text " px, "
+right_click "##drawsize"
+click "Show brush size in mm"
+expect_value show_brush_mm_pref == 1
+mouse_move 0.5 0.5
+wait 0.2
+expect_text " px, "
+shot brush_size_mm_classic_on
+# Preferences > Interface: the same switch.
+click "Preferences##palette.preferences"
+click "Interface##preferences.interface"
+expect "Show brush size in mm"
+click "Show brush size in mm"
+expect_value show_brush_mm_pref == 0
+key escape
+mouse_move 0.5 0.5
+wait 0.2
+expect_no_text " px, "
+shot brush_size_mm_classic_off

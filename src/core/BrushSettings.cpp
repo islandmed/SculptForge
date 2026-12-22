@@ -53,12 +53,15 @@ Json BrushToolSettings::toJson() const {
     j.set("alpha", alphaName);
     if (!alphaPath.empty()) j.set("alpha_path", alphaPath);
     if (alphaInvert) j.set("alpha_invert", true);
+    if (!inheritedAlpha.empty()) j.set("alpha_inherited", inheritedAlpha); // (only when set: other entries stay as they were)
     const AlphaOptions& a = alphaOptions;
     j.set("alpha_follow_stroke", a.followStroke); // (always: the VDM brush's default is on)
     if (a.angle != 0.0f) j.set("alpha_angle", double(a.angle));
     if (a.jitter != 0.0f) j.set("alpha_angle_jitter", double(a.jitter));
     if (a.scaleJitter != 0.0f) j.set("alpha_scale_jitter", double(a.scaleJitter));
     if (a.positionJitter != 0.0f) j.set("alpha_position_jitter", double(a.positionJitter));
+    if (a.roll) j.set("alpha_roll", true); // (only when on: other brushes' entries stay as they were)
+    if (a.rollWidth) j.set("alpha_roll_width", true);
     if (a.tileX != 1 || a.tileY != 1) {
         j.set("alpha_tile_x", a.tileX);
         j.set("alpha_tile_y", a.tileY);
@@ -86,12 +89,15 @@ void BrushToolSettings::applyJson(const Json& j) {
         alphaPath = j["alpha_path"].isString() ? j["alpha_path"].asString() : std::string();
         alphaInvert = j["alpha_invert"].asBool(false);
     }
+    if (j["alpha_inherited"].isString()) inheritedAlpha = j["alpha_inherited"].asString();
     AlphaOptions& a = alphaOptions;
     a.followStroke = j["alpha_follow_stroke"].asBool(a.followStroke);
     readFloat(j, "alpha_angle", a.angle);
     readFloat(j, "alpha_angle_jitter", a.jitter);
     readFloat(j, "alpha_scale_jitter", a.scaleJitter);
     readFloat(j, "alpha_position_jitter", a.positionJitter);
+    a.roll = j["alpha_roll"].asBool(a.roll);
+    a.rollWidth = j["alpha_roll_width"].asBool(a.rollWidth);
     a.tileX = int(j["alpha_tile_x"].asNumber(a.tileX));
     a.tileY = int(j["alpha_tile_y"].asNumber(a.tileY));
     pressureSize = penPressureFromId(j["pen_pressure_size"].asString(), pressureSize);
@@ -128,6 +134,8 @@ BrushToolSettings BrushSettingsStore::switchBrush(const std::string& from, const
         next.pressureStrength = own.pressureStrength;
         next.autoMask = own.autoMask; // (none: the last brush's auto-masking is its own)
         next.accumulate = own.accumulate; // (a brush's own: one brush's Accumulate off is not another's)
+        next.alphaOptions.roll = own.alphaOptions.roll; // (Roll is a brush's own: it changes the whole stroke, so it never follows to the next)
+        next.alphaOptions.rollWidth = own.alphaOptions.rollWidth;
         next.paintBlend = own.paintBlend; // (a blend mode belongs to the brush it was set on: Multiply never follows to the next)
         if (to == brushSettingsKey(brushName(BrushType::Vdm))) next.alphaOptions = own.alphaOptions; // (turns with the drag)
     }

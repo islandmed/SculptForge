@@ -16,8 +16,10 @@ build-flatpak/
 .flatpak-builder/
 *.flatpak
 
-# Local outputs: a face_shapes UI test export and build logs
+# Local outputs: UI-test leftovers at the root (sf_ui_*), a face_shapes export, build logs
+/sf_ui_*
 /sf_ui_face.glb
+/sf_ui_lighting_export.json
 /build-*.log
 
 # Per-worktree agent status (REPORT.md at the top of a worktree): never committed, or merges stop on the

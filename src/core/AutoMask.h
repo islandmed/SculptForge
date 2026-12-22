@@ -66,6 +66,20 @@ struct AutoMaskStroke {
     void begin();
 };
 
+// The Back faces and View angle weights (0..1) of a vertex whose normal has cosine `c` with the direction towards the viewer:
+// what applyAutoMask multiplies in, shared by the Mask rectangle and lasso (core/Masking.h) so every brush and shape honours the
+// two the same way. 1 when neither is on.
+struct FacingWeight {
+    explicit FacingWeight(const AutoMask& am);
+    bool any() const { return backOn || angleOn; }
+    float operator()(float c) const;
+
+private:
+    AutoMaskChannel back, angle;
+    bool backOn = false, angleOn = false;
+    float viewLo = 0.0f, viewHi = 0.0f;
+};
+
 const char* autoMaskId(AutoMask::Kind k); // "backface", "cavity", "face_group", "topological", "view_angle"
 
 // Multiplies out[i] by the auto-mask weight (0..1) of verts[i] for a dab at `center` seen along `viewDir` (into the

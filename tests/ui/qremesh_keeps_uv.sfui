@@ -6,7 +6,7 @@ key alt+u
 expect_value uv_editor_open == 1
 expect_value uv_islands > 1
 shot before-remesh
-click "Geometry##tool.geometry"
+click "Remesh##tool.remesh"
 expect "QRemesh/Quad Remesh"
 click "QRemesh/Quad Remesh"
 wait_idle 120

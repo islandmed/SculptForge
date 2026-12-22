@@ -1,0 +1,64 @@
+# Brush along curve, polish (PanelTube.cpp: curveHiddenInView, curveReapplySoon; core/CurveBrush.h curve_reapply): with
+# Hide curve after apply on, the curve whose crease is on the sphere is not drawn up close (it would cover the crease)
+# and shows again zoomed far out. With the curve selected, a dot dragged and let go makes the crease again along the
+# new line a moment later, one undo step with the move: Ctrl+Z brings back the point and the first crease together.
+# Prints the slowest frame of the drag and of the release (the bench rows). The shots feed artist-qa and the guide.
+run ui_look look=classic layout=classic
+wait 0.3
+run new_sphere subdivisions=6
+run tube_new points=-0.8,0.3,0.6|-0.3,0.5,0.85|0.3,0.1,0.95|0.8,0.3,0.6 radius=0.05 curve=true
+run part_select index=1
+run tube_snap_points sink=0
+run part_select index=0
+click "Crease##brush.crease"
+click "Tube##tool.tube"
+wait 0.3
+expect "Tube/Hide curve after apply##curvebrush"
+expect "Tube/Stroke follows curve##curvebrush"
+shot panel
+click "Tube/###curvebrush.apply"
+wait 0.3
+expect_status "Stroked along the curve"
+expect_value curves_hidden == 1
+shot hidden-up-close
+zoom 0.08
+wait 0.3
+expect_value curves_hidden == 0
+shot shown-far-out
+zoom 12.5
+wait 0.3
+# The toggle off: the curve covers its crease again.
+click "Tube/Hide curve after apply##curvebrush"
+wait 0.2
+expect_value curves_hidden == 0
+shot toggle-off
+click "Tube/Hide curve after apply##curvebrush"
+wait 0.2
+expect_value curves_hidden == 1
+# Select the curve and drag its third dot up: the crease follows when the button is let go.
+run part_select index=1
+wait 0.3
+remember longest_frame_ms reset
+drag_tube_point 2 0 -50 0.6 keep
+print longest_frame_ms
+release
+wait_real 0.4
+wait 0.2
+expect_value curve_reapply_waiting == 0
+print longest_frame_ms
+expect_status "Re-applied along the curve"
+expect_value curves_hidden == 1
+shot followed
+ui_scale 200
+wait 0.3
+shot followed-200
+ui_scale 100
+wait 0.3
+# One undo: the dot and the first crease come back together.
+key ctrl+z
+wait 0.3
+expect_value curve_reapply_waiting == 0
+shot undo-both
+run part_select index=0
+wait 0.3
+shot undo-sphere

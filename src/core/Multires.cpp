@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Multires.h"
+#include "core/Skeleton.h"
 #include "core/Parallel.h"
 #include "core/Micro.h"
 
@@ -8,6 +9,7 @@
 #include "core/Document.h"
 #include "core/PaintLayer.h"
 #include "core/Projection.h"
+#include "core/SelectionSets.h"
 #include "core/SurfaceQuery.h"
 
 #include <algorithm>
@@ -1225,6 +1227,35 @@ struct SubdivLevelCache {
 
 namespace {
 
+template <class T>
+bool mapVertexValues(const Mesh& mesh, int from, int to, std::vector<T>& values, T fill, bool smooth);
+
+// The Part's skin for the level `mesh` is on (the current one, already a working mesh): a rig's weights are made for one
+// level's vertices; here they are carried to this one through the levels' topology (up: each new vertex the mean of its
+// parents' skins; down: each coarse vertex takes its child's), so the skeleton works at every level. A skin that fits, or
+// one that fits no level of the stack (made for another mesh), is left as it is.
+std::shared_ptr<const SkinRig> subdivFitSkin(const Mesh& mesh) {
+    const SkinRig* rig = mesh.skin.get();
+    if (!rig || !rig->weights || !rig->skeleton || !mesh.multires || skinFits(mesh)) return mesh.skin;
+    const MultiresStack& s = *mesh.multires;
+    if (s.current < 0 || size_t(s.current) >= s.levels.size()) return mesh.skin;
+    const size_t have = rig->weights->joints.size();
+    int from = -1;
+    for (int k = 0; k < int(s.levels.size()) && from < 0; ++k) {
+        const SubdivLevel& l = s.levels[size_t(k)];
+        const size_t count = k == 0 ? (l.data ? l.data->vertexCount() : 0) : (l.topo ? size_t(l.topo->fineVertices) : 0);
+        if (count == have) from = k;
+    }
+    if (from < 0 || from == s.current) return mesh.skin;
+    std::vector<SkinMix> mix(have);
+    for (uint32_t v = 0; v < have; ++v) mix[v] = skinMixOf(*rig->weights, v);
+    if (!mapVertexValues(mesh, from, s.current, mix, SkinMix(0), false) || mix.size() != mesh.vertexCount()) return mesh.skin;
+    auto weights = std::make_shared<SkinWeights>();
+    mixesToWeights(mix, 0, *weights);
+    std::shared_ptr<const SkinRig> fitted = reskinned(mesh, *rig, std::move(weights));
+    return fitted ? fitted : mesh.skin;
+}
+
 // Makes the working mesh level `level` of its stack (levels up to it must be evaluated). `leaving` is the level
 // the working mesh was (null data: don't keep it); with a BVH, that mesh and its BVH go to the level cache and
 // a cached copy of the new level is used when there is one.
@@ -1237,6 +1268,7 @@ void enterLevel(Mesh& mesh, int level, BVH* bvh, const SubdivLevel* leavingLevel
     SubdivLevelCache& cache = *stack->cache;
     std::shared_ptr<PaintTexture> texture = mesh.texture;
     std::shared_ptr<const SelectionSetList> selectionSets = mesh.selectionSets; // (the Part's, not a level's)
+    std::shared_ptr<const SkinRig> skin = mesh.skin; // (the Part's: it fits the level its weights were made for)
     const PartFrame partFrame = mesh.frame; // (the Part's, not a level's)
     std::shared_ptr<const FrozenLevels> frozen = mesh.frozen; // (the Part's)
     const bool toTexture = mesh.paintToTexture;
@@ -1263,6 +1295,7 @@ void enterLevel(Mesh& mesh, int level, BVH* bvh, const SubdivLevel* leavingLevel
             e.mesh.multires.reset();
             e.mesh.texture.reset();
             e.mesh.selectionSets.reset();
+            e.mesh.skin.reset();
             cache.entries.push_back(std::move(e));
             while (cache.entries.size() > SubdivLevelCache::kMaxEntries) cache.entries.erase(cache.entries.begin());
         }
@@ -1290,6 +1323,7 @@ void enterLevel(Mesh& mesh, int level, BVH* bvh, const SubdivLevel* leavingLevel
     mesh.multires = std::move(stack);
     mesh.texture = std::move(texture);
     mesh.selectionSets = std::move(selectionSets);
+    mesh.skin = std::move(skin);
     mesh.frame = partFrame;
     mesh.frozen = std::move(frozen);
     mesh.paintToTexture = toTexture;
@@ -1302,6 +1336,7 @@ void enterLevel(Mesh& mesh, int level, BVH* bvh, const SubdivLevel* leavingLevel
     mesh.topologyDirty = true;
     mesh.facesDirty = true;
     mesh.markAllDirty();
+    mesh.skin = subdivFitSkin(mesh); // (a rig follows the levels: weights carried up or down through the topology)
 }
 
 bool sameLayerSet(const Mesh& a, const Mesh& b) {
@@ -2936,6 +2971,7 @@ size_t SubdivUndo::bytes() const {
 void applySubdivUndo(SubdivUndo& r, Mesh& mesh, BVH& bvh) {
     subdivCommit(mesh);
     if (r.swapFrozen) std::swap(mesh.frozen, r.frozen); // (the steps below keep the mesh's)
+    if (r.swapSkin) std::swap(mesh.skin, r.skin);
     const SubdivLevel leaving = mesh.multires ? mesh.multires->levels[size_t(mesh.multires->current)] : SubdivLevel{};
     std::shared_ptr<SubdivLevelCache> cache = mesh.multires ? mesh.multires->cache : nullptr;
     std::swap(mesh.multires, r.stack);
@@ -2948,12 +2984,14 @@ void applySubdivUndo(SubdivUndo& r, Mesh& mesh, BVH& bvh) {
         std::shared_ptr<Mesh> other = r.stack ? nullptr : leanShared(mesh);
         std::shared_ptr<PaintTexture> texture = mesh.texture;
         std::shared_ptr<const SelectionSetList> selectionSets = mesh.selectionSets;
+        std::shared_ptr<const SkinRig> skin = mesh.skin;
         const bool toTexture = mesh.paintToTexture;
         const PartFrame partFrame = mesh.frame;
         std::shared_ptr<const FrozenLevels> frozen = mesh.frozen;
         mesh = leanCopy(*r.plain);
         mesh.texture = std::move(texture);
         mesh.selectionSets = std::move(selectionSets);
+        mesh.skin = std::move(skin);
         mesh.frame = partFrame;
         mesh.frozen = std::move(frozen);
         mesh.paintToTexture = toTexture;
@@ -2980,19 +3018,28 @@ bool runUndoable(Document& doc, const std::string& label, Op op, std::string& me
     auto rec = std::make_unique<SubdivUndo>();
     rec->stack = mesh.multires; // holding it makes the operation copy what it changes
     rec->frozen = mesh.frozen;
+    rec->skin = mesh.skin;
     const bool hadStack = bool(rec->stack);
     const int fromLevel = subdivCurrentLevel(mesh);
     if (!hadStack && plainLevel == -1) return false;
     if (!hadStack && plainLevel == kPlainCopy) rec->plain = leanShared(mesh);
+    const std::shared_ptr<const SelectionSetList> setsBefore = mesh.selectionSets;
     if (!op(mesh, message, &doc.bvh)) return false;
     if (!hadStack && plainLevel >= 0) rec->plain = mesh.multires->levels[size_t(plainLevel)].data;
     else if (hadStack && !mesh.multires) // the level that remained (the one shown, or `plainLevel`)
         rec->plain = rec->stack->levels[size_t(plainLevel >= 0 ? plainLevel : fromLevel)].data;
     rec->swapFrozen = rec->frozen != mesh.frozen;
+    rec->swapSkin = rec->skin != mesh.skin;
     doc.bvhDirty = false;
     UndoRecord r;
     r.label = label;
     r.subdiv = std::move(rec);
+    // Removed levels take the sets stored on them (the rest still map between the levels left).
+    if (const size_t stale = dropStaleSelectionSets(mesh)) {
+        r.sets = std::make_unique<SelectionSetsUndo>();
+        r.sets->list = setsBefore;
+        message += ". " + staleSelectionSetsNote(stale, true);
+    }
     doc.undo.push(std::move(r));
     if (doc.activeLayer >= int(mesh.layers.size())) doc.activeLayer = -1;
     return true;
