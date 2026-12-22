@@ -42,8 +42,9 @@ one. Scroll to zoom (around the pointer); drag with the right or middle button t
 With more than one Part in the scene, **Unwrap all Parts** (under **Unwrap**; the number is how many it will do)
 unwraps every Part that has no UVs, hidden ones too, each into its own layout, with the method chosen above. It
 runs in the background with **Cancel** under the view (cancelled, no UVs change), and one undo takes the whole lot
-back. Tick **Redo Parts with UVs** to unwrap the others again as well. The Parts list shows **UV** beside each Part
-that has UVs and a dash beside one that has none.
+back. Tick **Redo Parts with UVs** to unwrap the others again as well. That one undo works from the Part you were on and from
+the Parts it unwrapped; on a Part that already had UVs and was left alone, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes that
+Part's own last step. The Parts list puts a **UV** badge on the picture of each Part that has UVs.
 
 ## Selecting
 

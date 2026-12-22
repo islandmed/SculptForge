@@ -1431,7 +1431,7 @@ void App::drawUvEditor() {
         dl->AddRect(ImVec2(std::min(a.x, mouse.x), std::min(a.y, mouse.y)), ImVec2(std::max(a.x, mouse.x), std::max(a.y, mouse.y)),
                     IM_COL32(240, 136, 46, 220), 0, 0, 1.0f * scale);
     }
-    if (!s.hasUvs) {
+    if (!s.hasUvs && !s.job) { // (a running job writes its own "Unwrapping..." there)
         const char* msg = tr(m.triangleCount() ? "No UVs yet: pick a method and Unwrap (or mark seams first)" : "No mesh");
         // Wrapped to the view (a narrow view, a big UI scale or a longer translation), centred in it.
         const float wrap = std::max(viewSize.x - 48 * scale, 32 * scale);

@@ -666,6 +666,45 @@ TEST(uv_painted_texture_follows_the_new_layout) {
     CHECK(worst < 1e-4f);
 }
 
+TEST(uv_unwrap_all_parts_keeps_paint_through_undo_and_redo) {
+    Document doc = makeDoc(cube(4));
+    CHECK(run(doc, "uv_unwrap", {{"method", std::string("facegroups")}}).ok);
+    CHECK(run(doc, "texture_create", {{"size", std::string("1024")}}).ok);
+    bakeTexels(doc.mesh, *doc.mesh.texture, [&](uint32_t t, float, float, float, int x, int y) {
+        uint8_t* px = &doc.mesh.texture->pixels[(size_t(y) * size_t(doc.mesh.texture->width) + size_t(x)) * 4];
+        const uint32_t g = doc.mesh.facegroupAt(t);
+        px[0] = uint8_t(g * 40), px[1] = uint8_t(255 - g * 30), px[2] = uint8_t(g * 20), px[3] = 255;
+    }, true);
+    doc.mesh.texture->markAllDirty();
+    doc.addPart(cube(), "B", false); // the painted Part is not the one Ctrl+Z is pressed on
+    auto colours = [&] {
+        const Mesh& m = doc.partMesh(0);
+        std::vector<glm::vec3> c;
+        for (uint32_t t = 0; t < m.triangleCount(); t += 7) {
+            const glm::uvec3 tri = m.triangles[t];
+            c.push_back(sampleTextureAt(m, t, (m.positions[tri.x] + m.positions[tri.y] + m.positions[tri.z]) / 3.0f));
+        }
+        return c;
+    };
+    auto worst = [](const std::vector<glm::vec3>& a, const std::vector<glm::vec3>& b) {
+        float w = 0.0f;
+        for (size_t i = 0; i < a.size(); ++i) w = std::max(w, glm::length(a[i] - b[i]));
+        return w;
+    };
+    const std::vector<glm::vec3> before = colours();
+    const std::vector<glm::vec2> uvs = doc.mesh.uvs;
+    doc.selectPart(1);
+    CHECK(run(doc, "uv_unwrap", {{"all_parts", true}, {"redo", true}, {"method", std::string("facegroups")}, {"margin", 64.0}}).ok);
+    CHECK(doc.partMesh(0).uvs != uvs);
+    CHECK(worst(colours(), before) < 0.03f);
+    CHECK(run(doc, "undo", {}).ok);
+    CHECK(doc.partMesh(0).uvs == uvs);
+    CHECK(worst(colours(), before) < 1e-4f);
+    CHECK(run(doc, "redo", {}).ok);
+    CHECK(doc.partMesh(0).uvs != uvs);
+    CHECK(worst(colours(), before) < 0.03f);
+}
+
 TEST(uv_project_round_trip_keeps_seams_and_pins) {
     Document doc = makeDoc(cube(4));
     CHECK(run(doc, "uv_seam", {{"op", std::string("facegroups")}}).ok);

@@ -372,7 +372,7 @@ void App::drawPartsContents() {
     ImGui::PushStyleColor(ImGuiCol_Header, kRowSelected);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, kRowHover);
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, kRowPressed);
-    if (ImGui::BeginTable("##parts", 7, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX, ImVec2(-1, listH))) {
+    if (ImGui::BeginTable("##parts", 6, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX, ImVec2(-1, listH))) {
         const float eyeW = ImGui::GetTextLineHeight() * 1.2f;
         ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch);
         // Subdivision levels lists them ("Level 3/5"); empty for meshes without levels.
@@ -380,11 +380,6 @@ void App::drawPartsContents() {
         for (int i = 0; i < count && !anyLevels; ++i) anyLevels = subdivLevelCount(doc_.partMesh(i)) > 0;
         ImGui::TableSetupColumn("level", ImGuiTableColumnFlags_WidthFixed, anyLevels ? ImGui::CalcTextSize("Level 8/8").x : 0.0f);
         ImGui::TableSetupColumn("tris", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("0.00M").x);
-        // Which Parts have UVs: shown once one has, or while the UV Editor is open.
-        bool uvColumn = showUvEditor_;
-        for (int i = 0; i < count && !uvColumn; ++i) uvColumn = doc_.partMesh(i).hasUvs();
-        ImGui::TableSetupColumn("uv", ImGuiTableColumnFlags_WidthFixed | (uvColumn ? 0 : ImGuiTableColumnFlags_Disabled),
-                                ImGui::CalcTextSize("UV").x * 0.85f);
         ImGui::TableSetupColumn("boolean", ImGuiTableColumnFlags_WidthFixed, eyeW);
         ImGui::TableSetupColumn("shade", ImGuiTableColumnFlags_WidthFixed, eyeW);
         ImGui::TableSetupColumn("eye", ImGuiTableColumnFlags_WidthFixed, eyeW);
@@ -478,6 +473,7 @@ void App::drawPartsContents() {
                     char linked[96] = "";
                     if (links > 1) std::snprintf(linked, sizeof linked, tr("\nLinked: %d Parts share this mesh"), links);
                     std::string more = linked;
+                    more += std::string("\n") + tr(doc_.partMesh(i).hasUvs() ? "Has UVs" : "No UVs");
                     if (!s.ai.empty()) { // the AI provenance tag (core/AiProvenance.h): model, host, date, pass
                         char ai[256];
                         std::snprintf(ai, sizeof ai, tr("AI: %s"), ui::AiProvenanceText(s.ai).c_str());
@@ -557,6 +553,14 @@ void App::drawPartsContents() {
                 else
                     dl->AddCircle(ImVec2(thumbAt.x + thumb * 0.5f, thumbAt.y + thumb * 0.5f), thumb * 0.28f,
                                   ImGui::GetColorU32(style.Colors[ImGuiCol_TextDisabled]), 0, 1.0f * scale);
+                // A Part with UVs: "UV" on the picture's top corner (it costs the name no width; the row's tooltip says it too).
+                if (doc_.partMesh(i).hasUvs()) {
+                    const float fs = ImGui::GetFontSize() * 0.7f;
+                    const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, 1e9f, 0.0f, "UV");
+                    const ImVec2 b0(thumbAt.x - 1.0f * scale, thumbAt.y - 1.0f * scale);
+                    dl->AddRectFilled(b0, ImVec2(b0.x + ts.x + 4.0f * scale, b0.y + ts.y), IM_COL32(18, 18, 20, 225), theme::rounding(3.0f * scale));
+                    dl->AddText(ImGui::GetFont(), fs, ImVec2(b0.x + 2.0f * scale, b0.y), IM_COL32(226, 226, 232, 255), "UV");
+                }
                 // Linked copies (#94): a chain and the count on the thumbnail's corner, so a Part's name keeps the whole name
                 // column (the badge used to sit at the name's end and print over it: member report, "Sphere 2 link" + badge).
                 if (const int links = doc_.linkCount(i); links > 1) {
@@ -583,21 +587,7 @@ void App::drawPartsContents() {
             ImVec4 trisCol = style.Colors[isActive ? ImGuiCol_Text : ImGuiCol_TextDisabled];
             if (isActive) trisCol.w *= 0.75f; // readable on the highlight
             ImGui::TextColored(trisCol, "%s", tris.c_str());
-            if (ImGui::TableSetColumnIndex(3)) {
-                const bool has = doc_.partMesh(i).hasUvs();
-                const char* mark = has ? "UV" : "-";
-                const float fs = ImGui::GetFontSize() * 0.85f;
-                const ImVec2 at = ImGui::GetCursorScreenPos();
-                const ImVec2 size(ImGui::GetContentRegionAvail().x, innerH);
-                const float tw = ImGui::GetFont()->CalcTextSizeA(fs, 1e9f, 0.0f, mark).x;
-                ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), fs,
-                                                    ImVec2(at.x + (size.x - tw) * 0.5f, at.y + (innerH - fs) * 0.5f),
-                                                    ImGui::GetColorU32(style.Colors[has ? ImGuiCol_Text : ImGuiCol_TextDisabled]), mark);
-                if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(at, ImVec2(at.x + size.x, at.y + size.y)))
-                    ImGui::SetTooltip("%s", tr(has ? "Has UVs" : "No UVs"));
-                ImGui::Dummy(ImVec2(size.x, lineH));
-            }
-            ImGui::TableSetColumnIndex(4);
+            ImGui::TableSetColumnIndex(3);
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + textDy);
             {
                 // How this Part takes part in the scene's Boolean: click for None / Add / Subtract / Intersect.
@@ -624,7 +614,7 @@ void App::drawPartsContents() {
                     ImGui::EndPopup();
                 }
             }
-            ImGui::TableSetColumnIndex(5);
+            ImGui::TableSetColumnIndex(4);
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + textDy);
             {
                 // Smooth / flat shading of this Part: click cycles Scene -> Smooth -> Flat (part_shading).
@@ -644,7 +634,7 @@ void App::drawPartsContents() {
                 drawShadeMark(ImGui::GetWindowDrawList(), ImVec2(at.x + size.x * 0.5f, at.y + size.y * 0.5f),
                               ImGui::GetTextLineHeight() * 0.7f, flat, col);
             }
-            ImGui::TableSetColumnIndex(6);
+            ImGui::TableSetColumnIndex(5);
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + textDy);
             const ImVec2 eyePos = ImGui::GetCursorScreenPos();
             const ImVec2 eyeSize(ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight());
@@ -2013,7 +2003,7 @@ void App::drawPartFolderRow(int fi, float rowH, ImVec2 cellPad, PartFolderAction
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(t.c_str()).x);
         ImGui::TextDisabled("%s", t.c_str());
     }
-    ImGui::TableSetColumnIndex(6);
+    ImGui::TableSetColumnIndex(5);
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + textDy);
     const ImVec2 eyePos = ImGui::GetCursorScreenPos();
     const ImVec2 eyeSize(ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight());
