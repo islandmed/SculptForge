@@ -13,6 +13,10 @@
 
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_log.h>
+#ifdef __ANDROID__
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+#endif
 
 #include <cstdio>
 #include <cstdlib>
@@ -74,6 +78,24 @@ void App::endBySystem() {
     crashlog::stop(); // (a normal end: the next start reports no crash)
     std::fflush(nullptr);
     std::_Exit(0); // (no static destructors: worker threads still run)
+#endif
+}
+
+// After every swap; only the first one counts (SculptForgeActivity.firstFrameShown).
+void App::firstFrameShown() {
+#ifdef __ANDROID__
+    static bool told = false;
+    if (told) return;
+    told = true;
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!env || !activity) return;
+    jclass cls = env->GetObjectClass(activity);
+    jmethodID shown = cls ? env->GetMethodID(cls, "firstFrameShown", "()V") : nullptr;
+    if (shown) env->CallVoidMethod(activity, shown);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (cls) env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
 #endif
 }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_start">SculptForge sta impiegando più tempo del solito ad avviarsi.</string>
+    <string name="slow_start_wait">Continua ad attendere</string>
+    <string name="slow_start_close">Chiudi</string>
+</resources>

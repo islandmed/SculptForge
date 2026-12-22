@@ -2,9 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.sculptforge.app;
 
+import android.app.AlertDialog;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 
 import org.libsdl.app.SDLActivity;
 
@@ -48,6 +54,61 @@ public class SculptForgeActivity extends SDLActivity {
     protected void onDestroy() {
         super.onDestroy();
         if (mSDLMainFinished) android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
+    // A start that shows no picture must not stay a black window for ever: SLOW_MS in front without a first frame, and this asks
+    // whether to wait (it asks again AGAIN_MS later) or to close. Close ends the process and saves nothing: before the first frame
+    // there is no new work, and what the last session left is untouched until it has been restored (tests/recovery, group "early").
+    private static final int SLOW_MS = 10000, AGAIN_MS = 20000;
+    private static volatile boolean drawn = false; // (per process, and a process has one start)
+    private volatile long frontSince = 0;          // (when this app last came to the front, for the two log lines)
+    private final Handler slowTimer = new Handler(Looper.getMainLooper());
+    private AlertDialog slowDialog;
+
+    // The app's first frame is on the window (App::firstFrameShown, from SDL's thread).
+    public void firstFrameShown() {
+        drawn = true;
+        Log.i("SculptForge", "first frame after " + (SystemClock.elapsedRealtime() - frontSince) + " ms in front");
+        runOnUiThread(this::slowStartEnd);
+    }
+
+    private void slowStartEnd() {
+        slowTimer.removeCallbacksAndMessages(null);
+        if (slowDialog != null) slowDialog.dismiss();
+        slowDialog = null;
+    }
+
+    private void slowStartAsk() {
+        if (drawn || isFinishing() || isDestroyed() || slowDialog != null) return;
+        slowDialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setMessage(R.string.slow_start)
+                .setCancelable(false)
+                .setPositiveButton(R.string.slow_start_wait, (d, which) -> {
+                    slowDialog = null;
+                    slowTimer.postDelayed(this::slowStartAsk, AGAIN_MS);
+                })
+                .setNegativeButton(R.string.slow_start_close, (d, which) -> {
+                    finishAndRemoveTask(); // (first, or Android could start it again by itself)
+                    android.os.Process.killProcess(android.os.Process.myPid());
+                })
+                .create();
+        // Never the focus: SDL pauses the app when its window loses it, and the first frame would wait for this answer.
+        slowDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        slowDialog.show();
+        Log.i("SculptForge", "slow start: asked after " + (SystemClock.elapsedRealtime() - frontSince) + " ms in front");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        frontSince = SystemClock.elapsedRealtime();
+        if (!drawn && !mBrokenLibraries) slowTimer.postDelayed(this::slowStartAsk, SLOW_MS);
+    }
+
+    @Override
+    protected void onPause() {
+        slowStartEnd(); // (only time in front counts)
+        super.onPause();
     }
 
     // The update check's one request (src/app/AndroidHttp.cpp calls it): an https GET of the website's latest.json

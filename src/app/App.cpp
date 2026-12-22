@@ -1928,6 +1928,7 @@ int App::run() {
         SDL_GL_SwapWindow(window_);
         presentPacing();
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
+        firstFrameShown();
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl::Flush(); // (to the GPU now: an offscreen swap sends nothing)
         drawPanelWindows(false); // panels in windows of their own (PanelWindows.cpp), after the main window's swap

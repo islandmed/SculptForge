@@ -5259,6 +5259,7 @@ private:
     std::atomic<uint32_t> lifecyclePending_{0}; // what a watcher saw that the loop still has to do
     bool lifecycleWatching_ = false;
     std::atomic<bool> backgroundSaved_{false}; // the background save is done and nothing ran since
+    static void firstFrameShown();             // Android: the activity's "taking longer than usual" timer ends
     void endBySystem();                        // Android destroyed the window: save for the next start, end the process
     bool windowHidden_ = false;  // the iPad's window is minimised or has no pixels: no frames either (WindowVisibility.h)
     void windowVisibilityEvent(const SDL_Event& event); // (iOS: minimised, hidden or no pixels)

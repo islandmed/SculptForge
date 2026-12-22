@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_start">SculptForge 啟動所需時間比平常久。</string>
+    <string name="slow_start_wait">繼續等待</string>
+    <string name="slow_start_close">關閉</string>
+</resources>

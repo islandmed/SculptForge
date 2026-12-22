@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Welcome back card stays unanswered until it is answered: the real app, a settings folder of its own.
 
-  check_recovery_card.py APP DIR answer|answered|held|copies|background|closed|stroke|stuck   DIR: emptied, then used; each part fits the test time budget
+  check_recovery_card.py APP DIR answer|answered|held|copies|background|closed|stroke|stuck|early   DIR: emptied, then used; each part fits the test time budget
 
 Each case starts from a crash's autosave. Quit requests and kills go to the app as a person would run it; the card is
 answered (or dismissed and worked past) by UI test runs on the same folder, which end like a kill: they write no clean_exit
@@ -310,5 +310,31 @@ if group == "stuck":
         if sha(autosave) != older:
             sys.exit(f"{case}: the older recovery file was touched")
         ui("hangs-next", CARD)
+
+if group == "early":
+    # Android's "taking longer than usual to start" > Close ends the process before the first frame, maybe in the middle of restoring a
+    # big sculpt: whatever moment it hits, the saved work stays as it was and the next start restores it.
+    case = "ended while starting"
+    ui("seed-big", f"run new_sphere subdivisions=8\nwait_idle 20\nexpect_value triangles == 1310720\nrun save_project path={work.as_posix()}\nwait_idle 20\n",
+       isolated)
+    original = sha(work)
+    crashed(case)
+    (data / "background_saved").write_text("saved\n")
+    seen = set()
+    for i in range(1, 9):
+        log = root / f"early-{i}.log"
+        with open(log, "wb") as out:
+            p = subprocess.Popen([app, "--offline"], env=env, stdout=out, stderr=out, cwd=root)
+            time.sleep(0.25 * i)
+            seen.add("View frame 0" in log.read_text(errors="replace"))
+            p.kill()
+            p.wait()
+        kept(autosave)
+        if not (data / "background_saved").is_file() or marker.is_file():
+            sys.exit(f"{case} ({0.25 * i} s): the next start would not restore: {sorted(f.name for f in data.iterdir())}")
+    print(f"   ended before a first frame: {False in seen}, after one: {True in seen}")
+    if False not in seen:
+        sys.exit(f"{case}: every start was ended too late to test anything")
+    ui("early-next", NO_CARD + "wait_idle 20\nexpect_value triangles == 1310720\nexpect_value dirty == 1\n")
 
 print("ok")

@@ -61,6 +61,10 @@ Google Play will keep it up to date, so that version makes no update check of it
 an `.apk` keeps working, with its daily update check (see [Updating](#updating-and-uninstalling)); report bugs in #members on
 Discord or on [GitHub](https://github.com/islandmed/SculptForge/issues).
 
+If a start shows no picture after about ten seconds, a message says *SculptForge is taking longer than usual to start.*
+**Keep waiting** lets it go on and asks again later; **Close** ends the app, so you can open it again. Work that was saved
+when you last left the app is still there at the next start.
+
 ### Android: signing in as a member (coming soon)
 
 Members who joined on the website will sign in on Android with the **member code** from their welcome mail, and download

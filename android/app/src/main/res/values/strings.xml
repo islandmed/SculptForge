@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SculptForge</string>
+    <string name="slow_start">SculptForge is taking longer than usual to start.</string>
+    <string name="slow_start_wait">Keep waiting</string>
+    <string name="slow_start_close">Close</string>
 </resources>
