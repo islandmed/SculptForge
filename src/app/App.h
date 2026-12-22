@@ -4298,8 +4298,23 @@ private:
     void startInsertTile(const std::string& source);
     bool insertTileActive(const std::string& source) const;
     void selectInsertSetItem(int index);           // wraps around
+    // Insert brushes and their bar (PanelInsert.cpp). insertForcePart_: armed from the Library (Shift+double-click), a
+    // Part of its own whatever the saved choice, until the choice is clicked.
+    void registerInsertActions();
+    void drawInsertBar();
+    void stopInsert();
+    bool insertNewPart() const;
+    void setInsertNewPart(bool on);
+    bool insertPick(float x, float y, RayHit& hit, bool select);
+    bool insertForcePart_ = false;
+    int pickPartExact(float x, float y, RayHit* hit);
+    // A Library model dragged onto the model with Shift: a new Part standing where it was let go, mirrored with
+    // Symmetry (`what` is part_append's type= or path=). False when no Part is under the pointer.
+    bool dropPartOnModel(float x, float y, Args what);
+    // Shift+double-click on a Library model: it becomes the Insert brush (a new Part). False when Insert can't take it.
+    bool armInsertFromLibrary(const AssetEntry& e);
+    bool canPlaceFromLibrary(const AssetEntry& e) const; // a primitive or model Insert can take
     bool insertSetActive() const { return insertType_ == "mesh" && insertMeshKey_ == "set" && !insertSet_.items.empty(); }
-    void drawInsertSetPicker();
     // Cutter presets (core/CutterPresets.h): insertType_ "cutter" places one by a click or drag on the model, insertMeshKey_
     // "preset" (insertMeshValue_ its id) or "file" (a saved cutter's path). A click uses cutterSize_ / cutterDepth_ in scene
     // units (0 = the scene's or the preset's own), a drag sizes it by its length.

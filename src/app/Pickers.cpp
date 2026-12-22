@@ -482,8 +482,8 @@ std::string brushActionId(const BrushItem& item) {
         return "brush.qremesh_guides";
     case BrushItem::Kind::FaceGroup:
         return "brush.facegroup";
-    case BrushItem::Kind::Insert:
-        return {}; // not on the bottom shelf
+    case BrushItem::Kind::Insert: // the shapes are brushes of their own (PanelInsert.cpp); a set is chosen in its window
+        return item.path.rfind("shape:", 0) == 0 ? "brush.insert_" + item.path.substr(6) : std::string();
     }
     return {};
 }
@@ -886,7 +886,7 @@ void drawBrushGrid(App& app, GridMode mode) {
             if (b.path == "set-file" && ImGui::MenuItem(tr("Insert set from folder...")))
                 app.startInsertTile("set-folder");
             if (ImGui::MenuItem(tr("Add to bottom shelf"), nullptr, false,
-                                !onShelf && b.kind != BrushItem::Kind::File && b.kind != BrushItem::Kind::Insert)) {
+                                !onShelf && b.kind != BrushItem::Kind::File && !action.empty())) {
                 shelf.insert(std::find(shelf.begin(), shelf.end(), "widget.add_brush"), action); // before [+]
                 app.status_ = "Added " + b.name + " to the bottom shelf";
             }
@@ -920,7 +920,7 @@ void drawBrushGrid(App& app, GridMode mode) {
             ImGui::EndPopup();
         }
         if (picked) {
-            if (popup && s.addToShelf && b.kind != BrushItem::Kind::Insert) {
+            if (popup && s.addToShelf && !brushActionId(b).empty()) {
                 auto& shelf = app.layout_.bottomShelf;
                 const std::string action = brushActionId(b);
                 if (std::find(shelf.begin(), shelf.end(), action) == shelf.end())

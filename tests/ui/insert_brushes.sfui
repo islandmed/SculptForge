@@ -1,0 +1,59 @@
+# Primitives as brushes: a picker tile starts one, the Insert bar's New Part puts each piece in a Part of its own on whichever
+# Part is under the pointer (mirrored twin included, one undo step each), and a primitive can sit on the bottom shelf.
+run new_sphere subdivisions=4
+key f
+expect_value parts == 1
+key b
+wait_idle 60
+key k
+key i
+key t
+key b
+key a
+key s
+key h
+wait_idle 60
+click "Sphere"
+expect_value insert_mode == 1
+expect "Insert/###New Part"
+click "Insert/###New Part"
+expect_value insert_new_part == 1
+shot insert_brushes_bar
+# Head to the side (an ear): a new Part with both ears, and the head is still there to press on.
+stroke 0.64 0.45 0.68 0.45
+expect_value parts == 2
+# The next press lands on the head again (not on the Part just made).
+stroke 0.5 0.62 0.5 0.68
+expect_value parts == 3
+shot insert_brushes_three
+key ctrl+z
+key ctrl+z
+expect_value parts == 1
+key escape
+expect_value insert_mode == 0
+
+# The Library: Shift+dragged onto the model the Cube stands there as a new Part.
+key ,
+click "Library/Tool"
+hold shift
+drag_item "Library/Cube" 760 520
+hold none
+expect_value parts == 2
+expect_value pivot_placed == 1
+shot insert_brushes_library_drop
+key ctrl+z
+expect_value parts == 1
+
+# Shift+double-click arms it as an Insert brush; Place on model does the same from a single click, no key needed.
+hold shift
+double_click "Library/Sphere"
+hold none
+expect_value insert_mode == 1
+expect_value insert_new_part == 1
+key escape
+click "Library/Sphere"
+expect "Library/###Place on model"
+click "Library/###Place on model"
+expect_value insert_mode == 1
+shot insert_brushes_place_button
+key escape

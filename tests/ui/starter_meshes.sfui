@@ -23,11 +23,12 @@ expect_value parts == 1
 expect_value vertices > 60000
 expect_value dirty == 0
 
-# Shift+double-click appends the base cage as a Part (an eye next to the head).
+# Shift+double-click arms the base cage as an Insert brush (a new Part where it is dragged).
 hold shift
 double_click "Library/Eye"
 hold none
-expect_value parts == 2
+expect_value insert_mode == 1
+key escape
 
 # ".." goes back to the Tool tab's root.
 double_click "Library/.."

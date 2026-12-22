@@ -165,6 +165,7 @@ void LibraryBrowser::navigate(App&, Place to) {
     place_ = std::move(to);
     filter_[0] = 0;
     selected_.clear();
+    placeable_ = {};
     scrollTo_ = 0.0f;
 }
 
@@ -600,7 +601,8 @@ void LibraryBrowser::contextMenu(App& app, const AssetEntry& e) {
     const bool mesh = e.kind == AssetKind::Mesh || e.kind == AssetKind::Project || e.kind == AssetKind::Primitive;
     if (ImGui::MenuItem(tr(e.kind == AssetKind::Folder || e.kind == AssetKind::Up ? "Open folder" : "Open")))
         activate(app, e, false);
-    if (mesh && ImGui::MenuItem(tr("Append as Part"), "Shift+double-click")) activate(app, e, true);
+    if (app.canPlaceFromLibrary(e) && ImGui::MenuItem(tr("Place on model"), "Shift+double-click")) app.armInsertFromLibrary(e);
+    if (mesh && ImGui::MenuItem(tr("Append as Part"))) activate(app, e, true);
     if (e.kind == AssetKind::Image) {
         if (ai::aiEnabled() && ImGui::MenuItem(tr("Generate 3D..."))) app.openPath(e.path);
         if (ImGui::MenuItem(tr("Relief from image")))
@@ -794,6 +796,17 @@ void LibraryBrowser::drawHeader(App& app, float width) {
     if (!place_.folder.empty()) {
         ImGui::SameLine(0, 8 * scale);
         drawBreadcrumb(app);
+    }
+
+    // A clicked model: a button to put it where it is dragged on the model (click AND drag; no Shift, so touch and pen too).
+    if (!placeable_.name.empty()) {
+        ImGui::SameLine(0, 8 * scale);
+        if (ImGui::Button((std::string(ICON_LC_CROSSHAIR "  ") + tr("Place on model") + "###Place on model").c_str()))
+            app.armInsertFromLibrary(placeable_);
+        ui::HelpText("Place on model", nullptr,
+                     "Then press on the model and drag: the chosen model is put there as a new Part, sized and turned by the drag, "
+                     "with its mirrored twin when Symmetry is on.",
+                     "Library");
     }
 
     // Right side: [Save now] on the QuickSave tab, filter, rows, open folder, fixes & suggestions, close. Narrow canvases
@@ -1024,7 +1037,10 @@ void LibraryBrowser::draw(App& app, const CanvasRect& canvas) {
         const std::string id = e.name + "##lb" + std::to_string(i);
         const bool clicked = AssetTile(id.c_str(), tex, glyphFor(e.kind), e.name, tile, selected);
         if (ImGui::IsItemActivated()) pressTile_ = int(i);
-        if (clicked && !scrubbed_) selected_ = key;
+        if (clicked && !scrubbed_) {
+            selected_ = key;
+            placeable_ = app.canPlaceFromLibrary(e) ? e : AssetEntry{};
+        }
         // Brushes, alphas, VDMs and materials apply on a click (#142); the second click of a double-click
         // does not apply again. Files and folders still need a double-click (they replace or navigate).
         const bool oneClick = appliesOnClick(e.kind);
@@ -1033,7 +1049,9 @@ void LibraryBrowser::draw(App& app, const CanvasRect& canvas) {
         const bool doubleClicked = ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
         if (doubleClicked && !scrubbed_ && !oneClick) {
             selected_ = key;
-            activate(app, e, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
+            const bool shift = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
+            // Shift+double-click: the model becomes the Insert brush, to be dragged onto the spot.
+            if (!(shift && app.armInsertFromLibrary(e))) activate(app, e, shift);
         }
         // Plain hover: the full name and path. Ctrl: the details.
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal) && !io.KeyCtrl && !pressing_ &&
@@ -1137,8 +1155,25 @@ void LibraryBrowser::draw(App& app, const CanvasRect& canvas) {
         fg->AddRect(a, b, kAccent(), theme::rounding(4.0f), 0, 1.5f);
     }
     if (pressing_ && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        if (tileDrag_ && canvas.contains(io.MousePos.x, io.MousePos.y) && !ImGui::GetCurrentContext()->HoveredWindow)
-            activate(app, dragEntry_, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
+        if (tileDrag_ && canvas.contains(io.MousePos.x, io.MousePos.y) && !ImGui::GetCurrentContext()->HoveredWindow) {
+            const bool shift = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
+            // Shift-dropped on the model: it stands where it was let go (else it is appended beside the scene).
+            bool placed = false;
+            if (shift && (dragEntry_.kind == AssetKind::Primitive ||
+                          ((dragEntry_.kind == AssetKind::Mesh || dragEntry_.kind == AssetKind::Project) &&
+                           !mannequinForPath(app.library_.mannequins, dragEntry_.path)))) {
+                Args what;
+                if (dragEntry_.kind == AssetKind::Primitive) {
+                    std::string type = primitiveName(Primitive(dragEntry_.index));
+                    for (char& c : type) c = char(std::tolower(static_cast<unsigned char>(c)));
+                    what["type"] = type;
+                } else {
+                    what["path"] = dragEntry_.path;
+                }
+                placed = app.dropPartOnModel(io.MousePos.x, io.MousePos.y, std::move(what));
+            }
+            if (!placed) activate(app, dragEntry_, shift);
+        }
         pressing_ = tileDrag_ = false;
     }
 }

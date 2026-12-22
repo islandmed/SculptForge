@@ -152,7 +152,11 @@ struct UiPrefs {
     // 2 the original (the piece arrives free to sculpt, split or give a face group). 0.15.7 saved the first as a checkbox, insertMasked.
     int insertMask = 0;
     // Append > Pivot on the inserted piece: after an Insert the Gizmo's pivot (and the rotation about it) sits at the new piece's centre.
-    bool insertPivot = false;
+    // Where the Gizmo's pivot lands after an insert: 0 the piece's base, 1 the pressed point, 2 its centre (0.16.7's
+    // "Pivot on the inserted piece" saved insertPivot: on reads as centre).
+    int insertPivotAt = 0;
+    // What an Insert brush puts down: false joins the active Part, true is a Part of its own.
+    bool insertNewPart = false;
     // Append > Insert on the model > Show a preview: a ghost of the piece follows the pointer over the model, sized and turned by the drag.
     bool insertPreview = true;
     // Tool > Masking > Visible surface only (Lasso, Rectangle and Circle Mask): the shape masks only what you can see, not the surface

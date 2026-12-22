@@ -315,7 +315,7 @@ std::string App::leaveDrawModes() {
         left = "Draw Tube";
     }
     if (!insertType_.empty()) {
-        insertType_.clear();
+        stopInsert();
         left += left.empty() ? "Insert" : " and Insert";
     }
     if (edgesMode_) { // Tool > Geometry > Edges takes left clicks to select edges (PanelEdges.cpp)

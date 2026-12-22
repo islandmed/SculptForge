@@ -541,3 +541,67 @@ TEST(insert_preview_places_the_piece_the_release_inserts) {
         CHECK(doc.mesh.triangleCount() == trisBefore);
     }
 }
+
+TEST(insert_as_new_part_is_its_own_part_and_one_undo_step) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    const size_t before = doc.mesh.triangleCount();
+    const Args at{{"type", std::string("cylinder")}, {"x", 1.0}, {"y", 0.0}, {"z", 0.0}, {"nx", 1.0}, {"ny", 0.0},
+                  {"nz", 0.0}, {"size", 0.4}, {"symmetry", std::string("x")}, {"new_part", true}};
+    const CommandResult r = reg.execute(doc, "insert_primitive", at);
+    CHECK(r.ok);
+    CHECK(doc.partCount() == 2); // both ears are one new Part
+    CHECK(doc.activePart == 1);  // and it is the active one
+    CHECK(doc.partMesh(0).triangleCount() == before);
+    // The pivot choices: the point pressed, the centre of the piece, and its foot along the normal (centre - half height).
+    CHECK(r.placedCentre.has_value());
+    CHECK(glm::length(r.placedPoint - glm::vec3(1, 0, 0)) < 1e-6f);
+    CHECK(glm::length(*r.placedCentre - glm::vec3(1, 0, 0)) < 1e-4f);
+    CHECK(glm::length(r.placedBase - glm::vec3(0.8f, 0, 0)) < 1e-4f);
+    CHECK(glm::length(r.placedFrame[1] - glm::vec3(1, 0, 0)) < 1e-5f); // its up is the normal
+    // Mirror exact: every vertex has its twin.
+    float worst = 0.0f;
+    for (const glm::vec3& p : doc.mesh.positions) {
+        float best = 1e9f;
+        for (const glm::vec3& q : doc.mesh.positions) best = std::min(best, glm::length(q - glm::vec3(-p.x, p.y, p.z)));
+        worst = std::max(worst, best);
+    }
+    CHECK(worst < 1e-4f);
+    CHECK(reg.execute(doc, "undo", {}).ok);
+    CHECK(doc.partCount() == 1);
+    CHECK(doc.mesh.triangleCount() == before);
+}
+
+TEST(part_append_dropped_on_a_point_stands_there_mirrored) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    const glm::vec3 point = glm::normalize(glm::vec3(1.0f, 1.0f, 0.0f)), n = point;
+    const Args drop{{"type", std::string("cube")}, {"x", double(point.x)}, {"y", double(point.y)}, {"z", double(point.z)},
+                    {"nx", double(n.x)}, {"ny", double(n.y)}, {"nz", double(n.z)}, {"symmetry", std::string("x")}};
+    const CommandResult r = reg.execute(doc, "part_append", drop);
+    CHECK(r.ok);
+    CHECK(doc.partCount() == 2);
+    CHECK(glm::length(r.placedBase - point) < 1e-5f);
+    // Nothing of either cube dips under the surface plane at its drop point; its foot touches it.
+    const glm::vec3 mn(-n.x, n.y, n.z), mp(-point.x, point.y, point.z);
+    float low = 1e9f, lowMirror = 1e9f;
+    for (const glm::vec3& v : doc.mesh.positions) {
+        if (v.x > 0.0f) low = std::min(low, glm::dot(v - point, n));
+        else lowMirror = std::min(lowMirror, glm::dot(v - mp, mn));
+    }
+    CHECK(std::abs(low) < 1e-4f);
+    CHECK(std::abs(lowMirror) < 1e-4f);
+    CHECK(reg.execute(doc, "undo", {}).ok);
+    CHECK(doc.partCount() == 1);
+
+    // On the mirror plane it isn't doubled, and a plain append still goes beside the model.
+    const Args top{{"type", std::string("cube")}, {"x", 0.0}, {"y", 1.0}, {"z", 0.0}, {"symmetry", std::string("x")}};
+    CHECK(reg.execute(doc, "part_append", top).ok);
+    const size_t one = doc.mesh.triangleCount();
+    CHECK(reg.execute(doc, "undo", {}).ok);
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    CHECK(doc.mesh.triangleCount() == one);
+    CHECK(doc.mesh.bounds().min.x > 0.9f);
+}

@@ -79,10 +79,6 @@ Click **Append** and choose:
   (Command: `part_append at_origin=true`.) With **Symmetry** on and the active Part off the mirror plane (a Part beside the
   model, say), a note over the view says so for a few seconds, with a **Centre on origin** button (**Edit > Preferences > Hints** turns it
   off).
-- **Pivot on the inserted piece**, under Place at origin: on, after **Insert on the model** the Gizmo's pivot (Move,
-  Scale and Rotate work about it) sits at the centre of the new piece, not at the model's centre. Off (the default), the
-  pivot stays as it was. Undo puts the previous pivot back. A saved preference. In the Classic setup the switch shows with
-  **Edit > Preferences > Interface > Show newer menu rows** (once on, it stays).
 - **Insert on the model**: choose a shape, then drag on the active Part's surface to add it there as a new
   face group (the drag sets its size and turns it). With **Symmetry** X, Y or Z on, a mirrored copy goes on the other
   side too, in the same undo step; a shape inserted right on a mirror plane isn't doubled.
@@ -116,6 +112,30 @@ Click **Append** and choose:
   a project (`.sfproj`). A file with several objects adds one Part per object.
 
 The new Part becomes the active one.
+
+### Primitives as brushes
+
+The shapes of **Insert on the model** are brushes: pick **Insert Sphere**, **Insert Cube**, **Insert Cylinder** and so on in the
+brush picker (<kbd>B</kbd>, under **Insert**), find them in Search (<kbd>F3</kbd>), give them a key, or put them on the bottom shelf
+(right-click the tile, **Add to bottom shelf**). Press on the model and drag to size and turn the shape; let go to place it.
+
+While one is chosen the **Insert** bar shows at the bottom left of the view:
+
+| Choice | What it does |
+|---|---|
+| **Add to: This Part** / **New Part** | Join the active Part as a new face group (the default), or make each piece a Part of its own. With **New Part** you press on whichever Part you like, and a mirrored pair is one Part. |
+| **Pivot: Base** / **Clicked point** / **Centre** | Where the Gizmo's pivot lands: the foot of the piece (the default), the point you pressed, or its middle. Base and Clicked point also turn the Gizmo's axes to the surface and your drag. |
+| **Mask: Nothing** / **Piece** / **Original** | The mask choices above (This Part only). |
+| **Done** | Stop inserting, as <kbd>Esc</kbd> or picking another brush does. |
+
+Undo takes away a placed piece, mirrored copy included, in one step.
+
+### Placing a model from the Library
+
+Click a model or primitive in the Library, then **Place on model** (or <kbd>Shift</kbd>+double-click it): it becomes an Insert brush
+that makes a new Part, so press on the model and drag. Or <kbd>Shift</kbd>+drag its tile and let go on the model: it stands there
+as a new Part at its own size, its up along the surface, with its mirrored twin when **Symmetry** is on. Let go beside the model and
+it is appended as before. **Append as Part** in the tile's right-click menu still adds it beside the model.
 
 ### Primitive settings
 

@@ -101,7 +101,7 @@ void App::drawInsertGhost() {
         if (ctrlDown(mods) && !(mods & SDL_KMOD_SHIFT)) return; // (Ctrl masks: a press there is not an insert)
         doc_.syncBvh();
         RayHit hit;
-        if (!pick(mouseX_, mouseY_, hit)) return;
+        if (!insertPick(mouseX_, mouseY_, hit, false)) return;
         at = hit.position;
         normal = hit.normal;
         insertAt_ = at; // (insertWorldPerPx measures from the drop point)
