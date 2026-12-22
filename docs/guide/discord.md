@@ -12,6 +12,7 @@ Let your Discord friends see that you're sculpting. Discord's profile and member
 its icon, how long you've been at it and one word for what you're doing. New installs on macOS and Linux start with it on. On Windows the installer asks
 (ticked by default); installs without that page (silent, winget, Scoop, the portable zip) start with it off. If you
 already had SculptForge, your setting stays as it was, and a studio's setup leaves it off.
+On a shared Windows PC, the installer's choice applies to everyone who has no saved setting yet.
 
 ## Switch it on or off
 
