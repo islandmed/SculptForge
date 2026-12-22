@@ -53,8 +53,12 @@ expect_value record_frames >= 24
 # 2027 with the panels hidden by Tab: Stop stays clear of "Show panels", the way back, which still works while recording
 run ui_2027 on=true
 wait 0.4
-key tab
-wait 0.5
+hover_window 0.5 0.5
+key tab                  # (the calm layout folds some itself: the first Tab brings those back ...)
+wait_idle 20
+key tab                  # ... the second hides everything
+wait_idle 20
+expect_value shelves_visible == 0
 expect_value shelves_tab_drawn == 1
 action file.record
 wait 0.3
@@ -62,9 +66,18 @@ click "Start recording"
 wait 0.5
 expect_value recording == 1
 shot record-running-panels-hidden
-click "Show panels"
-wait 0.6
+click "##shelves2027.show"
+wait_idle 20
 expect_value shelves_tab_drawn == 0
+expect_value recording == 1
+# ... and clear of its "Tool" twin, when only the Tool panel is folded
+action ui.tray.right
+wait_idle 20
+expect_value shelves_tab_drawn == 1
+shot record-running-tool-folded
+click "##shelves2027.tool"
+wait_idle 20
+expect_value right_tray_open == 1
 expect_value recording == 1
 click "###record.stop"
 wait 0.3
