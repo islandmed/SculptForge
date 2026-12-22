@@ -5,7 +5,7 @@ added: **A Lit Sphere material per Part** (requested by members): the material p
   **Scene | This Part** toggle. **Scene** (the default) is the one material every Part shares, as before; **This Part** gives
   the active Part a Lit Sphere or Studio of its own (right-click any material: **Use for this Part only** / **Use for the
   whole scene**), the **Scene** tile puts it back, and **Material > This Part > Scene material** does the same. Hover
-  previews the material on that Part alone. Saved in the project (a custom Lit Sphere a Part uses travels inside it);
+  previews the material on that Part alone. Search, the families, sorting and favourites work the same for a Part. Saved in the project (a custom Lit Sphere a Part uses travels inside it);
   setting a Part's material is one undo step (the scene's own material is not, as before); duplicates, split pieces and linked copies inherit it; the Parts list tooltip names it. PBR viewport shading, vertex paint
   and Unlit work as before. Scripts, Python and the AI assistant: `part_material material=Chrome|studio|scene [index|name]`.
 testers:
