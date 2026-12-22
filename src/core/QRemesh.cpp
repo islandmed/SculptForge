@@ -2325,10 +2325,10 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             for (size_t i = 0; i < count; ++i) {
                 if (small[i]) continue;
                 if (opt.adaptive > 0.01f)
-                    weight[i] *= std::min(std::pow(std::sqrt(biggest / std::max(pieceArea[i], 1e-30)), 1.2 * double(opt.adaptive)), 4.9);
+                    weight[i] *= std::min(std::pow(std::sqrt(biggest / std::max(pieceArea[i], 1e-30)), 1.2 * double(opt.adaptive)), 1.0 / (0.45 * 0.45));
                 all += weight[i];
             }
-            const double ownBelow = std::max(kOwnFieldBelow, 8.0 * side * side);
+            const double ownBelow = std::max(kOwnFieldBelow, 20.0 * side * side);
             for (size_t i = 0; i < count; ++i) {
                 if (small[i] || pieceArea[i] >= biggest || wantQuads * pieceArea[i] / std::max(area, 1e-30) >= ownBelow) continue;
                 small[i] = own[i] = 1;

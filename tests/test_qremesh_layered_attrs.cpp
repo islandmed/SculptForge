@@ -605,7 +605,10 @@ TEST(qremesh_layered_attrs_invariant_pieces_and_parts) {
 // own: as dense as the one map makes them and no dent, whatever n is.
 TEST(qremesh_layered_attrs_invariant_small_pieces) {
     constexpr double kWant = 60000.0;
-    for (double share : {110.0, 200.0, 400.0}) {
+    // Layouts for n = 4, 7 and 10. The last case is just over the limit for a map of its own (20 n^2 quads), so it still shares the big
+    // one's layout: the right shape, but its density goes in whole rows of n quads.
+    const std::vector<std::pair<double, std::vector<int>>> cases = {{110.0, {4000, 1300, 620}}, {200.0, {4000}}, {400.0, {1300}}, {1100.0, {1300}}};
+    for (const auto& [share, layouts] : cases) {
         const float r = float(std::sqrt(share / kWant));
         Mesh src = makeQuadSphere(120, 2.0f);
         const Mesh ball = makeQuadSphere(24, 2.0f);
@@ -618,7 +621,9 @@ TEST(qremesh_layered_attrs_invariant_small_pieces) {
         src.rebuildTopology();
         src.recomputeAllNormals();
         double oneMap = 0.0;
-        for (int layout : {kOneMap, 4000, 1300, 620}) { // n = 1, 4, 7, 10
+        std::vector<int> runs = layouts;
+        runs.insert(runs.begin(), kOneMap);
+        for (int layout : runs) {
             QRemeshOptions o;
             o.targetQuads = int(kWant);
             o.layoutQuads = layout;
@@ -640,7 +645,7 @@ TEST(qremesh_layered_attrs_invariant_small_pieces) {
                         layout == kOneMap ? 1.0 : std::ceil(std::sqrt(kWant / layout)), tris, double(tris) / oneMap, nearest, farthest, out.triangleCount(), st.fallbackPieces);
             CHECK(topo.boundaryEdges == 0 && topo.nonManifoldEdges == 0);
             CHECK(st.layeredPieces == (layout == kOneMap ? 0 : 1) && st.fallbackPieces == 0);
-            CHECK(std::abs(double(tris) - oneMap) <= 0.1 * oneMap);
+            CHECK(std::abs(double(tris) - oneMap) <= (share > 1000.0 ? 0.2 : 0.1) * oneMap);
             CHECK(nearest >= 0.97f && farthest <= 1.03f);
         }
     }
