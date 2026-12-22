@@ -59,7 +59,7 @@ key ctrl+z
 
 # Alt+drag moves only the gizmo; Reset brings it back to the centre.
 hold alt
-gizmo_drag move_x 80 0
+gizmo_drag move_view 80 0
 hold none
 expect_value moved == 0
 expect_value pivot_x > 0.3

@@ -1954,6 +1954,8 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "gizmo_falloff") return app_.gizmo_.falloff;
     if (name == "pivot_placed") return app_.gizmo_.pivotPlaced ? 1.0 : 0.0;
+    if (name == "gizmo_turned") return app_.gizmo_.turned ? 1.0 : 0.0; // the axes were turned by hand (Reset gizmo orientation shows)
+    if (name == "gizmo_pivot_kind") return double(app_.gizmo_.pivotKind); // 0 unmasked centre, 1 centre of mass, 2 masked centre, 3 mask border centre
     if (name == "pivot_x") return app_.gizmo_.pivot.x;
     if (name == "pivot_y") return app_.gizmo_.pivot.y;
     if (name == "pivot_z") return app_.gizmo_.pivot.z;

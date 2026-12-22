@@ -230,6 +230,51 @@ AABB transformBounds(const Mesh& mesh, const std::vector<float>& weights) {
     return box.valid() ? box : mesh.bounds();
 }
 
+AABB pivotBounds(const Mesh& mesh, PivotKind kind, const std::vector<float>& weights) {
+    AABB box;
+    switch (kind) {
+    case PivotKind::Unmasked:
+        return transformBounds(mesh, weights);
+    case PivotKind::Mass: { // area-weighted triangle centroids (shown triangles): where the surface balances
+        glm::dvec3 sum(0.0);
+        double area = 0.0;
+        for (size_t t = 0; t < mesh.triangles.size(); ++t) {
+            if (mesh.triangleHidden(uint32_t(t))) continue;
+            const glm::uvec3 tri = mesh.triangles[t];
+            const glm::vec3 &a = mesh.positions[tri.x], &b = mesh.positions[tri.y], &c = mesh.positions[tri.z];
+            const double ar = 0.5 * double(glm::length(glm::cross(b - a, c - a)));
+            sum += ar * glm::dvec3(a + b + c) / 3.0;
+            area += ar;
+        }
+        if (area > 0.0) box.expand(glm::vec3(sum / area));
+        else if (mesh.vertexCount()) box = mesh.bounds();
+        return box;
+    }
+    case PivotKind::Masked:
+        for (size_t v = 0; v < mesh.vertexCount(); ++v)
+            if (mesh.maskAt(uint32_t(v)) >= 0.5f) box.expand(mesh.positions[v]);
+        return box;
+    case PivotKind::MaskBorder: {
+        if (!mesh.hasMask()) return box;
+        std::vector<uint8_t> edge(mesh.vertexCount(), 0);
+        for (size_t t = 0; t < mesh.triangles.size(); ++t) { // a masked corner of a triangle with a free corner sits on the border
+            if (mesh.triangleHidden(uint32_t(t))) continue;
+            const glm::uvec3 tri = mesh.triangles[t];
+            const bool m0 = mesh.mask[tri.x] >= 0.5f, m1 = mesh.mask[tri.y] >= 0.5f, m2 = mesh.mask[tri.z] >= 0.5f;
+            if ((m0 || m1 || m2) && !(m0 && m1 && m2)) {
+                if (m0) edge[tri.x] = 1;
+                if (m1) edge[tri.y] = 1;
+                if (m2) edge[tri.z] = 1;
+            }
+        }
+        for (size_t v = 0; v < edge.size(); ++v)
+            if (edge[v]) box.expand(mesh.positions[v]);
+        return box;
+    }
+    }
+    return box;
+}
+
 glm::vec3 transformCenter(const Mesh& mesh, const std::vector<float>& weights) {
     const AABB box = transformBounds(mesh, weights);
     return box.valid() ? box.center() : glm::vec3(0.0f);

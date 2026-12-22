@@ -77,6 +77,14 @@ glm::vec3 transformCenter(const Mesh& mesh, const std::vector<float>& weights);
 // Bounds of the same vertices.
 AABB transformBounds(const Mesh& mesh, const std::vector<float>& weights);
 
+// Where the Transform gizmo's pivot sits (the pivot menu): the centre of what moves (the default), the centre of mass
+// (the surface's area-weighted centroid, the mask ignored), the centre of the masked zone (bounds of the vertices with mask
+// >= 0.5), or the centre of the mask border (bounds of the masked vertices that have an unmasked neighbour).
+enum class PivotKind : uint8_t { Unmasked, Mass, Masked, MaskBorder };
+// The box whose centre is the pivot, in the mesh's space: the Unmasked kind's is transformBounds(weights); an invalid
+// box means "nothing to place it on" (no mask, nothing masked, or no border), and the caller falls back to Unmasked.
+AABB pivotBounds(const Mesh& mesh, PivotKind kind, const std::vector<float>& weights);
+
 // What a transform step did, enough to do it again on another mesh (Figure Pose, core/FigurePose.h): the final
 // transform, the symmetry asked for, and the weight of every vertex that moved (verts[i] at levels[i] /
 // TransformSession::kLevels; every other vertex 0).

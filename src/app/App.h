@@ -4450,6 +4450,8 @@ private:
     uint64_t gizmoMaskKey() const;
     void updateGizmoPivot();   // follows the moving part's centre until the pivot is placed
     void resetGizmoPivot();
+    void setGizmoPivotKind(int kind);      // the pivot menu (Gizmo.cpp)
+    void resetGizmoOrientation();         // back to the world axes (or the surface's), the pivot stays
     void placeGizmoPivot(const glm::vec3& at); // the pivot there, kept (not following the centre) until a new mask, Part or Reset
     void snapGizmoPivot(const RayHit& hit, int part);
     void applyGizmoNumbers();  // the panel's Move / Rotate / Scale fields, as a transform command
@@ -4472,6 +4474,9 @@ private:
         GizmoMode mode = GizmoMode::Off;
         glm::vec3 pivot{0.0f};
         bool pivotPlaced = false;   // Alt+drag, snap or a drag moved it: stop following the centre
+        int pivotKind = 0;          // the pivot menu (PivotKind): Unmasked centre, Centre of mass, Masked centre, Mask border centre; kept for the session
+        bool surfaceBeforeTurn = false; // Surface orientation was on when the gizmo was first turned by hand
+        bool turned = false;        // Alt+drag an axis (or a ring) turned the gizmo by hand: "Reset gizmo orientation" shows while it is
         bool orientSurface = false; // axes from the surface the pivot was snapped to (else world)
         glm::mat3 frame{1.0f};      // the surface axes (turn with rotations)
         bool polyLocal = true;      // Polygon mode: the axes follow the selection's average normal (else world)

@@ -6,8 +6,8 @@
 // All has every handle at once (shafts with a scale ball and a move cone inside the rings, even-scale tabs outermost).
 // Dragging a handle transforms the active Part, or only its unmasked part (posing), through a
 // TransformSession (core/MeshTransform.h): every frame recomputes from the drag's start, so nothing drifts, and
-// the release makes one undo step per Part. Shift snaps (15 degrees, the grid, 10%), Alt+drag moves the pivot
-// or turns the axes only, Alt+click on the model puts the pivot there. A scale ball's modifiers (wacom on Discord):
+// the release makes one undo step per Part. Shift snaps (15 degrees, the grid, 10%), Alt+drag a square or the centre moves the
+// pivot only, Alt+drag an arrow aims the axes at the pointer and Alt+drag a ring turns them (the model never moves), Alt+click on the model puts the pivot there. A scale ball's modifiers (wacom on Discord):
 // Alt+drag scales from the opposite side, Ctrl+drag clips flat along the axis, Ctrl+Shift+drag inflates; Ctrl+drag copies
 // with move handles only. Resting on a handle shows those keys. The Transform gizmo panel adds numeric entry.
 #include "app/App.h"
@@ -197,7 +197,8 @@ void App::registerGizmoActions() {
         "Draw mode: brushes sculpt and paint (leaves the Gizmo).");
     add("tool.move", "Move", ICON_LC_MOVE, "Transform", "W", mode(GizmoMode::Move), is(GizmoMode::Move),
         "Gizmo, Move: drag an arrow to move along an axis, a square to move in a plane, the centre to move in "
-        "the view. Masked parts stay; Shift snaps to the grid; Alt+drag moves only the gizmo. W again: back to Draw.");
+        "the view. Masked parts stay; Shift snaps to the grid; Alt+drag an arrow turns only the gizmo toward the pointer "
+        "(Ctrl: 15 degree steps), Alt+drag a square or the centre moves only the gizmo. W again: back to Draw.");
     add("tool.scale", "Scale", ICON_LC_SCALING, "Transform", "E", mode(GizmoMode::Scale), is(GizmoMode::Scale),
         "Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). "
         "Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. "
@@ -211,6 +212,23 @@ void App::registerGizmoActions() {
         "snaps. Shift+W again: back to Draw.");
     add("gizmo.reset_pivot", "Reset", ICON_LC_LOCATE_FIXED, kPath, "", [this] { resetGizmoPivot(); }, nullptr,
         "Put the gizmo back at the centre of what moves (the Part, or its unmasked part) with world axes.");
+    add("gizmo.reset_orient", "Reset gizmo orientation", ICON_LC_ROTATE_CCW, kPath, "", [this] { resetGizmoOrientation(); },
+        nullptr,
+        "Turn the gizmo's axes back to the world's (or the surface's, with Surface) after Alt+drag turned them. The pivot "
+        "and the model stay where they are.");
+    add("gizmo.pivot_unmasked", "Unmasked centre", ICON_LC_LOCATE_FIXED, kPath, "", [this] { setGizmoPivotKind(0); },
+        [this] { return gizmo_.pivotKind == 0; },
+        "Pivot at the centre of what moves: the Part, or its unmasked part (the default).");
+    add("gizmo.pivot_mass", "Centre of mass", ICON_LC_LOCATE_FIXED, kPath, "", [this] { setGizmoPivotKind(1); },
+        [this] { return gizmo_.pivotKind == 1; },
+        "Pivot at the centre of mass: where the Part's surface balances (every triangle by its area), whatever the mask.");
+    add("gizmo.pivot_masked", "Masked centre", ICON_LC_LOCATE_FIXED, kPath, "", [this] { setGizmoPivotKind(2); },
+        [this] { return gizmo_.pivotKind == 2; },
+        "Pivot at the centre of the masked zone (the middle of its bounds). With nothing masked it stays at the centre of what moves.");
+    add("gizmo.pivot_border", "Mask border centre", ICON_LC_LOCATE_FIXED, kPath, "", [this] { setGizmoPivotKind(3); },
+        [this] { return gizmo_.pivotKind == 3; },
+        "Pivot at the centre of the mask's border, the ring where masked meets free: turn a limb about its joint. With no "
+        "mask border it stays at the centre of what moves.");
     add("gizmo.center_origin", "Center on origin", ICON_LC_CROSSHAIR, kPath, "", [this] { originMove("center_origin"); }, nullptr,
         "Move the Part so the centre of its bounding box sits at the world origin 0,0,0, as one undo step (with "
         "All Parts: every visible Part together, keeping how they sit to each other).");
@@ -228,6 +246,7 @@ void App::registerGizmoActions() {
     add("gizmo.orient_world", "World", ICON_LC_GLOBE, kPath, "",
         [this] {
             gizmo_.orientSurface = false;
+            gizmo_.turned = false;
             if (polyMode_) gizmo_.polyLocal = false;
         },
         [this] { return !gizmo_.orientSurface && !(polyMode_ && gizmo_.polyLocal); },
@@ -241,6 +260,7 @@ void App::registerGizmoActions() {
                 return;
             }
             gizmo_.orientSurface = true;
+            gizmo_.turned = false;
             gizmo_.frame = frameFromNormal(gizmo_.surfaceNormal);
         },
         [this] { return gizmo_.orientSurface || (polyMode_ && gizmo_.polyLocal); },
@@ -318,7 +338,7 @@ void App::setGizmoMode(GizmoMode mode) {
     gizmo_.mode = mode;
     gizmo_.snapNext = false;
     gizmo_.hover = GizmoHandle::None;
-    status_ = mode == GizmoMode::Move     ? "Move: drag the arrows, squares or centre (Alt+drag: the gizmo only)"
+    status_ = mode == GizmoMode::Move     ? "Move: drag the arrows, squares or centre (Alt+drag: the gizmo only, an arrow turns it)"
               : mode == GizmoMode::Scale  ? "Scale: drag a ball or the centre (Shift: 10% steps)"
               : mode == GizmoMode::Rotate ? "Rotate: drag a ring (Shift: 15 degrees); mask first to pose a part"
               : mode == GizmoMode::All    ? "All: arrows and squares move, rings turn, balls and the outer tabs scale"
@@ -385,6 +405,7 @@ void App::updateGizmoPivot() {
     const bool bySelection = polyMode_ && !doc_.polySelection.empty();
     if (bySelection) key = key * 1099511628211ull ^ (doc_.polySelection.revision * 2654435761ull + 17u);
     if (bySelection && gizmo_.polyLocal) key ^= 0x5bd1e995ull; // (the axes switch)
+    key = key * 1099511628211ull ^ uint64_t(gizmo_.pivotKind + 1); // (the pivot menu)
     if (key == gizmo_.centreKey && !tubeActive()) return; // (a Tube Part's selection of points is read every time)
     gizmo_.centreKey = key;
     // Polygon mode's axes: Y along the selection's average normal (in the scene, with the Part's place).
@@ -412,10 +433,18 @@ void App::updateGizmoPivot() {
         return;
     }
     AABB box;
+    const PivotKind kind = PivotKind(std::clamp(gizmo_.pivotKind, 0, 3));
+    bool pivotFellBack = false;
     for (int i : bySelection ? std::vector<int>{doc_.activePart} : gizmoTargets()) { // (the selection: the active Part only)
         const Mesh& m = doc_.partMesh(i);
         if (m.vertexCount() == 0) continue;
-        const AABB local = transformBounds(m, bySelection ? doc_.polySelection.weights(m) : transformWeights(m, gizmo_.useMask, 0.0f));
+        const std::vector<float> weights = bySelection ? doc_.polySelection.weights(m) : transformWeights(m, gizmo_.useMask, 0.0f);
+        AABB local = transformBounds(m, weights);
+        if (kind != PivotKind::Unmasked && !bySelection) { // the pivot menu: the mask's zone, its border, or the centre of mass
+            const AABB at = pivotBounds(m, kind, weights);
+            if (at.valid()) local = at;
+            else if (i == doc_.activePart) pivotFellBack = true; // (no mask, or nothing masked: the centre of what moves)
+        }
         const glm::mat4& t = doc_.parts[size_t(i)].transform; // (a linked copy's place in the scene)
         for (int c = 0; c < 8 && local.valid(); ++c)
             box.expand(glm::vec3(t * glm::vec4(c & 1 ? local.max.x : local.min.x, c & 2 ? local.max.y : local.min.y,
@@ -423,6 +452,9 @@ void App::updateGizmoPivot() {
     }
     if (box.valid()) gizmo_.pivot = box.center();
     else if (!posing) gizmo_.pivot = glm::vec3(0.0f); // (a pose with nothing unmasked keeps the Gizmo where it was)
+    if (pivotFellBack && kind != PivotKind::Mass)
+        status_ = kind == PivotKind::Masked ? "Nothing is masked: the pivot stays at the centre of what moves"
+                                            : "No mask border here: the pivot stays at the centre of what moves";
 }
 
 // Origin tools: center_on_origin / drop_to_floor on what the gizmo moves, then the gizmo follows the Part again.
@@ -437,11 +469,32 @@ void App::originMove(const char* which) {
 
 void App::resetGizmoPivot() {
     gizmo_.pivotPlaced = false;
+    gizmo_.turned = false;
     gizmo_.orientSurface = false;
     gizmo_.frame = glm::mat3(1.0f);
     gizmo_.centreKey = ~uint64_t(0);
     updateGizmoPivot();
     status_ = polyMode_ && gizmo_.polyLocal ? "Pivot at the centre, axes along the selection" : "Pivot at the centre, world axes";
+}
+
+void App::setGizmoPivotKind(int kind) {
+    gizmo_.pivotKind = std::clamp(kind, 0, 3);
+    gizmo_.pivotPlaced = false; // the menu puts the pivot where it says; a later Alt+drag or Alt+click still places it by hand
+    gizmo_.centreKey = ~uint64_t(0);
+    status_ = std::string("Pivot at the ") + (gizmo_.pivotKind == 1   ? "centre of mass"
+                                              : gizmo_.pivotKind == 2 ? "centre of the masked zone"
+                                              : gizmo_.pivotKind == 3 ? "centre of the mask border"
+                                                                      : "centre of what moves");
+    updateGizmoPivot(); // (it says so itself when there is no mask to go by)
+}
+
+// Alt+drag an axis turned the gizmo by hand: back to the world's axes (or the Surface ones), pivot and Part untouched.
+void App::resetGizmoOrientation() {
+    gizmo_.turned = false;
+    gizmo_.orientSurface = gizmo_.surfaceBeforeTurn; // (as it was before the first turn: World, or Surface)
+    gizmo_.frame = gizmo_.orientSurface ? frameFromNormal(gizmo_.surfaceNormal) : glm::mat3(1.0f);
+    status_ = gizmo_.orientSurface ? "Gizmo axes back along the surface"
+              : polyMode_ && gizmo_.polyLocal ? "Gizmo axes back along the selection" : "Gizmo axes back to the world's";
 }
 
 void App::placeGizmoPivot(const glm::vec3& at) {
@@ -458,7 +511,10 @@ void App::snapGizmoPivot(const RayHit& hit, int part) {
     gizmo_.surfaceNormal = glm::length(hit.normal) > 0.0f ? glm::normalize(hit.normal) : glm::vec3(0, 1, 0);
     // The triangle's normal faces either way: turn it toward the viewer.
     if (glm::dot(gizmo_.surfaceNormal, camera_.forward()) > 0.0f) gizmo_.surfaceNormal = -gizmo_.surfaceNormal;
-    if (gizmo_.orientSurface) gizmo_.frame = frameFromNormal(gizmo_.surfaceNormal);
+    if (gizmo_.orientSurface) {
+        gizmo_.frame = frameFromNormal(gizmo_.surfaceNormal);
+        gizmo_.turned = false;
+    }
     status_ = "Pivot on " + doc_.parts[size_t(part)].name + " at " + vecText(hit.position);
 }
 
@@ -727,7 +783,7 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
                    !doc_.mesh.tube.points.empty();
         copy = copyTube || (h != H::None && !alt && !polyMode_ && !gizmo_.all && !gizmo_.folder && gizmo_.useMask &&
                             !skeletonPosing() && doc_.mesh.tube.points.empty() && doc_.linkCount(doc_.activePart) < 2);
-        if (!copy && ctrl) return false;
+        if (!copy && ctrl && !(alt && h != H::None)) return false; // (Ctrl+Alt on a handle: aim / snap, below)
         if (previewLod_ >= 0) clearLods();
     }
     gizmo_.duplicated = false;
@@ -796,8 +852,8 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     gizmo_.gridSize = 0.0f;
     gizmo_.readout.clear();
     if (gizmo_.pivotOnly && isScale(h)) {
-        status_ = "Alt+drag a scale ball: scale from the opposite side (the centre has no side); Alt+drag Move or Rotate moves "
-                  "or turns the gizmo only";
+        status_ = "Alt+drag a scale ball: scale from the opposite side (the centre has no side); Alt+drag a Move arrow or a Rotate ring turns "
+                  "the gizmo only, a square or the centre moves it";
         gizmo_.handle = H::None;
         return true;
     }
@@ -833,6 +889,10 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
         float s = 0.0f;
         if (!gizmo_.depth) rayLineParam(o, d, c, f[axis], s);
         gizmo_.grab = glm::vec3(s, 0, 0);
+        if (gizmo_.pivotOnly) { // Alt+drag an arrow aims the axis at the pointer: where on the view plane the press was (gizmoDragTo)
+            if (gizmo_.depth) gizmo_.grab.x = 0.7f * gizmoWorldSize(); // (an arrow along the view: aim from a point along it)
+            if (!rayPlane(o, d, c, camera_.forward(), gizmo_.grabDir)) gizmo_.grabDir = c;
+        }
     } else if (h >= H::PlaneYZ && h <= H::MoveView) {
         const glm::vec3 n = h == H::MoveView ? camera_.forward() : f[axis];
         if (!rayPlane(o, d, c, n, gizmo_.grab)) gizmo_.grab = c;
@@ -978,10 +1038,36 @@ void App::gizmoDragTo(float x, float y) {
     if (h == H::None) return;
     glm::vec3 o, d;
     canvasRay(x, y, o, d);
-    const bool snap = (inputMods(false) & SDL_KMOD_SHIFT) != 0;
+    const SDL_Keymod mods = inputMods(false);
+    const bool snap = (mods & SDL_KMOD_SHIFT) != 0;
     const glm::mat3& f = gizmo_.startFrame;
     const glm::vec3 c = gizmo_.startPivot;
     const int axis = axisOf(h);
+    if (gizmo_.pivotOnly && h >= H::MoveX && h <= H::MoveZ) { // Alt+drag an arrow: the gizmo turns toward the pointer, nothing else
+        glm::vec3 p;
+        if (!rayPlane(o, d, c, camera_.forward(), p)) return;
+        const glm::vec3 a0 = f[axis] * gizmo_.grab.x;                  // the arrow's point under the press
+        const glm::vec3 a1 = a0 + (p - gizmo_.grabDir);                 // ... and where the pointer has taken it
+        if (glm::length(a0) < 1e-6f || glm::length(a1) < 1e-6f) return;
+        const glm::vec3 u = glm::normalize(a0), v = glm::normalize(a1);
+        const glm::vec3 cr = glm::cross(u, v);
+        float angle = std::atan2(glm::length(cr), glm::dot(u, v));
+        glm::quat q(1.0f, 0.0f, 0.0f, 0.0f);
+        if (glm::length(cr) > 1e-7f) {
+            const glm::vec3 k = glm::normalize(cr);
+            if (snap || ctrlDown(mods)) angle = glm::radians(snapTo(glm::degrees(angle), kSnapDegrees)); // (Shift or Ctrl: 15 degree steps)
+            q = glm::angleAxis(angle, k);
+        } else angle = 0.0f;
+        if (!gizmo_.turned) gizmo_.surfaceBeforeTurn = gizmo_.orientSurface;
+        gizmo_.orientSurface = true;
+        gizmo_.frame = glm::mat3_cast(q) * f;
+        gizmo_.turned = true;
+        gizmo_.pivotPlaced = true;
+        char b[48];
+        std::snprintf(b, sizeof b, "Aim %c %.0f deg", "XYZ"[std::clamp(axis, 0, 2)], double(glm::degrees(angle)));
+        gizmo_.readout = b;
+        return;
+    }
     // The snap grid follows the size of what moves at the press: Mesh::bounds walks every vertex, so it is read once
     // per drag, and only when Shift asks for the grid (a 5M triangle Part made every drag frame ~5 ms slower).
     if (snap && gizmo_.gridSize <= 0.0f) {
@@ -1080,8 +1166,10 @@ void App::gizmoDragTo(float x, float y) {
     if (gizmo_.pivotOnly) {
         if (isMove(h)) gizmo_.pivot = c + t.translate;
         if (isRotate(h)) {
+            if (!gizmo_.turned) gizmo_.surfaceBeforeTurn = gizmo_.orientSurface;
             gizmo_.orientSurface = true;
             gizmo_.frame = glm::mat3_cast(t.rotate) * f;
+            gizmo_.turned = true;
         }
         gizmo_.pivotPlaced = true;
         return;
@@ -1432,7 +1520,10 @@ void App::drawGizmo() {
         const H hv = gizmo_.hover;
         // (one line each: the action first, then a key per line; artist-qa 12-19)
         std::vector<const char*> lines;
-        if (isMove(hv)) lines = {tr("Move: drag"), tr("Shift: grid steps"), tr("Ctrl: move a copy"), tr("Alt: move the gizmo only")};
+        if (hv >= H::MoveX && hv <= H::MoveZ)
+            lines = {tr("Move: drag"), tr("Shift: grid steps"), tr("Ctrl: move a copy"), tr("Alt: turn the gizmo toward the pointer"),
+                     tr("Ctrl+Alt: in 15° steps")};
+        else if (isMove(hv)) lines = {tr("Move: drag"), tr("Shift: grid steps"), tr("Ctrl: move a copy"), tr("Alt: move the gizmo only")};
         else if (isRotate(hv)) lines = {tr("Rotate: drag"), tr("Shift: 15° steps"), tr("Alt: turn the gizmo's axes only")};
         else if (hv == H::ScaleUniform) lines = {tr("Scale evenly: drag"), tr("Shift: 10% steps"), tr("Ctrl+Shift: inflate (push out along the surface)")};
         else
@@ -1712,7 +1803,9 @@ void App::drawGizmo() {
         dl->AddText(at, IM_COL32(236, 236, 236, 240), edgeOnText);
     }
     if (gizmo_.pivotOnly && drag_ == Drag::Gizmo) {
-        const char* hint = "Moving the gizmo only";
+        const char* hint = gizmo_.handle >= H::MoveX && gizmo_.handle <= H::MoveZ
+                               ? "Turning the gizmo only (Ctrl: 15 degree steps)"
+                               : "Moving the gizmo only";
         dl->AddText(ImVec2(pc.x + 18.0f * s, pc.y - gizmoRadius() * s * 0.7f), IM_COL32(230, 230, 230, 230), hint);
     }
     dl->PopClipRect();
@@ -1797,6 +1890,31 @@ void App::drawGizmoContents(bool compact) {
                  "moves until you place it: Alt+drag the gizmo, Alt+click the model, To Surface, or type here.",
                  kPath);
     ui::Segmented(*this, {"gizmo.reset_pivot", "gizmo.snap_pivot"});
+    {   // The pivot menu: where the gizmo sits by itself (remembered for the session).
+        static constexpr const char* kPivotNames[4] = {"Unmasked centre", "Centre of mass", "Masked centre", "Mask border centre"};
+        const int cur = std::clamp(gizmo_.pivotKind, 0, 3);
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::BeginCombo((std::string("##gizmo_pivot_kind") + (compact ? "_c" : "")).c_str(),
+                              (std::string(tr("Pivot at")) + ": " + tr(kPivotNames[cur])).c_str(), ImGuiComboFlags_HeightRegular)) {
+            for (int k = 0; k < 4; ++k)
+                if (ImGui::Selectable(tr(kPivotNames[k]), k == cur, 0, ImVec2(0.0f, 28.0f * uiScale_))) setGizmoPivotKind(k);
+            ImGui::EndCombo();
+        }
+        ui::HelpText("Pivot at", nullptr,
+                     "Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass "
+                     "(where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle "
+                     "of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
+                     kPath);
+    }
+    if (gizmo_.turned) { // visible while the axes are turned by hand: the labelled way back
+        if (ImGui::Button((std::string(tr("Reset gizmo orientation")) + "##gizmo_reset_orient" +
+                           (compact ? "_c" : "")).c_str(), ImVec2(-1.0f, 28.0f * uiScale_)))
+            resetGizmoOrientation();
+        ui::HelpText("Reset gizmo orientation", nullptr,
+                     "Turn the axes back to the world's (or the surface's), as they were before Alt+drag turned them. The pivot and "
+                     "the model stay where they are.",
+                     kPath);
+    }
     ui::Segmented(*this, {"gizmo.center_origin", "gizmo.drop_floor"}); // Origin tools
     ui::Segmented(*this, {"gizmo.orient_world", "gizmo.orient_surface"});
     ui::Segmented(*this, {"gizmo.use_mask", "gizmo.folder", "gizmo.all"});
@@ -1846,7 +1964,7 @@ void App::drawGizmoContents(bool compact) {
     }
     ui::HelpText("Clear", nullptr, "Set Move and Rotate back to 0 and Scale to 100%.", kPath);
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
-    ImGui::TextWrapped("%s", tr("Shift snaps (15 deg, grid, 10%). Alt+drag the gizmo: move it only. Alt+click the model: pivot there."));
+    ImGui::TextWrapped("%s", tr("Shift snaps (15 deg, grid, 10%). Alt+drag the gizmo: move it only, an arrow turns it. Alt+click the model: pivot there."));
     ImGui::PopStyleColor();
 }
 

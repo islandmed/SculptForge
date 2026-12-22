@@ -91,7 +91,8 @@ Rest the pointer on a handle for a moment and a tooltip lists what it does, then
 
 | Handle | <kbd>Shift</kbd> | <kbd>Ctrl</kbd> | <kbd>Alt</kbd> |
 |---|---|---|---|
-| **Move** (arrow, square, centre) | grid steps | copy, then move the copy ([below](#copying-a-piece-inside-the-part)) | move the gizmo only |
+| **Move** arrow | grid steps | copy, then move the copy ([below](#copying-a-piece-inside-the-part)) | **turn the gizmo toward the pointer** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>: 15 degree steps) |
+| **Move** square, centre | grid steps | copy, then move the copy | move the gizmo only |
 | **Rotate** (ring) | 15 degree steps | (just turns) | turn the gizmo's axes only |
 | **Scale** ball on an axis | 10% steps | **clip** flat from this end (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>: from the far end) | the far side stays put |
 | **Scale** evenly (centre, outer ring) | 10% steps | | |
@@ -106,6 +107,14 @@ Rest the pointer on a handle for a moment and a tooltip lists what it does, then
 
 Each is one undo step. Clip and Inflate change the mesh's shape, so they are not for a Part in a linked copy group (use
 **Make Unique** first).
+
+### Turning the gizmo without moving the model
+
+Hold <kbd>Alt</kbd> and drag one of the Move arrows: the whole gizmo swings so that arrow points where the pointer goes,
+and the model does not move (it is not an undo step). Add <kbd>Ctrl</kbd> (or <kbd>Shift</kbd>) to turn in 15 degree steps.
+Alt+drag a Rotate ring turns the axes about that ring the same way. While the axes are turned, **Reset gizmo orientation**
+shows in the Gizmo panel (and in Search, <kbd>F3</kbd>) and puts them back to the world's, or the surface's with **Surface**;
+the pivot stays where it is. To slide the pivot, <kbd>Alt</kbd>+drag a square or the centre, or <kbd>Alt</kbd>+click the model.
 
 ### Lining the gizmo up with the surface
 
@@ -171,10 +180,24 @@ will move (the Part, or its unmasked part) and follows it when you change the ma
 The gizmo travels with what you move: drag a Move handle and the pivot goes along with the Part during the drag and stays
 there after it (turning and scaling happen about the pivot, which stays).
 
+### Where the pivot sits
+
+**Pivot at** in the Gizmo panel chooses where the pivot goes by itself (kept until you quit):
+
+- **Unmasked centre** (the default): the middle of what moves, the Part or its unmasked part.
+- **Centre of mass**: where the Part's surface balances (every triangle counted by its area), whatever the mask.
+- **Masked centre**: the middle of the masked zone. With nothing masked, the pivot stays at the unmasked centre.
+- **Mask border centre**: the middle of the ring where masked meets free, a joint to turn a limb about. With no border, the
+  pivot stays at the unmasked centre.
+
+Each is also a command in Search (<kbd>F3</kbd>). Alt+drag, Alt+click or typing still place the pivot by hand; **Reset**
+returns it to the chosen centre.
+
 | To | Do this |
 |---|---|
-| Move the gizmo without moving the model | <kbd>Alt</kbd>+drag any Move handle |
-| Turn the gizmo's axes without turning the model | <kbd>Alt</kbd>+drag a Rotate ring (the axes switch to **Surface**) |
+| Move the gizmo without moving the model | <kbd>Alt</kbd>+drag a Move square or the centre |
+| Turn the gizmo's axes without turning the model | <kbd>Alt</kbd>+drag a Move arrow (toward the pointer) or a Rotate ring (about it); **Reset gizmo orientation** undoes it |
+| Put the pivot at the centre of mass, the masked zone or the mask border | **Pivot at** in the Gizmo panel ([below](#where-the-pivot-sits)) |
 | Put the pivot on the surface | <kbd>Alt</kbd>+click the model, or **To Surface** then click the model |
 | Type the pivot | The three numbers under the mode buttons in the Gizmo panel |
 | Go back to the centre, with world axes | **Reset** |
