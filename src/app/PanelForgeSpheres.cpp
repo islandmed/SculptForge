@@ -241,11 +241,12 @@ void App::updateForgeSpherePreview() {
     if (p.job.valid() && p.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         try {
             Mesh m = p.job.get();
+            p.shown.reset();
             if (m.triangleCount() > 0) {
                 p.shown = std::make_unique<Mesh>(std::move(m));
                 p.shown->topologyDirty = true;
-                p.shownKey = p.running;
             }
+            p.shownKey = p.running; // (an empty skin too: the Part's own stays up, and it isn't built again every frame)
         } catch (const std::bad_alloc&) {
             status_ = "Forge Spheres: not enough memory to preview at this Resolution (lower it)";
             p.shownKey = p.running; // (not again until something changes)
