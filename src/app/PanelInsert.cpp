@@ -98,6 +98,30 @@ bool App::insertPick(float x, float y, RayHit& hit, bool select) {
     return pick(x, y, hit);
 }
 
+void App::styleInsertArgs(Args& args) const {
+    args["size"] = argNumber(args, "size", 0.2) * double(insertRollScale_);
+    args["twist"] = argNumber(args, "twist", 0.0) + double(insertRollTurn_);
+    args["conform"] = double(insertConform_);
+    args["sink"] = double(insertSink_);
+}
+
+void App::rollInsert() {
+    const auto unit = [this] { return float(insertRng_() >> 8) / float(1u << 24); }; // [0, 1), the same everywhere
+    const float a = unit(), b = unit();
+    insertRollScale_ = 1.0f + insertSizeJitter_ * (2.0f * a - 1.0f);
+    insertRollTurn_ = insertTurnJitter_ * (2.0f * b - 1.0f);
+}
+
+// After a piece went in: the set moves on as Variations says, and the next size and turn are rolled.
+void App::advanceInsert() {
+    rollInsert();
+    if (!insertSetActive() || insertVary_ == 0) return;
+    const std::string said = status_; // (the insert's own line stays; the set window shows which comes next)
+    const int count = int(insertSet_.items.size());
+    selectInsertSetItem(insertVary_ == 1 ? insertSet_.index + 1 : int(insertRng_() % uint32_t(count)));
+    status_ = said;
+}
+
 // The visible Part right under the pointer (no near-miss tolerance: a piece lands where you press), or -1.
 int App::pickPartExact(float x, float y, RayHit* hit) {
     return pickPartAt(doc_, [this](float px, float py, glm::vec3& o, glm::vec3& d) { canvasRay(px, py, o, d); }, x, y, 0.0f, -1, hit);
@@ -195,7 +219,11 @@ void App::drawInsertBar() {
         ImGui::Separator();
         const float h = std::max(ImGui::GetFrameHeight(), ui::TouchLayout() ? 44.0f * s : 0.0f);
         const float labelW = std::max({ImGui::CalcTextSize(tr("Add to")).x, ImGui::CalcTextSize(tr("Pivot")).x,
-                                       ImGui::CalcTextSize(tr("Mask")).x}) + 12.0f * s;
+                                       ImGui::CalcTextSize(tr("Mask")).x,
+                                       insertSetActive() ? ImGui::CalcTextSize(tr("Variations")).x : 0.0f}) + 12.0f * s;
+        const float sliderW = std::max({ImGui::CalcTextSize(tr("Conform")).x, ImGui::CalcTextSize(tr("Sink depth")).x,
+                                        ImGui::CalcTextSize(tr("Random size")).x, ImGui::CalcTextSize(tr("Random turn")).x}) +
+                              12.0f * s;
         // One labelled row of choices, the chosen one filled.
         const auto row = [&](const char* name, std::initializer_list<const char*> choices, std::initializer_list<const char*> tips, int chosen) {
             ImGui::AlignTextToFramePadding();
@@ -239,6 +267,35 @@ void App::drawInsertBar() {
                 p >= 0)
                 uiPrefs_.insertMask = p;
         }
+        const auto slider = [&](const char* name, float* v, float lo, float hi, float reset, const char* format, const char* tip) {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", tr(name));
+            ImGui::SameLine(sliderW);
+            ImGui::SetNextItemWidth(-1.0f);
+            const bool changed = ImGui::SliderFloat((std::string("###") + name).c_str(), v, lo, hi, format, ImGuiSliderFlags_AlwaysClamp);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr(tip));
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                *v = reset;
+                rollInsert();
+            }
+            if (changed) rollInsert();
+        };
+        slider("Conform", &insertConform_, 0.0f, 1.0f, 0.0f, "%.2f",
+               "How far the piece bends to hug the surface: 0 keeps its shape, 1 follows the surface. Right-click resets.");
+        slider("Sink depth", &insertSink_, -1.0f, 1.0f, -0.5f, "%.2f",
+               "In the piece's heights: -0.5 half in, 0 resting on the surface, -1 wholly under. Right-click resets.");
+        if (insertSetActive()) {
+            if (const int p = row("Variations", {"Same item", "Next in set", "Random from set"},
+                                  {"Every press places the item shown.", "Each press places the next item of the set.",
+                                   "Each press places a random item of the set."},
+                                  insertVary_);
+                p >= 0)
+                insertVary_ = p;
+        }
+        slider("Random size", &insertSizeJitter_, 0.0f, 0.5f, 0.0f, "%.2f",
+               "Each piece comes a little larger or smaller, by up to this share. Right-click resets.");
+        slider("Random turn", &insertTurnJitter_, 0.0f, 180.0f, 0.0f, "%.0f",
+               "Each piece is turned about the surface normal by up to this many degrees. Right-click resets.");
         if (!insertNewPart() && subdivLevelCount(doc_.mesh) > 0)
             ImGui::TextWrapped("%s", tr("This Part has levels: the piece becomes a new Part, so no level changes."));
         if (ImGui::Button((std::string(tr("Done")) + "  (Esc)###Done").c_str(), ImVec2(-1.0f, h))) open = false;

@@ -126,6 +126,10 @@ While one is chosen the **Insert** bar shows at the bottom left of the view:
 | **Add to: This Part** / **New Part** | Join the active Part as a new face group (the default), or make each piece a Part of its own. With **New Part** you press on whichever Part you like, and a mirrored pair is one Part. |
 | **Pivot: Base** / **Clicked point** / **Centre** | Where the Gizmo's pivot lands: the foot of the piece (the default), the point you pressed, or its middle. Base and Clicked point also turn the Gizmo's axes to the surface and your drag. |
 | **Mask: Nothing** / **Piece** / **Original** | The mask choices above (This Part only). |
+| **Conform** | 0 keeps the shape as it is; towards 1 it bends to hug the surface it lands on (a strap over a shoulder). |
+| **Sink depth** | How deep the piece sits, in its heights: -0.5 half in (the default), 0 resting on the surface, -1 wholly under. |
+| **Variations** (sets) | Each press places the **Same item**, the **Next in set** or a **Random from set**; the set window shows which comes next. |
+| **Random size** / **Random turn** | Each piece a little larger or smaller, or turned about the surface normal; the preview shows the next one. |
 | **Done** | Stop inserting, as <kbd>Esc</kbd> or picking another brush does. |
 
 Undo takes away a placed piece, mirrored copy included, in one step.

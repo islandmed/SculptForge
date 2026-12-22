@@ -10,6 +10,7 @@
 #include "core/Dyntopo.h"
 #include "core/ExtractMirror.h"
 #include "core/Masking.h"
+#include "core/Micro.h"
 #include "core/MeshTransform.h"
 #include "core/Symmetry.h"
 #include "core/Multires.h"
@@ -823,6 +824,45 @@ glm::mat3 insertRotation(const Args& a, glm::vec3& n) {
     return rot;
 }
 
+// sink= moves a piece along the normal by (sink + 0.5) of its height: -0.5 (the default) leaves it half in, as built
+// about its middle; 0 rests it on the surface; -1 puts it wholly under.
+float insertSinkShift(const Args& a, const Mesh& piece) {
+    const double sink = std::clamp(argNumber(a, "sink", -0.5), -1.0, 1.0);
+    const AABB box = piece.bounds();
+    return box.valid() ? float(sink + 0.5) * box.extent().y : 0.0f;
+}
+
+// conform=: each vertex keeps its height over the surface instead of over the flat plane at the drop point. Its foot
+// on that plane is projected (along -n) onto the active Part, and it stands `height` out along the surface's normal
+// there; `amount` blends from rigid (0) to that (1). A vertex whose foot misses the model stays rigid.
+void conformInsert(const Document& doc, std::vector<glm::vec3>& positions, const glm::vec3& at, const glm::vec3& n, float size,
+                   float amount) {
+    if (amount <= 0.0f) return;
+    const Mesh& mesh = doc.mesh;
+    const float reach = size * 2.0f;
+    for (glm::vec3& p : positions) {
+        const float height = glm::dot(p - at, n);
+        const glm::vec3 foot = p - n * height;
+        RayHit hit;
+        if (!surfaceRaycast(mesh, doc.bvh, foot + n * reach, -n, hit) || glm::length(hit.position - foot) > reach) continue;
+        // The smooth normal at the hit (the face's own would put steps in the piece on a coarse model).
+        const glm::uvec3 t = mesh.triangles[hit.triangle];
+        const glm::vec3 a = mesh.positions[t.x], e1 = mesh.positions[t.y] - a, e2 = mesh.positions[t.z] - a, d = hit.position - a;
+        const float d11 = glm::dot(e1, e1), d12 = glm::dot(e1, e2), d22 = glm::dot(e2, e2);
+        const float det = d11 * d22 - d12 * d12;
+        glm::vec3 up = hit.normal;
+        if (det > 1e-20f && mesh.normals.size() == mesh.positions.size()) {
+            const float v = (d22 * glm::dot(d, e1) - d12 * glm::dot(d, e2)) / det;
+            const float w = (d11 * glm::dot(d, e2) - d12 * glm::dot(d, e1)) / det;
+            up = mesh.normals[t.x] * (1.0f - v - w) + mesh.normals[t.y] * v + mesh.normals[t.z] * w;
+        }
+        if (glm::length(up) < 1e-8f) continue;
+        up = glm::normalize(up);
+        if (glm::dot(up, n) < 0.0f) up = -up;
+        p = glm::mix(p, hit.position + up * height, amount);
+    }
+}
+
 // Places `prim` (built around the origin, its axis +Y) where insert_primitive / insert_mesh say: on the surface
 // point, +Y along the normal, turned by twist; `pieces` is it and then a mirrored or turned copy for each symmetry
 // image. Nothing in `doc` changes (the Insert preview draws these).
@@ -834,7 +874,9 @@ bool placeInsertPieces(const Document& doc, Mesh prim, const Args& a, std::vecto
     glm::vec3 n;
     const glm::mat3 rot = insertRotation(a, n);
     const glm::vec3 at(float(argNumber(a, "x", 0.0)), float(argNumber(a, "y", 0.0)), float(argNumber(a, "z", 0.0)));
-    for (auto& p : prim.positions) p = at + rot * p;
+    const glm::vec3 shift = n * insertSinkShift(a, prim);
+    for (auto& p : prim.positions) p = at + rot * p + shift;
+    conformInsert(doc, prim.positions, at, n, size, float(std::clamp(argNumber(a, "conform", 0.0), 0.0, 1.0)));
     if (normals) prim.recomputeAllNormals();
     // Symmetry: a copy for each mirror image and radial turn (about the same centre as the brushes'). A copy that
     // would land on one already there (inserted on a plane or the radial axis itself) is left out.
@@ -872,7 +914,7 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
     std::vector<Mesh> pieces;
     bool radial = false;
     std::string error;
-    const float foot = prim.bounds().valid() ? prim.bounds().min.y : 0.0f;
+    const float foot = prim.bounds().valid() ? prim.bounds().min.y + insertSinkShift(a, prim) : 0.0f;
     if (!placeInsertPieces(doc, std::move(prim), a, pieces, radial, error)) return {false, error};
     const bool asPart = argBool(a, "new_part", false), levels = subdivLevelCount(doc.mesh) > 0;
     glm::vec3 n;
@@ -1237,6 +1279,8 @@ void registerPartCommands(CommandRegistry& reg) {
         {"nx", T::Number, "surface normal x", false}, {"ny", T::Number, "surface normal y", false}, {"nz", T::Number, "surface normal z", false},
         {"size", T::Number, "size in scene units (default 0.2)", false},
         {"twist", T::Number, "turn about the normal in degrees (default 0)", false},
+        {"sink", T::Number, "how deep the piece sits, in its heights: -0.5 half in (default), 0 resting on the surface, -1 wholly under, 1 one height above", false},
+        {"conform", T::Number, "0 to 1: how far the piece bends to hug the surface it lands on (default 0, rigid)", false},
         {"symmetry", T::String, "mirror axes, e.g. \"x\" or \"xz\": a mirrored copy across each plane (#43; default none)", false},
         {"mask", T::Bool, "mask the inserted piece (and its mirrored copies), so you can sculpt around it without touching it (default false)", false},
         {"new_part", T::Bool, "the piece (and its copies) becomes a Part of its own, and the active one, instead of joining the active Part (default false)", false},

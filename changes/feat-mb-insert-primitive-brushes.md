@@ -10,6 +10,8 @@ added: **Library models where you want them** (thanks _wacom on Discord): Shift+
   it stands on that spot, along the surface, mirrored with Symmetry; Shift+double-click or **Place on model** makes it an
   Insert brush. The `part_append` command takes a surface point (`x`, `y`, `z`, `nx`, `ny`, `nz`, `symmetry`), and
   `insert_primitive` / `insert_mesh` take `new_part=true`.
+added: **Insert: Conform, Sink depth and Variations**: the Insert bar bends a piece to hug the surface (**Conform**), sets how
+  deep it sits (**Sink depth**), and lets a set place the next or a random item with a little random size and turn.
 changed: **Insert pivot**: after an insert the Gizmo's pivot now lands at the foot of the new piece by default (the Insert
   bar's **Pivot** has Base, Clicked point and Centre); it replaces the **Pivot on the inserted piece** checkbox.
 changed: Shift+double-click a model in the Library now makes it an Insert brush; **Append as Part** in its right-click menu
@@ -18,5 +20,6 @@ queue: 1579653902649925742
 testers:
   - Any OS: B, Insert Sphere, New Part, drag on a head for an ear (both sides with Symmetry X), press on the head again for a
     nose: each new Part lands where pressed, one Ctrl+Z takes one press back.
+  - Insert bar: Conform 1 and a wide Cube on the side of a sphere bends round it; Sink 0 rests on top; Eyes set with Next in set.
   - Library: Shift+drag the Cube onto the model: it stands on that spot. Tablet or pen: tap a model, Place on model, drag.
 ---

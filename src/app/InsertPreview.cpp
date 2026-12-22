@@ -142,8 +142,10 @@ void App::drawInsertGhost() {
               {"ny", double(normal.y)}, {"nz", double(normal.z)}, {"size", double(size)},
               {"twist", dragging && insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
     args = withSymmetryArgs(std::move(args));
+    styleInsertArgs(args);
+    const float styled = float(argNumber(args, "size", size));
     Mesh scaled = insertProxy_.mesh;
-    for (glm::vec3& p : scaled.positions) p *= size;
+    for (glm::vec3& p : scaled.positions) p *= styled;
     std::vector<Mesh> pieces;
     bool radial = false;
     std::string error;

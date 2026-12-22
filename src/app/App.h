@@ -122,6 +122,7 @@
 #include <optional>
 #include <set>
 #include <thread>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -4307,6 +4308,15 @@ private:
     void setInsertNewPart(bool on);
     bool insertPick(float x, float y, RayHit& hit, bool select);
     bool insertForcePart_ = false;
+    // The bar's shape and variation choices (not saved). insertRollScale_ / insertRollTurn_: what the next piece gets from
+    // Random size / turn, rolled after each one so the preview shows it.
+    float insertConform_ = 0.0f, insertSink_ = -0.5f, insertSizeJitter_ = 0.0f, insertTurnJitter_ = 0.0f;
+    int insertVary_ = 0; // a set's next item: 0 the same, 1 the next one, 2 a random one
+    float insertRollScale_ = 1.0f, insertRollTurn_ = 0.0f;
+    std::mt19937 insertRng_{5489u};
+    void styleInsertArgs(Args& args) const; // conform, sink and this piece's rolled size and turn
+    void rollInsert();
+    void advanceInsert();
     int pickPartExact(float x, float y, RayHit* hit);
     // A Library model dragged onto the model with Shift: a new Part standing where it was let go, mirrored with
     // Symmetry (`what` is part_append's type= or path=). False when no Part is under the pointer.

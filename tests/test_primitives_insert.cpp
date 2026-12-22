@@ -605,3 +605,43 @@ TEST(part_append_dropped_on_a_point_stands_there_mirrored) {
     CHECK(doc.mesh.triangleCount() == one);
     CHECK(doc.mesh.bounds().min.x > 0.9f);
 }
+
+// Insert's Conform and Sink depth, on a dense sphere of radius 5 times the piece.
+TEST(insert_conform_and_sink_hold_their_promises) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 6.0}}).ok);
+    float radius = 0.0f;
+    for (const glm::vec3& p : doc.mesh.positions) radius = std::max(radius, glm::length(p));
+    const float size = radius / 5.0f;
+    const Args at{{"x", 0.0}, {"y", double(radius)}, {"z", 0.0}, {"nx", 0.0}, {"ny", 1.0}, {"nz", 0.0}, {"size", double(size)}};
+    auto piece = [&](Args extra) {
+        Args a = at;
+        for (const auto& [k, v] : extra) a[k] = v;
+        Mesh m;
+        std::string error;
+        CHECK(makeInsertPrimitive("cylinder", size, m, error));
+        std::vector<Mesh> out;
+        bool radial = false;
+        CHECK(placeInsertPieces(doc, std::move(m), a, out, radial, error));
+        return out.front();
+    };
+    // Conform 0 and the default sink: exactly the rigid insert.
+    const Mesh rigid = piece({}), same = piece({{"conform", 0.0}, {"sink", -0.5}});
+    CHECK(rigid.positions == same.positions);
+    // Sink 0 rests it on the surface; -0.5 leaves half under.
+    CHECK(std::abs(piece({{"sink", 0.0}}).bounds().min.y - radius) < size * 0.01f);
+    CHECK(std::abs(rigid.bounds().min.y - (radius - size * 0.5f)) < size * 0.02f);
+    // Conform 1, resting: the base vertices lie on the sphere, the top keeps its height over it.
+    const Mesh flat = piece({{"sink", 0.0}}), bent = piece({{"sink", 0.0}, {"conform", 1.0}});
+    float low = 1e9f, high = -1e9f;
+    for (const glm::vec3& p : flat.positions) low = std::min(low, p.y), high = std::max(high, p.y);
+    float worstBase = 0.0f, worstTop = 0.0f;
+    for (size_t i = 0; i < flat.positions.size(); ++i) {
+        const float h = glm::length(bent.positions[i]) - radius;
+        if (flat.positions[i].y < low + 1e-5f) worstBase = std::max(worstBase, std::abs(h));
+        if (flat.positions[i].y > high - 1e-5f) worstTop = std::max(worstTop, std::abs(h - (high - low)));
+    }
+    CHECK(worstBase < size * 0.005f);
+    CHECK(worstTop < (high - low) * 0.02f);
+}
