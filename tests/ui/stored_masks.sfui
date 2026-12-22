@@ -1,0 +1,57 @@
+# Tool > Stored Masks: store two masks by name, pick both (Ctrl+click), Merge them (the larger value at every vertex), restore
+# a stored mask (mask only, one undo step), reorder with Up, Flatten, Delete, and Wipe All.
+run new_sphere subdivisions=5
+run mask_rect x0=-1 y0=0.3 x1=1 y1=1
+expect_value masked > 100
+remember masked top
+key f
+
+click "Stored Masks##tool.stored_masks"
+expect_text No stored masks yet
+type "##maskname" Top
+click "Store##stm"
+expect_status Stored selection set 'Top'
+expect_value selection_sets == 1
+expect "Top##mask0"
+
+run mask_clear
+run mask_rect x0=-1 y0=-1 x1=1 y1=-0.5
+expect_value masked > 100
+type "##maskname" Bottom
+click "Store##stm"
+expect_value selection_sets == 2
+
+# Restore puts the first one back (only the mask); undo takes it away.
+click "Top##mask0"
+click "Restore##stm"
+expect_status Restored selection set 'Top'
+expect_value masked == $top
+key ctrl+z
+expect_value masked != $top
+
+# Pick both with Ctrl+click and merge: one new mask holding both.
+click "Top##mask0"
+hold ctrl
+click "Bottom##mask1"
+hold none
+click "Merge##stm"
+expect_status merged 2 sets
+expect_value selection_sets == 3
+click "Restore##stm"
+expect_value masked > $top
+shot stored_masks_merged
+
+# Up moves the picked mask along the list; Flatten and Delete work on picks.
+click "Up##stm"
+expect_status Moved selection set
+click "Flatten##stm"
+click "Delete##stm"
+expect_value selection_sets == 2
+key ctrl+z
+expect_value selection_sets == 3
+
+# Wipe All removes every mask in one undo step.
+click "Wipe All##stm"
+expect_value selection_sets == 0
+key ctrl+z
+expect_value selection_sets == 3

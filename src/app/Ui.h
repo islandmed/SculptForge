@@ -5,10 +5,12 @@
 #pragma once
 
 #include "app/Theme.h"
+#include "app/ValueReset.h"
 #include "core/AiProvenance.h"
 
 #include <imgui.h>
 
+#include <functional>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -47,6 +49,65 @@ bool Checkbox(const char* label, bool* v);
 // A one-icon button ("x", "-") with the glyph centred by its ink, not its advance and the icon font's baseline offset,
 // which left Lucide's X low and to one side (#98). `id` is an ImGui id ("##lbclose").
 bool GlyphButton(const char* id, const char* glyph, ImVec2 size);
+// Dismiss controls (the X and Close / Got it / Not now / Later of every card, banner, hint and window a first start or an
+// update shows) on fingers: each hit area is at least kMinTouchTarget (Apple's 44 pt = logical px) both ways, even where the
+// glyph stays small (owner 12-07, iPad: "one of the close buttons on the last screen is super tiny"). Mouse layouts are as before.
+// Every dismiss control files its hit rect here, so a UI test can assert them all (DismissStats, the dismiss_* values).
+inline constexpr float kMinTouchTarget = 44.0f;
+inline constexpr float kTouchRowPitch = 48.0f; // a finger-sized menu row (Android's 48 dp), logical px: times the UI scale
+void SetTouchLayout(bool touch); // App sets it each frame: Android, iPad, or a UI test's touch_display
+bool TouchLayout();
+// The X glyph of a dismiss control: on fingers at least 8 x the UI scale from the centre to an arm's end (24 px across at 150 %),
+// so it reads as a close button as well as taking a tap; `half` as given on a mouse layout (owner 12-07: "super tiny").
+float CloseGlyphHalf(float half, float uiScale);
+// Two diagonal strokes of `half` round `centre` (the cards' X).
+void DrawCloseGlyph(ImDrawList* drawList, ImVec2 centre, float half, ImU32 col, float weight);
+// A control centre kept inside the window on finger layouts: a card scaled to fit a phone (App::... min scale) can be wider than the
+// screen, and its X at the card's corner would then be off screen. Mouse layouts: as given.
+ImVec2 OnScreen(ImVec2 centre, float visual);
+// A hit area of `visual` px on a mouse layout, at least kMinTouchTarget on a finger layout.
+float TouchHit(float visual);
+// Menu rows on fingers (owner 12-13, the File menu on a phone): while one lives, MenuItem / Selectable / BeginMenu rows are at least
+// `pitch` px apart (48 dp x the UI scale) and each takes the whole pitch as its hit area (ImGui spreads a selectable over the item
+// spacing), so no row is a thin line of text to aim at. Nothing changes on a mouse layout.
+class TouchRows {
+public:
+    explicit TouchRows(float pitch);
+    ~TouchRows();
+    TouchRows(const TouchRows&) = delete;
+    TouchRows& operator=(const TouchRows&) = delete;
+private:
+    bool pushed_ = false;
+};
+// A phone or a small tablet on fingers (short side under 600 dp): menu rows leave out their keyboard shortcuts, which crowd the
+// row's edge there ("Ctrl+Shift+S" against the scrollbar at 360 dp) and need a keyboard few phones have.
+bool TouchShortcutsHidden(float uiScale);
+// Paste for a text field on finger layouts (iPadOS: SDL's text field refuses the system's Paste, app/SoftKeyboard.h): a labeled
+// button that adds the clipboard's text to `buf` (`size` bytes); nothing is drawn on a mouse layout (Ctrl+V works there).
+// `label` carries the field's id ("Paste##brushlab.prompt"). True when it pasted. PasteButtonWidth: 0 on a mouse layout.
+bool PasteButton(const char* label, char* buf, size_t size, bool multiline = false);
+float PasteButtonWidth(const char* label);
+// A button that puts something away: ImGui::Button (or SmallButton) on a mouse layout; on fingers at least 44 x 44.
+bool DismissButton(const char* label, ImVec2 size = {}, bool small = false);
+// The one step a panel is for (Generate, Allow and generate): an ImGui::Button in the accent colour.
+bool AccentButton(const char* label, ImVec2 size = {});
+// An invisible button of `visual` px (at least 44 on fingers) centred on `centre`, over a control the caller draws itself (a
+// card's round X, a footer pill). Check ImGui::IsItemHovered / IsItemClicked right after, as with InvisibleButton.
+bool DismissHit(const char* id, ImVec2 centre, ImVec2 visual);
+// A window's own title-bar X (ImGui draws it font-size small and takes only its middle half as hit area): call right after
+// Begin(name, &open): on fingers a 44 px area round it closes the window too.
+void TitleCloseHit(bool* open);
+// Files the last item's rect as a dismiss control (the helpers above do; a control drawn another way calls it).
+void NoteDismiss(const char* id);
+struct DismissStats {
+    int count = 0;       // dismiss controls drawn in the last frame
+    int inside = 0;      // of them, whole inside the window (a way out the finger can reach)
+    float minSide = 0;   // the smallest side of any hit rect (0 when none)
+    float outside = 0;   // how far any hit rect reaches past the window (0: all inside)
+    ImVec4 lastRect{};   // the most recent rect
+};
+DismissStats DismissFrameStats();
+
 // Draws a one-icon `glyph` centred by its ink in the rect a..b (a longer text is centred by its size).
 void CentredGlyph(ImDrawList* drawList, ImFont* font, ImVec2 a, ImVec2 b, ImU32 col, const char* glyph);
 // "Managed by your studio" (with a lock) on the line after a setting a studio's policy file locks
@@ -61,6 +122,12 @@ void SameLineAt(float cursorPosX);
 // Ctrl-hover help for the last item.
 void HelpText(const char* title, const char* shortcut, const char* description, const char* path = nullptr);
 void HelpAction(App& app, const char* actionId);
+// Help search's Show me: the control drawn for ACTIONID (any button, menu row or segment that calls HelpAction) is
+// scrolled into view and outlined in the accent for SECONDS.
+void FlashAction(const std::string& actionId, double seconds);
+// HelpText for a control that has no button of its own (a slider, a title-bar field) but a key of its own: the key is the
+// action's chord now, so a rebind or the Classic sculpting keys show in its Ctrl-help and its plain tooltip.
+void HelpTextKey(App& app, const char* title, const char* actionId, const char* description, const char* path = nullptr);
 // classic slider with its label drawn inside the frame ("Size 60"), a quiet fill and a thin neutral bar
 // along the bottom (the accent only while dragging).
 bool SliderInside(const char* id, float* v, float lo, float hi, const char* format, ImGuiSliderFlags flags = 0);
@@ -90,6 +157,10 @@ bool HoverAnimating();
 // null. For a press before ImGui's next frame: its hover is a frame behind, and the press of a pointer that jumps
 // there (a pen landing, a tap, a click in the same batch of events as the move) must not reach the canvas (#161).
 const char* FloatingWindowAt(ImVec2 p);
+// The window being drawn (call right after its Begin) goes just above the shell's frames and strips and under every floating
+// window (a card, a panel, the User Guide): a strip over the canvas (the Timeline) must never cover a window's header, whichever
+// of them was made, shown or clicked last (ImGui puts a new or clicked window on top of the list).
+void KeepUnderFloatingWindows();
 // A text field has the keyboard (an InputText, a slider's typed number, the command palette's search): no app shortcut
 // may fire, whatever its key (Ctrl+A selects the field's text, B types a B). Live: ImGui's io.WantTextInput only
 // updates at the start of the next frame, and a key that arrives right after the click that opened the field is
@@ -161,9 +232,24 @@ void TouchPin(const std::string& entry, const char* label);
 bool TakeTouchPin(std::string& entry, int& target);
 // The source of the mouse event about to be handled: the pen's (SDL_PEN_MOUSEID) counts as a finger for a long press.
 void NotePointerPen(bool pen);
+// The pointer is a finger or the pen (not a mouse): what starts a drag takes a hold first.
+bool PointerIsFingerOrPen();
+// While on, the controls drawn have no hold and no right-click menu of their own: they belong to what holds them (a slot of the 2027
+// bar, whose menu is the bar's).
+void SetTouchPinOff(bool off);
+// For an item with a menu of its own: true once as a finger or the pen lifts after being held still on the last item
+// (the press no longer clicks). Wrap the item's HelpText in SetTouchPinOff so the My Panel hold stays out of the way.
+bool ItemHeld();
+// Rows drawn at the top of the My Panel hold menu of the items whose HelpText follows, until cleared (empty).
+void SetTouchPinItemRows(std::function<void()> rows);
 // For UI tests: the menu is open for this entry ("" when it is not), and how many rings (a long press that took) were drawn.
 const std::string& TouchPinMenuEntry();
 int TouchPinArmed();
+// Rows the app adds to the one right-click / long-press menu (Bench pins): phase 0 before "Add to My Panel", phase 1 after it and the shelves.
+// Called for each labelled control a Tool section draws (the All tools search keeps their names by section).
+void SetControlSeenSink(std::function<void(const std::string& section, const std::string& label)> sink);
+void SetTouchPinSectionRows(std::function<void(const std::string& entry, int phase)> rows);
+void SetTouchPinShelves(std::function<bool()> shown); // whether the layout has shelves for the menu's "Add to the ... shelf" rows (a phone's has none)
 
 // One control as a My Panel or shelf entry ("control:<scope>/<key>", UiLayout.h; PanelMyPanel.cpp drawPinnedControl draws
 // it in either). HelpText and HelpAction mark the control drawn just before them: while Alt (without Ctrl) is held it is a
@@ -203,6 +289,18 @@ float KeycapsWidth(const std::string& chord);
 float KeycapsAt(ImDrawList* drawList, ImVec2 pos, const std::string& chord); // no layout; returns the width
 // A plain tooltip after the hover delay (icon-only buttons, clipped labels); suppressed while Ctrl is held.
 void DelayedTooltip(const char* text);
+// A tooltip that replaces the one ShortcutTooltip drew for the same item this frame (the caller checked the hover delay):
+// the key line plus a line only the caller knows (Size: what its mm is). Counts for TooltipShown like the others.
+void TooltipReplace(const std::string& text);
+// The tooltip of a control with a key: "Size (S)", the label as shown (already in the interface language) and the chord as the
+// user's setup binds it (ActionRegistry::shortcutText: rebinds and the Classic sculpting keys included; the key text is not
+// translated), after the hover delay, for the item drawn just before. No binding: no parentheses, and no tooltip at all unless
+// `showUnbound` (an icon-only button or a clipped label still names itself). HelpText and HelpAction call this, so every control
+// with a help entry has it; shelves that draw their own buttons call it with the action's chord. Once per item per frame
+// (DelayedTooltip counts too), and not while Ctrl is held (the Ctrl-help box shows the same key as keycaps).
+void ShortcutTooltip(const std::string& label, const std::string& chord, bool showUnbound = false);
+// For UI tests: what the last frame's ShortcutTooltip / DelayedTooltip showed ("" if none).
+const std::string& TooltipShown();
 bool CtrlHeld();
 bool AltHeld();
 
@@ -211,6 +309,11 @@ bool AltHeld();
 void DragScrollPanels();
 // For UI tests: drags that scrolled a panel so far, and that panel's scroll after the last one (pixels).
 int DragScrolls();
+// Touch: this frame's press closed a menu or pop-up (a tap outside it): it is that and nothing else, not a tap on what lay under it.
+bool TapClosedPopup();
+// Touch, at the frame's start: a press outside the open menus or pop-ups (or just after one closed) is held until it lifts, so the
+// tile or row under it neither presses nor fires; the bar a menu came from keeps its press (its names switch or close menus).
+void HoldClosingTap();
 float DragScrollY();
 
 // Draws this frame's Ctrl-help box; call once, after every other window.

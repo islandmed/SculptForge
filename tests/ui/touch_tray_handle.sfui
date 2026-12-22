@@ -1,0 +1,26 @@
+# A new install on an iPad 11" held landscape (2388x1668 px, UI scale 150 %, CMake --size 2388x1668): the right tray starts folded
+# away so the model gets the room, and its edge is a finger-sized handle: one tap opens it, one tap folds it again; asking for a
+# palette that lives in the tray (the Tool palette) opens it too. No label is clipped in any state.
+run new_sphere subdivisions=3
+touch_display 2388 1668 100 fresh
+ui_scale auto
+wait_idle 30
+expect_value ui_scale == 150
+expect_value right_tray_open == 0
+expect_value canvas_width >= 1350
+remember clipped_labels clip0
+shot folded
+touch_tap "##rightdivider"
+wait_idle 30
+expect_value right_tray_open == 1
+expect_value canvas_width < 1200
+expect_value canvas_width >= 1000
+expect_value clipped_labels <= $clip0
+shot opened
+touch_tap "##rightdivider"
+wait_idle 30
+expect_value right_tray_open == 0
+expect_value canvas_width >= 1350
+action ui.palette.tool
+wait_idle 30
+expect_value right_tray_open == 1

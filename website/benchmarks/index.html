@@ -3,6 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- i18n-head:start -->
+  <link rel="alternate" hreflang="en" href="https://sculptforge.app/benchmarks/">
+  <link rel="alternate" hreflang="de" href="https://sculptforge.app/de/benchmarks/">
+  <link rel="alternate" hreflang="es" href="https://sculptforge.app/es/benchmarks/">
+  <link rel="alternate" hreflang="fr" href="https://sculptforge.app/fr/benchmarks/">
+  <link rel="alternate" hreflang="it" href="https://sculptforge.app/it/benchmarks/">
+  <link rel="alternate" hreflang="pt-BR" href="https://sculptforge.app/pt-BR/benchmarks/">
+  <link rel="alternate" hreflang="ja" href="https://sculptforge.app/ja/benchmarks/">
+  <link rel="alternate" hreflang="ko" href="https://sculptforge.app/ko/benchmarks/">
+  <link rel="alternate" hreflang="ru" href="https://sculptforge.app/ru/benchmarks/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://sculptforge.app/zh-Hans/benchmarks/">
+  <link rel="alternate" hreflang="zh-Hant" href="https://sculptforge.app/zh-Hant/benchmarks/">
+  <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/benchmarks/">
+  <link rel="stylesheet" href="../i18n.css?v=3">
+  <script>
+  (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
+  window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
+  d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
+  d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
+  try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
+  if(h.dataset.root)return;
+  var pick=localStorage.getItem("sf-lang"),n=navigator.languages||[navigator.language],i,c,p;
+  for(i=0;!pick&&i<n.length;i++){c=String(n[i]).toLowerCase();p=c.split("-")[0];
+  if(p==="zh")pick=c.indexOf("hans")<0&&/hant|-tw|-hk|-mo/.test(c)?"zh-Hant":"zh-Hans";else if(p==="pt")pick="pt-BR";else if(p==="en"||L.indexOf(p)>=0)pick=p}
+  if(L.indexOf(pick)<0)return;
+  sessionStorage.setItem("sf-ref",d.referrer);location.replace("../"+pick+"/benchmarks/"+location.search+location.hash)}catch(x){}})();
+  </script>
+  <!-- i18n-head:end -->
   <title>SculptForge Benchmarks</title>
   <meta name="description" content="Sculpting 6 to 805 million triangles in SculptForge, measured: frame times, worst stall and memory on real computers. A free scene pack and one command reproduce it on yours; community results are listed by hardware.">
   <meta property="og:title" content="SculptForge benchmarks: a public scene pack, 6M to 201M triangles, measured on real computers">
@@ -77,6 +107,9 @@
 </head>
 <body>
 <main>
+  <div class="lang-top">
+        <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="Language" aria-label="Language: English"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">English</span><span class="lang-code">EN</span></summary><ul><li><a href="index.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a></li><li><a href="../de/benchmarks/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="../es/benchmarks/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="../fr/benchmarks/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="../it/benchmarks/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="../pt-BR/benchmarks/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="../ja/benchmarks/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="../ko/benchmarks/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="../ru/benchmarks/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="../zh-Hans/benchmarks/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li><li><a href="../zh-Hant/benchmarks/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
+        <!-- i18n-switch:end --></div>
   <p class="small"><a href="../index.html">SculptForge</a> / <a href="../guide/performance.html">Performance guide</a> / <a href="../performance/">What we're building</a></p>
   <h1>33 to 805 million triangles, measured</h1>
   <p class="lede muted">Can an open-source sculpting app handle high-poly work? Don't take our word for it. These are
@@ -233,6 +266,8 @@ python3 tools/benchmark/submit.py add result.json \
     <p class="muted small">SculptForge is an independent open-source project.
       Product names are trademarks of their respective owners.
       All other trademarks belong to their owners.</p>
+    <!-- i18n-footer:start --><nav class="lang-row" aria-label="Language" translate="no"><a href="index.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a><a href="../de/benchmarks/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="../es/benchmarks/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="../fr/benchmarks/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="../it/benchmarks/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="../pt-BR/benchmarks/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../ja/benchmarks/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="../ko/benchmarks/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="../ru/benchmarks/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="../zh-Hans/benchmarks/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="../zh-Hant/benchmarks/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
+      <!-- i18n-footer:end -->
   </footer>
 </main>
 <script>
@@ -240,16 +275,17 @@ python3 tools/benchmark/submit.py add result.json \
   "use strict";
   const $ = (id) => document.getElementById(id);
   const rows = $("rows"), sceneSel = $("scene"), phaseSel = $("phase"), count = $("count");
-  const SCENES = [["standard-15m", "Standard 15M (head)", "15M"], ["standard-33m", "Standard 33M (head)", "33M"],
-                  ["core-100m", "Core 100M (micro levels)", "100M micro"], ["core-200m", "Core 200M (micro levels)", "200M micro"], ["core-800m", "Core 800M (micro levels, 3 runs)", "800M micro"], ["spheres", "Spheres (100M and older runs)", ""],
-                  ["pack:creature-floor", "Scene pack: creature-floor (5.8M, entry level)", "creature-floor"],
-                  ["pack:creature-standard", "Scene pack: creature-standard (23M)", "creature-standard"],
-                  ["pack:creature-high", "Scene pack: creature-high (92M)", "creature-high"]];
+  const SCENES = [["standard-15m", sft("Standard 15M (head)"), "15M"], ["standard-33m", sft("Standard 33M (head)"), "33M"],
+                  ["core-100m", sft("Core 100M (micro levels)"), "100M micro"], ["core-200m", sft("Core 200M (micro levels)"), "200M micro"], ["core-800m", sft("Core 800M (micro levels, 3 runs)"), "800M micro"], ["spheres", sft("Spheres (100M and older runs)"), ""],
+                  ["pack:creature-floor", sft("Scene pack: creature-floor (5.8M, entry level)"), "creature-floor"],
+                  ["pack:creature-standard", sft("Scene pack: creature-standard (23M)"), "creature-standard"],
+                  ["pack:creature-high", sft("Scene pack: creature-high (92M)"), "creature-high"]];
   const STANDARD_PHASES = [["clay small", "Clay 25 px"], ["clay medium", "Clay 60 px"], ["clay large", "Clay 120 px"],
-                           ["move", "Move 80 px"], ["smooth", "Smooth 60 px"], ["240 px brush", "Clay 240 px"], ["orbit", "Orbit"]];
-  const CORE_PHASES = [["clay small", "Clay small"], ["clay large", "Clay large"], ["240 px brush", "Clay 240 px"], ["orbit", "Orbit"], ["still", "Still view"]];
-  const SPHERE_PHASES = [["stroke", "60 px brush"], ["large brush stroke", "240 px brush"], ["orbit", "Orbit"]];
+                           ["move", "Move 80 px"], ["smooth", "Smooth 60 px"], ["240 px brush", "Clay 240 px"], ["orbit", sft("Orbit")]];
+  const CORE_PHASES = [["clay small", sft("Clay small")], ["clay large", sft("Clay large")], ["240 px brush", "Clay 240 px"], ["orbit", sft("Orbit")], ["still", sft("Still view")]];
+  const SPHERE_PHASES = [["stroke", sft("60 px brush")], ["large brush stroke", sft("240 px brush")], ["orbit", sft("Orbit")]];
   let results = [];
+  const root = document.documentElement.dataset.root || "";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const num = (v) => typeof v === "number" && isFinite(v);
   const ms = (v) => (num(v) ? v.toFixed(v < 10 ? 1 : 0) + " ms" : "-");
@@ -274,41 +310,41 @@ python3 tools/benchmark/submit.py add result.json \
   }
   function machineCell(r, run) {
     const hw = r.hardware || {}, fb = hw.framebuffer;
-    const items = [["CPU", hw.cpu], ["Cores", hw.logical_cores], ["RAM", num(hw.ram_gb) ? hw.ram_gb + " GB" : ""],
-                   ["GPU", hw.gpu], ["OS", hw.os], ["Window", Array.isArray(fb) ? fb.join(" x ") : ""],
-                   ["Mesh", num(run.triangles) ? (run.triangles / 1e6).toFixed(1) + "M triangles" : run.label],
-                   ["Date", (r.date || "").slice(0, 10)], ["Vsync", r.vsync ? "on" : "off"]];
-    return `<td class="machine"><strong>${esc(r.name || "anonymous")}</strong>` +
+    const items = [["CPU", hw.cpu], [sft("Cores"), hw.logical_cores], ["RAM", num(hw.ram_gb) ? hw.ram_gb + " GB" : ""],
+                   ["GPU", hw.gpu], ["OS", hw.os], [sft("Window"), Array.isArray(fb) ? fb.join(" x ") : ""],
+                   [sft("Mesh"), num(run.triangles) ? sft("{n}M triangles", { n: (run.triangles / 1e6).toFixed(1) }) : run.label],
+                   [sft("Date"), (r.date || "").slice(0, 10)], ["Vsync", r.vsync ? sft("on") : sft("off")]];
+    return `<td class="machine"><strong>${esc(r.name || sft("anonymous"))}</strong>` +
       (r.machine ? `<div class="small muted">${esc(r.machine)}</div>` : "") +
-      `<details><summary>Full hardware</summary><dl>` +
-      items.filter(([, v]) => v !== "" && v != null).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("") +
+      `<details><summary>${esc(sft("Full hardware"))}</summary><dl>` +
+      items.filter(([, v]) => v !== "" && v != null).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("") +
       `</dl></details></td>`;
   }
   // One column per entry: how to show it, and what it sorts by (a number or a lowercase text; empty sorts last).
   const lower = (v) => (v == null ? "" : String(v).toLowerCase());
   const COLS = [
-    { h: "Machine", cell: ({ r, run }) => machineCell(r, run), key: ({ r }) => lower(r.name) },
+    { h: sft("Machine"), cell: ({ r, run }) => machineCell(r, run), key: ({ r }) => lower(r.name) },
     { h: "OS", cell: ({ r }) => `<td>${esc(((r.hardware || {}).os || "").replace(/\s*\(.*\)$/, ""))}</td>`, key: ({ r }) => lower((r.hardware || {}).os) },
-    { h: "Processor", cell: ({ r }) => `<td>${esc((r.hardware || {}).cpu)}</td>`, key: ({ r }) => lower((r.hardware || {}).cpu) },
-    { h: "Graphics", cell: ({ r }) => `<td>${esc(((r.hardware || {}).gpu_name || (r.hardware || {}).gpu || "").split(",")[0])}</td>`,
+    { h: sft("Processor"), cell: ({ r }) => `<td>${esc((r.hardware || {}).cpu)}</td>`, key: ({ r }) => lower((r.hardware || {}).cpu) },
+    { h: sft("Graphics"), cell: ({ r }) => `<td>${esc(((r.hardware || {}).gpu_name || (r.hardware || {}).gpu || "").split(",")[0])}</td>`,
       key: ({ r }) => lower((r.hardware || {}).gpu_name || (r.hardware || {}).gpu) },
-    { h: "Driver", cell: ({ r }) => `<td class="small muted">${esc(((r.hardware || {}).driver || "").replace(/^OpenGL\s*/, ""))}</td>`, key: ({ r }) => lower((r.hardware || {}).driver) },
+    { h: sft("Driver"), cell: ({ r }) => `<td class="small muted">${esc(((r.hardware || {}).driver || "").replace(/^OpenGL\s*/, ""))}</td>`, key: ({ r }) => lower((r.hardware || {}).driver) },
     { h: "RAM", num: true, cell: ({ r }) => td(num((r.hardware || {}).ram_gb) ? esc(r.hardware.ram_gb) + " GB" : "-"), key: ({ r }) => (r.hardware || {}).ram_gb },
-    { h: "Tier", cell: ({ r, run }) => `<td>${esc(((r.hardware || {}).hw_tier || "") + (r.hw_simulate ? " (simulated)" : ""))}</td>`, key: ({ r }) => lower((r.hardware || {}).hw_tier) },
-    { h: "Build", cell: ({ r }) => {
+    { h: sft("Tier"), cell: ({ r, run }) => `<td>${esc(((r.hardware || {}).hw_tier || "") + (r.hw_simulate ? " (" + sft("simulated") + ")" : ""))}</td>`, key: ({ r }) => lower((r.hardware || {}).hw_tier) },
+    { h: sft("Build"), cell: ({ r }) => {
         const app = r.sculptforge || {};
         const commit = app.commit && /^[0-9a-f]{7,40}$/.test(app.commit)
           ? ` <a class="small" href="https://github.com/islandmed/SculptForge/commit/${app.commit}">${app.commit}</a>` : "";
         return `<td>${esc(app.version)}${commit}</td>`; }, key: ({ r }) => lower((r.sculptforge || {}).version) },
     { h: "fps", num: true, cell: ({ ph }) => td(num(ph.fps) ? ph.fps.toFixed(0) : "-"), key: ({ ph }) => ph.fps },
-    { h: "Frame p50", num: true, cell: ({ ph }) => td(ms((ph.frame_ms || {}).p50), cls((ph.frame_ms || {}).p50)), key: ({ ph }) => (ph.frame_ms || {}).p50 },
+    { h: sft("Frame p50"), num: true, cell: ({ ph }) => td(ms((ph.frame_ms || {}).p50), cls((ph.frame_ms || {}).p50)), key: ({ ph }) => (ph.frame_ms || {}).p50 },
     { h: "p95", num: true, cell: ({ ph }) => td(ms((ph.frame_ms || {}).p95), cls((ph.frame_ms || {}).p95)), key: ({ ph }) => (ph.frame_ms || {}).p95 },
     { h: "p99", num: true, cell: ({ ph }) => td(ms((ph.frame_ms || {}).p99), cls((ph.frame_ms || {}).p99)), key: ({ ph }) => (ph.frame_ms || {}).p99 },
-    { h: "Worst stall", num: true, cell: ({ stall }) => td(ms(stall), num(stall) ? (stall <= 100 ? "ok" : stall <= 500 ? "meh" : "slow") : ""), key: ({ stall }) => stall },
-    { h: "Peak RAM", num: true, cell: ({ run }) => td(mb(run.peak_ram_mb)), key: ({ run }) => run.peak_ram_mb },
+    { h: sft("Worst stall"), num: true, cell: ({ stall }) => td(ms(stall), num(stall) ? (stall <= 100 ? "ok" : stall <= 500 ? "meh" : "slow") : ""), key: ({ stall }) => stall },
+    { h: sft("Peak RAM"), num: true, cell: ({ run }) => td(mb(run.peak_ram_mb)), key: ({ run }) => run.peak_ram_mb },
     { h: "GPU", num: true, cell: ({ gpuMb }) => td(mb(gpuMb)), key: ({ gpuMb }) => gpuMb },
-    { h: "Video", cell: ({ r }) => `<td>${r.video && /^https:\/\//.test(r.video) ? `<a href="${esc(r.video)}" rel="nofollow noopener">watch</a>` : "-"}</td>` },
-    { h: "Raw", cell: ({ r }) => `<td>${r.raw && /^raw\/[a-z0-9._-]+\.json$/.test(r.raw) ? `<a href="${esc(r.raw)}">JSON</a>` : "-"}</td>` },
+    { h: sft("Video"), cell: ({ r }) => `<td>${r.video && /^https:\/\//.test(r.video) ? `<a href="${esc(r.video)}" rel="nofollow noopener">${esc(sft("watch"))}</a>` : "-"}</td>` },
+    { h: sft("Raw data"), cell: ({ r }) => `<td>${r.raw && /^raw\/[a-z0-9._-]+\.json$/.test(r.raw) ? `<a href="${esc(root + r.raw)}">JSON</a>` : "-"}</td>` },
   ];
   let sort = { col: -1, dir: 1 }; // -1: the default order (mesh size, then frame p50)
   const head = $("head");
@@ -345,9 +381,9 @@ python3 tools/benchmark/submit.py add result.json \
         return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * sort.dir || p50(a) - p50(b);
       });
     }
-    count.textContent = out.length ? `${out.length} result${out.length === 1 ? "" : "s"}` : "";
+    count.textContent = !out.length ? "" : out.length === 1 ? sft("{n} result", { n: 1 }) : sft("{n} results", { n: out.length });
     if (!out.length) {
-      rows.innerHTML = '<tr><td colspan="19" class="empty muted">No results for this scene yet. Run it and <a href="#submit">send yours</a>.</td></tr>';
+      rows.innerHTML = `<tr><td colspan="19" class="empty muted">${esc(sft("No results for this scene yet."))} <a href="#submit">${esc(sft("Run it and send yours"))}</a></td></tr>`;
       return;
     }
     rows.innerHTML = out.map((rec) => "<tr>" + COLS.map((c) => c.cell(rec)).join("") + "</tr>").join("");
@@ -362,10 +398,10 @@ python3 tools/benchmark/submit.py add result.json \
   } catch (e) { /* the defaults */ }
   sceneSel.addEventListener("change", () => { fillPhases(); render(); });
   phaseSel.addEventListener("change", render);
-  fetch("results.json", { cache: "no-cache" })
+  fetch(root + "results.json", { cache: "no-cache" })
     .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
     .then((data) => { results = Array.isArray(data.results) ? data.results : []; render(); })
-    .catch(() => { rows.innerHTML = '<tr><td colspan="19" class="empty muted">The results could not be loaded.</td></tr>'; });
+    .catch(() => { rows.innerHTML = `<tr><td colspan="19" class="empty muted">${esc(sft("The results could not be loaded."))}</td></tr>`; });
 })();
 </script>
 </body>

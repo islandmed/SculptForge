@@ -681,3 +681,95 @@ TEST(part_loaders_survive_malformed_objects) {
     std::filesystem::remove(gltf);
     CHECK(true);
 }
+
+// GH #184: only_active=true writes the active Part alone (shown or not); the default still writes every visible Part.
+TEST(part_export_active_part_only) {
+    Document doc = makeExportScene(); // Body and Sword visible, the Eye hidden
+    CommandRegistry reg;
+    std::string err;
+    auto with = [&](const std::string& path, Args extra = {}) {
+        extra["path"] = path;
+        extra["only_active"] = true;
+        return extra;
+    };
+
+    // The Sword (visible) is active: one object each, the Sword's own mesh (a single object loses its name; the triangle
+    // counts tell the Parts apart: the Body and the Eye have others).
+    doc.selectPart(2);
+    const size_t swordTris = doc.partMesh(2).triangleCount();
+    CHECK(swordTris != doc.partMesh(0).triangleCount() && swordTris != doc.partMesh(1).triangleCount());
+    std::vector<MeshObject> objects;
+    const std::string obj = tempPath("sf_part_active.obj");
+    CHECK(reg.execute(doc, "save_obj", with(obj)).ok);
+    CHECK(loadObj(obj, objects, err) && objects.size() == 1 && objects[0].mesh.triangleCount() == swordTris);
+    CHECK(reg.execute(doc, "save_obj", {{"path", obj}}).ok); // off: both visible Parts, as always
+    CHECK(loadObj(obj, objects, err) && objects.size() == 2);
+
+    const std::string glb = tempPath("sf_part_active.glb");
+    CHECK(reg.execute(doc, "export_glb", with(glb)).ok);
+    CHECK(loadGltf(glb, objects, err) && objects.size() == 1 && objects[0].mesh.triangleCount() == swordTris);
+
+    const std::string fbx = tempPath("sf_part_active.fbx");
+    CHECK(reg.execute(doc, "export_fbx", with(fbx)).ok);
+    CHECK(loadFbx(fbx, objects, err) && objects.size() == 1 && objects[0].mesh.triangleCount() == swordTris);
+
+    const std::string usd = tempPath("sf_part_active.usda");
+    CHECK(reg.execute(doc, "export_usd", with(usd)).ok);
+    SplatCloud splats;
+    CHECK(loadUsd(usd, objects, splats, err) && objects.size() == 1 && objects[0].mesh.triangleCount() == swordTris);
+
+    Mesh m;
+    const std::string stl = tempPath("sf_part_active.stl");
+    CHECK(reg.execute(doc, "export_stl", with(stl)).ok);
+    CHECK(loadStl(stl, m, err) && m.triangleCount() == swordTris);
+    const std::string ply = tempPath("sf_part_active.ply");
+    CHECK(reg.execute(doc, "export_ply", with(ply)).ok);
+    PlyContent content;
+    CHECK(loadPly(ply, m, splats, content, err) && content == PlyContent::Mesh && m.triangleCount() == swordTris);
+
+    // LOD chain: every level holds the one Part.
+    const std::string lods = tempPath("sf_part_active_lods.glb");
+    CHECK(reg.execute(doc, "export_lods", with(lods, {{"levels", 2.0}})).ok);
+    CHECK(loadGltf(tempPath("sf_part_active_lods_LOD1.glb"), objects, err) && objects.size() == 1 && objects[0].mesh.triangleCount() < swordTris);
+
+    // Unreal: one FBX model.
+    CHECK(reg.execute(doc, "export_unreal", {{"folder", tempPath("sf_part_active_unreal")}, {"name", "SM_Active"}, {"lods", 1.0},
+                                             {"only_active", true}}).ok);
+    CHECK(loadFbx(tempPath("sf_part_active_unreal/SM_Active.fbx"), objects, err) && objects.size() == 1);
+
+    // Solo and export keep working together: the soloed Part is the active one.
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(reg.execute(doc, "save_obj", {{"path", obj}}).ok);
+    CHECK(loadObj(obj, objects, err) && objects.size() == 1 && objects[0].mesh.triangleCount() == swordTris);
+
+    // The active Part goes out even when hidden (the Eye); a Part with no triangles gives nothing to write.
+    doc.selectPart(1);
+    CHECK(doc.partMesh(1).triangleCount() > 0);
+    CHECK(reg.execute(doc, "save_obj", with(obj)).ok);
+    CHECK(loadObj(obj, objects, err) && objects.size() == 1 && objects[0].mesh.triangleCount() == doc.partMesh(1).triangleCount());
+
+    for (const std::string& p : {obj, glb, fbx, usd, stl, ply, tempPath("sf_part_active_lods_LOD0.glb"),
+                                 tempPath("sf_part_active_lods_LOD1.glb")})
+        std::filesystem::remove(p);
+    std::filesystem::remove_all(tempPath("sf_part_active_unreal"));
+}
+
+// A face count too large for the face list is refused safely (counts are checked by subtraction, never by a sum that
+// can wrap); the faces that do fit never point outside the points.
+TEST(usd_face_count_bounds) {
+    const std::string path = sf::test::tempPath("sf_usd_face_counts.usda");
+    for (const char* count : {"18446744073709551615", "1e300", "inf", "-5", "nan", "4"}) {
+        std::ofstream(path, std::ios::binary) << "#usda 1.0\ndef Mesh \"M\"\n{\n    int[] faceVertexCounts = [4, " << count
+                                               << ", 4]\n    int[] faceVertexIndices = [0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6]\n"
+                                                  "    point3f[] points = [(0, -0.1, 0), (1, -0.1, 0), (2, -0.1, 0), (3, -0.1, 0), "
+                                                  "(0, 0.1, 0), (1, 0.1, 0), (2, 0.1, 0), (3, 0.1, 0)]\n}\n";
+        std::vector<MeshObject> objects;
+        SplatCloud splats;
+        std::string err;
+        const bool ok = loadUsd(path, objects, splats, err);
+        if (std::string(count) == "4") CHECK(ok && objects.size() == 1 && objects[0].mesh.triangleCount() == 6);
+        for (const MeshObject& o : objects)
+            for (const glm::uvec3& t : o.mesh.triangles)
+                CHECK(t.x < o.mesh.vertexCount() && t.y < o.mesh.vertexCount() && t.z < o.mesh.vertexCount());
+    }
+}

@@ -1,0 +1,24 @@
+# Opening a model turns triangles wound against their neighbours (Fenix, 0.14.7: speckled holes in an imported model):
+# the status line says how many, Find Problems finds none, and Preferences > Interface > Fix triangle winding on
+# import keeps the file as it is (its flipped triangles show in Find Problems, with the note that they are pits, not holes).
+run ui_look look=classic layout=classic
+run open path=$SCRIPT_DIR/../data/mixed_winding.obj
+expect_status Turned 80 triangles to face outward
+click "Geometry##tool.geometry"
+click "Check##mesh_check"
+expect_text No problems found
+shot opened-fixed
+
+click "Preferences##palette.preferences"
+click "Interface##preferences.interface"
+expect "Fix triangle winding on import"
+shot prefs-fix-winding-on
+click "Fix triangle winding on import"
+shot prefs-fix-winding-off
+run open path=$SCRIPT_DIR/../data/mixed_winding.obj
+click "Check##mesh_check"
+expect_text Flipped triangles
+expect_text Pits in the surface are flipped triangles
+shot opened-as-is
+click "Fix##mesh_fix_flipped"
+expect_no_text Flipped triangles

@@ -1,0 +1,22 @@
+# The timelapse frames the whole model whatever the live view is (member Fenix, 0.15.x: "mostly a close-up of a flat grey
+# surface, then shards and a blue backdrop, no readable model"). The timelapse camera is fitted to the scene's bounds, not
+# the live camera: at every step of the history, all of the model is inside the frame
+# (timelapse_fit <= 1) and not a speck (timelapse_fill >= 0.4), seen from four sides of the turn.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+stroke 0.35 0.40 0.60 0.45
+stroke 0.40 0.55 0.62 0.60
+expect_value timelapse_fit <= 1
+expect_value timelapse_fill >= 0.4
+# The model moved far from the origin part-way through the history (and again, with a Part of another size in the scene).
+run transform translate=500,300,-200
+stroke 0.40 0.55 0.62 0.60
+expect_value timelapse_fit <= 1
+expect_value timelapse_fill >= 0.4
+# The live view zoomed in close, then orthographic.
+zoom 8
+expect_value timelapse_fit <= 1
+expect_value timelapse_fill >= 0.4
+key numpad3
+expect_value timelapse_fit <= 1
+expect_value timelapse_fill >= 0.4

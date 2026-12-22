@@ -207,6 +207,10 @@ bool PolySelection::synced(const Mesh& m) const {
            topo->vertexOffsets.size() == m.vertexCount() + 1;
 }
 
+bool PolySelection::fits(const Mesh& m) const {
+    return topo && topo->cornerEdge.size() == m.triangleCount() * 3 && topo->vertexOffsets.size() == m.vertexCount() + 1;
+}
+
 const EdgeTopology& PolySelection::sync(const Mesh& m, const std::shared_ptr<const EdgeTopology>& reuse) {
     if (synced(m)) return *topo;
     clear();
@@ -274,7 +278,7 @@ size_t PolySelection::total(const Mesh& m) const {
 
 std::vector<uint32_t> PolySelection::vertices(const Mesh& m) const {
     std::vector<uint32_t> out;
-    if (!topo) return out;
+    if (!fits(m)) return out;
     if (element == PolyElement::Points) {
         for (uint32_t v = 0; v < points.size(); ++v)
             if (points[v]) out.push_back(v);
@@ -296,7 +300,7 @@ std::vector<uint32_t> PolySelection::vertices(const Mesh& m) const {
 
 std::vector<uint32_t> PolySelection::triangles(const Mesh& m) const {
     std::vector<uint32_t> out;
-    if (!topo) return out;
+    if (!fits(m)) return out;
     if (element == PolyElement::Faces) {
         for (uint32_t t = 0; t < faces.size() && t < m.triangleCount(); ++t)
             if (faces[t]) out.push_back(t);
@@ -327,7 +331,7 @@ std::vector<uint32_t> PolySelection::triangles(const Mesh& m) const {
 
 std::vector<uint32_t> PolySelection::edgeList(const Mesh& m) const {
     std::vector<uint32_t> out;
-    if (!topo) return out;
+    if (!fits(m)) return out;
     if (element == PolyElement::Edges) {
         for (uint32_t e = 0; e < edges.size(); ++e)
             if (edges[e]) out.push_back(e);
@@ -345,6 +349,32 @@ std::vector<uint32_t> PolySelection::edgeList(const Mesh& m) const {
     }
     sortUnique(out);
     return out;
+}
+
+glm::vec3 polyFaceCross(const Mesh& m, uint32_t t) {
+    const glm::uvec3 a = m.triangles[t];
+    const uint32_t u = m.quadPartnerAt(t);
+    if (u != Mesh::kNoQuad && u < m.triangleCount()) {
+        const glm::uvec3 b = m.triangles[u];
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t p = a[k], q = a[(k + 1) % 3], r = a[(k + 2) % 3];
+            if ((b.x == q || b.y == q || b.z == q) && (b.x == p || b.y == p || b.z == p)) { // the shared edge p -> q
+                uint32_t w = b.x;
+                for (uint32_t c : {b.x, b.y, b.z})
+                    if (c != p && c != q) w = c;
+                // The quad p, w, q, r (counter-clockwise like t): its diagonals p -> q and w -> r.
+                return 0.5f * glm::cross(m.positions[q] - m.positions[p], m.positions[r] - m.positions[w]);
+            }
+        }
+    }
+    return glm::cross(m.positions[a.y] - m.positions[a.x], m.positions[a.z] - m.positions[a.x]);
+}
+
+bool polyCornerOwned(const Mesh& m, uint32_t t, uint32_t v) {
+    const uint32_t u = m.quadPartnerAt(t);
+    if (u == Mesh::kNoQuad || u >= t) return true; // a plain triangle, or the lower half
+    const glm::uvec3 low = m.triangles[u];
+    return !(low.x == v || low.y == v || low.z == v);
 }
 
 std::vector<float> PolySelection::weights(const Mesh& m) const {
@@ -719,6 +749,30 @@ void registerPolySelectCommands(CommandRegistry& reg) {
                      return {false, "op must be point, edge, face, loop, ring, group, rect, grow, shrink, all, none, invert or info"};
                  return done();
              }});
+}
+
+glm::vec3 polySelectionNormal(const PolySelection& sel, const Mesh& m) {
+    if (sel.empty() || !sel.fits(m)) return glm::vec3(0.0f);
+    std::vector<uint8_t> use(m.triangleCount(), 0);
+    if (sel.element == PolyElement::Faces) {
+        for (uint32_t t : sel.triangles(m)) use[t] = 1;
+    } else {
+        std::vector<uint8_t> vert(m.vertexCount(), 0);
+        for (uint32_t v : sel.vertices(m)) vert[v] = 1;
+        for (size_t t = 0; t < m.triangleCount(); ++t) {
+            const glm::uvec3& f = m.triangles[t];
+            use[t] = vert[f.x] || vert[f.y] || vert[f.z];
+        }
+    }
+    glm::dvec3 sum(0.0);
+    for (size_t t = 0; t < m.triangleCount(); ++t) {
+        if (!use[t] || m.triangleHidden(uint32_t(t))) continue;
+        const glm::uvec3& f = m.triangles[t];
+        const glm::vec3 a = m.positions[f.x];
+        sum += glm::dvec3(glm::cross(m.positions[f.y] - a, m.positions[f.z] - a)); // twice the area along the normal
+    }
+    const double len = glm::length(sum);
+    return len > 1e-20 ? glm::vec3(sum / len) : glm::vec3(0.0f);
 }
 
 } // namespace sf

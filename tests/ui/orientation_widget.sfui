@@ -4,13 +4,13 @@
 # orbits, a double-click frames the model. The SculptForge layout shows it by default, the Classic layout keeps the
 # axes; the preference picks either, hides the corner, or moves it to the top right. Shots: hover looks, views,
 # light background, UI scale 200, the top right corner.
-run ui_look look=classic layout=classic
+run ui_look look=classic layout=classic view_figure=0
 run new_sphere subdivisions=4
 key f
 expect_value orientation_widget == 0        # Classic: the axes, as before
 expect_value corner_gizmo == 1
 expect_value axis_gizmo_length == 34
-run ui_look look=forge layout=sculptforge
+run ui_look look=forge layout=sculptforge view_figure=0
 expect_value orientation_widget == 1        # SculptForge: the widget
 expect_value corner_gizmo == 2
 expect_value axis_view == 2

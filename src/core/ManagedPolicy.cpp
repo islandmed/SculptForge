@@ -390,7 +390,7 @@ std::vector<std::string> mcpCategories(std::string_view name, const std::vector<
                                      "export_unreal"};
     static const char* kScripts[] = {"macro_run", "run_script", "python"};
     static const char* kBridges[] = {"bridge_send", "bridge_receive", "bridge_import", "bridge_export",
-                                     "blender_send", "blender_receive", "maya_send",     "maya_receive", "render_bridge"};
+                                     "blender_send", "blender_receive", "maya_send",     "maya_receive", "max_send", "max_receive", "render_bridge"};
     static const char* kAi[] = {"brush_ai", "image_to_3d", "text_to_3d", "comfyui_check"};
     auto in = [&](const auto& list) {
         for (const char* n : list)

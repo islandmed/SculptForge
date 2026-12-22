@@ -57,6 +57,13 @@ sets how much (from the discussions):
 It is a preference (saved automatically) and is saved with the project; from a script,
 `dyntopo smooth_remesh=0`.
 
+## A neck that Smooth thins to nothing
+
+With Dynamic on, Smooth can pinch a neck (a thin bridge between two lobes) down to a hair. The ring of triangles round it
+used to stay as slivers and knots. Now, when the ring has shrunk under a quarter of the triangle size, Smooth cuts it out and
+closes both ends, so the model ends in two clean, closed pieces (or one piece with the neck gone). Ctrl+Z undoes it with the
+stroke. To make the pieces separate Parts, use **Split parts** in the Parts panel afterwards.
+
 ## What it keeps and what it doesn't
 
 - **Symmetry.** With X (or Y, Z) symmetry on, both sides are remeshed together and get mirrored triangles, not

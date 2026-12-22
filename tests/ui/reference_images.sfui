@@ -5,6 +5,7 @@
 run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
 run new_sphere subdivisions=5
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 click "Render##palette.render"
 expect "Add images...##reference.add"
 expect "Front + side...##reference.pair"

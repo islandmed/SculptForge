@@ -75,6 +75,7 @@ expect_value camera_yaw != $yaw
 expect_value moved == 0
 # (It turned about the point under the pen, Orbit around the pointer: frame again for the steps below.)
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 
 # Out of range mid-stroke: the stroke still ends cleanly, as one undo step.
 pen_stroke 0.3 0.45 0.7 0.55 0.6 0.6 leave

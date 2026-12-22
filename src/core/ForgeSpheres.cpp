@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <cstdio>
 #include <limits>
 
@@ -384,14 +385,17 @@ int forgesphereMirror(const std::vector<ForgeSphere>& s, int i, const vec3& m) {
 bool forgesphereAdd(std::vector<ForgeSphere>& s, int parent, const vec3& at, float radius, Symmetry sym, int* added) {
     if (!validIndex(s, parent) || !(radius > 0.0f) || !std::isfinite(at.x + at.y + at.z)) return false;
     // Near a mirror plane the copy would overlap the sphere: snap onto the plane as one sphere instead, when the
-    // parent has no separate twin across it (a sphere off the plane keeps its own mirrored child).
+    // parent has no separate twin across it (a sphere off the plane keeps its own mirrored child). "Near" is within
+    // the new sphere's radius, but never more than half the parent's: a big child placed well off the plane (Child
+    // size 1.0 at x = 0.9 parent radii) is the pair it was put as.
+    const float snapWithin = std::min(radius, 0.5f * s[size_t(parent)].radius);
     vec3 center = at;
     const bool axes[3] = {sym.x, sym.y, sym.z};
     for (int a = 0; a < 3; ++a) {
         vec3 m(1.0f);
         m[a] = -1.0f;
         const int p = forgesphereMirror(s, parent, m);
-        if (axes[a] && std::abs(center[a]) < radius && (p < 0 || p == parent)) center[a] = 0.0f;
+        if (axes[a] && std::abs(center[a]) < snapWithin && (p < 0 || p == parent)) center[a] = 0.0f;
     }
     // Mirror parents come from the armature as it was, before the new spheres join it.
     std::vector<std::pair<int, vec3>> copies;
@@ -518,6 +522,42 @@ std::vector<ForgeSphere> forgespheresFromJson(const Json& json) {
     return s;
 }
 
+Json forgesphereNamesToJson(const std::vector<ForgeSphere>& s) {
+    if (std::none_of(s.begin(), s.end(), [](const ForgeSphere& z) { return !z.name.empty(); })) return Json();
+    Json out = Json::array();
+    for (const ForgeSphere& z : s) out.push(z.name);
+    return out;
+}
+
+void forgesphereNamesFromJson(std::vector<ForgeSphere>& s, const Json& json) {
+    if (!json.isArray() || json.size() != s.size()) return;
+    for (size_t i = 0; i < s.size(); ++i) {
+        // At most 64 bytes, cut on a UTF-8 character boundary, without control characters (a damaged or hostile file).
+        std::string n;
+        if (json[i].isString())
+            for (unsigned char c : json[i].asString())
+                if (c >= 0x20 && c != 0x7f) n += char(c);
+        if (n.size() > 64) {
+            size_t cut = 64;
+            while (cut > 0 && (static_cast<unsigned char>(n[cut]) & 0xC0) == 0x80) --cut;
+            n.resize(cut);
+        }
+        s[i].name = std::move(n);
+    }
+}
+
+int forgesphereNamed(const std::vector<ForgeSphere>& s, const std::string& name) {
+    if (name.empty()) return -1;
+    auto low = [](std::string t) {
+        for (char& c : t) c = char(std::tolower(static_cast<unsigned char>(c)));
+        return t;
+    };
+    const std::string want = low(name);
+    for (size_t i = 0; i < s.size(); ++i)
+        if (!s[i].name.empty() && low(s[i].name) == want) return int(i);
+    return -1;
+}
+
 namespace {
 
 constexpr const char* kNotForgeSphere = "The active Part is not a Forge Sphere Part (forgesphere_new makes one)";
@@ -540,7 +580,8 @@ CommandResult applyEdit(Document& doc, std::vector<ForgeSphere> s, const std::st
 
 std::string describe(const std::vector<ForgeSphere>& s, size_t i) {
     const ForgeSphere& z = s[i];
-    return std::to_string(i) + ": " + fmt("(%.4g, %.4g, %.4g) radius %.4g", z.center.x, z.center.y, z.center.z, z.radius) +
+    return std::to_string(i) + (z.name.empty() ? "" : " " + z.name) + ": " +
+           fmt("(%.4g, %.4g, %.4g) radius %.4g", z.center.x, z.center.y, z.center.z, z.radius) +
            (i == 0 ? " root" : ", from " + std::to_string(z.parent));
 }
 
@@ -677,6 +718,25 @@ void registerForgeSphereCommands(CommandRegistry& reg) {
                  else doc.removePart(from);
                  return {true, "Made \"" + name + "\" from the Forge Spheres: " + std::to_string(faces) + " faces"};
              }});
+}
+
+bool forgesphereOnRim(float distPx, float radiusPx, float uiScale) {
+    if (radiusPx < 16.0f * uiScale) return false;
+    const float band = std::min(0.15f * radiusPx, 8.0f * uiScale);
+    return distPx >= radiusPx - band;
+}
+
+float forgesphereChildRadius(float parentRadius, float size) {
+    return parentRadius * std::clamp(size, kForgeSphereChildSizeMin, kForgeSphereChildSizeMax);
+}
+
+std::vector<ForgeSphere> forgesphereInBetween(const ForgeSphere& parent, const ForgeSphere& child, int n) {
+    std::vector<ForgeSphere> out;
+    for (int k = 1; k <= n; ++k) {
+        const float t = float(k) / float(n + 1);
+        out.push_back({parent.center + (child.center - parent.center) * t, parent.radius + (child.radius - parent.radius) * t, -1});
+    }
+    return out;
 }
 
 } // namespace sf

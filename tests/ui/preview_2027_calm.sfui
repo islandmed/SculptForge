@@ -1,0 +1,106 @@
+# cold
+# The calm 2027 layout (owner 12-20): one home for each control, every panel on its own switch, one "more space" key, and each way back labeled.
+#   B: the Tool Shelf and the Stroke Dock (the family's brushes, the Library, the look tiles, Add / Sub, X Y Z, Size, Intensity, Falloff) over the view;
+#      the left rail and the brush row folded (edge grabbers), the mode row without what the dock has, the History strip a tab.
+#   More space (Shift+Tab): the shelf, rails, figure, gizmo and History away, the dock one pill with "Show panels"; the keys come back as they were.
+# Folds glide (~180 ms), they do not pop. Shots: ui-shots/preview_2027_calm/ (open, each panel folded, more space, back).
+run new_head
+ui_scale 100
+menu_size 0
+wait_idle 10
+run ui_2027 on=true light=false
+wait_idle 30
+expect_value calm_2027 == 1
+# The left shelf (2) and the bottom brush row (8) are folded; top and right stay.
+expect_value shelves_hidden == 10
+expect_value p27_shelf_w > 0
+expect_value p27_dock_w > 300
+expect_value p27_clear == 1
+shot 01_calm_open
+
+# The dock holds the family's brushes: a click on Clay (Build family) picks it.
+click "Brush##bar2027.brush"
+wait_idle 5
+expect_value bar_tray == 1
+click "##dock2027.brush0"
+wait_idle 5
+expect_value bar_tray == 0
+shot 02_brush_picked
+
+# The Tool Shelf folds on its own; the bar stays whatever the old Stroke Dock switch says.
+run ui_2027 dock=false
+wait 0.4
+expect_value p27_dock_t == 1
+expect_value p27_shelf_t == 1
+shot 03_bar_stays
+run ui_2027 dock=true shelf=false
+wait 0.4
+expect_value p27_dock_t == 1
+expect_value p27_shelf_t == 0
+shot 04_shelf_pill
+run ui_2027 shelf=true
+wait 0.4
+expect_value p27_shelf_t == 1
+
+# A fold glides: a few frames after the request the shelf is at neither end yet.
+run ui_2027 shelf=false
+wait 0.06
+expect_value p27_shelf_t > 0
+expect_value p27_shelf_t < 1
+wait 0.4
+run ui_2027 shelf=true
+wait 0.4
+
+# More space glides: the 3D view eases to its new room over the shell's 0.16 s instead of jumping (shell_motion on: a test has it off by default).
+shell_motion on
+key shift+tab
+wait 0.05
+expect_value more_space == 1
+shot 04b_more_space_mid
+wait 0.5
+key shift+tab
+wait 0.5
+shell_motion off
+expect_value more_space == 0
+
+# More space: one key, every panel away; the bar stays with its labeled Show panels, and the key or the button brings everything back.
+key shift+tab
+wait 0.5
+expect_value more_space == 1
+expect_value p27_shelf_t == 0
+expect_value p27_dock_t == 1
+expect_value focus_mode == 1
+shot 05_more_space
+click "##bar2027.showpanels"
+wait 0.5
+expect_value more_space == 0
+expect_value p27_shelf_t == 1
+expect_value p27_dock_t == 1
+expect_value p27_pill_t == 0
+shot 06_back
+key shift+tab
+wait 0.5
+key shift+tab
+wait 0.5
+expect_value more_space == 0
+
+# Light look and Compact density hold the same layout, nothing overlaps.
+run ui_2027 light=true
+wait_idle 10
+expect_value p27_clear == 1
+shot 06b_light
+run ui_2027 light=false
+wait_idle 10
+
+# The calm layout off: the full shelves are back, exactly as they were; the preview off restores Classic.
+run ui_2027 calm=false
+wait_idle 10
+expect_value calm_2027 == 0
+expect_value shelves_hidden == 0
+shot 07_calm_off
+run ui_2027 calm=true
+wait_idle 10
+expect_value shelves_hidden == 10
+run ui_2027 on=false
+wait_idle 10
+expect_value shelves_hidden == 0

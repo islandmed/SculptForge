@@ -46,6 +46,9 @@ public:
     // no per-triangle test, for callers that only need where the triangles are (texture painting's tiles).
     void forEachLeafInSphere(const glm::vec3& center, float radius,
                              const std::function<void(std::span<const uint32_t>)>& fn) const;
+    // The vertex nearest `point` within `maxDist` (UINT32_MAX when none), by a depth-first walk with a fixed stack: no heap
+    // allocation, and it leaves the leaves of the last queryVertices() alone (a bind-pose mirror asks per dab).
+    uint32_t nearestVertex(const Mesh& mesh, const glm::vec3& point, float maxDist) const;
     // Updates bounds after the given vertices moved. A few leaves grow their ancestors' bounds (conservatively,
     // which keeps queries correct); many leaves (a big brush) recompute their ancestors from their children, in
     // parallel.

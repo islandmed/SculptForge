@@ -213,6 +213,31 @@ size_t referenceGpuBytes(const std::vector<ReferenceImage>& refs) {
     return bytes;
 }
 
+void addViewStamp(std::vector<ReferenceImage>& stamps, Image&& picture) {
+    if (picture.empty()) return;
+    if (std::max(picture.width, picture.height) > kViewStampSide) picture = picture.downscaled(kViewStampSide);
+    while (int(stamps.size()) >= kMaxViewStamps) stamps.erase(stamps.begin());
+    ReferenceImage r;
+    r.image = std::make_shared<const Image>(std::move(picture));
+    r.name = "Frozen view";
+    r.mode = ReferenceMode::Behind;
+    r.opacity = 1.0f;
+    r.locked = true;
+    r.embed = false;
+    stamps.push_back(std::move(r));
+}
+
+void layoutViewStamps(std::vector<ReferenceImage>& stamps, float canvasAspect) {
+    constexpr float kHeight = 0.2f, kGap = 0.03f, kTop = 0.06f, kRight = 0.02f; // canvas fractions
+    for (size_t i = 0; i < stamps.size(); ++i) {
+        ReferenceImage& r = stamps[i];
+        const float halfW = 0.5f * kHeight * r.aspect() / std::max(canvasAspect, 1e-4f);
+        r.height = kHeight;
+        r.stretch = 1.0f;
+        r.center = {1.0f - kRight - halfW, kTop + 0.5f * kHeight + float(i) * (kHeight + kGap)};
+    }
+}
+
 Json referenceToJson(const ReferenceImage& r) {
     Json j = Json::object();
     j.set("name", r.name);

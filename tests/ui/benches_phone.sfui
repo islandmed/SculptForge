@@ -1,0 +1,20 @@
+# Benches on a phone (touch_display, CMake --size 1080x2400): no strip; one Bench button in the menu bar lists the Benches at
+# finger size. A tap switches; a long press on a Tool section's title offers Hide on this Bench (no right button on a finger).
+run new_head
+touch_display 1080 2400 262
+ui_scale auto
+run bench tabs=true touch=true beginner=true
+remember clipped_labels clip0
+expect "Sculpt##bench.chip"
+expect_not "Paint##bench.paint"            # (no strip on a phone)
+expect "Don't show again##hint.benches"   # (the first-use hint wraps to an upright phone, its button under it: artist-qa 12-06)
+shot phone_sculpt
+touch_tap "Sculpt##bench.chip"
+touch_tap "Paint##benchrow.paint"
+expect_value paint_mode == 1
+expect "Paint##bench.chip"
+expect_value clipped_labels <= $clip0
+shot phone_paint
+touch_tap "Paint##bench.chip"
+touch_tap "Sculpt##benchrow.sculpt"
+expect_value paint_mode == 0

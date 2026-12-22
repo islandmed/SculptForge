@@ -1,0 +1,50 @@
+# The Quick Menu's symmetry switches (a member's request): X, Y, Z and R in a row under the See-through slider, the same
+# switches as the toolbar buttons (one state), in the Classic and the SculptForge layout alike.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+camera 0 0
+expect_value symmetry_x == 1
+expect_value symmetry_y == 0
+expect_value symmetry_z == 0
+expect_value symmetry_radial == 0
+
+button_drag right 0.3 0.35 0.3 0.35 0.1
+expect_value quickmenu_open == 1
+expect "X##transform.symmetry_x"
+expect "Y##transform.symmetry_y"
+expect "Z##transform.symmetry_z"
+expect "R##transform.symmetry_radial"
+shot quickmenu_symmetry_classic
+
+click "X##transform.symmetry_x"
+expect_value symmetry_x == 0
+expect_value quickmenu_open == 1
+click "X##transform.symmetry_x"
+expect_value symmetry_x == 1
+click "Y##transform.symmetry_y"
+expect_value symmetry_y == 1
+click "Y##transform.symmetry_y"
+expect_value symmetry_y == 0
+click "Z##transform.symmetry_z"
+expect_value symmetry_z == 1
+click "Z##transform.symmetry_z"
+expect_value symmetry_z == 0
+click "R##transform.symmetry_radial"
+expect_value symmetry_radial > 0
+shot quickmenu_symmetry_radial
+click "R##transform.symmetry_radial"
+expect_value symmetry_radial == 0
+key escape
+expect_value quickmenu_open == 0
+
+# The X key and the menu agree (one switch), in the SculptForge layout too.
+run ui_look look=forge layout=sculptforge
+button_drag right 0.3 0.35 0.3 0.35 0.1
+expect_value quickmenu_open == 1
+shot quickmenu_symmetry_forge
+click "X##transform.symmetry_x"
+expect_value symmetry_x == 0
+key escape
+expect_value quickmenu_open == 0
+key x
+expect_value symmetry_x == 1

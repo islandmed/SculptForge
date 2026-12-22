@@ -4,6 +4,7 @@
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 click "Standard##brush.standard"
 click "Alpha##palette.alpha"
 wait 0.2

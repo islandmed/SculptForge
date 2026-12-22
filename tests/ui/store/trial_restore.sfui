@@ -1,0 +1,14 @@
+# Store build, a trial taken on this account earlier (another install): Restore purchases lists it and the app opens with the
+# days that are left, not a new seven. Billing builds only (CMakeLists.txt: SCULPTFORGE_STORE_BILLING; the desktop stand-in store,
+# app/StoreBilling.cpp: SF_STORE_FAKE_* switches, placeholder prices).
+env SF_STORE_FAKE_GATE 1
+env SF_STORE_FAKE_TRIAL 2
+env SF_STORE_FAKE_RESTORABLE trial
+run new_sphere subdivisions=3
+wait 1.2
+expect_value store_gate == 1
+touch_tap "Restore purchases##store.restore"
+wait 1.2
+expect_value store_gate == 0
+expect_value store_trial == 1
+expect_value store_trial_days == 5

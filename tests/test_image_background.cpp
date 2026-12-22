@@ -9,6 +9,7 @@
 #include "ai/ImageTo3DService.h"
 #include "core/Image.h"
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 
@@ -169,4 +170,51 @@ TEST(prepare_image_cuts_a_plain_backdrop_unless_turned_off) {
     CHECK(a.hasTransparency() && !b.hasTransparency()); // cut: transparent margins around the framed subject; off: the picture as it was
     std::error_code ec;
     std::filesystem::remove(path, ec);
+}
+
+TEST(prepare_image_keeps_the_aspect_for_a_local_workflow) {
+    // Member report: the square frame changed a piece's proportions. A wide subject on a transparent canvas, and a big wide
+    // picture: with keepAspect (ComfyUI) nothing is squared, cropped or stretched; the size cap is the setting's.
+    Image canvas = blank(1600, 1200, 0, 0, 0);
+    for (size_t i = 3; i < canvas.rgba.size(); i += 4) canvas.rgba[i] = 0;
+    for (int y = 500; y < 700; ++y)
+        for (int x = 400; x < 1000; ++x) { // 600 x 200: 3:1
+            put(canvas, x, y, 200, 90, 40);
+            canvas.rgba[(size_t(y) * size_t(canvas.width) + size_t(x)) * 4 + 3] = 255;
+        }
+    const auto tmp = std::filesystem::temp_directory_path();
+    const std::string wide = (tmp / "sf_aspect_wide.png").string(), big = (tmp / "sf_aspect_big.png").string();
+    std::string err;
+    CHECK(canvas.savePng(wide, err));
+    auto sent = [&](const std::string& path, bool cut, bool keep, int maxSide) {
+        std::string png;
+        Image out;
+        CHECK(ai::prepareImagePng(path, png, err, cut, keep, maxSide));
+        CHECK(Image::decode(reinterpret_cast<const unsigned char*>(png.data()), png.size(), out, err));
+        return out;
+    };
+    const Image square = sent(wide, true, false, 1024);
+    CHECK(square.width == square.height); // the hosted services: as before
+    const Image kept = sent(wide, true, true, 1024);
+    CHECK(kept.width > kept.height && kept.width <= 1024); // not squared
+    int x0 = kept.width, x1 = -1, y0 = kept.height, y1 = -1; // the subject inside: exactly 600 x 200, an even margin all round
+    for (int y = 0; y < kept.height; ++y)
+        for (int x = 0; x < kept.width; ++x)
+            if (alphaAt(kept, x, y) > 8) {
+                x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+            }
+    CHECK(x1 - x0 + 1 == 600 && y1 - y0 + 1 == 200);
+    CHECK(std::abs(x0 - (kept.width - 1 - x1)) <= 1 && std::abs(y0 - (kept.height - 1 - y1)) <= 1 && x0 == y0);
+    CHECK(kept.rgba.size() == size_t(kept.width) * size_t(kept.height) * 4);
+
+    const Image wideBig = blank(3000, 1500, 90, 120, 160);
+    CHECK(wideBig.savePng(big, err));
+    const Image at1024 = sent(big, false, true, 1024), at2048 = sent(big, false, true, 2048);
+    CHECK(at1024.width == 1024 && at1024.height == 512);
+    CHECK(at2048.width == 2048 && at2048.height == 1024);
+    const Image beyond = sent(big, false, true, 9999); // (the cap is clamped to 2048)
+    CHECK(beyond.width == 2048);
+    std::error_code ec;
+    std::filesystem::remove(wide, ec);
+    std::filesystem::remove(big, ec);
 }

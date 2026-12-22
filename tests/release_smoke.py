@@ -4,7 +4,8 @@
 #
 # Release smoke test for a packaged sculptforge-cli (.github/workflows/release.yml runs it on every installed or
 # unpacked package before anything is published; ctest runs it on the build tree): open a model, sculpt one stroke,
-# save a project, open that project again and check that it holds the sculpted mesh. Then the MCP server (--mcp): the
+# save a project, open that project again and check that it holds the sculpted mesh, and write a picture of it
+# (save_image; a missing model is a non-zero exit). Then the MCP server (--mcp): the
 # handshake, the tools and recipes, a tool call and a viewport_image picture, as an AI client would.
 #
 #   python3 tests/release_smoke.py --cli path/to/sculptforge-cli [--out DIR]
@@ -113,6 +114,19 @@ def main():
         failures.append("the stroke moved no vertex")
     if va != vr:
         failures.append("the reopened project's mesh differs from the one saved")
+    picture = os.path.join(out, "after.png")
+    if os.path.exists(picture):
+        os.remove(picture)
+    run(a.cli, f'open path="{project}"; save_image path="{picture}" size=256 preset=front')
+    with open(picture, "rb") as f:
+        head = f.read(24)
+    if head[:8] != b"\x89PNG\r\n\x1a\n" or head[16:24] != (256).to_bytes(4, "big") * 2:
+        failures.append(f"save_image did not write a 256 px PNG: {head!r}")
+    missing = os.path.join(out, "no-such-model.obj")
+    bad = subprocess.run([a.cli, "-c", f'open path="{missing}"; save_image path="{picture}"'],
+                         capture_output=True, text=True, timeout=300)
+    if bad.returncode == 0 or "error" not in bad.stderr:
+        failures.append(f"a missing model should be an error and a non-zero exit: {bad.returncode} {bad.stderr[-300:]}")
     failures += mcp_check([a.cli])
     for f in failures:
         print("FAILED:", f)
