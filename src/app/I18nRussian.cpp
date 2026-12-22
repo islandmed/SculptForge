@@ -2646,6 +2646,7 @@ constexpr Entry kRussian[] = {
     {"How strongly the brush changes the surface.", "Насколько сильно кисть изменяет поверхность."},
     {"How strongly painting colours the surface.", "Насколько сильно рисование окрашивает поверхность."},
     // --- LibraryBrowser.cpp (tools/i18n/coverage.py) ---
+    {"Close the Library (Esc)", "Закрыть Библиотеку (Esc)"},
     {"Library tabs", "Вкладки Библиотеки"},
     {"What the Library shows: projects, models, brushes, alphas, materials, images, splats, snapshots, recent files "
      "and packs.",

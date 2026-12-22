@@ -2225,6 +2225,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Colour intensity", "色彩強度"},
     {"How strongly painting colours the surface.", "繪製為表面上色的強度。"},
     // --- LibraryBrowser.cpp (tools/i18n/coverage.py) ---
+    {"Close the Library (Esc)", "關閉資源庫 (Esc)"},
     {"Library tabs", "資源庫分頁"},
     {"What the Library shows: projects, models, brushes, alphas, materials, images, splats, snapshots, recent files "
      "and packs.",

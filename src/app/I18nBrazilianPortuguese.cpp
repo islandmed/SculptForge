@@ -1832,6 +1832,7 @@ constexpr Entry kPortuguese[] = {
     {"Below 0: a broad, hard tip. Above 0: a soft point.", "Abaixo de 0: uma ponta larga e rígida. Acima de 0: uma ponta suave."},
     {"How strongly the brush changes the surface.", "Com que intensidade o pincel altera a superfície."},
     {"How strongly painting colours the surface.", "Com que intensidade a pintura colore a superfície."},
+    {"Close the Library (Esc)", "Fechar a Biblioteca (Esc)"},
     {"Library tabs", "Abas da Biblioteca"},
     {"What the Library shows: projects, models, brushes, alphas, materials, images, splats, snapshots, recent files and packs.", "O que a Biblioteca exibe: projetos, modelos, pincéis, alfas, materiais, imagens, splats, capturas, arquivos recentes e pacotes."},
     {"Hide the Library (comma toggles it; Esc closes it).", "Oculte a Biblioteca (vírgula alterna; Esc fecha)."},
