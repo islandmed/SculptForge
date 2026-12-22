@@ -8,9 +8,11 @@
 #   mac_timing.sh done                exit 0 when they have ended
 #   mac_timing.sh collect SHA         the verdict, when the PC is through: never waits for the Mac (GRACE s for one that is just ending),
 #                                     a job still running is stopped. Prints it, notes it, and exits 1 only on red
+#   mac_timing.sh abort SHA           the stage ended before collect: stops the job ("stopped", no entry for the two in a row); one that has
+#                                     its answer is collected all the same
 #   mac_timing.sh report SHA          the verdict once more, for the end of the stage (nothing when there is none)
-# green = the gate said so and pc.sh ended with 0. NOT RUN = the Mac did not answer, was busy, or was not through in time: never green.
-# Anything else is red: a slowdown, but also a build that fails on the Mac.
+# A "timing gate: RED" line is red, however the job ended. green = the gate said so and pc.sh ended with 0. NOT RUN = the Mac did not answer,
+# went away during the run, was busy, or was not through in time: never green. Anything else is red, such as a build that fails on the Mac.
 # Two stages in a row without a run wake input: somebody has to open the Mac (cto 12-22).
 # STAGE_MAC_TIMING_TEST: another command (tests), run in this checkout.
 set -uo pipefail
@@ -61,15 +63,20 @@ collect)
     [ "${started_for:-}" = "$sha" ] || { echo "strict speed checks on the Mac: NOT RUN (never started for ${sha:0:8})"; exit 0; }
     for _ in $(seq "$GRACE"); do running || break; sleep 1; done
     verdict=red why="see $D/log"
-    if [ ! -e "$D/rc" ]; then
-        verdict=not-run why="not through when the PC was: $(tail -n 1 "$D/log" 2>/dev/null | cut -c1-120)"
-        running && stop
-    elif rc=$(cat "$D/rc"); [ "$rc" = 0 ] && grep -q '^timing gate: green' "$D/log"; then
-        verdict=green why=$(sed -n 's/^timing gate: green: //p' "$D/log" | tail -n 1)
-    elif grep -q '^timing gate: RED' "$D/log"; then # before NOT RUN: pc.sh repeats a failed test to show its output, maybe on a busy Mac by then
+    rc=$(cat "$D/rc" 2>/dev/null)
+    [ -n "$rc" ] || { running && stop; }
+    if grep -q '^timing gate: RED' "$D/log" 2>/dev/null; then # first: pc.sh repeats a failed test to show its output, maybe on a busy Mac by then
         why=$(sed -n 's/^timing gate: RED: //p' "$D/log" | tail -n 1)
+    elif [ -z "$rc" ]; then
+        verdict=not-run why="not through when the PC was: $(tail -n 1 "$D/log" 2>/dev/null | cut -c1-120)"
+    elif [ "$rc" = 0 ] && grep -q '^timing gate: green' "$D/log"; then
+        verdict=green why=$(sed -n 's/^timing gate: green: //p' "$D/log" | tail -n 1)
     elif [ "$rc" = 3 ]; then
         verdict=not-run why="the Mac did not answer"
+    elif [ "$rc" = 4 ] || [ "$rc" = 255 ]; then # pc.sh: lost during the tests, ssh gone during the build (a closed lid)
+        verdict=not-run why="the Mac went away during the run"
+    elif [ "$rc" = 6 ]; then
+        verdict=not-run why="the run hung on the Mac"
     elif grep -q '^timing gate: NOT RUN' "$D/log"; then
         verdict=not-run why=$(sed -n 's/^timing gate: NOT RUN: //p' "$D/log" | tail -n 1)
     fi
@@ -81,6 +88,13 @@ collect)
     "$0" report "$sha"
     [ $verdict != red ]
     ;;
+abort)
+    { [ -e "$D/for" ] && [ "$(cut -f1 "$D/for")" = "$2" ] && [ ! -e "$D/verdict" ]; } || exit 0
+    if [ -e "$D/rc" ] || grep -q '^timing gate: RED' "$D/log" 2>/dev/null; then SF_MAC_TIMING_GRACE=0 "$0" collect "$2"; exit 0; fi
+    running && stop
+    printf '%s\tstopped\tstopped, the stage ended first\n' "$2" > "$D/verdict"
+    "$0" report "$2"
+    ;;
 report)
     [ -e "$D/verdict" ] && IFS=$'\t' read -r sha verdict why < "$D/verdict"
     [ "${sha:-}" = "$2" ] || exit 0
@@ -88,7 +102,7 @@ report)
     echo "strict speed checks on the Mac for ${sha:0:8}: $verdict ($why)"
     ;;
 *)
-    sed -n '6,16s/^# \{0,1\}//p' "$0"
+    sed -n '6,18s/^# \{0,1\}//p' "$0"
     exit 2
     ;;
 esac

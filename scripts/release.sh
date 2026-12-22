@@ -233,6 +233,7 @@ hold_main_lift() {
 stage_exit() {
     local rc=$1
     rm -rf "$work"
+    [ -z "${MAC_TIMING_SHA:-}" ] || tools/release/mac_timing.sh abort "$MAC_TIMING_SHA" | sed 's/^/   /' >&2 # (a stage that died before its verdict)
     [ "$(cut -d" " -f1 "$STAGING_LOCK" 2>/dev/null)" = $$ ] && rm -f "$STAGING_LOCK"
     if [ "$rc" != 0 ] && [ -z "$HOTFIX" ] && hold_is_release; then
         printf '\033[1;31m%s\033[0m\n' "hold-main stays set (main must not move under an unfinished stage of $V): fix it and run the stage again; to give up on $V: rm $HOLD_MAIN" >&2
@@ -1033,7 +1034,7 @@ step_stage() {
     # stage never waits for it (tools/release/mac_timing.sh). STAGE_MAC_TIMING_TEST: another command, or empty for none, as STAGE_NOTES_TEST.
     local mac=""
     if ! timing_skipped && [ -n "${STAGE_MAC_TIMING_TEST-${STAGE_WITH-default}}" ]; then
-        mac=1; tools/release/mac_timing.sh start "$sha" "$V"
+        mac=1 MAC_TIMING_SHA=$sha; tools/release/mac_timing.sh start "$sha" "$V"
     fi
     # The tests that read the release's own words, on the PC before anything is pushed: 0.16.20's one What's New card broke a UI test and
     # the stage said so only after 100 minutes of CI. Also when the full PC suite is reused above (that run had the notes unwritten).
