@@ -9678,7 +9678,7 @@ constexpr Entry kRussian[] = {
     {"Done pushing",
      "Завершить сдвиг"},
     {"Drag on the model and the surface along the whole curve moves as one piece: up pulls it out, down pushes it in. Width and Taper ends shape it. Press again or Esc to stop.",
-     "Тяните по модели, и поверхность вдоль всей кривой сдвинется целиком: вверх — вытягивает наружу, вниз — вдавливает внутрь. «Ширина» и «Сужение концов» задают форму. Нажмите ещё раз или Esc, чтобы остановить."},
+     "Тяните по модели, и поверхность вдоль всей кривой сдвинется целиком: вверх вытягивает наружу, вниз вдавливает внутрь. «Ширина» и «Сужение концов» задают форму. Нажмите ещё раз или Esc, чтобы остановить."},
     {"Give the selected points (all with none selected) the smooth curve's own handles again, undoing handles you dragged or a Resample set. Select a point of a Smooth curve to see its two handles; drag one to bend the curve.",
      "Возвращает выбранным точкам (или всем, если ничего не выбрано) исходные рычаги плавной кривой, отменяя перемещённые вручную или заданные командой «Пересэмплировать». Выберите точку плавной кривой, чтобы увидеть два её рычага; потяните любой из них, чтобы изогнуть кривую."},
     {"Push along curve",
@@ -9700,7 +9700,7 @@ constexpr Entry kRussian[] = {
     {"The push eases to nothing towards both ends of the curve.",
      "Сдвиг плавно сходит на нет к обоим концам кривой."},
     {"Then drag on the model: the surface along the whole curve moves as one piece, up to pull out, down to push in. Width sets how far it reaches. One undo step, and Stroke follows curve covers it too.",
-     "Затем тяните по модели: поверхность вдоль всей кривой движется целиком — вверх вытягивает наружу, вниз вдавливает внутрь. «Ширина» задаёт радиус воздействия. Один шаг отмены, и «Штрих следует за кривой» тоже это поддерживает."},
+     "Затем тяните по модели: поверхность вдоль всей кривой движется целиком; вверх вытягивает наружу, вниз вдавливает внутрь. «Ширина» задаёт радиус воздействия. Один шаг отмены, и «Штрих следует за кривой» тоже это поддерживает."},
 };
 
 } // namespace
