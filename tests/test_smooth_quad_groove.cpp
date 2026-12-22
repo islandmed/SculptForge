@@ -110,6 +110,7 @@ TEST(smooth_invariant_quad_remesh_groove_is_relaxed_not_stretched) {
     o.adaptive = adaptive;
     o.symmetryAxis = 0;
     o.measureQuality = false;
+    if (std::getenv("SF_QG_LAYOUT")) o.layoutQuads = std::atoi(std::getenv("SF_QG_LAYOUT"));
     Mesh quad;
     std::string err;
     QRemeshStats st;

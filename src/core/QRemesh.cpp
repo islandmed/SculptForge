@@ -14,6 +14,7 @@
 #include "core/Parallel.h"
 #include "core/QRemeshInternal.h"
 #include "core/SurfaceQuery.h"
+#include "core/ThreadPool.h"
 #include "core/Voxel.h"
 
 #include <algorithm>
@@ -2339,7 +2340,9 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         if (opt.method == QRemeshMethod::V2) {
             qr::FieldPieceResult fr;
             bool cancelled = false;
-            const bool ok = qr::remeshPieceV2(parts[i], axis, want, opt, diag, guides, pieceReport, fr, cancelled);
+            const bool ok = opt.layoutQuads > 0
+                                ? qr::remeshPieceLayered(parts[i], axis, want, opt, diag, guides, pieceReport, fr, cancelled)
+                                : qr::remeshPieceV2(parts[i], axis, want, opt, diag, guides, pieceReport, fr, cancelled);
             if (cancelled) {
                 error = "Quad Remesh cancelled";
                 return false;
@@ -2545,61 +2548,85 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
 
 TopologyReport topologyReport(const Mesh& mesh) {
     TopologyReport r;
-    // Faces as exported: quads once, triangles.
-    std::vector<std::vector<uint32_t>> faces;
+    // Faces as exported: quads once, triangles (w: kNone). Then per vertex its corners (previous, next), in face order: each
+    // edge is counted at its lower vertex and each fan walked at its own, so there is no map over the edges (a 10M-triangle
+    // sculpt has 15M of them, and this runs before and after every Quad Remesh).
+    std::vector<glm::uvec4> faces;
+    faces.reserve(mesh.triangleCount());
+    const size_t nv = mesh.vertexCount();
+    std::vector<uint32_t> off(nv + 1, 0);
     for (uint32_t t = 0; t < mesh.triangleCount(); ++t) {
         glm::uvec4 f;
         const int n = mesh.exportFace(t, f);
         if (n == 0) continue;
-        faces.push_back(n == 4 ? std::vector<uint32_t>{f.x, f.y, f.z, f.w} : std::vector<uint32_t>{f.x, f.y, f.z});
+        if (n != 4) f.w = kNone;
+        faces.push_back(f);
         ++(n == 4 ? r.quads : r.triangles);
+        for (int k = 0; k < (n == 4 ? 4 : 3); ++k) ++off[f[k] + 1];
     }
     r.faces = faces.size();
-    // Directed edge counts.
-    std::unordered_map<uint64_t, std::pair<int, int>> edges; // key (min,max) -> (uses a->b with a<b, uses b->a)
-    for (const auto& f : faces)
-        for (size_t k = 0; k < f.size(); ++k) {
-            const uint32_t a = f[k], b = f[(k + 1) % f.size()];
-            auto& e = edges[edgeKey(a, b)];
-            ++(a < b ? e.first : e.second);
+    for (size_t v = 0; v < nv; ++v) off[v + 1] += off[v];
+    using Corner = std::pair<uint32_t, uint32_t>;
+    std::vector<Corner> corners(off[nv]);
+    {
+        std::vector<uint32_t> fill(off.begin(), off.end() - 1);
+        for (const glm::uvec4& f : faces) {
+            const int n = f.w == kNone ? 3 : 4;
+            for (int k = 0; k < n; ++k) corners[fill[f[k]]++] = {f[(k + n - 1) % n], f[(k + 1) % n]};
         }
-    std::vector<std::vector<std::pair<uint32_t, uint32_t>>> fan(mesh.vertexCount()); // per vertex: (prev, next) corners
-    for (const auto& f : faces)
-        for (size_t k = 0; k < f.size(); ++k)
-            fan[f[k]].push_back({f[(k + f.size() - 1) % f.size()], f[(k + 1) % f.size()]});
-    for (auto& [key, e] : edges) {
-        const int total = e.first + e.second;
-        if (total == 1) ++r.boundaryEdges;
-        else if (total > 2 || e.first != 1 || e.second != 1) ++r.nonManifoldEdges;
     }
-    // A manifold vertex's corners chain into one fan (a cycle inside, a path on a boundary).
-    for (uint32_t v = 0; v < fan.size(); ++v) {
-        const auto& c = fan[v];
-        if (c.size() < 2) continue;
-        std::unordered_map<uint32_t, size_t> byNext; // corner whose "next" is u
-        for (size_t i = 0; i < c.size(); ++i) byNext[c[i].second] = i;
-        std::vector<uint8_t> seen(c.size(), 0);
-        size_t start = 0;
-        // Start from a corner whose prev neighbour isn't any corner's next (a boundary end), if any.
-        for (size_t i = 0; i < c.size(); ++i) {
-            bool hasPrev = false;
-            for (size_t j = 0; j < c.size(); ++j) hasPrev |= c[j].first == c[i].second;
-            if (!hasPrev) start = i;
+    constexpr size_t kBlock = 16384;
+    std::vector<TopologyReport> parts((nv + kBlock - 1) / kBlock);
+    poolFor(nv, [&](size_t b, size_t e) {
+        TopologyReport& part = parts[b / kBlock];
+        std::vector<std::pair<uint32_t, uint8_t>> ends; // the edges from v up: (other end, 1 when a face runs it from v)
+        std::vector<Corner> byNext;                     // (next, corner), the last corner of equal ones
+        std::vector<uint8_t> seen;
+        for (size_t v = b; v < e; ++v) {
+            const Corner* c = corners.data() + off[v];
+            const size_t n = off[v + 1] - off[v];
+            ends.clear();
+            for (size_t i = 0; i < n; ++i) {
+                if (c[i].second > v) ends.push_back({c[i].second, uint8_t(1)});
+                if (c[i].first > v) ends.push_back({c[i].first, uint8_t(0)});
+                if (c[i].second == v) ends.push_back({uint32_t(v), uint8_t(0)}); // (a face with a vertex twice)
+            }
+            std::sort(ends.begin(), ends.end());
+            for (size_t i = 0; i < ends.size();) {
+                size_t j = i, forward = 0;
+                while (j < ends.size() && ends[j].first == ends[i].first) forward += ends[j++].second;
+                if (j - i == 1) ++part.boundaryEdges;
+                else if (j - i > 2 || forward != 1) ++part.nonManifoldEdges;
+                i = j;
+            }
+            // A manifold vertex's corners chain into one fan (a cycle inside, a path on a boundary).
+            if (n < 2) continue;
+            byNext.clear();
+            for (size_t i = 0; i < n; ++i) byNext.push_back({c[i].second, uint32_t(i)});
+            std::sort(byNext.begin(), byNext.end());
+            auto withNext = [&](uint32_t u) { // the corner whose "next" is u, or n
+                const auto it = std::upper_bound(byNext.begin(), byNext.end(), Corner{u, kNone});
+                return it == byNext.begin() || (it - 1)->first != u ? n : size_t((it - 1)->second);
+            };
+            size_t start = 0; // a corner whose next neighbour isn't any corner's previous (a boundary end), if any
+            for (size_t i = 0; i < n; ++i) {
+                bool hasPrev = false;
+                for (size_t j = 0; j < n && !hasPrev; ++j) hasPrev = c[j].first == c[i].second;
+                if (!hasPrev) start = i;
+            }
+            seen.assign(n, 0);
+            size_t walked = 0;
+            for (size_t cur = start; cur < n && !seen[cur]; cur = withNext(c[cur].first)) seen[cur] = 1, ++walked;
+            if (walked != n) ++part.nonManifoldVertices;
         }
-        size_t walked = 0, cur = start;
-        while (!seen[cur]) {
-            seen[cur] = 1;
-            ++walked;
-            // The corner across the edge (v, c[cur].first): it has that vertex as its "next".
-            auto it = byNext.find(c[cur].first);
-            if (it == byNext.end()) break;
-            cur = it->second;
-        }
-        if (walked != c.size()) ++r.nonManifoldVertices;
+    }, kBlock);
+    for (const TopologyReport& part : parts) {
+        r.boundaryEdges += part.boundaryEdges;
+        r.nonManifoldEdges += part.nonManifoldEdges;
+        r.nonManifoldVertices += part.nonManifoldVertices;
     }
     return r;
 }
-
 
 namespace {
 

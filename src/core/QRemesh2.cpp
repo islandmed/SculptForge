@@ -1180,13 +1180,13 @@ bool quadsManifold(size_t nv, const std::vector<glm::uvec4>& quads, const std::v
 
 bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QRemeshOptions& opt, float diag,
                      const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
-                     FieldPieceResult& out, bool& cancelled, float density);
+                     FieldPieceResult& out, bool& cancelled, float density, const TriangleBVH* prebuilt);
 
 } // namespace
 
 bool remeshPieceV2(const WorkMesh& piece, int axis, double wantQuads, const QRemeshOptions& opt, float diag,
                    const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
-                   FieldPieceResult& out, bool& cancelled) {
+                   FieldPieceResult& out, bool& cancelled, const TriangleBVH* surface) {
     for (const QRemeshGuide& g : guides)
         if (!std::getenv("SF_QR2_LOOPS") && (g.closed || (axis >= 0 && g.points.size() >= 2 && std::abs(g.points.front()[axis]) < 1e-5f * diag &&
                          std::abs(g.points.back()[axis]) < 1e-5f * diag))) { // a loop across the symmetry plane, halved
@@ -1207,7 +1207,7 @@ bool remeshPieceV2(const WorkMesh& piece, int axis, double wantQuads, const QRem
     for (int i = dense ? 1 : 0; i < 3; ++i) {
         const float d = densities[i];
         out = FieldPieceResult{};
-        const bool ok = remeshPieceOnce(piece, axis, wantQuads, opt, diag, guides, report, out, cancelled, d);
+        const bool ok = remeshPieceOnce(piece, axis, wantQuads, opt, diag, guides, report, out, cancelled, d, surface);
         if (cancelled) return false;
         if (!ok && out.why == "hard edges") continue;
         if (!ok && out.why == "proxy overgrown") return false; // (finer densities only grow it more: the legacy method)
@@ -1221,7 +1221,7 @@ namespace {
 
 bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QRemeshOptions& opt, float diag,
                      const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
-                     FieldPieceResult& out, bool& cancelled, float density) {
+                     FieldPieceResult& out, bool& cancelled, float density, const TriangleBVH* prebuilt) {
     static const bool timing = std::getenv("SF_QREMESH_TIMING") != nullptr;
     const auto start = std::chrono::steady_clock::now();
     auto mark = [&](const char* what) {
@@ -1263,8 +1263,9 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
     const float curvRadius = tune("SF_QR2_CURV", 1.0f) * h0;
 
     // Source structures: the surface, its feature lines.
-    TriangleBVH surface;
-    if (!surface.build(piece.P, piece.T, [&] { return !isCancelled(); })) return false; // (half a second at 5M: Cancel lands inside)
+    TriangleBVH built;
+    if (!prebuilt && !built.build(piece.P, piece.T, [&] { return !isCancelled(); })) return false; // (half a second at 5M: Cancel lands inside)
+    const TriangleBVH& surface = prebuilt ? *prebuilt : built;
     mark("surface bvh");
     if (isCancelled()) return false;
     const float sharpCos = opt.detectEdges ? std::cos(glm::radians(60.0f)) : 2.0f;
@@ -1289,6 +1290,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
             const bool border = !open && opt.keepGroups && piece.group[e.t0] != piece.group[e.t1];
             if (open || border) {
                 segA.push_back(piece.P[e.a]), segB.push_back(piece.P[e.b]);
+                if (open) out.openA.push_back(piece.P[e.a]), out.openB.push_back(piece.P[e.b]);
                 continue;
             }
             if (sharpCos < 1.0f && glm::dot(fn[e.t0], fn[e.t1]) < sharpCos) sharpEdges.push_back(i);
@@ -1347,6 +1349,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
     if (isCancelled()) return false;
     SegmentBVH features;
     if (!segA.empty()) features.build(segA, segB);
+    out.lineA = std::move(segA), out.lineB = std::move(segB);
     mark("features");
     if (!step(0.08f)) return false;
 
@@ -1357,6 +1360,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
     ps.features = features.empty() ? nullptr : &features;
     ps.sharp = std::move(sharp);
     ps.keepGroups = opt.keepGroups;
+    ps.blocksFromSurface = opt.layoutQuads > 0;
     ps.cancelled = isCancelled;
     // About three proxy edges per quad edge, at most ~400k proxy triangles.
     const float minEdge = float(std::sqrt(area / (0.433 * 400000.0)));
@@ -1661,6 +1665,8 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
     applyGuides(proxy, guides, opt.guideStrength, h0, fs, frames);
     if (!guides.empty()) {
         frames.build(proxy);
+        for (uint32_t c = 0; c < proxy.guide.size(); ++c)
+            if (proxy.guide[c]) out.lineA.push_back(proxy.P[proxy.T[c / 3][c % 3]]), out.lineB.push_back(proxy.P[proxy.T[c / 3][(c % 3 + 1) % 3]]);
         mark("guides");
     }
 

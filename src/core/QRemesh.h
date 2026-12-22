@@ -57,8 +57,14 @@ constexpr int kQRemeshCheckedTarget = 100;
 constexpr float kQRemeshLowMaxDistance = 9.0f; // the largest distance to the sculpt a low-target result may have, % of its bounding-box diagonal
 constexpr int kQRemeshRaiseCap = 140; // a raised target stops here at the latest (a head blockout needs 60-130 on the way)
 
+constexpr int kQRemeshLayoutQuads = 24000;
+
 struct QRemeshOptions {
     QRemeshMethod method = QRemeshMethod::V2;
+    // Quad Remesh 2 at a high Target as a coarse layout of about this many quads refined into grids
+    // (core/QRemeshLayered.cpp). 0 = off, while it is measured against the one-map method (sf_remesh_bench --layered).
+    // kQRemeshLayoutQuads is a size one map does cleanly.
+    int layoutQuads = 0;
     int targetQuads = 5000;  // the classic Target Quads Count (here in polygons, not thousands)
     float adaptive = 0.5f;   // Size Variation: 0 = even quads, 1 = sizes follow the curvature strongly
     bool keepGroups = false; // edge loops along face group borders; the result keeps the groups

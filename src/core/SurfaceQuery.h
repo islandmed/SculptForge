@@ -65,6 +65,8 @@ public:
 
     const std::vector<glm::vec3>& positions() const { return positions_; }
     const std::vector<glm::uvec3>& triangles() const { return triangles_; }
+    // The triangles in the tree's order: equal runs of it are compact blocks of the surface (median splits).
+    const std::vector<uint32_t>& order() const { return bvh_.order(); }
     glm::vec3 faceNormal(uint32_t t) const;
 
 private:

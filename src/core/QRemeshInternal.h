@@ -20,6 +20,10 @@
 #include <string>
 #include <vector>
 
+namespace sf {
+class TriangleBVH;
+}
+
 namespace sf::qr {
 
 // A piece of the sculpt being remeshed (triangles), in the working frame (with symmetry: the half on the + side of
@@ -48,13 +52,23 @@ struct FieldPieceResult {
     size_t singularities = 0;    // cross-field singularities (the poles the layout needs)
     size_t proxyTriangles = 0;
     size_t flippedTriangles = 0; // proxy triangles the map turned over (should be ~0)
+    std::vector<glm::vec3> lineA, lineB; // the piece's feature lines (segments): open edges, group borders, hard edges, guides
+    std::vector<glm::vec3> openA, openB; // ... the open edges among them (the symmetry cut's included)
     std::string why;             // why the piece fell back to the legacy method
 };
 
 // False with `cancelled` set when the progress callback asked to stop, false with `why` when the method could not
-// build a good result (the caller then uses the legacy method on that piece).
+// build a good result (the caller then uses the legacy method on that piece). `surface`: the piece's own tree, when the
+// caller has it already.
 bool remeshPieceV2(const WorkMesh& piece, int axis, double wantQuads, const QRemeshOptions& opt, float diag,
                    const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
-                   FieldPieceResult& out, bool& cancelled);
+                   FieldPieceResult& out, bool& cancelled, const TriangleBVH* surface = nullptr);
+
+// The same at a high Target (QRemeshOptions::layoutQuads, core/QRemeshLayered.cpp): a layout of some ten thousand quads from
+// remeshPieceV2, each refined into n x n on the sculpt. A low Target goes to remeshPieceV2 as it is. False only when
+// cancelled or when the piece has no area: a layout that doesn't come out clean is replaced by one that can't fail.
+bool remeshPieceLayered(const WorkMesh& piece, int axis, double wantQuads, const QRemeshOptions& opt, float diag,
+                        const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
+                        FieldPieceResult& out, bool& cancelled);
 
 } // namespace sf::qr
