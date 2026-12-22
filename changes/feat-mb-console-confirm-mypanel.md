@@ -8,7 +8,7 @@ added: |
   Both are also in Search (F3).
   **Don't ask again until I quit** (thanks to a member on Discord) in the Delete Part, Merge Down, Merge Visible and Cancel Pose pop-ups
   skips that confirmation for the session; Cancel never switches it off. **Edit > Preferences > Interface** has
-  **Ask before deleting a Part or discarding a pose** and **Ask before merging Parts** to turn each off for good or back on.
+  **Ask before deleting Parts** and **Ask before merging Parts** to turn each off for good or back on.
 changed: |
   My Panel's right-click entry now names the item it removes (thanks to a member on Discord), such as **Remove Create cube from My Panel**.
 testers:

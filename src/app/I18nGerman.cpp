@@ -9774,7 +9774,7 @@ constexpr Entry kGerman[] = {
     {"Trim", "Kappen"},
     {"Remove %s from My Panel", "%s aus \"Mein Panel\" entfernen"},
     {"Don't ask again until I quit", "Bis zum Beenden nicht mehr fragen"},
-    {"Ask before deleting a Part or discarding a pose", "Vor dem Löschen eines Teils oder Verwerfen einer Pose fragen"},
+    {"Ask before deleting Parts", "Vor dem Löschen von Teilen fragen"},
     {"Ask before merging Parts", "Vor dem Zusammenführen von Teilen fragen"},
     {"Copy all", "Alles kopieren"},
     {"Copy selection", "Auswahl kopieren"},

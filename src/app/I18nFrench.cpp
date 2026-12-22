@@ -9894,7 +9894,7 @@ constexpr Entry kFrench[] = {
     {"Trim", "Rogner"},
     {"Remove %s from My Panel", "Retirer %s de Mon Panneau"},
     {"Don't ask again until I quit", "Ne plus demander jusqu'à la fermeture"},
-    {"Ask before deleting a Part or discarding a pose", "Demander avant de supprimer une pièce ou d'abandonner une pose"},
+    {"Ask before deleting Parts", "Demander avant de supprimer des pièces"},
     {"Ask before merging Parts", "Demander avant de fusionner des pièces"},
     {"Copy all", "Tout copier"},
     {"Copy selection", "Copier la sélection"},

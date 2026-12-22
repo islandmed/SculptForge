@@ -8453,7 +8453,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Trim", "修剪"},
     {"Remove %s from My Panel", "從「我的面板」中移除%s"},
     {"Don't ask again until I quit", "結束前不再詢問"},
-    {"Ask before deleting a Part or discarding a pose", "刪除部件或放棄姿勢前先詢問"},
+    {"Ask before deleting Parts", "刪除部件前先詢問"},
     {"Ask before merging Parts", "合併部件前先詢問"},
     {"Copy all", "全部複製"},
     {"Copy selection", "複製所選"},

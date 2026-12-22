@@ -9665,7 +9665,7 @@ constexpr Entry kJapanese[] = {
     {"Trim", "トリム"},
     {"Remove %s from My Panel", "「マイパネル」から%sを外す"},
     {"Don't ask again until I quit", "終了するまで再確認しない"},
-    {"Ask before deleting a Part or discarding a pose", "パーツの削除やポーズの破棄の前に確認する"},
+    {"Ask before deleting Parts", "パーツの削除の前に確認する"},
     {"Ask before merging Parts", "パーツの結合の前に確認する"},
     {"Copy all", "すべてコピー"},
     {"Copy selection", "選択をコピー"},

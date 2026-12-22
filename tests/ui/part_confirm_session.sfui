@@ -40,7 +40,7 @@ expect_value parts == 3
 click "Preferences##palette.preferences"
 click "Interface##preferences.interface"
 expect "Ask before merging Parts"
-expect "Ask before deleting a Part or discarding a pose"
+expect "Ask before deleting Parts"
 shot prefs-ask-parts
 click "Ask before merging Parts"
 click "Parts/Merge visible..."

@@ -2995,8 +2995,8 @@ void drawInterfaceSection(App& app) {
     }
     {
         // "Don't ask again until I quit" in the Part pop-ups lasts one session; these switch the asking off or on for good.
-        ImGui::Checkbox(tr("Ask before deleting a Part or discarding a pose"), &p.confirmPartDelete);
-        ui::HelpText("Ask before deleting a Part or discarding a pose", nullptr,
+        ImGui::Checkbox(tr("Ask before deleting Parts"), &p.confirmPartDelete);
+        ui::HelpText("Ask before deleting Parts", nullptr,
                      "Delete Part and Cancel Pose ask first (Ctrl+Z brings the Part or the pose back). Off: they go straight "
                      "through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.",
                      "Preferences > Interface");

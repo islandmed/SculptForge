@@ -8795,7 +8795,7 @@ constexpr Entry kKorean[] = {
     {"Trim", "다듬기"},
     {"Remove %s from My Panel", "내 패널에서 %s 제거"},
     {"Don't ask again until I quit", "종료할 때까지 다시 묻지 않기"},
-    {"Ask before deleting a Part or discarding a pose", "파트 삭제나 포즈 버리기 전에 확인"},
+    {"Ask before deleting Parts", "파트 삭제 전에 확인"},
     {"Ask before merging Parts", "파트 병합 전에 확인"},
     {"Copy all", "모두 복사"},
     {"Copy selection", "선택 항목 복사"},

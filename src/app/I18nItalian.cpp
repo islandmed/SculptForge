@@ -6128,7 +6128,7 @@ constexpr Entry kItalian[] = {
     {"Trim", "Rifilare"},
     {"Remove %s from My Panel", "Rimuovi %s da Il mio pannello"},
     {"Don't ask again until I quit", "Non chiedere più fino all'uscita"},
-    {"Ask before deleting a Part or discarding a pose", "Chiedi prima di eliminare una parte o scartare una posa"},
+    {"Ask before deleting Parts", "Chiedi prima di eliminare le parti"},
     {"Ask before merging Parts", "Chiedi prima di unire le parti"},
     {"Copy all", "Copia tutto"},
     {"Copy selection", "Copia selezione"},

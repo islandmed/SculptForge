@@ -8454,7 +8454,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Trim", "修剪"},
     {"Remove %s from My Panel", "从“我的面板”中移除%s"},
     {"Don't ask again until I quit", "退出前不再询问"},
-    {"Ask before deleting a Part or discarding a pose", "删除部件或放弃姿势前先询问"},
+    {"Ask before deleting Parts", "删除部件前先询问"},
     {"Ask before merging Parts", "合并部件前先询问"},
     {"Copy all", "全部复制"},
     {"Copy selection", "复制所选"},
