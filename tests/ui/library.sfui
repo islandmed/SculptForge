@@ -29,7 +29,7 @@ expect_value insert_mode == 1
 stroke 0.5 0.6 0.56 0.6
 expect_value parts == 2
 expect_status Inserted
-key escape
+click "Insert/###Done"
 
 # A tile dragged out of the strip onto the canvas loads like a double-click (the Cube tile).
 drag_item "Library/Cube" 500 300

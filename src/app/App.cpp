@@ -3407,6 +3407,7 @@ void App::onMouseUp() {
                 args["type"] = insertType_;
                 runCommand("insert_primitive", args);
             }
+            if (lastCommandOk_ && args.contains("new_part")) chainInsertUndo();
             if (lastCommandOk_) advanceInsert();
         }
     }

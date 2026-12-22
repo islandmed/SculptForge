@@ -50,13 +50,13 @@ double_click "Library/Sphere"
 hold none
 expect_value insert_mode == 1
 expect_value insert_new_part == 1
-key escape
+click "Insert/###Done"
 click "Library/Sphere"
 expect "Library/###Place on model"
 click "Library/###Place on model"
 expect_value insert_mode == 1
 shot insert_brushes_place_button
-key escape
+click "Insert/###Done"
 
 # Variations on a built-in set: Next in set moves on after each press.
 run new_sphere subdivisions=4

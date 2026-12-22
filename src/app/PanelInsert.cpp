@@ -13,6 +13,7 @@
 #include "core/Mannequins.h"
 #include "core/Multires.h"
 #include "core/Parts.h"
+#include "core/Undo.h"
 #include "core/Primitives.h"
 #include "core/Utf8Path.h"
 
@@ -76,12 +77,21 @@ void App::stopInsert() {
     insertForcePart_ = false;
 }
 
+void App::chainInsertUndo() {
+    // Each Part keeps its own history: taking a piece away has to land on the Part that was active before the press
+    // (often the piece placed last), or its step is out of reach of the next Ctrl+Z.
+    if (UndoRecord* r = doc_.undo.lastUndo(); r && r->part && insertFrom_ && doc_.activePartInfo().id != insertFrom_)
+        r->part->returnTo = insertFrom_;
+    insertFrom_ = 0;
+}
+
 // The surface an Insert press lands on. New-Part mode takes whichever visible Part is in front (and makes it the active
 // one when `select`, so the piece is placed in its space); otherwise only the active Part, as brushes do.
 bool App::insertPick(float x, float y, RayHit& hit, bool select) {
     if (insertNewPart()) {
         RayHit there;
         const int part = pickPartExact(x, y, &there);
+        if (select) insertFrom_ = doc_.activePartInfo().id;
         if (part >= 0 && part != doc_.activePart) {
             if (select) {
                 runCommand("part_select", {{"index", double(part)}});
@@ -131,6 +141,7 @@ bool App::dropPartOnModel(float x, float y, Args what) {
     RayHit hit;
     const int part = pickPartExact(x, y, &hit);
     if (part < 0) return false;
+    insertFrom_ = doc_.activePartInfo().id;
     if (part != doc_.activePart) runCommand("part_select", {{"index", double(part)}});
     what["x"] = double(hit.position.x);
     what["y"] = double(hit.position.y);
@@ -141,6 +152,7 @@ bool App::dropPartOnModel(float x, float y, Args what) {
     static const char* const kPivots[] = {"base", "click", "centre"};
     what["pivot"] = std::string(kPivots[uiPrefs_.insertPivotAt]);
     runCommand("part_append", withSymmetryArgs(std::move(what)));
+    if (lastCommandOk_) chainInsertUndo();
     return true;
 }
 

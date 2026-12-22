@@ -4308,6 +4308,8 @@ private:
     void setInsertNewPart(bool on);
     bool insertPick(float x, float y, RayHit& hit, bool select);
     bool insertForcePart_ = false;
+    uint32_t insertFrom_ = 0; // the Part that was active when an insert moved on to another one (its undo returns there)
+    void chainInsertUndo();   // after a new-Part insert: undo goes back to insertFrom_, so presses undo one by one
     // The bar's shape and variation choices (not saved). insertRollScale_ / insertRollTurn_: what the next piece gets from
     // Random size / turn, rolled after each one so the preview shows it.
     float insertConform_ = 0.0f, insertSink_ = -0.5f, insertSizeJitter_ = 0.0f, insertTurnJitter_ = 0.0f;
