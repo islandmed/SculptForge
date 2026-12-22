@@ -2829,7 +2829,7 @@ TEST(tube_set_point_radius_sets_an_absolute_radius_for_several_points) {
     CHECK(std::abs(doc.mesh.tube.points[3].radius - 0.5f) < 1e-6f && std::abs(doc.mesh.tube.points[0].radius - 0.1f) < 1e-6f);
 }
 
-TEST(tube_repeat_rotate_xyz_turns_every_copy_about_its_own_axes_and_can_ramp_along_the_curve) {
+TEST(tube_repeat_invariant_rotate_xyz_turns_every_copy_about_its_own_axes_and_can_ramp_along_the_curve) {
     Document doc;
     CommandRegistry reg;
     Mesh link = makeCube(2, 1.0f); // a flat link: 0.5 long (along the curve), 0.3 wide (up), 0.05 thick
@@ -2904,7 +2904,7 @@ void lowPolyEdges(const Mesh& m, size_t& boundary, size_t& over) {
 }
 } // namespace
 
-TEST(tube_bake_low_poly_quads_are_rings_times_segments_all_quads_and_manifold) {
+TEST(tube_bake_low_poly_invariant_quads_are_rings_times_segments_all_quads_and_manifold) {
     for (const auto& [rings, segments] : std::vector<std::pair<int, int>>{{1, 3}, {4, 8}, {8, 6}, {12, 16}, {30, 4}}) {
         Document doc;
         CommandRegistry reg;
@@ -2934,7 +2934,7 @@ TEST(tube_bake_low_poly_quads_are_rings_times_segments_all_quads_and_manifold) {
     }
 }
 
-TEST(tube_bake_low_poly_follows_the_curve_and_a_loop_is_watertight) {
+TEST(tube_bake_low_poly_invariant_follows_the_curve_and_a_loop_is_watertight) {
     Document doc;
     CommandRegistry reg;
     // A straight tube of radius 0.5 and length 4: ring centres evenly 1 apart, every vertex 0.5 from the axis.
