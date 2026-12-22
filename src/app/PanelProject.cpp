@@ -283,7 +283,7 @@ void App::initProject() {
     const InstallerChoice installer = applyInstallerChoices();
     // Show SculptForge on Discord. A project.json that is there but unreadable or broken may hold "off": not new.
     discordPrefs_.enabled = discord::enabledAtStart(!fileExists(prefDir_ + "project.json"), discordPrefs_.enabled,
-                                                    SDL_GetPlatform(), studioMembership(), installer.discordPresence);
+                                                    SDL_GetPlatform(), studioMode().setup, installer.discordPresence);
     initSelfUpdate(); // a just-installed version counts its start (PanelUpdate.cpp)
     recentFiles_ = pruneRecentFiles(std::move(recentFiles_), fileExists);
     // (the starts milestone: counted on this computer only, never sent)

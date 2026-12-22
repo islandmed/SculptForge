@@ -40,7 +40,7 @@ inline constexpr const char* kLargeImageUrl = "https://sculptforge.app/press/scu
 // The switch at a start. A saved choice is always kept (`saved`: false in settings from before the switch). On a new
 // install (no settings yet), by SDL_GetPlatform()'s name: on for macOS and Linux; on Windows only if the installer's
 // box was ticked (no page shown: a silent install, winget, Scoop, the portable zip = off); off on Android and iPad (no
-// local Discord connection there) and under a studio's setup (a studio.json or a Studio member's build).
+// local Discord connection there) and under a studio's setup (StudioStart::setup, core/StudioProfile.h).
 inline bool enabledAtStart(bool newInstall, bool saved, std::string_view platform, bool studio, bool installerTicked) {
     if (!newInstall) return saved;
     if (studio || platform == "Android" || platform == "iOS") return false;
