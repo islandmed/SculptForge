@@ -721,6 +721,9 @@ hotfix_check() {
     [ $rc = 0 ] || die "$out" "a hotfix may only touch the iOS/Android shell, UI, strings, docs and site files: put this fix on the full train (the batch checkout's scripts/release.sh X.Y.Z --stage), or drop the offending commit from the picks"
     HOTFIX_LINE=$(tail -1 <<<"$out")
 }
+# timing_skipped: true when hotfix_eligible.py said this diff may skip the PC suite. Its answer decides, never the --hotfix flag: a hotfix
+# it does not clear in these words (one that runs the full PC suite, say) runs the strict speed checks too.
+timing_skipped() { [ -n "$HOTFIX" ] && [[ ${HOTFIX_LINE:-} == "hotfix: PC suite skipped (eligible: "* ]]; }
 hotfix_on_branch() {
     [ "$(git rev-parse --abbrev-ref HEAD)" = "hotfix/$V" ] || die "this checkout is on $(git rev-parse --abbrev-ref HEAD), not hotfix/$V" "git switch hotfix/$V"
 }
@@ -1040,11 +1043,15 @@ step_stage() {
         [ $nrc = 0 ] && ok "What's New, guide and release tests passed on ${sha:0:8}" || printf '   warning: %s\n' "the PC is unreachable: What's New, guide and release tests run with the full suite"
     fi
     # The strict speed checks on the PC, alone (docs/testing-flow.md "Timing gate"), for this very commit: a reused suite above does not
-    # cover them. Red, a busy PC (NOT RUN) and an unreachable one all stop here: no release without one real run. A hotfix can't touch
-    # performance (its allowlist). STAGE_TIMING_TEST: another command, or empty for none, as STAGE_NOTES_TEST.
+    # cover them. Red, a busy PC (NOT RUN) and an unreachable one all stop here: no release without one real run. Only a hotfix whose
+    # diff hotfix_eligible.py itself cleared of the PC suite skips them (timing_skipped). STAGE_TIMING_TEST: another command, or empty
+    # for none, as STAGE_NOTES_TEST.
     local timing=${STAGE_TIMING_TEST-} trc=0
-    [ -n "${STAGE_TIMING_TEST+x}" ] || [ -z "${STAGE_WITH-default}" ] || [ -n "$HOTFIX" ] ||
+    if timing_skipped; then
+        timing=""; ok "strict speed checks skipped: hotfix_eligible.py found no engine code in this hotfix (every file is on its allowlist)"
+    elif [ -z "${STAGE_TIMING_TEST+x}" ] && [ -n "${STAGE_WITH-default}" ]; then
         timing="SF_PC_HOST=sfwin SF_NO_CACHE=1 $HOME/Work/.sf/pc.sh . -L '^timing\$'"
+    fi
     if [ -n "$timing" ]; then
         echo "   the strict speed checks: $timing" >&2
         SF_PC_PRIO=1 bash -c "$timing" || trc=$?

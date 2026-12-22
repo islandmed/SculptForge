@@ -500,7 +500,8 @@ all one colour; the picture goes to `--ui-out` as `FAIL-cell-*.png`. A failing c
 `timing_gate` (tools/test/timing_gate.py, label `timing`) runs the strict speed checks where a time means something: the
 maintainers' PC, with nothing beside them. Today: the Smooth fold step on/off, Smooth along the mirror plane, and Quad Remesh of a
 small mesh, each at the limit in its test. `scripts/release.sh --stage` runs it for the exact commit it stages, before anything is
-pushed, also when the full suite of the batch is reused. By hand: `SF_PC_HOST=sfwin SF_NO_CACHE=1 ~/Work/.sf/pc.sh . -L '^timing$'`.
+pushed, also when the full suite of the batch is reused. A hotfix skips it only when `hotfix_eligible.py` answers that its diff may skip the PC
+suite (no engine code); the stage prints that. By hand: `SF_PC_HOST=sfwin SF_NO_CACHE=1 ~/Work/.sf/pc.sh . -L '^timing$'`.
 
 - **Red** = over the limit: fix the slowdown, never the limit. No rerun, no cache.
 - **NOT RUN** = other programs used more than 2 cores (Windows' own counter, so programs outside WSL count too), or the load could
