@@ -2516,6 +2516,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
                 }
             });
     }
+    if (!report(0.95f)) return false; // (Cancel is asked between the output's steps too: seconds each at 10M triangles)
 
     // Output mesh: each quad as two triangles split along corner 0 - 2, then any pieces kept as triangles.
     Mesh m;
@@ -2591,8 +2592,10 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         }
     }
     if (needAttr && hides) transferHidden(source, m, &full); // a Hide Outside stays hidden (#244)
+    if (!report(0.97f)) return false;
     m.rebuildTopology();
     m.recomputeAllNormals();
+    if (!report(0.98f)) return false;
 
     const TopologyReport topo = topologyReport(m);
     st.quads = topo.quads;
@@ -2608,6 +2611,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
     }
     st.method = opt.method;
     st.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    if (opt.measureQuality && !report(0.99f)) return false;
     if (opt.measureQuality) st.quality = quadQuality(m, &source);
     if (stats) *stats = st;
     if (!report(1.0f)) return false; // (a Cancel at the very end writes nothing either)
