@@ -5934,8 +5934,13 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::AppForeground: {
-#ifndef SF_IOS // (as Android's resume: the loop does the rest, AppLifecycle.cpp)
-        run([] { SDL_OnApplicationDidEnterForeground(); });
+#ifndef SF_IOS // (as Android's resume: the watcher, then the loop does the rest, AppLifecycle.cpp). Pushed, not SDL_OnApplicationDid-
+        // EnterForeground: that one also gives the window keyboard focus and a RESTORED event, which on CI's window systems ate the next click.
+        run([] {
+            SDL_Event e{};
+            e.type = SDL_EVENT_DID_ENTER_FOREGROUND;
+            SDL_PushEvent(&e); // (watchers first, as SDL's own call; the queued copy reaches only the iPad's dispatchEvent)
+        });
 #else
         run([this] { app_.setPerfSessionAsleep(false), app_.storeForeground(true); });
 #endif
