@@ -1785,5 +1785,9 @@
  "Android keeps your sculpt <1>new in {v}</1>": "Android에서 스컬프트 유지 <1>{v} 신규</1>",
  "Android keeps your sculpt": "Android에서 스컬프트 유지",
  "A role leaves this page when its posting closes or after <1/> days. \"New\" marks roles we first saw in the last <2/> days. SculptForge isn't affiliated with these companies.": "공고가 마감되거나 <1/>일이 지나면 목록에서 제외됩니다. “New”는 최근 <2/>일 안에 처음 확인한 공고입니다. SculptForge는 이 기업들과 제휴 관계가 아닙니다.",
- "New this week (<1/>)": "이번 주 새 공고 (<1/>)"
+ "New this week (<1/>)": "이번 주 새 공고 (<1/>)",
+ "More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them": "50개가 넘는 새 머티리얼이 추가되었고, 저장한 파라메트릭 헤드는 슬라이더가 설정한 그대로 다시 열립니다",
+ "More than 50 new materials, Parametric Head keeps your sliders <1>new in {v}</1>": "50개가 넘는 새 머티리얼, 파라메트릭 헤드가 슬라이더를 유지 <1>{v} 신규</1>",
+ "More than 50 new materials": "50개가 넘는 새 머티리얼",
+ "Parametric Head keeps your sliders": "파라메트릭 헤드가 슬라이더를 유지"
 }

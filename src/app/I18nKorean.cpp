@@ -364,6 +364,9 @@ constexpr Entry kKorean[] = {
     {"Tile size", "타일 크기"},
     {"Small", "작게"},
     {"Medium", "보통"},
+    {"Coarse", "거침"},
+    {"Fine", "세밀"},
+    {"Very fine", "매우 세밀"},
     {"Show panel",
      "패널 표시"},
     {"Hide panel",
@@ -6438,10 +6441,8 @@ constexpr Entry kKorean[] = {
      "파트의 표면적을 기준으로 이 Resolution에서 Voxel Remesh가 생성할 대략적인 삼각형 수입니다(복셀보다 작은 미세 디테일도 계산되므로 고밀도 스캔은 더 적게 "
      "나옵니다). 512 초과 시 리메시에 필요한 메모리도 표시됩니다. 현재 여유 메모리보다 많지만 스왑으로 실행 가능한 경우 주황색(느림), 컴퓨터가 전혀 감당할 수 없는 "
      "경우 빨간색으로 표시됩니다."},
-    {"Voxels across the model, 32 to 4096: higher keeps more detail and makes more triangles (about 4x for each doubling). The line under it estimates the result. Above 512 a remesh can make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. Ctrl+click to type a value.",
-     "모델 전체의 복셀 수(32~4096): 높을수록 더 많은 디테일을 유지하고 더 많은 삼각형을 만듭니다(2배마다 약 4배). 그 아래 줄은 결과를 예측합니다. 512 초과 "
-     "시 리메시는 수천만 개의 삼각형을 만들고 몇 분이 걸릴 수 있으며, 먼저 한 번 확인을 요청합니다. 여유 메모리보다 많이 필요한 경우 매번 확인을 요청하며(스왑으로 인해 "
-     "느려짐), 컴퓨터가 전혀 감당할 수 없으면 시작되지 않습니다. Ctrl+클릭하여 값을 입력하세요."},
+    {"Voxels across the model, 4 to 4096: higher keeps more detail and makes more triangles (about 4x for each doubling). 4 to 16 gives about 100 to 2,000 triangles to start a sculpt from; a loose piece smaller than a voxel can vanish (the status line says so). The buttons under it jump to Coarse, Medium, Fine and Very fine. The line under the buttons estimates the result. Above 512 a remesh can make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. Ctrl+click or double-click to type a value; Medium goes back to 200.",
+     "모델을 가로지르는 복셀 수, 4~4096: 값이 높을수록 디테일이 더 많이 유지되고 삼각형도 많아집니다(두 배가 될 때마다 약 4배). 4~16은 스컬핑을 시작하기 좋은 약 100~2,000개의 삼각형을 생성합니다. 복셀 하나보다 작은 분리된 조각은 사라질 수 있습니다(상태 표시줄에 표시됨). 아래 버튼은 거침, 보통, 세밀, 매우 세밀로 바로 이동합니다. 버튼 아래 줄은 예상 결과를 보여 줍니다. 512를 넘으면 리메시가 수천만 개의 삼각형을 만들고 몇 분이 걸릴 수 있으며, 처음에 한 번 확인합니다. 여유 메모리보다 많이 필요하면 매번 확인하며(스왑 때문에 느려집니다), 컴퓨터가 전혀 감당할 수 없으면 시작되지 않습니다. Ctrl+클릭 또는 더블 클릭하여 값을 입력합니다. '보통'을 누르면 200으로 돌아갑니다."},
     {"High resolution remesh",
      "고해상도 리메시"},
     {"Voxel Remesh at resolution %d makes about %s triangles and needs about %s of memory (%s free).",
