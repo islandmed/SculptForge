@@ -1470,6 +1470,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   # Remesh timings per path and stage at the UI defaults (tests/tools/remesh_bench.cpp).
   add_executable(sf_remesh_bench tests/tools/remesh_bench.cpp)
   target_link_libraries(sf_remesh_bench PRIVATE sculptforge_core)
+  # Today's Quad Remesh 2 against the layered one on sculpt-like meshes (tests/ProofModels.h, tests/tools/remesh_proof.py).
+  add_executable(sf_remesh_proof tests/tools/remesh_proof.cpp)
+  target_link_libraries(sf_remesh_proof PRIVATE sculptforge_core)
   # One Clay Block stroke with dynamic topology on a dense Part: per-dab and stroke-end ms (tests/tools/dyntopo_bench.cpp).
   add_executable(sf_dyntopo_bench tests/tools/dyntopo_bench.cpp)
   target_link_libraries(sf_dyntopo_bench PRIVATE sculptforge_core)
@@ -1497,6 +1500,13 @@ if(SCULPTFORGE_BUILD_TESTS)
   # Dense sculpts (docs/testing-flow.md): the head at 2.2M triangles to 1M quads; other sizes with SF_REMESH_BENCH_ARGS.
   add_test(NAME remesh_bench_scale COMMAND sf_remesh_bench --env-args --runs 1 --tris 1700000 --shape starter:human-head --target 1000000 --paths qr2)
   set_tests_properties(remesh_bench_scale PROPERTIES LABELS nightly TIMEOUT 3600)
+  # Today's Quad Remesh against the layered one, model by model: rows, saved results and pictures land in ui-shots/remesh_proof
+  # (SF_REMESH_PROOF picks the cases; docs/testing-flow.md). By default one small case, so the tools keep working.
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME remesh_proof COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/tools/remesh_proof.py run $<TARGET_FILE:sf_remesh_proof>
+             ${CMAKE_BINARY_DIR}/ui-shots/remesh_proof cloth:300k:today,layered:60k:1:view)
+    set_tests_properties(remesh_proof PROPERTIES LABELS nightly TIMEOUT 21600)
+  endif()
   # gh#226 (Quad Remesh held at 52%, Cancel ignored): a member's size and target (2.4M triangles, 50000 quads) smooth, with
   # grain along the normals, on the bust with grain, and cancelled after 9 s. Each finished in 15-140 s after the fix;
   # the grainy ones ran past the 600 s limit before it.

@@ -511,6 +511,21 @@ all one colour; the picture goes to `--ui-out` as `FAIL-cell-*.png`. A failing c
   (`SF_NIGHTLY_WIN=1`: it opens a window on that desktop), an idle and calibration check on the Windows desktop
   (`win.sh`). Every other app run is offscreen (`SDL_VIDEO_DRIVER=offscreen`). The summary goes to `~/Work/.sf/nightly/<date>.md`.
 
+## Remesh trials: one method against another
+
+`sf_remesh_proof` (tests/tools/remesh_proof.cpp) remeshes sculpt-like meshes of any density and counts what is wrong with the
+result itself: open, non-manifold, turned-over and empty faces, lost shells, openings and handles, self-intersections, how far
+the sculpt lies from the result and the other way round, corner angles and poles. The meshes (tests/ProofModels.h) come from our
+starters, formulas and scripted strokes: ear, hand, horns, thin cloth, teeth, tight grooves, deep pits, open sheets, 300 shells.
+`tests/tools/remesh_proof.py` runs a list of cases, one process each, and prints the tables with a verdict per model: worse on
+any one count is "worse", whatever else got better.
+
+    SF_PC_ENV='SF_THREADS=6 SF_REMESH_PROOF=cloth,teeth:2m:today,layered:1m:3:view' pc.sh . --bench -L nightly -R '^remesh_proof$' -V
+    python3 tests/tools/remesh_proof.py table rows.txt
+
+The rows and the pictures (same camera and light, wire and shaded) are in the build folder's `ui-shots/remesh_proof`. Meshes are
+deleted after use, and the run stops while the disk has under 60 GB free.
+
 ## Speculative CI
 
 `~/Work/.sf/sfwatch.sh` runs in the background and tests every new commit as it lands. A worktree's HEAD gets T0
