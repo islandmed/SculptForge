@@ -1388,6 +1388,8 @@ double Demo::query(const std::string& name, bool& known) const {
         return 1000.0 * double(glm::dot(m.forgespheres[i].center - c.position(), glm::normalize(c.forward())));
     }
     if (name == "forgesphere_snap") return app_.forgesphereSnap_ ? 1.0 : 0.0;
+    if (name == "forgesphere_branch") return app_.forgesphereBranch_ ? 1.0 : 0.0;
+    if (name == "forgesphere_preview_res") return double(app_.forgespherePreviewResolution()); // 0: none or building
     if (name == "forgesphere_mode") return double(int(app_.forgesphereMode_)); // 0 Draw, 1 Move, 2 Scale, 3 Pose
     if (name.rfind("joint_", 0) == 0 && name.size() > 8 && name[7] == ':') { // joint_y:left_elbow: a named joint's centre, x1000
         const int i = forgesphereNamed(m.forgespheres, name.substr(8));

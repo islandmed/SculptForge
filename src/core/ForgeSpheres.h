@@ -76,6 +76,10 @@ bool forgesphereSet(std::vector<ForgeSphere>& spheres, int i, const glm::vec3& c
 // Moves sphere `i` as forgesphereSet does (its size kept) and everything that grows from it along with it: each
 // moved sphere's branch shifts by as much as it did, so the branch keeps its shape (a leg with its foot).
 bool forgesphereMoveBranch(std::vector<ForgeSphere>& s, int i, const glm::vec3& center, Symmetry sym);
+// Scales sphere `i` and everything that grows from it (centres and sizes) by `factor` about the joint it grows from (the
+// root: about its own centre), so that joint stays put; the twin's branch about its own joint. A sphere on a mirror plane
+// stays on it. False for a bad index or a factor that isn't finite and above 0.
+bool forgesphereScaleBranch(std::vector<ForgeSphere>& s, int i, float factor, Symmetry sym);
 // Deletes sphere `i` and everything that grows from it (never the root).
 bool forgesphereDelete(std::vector<ForgeSphere>& spheres, int i, Symmetry sym);
 // Inserts a sphere halfway along the link from `child` to its parent; `added` gets its index.

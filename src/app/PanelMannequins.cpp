@@ -127,14 +127,12 @@ void App::drawMannequinPoseContents() {
     const float full = ImGui::GetContentRegionAvail().x;
     const float half = (full - style.ItemSpacing.x) * 0.5f;
     tray::GroupLabel(*this, "Pose");
-    ui::ActionButton(*this, "forgesphere.pose", ImVec2(half, 0));
-    ImGui::SameLine();
-    ui::ActionButton(*this, "mannequin.library", ImVec2(-1, 0));
+    ui::ActionButton(*this, "mannequin.library", ImVec2(full, 0));
     const std::vector<ForgeSphere>& s = doc_.mesh.forgespheres;
     const std::string family = mannequinFamily(s);
     if (family.empty() && std::none_of(s.begin(), s.end(), [](const ForgeSphere& z) { return !z.name.empty(); })) {
         ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextDisabled("%s", tr("Pose mode turns any sphere about its parent. Mannequins also have named joints and poses."));
+        ImGui::TextDisabled("%s", tr("Rotate turns any sphere about its parent. Mannequins also have named joints and poses."));
         ImGui::PopTextWrapPos();
         return;
     }

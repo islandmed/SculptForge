@@ -3001,6 +3001,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Moving Forge Spheres (tests/ui/forge_spheres_move.sfui): depth, Shift, Snap to Surface on a long chain, at 1440 and 2880 px.
     sculptforge_ui_test(forge_spheres_move_1440 forge_spheres_move --size 1440x900)
     sculptforge_ui_test(forge_spheres_move_2880 forge_spheres_move --size 2880x1800)
+    # Whole Branch with Scale, and Preview following the Resolution slider.
+    sculptforge_ui_test(forge_spheres_branch_preview_1440 forge_spheres_branch_preview --size 1440x900)
+    sculptforge_ui_test(forge_spheres_branch_preview_2880 forge_spheres_branch_preview --size 2880x1800)
     sculptforge_ui_test(timeline_narrow_1024 timeline_narrow --size 1024x768)
     sculptforge_ui_test(extract_labels_1024 extract_labels --size 1024x768)
     sculptforge_ui_test(extract_labels_1440 extract_labels --size 1440x900)

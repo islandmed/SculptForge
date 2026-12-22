@@ -2364,7 +2364,7 @@ private:
     float forgesphereChildSize_ = 0.5f; // (kForgeSphereChildSizeDefault)  Draw: a new sphere's radius, in its parent's radii
     bool forgespherePlaceChild_ = false; // Draw: the drag moves the new sphere away from its parent (Ctrl does it too)
     bool forgesphereSnap_ = false;      // Move: a moved sphere's centre lands on the sphere under the pointer
-    bool forgesphereBranch_ = false;    // Move: what grows from a moved sphere comes along
+    bool forgesphereBranch_ = false;    // Move and Scale: what grows from the sphere comes along (Whole Branch)
     int forgesphereHint_ = 0;           // the overlay's hint: what a Draw drag would do (0 none, 1 move, 2 resize, 3 add)
     int forgesphereSelected_ = -1;      // the sphere last clicked or added (Delete Selected, the menu); -1 none
     // The right-click menu on a sphere: armed by a right press on one, opened if it was a click.
@@ -2392,7 +2392,13 @@ private:
     enum class ForgeSphereEdit { Delete, Insert, SetRoot };
     void forgesphereEdit(ForgeSphereEdit edit, int i);
     int forgesphereSelection() const; // Forge SphereSelected_ when it is still a sphere, else -1
-    int forgesphereResolution_ = 128;                         // Make Mesh resolution
+    int forgesphereResolution_ = 128;                         // Make Mesh resolution (and Preview's)
+    std::shared_ptr<struct ForgeSpherePreviewState> zsPreview_; // Preview at that resolution (PanelForgeSpheres.cpp)
+    void updateForgeSpherePreview();
+    Mesh* forgespherePreviewMesh();     // ... the skin shown in the Part's place, else null
+    bool forgespherePreviewBusy() const; // a new one is wanted or being built
+    int forgespherePreviewResolution() const; // the resolution up now; 0 while busy or none
+    static constexpr uint32_t kForgePreviewKey = 0xFFFFFF05u; // its renderer slot (after Panel's)
     // Mannequins (PanelMannequins.cpp, core/Mannequins.h, requested by nana on Discord): ready-made posable Forge Sphere figures,
     // inserted from Library > Tool > Mannequins or F3, posed in Pose mode or from a pose list (starter + saved).
     void registerMannequinUiActions();

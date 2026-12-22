@@ -451,6 +451,29 @@ bool forgesphereMoveBranch(std::vector<ForgeSphere>& s, int i, const vec3& cente
     return true;
 }
 
+bool forgesphereScaleBranch(std::vector<ForgeSphere>& s, int i, float factor, Symmetry sym) {
+    if (!validIndex(s, i) || !(factor > 0.0f) || !std::isfinite(factor)) return false;
+    std::vector<int> roots{i};
+    for (const vec3& m : otherMirrors(sym))
+        if (const int j = forgesphereMirror(s, i, m); j >= 0 && j != i) roots.push_back(j);
+    const std::vector<ForgeSphere> was = s;
+    const bool axes[3] = {sym.x, sym.y, sym.z};
+    std::vector<char> done(s.size(), 0);
+    for (int r : roots) {
+        const vec3 pivot = was[size_t(was[size_t(r)].parent < 0 ? r : was[size_t(r)].parent)].center;
+        const std::vector<char> branch = subtrees(was, {r});
+        for (size_t j = 0; j < s.size(); ++j) {
+            if (!branch[j] || done[j]) continue;
+            done[j] = 1;
+            s[j].center = pivot + (was[j].center - pivot) * factor;
+            s[j].radius = std::max(was[j].radius * factor, 1e-4f);
+            for (int a = 0; a < 3; ++a)
+                if (axes[a] && std::abs(was[j].center[a]) <= 1e-6f) s[j].center[a] = 0.0f;
+        }
+    }
+    return true;
+}
+
 bool forgesphereDelete(std::vector<ForgeSphere>& s, int i, Symmetry sym) {
     if (!validIndex(s, i) || i == 0) return false;
     std::vector<int> roots{i};

@@ -570,3 +570,43 @@ TEST(forgespheres_big_child_keeps_its_pair) {
     CHECK(forgesphereAdd(s, 0, vec3(0.2f, 0.0f, 0.4f), forgesphereChildRadius(1.0f, 0.25f), x)); // within its own: snaps
     CHECK(s.size() == 5 && s[4].center.x == 0.0f);
 }
+
+// Whole Branch with Scale, on a hand (wrist, palm, three fingers of two joints): the palm and everything growing from it
+// scale in place and size about the wrist, which stays; every link keeps its direction; undo is the drag's one step.
+TEST(forgespheres_scale_branch_hand) {
+    std::vector<ForgeSphere> s{{vec3(0.0f), 0.4f, -1}, {vec3(0.0f, 0.8f, 0.0f), 0.5f, 0}};
+    for (int f = -1; f <= 1; ++f) {
+        s.push_back({vec3(0.3f * float(f), 1.4f, 0.0f), 0.15f, 1});
+        s.push_back({vec3(0.4f * float(f), 1.8f, 0.05f), 0.12f, int(s.size()) - 1});
+    }
+    const Symmetry none{false, false, false};
+    std::vector<ForgeSphere> t = s;
+    CHECK(forgesphereScaleBranch(t, 1, 1.5f, none));
+    CHECK(t[0].center == s[0].center && t[0].radius == s[0].radius);
+    for (size_t j = 1; j < s.size(); ++j) {
+        CHECK(glm::distance(t[j].center, s[0].center + (s[j].center - s[0].center) * 1.5f) < 1e-6f);
+        CHECK(std::abs(t[j].radius - s[j].radius * 1.5f) < 1e-6f && t[j].parent == s[j].parent);
+    }
+    // One finger: only it, about the palm.
+    std::vector<ForgeSphere> u = s;
+    CHECK(forgesphereScaleBranch(u, 2, 0.5f, none));
+    for (size_t j = 0; j < s.size(); ++j) {
+        const bool mine = j == 2 || j == 3;
+        const vec3 want = mine ? s[1].center + (s[j].center - s[1].center) * 0.5f : s[j].center;
+        CHECK(glm::distance(u[j].center, want) < 1e-6f);
+        CHECK(std::abs(u[j].radius - s[j].radius * (mine ? 0.5f : 1.0f)) < 1e-6f);
+    }
+    // With X symmetry an outer finger's twin scales the mirrored way; the middle one stays on the centre line.
+    const Symmetry x{true, false, false};
+    std::vector<ForgeSphere> v = s;
+    CHECK(forgesphereScaleBranch(v, 2, 1.3f, x));
+    CHECK(glm::distance(v[6].center, v[2].center * vec3(-1, 1, 1)) < 1e-6f && v[6].radius == v[2].radius);
+    CHECK(glm::distance(v[7].center, v[3].center * vec3(-1, 1, 1)) < 1e-6f && v[7].radius == v[3].radius);
+    CHECK(v[4].center == s[4].center && v[5].center == s[5].center);
+    // The root: the whole armature, about its own centre.
+    std::vector<ForgeSphere> w = s;
+    CHECK(forgesphereScaleBranch(w, 0, 2.0f, none));
+    CHECK(w[0].center == s[0].center && w[0].radius == s[0].radius * 2.0f);
+    CHECK(!forgesphereScaleBranch(w, 99, 2.0f, none) && !forgesphereScaleBranch(w, 1, 0.0f, none));
+    CHECK(forgespheresValidate(t).empty() && forgesphereSkin(t, 64, 2).triangleCount() > 0);
+}

@@ -32,14 +32,14 @@ still navigates. The brush ring is hidden; the sphere under the cursor gets an o
   **Scale** to resize it.
 
 The cursor and a small tag beside it (*drag: move*, *drag: resize*) show what a drag will do before you press.
-The **Move** and **Scale** modes are still there in **Tool > Forge Spheres** for when you want one action only:
+The **Move**, **Scale** and **Rotate** modes are in **Tool > Forge Spheres** for when you want one action only:
 
 | Mode | On a sphere | On a link |
 |---|---|---|
 | **Draw** | Click to grow a new sphere; drag the middle to move it, the edge to resize it | Click to add a joint halfway along the link, and drag to place it |
 | **Move** | Drag to move it across the screen at its depth. The links stretch to follow | Moves the sphere at the end of the link |
 | **Scale** | Drag up or right to make it bigger, down or left to make it smaller | Scales the sphere at the end of the link |
-| **Pose** | Drag to turn it about the sphere it grows from, with everything growing from it; <kbd>Shift</kbd>+drag twists it | Turns the sphere at the end of the link |
+| **Rotate** | Drag to turn it about the sphere it grows from, with everything growing from it; <kbd>Shift</kbd>+drag twists it | Turns the sphere at the end of the link |
 
 In every mode, <kbd>Alt</kbd>+click a sphere to delete it together with everything that grows from it. The root
 sphere (orange) always stays.
@@ -60,8 +60,15 @@ ways to control where it goes, in Draw and Move alike:
 - **Snap to Surface** (Tool > Forge Spheres): a moved sphere's centre lands on the surface of the sphere under the
   pointer, half sunk in, as a new sphere is. Use it to seat a head or a limb on the body. Off every other sphere, it
   moves at its depth as usual.
-- **Move Branch** (Tool > Forge Spheres): everything that grows from the moved sphere comes along and keeps its
+- **Whole Branch** (Tool > Forge Spheres): everything that grows from the moved sphere comes along and keeps its
   shape: drag a leg and its foot follows, drag the body and the whole figure moves.
+
+## Scaling and rotating a whole branch
+
+- **Whole Branch** works with **Scale** too (and with a rim drag in Draw): the sphere and everything growing from it
+  grow or shrink together, about the joint it grows from, which stays put. Scale a palm and the fingers scale with it.
+- **Rotate** turns a sphere and everything growing from it about the sphere it grows from, such as bending a finger at
+  the knuckle. It always takes the whole branch; <kbd>Shift</kbd>+drag twists it.
 
 With Symmetry on, the twin follows every move live.
 
@@ -95,6 +102,9 @@ Each is one undo step, and Symmetry mirrors Delete and Insert. From a script: `f
 **Preview** (<kbd>A</kbd>) shows the skin over the spheres instead of the spheres themselves, so you can judge the
 volumes. The skin is a smooth union of the spheres and the cones between them, with the joints filled out a little.
 Turn Preview off to edit the spheres again; while it is on, clicks on the model do nothing.
+
+**Resolution**, beside Preview, sets how dense the skin is, and the preview follows as you change it (with the face
+count under it), so you see what Make Mesh will give before you make it.
 
 ## Make Mesh
 

@@ -23,13 +23,13 @@ expect_value pose_mirror_error < 1
 key ,
 expect_value library_open == 0
 click "Forge Spheres##tool.forgespheres"
-expect "Forge Spheres/Pose"
+expect "Forge Spheres/Rotate"
 expect "Forge Spheres/Apply Pose"
 shot mannequins-inserted
 
 # Ctrl-hover help.
 hold ctrl
-hover "Forge Spheres/Pose"
+hover "Forge Spheres/Rotate"
 expect_help "keeps its length"
 hover "Forge Spheres/Save Pose"
 expect_help "Poses folder"

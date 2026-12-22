@@ -609,7 +609,6 @@ constexpr Entry kSpanish[] = {
     {"The skeleton's weights fit another version of this mesh (before a remesh or at another level).", "Los pesos del esqueleto corresponden a otra versión de esta malla (antes de un remallado o en otro nivel)."},
     {"Pose all Parts", "Posar todas las piezas"},
     {"A-pose", "Pose en A"},
-    {"Drag a joint to turn it about the joint it grows from: everything growing from it comes along and keeps its shape, and every link keeps its length. Shift+drag twists it about its link. Drag the root to move the whole figure (Shift: turn it). Symmetry poses the left and right twin together.", "Arrastra una articulación para girarla en torno a la articulación de la que nace: todo lo que nace de ella la sigue y mantiene su forma, y cada enlace conserva su longitud. Shift+arrastrar la tuerce sobre su enlace. Arrastra la raíz para mover toda la figura (Shift: girarla). La simetría posa juntas las partes gemelas izquierda y derecha."},
     {"Fist", "Puño"},
     {"Insert a posable adult figure, 7.5 heads tall, between the male and female builds. Drag its joints in Pose mode, pick a starter pose, then Make Mesh to sculpt it.", "Inserta una figura adulta articulada de 7.5 cabezas de altura, entre las complexiones masculina y femenina. Arrastra sus articulaciones en modo Pose, elige una pose inicial y usa Make Mesh para esculpirla."},
     {"Insert a posable adult man, 7.75 heads tall, with broad shoulders and narrow hips.", "Inserta un hombre adulto articulado de 7.75 cabezas de altura, con hombros anchos y caderas estrechas."},
@@ -631,7 +630,6 @@ constexpr Entry kSpanish[] = {
     {"Point", "Señalar"},
     {"Pose", "Pose"},
     {"Pose list", "Lista de poses"},
-    {"Pose mode turns any sphere about its parent. Mannequins also have named joints and poses.", "El modo Pose gira cualquier esfera en torno a su padre. Los maniquíes además tienen articulaciones con nombre y poses."},
     {"Pose name", "Nombre de pose"},
     {"Put the figure in the pose picked beside it, as one undo step.", "Coloca la figura en la pose elegida al lado, en un solo paso de deshacer."},
     {"Ready-made posable figures (adult bodies, a hand, a head, a four-legged animal, a bird) in the Library: double-click one to add it as a Forge Sphere Part, pose it, then Make Mesh.", "Figuras articuladas listas para usar (cuerpos adultos, una mano, una cabeza, un animal cuadrúpedo, un ave) en Library: haz doble clic en una para añadirla como pieza de Forge Sphere, pósala y usa Make Mesh."},
@@ -2934,12 +2932,15 @@ constexpr Entry kSpanish[] = {
      "Arrastra una esfera para moverla; se queda bajo el puntero a su profundidad y los enlaces se estiran para seguirla. Mantén Shift para girarla alrededor de la esfera de la que crece (su enlace conserva la longitud). La simetría mueve también su gemela."},
     {"Snap to Surface",
      "Ajustar a superficie"},
-    {"Move Branch",
-     "Mover rama"},
+    {"How dense Make Mesh's skin is: cells across the model's longest side. 128 suits a blockout; raise it for thin fingers or tails. With Preview on, the skin follows as you change it.", "Lo densa que es la piel de Make Mesh: celdas a lo largo del lado más largo del modelo. 128 va bien para un boceto; súbelo para dedos o colas finos. Con la vista previa activada, la piel sigue tus cambios."},
+    {"Move and Scale take everything that grows from the sphere along: drag a leg and the foot comes too, scale a palm and the fingers scale with it (about the joint it grows from). Off, only the sphere changes. Rotate always turns the whole branch.", "Mover y escalar arrastran todo lo que crece de la esfera: arrastra una pierna y el pie la sigue, escala una palma y los dedos se escalan con ella (alrededor de la articulación de la que crece). Desactivado, solo cambia la esfera. Rotar siempre gira la rama entera."},
+    {"Pose: drag a joint to turn it about the joint it grows from: everything growing from it comes along and keeps its shape, and every link keeps its length. Shift+drag twists it about its link. Drag the root to move the whole figure (Shift: turn it). Symmetry poses the left and right twin together.", "Pose: arrastra una articulación para girarla alrededor de aquella de la que crece: todo lo que crece de ella la acompaña y conserva su forma, y cada enlace conserva su longitud. Mayús+arrastrar la retuerce sobre su enlace. Arrastra la raíz para mover toda la figura (Mayús: girarla). La simetría posa a la vez los gemelos izquierdo y derecho."},
+    {"Rotate turns any sphere about its parent. Mannequins also have named joints and poses.", "Rotar gira cualquier esfera alrededor de su padre. Los maniquíes además tienen articulaciones con nombre y poses."},
+    {"Updating preview...", "Actualizando la vista previa..."},
+    {"Whole Branch", "Rama entera"},
+    {"Preview: %zu faces", "Vista previa: %zu caras"},
     {"Moving a sphere puts its centre on the surface of the sphere under the pointer (off them, it moves at its depth as usual). Handy for seating a head or limb on the body.",
      "Al mover una esfera, su centro se coloca sobre la superficie de la esfera bajo el puntero (fuera de ellas, se mueve a su profundidad como siempre). Útil para asentar una cabeza o una extremidad en el cuerpo."},
-    {"Moving a sphere carries everything that grows from it along, keeping its shape: drag a leg and the foot comes too, drag the body and the whole creature moves. Off, only the sphere moves and its links stretch.",
-     "Al mover una esfera, todo lo que crece de ella la acompaña y conserva su forma: arrastra una pierna y el pie la sigue; arrastra el cuerpo y se mueve toda la criatura. Desactivado, solo se mueve la esfera y sus enlaces se estiran."},
     {"Drag places child", "Arrastrar coloca hija"},
     {"Child size", "Tamaño hija"},
     {"Child size %.2f", "Tamaño hija %.2f"},
@@ -2973,10 +2974,6 @@ constexpr Entry kSpanish[] = {
      "Construye la piel como Pieza nueva esculpible justo debajo (quads estancos, un grupo de caras por enlace), "
      "como Make Adaptive Skin. La Pieza de Forge Spheres se oculta y se conserva: muéstrala para cambiar las "
      "proporciones y crear una malla nueva."},
-    {"How dense Make Mesh's skin is: cells across the model's longest side. 128 suits a blockout; raise it for thin "
-     "fingers or tails.",
-     "Lo densa que es la piel de Crear malla: celdas a lo largo del lado más largo del modelo. 128 va bien para un "
-     "bloqueo; súbelo para dedos finos o colas."},
     {"Forge Sphere insert", "Insertar Forge Sphere"},
     {"Forge Sphere add", "Añadir Forge Sphere"},
     // --- PanelGeometry.cpp (tools/i18n/coverage.py) ---

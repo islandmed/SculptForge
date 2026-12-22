@@ -4675,6 +4675,8 @@ void App::syncScene() {
     Mesh* noisePreview = tubeCarve ? nullptr : noisePreviewMesh(); // (the Noise window's preview: PanelNoise.cpp)
     updatePanelPreview();
     Mesh* panelPatch = tubeCarve || noisePreview ? nullptr : panel_.panel.get(); // (Make panel's preview: PanelExtract.cpp)
+    updateForgeSpherePreview();
+    Mesh* skinPreview = forgespherePreviewMesh(); // (Forge Spheres > Preview at its Resolution: PanelForgeSpheres.cpp)
     updateCurveHidden(); // (Hide curve after apply: which curves' strokes are still on the surface)
     doc_.syncMirrors(); // (a Gizmo drag moves one end of a mirror pair a frame at a time: the other follows)
     std::vector<SceneMesh> scene;
@@ -4704,6 +4706,7 @@ void App::syncScene() {
         if (std::find(cutters.begin(), cutters.end(), i) != cutters.end()) scene.back().visible = false; // (cutters stay out of the way of the base's work, even while the result is not shown)
         if (tubeCarve && active) scene.back().visible = false;                         // (so does the cut being drawn)
         if (noisePreview && active) scene.back().visible = false;                      // (and the noise preview)
+        if (skinPreview && active) scene.back().visible = false;                       // (and the Forge Spheres skin)
         if (curveHiddenInView(i)) scene.back().visible = false; // (Hide curve after apply, up close: PanelTube.cpp)
         // Its array's copies (core/PartArray.h): the same GPU mesh drawn again at each place, like linked copies: not
         // active (no mask, face group colours or wireframe; dimmed with the other Parts). viewSamples counts them for
@@ -4733,6 +4736,13 @@ void App::syncScene() {
                          p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading)});
         scene.back().pbr = renderSettings_.pbr();
         scene.back().hideMicro = !renderSettings_.showMicro;
+        scene.back().model = gizmoDrawnTransform(doc_.activePart);
+    }
+    if (skinPreview) {
+        const Part& p = doc_.parts[size_t(doc_.activePart)];
+        scene.push_back({kForgePreviewKey, skinPreview, true, p.visible, nullptr, renderSettings_.wireframe,
+                         p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading)});
+        scene.back().pbr = renderSettings_.pbr();
         scene.back().model = gizmoDrawnTransform(doc_.activePart);
     }
     if (panelPatch && panel_.hiding()) {

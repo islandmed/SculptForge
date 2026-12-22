@@ -638,7 +638,6 @@ constexpr Entry kRussian[] = {
     {"The skeleton's weights fit another version of this mesh (before a remesh or at another level).", "Веса скелета соответствуют другой версии этой сетки (до ремеша или на другом уровне)."},
     {"Pose all Parts", "Поза для всех Частей"},
     {"A-pose", "A-поза"},
-    {"Drag a joint to turn it about the joint it grows from: everything growing from it comes along and keeps its shape, and every link keeps its length. Shift+drag twists it about its link. Drag the root to move the whole figure (Shift: turn it). Symmetry poses the left and right twin together.", "Перетащите сустав, чтобы повернуть его вокруг родительского сустава: все, что отходит от него, движется вместе с ним и сохраняет форму, а каждое звено сохраняет длину. Shift+перетаскивание скручивает сустав вдоль его звена. Перетащите корень, чтобы переместить всю фигуру (Shift: повернуть). Симметрия ставит в позу левую и правую парные части одновременно."},
     {"Fist", "Кулак"},
     {"Insert a posable adult figure, 7.5 heads tall, between the male and female builds. Drag its joints in Pose mode, pick a starter pose, then Make Mesh to sculpt it.", "Вставить подвижную фигуру взрослого высотой 7.5 голов, среднего между мужским и женским телосложения. Перетаскивайте суставы в режиме Поза, выберите начальную позу, затем нажмите Make Mesh для скульптинга."},
     {"Insert a posable adult man, 7.75 heads tall, with broad shoulders and narrow hips.", "Вставить подвижную фигуру взрослого мужчины высотой 7.75 голов с широкими плечами и узкими бедрами."},
@@ -660,7 +659,6 @@ constexpr Entry kRussian[] = {
     {"Point", "Указать"},
     {"Pose", "Поза"},
     {"Pose list", "Список поз"},
-    {"Pose mode turns any sphere about its parent. Mannequins also have named joints and poses.", "Режим Поза поворачивает любую сферу вокруг родителя. У манекенов также есть именованные суставы и позы."},
     {"Pose name", "Имя позы"},
     {"Put the figure in the pose picked beside it, as one undo step.", "Перевести фигуру в позу, выбранную рядом, одним шагом отмены."},
     {"Ready-made posable figures (adult bodies, a hand, a head, a four-legged animal, a bird) in the Library: double-click one to add it as a Forge Sphere Part, pose it, then Make Mesh.", "Готовые подвижные фигуры (тела взрослых, кисть, голова, четвероногое животное, птица) в Library: дважды щелкните нужную, чтобы добавить ее как деталь Forge Sphere, задайте позу, затем выполните Make Mesh."},
@@ -3150,15 +3148,16 @@ constexpr Entry kRussian[] = {
      "связи сохраняется). Симметрия перемещает и зеркальную копию."},
     {"Snap to Surface",
      "Привязка к поверхности"},
-    {"Move Branch",
-     "Переместить ветвь"},
+    {"How dense Make Mesh's skin is: cells across the model's longest side. 128 suits a blockout; raise it for thin fingers or tails. With Preview on, the skin follows as you change it.", "Насколько плотна оболочка Make Mesh: число ячеек вдоль самой длинной стороны модели. 128 подходит для наброска; увеличьте для тонких пальцев или хвостов. При включённом предпросмотре оболочка обновляется по ходу изменения."},
+    {"Move and Scale take everything that grows from the sphere along: drag a leg and the foot comes too, scale a palm and the fingers scale with it (about the joint it grows from). Off, only the sphere changes. Rotate always turns the whole branch.", "Перемещение и масштаб захватывают всё, что растёт из сферы: потяните ногу — стопа пойдёт следом, увеличьте ладонь — пальцы увеличатся вместе с ней (вокруг сустава, из которого она растёт). Выключено — меняется только сфера. Поворот всегда поворачивает всю ветвь."},
+    {"Pose: drag a joint to turn it about the joint it grows from: everything growing from it comes along and keeps its shape, and every link keeps its length. Shift+drag twists it about its link. Drag the root to move the whole figure (Shift: turn it). Symmetry poses the left and right twin together.", "Поза: потяните сустав, чтобы повернуть его вокруг того, из которого он растёт: всё, что растёт из него, следует за ним и сохраняет форму, а каждая связь сохраняет длину. Shift+перетаскивание скручивает вокруг связи. Потяните корень, чтобы переместить всю фигуру (Shift: повернуть). Симметрия ставит в позу левый и правый двойники вместе."},
+    {"Rotate turns any sphere about its parent. Mannequins also have named joints and poses.", "Поворот вращает любую сферу вокруг родительской. У манекенов есть также именованные суставы и позы."},
+    {"Updating preview...", "Обновление предпросмотра..."},
+    {"Whole Branch", "Вся ветвь"},
+    {"Preview: %zu faces", "Предпросмотр: граней %zu"},
     {"Moving a sphere puts its centre on the surface of the sphere under the pointer (off them, it moves at its depth as usual). Handy for seating a head or limb on the body.",
      "При перемещении центр сферы помещается на поверхность сферы под курсором (вне сфер перемещается "
      "на своей глубине, как обычно). Удобно для посадки головы или конечности на тело."},
-    {"Moving a sphere carries everything that grows from it along, keeping its shape: drag a leg and the foot comes too, drag the body and the whole creature moves. Off, only the sphere moves and its links stretch.",
-     "Перемещение сферы увлекает за собой все исходящие из нее элементы с сохранением формы: потяните "
-     "ногу, и ступня последует за ней; потяните тело - переместится все существо. Если выключено, "
-     "перемещается только сфера, а связи растягиваются."},
     {"Drag places child", "Перетаскивание создает потомка"},
     {"Child size", "Размер потомка"},
     {"Child size %.2f", "Размер потомка %.2f"},
@@ -3193,10 +3192,6 @@ constexpr Entry kRussian[] = {
      "Создать оболочку как новую пригодную для лепки Часть уровнем ниже (герметичные "
      "четырехугольники, по одной группе граней на связь), аналогично Make Adaptive Skin. Часть Forge "
      "Sphere скрывается и сохраняется: отобразите ее, чтобы изменить пропорции и создать новую сетку."},
-    {"How dense Make Mesh's skin is: cells across the model's longest side. 128 suits a blockout; raise it for thin "
-     "fingers or tails.",
-     "Плотность оболочки при создании сетки: количество ячеек вдоль самой длинной стороны модели. "
-     "Значение 128 подходит для болванки; увеличьте его для тонких пальцев или хвостов."},
     {"Forge Sphere insert", "Вставка Forge Sphere"},
     {"Forge Sphere add", "Добавление Forge Sphere"},
     // --- PanelGeometry.cpp (tools/i18n/coverage.py) ---

@@ -39,7 +39,7 @@ bool ctrlDown(SDL_Keymod mod) { return (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) !=
 
 constexpr float kClickSlop = 4.0f; // Draw: a press that moves less than this (UI pixels) is a click: it adds a sphere
 
-const char* modeName(int m) { return m == 0 ? "Draw" : m == 1 ? "Move" : m == 2 ? "Scale" : "Pose"; } // App::ForgeSphereMode order
+const char* modeName(int m) { return m == 0 ? "Draw" : m == 1 ? "Move" : m == 2 ? "Scale" : "Rotate"; } // App::ForgeSphereMode order
 
 // Where the ray o + t*d meets the plane through p with normal n (t clamped to stay in front).
 glm::vec3 planeHit(const glm::vec3& o, const glm::vec3& d, const glm::vec3& p, const glm::vec3& n) {
@@ -94,7 +94,7 @@ void App::registerForgeSphereUiActions() {
             status_ = std::string("Forge Spheres: ") + modeName(int(m)) +
                       (m == ForgeSphereMode::Draw    ? " - click a sphere to grow a new one, drag it to move, drag its rim to resize"
                        : m == ForgeSphereMode::Move  ? " - drag a sphere to move it"
-                       : m == ForgeSphereMode::Pose  ? " - drag a joint to turn it about its parent, Shift+drag to twist it"
+                       : m == ForgeSphereMode::Pose  ? " - drag a sphere to turn it and its branch about its parent, Shift+drag to twist it"
                                                      : " - drag a sphere up or right to grow it, down or left to shrink it");
         };
     };
@@ -108,8 +108,8 @@ void App::registerForgeSphereUiActions() {
         "twin too.");
     add("forgesphere.scale", "Scale", mode(ForgeSphereMode::Scale), active, [this] { return forgesphereMode_ == ForgeSphereMode::Scale; },
         "Drag a sphere up or right to make it bigger, down or left to make it smaller.");
-    add("forgesphere.pose", "Pose", mode(ForgeSphereMode::Pose), active, [this] { return forgesphereMode_ == ForgeSphereMode::Pose; },
-        "Drag a joint to turn it about the joint it grows from: everything growing from it comes along and keeps its "
+    add("forgesphere.pose", "Rotate", mode(ForgeSphereMode::Pose), active, [this] { return forgesphereMode_ == ForgeSphereMode::Pose; },
+        "Pose: drag a joint to turn it about the joint it grows from: everything growing from it comes along and keeps its "
         "shape, and every link keeps its length. Shift+drag twists it about its link. Drag the root to move the whole "
         "figure (Shift: turn it). Symmetry poses the left and right twin together.");
     add("forgesphere.place_child", "Drag places child", [this] { forgespherePlaceChild_ = !forgespherePlaceChild_; }, active,
@@ -120,10 +120,12 @@ void App::registerForgeSphereUiActions() {
         [this] { return forgesphereSnap_; },
         "Moving a sphere puts its centre on the surface of the sphere under the pointer (off them, it moves at its "
         "depth as usual). Handy for seating a head or limb on the body.");
-    add("forgesphere.branch", "Move Branch", [this] { forgesphereBranch_ = !forgesphereBranch_; }, active,
-        [this] { return forgesphereBranch_; },
-        "Moving a sphere carries everything that grows from it along, keeping its shape: drag a leg and the foot "
-        "comes too, drag the body and the whole creature moves. Off, only the sphere moves and its links stretch.");
+    add("forgesphere.branch", "Whole Branch", [this] { forgesphereBranch_ = !forgesphereBranch_; },
+        [this] { return forgesphereActive() && forgesphereMode_ != ForgeSphereMode::Pose; },
+        [this] { return forgesphereBranch_ || forgesphereMode_ == ForgeSphereMode::Pose; },
+        "Move and Scale take everything that grows from the sphere along: drag a leg and the foot comes too, scale a "
+        "palm and the fingers scale with it (about the joint it grows from). Off, only the sphere changes. Rotate "
+        "always turns the whole branch.");
     const auto selected = [this] { return forgesphereActive() && forgesphereSelection() > 0; };
     add("forgesphere.delete_selected", "Delete Selected", [this] { forgesphereEdit(ForgeSphereEdit::Delete, forgesphereSelection()); },
         selected, nullptr,
@@ -161,12 +163,12 @@ void App::drawForgeSpheresContents() {
         return;
     }
     tray::GroupLabel(*this, "Edit");
-    const float third = (full - 2.0f * style.ItemSpacing.x) / 3.0f;
-    ui::ActionButton(*this, "forgesphere.draw", ImVec2(third, 0));
+    ui::ActionButton(*this, "forgesphere.draw", ImVec2(half, 0));
     ImGui::SameLine();
-    ui::ActionButton(*this, "forgesphere.move", ImVec2(third, 0));
+    ui::ActionButton(*this, "forgesphere.move", ImVec2(-1, 0));
+    ui::ActionButton(*this, "forgesphere.scale", ImVec2(half, 0));
     ImGui::SameLine();
-    ui::ActionButton(*this, "forgesphere.scale", ImVec2(-1, 0));
+    ui::ActionButton(*this, "forgesphere.pose", ImVec2(-1, 0));
     ui::ActionButton(*this, "forgesphere.place_child", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "forgesphere.snap", ImVec2(-1, 0));
@@ -180,10 +182,7 @@ void App::drawForgeSpheresContents() {
     ui::ActionButton(*this, "forgesphere.insert_selected", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "forgesphere.set_root", ImVec2(-1, 0));
-    ui::ActionButton(*this, "forgesphere.preview", ImVec2(half, 0));
-    ImGui::SameLine();
-    ImGui::AlignTextToFramePadding();
-    // The count and the selection wrap beside Preview rather than run off a narrow panel.
+    // The count and the selection wrap rather than run off a narrow panel.
     char count[160];
     int n = std::snprintf(count, sizeof(count), "%zu %s", doc_.mesh.forgespheres.size(),
                           doc_.mesh.forgespheres.size() == 1 ? "sphere" : "spheres");
@@ -196,15 +195,84 @@ void App::drawForgeSpheresContents() {
     ImGui::PopTextWrapPos();
     drawMannequinPoseContents();
     tray::GroupLabel(*this, "Make Mesh");
-    ui::ActionButton(*this, "forgesphere.make_mesh", ImVec2(half, 0));
+    ui::ActionButton(*this, "forgesphere.preview", ImVec2(half, 0));
     ImGui::SameLine();
     ImGui::SetNextItemWidth(-1);
     tray::SliderInt("##zsres", &forgesphereResolution_, 32, 512, "Resolution %d");
     ui::HelpText("Resolution", nullptr,
                  "How dense Make Mesh's skin is: cells across the model's longest side. 128 suits a blockout; raise it "
-                 "for thin fingers or tails.",
+                 "for thin fingers or tails. With Preview on, the skin follows as you change it.",
                  kForgeSpheresPath);
+    if (doc_.mesh.forgespherePreview) {
+        if (forgespherePreviewBusy())
+            ImGui::ProgressBar(-1.0f * float(ImGui::GetTime()), ImVec2(-1, 0), tr("Updating preview..."));
+        else if (const Mesh* m = forgespherePreviewMesh())
+            ImGui::TextDisabled(tr("Preview: %zu faces"), m->triangleCount() - m->quadCount());
+    }
+    ui::ActionButton(*this, "forgesphere.make_mesh", ImVec2(full, 0));
     ui::ActionButton(*this, "forgesphere.new", ImVec2(full, 0));
+}
+
+// Preview at the panel's Resolution (the Part itself keeps the quick skin its commands and undo steps make): built in the
+// background once the value has held still a moment, and shown in the Part's place while it matches the spheres.
+struct ForgeSpherePreviewState {
+    struct Key {
+        uint32_t part = 0;
+        int resolution = 0;
+        std::vector<ForgeSphere> spheres;
+        bool same(const Key& o) const { return part == o.part && resolution == o.resolution && sameArmature(spheres, o.spheres); }
+    };
+    Key wanted, running, shownKey;
+    double since = 0.0; // when `wanted` last changed
+    std::future<Mesh> job;
+    std::unique_ptr<Mesh> shown;
+};
+
+void App::updateForgeSpherePreview() {
+    if (!forgesphereActive() || !doc_.mesh.forgespherePreview) {
+        if (zsPreview_ && !zsPreview_->job.valid()) zsPreview_.reset();
+        return;
+    }
+    if (!zsPreview_) zsPreview_ = std::make_shared<ForgeSpherePreviewState>();
+    ForgeSpherePreviewState& p = *zsPreview_;
+    const ForgeSpherePreviewState::Key now{doc_.activePartInfo().id, forgesphereResolution_, doc_.mesh.forgespheres};
+    const double t = double(SDL_GetTicksNS()) * 1e-9;
+    if (!now.same(p.wanted)) p.wanted = now, p.since = t;
+    if (p.job.valid() && p.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        try {
+            Mesh m = p.job.get();
+            if (m.triangleCount() > 0) {
+                p.shown = std::make_unique<Mesh>(std::move(m));
+                p.shown->topologyDirty = true;
+                p.shownKey = p.running;
+            }
+        } catch (const std::bad_alloc&) {
+            status_ = "Forge Spheres: not enough memory to preview at this Resolution (lower it)";
+            p.shownKey = p.running; // (not again until something changes)
+            p.shown.reset();
+        }
+    }
+    if (!p.job.valid() && !p.wanted.same(p.shownKey) && t - p.since >= 0.15) {
+        p.running = p.wanted;
+        p.job = std::async(std::launch::async,
+                           [s = p.running.spheres, res = p.running.resolution] { return forgesphereSkin(s, res, 2); });
+    }
+    if (p.job.valid() || !p.wanted.same(p.shownKey)) activeUntil_ = std::max(activeUntil_, t + 0.1); // (until it lands)
+}
+
+Mesh* App::forgespherePreviewMesh() {
+    if (!zsPreview_ || !forgesphereActive() || !doc_.mesh.forgespherePreview || !zsPreview_->shown) return nullptr;
+    // An older Resolution of the same spheres stays up while the new one builds; older spheres don't.
+    const ForgeSpherePreviewState::Key& k = zsPreview_->shownKey;
+    return k.part == doc_.activePartInfo().id && sameArmature(k.spheres, doc_.mesh.forgespheres) ? zsPreview_->shown.get() : nullptr;
+}
+
+bool App::forgespherePreviewBusy() const {
+    return zsPreview_ && doc_.mesh.forgespherePreview && !zsPreview_->wanted.same(zsPreview_->shownKey);
+}
+
+int App::forgespherePreviewResolution() const {
+    return zsPreview_ && !forgespherePreviewBusy() && zsPreview_->shown ? zsPreview_->shownKey.resolution : 0;
 }
 
 float App::worldPerPixel(const glm::vec3& at) const {
@@ -285,7 +353,8 @@ bool App::forgesphereMouseDown(float x, float y, SDL_Keymod mod) {
             if (partProject(d.start[size_t(i)].center, c)) d.rimFrom = std::max(std::hypot(x - c.x, y - c.y), 1.0f);
         }
     } else {
-        d.label = d.op == ForgeSphereMode::Move ? "Forge Sphere move" : d.op == ForgeSphereMode::Pose ? "Mannequin pose" : "Forge Sphere scale";
+        d.label = d.op == ForgeSphereMode::Move ? "Forge Sphere move" : d.op != ForgeSphereMode::Pose ? "Forge Sphere scale"
+                  : d.start[size_t(d.sphere)].name.empty() ? "Forge Sphere rotate" : "Mannequin pose";
     }
     if (d.op == ForgeSphereMode::Move || d.op == ForgeSphereMode::Pose) d.grab = forgesphereGrab(x, y, d.start[size_t(d.sphere)].center);
     if (d.op == ForgeSphereMode::Draw && !d.pending) forgesphereDragTo(x, y); // the new sphere appears at once
@@ -381,7 +450,7 @@ void App::forgesphereDragTo(float x, float y) {
             const glm::vec3 pivot = parent >= 0 ? m[size_t(parent)].center : m[0].center;
             const glm::vec3 axis = parent >= 0 ? m[size_t(i)].center - pivot : glm::vec3(0, 1, 0);
             forgesphereRotateBranch(m, i, pivot, axis, angle, symmetry_);
-            status_ = "Pose: " + joint + " twisted " + std::to_string(int(std::lround(glm::degrees(angle)))) + " degrees";
+            status_ = std::string(m[size_t(i)].name.empty() ? "Rotate: " : "Pose: ") + joint + " twisted " + std::to_string(int(std::lround(glm::degrees(angle)))) + " degrees";
         } else {
             glm::vec3 o, dir;
             partRay(x, y, o, dir);
@@ -391,7 +460,7 @@ void App::forgesphereDragTo(float x, float y) {
                                                       Symmetry{false, false, false});
             if (parent >= 0) {
                 forgesphereAim(m, i, c - m[size_t(parent)].center, symmetry_);
-                status_ = "Pose: " + joint;
+                status_ = std::string(m[size_t(i)].name.empty() ? "Rotate: " : "Pose: ") + joint;
             } else {
                 forgesphereMoveBranch(m, i, c, Symmetry{false, false, false});
                 status_ = "Pose: the whole figure";
@@ -407,6 +476,16 @@ void App::forgesphereDragTo(float x, float y) {
             r *= std::hypot(x - c.x, y - c.y) / d.rimFrom;
         } else { // the Scale button: up/right grows, down/left shrinks
             r *= std::exp(((x - d.x) - (y - d.y)) / (120.0f * uiScale_));
+        }
+        if (forgesphereBranch_) { // Whole Branch: what grows from it scales with it, about its joint
+            const float factor = std::max(r, 1e-4f) / z.radius;
+            std::vector<ForgeSphere> m = d.start;
+            forgesphereScaleBranch(m, d.sphere, factor, symmetry_);
+            char text[64];
+            std::snprintf(text, sizeof(text), "Forge Spheres: branch scaled %.2fx", double(factor));
+            status_ = text;
+            s = std::move(m);
+            break;
         }
         forgesphereSet(s, d.sphere, z.center, std::max(r, 1e-4f), symmetry_);
         break;
@@ -470,7 +549,7 @@ void App::forgesphereRelease() {
         status_ = std::string("Forge Spheres: ") + d.label + "; " + std::to_string(doc_.mesh.forgespheres.size()) + " spheres";
         if (d.op == ForgeSphereMode::Pose && d.sphere >= 0 && size_t(d.sphere) < doc_.mesh.forgespheres.size()) {
             const std::string& joint = doc_.mesh.forgespheres[size_t(d.sphere)].name;
-            status_ = "Pose: " + (d.sphere == 0 ? std::string("the whole figure") : joint.empty() ? "sphere " + std::to_string(d.sphere) : joint) +
+            status_ = std::string(joint.empty() ? "Rotate: " : "Pose: ") + (d.sphere == 0 ? std::string("the whole figure") : joint.empty() ? "sphere " + std::to_string(d.sphere) : joint) +
                       (d.twist ? " twisted" : "") + " (one undo step)";
         }
         if (d.added >= 0) forgesphereSelected_ = d.added; // the new sphere

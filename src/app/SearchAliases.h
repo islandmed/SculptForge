@@ -38,6 +38,7 @@ inline constexpr SearchAlias kSearchAliases[] = {
     {"Append", "insert, kitbash, add mesh, import mesh", true},
     {"Library", "assets, browser", false},
     {"Forge Sphere", "armature, skeleton, base mesh", false},
+    {"Whole Branch", "move branch, scale branch, scale hierarchy, children", false},
     {"Lit Sphere", "sphere material, shader, material capture, material image", false},
     {"Fill Holes", "fill holes, cap, watertight", false},
     {"Snapshot", "checkpoint, backup", false},

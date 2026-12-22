@@ -94,15 +94,15 @@ expect_value forgesphere_out50 > 0
 shot forge-spheres-move-keep-length
 key ctrl+z
 
-# Move Branch: the front leg carries its foot along (the link keeps its length).
-click "Forge Spheres/Move Branch"
+# Whole Branch: the front leg carries its foot along (the link keeps its length).
+click "Forge Spheres/Whole Branch"
 remember forgesphere_len46 foot
 remember forgesphere_x46 footx
 drag_forgesphere 44 body 100 0 0.5
 expect_value forgesphere_x46 > $footx
 expect_value forgesphere_len46 > $foot-1
 expect_value forgesphere_len46 < $foot+1
-click "Forge Spheres/Move Branch"
+click "Forge Spheres/Whole Branch"
 key ctrl+z
 
 # The tail's tip on the long chain: the longest frame stays short.

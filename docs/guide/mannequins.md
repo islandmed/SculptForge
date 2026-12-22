@@ -2,7 +2,7 @@
 
 > **In short:**
 > - Ready-made posable figures: three adult bodies, a hand, a head, a four-legged animal and a bird.
-> - **Pose** mode: drag a joint and everything growing from it turns with it. <kbd>Shift</kbd> twists.
+> - **Rotate** mode: drag a joint and everything growing from it turns with it. <kbd>Shift</kbd> twists.
 > - Starter poses (A-pose, T-pose, Standing, Sitting, Walking), and your own saved poses.
 > - **Make Mesh** turns the posed figure into a Part you sculpt as usual.
 
@@ -17,7 +17,7 @@ sculpt, as a stand-in for scale beside a prop, or as the base of a character.
 - **Tool > Forge Spheres > Mannequins...** opens the Library there.
 
 The figure is added as a new Forge Sphere Part beside what is shown, as tall as it (in an empty scene, at the
-centre), and becomes the active Part in **Pose** mode. A brush or <kbd>Esc</kbd> goes back to the Part you were
+centre), and becomes the active Part in **Rotate** mode. A brush or <kbd>Esc</kbd> goes back to the Part you were
 sculpting.
 
 | Figure | What it has |
@@ -34,7 +34,7 @@ The bodies stand on the ground facing the front view, arms a little away from th
 
 ## Pose
 
-**Tool > Forge Spheres > Pose** (the mode button):
+**Tool > Forge Spheres > Rotate** (the mode button):
 
 - **Drag a joint** to turn it about the joint it grows from. Everything growing from it comes along and keeps its
   shape: drag the elbow and the forearm and hand swing with it. Every link keeps its length, so the proportions
