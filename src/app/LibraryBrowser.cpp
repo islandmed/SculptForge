@@ -818,7 +818,8 @@ void LibraryBrowser::drawHeader(App& app, float width) {
         return saveW + filterW + sortW + folderW + feedbackW + 3 * 8.0f * scale;
     };
     // The group gets what is left between the tabs and the right edge, clipped if even the compact group doesn't fit (no close
-    // button: the strip's edge toward the model closes it, owner 12-11; Esc and comma too).
+    // button: the strip's edge toward the model closes it, owner 12-11; Esc and comma too. The x of 5d2b930da is reverted on
+    // purpose; tests/ui/library_2027_close covers the other ways).
     const float groupRight = right;
     const float room = groupRight - leftEnd - 8.0f;
     if (room < groupW()) compact = true;
