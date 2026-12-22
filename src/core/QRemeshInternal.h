@@ -62,6 +62,34 @@ bool remeshPieceV2(const WorkMesh& piece, int axis, double wantQuads, const QRem
                    const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
                    FieldPieceResult& out, bool& cancelled);
 
+// What a piece's result must not be, counted on the result against the piece it was made from (core/QRemeshCheck.cpp).
+// Distances in quad edges of the size asked (h).
+struct PieceCheck {
+    size_t faces = 0;
+    size_t nonManifold = 0; // edges with more than two faces or two facing the same way round, vertices with more than one fan
+    size_t folded = 0;      // edges whose two faces lie back to back
+    size_t zeroArea = 0;
+    size_t strayOpen = 0;   // open edges away from the piece's own (its openings, the symmetry cut)
+    size_t extraShells = 0; // loose pieces the piece doesn't have
+    size_t poles = 0;       // vertices off the border with other than four quads
+    float farthest = 0.0f;  // the sculpt point farthest from the result
+    float most = 0.0f;      // 99.9 % of the sculpt points lie within this
+    size_t defects() const { return nonManifold + folded + zeroArea + strayOpen + extraShells; }
+    // Torn: not what anyone asked for, whatever the Target. Kept wide on purpose, so an ordinary result is never sent round
+    // twice: a few folded faces in a fine wrinkle and a rim a quad off pass (the 2M head at 25k-50k has both). Loose pieces,
+    // a hole, a tenth of the vertices as poles (the head at 100k: 9,652; a sound layout has a few hundred) do not.
+    bool torn() const {
+        return extraShells > 0 || nonManifold > 0 || strayOpen > 0 || folded + zeroArea > 8 + faces / 2000 ||
+               (faces >= 20000 && poles > 64 + faces / 25) || farthest > 6.0f; // (a small Target on a grainy sculpt is mostly poles)
+    }
+    bool betterThan(const PieceCheck& o) const {
+        if (torn() != o.torn()) return !torn();
+        if (defects() != o.defects()) return defects() < o.defects();
+        return farthest < o.farthest;
+    }
+};
+PieceCheck checkPiece(const QuadMesh& result, const WorkMesh& piece, float h);
+
 // Symmetry: closes the bites of a half's open boundary (paths of open edges that leave the plane, within `onPlaneWithin` of
 // it, and come back) with quads, so the mirror image leaves no slit across the middle; a path that mostly runs within
 // `openReach` of `modelOpen` (the model's own open edges off the plane) is kept. Returns the bites closed. Both methods.

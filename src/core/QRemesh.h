@@ -52,6 +52,7 @@ enum class QRemeshMethod { V2 = 0, Legacy = 1 };
 // taken as it comes. Below kQRemeshCheckedTarget (a very simple blockout) the result is checked (closed, manifold, no zero-area faces,
 // the source's area) and the target raised in small steps until the layout holds, so a head blockout asked for 40 gets the fewest quads
 // that make a clean shell (a box 16, a sphere 18).
+constexpr int kQRemeshOneTryFrom = 100000; // quads asked of one piece above which Quad Remesh 2 is tried once, not three times
 constexpr int kQRemeshMinTarget = 16;
 constexpr int kQRemeshCheckedTarget = 100;
 constexpr float kQRemeshLowMaxDistance = 9.0f; // the largest distance to the sculpt a low-target result may have, % of its bounding-box diagonal
@@ -120,6 +121,8 @@ struct QRemeshStats {
     int targetAsked = 0, targetUsed = 0; // Target Quads as asked and as used (higher when a very low target did not make a clean layout)
     QRemeshMethod method = QRemeshMethod::V2;
     size_t fallbackPieces = 0;   // V2: pieces it couldn't do well, remeshed with the legacy method
+    size_t badPieces = 0, badLoose = 0, badOpen = 0; // pieces both methods tore (the remesh is refused), their loose pieces and stray open edges
+    size_t tornPieces = 0;       // V2: pieces whose result was torn (loose pieces, holes, mostly poles), so the legacy method ran
     size_t singularities = 0;    // V2: cross-field singularities (poles the layout needs)
     size_t fusedPieces = 0;      // Fuse Overlapping Pieces: pieces fused into one surface first (0: none overlapped)
     size_t holesClosed = 0;      // a closed model came out with this many open edges: they were capped (the result is closed again)

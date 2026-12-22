@@ -2354,6 +2354,12 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         PieceResult r;
         double want = budget[i];
         bool doneByV2 = false;
+        // A result is counted against its piece (qr::PieceCheck): a torn one is handed to the other method, that result is
+        // counted the same way, and the better of the two stays. Both torn: the remesh is refused below.
+        const float pieceEdge = float(std::sqrt(partArea[i] / std::max(want, 1.0)));
+        PieceResult tornResult;
+        qr::PieceCheck tornCheck;
+        const size_t fallbacksBefore = st.fallbackPieces;
         if (opt.method == QRemeshMethod::V2) {
             qr::FieldPieceResult fr;
             bool cancelled = false;
@@ -2370,7 +2376,23 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             if (ok && axis >= 0 && !fr.mesh.quads.empty()) { // (symmetric runs only: that is where it tore)
                 torn = hasTornQuads(fr.mesh);
             }
-            if (torn) {
+            if (ok && !torn && !fr.mesh.quads.empty() && want >= double(kQRemeshCheckedTarget)) {
+                tornCheck = qr::checkPiece(fr.mesh, parts[i], pieceEdge);
+                if (tornCheck.torn()) {
+                    if (timing)
+                        std::fprintf(stderr, "  piece %zu: Quad Remesh 2's result is torn (%zu loose pieces, %zu stray open edges, %zu non-manifold, %zu folded, "
+                                             "%zu poles, farthest %.1f quad edges), trying legacy\n",
+                                     i, tornCheck.extraShells, tornCheck.strayOpen, tornCheck.nonManifold, tornCheck.folded + tornCheck.zeroArea,
+                                     tornCheck.poles, double(tornCheck.farthest));
+                    tornResult.mesh = std::move(fr.mesh);
+                    tornResult.seam = std::move(fr.seam);
+                    ++st.fallbackPieces;
+                    ++st.tornPieces;
+                }
+            }
+            if (!tornResult.mesh.quads.empty()) {
+                // (the legacy method below)
+            } else if (torn) {
                 ++st.fallbackPieces;
                 if (timing) std::fprintf(stderr, "  piece %zu: Quad Remesh 2 left stretched quads, trying legacy\n", i);
             } else if (ok && !fr.mesh.quads.empty()) {
@@ -2406,6 +2428,37 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             st.attempts += other.attempts;
             if (!other.mesh.quads.empty() && other.guideDefects < r.guideDefects) r = std::move(other);
         }
+        if (opt.method == QRemeshMethod::V2 && !doneByV2 && tornResult.mesh.quads.empty() && !r.mesh.quads.empty() &&
+            want >= double(kQRemeshCheckedTarget)) { // the legacy method stood in for another reason: its result is counted too
+            const qr::PieceCheck only = qr::checkPiece(r.mesh, parts[i], pieceEdge);
+            if (only.torn()) {
+                ++st.badPieces, st.badLoose += only.extraShells, st.badOpen += only.strayOpen;
+                if (timing)
+                    std::fprintf(stderr, "  piece %zu: legacy's result is torn (%zu loose pieces, %zu stray open edges, %zu non-manifold, %zu folded, %zu poles, farthest %.1f)\n",
+                                 i, only.extraShells, only.strayOpen, only.nonManifold, only.folded + only.zeroArea, only.poles, double(only.farthest));
+            }
+        }
+        if (!tornResult.mesh.quads.empty()) {
+            bool keepFirst = r.mesh.quads.empty();
+            qr::PieceCheck other;
+            if (!keepFirst) {
+                other = qr::checkPiece(r.mesh, parts[i], pieceEdge);
+                keepFirst = tornCheck.betterThan(other);
+                if (timing)
+                    std::fprintf(stderr, "  piece %zu: legacy's result: %s (%zu loose pieces, %zu stray open edges, %zu non-manifold, %zu folded, farthest %.1f): %s kept\n",
+                                 i, other.torn() ? "torn too" : "sound", other.extraShells, other.strayOpen, other.nonManifold, other.folded + other.zeroArea,
+                                 double(other.farthest), keepFirst ? "Quad Remesh 2's" : "it is");
+            }
+            if (keepFirst || other.torn()) {
+                ++st.badPieces;
+                st.badLoose += keepFirst ? tornCheck.extraShells : other.extraShells;
+                st.badOpen += keepFirst ? tornCheck.strayOpen : other.strayOpen;
+            }
+            if (keepFirst) {
+                r = std::move(tornResult);
+                st.fallbackPieces = fallbacksBefore; // (the legacy method ran, but its result isn't the one used)
+            }
+        }
         const uint32_t base = uint32_t(qm.P.size());
         if (r.mesh.quads.empty()) {
             const WorkMesh& p = parts[i];
@@ -2423,6 +2476,18 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         seam.insert(seam.end(), r.seam.begin(), r.seam.end());
     }
     parts.clear();
+    // Both methods tore a piece: nothing is handed over (the caller's Part stays as it is), and the message says what helps.
+    if (st.badPieces && !std::getenv("SF_QR_KEEP_TORN")) {
+        error = "Quad Remesh could not build a sound mesh at this Target: the result was torn";
+        if (st.badLoose) error += " (" + std::to_string(st.badLoose) + " loose " + (st.badLoose == 1 ? "piece" : "pieces") + ")";
+        else if (st.badOpen) error += " (" + std::to_string(st.badOpen) + " open " + (st.badOpen == 1 ? "edge" : "edges") + " that the model does not have)";
+        error += ". The Part is unchanged. ";
+        error += axis < 0 && opt.targetQuads > 100000 ? "Turn Symmetry on if the model is symmetric, or try a Target of 100,000 or less."
+                 : opt.targetQuads > 100000           ? "Try a lower Target (100,000 quads a side came out sound in our tests)."
+                                                      : "Try a lower Target, or Voxel Remesh first to clean the surface.";
+        if (stats) *stats = st;
+        return false;
+    }
     if (qm.quads.empty() && qm.tris.empty()) {
         error = "Quad Remesh could not build quads on this surface (try a higher Target or turn Follow Face Groups off)";
         return false;
@@ -2787,6 +2852,12 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
         if (std::getenv("SF_QR_KEEP_NEW_HOLES")) return true;
         const size_t made = closeNewRemeshHoles(source, out);
         if (stats) stats->newHolesClosed = made, stats->boundaryEdges = topologyReport(out).boundaryEdges;
+        // A hole that could not be capped is not handed over as if all were well.
+        if (const size_t left = newRemeshHoleEdges(source, out)) {
+            error = "Quad Remesh left " + std::to_string(left) + (left == 1 ? " open edge" : " open edges") +
+                    " that the model does not have. The Part is unchanged. Try a lower Target, or Symmetry if the model is symmetric.";
+            return false;
+        }
         return true;
     }
     // A closed model came out with holes (a layout that missed a corner, a piece the lattice dropped): cap them.

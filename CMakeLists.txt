@@ -317,6 +317,7 @@ add_library(sculptforge_core STATIC
   src/core/QRemeshGuides.cpp
   src/core/QRemesh2.cpp
   src/core/QRemesh2Proxy.cpp
+  src/core/QRemeshCheck.cpp
   src/core/QRemesh2Field.cpp
   src/core/QRemesh2Param.cpp
   src/core/QuadQuality.cpp
@@ -1492,6 +1493,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   target_link_libraries(sf_panel_strips_bench PRIVATE sculptforge_core)
   # Nightly (and the 3060 sanity row: pc.sh . -L nightly -R '^remesh_bench$' -V): the matrix at the UI defaults.
   add_test(NAME remesh_bench COMMAND sf_remesh_bench --runs 3 --tris 1000,10000,100000,1000000 --bumpy)
+  # Dense sculpts at a high Target (the 2M head with and without Symmetry); other cases with SF_REMESH_BENCH_ARGS.
+  add_test(NAME remesh_bench_scale COMMAND sf_remesh_bench --env-args --runs 1 --tris 1700000 --shape starter:human-head --target 200000 --paths qr2)
+  set_tests_properties(remesh_bench_scale PROPERTIES LABELS nightly TIMEOUT 3600)
   set_tests_properties(remesh_bench PROPERTIES LABELS nightly TIMEOUT 1800)
   # gh#226 (Quad Remesh held at 52%, Cancel ignored): a member's size and target (2.4M triangles, 50000 quads) smooth, with
   # grain along the normals, on the bust with grain, and cancelled after 9 s. Each finished in 15-140 s after the fix;
