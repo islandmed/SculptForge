@@ -50,6 +50,28 @@ expect_value recording == 0
 expect_value record_saved == 1
 expect_value record_frames >= 24
 
+# 2027 with the panels hidden by Tab: Stop stays clear of "Show panels", the way back, which still works while recording
+run ui_2027 on=true
+wait 0.4
+key tab
+wait 0.5
+expect_value shelves_tab_drawn == 1
+action file.record
+wait 0.3
+click "Start recording"
+wait 0.5
+expect_value recording == 1
+shot record-running-panels-hidden
+click "Show panels"
+wait 0.6
+expect_value shelves_tab_drawn == 0
+expect_value recording == 1
+click "###record.stop"
+wait 0.3
+expect_value record_saved == 1
+run ui_2027 on=false
+wait 0.4
+
 # No encoder at all: the steps to get ffmpeg, under Record video's own title, and Close is the way back
 env SCULPTFORGE_FFMPEG /no/such/folder/ffmpeg
 env SF_VIDEO_ENCODER ffmpeg

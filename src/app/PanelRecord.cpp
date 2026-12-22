@@ -252,7 +252,10 @@ void App::drawRecordUi() {
         // The canvas's top corner away from the corner gizmo: the toasts and notes keep the middle.
         const bool left = uiPrefs_.showAxes && uiPrefs_.cornerPosition == 1;
         const float inset = 12.0f * sc;
-        ImGui::SetNextWindowPos(ImVec2(left ? c.x + inset : c.x + c.w - inset, c.y + timelineTopInset_ + 8.0f * sc), ImGuiCond_Always,
+        float top = c.y + timelineTopInset_ + 8.0f * sc;
+        // Never on the 2027 preview's "Show panels" / "Tool" tab, the way back to a hidden shelf: below it.
+        if (!left && uiPrefs_.preview2027 && p27_.shelvesTab) top = std::max(top, p27_.shelvesTabBottom + 8.0f * sc);
+        ImGui::SetNextWindowPos(ImVec2(left ? c.x + inset : c.x + c.w - inset, top), ImGuiCond_Always,
                                 ImVec2(left ? 0.0f : 1.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -307,7 +310,9 @@ void App::drawRecordUi() {
     const float W = std::min(540.0f * sc, fit - 2.0f * ImGui::GetStyle().WindowPadding.x);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + W);
     g_rowRight = ImGui::GetCursorScreenPos().x + W;
-    g_rowIndent = 110.0f * sc;
+    g_rowIndent = 110.0f * sc; // (wider when a translated label needs it: French "Frame rate")
+    for (const char* label : {tr("Record"), tr("Frame rate"), tr("Folder"), tr("Position"), tr("Image")})
+        g_rowIndent = std::max(g_rowIndent, ImGui::GetStyle().WindowPadding.x + ImGui::CalcTextSize(label).x + ImGui::GetStyle().ItemSpacing.x);
     ImGui::TextUnformatted(tr("A video of what you do, saved on this computer. No sound."));
     ImGui::Spacing();
     int area = uiPrefs_.recordViewOnly ? 1 : 0;
@@ -331,7 +336,7 @@ void App::drawRecordUi() {
     ImGui::TextUnformatted(tr("Logo in a corner"));
     if (ImGui::IsItemClicked()) uiPrefs_.recordLogo = !uiPrefs_.recordLogo;
     if (uiPrefs_.recordLogo) {
-        ImGui::TextUnformatted(tr("Corner"));
+        ImGui::TextUnformatted(tr("Position"));
         ImGui::SameLine(g_rowIndent);
         choiceRow("corner", {tr("Top left"), tr("Top right"), tr("Bottom left"), tr("Bottom right")}, uiPrefs_.recordLogoCorner);
         ImGui::TextUnformatted(tr("Image"));

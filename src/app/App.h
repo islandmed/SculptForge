@@ -2898,6 +2898,7 @@ private:
         float shelfT = 1.0f, dockT = 1.0f; // how open each panel is, 0 = its pill, 1 = open: eased toward the target over ~180 ms (a fold is a short glide, not a pop)
         float pillT = 0.0f;               // the more-space pill's fade (0 = away, 1 = shown)
         bool shelfInit = false, dockInit = false, pillInit = false, pocketInit = false, hintDrawn = false, shelvesTab = false; // the eases start at their target (a saved fold shows no glide at launch)
+        float shelvesTabBottom = 0.0f;
         float framedDistance = 0.0f;       // the view as it was last framed (a view still there is framed again after a turn)
         glm::vec3 framedTarget{0.0f};
         glm::quat framedTurn{1.0f, 0.0f, 0.0f, 0.0f};
