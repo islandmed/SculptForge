@@ -676,7 +676,7 @@ jobs:
       - name: Product name and version in the installer
         shell: pwsh
         run: ./tools/ci/check_pe_metadata.ps1 -Path (Get-ChildItem build\SculptForge-*-windows-*.exe).FullName
-      - name: Installer - the update-check page is in; a silent install writes the default and the uninstaller removes it
+      - name: Installer - the update-check and Discord page is in; a silent install writes the defaults (Discord off, /DISCORD=1 on) and the uninstaller removes it
         shell: pwsh
         run: |
           if (-not (Select-String -Path build\_CPack_Packages\win64\NSIS\project.nsi -Pattern 'Page custom SfUpdatePage' -Quiet)) { throw 'the installer has no update-check page (CPACK_NSIS_PAGE_COMPONENTS, CMakeLists.txt)' }

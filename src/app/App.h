@@ -2998,7 +2998,7 @@ private:
     void drawFileMenuProjectItems();
     void rememberRecent(const std::string& path);
     void saveProjectPrefs();
-    InstallerChoice applyInstallerChoices(); // bin/installer.json: the installer's update-check box (PanelProject.cpp)
+    InstallerChoice applyInstallerChoices(); // bin/installer.json: the installer's two boxes (PanelProject.cpp)
     std::string prefDir_;
     std::vector<std::string> recentFiles_;
     std::function<void()> discardAction_;

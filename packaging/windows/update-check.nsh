@@ -24,14 +24,23 @@ Function SfUpdatePage
   Pop $0
   ${NSD_CreateCheckbox} 0 44u 100% 12u "Check for updates once a day"
   Pop $SfUpdateBox
-  ${NSD_Check} $SfUpdateBox
+  ${If} $SfUpdateState == 0
+    ${NSD_Uncheck} $SfUpdateBox
+  ${Else}
+    ${NSD_Check} $SfUpdateBox
+  ${EndIf}
   ${NSD_CreateCheckbox} 0 62u 100% 12u "Show SculptForge on Discord"
   Pop $SfDiscordBox
-  ${NSD_Check} $SfDiscordBox
+  ${If} $SfDiscordState == 0
+    ${NSD_Uncheck} $SfDiscordBox
+  ${Else}
+    ${NSD_Check} $SfDiscordBox
+  ${EndIf}
   ${NSD_CreateLabel} 0 76u 100% 24u "Discord gets the app name, start time and Sculpting, Painting or Idle, and shows it on your profile. New installs only: a saved setting is kept."
   Pop $0
   ${NSD_CreateLabel} 0 108u 100% 24u "Change either later in Edit > Preferences (Updates, Integrations). Privacy policy: https://sculptforge.app/privacy.html"
   Pop $0
+  ${NSD_OnBack} SfUpdatePageLeave ; (Back keeps the boxes as they are too)
   nsDialogs::Show
 FunctionEnd
 
@@ -46,6 +55,7 @@ FunctionEnd
     ${GetParameters} $1
     ClearErrors
     ${GetOptions} $1 "/DISCORD=" $SfDiscordState
+    ClearErrors ; (no /DISCORD: GetOptions leaves the error flag set)
   ${EndIf}
   CreateDirectory '$INSTDIR\bin'
   FileOpen $0 '$INSTDIR\bin\installer.json' w
