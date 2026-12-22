@@ -767,10 +767,12 @@ void drawBrushGrid(App& app, GridMode mode) {
         const ImGuiStyle& st = ImGui::GetStyle();
         const std::string view = std::string(ICON_LC_SLIDERS_HORIZONTAL " ") + tr("View") + "##brushview";
         const float viewW = ImGui::CalcTextSize(view.c_str(), nullptr, true).x + st.FramePadding.x * 2.0f + st.ItemSpacing.x;
-        ImGui::SetNextItemWidth(-(SortMenuWidth() + viewW));
+        // Longer words (German...) would squeeze the filter to a few letters: then Sort and View go under it.
+        const bool oneLine = ImGui::GetContentRegionAvail().x - SortMenuWidth() - viewW >= 120.0f * app.uiScale_;
+        ImGui::SetNextItemWidth(oneLine ? -(SortMenuWidth() + viewW) : -1.0f);
         ImGui::InputTextWithHint("##brushfilter", tr(ICON_LC_SEARCH "  Filter brushes"), paletteFilter,
                                  sizeof paletteFilter);
-        ImGui::SameLine();
+        if (oneLine) ImGui::SameLine();
         SortMenu("brushsort", app.uiPrefs_.brushSort);
         ImGui::SameLine();
         if (ImGui::SmallButton(view.c_str())) ImGui::OpenPopup("##brushviewpop");

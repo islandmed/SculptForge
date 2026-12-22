@@ -264,7 +264,7 @@ std::string tr(const std::string& english) {
 // reads this list too).
 constexpr std::string_view kBrushSettingActions[] = {
     "brush.pen_",          "brush.size_",          "brush.scale_size", "brush.share_size", "brush.world_size",
-    "brush.save_settings", "brush.reset_settings", "brush.paste",      "brush.recipe",     "brush.capture_view",
+    "brush.new_blank",     "brush.save_settings", "brush.reset_settings", "brush.paste",      "brush.recipe",     "brush.capture_view",
     "brush.asset_activate"};
 
 const char* trAction(std::string_view actionId, const std::string& label) {

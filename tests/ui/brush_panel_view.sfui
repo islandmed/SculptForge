@@ -49,3 +49,10 @@ click "###brushsec.Built-in"
 wait 0.3
 expect_text Show
 shot folded_compact
+# German: the button is translated, and the filter box keeps its width (Sort and View move under it).
+ui_language de
+wait 0.3
+expect_text Neuer leerer Pinsel
+expect_value id_conflicts == 0
+shot german
+ui_language en
