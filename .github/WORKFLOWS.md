@@ -32,7 +32,7 @@ How the tiers fit together: [docs/testing-flow.md](../docs/testing-flow.md).
 
 | Workflow | What |
 |---|---|
-| `packages.yml` | Builds every release package (.deb, .rpm, AppImage, tar.gz, Flatpak, .dmg, Windows installer and .zip) and tests it as shipped. Runs on `staging` and `main`, so a release promotes those packages instead of building again |
+| `packages.yml` | Builds every release package (.deb, .rpm, AppImage, tar.gz, Flatpak, .dmg, Windows installer and .zip) and tests it as shipped. Runs on `staging`, and nightly on `main`, so a release promotes those packages instead of building again |
 | `release.yml` | A `v*` tag publishes the GitHub release from the tested packages: checksums, signature for the one-click updater, SBOM, MCP bundle. Process: [docs/releasing.md](../docs/releasing.md) |
 | `integrations.yml` | Releases of the Blender add-on and the Maya script, which ship on their own tags (`blender-vX.Y.Z`, `maya-vX.Y.Z`) |
 | `pages.yml` | Builds and deploys the website from [website](../website/README.md) and the guide from [docs/guide](../docs/guide) |

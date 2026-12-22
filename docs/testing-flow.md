@@ -264,7 +264,7 @@ load to 65 on 12 threads and the compiler crashed. Each worktree fetches and bui
 
 CI on main then doesn't build it all again. The `Changes` job sees that this exact commit passed a full run on
 staging, with both VFX jobs green, and passes as reused. The merger no longer runs a local full ctest. The release
-packages (packages.yml) are built on staging beside CI, and main's Packages run reuses them (job `reuse`). A release
+packages (packages.yml) are built on staging beside CI; main's tip gets a nightly Packages run, a push to main none. A release
 batch carries the bump commit (`RELEASE=X.Y.Z ~/Work/.sf/merge-batch.sh ...`, docs/releasing.md), so its packages
 are the ones the release publishes.
 

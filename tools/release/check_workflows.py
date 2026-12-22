@@ -160,9 +160,14 @@ def check_signing(pk):
         errs.append(f"packages.yml: reads {sorted(names - {'SIGNPATH_API_TOKEN'})} (staging builds see no secret but the SignPath token)")
     on = re.search(r"^on:\s*\n(?:[ \t]+.*\n|\s*\n|#.*\n)*", pk, re.M)
     on = on.group(0) if on else pk.split("\njobs:")[0]
-    if re.search(r"\b(pull_request|pull_request_target|schedule|issue_comment|workflow_run)\b|t0/", on):
-        errs.append("packages.yml: runs on pull requests, t0/** or other triggers than push to main/staging, dispatch and call "
+    if re.search(r"\b(pull_request|pull_request_target|issue_comment|workflow_run)\b|t0/", on):
+        errs.append("packages.yml: runs on pull requests, t0/** or other triggers than push to main/staging, the nightly schedule, dispatch and call "
                     "(SIGNPATH_API_TOKEN must never be reachable there)")
+    # Build once: the release promotes the staging push's run. Without a run per main push, the nightly is the check that packaging works.
+    if not re.search(r"^  push:\s*\n\s+branches:\s*\[[^\]]*\bstaging\b", on, re.M):
+        errs.append("packages.yml: doesn't run on pushes to staging (the release promotes that run)")
+    if not re.search(r"^  schedule:\s*\n\s+- cron:", on, re.M) and not re.search(r"^\s+branches:\s*\[\s*main\b", on, re.M):
+        errs.append("packages.yml: neither a push to main nor a schedule runs it (nothing would notice broken packaging before a release stage)")
     pj = jobs(pk)
     for job, lines in pj.items():
         body = "\n".join(lines)
@@ -1639,6 +1644,9 @@ def self_test():
         "short sha": ({"release.yml": GOOD.replace("3d3c42e5aac5ba805825da76410c181273ba90b1", "3d3c42e")}, 1),
         "no environment": ({"release.yml": GOOD.replace("    environment: member-release\n", "")}, 1),
         "packages good": ({"release.yml": GOOD, "packages.yml": PACKAGES}, 0),
+        "packages nightly": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]\n", "[staging]\n  schedule:\n    - cron: '1 2 * * *'\n")}, 0),
+        "packages staging only": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]", "[staging]")}, 1),
+        "packages not on staging": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]", "[main]")}, 1),
         "packages unattested": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("attest-build-provenance", "x")}, 1),
         "packages attest unpinned": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("@4d101475d8b20a2381f78447822ac1eab6504dd8", "@v4")}, 1),
         "attest: no retry": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("      - if: steps.attest.outcome == 'failure'\n        run: sleep 45\n      - if: steps.attest.outcome == 'failure'\n        uses: " + ATT + "\n        with:\n          subject-path: |\n            build/*.deb\n            build/*.mcpb\n", "")}, 1),

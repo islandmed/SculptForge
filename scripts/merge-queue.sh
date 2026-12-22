@@ -21,7 +21,7 @@
 #                                           When the commit's TREE is the tree of a green full T0 (t0.yml), staging's CI skips
 #                                           its Linux x86_64 test shards and the output says "T0: reused T0 <run> for tree ...".
 #                                           The release packages (packages.yml) are built on the push to staging,
-#                                           beside CI; main's Packages run reuses them, and a release batch that
+#                                           beside CI (a push to main builds none), and a release batch that
 #                                           carries the bump (scripts/release.sh X.Y.Z --stage) gets the packages
 #                                           the release promotes (only a push's run counts: tools/release/staged_run.py).
 #   scripts/merge-queue.sh staging --hotfix [--with CMD] [REF]   a hotfix (scripts/release.sh X.Y.Z --stage --hotfix): REF is a
