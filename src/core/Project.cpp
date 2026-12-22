@@ -6,6 +6,7 @@
 #include "core/FileReplace.h"
 #include "core/LegacyNames.h"
 #include "core/FocusDetail.h"
+#include "core/GnmHead.h"
 #include "core/Micro.h"
 #include "core/Timeline.h"
 
@@ -70,7 +71,7 @@ ProjectThumbnailProvider& thumbnailProvider() {
 // Document::projectSettings (camera, render, brush, symmetry, ...).
 const char* const kCoreKeys[] = {"format", "version", "app_version", "mesh", "layers", "active_layer",
                                  "parts", "active_part", "part_folders", "brushes", "active_brush", "splats", "attachments",
-                                 "references", "unitless_scale", "unitless_format"};
+                                 "references", "unitless_scale", "unitless_format", "parametric_head"};
 
 std::filesystem::path fsPath(const std::string& p) { return std::filesystem::path(std::u8string(p.begin(), p.end())); }
 std::string utf8(const std::filesystem::path& p) {
@@ -1444,6 +1445,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
     if (doc.projectSettings.isObject())
         for (const auto& [key, value] : doc.projectSettings.members())
             if (!isCoreKey(key)) manifest.set(key, value);
+    if (!visibleOnly) writeGnmHeadSliders(doc, manifest); // optional: older readers keep it as a setting
     // The unit-less file the scene came from (Document::unitlessScale). Optional: older readers ignore it.
     if (doc.unitlessScale > 0.0) {
         manifest.set("unitless_scale", doc.unitlessScale);
@@ -1942,6 +1944,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         r.error.clear();
         if (ReferenceImage ref; referenceFromJson(j, embedded ? &bytes : nullptr, ref)) doc.references.push_back(std::move(ref));
     }
+    readGnmHeadSliders(doc, manifest);
     doc.path = path;
     doc.markClean();
     return true;

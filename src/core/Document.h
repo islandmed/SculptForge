@@ -7,6 +7,7 @@
 #include "core/BrushAlpha.h"
 #include "core/BrushRecipe.h"
 #include "core/EdgeSelect.h"
+#include "core/GnmHeadParams.h"
 #include "core/Json.h"
 #include "core/LitSphere.h"
 #include "core/Mesh.h"
@@ -27,6 +28,7 @@
 #include "core/Vdm.h"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -199,6 +201,7 @@ struct ExtractPreview {
 // structure and edit history. UI-independent so it can be driven by tests,
 // scripts or an AI assistant through the command registry.
 struct Document {
+    std::optional<ParametricHead> parametricHead; // the Parametric Head sliders (core/GnmHead.h), saved with the project
     // The active Part's working data (see Part).
     Mesh mesh;
     BVH bvh;
