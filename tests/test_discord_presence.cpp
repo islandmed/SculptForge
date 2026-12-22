@@ -670,9 +670,10 @@ TEST(exit_watchdog_ends_a_stuck_process) {
 #endif
 
 TEST(discord_new_install_default) {
-    CHECK(discord::newInstallDefault("Linux"));
-    CHECK(discord::newInstallDefault("Windows"));
-    CHECK(discord::newInstallDefault("macOS"));
-    CHECK(!discord::newInstallDefault("Android"));
-    CHECK(!discord::newInstallDefault("iOS"));
+    CHECK(discord::newInstallDefault("Linux", false));
+    CHECK(discord::newInstallDefault("Windows", false));
+    CHECK(discord::newInstallDefault("macOS", false));
+    CHECK(!discord::newInstallDefault("Android", false));
+    CHECK(!discord::newInstallDefault("iOS", false));
+    CHECK(!discord::newInstallDefault("Linux", true)); // a studio's setup
 }

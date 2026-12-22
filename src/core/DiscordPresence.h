@@ -38,8 +38,11 @@ inline constexpr const char* kDiscordAppId = "1567737303210926130";
 inline constexpr const char* kLargeImageUrl = "https://sculptforge.app/press/sculptforge-app-icon-cube-outline-1024.png";
 
 // The switch on a new install (no saved settings yet; a saved choice is always kept), by SDL_GetPlatform()'s name:
-// on for computers, off on Android and iPad (no local Discord connection there, so nothing would show).
-inline bool newInstallDefault(std::string_view platform) { return platform != "Android" && platform != "iOS"; }
+// on for computers, off on Android and iPad (no local Discord connection there, so nothing would show) and under a
+// studio's setup (a studio.json or a Studio member's build: the studio's machine shows nothing unless switched on).
+inline bool newInstallDefault(std::string_view platform, bool studio) {
+    return !studio && platform != "Android" && platform != "iOS";
+}
 
 // A run made by a script or an agent, never the user at the window: SDL_APP_ID=sculptforge-agent,
 // SDL_VIDEO_DRIVER=offscreen (or videoDriver "offscreen") or SF_NO_DISCORD set. It never shows anything on the

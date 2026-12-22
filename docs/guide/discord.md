@@ -9,7 +9,7 @@
 
 Let your Discord friends see that you're sculpting. Discord's profile and member list then show **SculptForge**,
 its icon, how long you've been at it and one word for what you're doing. It's on by default for new installs on a
-computer. If you already had SculptForge, your setting stays as it was.
+computer. If you already had SculptForge, your setting stays as it was, and a studio's setup leaves it off.
 
 ## Switch it on or off
 
