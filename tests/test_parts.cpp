@@ -261,6 +261,29 @@ TEST(part_delete_undo_restores_the_active_part) {
     CHECK(doc.partCount() == 1 && active() == "A");
     CHECK(!doc.canRedo());
 
+    // A step on the Part before its delete (artist-qa: move, delete, undo, undo, redo, redo): redo still deletes it again.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(active() == "B" && doc.partCount() == 3);
+    CHECK(reg.execute(doc, "transform", {{"translate", std::string("0,1,0")}}).ok);
+    CHECK(reg.execute(doc, "part_delete").ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 3 && active() == "B");
+    CHECK(doc.canRedo());
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 2 && active() == "C");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(active() == "B" && doc.partCount() == 3);
+    // The move undone and then replaced by new work (also undone again): Redo does the new work, never the old delete.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "transform", {{"translate", std::string("1,0,0")}}).ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 3 && active() == "B");
+    CHECK(!doc.canRedo());
+
     // After new work on the restored Part, Redo no longer deletes it.
     CHECK(reg.execute(doc, "undo").ok);
     CHECK(reg.execute(doc, "undo").ok);

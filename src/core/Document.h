@@ -375,11 +375,20 @@ struct Document {
     // is back (redoOnce). The most recent 64 are kept; each holds its Part.
     std::vector<AwayRedo> awayRedoBelow;
     // Undo of a deleted active Part makes it the active Part again (PartStep::wasActive); the step stays in the history of the
-    // Part that was active then (`backId`, at undo revision `backRevision`). While the restored Part (`restoredId`, at
-    // `restoredRevision`) is untouched, Redo goes back to `backId` first. undoOnce sets it, redoOnce uses it.
+    // Part that was active then (`backId`). While both histories stand where they stood then (`restored`, `back`: their own
+    // undo and redo in between comes back to it, new work does not), Redo goes back to `backId` first. undoOnce sets it,
+    // redoOnce uses it.
+    struct HistoryMark { // (not the revision: that also counts the undo and redo that bring a history back here)
+        uint64_t top = 0, redoTop = 0;
+        size_t redos = 0;
+        bool operator==(const HistoryMark&) const = default;
+    };
+    static HistoryMark historyMark(const UndoStack& u) {
+        return {u.topSeq(), u.redoCount() ? u.redoStep(0)->seq : 0, u.redoCount()};
+    }
     struct RedoSwitch {
         uint32_t restoredId = 0, backId = 0;
-        uint64_t restoredRevision = 0, backRevision = 0;
+        HistoryMark restored, back;
     } redoSwitch;
     // Older ones, when one undo walk brought back several deleted Parts: each is the newest once the one above it is redone.
     std::vector<RedoSwitch> redoSwitchBelow;

@@ -398,10 +398,10 @@ bool Document::canRedo() const {
 }
 
 bool Document::redoSwitchValid() const {
-    if (!redoSwitch.restoredId || activePartInfo().id != redoSwitch.restoredId || undo.revision() != redoSwitch.restoredRevision)
+    if (!redoSwitch.restoredId || activePartInfo().id != redoSwitch.restoredId || historyMark(undo) != redoSwitch.restored)
         return false;
     const int back = partIndex(redoSwitch.backId);
-    return back >= 0 && back != activePart && parts[size_t(back)].data->undo.revision() == redoSwitch.backRevision &&
+    return back >= 0 && back != activePart && historyMark(parts[size_t(back)].data->undo) == redoSwitch.back &&
            parts[size_t(back)].data->undo.canRedo();
 }
 

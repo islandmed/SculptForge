@@ -56,3 +56,21 @@ hold shift
 click "Parts/##eye Hat"
 hold none
 expect_value visible_parts == 5
+
+# A step before the delete (artist-qa): move, delete, undo, undo, redo, redo ends with the Part deleted again.
+run transform translate=0,0.3,0
+wait 0.2
+remember parts before_delete
+run part_delete
+wait 0.2
+remember parts after_delete
+key ctrl+z
+wait 0.3
+key ctrl+z
+wait 0.3
+key ctrl+shift+z
+wait 0.3
+expect_value parts == $before_delete
+key ctrl+shift+z
+wait 0.3
+expect_value parts == $after_delete
