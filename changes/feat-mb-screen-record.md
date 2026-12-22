@@ -7,6 +7,7 @@ added: **Record video** (File > Record video...): the app window, or only the 3D
   image). A red Stop recording button stays on screen and is not in the video. No sound, nothing sent anywhere. Linux
   needs ffmpeg. Not on Android. Thanks tpqz.draw on Discord.
 member_request: true
+queue: 1573067252763332709
 testers:
   - Any desktop: File > Record video..., Start recording, sculpt, press the red Stop recording button. The MP4 in
     Videos > SculptForge plays at normal speed and has the logo, not the Stop button.

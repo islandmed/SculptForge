@@ -182,7 +182,8 @@ namespace {
 // Reads a rectangle of what is drawn (framebuffer pixels, y from the bottom) and queues it, with the pointer.
 void grab(RecordUi& ui, Renderer& renderer, int x, int y, int w, int h, int fbH, float pixels) {
     const double seconds = ImGui::GetTime() - ui.startedAt;
-    if (w <= 0 || h <= 0 || !ui.recorder.wants(seconds)) return;
+    // (the frame Start was pressed in still shows the window of choices: the next one is the first)
+    if (w <= 0 || h <= 0 || seconds <= 0.0 || !ui.recorder.wants(seconds)) return;
     ai::RecordFrame f;
     f.width = w, f.height = h;
     f.rgba.resize(size_t(w) * size_t(h) * 4);
