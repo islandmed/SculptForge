@@ -29,6 +29,9 @@ says aaaaaaaa2 "echo 'timing gate: RED: over the limit: x'; exit 1" 1 "RED (over
 says aaaaaaaa3 "echo 'the build failed'; exit 1" 1 "RED"
 says aaaaaaaa4 "echo 'nothing ran'" 1 "RED" # exit 0 alone is no green
 says aaaaaaaa5 "echo 'timing gate: green: 3 tests'; exit 1" 1 "RED"
+# pc.sh shows a failed test's output by running it again: a red stays red, whatever the second one says
+says aaaaaaaa6 "echo 'timing gate: RED: over the limit: x'; echo 'timing gate: NOT RUN: 5.0 cores busy'; exit 1" 1 "RED (over the limit: x)"
+says aaaaaaaa7 "echo 'timing gate: RED: over the limit: x'; echo 'timing gate: green: 3 tests'; exit 1" 1 "RED (over the limit: x)"
 says bbbbbbbb1 "exit 3" 0 "NOT RUN (the Mac did not answer)"
 wakes 0 "one stage without a run"
 says bbbbbbbb1 "exit 3" 0 "NOT RUN"

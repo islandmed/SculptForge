@@ -66,12 +66,12 @@ collect)
         running && stop
     elif rc=$(cat "$D/rc"); [ "$rc" = 0 ] && grep -q '^timing gate: green' "$D/log"; then
         verdict=green why=$(sed -n 's/^timing gate: green: //p' "$D/log" | tail -n 1)
+    elif grep -q '^timing gate: RED' "$D/log"; then # before NOT RUN: pc.sh repeats a failed test to show its output, maybe on a busy Mac by then
+        why=$(sed -n 's/^timing gate: RED: //p' "$D/log" | tail -n 1)
     elif [ "$rc" = 3 ]; then
         verdict=not-run why="the Mac did not answer"
     elif grep -q '^timing gate: NOT RUN' "$D/log"; then
         verdict=not-run why=$(sed -n 's/^timing gate: NOT RUN: //p' "$D/log" | tail -n 1)
-    elif grep -q '^timing gate: RED' "$D/log"; then
-        why=$(sed -n 's/^timing gate: RED: //p' "$D/log" | tail -n 1)
     fi
     printf '%s\t%s\t%s\n' "$sha" "$verdict" "$why" > "$D/verdict"
     printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%F %H:%M')" "$version" "$sha" "$verdict" "$why" >> "$D/history.tsv"
