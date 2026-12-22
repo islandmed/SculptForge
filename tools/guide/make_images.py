@@ -307,9 +307,10 @@ def _crop(x0, y0):
 
 
 QUICK_TOUR = {
-    "01-where": _crop(200, 40), "02-voxel": _crop(430, 140), "03-dynamic": _crop(250, 40), "04-quad": _crop(430, 140),
+    "01-where": _crop(0, 40), "02-voxel": _crop(430, 140), "03-dynamic": _crop(250, 40),
     "05-levels": _crop(430, 140), "06-masking": _crop(430, 140), "07-cut": _crop(430, 140),
-    "08-library": _crop(90, 40), "09-bake": _crop(430, 140),
+    "08-library": _crop(90, 40), "09-bake": _crop(430, 140), "10-parts": _crop(430, 140), "11-pose": _crop(0, 40),
+    "12-render": _crop(370, 40),
 }
 
 

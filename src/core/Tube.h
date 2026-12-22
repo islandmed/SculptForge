@@ -10,10 +10,12 @@
 // line): Resample sets its point count exactly, Fit makes a smooth curve of few points from it, Curve from edges makes
 // one from selected edges of a model, and Tube from curve makes it a tube. A curve is smooth through its points,
 // or `straight` (a polyline: straight spans, sharp corners); the toggle keeps the points, so a polyline drawn point by
-// point becomes a smooth curve and back. A Tube Part keeps its curve in Mesh::tube and its triangles are
+// point becomes a smooth curve and back. A point can also be Sharp on its own (TubePoint::sharp, the tube_corner command): the
+// curve is smooth up to it and leaves it in a new direction, and the tube is mitred there (no pinch, no twist). A Tube Part keeps its curve in Mesh::tube and its triangles are
 // made from it, so the points can be moved and resized until Bake makes it a plain, sculptable mesh. Merged into
 // the active Part instead, the tube is swept with even edge lengths (rings with as many sides as their size
-// needs), which suits dynamic topology. Subtract carves the tube out of the active Part instead. Every change is one undo step.
+// needs), which suits dynamic topology. Subtract carves the tube out of the active Part instead; Cut with tube keeps it a Tube Part
+// that is a Boolean Subtract cutter of another Part, so editing its points edits the cut. Every change is one undo step.
 #pragma once
 
 #include "core/Json.h"
@@ -89,6 +91,10 @@ struct TubeSample {
     glm::vec3 position{0.0f};
     float radius = 0.0f;
     glm::vec3 tangent{0.0f, 0.0f, 1.0f};
+    // A sharp point's ring is the mitre of the two spans: its tangent is the bisector and the ring is stretched by `miter`
+    // (1 / cos of half the turn) along `miterDir` (the unit direction in its plane that the turn bends towards); 1: none.
+    float miter = 1.0f;
+    glm::vec3 miterDir{0.0f};
 };
 // The centre line rings are placed on: at most `edge` apart along it and closer where it turns (about 10 degrees
 // between rings), from the first point to the last. A `straight` shape's spans are straight lines (a ring sits on
@@ -132,6 +138,11 @@ constexpr size_t kTubeSubtractMaxTriangles = 600000;
 constexpr size_t kTubeCarvePreviewTriangles = 100000;
 bool tubeCarveMesh(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error);
 CommandResult tubeSubtract(Document& doc, const TubeShape& shape, int* edited = nullptr);
+// Cut with tube: the active Tube Part becomes a Boolean Subtract cutter (core/PartBoolean.h) of the Part `target` (-1: the shown Part the tube reaches most). The target takes part as the base (Add) unless it already has a Boolean, the
+// tube goes right below it in the list, and from then on the view shows the target with the tube carved out, following every edit of
+// the tube's points, radii, profile or place (the tube stays a Tube Part; Make Boolean Mesh keeps the result). Not an undo step
+// (a Part's Boolean isn't one). Refused for a curve and a tube that isn't closed.
+CommandResult tubeCut(Document& doc, int target = -1);
 // True when `mesh` is still the tube its Mesh::tube sweeps (not moved, sculpted or otherwise changed since): a
 // tube is only re-swept from its points then, so nothing done to it afterwards is lost silently.
 bool tubeMatchesMesh(const Mesh& mesh);
@@ -180,7 +191,7 @@ TubeShape tubeFromJson(const Json& json);
 bool parseTubePoints(const std::string& text, float radius, std::vector<TubePoint>& out, std::string& error);
 
 // tube_new (curve=true: a Curve Part), tube_list, tube_set_point, tube_insert_point, tube_add_point, tube_delete_point,
-// tube_set (straight=true: a polyline), tube_snap_points, tube_simplify, tube_resample, tube_fit, tube_from_curve, tube_bake,
+// tube_set (straight=true: a polyline), tube_corner (points sharp or smooth), tube_snap_points, tube_simplify, tube_resample, tube_fit, tube_from_curve, tube_bake, tube_cut,
 // tube_repeat, tube_repeat_set, tube_repeat_stop, curve_from_edges.
 void registerTubeCommands(CommandRegistry& registry);
 

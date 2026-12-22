@@ -137,6 +137,7 @@ public:
 
     // UndoListener
     void undoPushed(UndoRecord& pushed, std::deque<UndoRecord>& discardedRedo) override;
+    void redoDropped(std::deque<UndoRecord>& discardedRedo) override;
     void undoApplying(UndoRecord& r, Mesh& mesh, bool isUndo) override;
     void undoApplied(UndoRecord& r, Mesh& mesh, bool isUndo) override;
     void undoDroppedOldest() override;

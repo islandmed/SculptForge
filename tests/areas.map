@@ -35,6 +35,7 @@ ui_e2e_prefs_*              io
 ui_e2e_quit_*               ai
 e2e_quit_*                  ai
 e2e_record_clip            io
+ui_autosave_*               io
 ui_e2e_*                    sculpt
 ui_cloth*                   cloth
 ui_garment*                 cloth
@@ -55,6 +56,7 @@ ui_maya_*                   io
 ui_max_*                    io
 ui_blender_*                io
 ui_packs                    io
+ui_forge_notes              io
 ui_plugins                  io
 ui_prefs_*                  io
 ui_parts_files              io
@@ -87,6 +89,8 @@ ui_coarse_lod*              mesh
 ui_divide_*                 mesh
 ui_face_shapes              mesh
 ui_figure_pose              mesh
+ui_figure_pose_gizmo*       mesh
+ui_skeleton*                mesh
 ui_insert_*                 mesh
 ui_linked_duplicate         mesh
 ui_make_sculptable          mesh
@@ -114,6 +118,12 @@ ui_navigation               render
 ui_orbit_lock               render
 ui_timelapse_flicker        render
 ui_timelapse_failure        io
+ui_turntable_window         io
+ui_turntable_no_ffmpeg      io
+ui_turntable_no_ffmpeg_phone io
+ui_turntable_no_ffmpeg_phone_ru io
+ui_turntable_render         io
+cli_turntable               io
 ui_timelapse_micro          render
 ui_remove_flat_background   render
 ui_frame_free_area*         render
@@ -126,6 +136,7 @@ ui_alpha_*                  sculpt
 ui_alternate_smooth         sculpt
 ui_shift_smooth_*           sculpt
 ui_smooth_option_tags       sculpt
+ui_smooth_dense_strength    sculpt
 ui_big_mesh_tip             sculpt
 ui_brush_*                  sculpt
 ui_builtin_presets          sculpt
@@ -213,6 +224,7 @@ reply_drafts*               site
 sbom                        site
 stale_tree                  site
 test_hook_guard*            site
+first_five_budget           ui
 apt_retry                   site
 *                           site
 
@@ -244,9 +256,11 @@ test_phone_link             ai
 test_discord_presence       ai
 test_process_signals        ai
 test_video_encoder          ai
+test_turntable              io
 test_update_check           ai
 test_self_update            ai
 test_member_key             ai
+test_store_membership       ui
 test_http_quit              ai
 test_splat_train            ai
 test_studio_*               ai
@@ -262,6 +276,7 @@ test_project                io
 test_portable_data          io
 test_single_instance         io
 test_malformed_files        io
+test_forge_notes            io
 test_stb_patch              io
 test_texture_io             io
 test_packs                  io
@@ -273,8 +288,11 @@ test_map_export             io
 test_bake                   io
 test_camera                 render
 test_glass                  render
+test_camera_views           render
 test_backdrop               render
 test_environment            render
+test_lighting_preset        render
+test_still_render           render
 test_ghost                  render
 test_render_clusters        render
 test_video_drivers          render
@@ -283,6 +301,7 @@ test_close_holes            mesh
 test_poly_span              mesh
 test_poly_bevel             mesh
 test_poly_inset             mesh
+test_panel_strips           mesh
 test_cut                    mesh
 test_decimate_valence       mesh
 test_edge_loop_insert       mesh
@@ -294,6 +313,8 @@ test_poly_*                 mesh
 test_extract_mirror         mesh
 test_face*                  mesh
 test_figure_pose            mesh
+test_skeleton               mesh
+test_skeleton_bind_symmetry  mesh
 test_cutter_presets        mesh
 test_forgespheres           mesh
 test_generated_remesh       mesh
@@ -310,6 +331,7 @@ test_micro_history          sculpt
 test_micro_mask_grab        mesh
 test_move_front_faces       mesh
 test_visible_surface       sculpt
+test_move_flatten_radius   sculpt
 test_micro_move_folds       mesh
 test_multires*              mesh
 test_part*                  mesh
@@ -329,6 +351,7 @@ test_voxel_crease           mesh
 test_uv_editor              mesh
 test_uv_transfer            mesh
 test_deform_panel           mesh
+test_group_borders          mesh
 test_radial_symmetry        mesh
 # Everything else is the sculpt engine: brushes, strokes, masking, paint, textures, input, performance.
 test_*                      sculpt
@@ -352,6 +375,10 @@ src/app/PanelMaya*                 io
 src/app/PanelMax*                  io
 src/app/PanelBridge*               io
 src/app/PanelPacks*                io
+src/app/PanelForgeNotes*           io
+src/core/ReviewPack*               io
+src/core/ReviewNotes*              io
+assets/review/*                    io
 src/app/PanelPlugins*              io
 src/app/PanelIntegrations*         io
 src/app/PanelBake*                 io
@@ -454,6 +481,8 @@ src/core/Micro*                    mesh
 src/core/Face*                     mesh
 src/core/ForgeSpheres*             mesh
 src/core/FigurePose*               mesh
+src/core/Skeleton*                 mesh
+src/app/PanelSkeleton*             mesh
 src/core/ExtractMirror*            mesh
 src/core/EdgeSelect*               mesh
 src/core/Poly*                     mesh
@@ -518,9 +547,13 @@ ui_first_sculpt
 ui_idle_redraw
 ui_undo_session
 ui_parts_files
-ui_mode_matrix_0of4
-ui_mode_matrix_1of4
-ui_mode_matrix_2of4
-ui_mode_matrix_3of4
+ui_mode_matrix_0of8
+ui_mode_matrix_1of8
+ui_mode_matrix_2of8
+ui_mode_matrix_3of8
+ui_mode_matrix_4of8
+ui_mode_matrix_5of8
+ui_mode_matrix_6of8
+ui_mode_matrix_7of8
 ui_monkey
 release_smoke

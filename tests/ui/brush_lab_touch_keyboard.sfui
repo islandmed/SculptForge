@@ -1,0 +1,67 @@
+# iPad Brush Lab (owner 12-12, TestFlight: "in brush lab I can't paste a prompt, also the screen starts glitching, panels just
+# open and close on themselves"; app/SoftKeyboard.h). On a touch screen the prompt has its own labeled Paste button (iPadOS: SDL's
+# text field refuses the system's Paste). With the on-screen keyboard up, typing (each letter a key press and its text, as iPadOS
+# sends them) opens or closes no panel, and the Brush Lab window goes up once, just enough that its field clears the keyboard.
+# CMake runs it as an iPad both ways up
+# (2752x2064, 2064x2752) and at the review sizes 1440 and 2880. Generate 3D's text prompt has the same Paste.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=2
+touch_display 2752 2064 200
+ui_scale auto
+safe_area 0 24 0 20
+wait 0.3
+action ui.brush_lab
+wait 0.3
+
+# 1. Paste: a labeled button beside the prompt, the clipboard's text goes in.
+expect "Brush Lab/Paste##brushlab.prompt"
+clipboard "bark of an old oak tree"
+touch_tap "Brush Lab/Paste##brushlab.prompt"
+expect_value brushlab_prompt_len == 23
+shot 1_paste
+
+# 2. The keyboard comes up over the field: the field's window goes up until the field is clear of it, once.
+remember left_tray_open left0
+remember right_tray_open right0
+remember shelves_visible shelves0
+remember canvas_width cw0
+remember canvas_height ch0
+remember brushlab_top top0
+touch_tap "Brush Lab/##prompt"
+wait 0.2
+run ui_soft_keyboard over_field=80
+wait 0.3
+expect_value brushlab_top < $top0
+expect_value field_over_keyboard == 0
+remember brushlab_top top1
+shot 2_keyboard_up
+
+# 3. Typing as iPadOS does: a key press per letter and its text. No panel opens or closes; the window stays put.
+key r
+key o
+key u
+key g
+key h
+# (type_here selects the field's text first, then types)
+type_here " rough"
+wait 0.3
+expect_value brushlab_prompt_len == 6
+expect_value brushlab_top == $top1
+expect_value left_tray_open == $left0
+expect_value right_tray_open == $right0
+expect_value shelves_visible == $shelves0
+expect_value canvas_width == $cw0
+expect_value canvas_height == $ch0
+expect "Brush Lab/##prompt"
+shot 3_typing
+
+run ui_soft_keyboard cover=0
+key escape
+wait 0.2
+
+# 5. Generate 3D's text prompt has the same Paste.
+action ui.generate3d
+wait 0.3
+click "Generate 3D/From text"
+expect "Generate 3D/Paste##generate.prompt"
+shot 5_generate_paste

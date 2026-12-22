@@ -62,6 +62,8 @@ PROGRAMS = {
     "shadows and AO": ("Occlusion.cpp", [("vert", "kVS"), ("frag", "kOccFS")]),
     "shadows blur": ("Occlusion.cpp", [("vert", "kVS"), ("frag", "kBlurFS")]),
     "shadows composite": ("Occlusion.cpp", [("vert", "kVS"), ("frag", "kCompFS")]),
+    "glass blur": ("GlassBackdrop.cpp", [("vert", "kVS"), ("frag", "kBlurFS")]),
+    "still shadows": ("RendererStill.cpp", [("vert", "kVS"), ("frag", "kCompositeFS")]),
     "UV view background": ("UvView.cpp", [("vert", "kBgVS"), ("frag", "kBgFS")]),
     "UV view mesh": ("UvView.cpp", [("vert", "kMeshVS"), ("frag", "kMeshFS")]),
     "screen stroke": ("ScreenStroke.cpp", [("vert", "kVS"), ("frag", "kFS")]),

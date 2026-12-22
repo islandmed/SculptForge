@@ -7,10 +7,14 @@
   <url><loc>https://sculptforge.app/ai.html</loc></url>
   <url><loc>https://sculptforge.app/support.html</loc></url>
   <url><loc>https://sculptforge.app/terms.html</loc></url>
+  <url><loc>https://sculptforge.app/referrals.html</loc></url>
+  <url><loc>https://sculptforge.app/community.html</loc></url>
+  <url><loc>https://sculptforge.app/creators/</loc></url>
   <url><loc>https://sculptforge.app/privacy.html</loc></url>
   <url><loc>https://sculptforge.app/jobs.html</loc></url>
   <url><loc>https://sculptforge.app/queue.html</loc></url>
   <url><loc>https://sculptforge.app/vote.html</loc></url>
+  <url><loc>https://sculptforge.app/tutorials.html</loc></url>
   <url><loc>https://sculptforge.app/supporters.html</loc></url>
   <url><loc>https://sculptforge.app/why.html</loc></url>
   <url><loc>https://sculptforge.app/how-its-built.html</loc></url>
@@ -22,6 +26,10 @@
   <url><loc>https://sculptforge.app/guide/index.html</loc></url>
   <url><loc>https://sculptforge.app/guide/welcome.html</loc></url>
   <url><loc>https://sculptforge.app/guide/first-sculpt.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/learn.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/learn-1-view-and-brush.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/learn-2-block-out-remesh.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/coming-from-another-app.html</loc></url>
   <url><loc>https://sculptforge.app/guide/whats-new.html</loc></url>
   <url><loc>https://sculptforge.app/guide/quick-tour.html</loc></url>
   <url><loc>https://sculptforge.app/guide/installing.html</loc></url>
@@ -38,6 +46,7 @@
   <url><loc>https://sculptforge.app/guide/linked-duplicates.html</loc></url>
   <url><loc>https://sculptforge.app/guide/garments.html</loc></url>
   <url><loc>https://sculptforge.app/guide/forge-spheres.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/mannequins.html</loc></url>
   <url><loc>https://sculptforge.app/guide/tube.html</loc></url>
   <url><loc>https://sculptforge.app/guide/scatter.html</loc></url>
   <url><loc>https://sculptforge.app/guide/vertex-paint.html</loc></url>
@@ -47,6 +56,7 @@
   <url><loc>https://sculptforge.app/guide/fill-layers.html</loc></url>
   <url><loc>https://sculptforge.app/guide/layers.html</loc></url>
   <url><loc>https://sculptforge.app/guide/facial-shapes.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/parametric-head.html</loc></url>
   <url><loc>https://sculptforge.app/guide/subdivision-levels.html</loc></url>
   <url><loc>https://sculptforge.app/guide/edges.html</loc></url>
   <url><loc>https://sculptforge.app/guide/polygon-mode.html</loc></url>
@@ -65,10 +75,12 @@
   <url><loc>https://sculptforge.app/guide/baking.html</loc></url>
   <url><loc>https://sculptforge.app/guide/exporting.html</loc></url>
   <url><loc>https://sculptforge.app/guide/render-bridge.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/forge-notes.html</loc></url>
   <url><loc>https://sculptforge.app/guide/export-presets.html</loc></url>
   <url><loc>https://sculptforge.app/guide/blender.html</loc></url>
   <url><loc>https://sculptforge.app/guide/maya.html</loc></url>
   <url><loc>https://sculptforge.app/guide/max.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/artcraft.html</loc></url>
   <url><loc>https://sculptforge.app/guide/projects.html</loc></url>
   <url><loc>https://sculptforge.app/guide/scripting.html</loc></url>
   <url><loc>https://sculptforge.app/guide/python.html</loc></url>
@@ -82,5 +94,6 @@
   <url><loc>https://sculptforge.app/guide/glossary.html</loc></url>
   <url><loc>https://sculptforge.app/guide/discord.html</loc></url>
   <url><loc>https://sculptforge.app/guide/forge-deck.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/preview-2027.html</loc></url>
   <url><loc>https://sculptforge.app/guide/support.html</loc></url>
 </urlset>

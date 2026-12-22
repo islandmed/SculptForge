@@ -99,7 +99,7 @@ Use it as the displacement strength in your renderer (with a midlevel of 0.5). W
 | Setting | What it does |
 |---|---|
 | **Source** | The high-poly: one Part, or every visible Part except the active one. Hidden faces of the source are ignored |
-| **Size** | 1K, 2K (default), 4K or 8K square |
+| **Size** | 1K, 2K (default), 4K, 8K or 16K square (16K needs several GB of free memory: it is greyed out, with the reason, where it does not fit; the files are written row by row, with Cancel) |
 | **AA** | Anti-aliasing: 1 to 4 means 1, 4, 9 or 16 rays per texel, averaged. 2 (the default) gives clean edges |
 | **Auto distance** | Measure how far the high-poly lies in front of and behind the low-poly, and cast rays just that far. After a bake, **Front** and **Rear** show what it measured, and the line under the Bake button repeats it |
 | **Front** / **Rear** | With Auto off: how far in front of the low-poly rays start, and how far behind it they look, as a percentage of the model's size (its bounding-box diagonal). Other bakers call these the max frontal and rear distances |
@@ -143,7 +143,7 @@ on the same computer; for one on another computer, import the PNG by hand. See
 
 | Command | What it does |
 |---|---|
-| `bake` | Bake onto the active Part and write the maps. Options: `source=all`, a Part name, `subdivision` or `micro`, `maps=normal,object_normal,displacement,ao,cavity,color,curvature,thickness,position,id` (or `all`), `udim=true`, `thickness_rays=24`, `thickness_distance=0.1`, `curvature_radius=0.02`, `id=facegroups` or `parts`, `size=2048` (512 to 8192, or `1k`...`8k`), `out=folder`, `name=prefix`, `front=0.02` and `rear=0.02` (fractions of the model's size, or `auto`), `samples=2`, `padding=8`, `ao_rays=48`, `ao_distance=0.05`, `green=opengl` or `directx`, `displacement_scale=` (world units at white), `exr=true` |
+| `bake` | Bake onto the active Part and write the maps. Options: `source=all`, a Part name, `subdivision` or `micro`, `maps=normal,object_normal,displacement,ao,cavity,color,curvature,thickness,position,id` (or `all`), `udim=true`, `thickness_rays=24`, `thickness_distance=0.1`, `curvature_radius=0.02`, `id=facegroups` or `parts`, `size=2048` (256 to 16384, or `1k`...`16k`; 16K only where the free memory fits), `out=folder`, `name=prefix`, `front=0.02` and `rear=0.02` (fractions of the model's size, or `auto`), `samples=2`, `padding=8`, `ao_rays=48`, `ao_distance=0.05`, `green=opengl` or `directx`, `displacement_scale=` (world units at white), `exr=true` |
 
 For example, from the console or `sculptforge-cli`:
 

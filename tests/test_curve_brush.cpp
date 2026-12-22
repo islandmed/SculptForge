@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <sstream>
 #include <string>
 
@@ -84,7 +85,7 @@ TEST(curve_brush_invariant_carve_cuts_only_with_a_clean_edge_on_the_dense_sphere
     std::printf("  edge ring: %d vertices, worst %.3f, spikes %d\n", e.ring, e.worst, e.spikes);
     CHECK(e.ring > 100 && e.spikes == 0);
     CHECK(geom::nonFinite(doc.mesh) == 0 && geom::flippedFaces(before, doc.mesh) == 0);
-    CHECK(ms < 20000.0);
+    CHECK(ms < timeLimit(20000.0));
 }
 
 // A curve with a mirror copy strokes both sides: the sphere stays mirror-symmetric in X.
@@ -278,7 +279,7 @@ TEST(curve_brush_invariant_reapply_follows_a_moved_point_in_one_undo_step) {
     CHECK(reg.execute(doc, "tube_set_point", {{"index", 3.0}, {"position", mid2}}).ok);
     CHECK(reg.execute(doc, "curve_reapply", {{"curve", double(curve)}, {"join", true}}).ok);
     CHECK(farthest(doc.partMesh(0).positions, freshStroke(reg, mid2, brush)) < 1e-5f);
-    CHECK(ms < 20000.0);
+    CHECK(ms < timeLimit(20000.0));
 }
 
 // Nothing to follow: no stroke from the curve, a stroke over its work since (that work stays, the surface is not
@@ -312,4 +313,152 @@ TEST(curve_brush_reapply_refusals) {
     CHECK(now >= 0);
     CHECK(!curveBrushCanReapply(doc, now));
     CHECK(!reg.execute(doc, "curve_reapply", {{"curve", double(now)}}).ok);
+}
+
+// Spacing (the Tool > Tube > Brush along curve slider, curve_stroke `spacing`, in dab radii): 2 puts one stamp after
+// another edge to edge, so the line has quiet gaps between the stamps (an alpha reads as a repeating pattern); the
+// brush's own 0.15 overlaps them into one unbroken band. Counts the dabs and the quiet stretches along the line.
+TEST(curve_brush_spacing_two_gives_one_clean_stamp_per_step) {
+    const float radius = 0.04f;
+    struct Run { int dabs = 0, gaps = 0; float peak = 0.0f; };
+    auto run = [&](double spacing) {
+        curveBrushForget();
+        Document doc = geom::denseSphere();
+        CommandRegistry reg;
+        const int curve = addCurve(doc, reg, arcOnSphere(0.1f), radius);
+        const std::vector<vec3> before = doc.mesh.positions;
+        Args a{{"curve", double(curve)}, {"brush", std::string("Standard")}, {"strength", 0.6}};
+        if (spacing > 0.0) a["spacing"] = spacing;
+        const CommandResult r = reg.execute(doc, "curve_stroke", a);
+        CHECK(r.ok);
+        Run out;
+        const size_t at = r.message.find(": ");
+        out.dabs = at == std::string::npos ? 0 : std::atoi(r.message.c_str() + at + 2);
+        std::vector<float> moved(before.size());
+        for (size_t i = 0; i < before.size(); ++i) out.peak = std::max(out.peak, moved[i] = glm::distance(before[i], doc.mesh.positions[i]));
+        // Walk the line: a point is quiet when no vertex within 0.1 radius of it moved more than 3% of the peak.
+        std::vector<vec3> loud;
+        for (size_t i = 0; i < before.size(); ++i)
+            if (moved[i] >= 0.03f * out.peak) loud.push_back(before[i]);
+        bool inGap = false;
+        for (const vec3& p : lineOf(doc, curve, radius * 0.125f)) {
+            const bool quiet = std::none_of(loud.begin(), loud.end(), [&](const vec3& v) { return glm::distance(v, p) < 0.1f * radius; });
+            if (quiet && !inGap) ++out.gaps;
+            inGap = quiet;
+        }
+        return out;
+    };
+    const Run own = run(0.0), two = run(2.0);
+    std::printf("  own spacing: %d dabs, %d quiet gaps; spacing 2: %d dabs, %d quiet gaps\n", own.dabs, own.gaps, two.dabs, two.gaps);
+    CHECK(own.dabs >= 5 * two.dabs); // 0.15 against 2 (the line is sampled every quarter radius, so about 7 times as many)
+    CHECK(own.gaps == 0);            // one unbroken band
+    CHECK(two.dabs >= 4);
+    CHECK(two.gaps >= two.dabs - 2); // a quiet stretch between every two stamps (the ends may lie off the line)
+}
+
+// The alpha's options along a curve (Alpha > Follow stroke direction, Angle, Angle jitter; curve_stroke alpha_follow,
+// alpha_angle, alpha_jitter, alpha_seed): an asymmetric alpha (Stitches) is turned by each, a turn of 180 either way is the
+// same stamp, the same seed strokes the same again (so a re-applied stroke is the one it replaces) and another seed does not.
+namespace {
+
+std::vector<vec3> curveStrokePositions(const Args& extra, double* dabsOut = nullptr, float* spacingOut = nullptr) {
+    curveBrushForget();
+    Document doc = geom::denseSphere();
+    BrushAlpha alpha;
+    CHECK(BrushAlpha::builtin("stitches", alpha));
+    doc.brushAlpha = alpha;
+    CommandRegistry reg;
+    const int curve = addCurve(doc, reg, arcOnSphere(0.1f), 0.04f);
+    Args a{{"curve", double(curve)}, {"brush", std::string("Standard")}, {"strength", 0.6}, {"spacing", 1.0}};
+    for (const auto& kv : extra) a[kv.first] = kv.second;
+    const CommandResult r = reg.execute(doc, "curve_stroke", a);
+    CHECK(r.ok);
+    if (dabsOut) {
+        const size_t at = r.message.find(": ");
+        *dabsOut = at == std::string::npos ? 0.0 : std::atoi(r.message.c_str() + at + 2);
+    }
+    (void)spacingOut;
+    return doc.mesh.positions;
+}
+
+float differs(const std::vector<vec3>& a, const std::vector<vec3>& b) { // the largest distance between the same vertices
+    float d = 0.0f;
+    for (size_t i = 0; i < a.size() && i < b.size(); ++i) d = std::max(d, glm::distance(a[i], b[i]));
+    return d;
+}
+
+} // namespace
+
+TEST(curve_brush_alpha_options_turn_the_stamps) {
+    const float tiny = 1e-4f, clear = 5e-4f; // (the stamps are 0.04 across; a turned stitch moves vertices by far more)
+    const std::vector<vec3> along = curveStrokePositions({});                       // (the default: along the curve, as before)
+    const std::vector<vec3> alongExplicit = curveStrokePositions({{"alpha_follow", true}, {"alpha_angle", 0.0}});
+    const std::vector<vec3> upright = curveStrokePositions({{"alpha_follow", false}});
+    const std::vector<vec3> quarter = curveStrokePositions({{"alpha_follow", false}, {"alpha_angle", 90.0}});
+    const std::vector<vec3> halfTurnA = curveStrokePositions({{"alpha_follow", false}, {"alpha_angle", 180.0}});
+    const std::vector<vec3> halfTurnB = curveStrokePositions({{"alpha_follow", false}, {"alpha_angle", -180.0}});
+    const std::vector<vec3> alongQuarter = curveStrokePositions({{"alpha_angle", 90.0}});
+    std::printf("  along vs upright %.5f, upright vs +90 %.5f, along vs along+90 %.5f, +180 vs -180 %.7f\n", differs(along, upright),
+                differs(upright, quarter), differs(along, alongQuarter), differs(halfTurnA, halfTurnB));
+    CHECK(differs(along, alongExplicit) == 0.0f); // (Follow is on unless asked off: scripts keep their result)
+    CHECK(differs(along, upright) > clear);        // Follow stroke direction off: the stamps stop turning with the curve
+    CHECK(differs(upright, quarter) > clear);      // Angle turns them
+    CHECK(differs(along, alongQuarter) > clear);   // ... also on top of the curve's direction
+    CHECK(differs(halfTurnA, halfTurnB) < tiny);   // 180 and -180 are one stamp
+}
+
+TEST(curve_brush_alpha_jitter_is_seeded_and_the_reapply_replaces_it) {
+    const float clear = 5e-4f;
+    const Args jit{{"alpha_jitter", 180.0}};
+    const std::vector<vec3> none = curveStrokePositions({});
+    const std::vector<vec3> a = curveStrokePositions(jit);
+    const std::vector<vec3> b = curveStrokePositions(jit);
+    const std::vector<vec3> other = curveStrokePositions({{"alpha_jitter", 180.0}, {"alpha_seed", 7.0}});
+    CHECK(differs(none, a) > clear);  // each stamp turns by its own random amount
+    CHECK(differs(a, b) == 0.0f);     // the same seed: the same stroke
+    CHECK(differs(a, other) > clear); // another seed: another one
+    // Re-applied (nothing moved): the old stroke is put back and the same one made again, so nothing changes.
+    curveBrushForget();
+    Document doc = geom::denseSphere();
+    BrushAlpha alpha;
+    CHECK(BrushAlpha::builtin("stitches", alpha));
+    doc.brushAlpha = alpha;
+    CommandRegistry reg;
+    const int curve = addCurve(doc, reg, arcOnSphere(0.1f), 0.04f);
+    const CommandResult r = reg.execute(doc, "curve_stroke", {{"curve", double(curve)}, {"brush", std::string("Standard")}, {"strength", 0.6},
+                                                              {"spacing", 1.0}, {"alpha_jitter", 180.0}});
+    CHECK(r.ok);
+    const std::vector<vec3> first = doc.mesh.positions;
+    CHECK(reg.execute(doc, "curve_reapply", {{"curve", double(curve)}}).ok);
+    CHECK(differs(first, doc.mesh.positions) < 1e-6f);
+    CHECK(differs(first, a) < 1e-6f); // (and it is the stroke the same arguments make from a clean mesh)
+}
+
+// Whole stamps (`fit`): a whole number of stamps covers the curve from end to end, each in its own equal share: the count
+// is the length over the spacing, rounded, and the spacing used is the nearest that fits (never more than half a stamp
+// of the curve left over or short).
+TEST(curve_brush_fit_puts_a_whole_number_of_stamps_over_the_curve) {
+    const float radius = 0.04f;
+    double length = 0.0;
+    {
+        Document doc = geom::denseSphere();
+        CommandRegistry reg;
+        const int curve = addCurve(doc, reg, arcOnSphere(0.1f), radius);
+        const std::vector<vec3> line = lineOf(doc, curve, radius * 0.05f);
+        for (size_t i = 1; i < line.size(); ++i) length += glm::distance(line[i], line[i - 1]);
+    }
+    for (const double spacing : {2.0, 1.3, 0.7}) {
+        double dabs = 0.0;
+        curveStrokePositions({{"spacing", spacing}, {"fit", true}}, &dabs);
+        const double want = std::round(length / (spacing * radius));
+        std::printf("  spacing %.1f: %.0f whole stamps (line %.4f long, %.2f stamps asked)\n", spacing, dabs, length, length / (spacing * radius));
+        CHECK(want >= 3.0);
+        CHECK(std::abs(dabs - want) <= 1.0); // (a stamp or two may lie off the surface at the ends of the line; the count is the fit's)
+        // the same curve with a longer asked-for spacing never needs more stamps
+    }
+    double two = 0.0, four = 0.0;
+    curveStrokePositions({{"spacing", 2.0}, {"fit", true}}, &two);
+    curveStrokePositions({{"spacing", 4.0}, {"fit", true}}, &four);
+    CHECK(two > four);
+    CHECK(four >= 1.0);
 }

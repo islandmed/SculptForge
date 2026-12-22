@@ -22,6 +22,7 @@
 #include "core/CutterPresets.h"
 #include "core/PrimitiveKit.h"
 #include "core/Solidify.h"
+#include "core/PanelStrips.h"
 #include "core/Face.h"
 #include "core/HardwareProfile.h"
 #include "core/ImageTo3D.h"
@@ -34,8 +35,10 @@
 #include "core/PolyMode.h"
 #include "core/PolyOps.h"
 #include "core/Micro.h"
+#include "core/DisplaceMap.h"
 #include "core/Noise.h"
 #include "core/FigurePose.h"
+#include "core/Skeleton.h"
 #include "core/UndoBatch.h"
 #include "core/MeshTransform.h"
 #include "core/MeshCheck.h"
@@ -47,12 +50,14 @@
 #include "core/PartArray.h"
 #include "core/Parts.h"
 #include "core/Units.h"
+#include "core/ReviewPack.h"
 #include "core/VertexPaint.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
 #include "core/QRemesh.h"
 #include "core/ForgeSpheres.h"
 #include "core/CurveBridge.h"
+#include "core/Mannequins.h"
 #include "core/Tube.h"
 #include "core/Scatter.h"
 #include "core/Garment.h"
@@ -61,6 +66,7 @@
 #include "core/Drape.h"
 #include "core/Sculptable.h"
 #include "core/Splats.h"
+#include "core/GnmHead.h"
 #include "core/StarterMeshes.h"
 #include "core/TextureTransfer.h"
 #include "core/Timeline.h"
@@ -348,7 +354,7 @@ CommandRegistry::CommandRegistry() {
          "Voxel remesh (like Voxel Remesh): rebuild the sculpt as an even surface, merging overlapping "
          "parts and fixing broken scans or generated models. Gaps under about a voxel close; wider gaps stay open, so run close_holes first (solidify for a flat shell). Sculpt layers are baked in. A painted texture is "
          "kept (new Auto UVs, colour projected from the old surface) unless keep_texture=false. Reports progress and can be cancelled (the scene stays as it was).",
-         {{"resolution", T::Number, "Voxels across the longest side (32-4096). Default 200; higher keeps more detail. "
+         {{"resolution", T::Number, "Voxels across the longest side (4-4096). Default 200; higher keeps more detail. "
                                   "Above 512 it can make tens of millions of triangles; it stops with a message when "
                                   "it would not fit in the free memory.", false},
           {"keep_texture", T::Bool, "Keep a painted texture: Auto UV the result and project the texture onto it. "
@@ -709,6 +715,45 @@ CommandRegistry::CommandRegistry() {
              return {true, msg.str()};
          }});
 
+    add({"export_forge_notes",
+         "Write Forge Notes: one folder for a client to mark up the model with no server or account. notes.html "
+         "opens offline in any browser (the preview model inside it); the reviewer draws on the surface, adds arrows, "
+         "circles, text, pins with comment threads and saved views, and Save notes downloads forge-notes.json for "
+         "File > Import > Forge Notes. Also writes model_preview.glb, scene.txt and, with full_model, model_full.glb "
+         "(the full-resolution mesh). Reports progress and can be cancelled while it decimates.",
+         {{"folder", T::String, "Output folder (UTF-8); made if missing. Its Forge Notes files are replaced.", true},
+          {"title", T::String, "Title on the page. Default: the scene's name.", false},
+          {"notes", T::String, "The artist's notes the page shows.", false},
+          {"artist", T::String, "The artist or studio name in the page header.", false},
+          {"logo", T::String, "An image for the page header (PNG, JPEG ...; made at most 256 px).", false},
+          {"look", T::String, "The page's first look: clay (default), lit or gold. Vertex paint shows in each.", false},
+          {"preview_triangles", T::Number, "Triangles of the page's model (1000-500000). Default 200000.", false},
+          {"full_model", T::Bool, "Also write model_full.glb, the full-resolution mesh. Default false.", false},
+          {"only_active", T::Bool, "Only the active Part (shown or not), not every visible Part. Default false.", false},
+          {"compare", T::String, "An earlier version for the page's before / after wipe: a .glb, .gltf, .obj, .fbx or "
+                                 ".sfproj file (an earlier Forge Notes folder's model_preview.glb works).", false},
+          {"compare_label", T::String, "The earlier version's name on the page. Default: Before.", false}},
+         [](Document& doc, const Args& a) -> CommandResult {
+             ReviewPackOptions o;
+             o.comparePath = argString(a, "compare");
+             o.compareLabel = argString(a, "compare_label");
+             o.folder = argString(a, "folder");
+             o.title = argString(a, "title");
+             o.notes = argString(a, "notes");
+             o.artist = argString(a, "artist");
+             o.logoPath = argString(a, "logo");
+             o.look = argString(a, "look");
+             if (!o.look.empty() && o.look != "clay" && o.look != "lit" && o.look != "gold") return {false, "look is clay, lit or gold"};
+             o.previewTriangles = size_t(std::clamp(argNumber(a, "preview_triangles", 200000.0), 1000.0, 500000.0));
+             o.fullModel = argBool(a, "full_model", false);
+             o.activeOnly = argBool(a, "only_active", false);
+             ReviewPackResult r;
+             std::string err;
+             if (!writeReviewPack(doc, o, r, err)) return {false, err};
+             return {true, "Wrote Forge Notes: " + r.indexPath + " (" + std::to_string(r.previewTriangles) + " preview triangles, " +
+                               std::to_string(r.pageBytes >> 10) + " KB)"};
+         }});
+
     {
         // brush_create takes every recipe parameter, so AI tool calls and scripts can design brushes.
         std::vector<ParamSpec> params = {{"name", T::String, "Brush name.", true},
@@ -810,6 +855,7 @@ CommandRegistry::CommandRegistry() {
     registerRetopoCommands(*this); // qremesh, project_all (RetopoCommands.cpp)
     registerQRemeshGuideCommands(*this); // qremesh_guide, ... (QRemeshGuides.cpp)
     registerForgeSphereCommands(*this);      // Forge Sphere_new, ... (Forge Spheres.cpp)
+    registerMannequinCommands(*this);        // mannequin_insert, pose_set, ... (Mannequins.cpp)
     registerTubeCommands(*this);             // tube_new, ... (Tube.cpp)
     registerCurveBridgeCommands(*this);      // curve_bridge, ... (CurveBridge.cpp)
     registerCurveBrushCommands(*this);       // curve_stroke (CurveBrush.cpp)
@@ -818,6 +864,7 @@ CommandRegistry::CommandRegistry() {
     registerDetailCommands(*this);           // detail_pass (core/DetailPass.cpp)
     registerDrapeCommands(*this);        // cloth_drape (Drape.cpp)
     registerDeformCommands(*this);       // deform_polish, deform_relax, deform_smooth, deform_balloon (Deform.cpp)
+    registerDisplaceCommands(*this);     // displace_map (DisplaceMap.cpp)
     registerNoiseCommands(*this);        // noise_apply (Noise.cpp; mask_by_noise is with the mask commands)
 
     add({"stroke",
@@ -1032,8 +1079,10 @@ CommandRegistry::CommandRegistry() {
     registerSculptableCommands(*this); // splat_to_mesh, face_guides (core/Sculptable.h)
     registerTransformCommands(*this); // transform (core/MeshTransform.h)
     registerFigurePoseCommands(*this); // figure_pose_* (core/FigurePose.h)
+    registerSkeletonCommands(*this);   // skeleton_* (core/Skeleton.h)
     registerExtractMirrorCommands(*this); // extract, mirror_and_weld, mirror (core/ExtractMirror.h)
     registerSolidifyCommands(*this); // solidify (core/Solidify.h)
+    registerPanelStripsCommands(*this); // panel_strips (core/PanelStrips.h)
     registerPrimitiveCommands(*this); // part_primitive (core/PrimitiveKit.h)
     registerCutterCommands(*this); // cutter_list, cutter_preset, cutter_save (core/CutterPresets.h)
     registerMeshCheckCommands(*this);     // weld_points, mesh_check, mesh_fix (core/MeshCheck.h)
@@ -1049,6 +1098,7 @@ CommandRegistry::CommandRegistry() {
     registerGarmentDrapeCommands(*this); // garment_place, garment_drape (core/GarmentDrape.cpp)
     registerFaceCommands(*this); // face_shapes_generate, face_weights, ... (core/FaceCommands.cpp)
     registerStarterMeshCommands(*this); // new_starter_mesh (core/StarterMeshes.h)
+    registerGnmHeadCommands(*this);     // new_parametric_head, parametric_head_shape, parametric_head_from_landmarks
     registerPackCommands(*this);    // pack_install, pack_list, pack_remove, ... (core/Pack.h)
     registerPluginCommands(*this);  // plugin_list, plugin_run, plugin_enable (core/Plugin.h)
     registerMacroCommands(*this);   // macro_run, macro_list, macro_check (core/Macro.h)

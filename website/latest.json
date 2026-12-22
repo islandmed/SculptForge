@@ -1,17 +1,14 @@
 {
-  "version": "0.15.6",
+  "version": "0.16.22",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Soft blends on Booleans",
-    "Booleans that keep up with many cutters",
-    "One window, no second Restore Autosave",
-    "Fill Holes finds the holes in torn shells",
-    "Clean Booleans on touching shapes"
+    "More than 50 new materials, and a saved Parametric Head reopens with its sliders where you left them",
+    "The new materials: skin tones, metals, wax, jade, ceramics, toon and ink looks, with search, families and favourites"
   ],
   "support": {
     "founding": {
-      "taken": 22,
+      "taken": 29,
       "limit": 100
     }
   }

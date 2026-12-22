@@ -106,13 +106,26 @@ studs, stitches, rivets, fence posts. Add the Part you want repeated first (a si
 - **Spacing** is how far apart the copies are, in lengths of the Part: 1 puts them end to end, 0.8 overlaps them like
   chain links. It is adjusted a little so whole copies fill the curve.
 - **Turn** turns each copy that many degrees more than the one before, about the curve: 90 makes the links of a chain
-  alternate. **Twist along** turns them in over the whole curve instead, so a row of fins winds like a screw.
+  alternate, and 30 on 12 copies comes round once. **Twist along** is the total over the whole curve instead, however
+  many copies there are: 360 winds a row of fins one full turn from the start to the end, like a screw. A positive
+  number turns the copies clockwise looking along the curve (from its start towards its end); a negative one turns them the
+  other way. Example: on 4 copies, Turn 30 turns them 0, 30, 60 and 90 degrees, and Twist along 120 turns them 15, 45,
+  75 and 105 (each at the middle of its stretch); with 8 copies Twist along 120 still ends near 120, while Turn 30 would
+  reach 210. Both add up when set together. A cube looks the same every 90 degrees, so use a flat or lopsided Part to see them.
 - **Size** scales the copies and **Size at the end** tapers them (or grows them) towards the end of the curve; spacing
   follows their size, so a taper packs the small ones closer. **Follow thickness** also sizes them with the curve's point
   radii: Ctrl-drag a dot to set its radius and the copies there grow or shrink with it.
 - **Stand on surface** leans the thinnest side of each copy towards the surface under it (1 is all the way). A flat
   stitch or a zipper tooth then lies on a curved surface, and a rivet stands out of it. Snap the curve's points to the
   surface first (**Snap points to surface**); copies follow the surface as it is when they are laid.
+
+With **Symmetry X** on for the curve (a Tube or Curve Part with its mirror copy), the copies are laid along the mirror curve
+too, each the mirror image of its twin; a curve on the plane has no mirror copy and gets one row.
+
+Three Parts take part: the curve, the source and the result. In **Tool > Tube**, **Edit the source Part** (on the curve)
+selects the Part being repeated; on the result or the source the panel names all three and **Edit the curve**,
+**Edit the source** and **Select the result** jump between them. Edit the curve or the source, never the result: it follows
+both, and sculpting it ends the link.
 
 The Part's longest side lies along the curve. The copies become one new Part named "<Part> Repeat" (the curve and the
 original are untouched, and undo removes it), which you can sculpt, move or merge. **While you edit the curve the copies
@@ -163,8 +176,16 @@ selected Part is a mesh and the scene has a Curve or Tube Part.
 | Setting | What it does |
 |---|---|
 | **Width** | How wide the brush is, in thicknesses of the curve. A point made thicker or thinner (<kbd>Ctrl</kbd>+drag its dot, or its **Radius**) widens or narrows the stroke there |
+| **Spacing** | How far apart the stamps are, in brush radii. Left at the start, the brush's own spacing is used. **2** puts one stamp after another, edge to edge (see below) |
+| **Whole stamps** | Rounds the spacing so a whole number of stamps covers the curve end to end (see below) |
 | **Follow thickness** | The brush presses as hard as the curve is thick there, so a curve that thins out fades the stroke |
 | **Invert** | Carve instead of build, as holding <kbd>Alt</kbd> does while sculpting |
+
+**A repeating pattern from an alpha.** Pick the alpha first (the **Alpha** menu); each dab stamps it, lying on the surface. **Width** sets the size of a stamp (the curve's thickness times Width), and **Spacing** how far apart the stamps are: the brush's own spacing overlaps them into one blurred band, **Spacing 2** lays them edge to edge, so a stitch, rivet or scale alpha repeats along the line. Tick **Whole stamps** and the spacing is rounded to the nearest that fits a whole number of stamps over the curve, so the pattern starts and ends clean at both ends. The alpha's **Tile** option repeats it inside each stamp.
+
+The alpha's own turn applies too, as it does in a stroke on the model: with **Follow stroke direction** on, each stamp's top points along the curve; with it off the stamps keep one direction (up, laid on the surface). **Angle** turns them by a fixed amount either way, and **Angle jitter** by a random amount per stamp (the same each time you press Apply, so a stroke that follows its curve is the one it replaces).
+
+**Roll stroke.** Tick **Roll stroke** (the same switch as in **Sculpt > Stroke**) and the alpha is laid along the curve as one continuous strip: each stamp is one whole alpha, its top along the curve, edge to edge with the next (Spacing is not used, and Follow stroke direction and the jitters do not apply). The first stamp begins at the curve's end; with **Whole stamps** the stamps share the curve out equally, so a seam, zip or tread starts and ends clean. Use an alpha that repeats from top to bottom, such as **Stitch Strip**. A tight bend (a curve that turns more than about 30 degrees in one stamp's length) shows a small wedge between stamps: use a narrower **Width**.
 
 The brush's own **Intensity** sets the strength, and **Symmetry** strokes the mirror side too (a curve drawn with
 symmetry does that by itself).
@@ -186,7 +207,7 @@ hairline, it shows again to say where the stroke runs. Selected, its dots and li
 it. Turn it off to see the curve all the time, or hide it yourself with its eye in **Parts**.
 
 From a script: `curve_stroke curve="Curve" brush=Crease width=1.5 strength=0.6` (`follow_thickness=true`,
-`invert=true`, `radius=` for a fixed size in scene units, `reapply=false` to add a stroke without putting the last
+`invert=true`, `radius=` for a fixed size in scene units, `spacing=2` for stamps edge to edge, `fit=true` for a whole number of stamps, `alpha_follow=false`, `alpha_angle=` and `alpha_jitter=` (degrees) for the alpha's turn, `reapply=false` to add a stroke without putting the last
 one back). After moving points with `tube_set_point`, `curve_reapply curve="Curve" join=true` makes the last stroke
 again along the new line, as one undo step with the move.
 
@@ -207,11 +228,22 @@ line from its last point follows the pointer to show the span the next click add
 when **Snap to surfaces** is on; clicks beside it use the Depth rule, like a stroke. <kbd>Enter</kbd>, **Next line**,
 <kbd>Esc</kbd> or Draw Tube off ends the line, and the next click starts a new one. Each click is one undo step.
 
+A click places a point and **a drag turns the view**, so you can go round the model, even behind it, while you place the
+points of one curve. Switch on **Lock view** for the other way: a drag places the point where you let go and the view
+stays still.
+
 **Line** sets what passes through the points: **Straight** keeps every corner (a polyline: frames, chain runs,
 piping, fence lines), **Smooth** curves through the same points. Switch whenever you like, for the curve you have
 selected or the next one you draw: the points never move, only the line between them, so a polyline sketched with a
 few clicks becomes a flowing curve, and back. Resample, Tube from curve and Repeat along curve follow whichever line
 the curve has.
+
+**Sharp corner** makes single points corners on an otherwise smooth curve: select the points and press it (or
+<kbd>Shift</kbd>+<kbd>K</kbd>, or right-click a dot > **Sharp corner**). The curve is smooth up to a Sharp point and
+leaves it in a new direction, and the tube is mitred there, a clean bend that keeps its width, with no pinch or twist.
+Press it again to make the points Smooth, so the curve bends round them. Sharp points show as square dots, smooth ones
+as round dots; each toggle is one undo step and the corners are saved with the project. The two ends of a curve have no
+corner. Simplify, Fit Smooth and Resample keep the Sharp points. `tube_corner` does the same from a script.
 
 ### Select points, move them with the gizmo
 
@@ -257,10 +289,19 @@ Part show, but a plain drag always draws a new tube, even over a dot: hold <kbd>
 - **Drag** a dot to move it across the screen (<kbd>Shift</kbd>+drag while Draw Tube is on); the tube follows as you drag.
   A curve's dot dragged over another Part lands on its surface while Snap to surfaces is on.
 - <kbd>Shift</kbd>+click dots to select several, then move, turn or scale them with the gizmo (above).
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag a loop round dots selects the ones inside it. **Select all** takes every point,
+  **Grow** adds the point on each side of the selection and **Shrink** takes the outer ones off.
+- **Thickness** scales the radius of the selected points by one factor (every point when none is selected), so the
+  differences between them stay. It shows the new shape while you hold the slider, as one undo step.
+- **Keep on surface** (off at first) keeps a curve's points on the other Parts while you move them with the gizmo or a
+  dragged dot; **Snap points to surface** puts them there once.
+- A Curve Part shows the tube it will make, as a pale shape along the line, while you move its points or hold Thickness.
 - <kbd>Ctrl</kbd>+drag a dot up or right to make the tube thicker there, down or left to make it thinner.
 - <kbd>Alt</kbd>+click a dot to delete it.
 - The dot you last dragged is selected (orange): **Radius** sets its thickness exactly, **Insert Point** adds a
   point halfway to the next one, **Delete Point** removes it.
+- **Right-click** a dot for its menu: **Sharp corner** (ticked when the selected points are all corners), **Insert Point**
+  and **Delete Point**.
 - **Rounded** and **Flat** change the ends of the selected tube.
 - **Simplify** takes out about a third of the points, the ones the curve needs least (the ends stay). Press it
   again for fewer still.
@@ -297,6 +338,21 @@ levels, a micro level or sculpt layers, or more than 600,000 triangles, can't be
 the Parts list's Subtract instead). The cut is exact, so the Part must be closed and the stroke must not cross itself; otherwise nothing changes and the status line says why (close the
 Part's holes first, or draw the tube as a new Part).
 
+## Cut with tube: a cutter you can keep editing
+
+**Subtract** above cuts once and leaves a plain mesh. To keep reshaping the cut instead, draw the tube as a new Part
+(**Result > New Part**) and click **Cut with tube** in the Edit points section. The tube becomes a Boolean **Subtract**
+cutter of the Part it lies on (the Part takes part as the base, **Add**, unless it already has a Boolean), and the view
+shows that Part with the tube carved out. The tube stays a Tube Part: drag its points, make it thicker or thinner with
+Ctrl+drag, change its Shape or Profile, or move it with the gizmo, and the groove or channel follows. Click **Cut with
+tube** again to stop cutting; **Make Boolean Mesh** (Parts list) keeps the result as a new Part, and **Bake** is not needed.
+
+The tube goes right below the Part it cuts in the list, and it cuts everything above it that takes part in the [Boolean](parts.md#booleans).
+A curve is only a guide line (make it a tube first). A **Sleeve** cuts a ring. As with every Boolean, the
+view says **Voxel** when a Part isn't closed, and the cut is then approximate. A tube is made solid by itself where its sweep folds
+over itself at a tight bend, so the cut stays exact; if a fold is too tight for that (a thick tube bent back on itself), the row says **Voxel**
+and the cut loses detail: move the points apart or make the tube thinner there.
+
 ## From a script
 
 The `tube_*` commands do the same from the Console, scripts and AI assistants:
@@ -315,6 +371,7 @@ tube_resample count=24
 tube_from_curve radius=0.08 profile=rope twist=180 spread=0.6
 tube_bake uniform=true
 tube_new points="-1.6,1,0 1.6,1,0" radius=0.15 subtract=true
+tube_cut target=Sphere
 tube_new points="0,0,0" radius=0.05 curve=true straight=true
 tube_add_point position="1,0,0"
 tube_add_point position="1,1,0" snap=true
@@ -333,7 +390,8 @@ side faces.
 
 Each point is `x,y,z` or `x,y,z,radius`. With `smooth=0.5` the points are treated as raw pen samples: smoothed and
 simplified into control points, as a drawn stroke is (`spacing=` sets how far apart, in radii). `merge=true` puts the tube into the active Part.
-`straight=true` makes a polyline (`tube_set straight=false` smooths it, the points stay); `tube_add_point` adds a point
+`tube_cut` makes the active Tube Part a Subtract cutter of `target` (a Part's name or index; default: the shown Part the tube reaches most), the same as the button.
+`straight=true` makes a polyline (`tube_set straight=false` smooths it, the points stay); `tube_corner indices="1 3"` makes points sharp corners (`sharp=false` smooths them, no `sharp` toggles; `tube_list` marks them); `tube_add_point` adds a point
 at the end (or after `index`; `snap=true` puts it on the nearest other Part); `tube_delete_point indices=` removes
 several; `tube_snap_points` lays the points on the other Parts' surfaces (`sink` radii below it). `tube_fit` keeps the
 fewest points whose smooth curve stays within `tolerance` radii of the line now (default 0.5). `curve_from_edges`

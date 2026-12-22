@@ -22,7 +22,8 @@ click "Invert##automask.cavity_invert"
 expect_value auto_mask_cavity_invert == 1
 click "View angle##automask.view_angle"
 expect "##automask_limit"
-wait_idle 10
+# (a loaded Windows runner took over 10 s to go idle here, twice: the bound is for a hang, not for a slow runner)
+wait_idle 60
 shot brush_auto_mask
 # Kept per brush: Clay starts with none, Standard keeps its own.
 click "Clay##brush.clay"
@@ -40,5 +41,5 @@ run brush_auto_mask kind=backface on=false
 expect_value auto_mask_backface == -1
 # A stroke with three kinds on sculpts what they let through (the sphere faces the view: some of it moves).
 drag 0.48 0.48 0.56 0.52
-wait_idle 10
+wait_idle 60
 expect_value undo_steps >= 1

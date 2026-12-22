@@ -18,10 +18,15 @@
 #                                           while CMD runs here (e.g. '~/Work/.sf/pc.sh .', T1), and when both pass main
 #                                           fast-forwards to exactly that commit. CI's run on main then reuses the
 #                                           staging result (ci.yml, job Changes) instead of building it all again.
+#                                           When the commit's TREE is the tree of a green full T0 (t0.yml), staging's CI skips
+#                                           its Linux x86_64 test shards and the output says "T0: reused T0 <run> for tree ...".
 #                                           The release packages (packages.yml) are built on the push to staging,
-#                                           beside CI; main's Packages run reuses them, and a release batch that
+#                                           beside CI (a push to main builds none), and a release batch that
 #                                           carries the bump (scripts/release.sh X.Y.Z --stage) gets the packages
 #                                           the release promotes (only a push's run counts: tools/release/staged_run.py).
+#   scripts/merge-queue.sh staging --hotfix [--with CMD] [REF]   a hotfix (scripts/release.sh X.Y.Z --stage --hotfix): REF is a
+#                                           branch of the last tag, not of main. Same staging push, full CI and Packages;
+#                                           main is never touched (no origin/main ancestry, no hold-main, no main push).
 #
 # run, batch mode (the default): main plus every queued PR merged in queue order on a branch queue/batch-<time>
 # (a PR that conflicts, or whose own checks are red, is dropped with a comment and the "queue-failed" label), the
@@ -78,6 +83,7 @@ wait_ci() { # wait_ci <branch>: dispatches the full CI on the branch, waits, ret
     [ -n "$id" ] || die "no CI run started for $branch"
     echo "   CI: https://github.com/$REPO/actions/runs/$id" >&2
     ci_finished "$id" || { echo unknown; return; }
+    t0_reuse_note "$id"
     [ "$CI_CONCLUSION" = success ] && { echo success; return; }
     # scripts/release.sh --stage exports infra_retry: a setup-step or test-step failure gets one rerun of its failed jobs (logged;
     # a test that passes on it goes to flaky.md). Otherwise, or red again: failure.
@@ -86,6 +92,17 @@ wait_ci() { # wait_ci <branch>: dispatches the full CI on the branch, waits, ret
         [ "$CI_CONCLUSION" = success ] && { echo success; return; }
     fi
     echo failure
+}
+
+# t0_reuse_note <run>: the stage output says what the run did about T0 (ci.yml step t0, tools/ci/t0_reuse.py): "reused T0 <run id> for
+# tree <hash>: shards Linux x86_64 (1/2), ... skipped", or why nothing was reused. Read from the notice annotation of the run's
+# Changes job (two API reads); nothing printed when it can't be read: the run's own result is what counts.
+t0_reuse_note() {
+    local jid msg
+    jid=$(gh run view "$1" -R "$REPO" --json jobs -q '[.jobs[] | select(.name == "Changes")][0].databaseId // empty' 2>/dev/null) || return 0
+    [ -n "$jid" ] || return 0
+    msg=$(gh api "repos/$REPO/check-runs/$jid/annotations" -q '.[].message' 2>/dev/null | grep -E '^(reused T0|no T0 reused)' | head -1) || true
+    [ -z "$msg" ] || echo "   T0: $msg" >&2
 }
 
 # ci_finished <run>: waits until the run has FINISHED and sets CI_CONCLUSION from `gh run view --json status,conclusion`. A watch
@@ -234,18 +251,23 @@ hold_main_lift() {
     HOLD_OURS=""
 }
 
-land_staging() { # land_staging [--with CMD] [REF]
-    local with="" ref sha pid="" ci t0 local_rc=0
+land_staging() { # land_staging [--hotfix] [--with CMD] [REF]
+    local with="" ref sha pid="" ci t0 local_rc=0 hotfix=""
+    if [ "${1:-}" = --hotfix ]; then hotfix=1; shift; fi
     if [ "${1:-}" = --with ]; then with=$2; shift 2; fi
     ref=${1:-HEAD}
     sha=$(git rev-parse "$ref^{commit}") || die "no commit $ref"
     git fetch -q origin main
-    git merge-base --is-ancestor origin/main "$sha" ||
-        die "$ref does not contain origin/main: merge origin/main into it first (main must fast-forward to the tested commit)"
-    [ "$sha" != "$(git rev-parse origin/main)" ] || { echo "main is already at ${sha:0:8}"; return 0; }
-    python3 tools/ci/no_revert.py "origin/main..$sha" ||
-        die "a merge in the batch throws away changes from the other side (above): redo it keeping both, or SF_ALLOW_REVERT=<commit> for a deliberate revert"
-    hold_main_take "$sha"
+    if [ -z "$hotfix" ]; then
+        git merge-base --is-ancestor origin/main "$sha" ||
+            die "$ref does not contain origin/main: merge origin/main into it first (main must fast-forward to the tested commit)"
+        [ "$sha" != "$(git rev-parse origin/main)" ] || { echo "main is already at ${sha:0:8}"; return 0; }
+        python3 tools/ci/no_revert.py "origin/main..$sha" ||
+            die "a merge in the batch throws away changes from the other side (above): redo it keeping both, or SF_ALLOW_REVERT=<commit> for a deliberate revert"
+        hold_main_take "$sha"
+    else # a hotfix head is a branch of the last tag: it is never a descendant of main and never lands there from here
+        ! git merge-base --is-ancestor "$sha" origin/main || die "$ref is on main already: nothing to stage as a hotfix"
+    fi
     t0=$(date +%s)
     say "staging ${sha:0:8} ($(git log -1 --format=%s "$sha" | cut -c1-60)) on main $(git rev-parse --short origin/main)"
     git push -q --force origin "$sha:refs/heads/staging"
@@ -265,6 +287,10 @@ land_staging() { # land_staging [--with CMD] [REF]
     [ "$ci" != unknown ] || die "CI on staging: the run's state could not be read (gh errors, above); it is not red. Look at the run, then run again"
     echo "   CI on staging: $ci; local: $([ $local_rc = 0 ] && echo ok || echo "failed ($local_rc)"); $(( $(date +%s) - t0 )) s"
     [ "$ci" = success ] && [ $local_rc = 0 ] || die "staging is red: main stays at $(git rev-parse --short origin/main); fix the batch and run again"
+    if [ -n "$hotfix" ]; then
+        say "hotfix ${sha:0:8} is green on staging; main stays at $(git rev-parse --short origin/main) (the promote merges it, release.sh --hotfix)"
+        return 0
+    fi
     # A release being promoted on this machine (scripts/release.sh X.Y.Z --yes) holds main until it is done: wait
     # (up to SF_PROMOTE_WAIT_MIN, default 180), then land this batch on top of it.
     local lock waited=0 holder pid start ver

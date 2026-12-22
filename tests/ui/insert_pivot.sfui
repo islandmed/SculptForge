@@ -1,0 +1,47 @@
+# Append > Pivot on the inserted piece (a member request): after Insert on the model the Gizmo's pivot sits at the new piece's
+# centre. Off at first: the pivot stays on the model's centre. Undo puts the previous pivot back. SculptForge layout (the Classic
+# setup shows the row with Show newer menu rows: insert_pivot_classic.sfui).
+# Insert places pieces in Draw mode (with a gizmo mode on, a drag orbits), so the gizmo shows after.
+run new_sphere subdivisions=4
+key f
+expect_value insert_pivot == 0
+expect_value pivot_x < 0.05
+expect_value pivot_x > -0.05
+
+# Off: the piece goes on, the pivot stays at the model's centre.
+click "Parts/Append"
+hover "Insert on the model"
+click "Cylinder##insert"
+stroke 0.78 0.45 0.9 0.45
+expect_value pivot_placed == 0
+key ctrl+z
+key escape
+
+# On: the pivot jumps to the piece.
+click "Parts/Append"
+expect "Pivot on the inserted piece"
+shot insert_pivot_menu
+click "Pivot on the inserted piece"
+expect_value insert_pivot == 1
+key escape
+click "Parts/Append"
+hover "Insert on the model"
+click "Cylinder##insert"
+stroke 0.78 0.45 0.9 0.45
+expect_value pivot_placed == 1
+expect_value pivot_x > 0.3
+key w
+expect_value gizmo_mode == 1
+shot insert_pivot_on_piece
+
+# Undo: the previous pivot, following the model's centre again.
+key ctrl+z
+expect_value pivot_placed == 0
+expect_value pivot_x < 0.05
+expect_value pivot_x > -0.05
+key escape
+
+# Redo: back on the piece.
+key ctrl+y
+expect_value pivot_placed == 1
+expect_value pivot_x > 0.3

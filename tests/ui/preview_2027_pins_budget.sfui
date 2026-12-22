@@ -1,0 +1,23 @@
+# cold
+# The pins make nothing bigger (owner 12-20: lean, nothing wider or taller than the 2027 build before them). Today's numbers, measured on the declutter
+# build at 100 %: right panel 300 wide, a section header 22 high, dock 922 x 154, Tool Shelf 160 x 262 (1440 wide; 86 x 486 at 2880).
+run new_head
+ui_scale 100
+menu_size 0
+run ui_2027 on=true
+run bench tabs=true
+run bench reset=true
+wait_idle 30
+expect_value right_tray_width <= 300
+expect_value "item_h:Parts##tool.part" <= 22
+expect_value "item_h:Masking##tool.masking" <= 22
+expect_value "item_h:##alltools" <= 22
+expect_value p27_dock_w <= 984                 # (922 + the Roll brush, which landed with mobile-2027)
+expect_value p27_dock_h <= 154
+expect_value p27_shelf_w <= 160
+expect_value p27_shelf_w <= 100                # (one column; it runs to the foot of the view)
+# open: the search row is no taller than a header, a result row either
+click "##alltools"
+wait_idle 10
+expect_value "item_h:##toolsearch" <= 22
+expect_value right_tray_width <= 300

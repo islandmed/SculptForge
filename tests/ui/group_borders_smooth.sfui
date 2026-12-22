@@ -1,0 +1,22 @@
+# Tool > Face Groups / Tool > Reshape > Smooth group borders (tysoares on Discord): one button relaxes every face group border;
+# Strength and Iterations sit beside it; one undo step; needs face groups.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+snapshot
+# No face groups yet: nothing runs (the button is greyed).
+action facegroup.smooth_borders
+expect_value moved == 0
+click "Tool##palette.tool"
+click "Face Groups##tool.facegroups"
+expect "Face group borders/##group_border_strength"
+expect "Face group borders/##group_border_iterations"
+shot facegroups
+# Groups from a few steep bands, then the button: borders move, Ctrl+Z puts them back.
+run facegroup_auto_by_normals angle=4
+snapshot
+action facegroup.smooth_borders
+key ctrl+z
+expect_value moved == 0
+click "Reshape##tool.deformation"
+expect "Face group borders/##group_border_strength"
+shot reshape

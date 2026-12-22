@@ -3,6 +3,9 @@
 # that closes pop-ups (a focus change, a press) makes happen: the card is drawn on the foreground list in that frame.
 # close_popups closes them as such an event does. whats_new_lost_frames counts the frames the card was not in the frame's
 # draw data (not drawn at all, or drawn into the hidden pop-up's own list); hidden_frames shows the hiding happened (its first frame too).
+# Pinned to 0.12.0's five cards (SF_WHATS_NEW_VERSION), as whats_new.sfui is: the luma check below needs the panel's dark body at
+# 0.43,0.5, and a newer release's own cards can put text there (0.16.20's one wide card did), whatever the frames do.
+env SF_WHATS_NEW_VERSION 0.12.0
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=3
 action help.whats_new

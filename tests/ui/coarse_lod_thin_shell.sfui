@@ -1,0 +1,39 @@
+# Coarse levels beside a thin shell (rand_gogh, 0.16.11 to 0.16.15, Windows: a hazmat suit after a Quad Remesh, dark specks and
+# lines over it whenever the view moved, gone at rest). The suit's thin pieces (flaps, the visor's rim, folds pressed together)
+# have fewer coarse levels than the body; drawn in full beside coarse neighbours, the seams between them opened (cracks: the
+# inside and the background showing through). A frame now draws one level for every visible cluster, or the whole Part in full
+# (render/Clusters.h coarsePickLevel). Here a slab (a plane given thickness) thick at one end and paper-thin at the other: every
+# frame over a small budget draws as an orbiting one does (the still-frame budget tiny). With thin clusters in view it draws
+# no coarse cluster, and it has no more dark pixels than the same view in full: 0.16.15 drew coarse clusters there, their crack
+# lines adding 4,873 dark pixels in the box below (Windows, RTX 3060). (Unit test: coarse_frame_has_no_cracks_beside_a_thin_shell.)
+window_size 1440 900
+run ui_look look=classic layout=classic
+run set_performance_override name=governor value=off
+env SF_STILL_FRAME_MS 0.001
+# (coarse levels built at once: the build on another thread for 2M+ triangles lands on a later sync)
+env SF_COARSE_ASIDE_TRIANGLES 100000000
+env SF_TRIANGLE_BUDGET 60000
+run new_plane resolution=400
+run solidify thickness=0.0015 both=true
+run mask_rect x0=-1 y0=-1 x1=0 y1=1
+run transform scale=1,30,1 pivot=origin falloff=0.25
+run mask_clear
+expect_value triangles > 600000
+camera 30 35
+key home
+wait 1.5
+expect_value coarse_clusters == 0
+shot coarse
+remember dark@0.30,0.25,0.60,0.75,70 coarse_dark
+camera -40 -30
+wait 1.0
+expect_value coarse_clusters == 0
+shot coarse-under
+# The same views in full detail.
+env SF_TRIANGLE_BUDGET 100000000
+wait 1.5
+shot full-under
+camera 30 35
+wait 1.0
+shot full
+expect_value dark@0.30,0.25,0.60,0.75,70 >= $coarse_dark-1000

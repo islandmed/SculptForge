@@ -277,6 +277,10 @@ void applyLook(const LookSettings& settings, std::string* status) {
         look.headers = LookStyle::Headers::Ascii;
         look.upperHeaders = true;
         look.scanlines = look.glow = settings.effects;
+    } else if (id == looks::LookId::Ember) {
+        // Ember Glass: the Classic shell shape (untiled, rounded) in the Ember tokens. The panels over the 3D view (Tool Shelf,
+        // Stroke Dock) are floating glass cards drawn by Ui2027.cpp.
+        palette = looks::emberPalette(settings.emberLight);
     } else if (id == looks::LookId::Blueprint) {
         palette = looks::blueprintPalette();
         look.tiled = true;

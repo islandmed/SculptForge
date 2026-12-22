@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Document.h"
 
+#include "core/FigurePose.h"
 #include "core/Multires.h"
+#include "core/Parts.h"
 #include "core/SelectionSets.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -144,6 +146,49 @@ bool Document::removePart(int i) {
     return true;
 }
 
+bool Document::removePartUndoable(int i, const std::string& label) {
+    if (partCount() <= 1 || i < 0 || i >= partCount()) return false;
+    if (i == activePart) selectPart(i + 1 < partCount() ? i + 1 : i - 1); // (its data is checked back in before it is taken)
+    auto step = std::make_shared<PartStep>();
+    step->id = parts[size_t(i)].id;
+    step->at = i;
+    step->stashed = std::make_unique<Part>(std::move(parts[size_t(i)])); // (applyPartStep: undo puts it back, redo takes it again)
+    parts.erase(parts.begin() + i);
+    if (activePart > i) --activePart;
+    step->returnTo = activePartInfo().id;
+    UndoRecord r;
+    r.label = label;
+    r.part = std::move(step);
+    undo.push(std::move(r));
+    modified = true;
+    return true;
+}
+
+void Document::renamePart(int i, const std::string& name, const std::string& label) {
+    if (i < 0 || i >= partCount() || parts[size_t(i)].name == name) return;
+    UndoRecord r;
+    r.label = label;
+    r.part = std::make_shared<PartStep>();
+    r.part->id = parts[size_t(i)].id;
+    r.part->isName = true;
+    r.part->name = parts[size_t(i)].name;
+    parts[size_t(i)].name = name;
+    undo.push(std::move(r));
+    modified = true;
+}
+
+void Document::recordPartAdded(int at, uint32_t returnTo, const std::string& label) {
+    if (at < 0 || at >= partCount()) return;
+    UndoRecord r;
+    r.label = label;
+    r.part = std::make_shared<PartStep>();
+    r.part->id = parts[size_t(at)].id;
+    r.part->at = at;
+    r.part->returnTo = returnTo;
+    undo.push(std::move(r));
+    modified = true;
+}
+
 void Document::movePart(int i, int direction) {
     const int j = i + (direction < 0 ? -1 : 1);
     if (i < 0 || j < 0 || i >= partCount() || j >= partCount()) return;
@@ -153,6 +198,29 @@ void Document::movePart(int i, int direction) {
     modified = true;
 }
 
+int Document::movePartTo(int i, int target, bool below) {
+    if (i < 0 || target < 0 || i >= partCount() || target >= partCount()) return -1;
+    UndoRecord r;
+    r.label = "Move Part";
+    r.part = std::make_shared<PartStep>();
+    r.part->id = parts[size_t(i)].id;
+    r.part->isOrder = true;
+    for (const Part& s : parts) r.part->order.emplace_back(s.id, s.folder);
+    const uint32_t activeId = activePartInfo().id, targetId = parts[size_t(target)].id, folder = parts[size_t(target)].folder;
+    Part moving = std::move(parts[size_t(i)]);
+    parts.erase(parts.begin() + i);
+    const int t = partIndex(targetId) + (below ? 1 : 0); // (the target's place once the Part is out)
+    parts.insert(parts.begin() + t, std::move(moving));
+    parts[size_t(t)].folder = folder;
+    activePart = partIndex(activeId);
+    modified = true;
+    std::vector<std::pair<uint32_t, uint32_t>> now;
+    for (const Part& s : parts) now.emplace_back(s.id, s.folder);
+    if (now == r.part->order) return -1; // dropped where it was
+    partUndo(activePart).push(std::move(r));
+    return t;
+}
+
 int Document::partIndex(uint32_t id) const {
     for (int i = 0; i < partCount(); ++i)
         if (parts[size_t(i)].id == id) return i;
@@ -160,11 +228,59 @@ int Document::partIndex(uint32_t id) const {
 }
 
 bool Document::applyPartStep(PartStep& step) {
+    if (step.isOrder) { // swap the list's order and folders with the stored ones
+        std::vector<std::pair<uint32_t, uint32_t>> now;
+        for (const Part& s : parts) now.emplace_back(s.id, s.folder);
+        if (step.order.size() != parts.size()) return false;
+        const uint32_t activeId = activePartInfo().id;
+        std::vector<Part> sorted;
+        for (const auto& [id, folder] : step.order) {
+            const int k = partIndex(id);
+            if (k < 0) return false;
+            sorted.push_back(std::move(parts[size_t(k)]));
+            sorted.back().folder = folder;
+            parts[size_t(k)].id = 0; // (moved from: never found again)
+        }
+        parts = std::move(sorted);
+        step.order = std::move(now);
+        activePart = partIndex(activeId);
+        modified = true;
+        return true;
+    }
     if (step.isTransform || step.isArray) {
         const int i = partIndex(step.id);
         if (i < 0) return false;
         if (step.isTransform) std::swap(parts[size_t(i)].transform, step.transform);
         else std::swap(parts[size_t(i)].array, step.array);
+        if (step.isTransform) syncMirrors(); // (a mirror copy follows the Part an undo moved, and the other way)
+        modified = true;
+        return true;
+    }
+    if (step.isFollow) { // Move apart / Re-mirror: swap the flag and the copy's transform with the stored ones
+        const int i = partIndex(step.id);
+        if (i < 0 || !parts[size_t(i)].mirrorData) return false;
+        Part& copy = parts[size_t(i)];
+        std::swap(copy.mirrorData->follow, step.follow);
+        std::swap(copy.transform, step.transform);
+        if (const int s = partIndex(copy.mirrorOf); s >= 0) copy.mirrorData->sourceSeen = parts[size_t(s)].transform;
+        copy.mirrorData->selfSeen = copy.transform;
+        modified = true;
+        return true;
+    }
+    if (step.isName) {
+        const int i = partIndex(step.id);
+        if (i < 0) return false;
+        std::swap(parts[size_t(i)].name, step.name);
+        modified = true;
+        return true;
+    }
+    if (step.isVisibility) {
+        for (auto& [id, visible, before] : step.vis) {
+            const int k = partIndex(id);
+            if (k < 0) continue; // (deleted since)
+            std::swap(parts[size_t(k)].visible, visible);
+            std::swap(parts[size_t(k)].shownBeforeSolo, before);
+        }
         modified = true;
         return true;
     }
@@ -179,18 +295,34 @@ bool Document::applyPartStep(PartStep& step) {
         for (uint32_t id : step.hid)
             if (const int k = partIndex(id); k >= 0) parts[size_t(k)].visible = show;
     };
-    if (step.stashed) { // redo: put it back where it was
-        const int at = std::clamp(step.at, 0, partCount());
-        parts.insert(parts.begin() + at, std::move(*step.stashed));
+    if (step.stashed) { // redo: put it back where it was (with the other copies and their folder, lowest place first)
+        if (step.folderId && partFolderIndex(step.folderId) < 0) {
+            partFolders.insert(partFolders.begin() + std::clamp(step.folderAt, 0, int(partFolders.size())), step.folder);
+        }
+        std::vector<std::pair<int, Part>> back = std::move(step.moreStashed);
+        step.moreStashed.clear();
+        if (step.isPose && step.stashed->data) { // (put away without what can be rebuilt: see the take-out below)
+            step.stashed->data->mesh.rebuildTopology();
+            step.stashed->data->bvhDirty = true; // (built when it is checked out)
+        }
+        back.emplace_back(step.at, std::move(*step.stashed));
         step.stashed.reset();
-        if (at <= activePart) ++activePart;
-        partMesh(at).topologyDirty = true;
+        std::stable_sort(back.begin(), back.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (auto& [place, part] : back) {
+            const int at = std::clamp(place, 0, partCount());
+            parts.insert(parts.begin() + at, std::move(part));
+            if (at <= activePart) ++activePart;
+            partMesh(at).topologyDirty = true;
+        }
         showHid(false);
+        if (step.isPose && step.pose && !figurePose) std::swap(figurePose, step.pose); // (another pose running: a plain Part)
         modified = true;
         return true;
     }
     const int i = partIndex(step.id);
     if (i < 0 || partCount() <= 1) return false;
+    for (uint32_t id : step.copies)
+        if (partIndex(id) < 0) return false; // (one of the copies was deleted since: the step can't take the rest away cleanly)
     if (i == activePart) { // a linked copy (its history is its group's): another Part of the group takes over
         int other = -1;
         for (int k = 0; k < partCount() && other < 0; ++k)
@@ -201,9 +333,34 @@ bool Document::applyPartStep(PartStep& step) {
     }
     showHid(true);
     step.at = i;
+    step.moreStashed.clear();
+    for (uint32_t id : step.copies) step.moreStashed.emplace_back(partIndex(id), Part{}); // (places with every copy in)
     step.stashed = std::make_unique<Part>(std::move(parts[size_t(i)]));
     parts.erase(parts.begin() + i);
     if (activePart > i) --activePart;
+    std::vector<size_t> byPlace(step.moreStashed.size());
+    for (size_t k = 0; k < byPlace.size(); ++k) byPlace[k] = k;
+    std::sort(byPlace.begin(), byPlace.end(), [&](size_t a, size_t b) { return step.moreStashed[a].first > step.moreStashed[b].first; });
+    for (size_t k : byPlace) { // (highest first: the places below don't move)
+        const int at = partIndex(step.copies[k]);
+        step.moreStashed[k].second = std::move(parts[size_t(at)]);
+        parts.erase(parts.begin() + at);
+        if (activePart > at) --activePart;
+    }
+    if (step.folderId) {
+        if (const int f = partFolderIndex(step.folderId); f >= 0) {
+            step.folder = partFolders[size_t(f)];
+            step.folderAt = f;
+            partFolders.erase(partFolders.begin() + f);
+        }
+    }
+    if (step.isPose && !step.pose && figurePose && figurePose->poseMesh == step.id) std::swap(figurePose, step.pose);
+    // The Pose Mesh waits in undo (cto 12-19: up to 2M triangles): its tree and adjacency go, rebuilt when it comes back.
+    if (step.isPose && step.stashed->data && step.stashed->data.use_count() == 1) {
+        step.stashed->data->bvh = BVH();
+        step.stashed->data->bvhDirty = true;
+        step.stashed->data->mesh.releaseTopology();
+    }
     modified = true;
     return true;
 }
@@ -213,7 +370,10 @@ bool Document::awayRedoValid() const {
            awayRedo.activeId == activePartInfo().id && awayRedo.revision == undo.revision();
 }
 
+bool Document::canRedo() const { return undo.canRedo() || awayRedoValid() || figurePoseRedoHost(*this) >= 0; }
+
 const std::string& Document::redoLabel() const {
+    if (const int host = figurePoseRedoHost(*this); host >= 0) return partUndo(host).redoLabel();
     return awayRedoValid() ? awayRedo.step->stashed->data->undo.redoLabel() : undo.redoLabel();
 }
 
@@ -349,11 +509,12 @@ template <class F> static void forShownVertices(const Mesh& m, const Part& part,
     }
 }
 
-void Document::shownSphere(int only, glm::vec3& centre, float& radius) const {
+void Document::shownSphere(int only, glm::vec3& centre, float& radius, const std::vector<int>& skip) const {
     AABB box;
     auto parts_ = [&](auto&& f) {
         for (int i = 0; i < partCount(); ++i)
-            if (only < 0 ? parts[size_t(i)].visible : i == only) forShownVertices(partMesh(i), parts[size_t(i)], f);
+            if (only < 0 ? parts[size_t(i)].visible && std::find(skip.begin(), skip.end(), i) == skip.end() : i == only)
+                forShownVertices(partMesh(i), parts[size_t(i)], f);
     };
     parts_([&](const glm::vec3& p) { box.expand(p); });
     centre = glm::vec3(0.0f);
@@ -402,10 +563,10 @@ std::string Document::buriedPartNote(uint32_t* otherId) const {
     return {};
 }
 
-AABB Document::visibleBounds() const {
+AABB Document::visibleBounds(const std::vector<int>& skip) const {
     AABB b;
     for (int i = 0; i < partCount(); ++i) {
-        if (!parts[size_t(i)].visible || !partMesh(i).vertexCount()) continue;
+        if (!parts[size_t(i)].visible || !partMesh(i).vertexCount() || std::find(skip.begin(), skip.end(), i) != skip.end()) continue;
         b.expand(partBounds(i));
         // Its array's copies are shown too (core/PartArray.h).
         if (const std::vector<glm::mat4> copies = partArrayCopies(*this, i); !copies.empty()) {
@@ -447,12 +608,7 @@ int Document::linkedDuplicate(int i, const glm::vec3& offset) {
         }
     const int at = addLink(i, parts[size_t(first)].name + " link",
                            glm::translate(glm::mat4(1.0f), offset) * parts[size_t(i)].transform, i + 1);
-    parts[size_t(at)].visible = parts[size_t(at - 1)].visible;
-    parts[size_t(at)].shading = parts[size_t(at - 1)].shading;
-    parts[size_t(at)].glass = parts[size_t(at - 1)].glass;
-    parts[size_t(at)].boolean = parts[size_t(at - 1)].boolean;
-    parts[size_t(at)].booleanBlend = parts[size_t(at - 1)].booleanBlend;
-    parts[size_t(at)].ai = parts[size_t(at - 1)].ai;
+    copyPartLook(at, at - 1);
     selectPart(at);
     // One step in the shared history: undo takes the copy away again (applyPartStep).
     UndoRecord r;
@@ -465,14 +621,131 @@ int Document::linkedDuplicate(int i, const glm::vec3& offset) {
     return at;
 }
 
-bool Document::makeUnique(int i) {
+void Document::copyPartLook(int to, int from) {
+    Part& d = parts[size_t(to)];
+    const Part& f = parts[size_t(from)];
+    d.visible = f.visible;
+    d.shading = f.shading;
+    d.glass = f.glass;
+    d.boolean = f.boolean;
+    d.booleanBlend = f.booleanBlend;
+    d.ai = f.ai;
+}
+
+int Document::mirrorCopy(int i, int axis, const glm::vec3& plane) {
+    axis = std::clamp(axis, 0, 2);
+    // The reflection across the plane through `plane`, normal to the axis: T(plane) * flip * T(-plane).
+    glm::vec3 flip(1.0f);
+    flip[axis] = -1.0f;
+    const glm::mat4 mirror = glm::translate(glm::mat4(1.0f), plane) * glm::scale(glm::mat4(1.0f), flip) *
+                             glm::translate(glm::mat4(1.0f), -plane);
+    std::string base = parts[size_t(i)].name;
+    for (int k = 0; k < partCount(); ++k) // (named after the group's first Part, as Linked Duplicates are)
+        if (parts[size_t(k)].data == parts[size_t(i)].data) {
+            base = parts[size_t(k)].name;
+            break;
+        }
+    const glm::mat4 place = mirror * parts[size_t(i)].transform;
+    const int at = addLink(i, base + " mirror", place, i + 1);
+    copyPartLook(at, at - 1);
+    Part& c = parts[size_t(at)];
+    c.mirrorOf = parts[size_t(i)].id;
+    c.mirrorData = std::make_unique<Part::MirrorData>();
+    c.mirrorData->plane = mirror;
+    c.mirrorData->sourceSeen = parts[size_t(i)].transform;
+    c.mirrorData->selfSeen = c.transform;
+    selectPart(at);
+    UndoRecord r; // as a Linked Duplicate: undo takes the copy away again (applyPartStep)
+    r.label = "Mirror Copy";
+    r.part = std::make_shared<PartStep>();
+    r.part->id = c.id;
+    r.part->at = at;
+    undo.push(std::move(r));
+    modified = true;
+    return at;
+}
+
+int Document::mirrorPartner(int i) const {
+    const Part& p = parts[size_t(i)];
+    if (p.mirrorOf) return partIndex(p.mirrorOf);
+    for (int k = 0; k < partCount(); ++k)
+        if (parts[size_t(k)].mirrorOf == p.id) return k;
+    return -1;
+}
+
+void Document::syncMirrors() {
+    // Two passes: a mirror copy of a mirror copy follows its Part the same frame whatever their order in the list.
+    for (int pass = 0; pass < 2; ++pass)
+        for (int c = 0; c < partCount(); ++c) {
+            Part& copy = parts[size_t(c)];
+            if (!copy.mirrorOf) continue;
+            const int s = partIndex(copy.mirrorOf);
+            if (s < 0 || s == c || parts[size_t(s)].data != copy.data || !copy.mirrorData) { // (deleted, or made unique: just a moved Part now)
+                copy.mirrorOf = 0;
+                copy.mirrorData.reset();
+                modified = true;
+                continue;
+            }
+            Part& source = parts[size_t(s)];
+            Part::MirrorData& m = *copy.mirrorData;
+            if (!m.follow) { // (moved apart: each goes its own way; keep what was seen so Re-mirror and a load start from here)
+                m.sourceSeen = source.transform;
+                m.selfSeen = copy.transform;
+                continue;
+            }
+            if (source.transform != m.sourceSeen) copy.transform = m.plane * source.transform; // (the Part moved: the copy follows)
+            else if (copy.transform != m.selfSeen) source.transform = m.plane * copy.transform; // (the copy moved: the Part follows)
+            else continue;
+            m.sourceSeen = source.transform;
+            m.selfSeen = copy.transform;
+            modified = true;
+        }
+}
+
+bool Document::setMirrorFollow(int i, bool follow) {
+    if (i < 0 || i >= partCount()) return false;
+    const int partner = mirrorPartner(i);
+    if (partner < 0) return false;
+    Part& copy = parts[size_t(parts[size_t(i)].mirrorOf ? i : partner)];
+    if (!copy.mirrorData || copy.mirrorData->follow == follow) return false;
+    const Part& source = parts[size_t(partIndex(copy.mirrorOf))];
+    UndoRecord r;
+    r.label = follow ? "Re-mirror" : "Move apart";
+    r.part = std::make_shared<PartStep>();
+    r.part->id = copy.id;
+    r.part->isFollow = true;
+    r.part->follow = copy.mirrorData->follow;
+    r.part->transform = copy.transform;
+    copy.mirrorData->follow = follow;
+    if (follow) copy.transform = copy.mirrorData->plane * source.transform; // (Re-mirror: back to the mirrored place)
+    copy.mirrorData->sourceSeen = source.transform;
+    copy.mirrorData->selfSeen = copy.transform;
+    partUndo(i).push(std::move(r));
+    modified = true;
+    return true;
+}
+
+bool Document::applyMirror(int i) {
+    if (i < 0 || i >= partCount() || !parts[size_t(i)].mirrorOf) return false;
+    syncMirrors();
+    if (!parts[size_t(i)].mirrorOf) return false;
+    Mesh placed = placedMesh(partMesh(i), parts[size_t(i)].transform);
+    return makeUnique(i, &placed);
+}
+
+bool Document::makeUnique(int i, Mesh* instead) {
     if (i < 0 || i >= partCount() || linkCount(i) < 2) return false;
     auto own = std::make_shared<PartData>();
     own->key = nextPartId_++; // (a new GPU mesh: the group keeps its key)
     const bool active = i == activePart;
     const PartData& from = *parts[size_t(i)].data;
-    own->mesh = checkedOut(i) ? mesh : from.mesh;
+    own->mesh = instead ? std::move(*instead) : checkedOut(i) ? mesh : from.mesh;
     own->mesh.topologyDirty = true;
+    if (instead) { // Apply (a mirror copy): the mirror is in the mesh now, so the Part stands where its geometry is
+        parts[size_t(i)].transform = glm::mat4(1.0f);
+    }
+    parts[size_t(i)].mirrorOf = 0; // (its own mesh: nothing to mirror any more; the transform stays)
+    parts[size_t(i)].mirrorData.reset();
     own->activeLayer = checkedOut(i) ? activeLayer : from.activeLayer;
     own->qremeshGuides = checkedOut(i) ? qremeshGuides : from.qremeshGuides;
     own->bvh.build(own->mesh);
@@ -502,6 +775,7 @@ void Document::setPartTransform(int i, const glm::mat4& transform, const std::st
     r.part->transform = parts[size_t(i)].transform;
     parts[size_t(i)].transform = transform;
     partUndo(i).push(std::move(r));
+    syncMirrors(); // (its mirror image follows)
     modified = true;
 }
 

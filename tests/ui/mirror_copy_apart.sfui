@@ -1,0 +1,89 @@
+# Mirror Copy posed apart (Discord thread, "local symmetry about each Part's own pivot/axis"): Tool > Parts > Follow unticked lets the
+# copy move and turn on its own while it stays one mesh; a pointer stroke on the turned copy lands under the cursor and (Local
+# symmetry on) changes the shared mesh; Re-mirror snaps the copy back; Ctrl+Z walks it back.
+run new_sphere subdivisions=4 ; part_rename to=Ear ; transform translate=1.5,0.3,0
+key f
+click "Parts/X##mirror_copy_X"
+expect_status Mirror copy Ear mirror
+expect_value active_part == 1
+expect_value mirror_follow == 1
+expect "Parts/Follow##mirror_follow"
+expect "Parts/Re-mirror##mirror_remirror"
+key f
+wait 0.5
+shot mirror-follows
+
+# With Follow ticked the Gizmo moves, turns and scales the copy and its twin goes mirrored (one undo step each), live in the drag.
+remember partner_x ear_x
+remember undo_steps steps_g
+run gizmo_mode mode=move
+gizmo_drag move_x 60 0
+expect_status Gizmo Move
+expect_value partner_x != $ear_x
+remember part_x copy_x1
+remember partner_x twin_x1
+key ctrl+z
+wait 0.2
+expect_value partner_x == $ear_x
+expect_value undo_steps == $steps_g
+key ctrl+shift+z
+wait 0.2
+expect_value partner_x == $twin_x1
+key ctrl+z
+run gizmo_mode mode=rotate
+gizmo_drag rotate_z 40 0
+expect_status Gizmo Rotate
+expect_value undo_steps != $steps_g
+key ctrl+z
+wait 0.2
+expect_value undo_steps == $steps_g
+run gizmo_mode mode=scale
+gizmo_drag scale_uniform 40 0
+expect_status Gizmo Scale
+expect_value undo_steps != $steps_g
+key ctrl+z
+wait 0.2
+expect_value undo_steps == $steps_g
+run gizmo_mode mode=draw
+
+# Untick Follow: the copy moves and turns on its own; the Part stays.
+remember partner_x ear_x
+click "Parts/Follow##mirror_follow"
+expect_status moves apart from its mirror
+expect_value mirror_follow == 0
+run transform translate=0.6,0.5,0 ; transform rotate=0,0,40
+expect_value partner_x == $ear_x
+expect_value part_moved == 1
+key f
+wait 0.5
+shot moved-apart
+
+# Local symmetry on, a pointer stroke on the posed copy lands under the cursor and changes the one mesh.
+action transform.symmetry_local
+expect_value symmetry_local == 1
+click "Clay##brush.clay"
+remember undo_steps steps0
+remember position_sum sum0
+stroke 0.62 0.45 0.7 0.5
+expect_value dabs > 3
+expect_value dab_scene_error_px < 0.5
+expect_value undo_steps != $steps0
+expect_value position_sum != $sum0
+shot stroke-on-apart-copy
+# The Part (still where it was) shows the same stroke and is still apart from the copy.
+click "Parts/Ear"
+expect_value mirror_follow == 0
+expect_value part_x == $ear_x
+
+# Re-mirror from either Part: the copy is back at the mirrored place and follows again.
+click "Parts/Ear mirror"
+click "Parts/Re-mirror##mirror_remirror"
+expect_status Re-mirrored
+expect_value mirror_follow == 1
+key f
+wait 0.5
+shot re-mirrored
+# Ctrl+Z brings the posed place back (Re-mirror is one step); the box is unticked again.
+key ctrl+z
+wait 0.2
+expect_value mirror_follow == 0

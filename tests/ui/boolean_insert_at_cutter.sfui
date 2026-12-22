@@ -1,0 +1,29 @@
+# A piece inserted into the base where a cutter meets it (member report 12-11): the piece is a shell of the base that runs through
+# the base's own surface. The Boolean used to give up on the exact method there and the preview turned the WHOLE base into a coarse
+# voxel surface. Now the base's shells are united first: the preview stays exact, at the base's own resolution, the piece is part
+# of the cut result.
+run new_sphere subdivisions=5
+run part_append type=sphere size=0.3
+run center_on_origin
+run transform translate=1.0,0,0
+run part_boolean mode=subtract
+run part_boolean index=0 mode=add
+wait_value boolean_preview > 0 30
+expect_value boolean_preview_voxel == 0
+camera 70 15
+wait 0.5
+shot before_insert
+run part_select index=0
+run insert_primitive type=sphere x=0.95 y=0.312 z=0 nx=0.95 ny=0.312 nz=0 size=0.3
+wait_real 3
+expect_value boolean_preview_runs > 1
+expect_value boolean_preview_voxel == 0
+expect_value boolean_preview > 0
+wait 0.5
+shot after_insert
+# A second piece, further over the cutter's hole: still exact.
+run insert_primitive type=sphere x=0.95 y=-0.312 z=0 nx=0.95 ny=-0.312 nz=0 size=0.2
+wait_real 3
+expect_value boolean_preview_voxel == 0
+expect_value boolean_preview > 0
+shot second_insert

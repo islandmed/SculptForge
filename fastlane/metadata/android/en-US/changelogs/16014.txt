@@ -1,0 +1,7 @@
+• The window's bottom edge now respects the system navigation bar (3-button and gesture), so a menu or panel's last rows are no longer under it.
+• Android and iPad
+• Android and iPad
+• A phone whose screen is set to its highest resolution (a Galaxy Ultra at QHD+, 480 logical px wide) is a phone again, with the folded shelves and the phone tour hints, not the tablet layout.
+• Welcome back in the iPad and Android store versions
+• IPad and Android
+• Everything in SculptForge 0.16.14: the full list is at sculptforge.app/guide/whats-new.html

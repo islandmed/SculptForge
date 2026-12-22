@@ -1,0 +1,16 @@
+# The View Figure at the Large gizmo size: the head and the anvil keep a closed outline (no breaks along the jaw).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+key f
+click "Draw##palette.draw"
+click "Large##view.gizmo_large"
+click "Head##view.figure_head"
+expect_value view_figure == 1
+key escape
+shot head_large
+click "Draw##palette.draw"
+click "Anvil##view.figure_anvil"
+key escape
+key numpad6
+key numpad6
+shot anvil_large

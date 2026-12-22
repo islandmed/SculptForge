@@ -52,6 +52,7 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
     - [Linked Duplicates](linked-duplicates.md)
     - [Garments: sewing patterns at real size](garments.md)
 14. [Forge Spheres](forge-spheres.md)
+    - [Mannequins: posable figures](mannequins.md)
     - [Tube: draw in 3D space](tube.md)
     - [Scatter: copies over a surface](scatter.md)
 15. [Vertex Paint and materials](vertex-paint.md)
@@ -61,6 +62,7 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
     - [Fill layers, Mesh Maps and Material Recipes](fill-layers.md)
 19. [Sculpt layers and blend shapes](layers.md)
 20. [Facial shapes and live face](facial-shapes.md)
+    - [Parametric Head: a realistic head from sliders](parametric-head.md)
 21. [Subdivision levels](subdivision-levels.md)
     - [Edges: selecting edges for creases](edges.md)
     - [Polygon mode: modelling with points, edges and faces](polygon-mode.md)
@@ -85,10 +87,12 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
 33. [Baking normal and displacement maps](baking.md)
 34. [Exporting, Unreal and Bridge](exporting.md)
     - [Render with your renderer](render-bridge.md)
+    - [Forge Notes: client markup without a server](forge-notes.md)
 35. [Export presets](export-presets.md)
 36. [Working with Blender](blender.md)
 37. [Working with Maya](maya.md)
     - [Working with 3ds Max](max.md)
+    - [Working with ArtCraft](artcraft.md)
 38. [Projects, autosave and Snapshots](projects.md)
 39. [Scripting and automation](scripting.md)
     - [Python scripting](python.md)
@@ -105,7 +109,8 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
 46. [Glossary](glossary.md)
 47. [Show SculptForge on Discord](discord.md)
 48. [Forge Deck (prototype)](forge-deck.md)
-49. [Support and membership](support.md)
+49. [The 2027 interface](preview-2027.md)
+50. [Support and membership](support.md)
 
 ## Getting help
 

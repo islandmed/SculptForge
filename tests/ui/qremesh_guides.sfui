@@ -2,7 +2,7 @@
 # mirrored), an open curve across the middle (its own mirror image, so kept once), Delete Last, Alt+click a curve to
 # delete it, then QRemesh follows the loops: an edge loop round each eye. Guides are saved with the project.
 run new_sphere subdivisions=6
-click "Geometry##tool.geometry"
+click "Remesh##tool.remesh"
 expect "QRemesh/Quad Remesh Guides"
 expect_value qremesh_guides == 0
 

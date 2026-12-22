@@ -5,8 +5,8 @@
 // handles sit, in arrow lengths from the pivot, and which one a point on screen picks. The look follows fenix's design
 // (separated handles, clean rings and arrows, nothing piled on the centre): each axis is a thin shaft with its scale
 // ball part way out and the move cone at its end, well inside the rings (hidden while the axis points at the viewer);
-// the plane squares between the shafts; then the rings, the view ring, and outermost four even-scale tabs on the
-// screen diagonals. Nothing overlaps at any zoom or UI scale. Pure arithmetic (no ImGui), so the priorities can be
+// the plane squares between the shafts; then the rings, the view ring, and outermost a thin full ring that scales evenly
+// (four tabs on the screen diagonals until 0.16.16). Nothing overlaps at any zoom or UI scale. Pure arithmetic (no ImGui), so the priorities can be
 // unit tested.
 #pragma once
 
@@ -21,14 +21,14 @@ namespace sf {
 namespace gizmo_all {
 
 constexpr float kShaftLo = 0.16f, kShaftHi = 0.66f; // the arrows (their heads go on, on screen; the rings are at 1)
+constexpr float kShaftHiOut = 1.0f; // (Preferences option "Move arrows outside the rings": the heads start at the rings)
 constexpr float kHeadPx = 15.0f;
 constexpr float kPlaneLo = 0.26f, kPlaneHi = 0.4f;  // the plane squares, between the arrows
 constexpr float kBall = 0.42f;                      // the scale balls, on the shafts before the heads
 constexpr float kBallMin = 0.6f;                    // ...shown while the axis is at least this long on screen
 constexpr float kBallPx = 6.0f;                     // radius
 constexpr float kViewRing = 1.3f;
-constexpr float kTabs = 1.44f;                      // the even-scale tabs' radius
-constexpr float kTabHalf = 0.21f;                   // radians each side of a diagonal
+constexpr float kTabs = 1.44f;                      // the outer even-scale ring's radius
 constexpr float kCentrePx = 12.0f;                  // the free-move centre
 constexpr float kPickPx = 8.0f;
 // Pick clarity: a ring seen (nearly) edge-on is a bar across the centre that the arrows, balls and squares lie over,
@@ -39,6 +39,11 @@ constexpr float kPickPx = 8.0f;
 constexpr float kRingFadeDeg = 15.0f, kRingRimDeg = 35.0f, kArrowFadeDeg = 12.0f;
 constexpr float kHintMinR = 0.8f, kHintMaxR = 1.12f; // a faded ring's hint zone: its end, from here to there (in rings' radii)
 constexpr float kRimMin = 0.9f; // the rim: ring points this far (in rings' radii) from the centre on screen; the heads end at ~0.8
+// An axis pointing at the viewer (every orthographic Front / Side / Top view has one) has no arrow direction on screen: its
+// arrow and scale ball stand on a fixed screen diagonal instead (dragging along it moves or scales along the view). A ring
+// seen edge-on (two in each of those views) gets a grab dot at each end of its line. Neither ever vanishes.
+constexpr float kCapAt = 0.93f, kCapPx = 6.5f; // the ring's grab dots: radii from the centre, pick radius
+constexpr float kCapAtOut = 1.2f;              // (arrows outside the rings: past the heads, inside the view ring)
 
 // The handles, numbered as App::GizmoHandle.
 enum Handle {
@@ -51,6 +56,7 @@ struct Screen {
     glm::vec2 centre{0.0f};
     float unit = 105.0f; // one arrow length on screen, face-on (the rings' radius)
     float scale = 1.0f;  // the UI scale
+    bool outside = false; // the move arrows' heads stand outside the rings (layout's last argument)
     struct Axis {
         bool arrow = false;      // false: too short on screen, or faded
         bool arrowFaded = false; // pointing (nearly) at the viewer: drawn faint, never picked (its ball goes with it)
@@ -64,6 +70,10 @@ struct Screen {
         std::vector<glm::vec2> ring; // the ring about this axis, closed
         std::vector<bool> ringFront; // per point: on the half facing the viewer
         enum RingPick { RingFull, RingRim, RingFaded } ringPick = RingFull; // by how edge-on it is
+        bool depthArrow = false;     // arrowFaded: the arrow and ball it stands in for (dFrom -> dTip, dBallAt)
+        glm::vec2 dFrom{0.0f}, dTip{0.0f}, dBallAt{0.0f};
+        bool capped = false;         // a faded ring: grab dots at both ends of its line
+        glm::vec2 cap[2];
     } axis[3];
 };
 
@@ -94,7 +104,7 @@ inline bool insideQuad(glm::vec2 p, const glm::vec2 q[4]) {
     return in;
 }
 
-// A point on even-scale tab k (0 upper right, then counter-clockwise).
+// A point on the outer ring at screen diagonal k (0 upper right, then counter-clockwise): where UI tests grab it.
 inline glm::vec2 tabPoint(const Screen& s, int k) {
     const float t = 0.7853982f + float(k) * 1.5707963f, r = kTabs * s.unit;
     return s.centre + glm::vec2(r * std::cos(t), -r * std::sin(t));
@@ -102,13 +112,16 @@ inline glm::vec2 tabPoint(const Screen& s, int k) {
 
 // The gizmo at pivot c with axes f (columns), L world units to an arrow's length, as `project` (world point ->
 // pixels, false behind the camera) shows it; toEye points at the viewer. An axis pointing at the viewer hides its
-// arrow and its ball (they would sit on the centre).
+// arrow and its ball (they would sit on the centre). outside: the arrows run on to the rings and their heads stand beyond
+// them (default off: the look is as it was).
 template <class Project>
 Screen layout(Project project, const glm::vec3& c, const glm::mat3& f, float L, const glm::vec3& toEye, float unit,
-              float scale) {
+              float scale, bool outside = false) {
     Screen out;
     out.unit = unit;
     out.scale = scale;
+    out.outside = outside;
+    const float shaftHi = outside ? kShaftHiOut : kShaftHi;
     if (!project(c, out.centre)) return out;
     for (int i = 0; i < 3; ++i) {
         Screen::Axis& a = out.axis[i];
@@ -116,7 +129,7 @@ Screen layout(Project project, const glm::vec3& c, const glm::mat3& f, float L, 
         a.planeDepth = glm::dot(f[(i + 1) % 3] + f[(i + 2) % 3], toEye);
         glm::vec2 hi, end;
         const bool faded = std::abs(a.depth) > std::cos(kArrowFadeDeg * 0.01745329f);
-        if (project(c + f[i] * (kShaftLo * L), a.from) && project(c + f[i] * (kShaftHi * L), hi)) {
+        if (project(c + f[i] * (kShaftLo * L), a.from) && project(c + f[i] * (shaftHi * L), hi)) {
             const float len = glm::length(hi - a.from);
             a.arrow = !faded && len >= 10.0f * scale;
             a.arrowFaded = faded;
@@ -139,6 +152,44 @@ Screen layout(Project project, const glm::vec3& c, const glm::mat3& f, float L, 
             a.ring.push_back(p);
             a.ringFront.push_back(glm::dot(r, toEye) > -0.05f);
         }
+        if (a.ringPick == Screen::Axis::RingFaded) { // grab dots on the line's two ends (where it is longest)
+            float far = 0.0f;
+            glm::vec2 dir(0.0f);
+            for (const glm::vec2& p : a.ring)
+                if (glm::length(p - out.centre) > far) {
+                    far = glm::length(p - out.centre);
+                    dir = (p - out.centre) / far;
+                }
+            a.capped = far > 4.0f * scale;
+            for (int k = 0; k < 2; ++k) a.cap[k] = out.centre + dir * ((outside ? kCapAtOut : kCapAt) * unit * (k ? -1.0f : 1.0f));
+        }
+    }
+    for (int i = 0; i < 3; ++i) { // an axis at the viewer: its arrow on the screen diagonal farthest from the other two
+        Screen::Axis& a = out.axis[i];
+        if (!a.arrowFaded) continue;
+        glm::vec2 best(-0.70710678f, -0.70710678f);
+        float bestGap = -1.0f;
+        for (int q : {1, 3, 2, 0}) { // (upper left first: the Gizmo panel is at the lower left, the plane squares at the arrows' upper right)
+            const float t = 0.7853982f + float(q) * 1.5707963f;
+            const glm::vec2 d(std::cos(t), -std::sin(t));
+            float gap = 2.0f; // (the smallest 1 - cos to a neighbour's line, either way)
+            for (int j = 0; j < 3; ++j) {
+                const glm::vec2 w = out.axis[j].tip - out.centre;
+                if (j != i && out.axis[j].arrow && glm::length(w) > 1.0f) gap = std::min(gap, 1.0f - std::abs(glm::dot(d, glm::normalize(w))));
+                if (out.axis[j].plane) { // ...and off the plane squares
+                    const glm::vec2 m = (out.axis[j].quad[0] + out.axis[j].quad[2]) * 0.5f - out.centre;
+                    if (glm::length(m) > 1.0f) gap = std::min(gap, 1.0f - glm::dot(d, glm::normalize(m)));
+                }
+            }
+            if (gap > bestGap + 1e-4f) {
+                bestGap = gap;
+                best = d;
+            }
+        }
+        a.depthArrow = true;
+        a.dFrom = out.centre + best * (kShaftLo * unit);
+        a.dTip = out.centre + best * (shaftHi * unit + kHeadPx * scale);
+        a.dBallAt = out.centre + best * (kBall * unit);
     }
     return out;
 }
@@ -165,7 +216,7 @@ inline int fadedRingAt(const Screen& s, glm::vec2 p) {
     return axis;
 }
 
-// The handle under p, as the drawing stacks them: the centre, the scale balls and the even-scale tabs each win anywhere
+// The handle under p, as the drawing stacks them: the centre, the scale balls and the outer ring each win anywhere
 // on themselves; then an arrow on its line; a plane square anywhere inside it; an arrow within the pick distance;
 // then the nearest ring (back halves count further away). Where two arrows or two squares cover each other (their
 // axes in line on screen) the one in front, drawn on top, is picked.
@@ -176,19 +227,23 @@ inline Handle pick(const Screen& s, glm::vec2 p) {
     int ball = -1; // two balls in line on screen: the one in front, drawn on top
     for (int i = 0; i < 3; ++i) {
         const Screen::Axis& a = s.axis[i];
-        if (a.ball && glm::length(p - a.ballAt) < (kBallPx + 3.0f) * s.scale && (ball < 0 || a.depth > s.axis[ball].depth))
+        const bool has = a.ball || a.depthArrow;
+        if (has && glm::length(p - (a.depthArrow ? a.dBallAt : a.ballAt)) < (kBallPx + 3.0f) * s.scale &&
+            (ball < 0 || a.depth > s.axis[ball].depth))
             ball = i;
     }
     if (ball >= 0) return Handle(ScaleX + ball);
-    if (std::abs(r - kTabs * s.unit) < pickPx * 0.75f) {
-        const float q = 1.5707963f, ang = std::atan2(s.centre.y - p.y, p.x - s.centre.x) - q * 0.5f;
-        if (std::abs(ang - q * std::round(ang / q)) < kTabHalf + 0.05f) return ScaleUniform;
-    }
+    for (int i = 0; i < 3; ++i) // an edge-on ring's grab dots (on its line's ends, between the arrow heads and the facing ring)
+        if (s.axis[i].capped)
+            for (const glm::vec2& c : s.axis[i].cap)
+                if (glm::length(p - c) < kCapPx * s.scale) return Handle(RotateX + i);
+    if (std::abs(r - kTabs * s.unit) < pickPx * 0.75f) return ScaleUniform; // the outer ring, all the way round
     int arrow = -1;
     float arrowD = pickPx;
     for (int i = 0; i < 3; ++i) {
-        if (!s.axis[i].arrow) continue;
-        const float d = segmentDistance(p, s.axis[i].from, s.axis[i].tip);
+        if (!s.axis[i].arrow && !s.axis[i].depthArrow) continue;
+        const bool dep = s.axis[i].depthArrow;
+        const float d = segmentDistance(p, dep ? s.axis[i].dFrom : s.axis[i].from, dep ? s.axis[i].dTip : s.axis[i].tip);
         if (d < arrowD - 1.0f || (d < arrowD + 1.0f && arrow >= 0 && s.axis[i].depth > s.axis[arrow].depth)) {
             arrowD = std::min(d, arrowD);
             arrow = i;

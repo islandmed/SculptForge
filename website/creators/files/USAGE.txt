@@ -1,0 +1,21 @@
+
+SculptForge creator kit: how you may use it
+
+Everything in this kit (footage, stills, the fact sheet, the logo files) is free to use in reviews, videos,
+streams, articles and thumbnails about SculptForge. No need to ask first.
+
+Credit is appreciated, not required:  SculptForge, sculptforge.app
+
+- Cut, crop, speed-ramp and grade the footage as you like. The clips are rendered frame by frame (the clip
+  list says so for each), so please don't present them as a speed test; for speed, run SculptForge on your own
+  machine and show your own numbers.
+- Use the logo files as supplied (see brand/sculptforge-brand-usage-dark.pdf, or the light version for print).
+  Please don't redraw or recolour the cube.
+- Using the kit doesn't imply that SculptForge endorses you or your channel, or that you endorse SculptForge.
+  Say what you think, good and bad.
+- The lion head model is a Poly Haven scan, released under CC0 (no credit required). We credit it anyway:
+  "Lion head: Poly Haven (CC0)". The renders and interface stills are made in SculptForge 0.16.2.
+- The SculptForge desktop app is free software under the GNU GPL v3.0 or later. Everything you make with it is yours.
+
+Questions, or a feature you'd like to show: discord.gg/gWrYkEmQhH, or reply to the email that sent you this kit.
+Product names mentioned in the kit are trademarks of their respective owners.

@@ -15,6 +15,7 @@ using namespace sf;
 
 TEST(store_build_refuses_payment_links) {
     CHECK(!kExternalPaymentLinks);
+    CHECK(!kSiteMembershipShown); // (every call site: tests/store_build/check_site_membership.py)
     for (const char* url : {kSupportUrlMember, kSupportUrlMemberYearly, kStudioPageUrl}) CHECK(!supportLinkAllowed(url));
     CHECK(!supportLinkAllowed(supportPageUrl(kSupportSourceTag)));
     for (const char* tag : kLaunchAppealTags) {

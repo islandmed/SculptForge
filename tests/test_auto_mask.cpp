@@ -15,6 +15,7 @@
 #include "core/AutoMask.h"
 #include "core/BrushRecipe.h"
 #include "core/BrushSettings.h"
+#include "core/Micro.h"
 
 #include <algorithm>
 #include <chrono>
@@ -518,4 +519,63 @@ TEST(auto_mask_dab_speed) {
         std::printf("auto_mask_dab_speed %-10s 1.31M tris, 600 dabs: p50 off %.2f ms on %.2f ms (x%.2f) | max off %.2f on %.2f (x%.2f)\n",
                     mode.name, p50[0], p50[1], p50[1] / std::max(p50[0], 1e-6), mx[0], mx[1], mx[1] / std::max(mx[0], 1e-6));
     }
+}
+
+// A member's freeze (@_wacom, 0.16.3: Move, X symmetry, Back faces Strength 100 Curve 4, "my computer froze"): Curve 4 takes a
+// vertex that is nearly edge-on to the view down to a weight of 1e-10 and under; where the brush and its mirror both reach it,
+// the mirror rule's fourth powers (w^5 / sum w^4) were 0 / 0 in float: NaN weights, NaN positions, and the next grab's front
+// field (Dijkstra, a NaN distance never compares past the reach) pushed vertices for ever until the memory was gone. The grab
+// is finite, symmetric in its mirror, and the next one ends at once, with the brush on the silhouette and across the plane.
+TEST(auto_mask_curve_invariant_grab_with_mirror_stays_finite) {
+    for (float curve : {1.0f, 4.0f}) {
+        for (float z : {0.0f, 0.02f, 0.1f, 0.3f}) {
+            Document d = sphereDoc();
+            AutoMask am = only(AutoMask::Backface);
+            am.channel[AutoMask::Backface].curve = curve;
+            const glm::vec3 c = glm::normalize(glm::vec3(0.01f, 1.0f, z)); // (on the mirror plane's edge: both copies reach the same vertices)
+            for (int press = 0; press < 2; ++press) {
+                DabParams p = dabAt(c, 0.45f, &am);
+                p.strength = 0.5f;
+                p.frontFacesOnly = true; // (the grab's front field: the Dijkstra that never ended)
+                const auto t0 = std::chrono::steady_clock::now();
+                CHECK(d.sculptor.beginStroke(d.mesh, "grab"));
+                d.sculptor.beginGrab(d.mesh, d.bvh, p, Symmetry{true, false, false});
+                for (int i = 0; i < 5; ++i) d.sculptor.grab(d.mesh, d.bvh, glm::vec3(0.0f, 0.01f, 0.02f));
+                d.undo.push(d.sculptor.endStroke());
+                const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                std::printf("  curve %.0f, z %.2f, press %d: %zu non-finite, %.0f ms\n", double(curve), double(z), press, geom::nonFinite(d.mesh), ms);
+                CHECK(geom::nonFinite(d.mesh) == 0);
+                CHECK(ms < timeLimit(5000.0));
+            }
+        }
+    }
+}
+
+// grabFrontField on a mesh with a NaN position ends (it never did: a NaN distance was pushed again and again).
+TEST(grab_front_field_ends_on_non_finite_positions) {
+    Document d = sphereDoc(3);
+    d.mesh.positions[5].x = std::nanf("");
+    std::vector<uint32_t> all(d.mesh.vertexCount());
+    for (uint32_t v = 0; v < all.size(); ++v) all[v] = v;
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto field = grabFrontField(d.mesh, all, glm::vec3(0, 0, -1), 0.5f);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    CHECK(ms < timeLimit(2000.0));
+    CHECK(field.size() <= all.size());
+}
+
+// Surface distance's search (keepWithinSurface) ends on non-finite positions too, and keeps the finite part.
+TEST(surface_distance_search_ends_on_non_finite_positions) {
+    Document d = sphereDoc(3);
+    d.mesh.positions[5].x = std::nanf("");
+    std::vector<uint32_t> verts(d.mesh.vertexCount());
+    for (uint32_t v = 0; v < verts.size(); ++v) verts[v] = v;
+    ConnectedScratch scratch;
+    std::vector<float> dist;
+    const auto t0 = std::chrono::steady_clock::now();
+    keepWithinSurface(d.mesh, glm::vec3(0, 0, 1), 0.5f, verts, scratch, dist);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    CHECK(ms < timeLimit(2000.0));
+    CHECK(verts.size() == dist.size());
+    for (float v : dist) CHECK(std::isfinite(v));
 }

@@ -15,7 +15,7 @@ run part_append type=cube size=0.5 low_poly=true
 run center_on_origin
 run transform translate=0.45,-0.75,0.7 masked=false
 run part_merge_visible
-click "Geometry##tool.geometry"
+click "Remesh##tool.remesh"
 expect "QRemesh/Fuse Overlapping Pieces"
 
 hold ctrl

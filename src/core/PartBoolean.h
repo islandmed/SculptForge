@@ -26,6 +26,7 @@ struct BooleanSceneOptions : BooleanOptions {
 struct BooleanOperand {
     Mesh mesh;
     PartBoolean mode = PartBoolean::Add;
+    float tubeFeature = 0.0f; // a Tube Part's thinnest radius in the scene (0: not a tube): its sweep may run through itself where a bend is tight, see combineOperands
     float blend = 0.0f; // the Part's Boolean blend: the fillet where it meets what the ones above it made
     uint32_t partId = 0;
     std::string name;

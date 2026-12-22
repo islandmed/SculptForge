@@ -4,6 +4,10 @@
 #      variable (HOME, XDG_*, APPDATA ...) points at an empty folder that must stay empty;
 #   2. moves the whole folder and runs it again: the value is kept;
 #   3. removes the marker: the data is per-user again (under the machine folder), data/ is left alone.
+# The program says what it found in a report file (SF_SELFTEST_OUT) as well as on stdout: the Windows program has no console,
+# and its stdout, read through two process launches on the CI runner, came back empty now and then (retro 104). The
+# report file is what is checked; a missing one fails with the exit code, stdout and stderr, so a run that did not
+# start shows apart from one that only lost its output.
 # cmake -DAPP=<sculptforge> -DDIR=<scratch folder> -P portable_data.cmake
 file(REMOVE_RECURSE "${DIR}")
 set(PROG "${DIR}/Program Files test/SculptForge")
@@ -18,14 +22,22 @@ if(libs)
 endif()
 file(WRITE "${PROG}/portable.txt" "portable\n")
 
+set(REPORTS "${DIR}/reports")
+file(MAKE_DIRECTORY "${REPORTS}")
 function(run_app prog out_var)
-  execute_process(COMMAND ${CMAKE_COMMAND} -E env
+  set(report "${REPORTS}/${out_var}.txt")
+  execute_process(COMMAND ${CMAKE_COMMAND} -E env "SF_SELFTEST_OUT=${report}"
       "HOME=${MACHINE}" "XDG_DATA_HOME=${MACHINE}" "XDG_CONFIG_HOME=${MACHINE}" "XDG_CACHE_HOME=${MACHINE}"
       "APPDATA=${MACHINE}" "LOCALAPPDATA=${MACHINE}" "USERPROFILE=${MACHINE}"
       "SF_ISOLATE=0" "SDL_VIDEO_DRIVER=dummy" "SDL_AUDIO_DRIVER=dummy"
       "${prog}/${APP_NAME}" ${ARGN}
     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
-  set(${out_var} "${out}" PARENT_SCOPE)
+  set(text "")
+  if(EXISTS "${report}")
+    file(READ "${report}" text)
+  endif()
+  set(${out_var} "${text}" PARENT_SCOPE)
+  set(${out_var}_stdout "${out}" PARENT_SCOPE)
   set(${out_var}_rc "${rc}" PARENT_SCOPE)
   set(${out_var}_err "${err}" PARENT_SCOPE)
 endfunction()
@@ -38,7 +50,7 @@ endfunction()
 # 1. with the marker
 run_app("${PROG}" r1 --portable-selftest "bright")
 if(NOT r1_rc EQUAL 0 OR NOT r1 MATCHES "portable=1" OR NOT r1 MATCHES "value=bright")
-  message(FATAL_ERROR "portable run: rc=${r1_rc}\n${r1}\n${r1_err}")
+  message(FATAL_ERROR "portable run: rc=${r1_rc}\n${r1}\nstdout: ${r1_stdout}\nstderr: ${r1_err}")
 endif()
 if(NOT EXISTS "${PROG}/data/portable-selftest.txt")
   message(FATAL_ERROR "the value was not saved under data/:\n${r1}")
@@ -64,7 +76,7 @@ file(MAKE_DIRECTORY "${DIR}/Another place")
 file(RENAME "${PROG}" "${MOVED}")
 run_app("${MOVED}" r2 --portable-selftest)
 if(NOT r2_rc EQUAL 0 OR NOT r2 MATCHES "portable=1" OR NOT r2 MATCHES "value=bright")
-  message(FATAL_ERROR "the moved folder lost its setting: rc=${r2_rc}\n${r2}\n${r2_err}")
+  message(FATAL_ERROR "the moved folder lost its setting: rc=${r2_rc}\n${r2}\nstdout: ${r2_stdout}\nstderr: ${r2_err}")
 endif()
 machine_files(leaked)
 if(leaked)
@@ -76,7 +88,7 @@ file(REMOVE "${MOVED}/portable.txt")
 file(REMOVE_RECURSE "${MOVED}/data")
 run_app("${MOVED}" r3 --portable-selftest "plain")
 if(NOT r3_rc EQUAL 0 OR NOT r3 MATCHES "portable=0" OR NOT r3 MATCHES "value=plain")
-  message(FATAL_ERROR "no marker: rc=${r3_rc}\n${r3}\n${r3_err}")
+  message(FATAL_ERROR "no marker: rc=${r3_rc}\n${r3}\nstdout: ${r3_stdout}\nstderr: ${r3_err}")
 endif()
 if(EXISTS "${MOVED}/data")
   message(FATAL_ERROR "a copy without the marker made a data/ folder")

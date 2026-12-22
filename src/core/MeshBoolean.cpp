@@ -37,6 +37,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <cmath>
 #include <memory>
@@ -1214,6 +1215,53 @@ bool booleanAddCut(const Mesh& a, const Mesh& b, const std::vector<uint8_t>& cut
 }
 
 namespace {
+// A hash of a triangle's three corner positions (their float bits), the same whatever order the corners come in.
+uint64_t cornersHash(const Mesh& m, size_t t) {
+    uint64_t sum = 0;
+    for (int k = 0; k < 3; ++k) {
+        const glm::vec3& p = m.positions[m.triangles[t][k]];
+        uint32_t bits[3];
+        std::memcpy(bits, &p, 12);
+        uint64_t x = (uint64_t(bits[0]) << 32 | bits[1]) * 0x9E3779B97F4A7C15ull ^ (uint64_t(bits[2]) + 0x632BE59BD9B4E019ull);
+        x ^= x >> 30;
+        x *= 0xBF58476D1CE4E5B9ull;
+        x ^= x >> 27;
+        x *= 0x94D049BB133111EBull;
+        x ^= x >> 31;
+        sum += x;
+    }
+    return sum | 1; // (never 0: that marks an unpaired triangle)
+}
+
+// After the blend rebuilt the triangles: the pairs (`before`: partners by the old triangle index) whose two triangles
+// are both still there with the corners they had (`hashes`, by the old index, set for the paired ones) pair again. A
+// triangle whose corners moved or changed has another hash and is a plain triangle.
+void carryQuads(Mesh& m, const std::vector<uint32_t>& before, const std::vector<uint64_t>& hashes) {
+    std::vector<std::pair<uint64_t, uint32_t>> sorted;
+    for (size_t t = 0; t < before.size(); ++t)
+        if (hashes[t] != 0) sorted.emplace_back(hashes[t], uint32_t(t));
+    std::sort(sorted.begin(), sorted.end());
+    std::vector<uint32_t> now(before.size(), Mesh::kNoQuad); // (old index -> the triangle now)
+    poolFor(m.triangles.size(), [&](size_t b0, size_t e0) {
+        for (size_t t = b0; t < e0; ++t) {
+            const uint64_t h = cornersHash(m, t);
+            auto it = std::lower_bound(sorted.begin(), sorted.end(), std::make_pair(h, uint32_t(0)));
+            if (it == sorted.end() || it->first != h) continue;
+            if (it + 1 != sorted.end() && (it + 1)->first == h) continue; // (two old triangles alike: no telling which)
+            now[it->second] = uint32_t(t);
+        }
+    }, 1 << 14);
+    std::vector<uint32_t> partners(m.triangles.size(), Mesh::kNoQuad);
+    bool any = false;
+    for (size_t t = 0; t < before.size(); ++t) {
+        const uint32_t u = before[t];
+        if (u == Mesh::kNoQuad || now[t] == Mesh::kNoQuad || now[u] == Mesh::kNoQuad) continue;
+        partners[now[t]] = now[u];
+        any = true;
+    }
+    if (any) m.quadPartners = std::move(partners);
+}
+
 bool exactBoolean(const Mesh& a, const Mesh& b, BooleanOp op, const std::vector<uint8_t>* cutsB, Mesh& out,
                   std::string& error, const BooleanOptions& options, BooleanInfo* info) {
     if (a.triangleCount() == 0 || b.triangleCount() == 0) {
@@ -1463,6 +1511,59 @@ bool exactBoolean(const Mesh& a, const Mesh& b, BooleanOp op, const std::vector<
         }
     }
     trace()("attributes");
+    // Quads: a triangle of an operand that came through whole (its own three corners) stays paired with its partner when
+    // that came through whole too; the pieces of a cut triangle are plain triangles. (The exporters read these pairs.)
+    if ((a.quadPartners.size() == s.nt[0] && !a.quadPartners.empty()) || (b.quadPartners.size() == s.nt[1] && !b.quadPartners.empty())) {
+        constexpr uint32_t kNone = ~0u;
+        std::vector<uint32_t> whole(size_t(s.nt[0]) + s.nt[1], kNone); // (per operand triangle: the output triangle that is it)
+        poolFor(s.outTris.size(), [&](size_t b0, size_t e0) {
+            for (size_t t = b0; t < e0; ++t) {
+                const int side = s.outParent[t] < int64_t(s.nt[0]) ? 0 : 1;
+                const Mesh& src = *s.M[side];
+                if (src.quadPartners.size() != s.nt[side]) continue;
+                const uint32_t pt = uint32_t(side == 0 ? s.outParent[t] : s.outParent[t] - int64_t(s.nt[0]));
+                if (src.quadPartners[pt] == Mesh::kNoQuad) continue;
+                const glm::uvec3 st = src.triangles[pt];
+                const uint32_t o0 = s.base(side) + st.x, o1 = s.base(side) + st.y, o2 = s.base(side) + st.z;
+                const std::array<uint32_t, 3>& g = s.outTris[t];
+                auto own = [&](uint32_t v) { return v == o0 || v == o1 || v == o2; };
+                if (own(g[0]) && own(g[1]) && own(g[2]) && g[0] != g[1] && g[1] != g[2] && g[0] != g[2])
+                    whole[size_t(s.outParent[t])] = uint32_t(t);
+            }
+        }, 1 << 15);
+        std::vector<uint32_t> partners(m.triangles.size(), Mesh::kNoQuad);
+        std::atomic<bool> anyPair{false};
+        poolFor(s.outTris.size(), [&](size_t b0, size_t e0) {
+            bool mine = false;
+            for (size_t t = b0; t < e0; ++t) {
+                if (whole[size_t(s.outParent[t])] != uint32_t(t)) continue;
+                const int side = s.outParent[t] < int64_t(s.nt[0]) ? 0 : 1;
+                const uint32_t pt = uint32_t(side == 0 ? s.outParent[t] : s.outParent[t] - int64_t(s.nt[0]));
+                const uint32_t u = s.M[side]->quadPartnerAt(pt);
+                if (u == Mesh::kNoQuad) continue;
+                const uint32_t o = whole[size_t(side == 0 ? u : size_t(s.nt[0]) + u)];
+                if (o == kNone) continue;
+                partners[t] = o;
+                mine = true;
+            }
+            if (mine) anyPair.store(true, std::memory_order_relaxed);
+        }, 1 << 15);
+        const bool any = anyPair.load();
+        if (any) m.quadPartners = std::move(partners);
+        trace()("quads");
+    }
+    // A blend rebuilds the triangles near the seam; the quads away from it keep their corners where they were.
+    std::vector<uint32_t> quadsBeforeBlend;
+    std::vector<uint64_t> cornersBeforeBlend; // (per paired triangle: a hash of its corner positions)
+    if (options.blend > 0.0 && m.hasQuads()) {
+        quadsBeforeBlend = std::move(m.quadPartners);
+        m.clearQuads();
+        cornersBeforeBlend.assign(m.triangles.size(), 0);
+        poolFor(m.triangles.size(), [&](size_t b0, size_t e0) {
+            for (size_t t = b0; t < e0; ++t)
+                if (quadsBeforeBlend[t] != Mesh::kNoQuad) cornersBeforeBlend[t] = cornersHash(m, t);
+        }, 1 << 15);
+    }
     if (options.blend > 0.0) {
         std::vector<std::array<glm::vec3, 2>> seam;
         seam.reserve(s.seam.size());
@@ -1491,6 +1592,7 @@ bool exactBoolean(const Mesh& a, const Mesh& b, BooleanOp op, const std::vector<
         }
         if (info) info->blendMoved = bs.moved;
         trace()("blend");
+        if (!quadsBeforeBlend.empty()) carryQuads(m, quadsBeforeBlend, cornersBeforeBlend);
     }
     if (options.finish) {
         m.rebuildTopology();
@@ -1500,6 +1602,53 @@ bool exactBoolean(const Mesh& a, const Mesh& b, BooleanOp op, const std::vector<
     trace()("topology");
     out = std::move(m);
     return true;
+}
+
+} // namespace
+
+namespace {
+
+// `grid` grown by whole cells (same cell size, lattice and origin offset) until it holds `box` with `padding` empty cells
+// around it. Returns false when `box` already fits (`wide` untouched); a grown grid that would be too big (or `box` not a
+// number) comes back empty. `shift`: the cells `grid`'s sample (0,0,0) lies from `wide`'s. (The counts are worked out in
+// double before any cast to int: a damaged or huge box must not overflow them.)
+bool widenedGrid(const VoxelGrid& grid, const AABB& box, int padding, VoxelGrid& wide, glm::ivec3& shift) {
+    const glm::dvec3 hiEnd = glm::dvec3(grid.origin) + glm::dvec3(grid.dims - 1) * double(grid.cell);
+    const double pad = (double(padding) + 1e-3) * double(grid.cell);
+    glm::dvec3 lo, hi;
+    for (int i = 0; i < 3; ++i) {
+        lo[i] = std::ceil((double(grid.origin[i]) - (double(box.min[i]) - pad)) / double(grid.cell));
+        hi[i] = std::ceil(((double(box.max[i]) + pad) - hiEnd[i]) / double(grid.cell));
+        if (!(lo[i] < 1e8) || !(hi[i] < 1e8)) { // (too many cells, or a NaN)
+            wide.dims = glm::ivec3(0);
+            return true;
+        }
+        lo[i] = std::max(lo[i], 0.0);
+        hi[i] = std::max(hi[i], 0.0);
+    }
+    if (lo == glm::dvec3(0.0) && hi == glm::dvec3(0.0)) return false;
+    const glm::dvec3 dims = glm::dvec3(grid.dims) + lo + hi;
+    if (dims.x * dims.y * dims.z > 400'000'000.0) {
+        wide.dims = glm::ivec3(0);
+        return true;
+    }
+    shift = glm::ivec3(lo);
+    wide.dims = glm::ivec3(dims);
+    wide.cell = grid.cell;
+    wide.origin = grid.origin - glm::vec3(shift) * grid.cell;
+    wide.values.clear();
+    return true;
+}
+
+// The part of `field` (on `wide`) that lies on `grid`.
+std::vector<float> cropField(const std::vector<float>& field, const VoxelGrid& wide, const VoxelGrid& grid, const glm::ivec3& shift) {
+    std::vector<float> out(grid.size());
+    for (int z = 0; z < grid.dims.z; ++z)
+        for (int y = 0; y < grid.dims.y; ++y) {
+            const float* src = &field[wide.index(shift.x, y + shift.y, z + shift.z)];
+            std::copy(src, src + grid.dims.x, out.begin() + std::ptrdiff_t(grid.index(0, y, z)));
+        }
+    return out;
 }
 
 } // namespace
@@ -1536,7 +1685,19 @@ bool booleanVoxel(const Mesh& a, const Mesh& b, BooleanOp op, int resolution, Me
             closeHoles(capped, co, stats, ignored);
         }
         const Mesh& m = open ? capped : (k == 0 ? a : b);
-        VoxelGrid shell = grid;
+        // A Part that sticks out of the result grid (operand b of a Subtract or Intersect, which the grid fits to a) is
+        // voxelized on a grid that holds it whole (same cells, shifted by whole cells), then cropped: on the result grid
+        // its shell would be cut at the border, the outside would flood in through the cut and only a skin would stay solid.
+        VoxelGrid wide;
+        glm::ivec3 shift(0);
+        const bool outside = widenedGrid(grid, m.bounds(), 4, wide, shift);
+        if (outside && !wide.size()) {
+            error = "Boolean: the voxel grid would be too big";
+            return false;
+        }
+        const VoxelGrid& g = outside ? wide : grid;
+        VoxelGrid shell = outside ? VoxelGrid{g.dims, g.origin, g.cell, {}} : g;
+        if (outside) shell.values.assign(shell.size(), 0.0f);
         rasterizeMeshShell(m, shell);
         std::vector<uint8_t> solid = solidifyShell(shell, 0.5f, 1, true);
         // No inside (a sheet), or holes too big to close: the outside floods in and leaves little more than the shell.
@@ -1547,7 +1708,8 @@ bool booleanVoxel(const Mesh& a, const Mesh& b, BooleanOp op, int resolution, Me
                     " Part is open (a sheet, or holes too big to close), so it has no inside to combine. Close its holes first";
             return false;
         }
-        field[k] = insideDistanceField(m, grid, solid, 3.0f + blendCells);
+        field[k] = insideDistanceField(m, g, solid, 3.0f + blendCells);
+        if (outside) field[k] = cropField(field[k], g, grid, shift);
     }
     std::vector<float>& f = field[0];
     for (size_t i = 0; i < f.size(); ++i) {

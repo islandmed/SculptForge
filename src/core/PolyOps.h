@@ -89,7 +89,15 @@ struct PolyOp {
     PolyElement needs = PolyElement::Faces; // the selection kind the op wants (converted from the picked kind)
     bool anyElement = false;         // true: the op takes whichever kind is picked (needs is then only the default)
     bool preview = false;            // cheap enough to run live while a slider moves (previewPolyOp)
+    // The op follows the active symmetry (core/PolySymmetry.h): with `symmetry` / `radial` / `local` arguments the
+    // registry runs it on the selection plus its mirror partners. false = it runs on the selection alone and the status
+    // line says "symmetry not applied". An op sets this once its tests pass (tests/test_poly_symmetry.cpp).
+    bool mirrors = false;
     std::vector<PolyOpParam> params;
+    // The checkboxes (params) that give the faces this op makes a face group of their own. The `auto_group` argument
+    // (poly_op auto_group=true; Tool > Polygon > Auto Face group) turns them all on, so every op that makes faces does
+    // the same. Ops whose new faces always get a group (Extrude walls, Span) need none.
+    std::vector<std::string> groupParams;
     PolyOpFn run;
 };
 
@@ -118,6 +126,11 @@ struct PolyOpSelection {
     std::vector<glm::uvec2> edgePairs;
 };
 bool polyOpSelection(Document& doc, const PolyOp& op, PolyOpSelection& out, std::string& error);
+
+// Polygon mode's selection as plain ids (core/Undo.h), and back: what one Undo / Redo of an op puts back with the mesh.
+// A selection that no longer fits the mesh reads as none; restoring none clears whatever is selected.
+PolySelSnapshot polySelectionSnapshot(const Document& doc);
+void polySelectionRestore(Document& doc, const PolySelSnapshot& snap);
 
 // Runs op `id` on the active Part's selection as one undo step; the result (or why not) in the user's words.
 CommandResult runPolyOp(Document& doc, const std::string& id, const Args& args);
