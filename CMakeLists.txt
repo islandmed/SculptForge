@@ -2507,7 +2507,7 @@ if(SCULPTFORGE_BUILD_TESTS)
       # With member sign-in too: a code that says the app is theirs (core/MemberToken.h appOwned) opens the gate only with
       # SCULPTFORGE_STORE_OWN, gives no member perks, and is kept between starts (check_signin_own_kept.py).
       if(SCULPTFORGE_MEMBER_SIGNIN AND SCULPTFORGE_STORE_OWN)
-        foreach(flow signin_own signin_own_member signin_own_unchecked signin_own_over_member signin_monthly signin_service_older)
+        foreach(flow signin_own signin_return signin_upgrade signin_own_member signin_own_unchecked signin_own_over_member signin_monthly signin_service_older)
           sculptforge_store_test(${flow} ${flow} 1280x900)
         endforeach()
         add_test(NAME ui_store_signin_own_kept COMMAND ${Python3_EXECUTABLE}

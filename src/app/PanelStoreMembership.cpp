@@ -92,9 +92,15 @@ store::Snapshot gateSnapshot(const store::Snapshot& storeSnap, const membertoken
 }
 } // namespace
 
-void App::storeForeground() {
+void App::storeForeground(bool returned) {
     if (!membershipBuild()) return;
-    if (membersignin::enabled() && signinStarted_) {
+    // The service answers a code 30 times a day, all its devices together: someone signed in who switches apps a lot must not use that
+    // up. Anyone whose app isn't open is asked for every time (they may have just renewed, or a monthly member gone yearly), and so is a
+    // press of a button.
+    const int64_t since = signinClock() - signinAnsweredAt_;
+    const bool fresh = returned && signinAnsweredAt_ > 0 && since >= 0 && since < membertoken::kReturnSeconds && (signinMember() || signinOwned()) &&
+                       storeGate_.state == store::Gate::Member;
+    if (membersignin::enabled() && signinStarted_ && !fresh) {
         membersignin::check();
         signinNextCheck_ = signinClock() + membertoken::kRefreshSeconds;
     }

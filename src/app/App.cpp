@@ -2303,7 +2303,7 @@ void App::windowVisibilityEvent(const SDL_Event& event) {
             setPerfSessionAsleep(false);
             // Back in front (also from the App Store's own window). SDL hands DID_ENTER_FOREGROUND to event watchers only, never to
             // the queue our loop reads, so that case below is not reached here.
-            if (back) storeForeground();
+            if (back) storeForeground(true);
         }
         break;
     case visibility::Change::None:
@@ -2447,7 +2447,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         inBackground_ = false;
         windowHidden_ = window_ && (SDL_GetWindowFlags(window_) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN));
 #endif
-        storeForeground(); // (a Play build: the purchases may have changed meanwhile; PanelStoreMembership.cpp)
+        storeForeground(true); // (a Play build: the purchases may have changed meanwhile; PanelStoreMembership.cpp)
         break;
 #endif
     case SDL_EVENT_JOYSTICK_ADDED:
