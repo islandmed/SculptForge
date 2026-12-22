@@ -194,7 +194,7 @@ Strand strandOf(const Mesh& m, const std::vector<glm::vec3>& at, float reach) {
     return s;
 }
 
-// A set of cylinders (radius 1, height 22), each `at` its place, along Y or X, as one mesh.
+// A set of cylinders (radius 0.6, height 22), each `at` its place, along Y or X, as one mesh.
 Mesh cylinders(const std::vector<glm::vec3>& at, bool alongX = false) {
     Mesh one = makeCylinder(48), all;
     for (const glm::vec3& o : at) {
@@ -251,7 +251,7 @@ struct NeckCase {
 };
 
 // The member's own case (tpqz.draw's clip, still so in 0.16.21): the Cylinder primitive made long, Dynamic on, Detail 74, Keep 0.50,
-// Smooth at Intensity 100 and Falloff -17 with a brush 2.5 times the cylinder's radius, X symmetry on (the default), the pen moved about
+// Smooth at Intensity 100 and Falloff -17 with a brush 2.5 times the cylinder's radius (1.5 here), X symmetry on (the default), the pen moved about
 // the middle. It necked down and stayed joined by a long hair-thin strand at every symmetry setting but none.
 Mesh neckCase(const NeckCase& c, float radius, float wobble, int strokes = 3) { // (returns what the strokes left)
     std::printf("  %s, brush %.1f, wobble %.2f\n", c.name, radius, wobble);
@@ -312,7 +312,7 @@ constexpr glm::vec3 kMiddle{0.0f};
 
 TEST(dyn_neck_invariant_member_cylinder_smoothed_through_is_two_parts) {
     for (const NeckCase& c : {NeckCase{"no symmetry", {false, false, false}, {kMiddle}}, NeckCase{"X, the neck in the plane", {true, false, false}, {kMiddle}}})
-        for (float radius : {2.0f, 2.5f})
+        for (float radius : {1.5f, 2.0f, 2.5f})
             for (float wobble : {0.15f, 0.8f}) neckCase(c, radius, wobble, 6);
 }
 
@@ -342,9 +342,9 @@ TEST(dyn_neck_invariant_shape_check_sees_one_side_out_by_half_an_edge) {
     DyntopoSettings settings;
     settings.detail = 0.74f;
     const float edge = dyntopoEdgeLength(settings, 2.5f, 0.0f), before = shapeGap(m, x);
-    uint32_t v = 0; // (the vertex farthest out on the right, by the neck)
-    for (uint32_t i = 0; i < m.vertexCount(); ++i)
-        if (std::abs(m.positions[i].y) < 2.5f && m.positions[i].x > (std::abs(m.positions[v].y) < 2.5f ? m.positions[v].x : -1e9f)) v = i;
+    uint32_t v = 0; // (the vertex farthest out on the right: on the side wall, where a push along X moves the shape)
+    for (uint32_t i = 1; i < m.vertexCount(); ++i)
+        if (m.positions[i].x > m.positions[v].x) v = i;
     m.positions[v].x += 0.6f * edge;
     std::printf("    one side bent by 0.6 of an edge: shape gap %.2f -> %.2f edges\n", before / edge, shapeGap(m, x) / edge);
     CHECK(before < 0.5f * edge);
