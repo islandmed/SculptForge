@@ -2425,6 +2425,9 @@ constexpr Entry kSpanish[] = {
      "Alt+H).",
      "Vuelve a la vista con la que se abre un modelo nuevo: de frente, en perspectiva, con todo el modelo a la vista "
      "(teclas de Maya: Alt+H)."},
+    {"Vertical only", "Solo en vertical"},
+    {"Any direction", "Cualquier dirección"},
+    {"How a zoom drag moves the view. Vertical only (the default): drag up and down. Any direction: a sideways drag zooms too (right zooms in), and the way a drag starts holds until you let go.", "Cómo mueve la vista el arrastre de zoom. Solo en vertical (por defecto): arrastra arriba y abajo. Cualquier dirección: arrastrar de lado también hace zoom (hacia la derecha acerca), y la dirección en la que empieza el arrastre se mantiene hasta que sueltas."},
     {"Zoom drag", "Arrastre de zoom"},
     {"Sideways (Maya)", "Lateral (Maya)"},
     {"Up and down", "Arriba y abajo"},

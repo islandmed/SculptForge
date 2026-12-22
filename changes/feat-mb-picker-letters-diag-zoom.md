@@ -1,0 +1,2 @@
+added: The brush picker (B) follows your Hotkeys: a brush you gave a letter or a two-letter shortcut shows that letter on its tile and is picked by it. Brushes without a key of yours keep their name letters. Thanks notoriou_s and _wacom on Discord.
+added: Edit > Preferences > Navigation > Zoom drag: **Any direction** lets a sideways or diagonal zoom drag zoom too (off by default). Thanks _wacom on Discord.

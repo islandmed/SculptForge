@@ -177,6 +177,7 @@ Json toJson(const UiPrefs& p) {
     j.set("benchTabs", p.benchTabs);
     j.set("mouseOrbitSpeed", p.mouseOrbitSpeed);
     j.set("invertZoom", p.invertZoom);
+    j.set("zoomAnyDirection", p.zoomAnyDirection);
     j.set("invertTwist", p.invertTwist);
     j.set("touchTapUndo", p.touchTapUndo);
     j.set("touchTapRedo", p.touchTapRedo);
@@ -378,6 +379,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.benchTabs = j["benchTabs"].asBool(p.benchTabs);
     p.mouseOrbitSpeed = clampMouseOrbitSpeed(float(j["mouseOrbitSpeed"].asNumber(p.mouseOrbitSpeed)));
     p.invertZoom = j["invertZoom"].asBool(p.invertZoom);
+    p.zoomAnyDirection = j["zoomAnyDirection"].asBool(p.zoomAnyDirection);
     p.invertTwist = j["invertTwist"].asBool(p.invertTwist);
     p.touchTapUndo = j["touchTapUndo"].asBool(p.touchTapUndo);
     p.touchTapRedo = j["touchTapRedo"].asBool(p.touchTapRedo);
@@ -3451,6 +3453,20 @@ void drawNavigationSection(App& app) {
         ImGui::TextUnformatted((std::string(ICON_LC_TRIANGLE_ALERT) + "  " + w).c_str());
         ImGui::PopTextWrapPos();
         ImGui::PopStyleColor();
+    }
+    if (app.uiPrefs().inputStyle != 3) { // (Maya's own choice is in Preferences > Input)
+        ImGui::Spacing();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", tr("Zoom drag"));
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        int any = app.uiPrefs().zoomAnyDirection ? 1 : 0;
+        const std::string ways = std::string(tr("Vertical only")) + '\0' + tr("Any direction") + '\0';
+        if (ImGui::Combo("##nav.zoom_drag", &any, ways.c_str())) app.uiPrefs().zoomAnyDirection = any == 1;
+        ui::HelpText("Zoom drag", nullptr,
+                     "How a zoom drag moves the view. Vertical only (the default): drag up and down. Any direction: a sideways "
+                     "drag zooms too (right zooms in), and the way a drag starts holds until you let go.",
+                     path);
     }
     ImGui::Spacing();
     ImGui::TextDisabled("%s", tr("View keys"));

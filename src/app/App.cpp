@@ -3090,6 +3090,7 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
         dx *= uiPrefs_.tablet.viewSpeed;
         dy *= uiPrefs_.tablet.viewSpeed;
     }
+    if (drag_ != Drag::Zoom) zoomAxis_ = {};
     switch (drag_) {
     case Drag::Stroke: strokeTo(x, y); break;
     case Drag::Orbit: orbitBy(x, y, dx, dy, !(fromPen || withPen)); break;
@@ -3136,8 +3137,10 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
 // How far a zoom drag zooms in (negative: out). dragging up (forward) zooms out; the SculptForge and
 // Blender styles zoom in. Maya (#32): a drag to the right zooms in, as Maya's own dolly (Preferences > Input >
 // Zoom drag can make it vertical). Invert zoom turns either around.
-float App::zoomDragAmount(float dx, float dy) const {
+// Zoom drag: any direction (Preferences > Navigation): the axis the drag starts along, sideways right zooming in.
+float App::zoomDragAmount(float dx, float dy) {
     float a = mayaStyle() && uiPrefs_.mayaZoomHorizontal ? dx : classicStyle() ? dy : -dy;
+    if (!mayaStyle() && uiPrefs_.zoomAnyDirection) a = zoomAxis_.step(dx, dy, classicStyle());
     if (uiPrefs_.invertZoom) a = -a;
     return a * 0.05f;
 }
@@ -3432,6 +3435,7 @@ void App::onMouseUp() {
     if (drag_ == Drag::AirStroke) airStrokeRelease();
     gizmoRelease();
     drag_ = Drag::None;
+    zoomAxis_ = {};
     dragFromPen_ = false;
     pointerDragMoved_ = false;
     penNavButton_ = 0;

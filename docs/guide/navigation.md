@@ -116,6 +116,10 @@ brings it back.
 Zoom drags: drag up to come closer, down to back away. With the Classic sculpting keys (**Edit > Preferences > Input**)
 they go: drag up to zoom out, down to zoom in.
 
+A sideways drag does nothing by default. **Edit > Preferences > Navigation > Zoom drag > Any direction** makes it
+zoom too (right comes closer, left backs away): a drag keeps the way it starts, up and down or sideways, until you
+let go. (The Maya style has its own **Zoom drag** choice in **Preferences > Input**.)
+
 **Hold Space and drag to move the camera** is off by default, because with the Classic sculpting keys <kbd>Space</kbd> opens the
 Quick Menu. With it on, <kbd>Space</kbd> no longer opens the Quick Menu (a right click still does), and a space typed in
 a text field is never taken.

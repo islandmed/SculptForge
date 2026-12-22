@@ -2174,6 +2174,9 @@ constexpr Entry kTraditionalChinese[] = {
     {"Back to the view a new model opens with: from the front, in perspective, the whole model in view (Maya keys: "
      "Alt+H).",
      "回到開啟新模型時的視圖：正面、透視、整個模型在畫面中（Maya 按鍵：Alt+H）。"},
+    {"Vertical only", "僅上下"},
+    {"Any direction", "任意方向"},
+    {"How a zoom drag moves the view. Vertical only (the default): drag up and down. Any direction: a sideways drag zooms too (right zooms in), and the way a drag starts holds until you let go.", "縮放拖曳移動視角的方式。僅上下（預設）：上下拖曳。任意方向：左右拖曳也能縮放（向右為放大），開始拖曳時的方向會一直保持到放開。"},
     {"Zoom drag", "縮放拖曳"},
     {"Sideways (Maya)", "左右（Maya）"},
     {"Up and down", "上下"},

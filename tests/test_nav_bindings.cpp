@@ -108,3 +108,19 @@ TEST(nav_bindings_json_round_trip) {
     fromJson(bad, untouched);
     CHECK(!untouched.drag[1].set() && untouched.drag[2].button == 2);
 }
+
+TEST(nav_zoom_axis_lock) {
+    ZoomAxisLock z;
+    CHECK(z.step(3, 0, true) == 0.0f); // still inside the slop
+    CHECK(z.step(6, 1, true) == 9.0f); // sideways: everything so far, right zooms in
+    CHECK(z.step(2, -20, true) == 2.0f); // the axis holds
+    CHECK(z.step(-5, 0, false) == -5.0f);
+    ZoomAxisLock v;
+    CHECK(v.step(1, -10, true) == -10.0f); // Classic: up zooms out
+    CHECK(v.step(30, -2, true) == -2.0f);
+    ZoomAxisLock s;
+    CHECK(s.step(1, -10, false) == 10.0f); // the other styles: up zooms in
+    ZoomAxisLock d;
+    CHECK(d.step(8, 8, true) == 8.0f); // a tie is up and down
+    CHECK(d.axis == 1);
+}

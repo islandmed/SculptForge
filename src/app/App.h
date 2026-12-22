@@ -2375,7 +2375,8 @@ private:
         float x = 0.0f, y = 0.0f;
     } zsMenu_;
     bool forgesphereRightDown(float x, float y); // a right press on a sphere arms the menu
-    float zoomDragAmount(float dx, float dy) const; // Drag::Zoom's step (App.cpp)
+    float zoomDragAmount(float dx, float dy); // Drag::Zoom's step (App.cpp)
+    ZoomAxisLock zoomAxis_;                   // Zoom drag: any direction, the axis this drag keeps
     void drawForgeSphereMenu();
     bool zsMenuShown_ = false; // the menu was drawn this frame (UI tests)
     // The right-click menu on the View Figure (Head / Skull / Anvil / Model, Hide): armed by a right press on the figure,

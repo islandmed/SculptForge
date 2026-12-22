@@ -144,13 +144,16 @@ std::string typedName(const std::string& name);
 std::string typedClassicKeys(const std::string& typed);
 // Indices of `names` the typed letters keep: names starting with `typed`, or (when none does) names
 // containing it (`substring` says which). Empty `typed` keeps all.
+// `userKeys` (pickerUserKeys, Actions.h), one per name or empty: a name also stays for the first letter of its user keys.
 std::vector<size_t> filterByTyped(const std::vector<std::string>& names, const std::string& typed,
-                                  bool* substring = nullptr);
+                                  bool* substring = nullptr, const std::vector<std::string>& userKeys = {});
 // The key badge of each kept name: the Classic sculpting keys' second letter for the brushes it shares with SculptForge
 // (B C B Clay Block, B D S Sharp Crease, B M V Move ...), otherwise the first letter after `typed` in the name
 // that no earlier name took. Returns (letter, index into names) pairs; substring matches get none.
+// Brushes with user keys take their letter first.
 std::vector<std::pair<char, size_t>> letterBadges(const std::vector<std::string>& names,
-                                                  const std::vector<size_t>& kept, const std::string& typed);
+                                                  const std::vector<size_t>& kept, const std::string& typed,
+                                                  const std::vector<std::string>& userKeys = {});
 
 // --- QuickSave (title strip, file.quicksave): timestamped projects in <user library>/QuickSave ---
 

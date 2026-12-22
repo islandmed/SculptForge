@@ -2676,6 +2676,9 @@ constexpr Entry kFrench[] = {
      "Alt+H).",
      "Retour à la vue initiale d'un nouveau modèle: de face, en perspective, avec l'ensemble du "
      "modèle visible (touches Maya: Alt+H)."},
+    {"Vertical only", "Verticalement seulement"},
+    {"Any direction", "Toutes les directions"},
+    {"How a zoom drag moves the view. Vertical only (the default): drag up and down. Any direction: a sideways drag zooms too (right zooms in), and the way a drag starts holds until you let go.", "Comment un glisser de zoom déplace la vue. Verticalement seulement (par défaut) : glissez vers le haut et le bas. Toutes les directions : un glisser latéral zoome aussi (vers la droite pour rapprocher), et le sens dans lequel le glisser commence est gardé jusqu'au relâchement."},
     {"Zoom drag", "Glisser pour zoomer"},
     {"Sideways (Maya)", "Latéral (Maya)"},
     {"Up and down", "Haut et bas"},

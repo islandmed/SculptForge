@@ -371,11 +371,14 @@ bool typedStarts(const std::string& name, const std::string& typed) {
 }
 } // namespace
 
-std::vector<size_t> filterByTyped(const std::vector<std::string>& names, const std::string& typed, bool* substring) {
+std::vector<size_t> filterByTyped(const std::vector<std::string>& names, const std::string& typed, bool* substring,
+                                  const std::vector<std::string>& userKeys) {
     std::vector<size_t> out;
     if (substring) *substring = false;
     for (size_t i = 0; i < names.size(); ++i)
-        if (typed.empty() || typedStarts(names[i], typed)) out.push_back(i);
+        if (typed.empty() || typedStarts(names[i], typed) ||
+            (typed.size() == 1 && i < userKeys.size() && !userKeys[i].empty() && userKeys[i][0] == typed[0]))
+            out.push_back(i);
     if (!out.empty() || typed.empty()) return out;
     if (substring) *substring = true;
     for (size_t i = 0; i < names.size(); ++i)
@@ -384,7 +387,8 @@ std::vector<size_t> filterByTyped(const std::vector<std::string>& names, const s
 }
 
 std::vector<std::pair<char, size_t>> letterBadges(const std::vector<std::string>& names,
-                                                  const std::vector<size_t>& kept, const std::string& typed) {
+                                                  const std::vector<size_t>& kept, const std::string& typed,
+                                                  const std::vector<std::string>& userKeys) {
     std::vector<std::pair<char, size_t>> badges;
     if (typed.empty()) return badges;
     auto taken = [&](char c) {
@@ -393,6 +397,18 @@ std::vector<std::pair<char, size_t>> letterBadges(const std::vector<std::string>
     auto has = [&](size_t i) {
         return std::any_of(badges.begin(), badges.end(), [i](const auto& b) { return b.second == i; });
     };
+    // The user's keys (Preferences > Hotkeys): two keys under their first letter, then single keys, then two keys
+    // under the brush's name letter.
+    auto user = [&](size_t i) { return i < userKeys.size() ? userKeys[i] : std::string(); };
+    for (int pass = 0; pass < 3; ++pass)
+        for (size_t i : kept) {
+            const std::string keys = user(i);
+            if (keys.empty() || has(i) || taken(keys.back())) continue;
+            if (pass == 0 && !(keys.size() == 2 && typed.size() == 1 && keys[0] == typed[0])) continue;
+            if (pass == 1 && keys.size() != 1) continue;
+            if (pass == 2 && !typedStarts(names[i], typed)) continue;
+            badges.emplace_back(keys.back(), i);
+        }
     // The classic letters (B S T Standard, B C B Clay Block ...) come first, so practised hands pick the same brush.
     static const std::pair<const char*, const char*> kClassicKeys[] = {
         {"standard", "st"}, {"smooth", "sm"}, {"tendril", "sh"}, {"clayblock", "cb"}, {"clay", "cl"},

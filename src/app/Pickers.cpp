@@ -749,8 +749,16 @@ void drawBrushGrid(App& app, GridMode mode) {
     std::vector<std::string> names;
     for (const auto& it : items)
         names.push_back(it.kind == BrushItem::Kind::Insert ? "Insert " + it.name + " kitbash" : it.name);
+    // Keys set for a brush in Preferences > Hotkeys are its pop-up letters too (pickerUserKeys).
+    std::vector<std::string> userKeys(popup ? items.size() : 0);
+    for (size_t i = 0; i < userKeys.size(); ++i) {
+        const std::string action = brushActionId(items[i]);
+        if (action.empty() || !app.actions_.hasOverride(action)) continue;
+        if (const Action* a = app.actions_.find(action))
+            userKeys[i] = pickerUserKeys(app.actions_.shortcutText(action), a->shortcut);
+    }
     bool substring = false;
-    std::vector<size_t> shown = filterByTyped(names, typed, &substring);
+    std::vector<size_t> shown = filterByTyped(names, typed, &substring, userKeys);
     // The chosen order (A-Z by default): the letter badges and Enter follow it.
     const ListSort sort = listSortFromId(app.uiPrefs_.brushSort);
     {
@@ -761,7 +769,7 @@ void drawBrushGrid(App& app, GridMode mode) {
         for (size_t k : listSortOrder(keys, sort)) sorted.push_back(shown[k]);
         shown = std::move(sorted);
     }
-    const auto badges = popup ? letterBadges(names, shown, typed) : std::vector<std::pair<char, size_t>>{};
+    const auto badges = popup ? letterBadges(names, shown, typed, userKeys) : std::vector<std::pair<char, size_t>>{};
 
     // Letter keys (pop-up only; the palette has a filter field instead).
     if (popup && ImGui::GetFrameCount() >= s.keysFrom) {
@@ -808,10 +816,13 @@ void drawBrushGrid(App& app, GridMode mode) {
     // Letter index: A-Z chips with how many brushes start with each letter.
     {
         std::array<int, 26> counts{};
-        for (const auto& it : items) {
-            if (it.kind == BrushItem::Kind::Insert) continue;
-            const std::string n = typedName(it.name);
+        for (size_t i = 0; i < items.size(); ++i) {
+            if (items[i].kind == BrushItem::Kind::Insert) continue;
+            const std::string n = typedName(items[i].name);
             if (!n.empty() && n[0] >= 'a' && n[0] <= 'z') ++counts[size_t(n[0] - 'a')];
+            // A brush the user's keys put under another letter too.
+            if (i < userKeys.size() && !userKeys[i].empty() && (n.empty() || n[0] != userKeys[i][0]))
+                ++counts[size_t(userKeys[i][0] - 'a')];
         }
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 1));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3, 3));

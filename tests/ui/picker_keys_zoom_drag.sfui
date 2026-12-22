@@ -1,0 +1,66 @@
+# Two member asks. The brush picker's letters follow the keys set in Preferences > Hotkeys (B, then the key); and
+# Preferences > Navigation > Zoom drag: any direction lets a sideways drag zoom (off by default).
+run ui_look look=classic layout=classic view_figure=0
+run new_sphere subdivisions=4
+key f
+input_style classic
+
+# Move on Q: B, M shows Q on its tile, and Q picks it. B, Q finds it too.
+set_shortcut brush.move Q
+expect_value brush_type == 0
+key b
+key m
+expect_text "[Q]"
+shot picker_user_key
+key q
+expect_value brush_type == 3
+key b
+key s
+key t
+expect_value brush_type == 0
+key b
+key q
+expect_text "[Q]"
+key q
+expect_value brush_type == 3
+# Clay on "C then T": B, C, T.
+set_shortcut brush.clay C then T
+key b
+key c
+shot picker_two_keys
+key t
+expect_value brush_type == 1
+
+# Zoom drag: unchanged by default (Ctrl+right-drag sideways does nothing).
+expect_value zoom_any_direction == 0
+remember camera_distance d0
+hold ctrl
+button_drag right 0.3 0.5 0.6 0.5
+hold none
+expect_value camera_distance == $d0
+
+click "Preferences##palette.preferences"
+click "Navigation##preferences.navigation"
+click "##nav.zoom_drag"
+shot zoom_drag_list
+click "Any direction"
+expect_value zoom_any_direction == 1
+shot zoom_drag_setting
+key escape
+key f
+remember camera_distance d1
+hold ctrl
+button_drag right 0.3 0.5 0.6 0.5
+hold none
+expect_value camera_distance < $d1
+remember camera_distance d2
+hold ctrl
+button_drag right 0.6 0.5 0.3 0.5
+hold none
+expect_value camera_distance > $d2
+# Up and down still zooms the Classic way: up is out.
+remember camera_distance d3
+hold ctrl
+button_drag right 0.5 0.7 0.5 0.4
+hold none
+expect_value camera_distance > $d3

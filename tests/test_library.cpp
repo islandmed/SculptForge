@@ -5,6 +5,9 @@
 // folder listing, QuickSave files and the brush pop-up's letter keys.
 #include "TestHarness.h"
 
+#ifdef SF_TEST_ACTIONS
+#include "app/Actions.h"
+#endif
 #include "app/AssetLibrary.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
@@ -234,6 +237,53 @@ TEST(brush_popup_letter_keys) {
     CHECK(letterBadges(names, filterByTyped(names, ""), "").empty());
     CHECK(typedName("Clay Block!") == "clayblock");
 }
+
+#ifdef SF_TEST_ACTIONS // (pickerUserKeys reads key chords: Actions.h)
+// The pop-up letters follow the keys set in Preferences > Hotkeys (members on Discord).
+TEST(library_picker_user_keys) {
+    CHECK(pickerUserKeys("Q", "") == "q");
+    CHECK(pickerUserKeys("C then T", "") == "ct");
+    CHECK(pickerUserKeys("C then C", "") == "cc");
+    CHECK(pickerUserKeys("Ctrl+Q", "").empty()); // the pop-up can't type a modifier
+    CHECK(pickerUserKeys("F5 / G", "") == "g");
+    CHECK(pickerUserKeys("P", "P").empty()); // a default key is not the user's
+    CHECK(pickerUserKeys("", "P").empty());
+
+    const std::vector<std::string> names = {"Standard", "Smooth", "Move", "Cloth", "Clay", "Crease"};
+    auto keyOf = [&](const std::vector<std::pair<char, size_t>>& badges, const char* brush) {
+        for (const auto& [c, i] : badges)
+            if (names[i] == brush) return c;
+        return '\0';
+    };
+    auto badgesFor = [&](const std::string& typed, const std::vector<std::string>& keys) {
+        return letterBadges(names, filterByTyped(names, typed, nullptr, keys), typed, keys);
+    };
+    // No keys set: as before.
+    const std::vector<std::string> none(names.size());
+    for (const char* typed : {"s", "m", "c"})
+        CHECK(badgesFor(typed, none) == letterBadges(names, filterByTyped(names, typed), typed));
+    // Move on Q: under its name letter and under Q, always with Q.
+    const std::vector<std::string> q = {"", "", "q", "", "", ""};
+    CHECK(keyOf(badgesFor("m", q), "Move") == 'q');
+    bool substring = true;
+    const auto kept = filterByTyped(names, "q", &substring, q);
+    CHECK(!substring && kept.size() == 1 && names[kept[0]] == "Move");
+    CHECK(keyOf(badgesFor("q", q), "Move") == 'q');
+    // Cloth on "C then T", Move on "C then C": B C T and B C C. The others keep name letters, none of them taken.
+    const std::vector<std::string> seq = {"", "", "cc", "ct", "", ""};
+    const auto c = badgesFor("c", seq);
+    CHECK(keyOf(c, "Cloth") == 't');
+    CHECK(keyOf(c, "Move") == 'c');
+    CHECK(keyOf(c, "Clay") == 'l');
+    CHECK(keyOf(c, "Crease") == 'r');
+    CHECK(keyOf(badgesFor("m", seq), "Move") == 'c');
+    // A single key takes its letter from a brush that had it from its name.
+    const std::vector<std::string> l = {"", "", "", "", "", "l"};
+    CHECK(keyOf(badgesFor("c", l), "Crease") == 'l');
+    CHECK(keyOf(badgesFor("c", l), "Clay") != 'l');
+    CHECK(keyOf(badgesFor("c", l), "Clay") != '\0');
+}
+#endif
 
 // #90: Library > Projects listed each project twice on Windows: the User folder is joined with "/", recent files are
 // native "\" paths, and the two were compared as text.

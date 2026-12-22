@@ -429,6 +429,24 @@ const Action* ActionRegistry::actionForTypedKey(SDL_Keycode key, SDL_Keycode typ
     return nullptr;
 }
 
+std::string pickerUserKeys(const std::string& shortcut, const std::string& defaults) {
+    auto letter = [](const Chord& c) {
+        return !c.ctrl && !c.shift && !c.alt && c.key >= SDLK_A && c.key <= SDLK_Z ? char('a' + (c.key - SDLK_A)) : '\0';
+    };
+    const std::vector<std::string> own = shortcutAlternatives(defaults);
+    for (const std::string& alt : shortcutAlternatives(shortcut)) {
+        if (std::find(own.begin(), own.end(), alt) != own.end()) continue;
+        KeySequence seq;
+        Chord chord;
+        if (parseSequence(alt, seq)) {
+            if (const char a = letter(seq.first), b = letter(seq.second); a && b) return {a, b};
+        } else if (parseChord(alt, chord)) {
+            if (const char a = letter(chord)) return {a};
+        }
+    }
+    return {};
+}
+
 int brushSizeStep(const Action* a) {
     if (!a) return 0;
     if (a->id == "brush.size_down" || a->id == "brush.size_down_fine") return -1;

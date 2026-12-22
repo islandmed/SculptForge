@@ -120,6 +120,12 @@ If no brush name starts with what you typed, the picker falls back to names that
 click outside closes the picker. The letter chips along the top (A 2, C 4 ...) show how many brushes start
 with each letter; click one to filter by it.
 
+A key you set for a brush in **Edit > Preferences > Hotkeys** is its letter here too. Give **Move** the key
+<kbd>Q</kbd> and its badge shows **Q**: <kbd>B</kbd>, <kbd>M</kbd>, <kbd>Q</kbd> or <kbd>B</kbd>, <kbd>Q</kbd>,
+<kbd>Q</kbd> picks it. A two-key shortcut is typed as it is: **Clay** on <kbd>C</kbd> then <kbd>T</kbd> is
+<kbd>B</kbd>, <kbd>C</kbd>, <kbd>T</kbd>. Keys with <kbd>Ctrl</kbd>, <kbd>Shift</kbd> or <kbd>Alt</kbd>, and
+function and number keys, leave the letters as they are.
+
 Hover a tile for a large preview and the brush's description. Right-click a tile for **Add to bottom shelf**,
 and on custom brushes also **Copy brush code**, **Rename...**, **Save as .sfbrush...**, **Delete...** and
 **Reveal in folder** (see [Brush Lab and sharing brushes](brush-lab.md)).

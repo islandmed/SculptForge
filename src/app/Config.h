@@ -87,6 +87,9 @@ struct UiPrefs {
     // vertical as the other styles. invertZoom turns every zoom drag around.
     bool mayaZoomHorizontal = true;
     bool invertZoom = false;
+    // Preferences > Navigation > Zoom drag: true = a sideways drag zooms too (right = in); every style but Maya's,
+    // which has its own choice above (ZoomAxisLock, NavBindings.h).
+    bool zoomAnyDirection = false;
     bool invertTwist = false; // two-finger twist rolls the view against the fingers (touch and trackpad, Preferences > Input)
     // Touch screen gestures over the 3D view (Touch.cpp, Preferences > Input), each on its own: a two-finger tap
     // undoes, a three-finger tap redoes, a four-finger tap toggles fullscreen, three fingers dragging up and down

@@ -2649,6 +2649,9 @@ constexpr Entry kGerman[] = {
      "Alt+H).",
      "Zurück zur Ansicht, mit der ein neues Modell öffnet: von vorne, in Perspektive, das gesamte "
      "Modell im Blick (Maya-Tasten: Alt+H)."},
+    {"Vertical only", "Nur senkrecht"},
+    {"Any direction", "Jede Richtung"},
+    {"How a zoom drag moves the view. Vertical only (the default): drag up and down. Any direction: a sideways drag zooms too (right zooms in), and the way a drag starts holds until you let go.", "Wie ein Zoom-Ziehen die Ansicht bewegt. Nur senkrecht (Standard): nach oben und unten ziehen. Jede Richtung: Auch seitliches Ziehen zoomt (nach rechts hinein), und die Richtung, in der das Ziehen beginnt, gilt bis zum Loslassen."},
     {"Zoom drag", "Zoom-Ziehen"},
     {"Sideways (Maya)", "Seitwärts (Maya)"},
     {"Up and down", "Auf und ab"},

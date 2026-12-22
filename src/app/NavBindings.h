@@ -11,6 +11,7 @@
 // Pure functions here so tests/test_nav_bindings.cpp covers them; App.cpp wires them into onMouseDown.
 #pragma once
 
+#include <cmath>
 #include "core/Json.h"
 
 #include <string>
@@ -187,5 +188,26 @@ inline void fromJson(const Json& j, NavBindings& nav) {
         if (v.isString() && parseNavDrag(v.asString(), d)) nav.drag[i] = d;
     }
 }
+
+// Zoom drag: any direction. The drag keeps the axis it starts along (up and down, or sideways) until it ends, so a
+// wobble never flips it. step() takes each motion and returns what the zoom follows: nothing until the drag has gone
+// kSlop pixels, then everything so far, so none of it is lost. Sideways right zooms in; `upZoomsOut` is the Classic
+// vertical direction.
+struct ZoomAxisLock {
+    static constexpr float kSlop = 8.0f; // (past a pen's touch-down wobble)
+    float x = 0.0f, y = 0.0f;
+    int axis = 0; // 0: not decided, 1: up and down, 2: sideways
+    float step(float dx, float dy, bool upZoomsOut) {
+        if (axis == 0) {
+            x += dx;
+            y += dy;
+            if (std::hypot(x, y) < kSlop) return 0.0f;
+            axis = std::abs(x) > std::abs(y) ? 2 : 1;
+            dx = x;
+            dy = y;
+        }
+        return axis == 2 ? dx : upZoomsOut ? dy : -dy;
+    }
+};
 
 } // namespace sf

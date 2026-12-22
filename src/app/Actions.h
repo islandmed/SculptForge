@@ -76,6 +76,11 @@ std::string canonicalShortcut(std::string_view alternative);
 // Every alternative of an action's shortcut text (single chords and sequences), canonical, unreadable ones dropped.
 std::vector<std::string> shortcutAlternatives(std::string_view text);
 
+// The pop-up letters a key set in Preferences > Hotkeys gives a brush: "q" for Q (B, Q, Q and B, its first letter,
+// Q), "ct" for "C then T" (B, C, T), "" for none. Only plain letters can be typed there, and only keys the user
+// added count: `shortcut` is the action's effective text, `defaults` its own.
+std::string pickerUserKeys(const std::string& shortcut, const std::string& defaults);
+
 // -1 for Smaller brush (and by 1 px), +1 for Larger brush (and by 1 px), 0 otherwise: these repeat while their
 // key is held, and step through an insert set, on whatever keys they are bound to.
 int brushSizeStep(const Action* a);

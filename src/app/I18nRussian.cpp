@@ -2613,6 +2613,9 @@ constexpr Entry kRussian[] = {
      "Alt+H).",
      "Возврат к исходному виду при открытии новой модели: спереди, в перспективе, вся модель в поле "
      "зрения (клавиши Maya: Alt+H)."},
+    {"Vertical only", "Только по вертикали"},
+    {"Any direction", "В любом направлении"},
+    {"How a zoom drag moves the view. Vertical only (the default): drag up and down. Any direction: a sideways drag zooms too (right zooms in), and the way a drag starts holds until you let go.", "Как перетаскивание для зума двигает вид. Только по вертикали (по умолчанию): тяните вверх и вниз. В любом направлении: зум работает и при движении вбок (вправо — ближе), а направление, с которого началось перетаскивание, сохраняется до отпускания."},
     {"Zoom drag", "Зумирование перетаскиванием"},
     {"Sideways (Maya)", "По горизонтали (Maya)"},
     {"Up and down", "По вертикали"},

@@ -2385,6 +2385,9 @@ constexpr Entry kKorean[] = {
     {"Back to the view a new model opens with: from the front, in perspective, the whole model in view (Maya keys: "
      "Alt+H).",
      "새 모델이 열릴 때의 뷰로 돌아갑니다. 정면, 원근 투영, 전체 모델이 화면에 표시됩니다(Maya 키: Alt+H)."},
+    {"Vertical only", "상하만"},
+    {"Any direction", "모든 방향"},
+    {"How a zoom drag moves the view. Vertical only (the default): drag up and down. Any direction: a sideways drag zooms too (right zooms in), and the way a drag starts holds until you let go.", "줌 드래그가 시점을 움직이는 방식입니다. 상하만(기본값): 위아래로 드래그합니다. 모든 방향: 좌우 드래그로도 줌합니다(오른쪽이 확대). 드래그를 시작한 방향이 놓을 때까지 유지됩니다."},
     {"Zoom drag", "줌 드래그"},
     {"Sideways (Maya)", "좌우(Maya)"},
     {"Up and down", "상하"},
