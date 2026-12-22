@@ -8,6 +8,7 @@
 #include "GeomInvariants.h"
 #include "TestHarness.h"
 
+#include "core/BrushAlpha.h"
 #include "core/Commands.h"
 #include "core/Json.h"
 #include "core/Masking.h"
@@ -265,4 +266,185 @@ TEST(noise_on_micro_levels) {
     CHECK(undone.points == before.points);
     // Mask by noise works on the micro level's own mask.
     CHECK(reg.execute(d, "mask_by_noise", settings(NoiseType::Cells).toArgs()).ok);
+}
+
+// --- Through UVs: an alpha tiled along the UVs with the island borders joined (core/UvBridge.h) ---
+
+namespace {
+
+// A dome over [-1,1]^2 in two UV islands that have nothing to do with each other: the right one turned a quarter,
+// shifted and placed elsewhere. `cols` is even, so the cut is the vertex column x = 0.
+Mesh twoIslands(int cols) {
+    Mesh m;
+    for (int j = 0; j <= cols; ++j)
+        for (int i = 0; i <= cols; ++i) {
+            const float x = -1.0f + 2.0f * float(i) / float(cols), y = -1.0f + 2.0f * float(j) / float(cols);
+            m.positions.push_back({x, y, 0.4f * (1.0f - 0.5f * (x * x + y * y))});
+        }
+    auto uvAt = [&](uint32_t v, bool right) {
+        const vec3 p = m.positions[v];
+        if (!right) return glm::vec2(0.02f + 0.22f * (p.x + 1.0f), 0.05f + 0.22f * (p.y + 1.0f));
+        return glm::vec2(0.98f - 0.22f * (p.y + 1.0f), 0.51f + 0.22f * p.x);
+    };
+    for (int j = 0; j < cols; ++j)
+        for (int i = 0; i < cols; ++i) {
+            const uint32_t a = uint32_t(j * (cols + 1) + i), b = a + 1, c = a + uint32_t(cols) + 2, d = a + uint32_t(cols) + 1;
+            for (const glm::uvec3 t : {glm::uvec3(a, b, c), glm::uvec3(a, c, d)}) {
+                m.triangles.push_back(t);
+                for (int k = 0; k < 3; ++k) m.uvs.push_back(uvAt(t[k], i >= cols / 2));
+            }
+        }
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    return m;
+}
+
+struct Jump {
+    float across = 0.0f; // largest difference between the two sides of the cut
+    float step = 0.0f;   // largest difference between neighbouring vertices away from it
+};
+
+Jump cutJump(const Mesh& m, const NoiseField& f) {
+    Jump r;
+    std::vector<std::vector<float>> at(m.vertexCount());
+    for (uint32_t t = 0; t < uint32_t(m.triangleCount()); ++t)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t v = m.triangles[t][k];
+            if (std::abs(m.positions[v].x) > 1e-6f) continue;
+            at[v].push_back(f.surfaceValue(t, m.positions[v], m.normals[v], m.uvs[t * 3 + uint32_t(k)]));
+        }
+    for (const auto& values : at)
+        for (float x : values) r.across = std::max(r.across, std::abs(x - values[0]));
+    for (const glm::uvec3& t : m.triangles)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = t[k], b = t[(k + 1) % 3];
+            if (std::abs(m.positions[a].x) < 0.5f || std::abs(m.positions[b].x) < 0.5f) continue;
+            r.step = std::max(r.step, std::abs(f.vertexValue(m, a) - f.vertexValue(m, b)));
+        }
+    return r;
+}
+
+} // namespace
+
+TEST(noise_through_uvs_has_no_seam_at_island_borders) {
+    const Mesh m = twoIslands(160);
+    for (const char* alpha : {"Noise", "Pores", "Scales", "Cracks"}) {
+        NoiseSettings s = settings(NoiseType::Alpha, 1.0f, 8.0f);
+        s.alpha = alpha;
+        s.throughUvs = true;
+        NoiseField f(s, m.bounds());
+        CHECK(f.bindMesh(m));
+        const Jump j = cutJump(m, f);
+        // The same UVs without the bridge: what the cut looks like raw.
+        std::string err;
+        const auto a = loadPatternAlpha(alpha, err);
+        CHECK(a != nullptr);
+        float raw = 0.0f;
+        for (int k = 0; k <= 100; ++k) {
+            const float y = -1.0f + 0.02f * float(k);
+            const glm::vec2 l(0.02f + 0.22f, 0.05f + 0.22f * (y + 1.0f)), r(0.98f - 0.22f * (y + 1.0f), 0.51f);
+            raw = std::max(raw, std::abs(alphaWrapped(*a, l.x * 8.0f, l.y * 8.0f) - alphaWrapped(*a, r.x * 8.0f, r.y * 8.0f)));
+        }
+        std::printf("  %s: across the cut %.5f (unbridged %.3f), neighbour step inside an island %.3f\n", alpha,
+                    double(j.across), double(raw), double(j.step));
+        CHECK(j.across < 0.005f);
+        // And it is still the pattern, not a flat blur.
+        float lo = 1.0f, hi = 0.0f;
+        for (uint32_t v = 0; v < uint32_t(m.vertexCount()); ++v) {
+            const float x = f.vertexValue(m, v);
+            CHECK(std::isfinite(x));
+            lo = std::min(lo, x), hi = std::max(hi, x);
+        }
+        CHECK(hi - lo > 0.2f);
+    }
+}
+
+TEST(noise_through_uvs_needs_uvs_and_is_one_undo_step) {
+    Document doc;
+    doc.setMesh(makeIcosphere(5), "Sculpt");
+    CommandRegistry reg;
+    registerNoiseCommands(reg);
+    Args args;
+    args["type"] = std::string("Alpha");
+    args["alpha"] = std::string("Pores");
+    args["through_uvs"] = true;
+    const CommandResult none = reg.execute(doc, "noise_apply", args);
+    CHECK(!none.ok);
+    CHECK(none.message.find("no UVs") != std::string::npos);
+    doc.setMesh(twoIslands(100), "Sculpt");
+    const std::vector<vec3> before = doc.mesh.positions;
+    CHECK(reg.execute(doc, "noise_apply", args).ok);
+    CHECK(doc.mesh.positions != before);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.mesh.positions == before);
+}
+
+TEST(noise_through_uvs_bench) {
+    const Mesh m = twoIslands(708); // 1.0M triangles
+    NoiseSettings s = settings(NoiseType::Alpha, 1.0f, 40.0f);
+    s.alpha = "Pores";
+    for (bool uvs : {false, true}) {
+        s.throughUvs = uvs;
+        const auto t0 = std::chrono::steady_clock::now();
+        NoiseField f(s, m.bounds());
+        CHECK(f.bindMesh(m));
+        const std::vector<vec3> P = noisePositions(m, f);
+        std::printf("  1.0M triangles, %s: %.0f ms\n", uvs ? "through UVs" : "three sides",
+                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        CHECK(P.size() == m.vertexCount());
+    }
+}
+
+// The promise on a dense curved mesh unwrapped into six islands: the offsets stay along the normals and inside
+// Strength, the mask holds bit for bit, no vertex folds, and the vertices by a cut are no spikier than the rest.
+TEST(noise_through_uvs_invariant_on_a_dense_sphere) {
+    Mesh m = makeIcosphere(7); // 327k triangles
+    m.uvs.resize(m.triangleCount() * 3);
+    std::vector<uint8_t> faceOf(m.vertexCount(), 0); // bit per island a vertex touches
+    for (size_t t = 0; t < m.triangleCount(); ++t) {
+        const glm::uvec3 tri = m.triangles[t];
+        const vec3 c = m.positions[tri.x] + m.positions[tri.y] + m.positions[tri.z], a = glm::abs(c);
+        const int axis = a.x >= a.y && a.x >= a.z ? 0 : a.y >= a.z ? 1 : 2;
+        const int face = axis * 2 + (c[axis] < 0.0f);
+        for (int k = 0; k < 3; ++k) {
+            const vec3 p = m.positions[tri[k]] / std::abs(m.positions[tri[k]][axis]);
+            const glm::vec2 q(p[(axis + 1) % 3], p[(axis + 2) % 3]);
+            m.uvs[t * 3 + size_t(k)] = (glm::vec2(float(face % 3), float(face / 3)) + q * 0.4f + 0.5f) / 3.0f;
+            faceOf[tri[k]] |= uint8_t(1 << face);
+        }
+    }
+    std::vector<float>& mask = m.ensureMask();
+    for (size_t i = 0; i < mask.size(); ++i) mask[i] = m.positions[i].y > 0.6f ? 1.0f : 0.0f;
+    NoiseSettings s = settings(NoiseType::Alpha, 1.0f, 10.0f);
+    s.alpha = "Scales";
+    s.throughUvs = true;
+    NoiseField f(s, m.bounds());
+    CHECK(f.bindMesh(m));
+    const std::vector<vec3> P = noisePositions(m, f);
+    const std::vector<float> d = offsets(m, P);
+    float nearCut = 0.0f, away = 0.0f;
+    size_t bad = 0;
+    for (uint32_t v = 0; v < uint32_t(m.vertexCount()); ++v) {
+        const vec3 move = P[v] - m.positions[v];
+        if (mask[v] == 1.0f && P[v] != m.positions[v]) ++bad;
+        if (glm::length(move - m.normals[v] * d[v]) > 1e-6f || std::abs(d[v]) > f.amplitude * 1.0001f) ++bad;
+        if (mask[v] == 1.0f) continue;
+        float mean = 0.0f;
+        bool seam = (faceOf[v] & (faceOf[v] - 1)) != 0, masked = false;
+        const auto ring = m.neighbors(v);
+        for (const uint32_t u : ring) mean += d[u], masked |= mask[u] == 1.0f;
+        if (masked || ring.size() == 0) continue;
+        const float umbrella = std::abs(d[v] - mean / float(ring.size()));
+        float& worst = seam ? nearCut : away;
+        worst = std::max(worst, umbrella);
+    }
+    size_t flipped = 0;
+    for (const glm::uvec3& t : m.triangles) {
+        const vec3 n = glm::cross(P[t.y] - P[t.x], P[t.z] - P[t.x]);
+        flipped += glm::dot(n, m.positions[t.x] + m.positions[t.y] + m.positions[t.z]) <= 0.0f;
+    }
+    std::printf("  umbrella on the cuts %.5f, away from them %.5f; %zu flipped\n", double(nearCut), double(away), flipped);
+    CHECK(bad == 0);
+    CHECK(flipped == 0);
+    CHECK(nearCut <= away * 1.5f);
 }

@@ -2630,11 +2630,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"The base colour the Fill layer lays down.", "填充图层铺上的基础色彩。"},
     {"Paint on the model with this layer active (Alt erases)", "以此图层为当前在模型上绘制（Alt 擦除）"},
     {"Add mask effect", "添加遮罩效果"},
-    {"Add an effect to the bottom of the mask stack. Generators read the Mesh Maps: Edge Wear (convex edges), Dirt "
-     "(crevices), Gradient, Thickness (thin parts), Light Direction (surfaces facing up). Noise is in 3D, so it has "
-     "no UV seams. Paint lets you paint the mask with the Paint brush.",
-     "在遮罩堆栈底部加入效果。生成器读取 Mesh Maps：Edge Wear（凸出边缘）、Dirt（缝隙）、Gradient、Thickness（薄的部"
-     "分）、Light Direction（朝上的表面）。Noise 是 3D 的，因此没有 UV 接缝。Paint 让你用 Paint 笔刷绘制遮罩。"},
+    {"Add an effect to the bottom of the mask stack. Generators read the Mesh Maps: Edge Wear (convex edges), Dirt (crevices), Gradient, Thickness (thin parts), Light Direction (surfaces facing up). Noise is in 3D, so it has no UV seams. Pattern tiles an alpha along the UVs and joins the island borders. Paint lets you paint the mask with the Paint brush.",
+     "在遮罩堆栈底部加入效果。生成器读取 Mesh Maps：Edge Wear（凸出边缘）、Dirt（缝隙）、Gradient、Thickness（薄的部分）、Light Direction（朝上的表面）。Noise 是 3D 的，因此没有 UV 接缝。“图案”沿 UV 平铺 Alpha 并连接 UV 岛边界。Paint 让你用 Paint 笔刷绘制遮罩。"},
     // --- PanelForgeSpheres.cpp (tools/i18n/coverage.py) ---
     {"Add a Forge Sphere Part: one root sphere to block out a body, creature or plant from. Click a sphere to grow "
      "limbs from it, drag them into place and proportion, check the skin with Preview (A), then Make Mesh.",
@@ -7127,6 +7124,14 @@ constexpr Entry kSimplifiedChinese[] = {
      "在上方叠加更细腻的噪波层（每层细度加倍、强度减半）。"},
     {"Make Noise",
      "生成噪波"},
+    {"Pattern alpha",
+     "图案 Alpha"},
+    {"The alpha tiled along the UVs: a built-in pattern, or the brush's alpha (load an image as the brush's alpha to use your own).",
+     "沿 UV 平铺的 Alpha：内置图案或笔刷的 Alpha（将图像载入为笔刷 Alpha 即可使用自己的图案）。"},
+    {"Through UVs",
+     "沿 UV"},
+    {"Tiles the alpha along the Part's UVs instead of from three sides, and joins the island borders so no seam shows. Needs UVs (Tool > UV > Unwrap).",
+     "沿部件的 UV 平铺 Alpha（而不是从三个方向），并连接 UV 岛边界，使接缝不可见。需要 UV（Tool > UV > Unwrap）。"},
     {"Mask Magnify",
      "遮罩放大"},
     {"Mask by noise",

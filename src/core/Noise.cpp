@@ -10,6 +10,7 @@
 #include "core/Micro.h"
 #include "core/FocusDetail.h"
 #include "core/ThreadPool.h"
+#include "core/UvBridge.h"
 
 #include <algorithm>
 #include <cmath>
@@ -50,7 +51,12 @@ float cellDistance(const vec3& p, uint32_t seed) {
     return std::sqrt(best);
 }
 
-// The alpha at (u, v), repeated (wrapped both ways, bilinear), so tiles meet without a seam in the lookup.
+bool looksLikePath(const std::string& s) {
+    return s.find('/') != std::string::npos || s.find('\\') != std::string::npos || s.find('.') != std::string::npos;
+}
+
+} // namespace
+
 float alphaWrapped(const BrushAlpha& a, float u, float v) {
     if (a.values.empty() || a.width <= 0 || a.height <= 0) return 0.5f;
     const float px = (u - std::floor(u)) * float(a.width) - 0.5f;
@@ -66,11 +72,31 @@ float alphaWrapped(const BrushAlpha& a, float u, float v) {
     return top + (bottom - top) * ty;
 }
 
-bool looksLikePath(const std::string& s) {
-    return s.find('/') != std::string::npos || s.find('\\') != std::string::npos || s.find('.') != std::string::npos;
+float alphaMean(const BrushAlpha& a) {
+    double sum = 0.0;
+    for (float v : a.values) sum += v;
+    return a.values.empty() ? 0.5f : float(sum / double(a.values.size()));
 }
 
-} // namespace
+std::shared_ptr<const BrushAlpha> loadPatternAlpha(const std::string& name, std::string& error) {
+    BrushAlpha a;
+    // (a name can come from a project file: never a network share)
+    if (name.rfind("//", 0) == 0 || name.rfind("\\\\", 0) == 0) {
+        error = "Noise: an alpha on a network path is not loaded: copy it to this computer";
+        return nullptr;
+    }
+    if (looksLikePath(name)) {
+        std::string err;
+        if (!BrushAlpha::fromFile(name, name, false, a, err, 1024)) error = "Noise: " + err;
+    } else if (!BrushAlpha::builtin(name, a)) {
+        error = "Noise: no built-in alpha named '" + name + "'";
+    }
+    if (error.empty() && a.empty()) // (Round: no pattern to tile, the noise would be flat)
+        error = "Noise: the alpha '" + a.name + "' has no pattern to tile: pick a patterned alpha";
+    if (!error.empty()) return nullptr;
+    a.tileX = a.tileY = 1;
+    return std::make_shared<const BrushAlpha>(std::move(a));
+}
 
 float valueNoise3(const vec3& p, uint32_t seed) {
     const vec3 f = glm::floor(p);
@@ -104,7 +130,7 @@ bool noiseTypeFromName(const std::string& name, NoiseType& t) {
 
 bool NoiseSettings::operator==(const NoiseSettings& o) const {
     return type == o.type && scale == o.scale && strength == o.strength && detail == o.detail && seed == o.seed &&
-           maskMagnify == o.maskMagnify && symmetric == o.symmetric && curve == o.curve && alpha == o.alpha;
+           maskMagnify == o.maskMagnify && symmetric == o.symmetric && throughUvs == o.throughUvs && curve == o.curve && alpha == o.alpha;
 }
 
 std::string noiseCurveText(const PressurePoints& c) {
@@ -144,6 +170,7 @@ Json NoiseSettings::toJson() const {
     j.set("seed", Json(double(seed)));
     j.set("mask_magnify", Json(double(maskMagnify)));
     j.set("symmetric", Json(symmetric));
+    j.set("through_uvs", Json(throughUvs));
     j.set("curve", curve.toJson());
     j.set("alpha", Json(alpha));
     return j;
@@ -160,6 +187,7 @@ NoiseSettings NoiseSettings::fromJson(const Json& j) {
     s.seed = uint32_t(std::clamp(j["seed"].asNumber(s.seed), 0.0, 4294967295.0));
     s.maskMagnify = std::clamp(float(j["mask_magnify"].asNumber(s.maskMagnify)), 0.0f, 10.0f);
     s.symmetric = j["symmetric"].asBool(s.symmetric);
+    s.throughUvs = j["through_uvs"].asBool(s.throughUvs);
     if (j["curve"].isArray()) s.curve = PressurePoints::fromJson(j["curve"]);
     if (j["alpha"].isString() && !j["alpha"].asString().empty()) s.alpha = j["alpha"].asString();
     return s;
@@ -174,6 +202,7 @@ Args NoiseSettings::toArgs() const {
     a["seed"] = double(seed);
     a["mask_magnify"] = double(maskMagnify);
     a["symmetric"] = symmetric;
+    a["through_uvs"] = throughUvs;
     a["curve"] = noiseCurveText(curve);
     if (type == NoiseType::Alpha) a["alpha"] = alpha;
     return a;
@@ -189,6 +218,7 @@ NoiseSettings NoiseSettings::fromArgs(const Args& a) {
     s.seed = uint32_t(std::clamp(argNumber(a, "seed", s.seed), 0.0, 4294967295.0));
     s.maskMagnify = std::clamp(float(argNumber(a, "mask_magnify", s.maskMagnify)), 0.0f, 10.0f);
     s.symmetric = argBool(a, "symmetric", s.symmetric);
+    s.throughUvs = argBool(a, "through_uvs", s.throughUvs);
     const std::string curve = argString(a, "curve");
     if (!curve.empty()) s.curve = noiseCurveFromText(curve);
     const std::string alpha = argString(a, "alpha");
@@ -212,6 +242,10 @@ std::vector<ParamSpec> noiseParams() {
         {"symmetric", T::Bool, "The same noise on both sides of X = 0 (default false).", false},
         {"curve", T::String, "Curve points x,y (0-1) separated by ';' (default 0,0;1,1). Output 0.5 = no change.", false},
         {"alpha", T::String, "Alpha type: a built-in alpha's name or an image file's path (default Noise).", false},
+        {"through_uvs", T::Bool,
+         "Alpha type: tile the alpha through the Part's UVs, island borders joined so no seam shows (default false: "
+         "from three sides).",
+         false},
     };
 }
 
@@ -221,21 +255,37 @@ NoiseField::NoiseField(const NoiseSettings& s, const AABB& bounds, std::shared_p
     amplitude = s.strength * 0.01f * diag;
     frequency = s.scale / diag;
     magnify = s.maskMagnify;
-    if (s.type == NoiseType::Alpha && !alpha_) {
-        BrushAlpha a;
-        if (looksLikePath(s.alpha)) {
-            std::string err;
-            if (!BrushAlpha::fromFile(s.alpha, s.alpha, false, a, err, 1024)) error = "Noise: " + err;
-        } else if (!BrushAlpha::builtin(s.alpha, a)) {
-            error = "Noise: no built-in alpha named '" + s.alpha + "'";
-        }
-        if (error.empty() && a.empty()) // (Round: no pattern to tile, the noise would be flat)
-            error = "Noise: the alpha '" + a.name + "' has no pattern to tile: pick a patterned alpha";
-        if (error.empty()) {
-            a.tileX = a.tileY = 1;
-            alpha_ = std::make_shared<const BrushAlpha>(std::move(a));
-        }
+    if (s.type == NoiseType::Alpha && !alpha_) alpha_ = loadPatternAlpha(s.alpha, error);
+}
+
+bool NoiseField::bindMesh(const Mesh& m) {
+    if (!ok() || !throughUvs()) return ok();
+    const float diag = std::max(glm::length(m.bounds().extent()), 1e-6f);
+    // Half a tile each side of a cut, at most 5% of the Part.
+    auto bridge = std::make_shared<UvBridge>(m, std::min(0.5f / frequency, 0.05f * diag));
+    if (!bridge->ok()) {
+        error = "Noise: this Part has no UVs: unwrap it first (Tool > UV), or turn Through UVs off";
+        return false;
     }
+    tiles_ = frequency / bridge->uvPerWorld();
+    mean_ = alpha_ ? alphaMean(*alpha_) : 0.5f;
+    bridge_ = std::move(bridge);
+    return true;
+}
+
+float NoiseField::surfaceValue(uint32_t t, const vec3& p, const vec3& n, const glm::vec2& uv) const {
+    if (!bridge_ || !alpha_) return value(p, n);
+    const float o = float((settings.seed * 7u) % 997u) * 0.618034f;
+    const BrushAlpha& a = *alpha_;
+    return settings.curve.apply(bridge_->sample(t, p, uv, mean_, [&](const glm::vec2& q) {
+        return alphaWrapped(a, q.x * tiles_ + o, -q.y * tiles_ + o);
+    }));
+}
+
+float NoiseField::vertexValue(const Mesh& m, uint32_t v) const {
+    if (!bridge_) return value(m.positions[v], m.normals[v]);
+    const uint32_t c = bridge_->vertexCorner(v);
+    return surfaceValue(c / 3, m.positions[v], m.normals[v], m.uvs[c]);
 }
 
 // One octave's value 0..1.
@@ -285,8 +335,7 @@ std::vector<vec3> noisePositions(const Mesh& m, const NoiseField& f) {
             if (hidden && m.vertexHidden(v)) continue;
             const float w = masked ? f.weight(m.mask[v]) : 1.0f;
             if (w == 0.0f || !normals) continue;
-            const vec3 n = m.normals[i];
-            P[i] += n * (f.height(P[i], n) * w);
+            P[i] += m.normals[i] * (f.toHeight(f.vertexValue(m, v)) * w);
         }
     }, 4096);
     return P;
@@ -312,6 +361,7 @@ void noiseMicro(const Mesh& src, MicroMesh& out, const NoiseField& f) {
             const uint32_t t = uint32_t(tt);
             if (src.triangleHidden(t)) continue;
             T.set(src, t, n);
+            const bool uvs = f.throughUvs();
             int16_t* g = out.disp.data() + size_t(t) * S;
             const uint8_t* mk = masked ? in.mask.data() + size_t(t) * S : nullptr;
             uint32_t idx = 0;
@@ -323,7 +373,16 @@ void noiseMicro(const Mesh& src, MicroMesh& out, const NoiseField& f) {
                     vec3 s, nn;
                     T.eval(i, j, s, nn);
                     const float d0 = float(g[idx]) * out.step;
-                    const float d = d0 + f.height(s + nn * d0, nn) * w;
+                    float h;
+                    if (uvs) {
+                        const float u = float(i) / float(n), vv = float(j) / float(n);
+                        const glm::vec2 uv = src.uvs[t * 3] * (1.0f - u - vv) + src.uvs[t * 3 + 1] * u + src.uvs[t * 3 + 2] * vv;
+                        // (bridged on the base surface: the cuts are its edges)
+                        h = f.toHeight(f.surfaceValue(t, s, nn, uv));
+                    } else {
+                        h = f.height(s + nn * d0, nn);
+                    }
+                    const float d = d0 + h * w;
                     const long q = std::clamp(std::lround(d / out.step), -32767L, 32767L);
                     g[idx] = int16_t(q);
                     r = std::max(r, int(std::abs(q)));
@@ -347,8 +406,8 @@ void registerNoiseCommands(CommandRegistry& reg) {
                  Mesh& m = doc.mesh;
                  if (m.vertexCount() == 0) return {false, "Noise: the active Part is empty"};
                  if (doc.sculptor.strokeActive()) return {false, "Noise: finish the stroke first"};
-                 const NoiseField f(s, m.bounds());
-                 if (!f.ok()) return {false, f.error};
+                 NoiseField f(s, m.bounds());
+                 if (!f.bindMesh(m)) return {false, f.error};
                  if (m.micro) {
                      UndoRecord r;
                      r.label = "Noise";

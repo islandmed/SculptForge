@@ -8,6 +8,7 @@
 
 #include "core/Commands.h"
 #include "core/Document.h"
+#include "core/Json.h"
 #include "core/LayerStack.h"
 #include "core/MaterialRecipe.h"
 #include "core/MeshMaps.h"
@@ -434,4 +435,53 @@ TEST(mesh_maps_live_rebake_on_a_worker_while_fill_layers_evaluate) {
     }
     std::printf("  %d of 6 updates landed; %zu sampled texels differ from a full bake\n", landed, differ);
     CHECK(differ == 0);
+}
+
+// A Pattern effect tiles an alpha through the UVs with the island borders joined: the texels either side of a cut
+// hold the same values, whatever the two islands' UVs are; the effect is saved with the layer and undone with it.
+TEST(fill_layer_pattern_crosses_island_borders_without_a_seam) {
+    Mesh m = makePlane(96);
+    // Two unrelated islands: x < 0 as it lies, x > 0 turned a quarter and moved.
+    m.uvs.resize(m.triangleCount() * 3);
+    for (size_t t = 0; t < m.triangleCount(); ++t) {
+        const glm::uvec3 tri = m.triangles[t];
+        const bool right = m.positions[tri.x].x + m.positions[tri.y].x + m.positions[tri.z].x > 0.0f;
+        for (int c = 0; c < 3; ++c) {
+            const glm::vec3 p = m.positions[tri[c]];
+            m.uvs[t * 3 + size_t(c)] = right ? glm::vec2(0.98f - 0.22f * (p.z + 1.0f), 0.51f + 0.44f * p.x)
+                                             : glm::vec2(0.02f + 0.44f * (p.x + 1.0f), 0.05f + 0.22f * (p.z + 1.0f));
+        }
+    }
+    m.texture = makeTexture(1024, 1024);
+    m.paintToTexture = true;
+    Document doc = makeDoc(std::move(m));
+    CommandRegistry reg;
+    CHECK(!reg.execute(doc, "fill_layer", {{"kind", std::string("pattern")}, {"alpha", std::string("nope")}}).ok);
+    CHECK(reg.execute(doc, "fill_layer", {{"kind", std::string("pattern")}, {"alpha", std::string("Noise")}, {"scale", 0.5}}).ok);
+    const PaintTexture& t = *doc.mesh.texture;
+    CHECK(t.layers[0].fill->effects[0].kind == MaskEffectKind::Pattern);
+    // The texel just inside each island, at the same place along the cut (z).
+    auto texel = [&](glm::vec2 uv) {
+        return alphaAt(t, 0, std::min(1023, int(uv.x * 1024.0f)), std::min(1023, int(uv.y * 1024.0f)));
+    };
+    float across = 0.0f, within = 0.0f, lo = 1.0f, hi = 0.0f;
+    const float in = 1.0f / 1024.0f;
+    for (int k = 2; k < 98; ++k) {
+        const float z = -0.98f + 1.96f * float(k) / 100.0f;
+        const float left = texel({0.02f + 0.44f - in, 0.05f + 0.22f * (z + 1.0f)});
+        const float right = texel({0.98f - 0.22f * (z + 1.0f), 0.51f + in});
+        across = std::max(across, std::abs(left - right));
+        within = std::max(within, std::abs(left - texel({0.02f + 0.44f - 3 * in, 0.05f + 0.22f * (z + 1.0f)})));
+        lo = std::min(lo, left), hi = std::max(hi, left);
+    }
+    std::printf("  across the cut %.3f at most, the same two texels inside an island %.3f, range %.3f\n", double(across),
+                double(within), double(hi - lo));
+    CHECK(across <= within * 1.5f + 0.02f); // (no more than any two texels that far apart)
+    CHECK(hi - lo > 0.2f);
+    Json j = fillLayerJson(*t.layers[0].fill);
+    FillLayer back;
+    std::string err;
+    CHECK(fillLayerFromJson(j, back, err));
+    CHECK(back.effects[0].kind == MaskEffectKind::Pattern && back.effects[0].alpha == "Noise");
+    CHECK(reg.execute(doc, "undo").ok);
 }

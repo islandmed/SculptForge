@@ -3199,13 +3199,8 @@ constexpr Entry kGerman[] = {
     {"The base colour the Fill layer lays down.", "Die Grundfarbe, die die Füllebene aufträgt."},
     {"Paint on the model with this layer active (Alt erases)", "Bei aktiver Ebene auf dem Modell malen (Alt löscht)"},
     {"Add mask effect", "Maskeneffekt hinzufügen"},
-    {"Add an effect to the bottom of the mask stack. Generators read the Mesh Maps: Edge Wear (convex edges), Dirt "
-     "(crevices), Gradient, Thickness (thin parts), Light Direction (surfaces facing up). Noise is in 3D, so it has "
-     "no UV seams. Paint lets you paint the mask with the Paint brush.",
-     "Einen Effekt unten im Maskenstapel hinzufügen. Generatoren lesen die Mesh Maps aus: Edge Wear "
-     "(konvexe Kanten), Dirt (Spalten), Gradient, Thickness (dünne Bereiche), Light Direction (nach "
-     "oben zeigende Flächen). Noise ist 3D und hat daher keine UV-Nähte. Paint ermöglicht das Bemalen "
-     "der Maske mit dem Paint-Pinsel."},
+    {"Add an effect to the bottom of the mask stack. Generators read the Mesh Maps: Edge Wear (convex edges), Dirt (crevices), Gradient, Thickness (thin parts), Light Direction (surfaces facing up). Noise is in 3D, so it has no UV seams. Pattern tiles an alpha along the UVs and joins the island borders. Paint lets you paint the mask with the Paint brush.",
+     "Einen Effekt unten im Maskenstapel hinzufügen. Generatoren lesen die Mesh Maps aus: Edge Wear (konvexe Kanten), Dirt (Spalten), Gradient, Thickness (dünne Bereiche), Light Direction (nach oben zeigende Flächen). Noise ist 3D und hat daher keine UV-Nähte. Muster kachelt ein Alpha entlang der UVs und verbindet die Inselränder. Paint ermöglicht das Bemalen der Maske mit dem Paint-Pinsel."},
     // --- PanelForgeSpheres.cpp (tools/i18n/coverage.py) ---
     {"Add a Forge Sphere Part: one root sphere to block out a body, creature or plant from. Click a sphere to grow "
      "limbs from it, drag them into place and proportion, check the skin with Preview (A), then Make Mesh.",
@@ -8460,6 +8455,14 @@ constexpr Entry kGerman[] = {
      "Schichten feineren Rauschens darüber (jede doppelt so fein und halb so stark)."},
     {"Make Noise",
      "Rauschen erzeugen"},
+    {"Pattern alpha",
+     "Muster-Alpha"},
+    {"The alpha tiled along the UVs: a built-in pattern, or the brush's alpha (load an image as the brush's alpha to use your own).",
+     "Das entlang der UVs gekachelte Alpha: ein eingebautes Muster oder das Alpha des Pinsels (für ein eigenes ein Bild als Pinsel-Alpha laden)."},
+    {"Through UVs",
+     "Entlang der UVs"},
+    {"Tiles the alpha along the Part's UVs instead of from three sides, and joins the island borders so no seam shows. Needs UVs (Tool > UV > Unwrap).",
+     "Kachelt das Alpha entlang der UVs des Teils statt von drei Seiten und verbindet die Inselränder, sodass keine Naht sichtbar ist. Braucht UVs (Tool > UV > Unwrap)."},
     {"Mask Magnify",
      "Maske verstärken"},
     {"Mask by noise",

@@ -46,6 +46,21 @@ click "Noise/Preview##noise_preview"
 wait_value noise_preview == 1 5
 expect_value moved == 0
 shot noise-pebbles
+# Through UVs (Alpha): off without UVs; on an unwrapped Part the alpha tiles along them and Apply is one step.
+click "Noise/##noise_type"
+click "Noise/Alpha##noise_type_Alpha"
+click "Noise/##noise_alpha"
+click "Noise/Scales##noise_alpha_Scales"
+run uv_auto
+wait_value auto_uv_running == 0 120
+click "Noise/Through UVs##noise_uvs"
+wait_value noise_preview == 1 30
+shot noise-through-uvs
+click "Noise/Apply##noise_apply"
+expect_status "Noise moved"
+key ctrl+z
+click "Noise/Preview##noise_preview"
+wait_value noise_preview == 1 30
 # Closing the window drops the preview.
 click "Noise/Make Noise...##noise_open"
 wait_value noise_preview == 0 5

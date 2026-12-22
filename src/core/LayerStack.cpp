@@ -3,6 +3,9 @@
 #include "core/LayerStack.h"
 
 #include "core/Commands.h"
+#include "core/BrushAlpha.h"
+#include "core/Noise.h"
+#include "core/UvBridge.h"
 #include "core/Document.h"
 #include "core/Json.h"
 #include "core/MeshMaps.h"
@@ -94,6 +97,86 @@ inline float smooth(float e0, float e1, float x) {
     return t * t * (3.0f - 2.0f * t);
 }
 
+} // namespace
+
+struct PatternImage {
+    std::string key;
+    std::vector<float> values; // per texel (empty: the alpha could not be used)
+};
+
+namespace {
+
+constexpr int kPatternPad = 8; // texels filled round each island, so filtering never reads past it
+
+std::shared_ptr<const PatternImage> patternImage(const Mesh& m, const PaintTexture& tex, const MaskEffect& e,
+                                                 const std::shared_ptr<const PatternImage>& have) {
+    const float diag = std::max(glm::length(m.bounds().extent()), 1e-6f);
+    const float size = std::max(e.scale, 1e-4f) * diag;
+    // (sculpting keeps the image while the Part's size stays within a few percent)
+    std::string key = e.alpha + " " + std::to_string(e.scale) + " " + std::to_string(e.seed) + " " +
+                      std::to_string(tex.width) + "x" + std::to_string(tex.height) + " " + std::to_string(tex.coverageUvs) +
+                      " " + std::to_string(m.vertexCount()) + " " + std::to_string(std::lround(std::log(diag) * 30.0f));
+    if (have && have->key == key) return have;
+    auto img = std::make_shared<PatternImage>();
+    img->key = std::move(key);
+    std::string error;
+    const std::shared_ptr<const BrushAlpha> alpha = loadPatternAlpha(e.alpha, error);
+    const UvBridge bridge(m, std::min(0.5f * size, 0.05f * diag));
+    if (!alpha || !bridge.ok()) return img;
+    const int w = tex.width, h = tex.height;
+    const float tiles = 1.0f / (size * bridge.uvPerWorld()), mean = alphaMean(*alpha);
+    const float o = float((e.seed * 7u) % 997u) * 0.618034f;
+    auto pattern = [&](const glm::vec2& q) { return alphaWrapped(*alpha, q.x * tiles + o, -q.y * tiles + o); };
+    img->values.assign(tex.texelCount(), mean);
+    std::vector<uint8_t> done(tex.texelCount(), 0);
+    // In bands of rows, so overlapping UVs never write a texel from two threads.
+    constexpr int kBand = 64;
+    std::vector<std::vector<uint32_t>> bands(size_t((h + kBand - 1) / kBand));
+    for (uint32_t t = 0; t < uint32_t(m.triangleCount()); ++t) {
+        const float v0 = m.uvs[t * 3].y, v1 = m.uvs[t * 3 + 1].y, v2 = m.uvs[t * 3 + 2].y;
+        float lo = std::min({v0, v1, v2}), hi = std::max({v0, v1, v2});
+        if (hi < 0.0f || lo > 1.0f) continue;
+        {
+            const int y0 = std::clamp(int(lo * float(h)) - 1, 0, h - 1), y1 = std::clamp(int(hi * float(h)) + 1, 0, h - 1);
+            for (int i = y0 / kBand; i <= y1 / kBand; ++i)
+                if (bands[size_t(i)].empty() || bands[size_t(i)].back() != t) bands[size_t(i)].push_back(t);
+        }
+    }
+    poolFor(bands.size(), [&](size_t b0, size_t b1) {
+        for (size_t band = b0; band < b1; ++band)
+            for (const uint32_t t : bands[band]) {
+                const glm::uvec3 tri = m.triangles[t];
+                const glm::vec2 u0 = m.uvs[t * 3], u1 = m.uvs[t * 3 + 1], u2 = m.uvs[t * 3 + 2];
+                rasterizeUvTriangle(u0, u1, u2, w, h, [&](int x, int y, float a, float b, float c) {
+                    if (size_t(y) / kBand != band) return;
+                    const glm::vec3 p = m.positions[tri.x] * a + m.positions[tri.y] * b + m.positions[tri.z] * c;
+                    const size_t i = size_t(y) * size_t(w) + size_t(x);
+                    img->values[i] = bridge.sample(t, p, u0 * a + u1 * b + u2 * c, mean, pattern);
+                    done[i] = 1;
+                });
+            }
+    }, 1, 2);
+    std::vector<size_t> ring;
+    for (int pass = 0; pass < kPatternPad; ++pass) {
+        ring.clear();
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const size_t i = size_t(y) * size_t(w) + size_t(x);
+                if (done[i]) continue;
+                const size_t n[4] = {x > 0 ? i - 1 : i, x + 1 < w ? i + 1 : i, y > 0 ? i - size_t(w) : i,
+                                     y + 1 < h ? i + size_t(w) : i};
+                for (const size_t j : n)
+                    if (done[j]) {
+                        img->values[i] = img->values[j];
+                        ring.push_back(i);
+                        break;
+                    }
+            }
+        for (const size_t i : ring) done[i] = 1;
+    }
+    return img;
+}
+
 struct EvalContext {
     const PaintTexture& tex;
     const TextureLayer& layer;
@@ -172,7 +255,8 @@ void tileMask(const EvalContext& c, const FillLayer& fill, int tx0, int ty0, std
     auto clampX = [&](int x) { return std::clamp(x, 0, c.tex.width - 1); };
     auto clampY = [&](int y) { return std::clamp(y, 0, c.tex.height - 1); };
     bool first = true;
-    for (const MaskEffect& e : fill.effects) {
+    for (size_t k = 0; k < fill.effects.size(); ++k) {
+        const MaskEffect& e = fill.effects[k];
         if (!e.enabled || e.opacity <= 0.0f) continue;
         const float op = std::clamp(e.opacity, 0.0f, 1.0f);
         const MaskBlend blend = first && e.kind != MaskEffectKind::Levels && e.kind != MaskEffectKind::Blur &&
@@ -182,6 +266,7 @@ void tileMask(const EvalContext& c, const FillLayer& fill, int tx0, int ty0, std
         case MaskEffectKind::Noise:
         case MaskEffectKind::Paint:
         case MaskEffectKind::Fill:
+        case MaskEffectKind::Pattern:
             for (int ly = 0; ly < W; ++ly)
                 for (int lx = 0; lx < W; ++lx) {
                     const int x = clampX(rx0 + lx), y = clampY(ry0 + ly);
@@ -189,6 +274,12 @@ void tileMask(const EvalContext& c, const FillLayer& fill, int tx0, int ty0, std
                     if (e.kind == MaskEffectKind::Generator) v = generatorValue(e, c, x, y);
                     else if (e.kind == MaskEffectKind::Noise) v = c.noise(e, x, y);
                     else if (e.kind == MaskEffectKind::Fill) v = std::clamp(e.value, 0.0f, 1.0f);
+                    else if (e.kind == MaskEffectKind::Pattern) {
+                        v = k < fill.patterns.size() && fill.patterns[k] && !fill.patterns[k]->values.empty()
+                                ? fill.patterns[k]->values[size_t(y) * size_t(c.tex.width) + size_t(x)]
+                                : 0.5f;
+                        v = std::clamp(0.5f + (v - 0.5f) * e.contrast, 0.0f, 1.0f);
+                    }
                     else v = c.layer.mask.size() == c.tex.texelCount() * 4
                                  ? float(c.layer.mask[(size_t(y) * size_t(c.tex.width) + size_t(x)) * 4 + 3]) / 255.0f
                                  : 0.0f;
@@ -290,11 +381,11 @@ std::mutex g_requesterMutex;
 // ---------------------------------------------------------------------------
 
 const char* maskEffectId(MaskEffectKind k) {
-    static const char* ids[] = {"generator", "noise", "paint", "levels", "blur", "invert", "fill"};
+    static const char* ids[] = {"generator", "noise", "paint", "levels", "blur", "invert", "fill", "pattern"};
     return ids[std::min(int(k), kMaskEffectKindCount - 1)];
 }
 const char* maskEffectLabel(MaskEffectKind k) {
-    static const char* labels[] = {"Generator", "Noise", "Paint", "Levels", "Blur", "Invert", "Fill"};
+    static const char* labels[] = {"Generator", "Noise", "Paint", "Levels", "Blur", "Invert", "Fill", "Pattern"};
     return labels[std::min(int(k), kMaskEffectKindCount - 1)];
 }
 const char* generatorId(GeneratorKind g) {
@@ -392,7 +483,12 @@ void evaluateFillLayer(const Mesh& mesh, PaintTexture& tex, int layer, const std
     ensureCoverage(mesh, tex);
     syncLayerChannels(tex);
     TextureLayer& l = tex.layers[size_t(layer)];
-    const FillLayer& fill = *l.fill;
+    FillLayer& fill = *l.fill;
+    fill.patterns.resize(fill.effects.size());
+    for (size_t k = 0; k < fill.effects.size(); ++k)
+        if (fill.effects[k].kind == MaskEffectKind::Pattern && fill.effects[k].enabled)
+            fill.patterns[k] = patternImage(mesh, tex, fill.effects[k], fill.patterns[k]);
+        else fill.patterns[k] = nullptr;
     const std::vector<uint32_t> tiles = tilesIn ? *tilesIn : allTiles(tex);
     const int tilesX = (tex.width + kTextureTile - 1) / kTextureTile;
     const size_t n = tex.texelCount() * 4;
@@ -567,6 +663,12 @@ Json maskEffectJson(const MaskEffect& e) {
         break;
     case MaskEffectKind::Blur: j.set("radius", double(e.radius)); break;
     case MaskEffectKind::Fill: j.set("value", double(e.value)); break;
+    case MaskEffectKind::Pattern:
+        j.set("alpha", e.alpha);
+        j.set("scale", double(e.scale));
+        j.set("seed", double(e.seed));
+        j.set("contrast", double(e.contrast));
+        break;
     default: break;
     }
     return j;
@@ -575,7 +677,7 @@ Json maskEffectJson(const MaskEffect& e) {
 bool maskEffectFromJson(const Json& j, MaskEffect& e, std::string& error) {
     e = MaskEffect();
     if (!j.isObject() || !parseMaskEffect(j["kind"].isString() ? j["kind"].asString() : std::string(), e.kind)) {
-        error = "A mask effect needs a kind (generator, noise, paint, levels, blur, invert or fill)";
+        error = "A mask effect needs a kind (generator, noise, paint, levels, blur, invert, fill or pattern)";
         return false;
     }
     if (j["blend"].isString() && !parseMaskBlend(j["blend"].asString(), e.blend)) {
@@ -604,6 +706,7 @@ bool maskEffectFromJson(const Json& j, MaskEffect& e, std::string& error) {
     e.outHigh = num(j, "out_high", e.outHigh, 0.0f, 1.0f);
     e.radius = num(j, "radius", e.radius, 0.0f, 64.0f);
     e.value = num(j, "value", e.value, 0.0f, 1.0f);
+    if (j["alpha"].isString() && !j["alpha"].asString().empty()) e.alpha = j["alpha"].asString();
     return true;
 }
 
@@ -783,7 +886,7 @@ bool materialArgs(const Args& a, BrushMaterial& m, std::string& error) {
 // Mask effect arguments onto `e`.
 bool effectArgs(const Args& a, MaskEffect& e, std::string& error) {
     if (a.contains("kind") && !parseMaskEffect(argString(a, "kind"), e.kind))
-        return error = "Unknown mask effect '" + argString(a, "kind") + "' (generator, noise, paint, levels, blur, invert, fill)", false;
+        return error = "Unknown mask effect '" + argString(a, "kind") + "' (generator, noise, paint, levels, blur, invert, fill, pattern)", false;
     if (a.contains("generator")) {
         if (!parseGenerator(argString(a, "generator"), e.generator))
             return error = "Unknown generator '" + argString(a, "generator") +
@@ -800,6 +903,8 @@ bool effectArgs(const Args& a, MaskEffect& e, std::string& error) {
     f("level", e.level, 0.0f, 1.0f);
     f("softness", e.softness, 0.0f, 1.0f);
     f("breakup", e.breakup, 0.0f, 2.0f);
+    if (a.contains("kind") && e.kind == MaskEffectKind::Pattern && e.scale == MaskEffect().scale)
+        e.scale = 0.15f; // (a tile holds many features)
     f("scale", e.scale, 0.0005f, 10.0f);
     f("contrast", e.contrast, 0.0f, 10.0f);
     f("in_low", e.inLow, 0.0f, 1.0f);
@@ -809,6 +914,9 @@ bool effectArgs(const Args& a, MaskEffect& e, std::string& error) {
     f("out_high", e.outHigh, 0.0f, 1.0f);
     f("radius", e.radius, 0.0f, 64.0f);
     f("value", e.value, 0.0f, 1.0f);
+    if (a.contains("alpha")) e.alpha = argString(a, "alpha");
+    if (e.kind == MaskEffectKind::Pattern && (a.contains("alpha") || a.contains("kind")) && !loadPatternAlpha(e.alpha, error))
+        return false;
     if (a.contains("octaves")) e.octaves = std::clamp(int(argNumber(a, "octaves", e.octaves)), 1, 8);
     if (a.contains("seed")) e.seed = uint32_t(std::clamp(argNumber(a, "seed", e.seed), 0.0, 1e6));
     if (a.contains("enabled")) e.enabled = argBool(a, "enabled", true);
@@ -871,7 +979,7 @@ void registerLayerStackCommands(CommandRegistry& reg) {
     reg.add({"fill_layer",
              "Fill layers: a material laid over the whole Part through a mask of effects (generators reading the Mesh "
              "Maps: edge_wear, dirt, gradient, thickness, light_direction; noise in object space; the painted mask; "
-             "levels, blur, invert, fill). add makes one (with a generator, or full), set changes its material, effect "
+             "levels, blur, invert, fill, pattern). add makes one (with a generator, or full), set changes its material, effect "
              "adds or edits a mask effect (effect=<index>), remove_effect drops one, info describes it. Undoable; the "
              "layer re-evaluates when its settings, its painted mask or the Mesh Maps change.",
              {{"action", T::String, "add (default), set, effect, remove_effect, info.", false},
@@ -894,7 +1002,7 @@ void registerLayerStackCommands(CommandRegistry& reg) {
               {"level", T::Number, "Generator: how much it covers, 0-1.", false},
               {"softness", T::Number, "Generator: transition width, 0-1.", false},
               {"breakup", T::Number, "Generator: noise break-up, 0-2.", false},
-              {"scale", T::Number, "Noise feature size as a fraction of the Part (default 0.05).", false},
+              {"scale", T::Number, "Noise feature or Pattern tile size as a fraction of the Part (default 0.05; Pattern 0.15).", false},
               {"octaves", T::Number, "Noise octaves, 1-8.", false},
               {"seed", T::Number, "Noise seed.", false},
               {"contrast", T::Number, "Noise contrast.", false},

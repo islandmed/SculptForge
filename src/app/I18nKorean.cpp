@@ -2833,12 +2833,8 @@ constexpr Entry kKorean[] = {
     {"The base colour the Fill layer lays down.", "Fill 레이어가 적용하는 기본 색상입니다."},
     {"Paint on the model with this layer active (Alt erases)", "이 레이어가 활성화된 상태에서 모델에 페인팅합니다(Alt는 지우기)"},
     {"Add mask effect", "마스크 효과 추가"},
-    {"Add an effect to the bottom of the mask stack. Generators read the Mesh Maps: Edge Wear (convex edges), Dirt "
-     "(crevices), Gradient, Thickness (thin parts), Light Direction (surfaces facing up). Noise is in 3D, so it has "
-     "no UV seams. Paint lets you paint the mask with the Paint brush.",
-     "마스크 스택 하단에 효과를 추가합니다. 생성기는 Mesh Maps를 읽어옵니다: Edge Wear(볼록한 엣지), Dirt(틈새), Gradient, "
-     "Thickness(얇은 부분), Light Direction(위를 향하는 표면). Noise는 3D이므로 UV 심이 없습니다. Paint를 사용하면 Paint 브러시로 "
-     "마스크를 칠할 수 있습니다."},
+    {"Add an effect to the bottom of the mask stack. Generators read the Mesh Maps: Edge Wear (convex edges), Dirt (crevices), Gradient, Thickness (thin parts), Light Direction (surfaces facing up). Noise is in 3D, so it has no UV seams. Pattern tiles an alpha along the UVs and joins the island borders. Paint lets you paint the mask with the Paint brush.",
+     "마스크 스택 하단에 효과를 추가합니다. 생성기는 Mesh Maps를 읽어옵니다: Edge Wear(볼록한 엣지), Dirt(틈새), Gradient, Thickness(얇은 부분), Light Direction(위를 향하는 표면). Noise는 3D이므로 UV 심이 없습니다. 패턴은 UV를 따라 알파를 반복하고 아일랜드 경계를 잇습니다. Paint를 사용하면 Paint 브러시로 마스크를 칠할 수 있습니다."},
     // --- PanelForgeSpheres.cpp (tools/i18n/coverage.py) ---
     {"Add a Forge Sphere Part: one root sphere to block out a body, creature or plant from. Click a sphere to grow "
      "limbs from it, drag them into place and proportion, check the skin with Preview (A), then Make Mesh.",
@@ -7481,6 +7477,14 @@ constexpr Entry kKorean[] = {
      "더 미세한 노이즈 레이어를 겹칩니다(각 레이어는 2배 미세하고 강도는 절반)."},
     {"Make Noise",
      "노이즈 만들기"},
+    {"Pattern alpha",
+     "패턴 알파"},
+    {"The alpha tiled along the UVs: a built-in pattern, or the brush's alpha (load an image as the brush's alpha to use your own).",
+     "UV를 따라 반복되는 알파: 기본 패턴 또는 브러시의 알파(직접 만든 이미지는 브러시 알파로 불러오세요)."},
+    {"Through UVs",
+     "UV 따라"},
+    {"Tiles the alpha along the Part's UVs instead of from three sides, and joins the island borders so no seam shows. Needs UVs (Tool > UV > Unwrap).",
+     "세 방향 대신 파트의 UV를 따라 알파를 반복하고 아일랜드 경계를 이어 이음새가 보이지 않게 합니다. UV가 필요합니다(Tool > UV > Unwrap)."},
     {"Mask Magnify",
      "마스크 증폭"},
     {"Mask by noise",

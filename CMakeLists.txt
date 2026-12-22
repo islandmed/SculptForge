@@ -196,6 +196,7 @@ add_library(sculptforge_core STATIC
   src/core/Skeleton.cpp
   src/core/Deform.cpp
   src/core/Noise.cpp
+  src/core/UvBridge.cpp
   src/core/DisplaceMap.cpp
   src/core/BigHeight.cpp
   src/core/BigImageExr.cpp
