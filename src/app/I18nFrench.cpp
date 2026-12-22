@@ -9919,7 +9919,7 @@ constexpr Entry kFrench[] = {
     {"Reset gizmo orientation",
      "Réinitialiser l'orientation du gizmo"},
     {"Shift snaps (15 deg, grid, 10%). Alt+drag the gizmo: move it only, an arrow turns it. Alt+click the model: pivot there.",
-     "Shift magnétise (15 degrés, grille, 10 %). Alt+glisser sur le gizmo : le déplace seul, une flèche l'oriente. Alt+cliquer sur le modèle : place le pivot à cet endroit."},
+     "Shift magnétise (15 degrés, grille, 10%). Alt+glisser sur le gizmo : le déplace seul, une flèche l'oriente. Alt+cliquer sur le modèle : place le pivot à cet endroit."},
     {"Turn the axes back to the world's (or the surface's), as they were before Alt+drag turned them. The pivot and the model stay where they are.",
      "Ramenez les axes sur ceux du monde (ou de la surface), tels qu'ils étaient avant que Alt+glisser ne les oriente. Le pivot et le modèle restent où ils sont."},
     {"Turn the gizmo's axes back to the world's (or the surface's, with Surface) after Alt+drag turned them. The pivot and the model stay where they are.",

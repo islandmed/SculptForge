@@ -9665,7 +9665,7 @@ constexpr Entry kRussian[] = {
     {"Pivot at the centre of mass: where the Part's surface balances (every triangle by its area), whatever the mask.",
      "Опорная точка в центре масс: там, где уравновешивается поверхность Детали (с учётом площади каждого треугольника), независимо от маски."},
     {"Pivot at the centre of the mask's border, the ring where masked meets free: turn a limb about its joint. With no mask border it stays at the centre of what moves.",
-     "Опорная точка в центре границы маски — кольца, где маскированная область встречается со свободной: удобно поворачивать конечность вокруг сустава. Если границы маски нет, точка остаётся в центре перемещаемой области."},
+     "Опорная точка в центре границы маски (кольца, где маскированная область встречается со свободной): удобно поворачивать конечность вокруг сустава. Если границы маски нет, точка остаётся в центре перемещаемой области."},
     {"Pivot at the centre of the masked zone (the middle of its bounds). With nothing masked it stays at the centre of what moves.",
      "Опорная точка в центре маскированной области (в середине её границ). Если ничего не замаскировано, точка остаётся в центре перемещаемой области."},
     {"Pivot at the centre of what moves: the Part, or its unmasked part (the default).",

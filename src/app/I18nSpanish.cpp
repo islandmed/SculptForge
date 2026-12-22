@@ -8973,7 +8973,7 @@ constexpr Entry kSpanish[] = {
     {"Reset gizmo orientation",
      "Restablecer orientación del gizmo"},
     {"Shift snaps (15 deg, grid, 10%). Alt+drag the gizmo: move it only, an arrow turns it. Alt+click the model: pivot there.",
-     "Shift ajusta (15 grados, cuadrícula, 10 %). Alt+arrastrar el gizmo: solo lo mueve; una flecha lo gira. Alt+clic en el modelo: coloca el pivote ahí."},
+     "Shift ajusta (15 grados, cuadrícula, 10%). Alt+arrastrar el gizmo: solo lo mueve; una flecha lo gira. Alt+clic en el modelo: coloca el pivote ahí."},
     {"Turn the axes back to the world's (or the surface's), as they were before Alt+drag turned them. The pivot and the model stay where they are.",
      "Devuelva los ejes a los del mundo (o los de la superficie), tal como estaban antes de girarlos con Alt+arrastrar. El pivote y el modelo permanecen donde están."},
     {"Turn the gizmo's axes back to the world's (or the surface's, with Surface) after Alt+drag turned them. The pivot and the model stay where they are.",
