@@ -77,6 +77,7 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
         sym += "; Target Quads " + std::to_string(st.targetAsked) + " raised to " + std::to_string(st.targetUsed) +
                " (this shape needs about that many quads for a clean layout)";
     if (st.legacyForHoles) sym += "; Quad Remesh 2 left holes in this closed model, so the Legacy method's closed result is used";
+    else if (st.newHolesClosed) sym += "; closed " + std::to_string(st.newHolesClosed) + " open edges of holes the remesh made (the model's own openings are kept)";
     else if (st.holesClosed) sym += "; closed " + std::to_string(st.holesClosed) + " open edges the remesh left in this closed model";
     if (st.fusedPieces) sym += "; fused " + std::to_string(st.fusedPieces) + " overlapping pieces into one surface first";
     if (st.guides) sym += "; followed " + std::to_string(st.guides) + (st.guides == 1 ? " guide" : " guides");
