@@ -1300,6 +1300,8 @@ void App::gizmoRelease() {
         updateTitle();
         return;
     }
+    if (gizmo_.pivotOnly && h >= H::MoveX && h <= H::MoveZ && !readout.empty())
+        status_ = "Gizmo turned (" + readout + "): the model stayed; Reset gizmo orientation puts the axes back";
     if (gizmo_.pivotOnly || (gizmo_.sessions.empty() && gizmo_.wholeParts.empty())) return;
     using SK = GizmoState::ScaleKind;
     const SK kind = std::exchange(gizmo_.scaleKind, SK::Plain);

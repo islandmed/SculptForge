@@ -15,11 +15,11 @@ expect_value can_undo == 0
 hold alt
 gizmo_drag move_x 0 60 0.5 keep
 expect_value gizmo_turned == 1
-expect_status Aim X
 shot aim-mid-drag
 release
 hold none
 wait 0.1
+expect_status Gizmo turned
 expect_value gizmo_turned == 1
 expect_value gizmo_axis_y_y < 0.999
 expect_value moved == 0
