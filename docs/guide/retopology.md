@@ -112,6 +112,11 @@ the result are exactly symmetric. The result is the same every time for the same
 
 ![The lion scan at 5,000 quads. Left: the legacy method, 1,028 poles. Right: Quad Remesh 2, 199 poles, with loops along the mane and round the muzzle and a clean box on the base](images/qremesh2-compare.jpg)
 
+**A checked result.** Every Quad Remesh result is counted against your sculpt before it replaces the Part: loose
+pieces, holes the model doesn't have, folds and distance. A torn Quad Remesh 2 result is redone with the legacy method
+and the better one is kept. If both are torn, the Part stays as it was and the status line says so, with what helps:
+Symmetry on a symmetric model, or a lower Target. Your Target is never changed for you.
+
 Compared with the legacy method on the same models and targets, Quad Remesh 2 has a quarter to a fiftieth of the
 poles at the same distance to the sculpt (poles, then the mean angle of quad corners off 90 degrees, then the mean
 distance in % of the model's size; legacy first):
