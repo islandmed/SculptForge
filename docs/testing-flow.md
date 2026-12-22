@@ -504,9 +504,10 @@ pushed, also when the full suite of the batch is reused. A hotfix skips it only 
 suite (no engine code); the stage prints that. By hand: `SF_PC_HOST=sfwin SF_NO_CACHE=1 ~/Work/.sf/pc.sh . -L '^timing$'`, on the Mac with
 `SF_NEED=os=macos` in place of `SF_PC_HOST=sfwin`.
 
-- **Red** = over the limit: fix the slowdown, never the limit. No rerun, no cache.
+- **Red** = over the limit on a quiet machine: final. Fix the slowdown, never the limit. No rerun, no cache.
 - **NOT RUN** = other programs used more than 2 cores (Windows' own counter, so programs outside WSL count too), or the load could
-  not be read. That is no pass: on the PC the stage stops until it has run once. It waits 3 minutes for a quiet machine first.
+  not be read. That is no pass: on the PC the stage stops until it has run once. It waits 3 minutes for a quiet machine first, and
+  when the machine gets busy during a pass it waits for quiet and measures again, three passes at most.
 - **The Mac** (tools/release/mac_timing.sh) is there for a slowdown that shows on macOS alone. It runs beside the PC's part of the stage, in
   a checkout of its own. Red stops the stage. Asleep, busy or not through when the PC is does not, but the stage says NOT RUN for it,
   once more at its end, never green. Two stages in a row without a run wake the release owner.

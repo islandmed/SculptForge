@@ -7,7 +7,8 @@ number they print, and says one of:
   red      exit 1   a test failed (or didn't run: renamed or removed) on a quiet machine
   NOT RUN  exit 3   the machine was busy (it never got quiet within --wait seconds, or got busy during the run) or its load could not
                     be read. The numbers mean nothing then: never a pass, and never blamed on the code.
-Nothing is retried. ctest has it as `timing_gate` (label timing) only on the maintainers' PC and on a Mac that is no hosted runner:
+A pass during which the machine got busy says nothing: it waits for quiet and measures again, at most TRIES times in all and within LIMIT
+seconds. That is for NOT RUN only: a red from a quiet machine is final, and only a quiet pass can be green. ctest has it as `timing_gate` (label timing) only on the maintainers' PC and on a Mac that is no hosted runner:
 scripts/release.sh --stage runs it on both, as a slowdown can show on one system alone.
 The load is the whole machine's: under WSL Windows' own counter (typeperf), as /proc/stat there only sees the Linux side; top on macOS.
   timing_gate.py --self-test
@@ -20,6 +21,8 @@ TESTS = [
     "nightly_qremesh_small_mesh_at_the_defaults_is_fast",
 ]
 BUSY = 2.0  # cores other programs may use
+TRIES = 3
+LIMIT = 540  # seconds for all tries (ctest stops timing_gate at 600)
 TYPEPERF = "/mnt/c/Windows/System32/typeperf.exe"
 GREEN, RED, NOT_RUN = 0, 1, 3
 
@@ -98,19 +101,32 @@ def verdict(out, others):
     return GREEN, f"{len(TESTS)} tests at their own limits, other programs used {others:.1f} cores"
 
 
-def gate(exe, wait, load=busy_cores, run=run_tests, sleep=time.sleep):
-    end = time.time() + wait
-    while True:
-        busy = load()
-        if busy is not None and busy <= BUSY:
-            break
-        if time.time() >= end:
-            return NOT_RUN, "the machine's load could not be read" if busy is None else f"{busy:.1f} cores busy, not quiet within {wait:g} s"
-        sleep(5)
-    print(f"timing gate: quiet ({busy:.1f} cores busy)", flush=True)
-    out, others = run(exe)
-    print(out, flush=True)
-    return verdict(out, others)
+def gate(exe, wait, load=busy_cores, run=run_tests, sleep=time.sleep, clock=time.time):
+    """(exit code, why). `took` = the longest pass so far: no wait and no further pass that would go past LIMIT."""
+    last, took, busy_run = clock() + LIMIT, 0.0, ""
+    for n in range(1, TRIES + 1):
+        t0 = clock()
+        end = min(t0 + wait, last - took)
+        while True:
+            busy = load()
+            if busy is not None and busy <= BUSY:
+                break
+            if clock() >= end:
+                why = "the machine's load could not be read" if busy is None else f"{busy:.1f} cores busy, not quiet within {clock() - t0:.0f} s"
+                return NOT_RUN, why + (f" (before that: {busy_run})" if busy_run else "")
+            sleep(5)
+        print(f"timing gate: quiet ({busy:.1f} cores busy), pass {n} of at most {TRIES}", flush=True)
+        t0 = clock()
+        out, others = run(exe)
+        took = max(took, clock() - t0)
+        print(out, flush=True)
+        code, why = verdict(out, others)
+        if code != NOT_RUN:
+            return code, why
+        busy_run = why
+        if n == TRIES or clock() + took > last:
+            return NOT_RUN, why + (f", in each of {n} passes" if n > 1 else "")
+        print(f"timing gate: pass {n} does not count: {why}; measuring again once it is quiet", flush=True)
 
 
 def self_test():
@@ -129,6 +145,24 @@ def self_test():
     assert gate("x", 0, quiet, lambda e: (ok, None))[0] == NOT_RUN
     assert gate("x", 0, lambda: 5.0, no)[0] == NOT_RUN
     assert gate("x", 0, lambda: None, no)[0] == NOT_RUN
+    def passes(*runs):  # the runs one after the other: (verdict, how many were taken)
+        left = list(runs)
+        return gate("x", 0, quiet, lambda e: left.pop(0))[0], len(runs) - len(left)
+    assert passes((bad, 2.6), (ok, 0.3), (bad, 0.3)) == (GREEN, 2), "busy, then green on a quiet machine"
+    assert passes((ok, 2.6), (bad, 0.3), (ok, 0.3)) == (RED, 2), "busy, then red on a quiet machine"
+    assert passes((bad, 0.3), (ok, 0.3)) == (RED, 1), "a red on a quiet machine was measured again"
+    assert passes((ok, 2.6), (bad, 2.6), (ok, None), (ok, 0.3)) == (NOT_RUN, 3), "more than three passes, or a busy one counted"
+    now = [0.0]
+    def slow(e):  # 300 s a pass: a second one would go past LIMIT
+        now[0] += 300
+        return ok, 2.6
+    assert gate("x", 0, quiet, slow, clock=lambda: now[0])[0] == NOT_RUN and now[0] == 300, "a pass past the time limit"
+    loads = iter([1.0] + [5.0] * 1000)
+    now[0] = 0.0
+    def tick(s):
+        now[0] += s
+    code, why = gate("x", 180, lambda: next(loads), lambda e: (tick(60), (ok, 2.6))[1], tick, lambda: now[0])
+    assert code == NOT_RUN and "before that: other programs used 2.6" in why and now[0] <= 245, (why, now)
     loads = iter([5.0, None, 1.0])
     assert gate("x", 60, lambda: next(loads), lambda e: (ok, 0.0), lambda s: None)[0] == GREEN, "it did not wait for quiet"
     assert typeperf_percent('\r\n"(PDH-CSV 4.0)","\\\\PC\\x"\r\n"12/22/2026 04:36:02.843","53.5"\r\n"12/22/2026 04:36:05.2"," 1.5"\r\nExiting') == [53.5, 1.5]
