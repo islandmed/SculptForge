@@ -184,17 +184,19 @@ PROMOTE_LOCK="$(git rev-parse --git-common-dir)/sf-promoting"
 # Staging holds main the same way while it runs (sf-staging, same format): the queue's auto-merges and site-lane pushes
 # wait for it, so a green stage doesn't end in "main moved" (0.11.14: a queue.html edit restarted the stage).
 STAGING_LOCK="$(git rev-parse --git-common-dir)/sf-staging"
-# Releases go out in batches (owner 12-21): no stage of any version, hotfixes too, without input's go for that version. The go is a file
-# input writes, one line "input: <why>"; nobody else writes it. Checked before the locks and hold-main. SF_BATCH_GO: the folder (tests).
+# Releases go out in batches (owner 12-21): no stage and no new tag of any version, hotfixes and betas too, without input's go for that
+# version. The go is a file input writes, one line "input: <why>"; nobody else writes it. A stage asks before the locks and hold-main, step
+# tag again (a bump landed with --only bump --staged, or a beta, never went through --stage). SF_BATCH_GO: the folder (tests).
 BATCH_GO=${SF_BATCH_GO:-$HOME/Work/.sf/state/batch-go}
-if [ $MODE = stage ]; then
+batch_go() {
     if ! grep -qE '^input: *[^ ]' "$BATCH_GO/$V" 2>/dev/null; then
         printf '%s\n' "no go for $V: releases go out in batches, when input says so ($BATCH_GO/$V is missing or has no \"input: <why>\" line)" \
             "  approved branches keep landing on main without a release; ask input (a crash, lost work, a security hole or a store blocker can't wait)" >&2
         exit 2
     fi
     echo "   go for $V: $(grep -m1 -E '^input: ' "$BATCH_GO/$V")"
-fi
+}
+[ $MODE != stage ] || batch_go
 if [ $MODE != stage ] && [ -z "$STAGED" ]; then
     echo "$$ $(cut -d' ' -f22 /proc/$$/stat 2>/dev/null || echo 0) $V" > "$PROMOTE_LOCK"
     trap 'rm -rf "$work"; [ "$(cut -d" " -f1 "$PROMOTE_LOCK" 2>/dev/null)" = $$ ] && rm -f "$PROMOTE_LOCK"' EXIT
@@ -986,7 +988,7 @@ signpath_watch() {
         sleep 90
     done
 }
-NOTES_TESTS='ui_whats_new|ui_guide|ui_quick_tour|ui_touch_dismiss|ui_touch_phone_cards|release_|tour_|marks'
+NOTES_TESTS='discord_announce|android_fastlane_changelog|guide_|ui_whats_new|ui_guide|ui_quick_tour|ui_touch_dismiss|ui_touch_phone_cards|release_|tour_|marks'
 step_stage() {
     local sha c with=${STAGE_WITH-}
     sha=$(git rev-parse HEAD)
@@ -1025,9 +1027,10 @@ step_stage() {
     fi
     # The tests that read the release's own words, on the PC before anything is pushed: 0.16.20's one What's New card broke a UI test and
     # the stage said so only after 100 minutes of CI. Also when the full PC suite is reused above (that run had the notes unwritten).
-    # A hotfix ran T0 full on its head. STAGE_NOTES_TEST: another command, or empty for none (tests); an unreachable PC (exit 3) goes on.
+    # A hotfix ran T0 full on its head. STAGE_NOTES_TEST: another command, or empty for none; an empty STAGE_WITH (tests) means none
+    # too, a STAGE_WITH that names a suite does not. An unreachable PC (exit 3) goes on.
     local notes=${STAGE_NOTES_TEST-} nrc=0
-    if [ -z "${STAGE_NOTES_TEST+x}${STAGE_WITH+x}" ] && [ -z "$HOTFIX" ] && [ -x "$HOME/Work/.sf/pc.sh" ]; then
+    if [ -z "${STAGE_NOTES_TEST+x}" ] && [ -n "${STAGE_WITH-default}" ] && [ -z "$HOTFIX" ] && [ -x "$HOME/Work/.sf/pc.sh" ]; then
         notes="$HOME/Work/.sf/pc.sh . -R '^($NOTES_TESTS)'"
     fi
     if [ -n "$notes" ]; then
@@ -1170,6 +1173,7 @@ step_ci() {
 
 step_tag() {
     if gh api "repos/$REPO/git/ref/tags/$T" >/dev/null 2>&1; then ok "$T is already pushed"; return; fi
+    batch_go
     local sha
     sha=$(git rev-parse HEAD)
     if [ -n "$HOTFIX" ]; then # the tag goes on exactly the staged hotfix head, which is staging (main did not move)
