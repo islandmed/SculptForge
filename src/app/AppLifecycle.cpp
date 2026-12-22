@@ -12,10 +12,13 @@
 
 #include <SDL3/SDL_init.h>
 
+#include <filesystem>
+
 namespace sf {
 
 namespace {
 constexpr uint32_t kPendingBackground = 1u, kPendingForeground = 2u, kPendingLowMemory = 4u;
+std::filesystem::path fsPath(const std::string& utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
 }
 
 bool SDLCALL App::lifecycleWatch(void* self, SDL_Event* e) {
@@ -46,9 +49,8 @@ bool SDLCALL App::lifecycleWatch(void* self, SDL_Event* e) {
 
 void App::lifecycleWatchStart(bool on) {
 #ifndef SF_IOS
-    if (on && !lifecycleWatching_) SDL_AddEventWatch(&App::lifecycleWatch, this);
-    if (!on && lifecycleWatching_) SDL_RemoveEventWatch(&App::lifecycleWatch, this);
-    lifecycleWatching_ = on;
+    if (on && !lifecycleWatching_) lifecycleWatching_ = SDL_AddEventWatch(&App::lifecycleWatch, this);
+    if (!on && lifecycleWatching_) SDL_RemoveEventWatch(&App::lifecycleWatch, this), lifecycleWatching_ = false;
 #else
     (void)on;
 #endif
@@ -60,6 +62,9 @@ bool App::lifecycleRun() {
     if (pending & kPendingBackground) saveForBackground();
     if (pending & (kPendingBackground | kPendingLowMemory)) trimProcessMemory();
     if (pending & kPendingForeground) {
+        // In front again: an end from here on is a crash until the next background save (the marker is that save's: BackgroundRestore.h).
+        std::error_code ec;
+        if (!prefDir_.empty()) std::filesystem::remove(fsPath(prefDir_ + "background_saved"), ec);
         setPerfSessionAsleep(false);
         storeForeground(true); // (a Play build: the purchases may have changed meanwhile; PanelStoreMembership.cpp)
     }

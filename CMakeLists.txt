@@ -3311,7 +3311,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME portable_data COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sculptforge>
              -DDIR=${CMAKE_CURRENT_BINARY_DIR}/portable-data-test -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/portable_data.cmake)
     # The Welcome back card stays unanswered until restored or declined, across quits, kills and autosaves (the real app and
-    # UI test runs on one settings folder: tests/recovery/check_recovery_card.py; three parts, each well under the 20 s budget).
+    # UI test runs on one settings folder: tests/recovery/check_recovery_card.py; each part well under the 20 s budget).
     if(UNIX AND NOT APPLE AND Python3_Interpreter_FOUND)
       foreach(half answer answered held copies background)
         add_test(NAME ui_recovery_unanswered_${half} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery/check_recovery_card.py

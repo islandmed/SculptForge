@@ -5919,8 +5919,8 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         run([this, verb = found->second] {
             app_.projectTest_ = true;
             if (verb == StepVerb::AppBackground) {
-#ifndef SF_IOS // SDL's own calls, as Android's pause makes them: they reach the app only through its watcher (AppLifecycle.cpp)
-                SDL_OnApplicationWillEnterBackground();
+#ifndef SF_IOS // SDL's own call, as Android's pause makes it: it reaches the app only through its watcher (AppLifecycle.cpp). (Not
+                // the WillEnter one: it marks the window minimised and drops the keyboard focus, which a shared --ui-serve window would keep.)
                 SDL_OnApplicationDidEnterBackground();
 #else
                 app_.saveForBackground();
@@ -5935,7 +5935,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::AppForeground: {
 #ifndef SF_IOS // (as Android's resume: the loop does the rest, AppLifecycle.cpp)
-        run([] { SDL_OnApplicationWillEnterForeground(), SDL_OnApplicationDidEnterForeground(); });
+        run([] { SDL_OnApplicationDidEnterForeground(); });
 #else
         run([this] { app_.setPerfSessionAsleep(false), app_.storeForeground(true); });
 #endif

@@ -243,4 +243,11 @@ if group == "background":
     # Ended in the background is no crash: the work comes back without the Welcome back card (BackgroundRestore.h).
     ui("back", NO_CARD + "wait_idle 10\nexpect_value triangles == 5120\nexpect_value dirty == 1\nshot restored\n")
 
+    case = "to the background, back in front, then ended"
+    print(f"-- {case}")  # (in front again an end is a crash: the card asks, nothing is restored without a word)
+    ui("returned", "wait_idle 5\napp_background\nwait 0.3\napp_foreground\n")
+    if (data / "background_saved").is_file():
+        sys.exit(f"{case}: the background_saved marker outlived the return")
+    ui("returned-next", CARD)
+
 print("ok")

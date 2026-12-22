@@ -168,7 +168,10 @@ struct StartupTimer {
 } // namespace
 
 App::App() = default;
-App::~App() { dialogs::setSaveNamer(nullptr, nullptr); }
+App::~App() {
+    lifecycleWatchStart(false); // (an init that failed half-way: no shutdown)
+    dialogs::setSaveNamer(nullptr, nullptr);
+}
 
 bool App::usesProfileThreads(const AppOptions& options) {
     const bool recording = !options.recordPath.empty() || !options.uiTest.empty();
@@ -271,7 +274,6 @@ bool App::init(const AppOptions& options) {
         return false;
     }
     mainWindowHidden_ = splashEnabled_;
-    lifecycleWatchStart(true); // to the background and back: SDL tells watchers only (AppLifecycle.cpp)
     wintab_.open(window_); // Windows: pressure from a tablet driver without Windows Ink (Wintab.h)
     // Focused from the start when the window system says so: the FOCUS_GAINED event can come before the loop runs.
     windowFocused_ = (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0;
@@ -483,6 +485,7 @@ bool App::init(const AppOptions& options) {
         splitSetMode(std::atoi(v));
     splashCheckpoint();
     initialised_ = true;
+    lifecycleWatchStart(true); // to the background and back: SDL tells watchers only (AppLifecycle.cpp; not before all is set up)
     return true;
 }
 
