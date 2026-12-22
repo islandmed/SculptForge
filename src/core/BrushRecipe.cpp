@@ -139,6 +139,14 @@ void BrushRecipe::clamp() {
     if (description.size() > 500) description.resize(500);
 }
 
+BrushRecipe BrushRecipe::blank(std::string name) {
+    BrushRecipe r;
+    r.name = std::move(name);
+    r.depth = 0.0f;
+    r.planeAmount = 0.0f;
+    return r;
+}
+
 Json BrushRecipe::toJson() const {
     BrushRecipe r = *this;
     Json j = Json::object();

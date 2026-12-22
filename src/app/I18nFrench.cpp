@@ -9892,6 +9892,14 @@ constexpr Entry kFrench[] = {
     {"Build", "Ajouter"},
     {"Carve", "Creuser"},
     {"Trim", "Rogner"},
+    {"New blank brush",
+     "Nouvelle brosse vierge"},
+    {"A new custom brush with every effect at zero: a stroke changes nothing until you raise a value in its recipe, which opens below.",
+     "Une nouvelle brosse personnalisée avec tous les effets à zéro : un trait ne change rien tant que vous n'augmentez pas une valeur de sa recette, qui s'ouvre en dessous."},
+    {"Icon Size",
+     "Taille des icônes"},
+    {"Icon Size, Rows and folding for this brush list.",
+     "Taille des icônes, rangées et repli de cette liste de brosses."},
 };
 
 } // namespace

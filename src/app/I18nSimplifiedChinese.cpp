@@ -8452,6 +8452,14 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Build", "堆积"},
     {"Carve", "挖刻"},
     {"Trim", "修剪"},
+    {"New blank brush",
+     "新建空白笔刷"},
+    {"A new custom brush with every effect at zero: a stroke changes nothing until you raise a value in its recipe, which opens below.",
+     "所有效果均为零的新自定义笔刷：在下方打开的配方中调高某个数值之前，笔触不会改变任何东西。"},
+    {"Icon Size",
+     "图标大小"},
+    {"Icon Size, Rows and folding for this brush list.",
+     "此笔刷列表的图标大小、行数和折叠。"},
 };
 
 } // namespace

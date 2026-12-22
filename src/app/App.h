@@ -1699,6 +1699,7 @@ private:
     // with its right-click menu, paste (Ctrl+V), and saving Brush Lab edits a moment after the last change.
     void initBrushLibrary();
     void drawCustomBrushes();
+    void newBlankBrush(); // Brush > New blank brush (Pickers.cpp): made, picked, saved, its recipe opened
     void drawBrushLibraryPopups();
     void pasteBrush();
     void installBrushFile(const std::string& path); // opened, dropped or chosen .sfbrush files

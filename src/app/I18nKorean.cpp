@@ -8793,6 +8793,14 @@ constexpr Entry kKorean[] = {
     {"Build", "쌓기"},
     {"Carve", "파내기"},
     {"Trim", "다듬기"},
+    {"New blank brush",
+     "새 빈 브러시"},
+    {"A new custom brush with every effect at zero: a stroke changes nothing until you raise a value in its recipe, which opens below.",
+     "모든 효과가 0인 새 사용자 브러시입니다. 아래에 열리는 레시피에서 값을 올리기 전까지는 스트로크해도 아무것도 바뀌지 않습니다."},
+    {"Icon Size",
+     "아이콘 크기"},
+    {"Icon Size, Rows and folding for this brush list.",
+     "이 브러시 목록의 아이콘 크기, 줄 수, 접기."},
 };
 
 } // namespace

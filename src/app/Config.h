@@ -73,6 +73,10 @@ struct UiPrefs {
     bool emulateNumpad = false; // Blender style: the 1-9 and 0 keys above the letters act as the numpad (laptops)
     // The order of the asset lists (core/ListSort.h ids "az", "recent", "pack"): brushes, alphas, materials, Library.
     std::string brushSort = "az", alphaSort = "az", materialSort = "az", librarySort = "az";
+    // Sculpt > Brush's grid (View, beside Sort): tile edge in px before the UI scale (0 = the largest, the usual size),
+    // visible rows per section (0 = all, 1-4 scroll) and the folded sections' titles.
+    int brushIconSize = 0, brushRows = 0;
+    std::vector<std::string> brushFolded;
     std::vector<std::string> importedAlphas; // image files loaded as an alpha (Load image...): listed in the Alpha picker until removed
     std::string brushSet; // the brush set last switched to (#143): its shelf comes back at the next start; "" = none
     bool rightClickQuickMenu = true; // a right click on the canvas (no drag) opens the QuickMenu (#22)

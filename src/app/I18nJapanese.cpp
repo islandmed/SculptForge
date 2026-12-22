@@ -9663,6 +9663,14 @@ constexpr Entry kJapanese[] = {
     {"Build", "盛り付け"},
     {"Carve", "彫り込み"},
     {"Trim", "トリム"},
+    {"New blank brush",
+     "新しい空のブラシ"},
+    {"A new custom brush with every effect at zero: a stroke changes nothing until you raise a value in its recipe, which opens below.",
+     "すべての効果がゼロの新しいカスタムブラシです。下に開くレシピで値を上げるまで、ストロークしても何も変わりません。"},
+    {"Icon Size",
+     "アイコンサイズ"},
+    {"Icon Size, Rows and folding for this brush list.",
+     "このブラシ一覧のアイコンサイズ、行数、折りたたみ。"},
 };
 
 } // namespace

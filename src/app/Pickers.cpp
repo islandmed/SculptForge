@@ -317,7 +317,8 @@ bool AssetTile(const char* id, ImTextureID texture, const char* glyph, const std
         lines.push_back(line);
     } else
         lines.push_back(label);
-    const float labelH = lineH * float(lines.size()) - (lines.size() > 1 ? 2.0f : 0.0f);
+    if (labelLines == 0) lines.clear(); // (tiles too small for a name: the hover card says it)
+    const float labelH = lines.empty() ? 0.0f : lineH * float(lines.size()) - (lines.size() > 1 ? 2.0f : 0.0f);
     const ImVec2 size(thumbSize, thumbSize + labelH);
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const bool clicked = ImGui::InvisibleButton(id, size);
@@ -710,6 +711,25 @@ void PickerUi::select(App& app, const BrushItem& item) {
     if (!left.empty()) app.status_ = "Left " + left + ". " + app.status_;
 }
 
+void App::newBlankBrush() {
+    auto taken = [this](const std::string& n) {
+        return std::any_of(doc_.brushes.begin(), doc_.brushes.end(), [&](const BrushRecipe& b) { return b.name == n; });
+    };
+    std::string name = "New brush";
+    for (int i = 2; taken(name); ++i) name = "New brush " + std::to_string(i);
+    flushBrushEdits();
+    const int index = doc_.addBrush(BrushRecipe::blank(name));
+    saveBrushEdits(index); // kept in the library at once, so it is there after a restart
+    BrushItem item;
+    item.kind = BrushItem::Kind::Recipe;
+    item.name = name;
+    item.index = index;
+    PickerUi::select(*this, item);
+    auto& open = layout_.openSubpalettes;
+    if (std::find(open.begin(), open.end(), "brush.recipe") == open.end()) open.push_back("brush.recipe");
+    revealSection_ = "brush.recipe";
+}
+
 ImTextureID PickerUi::thumbnail(App& app, const BrushItem& item) {
     switch (item.kind) {
     case BrushItem::Kind::Type:
@@ -732,15 +752,41 @@ ImTextureID PickerUi::thumbnail(App& app, const BrushItem& item) {
 void drawBrushGrid(App& app, GridMode mode) {
     State& s = st();
     const bool popup = mode == GridMode::Popup;
-    const float tile = pickerTilePx(app.uiScale_);
+    const float fullTile = pickerTilePx(app.uiScale_);
+    // The palette's own Icon Size (View): 10 px up to the usual size; a finger keeps a 44 px target.
+    float tile = fullTile;
+    if (!popup && app.uiPrefs_.brushIconSize > 0)
+        tile = std::clamp(float(app.uiPrefs_.brushIconSize) * app.uiScale_,
+                          std::min((app.touchLayout() ? 44.0f : 10.0f) * app.uiScale_, fullTile), fullTile);
+    const int labelLines = tile < std::min(40.0f * app.uiScale_, fullTile) ? 0 : 1;
     const std::vector<BrushItem> items = PickerUi::brushItems(app, true);
 
     if (!popup) {
-        ImGui::SetNextItemWidth(-SortMenuWidth());
+        const ImGuiStyle& st = ImGui::GetStyle();
+        const std::string view = std::string(ICON_LC_SLIDERS_HORIZONTAL " ") + tr("View") + "##brushview";
+        const float viewW = ImGui::CalcTextSize(view.c_str(), nullptr, true).x + st.FramePadding.x * 2.0f + st.ItemSpacing.x;
+        ImGui::SetNextItemWidth(-(SortMenuWidth() + viewW));
         ImGui::InputTextWithHint("##brushfilter", tr(ICON_LC_SEARCH "  Filter brushes"), paletteFilter,
                                  sizeof paletteFilter);
         ImGui::SameLine();
         SortMenu("brushsort", app.uiPrefs_.brushSort);
+        ImGui::SameLine();
+        if (ImGui::SmallButton(view.c_str())) ImGui::OpenPopup("##brushviewpop");
+        ui::HelpText("View", nullptr, "Icon Size, Rows and folding for this brush list.", "Brush");
+        if (ImGui::BeginPopup("##brushviewpop")) {
+            const int largest = int(std::lround(fullTile / app.uiScale_));
+            int size = app.uiPrefs_.brushIconSize > 0 ? std::min(app.uiPrefs_.brushIconSize, largest) : largest;
+            ImGui::SetNextItemWidth(220.0f * app.uiScale_);
+            if (ImGui::SliderInt("##brushiconsize", &size, app.touchLayout() ? std::min(44, largest) : 10, largest,
+                                 (std::string(tr("Icon Size")) + " %d").c_str(), ImGuiSliderFlags_AlwaysClamp))
+                app.uiPrefs_.brushIconSize = size >= largest ? 0 : size;
+            int rows = app.uiPrefs_.brushRows;
+            const std::string rowsText = std::string(tr("Rows")) + (rows ? " %d" : std::string(": ") + tr("All"));
+            ImGui::SetNextItemWidth(220.0f * app.uiScale_);
+            if (ImGui::SliderInt("##brushrows", &rows, 0, 4, rowsText.c_str(), ImGuiSliderFlags_AlwaysClamp))
+                app.uiPrefs_.brushRows = rows;
+            ImGui::EndPopup();
+        }
     }
     const std::string typed = popup ? s.typed : typedName(paletteFilter);
     // What typing matches: an Insert tile also answers to "insert" and "kitbash" ("Insert Sphere", "Creature bones kitbash").
@@ -841,9 +887,9 @@ void drawBrushGrid(App& app, GridMode mode) {
     }
 
     const int columns = columnsFor(tile, mode);
-    auto drawItem = [&](size_t i, int& column, const char* section) {
+    auto drawItem = [&](size_t i, int& column, const char* section, int across) {
         const BrushItem& b = items[i];
-        tileGrid(column, columns);
+        tileGrid(column, across);
         char badge[2] = {0, 0};
         for (const auto& [c, idx] : badges)
             if (idx == i) badge[0] = char(std::toupper(static_cast<unsigned char>(c)));
@@ -857,7 +903,7 @@ void drawBrushGrid(App& app, GridMode mode) {
         const std::string label = b.kind == BrushItem::Kind::Insert ? std::string(tr(b.name.c_str())) : b.name; // (the shapes and sets are named in the tables)
         const bool shape = b.kind == BrushItem::Kind::Insert && b.path.rfind("shape:", 0) == 0; // drawn with its own icon below
         const bool picked = AssetTile(id.c_str(), tex, shape ? nullptr : glyph, label, tile, PickerUi::isActive(app, b),
-                                      badge[0] ? badge : nullptr, b.kind == BrushItem::Kind::File);
+                                      badge[0] ? badge : nullptr, b.kind == BrushItem::Kind::File, labelLines);
         if (shape) {
             const ImVec2 at = ImGui::GetItemRectMin();
             const float icon = tile * 0.56f;
@@ -938,7 +984,7 @@ void drawBrushGrid(App& app, GridMode mode) {
         for (const std::string& rid : s.recent)
             for (size_t i = 0; i < items.size(); ++i)
                 if (items[i].id() == rid) {
-                    drawItem(i, column, "recent");
+                    drawItem(i, column, "recent", columns);
                     break;
                 }
     }
@@ -984,12 +1030,47 @@ void drawBrushGrid(App& app, GridMode mode) {
             if (sec.match(items[i])) in.push_back(i);
         if (sec.title == "Insert") std::sort(in.begin(), in.end()); // the shapes, Insert set..., the built-in sets: not A-Z
         if (in.empty()) continue;
-        sectionHeader(sec.title.c_str());
+        auto& folded = app.uiPrefs_.brushFolded;
+        const bool foldable = !popup && typed.empty(); // (a filter shows every match)
+        const bool shut = foldable && std::find(folded.begin(), folded.end(), sec.title) != folded.end();
+        if (foldable) {
+            // The whole line folds and unfolds: an arrow, the name, how many, and the word for what a click does.
+            const std::string head = std::string(shut ? ICON_LC_CHEVRON_RIGHT : ICON_LC_CHEVRON_DOWN) + "  " +
+                                     tr(sec.title.c_str()) + " (" + std::to_string(in.size()) + ")###brushsec." + sec.title;
+            const char* verb = tr(shut ? "Show" : "Hide");
+            ImGui::Dummy(ImVec2(0, 2));
+            ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
+            const float h = app.touchLayout() ? 44.0f * app.uiScale_ : ImGui::GetFrameHeight();
+            const bool clicked = ImGui::Button(head.c_str(), ImVec2(-1.0f, h));
+            ImGui::PopStyleVar();
+            const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax(), vs = ImGui::CalcTextSize(verb);
+            ImGui::GetWindowDrawList()->AddText(ImVec2(hi.x - vs.x - ImGui::GetStyle().FramePadding.x, (lo.y + hi.y - vs.y) * 0.5f),
+                                                ImGui::GetColorU32(ImGuiCol_Text), verb);
+            ImGui::LogText(" %s", verb);
+            if (clicked) {
+                if (shut)
+                    folded.erase(std::remove(folded.begin(), folded.end(), sec.title), folded.end());
+                else
+                    folded.push_back(sec.title);
+            }
+        } else
+            sectionHeader(sec.title.c_str());
         if (const std::string help = builtinBrushPackHelp(sec.title); !help.empty())
             ui::HelpText(sec.title.c_str(), nullptr, help.c_str(), "Brush packs");
+        if (shut) continue;
+        // Rows (View): a section taller than that scrolls in its own box.
+        const int rows = popup ? 0 : app.uiPrefs_.brushRows;
+        const bool boxed = rows > 0 && int(in.size()) > rows * columns;
+        if (boxed) {
+            const float rowH = tile + (labelLines ? ImGui::GetFontSize() + 4.0f : 0.0f) + ImGui::GetStyle().ItemSpacing.y;
+            ImGui::BeginChild(("##brushrows." + sec.title).c_str(), ImVec2(0, float(rows) * rowH + 2.0f), ImGuiChildFlags_None,
+                              ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysVerticalScrollbar);
+        }
+        const int across = boxed ? columnsFor(tile, mode) : columns; // (beside the scrollbar)
         int column = 0;
         for (size_t i : in)
-            drawItem(i, column, sec.title.c_str());
+            drawItem(i, column, sec.title.c_str(), across);
+        if (boxed) ImGui::EndChild();
     }
     if (shown.empty()) ImGui::TextDisabled(tr("No brush matches \"%s\""), typed.c_str());
     if (popup) ImGui::EndChild();

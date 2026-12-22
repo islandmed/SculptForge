@@ -44,6 +44,9 @@ struct BrushRecipe {
     std::string name = "Custom Brush";
     std::string description;
 
+    // Every effect off: a stroke moves no vertex until a value is raised (Brush > New blank brush).
+    static BrushRecipe blank(std::string name);
+
     // Surface motion
     Direction direction = Direction::Normal;
     float depth = 0.5f;       // -1..1: positive builds up, negative carves

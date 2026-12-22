@@ -1,0 +1,52 @@
+# Sculpt > Brush (members' requests): New blank brush makes a custom brush with every effect off and opens its recipe
+# right after the button; the brush grid's sections fold (the line stays, with "Show"), and View sets Icon Size and Rows.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+click "Brush##palette.brush"
+click "New blank brush##brush.new_blank"
+wait 0.3
+expect "Edit recipe: New brush##brush.recipe"
+expect "##name"
+expect_value id_conflicts == 0
+shot blank_new
+snapshot
+stroke 0.5 0.4 0.5 0.6
+expect_value moved == 0
+click "Brush##palette.brush"
+wait 0.3
+click "New blank brush##brush.new_blank"
+wait 0.3
+expect "Edit recipe: New brush 2##brush.recipe"
+# Folded: the recipe editor out of the way, then the Built-in section.
+click "Edit recipe: New brush 2##brush.recipe"
+wheel_item "###brushsec.Built-in" 0 -10
+click "###brushsec.Built-in"
+wait 0.2
+expect "###brushsec.Built-in"
+expect_text Show
+expect_not "Clay##Built-in"
+shot folded
+click "###brushsec.Built-in"
+wait 0.2
+click "View##brushview"
+wait 0.2
+expect "##brushiconsize"
+expect "##brushrows"
+shot view_menu
+drag_item "##brushiconsize" -400 0
+drag_item "##brushrows" -20 0
+wait 0.3
+shot small_tiles
+key escape
+expect_value id_conflicts == 0
+# Compact menus, folded.
+click "Brush##palette.brush"
+menu_size 85
+run ui_look look=classic layout=classic
+wait 0.3
+click "Brush##palette.brush"
+wheel_item "###brushsec.Built-in" 0 -10
+click "###brushsec.Built-in"
+wait 0.3
+expect_text Show
+shot folded_compact

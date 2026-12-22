@@ -6126,6 +6126,14 @@ constexpr Entry kPortuguese[] = {
     {"Build", "Construir"},
     {"Carve", "Entalhar"},
     {"Trim", "Aparar"},
+    {"New blank brush",
+     "Novo pincel em branco"},
+    {"A new custom brush with every effect at zero: a stroke changes nothing until you raise a value in its recipe, which opens below.",
+     "Um novo pincel personalizado com todos os efeitos em zero: um traço não muda nada até você aumentar um valor na receita dele, que se abre abaixo."},
+    {"Icon Size",
+     "Tamanho do ícone"},
+    {"Icon Size, Rows and folding for this brush list.",
+     "Tamanho do ícone, Linhas e recolhimento desta lista de pincéis."},
 };
 
 } // namespace

@@ -124,6 +124,16 @@ Hover a tile for a large preview and the brush's description. Right-click a tile
 and on custom brushes also **Copy brush code**, **Rename...**, **Save as .sfbrush...**, **Delete...** and
 **Reveal in folder** (see [Brush Lab and sharing brushes](brush-lab.md)).
 
+### The brush list in Sculpt > Brush
+
+- **Fold a section**: click its line (**Built-in**, **Insert**, **Custom**, **Brush packs**, **Library**). The line stays
+  and says **Show**; click it again. While you type in **Filter brushes**, folded sections show their matches.
+- **View**, beside **Sort**: **Icon Size** makes the tiles smaller (down to 10 px, 44 px on a touch screen; names are
+  hidden on very small tiles, hover one to read it). **Rows** shows 1 to 4 rows of each section with a scrollbar, or **All**.
+  Both are remembered.
+- **New blank brush** (under **Custom brushes**, or <kbd>F3</kbd>): a brush of your own with every effect at zero, saved
+  to your library. Its **Edit recipe** opens below; a stroke changes nothing until you raise a value such as **Depth**.
+
 ## Size, Intensity, Colour intensity and Falloff
 
 These values control every brush. Size and Intensity are on the top shelf;

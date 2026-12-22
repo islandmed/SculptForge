@@ -157,6 +157,13 @@ Json toJson(const UiPrefs& p) {
     j.set("alphaSort", p.alphaSort);
     j.set("materialSort", p.materialSort);
     j.set("librarySort", p.librarySort);
+    if (p.brushIconSize) j.set("brushIconSize", double(p.brushIconSize));
+    if (p.brushRows) j.set("brushRows", double(p.brushRows));
+    if (!p.brushFolded.empty()) {
+        Json titles = Json::array();
+        for (const std::string& t : p.brushFolded) titles.push(t);
+        j.set("brushFolded", titles);
+    }
     if (!p.importedAlphas.empty()) {
         Json files = Json::array();
         for (const std::string& f : p.importedAlphas) files.push(f);
@@ -357,6 +364,11 @@ void fromJson(const Json& j, UiPrefs& p) {
     for (auto [key, v] : {std::pair{"brushSort", &p.brushSort}, std::pair{"alphaSort", &p.alphaSort},
                           std::pair{"materialSort", &p.materialSort}, std::pair{"librarySort", &p.librarySort}})
         if (j[key].isString()) *v = listSortId(listSortFromId(j[key].asString()));
+    p.brushIconSize = std::clamp(int(j["brushIconSize"].asNumber(0)), 0, 512);
+    p.brushRows = std::clamp(int(j["brushRows"].asNumber(0)), 0, 4);
+    p.brushFolded.clear();
+    for (const Json& t : j["brushFolded"].items())
+        if (t.isString() && !t.asString().empty() && p.brushFolded.size() < 64) p.brushFolded.push_back(t.asString());
     p.importedAlphas.clear();
     for (const Json& f : j["importedAlphas"].items())
         if (f.isString() && !f.asString().empty() && p.importedAlphas.size() < 200) p.importedAlphas.push_back(f.asString());
@@ -1197,6 +1209,10 @@ void App::initActions() {
         "Choose the folder Send to ArtCraft writes its GLB files to.");
     add("brush.paste", "Paste brush", "Brush", "Ctrl+V", [this] { pasteBrush(); }, ICON_LC_CLIPBOARD_PASTE, nullptr, nullptr,
         nullptr, "Add the brush on the clipboard: a brush code someone shared, or the text of a .sfbrush file.");
+    add("brush.new_blank", "New blank brush", "Brush", nullptr, [this] { newBlankBrush(); }, ICON_LC_PLUS, nullptr, nullptr,
+        nullptr,
+        "A new custom brush with every effect at zero: a stroke changes nothing until you raise a value in its recipe, "
+        "which opens below.");
     // Per-brush settings (#78, BrushSettingsUi.cpp).
     add("brush.save_settings", "Save Brush Settings", "Brush", nullptr, [this] { saveBrushSettings(); }, ICON_LC_SAVE,
         nullptr, nullptr, nullptr,

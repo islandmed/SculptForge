@@ -9646,6 +9646,14 @@ constexpr Entry kRussian[] = {
     {"Build", "Объём"},
     {"Carve", "Резьба"},
     {"Trim", "Срез"},
+    {"New blank brush",
+     "Новая пустая кисть"},
+    {"A new custom brush with every effect at zero: a stroke changes nothing until you raise a value in its recipe, which opens below.",
+     "Новая своя кисть, у которой все эффекты равны нулю: мазок ничего не меняет, пока вы не увеличите значение в её рецепте, который открывается ниже."},
+    {"Icon Size",
+     "Размер значков"},
+    {"Icon Size, Rows and folding for this brush list.",
+     "Размер значков, число рядов и сворачивание этого списка кистей."},
 };
 
 } // namespace

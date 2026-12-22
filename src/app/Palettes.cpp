@@ -699,6 +699,19 @@ void App::drawPalette_Brush() {
     actionRow(*this, {"brush.reset_settings"});
     drawBrushSetRow(); // named bottom shelves with their keys (PanelBrushSets.cpp, #143)
     drawCustomBrushes();
+    actionRow(*this, {"brush.new_blank"}); // the recipe editor follows it
+    if (BrushRecipe* recipe = doc_.activeBrush >= 0 && doc_.activeBrush < int(doc_.brushes.size())
+                                  ? &doc_.brushes[size_t(doc_.activeBrush)]
+                                  : nullptr) {
+        if (subpalette("brush.recipe", (std::string(ICON_LC_SLIDERS_HORIZONTAL "  ") + tr("Edit recipe:") + " " + recipe->name).c_str())) {
+            tray::Section section;
+            drawRecipeEditor(*recipe);
+            if (!pendingRename_.empty()) {
+                runCommand("brush_rename", {{"to", pendingRename_}});
+                pendingRename_.clear();
+            }
+        }
+    }
     drawPenPressureSwitches("brush_pen"); // this brush's own (#122)
     ImGui::Checkbox(tr("Front faces only"), &frontFacesOnly_);
     ui::HelpAction(*this, "draw.front_faces");
@@ -757,18 +770,6 @@ void App::drawPalette_Brush() {
                  "else alone: a jagged clothing edge, a cuff or a panel line becomes a clean line along the surface. "
                  "Corners where three groups meet stay where they are.",
                  "Brush");
-    if (BrushRecipe* recipe = doc_.activeBrush >= 0 && doc_.activeBrush < int(doc_.brushes.size())
-                                  ? &doc_.brushes[size_t(doc_.activeBrush)]
-                                  : nullptr) {
-        if (subpalette("brush.recipe", (std::string(tr("Edit recipe:")) + " " + recipe->name).c_str())) {
-            tray::Section section;
-            drawRecipeEditor(*recipe);
-            if (!pendingRename_.empty()) {
-                runCommand("brush_rename", {{"to", pendingRename_}});
-                pendingRename_.clear();
-            }
-        }
-    }
     if (subpalette("brush.auto_masking", "Auto-masking")) {
         tray::Section section;
         drawAutoMaskSection(); // PanelAutoMask.cpp
