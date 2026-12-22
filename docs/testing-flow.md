@@ -27,7 +27,7 @@ path named in `tests/`, `src/`, `cmake/` or `CMakeLists.txt` is not notes-only: 
 `website/`, hashed. A commit whose code tree and base code tree equal those of a commit with a real green READY-tier T0 reuses that verdict: no run
 starts, the notes checks run on the commit itself (about 20 s), and the READY line says `reused from <sha> run <id>`. Never reused: `SF_T0_FULL=1`,
 `[t0 full]` in the subject, the push tier, release branches, uncommitted work, rows older than 72 h, or a difference in a file the app or a test reads.
-Rows are written only from a result downloaded from a finished run. `SF_T0_NO_REUSE=1` runs it anyway. A reused verdict starts no Windows/macOS CI run.
+Rows are written only from a result downloaded from a finished run. `SF_T0_NO_REUSE=1` runs it anyway. The Windows/macOS CI run starts at READY.
 
 **Compiler cache.** `build.log` of every run carries `ccache -s` before and after the build; `result.json` and the run summary carry
 `ccache_hit_pct`, size, cap and cleanups. Measured 12-19 on 8 runs: the cache restored from main is about 303 MB of the 500 MB cap and no run showed a
@@ -101,10 +101,12 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   `tools/release/check_workflows.py` (the step runs only on a full dispatch, can't be continue-on-error, the matrix stays whole) and
   `tools/ci/t0_reuse.py --self-test` (same tree reuses; a different tree, a red, partial, push-tier, old, expired, foreign or
   other-sha run reuses nothing). Difference to know: T0 runs the UI tests on SDL's offscreen driver, ci.yml's shards under Xvfb.
-- **Branch Windows + macOS CI starts by itself** (ci-trim, 12-12): a green READY-tier T0 of a committed sha that touches `src/`, `tests/` or a
-  shader makes `t0-ci.sh` call `winci.sh auto`: one `ci.yml` dispatch for that sha (deduped by sha and by existing runs; none for the push
-  tier, uncommitted work or `SF_T0_NO_WINCI=1`), after `stage-queued.sh` says no release job is starved. It runs on the `t0/<branch>` ref,
-  which stays on origin until that run is done. `ready.sh` still requires the green run.
+- **Branch Windows + macOS CI starts at READY** (12-22; it started after every green T0 before, and 36 of 87 runs were for a commit that never
+  got a READY): `ready.sh` starts one `ci.yml` run for the sha when that green run is the only thing it still refuses on, prints the run id and
+  the command to wait on, and gives READY on the next call after it is green. One run per sha: a run on the sha or on a commit containing it
+  counts, two calls at once start one, a start that fails can be tried again. A platform diff gets the full matrix on the sha itself and is
+  refused until that is green; any other diff is tested merged with `main`, as T0 does, on `t0/full/<branch>` (no T0 runs for that ref).
+  `ready.sh --static` and `--verify` start nothing. While a release runs the start waits (`stage-queued.sh`).
 - **Always green**: the job is `continue-on-error` and the script never fails, so a red T0 emails nobody. The verdict
   is the run summary and the artifact `t0-result` (`result.json`: green/red, stage, failed tests; `failed.txt`:
   LastTestsFailed + FAILED lines; `output.txt`: `ctest --output-on-failure` on the failed tests).

@@ -1007,7 +1007,7 @@ def check(files):
     t0 = files.get("t0.yml")
     if t0 is not None:
         on = t0.split("\njobs:")[0]
-        if not re.search(r"^on:\s*\n\s+push:\s*\n\s+branches:\s*\[\s*main,\s*'t0/\*\*'\s*\]\s*$", on, re.M) or re.search(
+        if not re.search(r"^on:\s*\n\s+push:\s*\n\s+branches:\s*\[\s*main,\s*'t0/\*\*'(,\s*'!t0/full/\*\*')?\s*\]\s*(#.*)?$", on, re.M) or re.search(
                 r"\b(tags|pull_request|workflow_dispatch|schedule|workflow_run|issue_comment)\b", on):
             errs.append("t0.yml: must run on pushes to main and t0/** only")
         if "secrets." in t0:
@@ -1805,6 +1805,8 @@ def self_test():
         "android verify_tag always cancels": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(
             "${{ !inputs.verify_tag && !startsWith(github.ref, 'refs/tags/v') }}", "true")}, 1),
         "t0 good": ({"release.yml": GOOD, "t0.yml": T0}, 0),
+        "t0 without t0/full": ({"release.yml": GOOD, "t0.yml": T0.replace("'t0/**']", "'t0/**', '!t0/full/**'] # why")}, 0),
+        "t0 with another branch": ({"release.yml": GOOD, "t0.yml": T0.replace("'t0/**']", "'t0/**', 'x/**']")}, 1),
         "t0 on all branches": ({"release.yml": GOOD, "t0.yml": T0.replace("[main, 't0/**']", "['**']")}, 1),
         "t0 dispatch": ({"release.yml": GOOD, "t0.yml": T0.replace("permissions:", "  workflow_dispatch:\npermissions:")}, 1),
         "t0 write": ({"release.yml": GOOD, "t0.yml": T0.replace("contents: read", "contents: write")}, 1),

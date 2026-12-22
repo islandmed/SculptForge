@@ -9,6 +9,9 @@ on:
   workflow_run:
     workflows: [CI, Packages, T0]
     types: [completed]
+    # Only after the refs that save caches again and again. One run lists every branch's caches, so what a branch dispatch saved (the
+    # Windows compiler cache) goes with the next run on main. 12-20: 376 runs in a day, most of them after a branch T0 that saves nothing.
+    branches: [main, staging, 't0/release/**']
   workflow_dispatch:
 
 permissions:
