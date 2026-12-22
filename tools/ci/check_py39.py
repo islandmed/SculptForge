@@ -62,8 +62,6 @@ def evaluated_annotations(tree):
         for st in body:
             if isinstance(st, ast.AnnAssign):
                 out.append(st.annotation)
-            elif isinstance(st, ast.ClassDef):
-                walk(st.body)
             elif isinstance(st, (ast.If, ast.For, ast.While, ast.With, ast.AsyncWith, ast.AsyncFor)):
                 walk(st.body); walk(getattr(st, "orelse", []))
             elif isinstance(st, ast.Try):
@@ -71,6 +69,9 @@ def evaluated_annotations(tree):
                 for h in st.handlers:
                     walk(h.body)
     walk(tree.body)
+    for n in ast.walk(tree):  # a class body runs when its statement does, also a class inside a function or an if
+        if isinstance(n, ast.ClassDef):
+            walk(n.body)
     return out
 
 
@@ -192,6 +193,7 @@ def self_test():
         ("def f():\n    x: int | None = None\n    return 1\n", 0),
         ("def f():\n    def g(a: int | None = None): pass\n", 1),  # a nested def's annotations run when f is called  # a local annotation is never evaluated
         ("import typing\nx: typing.Optional[int] = None\ndef g(a: list[int] | None = None): pass\n", 1),
+        ("def f():\n    class C:\n        y: int | None = None\n", 1),
         ("isinstance(x, int | None)\n", 1),
         ("isinstance(x, int | str)\n", 1),
         ("isinstance(x, (int, str))\nprint(1 | 2)\n", 0),
