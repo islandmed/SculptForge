@@ -277,6 +277,12 @@ void App::registerPaintUiCommands() {
                        const std::string dest = u8string(from.parent_path() / u8path(to + u8string(from.extension())));
                        if (!moveLitSphereFile(index, dest, c->group, err) || !renameCustomLitSphere(index, to, err))
                            return {false, err};
+                       auto& fav = uiPrefs_.favouriteMaterials; // the star goes by name
+                       if (std::find(fav.begin(), fav.end(), old) != fav.end()) {
+                           std::replace(fav.begin(), fav.end(), old, std::string(litsphereName(index)));
+                           std::string prefsErr;
+                           saveUiPrefs(prefsErr);
+                       }
                        return {true, "Renamed " + old + " to " + to};
                    }});
     commands_.add({"move_litsphere",

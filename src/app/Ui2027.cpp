@@ -1474,6 +1474,10 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     const CanvasRect& axis = p27_.axisRect;
     if (axis.w > 0.0f && axis.x < canvas.x + margin + 260.0f * s && axis.x + axis.w > canvas.x + margin) top = std::max(top, axis.y + axis.h + 6.0f * s);
     if (column && wantOpen) top = canvas.y + 8.0f * s; // (the view-axis widget steps right of the column: column2027W_)
+    // The open Library strip lies over the top (or bottom) of the view: the shelf and its pill start below it (end above it), never
+    // under it (fxrtst 12-21: the strip covered the column's first tiles).
+    const float libH = libraryBrowser_.open() && !cleanView_ ? std::min(LibraryBrowser::height(layout_, s), canvas.h) : 0.0f;
+    if (libH > 0.0f && !layout_.libraryBottom) top = std::max(top, canvas.y + libH + 8.0f * s);
     p27_.shelf = {};
     p27_.flyoutRect = {};
     const ImGuiIO& scrimIo = ImGui::GetIO();
@@ -1560,7 +1564,8 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     const bool oneColumn = touch && calm2027(); // (two columns stood over the model on a small tablet)
     // The column runs to the bottom of the view, unless the bar is wide enough to reach under it: then it ends above the bar.
     const bool underDock = !column || (p27_.dock.w > 0.0f && p27_.dock.x < canvas.x + margin + 2.0f * pad + tileW + 4.0f * s);
-    const float bottom = underDock ? dockTop - 8.0f * s : canvas.y + canvas.h - 8.0f * s;
+    float bottom = underDock ? dockTop - 8.0f * s : canvas.y + canvas.h - 8.0f * s;
+    if (libH > 0.0f && layout_.libraryBottom) bottom = std::min(bottom, canvas.y + canvas.h - libH - 8.0f * s);
     const float avail = std::max(0.0f, bottom - top - 2.0f * pad - headH - gap);
     int perCol = std::max(1, int(std::floor((avail + gap) / (tileH + gap))));
     const int tileCount = calm2027() ? kTileCount - 1 : kTileCount; // (calm: the Library is the dock's tile, one home)
