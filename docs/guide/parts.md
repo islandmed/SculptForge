@@ -621,7 +621,10 @@ script: `part_glass preset=water`, or `part_glass transmission=0.9 ior=1.7 tint=
 
 ## Delete a Part
 
-Click **Delete...** (or right-click a row > **Delete...**) and confirm. The last Part can't be deleted. **Undo** brings a
+Click **Delete...** (or right-click a row > **Delete...**) and confirm. Tick **Don't ask again until I quit** in the
+pop-up to skip it for the rest of the session (Cancel leaves the asking on), or untick **Edit > Preferences > Interface >
+Ask before deleting a Part or discarding a pose** to stop it for good; **Ask before merging Parts** does the same for
+**Merge down...** and **Merge visible...**. The last Part can't be deleted. **Undo** brings a
 deleted Part back with its mesh, its place in the list and its folder.
 
 ## Parts in files

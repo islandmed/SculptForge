@@ -9646,6 +9646,18 @@ constexpr Entry kRussian[] = {
     {"Build", "Объём"},
     {"Carve", "Резьба"},
     {"Trim", "Срез"},
+    {"Remove %s from My Panel", "Убрать «%s» из «Моя панель»"},
+    {"Don't ask again until I quit", "Больше не спрашивать до выхода"},
+    {"Ask before deleting a Part or discarding a pose", "Спрашивать перед удалением части или отменой позы"},
+    {"Ask before merging Parts", "Спрашивать перед объединением частей"},
+    {"Copy all", "Копировать всё"},
+    {"Copy selection", "Копировать выделенное"},
+    {"Copy the whole console log as text: commands, results, errors and warnings.", "Копирует весь журнал консоли как текст: команды, результаты, ошибки и предупреждения."},
+    {"Copy the selected console lines. Click a line or drag over several to select; Shift+click extends.", "Копирует выделенные строки консоли. Щёлкните строку или протащите по нескольким, чтобы выделить; Shift+щелчок расширяет выделение."},
+    {"Copy console", "Копировать консоль"},
+    {"Copy console selection", "Копировать выделение консоли"},
+    {"Delete Part and Cancel Pose ask first (Ctrl+Z brings the Part or the pose back). Off: they go straight through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.", "Удаление части и отмена позы сначала спрашивают (Ctrl+Z возвращает часть или позу). Выключено: выполняются сразу. Отметьте «Больше не спрашивать до выхода» в окне, чтобы не спрашивать только в этом сеансе."},
+    {"Merge Down and Merge Visible ask first. Off: they go straight through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.", "Слияние вниз и слияние видимых сначала спрашивают. Выключено: выполняются сразу. Отметьте «Больше не спрашивать до выхода» в окне, чтобы не спрашивать только в этом сеансе."},
 };
 
 } // namespace

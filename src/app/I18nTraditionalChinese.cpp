@@ -8451,6 +8451,18 @@ constexpr Entry kTraditionalChinese[] = {
     {"Build", "堆積"},
     {"Carve", "刻削"},
     {"Trim", "修剪"},
+    {"Remove %s from My Panel", "從「我的面板」中移除%s"},
+    {"Don't ask again until I quit", "結束前不再詢問"},
+    {"Ask before deleting a Part or discarding a pose", "刪除部件或放棄姿勢前先詢問"},
+    {"Ask before merging Parts", "合併部件前先詢問"},
+    {"Copy all", "全部複製"},
+    {"Copy selection", "複製所選"},
+    {"Copy the whole console log as text: commands, results, errors and warnings.", "將整個主控台記錄複製為文字：指令、結果、錯誤和警告。"},
+    {"Copy the selected console lines. Click a line or drag over several to select; Shift+click extends.", "複製所選的主控台行。按一下某一行，或拖過多行來選取；Shift+按一下可擴大選取。"},
+    {"Copy console", "複製主控台"},
+    {"Copy console selection", "複製主控台所選內容"},
+    {"Delete Part and Cancel Pose ask first (Ctrl+Z brings the Part or the pose back). Off: they go straight through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.", "刪除部件和取消姿勢會先詢問（Ctrl+Z 可找回部件或姿勢）。關閉：直接執行。在對話方塊中勾選「結束前不再詢問」，只在本次工作階段內不再詢問。"},
+    {"Merge Down and Merge Visible ask first. Off: they go straight through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.", "向下合併和合併可見項會先詢問。關閉：直接執行。在對話方塊中勾選「結束前不再詢問」，只在本次工作階段內不再詢問。"},
 };
 
 } // namespace

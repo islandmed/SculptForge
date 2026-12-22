@@ -6126,6 +6126,18 @@ constexpr Entry kPortuguese[] = {
     {"Build", "Construir"},
     {"Carve", "Entalhar"},
     {"Trim", "Aparar"},
+    {"Remove %s from My Panel", "Remover %s do Meu painel"},
+    {"Don't ask again until I quit", "Não perguntar novamente até eu sair"},
+    {"Ask before deleting a Part or discarding a pose", "Perguntar antes de excluir uma peça ou descartar uma pose"},
+    {"Ask before merging Parts", "Perguntar antes de mesclar peças"},
+    {"Copy all", "Copiar tudo"},
+    {"Copy selection", "Copiar seleção"},
+    {"Copy the whole console log as text: commands, results, errors and warnings.", "Copia todo o registro do console como texto: comandos, resultados, erros e avisos."},
+    {"Copy the selected console lines. Click a line or drag over several to select; Shift+click extends.", "Copia as linhas selecionadas do console. Clique em uma linha ou arraste sobre várias para selecioná-las; Shift+clique estende a seleção."},
+    {"Copy console", "Copiar console"},
+    {"Copy console selection", "Copiar seleção do console"},
+    {"Delete Part and Cancel Pose ask first (Ctrl+Z brings the Part or the pose back). Off: they go straight through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.", "Excluir peça e Cancelar pose perguntam primeiro (Ctrl+Z traz a peça ou a pose de volta). Desligado: seguem direto. Marque \"Não perguntar novamente até eu sair\" na janela para não perguntar apenas por uma sessão."},
+    {"Merge Down and Merge Visible ask first. Off: they go straight through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.", "Mesclar para baixo e Mesclar visíveis perguntam primeiro. Desligado: seguem direto. Marque \"Não perguntar novamente até eu sair\" na janela para não perguntar apenas por uma sessão."},
 };
 
 } // namespace

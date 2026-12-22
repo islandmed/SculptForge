@@ -336,7 +336,7 @@ works like any other palette: put it in a tray, or open it in a window of its ow
   take a long press. With a mouse, right-click the control for the same menu.
 - **Reorder**: hold <kbd>Alt</kbd> and drag an entry to a new place in My Panel.
 - **Take one out**: drag it out of My Panel (still holding <kbd>Alt</kbd>) and let go anywhere else, or right-click it
-  and choose **Remove from My Panel**.
+  and choose **Remove** *name* **from My Panel** (it names the item, such as *Remove Create cube from My Panel*).
 - **Fold a section** in My Panel by clicking its title. This does not change the same section in its own palette.
 - **Open it where you are working**: press <kbd>F4</kbd> (change the key in **Edit > Preferences > Hotkeys**, the action is
   **My Panel**). My Panel appears at the cursor in a window you can resize by its edges (the size is kept); press the key

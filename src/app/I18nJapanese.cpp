@@ -9663,6 +9663,18 @@ constexpr Entry kJapanese[] = {
     {"Build", "盛り付け"},
     {"Carve", "彫り込み"},
     {"Trim", "トリム"},
+    {"Remove %s from My Panel", "「マイパネル」から%sを外す"},
+    {"Don't ask again until I quit", "終了するまで再確認しない"},
+    {"Ask before deleting a Part or discarding a pose", "パーツの削除やポーズの破棄の前に確認する"},
+    {"Ask before merging Parts", "パーツの結合の前に確認する"},
+    {"Copy all", "すべてコピー"},
+    {"Copy selection", "選択をコピー"},
+    {"Copy the whole console log as text: commands, results, errors and warnings.", "コンソールのログ全体をテキストとしてコピーします。コマンド、結果、エラー、警告を含みます。"},
+    {"Copy the selected console lines. Click a line or drag over several to select; Shift+click extends.", "選択したコンソールの行をコピーします。行をクリックするか、複数行をドラッグして選択します。Shift+クリックで範囲を広げます。"},
+    {"Copy console", "コンソールをコピー"},
+    {"Copy console selection", "コンソールの選択をコピー"},
+    {"Delete Part and Cancel Pose ask first (Ctrl+Z brings the Part or the pose back). Off: they go straight through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.", "パーツの削除とポーズのキャンセルは先に確認します（Ctrl+Zでパーツやポーズが戻ります）。オフ：そのまま実行します。ダイアログの「終了するまで再確認しない」にチェックすると、そのセッションの間だけ確認しません。"},
+    {"Merge Down and Merge Visible ask first. Off: they go straight through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.", "下へ結合と表示中を結合は先に確認します。オフ：そのまま実行します。ダイアログの「終了するまで再確認しない」にチェックすると、そのセッションの間だけ確認しません。"},
 };
 
 } // namespace

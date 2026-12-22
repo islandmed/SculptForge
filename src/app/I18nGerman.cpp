@@ -9772,6 +9772,18 @@ constexpr Entry kGerman[] = {
     {"Build", "Aufbauen"},
     {"Carve", "Schnitzen"},
     {"Trim", "Kappen"},
+    {"Remove %s from My Panel", "%s aus \"Mein Panel\" entfernen"},
+    {"Don't ask again until I quit", "Bis zum Beenden nicht mehr fragen"},
+    {"Ask before deleting a Part or discarding a pose", "Vor dem Löschen eines Teils oder Verwerfen einer Pose fragen"},
+    {"Ask before merging Parts", "Vor dem Zusammenführen von Teilen fragen"},
+    {"Copy all", "Alles kopieren"},
+    {"Copy selection", "Auswahl kopieren"},
+    {"Copy the whole console log as text: commands, results, errors and warnings.", "Das ganze Konsolenprotokoll als Text kopieren: Befehle, Ergebnisse, Fehler und Warnungen."},
+    {"Copy the selected console lines. Click a line or drag over several to select; Shift+click extends.", "Die ausgewählten Konsolenzeilen kopieren. Auf eine Zeile klicken oder über mehrere ziehen, um sie auszuwählen; Umschalt+Klick erweitert."},
+    {"Copy console", "Konsole kopieren"},
+    {"Copy console selection", "Konsolenauswahl kopieren"},
+    {"Delete Part and Cancel Pose ask first (Ctrl+Z brings the Part or the pose back). Off: they go straight through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.", "Teil löschen und Pose abbrechen fragen zuerst (Strg+Z bringt das Teil oder die Pose zurück). Aus: sie laufen direkt durch. Im Dialog \"Bis zum Beenden nicht mehr fragen\" ankreuzen, um nur für eine Sitzung nicht zu fragen."},
+    {"Merge Down and Merge Visible ask first. Off: they go straight through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.", "Nach unten zusammenführen und Sichtbare zusammenführen fragen zuerst. Aus: sie laufen direkt durch. Im Dialog \"Bis zum Beenden nicht mehr fragen\" ankreuzen, um nur für eine Sitzung nicht zu fragen."},
 };
 
 } // namespace

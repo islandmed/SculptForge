@@ -6126,6 +6126,18 @@ constexpr Entry kItalian[] = {
     {"Build", "Costruire"},
     {"Carve", "Incidere"},
     {"Trim", "Rifilare"},
+    {"Remove %s from My Panel", "Rimuovi %s da Il mio pannello"},
+    {"Don't ask again until I quit", "Non chiedere più fino all'uscita"},
+    {"Ask before deleting a Part or discarding a pose", "Chiedi prima di eliminare una parte o scartare una posa"},
+    {"Ask before merging Parts", "Chiedi prima di unire le parti"},
+    {"Copy all", "Copia tutto"},
+    {"Copy selection", "Copia selezione"},
+    {"Copy the whole console log as text: commands, results, errors and warnings.", "Copia l'intero registro della console come testo: comandi, risultati, errori e avvisi."},
+    {"Copy the selected console lines. Click a line or drag over several to select; Shift+click extends.", "Copia le righe selezionate della console. Fai clic su una riga o trascina su più righe per selezionarle; Maiusc+clic estende la selezione."},
+    {"Copy console", "Copia console"},
+    {"Copy console selection", "Copia selezione della console"},
+    {"Delete Part and Cancel Pose ask first (Ctrl+Z brings the Part or the pose back). Off: they go straight through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.", "Elimina parte e Annulla posa chiedono prima (Ctrl+Z ripristina la parte o la posa). Disattivato: procedono subito. Spunta \"Non chiedere più fino all'uscita\" nella finestra per non chiedere solo per una sessione."},
+    {"Merge Down and Merge Visible ask first. Off: they go straight through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.", "Unisci sotto e Unisci visibili chiedono prima. Disattivato: procedono subito. Spunta \"Non chiedere più fino all'uscita\" nella finestra per non chiedere solo per una sessione."},
 };
 
 } // namespace
