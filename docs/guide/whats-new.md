@@ -8,7 +8,7 @@ three versions in full, then the older ones in groups. Every detail is in the
 ## Version 0.16.23
 
 ```features
-date: unreleased
+date: 2026-12-22
 tagline: Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target
 title: Voxel Remesh from Resolution 4
 line: Make a small closed mesh to start a sculpt from. Coarse, Medium, Fine and Very fine buttons sit under the slider.
@@ -17,6 +17,11 @@ title: Quad Remesh fix with Symmetry
 line: Fixes holes and slits down the middle with Symmetry at a high Target. Openings your model already has stay open.
 action: guide:retopology.md#quad-remesh
 ```
+
+- **Voxel Remesh Resolution** now goes down to 4 for very coarse starts, with **Coarse / Medium / Fine / Very fine**
+  buttons under the slider (Medium is the default, 200). *Requested by a member*
+- **iPad and Android store apps**: once you own the app, signing in with a member code no longer shows a line asking
+  you to try or buy it.
 
 ## Version 0.16.22
 
