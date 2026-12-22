@@ -273,6 +273,16 @@ private:
     // neighbour, a strand at a time from its end, until nothing of it is left.
     void dissolvePass();
     void cutNecks(); // (dissolvePass's first step: a neck thinned to nothing is cut and both ends are capped)
+    struct NeckPlan {
+        std::vector<uint32_t> verts, star; // what goes: the thin ring or strand (sorted) and every triangle touching it
+        std::vector<uint32_t> loops[2];    // the open ends it leaves, and for each a triangle outside it (the cap takes its face group)
+        uint32_t like[2] = {0, 0};
+    };
+    bool planNeck(std::vector<uint32_t> verts, NeckPlan& out) const;
+    void growNeck(NeckPlan& neck) const;
+    bool neckBodies(const std::vector<NeckPlan>& necks, std::vector<uint32_t>& crumbTris, std::vector<uint32_t>& crumbVerts,
+                    std::vector<uint8_t>& dropped) const;
+    bool neckCapFan(const std::vector<uint32_t>& loop, std::vector<glm::uvec3>& tris) const;
     bool needleTriangle(uint32_t t) const;
     void collapse(uint32_t keep, uint32_t drop, const glm::vec3& p);
     void flipPass();

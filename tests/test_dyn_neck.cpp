@@ -9,6 +9,8 @@
 // with the volume split between them.
 #include "GeomInvariants.h"
 
+#include "core/SurfaceQuery.h"
+
 #include <cstdio>
 #include <unordered_map>
 
@@ -167,4 +169,184 @@ TEST(dyn_neck_invariant_smooth_over_a_thinning_neck_leaves_a_clean_mesh) {
             if (r.pieces == 2) CHECK(r.smallest > 0.2 * r.start); // a cut: two real bodies, not a crumb
             CHECK(std::abs(volumeChange(r.start, r.volume)) < 0.2); // (smoothing a pinched shape gives some volume away; a cut loses none)
         }
+}
+
+namespace {
+
+// The strand: the longest edge of a sliver (quality under 0.05), in units of the target edge length would hide it; so in model units.
+struct Strand {
+    size_t slivers = 0;
+    float longest = 0.0f;
+};
+// Only within `reach` of a neck (`at`): a brush's rim, away from it, may keep a thin triangle at a mirror plane, cut or no cut.
+Strand strandOf(const Mesh& m, const std::vector<glm::vec3>& at, float reach) {
+    Strand s;
+    for (const glm::uvec3& t : m.triangles) {
+        const glm::vec3 a = m.positions[t.x], b = m.positions[t.y], c = m.positions[t.z];
+        const glm::vec3 g = (a + b + c) / 3.0f;
+        if (std::none_of(at.begin(), at.end(), [&](const glm::vec3& o) { return glm::distance(g, o) < reach; })) continue;
+        const float l2 = glm::dot(b - a, b - a) + glm::dot(c - b, c - b) + glm::dot(a - c, a - c);
+        const float area = 0.5f * glm::length(glm::cross(b - a, c - a));
+        if (l2 > 0.0f && 4.0f * 1.7320508f * area / l2 >= 0.05f) continue;
+        ++s.slivers;
+        s.longest = std::max({s.longest, glm::distance(a, b), glm::distance(b, c), glm::distance(c, a)});
+    }
+    return s;
+}
+
+// A set of cylinders (radius 1, height 22), each `at` its place, along Y or X, as one mesh.
+Mesh cylinders(const std::vector<glm::vec3>& at, bool alongX = false) {
+    Mesh one = makeCylinder(48), all;
+    for (const glm::vec3& o : at) {
+        const uint32_t base = uint32_t(all.positions.size());
+        for (glm::vec3 p : one.positions) {
+            p.y *= 11.0f;
+            if (alongX) p = {p.y, -p.x, p.z};
+            all.positions.push_back(p + o);
+        }
+        for (const glm::uvec3& t : one.triangles) all.triangles.push_back(t + base);
+    }
+    all.rebuildTopology();
+    all.recomputeAllNormals();
+    return all;
+}
+
+// How far the farthest vertex's mirror image is from the nearest vertex (0: the sides are alike).
+float symmetryGap(const Mesh& m, const Symmetry& sym) {
+    float worst = 0.0f;
+    for (const SymCopy& s : symmetryCopies(sym))
+        for (const glm::vec3& p : m.positions) {
+            const glm::vec3 q = s.point(p);
+            float best = 1e30f;
+            for (const glm::vec3& r : m.positions) best = std::min(best, glm::dot(r - q, r - q));
+            worst = std::max(worst, best);
+        }
+    return std::sqrt(worst);
+}
+
+// The same for the shape alone: how far a vertex's mirror image is from the surface (the sides may be cut into other triangles).
+float shapeGap(const Mesh& m, const Symmetry& sym) {
+    float worst = 0.0f;
+    for (const SymCopy& s : symmetryCopies(sym))
+        for (const glm::vec3& p : m.positions) {
+            const glm::vec3 q = s.point(p);
+            float best = 1e30f;
+            for (const glm::uvec3& t : m.triangles) {
+                glm::vec3 bary;
+                const glm::vec3 c = closestPointOnTriangle(q, m.positions[t.x], m.positions[t.y], m.positions[t.z], bary);
+                best = std::min(best, glm::dot(c - q, c - q));
+            }
+            worst = std::max(worst, best);
+        }
+    return std::sqrt(worst);
+}
+
+struct NeckCase {
+    const char* name;
+    Symmetry sym;
+    std::vector<glm::vec3> at;  // the cylinders
+    glm::vec3 stroke{0.0f};     // where the pen works
+    size_t pieces = 2;          // what is left
+    bool alongX = false;
+};
+
+// The member's own case (tpqz.draw's clip, still so in 0.16.21): the Cylinder primitive made long, Dynamic on, Detail 74, Keep 0.50,
+// Smooth at Intensity 100 and Falloff -17 with a brush 2.5 times the cylinder's radius, X symmetry on (the default), the pen moved about
+// the middle. It necked down and stayed joined by a long hair-thin strand at every symmetry setting but none.
+Mesh neckCase(const NeckCase& c, float radius, float wobble, int strokes = 3) { // (returns what the strokes left)
+    std::printf("  %s, brush %.1f, wobble %.2f\n", c.name, radius, wobble);
+    const Mesh original = cylinders(c.at, c.alongX);
+    Document d = makeDoc(original);
+    d.sculptor.dyntopo.enabled = true;
+    d.sculptor.dyntopo.detail = 0.74f;
+    d.sculptor.dyntopo.smoothRemesh = 0.5f;
+    const Neck start = measure(d.mesh);
+    std::vector<glm::vec3> necks{c.stroke};
+    for (const SymCopy& copy : symmetryCopies(c.sym)) necks.push_back(copy.point(c.stroke));
+    Neck last;
+    for (int stroke = 0; stroke < strokes; ++stroke) {
+        d.sculptor.beginStroke(d.mesh, "Smooth");
+        DabParams p;
+        p.viewDir = glm::vec3(0, 0, -1);
+        p.radius = radius, p.strength = 1.0f, p.pressure = 1.0f, p.focal = -0.17f;
+        glm::vec3 at = c.stroke + glm::vec3(0.0f, 0.0f, 1.0f);
+        for (int i = 0; i < 120; ++i) {
+            const float a = 0.35f * float(i);
+            const glm::vec3 to(c.stroke.x + 0.6f * wobble * std::cos(a * 0.7f), c.stroke.y + wobble * std::sin(a), at.z);
+            p.strokeDelta = to - at;
+            at = to;
+            RayHit hit; // (off the surface, as when the neck is thinner than the pointer: the dab stays at the depth it was)
+            if (surfaceRaycast(d.mesh, d.bvh, glm::vec3(at.x, at.y, c.stroke.z + 5.0f), glm::vec3(0, 0, -1), hit)) at.z = hit.position.z;
+            p.center = at;
+            d.sculptor.dab(d.mesh, d.bvh, BrushType::Smooth, p, c.sym);
+        }
+        d.undo.push(d.sculptor.endStroke());
+        last = measure(d.mesh);
+        const Strand s = strandOf(d.mesh, necks, radius);
+        std::printf("    stroke %d: %zu tris, %zu pieces (smallest %.2f of %.2f), bad %zu, strand slivers %zu longest %.3f, sides off by %.4f, shape %.4f\n", stroke + 1,
+                    last.tris, last.pieces, last.smallest, last.volume, last.bad, s.slivers, s.longest, symmetryGap(d.mesh, c.sym), shapeGap(d.mesh, c.sym));
+    }
+    const Strand strand = strandOf(d.mesh, necks, radius);
+    CHECK(last.nonFinite == 0);
+    CHECK(last.bad == 0);
+    CHECK(last.pieces == c.pieces);
+    CHECK(last.smallest > 0.3 * start.volume / double(c.pieces)); // (real bodies, no crumb)
+    CHECK(strand.slivers == 0);
+    // The shape, not the vertices: Dynamic cuts the two sides into other triangles long before the neck closes (up to one edge apart).
+    if (symmetryGap(original, c.sym) < 1e-3f) CHECK(shapeGap(d.mesh, c.sym) < 0.5f * dyntopoEdgeLength(d.sculptor.dyntopo, radius, 0.0f)); // (a one-sided form has no twin to match)
+    const Mesh left = d.mesh;
+    while (d.undo.canUndo()) d.undo.undo(d.mesh, d.bvh);
+    CHECK(d.mesh.triangles == original.triangles && d.mesh.positions == original.positions);
+    return left;
+}
+
+Symmetry turns(int n, int axis, bool x = false) {
+    Symmetry s{x, false, false};
+    s.radialEnabled = true, s.radial = n, s.radialAxis = axis;
+    return s;
+}
+
+constexpr glm::vec3 kMiddle{0.0f};
+
+} // namespace
+
+TEST(dyn_neck_invariant_member_cylinder_smoothed_through_is_two_parts) {
+    for (const NeckCase& c : {NeckCase{"no symmetry", {false, false, false}, {kMiddle}}, NeckCase{"X, the neck in the plane", {true, false, false}, {kMiddle}}})
+        for (float radius : {2.0f, 2.5f})
+            for (float wobble : {0.15f, 0.8f}) neckCase(c, radius, wobble, 6);
+}
+
+// The neck in a mirror plane, across one, on the turning axis, and all of them at once.
+TEST(dyn_neck_invariant_symmetry_planes_through_the_neck) {
+    for (const NeckCase& c :
+         {NeckCase{"Y, the neck across the plane", {false, true, false}, {kMiddle}}, NeckCase{"Z, in the plane", {false, false, true}, {kMiddle}},
+          NeckCase{"X + Z", {true, false, true}, {kMiddle}}, NeckCase{"X + Y + Z", {true, true, true}, {kMiddle}},
+          NeckCase{"radial 6 round the neck", turns(6, 1), {kMiddle}}, NeckCase{"radial 4 + X round the neck", turns(4, 1, true), {kMiddle}},
+          NeckCase{"radial 2 across the neck", turns(2, 0), {kMiddle}}})
+        for (float wobble : {0.15f, 0.8f}) neckCase(c, 2.5f, wobble);
+}
+
+// The neck off the plane: its copies come apart with it.
+TEST(dyn_neck_invariant_symmetry_copies_off_the_plane) {
+    const glm::vec3 r(9.0f, 0.0f, 0.0f), z(0.0f, 0.0f, 9.0f);
+    for (const NeckCase& c : {NeckCase{"X, one each side", {true, false, false}, {r, -r}, r, 4}, NeckCase{"radial 4, one each turn", turns(4, 1), {r, -r, z, -z}, z, 8},
+                              NeckCase{"X, two necks on one form", {true, false, false}, {kMiddle}, {5.5f, 0.0f, 0.0f}, 3, true},
+                              NeckCase{"X, one side only", {true, false, false}, {r}, r, 2}})
+        for (float wobble : {0.15f, 0.8f}) neckCase(c, 2.5f, wobble);
+}
+
+// The check above can fail: one vertex on one side pushed out by 0.6 of an edge is over its limit (half an edge).
+TEST(dyn_neck_invariant_shape_check_sees_one_side_out_by_half_an_edge) {
+    const Symmetry x{true, false, false};
+    Mesh m = neckCase(NeckCase{"X, then one side bent", x, {kMiddle}}, 2.5f, 0.8f);
+    DyntopoSettings settings;
+    settings.detail = 0.74f;
+    const float edge = dyntopoEdgeLength(settings, 2.5f, 0.0f), before = shapeGap(m, x);
+    uint32_t v = 0; // (the vertex farthest out on the right, by the neck)
+    for (uint32_t i = 0; i < m.vertexCount(); ++i)
+        if (std::abs(m.positions[i].y) < 2.5f && m.positions[i].x > (std::abs(m.positions[v].y) < 2.5f ? m.positions[v].x : -1e9f)) v = i;
+    m.positions[v].x += 0.6f * edge;
+    std::printf("    one side bent by 0.6 of an edge: shape gap %.2f -> %.2f edges\n", before / edge, shapeGap(m, x) / edge);
+    CHECK(before < 0.5f * edge);
+    CHECK(shapeGap(m, x) >= 0.5f * edge);
 }
