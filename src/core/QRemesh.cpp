@@ -2445,8 +2445,9 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             bool keep = r.mesh.quads.empty();
             if (!keep) {
                 TriangleBVH surface;
-                surface.build(parts[i].P, parts[i].T);
-                const qr::PieceCheck other = qr::checkPiece(r.mesh, parts[i], surface, pieceEdge);
+                if (!surface.build(parts[i].P, parts[i].T, [&] { return asked(); })) return false;
+                const qr::PieceCheck other = qr::checkPiece(r.mesh, parts[i], surface, pieceEdge, [&](float) { return asked(); });
+                if (!asked()) return false;
                 keep = !other.passes() && refusedCheck.betterThan(other);
                 if (timing)
                     std::fprintf(stderr, "  piece %zu: the one-map path gave %zu defects, farthest %.2f quad edges: %s kept\n", i, other.defects(),
@@ -2612,7 +2613,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
     st.method = opt.method;
     st.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     if (opt.measureQuality && !report(0.99f)) return false;
-    if (opt.measureQuality) st.quality = quadQuality(m, &source);
+    if (opt.measureQuality) st.quality = quadQuality(m, &source, asked); // (Cancel is asked inside; stopped, the report below says so)
     if (stats) *stats = st;
     if (!report(1.0f)) return false; // (a Cancel at the very end writes nothing either)
     out = std::move(m);

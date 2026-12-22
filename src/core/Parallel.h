@@ -41,4 +41,17 @@ void parallelFor(size_t n, F&& fn, size_t minParallel = 20000) {
     for (auto& th : pool) th.join();
 }
 
+// parallelFor in rounds of `slice` items, with `step(fraction done)` called between them on the calling thread: a long loop that
+// moves a bar and answers Cancel. False as soon as step returned false (the items after it are not done).
+template <class F, class S>
+bool parallelForPolled(size_t n, F&& fn, S&& step, size_t slice = 400000) {
+    for (size_t b = 0; b < n;) {
+        const size_t e = std::min(n, b + slice);
+        parallelFor(e - b, [&](size_t x, size_t y) { fn(b + x, b + y); }, 4096);
+        b = e;
+        if (!step(float(double(b) / double(n)))) return false;
+    }
+    return true;
+}
+
 } // namespace sf

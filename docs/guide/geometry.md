@@ -25,7 +25,7 @@ Subdivide) and **Cleanup** (Fill Holes).
 | Add Level | **Tool > Geometry > Add Level**, <kbd>Ctrl</kbd>+<kbd>D</kbd> | x4 per level, lower levels kept | Each quad becomes four (Catmull-Clark) | Yes | Yes (interpolated) | Yes |
 | Subdivide | **Tool > Geometry > Subdivide** | x4 per level | Each quad becomes four | Yes | Yes (interpolated) | Yes |
 | Voxel Remesh | **Tool > Remesh > Voxel Remesh** | Set by resolution | All quads (new ones) | Baked in | Yes (transferred) | No (reset); a texture is kept on new UVs with Keep Texture |
-| Quad Remesh | **Tool > Remesh > Quad Remesh** | Set by Target Quads | All quads, with edge loops | Baked in | Yes (transferred) | Face Groups with Follow Face Groups; no hidden faces; a texture is kept on new UVs with Keep Texture |
+| Quad Remesh | **Tool > Remesh > Quad Remesh** | Set by Target Quads | All quads, with edge loops | Baked in | Yes (transferred) | Face groups with Follow Face Groups; hidden faces and UVs yes; a texture is kept on new UVs with Keep Texture; edge creases where an edge of the quads runs along them |
 | Decimate | **Tool > Geometry > Decimate** | Reduced | No, all triangles | Yes | Yes | Yes |
 | Make Symmetric | **Tool > Geometry > Symmetry** | Twice the kept side | Yes | Yes | Yes (mirrored) | Yes (mirrored) |
 | LOD chain | **Tool > Export** | One level per ratio step | LOD0 keeps them; lower levels are triangles | Yes, on every level | Yes | Yes |

@@ -6,8 +6,11 @@
 #include "TestHarness.h"
 
 #include "core/Benchmark.h"
+#include "core/Commands.h"
+#include "core/Document.h"
 #include "core/MemoryGuard.h"
 #include "core/Primitives.h"
+#include "core/QRemesh.h"
 #include "core/Voxel.h"
 
 #include <cstdio>
@@ -85,6 +88,30 @@ TEST(memory_command_need) {
     CHECK(!c.enough);
     CHECK(commandShortMessage("Subdivide", c) == "Subdivide needs ~0.8 GB free, 0.5 GB available.");
     setAvailableMemoryOverride(0);
+}
+
+// Quad Remesh asks for what it takes, and a Part past what the computer can hold is refused before the run, with the Part as it was.
+TEST(memory_quad_remesh_refuses_before_it_is_too_much) {
+    Document doc;
+    doc.mesh = makeIcosphere(5);
+    const size_t nt = doc.mesh.triangleCount(), need = commandMemoryNeed(doc.mesh, "qremesh", {{"target", 5000.0}});
+    CHECK(need > nt * 100);
+    CHECK(commandMemoryNeed(doc.mesh, "qremesh", {{"target", 1e6}}) > need);
+    Mesh painted = doc.mesh;
+    painted.ensureColors();
+    CHECK(commandMemoryNeed(painted, "qremesh", {{"target", 5000.0}}) > need);
+
+    MemoryLimits l;
+    l.available = need / 2, l.total = need / 2; // (no swap)
+    setMemoryLimitsOverride(l);
+    CommandRegistry reg;
+    registerRetopoCommands(reg);
+    const CommandResult refused = reg.execute(doc, "qremesh", {{"target", 5000.0}});
+    CHECK(!refused.ok);
+    CHECK(refused.message.find("Decimate") != std::string::npos);
+    CHECK(doc.mesh.triangleCount() == nt);
+    setMemoryLimitsOverride({}, false);
+    CHECK(reg.execute(doc, "qremesh", {{"target", 2000.0}}).ok);
 }
 
 TEST(memory_core_scene_need) {

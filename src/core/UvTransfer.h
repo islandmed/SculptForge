@@ -15,6 +15,7 @@
 
 #include "core/Mesh.h"
 
+#include <functional>
 #include <string>
 
 namespace sf {
@@ -28,11 +29,14 @@ struct UvTransferStats {
 
 // Gives `target` the UVs of `source` (per triangle corner, same layout) by the rule above. False (target
 // untouched) when `source` has no usable UVs or `target` has no triangles.
-bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats = nullptr);
+// `progress` (0..1, on the calling thread) returning false stops it: false, target untouched.
+using UvTransferProgress = std::function<bool(float)>;
+bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats = nullptr, const UvTransferProgress& progress = {});
 
 // Status text for a rebuild of `source` into `target`: runs transferUvs when `source` has UVs but no painted
 // texture to move (or the texture was dropped) and says what happened ("; UV map kept (4 islands, 20 seam
-// edges)"), or that it could not be kept. Empty when `source` has no UVs.
-std::string carryUvsNote(const Mesh& source, Mesh& target, bool keepTexture);
+// edges)"), or that it could not be kept. Empty when `source` has no UVs (carriesUvs), or when `progress` stopped it.
+bool carriesUvs(const Mesh& source, bool keepTexture);
+std::string carryUvsNote(const Mesh& source, Mesh& target, bool keepTexture, const UvTransferProgress& progress = {});
 
 } // namespace sf

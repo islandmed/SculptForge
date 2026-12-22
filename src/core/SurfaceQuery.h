@@ -99,6 +99,6 @@ struct SurfaceDeviation {
     float mean = 0.0f;
     float rms = 0.0f;
 };
-SurfaceDeviation measureDeviation(const Mesh& mesh, const Mesh& reference, bool symmetric = true);
+SurfaceDeviation measureDeviation(const Mesh& mesh, const Mesh& reference, bool symmetric = true, const std::function<bool()>& goOn = {});
 
 } // namespace sf

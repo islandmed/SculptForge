@@ -214,7 +214,8 @@ struct ReducedOp {
 // Conjugate gradients on the unknowns not fixed (Jacobi preconditioner); fixed entries of x stay. Returns iterations.
 int conjugateGradients(const ReducedOp& A, const std::vector<double>& b, const std::vector<uint8_t>& fixed,
                        std::vector<double>& x, double tol, int maxIt, const std::function<bool()>& cancelled, bool& stop,
-                       const std::function<void(const std::vector<double>&, std::vector<double>&)>& pre = {}) {
+                       const std::function<void(const std::vector<double>&, std::vector<double>&)>& pre = {},
+                       const std::function<void(double)>& converged = {}) { // converged: 0..1 on the residual's way down to tol
     const size_t n = A.n;
     const std::vector<double>& D = *A.diag;
     std::vector<double> r(n), z(n), d(n), q(n);
@@ -234,9 +235,16 @@ int conjugateGradients(const ReducedOp& A, const std::vector<double>& b, const s
     double rz = blockSum(n, [&](size_t i) { return r[i] * z[i]; });
     const double bn = std::sqrt(blockSum(n, [&](size_t i) { return fixed[i] ? 0.0 : b[i] * b[i]; })) + 1e-30;
     int it = 0;
+    double r0 = 0.0, best = 0.0;
     for (; it < maxIt; ++it) {
         const double rn = std::sqrt(blockSum(n, [&](size_t i) { return r[i] * r[i]; }));
         if (rn < tol * bn) break;
+        if (converged) {
+            if (it == 0) r0 = rn;
+            const double way = std::log(r0 / (tol * bn));
+            best = std::max({best, double(it) / double(maxIt), way > 0.0 ? std::log(r0 / rn) / way : 0.0});
+            converged(std::min(best, 1.0));
+        }
         if (cancelled && cancelled()) { // every iteration (gh#226: a 2000-iteration solve held Cancel for minutes)
             stop = true;
             return it;
@@ -273,6 +281,12 @@ bool solveGridMap(const Proxy& p, const Frames& f, CrossField& field, GridMap& o
     StageClock clock("grid map");
     // Cancel between the stages and every few thousand steps of the long loops (gh#226: the setup ran 7 s unchecked).
     auto stopNow = [&] { return cancelled && cancelled(); };
+    // The bar's shares, by the time a layout with thousands of integer unknowns takes (it stood still for 43 s of a 2M remesh:
+    // elimination 7 s, integer block 9 s, first solve 26 s, rounding 1 s).
+    constexpr float kEliminated = 0.15f, kFactored = 0.35f, kSolved = 0.92f;
+    auto shown = [&](float from, float to, double f) {
+        if (progress) progress(from + (to - from) * float(std::clamp(f, 0.0, 1.0)));
+    };
 
     // 1. Comb along a breadth-first spanning tree of the triangles.
     std::vector<uint8_t> tree(nc, 0), seen(nt, 0);
@@ -424,6 +438,7 @@ bool solveGridMap(const Proxy& p, const Frames& f, CrossField& field, GridMap& o
     }
     // Seams: across each cut edge, (u, v) on the far side = R^m (u, v) + integer shift.
     for (uint32_t c = 0; c < nc; ++c) {
+        if ((c & 1023) == 0) shown(0.0f, kEliminated, double(c) / double(nc));
         if (el.stopped() || ((c & 15) == 0 && stopNow())) return false;
         if (!cut[c] || p.opp[c] < c) continue;
         const uint32_t o = p.opp[c], t = c / 3, g = o / 3, k = c % 3;
@@ -662,6 +677,7 @@ bool solveGridMap(const Proxy& p, const Frames& f, CrossField& field, GridMap& o
         if (!mg.build(As, cancelled)) return false;
     }
     clock.lap("multigrid build");
+    shown(kEliminated, kFactored, 0.1);
     if (stopNow()) return false;
     // The integer unknowns (singularity positions, seam shifts, feature lines) couple across the whole cut tree, which
     // the stand-in leaves out: they get an exact dense block A_ii = S^T K S (S: their columns of C), and the
@@ -698,7 +714,7 @@ bool solveGridMap(const Proxy& p, const Frames& f, CrossField& field, GridMap& o
     }
     std::vector<double> Lii; // Cholesky of A_ii over the integers not fixed yet
     std::vector<uint32_t> liveInts;
-    auto factorInts = [&](const std::vector<uint8_t>& fixedMask) {
+    auto factorInts = [&](const std::vector<uint8_t>& fixedMask, bool first) {
         liveInts.clear();
         for (size_t a = 0; a < mi; ++a)
             if (!fixedMask[intVars[a]]) liveInts.push_back(uint32_t(a));
@@ -707,7 +723,11 @@ bool solveGridMap(const Proxy& p, const Frames& f, CrossField& field, GridMap& o
         for (size_t a = 0; a < m; ++a)
             for (size_t b = 0; b < m; ++b) Lii[a * m + b] = Aii[size_t(liveInts[a]) * mi + liveInts[b]];
         for (size_t j = 0; j < m; ++j) {
-            if ((j & 63) == 0 && cancelled && cancelled()) return false; // O(m^3): seconds at a few thousand
+            if ((j & 63) == 0) { // O(m^3): seconds at a few thousand
+                const double x = double(j) / double(m); // (column j costs j (m - j))
+                if (first) shown(kEliminated, kFactored, 0.1 + 0.9 * x * x * (3.0 - 2.0 * x));
+                if (cancelled && cancelled()) return false;
+            }
             double d = Lii[j * m + j];
             for (size_t k = 0; k < j; ++k) d -= Lii[j * m + k] * Lii[j * m + k];
             d = std::sqrt(std::max(d, 1e-300));
@@ -765,18 +785,14 @@ bool solveGridMap(const Proxy& p, const Frames& f, CrossField& field, GridMap& o
     std::vector<double> y(nf, 0.0);
     std::vector<uint8_t> fixed(nf, 0);
     bool stop = false;
-    if (useIntBlock && !factorInts(fixed)) return false;
+    if (useIntBlock && !factorInts(fixed, true)) return false;
     clock.lap("integer block");
     // The first solve is most of the time with many singularities (2000 iterations, a minute or two at 5000 integer
-    // unknowns): the bar moves with its iterations (CG asks `cancelled` once per iteration).
-    int asked = 0;
-    const std::function<bool()> firstSolve = [&] {
-        if (progress && (++asked & 15) == 0) progress(0.6f * float(asked) / 2000.0f);
-        return cancelled && cancelled();
-    };
-    int iters = conjugateGradients(op, rhs, fixed, y, 1e-4, 2000, firstSolve, stop, precond);
+    // unknowns, or 200 when it converges well): the bar moves with the residual (CG asks `cancelled` once per iteration).
+    int iters = conjugateGradients(op, rhs, fixed, y, 1e-4, 2000, cancelled, stop, precond,
+                                   [&](double f) { shown(kFactored, kSolved, f); });
     if (stop) return false;
-    if (progress) progress(0.6f);
+    shown(kFactored, kSolved, 1.0);
     clock.lap("first solve");
     // Before rounding: scale the map so its area (the number of unit squares, i.e. quads) is the wanted count. The
     // constraints are homogeneous, so a scaled solution is still a solution; distortion near singularities and
@@ -826,13 +842,11 @@ bool solveGridMap(const Proxy& p, const Frames& f, CrossField& field, GridMap& o
             for (size_t k = take; k < dist.size(); ++k) rest.push_back(dist[k].second);
             left.swap(rest);
             static const double midTol = std::getenv("SF_QR2_TOL") ? std::atof(std::getenv("SF_QR2_TOL")) : 1e-2;
-            if (useIntBlock && !factorInts(fixed)) return false;
+            if (useIntBlock && !factorInts(fixed, false)) return false;
             iters += conjugateGradients(op, rhs, fixed, y, left.empty() ? 1e-4 : midTol, left.empty() ? 2000 : 500, cancelled, stop, precond);
             if (stop) return false;
             ++rounds;
-            if (progress)
-                progress(0.6f +
-                         0.4f * float(intFree.size() - left.size()) / float(std::max<size_t>(intFree.size(), 1)));
+            shown(kSolved, 1.0f, double(intFree.size() - left.size()) / double(std::max<size_t>(intFree.size(), 1)));
         }
     }
     clock.lap("rounding + re-solves");

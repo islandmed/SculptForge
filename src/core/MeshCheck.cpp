@@ -1047,7 +1047,40 @@ std::string holeFixSummary(const HoleFixStats& s) {
     return msg;
 }
 
-bool hasOpenBoundary(const Mesh& mesh) { return !openEdges(mesh).empty(); }
+bool hasOpenBoundary(const Mesh& mesh) {
+    // As openEdges, without its map over the edges (15M of them on a 10M sculpt: seconds, on one thread, before every remesh): each
+    // edge is looked at from its lower point, the points in parallel.
+    const size_t nv = mesh.vertexCount();
+    std::vector<uint32_t> off(nv + 1, 0);
+    const auto each = [&](auto&& fn) {
+        for (const glm::uvec3& tri : mesh.triangles)
+            if (!degenerate(tri))
+                for (int k = 0; k < 3; ++k) fn(std::min(tri[k], tri[(k + 1) % 3]), std::max(tri[k], tri[(k + 1) % 3]));
+    };
+    each([&](uint32_t a, uint32_t) { ++off[a + 1]; });
+    for (size_t v = 0; v < nv; ++v) off[v + 1] += off[v];
+    std::vector<uint32_t> ends(off[nv]);
+    {
+        std::vector<uint32_t> fill(off.begin(), off.end() - 1);
+        each([&](uint32_t a, uint32_t b) { ends[fill[a]++] = b; });
+    }
+    std::atomic<bool> open{false};
+    parallelFor(nv, [&](size_t first, size_t last) {
+        for (size_t v = first; v < last && !open.load(std::memory_order_relaxed); ++v) {
+            const auto b = ends.begin() + off[v], e = ends.begin() + off[v + 1];
+            std::sort(b, e);
+            for (auto i = b; i != e;) {
+                const auto j = std::upper_bound(i, e, *i);
+                if (j - i == 1) {
+                    open = true;
+                    break;
+                }
+                i = j;
+            }
+        }
+    });
+    return open;
+}
 
 size_t closeSeamsFirst(Mesh& mesh, size_t* sewn) {
     if (sewn) *sewn = 0;

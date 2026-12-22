@@ -5,11 +5,11 @@
 // core/Projection.h). The app runs QRemesh on a worker thread and applies the result with applyQRemesh.
 #include "core/Commands.h"
 #include "core/KeepMasked.h"
+#include "core/MemoryGuard.h"
 #include "core/MeshCheck.h"
 #include "core/Projection.h"
 #include "core/QRemesh.h"
-#include "core/TextureTransfer.h"
-#include "core/UvTransfer.h"
+#include "core/RemeshCarry.h"
 
 #include <algorithm>
 #include <cmath>
@@ -156,6 +156,10 @@ bool planQRemeshCommand(const Document& doc, const Args& a, QRemeshCommandPlan& 
     plan.fillHoles = argBool(a, "fill_holes", false);
     plan.keepOriginal = argBool(a, "keep_original", false);
     plan.keepTexture = argBool(a, "keep_texture", true);
+    if (const size_t need = commandMemoryNeed(doc.mesh, "qremesh", a); classifyMemory(need) == MemoryTier::TooBig) {
+        error = quadRemeshTooBigMessage(need, memoryLimits());
+        return false;
+    }
     plan.source = doc.mesh; // a copy: the run may take minutes on a worker while the Part stays editable
     return true;
 }
@@ -166,9 +170,18 @@ bool runQRemeshCommand(QRemeshCommandPlan& plan, QRemeshCommandResult& done, std
         Mesh& source = plan.source;
         // Fill Holes First: remeshing and the notes read the closed copy; the Part itself is replaced by the result.
         std::string holesNote;
+        // (Cancel between the steps: on a 10M sculpt each takes a while)
+        const auto prepared = [&](float f) {
+            if (!progress || progress(kQuadRemeshPrepare * f)) return true;
+            error = "Quad Remesh cancelled";
+            return false;
+        };
+        if (!prepared(0.0f)) return false;
         if (!plan.keeping) {
             holesNote = dropDuplicateTrianglesFirst(source); // (before the holes: a duplicate's edges are no hole's rim)
+            if (!prepared(0.3f)) return false;
             holesNote += weldSeamsFirst(source);
+            if (!prepared(0.6f)) return false;
             if (plan.fillHoles) {
                 HoleFixOptions ho;
                 ho.newGroup = false;
@@ -187,19 +200,27 @@ bool runQRemeshCommand(QRemeshCommandPlan& plan, QRemeshCommandResult& done, std
             }
         }
         std::string keepNote;
+        const float share = quadRemeshShare(source, plan.keepTexture);
+        const QRemeshProgress remeshing = progress ? QRemeshProgress([&](float f) { return progress(kQuadRemeshPrepare + (share - kQuadRemeshPrepare) * f); }) : QRemeshProgress();
         if (plan.keeping) { // remesh the unmasked part on its own, then put the masked part back beside it
-            if (!qremesh(unmaskedPart(source, plan.keep), plan.options, done.out, error, progress, &done.stats)) return false;
+            if (!qremesh(unmaskedPart(source, plan.keep), plan.options, done.out, error, remeshing, &done.stats)) return false;
             Mesh stitched;
             if (!stitchKeptTriangles(source, plan.keep, done.out, stitched, error, &keepNote)) {
                 error = "Quad Remesh (Keep masked): " + error;
                 return false;
             }
             done.out = std::move(stitched);
-        } else if (!qremesh(source, plan.options, done.out, error, progress, &done.stats)) {
+        } else if (!qremesh(source, plan.options, done.out, error, remeshing, &done.stats)) {
             if (qremeshLeftHoles(error)) error += ": the Part is unchanged (Fill Holes First or a different Target Quads may help)";
             return false;
         }
-        done.notes = holesNote + carryTextureNote(source, done.out, plan.keepTexture) + carryUvsNote(source, done.out, plan.keepTexture) +
+        bool stopped = false;
+        const std::string carried = carryAfterQuadRemesh(source, done.out, plan.keepTexture, [&](float f) { return !(stopped = stopped || (progress && !progress(f))); });
+        if (stopped) {
+            error = "Quad Remesh cancelled";
+            return false;
+        }
+        done.notes = holesNote + carried +
                      (keepNote.empty() ? "" : "; Keep masked: " + keepNote);
         return true;
     } catch (const std::exception& e) {

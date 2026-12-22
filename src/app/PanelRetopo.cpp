@@ -21,7 +21,7 @@
 #include "core/Texture.h"
 #include "core/QuickRemesh.h"
 #include "core/TextureTransfer.h"
-#include "core/UvTransfer.h"
+#include "core/RemeshCarry.h"
 #include "core/Voxel.h"
 
 #include <IconsLucide.h>
@@ -166,6 +166,7 @@ void App::startQRemesh() {
     if (qremesh_ || doc_.mesh.triangleCount() == 0) return;
     // (#163 asked before a remesh on a partly hidden Part; #244: the hidden faces now carry across, so there is nothing to ask)
     if (!levelsAllow("Quad Remesh", [this] { startQRemesh(); })) return;  // #173
+    if (!memoryAllows("qremesh", {{"target", double(retopo_.target)}}, [this] { startQRemesh(); })) return;
     if (doc_.sculptor.strokeActive()) endStroke();
     bool allMasked = false;
     std::vector<uint8_t> keep = keptForRemesh(doc_.mesh, retopo_.keepMasked, allMasked);
@@ -219,14 +220,21 @@ void App::startQRemesh() {
         try { // (a bad_alloc or a failed check in here is the job's error, never the end of the app: the Part stays as it was)
             // Fill Holes First: the open Part is made watertight (cracks sewn, caps) so the quads come out clean and closed. (Keep
             // Masked picks triangles of the Part as it is: no holes are closed then.)
-            std::string holes = keep.empty() ? dropDuplicateTrianglesFirst(*source) : std::string();
-            if (keep.empty()) holes += weldSeamsFirst(*source);
-            if (keep.empty()) holes += closeHolesFirst(*source, closeHoles);
-            // With a texture to keep, QRemesh takes the first 80% of the bar and Auto UV + transfer the rest.
-            const float share = hasTexture(*source) && keepTexture ? 0.8f : 1.0f;
+            // (Cancel between the steps: on a 10M sculpt each takes a while)
+            const auto goOn = [&](float f) {
+                progress->store(kQuadRemeshPrepare * f);
+                return !cancel->load();
+            };
+            std::string holes;
+            bool stopped = !goOn(0.0f);
+            if (!stopped && keep.empty()) holes = dropDuplicateTrianglesFirst(*source), stopped = !goOn(0.3f);
+            if (!stopped && keep.empty()) holes += weldSeamsFirst(*source), stopped = !goOn(0.6f);
+            if (!stopped && keep.empty()) holes += closeHolesFirst(*source, closeHoles);
+            // With a texture or a UV map to keep, the remesh takes the first part of the bar and the carry the rest.
+            const float share = quadRemeshShare(*source, keepTexture);
             // Keep Masked: the unmasked part is remeshed on its own, then the masked part is joined back to it.
             ok = qremesh(keep.empty() ? *source : unmaskedPart(*source, keep), o, *result, *error, [&](float f) {
-                progress->store(f * share);
+                progress->store(kQuadRemeshPrepare + (share - kQuadRemeshPrepare) * f);
                 return !cancel->load();
             }, stats.get());
             if (!ok && qremeshLeftHoles(*error)) *error += ": the Part is unchanged (Fill Holes First or a different Target Quads may help)";
@@ -237,11 +245,10 @@ void App::startQRemesh() {
                 else *error = "Quad Remesh (Keep Masked): " + *error;
             }
             if (ok) {
-                *note = holes + carryTextureNote(*source, *result, keepTexture, [&](float f) {
-                    progress->store(share + (1.0f - share) * f);
+                *note = holes + carryAfterQuadRemesh(*source, *result, keepTexture, [&](float f) {
+                    progress->store(f);
                     return !cancel->load();
                 });
-                if (!cancel->load()) *note += carryUvsNote(*source, *result, keepTexture);
             }
             if (ok && cancel->load()) {
                 ok = false;

@@ -127,9 +127,12 @@ int voxelResolutionThatFits(const Mesh& mesh, int resolution, const MemoryLimits
 std::string voxelRemeshTooBigMessage(const Mesh& mesh, int resolution, const MemoryLimits& l);
 // "This needs about 6 GB; 2 GB is free. It may use swap and be slow."
 std::string memorySwapMessage(size_t needBytes, size_t availableBytes);
+// "Quad Remesh needs ~14 GB for this Part; 2 GB is free and this computer can't hold it even with swap (...). Decimate the Part
+// first, or close other apps": the need is mostly the sculpt's triangles, hardly the Target.
+std::string quadRemeshTooBigMessage(size_t needBytes, const MemoryLimits& l);
 
 // About what a command would take for the mesh it builds (bytes), from `mesh` and its arguments; 0 when it isn't one
-// of the big ones (subdivide, subdiv_divide, micro_divide; the voxel remesh has its own tiers, core/Voxel.h) or can't make the mesh at all.
+// of the big ones (subdivide, subdiv_divide, micro_divide, qremesh; the voxel remesh has its own tiers, core/Voxel.h) or can't make the mesh at all.
 size_t commandMemoryNeed(const Mesh& mesh, const std::string& name, const Args& args);
 
 } // namespace sf

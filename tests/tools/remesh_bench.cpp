@@ -15,6 +15,8 @@
 // is ignored); each voxel row is followed by a CREASE line: serration and distances along the creases.
 // --layered N: Quad Remesh 2 as a layout of about N quads refined (1: the default size, core/QRemeshLayered.cpp);
 // --layered auto: as the app decides. Without it: the one-map method only, as before the layout existed.
+// --attrs: the input carries a mask, vertex paint, four face groups (kept), hidden faces and a UV map, and the qr2 path runs the
+// whole qremesh command (the UV map carried too), as the app does.
 // --env-args (first): the arguments from SF_REMESH_BENCH_ARGS (ctest remesh_bench_scale), see main.
 // --cancel-after MS: Cancel each run MS ms after it starts (from another thread, as the app's button does) and print
 // the Cancel latency (gh#226: how long the remesh takes to notice and return). One CSV row per run on stdout: path,
@@ -154,6 +156,16 @@ uint64_t meshHash(const Mesh& m) {
     add(m.positions.data(), m.positions.size() * sizeof(glm::vec3));
     add(m.triangles.data(), m.triangles.size() * sizeof(glm::uvec3));
     return h;
+}
+
+// Resident memory now (Linux; 0 elsewhere).
+size_t residentBytes() {
+    size_t total = 0, resident = 0;
+    if (std::FILE* f = std::fopen("/proc/self/statm", "r")) {
+        if (std::fscanf(f, "%zu %zu", &total, &resident) != 2) resident = 0;
+        std::fclose(f);
+    }
+    return resident * 4096;
 }
 
 // Peak resident memory of this process so far, in MB (the high-water mark: run one size per process for a
@@ -332,6 +344,29 @@ void printFarthest(const Mesh& src, const Mesh& out, const TriangleBVH& source) 
     far("result to source", out, source);
 }
 
+// What a finished sculpt carries besides its shape (--attrs).
+void addAttributes(Mesh& m) {
+    const AABB box = m.bounds();
+    const glm::vec3 c = box.center(), e = glm::max(0.5f * box.extent(), glm::vec3(1e-6f));
+    m.ensureMask(), m.ensureColors(), m.ensureFaceGroups(), m.ensureHidden();
+    m.uvs.resize(m.triangleCount() * 3);
+    for (size_t v = 0; v < m.vertexCount(); ++v) {
+        const glm::vec3 p = (m.positions[v] - c) / e;
+        m.mask[v] = 0.5f + 0.5f * std::sin(3.0f * p.y), m.colors[v] = 0.5f + 0.5f * p;
+    }
+    for (size_t t = 0; t < m.triangleCount(); ++t) {
+        const glm::uvec3 q = m.triangles[t];
+        const glm::vec3 p = ((m.positions[q.x] + m.positions[q.y] + m.positions[q.z]) / 3.0f - c) / e;
+        const float wave = 0.1f * std::sin(5.0f * std::atan2(p.z, p.x));
+        m.facegroups[t] = p.y > 0.4f + wave ? 1 : p.y > 0.0f + wave ? 2 : p.y > -0.4f + wave ? 3 : 4;
+        m.hidden[t] = p.z > 0.8f;
+        for (int k = 0; k < 3; ++k) {
+            const glm::vec3 u = (m.positions[q[k]] - c) / e;
+            m.uvs[t * 3 + size_t(k)] = glm::vec2(p.z > 0.0f ? 0.25f : 0.75f, 0.5f) + 0.22f * glm::vec2(u.x, u.y);
+        }
+    }
+}
+
 std::vector<long> parseList(const char* s) {
     std::vector<long> v;
     std::stringstream ss(s);
@@ -347,7 +382,7 @@ static int runBench(int argc, char** argv) {
     float noise = 0.0f, adaptive = -1.0f; // (adaptive < 0: the option's default)
     std::string detail;
     int symmetry = -1;
-    bool bumpy = false, keepGroups = false;
+    bool bumpy = false, keepGroups = false, attrs = false;
     std::vector<long> sizes = {1000, 10000, 100000, 1000000};
     std::string paths = "qr2,legacy,voxel", shape = "sphere";
     for (int i = 1; i < argc; ++i) {
@@ -361,6 +396,7 @@ static int runBench(int argc, char** argv) {
         else if (a == "--bumpy") bumpy = true;
         else if (a == "--no-crease-snap") setVoxelCreaseSnap(false);
         else if (a == "--keep-groups") keepGroups = true;
+        else if (a == "--attrs") attrs = keepGroups = true;
         else if (a == "--shape" && more) shape = argv[++i];
         else if (a == "--cancel-after" && more) cancelAfter = std::atoi(argv[++i]);
         else if (a == "--noise" && more) noise = float(std::atof(argv[++i]));
@@ -378,7 +414,7 @@ static int runBench(int argc, char** argv) {
             std::fprintf(stderr,
                          "usage: sf_remesh_bench [--runs N] [--tris a,b,c] [--paths qr2,legacy,voxel] [--bumpy] "
                          "[--shape sphere|cube|torus|horn|creased|starter:<id>] [--target Q] [--voxel-res R] [--cancel-after "
-                         "MS] [--noise A] [--holes N] [--detail KIND] [--symmetry x|y|z] [--layered auto|1|QUADS]\n");
+                         "MS] [--noise A] [--holes N] [--detail KIND] [--symmetry x|y|z] [--layered auto|1|QUADS] [--keep-groups] [--attrs]\n");
             return 2;
         }
     }
@@ -392,6 +428,7 @@ static int runBench(int argc, char** argv) {
         Mesh src = creased ? creases.mesh : noise > 0.0f || holes > 0 ? roughen(sphere(size_t(n), bumpy, shape), noise, holes)
                                              : sphere(size_t(n), bumpy, shape);
         if (!creased && !detail.empty()) src = withDetail(src, detail);
+        if (attrs) addAttributes(src);
         if (const char* path =
                 std::getenv("SF_BENCH_SOURCE")) { // SF_BENCH_SOURCE=<file>: the input as OBJ (to open it in the app)
             if (std::FILE* fo = std::fopen(path, "w")) {
@@ -427,10 +464,21 @@ static int runBench(int argc, char** argv) {
                 // its way through.
                 auto lastCall = t0;
                 double maxGap = 0.0;
+                // The bar as a person sees it: the longest time it stays within one percent, and whether it ever goes back.
+                float gapAt = 0.0f, stallFrom = 0.0f, stallAt = 0.0f, barLast = 0.0f;
+                auto stallStart = t0;
+                double maxStall = 0.0;
+                size_t backwards = 0;
                 auto mark = [&](float f) {
                     if (cancel) return false;
                     const auto now = Clock::now();
-                    maxGap = std::max(maxGap, ms(lastCall, now));
+                    if (ms(lastCall, now) > maxGap) maxGap = ms(lastCall, now), gapAt = f;
+                    backwards += f < barLast - 1e-4f;
+                    barLast = f;
+                    if (std::abs(f - stallFrom) >= 0.01f || f >= 1.0f) {
+                        if (ms(stallStart, now) > maxStall) maxStall = ms(stallStart, now), stallAt = stallFrom;
+                        stallStart = now, stallFrom = f;
+                    }
                     lastCall = now;
                     if (f != lastF && (std::floor(f * 20.0f + 1e-4f) != std::floor(lastF * 20.0f + 1e-4f) || f >= 1.0f)) {
                         char b[48];
@@ -440,6 +488,7 @@ static int runBench(int argc, char** argv) {
                     }
                     return true;
                 };
+                const size_t rssBefore = residentBytes();
                 Mesh out;
                 std::string error;
                 QuadQuality q;
@@ -456,7 +505,22 @@ static int runBench(int argc, char** argv) {
                     if (adaptive >= 0.0f) o.adaptive = adaptive;
                     o.symmetryAxis = symmetry >= 0 && symmetry <= 2 ? symmetry : -1;
                     QRemeshStats st;
-                    ok = qremesh(src, o, out, error, mark, &st);
+                    if (attrs) {
+                        QRemeshCommandPlan plan;
+                        o.keepGroups = keepGroups;
+                        plan.source = src, plan.options = o;
+                        QRemeshCommandResult done;
+                        ok = runQRemeshCommand(plan, done, error, mark);
+                        out = std::move(done.out), st = done.stats;
+                        if (ok) std::printf("NOTES %s %zu: %s\n", path, src.triangleCount(), done.notes.c_str());
+                    } else {
+                        o.keepGroups = keepGroups;
+                        ok = qremesh(src, o, out, error, mark, &st);
+                    }
+                    const auto end = Clock::now();
+                    std::printf("BAR %s %zu: longest silence %.0f ms before %.3f, %.0f ms after the last call, longest stand-still %.1f s "
+                                "at %.3f, went back %zu times\n",
+                                path, src.triangleCount(), maxGap, double(gapAt), ms(lastCall, end), maxStall / 1000.0, double(stallAt), backwards);
                     // OPEN line: the result's open edges against the source's (a closed source must come out closed), and how
                     // the pieces went (fix/remesh-no-holes: a 2.8M-triangle sculpt came out with a hole).
                     if (ok)
@@ -475,6 +539,24 @@ static int runBench(int argc, char** argv) {
                         }
                     }
                     q = st.quality;
+                    std::printf("LOADED %s %zu: %zu MB resident before the run\n", path, src.triangleCount(), rssBefore >> 20);
+                    if (ok && attrs) { // what the silent stages take, each on its own
+                        const auto timed = [&](const char* what, auto&& fn) {
+                            const auto from = Clock::now();
+                            fn();
+                            std::printf("STAGE %s %zu: %s %.0f ms\n", path, src.triangleCount(), what, ms(from, Clock::now()));
+                        };
+                        Mesh copy;
+                        timed("copy of the Part", [&] { copy = src; });
+                        timed("dropDuplicateTrianglesFirst", [&] { dropDuplicateTrianglesFirst(copy); });
+                        timed("weldSeamsFirst", [&] { weldSeamsFirst(copy); });
+                        timed("topologyReport(source)", [&] { topologyReport(src); });
+                        copy = out;
+                        timed("result rebuildTopology", [&] { copy.rebuildTopology(); });
+                        timed("result recomputeAllNormals", [&] { copy.recomputeAllNormals(); });
+                        timed("result topologyReport", [&] { topologyReport(out); });
+                        timed("quadQuality", [&] { quadQuality(out, &src); });
+                    }
                 }
                 const double total = ms(t0, Clock::now());
                 if (canceller.joinable()) {

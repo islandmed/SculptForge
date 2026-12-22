@@ -693,6 +693,7 @@ qr::WorkMesh preDecimate(const ProxySource& source, float edge, std::unordered_s
                 }
                 ProxySource ls = source;
                 ls.mesh = &local;
+                ls.progressed = {};
                 ls.cancelled = [&] { return stopNow.load(std::memory_order_relaxed); }; // (a flag read, never the caller's callback)
                 ls.sharp.clear();
                 for (uint64_t key : source.sharp) {
@@ -730,6 +731,7 @@ qr::WorkMesh preDecimate(const ProxySource& source, float edge, std::unordered_s
         if (source.cancelled) {
             // This thread only asks the caller, every 20 ms, until every block is done (or one was stopped).
             while (done.load() < ranges.size() && !stopNow.load()) {
+                if (source.progressed) source.progressed(float(done.load()) / float(ranges.size()));
                 if (source.cancelled()) stopNow = true;
                 else std::this_thread::sleep_for(std::chrono::milliseconds(20));
             }

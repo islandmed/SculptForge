@@ -75,7 +75,11 @@ size_t seamEdges(const Mesh& m, const UvTopology& topo) {
 
 } // namespace
 
-bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
+bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats, const UvTransferProgress& progress) {
+    // The shares of the bar, about as the parts take: the trees, a closest point per face, three or more per corner.
+    float at = 0.0f;
+    const auto step = [&](float f) { return !progress || progress(at = std::max(at, f)); };
+    const auto still = [&] { return step(at); };
     const size_t sn = source.triangleCount(), tn = target.triangleCount();
     if (sn == 0 || tn == 0 || source.uvs.size() != sn * 3) return false;
     const UvTopology topo = buildUvTopology(source);
@@ -87,9 +91,9 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
     // One tree per island (its triangles in the source's corner order, so barycentrics index the source's UVs),
     // and one over everything to find the island under a face.
     TriangleBVH whole;
-    if (!whole.build(source.positions, source.triangles)) return false;
+    if (!step(0.05f) || !whole.build(source.positions, source.triangles, still) || !step(0.15f)) return false;
     std::vector<TriangleBVH> trees(topo.islandCount);
-    parallelFor(topo.islandCount, [&](size_t b, size_t e) {
+    const bool built = parallelForPolled(topo.islandCount, [&](size_t b, size_t e) {
         std::vector<uint32_t> remap(source.positions.size(), ~0u);
         for (size_t i = b; i < e; ++i) {
             std::vector<glm::vec3> pos;
@@ -111,12 +115,13 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
             trees[i].build(std::move(pos), std::move(tris));
             for (uint32_t v : used) remap[v] = ~0u;
         }
-    }, 16);
+    }, [&](float f) { return step(0.15f + 0.15f * f); }, std::max<size_t>(1024, size_t(topo.islandCount) / 4));
+    if (!built) return false;
 
     // The island of every target triangle: from the closest source triangle to the centre of its face.
     constexpr float inf = std::numeric_limits<float>::max();
     std::vector<uint32_t> island(tn, 0);
-    parallelFor(tn, [&](size_t b, size_t e) {
+    const bool faces = parallelForPolled(tn, [&](size_t b, size_t e) {
         for (size_t t = b; t < e; ++t) {
             const uint32_t u = target.quadPartnerAt(uint32_t(t));
             if (u != Mesh::kNoQuad && u < t) continue; // (the lower half decides for both)
@@ -132,7 +137,8 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
             const bool found = whole.closestPoint(centre / float(n), inf, hit);
             island[t] = found ? topo.island[hit.prim] : 0;
         }
-    }, 4096);
+    }, [&](float f) { return step(0.3f + 0.15f * f); });
+    if (!faces) return false;
     for (size_t t = 0; t < tn; ++t) {
         const uint32_t u = target.quadPartnerAt(uint32_t(t));
         if (u != Mesh::kNoQuad && u < t) island[t] = island[u];
@@ -185,7 +191,7 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
         const glm::uvec3 v = source.triangles[tri];
         return (source.positions[v.x] + source.positions[v.y] + source.positions[v.z]) / 3.0f;
     };
-    parallelFor(tn, [&](size_t b, size_t e) {
+    const bool cornersRead = parallelForPolled(tn, [&](size_t b, size_t e) {
         std::vector<uint32_t> patch;
         struct SlitEdge {
             glm::vec3 from, dir; // dir: unit
@@ -298,7 +304,8 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
                 }
             }
         }
-    }, 4096);
+    }, [&](float f) { return step(0.5f + 0.4f * f); }, 200000);
+    if (!cornersRead) return false;
     if (std::find(missed.begin(), missed.end(), 1) != missed.end()) return false;
 
     // The corners of one vertex that a slit's lip put on the same side meet again: the lookups of neighbouring faces
@@ -375,10 +382,15 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
     return true;
 }
 
-std::string carryUvsNote(const Mesh& source, Mesh& target, bool keepTexture) {
-    if (source.uvs.empty() || (hasTexture(source) && keepTexture)) return {};
+bool carriesUvs(const Mesh& source, bool keepTexture) { return !source.uvs.empty() && !(hasTexture(source) && keepTexture); }
+
+std::string carryUvsNote(const Mesh& source, Mesh& target, bool keepTexture, const UvTransferProgress& progress) {
+    if (!carriesUvs(source, keepTexture)) return {};
+    bool stopped = false;
+    const auto ask = [&](float f) { return !(stopped = stopped || (progress && !progress(f))); };
     UvTransferStats st;
-    if (!transferUvs(source, target, &st)) {
+    if (!transferUvs(source, target, &st, ask)) {
+        if (stopped) return {};
         target.uvs.clear();
         target.uvFlags.clear();
         return "; the UV map could not be kept (Auto UV makes a new one)";

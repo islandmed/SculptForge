@@ -414,17 +414,17 @@ bool SegmentBVH::closestPoint(const glm::vec3& p, float maxDistance, SurfaceHit&
     return found;
 }
 
-SurfaceDeviation measureDeviation(const Mesh& mesh, const Mesh& reference, bool symmetric) {
+SurfaceDeviation measureDeviation(const Mesh& mesh, const Mesh& reference, bool symmetric, const std::function<bool()>& goOn) {
     SurfaceDeviation out;
     double sum = 0.0, sum2 = 0.0;
     size_t count = 0;
     std::atomic<uint32_t> maxBits{0}; // non-negative floats order like their bits
     auto oneWay = [&](const Mesh& from, const Mesh& to) {
         TriangleBVH bvh;
-        bvh.build(to);
+        if (!bvh.build(to.positions, to.triangles, goOn)) return false;
         const size_t n = from.vertexCount();
         std::vector<float> d(n, 0.0f);
-        parallelFor(n, [&](size_t b, size_t e) {
+        if (!parallelForPolled(n, [&](size_t b, size_t e) {
             float localMax = 0.0f;
             for (size_t v = b; v < e; ++v) {
                 SurfaceHit hit;
@@ -436,16 +436,17 @@ SurfaceDeviation measureDeviation(const Mesh& mesh, const Mesh& reference, bool 
             uint32_t cur = maxBits.load();
             while (bits > cur && !maxBits.compare_exchange_weak(cur, bits)) {
             }
-        });
+        }, [&](float) { return !goOn || goOn(); })) return false;
         for (float x : d) {
             sum += x;
             sum2 += double(x) * x;
         }
         count += n;
+        return true;
     };
     if (mesh.vertexCount() == 0 || reference.triangleCount() == 0) return out;
-    oneWay(mesh, reference);
-    if (symmetric && reference.vertexCount() > 0 && mesh.triangleCount() > 0) oneWay(reference, mesh);
+    if (!oneWay(mesh, reference)) return {};
+    if (symmetric && reference.vertexCount() > 0 && mesh.triangleCount() > 0 && !oneWay(reference, mesh)) return {};
     const uint32_t bits = maxBits.load();
     std::memcpy(&out.max, &bits, 4);
     out.mean = count ? float(sum / double(count)) : 0.0f;
