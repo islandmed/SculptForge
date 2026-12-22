@@ -1,0 +1,1 @@
+added: Hide edge loop and Show edge loop (Tool > Visibility): hide or bring back one loop of faces at a time, by pointing at an edge and pressing Ctrl+Shift+E (Ctrl+Shift+Alt+E to show), or by clicking the button and then edges; thanks Thiago on Discord

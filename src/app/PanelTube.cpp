@@ -322,6 +322,10 @@ std::string App::leaveDrawModes() {
         edgesMode_ = false;
         left += left.empty() ? "Edges mode" : " and Edges mode";
     }
+    if (loopPick_ != LoopPick::Off) { // Hide / Show edge loop takes clicks on edges (PanelFaceGroups.cpp)
+        loopPick_ = LoopPick::Off;
+        left += left.empty() ? "Edge loop pick" : " and Edge loop pick";
+    }
     if (facePlacing_) { // Facial Shapes > Place Landmarks takes clicks on the model (PanelFace.cpp)
         facePlacing_ = false;
         left += left.empty() ? "Place Landmarks" : " and Place Landmarks";
