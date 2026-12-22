@@ -5,6 +5,7 @@
 // (the scene is byte-identical afterwards: sceneHash), and checkpoints walk the undo history, across Parts too.
 #include "TestHarness.h"
 
+#include "ai/AiCommands.h"
 #include "cli/McpBatch.h"
 #include "cli/McpServer.h"
 #include "core/Commands.h"
@@ -901,7 +902,10 @@ TEST(mcp_checkpoints_survive_another_documents_new_scene) {
 
 TEST(mcp_batch_says_before_it_runs_that_a_command_cannot_be_undone) {
     CommandRegistry reg;
-    for (const char* name : {"new_sphere", "new_plane", "new_head", "open", "open_obj", "open_project", "part_merge_down", "part_merge_visible",
+    ai::registerAiCommands(reg, [] { return ai::AiSettings::defaults(ai::AiSettings::Provider::Free); }); // (as sculptforge-cli --mcp)
+    for (const char* name : {"new_sphere", "new_plane", "new_head", "new_starter_mesh", "new_bench_sphere",
+                             "new_parametric_head", "parametric_head_from_landmarks", "open", "open_obj", "open_project",
+                             "bridge_import", "image_to_3d", "text_to_3d", "part_merge_down", "part_merge_visible",
                              "part_split_groups", "part_split_parts", "mesh_to_splats", "splat_clear"}) {
         Document d = threeParts(reg);
         const uint64_t start = sceneHash(d, HashScope::Everything);
@@ -915,13 +919,39 @@ TEST(mcp_batch_says_before_it_runs_that_a_command_cannot_be_undone) {
     Document d = threeParts(reg);
     CHECK(!failed(call(reg, d, "batch", batchOf({{"part_merge_down", "{}"}, {"mask_all", "{}"}}, R"(,"stop_on_error":false)"))));
     CHECK(d.partCount() == 2);
-    // Every command whose own description says it can't be undone is refused.
+    // Every command whose own description says it can't be undone, or that it starts a new scene, is refused.
     for (const Command& c : reg.all()) {
-        if (c.description.find("(not undoable)") == std::string::npos) continue;
+        const auto says = [&](const char* words) { return c.description.find(words) != std::string::npos; };
+        if (!says("(not undoable)") && c.description.rfind("New scene", 0) != 0 && c.description.rfind("Replace the scene", 0) != 0 &&
+            !says("replacing the scene"))
+            continue;
         const Json r = call(reg, d, "batch", batchOf({{c.name.c_str(), "{}"}}));
         if (text(r).find("Nothing ran") == std::string::npos) std::printf("  %s: %s\n", c.name.c_str(), text(r).c_str());
         CHECK(text(r).find("Nothing ran") != std::string::npos);
     }
+}
+
+TEST(mcp_batch_looks_into_a_macro_before_it_runs) {
+    CommandRegistry reg;
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "sf_batch_macro";
+    std::filesystem::create_directories(dir);
+    const auto macro = [&](const char* file, const char* body) {
+        std::ofstream(dir / file) << body;
+        return R"({"path":")" + (dir / file).generic_string() + R"("})";
+    };
+    const std::string scene = macro("scene.sfmacro", "mask_all\nnew_sphere subdivisions=2\n");
+    const std::string mask = macro("mask.sfmacro", "mask_all\nmask_invert\n");
+    Document d = threeParts(reg);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    const Json r = call(reg, d, "batch", batchOf({{"mask_all", "{}"}, {"macro_run", scene.c_str()}}));
+    CHECK(failed(r) && text(r).find("Nothing ran") != std::string::npos && text(r).find("runs new_sphere") != std::string::npos);
+    CHECK(sceneHash(d, HashScope::Everything) == start);
+    // A macro of undoable steps runs, and rolls back with the rest.
+    const Json back = call(reg, d, "batch", batchOf({{"macro_run", mask.c_str()}, {"stroke", kBadStroke}}));
+    CHECK(failed(back) && structured(back)["rolled_back"].asBool());
+    CHECK(sceneHash(d, HashScope::Everything) == start);
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
 }
 
 TEST(mcp_batch_takes_back_parts_and_visibility_that_are_no_undo_steps) {

@@ -4,6 +4,7 @@
 
 #include "cli/McpServer.h"
 #include "core/AuditLog.h"
+#include "core/Macro.h"
 #include "core/ManagedPolicy.h"
 #include "core/OpControl.h"
 #include "core/UndoBatch.h"
@@ -27,7 +28,7 @@ const char* whyNoRollback(const std::string& n) {
     static const std::map<std::string, const char*, std::less<>> why = [] {
         std::map<std::string, const char*, std::less<>> m;
         for (const char* c : {"new_sphere", "new_plane", "new_head", "new_starter_mesh", "new_bench_sphere", "new_parametric_head",
-                              "open", "open_obj", "open_project"})
+                              "parametric_head_from_landmarks", "open", "open_obj", "open_project", "bridge_import", "image_to_3d", "text_to_3d"})
             m[c] = "replaces the scene and its undo history";
         for (const char* c : {"part_merge_down", "part_merge_visible", "part_split_groups", "part_split_parts", "part_mirror_apply"})
             m[c] = "replaces Parts and their undo history";
@@ -40,6 +41,18 @@ const char* whyNoRollback(const std::string& n) {
     }();
     const auto it = why.find(n);
     return it == why.end() ? nullptr : it->second;
+}
+
+// The same for a macro: the first command in it that can't be undone ("" when there is none, or it can't be read: then
+// macro_run itself says so and nothing has changed).
+std::string whyMacroNoRollback(const CommandRegistry& registry, const Json& arguments) {
+    const std::string path = arguments["path"].asString(), name = arguments["name"].asString();
+    Macro m;
+    std::string error;
+    if (path.empty() ? name.empty() || !findMacro(name, &registry, m, error) : !readMacroFile(path, &registry, m, error)) return {};
+    for (const ScriptStatement& s : m.statements)
+        if (const char* why = whyNoRollback(s.command)) return "runs " + s.command + ", which " + why;
+    return {};
 }
 
 // What the Parts list looked like before the batch, for the changes in it that are not undo steps: Parts added by a
@@ -134,7 +147,10 @@ HistoryToolReply runBatch(const CommandRegistry& registry, Document& doc, const 
             return fail(where + " (" + n + "): undo and redo can't be inside a batch; a failed batch rolls itself back");
         if (isImageTool(n)) return fail(where + " (" + n + "): pictures can't be part of a batch; call it alone");
         if (!mcpToolCallable(registry, n)) return fail(where + ": unknown tool " + n);
-        if (const char* why = stopOnError ? whyNoRollback(n) : nullptr)
+        std::string why;
+        if (const char* w = stopOnError ? whyNoRollback(n) : nullptr) why = w;
+        else if (stopOnError && n == "macro_run") why = whyMacroNoRollback(registry, c["arguments"]);
+        if (!why.empty())
             return fail(where + " (" + n + ") " + why + ", so this batch could not be rolled back. Nothing ran. Call " + n +
                         " alone before or after the batch, or pass stop_on_error=false to run them all without a rollback.");
     }
