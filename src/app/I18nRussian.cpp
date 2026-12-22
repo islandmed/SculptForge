@@ -4418,7 +4418,7 @@ constexpr Entry kRussian[] = {
      "Степень затемнения складок скульпта для читаемости деталей при равномерном освещении. 0 - "
      "обычный PBR."},
     {"How much the Lit Sphere and Studio shading darken creases and lift ridges. 100 is the material's own look, 0 turns it off. Saved with the project.",
-     "Насколько затенение Lit Sphere и Studio затемняет складки и высветляет гребни. 100 — собственный вид материала, 0 отключает эффект. Сохраняется в проекте."},
+     "Насколько затенение Lit Sphere и Studio затемняет складки и высветляет гребни. 100 - собственный вид материала, 0 отключает эффект. Сохраняется в проекте."},
     // --- PanelView.cpp (tools/i18n/coverage.py) ---
     {"See through the other Parts to the active one (again: solid). With only the active Part shown, it is "
      "see-through itself (#80, #91).",
