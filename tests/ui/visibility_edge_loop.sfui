@@ -15,7 +15,7 @@ shot loop-hidden-by-key
 key ctrl+z
 expect_value hidden == $g0
 
-click "##act.visibility.hide_loop"
+click "Hide edge loop##visibility.hide_loop"
 mouse_move 0.5 0.3
 wait 0.2
 shot loop-pick-armed

@@ -1688,7 +1688,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Hide edge loop", "隱藏邊循環"},
     {"Point at an edge and press the key (Ctrl+Shift+E): the loop of faces running through that edge is hidden. Or click this, then click or tap edges; click it again or press Esc to stop. With symmetry on, the mirrored loop too. One undo step each.", "指向一條邊並按鍵（Ctrl+Shift+E）：穿過該邊的一圈面會被隱藏。也可以先點此按鈕，再點擊或輕觸各條邊；再次點擊或按 Esc 結束。開啟對稱時，鏡像的一圈也會隱藏。每次一個復原步驟。"},
     {"Show edge loop", "顯示邊循環"},
-    {"Point at an edge on the hidden part's border and press the key (Ctrl+Shift+Alt+E): the hidden loop just beyond it comes back. Or click this, then click or tap border edges; click it again or press Esc to stop. One undo step each.", "指向隱藏部分邊界上的一條邊並按鍵（Ctrl+Shift+Alt+E）：緊鄰其外的那圈隱藏面會重新顯示。也可以先點此按鈕，再點擊或輕觸邊界上的邊；再次點擊或按 Esc 結束。每次一個復原步驟。"},
+    {"Point at an edge on the hidden part's border and press the key (Ctrl+Alt+Shift+E): the hidden loop just beyond it comes back. Or click this, then click or tap border edges; click it again or press Esc to stop. One undo step each.", "指向隱藏部分邊界上的一條邊並按鍵（Ctrl+Alt+Shift+E）：緊鄰其外的那圈隱藏面會重新顯示。也可以先點此按鈕，再點擊或輕觸邊界上的邊；再次點擊或按 Esc 結束。每次一個復原步驟。"},
     {"Show one more ring of faces around the shown part (Ctrl+]); press again to keep walking outwards. With symmetry on, the mirrored side grows too. One undo step.", "在可見部分周圍多顯示一圈面（Ctrl+]）；再按一次繼續向外。開啟對稱時，鏡像一側也會同樣擴大。算一個復原步驟。"},
     {"Hide the outermost ring of faces of the shown part (Ctrl+[); press again to keep walking inwards (takes back what Grow visible added). With symmetry on, the mirrored side shrinks too. One undo step.", "隱藏可見部分最外面的一圈面（Ctrl+[）；再按一次繼續向內（還原「擴大可見部分」加入的部分）。開啟對稱時，鏡像一側也會同樣縮小。算一個復原步驟。"},
     {"Grow by groups", "依群組擴大"},

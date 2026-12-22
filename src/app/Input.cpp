@@ -300,8 +300,8 @@ void App::registerInputActions() {
         "this, then click or tap edges; click it again or press Esc to stop. With symmetry on, the mirrored loop too. One "
         "undo step each.",
         [this] { edgeLoopAction(false); }, [this] { return loopPick_ == LoopPick::Hide; });
-    add("visibility.show_loop", "Show edge loop", ICON_LC_EYE, "Tool > Visibility", "Ctrl+Shift+Alt+E",
-        "Point at an edge on the hidden part's border and press the key (Ctrl+Shift+Alt+E): the hidden loop just beyond it "
+    add("visibility.show_loop", "Show edge loop", ICON_LC_EYE, "Tool > Visibility", "Ctrl+Alt+Shift+E",
+        "Point at an edge on the hidden part's border and press the key (Ctrl+Alt+Shift+E): the hidden loop just beyond it "
         "comes back. Or click this, then click or tap border edges; click it again or press Esc to stop. One undo step each.",
         [this] { edgeLoopAction(true); }, [this] { return loopPick_ == LoopPick::Show; },
         [this] { return doc_.mesh.hasHidden(); });
