@@ -8,6 +8,7 @@
 
 #include "core/BrushRecipe.h"
 #include "core/Commands.h"
+#include "core/Decimate.h"
 #include "core/Deform.h"
 #include "core/Primitives.h"
 #include "core/Sculpt.h"
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <random>
 
@@ -311,11 +313,11 @@ TEST(deform_smooth_invariant_flat_areas_with_uneven_triangles_stay) {
         for (int a = 0; a < 3; ++a) n += std::abs(std::abs(p[a]) - 1.0f) < 1e-5f;
         return n;
     };
-    // Crowd the inside of every face toward one corner of it: spacing from fine to coarse, the shape unchanged.
+    // Crowd the grid of every face toward one corner of it, the vertices along the edges with it: spacing from fine to coarse,
+    // the shape unchanged and no triangle folded over (a folded one puts a vertex outside its ring).
     for (vec3& p : m.positions)
-        if (onFaces(p) == 1)
-            for (int a = 0; a < 3; ++a)
-                if (std::abs(std::abs(p[a]) - 1.0f) >= 1e-5f) p[a] = 2.0f * std::pow(0.5f * (p[a] + 1.0f), 3.0f) - 1.0f;
+        for (int a = 0; a < 3; ++a)
+            if (std::abs(std::abs(p[a]) - 1.0f) >= 1e-5f) p[a] = 2.0f * std::pow(0.5f * (p[a] + 1.0f), 3.0f) - 1.0f;
     m.rebuildTopology();
     DeformOptions o;
     o.amount = 5.0f; // one full pass
@@ -330,6 +332,25 @@ TEST(deform_smooth_invariant_flat_areas_with_uneven_triangles_stay) {
     CHECK(inside > 600);
     CHECK(most < 1e-4f);  // the plain average moved some of these by a quarter of a cell and more
     CHECK(rim > 1e-3f);   // the sharp edges still soften
+}
+
+// Decimate also leaves a vertex lying almost on an edge of its ring: a corner of nearly 180 degrees. It stays put as well.
+TEST(deform_smooth_invariant_flat_vertex_almost_on_an_edge_stays) {
+    Mesh m = makeCube(12);
+    m.quadPartners.clear();
+    uint32_t v = 0;
+    while (v < m.vertexCount() && !(std::abs(m.positions[v].z - 1.0f) < 1e-5f && std::abs(m.positions[v].x) < 0.01f &&
+                                    std::abs(m.positions[v].y) < 0.01f))
+        ++v;
+    CHECK(v < m.vertexCount());
+    const glm::uvec3 f = m.triangles[m.vertexTriangles(v)[0]];
+    const vec3 a = m.positions[f.x == v ? f.y : f.x], b = m.positions[f.z == v ? f.y : f.z];
+    // All but a thousandth of the way onto the opposite edge of one of its triangles, without folding it over.
+    m.positions[v] = glm::mix(0.5f * (a + b), m.positions[v], 1e-3f);
+    m.rebuildTopology();
+    DeformOptions o;
+    o.amount = 5.0f;
+    CHECK(glm::distance(deformPositions(m, DeformOp::Smooth, o)[v], m.positions[v]) < 1e-4f);
 }
 
 // A dense sphere whose triangles run from fine at one pole to coarse at the other: Smooth only cuts (nothing rises above
@@ -349,6 +370,27 @@ TEST(deform_smooth_invariant_dense_uneven_sphere_only_cuts_and_keeps_volume) {
     const float v0 = volume(m, m.positions);
     const float lostPlain = v0 - volume(m, plain), lostTaubin = std::abs(v0 - volume(m, taubin));
     CHECK(lostPlain > 0.0f && lostTaubin < 0.5f * lostPlain);
+}
+
+// The other half of the promise: real noise on a decimated, uneven mesh still smooths away (short edges weigh more here, and
+// must not stall the pass).
+TEST(deform_smooth_invariant_noise_on_a_decimated_mesh_still_goes) {
+    Mesh m = makeIcosphere(6);
+    for (vec3& p : m.positions) p *= 1.0f + 0.01f * std::sin(30.0f * p.x) * std::sin(30.0f * p.y) * std::sin(30.0f * p.z);
+    m = decimate(m, m.triangles.size() / 3);
+    const auto roughness = [](const std::vector<vec3>& P) { // RMS of the radius about its mean
+        double mean = 0.0, sq = 0.0;
+        for (const vec3& p : P) mean += glm::length(p);
+        mean /= double(P.size());
+        for (const vec3& p : P) sq += (glm::length(p) - mean) * (glm::length(p) - mean);
+        return std::sqrt(sq / double(P.size()));
+    };
+    const double was = roughness(m.positions);
+    DeformOptions o;
+    o.amount = 100.0f;
+    const double left = roughness(deformPositions(m, DeformOp::Smooth, o)) / was;
+    std::printf("  decimated noisy sphere: %zu triangles, noise left after Smooth 100: %.2f\n", m.triangles.size(), left);
+    CHECK(left < 0.35);
 }
 
 TEST(deform_relax_evens_spacing_keeps_shape) {

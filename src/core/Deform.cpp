@@ -207,8 +207,11 @@ vec3 meanValueLaplacian(const Mesh& m, const std::vector<vec3>& P, uint32_t v) {
         const vec3 e = P[a] - p, g = P[b] - p;
         const float le = glm::length(e), lg = glm::length(g);
         if (!(le > 1e-20f) || !(lg > 1e-20f)) continue; // on top of a neighbour: no direction to weigh
-        const float c = std::clamp(glm::dot(e / le, g / lg), -0.9999f, 1.0f);
-        const float half = std::sqrt((1.0f - c) / (1.0f + c)); // tan of half the corner's angle
+        // tan of half the corner's angle, in the form that keeps its digits: sin / (1 + cos) for a sharp corner,
+        // (1 - cos) / sin for a blunt one. The thin triangles this is for have corners near 0 and near 180 degrees, and
+        // sqrt((1 - cos) / (1 + cos)) or a clamped cosine moved a flat vertex lying almost on an edge of its ring sideways.
+        const float lengths = le * lg, d = glm::dot(e, g), area = glm::length(glm::cross(e, g));
+        const float half = d >= 0.0f ? area / (lengths + d) : (lengths - d) / std::max(area, 1e-6f * lengths);
         sum += e * (half / le) + g * (half / lg);
         weight += half / le + half / lg;
     }
