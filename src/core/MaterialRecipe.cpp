@@ -184,9 +184,6 @@ bool applyMaterialRecipe(Document& doc, const MaterialRecipe& recipe, std::strin
         const std::string name = l["name"].isString() ? l["name"].asString() : recipe.name;
         const int i = addTextureLayer(t, uniqueTextureLayerName(t, name), -2);
         t.layers[size_t(i)].fill = std::move(f);
-        t.layers[size_t(i)].mask.assign(t.texelCount() * 4, 0);
-        for (size_t k = 0; k < t.layers[size_t(i)].mask.size(); k += 4)
-            t.layers[size_t(i)].mask[k] = t.layers[size_t(i)].mask[k + 1] = t.layers[size_t(i)].mask[k + 2] = 255;
         added.push_back(i);
     }
     std::string err, note;

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Texture.h"
 #include "core/HardwareProfile.h"
+#include "core/LayerStack.h"
+#include "core/MeshMaps.h"
 #include "core/MemoryGuard.h"
 #include "core/AtomicRef.h"
 #include "core/Parallel.h"
@@ -490,6 +492,13 @@ const std::vector<uint8_t>* matchingPlane(const PaintTexture& t, size_t i, const
     return nullptr;
 }
 
+// A Fill layer whose colour and channel images applying an undo step can compute again (from its settings,
+// painted mask and the Mesh Maps), so the step doesn't keep them.
+bool recomputable(const TextureLayer& l, const PaintTexture& t, const PaintTexture* ref) {
+    if (!l.fill || l.fillEdited) return false;
+    return !l.fill->needsMaps() || t.meshMaps || (ref && ref->meshMaps && ref->width == t.width && ref->height == t.height);
+}
+
 // `t` without its texels (size, settings, layer names...), plus in `planes` the tiles of each of its arrays
 // that differ from the matching array of `ref` (all tiles where there is none). Null for no texture.
 std::shared_ptr<PaintTexture> packTexture(const PaintTexture* t, const PaintTexture* ref, std::vector<PackedTexels>& planes) {
@@ -502,7 +511,9 @@ std::shared_ptr<PaintTexture> packTexture(const PaintTexture* t, const PaintText
     shell->channels = t->channels; // material channels: copy-on-write tiles, shared until either side edits them
     shell->heightNormalStrength = t->heightNormalStrength;
     shell->ignoreVertexColor = t->ignoreVertexColor;
-    shell->meshMaps = t->meshMaps;
+    // (the maps of the texture that stays do for this one: an old bake isn't kept alive by every step)
+    if (!ref || !ref->meshMaps || ref->width != t->width || ref->height != t->height) shell->meshMaps = t->meshMaps;
+    for (ChannelPlane& c : shell->channels) c.composite.clear(); // (composited again)
     shell->layers.reserve(t->layers.size());
     for (const TextureLayer& l : t->layers) {
         TextureLayer s;
@@ -514,6 +525,9 @@ std::shared_ptr<PaintTexture> packTexture(const PaintTexture* t, const PaintText
         s.locked = l.locked;
         s.channels = l.channels;
         s.fill = l.fill;
+        s.fillEdited = l.fillEdited;
+        if (recomputable(l, *t, ref))
+            for (LayerChannel& c : s.channels) c.image.clear();
         shell->layers.push_back(std::move(s));
     }
     const int tilesX = tileCount(t->width), tilesY = tileCount(t->height);
@@ -524,7 +538,11 @@ std::shared_ptr<PaintTexture> packTexture(const PaintTexture* t, const PaintText
         p.id = planeId(*t, i);
         p.offsets.push_back(0);
         const std::vector<uint8_t>& src = plane(*t, i);
-        if (src.size() != t->texelCount() * 4) continue;
+        const size_t nl = t->layers.size();
+        if (src.size() != t->texelCount() * 4 || (i >= 1 && i <= nl && recomputable(t->layers[i - 1], *t, ref))) {
+            p.absent = true;
+            continue;
+        }
         const std::vector<uint8_t>* r = matchingPlane(*t, i, ref);
         for (int ty = 0; ty < tilesY; ++ty)
             for (int tx = 0; tx < tilesX; ++tx) {
@@ -543,8 +561,38 @@ std::shared_ptr<PaintTexture> packTexture(const PaintTexture* t, const PaintText
     return shell;
 }
 
+// The Fill layer's colour and channels, which the step didn't keep: copied from `ref` when nothing they come
+// from changed, else evaluated again.
+void restoreFillLayer(const Mesh& mesh, PaintTexture& t, size_t k, const PaintTexture* ref, const PackedTexels& maskPlane) {
+    TextureLayer& l = t.layers[k];
+    if (ref && ref->width == t.width && ref->height == t.height && enabledChannelMask(*ref) == enabledChannelMask(t))
+        for (const TextureLayer& r : ref->layers) {
+            if (r.id != l.id || r.fill != l.fill || r.fillEdited || r.rgba.size() != t.texelCount() * 4) continue;
+            const bool sameMask = maskPlane.absent ? r.mask.empty() : maskPlane.tiles.empty() && !r.mask.empty();
+            if (!sameMask) continue;
+            l.rgba = r.rgba;
+            for (int c = 1; c < kChannelCount; ++c) l.channels[size_t(c)].image = r.channels[size_t(c)].image;
+            return;
+        }
+    const uint32_t need = l.fill->mapsNeeded();
+    const MeshMapSet* have = t.meshMaps.get();
+    if (need && !(have && have->width == t.width && have->height == t.height && (have->kinds & need) == need &&
+                  have->uvKey == meshUvFingerprint(mesh))) {
+        auto set = std::make_shared<MeshMapSet>();
+        MeshMapSettings st;
+        if (have) st = have->settings, set->revision = have->revision, set->live = have->live;
+        std::string error;
+        if (bakeMeshMaps(mesh, t.width, t.height, need | meshMapBit(MeshMapKind::Position) | (have ? have->kinds : 0u), st, *set, error))
+            t.meshMaps = std::move(set);
+    }
+    const LayerChannels settings = l.channels;
+    evaluateFillLayer(mesh, t, int(k));
+    for (int c = 0; c < kChannelCount; ++c) l.channels[size_t(c)].enabled = settings[size_t(c)].enabled;
+}
+
 // The texture packTexture(t, ref) described, rebuilt from `shell`, `planes` and the same `ref`.
-std::shared_ptr<PaintTexture> unpackTexture(const PaintTexture& shell, const std::vector<PackedTexels>& planes, const PaintTexture* ref) {
+std::shared_ptr<PaintTexture> unpackTexture(const Mesh& mesh, const PaintTexture& shell, const std::vector<PackedTexels>& planes,
+                                            const PaintTexture* ref) {
     auto t = std::make_shared<PaintTexture>();
     t->width = shell.width;
     t->height = shell.height;
@@ -561,6 +609,7 @@ std::shared_ptr<PaintTexture> unpackTexture(const PaintTexture& shell, const std
         const size_t nl = t->layers.size();
         const bool maskPlane = i > nl;
         if (maskPlane && !t->layers[i - 1 - nl].fill) continue; // (paint layers have no mask)
+        if (planes[i].absent) continue;
         std::vector<uint8_t>& dst = i == 0 ? (t->layers.empty() ? t->pixels : t->base)
                                            : maskPlane ? t->layers[i - 1 - nl].mask : t->layers[i - 1].rgba;
         if (const std::vector<uint8_t>* r = matchingPlane(shell, i, ref); r && r->size() == n) dst = *r;
@@ -572,13 +621,16 @@ std::shared_ptr<PaintTexture> unpackTexture(const PaintTexture& shell, const std
             if (cw > 0 && ch > 0) writeTile(p, k, &dst[size_t(ty) * stride + size_t(tx) * 4], stride, cw, ch);
         }
     }
-    if (!t->layers.empty()) {
-        t->pixels.resize(n);
-        compositeTextureAll(*t);
-    }
     if (ref && ref->width == t->width && ref->height == t->height) { // same UVs: the coverage still holds
         t->coverage = ref->coverage;
         t->coverageUvs = ref->coverageUvs;
+    }
+    const size_t nl = t->layers.size();
+    for (size_t k = 0; k < nl && planes.size() == 1 + 2 * nl; ++k)
+        if (t->layers[k].fill && planes[1 + k].absent) restoreFillLayer(mesh, *t, k, ref, planes[1 + nl + k]);
+    if (!t->layers.empty()) {
+        t->pixels.resize(n);
+        compositeTextureAll(*t);
     }
     t->markAllDirty();
     return t;
@@ -2371,7 +2423,7 @@ void TextureStackUndo::commit(const Mesh& mesh) {
 
 void TextureStackUndo::swapWith(Mesh& mesh) {
     commit(mesh);
-    std::shared_ptr<PaintTexture> restored = texture ? unpackTexture(*texture, planes, mesh.texture.get()) : nullptr;
+    std::shared_ptr<PaintTexture> restored = texture ? unpackTexture(mesh, *texture, planes, mesh.texture.get()) : nullptr;
     std::vector<PackedTexels> inverse; // the mesh's texture now, relative to the one put back
     texture = packTexture(mesh.texture.get(), restored.get(), inverse);
     planes = std::move(inverse);
@@ -2864,6 +2916,7 @@ bool mergeTextureLayerDown(PaintTexture& t, int layer, std::string& error) {
         });
         low.opacity = 1.0f;
     }
+    if (layer > 0 && t.layers[size_t(layer - 1)].fill) t.layers[size_t(layer - 1)].fillEdited = true;
     t.layers.erase(t.layers.begin() + layer);
     t.activeLayer = layer - 1;
     compositeTextureAll(t);
@@ -2897,6 +2950,7 @@ void clearTextureLayer(PaintTexture& t, int layer) {
     }
     if (layer < 0) std::fill(t.base.begin(), t.base.end(), uint8_t(255));
     else if (layer < int(t.layers.size())) {
+        if (t.layers[size_t(layer)].fill) t.layers[size_t(layer)].fillEdited = true;
         std::vector<uint8_t>& px = t.layers[size_t(layer)].rgba;
         for (size_t i = 0; i < px.size(); i += 4) px[i] = px[i + 1] = px[i + 2] = 255, px[i + 3] = 0;
     }

@@ -724,6 +724,9 @@ bool readTexture(Reader& r, const Json& tj, Mesh& m, std::string& error) {
             l.fill = std::move(fill);
             if (lj["mask"].isObject() && !readPngBlob(r, lj["mask"], "fill layer mask", tex->width, tex->height, l.mask, error))
                 return false;
+            bool painted = false;
+            for (size_t k = 3; k < l.mask.size() && !painted; k += 4) painted = l.mask[k] != 0;
+            if (!painted) std::vector<uint8_t>().swap(l.mask); // (older files saved an unpainted mask too)
         }
         tex->layers.push_back(std::move(l));
     }

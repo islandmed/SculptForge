@@ -66,6 +66,8 @@ struct PackedTexels {
     std::vector<uint32_t> tiles;   // tile index (row-major, sorted)
     std::vector<uint32_t> offsets; // where tile i's bytes start in `data`; offsets.back() == data.size()
     std::vector<uint8_t> data;
+    // The array was not there (a Fill layer's unpainted mask) or is not kept (its evaluated colour).
+    bool absent = false;
     size_t bytes() const { return data.size() + (tiles.size() + offsets.size()) * sizeof(uint32_t); }
 };
 
@@ -91,7 +93,8 @@ struct TextureTileUndo {
 // The texture before a texture edit (create, delete, layer edits, conversions, fills). captureTexture
 // (core/Texture.h) holds the whole old texture; commit() (finishTextureUndo) then keeps only what the edit
 // changed: the layer settings, and per layer the tiles that differ from the texture after the edit (layers
-// are matched by TextureLayer::id). Applying rebuilds that texture from the mesh's and swaps.
+// are matched by TextureLayer::id). Fill layers' output and the channel composites are not kept: applying
+// computes them again. Applying rebuilds that texture from the mesh's and swaps.
 struct TextureStackUndo {
     // Uncommitted: the whole texture. Committed: its size, settings and layers without texels. Null = no texture.
     std::shared_ptr<PaintTexture> texture;

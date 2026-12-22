@@ -450,9 +450,11 @@ void evaluateFillLayer(const Mesh& mesh, PaintTexture& tex, int layer, const std
                     }
                 }
             }
+            for (const Target& t : targets) t.img->compactTile(ti); // (one value across the tile: no texels kept)
         }
     }, 1, 2);
     l.fill->mapsRevision = ctx.maps ? ctx.maps->revision : 0;
+    if (!tilesIn) l.fillEdited = false;
 }
 
 void evaluateFillLayers(const Mesh& mesh, PaintTexture& tex, const std::vector<uint32_t>* tilesIn, bool onlyPainted) {
@@ -507,8 +509,6 @@ int addFillLayer(Mesh& mesh, PaintTexture& tex, std::string name, FillLayer fill
     const int i = addTextureLayer(tex, name.empty() ? "Fill" : name, above);
     TextureLayer& l = tex.layers[size_t(i)];
     l.fill = std::make_shared<FillLayer>(std::move(fill));
-    l.mask.assign(tex.texelCount() * 4, 0); // the painted mask starts empty (coverage 0)
-    for (size_t k = 0; k < l.mask.size(); k += 4) l.mask[k] = l.mask[k + 1] = l.mask[k + 2] = 255;
     evaluateFillLayer(mesh, tex, i);
     compositeTextureAll(tex);
     return i;
@@ -937,9 +937,6 @@ void registerLayerStackCommands(CommandRegistry& reg) {
                          const int above = t.layers.empty() ? -2 : t.activeLayer;
                          layer = addTextureLayer(t, uniqueTextureLayerName(t, name), above);
                          t.layers[size_t(layer)].fill = std::make_shared<FillLayer>(std::move(f));
-                         t.layers[size_t(layer)].mask.assign(t.texelCount() * 4, 0);
-                         for (size_t k = 0; k < t.layers[size_t(layer)].mask.size(); k += 4)
-                             t.layers[size_t(layer)].mask[k] = t.layers[size_t(layer)].mask[k + 1] = t.layers[size_t(layer)].mask[k + 2] = 255;
                          return true;
                      });
                  if (action == "set")

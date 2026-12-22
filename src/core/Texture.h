@@ -87,7 +87,10 @@ struct TextureLayer {
     std::shared_ptr<FillLayer> fill;
     // A Fill layer's painted mask, RGBA8 with the mask in alpha: what painting with the layer active paints into
     // (PaintTexture::target), read by the layer's Paint mask effects. Empty for paint layers.
-    std::vector<uint8_t> mask;
+    std::vector<uint8_t> mask; // empty until painted (PaintTexture::target): reads as no coverage
+    // A Fill layer whose `rgba` or channels were changed by hand (merge, clear) since its last evaluation, so
+    // they can't be computed again from `fill`: undo keeps them like a paint layer's. Not saved.
+    bool fillEdited = false;
 };
 
 struct UvTileIndex;   // (Texture.cpp)

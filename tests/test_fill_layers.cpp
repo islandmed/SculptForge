@@ -256,7 +256,8 @@ TEST(fill_layer_command_undo_and_projects) {
     CHECK(doc.mesh.texture->meshMaps != nullptr); // (the maps stay through undo)
 
     // Projects keep the settings and the painted mask (format 7).
-    doc.mesh.texture->layers[0].mask[(512 * 1024 + 100) * 4 + 3] = 77;
+    CHECK(doc.mesh.texture->layers[0].mask.empty()); // (no mask memory until it is painted)
+    doc.mesh.texture->target(0)[(512 * 1024 + 100) * 4 + 3] = 77;
     const std::string path = tempPath("sf_fill_layer.sfproj");
     std::string err;
     CHECK(saveProject(path, doc, err));
@@ -267,6 +268,55 @@ TEST(fill_layer_command_undo_and_projects) {
     CHECK(f.effects.size() == 1 && f.effects[0].generator == GeneratorKind::EdgeWear && std::abs(f.effects[0].level - 0.6f) < 1e-4f);
     CHECK(back.mesh.texture->layers[0].mask[(512 * 1024 + 100) * 4 + 3] == 77);
     CHECK(std::abs(alphaAt(*back.mesh.texture, 0, texelX(0.3f), 512) - alphaAt(*doc.mesh.texture, 0, texelX(0.3f), 512)) < 0.01f);
+}
+
+// Undo steps of Fill layers keep settings, not texels: a long run of edits costs next to nothing, and undo and
+// redo through all of it give back the same texels, computed again.
+TEST(fill_layer_undo_keeps_settings_and_computes_the_texels_again) {
+    Document doc = makeDoc(trenchPart());
+    CommandRegistry reg;
+    struct State {
+        std::vector<uint8_t> pixels, roughness;
+        std::vector<std::vector<uint8_t>> layers;
+    };
+    auto state = [&] {
+        const PaintTexture& t = *doc.mesh.texture;
+        State s{t.pixels, {}, {}};
+        if (channelEnabled(t, Channel::Roughness)) s.roughness = channelImage(t, Channel::Roughness).dense();
+        for (const TextureLayer& l : t.layers) s.layers.push_back(l.rgba);
+        return s;
+    };
+    auto run = [&](const char* name, const Args& a) {
+        const CommandResult r = reg.execute(doc, name, a);
+        if (!r.ok) std::printf("  %s: %s\n", name, r.message.c_str());
+        CHECK(r.ok);
+    };
+    std::vector<State> states{state()};
+    auto step = [&](const char* name, const Args& a) {
+        run(name, a);
+        states.push_back(state());
+    };
+    step("fill_layer", {{"name", std::string("Base coat")}, {"color", std::string("#6a452b")}, {"metallic", 1.0}, {"roughness", 0.4}});
+    step("fill_layer", {{"name", std::string("Wear")}, {"generator", std::string("edge_wear")}, {"color", std::string("#c98f58")}, {"roughness", 0.2}});
+    step("fill_layer", {{"action", std::string("effect")}, {"kind", std::string("noise")}, {"scale", 0.1}});
+    step("fill_layer", {{"action", std::string("set")}, {"layer", std::string("Base coat")}, {"color", std::string("#204030")}});
+    for (int i = 0; i < 6; ++i)
+        step("fill_layer", {{"action", std::string("set")}, {"layer", std::string("Wear")}, {"roughness", 0.3 + 0.1 * i}});
+    // Fill-only edits: every step is settings, a few KB (a layer's texels are 4 MB here).
+    std::printf("  %zu steps hold %.1f KB\n", doc.undo.undoCount(), double(doc.undo.undoBytes()) / 1024.0);
+    CHECK(doc.undo.undoBytes() < 256 * 1024);
+    // A layer deleted comes back computed too; a merged or cleared Fill layer's hand-changed texels are kept.
+    step("paint_layer_delete", {{"layer", std::string("Base coat")}});
+    for (size_t i = states.size() - 1; i-- > 0;) {
+        run("undo", {});
+        const State now = state();
+        CHECK(now.pixels == states[i].pixels && now.roughness == states[i].roughness && now.layers == states[i].layers);
+    }
+    for (size_t i = 1; i < states.size(); ++i) {
+        run("redo", {});
+        const State now = state();
+        CHECK(now.pixels == states[i].pixels && now.roughness == states[i].roughness && now.layers == states[i].layers);
+    }
 }
 
 TEST(material_recipes_are_data_and_wear_the_model) {
