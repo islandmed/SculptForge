@@ -17,6 +17,8 @@
 // --layered auto: as the app decides. Without it: the one-map method only, as before the layout existed.
 // --attrs: the input carries a mask, vertex paint, four face groups (kept), hidden faces and a UV map, and the qr2 path runs the
 // whole qremesh command (the UV map carried too), as the app does.
+// --pieces eyes|N: small balls as separate pieces of the same Part: two eyeballs in the front of the model (a twentieth of its height), or N
+// balls beside it worth about 100 to 300 quads each at the Target; a PIECES line says how dense and how round they came out.
 // --env-args (first): the arguments from SF_REMESH_BENCH_ARGS (ctest remesh_bench_scale), see main.
 // --cancel-after MS: Cancel each run MS ms after it starts (from another thread, as the app's button does) and print
 // the Cancel latency (gh#226: how long the remesh takes to notice and return). One CSV row per run on stdout: path,
@@ -377,11 +379,95 @@ std::vector<long> parseList(const char* s) {
 
 } // namespace
 
+struct Ball {
+    glm::vec3 centre;
+    float radius;
+};
+
+std::vector<Ball> addPieces(Mesh& m, const std::string& kind, int target) {
+    std::vector<Ball> balls;
+    glm::vec3 lo(1e30f), hi(-1e30f);
+    double area = 0.0;
+    for (const glm::vec3& p : m.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+    for (const glm::uvec3& t : m.triangles) area += 0.5 * double(glm::length(glm::cross(m.positions[t.y] - m.positions[t.x], m.positions[t.z] - m.positions[t.x])));
+    const glm::vec3 size = hi - lo, mid = 0.5f * (lo + hi);
+    if (kind == "eyes") {
+        TriangleBVH surface;
+        surface.build(m);
+        const float r = 0.05f * size.y;
+        for (float side : {-1.0f, 1.0f}) {
+            SurfaceHit hit;
+            glm::vec3 c(mid.x + side * 0.17f * size.x, mid.y + 0.05f * size.y, hi.z);
+            if (surface.closestPoint(c, 1e30f, hit)) c.z = hit.position.z - 0.6f * r; // (in the socket, the front out)
+            balls.push_back({c, r});
+        }
+    } else {
+        const int n = std::max(1, std::atoi(kind.c_str())), side = int(std::ceil(std::sqrt(double(n))));
+        for (int i = 0; i < n; ++i) {
+            const float r = float(std::sqrt(area * double(100 + 200 * i / n) / double(target) / (4.0 * 3.14159265)));
+            balls.push_back({{hi.x + size.x * (0.1f + float(i % side) / float(side)), lo.y + size.y * float(i / side) / float(side), mid.z}, r});
+        }
+    }
+    const Mesh ball = makeQuadSphere(kind == "eyes" ? 80 : 14, 2.0f);
+    for (const Ball& b : balls) {
+        const uint32_t base = uint32_t(m.positions.size());
+        for (const glm::vec3& p : ball.positions) m.positions.push_back(b.centre + b.radius * glm::normalize(p));
+        for (const glm::uvec3& t : ball.triangles) m.triangles.push_back(t + glm::uvec3(base));
+    }
+    m.quadPartners.clear();
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    return balls;
+}
+
+// Each ball in the result: the connected pieces that lie wholly round its centre.
+void printPieces(const Mesh& out, const std::vector<Ball>& balls) {
+    std::vector<uint32_t> up(out.positions.size());
+    for (uint32_t v = 0; v < up.size(); ++v) up[v] = v;
+    const auto root = [&](uint32_t v) {
+        while (up[v] != v) v = up[v] = up[up[v]];
+        return v;
+    };
+    for (const glm::uvec3& t : out.triangles) {
+        const uint32_t r = root(t.x);
+        up[root(t.y)] = r;
+        up[root(t.z)] = r;
+    }
+    struct Piece {
+        glm::vec3 lo{1e30f}, hi{-1e30f};
+        size_t tris = 0;
+        int ball = -1;
+    };
+    std::vector<Piece> pieces(up.size());
+    for (uint32_t v = 0; v < up.size(); ++v) {
+        Piece& p = pieces[root(v)];
+        p.lo = glm::min(p.lo, out.positions[v]), p.hi = glm::max(p.hi, out.positions[v]);
+    }
+    for (const glm::uvec3& t : out.triangles) ++pieces[root(t.x)].tris;
+    std::vector<size_t> tris(balls.size(), 0);
+    for (Piece& p : pieces)
+        for (size_t b = 0; p.tris && b < balls.size(); ++b)
+            if (glm::distance(0.5f * (p.lo + p.hi), balls[b].centre) < 0.5f * balls[b].radius && glm::length(p.hi - p.lo) < 5.0f * balls[b].radius)
+                p.ball = int(b), tris[b] += p.tris;
+    float nearest = 1e30f, farthest = 0.0f;
+    for (uint32_t v = 0; v < up.size(); ++v)
+        if (const Piece& p = pieces[root(v)]; p.ball >= 0) {
+            const float d = glm::distance(out.positions[v], balls[size_t(p.ball)].centre) / balls[size_t(p.ball)].radius;
+            nearest = std::min(nearest, d), farthest = std::max(farthest, d);
+        }
+    size_t all = 0, lost = 0;
+    for (size_t t : tris) all += t, lost += t == 0;
+    const auto [least, most] = std::minmax_element(tris.begin(), tris.end());
+    std::printf("PIECES %zu small ones: %zu quads in all, %zu to %zu each, %zu lost, radius %.3f to %.3f of the source's\n", balls.size(), all / 2, *least / 2,
+                *most / 2, lost, nearest, farthest);
+}
+
 static int runBench(int argc, char** argv) {
     int runs = 5, target = 5000, voxelRes = 200, cancelAfter = -1, holes = 0, layered = -1;
     float noise = 0.0f, adaptive = -1.0f; // (adaptive < 0: the option's default)
     std::string detail;
     int symmetry = -1;
+    std::string pieces;
     bool bumpy = false, keepGroups = false, attrs = false;
     std::vector<long> sizes = {1000, 10000, 100000, 1000000};
     std::string paths = "qr2,legacy,voxel", shape = "sphere";
@@ -396,6 +482,7 @@ static int runBench(int argc, char** argv) {
         else if (a == "--bumpy") bumpy = true;
         else if (a == "--no-crease-snap") setVoxelCreaseSnap(false);
         else if (a == "--keep-groups") keepGroups = true;
+        else if (a == "--pieces" && more) pieces = argv[++i];
         else if (a == "--attrs") attrs = keepGroups = true;
         else if (a == "--shape" && more) shape = argv[++i];
         else if (a == "--cancel-after" && more) cancelAfter = std::atoi(argv[++i]);
@@ -414,7 +501,7 @@ static int runBench(int argc, char** argv) {
             std::fprintf(stderr,
                          "usage: sf_remesh_bench [--runs N] [--tris a,b,c] [--paths qr2,legacy,voxel] [--bumpy] "
                          "[--shape sphere|cube|torus|horn|creased|starter:<id>] [--target Q] [--voxel-res R] [--cancel-after "
-                         "MS] [--noise A] [--holes N] [--detail KIND] [--symmetry x|y|z] [--layered auto|1|QUADS] [--keep-groups] [--attrs]\n");
+                         "MS] [--noise A] [--holes N] [--detail KIND] [--symmetry x|y|z] [--layered auto|1|QUADS] [--keep-groups] [--attrs] [--pieces eyes|N]\n");
             return 2;
         }
     }
@@ -428,6 +515,8 @@ static int runBench(int argc, char** argv) {
         Mesh src = creased ? creases.mesh : noise > 0.0f || holes > 0 ? roughen(sphere(size_t(n), bumpy, shape), noise, holes)
                                              : sphere(size_t(n), bumpy, shape);
         if (!creased && !detail.empty()) src = withDetail(src, detail);
+        std::vector<Ball> balls;
+        if (!pieces.empty()) balls = addPieces(src, pieces, target);
         if (attrs) addAttributes(src);
         if (const char* path =
                 std::getenv("SF_BENCH_SOURCE")) { // SF_BENCH_SOURCE=<file>: the input as OBJ (to open it in the app)
@@ -581,6 +670,7 @@ static int runBench(int argc, char** argv) {
                                 path, src.triangleCount(), d.quads, d.tris, d.open, d.nonManifoldEdges, d.nonManifoldVertices, d.flipped,
                                 d.zeroArea, fallbacks, total / 1000.0);
                     printFarthest(src, out, under);
+                    if (!balls.empty()) printPieces(out, balls);
                     std::fflush(stdout);
                 }
                 if (!q.measured) q = quadQuality(out, &src); // (voxel: measured here, outside its time)
