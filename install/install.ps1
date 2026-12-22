@@ -21,8 +21,9 @@ function Get-Asset([string]$name) {
   Write-Host "SculptForge: downloading $name"
   $file = Join-Path $tmp $name
   Invoke-WebRequest "$url/$name" -OutFile $file -UseBasicParsing
-  $sums = Invoke-WebRequest "$url/SHA256SUMS.txt" -UseBasicParsing
-  $line = ($sums.Content -split "`n") | Where-Object { $_ -match " $([regex]::Escape($name))\s*$" } | Select-Object -First 1
+  $sums = Join-Path $tmp 'SHA256SUMS.txt' # (to a file: GitHub sends it as binary, and .Content is then bytes, not text)
+  Invoke-WebRequest "$url/SHA256SUMS.txt" -OutFile $sums -UseBasicParsing
+  $line = (Get-Content $sums) | Where-Object { $_ -match " $([regex]::Escape($name))\s*$" } | Select-Object -First 1
   if (-not $line) { throw "SculptForge: $name is not in SHA256SUMS.txt" }
   $want = ($line -split ' ')[0].ToUpper()
   if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $want) { throw "SculptForge: $name checksum mismatch, not installing" }

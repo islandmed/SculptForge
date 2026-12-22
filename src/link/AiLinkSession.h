@@ -20,6 +20,7 @@
 #include "core/Commands.h"
 #include "core/Json.h"
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -34,9 +35,13 @@ struct AiDecision {
     // tr() (shownReason); the templates are listed in tools/i18n/coverage.py (DYNAMIC).
     const char* format = nullptr;
     std::string subject;
+    std::vector<AiDecision> more; // Confirm: the other reasons, a line each in the same question
 };
 // A Confirm decision whose reason is `format` with `subject` in place of its %s.
 AiDecision confirmBecause(const char* format, const std::string& subject = {});
+
+// One more reason in the same question (the first one makes `d` a Confirm).
+void alsoConfirm(AiDecision& d, const char* format, const std::string& subject = {});
 
 // The asks the app adds itself (App::pollAiLink): a new scene while there are unsaved changes.
 extern const char* const kAskReplacesScene;
@@ -55,8 +60,20 @@ const AiSessionClass* sessionClassById(const std::string& id);
 struct AiLinkPolicy {
     std::string projectDir;          // the saved project's folder ("" when none)
     std::vector<std::string> picked; // files and folders the user chose in a file dialog this session
+    std::set<std::string> approved;  // single files allowed in a question
 
     void addPicked(const std::string& path);
+    // Gives every file argument its full path (a relative one is in the project folder, or with no project in the
+    // current folder) and the extension the command adds: one path for the question, the log and the command.
+    void placePaths(const std::string& name, Args& args) const;
+    // The single files among the arguments (link/AiFiles.h), as they stand in `args`; never a folder.
+    static std::vector<std::string> singleFiles(const std::string& name, const Args& args);
+    // The user said yes to this file: no question about reading it again on this link. Exactly this file.
+    void addApproved(const std::string& file);
+    // plainFileNames(), on Windows, for what comes after the project folder or a pick; true elsewhere.
+    bool plainNames(const std::string& path) const;
+    // False for a network share neither the project nor a pick is on: asked about without a look at it.
+    bool reachable(const std::string& path) const;
     // `cmd` null: a live-window tool (viewport_image, view_set...), always allowed.
     AiDecision classify(const Command* cmd, const std::string& name, const Args& args) const;
     // Never offered to an AI tool: installing / switching packs and the AI switch stay the user's.
