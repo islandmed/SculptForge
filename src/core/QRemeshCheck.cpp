@@ -59,7 +59,7 @@ size_t shells(size_t nv, const std::vector<glm::uvec3>& tris) {
 
 } // namespace
 
-PieceCheck checkPiece(const QuadMesh& m, const WorkMesh& piece, float h) {
+PieceCheck checkPiece(const QuadMesh& m, const WorkMesh& piece, float h, bool quick) {
     PieceCheck c;
     std::vector<glm::uvec3> T;
     T.reserve(2 * m.quads.size() + m.tris.size());
@@ -101,7 +101,7 @@ PieceCheck checkPiece(const QuadMesh& m, const WorkMesh& piece, float h) {
             for (int k = 0; k < 3; ++k) at[fill[T[t][k]]++] = t;
     }
     std::atomic<size_t> fans{0};
-    poolFor(nv, [&](size_t b, size_t e) {
+    if (!quick) poolFor(nv, [&](size_t b, size_t e) {
         std::vector<std::pair<uint32_t, uint32_t>> ring;
         size_t bad = 0;
         for (size_t v = b; v < e; ++v) {
@@ -128,7 +128,7 @@ PieceCheck checkPiece(const QuadMesh& m, const WorkMesh& piece, float h) {
     }, 16384);
     c.nonManifold += fans.load();
     // Poles: quad-mesh vertices off the open border with other than four quads (counted on the quads' own edges).
-    {
+    if (!quick) {
         std::vector<uint32_t> valence(nv, 0);
         std::vector<uint8_t> border(nv, 0);
         for (const auto& [a, b] : open) border[a] = border[b] = 1;
@@ -159,6 +159,7 @@ PieceCheck checkPiece(const QuadMesh& m, const WorkMesh& piece, float h) {
             if (own.empty() || !own.closestPoint(0.5f * (m.P[a] + m.P[b]), 3.0f * h, hit)) ++c.strayOpen;
         }
     }
+    if (quick) return c;
     // The sculpt against the result: the middles of up to ~100k of the piece's triangles, evenly through it (not its
     // points: the list can hold other pieces' too).
     TriangleBVH result;

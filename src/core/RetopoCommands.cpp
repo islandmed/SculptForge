@@ -87,6 +87,9 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
     if (st.method == QRemeshMethod::Legacy) sym += "; legacy method";
     else if (st.fallbackPieces)
         sym += "; " + std::to_string(st.fallbackPieces) + (st.fallbackPieces == 1 ? " piece" : " pieces") + " used the legacy method";
+    if (st.tornKept)
+        sym += "; the result is torn in places (" + std::to_string(st.badLoose) + " loose " + (st.badLoose == 1 ? "piece" : "pieces") + ", " +
+               std::to_string(st.badOpen) + " open " + (st.badOpen == 1 ? "edge" : "edges") + " the model does not have): try another Target, or Voxel Remesh first";
     sym += qualitySummary(st.quality);
     char buf[768];
     std::snprintf(buf, sizeof buf, "Quad Remesh: %zu quads%s from %zu triangles (%.0f%% quads%s) in %.1f s%s%s", st.quads,

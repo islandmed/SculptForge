@@ -92,7 +92,9 @@ struct PieceCheck {
         return farthest < o.farthest;
     }
 };
-PieceCheck checkPiece(const QuadMesh& result, const WorkMesh& piece, float h);
+// `quick`: only loose pieces, open and non-manifold edges and folds (no poles, fans or distances: those stay 0), for the
+// small Targets where a result is checked on every run.
+PieceCheck checkPiece(const QuadMesh& result, const WorkMesh& piece, float h, bool quick = false);
 
 // Symmetry: closes the bites of a half's open boundary (paths of open edges that leave the plane, within `onPlaneWithin` of
 // it, and come back) with quads, so the mirror image leaves no slit across the middle; a path that mostly runs within

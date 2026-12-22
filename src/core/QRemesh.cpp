@@ -2357,6 +2357,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         // A result is counted against its piece (qr::PieceCheck): a torn one is handed to the other method, that result is
         // counted the same way, and the better of the two stays. Both torn: the remesh is refused below.
         const float pieceEdge = float(std::sqrt(partArea[i] / std::max(want, 1.0)));
+        const bool quick = want < double(kQRemeshCountedFrom); // (a small Target: loose pieces and holes only, and never a refusal)
         PieceResult tornResult;
         qr::PieceCheck tornCheck;
         const size_t fallbacksBefore = st.fallbackPieces;
@@ -2376,8 +2377,8 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             if (ok && axis >= 0 && !fr.mesh.quads.empty()) { // (symmetric runs only: that is where it tore)
                 torn = hasTornQuads(fr.mesh);
             }
-            if (ok && !torn && !fr.mesh.quads.empty() && want >= double(kQRemeshCountedFrom)) {
-                tornCheck = qr::checkPiece(fr.mesh, parts[i], pieceEdge);
+            if (ok && !torn && !fr.mesh.quads.empty() && want >= double(kQRemeshCheckedTarget)) {
+                tornCheck = qr::checkPiece(fr.mesh, parts[i], pieceEdge, quick);
                 if (tornCheck.torn()) {
                     if (timing)
                         std::fprintf(stderr, "  piece %zu: Quad Remesh 2's result is torn (%zu loose pieces, %zu stray open edges, %zu non-manifold, %zu folded, "
@@ -2429,10 +2430,10 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             if (!other.mesh.quads.empty() && other.guideDefects < r.guideDefects) r = std::move(other);
         }
         if (opt.method == QRemeshMethod::V2 && !doneByV2 && tornResult.mesh.quads.empty() && !r.mesh.quads.empty() &&
-            want >= double(kQRemeshCountedFrom)) { // the legacy method stood in for another reason: its result is counted too
-            const qr::PieceCheck only = qr::checkPiece(r.mesh, parts[i], pieceEdge);
+            want >= double(kQRemeshCheckedTarget)) { // the legacy method stood in for another reason: its result is counted too
+            const qr::PieceCheck only = qr::checkPiece(r.mesh, parts[i], pieceEdge, quick);
             if (only.torn()) {
-                ++st.badPieces, st.badLoose += only.extraShells, st.badOpen += only.strayOpen;
+                ++(quick ? st.tornKept : st.badPieces), st.badLoose += only.extraShells, st.badOpen += only.strayOpen;
                 if (timing)
                     std::fprintf(stderr, "  piece %zu: legacy's result is torn (%zu loose pieces, %zu stray open edges, %zu non-manifold, %zu folded, %zu poles, farthest %.1f)\n",
                                  i, only.extraShells, only.strayOpen, only.nonManifold, only.folded + only.zeroArea, only.poles, double(only.farthest));
@@ -2442,7 +2443,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             bool keepFirst = r.mesh.quads.empty();
             qr::PieceCheck other;
             if (!keepFirst) {
-                other = qr::checkPiece(r.mesh, parts[i], pieceEdge);
+                other = qr::checkPiece(r.mesh, parts[i], pieceEdge, quick);
                 keepFirst = tornCheck.betterThan(other);
                 if (timing)
                     std::fprintf(stderr, "  piece %zu: legacy's result: %s (%zu loose pieces, %zu stray open edges, %zu non-manifold, %zu folded, farthest %.1f): %s kept\n",
@@ -2450,7 +2451,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
                                  double(other.farthest), keepFirst ? "Quad Remesh 2's" : "it is");
             }
             if (keepFirst || other.torn()) {
-                ++st.badPieces;
+                ++(quick ? st.tornKept : st.badPieces);
                 st.badLoose += keepFirst ? tornCheck.extraShells : other.extraShells;
                 st.badOpen += keepFirst ? tornCheck.strayOpen : other.strayOpen;
             }
