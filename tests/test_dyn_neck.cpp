@@ -295,6 +295,15 @@ Mesh neckCase(const NeckCase& c, float radius, float wobble, int strokes = 3) { 
     // The shape, not the vertices: Dynamic cuts the two sides into other triangles long before the neck closes (up to one edge apart).
     if (symmetryGap(original, c.sym) < 1e-3f) CHECK(shapeGap(d.mesh, c.sym) < 0.5f * dyntopoEdgeLength(d.sculptor.dyntopo, radius, 0.0f)); // (a one-sided form has no twin to match)
     const Mesh left = d.mesh;
+    if (const char* out = std::getenv("SF_NECK_OUT")) { // SF_NECK_OUT=folder: each result as an .obj, to look at
+        static int n = 0;
+        const std::string f = std::string(out) + "/case" + std::to_string(n++);
+        std::FILE* o = std::fopen((f + ".obj").c_str(), "w");
+        for (const glm::vec3& q : left.positions) std::fprintf(o, "v %.7f %.7f %.7f\n", q.x, q.y, q.z);
+        for (const glm::uvec3& t : left.triangles) std::fprintf(o, "f %u %u %u\n", t.x + 1, t.y + 1, t.z + 1);
+        std::fclose(o);
+        std::printf("    OUT %s = %s wobble %.2f brush %.1f\n", f.c_str(), c.name, wobble, radius);
+    }
     while (d.undo.canUndo()) d.undo.undo(d.mesh, d.bvh);
     CHECK(d.mesh.triangles == original.triangles && d.mesh.positions == original.positions);
     return left;
