@@ -1,7 +1,7 @@
 ---
 fixed: **Quad Remesh** with Symmetry at a high Target (a 2.8M-triangle sculpt to 1.4M quads) no longer leaves holes or slits
   across the middle: where the layout missed the symmetry plane, the half's edge bit into the surface and the mirror
-  image left a gap. Those bites are now closed with quads at any size, in Quad Remesh 2 and the Legacy method; Legacy
+  image left a gap. Those bites are now closed at any size, in Quad Remesh 2 and the Legacy method; Legacy
   also no longer caps a whole half across the middle (an open neck at a fine Target). A model with openings of its own
   keeps those, and any other hole a remesh leaves is capped. Reported by rand_gogh on Discord.
 testers:
