@@ -35,6 +35,10 @@ on:
         description: 'production only: type the tag name again (vX.Y.Z)'
         type: string
         default: ''
+      send_all:
+        description: 'internal, draft app only: type "send all waiting changes for review" to let Play review EVERY waiting change (listing, countries, app content). Look at Publishing overview first. Empty: the run fails instead'
+        type: string
+        default: ''
       check_only:
         description: 'Only reach the Play API with the credentials and list the tracks (builds and changes nothing)'
         type: boolean
@@ -264,6 +268,7 @@ jobs:
           STATUS: ${{ inputs.status }}
           ROLLOUT: ${{ inputs.rollout_percent }}
           CHECK_ONLY: ${{ inputs.check_only }}
+          SEND_ALL: ${{ inputs.send_all }}
         run: |
           set -euo pipefail
           notes="notes/$CODE.txt" # (the guard job's: the tag's own file, or generated from the tag's CHANGELOG.md)
@@ -273,7 +278,7 @@ jobs:
             shopt -s nullglob
             syms=(bundle/*-native-debug-symbols.zip)
             python3 -I scripts/android-play-upload.py internal --aab signed/*-play.aab --version-code "$CODE" --notes "$notes" \
-              --status "$STATUS" ${syms[@]+--symbols "${syms[0]}"}
+              --status "$STATUS" --send-all "$SEND_ALL" ${syms[@]+--symbols "${syms[0]}"}
           else
             python3 -I scripts/android-play-upload.py production --version-code "$CODE" --notes "$notes" --rollout "$ROLLOUT" \
               --status "$STATUS"

@@ -220,12 +220,32 @@ def main():
     # a draft app with Managed publishing answers the hold with 400 "Changes are sent for review automatically" (runs 16009, 16010)
     NOHOLD = "changesInReviewBehavior=ERROR_IF_IN_REVIEW"
     argv_int = ["internal", "--aab", str(aab), "--version-code", "16010", "--notes", str(notes)]
+    # that commit would send every waiting change of the app for review, and the API can't list them (run 50993152543): refused unless a
+    # person typed the words
+    SEND = ["--send-all", "send all waiting changes for review"]
     reset()
     Fake.auto_send = True
     Fake.bundle_code = 16010
     rc, out, err = run(argv_int)
-    expect("auto-send: second commit without the hold, once", rc == 0 and commit_queries() == [BOTH, NOHOLD] and not Fake.cancelled
-           and "draft app, Play sends edits itself; production/beta/alpha empty, committing internal 16010 without the hold" in out
+    expect("auto-send: refused by default, edit discarded, no flagless commit, says why", rc == 1 and commit_queries() == [BOTH]
+           and sent("DELETE", "/edits/E1") and "every waiting change" in err and "Publishing overview" in err and "status=draft" not in err)
+    for words in ("yes", "Send all waiting changes for review", "send all waiting changes for review "):
+        reset()
+        Fake.auto_send = True
+        Fake.bundle_code = 16010
+        rc, _, err = run(argv_int + ["--send-all", words])
+        expect(f"send_all {words!r}: refused before any call", rc == 1 and not Fake.log and "send_all must be" in err)
+    reset()
+    rc, _, _ = run(["internal", "--aab", str(aab), "--version-code", "15008", "--notes", str(notes)] + SEND)
+    expect("send_all changes nothing when Play takes the hold", rc == 0 and commit_queries() == [BOTH])
+    argv_int += SEND
+
+    reset()
+    Fake.auto_send = True
+    Fake.bundle_code = 16010
+    rc, out, err = run(argv_int)
+    expect("auto-send, words typed: second commit without the hold, once", rc == 0 and commit_queries() == [BOTH, NOHOLD] and not Fake.cancelled
+           and "committing internal 16010 without the hold, every waiting change goes to review" in out
            and not sent("DELETE", "/edits/E1") and Fake.tracks["internal"]["releases"][0]["versionCodes"] == ["16010"])
 
     reset()
@@ -254,14 +274,15 @@ def main():
     reset()
     Fake.auto_send = True
     Fake.bundle_code = 16010
-    rc, out, err = run(["internal", "--aab", str(aab), "--version-code", "16010", "--notes", str(notes), "--status", "draft"])
-    expect("auto-send: internal draft status also falls back", rc == 0 and commit_queries() == [BOTH, NOHOLD])
+    rc, out, err = run(["internal", "--aab", str(aab), "--version-code", "16010", "--notes", str(notes), "--status", "draft"] + SEND)
+    expect("auto-send, words typed: internal draft status also falls back", rc == 0 and commit_queries() == [BOTH, NOHOLD])
 
     reset()
     Fake.auto_send = True
     Fake.tracks["internal"] = {"track": "internal", "releases": [{"versionCodes": ["16010"], "status": "completed"}]}
     for argv in (["production", "--version-code", "16010", "--notes", str(notes), "--rollout", "20"],
-                 ["production", "--version-code", "16010", "--notes", str(notes), "--status", "draft"]):
+                 ["production", "--version-code", "16010", "--notes", str(notes), "--status", "draft"],
+                 ["production", "--version-code", "16010", "--notes", str(notes), "--rollout", "20"] + SEND):
         Fake.log.clear()
         Fake.queries.clear()
         Fake.tracks.pop("production", None)
