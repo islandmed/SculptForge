@@ -83,6 +83,8 @@ if [ $mode = build ] || [ $mode = warm ]; then
   if [ $mode = build ] && ! python3 -I tools/ci/check_test_timing.py > "$out/output.txt" 2>&1; then failed=test_timing_guard; finish; fi
   # Every test that runs the app with --ui-test (or another window/GL flag) has the `ui` label (tools/ci/check_ui_labels.py): ctest -LE ui skips it.
   if [ $mode = build ] && ! python3 -I tools/ci/check_ui_labels.py > "$out/output.txt" 2>&1; then failed=ui_label_guard; finish; fi
+  # Every workflow cache save is main-only or allow-listed (tools/ci/check_cache_saves.py): a tag's or one-off branch's cache is dead weight that evicts main's.
+  if [ $mode = build ] && ! python3 -I tools/ci/check_cache_saves.py > "$out/output.txt" 2>&1; then failed=cache_save_guard; finish; fi
   : > "$out/output.txt"
 
   base=$(git merge-base origin/main HEAD 2>/dev/null || echo origin/main)
