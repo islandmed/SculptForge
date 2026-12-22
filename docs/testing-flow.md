@@ -191,6 +191,20 @@ When the question is "does this test (or these few) pass on Linux", not "is my b
   `t0_reuse.py` ignore it. Use the plain T0 for READY.
 - Use the PC (`pc.sh`) for what a GitHub runner cannot do: Windows-native, bench, shots, GPU, the floor.
 
+### READY by reuse: a docs or guide commit on top of a green T0 (cto 12-20)
+
+A commit X whose first-parent chain reaches P, a commit with a **real green full or ready T0** in `results.tsv` (never a filter, push, notes or
+guide row, and never typed by hand), and whose delta `diff(P..X)` is only notes or only guide, needs no new T0, just one cheap run on X:
+- **notes delta** (changes/, docs/, website/ that nothing built reads, `t0_notes.py classify`): `SF_T0_TIER=notes ~/Work/.sf/t0-ci.sh <worktree>`
+  pushes `t0/notes/<branch>`: the notes tier (marks, guide site, the Python-only checks), no build.
+- **guide delta** (docs/guide and the generated website/guide, plus changes/ and plain notes files; `docs/guide` is compiled into the app by
+  embed_guide, so it is never notes-only): `SF_T0_TIER=guide ~/Work/.sf/t0-ci.sh <worktree>` pushes `t0/guide/<branch>`: tier `guide` = a real app
+  build, the notes checks, and exactly `guide_regex()` of **origin/main's** `tools/ci/t0_notes.py` (the guide tests and every UI test whose script opens
+  the guide window; the list is frozen in `GUIDE_UI_TESTS` and the self-test fails when it goes stale). Not `full`, never fed to `t0_reuse.py`.
+- Anything else in the delta (a code file, docs/legal, supporters.txt, founding.json, tests, a merge that brings main's code) is a normal T0.
+- Both runs are throttle-exempt (t0-throttle.sh). `ready.sh` finds P itself, judges the delta with origin/main's classifier, and prints
+  `reused <P8> + notes|guide <run>` in the READY line; without such a pair it asks for the normal T0.
+
 ## Brush and tool promises (geometric invariants)
 
 Every brush and tool states a promise in its description or the guide ("only cuts", "keeps the volume", "a clean
