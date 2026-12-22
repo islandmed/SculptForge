@@ -810,6 +810,15 @@ bool remeshPieceLayered(const WorkMesh& piece, int axis, double wantQuads, const
     static const bool timing = std::getenv("SF_QREMESH_TIMING") != nullptr;
     const double layoutQuads = double(opt.layoutQuads > 0 ? opt.layoutQuads : kQRemeshLayoutQuads);
     if (wantQuads <= 1.5 * layoutQuads) return remeshPieceV2(piece, axis, wantQuads, opt, diag, guides, report, out, cancelled);
+    // A closed guide, or one whose two ends lie on the symmetry plane (half of a loop): remeshPieceV2 refuses it at any size, so no
+    // layout has it; the caller's next method holds it.
+    for (const QRemeshGuide& g : guides) {
+        const auto onPlane = [&](const vec3& p) { return std::abs(p[axis]) < 1e-5f * diag; };
+        if (g.closed || (axis >= 0 && g.points.size() >= 2 && onPlane(g.points.front()) && onPlane(g.points.back()))) {
+            out.why = "closed guide loop";
+            return false;
+        }
+    }
     double area = 0.0;
     for (const glm::uvec3& t : piece.T) area += 0.5 * double(glm::length(glm::cross(piece.P[t.y] - piece.P[t.x], piece.P[t.z] - piece.P[t.x])));
     if (!(area > 0.0)) return false;
@@ -864,10 +873,6 @@ bool remeshPieceLayered(const WorkMesh& piece, int axis, double wantQuads, const
         openLines = SegmentBVH();
         if (!r.openA.empty()) openLines.build(std::move(r.openA), std::move(r.openB));
         const char* why = r.why.c_str();
-        if (!ok && r.why == "closed guide loop") { // (no layout of any size has it: the caller's next method holds such a guide)
-            out.why = r.why;
-            return false;
-        }
         if (ok) {
             const size_t closed = closeLayoutHoles(r.mesh, openLines, surface, 0.5f * h * float(n));
             if (timing && closed) std::fprintf(stderr, "  layered: %zu holes in the layout closed\n", closed);
