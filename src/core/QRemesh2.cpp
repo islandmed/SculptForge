@@ -1178,6 +1178,9 @@ size_t closeSymmetryBites(std::vector<vec3>& P, std::vector<glm::uvec4>& quads, 
         }
         done.insert(startV);
         if (path.size() < 3 || path.size() > kMaxBitePoints || !onPlane(path.back())) continue;
+        // A hole touching the plane at one point (back where it started), or ends already joined by an edge: capping across
+        // the plane would repeat a vertex or make that edge non-manifold; the hole nets after the remesh close those.
+        if (path.back() == path.front() || use.count(edgeKey(path.front(), path.back()))) continue;
         size_t alongOpen = 0;
         for (size_t i = 1; i + 1 < path.size(); ++i) {
             SurfaceHit hit;

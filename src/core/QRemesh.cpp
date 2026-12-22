@@ -2769,7 +2769,10 @@ size_t closeNewRemeshHoles(const Mesh& source, Mesh& out) {
     HoleFixStats hs;
     Mesh closed;
     if (fixHoles(out, closed, hs, o) && closed.triangleCount()) out = std::move(closed);
-    return found;
+    size_t left = 0; // (a loop fixHoles skipped, non-manifold or loose: the status line counts only what was closed)
+    for (const std::vector<uint32_t>& loop : boundaryLoops(out))
+        if (rimIsNew(rim, out, loop)) left += loop.size();
+    return found > left ? found - left : 0;
 }
 
 bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::string& error, const QRemeshProgress& progress,
