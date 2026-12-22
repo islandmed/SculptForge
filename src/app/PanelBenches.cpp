@@ -328,6 +328,7 @@ void App::registerBenchActions() {
         auto& v = toolLabels_[section];
         if (v.size() < 160 && std::find(v.begin(), v.end(), label) == v.end()) v.push_back(label);
     });
+    ui::SetTouchPinShelves([this] { return !phone2027(); }); // (artist-qa 12-21: four rows to shelves a phone never shows were a dead end)
     ui::SetTouchPinSectionRows([this](const std::string& entry, int phase) {
         if (!drawingTray_ && !calm2027()) return;
         const float rowH = (touchLayout() ? 44.0f : 34.0f) * uiScale_;

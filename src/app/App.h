@@ -222,6 +222,7 @@ class App {
 
 public:
     App();
+    bool ctrlInverts() const { return uiPrefs_.inputStyle == 2 || uiPrefs_.inputStyle == 3; } // the Blender and Maya keys invert a stroke with Ctrl, the others with Alt
     void setMaskColor(bool custom, const glm::vec3& srgb); // Preferences > Interface > Mask colour (false: the default look)
     void setMaskDarkness(float k); // 0-1: the preference and the view (Preferences > Interface, Tool > Masking)
     ~App();
@@ -3563,6 +3564,11 @@ private:
     void fillPanelHost(ImGuiWindowFlags& flags);
     void registerPanelActions();
     void finishShelfDrag();
+    // Add to a shelf (the right-click / long-press menu, an Alt+drop): where it shows at once, flashing; a folded shelf opens. at < 0: the
+    // shelf's own visible place (the top row: after its mode and tools, never behind its Options button). The status line says where it is.
+    void addToShelf(int shelf, const std::string& item, int at = -1);
+    int shelfVisibleInsert(int shelf) const;
+    void settleShelfFlash(int shelf, int how, const ImRect& rect); // drawShelf: 1 drawn, 2 behind a fold button, 3 not drawn
     std::string myPanelSection_;      // while drawMyPanelScope runs: the section whose body subpalette() lets through
     bool myPanelPaletteLevel_ = false; // ... or (myPanelSection_ = a palette id) the palette's own controls, no section
     struct PinnedControlPlace {       // where one control sits in its scope's body, measured (PanelMyPanel.cpp drawPinnedControl)
@@ -3633,6 +3639,7 @@ private:
                          float height = 0.0f); // (a short height: the icon alone, no caption)
     void drawBrushTile(const char* id, ImVec2 size);
     void drawStrokeTile(const char* id, ImVec2 size);
+    void drawDynamicTile(const char* id, ImVec2 size); // dynamic topology on / off, lit while on (the 2027 bar)
     void drawStrokeIcon(ImDrawList* dl, ImVec2 a, ImVec2 b, StrokeType type); // the shelf tile's picture
     void drawAlphaTile(const char* id, ImVec2 size);
     void drawMaterialTile(const char* id, ImVec2 size);
@@ -4013,6 +4020,12 @@ private:
         bool active = false, accepted = false;
         int shelf = -1, index = -1;
     } shelfDrag_;
+    struct ShelfFlash {
+        int shelf = -1;
+        std::string item;
+        double since = 0.0;
+        int seen = 0; // 0 not drawn yet, 1 drawn on the shelf, 2 behind its More / Options / View button, 3 not shown (UI tests: shelf_flash_seen)
+    } shelfFlash_;
     // ---- end Shell (A) ----
 
     // ---- Library (B): Library, thumbnails, pickers ----
