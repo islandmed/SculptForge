@@ -8,6 +8,7 @@
 #include "core/SurfaceQuery.h"
 
 #include "core/AtomicRef.h"
+#include "core/GrabShapes.h"
 #include "core/BrushAlpha.h"
 #include "core/ThreadPool.h"
 
@@ -51,6 +52,8 @@ const char* brushName(BrushType type) {
     case BrushType::Morph: return "Morph";
     case BrushType::Cloth: return "Cloth";
     case BrushType::SmoothPeaks: return "SmoothPeaks";
+    case BrushType::Bend: return "Bend";
+    case BrushType::Carry: return "RigidCarry";
     default: return "?";
     }
 }
@@ -62,6 +65,7 @@ const char* brushLabel(BrushType type) {
     case BrushType::ClayBlock: return "Clay Block";
     case BrushType::Tendril: return "Tendril";
     case BrushType::KelvinSnake: return "Elastic Tendril";
+    case BrushType::Carry: return "Rigid Carry";
     default: return brushName(type);
     }
 }
@@ -817,6 +821,8 @@ void Sculptor::clearRecorded() {
 }
 
 bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
+    driftAmount_ = 0.0f, grabType_ = BrushType::Move; // (dab() and beginGrab() set them again)
+    strokeDrift = {};
     if (layer >= static_cast<int>(mesh.layers.size())) layer = -1;
     if (std::abs(mesh.layerTargetWeight(layer)) < 1e-3f) return false;
     clearRecorded(); // a stroke that never ended
@@ -1417,7 +1423,8 @@ void Sculptor::displaceAll(Mesh& mesh, std::span<const uint32_t> verts, std::spa
                 rec.indices[r] = v;
                 rec.values[r++] = target[v];
             }
-            const glm::vec3 dk = d[i] * k;
+            glm::vec3 dk = d[i] * k;
+            if (driftAmount_ > 0.0f) dk += driftSlide(dk, mesh.normals[v], driftDir_, driftAmount_);
             mesh.positions[v] += dk;
             if (layered) target[v] += dk / weight;
         }
@@ -1594,8 +1601,23 @@ int groupBorderNeighbours(const Mesh& mesh, uint32_t v, uint32_t out[3]) {
     return count;
 }
 
+void Sculptor::driftFor(const DabParams& p) {
+    if (p.drift > 0.0f) return setDrift(p.drift, p.driftDir);
+    setDrift(strokeDrift.amount, strokeDrift.dir);
+    if (!strokeDrift.alongStroke) return;
+    const float l = glm::length(p.strokeDelta);
+    if (l > 1e-9f) driftDir_ = p.strokeDelta / l;
+    else driftAmount_ = 0.0f;
+}
+
 void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Symmetry sym) {
     if (!active_) return;
+    if (isGrabBrush(type) && type != BrushType::Move) return; // (a drag, not dabs: beginGrab / grab)
+    // Smoothing and cloth settle by themselves: they don't drift.
+    const bool drifts = type != BrushType::Smooth && type != BrushType::SmoothPeaks && type != BrushType::Cloth;
+    driftFor(p);
+    if (!drifts) driftAmount_ = 0.0f;
+    const glm::vec3 driftBase = driftDir_;
     resolveBind(mesh, bvh, sym, p.center, p.radius);
     if (mesh.micro) inkMesh_ = &mesh; // (Forge Ink: endStroke settles this mesh's kept strokes)
     // Morph: nothing without a target (Tool > Selection Sets > Morph Target); not on micro levels (no grid shapes).
@@ -1641,7 +1663,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         ++timings.dabs;
         return;
     }
-    lastFusable_ = adaptiveDabs && !(!p.accumulate && brushAccumulates(type)) && isPlaneKernelBrush(type) && type != BrushType::Trim && !(p.alpha && !p.alpha->empty()) && !p.stencil.active() &&
+    lastFusable_ = adaptiveDabs && !(driftAmount_ > 0.0f) && !(!p.accumulate && brushAccumulates(type)) && isPlaneKernelBrush(type) && type != BrushType::Trim && !(p.alpha && !p.alpha->empty()) && !p.stencil.active() &&
                    !p.frontFacesOnly && !p.visibleOnly && !p.connectedOnly && !p.viewFalloff && !p.contactFacing && !p.autoMask && !dyntopo.enabled;
     if (batching_ && batchable(mesh, type, p, sym)) { // a fused batch's (SculptBatch.cpp)
         pending_.push_back({type, p, sym});
@@ -1667,6 +1689,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         const SymCopy& m = all[ci];
         frameWanted_ = m.identity(); // (the unmirrored pass records lastFrame)
         const DabParams mp = m.identity() ? p : transformed(p, m);
+        driftDir_ = m.dir(driftBase);
         // A Smooth dab on the mirror plane is its own mirror image: the copy reaches the same vertices with the same weights, and
         // smoothing them a second time made the seam smooth twice as hard as the rest of the model (the member: it "happens more
         // often at the mirror location"). The copies' regions are the same only when they do not depend on the view.
@@ -3246,6 +3269,7 @@ void Sculptor::updateDabNormals(Mesh& mesh, const BVH& bvh) {
 
 void Sculptor::dabRecipe(Mesh& mesh, BVH& bvh, const BrushRecipe& recipe, const DabParams& p, Symmetry sym) {
     if (!active_) return;
+    driftFor(p);
     resolveBind(mesh, bvh, sym, p.center, p.radius);
     if (microReady(mesh)) {
         // A micro level: the grid takes a Standard dab with the recipe's depth (its sign carves or builds) and its
@@ -3859,7 +3883,7 @@ std::unordered_map<uint32_t, float> grabFrontField(const Mesh& mesh, std::span<c
     return keep;
 }
 
-void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym) {
+void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym, BrushType shape) {
     resolveBind(mesh, bvh, sym, p.center, p.radius);
     grabVerts_.clear();
     grabWeights_.clear();
@@ -3871,14 +3895,29 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     grabFrontHeld_ = false;
     grabRadius_ = p.radius;
     grabTotal_ = glm::vec3(0.0f);
+    grabType_ = shape;
+    grabDist_.clear();
+    driftFor(p);
     if (!active_) return;
     if (mesh.micro) inkMesh_ = &mesh;
+    if (shape != BrushType::Move) {
+        grabPress_ = p;
+        grabPress_.pickNormal = brushAreaNormal(mesh, bvh, p.center, 0.5f * p.radius, 0.0f);
+        grabMesh_ = &mesh;
+        grabBvh_ = &bvh;
+        grabAmount_ = std::clamp(p.strength * 2.0f, 0.0f, 1.0f);
+        grabCopies_ = copies(sym);
+        if (shape == BrushType::Bend) return; // (the joint and the region at the first drag: buildBend)
+    }
+    const bool carry = shape == BrushType::Carry;
+    // (Rigid Carry's band can widen to a whole radius past its core as the drag grows)
+    const float reachRadius = carry ? p.radius * (p.solidCore + std::max(1.0f - p.solidCore, 1.0f)) : p.radius;
     // A micro level (core/Micro.h): Move deforms the base cage below it (dual scale: the detail is relative to the
     // base, so it rides along in its local frame), unless asked to move the micro surface along its normals.
     // A mask nearby stays on the cage too: displaceAll holds every base vertex whose triangles (and their neighbours', for
     // the normals) carry it, so masked samples keep their bits. (Switching to the grid's along-the-normal rule there folded
     // the surface into leaf-like lumps wherever the base's forms are smaller than the drag: its normals fan out over them.)
-    if (microMoveAlongNormals && microReady(mesh)) {
+    if (shape == BrushType::Move && microMoveAlongNormals && microReady(mesh)) {
         for (const SymCopy& m : copies(sym)) {
             MicroDab d;
             d.op = MicroDab::Op::GrabBegin, d.type = BrushType::Move, d.center = m.point(p.center), d.radius = p.radius, d.focal = p.focal;
@@ -3893,10 +3932,10 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     for (const SymCopy& m : copies(sym)) {
         const glm::vec3 c = m.point(p.center), view = m.dir(p.viewDir);
         if (p.surfaceDistance) { // (along the surface: the sphere, then what the surface reaches within the radius)
-            brushRegion(mesh, bvh, c, view, p.radius, false, false, verts_, connected_);
-            keepWithinSurface(mesh, c, p.radius, verts_, connected_, grabSurface_, p.radius);
+            brushRegion(mesh, bvh, c, view, reachRadius, false, false, verts_, connected_);
+            keepWithinSurface(mesh, c, reachRadius, verts_, connected_, grabSurface_, p.radius);
         } else
-            brushRegion(mesh, bvh, c, view, p.radius, p.connectedOnly, p.viewFalloff, verts_, connected_);
+            brushRegion(mesh, bvh, c, view, reachRadius, p.connectedOnly, p.viewFalloff, verts_, connected_);
         if (p.visibleOnly) keepVisibleSurface(mesh, bvh, m.identity() ? p : transformed(p, m), p.radius, verts_); // (what the model covers along the view stays put)
         // Front faces only: what faces away stays, and the surface towards it eases in (a hard cut tore it, on a thin part
         // such as an ear the facing alone still did): by its facing and by its distance from what faces away.
@@ -3946,13 +3985,15 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
             }
             if (!(k > 0.0f) && !(heldShare > 0.0f)) continue;
             const float dist = p.surfaceDistance ? grabSurface_[i] : brushDistance(mesh.positions[v], c, view, p.viewFalloff);
-            const float reach = brushFalloff(dist, p.radius, p.focal) * std::clamp(p.strength * 2.0f, 0.0f, 1.0f);
+            // (Rigid Carry: its core and band come at each move; here only what the options hold)
+            const float reach = carry ? 1.0f : brushFalloff(dist, p.radius, p.focal) * std::clamp(p.strength * 2.0f, 0.0f, 1.0f);
             if (heldShare * reach > 0.1f) grabFrontHeld_ = true; // (a real share of the pull is held: not a vertex at the brush's rim)
             if (!(k > 0.0f)) continue;
             float w = reach * k;
             if (!(w > 0.0f)) continue;
             grabVerts_.push_back(v);
             grabWeights_.push_back(w);
+            if (carry) grabDist_.push_back(dist);
         }
         grabMirrors_.push_back({grabVerts_.size(), m.m});
         const std::span<const uint32_t> leaves = bvh.queriedLeaves();
@@ -3964,7 +4005,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         std::inplace_merge(grabAll_.begin(), grabAll_.begin() + std::ptrdiff_t(grabMirrors_[i - 1].first),
                            grabAll_.begin() + std::ptrdiff_t(grabMirrors_[i].first));
     grabAll_.erase(std::unique(grabAll_.begin(), grabAll_.end()), grabAll_.end());
-    if (grabMirrors_.size() > 1 && grabAll_.size() < grabVerts_.size()) {
+    if (!carry && grabMirrors_.size() > 1 && grabAll_.size() < grabVerts_.size()) { // (Carry combines at each move)
         // Copies whose brushes overlap: a vertex in two takes both pulls, so the point under the brush (also in the mirror's
         // reach) followed the drag by 0.79 to 2.0 times. Each copy keeps w^5 / sum(w^4) of its weight: the nearer copy wins, on a
         // plane (or an axis) the copies share it, and a vertex only one copy reaches keeps all (a mirror out of reach changes
@@ -4005,6 +4046,20 @@ void Sculptor::grab(Mesh& mesh, BVH& bvh, const glm::vec3& delta) {
 }
 
 void Sculptor::grabMove(Mesh& mesh, const glm::vec3& delta) {
+    if (strokeDrift.amount > 0.0f && strokeDrift.alongStroke) { // (the way the drag has gone)
+        const glm::vec3 way = grabTotal_ + delta;
+        driftAmount_ = glm::length(way) > 1e-9f ? strokeDrift.amount : 0.0f;
+        if (driftAmount_ > 0.0f) driftDir_ = glm::normalize(way);
+    }
+    if (grabType_ != BrushType::Move) {
+        auto t0 = std::chrono::steady_clock::now();
+        grabTotal_ += delta;
+        shapeMove(mesh);
+        timings.kernelMs += lapMs(t0);
+        ++timings.dabs;
+        timings.vertices += grabAll_.size();
+        return;
+    }
     if (micro_.active() && microMesh_ == &mesh) { // (a micro level moves and stitches in one go)
         const double k0 = micro_.kernelMs, s0 = micro_.stitchMs;
         micro_.grab(mesh, delta);
@@ -4027,6 +4082,7 @@ void Sculptor::grabMove(Mesh& mesh, const glm::vec3& delta) {
             poolFor(end - begin, [&](size_t b, size_t e) {
                 for (size_t i = b; i < e; ++i) scratch_[i] = dm * grabWeights_[begin + i];
             });
+            // (displaceAll adds Drift itself)
             displaceAll(mesh, std::span(grabVerts_).subspan(begin, end - begin), scratch_);
             begin = end;
         }
@@ -4046,7 +4102,8 @@ void Sculptor::grabMove(Mesh& mesh, const glm::vec3& delta) {
                     const float k = grabInfluence_[i];
                     if (k <= 0.0f) continue;
                     const uint32_t v = grabVerts_[i];
-                    const glm::vec3 dk = (dm * grabWeights_[i]) * k;
+                    glm::vec3 dk = (dm * grabWeights_[i]) * k;
+                    if (driftAmount_ > 0.0f) dk += driftSlide(dk, grabNormals_[i], driftDir_, driftAmount_);
                     if (grabFirst_[i]) {
                         mesh.positions[v] = grabStart_[i] + dk;
                         if (layered) target[v] = grabStartTarget_[i] + dk / weight;
@@ -4077,6 +4134,10 @@ void Sculptor::captureGrab(Mesh& mesh) {
         begin = end;
     }
     const std::vector<glm::vec3>& target = mesh.layerTarget(layer_);
+    if ((driftAmount_ > 0.0f || strokeDrift.amount > 0.0f) && grabType_ == BrushType::Move) { // (the press's normals, one per entry)
+        grabNormals_.resize(n);
+        for (size_t i = 0; i < n; ++i) grabNormals_[i] = mesh.normals[grabVerts_[i]];
+    }
     grabStart_.resize(n);
     grabStartTarget_.resize(mesh.layers.empty() ? 0 : n);
     grabFirst_.assign(n, 1);
@@ -4095,6 +4156,11 @@ void Sculptor::captureGrab(Mesh& mesh) {
 
 void Sculptor::grabMoves(Mesh& mesh, std::span<const glm::vec3> deltas) {
     if (deltas.empty()) return;
+    if (grabType_ != BrushType::Move) { // (the whole drag so far, placed once)
+        for (size_t i = 0; i + 1 < deltas.size(); ++i) grabTotal_ += deltas[i];
+        grabMove(mesh, deltas.back());
+        return;
+    }
     if (grabVerts_.empty() || (micro_.active() && microMesh_ == &mesh) || dynTopo_.active()) {
         for (const glm::vec3& d : deltas) grabMove(mesh, d);
         return;
@@ -4110,7 +4176,8 @@ void Sculptor::grabFinish(Mesh& mesh, BVH& bvh) {
     auto clock = std::chrono::steady_clock::now();
     mesh.updateNormals(grabAll_);
     timings.normalsMs += lapMs(clock);
-    bvh.refitLeaves(mesh, grabLeaves_);
+    if (grabType_ != BrushType::Move) bvh.refit(mesh, grabAll_); // (their regions are not one query's leaves)
+    else bvh.refitLeaves(mesh, grabLeaves_);
     timings.bvhMs += lapMs(clock);
 }
 

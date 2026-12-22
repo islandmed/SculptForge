@@ -1445,6 +1445,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "mouse_orbit_speed") return std::round(double(app_.uiPrefs_.mouseOrbitSpeed) * 100.0);
     if (name == "along_normal") return double(app_.uiPrefs_.alongNormal);
     if (name == "stroke_along_normal") return app_.strokeAlongNormal_ ? 1.0 : 0.0;
+    if (name == "edge_reach_shown") return app_.edgeReachShown_ ? 1.0 : 0.0; // the hover dot just off the outline
+    if (name == "edge_reach") return double(app_.extra_.edgeReach);
+    if (name == "drift") return double(app_.extra_.drift);
     if (name.rfind("forgesphere_x", 0) == 0 || name.rfind("forgesphere_r", 0) == 0) { // forgesphere_x2, forgesphere_r2: sphere 2's x / radius
         const size_t i = size_t(std::atoi(name.c_str() + 13));
         if (i >= m.forgespheres.size()) return -1.0;

@@ -39,6 +39,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <tuple>
 
 #ifdef __ANDROID__
@@ -206,6 +207,21 @@ void drawBrushIcon(ImDrawList* dl, ImVec2 c, float r, int type) {
         dl->AddTriangleFilled(b, ImVec2(b.x - r * 0.32f, b.y + r * 0.02f), ImVec2(b.x - r * 0.05f, b.y + r * 0.3f), hi);
         break;
     }
+    case BrushType::Bend: { // an upright stalk bent over, with an arrow tip
+        ImVec2 pts[12];
+        for (int i = 0; i < 12; ++i) {
+            const float a = 1.6f * float(i) / 11.0f;
+            pts[i] = ImVec2(c.x - r * 0.45f + r * 0.75f * (1.0f - std::cos(a)), c.y + r * 0.5f - r * 0.85f * std::sin(a));
+        }
+        dl->AddPolyline(pts, 12, hi, 0, w);
+        const ImVec2 b = pts[11];
+        dl->AddTriangleFilled(ImVec2(b.x + r * 0.22f, b.y), ImVec2(b.x - r * 0.05f, b.y - r * 0.2f), ImVec2(b.x - r * 0.05f, b.y + r * 0.2f), hi);
+        break;
+    }
+    case BrushType::Carry: // a block lifted whole
+        dl->AddRect(ImVec2(c.x - r * 0.25f, c.y - r * 0.5f), ImVec2(c.x + r * 0.45f, c.y + r * 0.2f), hi, r * 0.12f, 0, w);
+        dl->AddLine(ImVec2(c.x - r * 0.5f, c.y + r * 0.5f), ImVec2(c.x - r * 0.2f, c.y + r * 0.2f), hi, w);
+        break;
     case BrushType::Inflate: dl->AddCircle(c, r * 0.45f, hi, 24, w); break;
     case BrushType::Cloth: // folds: three soft waves
         for (float dy : {-0.28f, 0.0f, 0.28f}) curve(r * dy, hi, w * 0.7f);
@@ -517,6 +533,8 @@ void App::registerShellActions() {
         "Target); Alt pushes away. Works at any subdivision level.",
         "Moves the surface like fabric: drag it and it folds where it bunches up. Mode and fabric in Brush > Cloth.",
         "Smooths only the high points: lowers what sticks out above the surrounding surface and leaves the hollows alone.",
+        "Press where a finger, horn or neck should hinge and drag: the piece beyond swings over, keeping its length and thickness.",
+        "Moves what is under the brush in one piece, without stretching it, on a soft band that keeps it joined.",
     };
     static_assert(std::size(kBrushHelp) == size_t(BrushType::Count));
     for (int i = 0; i < int(BrushType::Count); ++i) {
@@ -561,6 +579,26 @@ void App::registerShellActions() {
          "Brushes only reach the surface joined to the point under the cursor, within the brush size: the other leg, "
          "the next finger or a lip across a gap stay as they are. Saved with the "
          "preferences and the project.");
+    flag("draw.carry_turn", "Turn with drag", nullptr, "Brush", "", &extra_.carryTurn,
+         "Rigid Carry also turns the carried piece a little (up to 45 degrees) the way the drag sweeps. This brush's own.");
+    flag("draw.bend_thickness", "Keep thickness", nullptr, "Brush", "", &extra_.bendThickness,
+         "Bend keeps the cross-section of what it bends, so a finger doesn't flatten at the hinge. This brush's own.");
+    flag("draw.bend_connected", "Bend the pressed piece only", nullptr, "Brush", "", &extra_.bendConnected,
+         "Bend moves only the surface joined to the point you press, so the next finger stays put. This brush's own.");
+    // The move family's sliders: the search opens the Brush palette on the brush that has them (Drift: any).
+    const auto moveOption = [&](const char* id, const char* label, const char* help, std::optional<BrushType> brush) {
+        add({id, label, nullptr, help, "Brush", "", "",
+             [this, brush] {
+                 if (brush && brush_ != *brush)
+                     if (const Action* a = actions_.find(brushActionId(*brush))) a->run();
+                 if (const Action* a = actions_.find("ui.palette.brush")) a->run();
+             },
+             nullptr, nullptr});
+    };
+    moveOption("draw.edge_reach", "Edge reach", "Move takes hold of an edge when you press just outside the outline.", BrushType::Move);
+    moveOption("draw.solid_core", "Solid core", "Rigid Carry: how much of the brush moves as one piece.", BrushType::Carry);
+    moveOption("draw.bend_spread", "Bend spread", "Bend: how widely the bend is spread along the part.", BrushType::Bend);
+    moveOption("draw.drift", "Drift", "What a brush moves also slides a little down, or a way you aim.", std::nullopt);
     flag("draw.accumulate", "Accumulate", nullptr, "Brush", "", &accumulate_,
          "This brush's own switch. Off: within one stroke a point moves at most as far as a single dab moves it, so a crossing "
          "or a second pass over the same spot leaves what one dab would, and a single pass is shallower too (its own dabs "

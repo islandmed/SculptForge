@@ -59,6 +59,7 @@ BrushToolSettings App::liveBrushSettings() const {
     s.autoMask = autoMask_;
     s.accumulate = accumulate_;
     s.inheritedAlpha = inheritedAlpha_;
+    s.extra = extra_;
     return s;
 }
 
@@ -121,6 +122,7 @@ void App::applyBrushSettings(const BrushToolSettings& in) {
     penStrength_ = s.pressureStrength;
     autoMask_ = s.autoMask;
     accumulate_ = s.accumulate;
+    extra_ = s.extra;
     // The alpha, loaded only when it differs; one that can't be loaded any more (a moved image) leaves the current.
     const BrushToolSettings live = liveBrushSettings();
     if (lower(live.alphaName) == lower(s.alphaName) && live.alphaPath == s.alphaPath && live.alphaInvert == s.alphaInvert)

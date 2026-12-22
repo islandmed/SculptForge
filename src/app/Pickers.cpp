@@ -499,6 +499,10 @@ const char* brushTypeDescription(int type) {
         return "Relaxes the surface and evens out bumps. Hold Shift with any brush to smooth.";
     case BrushType::Move:
         return "Grabs the area under the brush and drags it with the cursor, for big shape changes.";
+    case BrushType::Bend:
+        return "Press where it should hinge and drag: the piece beyond swings over, keeping its length and thickness.";
+    case BrushType::Carry:
+        return "Moves what is under the brush in one piece, without stretching it, on a soft band that keeps it joined.";
     case BrushType::Inflate:
         return "Swells the surface outwards in every direction, like blowing up a balloon.";
     case BrushType::Crease:

@@ -176,7 +176,7 @@ TEST(brush_settings_save_load_reset) {
 TEST(brush_settings_pen_pressure_per_brush) {
     CHECK(penPressureOn(PenPressure::Global, true) && !penPressureOn(PenPressure::Global, false));
     CHECK(penPressureOn(PenPressure::On, false) && !penPressureOn(PenPressure::Off, true));
-    for (const char* grab : {"Move", "KelvinGrab", "KelvinTwist", "KelvinScale", "Tendril", "KelvinSnake"}) {
+    for (const char* grab : {"Move", "KelvinGrab", "KelvinTwist", "KelvinScale", "Tendril", "KelvinSnake", "Bend", "RigidCarry"}) {
         const BrushToolSettings s = BrushSettingsStore::shipped(brushSettingsKey(grab));
         CHECK(s.pressureSize == PenPressure::Off);
         CHECK(s.pressureStrength == PenPressure::Global);

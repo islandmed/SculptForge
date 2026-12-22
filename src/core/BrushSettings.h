@@ -20,6 +20,22 @@
 
 namespace sf {
 
+// Where Drift slides to: the world's down, the screen's, the way the stroke goes, or the direction set by hand.
+enum class DriftMode : uint8_t { Down, ScreenDown, AlongStroke, Custom };
+
+// The move family's own options and Drift: per brush, and a brush not used yet starts with the defaults.
+struct BrushExtras {
+    float drift = 0.0f; // 0..1, 0 = off
+    DriftMode driftMode = DriftMode::Down;
+    float driftX = 0.0f, driftY = -1.0f, driftZ = 0.0f; // DriftMode::Custom (world)
+    float edgeReach = 0.5f; // Move, Elastic Grab, Rigid Carry: how far outside the outline a press still grabs (brush radii)
+    float solidCore = 0.7f; // Rigid Carry
+    bool carryTurn = false;
+    float bendSpread = 0.5f; // Bend
+    bool bendThickness = true, bendConnected = true;
+    bool operator==(const BrushExtras&) const = default;
+};
+
 struct BrushToolSettings {
     float radiusPx = 60.0f;     // Size (pixels)
     float strength = 0.5f;      // Intensity, 0..1
@@ -48,6 +64,7 @@ struct BrushToolSettings {
     // Accumulate: on (the default) a stroke piles up where it crosses itself; off, a vertex moves at most as far as one dab
     // moves it within a stroke (DabParams::accumulate). Only the brushes that build on the surface have it (brushAccumulates).
     bool accumulate = true;
+    BrushExtras extra;
 
     bool operator==(const BrushToolSettings&) const = default;
     void clamp();

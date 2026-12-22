@@ -182,6 +182,8 @@ bool makeAlphaLook(const BrushToolSettings& s, AlphaLook& out) {
 bool brushTakesAlpha(BrushType type) {
     switch (type) {
     case BrushType::Move:
+    case BrushType::Bend:
+    case BrushType::Carry:
     case BrushType::Tendril:
     case BrushType::KelvinGrab:
     case BrushType::KelvinTwist:
@@ -262,6 +264,12 @@ std::unique_ptr<Mesh> sculptBrushPreview(const BrushRecipe* recipe, int type, co
         break;
     case BrushType::Move: // the silhouette pulled out into a broad soft lobe on the upper left
         stroke(d, nullptr, bt, line({-0.5f, 0.45f, 2.0f}, {-0.78f, 0.72f, 2.0f}), 0.5f, 1.0f, false);
+        break;
+    case BrushType::Bend: // the top of the ball swung over to the side
+        stroke(d, nullptr, bt, line({0.0f, 0.55f, 2.0f}, {0.25f, 0.55f, 2.0f}), 0.55f, 1.0f, false);
+        break;
+    case BrushType::Carry: // a whole cap of the ball carried out, its shape unchanged
+        stroke(d, nullptr, bt, line({-0.45f, 0.45f, 2.0f}, {-0.72f, 0.68f, 2.0f}), 0.5f, 1.0f, false);
         break;
     case BrushType::Tendril:
         // A curling horn pulled out of the front into the tile's top right corner (the only room past the ball's

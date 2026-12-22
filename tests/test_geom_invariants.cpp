@@ -327,8 +327,8 @@ void addTest(const std::string& name, std::function<void()> fn) {
     for (int i = 0; i < int(BrushType::Count); ++i) {
         const BrushType t = BrushType(i);
         // Grab-style brushes (Move, Kelvin Grab) drag a captured region and Morph and Detail Clone need a target:
-        // they have their own tests (test_grab_coalesce, test_morph, test_kelvinlet).
-        if (t == BrushType::Move || t == BrushType::KelvinGrab || t == BrushType::Morph || t == BrushType::DetailClone)
+        // they have their own tests (test_grab_coalesce, test_grab_shapes, test_morph, test_kelvinlet).
+        if (isGrabBrush(t) || t == BrushType::KelvinGrab || t == BrushType::Morph || t == BrushType::DetailClone)
             continue;
         addTest("brush_" + slug(brushName(t)) + "_invariant", [t] {
             const bool plane = t == BrushType::Clay || t == BrushType::ClayBlock || t == BrushType::Flatten ||

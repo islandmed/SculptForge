@@ -1653,7 +1653,7 @@ int App::run() {
         // for a limited time, then look at the pointer again.
         // Continuous (#31): a pointer held still keeps dabbing where it is, 30 times a second.
         if (strokeContinuous_ && drag_ == Drag::Stroke && !firstDabPending_ && dabQueue_.empty() &&
-            strokeBrush_ != BrushType::Move && strokeBrush_ != BrushType::Tendril && strokeType_ != StrokeType::DragRect &&
+            !isGrabBrush(strokeBrush_) && strokeBrush_ != BrushType::Tendril && strokeType_ != StrokeType::DragRect &&
             strokeType_ != StrokeType::DragDot) {
             const double nowS = double(SDL_GetTicksNS()) * 1e-9;
             if (nowS - strokeMovedAt_ > 0.05 && nowS - continuousDabAt_ > 1.0 / 30.0) {
@@ -2918,6 +2918,9 @@ void App::onMouseDown(float x, float y, Uint8 button) {
             else if (faceGroupMode_ && (mod & SDL_KMOD_SHIFT)) pickFaceGroup(doc_.mesh.facegroupAt(hit.triangle)); // Shift+click: pick its group
             else if (faceGroupMode_) beginFaceGroupStroke(x, y, hit);
             else beginStroke(x, y, hit);
+        } else if (glm::vec2 reach; !maskMod && !(mod & (SDL_KMOD_ALT | SDL_KMOD_CTRL)) && edgeReachPick(x, y, hit, reach)) {
+            beginStroke(x, y, hit); // Edge reach: just off the outline, the grab still takes the nearest edge
+            grabScreenOffset_ = reach;
         } else if (notePressOnAnotherPart(x, y), airStrokeMouseDown(x, y, mod)) { // Start strokes off the model (#62, Input.cpp)
         } else if (blenderStyle()) {
             // Blender: a drag beside the model navigates as the middle button would (Shift pans, Ctrl zooms).
@@ -3552,7 +3555,8 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
 // ---------------------------------------------------------------------------
 
 bool App::alongNormalBrush(BrushType t) const {
-    return t == BrushType::Move || t == BrushType::Tendril || t == BrushType::KelvinSnake || t == BrushType::KelvinGrab;
+    return t == BrushType::Move || t == BrushType::Tendril || t == BrushType::KelvinSnake || t == BrushType::KelvinGrab ||
+           t == BrushType::Carry;
 }
 
 // Along the normal (from the discussions): with the invert key held as the stroke begins (Preferences > Input >
@@ -3594,7 +3598,7 @@ std::shared_ptr<const PartBlendField> App::blendPartsAtStroke(float x, float y, 
     }
     // (the brushes Dynamic remeshes under; not with subdivision levels)
     const BrushType b = strokeBrush_;
-    if (b == BrushType::Move || b == BrushType::Morph || b == BrushType::Cloth || b == BrushType::Tendril || isKelvinletBrush(b) ||
+    if (isGrabBrush(b) || b == BrushType::Morph || b == BrushType::Cloth || b == BrushType::Tendril || isKelvinletBrush(b) ||
         !dyntopoBlocker(doc_.mesh).empty())
         return nullptr;
     const glm::mat4& place = doc_.activePartInfo().transform;
@@ -3685,6 +3689,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         return;
     }
     drag_ = Drag::Stroke;
+    setStrokeDrift();
     doc_.sculptor.partBlend = blend; // (only once the stroke has begun: endStroke takes it away again)
     noteStrokePoint(hit.position); // (the first dab: where it began; the last dab replaces it as the stroke ends)
     playingLayer_ = -1;
@@ -3722,7 +3727,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         ghostEdge_ = (glm::distance(P[t.x], P[t.y]) + glm::distance(P[t.y], P[t.z]) + glm::distance(P[t.z], P[t.x])) / 3.0f;
     }
 
-    if (strokeBrush_ == BrushType::Move && !recipe && strokeSculpt_) {
+    if (isGrabBrush(strokeBrush_) && !recipe && strokeSculpt_) {
         // The grab region is fixed at the press, when a pen barely touches: Pressure > Size would shrink it to a
         // few percent (#122), so Move grabs with the full brush size.
         DabParams p;
@@ -3738,9 +3743,17 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         p.visibleOnly = uiPrefs_.visibleOnly;
         p.frontFacesOnly = frontFacesOnly_;
         p.autoMask = autoMask_.any() ? &autoMask_ : nullptr;
+        p.solidCore = extra_.solidCore;
+        p.carryTurn = extra_.carryTurn;
+        p.bendSpread = extra_.bendSpread;
+        p.bendKeepThickness = extra_.bendThickness;
+        p.bendConnected = extra_.bendConnected;
+        p.bendAboutNormal = strokeBrush_ == BrushType::Bend && (inputMods() & SDL_KMOD_ALT) != 0;
         grabPending_ = false;
         grabQueued_.clear();
-        doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
+        doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_, strokeBrush_);
+        grabPeak_ = 0.0f;
+        updateGrabAmount();
         frontHeldToasted_ = false;
         // Front faces only holds what faces away still, and that can be the surface round the grabbed point (a slit's wall): say
         // so once per brush a session, not while the setting is off, so a grab that won't follow the pen is not a mystery.
@@ -3750,7 +3763,8 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
             toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0); // (also the status; its bar shows the first words only)
         }
         liveMove_ = {};
-        if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.surfaceDistance && !p.frontFacesOnly && !p.visibleOnly && !p.autoMask && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
+        if (strokeBrush_ == BrushType::Move && !(doc_.sculptor.strokeDrift.amount > 0.0f) &&
+            liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.surfaceDistance && !p.frontFacesOnly && !p.visibleOnly && !p.autoMask && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
             !doc_.mesh.hasHidden() && doc_.mesh.layers.empty() && !doc_.sculptor.dyntopo.enabled &&
             &displayedMesh() == &doc_.mesh && !symmetry_.bind && Sculptor::copies(symmetry_).size() <= GhostStroke::kMaxMirrors) // (radial: the preview draws 8)
             liveMove_ = {true, p.center, glm::vec3(0.0f), p.radius, std::clamp(p.strength * 2.0f, 0.0f, 1.0f)};
@@ -3829,14 +3843,15 @@ void App::strokeTo(float x, float y) {
         y += grabScreenOffset_.y;
     }
     const BrushRecipe* recipe = strokeRecipe();
-    if (strokeBrush_ == BrushType::Move && !recipe && strokeSculpt_ && strokeAlongNormal_) {
+    if (isGrabBrush(strokeBrush_) && !recipe && strokeSculpt_) updateGrabAmount();
+    if (isGrabBrush(strokeBrush_) && !recipe && strokeSculpt_ && strokeAlongNormal_) {
         const glm::vec3 p = alongNormalTarget(x, y);
         if (liveMove_.active) liveMove_.delta += p - grabLast_;
         else queueGrab(p - grabLast_);
         grabLast_ = p;
         return;
     }
-    if (strokeBrush_ == BrushType::Move && !recipe && strokeSculpt_) {
+    if (isGrabBrush(strokeBrush_) && !recipe && strokeSculpt_) {
         glm::vec3 origin, dir;
         partRay(x, y, origin, dir);
         glm::vec3 n = partCamera().forward();
@@ -6815,6 +6830,7 @@ void App::drawBrushCursor() {
         const glm::vec3 pc = linearToSrgb(inverted ? glm::vec3(1.0f) : doc_.paintColor);
         col = ImGui::GetColorU32(ImVec4(pc.x, pc.y, pc.z, 0.9f));
     }
+    if (!masking && !sizeRingPreview_) drawEdgeReachPreview(dl, c);
     // Preferences > Cursor > Hide ring while stroking (#88): the dot and the symmetry dots stay.
     const bool ring = !(uiPrefs_.hideRingWhileStroking && drag_ == Drag::Stroke);
     surfaceCursorShown_ = uiPrefs_.cursorFollowsSurface && drawSurfaceCursor(dl, c.x, c.y, r, focal, col, ring);

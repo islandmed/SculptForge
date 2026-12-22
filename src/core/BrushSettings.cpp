@@ -38,6 +38,12 @@ void BrushToolSettings::clamp() {
     if (int(stroke) < 0 || stroke >= StrokeType::Count) stroke = StrokeType::Dots;
     alphaOptions.clamp();
     autoMask.clamp();
+    const auto unit = [](float& v, float lo, float hi, float fallback) { v = std::isfinite(v) ? std::clamp(v, lo, hi) : fallback; };
+    unit(extra.drift, 0.0f, 1.0f, 0.0f);
+    unit(extra.driftX, -1.0f, 1.0f, 0.0f), unit(extra.driftY, -1.0f, 1.0f, -1.0f), unit(extra.driftZ, -1.0f, 1.0f, 0.0f);
+    unit(extra.edgeReach, 0.0f, 1.0f, 0.5f);
+    unit(extra.solidCore, 0.0f, 1.0f, 0.7f);
+    unit(extra.bendSpread, 0.1f, 1.0f, 0.5f);
 }
 
 Json BrushToolSettings::toJson() const {
@@ -70,6 +76,17 @@ Json BrushToolSettings::toJson() const {
     j.set("pen_pressure_strength", penPressureId(pressureStrength));
     if (autoMask.any()) j.set("auto_mask", autoMask.toJson()); // (only when on: other brushes' entries stay as they were)
     if (!accumulate) j.set("accumulate", false); // (on is the default: files stay as they were)
+    const BrushExtras d; // (only what differs: files stay as they were)
+    if (extra.drift != d.drift) j.set("drift", double(extra.drift));
+    if (extra.driftMode != d.driftMode) j.set("drift_mode", int(extra.driftMode));
+    if (extra.driftMode == DriftMode::Custom)
+        j.set("drift_x", double(extra.driftX)), j.set("drift_y", double(extra.driftY)), j.set("drift_z", double(extra.driftZ));
+    if (extra.edgeReach != d.edgeReach) j.set("edge_reach", double(extra.edgeReach));
+    if (extra.solidCore != d.solidCore) j.set("solid_core", double(extra.solidCore));
+    if (extra.carryTurn) j.set("carry_turn", true);
+    if (extra.bendSpread != d.bendSpread) j.set("bend_spread", double(extra.bendSpread));
+    if (!extra.bendThickness) j.set("bend_keep_thickness", false);
+    if (!extra.bendConnected) j.set("bend_connected", false);
     return j;
 }
 
@@ -104,6 +121,17 @@ void BrushToolSettings::applyJson(const Json& j) {
     pressureStrength = penPressureFromId(j["pen_pressure_strength"].asString(), pressureStrength);
     if (j.has("auto_mask")) autoMask.applyJson(j["auto_mask"]);
     accumulate = j["accumulate"].asBool(accumulate);
+    readFloat(j, "drift", extra.drift);
+    extra.driftMode = DriftMode(std::clamp(int(j["drift_mode"].asNumber(int(extra.driftMode))), 0, int(DriftMode::Custom)));
+    readFloat(j, "drift_x", extra.driftX);
+    readFloat(j, "drift_y", extra.driftY);
+    readFloat(j, "drift_z", extra.driftZ);
+    readFloat(j, "edge_reach", extra.edgeReach);
+    readFloat(j, "solid_core", extra.solidCore);
+    extra.carryTurn = j["carry_turn"].asBool(extra.carryTurn);
+    readFloat(j, "bend_spread", extra.bendSpread);
+    extra.bendThickness = j["bend_keep_thickness"].asBool(extra.bendThickness);
+    extra.bendConnected = j["bend_connected"].asBool(extra.bendConnected);
     clamp();
 }
 
@@ -134,6 +162,7 @@ BrushToolSettings BrushSettingsStore::switchBrush(const std::string& from, const
         next.pressureStrength = own.pressureStrength;
         next.autoMask = own.autoMask; // (none: the last brush's auto-masking is its own)
         next.accumulate = own.accumulate; // (a brush's own: one brush's Accumulate off is not another's)
+        next.extra = own.extra; // (the same for Drift and the move options)
         next.alphaOptions.roll = own.alphaOptions.roll; // (Roll is a brush's own: it changes the whole stroke, so it never follows to the next)
         next.alphaOptions.rollWidth = own.alphaOptions.rollWidth;
         next.paintBlend = own.paintBlend; // (a blend mode belongs to the brush it was set on: Multiply never follows to the next)
@@ -179,7 +208,7 @@ BrushToolSettings BrushSettingsStore::shipped(const std::string& key) {
         s.alphaOptions.followStroke = true; // ...turned by the drag, as before the VDM's own Angle options (#136)
     }
     for (BrushType t : {BrushType::Move, BrushType::KelvinGrab, BrushType::KelvinTwist, BrushType::KelvinScale,
-                        BrushType::Tendril, BrushType::KelvinSnake})
+                        BrushType::Tendril, BrushType::KelvinSnake, BrushType::Bend, BrushType::Carry})
         if (key == brushSettingsKey(brushName(t))) s.pressureSize = PenPressure::Off;
     return s;
 }

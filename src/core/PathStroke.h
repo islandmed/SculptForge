@@ -33,6 +33,14 @@ struct PathStroke {
     bool visibleOnly = false; // Brush > Visible surface only (DabParams::visibleOnly)
     bool contactFacing = false; // Brush > Contact facing (DabParams::contactFacing), with its Facing angle in degrees
     float facingAngle = 180.0f;
+    // Rigid Carry, Bend and Drift (DabParams), and Edge reach in brush radii (a first point that misses grabs the edge).
+    float solidCore = 0.7f;
+    bool carryTurn = false;
+    float bendSpread = 0.5f;
+    bool bendKeepThickness = true, bendAboutNormal = false, bendConnected = true;
+    float edgeReach = 0.0f;
+    float drift = 0.0f;
+    glm::vec3 driftDir{0.0f, -1.0f, 0.0f};
 };
 
 // Parses "x,y,z x,y,z ..." (points separated by spaces or '|'). False on malformed input.

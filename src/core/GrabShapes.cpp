@@ -1,0 +1,413 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Bend, Rigid Carry and Edge reach (GrabShapes.h). Both brushes work in the frame of the pressed (unmirrored) copy:
+// a mirrored vertex is taken back through its symmetry copy, moved there and brought back, so the copies are exact.
+#include "core/GrabShapes.h"
+
+#include "core/Sculpt.h"
+
+#include "core/ThreadPool.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace sf {
+
+namespace {
+
+constexpr float kPi = 3.14159265f;
+constexpr float kMaxBend = 2.618f;                 // 150 degrees
+constexpr float kMaxBendBlob = glm::radians(50.0f); // (nothing to hinge on: further and the cap rolls over itself)
+constexpr float kMaxTurn = kPi / 4.0f;             // Rigid Carry's Turn with drag
+constexpr float kBendPerRadius = kPi / 2.0f;       // a drag of one brush radius bends 90 degrees
+constexpr float kBandPerTravel = 1.6f;             // the smoothstep's steepest slope is 1.5: a wider band never folds
+
+float smooth01(float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+glm::vec3 rotate(const glm::vec3& v, const glm::vec3& k, float a) { // Rodrigues, `k` unit
+    const float c = std::cos(a), s = std::sin(a);
+    return v * c + glm::cross(k, v) * s + k * (glm::dot(k, v) * (1.0f - c));
+}
+
+// Eigenvalues (ascending) and vectors of a symmetric 3x3 (Jacobi sweeps).
+void eigenSymmetric(glm::mat3 a, glm::vec3& values, glm::mat3& vectors) {
+    vectors = glm::mat3(1.0f);
+    for (int sweep = 0; sweep < 12; ++sweep)
+        for (int p = 0; p < 2; ++p)
+            for (int q = p + 1; q < 3; ++q) {
+                if (std::abs(a[q][p]) < 1e-12f) continue;
+                const float theta = 0.5f * std::atan2(2.0f * a[q][p], a[q][q] - a[p][p]);
+                glm::mat3 r(1.0f);
+                r[p][p] = r[q][q] = std::cos(theta);
+                r[q][p] = std::sin(theta);
+                r[p][q] = -std::sin(theta);
+                a = glm::transpose(r) * a * r;
+                vectors = vectors * r;
+            }
+    int order[3] = {0, 1, 2};
+    std::sort(order, order + 3, [&](int i, int j) { return a[i][i] < a[j][j]; });
+    const glm::mat3 v = vectors;
+    for (int i = 0; i < 3; ++i) values[i] = a[order[i]][order[i]], vectors[i] = v[order[i]];
+}
+
+// Breadth first over the surface from `seeds` through the vertices `inside` accepts, appended to `out`; `seen` marks
+// them so a second phase does not come back.
+template <class F>
+void flood(const Mesh& mesh, std::vector<uint32_t>& out, std::vector<uint8_t>& seen, F&& inside) {
+    for (size_t head = 0; head < out.size(); ++head)
+        for (uint32_t w : mesh.neighbors(out[head]))
+            if (!seen[w] && inside(w)) seen[w] = 1, out.push_back(w);
+}
+
+uint32_t nearestOf(const Mesh& mesh, std::span<const uint32_t> verts, const glm::vec3& p) {
+    uint32_t best = verts[0];
+    float d = 1e30f;
+    for (uint32_t v : verts) {
+        const float k = glm::distance(mesh.positions[v], p);
+        if (k < d) d = k, best = v;
+    }
+    return best;
+}
+
+} // namespace
+
+void BendCurve::build() {
+    const float ds = length / float(kSteps);
+    line[0] = pivot - along * (0.5f * length);
+    for (int i = 0; i < kSteps; ++i) {
+        const float a = angle * smooth01((float(i) + 0.5f) / float(kSteps));
+        line[size_t(i) + 1] = line[size_t(i)] + rotate(along, turnAxis, a) * ds;
+    }
+}
+
+glm::vec3 BendCurve::apply(const glm::vec3& x) const {
+    const float s = glm::dot(x - pivot, along), t = s / length + 0.5f;
+    if (t <= 0.0f || angle == 0.0f) return x;
+    const float a = angle * smooth01(t);
+    if (!keepThickness) return pivot + rotate(x - pivot, turnAxis, a);
+    const glm::vec3 across = x - pivot - along * s;
+    glm::vec3 centre;
+    if (t >= 1.0f) {
+        centre = line[kSteps] + rotate(along, turnAxis, angle) * (s - 0.5f * length);
+    } else {
+        const float f = t * float(kSteps);
+        const int i = std::min(int(f), kSteps - 1);
+        centre = glm::mix(line[size_t(i)], line[size_t(i) + 1], f - float(i));
+    }
+    return centre + rotate(across, turnAxis, a);
+}
+
+bool edgeReachSearch(const std::function<bool(glm::vec2, RayHit&)>& cast, float reachPx, glm::vec2& offset, RayHit& hit) {
+    if (!(reachPx >= 1.0f)) return false;
+    constexpr int kAround = 32;
+    const float step = std::max(1.0f, reachPx / 16.0f);
+    float inner = 0.0f; // (the last ring that found nothing)
+    for (float r = step; inner < reachPx; r += step) {
+        const float ring = std::min(r, reachPx);
+        float best = 1e30f;
+        glm::vec2 found(0.0f);
+        for (int i = 0; i < kAround; ++i) {
+            const float a = 2.0f * kPi * float(i) / float(kAround);
+            const glm::vec2 dir(std::cos(a), std::sin(a));
+            RayHit h;
+            if (!cast(dir * ring, h)) continue;
+            // Bisect back towards the press: the outline in this direction.
+            float lo = inner, hi = ring;
+            for (int k = 0; k < 8; ++k) {
+                const float mid = 0.5f * (lo + hi);
+                RayHit m;
+                if (cast(dir * mid, m)) hi = mid, h = m;
+                else lo = mid;
+            }
+            if (hi < best) best = hi, found = dir * hi, hit = h;
+        }
+        if (best < 1e30f) {
+            offset = found;
+            return true;
+        }
+        inner = ring;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------------------
+// Sculptor: the grab's shapes
+// ---------------------------------------------------------------------------
+
+// Bend's region and joint, taken at the first real drag: `drag` settles the limb's direction where the surface
+// doesn't (a ball, a flat sheet).
+bool Sculptor::buildBend() {
+    Mesh& mesh = *grabMesh_;
+    const DabParams& p = grabPress_;
+    const float R = p.radius;
+    const glm::vec3 view = glm::normalize(p.viewDir), c = p.center;
+
+    // The joint: half way through the part along the view (never deeper than the brush).
+    float depth = 0.0f;
+    RayHit exit;
+    if (grabBvh_->raycast(mesh, c + view * (1e-3f * R), view, exit)) depth = std::min(0.5f * exit.t, R);
+    const glm::vec3 P = c + view * depth;
+
+    std::vector<uint32_t> near;
+    brushRegion(mesh, *grabBvh_, c, view, std::max(2.5f * depth, 0.6f * R), true, false, near, connected_);
+    if (near.empty()) return false;
+    const uint32_t seed = nearestOf(mesh, near, c);
+    float edge = 0.0f;
+    for (uint32_t w : mesh.neighbors(seed)) edge = std::max(edge, glm::distance(mesh.positions[seed], mesh.positions[w]));
+    const float h = std::max(depth, edge);
+
+    // The limb runs the way its surface normals spread least.
+    glm::mat3 spread(0.0f);
+    for (uint32_t v : near) spread += glm::outerProduct(mesh.normals[v], mesh.normals[v]);
+    glm::vec3 values;
+    glm::mat3 vectors;
+    eigenSymmetric(spread, values, vectors);
+    glm::vec3 u(0.0f);
+    const bool limb = values[0] < 0.35f * values[1] && values[1] > 0.15f * values[2];
+    // No clear limb (a blob, a flat stretch): the press's outward normal stands in, so the pick never hangs on the
+    // first pixels of the drag, and what is in front of the joint leans with the pen.
+    if (limb) u = vectors[0];
+    else u = glm::length(p.pickNormal) > 0.5f ? p.pickNormal : -view;
+    u = glm::normalize(u);
+
+    // Which way is "beyond": not into a flare (the body the limb grows from); of two plain ends, the longer.
+    const float lateral = std::max(3.0f * h, 1.2f * R);
+    std::vector<uint8_t> seen(mesh.vertexCount(), 0);
+    struct Side {
+        float flare = 0.0f, reach = 0.0f;
+    } side[2];
+    std::vector<uint32_t> found;
+    for (int k = 0; k < 2 && limb; ++k) {
+        const glm::vec3 dir = k == 0 ? u : -u;
+        found.assign(1, seed);
+        std::fill(seen.begin(), seen.end(), uint8_t(0));
+        seen[seed] = 1;
+        flood(mesh, found, seen, [&](uint32_t v) {
+            const glm::vec3 o = mesh.positions[v] - P;
+            const float s = glm::dot(o, dir);
+            return s >= -2.0f * edge && glm::length(o - dir * s) <= lateral;
+        });
+        for (uint32_t v : found) {
+            const glm::vec3 o = mesh.positions[v] - P;
+            const float s = glm::dot(o, dir);
+            side[k].reach = std::max(side[k].reach, s);
+            side[k].flare = std::max(side[k].flare, glm::length(o - dir * s));
+        }
+    }
+    const bool body0 = side[0].flare > 1.7f * h, body1 = side[1].flare > 1.7f * h;
+    if (limb && (body0 != body1 ? body0 : side[1].reach > side[0].reach)) u = -u;
+
+    // What moves: within R1 of the joint's line in full, eased out to R2.
+    // (A limb is taken whole up to R1. A blob has nothing to take whole: a wide soft skirt, or the cap's rim folds.)
+    const float R1 = limb ? std::max(R, 1.3f * depth) : 0.2f * R, R2 = limb ? 1.5f * R1 : 1.8f * R;
+    float thick = 0.0f; // (the cross-section at the joint: what the spread must be long enough for)
+    for (uint32_t v : near) {
+        const glm::vec3 o = mesh.positions[v] - P;
+        const float s = glm::dot(o, u);
+        if (std::abs(s) < h) thick = std::max(thick, glm::length(o - u * s));
+    }
+    grabThick_ = std::min(thick, 1.5f * h);
+    grabMaxBend_ = limb ? kMaxBend : kMaxBendBlob;
+    const float longest = std::max(p.bendSpread * R, 1.7f * kMaxBend * grabThick_);
+    const float behind = -0.5f * longest;
+    grabPivot_ = P;
+    grabAlong_ = u;
+
+    grabVerts_.clear();
+    grabWeights_.clear();
+    grabMirrors_.clear();
+    for (const SymCopy& m : grabCopies_) {
+        const glm::vec3 Pm = m.point(P), um = m.dir(u), cm = m.point(c);
+        const auto coords = [&](uint32_t v, float& s, float& rad) {
+            const glm::vec3 o = mesh.positions[v] - Pm;
+            s = glm::dot(o, um);
+            rad = glm::length(o - um * s);
+        };
+        std::vector<uint32_t> moved;
+        if (p.bendConnected) {
+            brushRegion(mesh, *grabBvh_, cm, m.dir(view), std::max(2.5f * depth, 0.6f * R), true, false, verts_, connected_);
+            if (verts_.empty()) {
+                grabMirrors_.push_back({grabVerts_.size(), m.m});
+                continue;
+            }
+            std::fill(seen.begin(), seen.end(), uint8_t(0));
+            const uint32_t s0 = nearestOf(mesh, verts_, cm);
+            moved.assign(1, s0);
+            seen[s0] = 1;
+            // First the far side, never back through the body; then the spread's near half, from there.
+            flood(mesh, moved, seen, [&](uint32_t v) {
+                float s, rad;
+                coords(v, s, rad);
+                return s >= -2.0f * edge && rad <= R2;
+            });
+            flood(mesh, moved, seen, [&](uint32_t v) {
+                float s, rad;
+                coords(v, s, rad);
+                return s >= behind && s < 0.0f && rad <= R2;
+            });
+        } else {
+            for (uint32_t v = 0; v < mesh.vertexCount(); ++v) {
+                float s, rad;
+                coords(v, s, rad);
+                if (s >= behind && rad <= R2) moved.push_back(v);
+            }
+        }
+        std::sort(moved.begin(), moved.end());
+        for (uint32_t v : moved) {
+            if (mesh.hasHidden() && mesh.vertexHidden(v)) continue;
+            float s, rad;
+            coords(v, s, rad);
+            const float w = 1.0f - smooth01((rad - R1) / (R2 - R1));
+            if (!(w > 0.0f)) continue;
+            grabVerts_.push_back(v);
+            grabWeights_.push_back(w);
+        }
+        grabMirrors_.push_back({grabVerts_.size(), m.m});
+    }
+    indexGrab();
+    return !grabVerts_.empty();
+}
+
+void Sculptor::indexGrab() {
+    grabAll_ = grabVerts_;
+    std::sort(grabAll_.begin(), grabAll_.end());
+    grabAll_.erase(std::unique(grabAll_.begin(), grabAll_.end()), grabAll_.end());
+}
+
+// Bend and Rigid Carry: every vertex of the region placed from where the press found it, by the whole drag so far.
+void Sculptor::shapeMove(Mesh& mesh) {
+    const DabParams& p = grabPress_;
+    const float R = p.radius;
+    const glm::vec3 view = glm::normalize(p.viewDir);
+    const glm::vec3 drag = grabTotal_ * grabAmount_;
+    const bool bend = grabType_ == BrushType::Bend;
+    if (!grabCaptured_) {
+        if (bend && !(glm::length(grabTotal_) > 0.02f * R && buildBend())) return;
+        if (grabVerts_.empty()) return;
+        captureGrab(mesh);
+        const size_t n = grabAll_.size();
+        grabSlot_.resize(grabVerts_.size());
+        grabBase_.resize(n);
+        grabBaseTarget_.resize(grabStartTarget_.empty() ? 0 : n);
+        grabNormals_.resize(n);
+        grabKeep_.assign(n, 0.0f);
+        grabSlotOf_.assign(mesh.vertexCount(), ~0u);
+        for (size_t i = 0; i < n; ++i) grabSlotOf_[grabAll_[i]] = uint32_t(i), grabNormals_[i] = mesh.normals[grabAll_[i]];
+        for (size_t i = 0; i < grabVerts_.size(); ++i) {
+            const uint32_t slot = grabSlotOf_[grabVerts_[i]];
+            grabSlot_[i] = slot;
+            grabBase_[slot] = grabStart_[i];
+            if (!grabStartTarget_.empty()) grabBaseTarget_[slot] = grabStartTarget_[i];
+            grabKeep_[slot] = grabInfluence_[i];
+        }
+    }
+
+    // The shape in the pressed copy's frame.
+    BendCurve curve;
+    glm::mat3 turn(1.0f);
+    float core = 0.0f, band = 0.0f;
+    if (bend) {
+        const glm::vec3 u = grabAlong_, across = drag - u * glm::dot(drag, u);
+        glm::vec3 axis = glm::cross(u, across);
+        float angle = glm::length(across) / R * kBendPerRadius;
+        if (p.bendAboutNormal) { // (Alt: swing about the surface normal at the press)
+            axis = p.pickNormal;
+            const glm::vec3 side = glm::cross(axis, u);
+            angle = glm::length(side) > 1e-6f ? glm::dot(drag, glm::normalize(side)) / R * kBendPerRadius : 0.0f;
+        }
+        if (glm::length(axis) > 1e-12f) {
+            curve.pivot = grabPivot_;
+            curve.along = u;
+            curve.turnAxis = glm::normalize(axis);
+            curve.angle = std::clamp(angle, -grabMaxBend_, grabMaxBend_);
+            curve.keepThickness = p.bendKeepThickness;
+            curve.length = std::max(p.bendSpread * R, 1.7f * std::abs(curve.angle) * grabThick_);
+            curve.build();
+        }
+    } else {
+        core = p.solidCore * R;
+        const glm::vec3 n = p.pickNormal;
+        const glm::vec3 across = drag - n * glm::dot(drag, n);
+        float travel = glm::length(across);
+        if (p.carryTurn && travel > 1e-6f * R) {
+            const float a = std::min(kMaxTurn, std::atan(travel / R));
+            const glm::vec3 axis = glm::normalize(glm::cross(n, across));
+            for (int k = 0; k < 3; ++k) turn[k] = rotate(glm::mat3(1.0f)[k], axis, a);
+            travel += a * core;
+        }
+        band = std::max({R - core, std::min(kBandPerTravel * travel, R), 1e-6f * R});
+    }
+
+    // Each copy's pull, combined where copies meet as Move's weights are (the nearer copy wins).
+    grabSum_.assign(grabAll_.size(), glm::dvec3(0.0));
+    grabDen_.assign(grabAll_.size(), 0.0);
+    size_t begin = 0, copy = 0;
+    for (const auto& run : grabMirrors_) {
+        const SymCopy& m = grabCopies_[copy++];
+        for (size_t i = begin; i < run.first; ++i) {
+            const uint32_t slot = grabSlot_[i];
+            const glm::vec3 x = m.inversePoint(grabStart_[i]);
+            float w = grabWeights_[i];
+            glm::vec3 d(0.0f);
+            if (bend) {
+                if (curve.angle != 0.0f) d = curve.apply(x) - x;
+            } else {
+                const float dist = grabDist_[i];
+                w *= 1.0f - smooth01((dist - core) / band);
+                d = drag + turn * (x - p.center) - (x - p.center);
+            }
+            const double w4 = double(w) * w * double(w) * w;
+            grabSum_[slot] += glm::dvec3(m.dir(d)) * (w4 * w);
+            grabDen_[slot] += w4;
+        }
+        begin = run.first;
+    }
+
+    std::vector<glm::vec3>& target = mesh.layerTarget(layer_);
+    const bool layered = !mesh.layers.empty();
+    const float layerWeight = mesh.layerTargetWeight(layer_);
+    poolFor(grabAll_.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            if (grabKeep_[i] <= 0.0f) continue;
+            glm::vec3 d(0.0f);
+            if (grabDen_[i] > 0.0) d = glm::vec3(grabSum_[i] / grabDen_[i]) * grabKeep_[i];
+            if (driftAmount_ > 0.0f) d += driftSlide(d, grabNormals_[i], driftDir_, driftAmount_);
+            mesh.positions[grabAll_[i]] = grabBase_[i] + d;
+        }
+    }, 4096);
+
+    // Rigid Carry: one tangential relax of the band (never the core), so what stretched evens out.
+    const float travelled = std::min(1.0f, glm::length(drag) / (0.5f * R));
+    if (!bend && travelled > 0.0f) {
+        grabRelax_.assign(grabAll_.size(), glm::vec3(0.0f));
+        size_t first = 0;
+        for (const auto& run : grabMirrors_) {
+            poolFor(run.first - first, [&](size_t b, size_t e) {
+                for (size_t i = first + b; i < first + e; ++i) {
+                    const float t = (grabDist_[i] - core) / band;
+                    if (t <= 0.0f || t >= 1.0f) continue;
+                    const uint32_t v = grabAll_[grabSlot_[i]];
+                    const auto ring = mesh.neighbors(v);
+                    if (ring.empty()) continue;
+                    glm::vec3 mean(0.0f);
+                    for (uint32_t u : ring) mean += mesh.positions[u];
+                    glm::vec3 r = mean / float(ring.size()) - mesh.positions[v];
+                    const glm::vec3 n = grabNormals_[grabSlot_[i]];
+                    r -= n * glm::dot(r, n);
+                    grabRelax_[grabSlot_[i]] = r * (2.0f * t * (1.0f - t) * travelled * grabKeep_[grabSlot_[i]] * grabWeights_[i]);
+                }
+            }, 2048);
+            first = run.first;
+        }
+        for (size_t i = 0; i < grabAll_.size(); ++i) mesh.positions[grabAll_[i]] += grabRelax_[i];
+    }
+    if (layered)
+        for (size_t i = 0; i < grabAll_.size(); ++i)
+            target[grabAll_[i]] = grabBaseTarget_[i] + (mesh.positions[grabAll_[i]] - grabBase_[i]) / layerWeight;
+}
+
+} // namespace sf

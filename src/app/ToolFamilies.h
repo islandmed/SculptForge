@@ -37,7 +37,8 @@ inline FamilyBrushes familyBrushes(Family f) {
     static constexpr BrushType build[] = {BrushType::Clay, BrushType::ClayBlock, BrushType::Standard, BrushType::Layer};
     static constexpr BrushType carve[] = {BrushType::Crease, BrushType::SharpCrease, BrushType::Pinch};
     static constexpr BrushType smooth[] = {BrushType::Smooth, BrushType::SmoothPeaks};
-    static constexpr BrushType move[] = {BrushType::Move,        BrushType::Nudge,       BrushType::KelvinGrab,
+    static constexpr BrushType move[] = {BrushType::Move,        BrushType::Bend,        BrushType::Carry,
+                                         BrushType::Nudge,       BrushType::KelvinGrab,
                                          BrushType::KelvinTwist, BrushType::KelvinScale, BrushType::KelvinSnake,
                                          BrushType::Tendril,     BrushType::Cloth,       BrushType::Morph};
     static constexpr BrushType inflate[] = {BrushType::Inflate};

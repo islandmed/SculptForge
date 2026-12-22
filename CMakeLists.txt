@@ -333,6 +333,7 @@ add_library(sculptforge_core STATIC
   src/core/Tangents.cpp
   third_party/mikktspace/mikktspace.c
   src/core/Vdm.cpp
+  src/core/GrabShapes.cpp
   src/core/Kelvinlet.cpp
   src/core/Cloth.cpp
   src/core/ClothBrush.cpp
@@ -807,6 +808,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/ModifierBrush.cpp
     src/app/PanelVdm.cpp
     src/app/PanelKelvinlet.cpp
+    src/app/PanelMoveFamily.cpp
     src/app/PanelAutoMask.cpp
     src/app/PanelCloth.cpp
     src/app/PanelDrape.cpp
@@ -1988,6 +1990,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_ui_scale(_portrait|_phone|_shots)?\\.sfui$") # (each at its device's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(brush_tiles_phone|touch_tray_handle(_phone)?|shelf_handles_(phone|phone_landscape|tablet)|menu_size|drag_resize_(snaps|sheet)|left_shelf_drag_scaled|ipad_upright_overlay_clear|ipad_resume_resize|shell_fold_motion|touch_edge_swipe|sculpt_hint_phone|hint_under_window_phone|turntable_no_ffmpeg_phone(_ru)?)\\.sfui$") # (each at its device's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(picker_sort_header(_desktop)?|picker_choice_closes(_desktop)?)\\.sfui$") # (at a tablet's and the desktop sizes, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/move_family\\.sfui$") # (only at 1440 and 2880, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
     endif()
@@ -2002,6 +2005,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Still Render (12-08): the Material section and the window at both bars.
     # Brush tiles and the touch layout's folded tray (owner 12-09): a phone, and an iPad 11 inch held landscape.
     sculptforge_ui_test(brush_tiles_phone brush_tiles_phone --size 1080x2400)
+    sculptforge_ui_test(move_family_1440 move_family --size 1440x900)
+    sculptforge_ui_test(move_family_2880 move_family --size 2880x1800)
     sculptforge_ui_test(touch_tray_handle touch_tray_handle --size 2388x1668)
     sculptforge_ui_test(picker_sort_header picker_sort_header --size 1668x2388)
     sculptforge_ui_test(picker_sort_header_1440 picker_sort_header_desktop --size 1440x900)

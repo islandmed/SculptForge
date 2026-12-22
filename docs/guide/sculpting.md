@@ -38,6 +38,8 @@ are on the bottom shelf by default and in the brush picker.
 | **Clay** | <kbd>2</kbd> | Builds up clay that fills the hollows first, with a slightly flat top. Intensity and pen pressure set how fast it builds. | Carves away |
 | **Smooth** | <kbd>3</kbd> | Relaxes the surface, evening out bumps. The same brush <kbd>Shift</kbd> gives you. | No change |
 | **Move** | <kbd>4</kbd> | Grabs the surface under the cursor and pulls it along, parallel to the screen. | No change |
+| **Bend** | | Press where a finger, horn or neck should hinge and drag: the piece beyond swings over (see [Bend](#bend)). | Bends about the surface under the press |
+| **Rigid Carry** | | Moves what is under the brush in one piece, unstretched (see [Rigid Carry](#rigid-carry)). | Along the normal |
 | **Inflate** | <kbd>5</kbd> | Swells the surface outward along its normals. | Deflates |
 | **Crease** | <kbd>6</kbd> | Cuts a sharp crease and pinches its sides in. | Raises a ridge |
 | **Flatten** | <kbd>7</kbd> | Presses the surface toward a plane through the brush area. | Pushes away from the plane |
@@ -61,11 +63,38 @@ are on the bottom shelf by default and in the brush picker.
 
 Notes on particular brushes:
 
-- **Move**, **Tendril** and the Kelvinlet brushes (except Detail Clone) move the surface with the cursor
+- **Move**, **Bend**, **Rigid Carry**, **Tendril** and the Kelvinlet brushes (except Detail Clone) move the surface with the cursor
   instead of placing dabs, so stroke types (Dots, Spray and so on) don't apply to them.
 - **Layer** sets its height from the brush size and **Intensity**. Pen pressure lowers the height when
   **Pressure > Strength** is on, so you can feather the edge of a layer.
 - **Trim** gives crisp planes on cylinders and edges. Use it with **Front** on when you work on thin shapes. **Intensity** sets how much of what sticks out above the plane each dab takes: all of it at the brush's middle from 50 up, proportionally less below 50, so Intensity 1 is a light touch. With a pen, a light press is lighter too (Intensity and pressure scale all the way down); to get a heavier cut from a light press, pick the **Soft** preset on Trim's pressure curve in **Brush Lab** or **Edit > Preferences > Tablet**.
+
+### Bend
+
+**Bend** turns part of the model about a hinge. Press where it should bend and drag the way it should go: the press is
+the hinge, and the axis lies across both your drag and the view. Dragging one brush radius is a 90 degree bend (150 at
+most). The part keeps its length, and with **Keep thickness** its cross-section too, so a finger doesn't flatten at the
+knuckle. **Spread** sets how widely the bend is spread along the part. **Bend the pressed piece only** leaves whatever
+isn't joined to the pressed surface, such as the next finger, where it is. Hold <kbd>Alt</kbd> as you press to turn
+about the surface under the press instead, which swings an edge or a flap sideways.
+
+### Rigid Carry
+
+**Rigid Carry** moves what is under the brush as one piece: a nose, an ear or a button keeps its shape and size.
+**Solid core** is the share of the brush that stays rigid; the soft band round it keeps it joined, and widens as you
+drag far so it doesn't fold. **Turn with drag** also turns the piece a little (up to 45 degrees) the way the drag sweeps.
+
+### Edge reach
+
+With **Move**, **Rigid Carry** and **KelvinGrab** you can press just outside the outline of the model and still take
+hold of the nearest edge: a faint ring shows the reach and a dot the point a press would take. **Edge reach** is how far
+outside, in brush radii; 0 turns it off, and each brush keeps its own.
+
+### Drift
+
+**Drift** (**Sculpt > Brush**) lets what a brush moves also slide a little one way, over the surface: drips, sagging flesh,
+hanging folds. Point it **Down**, **Screen down** or **Along stroke**, or drag the arrow in the ball to aim it. It is 0
+(off) until you raise it, and Smooth and Cloth don't drift.
 
 ## Custom brushes that ship with SculptForge
 
@@ -333,7 +362,7 @@ can switch between two or three brushes without leaving the one you are working 
 
 ### Along the normal
 
-Move, Tendril, Elastic Tendril and KelvinGrab normally move the surface across the screen. Hold <kbd>Alt</kbd> as you
+Move, Rigid Carry, Tendril, Elastic Tendril and KelvinGrab normally move the surface across the screen. Hold <kbd>Alt</kbd> as you
 start the stroke (<kbd>Ctrl</kbd> in the Blender and Maya styles, where that key inverts) and the surface moves along
 the average normal under the brush where you pressed instead (from the discussions): drag out and it pulls straight
 out of the surface, drag back and it pushes straight in, however the view is turned.

@@ -1572,6 +1572,16 @@ private:
     void kelvinFinish();   // the stroke ends: all of it
     void drawKelvinletSection();
     void registerKelvinletActions();
+    // The move family (PanelMoveFamily.cpp, core/GrabShapes.h).
+    bool edgeReachPick(float x, float y, RayHit& hit, glm::vec2& offset) const; // a press just off the outline
+    void drawEdgeReachPreview(ImDrawList* dl, const ImVec2& c);
+    glm::vec3 driftDirection() const;
+    void setStrokeDrift();
+    void updateGrabAmount(); // Bend / Rigid Carry: Strength with the peak pen pressure
+    void drawMoveFamilyOptions();
+    BrushExtras extra_;      // the live brush's own (BrushToolSettings::extra)
+    float grabPeak_ = 0.0f;
+    bool edgeReachShown_ = false; // the hover preview is up (UI tests)
     bool captureMouseDown(float x, float y); // true while Capture from view is armed (it takes the drag)
     void captureMouseMove(float x, float y);
     void captureMouseUp();

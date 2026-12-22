@@ -51,6 +51,8 @@ enum class BrushType {
     Morph,       // pulls the surface toward the Part's morph target, a selection set's shape (core/SelectionSets.h)
     Cloth,       // simulates the surface under the stroke as fabric: drags fold, gravity drapes (core/Cloth.h)
     SmoothPeaks, // Smooth that only lowers the points above the local average along their normal; hollows stay
+    Bend,        // swings the part past the press round a joint inside it (core/GrabShapes.h)
+    Carry,       // Rigid Carry: a solid core that moves as one piece, a soft band round it (core/GrabShapes.h)
     Count
 };
 
@@ -59,6 +61,9 @@ inline bool isKelvinletBrush(BrushType t) {
     return t == BrushType::KelvinGrab || t == BrushType::KelvinTwist || t == BrushType::KelvinScale ||
            t == BrushType::KelvinSnake || t == BrushType::DetailClone;
 }
+
+// The brushes that drag a region captured at the press (Sculptor::beginGrab), from where it stood then.
+inline bool isGrabBrush(BrushType t) { return t == BrushType::Move || t == BrushType::Bend || t == BrushType::Carry; }
 
 // The brushes that pile up under repeated dabs, so Accumulate means something: they add, cut or pull to a plane. (The grabs, Smooth, Nudge,
 // Tendril and Morph follow the stroke or settle by themselves, Layer already stops at one height: the switch is hidden there.)
@@ -136,6 +141,16 @@ struct DabParams {
     BlendMode paintBlend = BlendMode::Normal;
     // The direction of the ray that picked `center` (zero: viewDir), so a fused batch (Sculptor::beginBatch) can
     // find where that ray meets the surface the batch's earlier dabs left.
+    // Rigid Carry: the share of the radius that moves as one piece, and whether it also turns to face along the drag.
+    float solidCore = 0.7f;
+    bool carryTurn = false;
+    // Bend: how much of the radius the bend is spread over, whether cross-sections keep their size, Alt (swing about
+    // the surface normal) and whether only the pressed piece bends.
+    float bendSpread = 0.5f;
+    bool bendKeepThickness = true, bendAboutNormal = false, bendConnected = true;
+    // Drift: each moved vertex also slides this share of its move along `driftDir` (unit), over the surface.
+    float drift = 0.0f;
+    glm::vec3 driftDir{0.0f, -1.0f, 0.0f};
     glm::vec3 pickDir{0.0f};
     glm::vec3 pickNormal{0.0f}; // the surface's normal there (zero: unknown)
     // The Stencil (#155, core/Stencil.h): each vertex also takes the image at the place it shows on screen.
@@ -161,6 +176,7 @@ inline DabParams transformed(const DabParams& p, const SymCopy& c) {
     o.alphaUp = c.dir(p.alphaUp);
     o.pickDir = c.dir(p.pickDir);
     o.pickNormal = c.dir(p.pickNormal);
+    o.driftDir = c.dir(p.driftDir);
     o.stencil.copy = c; // (the mirror takes the stencil at its mirror image's place: the pattern mirrors)
     return o;
 }
@@ -381,7 +397,18 @@ public:
     void dabRecipe(Mesh& mesh, BVH& bvh, const BrushRecipe& recipe, const DabParams& p, Symmetry sym);
 
     // Move brush: capture the region once, then drag it by world deltas.
-    void beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
+    void beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym, BrushType shape = BrushType::Move);
+    // Bend and Rigid Carry: how much of the drag counts (Strength with the pen's pressure; 1 = all of it).
+    void setGrabAmount(float a) { grabAmount_ = a; }
+    // Drift for the moves that are not dabs (Kelvinlet steps); dab() and beginGrab() take it from their DabParams.
+    void setDrift(float amount, const glm::vec3& dir) { driftAmount_ = amount, driftDir_ = dir; }
+    // Drift for the whole stroke in the app (beginStroke clears it): dab(), dabRecipe() and the grabs take it when their
+    // DabParams have none. Along stroke: the way each dab (or the grab's drag) has moved.
+    struct StrokeDrift {
+        float amount = 0.0f;
+        glm::vec3 dir{0.0f, -1.0f, 0.0f};
+        bool alongStroke = false;
+    } strokeDrift;
     // The share of its weight the surface at the grabbed point kept, of the last beginGrab: below 1 only with Front faces only,
     // where what faces away (a slit's wall) holds the surface round it still.
     float grabFrontKeep() const { return grabFrontKeep_; }
@@ -931,6 +958,26 @@ private:
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);
+    // Bend and Rigid Carry (GrabShapes.cpp).
+    BrushType grabType_ = BrushType::Move;
+    DabParams grabPress_;
+    Mesh* grabMesh_ = nullptr;
+    BVH* grabBvh_ = nullptr;
+    float grabAmount_ = 1.0f, grabThick_ = 0.0f;
+    float grabMaxBend_ = 0.0f; // Bend: the angle's limit, lower where there is no limb
+    glm::vec3 grabPivot_{0.0f}, grabAlong_{0.0f};
+    std::vector<SymCopy> grabCopies_;
+    std::vector<float> grabDist_, grabKeep_; // Carry: each entry's distance; each vertex's influence
+    std::vector<uint32_t> grabSlot_, grabSlotOf_;
+    std::vector<glm::vec3> grabBase_, grabBaseTarget_, grabNormals_, grabRelax_;
+    std::vector<glm::dvec3> grabSum_;
+    std::vector<double> grabDen_;
+    bool buildBend();
+    void indexGrab();
+    void shapeMove(Mesh& mesh);
+    float driftAmount_ = 0.0f;
+    glm::vec3 driftDir_{0.0f, -1.0f, 0.0f};
+    void driftFor(const DabParams& p); // sets driftAmount_ / driftDir_ for this dab (the unmirrored direction)
 
     // Accumulate off (DabParams::accumulate): where each vertex stood when this stroke first reached it (capStamp_ = the stroke that
     // wrote it) and the largest single-dab move it has had since; the stroke keeps it within that of its start. Freed by endStroke.

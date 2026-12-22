@@ -889,7 +889,15 @@ CommandRegistry::CommandRegistry() {
           {"curve", T::Bool, "Smooth curve through the points (default true); false = straight segments.", false},
           {"spacing", T::Number, "Dab spacing as a fraction of the radius (default: the brush's own).", false},
           {"symmetry", T::String, "Mirror axes, e.g. \"x\" or \"xz\" (default none).", false},
-          {"seed", T::Number, "Random seed for brush jitter (default 1).", false}},
+          {"seed", T::Number, "Random seed for brush jitter (default 1).", false},
+          {"solid_core", T::Number, "RigidCarry: share of the radius that moves as one piece, 0-1 (default 0.7).", false},
+          {"turn", T::Bool, "RigidCarry: the core also turns to face along the drag (at most 45 degrees).", false},
+          {"spread", T::Number, "Bend: how much of the radius the bend is spread over, 0.1-1 (default 0.5).", false},
+          {"keep_thickness", T::Bool, "Bend: cross-sections keep their size (default true).", false},
+          {"about_normal", T::Bool, "Bend: swing about the surface normal at the press (Alt).", false},
+          {"edge_reach", T::Number, "Move, RigidCarry: a first point this many radii outside the outline still grabs the edge (default 0).", false},
+          {"drift", T::Number, "Also slide what the brush moves toward drift_dir, over the surface, 0-1 (default 0).", false},
+          {"drift_dir", T::String, "Drift direction \"x,y,z\" (default 0,-1,0: down).", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              PathStroke st;
              std::string err;
@@ -906,6 +914,15 @@ CommandRegistry::CommandRegistry() {
              st.curve = argBool(a, "curve", true);
              st.spacing = float(argNumber(a, "spacing", detail ? detail->spacing : -1.0));
              st.seed = uint32_t(std::max(argNumber(a, "seed", 1.0), 0.0));
+             st.solidCore = std::clamp(float(argNumber(a, "solid_core", 0.7)), 0.0f, 1.0f);
+             st.carryTurn = argBool(a, "turn", false);
+             st.bendSpread = std::clamp(float(argNumber(a, "spread", 0.5)), 0.1f, 1.0f);
+             st.bendKeepThickness = argBool(a, "keep_thickness", true);
+             st.bendAboutNormal = argBool(a, "about_normal", false);
+             st.edgeReach = std::clamp(float(argNumber(a, "edge_reach", 0.0)), 0.0f, 1.0f);
+             st.drift = std::clamp(float(argNumber(a, "drift", 0.0)), 0.0f, 1.0f);
+             const std::string drift = argString(a, "drift_dir");
+             if (!drift.empty() && !parseVec3(drift, st.driftDir)) return {false, "Bad drift_dir '" + drift + "' (expected x,y,z)"};
              if (!symmetryArg(a, doc.mesh, st.symmetry, err)) return {false, err};
              if (const Part& part = doc.activePartInfo(); part.moved()) { // a moved linked copy (#94): into its space
                  const glm::mat4 inv = glm::inverse(part.transform);

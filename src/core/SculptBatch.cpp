@@ -30,7 +30,7 @@
 namespace sf {
 
 bool Sculptor::batchable(const Mesh& mesh, BrushType type, const DabParams& p, const Symmetry& sym) const {
-    if (sym.bind) return false; // (each dab's mirror copies differ: no fused run)
+    if (sym.bind || p.drift > 0.0f || strokeDrift.amount > 0.0f) return false; // (each dab's mirror copies differ: no fused run; Drift is per copy too)
     if (!adaptiveDabs || !isPlaneKernelBrush(type) || type == BrushType::Trim || (!p.accumulate && brushAccumulates(type)) || dyntopo.enabled || draft_ || (mesh.micro && !(microBase_ == 1 && microBaseFuse)))
         return false;
     if ((p.alpha && !p.alpha->empty()) || p.stencil.active() || p.frontFacesOnly || p.visibleOnly || p.connectedOnly || p.viewFalloff || p.contactFacing || p.autoMask) return false;

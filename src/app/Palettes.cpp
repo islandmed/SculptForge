@@ -745,6 +745,7 @@ void App::drawPalette_Brush() {
         ui::Checkbox("Accumulate##draw.accumulate", &accumulate_);
         ui::HelpAction(*this, "draw.accumulate");
     }
+    drawMoveFamilyOptions(); // (PanelMoveFamily.cpp)
     ImGui::Checkbox(tr("Smooth keeps volume##smooth_keep_volume"), &smoothKeepVolume_);
     ui::HelpText("Smooth keeps volume", nullptr,
                  "The Smooth brush (and Shift) removes bumps without shrinking the form, instead of the plain smooth "

@@ -1,0 +1,54 @@
+# The move family (Bend, Rigid Carry, Edge reach, Drift): each brush's rows in the Brush palette, a Bend and a Carry
+# drag, and a press just off the outline taking hold of the edge (Edge reach, 0 turns it off).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+camera 0 0
+
+# A press just outside the outline moves the edge.
+action brush.move
+snapshot
+view_drag 0.543 0.517 0.62 0.517
+expect_value moved > 0
+key ctrl+z
+expect_value moved == 0
+
+action ui.palette.brush
+double_click "##edge_reach"
+type_here 0
+key enter
+expect_value edge_reach == 0
+shot options_move
+key escape
+snapshot
+view_drag 0.543 0.517 0.62 0.517
+expect_value moved == 0
+key ctrl+z
+
+action brush.bend
+action ui.palette.brush
+shot options_bend
+key escape
+snapshot
+view_drag 0.408 0.356 0.48 0.356
+expect_value moved > 0
+shot bend_drag
+key ctrl+z
+expect_value moved == 0
+
+action brush.rigidcarry
+action ui.palette.brush
+shot options_carry
+key escape
+snapshot
+view_drag 0.444 0.444 0.52 0.36
+expect_value moved > 0
+shot carry_drag
+key ctrl+z
+
+action brush.clay
+action ui.palette.brush
+double_click "##drift"
+type_here 0.6
+key enter
+expect_value drift > 0.5
+shot options_drift

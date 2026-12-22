@@ -1,5 +1,6 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/GrabShapes.h"
 #include "core/Micro.h"
 #include "core/PathStroke.h"
 
@@ -145,18 +146,34 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
     base.surfaceDistance = stroke.surfaceDistance;
     base.visibleOnly = stroke.visibleOnly;
     base.facingAngle = stroke.facingAngle;
+    base.solidCore = stroke.solidCore;
+    base.carryTurn = stroke.carryTurn;
+    base.bendSpread = stroke.bendSpread;
+    base.bendKeepThickness = stroke.bendKeepThickness;
+    base.bendAboutNormal = stroke.bendAboutNormal;
+    base.bendConnected = stroke.bendConnected;
+    base.drift = stroke.drift;
+    base.driftDir = glm::length(stroke.driftDir) > 1e-6f ? glm::normalize(stroke.driftDir) : glm::vec3(0.0f, -1.0f, 0.0f);
     base.alpha = &doc.brushAlpha;
     base.alphaUp = up;
     base.vdm = doc.brushVdm.get();
 
     int dabs = 0;
-    if (type == BrushType::Move && !recipe) {
-        // Move grabs the region under the first point and drags it along the path.
+    if (isGrabBrush(type) && !recipe) {
+        // Move, Bend and Rigid Carry take the region under the first point and drag it along the path.
         RayHit hit;
-        if (project(samples.front(), hit)) {
+        bool found = project(samples.front(), hit);
+        if (!found && type != BrushType::Bend) { // Edge reach: from just outside the outline
+            const float unit = radius / 64.0f; // (a brush radius as 64 steps)
+            glm::vec2 offset;
+            found = edgeReachSearch([&](glm::vec2 o, RayHit& h) { return project(samples.front() + (right * o.x + screenUp * o.y) * unit, h); },
+                                    stroke.edgeReach * 64.0f, offset, hit);
+        }
+        if (found) {
             DabParams p = base;
             p.center = hit.position;
-            doc.sculptor.beginGrab(mesh, doc.bvh, p, stroke.symmetry);
+            doc.sculptor.beginGrab(mesh, doc.bvh, p, stroke.symmetry, type);
+            if (type != BrushType::Move) doc.sculptor.setGrabAmount(std::min(1.0f, 2.0f * p.strength) * p.pressure);
             for (size_t i = 1; i < samples.size(); ++i) doc.sculptor.grab(mesh, doc.bvh, samples[i] - samples[i - 1]);
             dabs = int(samples.size());
         }
