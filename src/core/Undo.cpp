@@ -346,8 +346,8 @@ bool UndoStack::redo(Mesh& mesh, BVH& bvh) {
 }
 
 void UndoStack::dropRedo() {
+    if (listener) listener->redoDropped(redo_); // (also with nothing to redo: a timeline keeps side branches)
     if (redo_.empty()) return;
-    if (listener) listener->redoDropped(redo_);
     redo_.clear();
     ++revision_;
 }

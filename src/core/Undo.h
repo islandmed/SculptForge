@@ -254,7 +254,7 @@ struct UndoListener {
     virtual void undoApplied(UndoRecord& r, Mesh& mesh, bool isUndo) = 0;
     virtual void undoDroppedOldest() = 0; // the byte budget dropped the oldest undo step
     virtual void undoCleared() = 0;
-    // The redo steps are about to be dropped with no new step (UndoStack::dropRedo); may be moved from.
+    // The shape changed outside the history (UndoStack::dropRedo): nothing but the way back may be kept.
     virtual void redoDropped(std::deque<UndoRecord>& discardedRedo) = 0;
 };
 
@@ -331,7 +331,7 @@ public:
     bool undo(Mesh& mesh, BVH& bvh);
     bool redo(Mesh& mesh, BVH& bvh);
     void clear();
-    // Forgets what was undone. For a change the history does not record (a Parametric slider reshaping the figure):
+    // Forgets what was undone (and a Sculpt Timeline's side branches). For a change the history does not record (a Parametric slider reshaping the figure):
     // redoing across it would write old positions onto the new shape.
     void dropRedo();
     // Bumped by every push, undo and redo (unsaved-changes tracking).

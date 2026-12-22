@@ -12,6 +12,7 @@
 #include "core/CloseHoles.h"
 #include "core/GnmHead.h"
 #include "core/Project.h"
+#include "core/Timeline.h"
 #include "io/Zip.h"
 #include "core/Multires.h"
 
@@ -495,4 +496,28 @@ TEST(gnm_head_sculpted_in_an_older_app_keeps_its_sculpt) {
     for (int i = 0; i < with.partCount(); ++i) CHECK(with.partMesh(i).positions == without.partMesh(i).positions);
     std::remove(saved.c_str());
     std::remove(again.c_str());
+}
+
+// With the Sculpt Timeline recording, nothing off the way back may survive a slider: a kept branch would redo old
+// positions onto the new shape.
+TEST(gnm_head_slider_frees_the_timeline_branches) {
+    CommandRegistry reg;
+    Document d;
+    std::string error;
+    CHECK(newGnmHead(d, {}, 0, error));
+    const auto timeline = Timeline::attach(d);
+    const auto sculptAndUndo = [&](double amount) {
+        CHECK(reg.execute(d, "deform_balloon", {{"amount", amount}, {"masked", false}}).ok);
+        CHECK(d.undo.undo(d.mesh, d.bvh));
+    };
+    sculptAndUndo(50.0);
+    sculptAndUndo(-30.0); // the first is now a side branch, the second a redo step
+    CHECK(timeline->branches().size() == 1);
+    GnmHeadParams p;
+    p.identity = {1.5f};
+    CHECK(setGnmHeadShape(d, p));
+    CHECK(timeline->branches().empty());
+    CHECK(timeline->path().size() == timeline->cursor() + 1);
+    CHECK(timeline->aliveCount() == timeline->path().size());
+    CHECK(!d.undo.canRedo());
 }

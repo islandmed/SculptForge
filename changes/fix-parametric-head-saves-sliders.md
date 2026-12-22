@@ -9,4 +9,7 @@ testers:
   - Any OS: File > New from Starter Mesh > New Parametric Head, move sliders, save, reopen. Good: the sliders are where
     you left them and the face does not jump when you drag one.
   - Open a head saved with 0.16.21. Good: the face is as you left it and the panel offers a new head instead of sliders.
+limits: not covered: Undo does not restore the shape after a slider drag (sliders make no undo step; double-click, Reset
+  or reopening are the ways back); heads saved by 0.16.21 or older have no values and open as plain meshes; 0.16.21
+  itself still shows them at 0.
 ---
