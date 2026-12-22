@@ -1,6 +1,8 @@
+---
 fixed: **Dynamic** with Smooth: a neck smoothed down to nothing now comes apart into two clean, closed pieces with Symmetry on
   too (X, Y, Z and radial), on the centre line or off it. Before, only Symmetry off cut it; with X on, the parts stayed
   joined by a long hair-thin strand however long you smoothed. Thanks tpqz.draw on Discord.
+tour: none (a fix, no new control)
 testers:
   - Add a Cylinder, make it long, turn Dynamic on with X symmetry (the default), and Smooth across the middle at Intensity 100
     with a brush wider than the cylinder: it splits into two rounded pieces with no strand between them. Tool > Geometry >
