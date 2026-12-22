@@ -30,17 +30,17 @@ set(SF_PIN_pybind11 https://github.com/pybind/pybind11/archive/refs/tags/v3.0.4.
     74b6a2c2b4573a400cafb6ecbf60c98df300cd3d0041296b913d02b2cbbb2676)
 
 # wasmtime's C API, prebuilt (cmake/Wasmtime.cmake): sandboxed plugins. Update every release (docs/releasing.md).
-set(SF_WASMTIME_VERSION 51.0.1) # also in each URL below
-set(SF_PIN_wasmtime_linux_x86_64 https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.1/wasmtime-v51.0.1-x86_64-linux-c-api.tar.xz
-    a568e7d5e9beb8cd46960dd704409c7ca25d66933549601d3a4351daf4c64ede)
-set(SF_PIN_wasmtime_linux_aarch64 https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.1/wasmtime-v51.0.1-aarch64-linux-c-api.tar.xz
-    5473bceff8baa3e8dea1ee9f2ff293caf46d0e6eaef2ded999bd3479d9c90bef)
-set(SF_PIN_wasmtime_macos_x86_64 https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.1/wasmtime-v51.0.1-x86_64-macos-c-api.tar.xz
-    ca7fd0bdf47379a5984d43bb1faabc9e67178c4d5dcbd84b193a4fbfe3d0f5d1)
-set(SF_PIN_wasmtime_macos_aarch64 https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.1/wasmtime-v51.0.1-aarch64-macos-c-api.tar.xz
-    2e1c42aa24d6079cf55ad2e536857761e3e4aace21b157699cf357ff7d2fd244)
-set(SF_PIN_wasmtime_windows_x86_64 https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.1/wasmtime-v51.0.1-x86_64-windows-c-api.zip
-    b400609c38922dc564aa1647e24f5da4937a9b78a1e93412dbfce2a0b2d2dc0d)
+set(SF_WASMTIME_VERSION 51.0.2) # also in each URL below
+set(SF_PIN_wasmtime_linux_x86_64 https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-x86_64-linux-c-api.tar.xz
+    f3ba9833ebf8de262d21e1fa0c3ad584911d4525719d17c4ad912edf3efdfd72)
+set(SF_PIN_wasmtime_linux_aarch64 https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-aarch64-linux-c-api.tar.xz
+    8862c10642ebab729ee64531c776f2002839d8851e6ff7079654ec4396562028)
+set(SF_PIN_wasmtime_macos_x86_64 https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-x86_64-macos-c-api.tar.xz
+    ba02b2f71a1ab8029f1ab9b1004afb8c09474390a293812f73f832a020790049)
+set(SF_PIN_wasmtime_macos_aarch64 https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-aarch64-macos-c-api.tar.xz
+    74f4af5c75168c6ddd10003459519e2bbb5dcb783fc51c25faa400d0a83e899c)
+set(SF_PIN_wasmtime_windows_x86_64 https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-x86_64-windows-c-api.zip
+    347b94aa34323358debd03a4cdba15e04a8daeb6db0073d1d11d8e3545e21962)
 
 function(sf_fetch_declare name)
   if(NOT DEFINED SF_PIN_${name})

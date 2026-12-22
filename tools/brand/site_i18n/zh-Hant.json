@@ -1727,7 +1727,6 @@
  "Fuller USD authoring (layers, variants, references, <1>.usdc</1>) is not done. Sources: <2>Formats in a pipeline</2>, <3>Exporting</3>, <4>Selection sets</4>, <5>Facial shapes</5>. Output is checked with OpenUSD's validation framework by <6>tools/export_check/run.sh</6> (see Pipeline).": "更完整的 USD 編寫功能（圖層、變體、參照、<1>.usdc</1>）尚未完成。來源：<2>管線中的檔案格式</2>、<3>匯出</3>、<4>選取集</4>、<5>臉部形狀</5>。輸出結果透過 <6>tools/export_check/run.sh</6> 以 OpenUSD 驗證框架進行檢查（見「管線」一節）。",
  "On main, in each merge batch before it reaches main, and on request:": "於 main 分支、合併至 main 前的每個合併批次，以及手動觸發時：",
  "<1><2/></1> roles from <3/> companies, updated <4/>.": "<1><2/></1> 個職缺，來自 <3/> 家公司，更新於 <4/>。",
- "A role leaves this page when its posting closes or after <1/> days. SculptForge isn't affiliated with these companies.": "當職缺關閉或超過 <1/> 天後，即會從本頁移除。SculptForge 與上述公司並無隸屬關係。",
  "Close": "關閉",
  "Your download is starting. It's free, and it stays free.": "下載即將開始。它是免費的，而且會一直免費。",
  "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "開發工作由會員資助。每月 $5 或每年 $48：你可以投票決定接下來做什麼。",
@@ -1784,5 +1783,11 @@
  "Menu sections always come up": "選單中的區段一律能開啟",
  "On Android your sculpt is saved the moment you switch away and comes back as it was": "在 Android 上，切換到其他應用程式時會立即儲存你的雕刻，回來時一切如初",
  "Android keeps your sculpt <1>new in {v}</1>": "Android 會保留你的雕刻 <1>{v} 新增</1>",
- "Android keeps your sculpt": "Android 會保留你的雕刻"
+ "Android keeps your sculpt": "Android 會保留你的雕刻",
+ "A role leaves this page when its posting closes or after <1/> days. \"New\" marks roles we first saw in the last <2/> days. SculptForge isn't affiliated with these companies.": "當職缺關閉或超過 <1/> 天後，即會從本頁移除。「New」標示最近 <2/> 天內首次發現的職缺。SculptForge 與上述公司並無隸屬關係。",
+ "New this week (<1/>)": "本週新增 (<1/>)",
+ "More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them": "新增 50 多種材質；儲存的參數化頭部重新開啟時，滑桿保持在你設定的位置",
+ "More than 50 new materials, Parametric Head keeps your sliders <1>new in {v}</1>": "新增 50 多種材質，參數化頭部會保留你的滑桿 <1>{v} 新增</1>",
+ "More than 50 new materials": "新增 50 多種材質",
+ "Parametric Head keeps your sliders": "參數化頭部會保留你的滑桿"
 }

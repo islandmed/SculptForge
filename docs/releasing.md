@@ -21,7 +21,8 @@ the gates, what each step does, and how to recover.
    carries the bump**: `scripts/release.sh X.Y.Z --stage` in the batch checkout commits the bump on top of it and runs
    `scripts/merge-queue.sh staging` (with `STAGE_WITH`, default `~/Work/.sf/t1.sh .`), so staging builds and tests the
    packages of the exact commit that will be tagged (`RELEASE=X.Y.Z ~/Work/.sf/merge-batch.sh <branches>` does the
-   same through `--only bump --staged`). The release command afterwards finds the versions already set, reuses CI and
+   same through `--only bump --staged`). A stage starts, and a tag is made, only with input's go for that version (`~/Work/.sf/state/batch-go/X.Y.Z`,
+   one line `input: <why>`), and runs the What's New, guide and release tests on the PC before it pushes anything. The release command afterwards finds the versions already set, reuses CI and
    promotes those packages: tag to published is verification and the smoke tests, about 5 minutes.
 2. **Version and words**:
    - written by people, on main before the release: one note fragment per branch, `changes/<branch>.md`
@@ -42,7 +43,7 @@ the gates, what each step does, and how to recover.
 
    Step `check` verifies all of this, plus what the steps after the tag need (PKGBUILD format, the Homebrew tap, the Scoop manifest, the
    Omarchy PR is open, the home page's version text), so nothing stops after the tag for a reason known before it.
-3. **CI and Packages green on main** for exactly that commit. CI's run on main reuses the staging run of the same
+3. **CI green on main and Packages green on staging** for exactly that commit. CI's run on main reuses the staging run of the same
    commit. For the bump commit, step `ci` and release.yml reuse the CI result of the commit before it when the bump
    only added release paperwork (`tools/release/paperwork_only.py`: exact files and lines, fails safe). Step `check` has
    already run the bump's own tests (What's New, the guide, notes) on the bumped tree. Packages still has to pass for the
@@ -72,8 +73,8 @@ the gates, what each step does, and how to recover.
 
 ## Build once, promote
 
-`--stage` lands the bump through staging; the push to `staging` runs Packages for that commit, and main's push reuses
-the run. `scripts/release.sh X.Y.Z` then only promotes: step `bump` checks main already carries X.Y.Z, step `ci`
+`--stage` lands the bump through staging; the push to `staging` runs Packages for that commit. A push to main
+builds none. `scripts/release.sh X.Y.Z` then only promotes: step `bump` checks main already carries X.Y.Z, step `ci`
 waits for staging's Packages run and checks it, step `tag` tags **exactly that commit** (main must be it). The Release
 workflow takes that run's packages unchanged, verifies them, smoke-tests them, signs and publishes.
 
@@ -91,7 +92,7 @@ the batch lands as a merge on top of it; anything else on main stops as before. 
 **Build inputs, built once.** A commit's build-input key (tools/release/build_key.py) is a SHA-256 of `git ls-tree -r`
 over the files that go into the packages: every file except those tools/release/build_inputs.txt lists (the website but
 website/link/ and website/founding.json, release paperwork). Version files are inputs. Same key = every input file byte
-for byte the same, so the packages are the same build. packages.yml runs on every push to main and staging (no
+for byte the same, so the packages are the same build. packages.yml runs on every push to staging and nightly on main (no
 `paths:` filter: one skipped 0.11.14's staging push and the release rebuilt from the tag for a queue.html edit); its
 job `reuse` looks for an earlier green run with the same key (staged_run.py --before-run: only older runs, so two never
 wait for each other; one in progress is waited for) and then skips every build ("reuses run N" in the summary). The

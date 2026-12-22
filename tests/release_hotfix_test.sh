@@ -18,7 +18,8 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t HOME=$T/home
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 # (no hooks path, no signing, from the machine running this)
-export SF_HOTFIX_STATE=$T/state SF_HOLD_MAIN=$T/hold-main
+export SF_HOTFIX_STATE=$T/state SF_HOLD_MAIN=$T/hold-main SF_BATCH_GO=$T/go
+mkdir -p "$T/go" && echo 'input: test' | tee "$T/go/0.1.2" > "$T/go/0.1.3"
 mkdir -p "$HOME"
 
 git init -q --bare "$T/origin.git"

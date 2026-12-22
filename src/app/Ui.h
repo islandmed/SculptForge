@@ -237,6 +237,11 @@ bool PointerIsFingerOrPen();
 // While on, the controls drawn have no hold and no right-click menu of their own: they belong to what holds them (a slot of the 2027
 // bar, whose menu is the bar's).
 void SetTouchPinOff(bool off);
+// For an item with a menu of its own: true once as a finger or the pen lifts after being held still on the last item
+// (the press no longer clicks). Wrap the item's HelpText in SetTouchPinOff so the My Panel hold stays out of the way.
+bool ItemHeld();
+// Rows drawn at the top of the My Panel hold menu of the items whose HelpText follows, until cleared (empty).
+void SetTouchPinItemRows(std::function<void()> rows);
 // For UI tests: the menu is open for this entry ("" when it is not), and how many rings (a long press that took) were drawn.
 const std::string& TouchPinMenuEntry();
 int TouchPinArmed();

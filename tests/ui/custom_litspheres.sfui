@@ -16,27 +16,27 @@ expect_value litsphere_files == 0
 click "Material##palette.material"
 expect "Material/Load Lit Sphere..."
 key escape
-run load_litsphere path=$SCRIPT_DIR/data/Gold.png
-expect_status "Material: Gold (kept in the Lit Spheres folder)"
+run load_litsphere path=$SCRIPT_DIR/data/Dusk.png
+expect_status "Material: Dusk (kept in the Lit Spheres folder)"
 expect_value material_custom == 1
 expect_value custom_litspheres == 2
 expect_value litsphere_files == 1
 camera 20 10
-shot gold
+shot dusk
 click "Material##palette.material"
 wait_idle 20
-expect "Material/Gold"
+expect "Material/Dusk"
 expect "Material/Rose"
 shot material-palette
 click "Material/Soft Clay"
 expect_value material_custom == 0
-click "Material/Gold"
-expect_status "Material: Gold"
+click "Material/Dusk"
+expect_status "Material: Dusk"
 expect_value material_custom == 1
 key escape
 
-# Loading the same file again replaces it rather than adding a second Gold.
-run load_litsphere path=$SCRIPT_DIR/data/Gold.png
+# Loading the same file again replaces it rather than adding a second Dusk.
+run load_litsphere path=$SCRIPT_DIR/data/Dusk.png
 expect_value custom_litspheres == 2
 expect_value litsphere_files == 1
 
@@ -44,8 +44,8 @@ expect_value litsphere_files == 1
 run set_material name=rose
 expect_status "Material: Rose"
 
-# A project using Gold keeps it through save and open.
-run set_material name=gold
+# A project using Dusk keeps it through save and open.
+run set_material name=dusk
 run save_project path=sf_ui_custom_litsphere.sfproj
 run set_material name=studio
 expect_value material_custom == 0
@@ -65,24 +65,24 @@ expect_value custom_litspheres == 3
 expect_value litsphere_files == 2
 
 # Right-click > Remove: out of the lists, and a Lit Spheres-folder image goes to the trash (Linux: the one under
-# XDG_DATA_HOME above, inside the test library; Windows: the Recycle Bin). The view was using Gold, so it goes
+# XDG_DATA_HOME above, inside the test library; Windows: the Recycle Bin). The view was using Dusk, so it goes
 # back to the default.
-right_click "Material/Gold"
+right_click "Material/Dusk"
 shot remove-menu
 click "Remove##litsphere"
-expect_status "Removed Gold"
+expect_status "Removed Dusk"
 expect_value custom_litspheres == 2
 expect_value material_custom == 0
 expect_value litsphere_files == 1
-expect_not "Material/Gold"
+expect_not "Material/Dusk"
 key escape
 click "Material##palette.material"
 wait_idle 20
-expect_not "Material/Gold"
+expect_not "Material/Dusk"
 expect "Material/Pink"
 key escape
 
 # Loading it again brings it back.
-run load_litsphere path=$SCRIPT_DIR/data/Gold.png
+run load_litsphere path=$SCRIPT_DIR/data/Dusk.png
 expect_value custom_litspheres == 3
 expect_value litsphere_files == 2
