@@ -4,6 +4,8 @@ whats_new: **New blank brush** (Sculpt > Brush) makes a brush of your own with e
 highlight: Fold the brush list and size its tiles; start a brush from blank
 tour: none (two controls inside Sculpt > Brush, no slide)
 member_request: true
+queue: 1580661368254767245
+queue: 1580894962587930724
 added: **Brush list view** (Sculpt > Brush): each section of the brush grid folds with a click on its line (which stays, with
   **Show**), and **View** beside **Sort** sets **Icon Size** (down to 10 px; 44 px on touch) and **Rows** (1 to 4 per section,
   scrolling, or All). All saved in the preferences. Thanks tpqz.draw on Discord.
