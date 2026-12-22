@@ -9869,6 +9869,7 @@ constexpr Entry kGerman[] = {
      "Jedes Teil wird bis zu diesem Anteil etwas größer oder kleiner. Rechtsklick setzt zurück."},
     {"Each piece is turned about the surface normal by up to this many degrees. Right-click resets.",
      "Jedes Teil wird um bis zu so viele Grad um die Oberflächennormale gedreht. Rechtsklick setzt zurück."},
+    {"Place", "Platzieren"},
 };
 
 } // namespace

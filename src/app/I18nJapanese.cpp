@@ -9763,6 +9763,7 @@ constexpr Entry kJapanese[] = {
      "各パーツはこの割合の範囲で少し大きくまたは小さくなります。右クリックでリセット。"},
     {"Each piece is turned about the surface normal by up to this many degrees. Right-click resets.",
      "各パーツはサーフェス法線を中心に最大この角度（度）まで回転します。右クリックでリセット。"},
+    {"Place", "配置"},
 };
 
 } // namespace

@@ -9989,6 +9989,7 @@ constexpr Entry kFrench[] = {
      "Chaque pièce est légèrement plus grande ou plus petite, jusqu'à cette proportion. Clic droit pour réinitialiser."},
     {"Each piece is turned about the surface normal by up to this many degrees. Right-click resets.",
      "Chaque pièce pivote autour de la normale de surface jusqu'à ce nombre de degrés. Clic droit pour réinitialiser."},
+    {"Place", "Placer"},
 };
 
 } // namespace

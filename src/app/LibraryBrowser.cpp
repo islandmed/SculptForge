@@ -721,8 +721,11 @@ void LibraryBrowser::drawHeader(App& app, float width) {
     const float iconW = ImGui::CalcTextSize(ICON_LC_FOLDER_PLUS).x + 2.0f * style.FramePadding.x;
     const float compactGroupW = 70.0f * scale + 4 * (ImGui::GetFrameHeight() + 2.0f) + 3.0f * iconW + 4 * 8.0f * scale +
                                 (place_.tab == LibraryTab::QuickSave ? iconW + 8.0f * scale : 0.0f);
+    const float placeShortW = placeable_.name.empty() ? 0.0f
+                                  : ImGui::CalcTextSize((std::string(ICON_LC_CROSSHAIR "  ") + tr("Place")).c_str()).x +
+                                        2.0f * style.FramePadding.x + 8.0f * scale;
     const float roomForTabs = origin.x + width - ImGui::GetCursorScreenPos().x - ImGui::GetFrameHeight() - 16.0f * scale -
-                              compactGroupW - 16.0f * scale;
+                              compactGroupW - placeShortW - 16.0f * scale;
     if (tabsW > roomForTabs) {
         float widest = 0.0f;
         for (int i = 0; i < int(LibraryTab::Count); ++i)
@@ -801,7 +804,14 @@ void LibraryBrowser::drawHeader(App& app, float width) {
     // A clicked model: a button to put it where it is dragged on the model (click AND drag; no Shift, so touch and pen too).
     if (!placeable_.name.empty()) {
         ImGui::SameLine(0, 8 * scale);
-        if (ImGui::Button((std::string(ICON_LC_CROSSHAIR "  ") + tr("Place on model") + "###Place on model").c_str()))
+        // The whole phrase while the right-hand group still has its room beside it, else one word (the tooltip says the rest).
+        const float longW = ImGui::CalcTextSize((std::string(ICON_LC_CROSSHAIR "  ") + tr("Place on model")).c_str()).x +
+                            2.0f * style.FramePadding.x;
+        const bool roomy = origin.x + width - ImGui::GetCursorScreenPos().x - longW >
+                           compactGroupW + ImGui::GetFrameHeight() + 90.0f * scale;
+        const std::string placeLabel =
+            std::string(ICON_LC_CROSSHAIR "  ") + tr(roomy ? "Place on model" : "Place") + "###Place on model";
+        if (ImGui::Button(placeLabel.c_str()))
             app.armInsertFromLibrary(placeable_);
         ui::HelpText("Place on model", nullptr,
                      "Then press on the model and drag: the chosen model is put there as a new Part, sized and turned by the drag, "

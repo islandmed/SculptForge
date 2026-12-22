@@ -8553,6 +8553,7 @@ constexpr Entry kTraditionalChinese[] = {
      "每個部件都會按不超過此比例的幅度略微變大或變小。右鍵點擊重設。"},
     {"Each piece is turned about the surface normal by up to this many degrees. Right-click resets.",
      "每個部件都會繞表面法線旋轉不超過此角度。右鍵點擊重設。"},
+    {"Place", "放置"},
 };
 
 } // namespace

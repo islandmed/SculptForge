@@ -9743,6 +9743,7 @@ constexpr Entry kRussian[] = {
      "Каждая деталь становится немного больше или меньше, в пределах этой доли. Правый клик сбрасывает."},
     {"Each piece is turned about the surface normal by up to this many degrees. Right-click resets.",
      "Каждая деталь поворачивается вокруг нормали поверхности на угол до указанного числа градусов. Правый клик сбрасывает."},
+    {"Place", "Поместить"},
 };
 
 } // namespace

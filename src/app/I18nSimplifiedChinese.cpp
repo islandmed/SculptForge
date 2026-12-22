@@ -8554,6 +8554,7 @@ constexpr Entry kSimplifiedChinese[] = {
      "每个部件都会按不超过此比例的幅度略微变大或变小。右键点击重置。"},
     {"Each piece is turned about the surface normal by up to this many degrees. Right-click resets.",
      "每个部件都会绕表面法线旋转不超过此角度。右键点击重置。"},
+    {"Place", "放置"},
 };
 
 } // namespace

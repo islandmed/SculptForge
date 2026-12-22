@@ -8893,6 +8893,7 @@ constexpr Entry kKorean[] = {
      "각 조각은 이 비율 범위 내에서 조금 더 크거나 작아집니다. 오른쪽 클릭으로 초기화."},
     {"Each piece is turned about the surface normal by up to this many degrees. Right-click resets.",
      "각 조각은 표면 법선을 기준으로 최대 이 각도(도)만큼 회전합니다. 오른쪽 클릭으로 초기화."},
+    {"Place", "배치"},
 };
 
 } // namespace

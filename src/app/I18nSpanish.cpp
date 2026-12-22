@@ -9048,6 +9048,7 @@ constexpr Entry kSpanish[] = {
      "Cada pieza sale un poco más grande o pequeña, hasta esta proporción. Clic derecho para restablecer."},
     {"Each piece is turned about the surface normal by up to this many degrees. Right-click resets.",
      "Cada pieza gira alrededor de la normal de la superficie hasta esta cantidad de grados. Clic derecho para restablecer."},
+    {"Place", "Colocar"},
 };
 
 } // namespace
