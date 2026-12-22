@@ -668,3 +668,11 @@ TEST(exit_watchdog_ends_a_stuck_process) {
     close(listener);
 }
 #endif
+
+TEST(discord_new_install_default) {
+    CHECK(discord::newInstallDefault("Linux"));
+    CHECK(discord::newInstallDefault("Windows"));
+    CHECK(discord::newInstallDefault("macOS"));
+    CHECK(!discord::newInstallDefault("Android"));
+    CHECK(!discord::newInstallDefault("iOS"));
+}

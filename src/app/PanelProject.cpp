@@ -31,6 +31,7 @@
 #include "core/SingleInstance.h"
 #include "render/CameraViews.h"
 
+#include <SDL3/SDL_platform.h>
 #include <imgui.h>
 #include <imgui_internal.h> // (BringWindowToDisplayFront: the update banner)
 
@@ -276,7 +277,7 @@ void App::initProject() {
         if (realStart && !noScreen && !uiConfigDeterministic_ && !studioMembership() && !fileExists(uiConfigPath()))
             offerFirstRunLanguage(osLanguageTag());
         // (a project.json that is there but unreadable or broken may hold "off": it counts as not new)
-        if (!fileExists(prefDir_ + "project.json")) discordPrefs_.enabled = discord::kNewInstallDefault;
+        if (!fileExists(prefDir_ + "project.json")) discordPrefs_.enabled = discord::newInstallDefault(SDL_GetPlatform());
         newLookCardDone_ = true; // a new install starts in the new look (or ui.json's): nothing to announce
     }
     applyInstallerUpdateChoice();
