@@ -8930,6 +8930,23 @@ constexpr Entry kSpanish[] = {
     {"Build", "Construir"},
     {"Carve", "Tallar"},
     {"Trim", "Recortar"},
+    // --- Gizmo scale modifiers (feat/gizmo-wacom-pass) ---
+    {"Alt: move the gizmo only", "Alt: mover solo el gizmo"},
+    {"Alt: the far side stays put", "Alt: el lado opuesto queda fijo"},
+    {"Alt: turn the gizmo's axes only", "Alt: girar solo los ejes del gizmo"},
+    {"Ctrl+Alt: flatten from the far end", "Ctrl+Alt: aplanar desde el extremo opuesto"},
+    {"Ctrl+Shift: inflate (push out along the surface)", "Ctrl+Shift: inflar (empujar hacia afuera por la superficie)"},
+    {"Ctrl: flatten from this end", "Ctrl: aplanar desde este extremo"},
+    {"Ctrl: move a copy", "Ctrl: mover una copia"},
+    {"Move: drag", "Mover: arrastrar"},
+    {"Rotate: drag", "Rotar: arrastrar"},
+    {"Scale along the axis: drag", "Escalar en el eje: arrastrar"},
+    {"Scale evenly: drag", "Escalar uniformemente: arrastrar"},
+    {"Shift: 10% steps", "Shift: pasos de 10%"},
+    {"Shift: 15° steps", "Shift: pasos de 15°"},
+    {"Shift: grid steps", "Shift: pasos de cuadrícula"},
+    {"Each drag of a move handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a move handle does the same once, without this switch.", "Cada arrastre de un asa de movimiento copia primero la zona sin máscara dentro de la Pieza (un nuevo grupo de caras; el original queda donde estaba, enmascarado) y mueve la copia. Ctrl+arrastrar un asa de movimiento hace lo mismo una vez, sin activar esta opción."},
+    {"Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw.", "Gizmo, Escalar: arrastra una esfera para estirar a lo largo de un eje o el centro para escalar uniformemente (derecha o arriba: más grande). Shift ajusta en pasos del 10%; Alt+arrastrar una esfera mantiene fijo el lado opuesto, Ctrl+arrastrar aplana, Ctrl+Shift+arrastrar infla. E de nuevo: volver a Dibujar."},
 };
 
 } // namespace

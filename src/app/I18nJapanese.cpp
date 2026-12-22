@@ -9647,6 +9647,23 @@ constexpr Entry kJapanese[] = {
     {"Build", "盛り付け"},
     {"Carve", "彫り込み"},
     {"Trim", "トリム"},
+    // --- Gizmo scale modifiers (feat/gizmo-wacom-pass) ---
+    {"Alt: move the gizmo only", "Alt: ギズモのみ移動"},
+    {"Alt: the far side stays put", "Alt: 反対側を固定"},
+    {"Alt: turn the gizmo's axes only", "Alt: ギズモの軸のみ回転"},
+    {"Ctrl+Alt: flatten from the far end", "Ctrl+Alt: 反対側から平坦化"},
+    {"Ctrl+Shift: inflate (push out along the surface)", "Ctrl+Shift: 膨張 (表面に沿って押し出す)"},
+    {"Ctrl: flatten from this end", "Ctrl: こちら側から平坦化"},
+    {"Ctrl: move a copy", "Ctrl: 複製を移動"},
+    {"Move: drag", "移動: ドラッグ"},
+    {"Rotate: drag", "回転: ドラッグ"},
+    {"Scale along the axis: drag", "軸に沿って拡大縮小: ドラッグ"},
+    {"Scale evenly: drag", "均等に拡大縮小: ドラッグ"},
+    {"Shift: 10% steps", "Shift: 10%刻み"},
+    {"Shift: 15° steps", "Shift: 15°刻み"},
+    {"Shift: grid steps", "Shift: グリッド刻み"},
+    {"Each drag of a move handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a move handle does the same once, without this switch.", "移動ハンドルをドラッグするたびに、パーツ内のマスクされていない部分を先に複製し（新しいフェイスグループを作成し、元の部分はマスクされた状態でその場に残ります）、複製を移動します。このスイッチを使わずに移動ハンドルを Ctrl+ドラッグしても1回だけ同じ操作ができます。"},
+    {"Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw.", "ギズモ、スケール：球をドラッグして軸方向に伸縮、または中心をドラッグして均一に拡大縮小します（右または上で拡大）。Shift で10%刻みにスナップ、Alt+球ドラッグで反対側を固定、Ctrl+ドラッグで平らにクリップ、Ctrl+Shift+ドラッグで膨張。もう一度 E：ドローに戻る。"},
 };
 
 } // namespace

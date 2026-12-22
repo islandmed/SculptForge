@@ -8436,6 +8436,23 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Build", "堆积"},
     {"Carve", "挖刻"},
     {"Trim", "修剪"},
+    // --- Gizmo scale modifiers (feat/gizmo-wacom-pass) ---
+    {"Alt: move the gizmo only", "Alt: 仅移动操控器"},
+    {"Alt: the far side stays put", "Alt: 远端保持不动"},
+    {"Alt: turn the gizmo's axes only", "Alt: 仅旋转操控器的轴向"},
+    {"Ctrl+Alt: flatten from the far end", "Ctrl+Alt: 从远端压平"},
+    {"Ctrl+Shift: inflate (push out along the surface)", "Ctrl+Shift: 膨胀 (沿表面向外推出)"},
+    {"Ctrl: flatten from this end", "Ctrl: 从此端压平"},
+    {"Ctrl: move a copy", "Ctrl: 移动副本"},
+    {"Move: drag", "移动: 拖动"},
+    {"Rotate: drag", "旋转: 拖动"},
+    {"Scale along the axis: drag", "沿轴缩放: 拖动"},
+    {"Scale evenly: drag", "等比缩放: 拖动"},
+    {"Shift: 10% steps", "Shift: 10% 步进"},
+    {"Shift: 15° steps", "Shift: 15° 步进"},
+    {"Shift: grid steps", "Shift: 网格步进"},
+    {"Each drag of a move handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a move handle does the same once, without this switch.", "每次拖动移动手柄时，会先复制部件内未遮罩的部分（新建面组；原部分保留在原位并加上遮罩），再移动副本。Ctrl+拖动移动手柄可执行一次相同操作，无需打开此开关。"},
+    {"Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw.", "操控器，缩放：拖动球体沿轴向拉伸，或拖动中心均匀缩放（向右或向上放大）。Shift 按 10% 步进吸附；Alt+拖动球体可固定对侧，Ctrl+拖动可压平裁剪，Ctrl+Shift+拖动可沿表面膨胀。再按 E：返回绘制。"},
 };
 
 } // namespace

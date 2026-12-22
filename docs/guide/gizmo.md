@@ -85,6 +85,34 @@ Hold <kbd>Shift</kbd> while dragging to snap:
 
 You can press and release <kbd>Shift</kbd> during the drag.
 
+### What Ctrl, Alt and Shift change
+
+Rest the pointer on a handle for a moment and a tooltip lists what it does, then one key per line:
+
+| Handle | <kbd>Shift</kbd> | <kbd>Ctrl</kbd> | <kbd>Alt</kbd> |
+|---|---|---|---|
+| **Move** (arrow, square, centre) | grid steps | copy, then move the copy ([below](#copying-a-piece-inside-the-part)) | move the gizmo only |
+| **Rotate** (ring) | 15 degree steps | (just turns) | turn the gizmo's axes only |
+| **Scale** ball on an axis | 10% steps | **clip** flat from this end (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>: from the far end) | the far side stays put |
+| **Scale** evenly (centre, outer ring) | 10% steps | | |
+
+- **Clip** (<kbd>Ctrl</kbd>+drag a scale ball): drag the ball toward the centre and a flat plane comes in from that end,
+  across the axis; everything past it is pressed flat onto it (the base of a statue, a flat cut on a crate). Drag back
+  out to clip less. Masked parts stay. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+drag the ball flattens from the far end instead.
+- **Inflate** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag any scale handle): everything that moves swells straight out along
+  the surface (drag the other way to shrink it in), the mask holding what it covers.
+- **From the opposite side** (<kbd>Alt</kbd>+drag a scale ball): the far end of what moves stays put and only the side
+  you grab stretches or shrinks, like pulling a box's lid without moving its floor.
+
+Each is one undo step. Clip and Inflate change the mesh's shape, so they are not for a Part in a linked copy group (use
+**Make Unique** first).
+
+### Lining the gizmo up with the surface
+
+<kbd>Alt</kbd>+click the model puts the pivot on that spot and turns the gizmo's axes to the surface there (or click
+**To Surface** in the Gizmo panel, then click the model), so an arrow points straight out of the surface: move or scale
+along the surface normal, or turn about it. **Reset** puts the pivot and axes back.
+
 ## Moving only part of a Part
 
 The gizmo respects the [mask](masking.md): masked parts stay where they are, partly masked parts move partly,
@@ -95,11 +123,11 @@ Turn **Mask** off in the Gizmo panel to move the whole Part whatever the mask.
 
 ### Copying a piece inside the Part
 
-<kbd>Ctrl</kbd>+drag a handle to copy before you move. The unmasked part (everything, when nothing is masked) is copied
+<kbd>Ctrl</kbd>+drag a move handle (an arrow, a square or the centre) to copy before you move. The unmasked part (everything, when nothing is masked) is copied
 inside the same Part as a loose shell in a **new face group**; the original stays where it was and is masked, and the
 copy stays active, so the drag moves the copy. It is a good way to block out repeated pieces (a row of teeth, plates,
 a second horn) without a Part for each. A click that moves nothing makes no copy, and each copy and move is its own undo
-step. Turn on **Duplicate on drag** in the Gizmo panel to copy on every drag instead, for a pen or a finger.
+step. Turn on **Duplicate on drag** in the Gizmo panel to copy on every drag of a move handle instead, for a pen or a finger.
 It works whichever stroke mode is picked (Dots, Lasso, Rect, Circle or Polyline). On a **Tube** Part the copy is a whole new
 Part, curve points and all, and the drag moves the copy.
 
@@ -130,6 +158,11 @@ other side of the symmetry plane takes the mirror image of the move, so both arm
 plane only slide along it, so the middle never tears. With the pivot on the plane (both halves of a jaw free),
 the side you drag toward, or the side of the ring you grab, leads and the other half mirrors it. This needs a
 mask; a Part moved as a whole just moves.
+
+### A left and a right Part that move together
+
+Make the second one a [Mirror Copy](linked-duplicates.md#mirror-copy) of the first (a left and a right ear): it shares
+the mesh and stands as its mirror image, so every Gizmo move, turn or scale of the first is mirrored on it as you drag.
 
 ## The pivot
 

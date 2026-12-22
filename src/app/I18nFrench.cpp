@@ -9876,6 +9876,23 @@ constexpr Entry kFrench[] = {
     {"Build", "Ajouter"},
     {"Carve", "Creuser"},
     {"Trim", "Rogner"},
+    // --- Gizmo scale modifiers (feat/gizmo-wacom-pass) ---
+    {"Alt: move the gizmo only", "Alt: déplacer uniquement le gizmo"},
+    {"Alt: the far side stays put", "Alt: le côté opposé reste fixe"},
+    {"Alt: turn the gizmo's axes only", "Alt: pivoter uniquement les axes du gizmo"},
+    {"Ctrl+Alt: flatten from the far end", "Ctrl+Alt: aplatir depuis l'extrémité opposée"},
+    {"Ctrl+Shift: inflate (push out along the surface)", "Ctrl+Shift: gonfler (pousser vers l'extérieur le long de la surface)"},
+    {"Ctrl: flatten from this end", "Ctrl: aplatir depuis cette extrémité"},
+    {"Ctrl: move a copy", "Ctrl: déplacer une copie"},
+    {"Move: drag", "Déplacer: glisser"},
+    {"Rotate: drag", "Pivoter: glisser"},
+    {"Scale along the axis: drag", "Mettre à l'échelle sur l'axe: glisser"},
+    {"Scale evenly: drag", "Mettre à l'échelle uniformément: glisser"},
+    {"Shift: 10% steps", "Shift: pas de 10%"},
+    {"Shift: 15° steps", "Shift: pas de 15°"},
+    {"Shift: grid steps", "Shift: pas de grille"},
+    {"Each drag of a move handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a move handle does the same once, without this switch.", "Chaque glisser d'une poignée de déplacement copie d'abord la zone non masquée dans la Pièce (un nouveau groupe de faces ; l'original reste en place, masqué) puis déplace la copie. Ctrl+glisser une poignée de déplacement fait la même chose une fois, sans cette option."},
+    {"Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw.", "Gizmo, Échelle : faites glisser une sphère pour étirer le long d'un axe ou le centre pour redimensionner uniformément (droite ou haut : plus grand). Shift aimante par pas de 10% ; Alt+glisser une sphère maintient le côté opposé fixe, Ctrl+glisser aplatit, Ctrl+Shift+glisser gonfle. E à nouveau : retour à Dessiner."},
 };
 
 } // namespace

@@ -6110,6 +6110,23 @@ constexpr Entry kPortuguese[] = {
     {"Build", "Construir"},
     {"Carve", "Entalhar"},
     {"Trim", "Aparar"},
+    // --- Gizmo scale modifiers (feat/gizmo-wacom-pass) ---
+    {"Alt: move the gizmo only", "Alt: mover apenas o gizmo"},
+    {"Alt: the far side stays put", "Alt: o lado oposto fica fixo"},
+    {"Alt: turn the gizmo's axes only", "Alt: girar apenas os eixos do gizmo"},
+    {"Ctrl+Alt: flatten from the far end", "Ctrl+Alt: achatar pela extremidade oposta"},
+    {"Ctrl+Shift: inflate (push out along the surface)", "Ctrl+Shift: inflar (empurrar para fora pela superfície)"},
+    {"Ctrl: flatten from this end", "Ctrl: achatar por esta extremidade"},
+    {"Ctrl: move a copy", "Ctrl: mover uma cópia"},
+    {"Move: drag", "Mover: arrastar"},
+    {"Rotate: drag", "Girar: arrastar"},
+    {"Scale along the axis: drag", "Escalar ao longo do eixo: arrastar"},
+    {"Scale evenly: drag", "Escalar uniformemente: arrastar"},
+    {"Shift: 10% steps", "Shift: passos de 10%"},
+    {"Shift: 15° steps", "Shift: passos de 15°"},
+    {"Shift: grid steps", "Shift: passos da grade"},
+    {"Each drag of a move handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a move handle does the same once, without this switch.", "Cada arrasto de uma alça de movimento copia primeiro a área sem máscara dentro da Parte (um novo grupo de faces; o original fica onde estava, mascarado) e move a cópia. Ctrl+arrastar uma alça de movimento faz o mesmo uma vez, sem ativar esta opção."},
+    {"Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw.", "Gizmo, Escala: arraste uma esfera para esticar ao longo de um eixo ou o centro para escalar uniformemente (direita ou cima: maior). Shift ajusta em passos de 10%; Alt+arrastar uma esfera mantém o lado oposto fixo, Ctrl+arrastar achata, Ctrl+Shift+arrastar infla. E novamente: voltar para Desenhar."},
 };
 
 } // namespace

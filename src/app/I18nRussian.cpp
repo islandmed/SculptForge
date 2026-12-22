@@ -9630,6 +9630,23 @@ constexpr Entry kRussian[] = {
     {"Build", "Объём"},
     {"Carve", "Резьба"},
     {"Trim", "Срез"},
+    // --- Gizmo scale modifiers (feat/gizmo-wacom-pass) ---
+    {"Alt: move the gizmo only", "Alt: переместить только гизмо"},
+    {"Alt: the far side stays put", "Alt: дальняя сторона остаётся на месте"},
+    {"Alt: turn the gizmo's axes only", "Alt: повернуть только оси гизмо"},
+    {"Ctrl+Alt: flatten from the far end", "Ctrl+Alt: сплющить с дальнего конца"},
+    {"Ctrl+Shift: inflate (push out along the surface)", "Ctrl+Shift: раздуть (вытолкнуть вдоль поверхности)"},
+    {"Ctrl: flatten from this end", "Ctrl: сплющить с этого конца"},
+    {"Ctrl: move a copy", "Ctrl: переместить копию"},
+    {"Move: drag", "Переместить: перетащить"},
+    {"Rotate: drag", "Повернуть: перетащить"},
+    {"Scale along the axis: drag", "Масштабировать по оси: перетащить"},
+    {"Scale evenly: drag", "Масштабировать равномерно: перетащить"},
+    {"Shift: 10% steps", "Shift: шаг 10%"},
+    {"Shift: 15° steps", "Shift: шаг 15°"},
+    {"Shift: grid steps", "Shift: шаг сетки"},
+    {"Each drag of a move handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a move handle does the same once, without this switch.", "Каждое перетаскивание ручки перемещения сначала копирует немаскированную область внутри Части (новая группа граней; оригинал остаётся на месте под маской) и перемещает копию. Перетаскивание ручки перемещения с Ctrl делает то же самое один раз, без этого переключателя."},
+    {"Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw.", "Гизмо, Масштаб: тяните шар для растяжения вдоль оси или центр для равномерного масштабирования (вправо или вверх: больше). Shift привязывает к шагу 10%; Alt+перетаскивание шара удерживает противоположную сторону, Ctrl+перетаскивание срезает плоско, Ctrl+Shift+перетаскивание раздувает. Ещё раз E: вернуться к Рисованию."},
 };
 
 } // namespace

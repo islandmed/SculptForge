@@ -8777,6 +8777,23 @@ constexpr Entry kKorean[] = {
     {"Build", "쌓기"},
     {"Carve", "파내기"},
     {"Trim", "다듬기"},
+    // --- Gizmo scale modifiers (feat/gizmo-wacom-pass) ---
+    {"Alt: move the gizmo only", "Alt: 기즈모만 이동"},
+    {"Alt: the far side stays put", "Alt: 반대쪽 고정"},
+    {"Alt: turn the gizmo's axes only", "Alt: 기즈모 축만 회전"},
+    {"Ctrl+Alt: flatten from the far end", "Ctrl+Alt: 반대쪽 끝에서 평탄화"},
+    {"Ctrl+Shift: inflate (push out along the surface)", "Ctrl+Shift: 부풀리기 (표면을 따라 바깥으로 밀기)"},
+    {"Ctrl: flatten from this end", "Ctrl: 이쪽 끝에서 평탄화"},
+    {"Ctrl: move a copy", "Ctrl: 복제본 이동"},
+    {"Move: drag", "이동: 드래그"},
+    {"Rotate: drag", "회전: 드래그"},
+    {"Scale along the axis: drag", "축 방향 크기 조절: 드래그"},
+    {"Scale evenly: drag", "균등 크기 조절: 드래그"},
+    {"Shift: 10% steps", "Shift: 10% 단위"},
+    {"Shift: 15° steps", "Shift: 15° 단위"},
+    {"Shift: grid steps", "Shift: 그리드 단위"},
+    {"Each drag of a move handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a move handle does the same once, without this switch.", "이동 핸들을 드래그할 때마다 파츠 안의 마스크되지 않은 부분을 먼저 복사하고(새 면 그룹 생성, 원본은 마스크된 채 제자리에 유지) 복사본을 이동합니다. 이 스위치 없이 이동 핸들을 Ctrl+드래그해도 한 번 동일하게 동작합니다."},
+    {"Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw.", "기즈모, 크기 조절: 구를 드래그해 축을 따라 늘이거나 중심을 드래그해 균일하게 크기를 조절합니다(오른쪽 또는 위쪽: 확대). Shift는 10% 단위로 스냅, Alt+구 드래그는 반대쪽 고정, Ctrl+드래그는 평평하게 자르기, Ctrl+Shift+드래그는 부풀리기입니다. E를 다시 누르면 그리기로 돌아갑니다."},
 };
 
 } // namespace

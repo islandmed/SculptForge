@@ -9756,6 +9756,23 @@ constexpr Entry kGerman[] = {
     {"Build", "Aufbauen"},
     {"Carve", "Schnitzen"},
     {"Trim", "Kappen"},
+    // --- Gizmo scale modifiers (feat/gizmo-wacom-pass) ---
+    {"Alt: move the gizmo only", "Alt: nur das Gizmo verschieben"},
+    {"Alt: the far side stays put", "Alt: gegenüberliegende Seite bleibt fest"},
+    {"Alt: turn the gizmo's axes only", "Alt: nur die Gizmo-Achsen drehen"},
+    {"Ctrl+Alt: flatten from the far end", "Ctrl+Alt: vom anderen Ende abflachen"},
+    {"Ctrl+Shift: inflate (push out along the surface)", "Ctrl+Shift: aufblasen (entlang der Oberfläche herausdrücken)"},
+    {"Ctrl: flatten from this end", "Ctrl: von diesem Ende abflachen"},
+    {"Ctrl: move a copy", "Ctrl: Kopie verschieben"},
+    {"Move: drag", "Verschieben: ziehen"},
+    {"Rotate: drag", "Drehen: ziehen"},
+    {"Scale along the axis: drag", "Entlang der Achse skalieren: ziehen"},
+    {"Scale evenly: drag", "Gleichmäßig skalieren: ziehen"},
+    {"Shift: 10% steps", "Shift: 10%-Schritte"},
+    {"Shift: 15° steps", "Shift: 15°-Schritte"},
+    {"Shift: grid steps", "Shift: Rasterschritte"},
+    {"Each drag of a move handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a move handle does the same once, without this switch.", "Jedes Ziehen an einem Verschiebe-Griff kopiert zuerst den unmaskierten Bereich im Teil (eine neue Flächengruppe; das Original bleibt maskiert an seinem Platz) und verschiebt die Kopie. Ctrl+Ziehen an einem Verschiebe-Griff macht dasselbe einmalig, ohne diesen Schalter."},
+    {"Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw.", "Gizmo, Skalieren: Eine Kugel ziehen, um entlang einer Achse zu dehnen, oder die Mitte, um gleichmäßig zu skalieren (rechts oder oben: größer). Shift rastet in 10%-Schritten ein; Alt+Ziehen an einer Kugel hält die Gegenseite fest, Ctrl+Ziehen flacht ab, Ctrl+Shift+Ziehen bläht auf. Erneut E: zurück zu Zeichnen."},
 };
 
 } // namespace

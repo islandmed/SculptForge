@@ -6110,6 +6110,23 @@ constexpr Entry kItalian[] = {
     {"Build", "Costruire"},
     {"Carve", "Incidere"},
     {"Trim", "Rifilare"},
+    // --- Gizmo scale modifiers (feat/gizmo-wacom-pass) ---
+    {"Alt: move the gizmo only", "Alt: sposta solo il gizmo"},
+    {"Alt: the far side stays put", "Alt: il lato opposto resta fermo"},
+    {"Alt: turn the gizmo's axes only", "Alt: ruota solo gli assi del gizmo"},
+    {"Ctrl+Alt: flatten from the far end", "Ctrl+Alt: appiattisci dall'estremità opposta"},
+    {"Ctrl+Shift: inflate (push out along the surface)", "Ctrl+Shift: gonfia (spingi verso l'esterno lungo la superficie)"},
+    {"Ctrl: flatten from this end", "Ctrl: appiattisci da questa estremità"},
+    {"Ctrl: move a copy", "Ctrl: sposta una copia"},
+    {"Move: drag", "Sposta: trascina"},
+    {"Rotate: drag", "Ruota: trascina"},
+    {"Scale along the axis: drag", "Scala lungo l'asse: trascina"},
+    {"Scale evenly: drag", "Scala uniformemente: trascina"},
+    {"Shift: 10% steps", "Shift: passi del 10%"},
+    {"Shift: 15° steps", "Shift: passi di 15°"},
+    {"Shift: grid steps", "Shift: passi di griglia"},
+    {"Each drag of a move handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a move handle does the same once, without this switch.", "Ogni trascinamento di una maniglia di spostamento copia prima la zona non mascherata all'interno della Parte (un nuovo gruppo di facce; l'originale resta dov'era, mascherato) e sposta la copia. Ctrl+trascina su una maniglia di spostamento fa lo stesso una volta, senza attivare questa opzione."},
+    {"Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw.", "Gizmo, Scala: trascina una sfera per allungare lungo un asse o il centro per scalare uniformemente (a destra o in alto: più grande). Shift aggancia a passi del 10%; Alt+trascina una sfera mantiene fisso il lato opposto, Ctrl+trascina appiattisce, Ctrl+Shift+trascina gonfia. Di nuovo E: torna a Disegna."},
 };
 
 } // namespace
