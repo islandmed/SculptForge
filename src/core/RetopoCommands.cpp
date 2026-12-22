@@ -5,6 +5,7 @@
 // core/Projection.h). The app runs QRemesh on a worker thread and applies the result with applyQRemesh.
 #include "core/Commands.h"
 #include "core/KeepMasked.h"
+#include "core/MemoryGuard.h"
 #include "core/MeshCheck.h"
 #include "core/Projection.h"
 #include "core/QRemesh.h"
@@ -153,6 +154,10 @@ bool planQRemeshCommand(const Document& doc, const Args& a, QRemeshCommandPlan& 
     plan.fillHoles = argBool(a, "fill_holes", false);
     plan.keepOriginal = argBool(a, "keep_original", false);
     plan.keepTexture = argBool(a, "keep_texture", true);
+    if (const size_t need = commandMemoryNeed(doc.mesh, "qremesh", a); classifyMemory(need) == MemoryTier::TooBig) {
+        error = quadRemeshTooBigMessage(need, memoryLimits());
+        return false;
+    }
     plan.source = doc.mesh; // a copy: the run may take minutes on a worker while the Part stays editable
     return true;
 }
@@ -163,9 +168,18 @@ bool runQRemeshCommand(QRemeshCommandPlan& plan, QRemeshCommandResult& done, std
         Mesh& source = plan.source;
         // Fill Holes First: remeshing and the notes read the closed copy; the Part itself is replaced by the result.
         std::string holesNote;
+        // (Cancel between the steps: on a 10M sculpt each takes a while)
+        const auto prepared = [&](float f) {
+            if (!progress || progress(kQuadRemeshPrepare * f)) return true;
+            error = "Quad Remesh cancelled";
+            return false;
+        };
+        if (!prepared(0.0f)) return false;
         if (!plan.keeping) {
             holesNote = dropDuplicateTrianglesFirst(source); // (before the holes: a duplicate's edges are no hole's rim)
+            if (!prepared(0.3f)) return false;
             holesNote += weldSeamsFirst(source);
+            if (!prepared(0.6f)) return false;
             if (plan.fillHoles) {
                 HoleFixOptions ho;
                 ho.newGroup = false;
@@ -185,7 +199,7 @@ bool runQRemeshCommand(QRemeshCommandPlan& plan, QRemeshCommandResult& done, std
         }
         std::string keepNote;
         const float share = quadRemeshShare(source, plan.keepTexture);
-        const QRemeshProgress remeshing = progress ? QRemeshProgress([&](float f) { return progress(share * f); }) : QRemeshProgress();
+        const QRemeshProgress remeshing = progress ? QRemeshProgress([&](float f) { return progress(kQuadRemeshPrepare + (share - kQuadRemeshPrepare) * f); }) : QRemeshProgress();
         if (plan.keeping) { // remesh the unmasked part on its own, then put the masked part back beside it
             if (!qremesh(unmaskedPart(source, plan.keep), plan.options, done.out, error, remeshing, &done.stats)) return false;
             Mesh stitched;

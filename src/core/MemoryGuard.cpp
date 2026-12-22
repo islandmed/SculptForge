@@ -61,6 +61,7 @@ bool g_cacheValid = false;
 constexpr double kMeshBytesPerTriangle = 150.0;
 // A micro level, per micro triangle: about 0.6 grid points x (2 bytes + 1 of mask + 6 on the GPU) + undo.
 constexpr double kMicroBytesPerTriangle = 6.0;
+constexpr double kQuadRemeshBytesPerTriangle = 200.0, kQuadRemeshCarryBytesPerTriangle = 350.0, kQuadRemeshBytesPerQuad = 600.0;
 
 size_t systemAvailable() {
 #if defined(_WIN32)
@@ -452,6 +453,12 @@ std::string memorySwapMessage(size_t need, size_t available) {
     return "This needs about " + memoryText(need) + "; " + memoryText(available) + " is free. It may use swap and be slow.";
 }
 
+std::string quadRemeshTooBigMessage(size_t need, const MemoryLimits& l) {
+    std::string s = "Quad Remesh needs ~" + memoryText(need) + " for this Part; " + memoryText(l.available) + " is free";
+    if (memoryCeiling(l) > 0) s += " and this computer can't hold it even with swap (limit " + memoryCeilingText(l) + ")";
+    return s + ". Decimate the Part first, or close other apps";
+}
+
 size_t commandMemoryNeed(const Mesh& mesh, const std::string& name, const Args& args) {
     const double nt = double(mesh.triangleCount());
     if (nt <= 0.0) return 0;
@@ -469,6 +476,11 @@ size_t commandMemoryNeed(const Mesh& mesh, const std::string& name, const Args& 
         if (args.contains("triangles")) level = microLevelFor(mesh, size_t(std::max(1.0, argNumber(args, "triangles", 100)) * 1e6));
         if (level <= 0) level = microLevelFor(mesh, size_t(100e6));
         return bytes(nt * std::pow(4.0, level) * kMicroBytesPerTriangle);
+    }
+    if (name == "qremesh") { // (measured peaks over the loaded Part; tests/tools/remesh_bench.cpp PEAK)
+        const bool carries = mesh.hasMask() || mesh.hasColors() || mesh.hasHidden() || !mesh.uvs.empty();
+        return bytes(nt * (carries ? kQuadRemeshCarryBytesPerTriangle : kQuadRemeshBytesPerTriangle) +
+                     std::clamp(argNumber(args, "target", 5000), 0.0, 2e6) * kQuadRemeshBytesPerQuad);
     }
     return 0;
 }

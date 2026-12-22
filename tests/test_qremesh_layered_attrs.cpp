@@ -286,7 +286,7 @@ TEST(qremesh_layered_attrs_invariant_uvs) {
     CHECK(length[1] < 1.1 * length[0]);
 }
 
-// A Quad Remesh Guide is an edge loop of the result.
+// A Quad Remesh Guide, a closed loop or an open line, is an edge line of the result.
 TEST(qremesh_layered_attrs_invariant_guides) {
     const Mesh src = bumpySphere();
     TriangleBVH surface;
@@ -298,30 +298,35 @@ TEST(qremesh_layered_attrs_invariant_guides) {
         SurfaceHit hit;
         if (surface.closestPoint(1.1f * glm::vec3(0.55f * std::cos(a), 0.55f * std::sin(a) + 0.1f, 0.8f), 1e30f, hit)) g.points.push_back(hit.position);
     }
-    QRemeshOptions o;
-    o.guides = {g};
-    double worst[2] = {0.0, 0.0};
-    for (int k = 0; k < 2; ++k) {
-        const Result r = remesh(src, o, k ? kLayout : 0, k ? "layered" : "one map");
-        CHECK(r.st.guides == 1);
-        std::vector<glm::vec3> a, b; // the result's quad edges
-        for (uint32_t t = 0; t < r.out.triangleCount(); ++t) {
-            glm::uvec4 f;
-            const int n = r.out.exportFace(t, f);
-            for (int c = 0; c < n; ++c) a.push_back(r.out.positions[f[c]]), b.push_back(r.out.positions[f[(c + 1) % n]]);
+    CHECK(g.points.size() == 160);
+    for (const bool closed : {true, false}) {
+        g.closed = closed;
+        if (!closed) g.points.resize(100);
+        QRemeshOptions o;
+        o.guides = {g};
+        double worst[2] = {0.0, 0.0};
+        for (int k = 0; k < 2; ++k) {
+            const Result r = remesh(src, o, k ? kLayout : 0, k ? "layered" : "one map");
+            CHECK(r.st.guides == 1);
+            std::vector<glm::vec3> a, b; // the result's quad edges
+            for (uint32_t t = 0; t < r.out.triangleCount(); ++t) {
+                glm::uvec4 f;
+                const int n = r.out.exportFace(t, f);
+                for (int c = 0; c < n; ++c) a.push_back(r.out.positions[f[c]]), b.push_back(r.out.positions[f[(c + 1) % n]]);
+            }
+            SegmentBVH edges;
+            edges.build(std::move(a), std::move(b));
+            double sum = 0.0;
+            for (const glm::vec3& p : g.points) {
+                SurfaceHit hit;
+                const double d = edges.closestPoint(p, 1e30f, hit) ? hit.distance / r.edge : 1e9;
+                worst[k] = std::max(worst[k], d), sum += d;
+            }
+            std::printf("  %s, %s: guide off the nearest edges by %.3f worst, %.3f mean quad edges\n", k ? "layered" : "one map", closed ? "closed" : "open", worst[k],
+                        sum / double(g.points.size()));
         }
-        SegmentBVH edges;
-        edges.build(std::move(a), std::move(b));
-        double sum = 0.0;
-        for (const glm::vec3& p : g.points) {
-            SurfaceHit hit;
-            const double d = edges.closestPoint(p, 1e30f, hit) ? hit.distance / r.edge : 1e9;
-            worst[k] = std::max(worst[k], d), sum += d;
-        }
-        std::printf("  %s: guide off the nearest edges by %.3f worst, %.3f mean quad edges\n", k ? "layered" : "one map", worst[k],
-                    sum / double(g.points.size()));
+        CHECK(worst[1] < std::max(0.15, 1.2 * worst[0]));
     }
-    CHECK(worst[1] < std::max(0.15, 1.2 * worst[0]));
 }
 
 namespace {
@@ -351,15 +356,17 @@ TEST(qremesh_layered_attrs_invariant_creases) {
         CHECK(std::abs(st.sourceLength - 24.0) < 0.01); // (twelve edges of a cube of size 2)
         CHECK(std::abs(st.length - st.sourceLength) < 0.02 * st.sourceLength);
         std::map<std::pair<uint32_t, uint32_t>, float> side;
-        size_t wrong = 0;
+        size_t wrong = 0, sides = 0; // a wrong value, two sides that differ
         for (size_t t = 0; t < r.out.triangleCount(); ++t)
             for (int k = 0; k < 3; ++k) {
                 const uint32_t a = r.out.triangles[t][k], b = r.out.triangles[t][(k + 1) % 3];
                 const float c = r.out.creases[t * 3 + size_t(k)];
                 const auto [it, fresh] = side.try_emplace(std::minmax(a, b), c);
-                if (!fresh) wrong += it->second != c;
-                if (c > 0.0f && std::abs(r.out.positions[a].y + r.out.positions[b].y) < 1.6f) wrong += c != 0.5f;
+                if (!fresh) sides += it->second != c;
+                const float y = 0.5f * (r.out.positions[a].y + r.out.positions[b].y); // (the value changes at 0.5)
+                if (c > 0.0f && std::abs(y - 0.5f) > 0.1f) wrong += c != (y > 0.5f ? 1.0f : 0.5f);
             }
+        CHECK(sides == 0);
         CHECK(wrong == 0);
     }
     // Where no edge of the result runs along a crease it is dropped, and the note says so.

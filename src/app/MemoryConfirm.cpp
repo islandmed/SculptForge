@@ -20,6 +20,7 @@ const char* commandTitle(const std::string& name) {
     if (name == "subdivide") return "Subdivide";
     if (name == "subdiv_divide") return "Add Level";
     if (name == "micro_divide") return "Add Micro";
+    if (name == "qremesh") return "Quad Remesh";
     return "This step";
 }
 
@@ -31,6 +32,11 @@ bool App::memoryAllows(const std::string& command, const Args& args, std::functi
     if (need == 0) return true;
     const MemoryCheck c = checkMemory(need);
     if (c.enough) return true;
+    if (command == "qremesh" && classifyMemory(need) == MemoryTier::TooBig) { // more than the computer has, swap included: not offered
+        status_ = quadRemeshTooBigMessage(need, memoryLimits());
+        SDL_Log("Memory: %s", status_.c_str());
+        return false;
+    }
     memoryConfirm_.open = true;
     memoryConfirm_.what = commandTitle(command);
     memoryConfirm_.message = commandShortMessage(memoryConfirm_.what, c);

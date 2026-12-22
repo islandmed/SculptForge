@@ -26,6 +26,8 @@ struct CreaseTransferStats {
 // `source` has none or no edge of `target` runs along one.
 bool transferCreases(const Mesh& source, Mesh& target, CreaseTransferStats* stats = nullptr);
 
+// The bar's first part: what is done to the sculpt before the remesh (doubled triangles, seams, holes).
+inline constexpr float kQuadRemeshPrepare = 0.03f;
 // The share of the bar the remesh itself takes; carryAfterQuadRemesh fills the rest.
 float quadRemeshShare(const Mesh& source, bool keepTexture);
 // Everything above, with the notes for the status line. `progress`: the whole bar, from quadRemeshShare to 1, called on this thread;

@@ -31,6 +31,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <numeric>
 
 namespace sf::qr {
@@ -691,6 +692,23 @@ bool remeshPieceLayered(const WorkMesh& piece, int axis, double wantQuads, const
     size_t singularities = 0;
     // A layout can tear where the map stretches (thin parts: an ear), which another size often cures and less Size
     // Variation nearly always does (the map has less to stretch).
+    // The layout is most of the time (a grid map of ten thousand poles' worth, whatever the Target), and most of that is its map,
+    // which remeshPieceV2 gives 0.55 to 0.7 of its bar: spread by the time measured (2M and 10M sculpts). A try that starts
+    // over (another size here, another density inside remeshPieceV2) goes on from where the bar is, over half of what is left.
+    constexpr float kLayout = 0.85f;
+    float from = 0.0f, upTo = 0.9f * kLayout, before = 0.0f;
+    auto layoutStep = [&](float f) {
+        static constexpr std::pair<float, float> kTime[] = {{0.0f, 0.0f}, {0.08f, 0.03f}, {0.25f, 0.18f}, {0.35f, 0.24f}, {0.45f, 0.29f}, {0.55f, 0.31f}, {0.7f, 0.95f}, {1.0f, 1.0f}};
+        if (f < before - 0.05f) from = std::max(from, at), upTo = from + 0.5f * (kLayout - from);
+        before = f;
+        float share = 1.0f;
+        for (size_t i = 1; i < std::size(kTime); ++i)
+            if (f <= kTime[i].first) {
+                share = glm::mix(kTime[i - 1].second, kTime[i].second, (f - kTime[i - 1].first) / (kTime[i].first - kTime[i - 1].first));
+                break;
+            }
+        return step(std::max(at, from + (upTo - from) * std::max(share, 0.0f)));
+    };
     const std::pair<int, float> tries[] = {{0, 1.0f}, {1, 1.0f}, {0, 0.5f}, {0, 0.0f}, {1, 0.0f}};
     for (const auto& [more, variation] : tries) {
         if (variation < 1.0f && opt.adaptive <= 0.01f) break;
@@ -699,7 +717,7 @@ bool remeshPieceLayered(const WorkMesh& piece, int axis, double wantQuads, const
         o.adaptive *= variation;
         FieldPieceResult r;
         const bool ok = remeshPieceV2(piece, axis, wantQuads / double(n) / double(n), o, diag, guides,
-                                      [&](float f) { return step(0.75f * f); }, r, cancelled, &surface);
+                                      layoutStep, r, cancelled, &surface);
         if (cancelled) return false;
         attempts += r.attempts;
         lines = SegmentBVH();
@@ -707,6 +725,10 @@ bool remeshPieceLayered(const WorkMesh& piece, int axis, double wantQuads, const
         openLines = SegmentBVH();
         if (!r.openA.empty()) openLines.build(std::move(r.openA), std::move(r.openB));
         const char* why = r.why.c_str();
+        if (!ok && r.why == "closed guide loop") { // (no layout of any size has it: the caller's next method holds such a guide)
+            out.why = r.why;
+            return false;
+        }
         if (ok) {
             const size_t closed = closeLayoutHoles(r.mesh, openLines, surface, 0.5f * h * float(n));
             if (timing && closed) std::fprintf(stderr, "  layered: %zu holes in the layout closed\n", closed);
@@ -725,6 +747,10 @@ bool remeshPieceLayered(const WorkMesh& piece, int axis, double wantQuads, const
         }
         break;
     }
+    if (base.quads.empty() && !guides.empty()) {
+        out.why = "no layout holds the guides"; // (paired triangles know nothing of them)
+        return false;
+    }
     if (base.quads.empty()) {
         n = std::max(1, first / 2);
         base = pairedLayout(piece, surface, lines, opt, area, wantQuads / double(n) / double(n), [&] { return !step(at); });
@@ -736,7 +762,7 @@ bool remeshPieceLayered(const WorkMesh& piece, int axis, double wantQuads, const
     out = FieldPieceResult{};
     out.attempts = attempts;
     out.singularities = singularities;
-    if (!refineLayout(base, n, axis, surface, lines, h, smooth > 0 ? smooth : 2 * n + 4, [&](float f) { return step(0.75f + 0.2f * f); }, out)) return false;
+    if (!refineLayout(base, n, axis, surface, lines, h, smooth > 0 ? smooth : 2 * n + 4, [&](float f) { return step(kLayout + (1.0f - kLayout) * f); }, out)) return false;
     return true;
 }
 

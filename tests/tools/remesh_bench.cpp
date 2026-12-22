@@ -157,6 +157,16 @@ uint64_t meshHash(const Mesh& m) {
     return h;
 }
 
+// Resident memory now (Linux; 0 elsewhere).
+size_t residentBytes() {
+    size_t total = 0, resident = 0;
+    if (std::FILE* f = std::fopen("/proc/self/statm", "r")) {
+        if (std::fscanf(f, "%zu %zu", &total, &resident) != 2) resident = 0;
+        std::fclose(f);
+    }
+    return resident * 4096;
+}
+
 // Peak resident memory of this process so far, in MB (the high-water mark: run one size per process for a
 // per-size number). 0 where the platform has no getrusage.
 double peakRssMb() {
@@ -474,6 +484,7 @@ static int runBench(int argc, char** argv) {
                     }
                     return true;
                 };
+                const size_t rssBefore = residentBytes();
                 Mesh out;
                 std::string error;
                 QuadQuality q;
@@ -523,6 +534,24 @@ static int runBench(int argc, char** argv) {
                         }
                     }
                     q = st.quality;
+                    std::printf("LOADED %s %zu: %zu MB resident before the run\n", path, src.triangleCount(), rssBefore >> 20);
+                    if (ok && attrs) { // what the silent stages take, each on its own
+                        const auto timed = [&](const char* what, auto&& fn) {
+                            const auto from = Clock::now();
+                            fn();
+                            std::printf("STAGE %s %zu: %s %.0f ms\n", path, src.triangleCount(), what, ms(from, Clock::now()));
+                        };
+                        Mesh copy;
+                        timed("copy of the Part", [&] { copy = src; });
+                        timed("dropDuplicateTrianglesFirst", [&] { dropDuplicateTrianglesFirst(copy); });
+                        timed("weldSeamsFirst", [&] { weldSeamsFirst(copy); });
+                        timed("topologyReport(source)", [&] { topologyReport(src); });
+                        copy = out;
+                        timed("result rebuildTopology", [&] { copy.rebuildTopology(); });
+                        timed("result recomputeAllNormals", [&] { copy.recomputeAllNormals(); });
+                        timed("result topologyReport", [&] { topologyReport(out); });
+                        timed("quadQuality", [&] { quadQuality(out, &src); });
+                    }
                 }
                 const double total = ms(t0, Clock::now());
                 if (canceller.joinable()) {
