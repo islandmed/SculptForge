@@ -25,6 +25,14 @@ wait 0.3
 expect_status "Ring"
 expect_value tube_parts > $ringed
 shot ring-shift-drag
+# A line beside the model crosses nothing: it says so and makes nothing.
+remember tube_parts ringed
+hold shift
+view_drag 0.05 0.12 0.16 0.10
+hold none
+wait 0.3
+expect_status "doesn't cross the model"
+expect_value tube_parts == $ringed
 # ... and the toggle does the same with a plain drag (touch and pen have no Shift).
 action tube.ring
 remember tube_parts ringed

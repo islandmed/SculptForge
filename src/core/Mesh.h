@@ -117,6 +117,10 @@ struct TubeShape {
     int strands = 3;     // Rope/Braid: how many strands (1..8; a rope of one strand is a spring)
     float spread = 0.5f; // Rope/Braid: strand spacing (0.5: touching); Sleeve: wall thickness (half of it, as a fraction of the radius)
     bool curve = false;  // a Curve Part: only the guide line (a thin wire) is swept until Tube from curve clears this
+    // A kept curve only (core/TubeSource.h): where its tube Part was (PartFrame::linear and origin) when the points were
+    // last there; a tube moved, turned or scaled since takes the points and radii along.
+    glm::mat3 placedLinear{1.0f};
+    glm::vec3 placedOrigin{0.0f};
     bool straight = false; // a polyline: straight spans between the points, sharp corners (else a smooth curve through them)
     bool empty() const { return points.empty(); }
 };
@@ -163,8 +167,11 @@ struct PartFrame {
     glm::mat3 axes{1.0f};
     glm::vec3 origin{0.0f};
     float scale = 1.0f;
-    bool identity() const { return axes == glm::mat3(1.0f) && origin == glm::vec3(0.0f) && scale == 1.0f; }
-    bool operator==(const PartFrame& o) const { return axes == o.axes && origin == o.origin && scale == o.scale; }
+    // The exact linear part of every whole-Part move so far (world = linear * local + origin), per-axis scales and mirrors
+    // included: what a kept tube curve follows the Part by (core/TubeSource.h). Resetting the local axes leaves it.
+    glm::mat3 linear{1.0f};
+    bool identity() const { return axes == glm::mat3(1.0f) && origin == glm::vec3(0.0f) && scale == 1.0f && linear == glm::mat3(1.0f); }
+    bool operator==(const PartFrame& o) const { return axes == o.axes && origin == o.origin && scale == o.scale && linear == o.linear; }
     bool operator!=(const PartFrame& o) const { return !(*this == o); }
 };
 

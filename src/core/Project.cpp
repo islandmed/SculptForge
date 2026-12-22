@@ -413,6 +413,10 @@ Json frameJson(const PartFrame& f) {
     out.set("axes", std::move(axes));
     out.set("origin", std::move(origin));
     out.set("scale", double(f.scale));
+    Json linear = Json::array();
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r) linear.push(double(f.linear[c][r]));
+    out.set("linear", std::move(linear));
     return out;
 }
 
@@ -441,6 +445,17 @@ PartFrame frameFromJson(const Json& j) {
     const double scale = j["scale"].asNumber(1.0);
     if (!std::isfinite(scale) || !(scale > 1.0e-6) || scale > 1.0e6) return identity;
     f.scale = float(scale);
+    f.linear = glm::mat3(1.0f);
+    if (const Json& l = j["linear"]; l.isArray() && l.size() == 9) {
+        glm::mat3 m(1.0f);
+        bool good = true;
+        for (int i = 0; i < 9; ++i) {
+            const double x = l[size_t(i)].asNumber(NAN);
+            good = good && std::isfinite(x) && std::abs(x) <= 1.0e6;
+            m[i / 3][i % 3] = float(x);
+        }
+        if (good && std::abs(glm::determinant(m)) > 1.0e-12f) f.linear = m;
+    }
     const glm::mat3 gram = glm::transpose(f.axes) * f.axes;
     for (int i = 0; i < 3; ++i)
         for (int k = 0; k < 3; ++k)

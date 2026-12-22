@@ -8,6 +8,7 @@
 #include "core/UndoBatch.h"
 
 #include <algorithm>
+#include <vector>
 #include <cmath>
 #include <cstring>
 #include <set>
@@ -95,6 +96,79 @@ template <class F> void withActive(Document& doc, int i, F&& edit) {
     if (back >= 0 && back < doc.partCount() && !doc.checkedOut(back)) doc.selectPart(back);
 }
 
+// Whether tube Part `i` was moved, turned or scaled as a whole since kept curve `k`'s points were where it is.
+bool movedAway(const Document& doc, int i, int k) {
+    const PartFrame& f = doc.partMesh(i).frame;
+    const TubeShape& s = doc.partMesh(k).tube;
+    return f.linear != s.placedLinear || f.origin != s.placedOrigin || doc.parts[size_t(i)].transform != doc.parts[size_t(k)].transform;
+}
+
+// The kept curve follows its tube there (points, radii, the cross-section's direction). Not an undo step: the mesh and
+// frame the tube has decide, so undoing the move brings the curve back the same way. False: it cannot (a mirrored tube
+// moved off its mirror line).
+bool carryCurve(Document& doc, int i, int k) {
+    const PartFrame to = doc.partMesh(i).frame;
+    TubeShape s = doc.partMesh(k).tube;
+    if (to.linear != s.placedLinear || to.origin != s.placedOrigin) {
+        if (!(std::abs(glm::determinant(s.placedLinear)) > 1e-12f)) return false;
+        const glm::mat3 turn = to.linear * glm::inverse(s.placedLinear);
+        const vec3 shift = to.origin - turn * s.placedOrigin;
+        const float det = glm::determinant(turn), size = std::cbrt(std::abs(det));
+        if (!(size > 0.0f) || !std::isfinite(size)) return false;
+        if (s.mirrorX) {
+            const float off = std::max({std::abs(turn[0][1]), std::abs(turn[0][2]), std::abs(turn[1][0]), std::abs(turn[2][0])});
+            if (off > 1e-4f * size || std::abs(shift.x) > 1e-4f) return false;
+        }
+        bool turns = false;
+        for (int c = 0; c < 3; ++c)
+            for (int r = 0; r < 3; ++r) turns = turns || std::abs(turn[c][r] / size - (c == r ? 1.0f : 0.0f)) > 1e-5f;
+        if (turns) {
+            vec3 up = s.up;
+            if (glm::length(up) == 0.0f) { // automatic: the direction it chose where it was turns along
+                const std::vector<TubeSample> line = tubeCenterline(s, tubeEdgeLength(s));
+                if (!line.empty()) {
+                    vec3 base(0.0f);
+                    if (s.profile != TubeShape::Profile::Round) base = std::abs(line[0].tangent.z) < 0.9f ? vec3(0, 0, 1) : vec3(0, 1, 0);
+                    up = tubeFrames(line, base)[0];
+                }
+            }
+            if (glm::length(turn * up) > 0.0f) s.up = glm::normalize(turn * up);
+        }
+        for (TubePoint& p : s.points) {
+            p.position = turn * p.position + shift;
+            p.radius *= size;
+        }
+        s.edge *= size;
+        if (det < 0.0f) s.roll = -s.roll, s.twist = -s.twist, s.spin = -s.spin;
+        s.placedLinear = to.linear;
+        s.placedOrigin = to.origin;
+        Mesh wire = tubeMesh(s);
+        if (wire.triangleCount() == 0) return false;
+        Mesh& dst = doc.partMesh(k);
+        wire.frame = dst.frame;
+        wire.selectionSets = dst.selectionSets;
+        dst = std::move(wire);
+        dst.topologyDirty = true;
+        if (doc.checkedOut(k)) doc.bvhDirty = true;
+        else doc.parts[size_t(k)].data->bvhDirty = true;
+    }
+    doc.parts[size_t(k)].transform = doc.parts[size_t(i)].transform;
+    doc.modified = true;
+    return true;
+}
+
+// The same surface and attributes, to within a hair (a moved tube against the sweep of its carried curve).
+bool sameSurface(const Mesh& a, const Mesh& b) {
+    if (a.positions.size() != b.positions.size() || a.triangles.size() != b.triangles.size() || a.positions.empty()) return false;
+    if (a.colors != b.colors || a.mask != b.mask || a.facegroups != b.facegroups) return false;
+    AABB box;
+    for (const vec3& p : a.positions) box.expand(p);
+    const float slack = 1e-4f * std::max(glm::length(box.max - box.min), 1e-3f);
+    for (size_t i = 0; i < a.positions.size(); ++i)
+        if (glm::distance(a.positions[i], b.positions[i]) > slack) return false;
+    return true;
+}
+
 } // namespace
 
 uint32_t tubeKeepCurve(Document& doc, TubeShape shape, const std::string& name, uint32_t existing) {
@@ -111,7 +185,8 @@ uint32_t tubeKeepCurve(Document& doc, TubeShape shape, const std::string& name, 
                               old.flatCaps == shape.flatCaps && old.mirrorX == shape.mirrorX && old.edge == shape.edge && old.profile == shape.profile &&
                               old.thickness == shape.thickness && old.corner == shape.corner && old.starPoints == shape.starPoints && old.roll == shape.roll &&
                               old.up == shape.up && old.taperStart == shape.taperStart && old.taperEnd == shape.taperEnd && old.twist == shape.twist &&
-                              old.spin == shape.spin && old.strands == shape.strands && old.spread == shape.spread && old.straight == shape.straight;
+                              old.spin == shape.spin && old.strands == shape.strands && old.spread == shape.spread && old.straight == shape.straight &&
+                              old.placedLinear == shape.placedLinear && old.placedOrigin == shape.placedOrigin;
             if (same) return existing;
             Mesh m = tubeMesh(shape);
             if (m.triangleCount() == 0) return 0;
@@ -158,20 +233,43 @@ int tubeSourceTubeOf(const Document& doc, int curvePart) {
 
 CommandResult tubeEditCurve(Document& doc, int i) {
     if (i < 0 || i >= doc.partCount()) return {false, "Edit curve: no such Part"};
-    const TubeSourceLink link = doc.partMesh(i).tubeSource;
+    TubeSourceLink link = doc.partMesh(i).tubeSource;
     if (!link.active()) return {false, "Edit curve: this Part was not made from a kept curve (Tube from curve and Bake keep one)"};
-    const int k = doc.partIndex(link.curve);
+    int k = doc.partIndex(link.curve);
     if (!isKeptCurve(doc, k)) return {false, "Edit curve: the kept curve is gone"};
     UndoBatchScope batch;
     std::string note;
+    bool relinked = false;
+    if (movedAway(doc, i, k)) {
+        const int owner = tubeSourceTubeOf(doc, k);
+        if (owner != i) { // a moved copy of the tube: it gets a curve of its own, and the first tube keeps this one
+            const uint32_t tubeId = doc.parts[size_t(i)].id;
+            const TubeShape shape = doc.partMesh(k).tube;
+            const std::string name = doc.partMesh(i).tube.empty() ? doc.parts[size_t(i)].name + " source" : doc.parts[size_t(k)].name;
+            uint32_t own = 0;
+            withActive(doc, i, [&] { own = tubeKeepCurve(doc, shape, name); });
+            i = doc.partIndex(tubeId);
+            k = doc.partIndex(own);
+            if (i < 0 || !isKeptCurve(doc, k)) return {false, "Edit curve: the kept curve is gone"};
+            link.curve = own;
+            relinked = true;
+        }
+        if (!carryCurve(doc, i, k))
+            return {false, "Edit curve: this mirrored tube was moved off the mirror line, so its curve can't follow; undo the move first"};
+    }
     const uint64_t fp = shapeHash(doc, k);
-    const bool current = link.follow && doc.partMesh(i).tubeSource.meshHash == builtHash(doc.partMesh(i)) && link.fingerprint == fp;
+    const bool current = !relinked && link.follow && doc.partMesh(i).tubeSource.meshHash == builtHash(doc.partMesh(i)) && link.fingerprint == fp;
     if (!current) {
         Mesh fresh = sweepFrom(doc.partMesh(k).tube, link, false);
         if (fresh.triangleCount() == 0) return {false, "Edit curve: too long or too fine to sweep; fewer points or a thicker radius"};
-        const bool sculpted = doc.partMesh(i).tubeSource.meshHash != builtHash(doc.partMesh(i));
+        const bool sculpted = doc.partMesh(i).tubeSource.meshHash != builtHash(doc.partMesh(i)) && !sameSurface(doc.partMesh(i), fresh);
         seal(fresh, link, fp);
-        withActive(doc, i, [&] { doc.replaceMeshUndoable(std::move(fresh), "Edit curve"); });
+        fresh.frame = doc.partMesh(i).frame;
+        withActive(doc, i, [&] {
+            const PartFrame at = fresh.frame;
+            doc.replaceMeshUndoable(std::move(fresh), "Edit curve");
+            doc.mesh.frame = at;
+        });
         if (sculpted) note = "; the sculpting on it is replaced (select the tube and undo to bring it back)";
     }
     doc.parts[size_t(k)].visible = true;
@@ -193,14 +291,29 @@ int tubeSourceRefresh(Document& doc, bool dragging) {
     std::set<const PartData*> seen; // (linked Parts share one mesh)
     for (int i = 0; i < doc.partCount(); ++i) {
         Mesh& m = doc.partMesh(i);
-        if (!m.tubeSource.active() || !m.tubeSource.follow || !seen.insert(doc.parts[size_t(i)].data.get()).second) continue;
+        if (!m.tubeSource.active() || !seen.insert(doc.parts[size_t(i)].data.get()).second) continue;
         const TubeSourceLink s = m.tubeSource;
         const int k = doc.partIndex(s.curve);
         if (!isKeptCurve(doc, k) || k == i) {
+            if (!s.follow) continue;
             doc.addNotice("Tube \"" + doc.parts[size_t(i)].name + "\": its kept curve is gone, so it is a plain Part now");
             m.tubeSource = {};
             continue;
         }
+        if (movedAway(doc, i, k)) { // moved, turned or scaled as a whole (or that undone): the curve goes with it
+            if (tubeSourceTubeOf(doc, k) != i) continue; // (a moved copy: Edit curve gives it a curve of its own)
+            const bool inStep = shapeHash(doc, k) == s.fingerprint;
+            if (!carryCurve(doc, i, k) || !s.follow) continue;
+            Mesh& moved = doc.partMesh(i);
+            moved.tubeSource.meshHash = builtHash(moved);
+            if (inStep) moved.tubeSource.fingerprint = shapeHash(doc, k);
+            if (!s.baked) {
+                moved.tube = doc.partMesh(k).tube;
+                moved.tube.curve = false;
+            }
+            continue;
+        }
+        if (!s.follow) continue;
         if (builtHash(m) != s.meshHash) { // sculpted or painted: it is the user's now (Edit curve still goes back)
             m.tubeSource.follow = false;
             continue;

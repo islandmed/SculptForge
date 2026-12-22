@@ -1441,38 +1441,36 @@ void App::tubeRingRelease() {
         status_ = "Ring: drag a line across the model (it is a plane through the line and your view)";
         return;
     }
-    // The Part under the line: its middle, then its two ends (a curve or tube has no faces to slice); else the active Part.
+    // What the line crosses, tried every few pixels (a thin limb is found too); a curve or tube has no faces to slice.
     int part = -1;
-    RayHit hit;
     glm::vec3 seed(0.0f);
-    for (const float f : {0.5f, 0.0f, 1.0f, 0.25f, 0.75f}) {
-        const float x = first.x + (last.x - first.x) * f, y = first.y + (last.y - first.y) * f;
-        const int i = pickPart(x, y, &hit);
-        if (i < 0 || !doc_.partMesh(i).tube.empty() || doc_.partMesh(i).triangleCount() == 0) continue;
-        part = i;
-        seed = hit.position;
-        break;
+    const float dx = last.x - first.x, dy = last.y - first.y;
+    const auto under = [&](float f, int& i, glm::vec3& at) {
+        RayHit hit;
+        i = pickPart(first.x + dx * f, first.y + dy * f, &hit);
+        if (i < 0 || !doc_.partMesh(i).tube.empty() || doc_.partMesh(i).triangleCount() == 0) return false;
+        at = hit.position;
+        return true;
+    };
+    if (!tubeRingCross(std::hypot(dx, dy), 4.0f * uiScale_, under, part, seed)) {
+        status_ = "Ring: the line doesn't cross the model";
+        return;
     }
-    if (part < 0) {
-        if (doc_.mesh.triangleCount() == 0 || !doc_.mesh.tube.empty()) {
-            status_ = "Ring: drag the line across a model";
-            return;
-        }
-        part = doc_.activePart;
-    }
-    glm::vec3 oa, da, ob, db;
+    // The plane holds both ends' view rays (perspective) or the line and the view direction, so the ring lies where the line was drawn.
+    glm::vec3 oa, da, ob, db, om, dm;
     canvasRay(first.x, first.y, oa, da);
     canvasRay(last.x, last.y, ob, db);
+    canvasRay(first.x + 0.5f * dx, first.y + 0.5f * dy, om, dm);
     const glm::vec3 eye = camera_.position();
     const float depth = std::max(glm::distance(eye, camera_.target), 1e-3f);
     glm::vec3 point, normal;
-    if (!tubeRingPlane(oa + da * depth, ob + db * depth, tubeViewDir(), point, normal)) {
+    if (!tubeRingPlane(oa + da * depth, ob + db * depth, dm, point, normal)) {
         status_ = "Ring: the line runs along the view; drag it across the model";
         return;
     }
-    const float wpp = worldPerPixel(seed != glm::vec3(0.0f) ? seed : camera_.target);
+    const float wpp = worldPerPixel(seed);
     const float radius = std::max(tubeSizePx_ * (wpp > 0.0f ? wpp : 0.01f), 1e-5f);
-    const TubeSection section = tubeSectionLoop(doc_, part, point, normal, seed != glm::vec3(0.0f) ? &seed : nullptr, 0.15f * radius);
+    const TubeSection section = tubeSectionLoop(doc_, part, point, normal, &seed, 0.15f * radius);
     if (section.points.size() < 3) {
         status_ = section.error;
         return;

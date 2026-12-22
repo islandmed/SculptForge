@@ -340,3 +340,120 @@ TEST(tube_ring_symmetry_mirrors_a_loop_on_one_side_only) {
         CHECK(tris[1] == (offset == 0.0f ? tris[0] : 2 * tris[0]));
     }
 }
+
+namespace {
+
+bool nearPositions(const Mesh& a, const Mesh& b, float slack) {
+    if (a.positions.size() != b.positions.size()) return false;
+    for (size_t i = 0; i < a.positions.size(); ++i)
+        if (glm::distance(a.positions[i], b.positions[i]) > slack) return false;
+    return true;
+}
+
+} // namespace
+
+// Invariant: a baked tube moved, turned or scaled as a whole stays exactly where it was put when its curve is edited.
+TEST(tube_source_invariant_edit_curve_leaves_a_moved_tube_where_it_is) {
+    struct Move {
+        const char* key;
+        const char* value;
+    };
+    for (const char* profile : {"round", "square"})
+        for (const Move move : {Move{"translate", "0.5,2,-1"}, Move{"rotate", "20,35,90"}, Move{"scale", "2,2,2"}}) {
+            Document doc;
+            CommandRegistry reg;
+            addTube(doc, reg, "0,0,0 1,1,0 2,0,0 3,1,0", "T");
+            CHECK(reg.execute(doc, "tube_set", {{"profile", std::string(profile)}}).ok);
+            CHECK(reg.execute(doc, "tube_bake").ok);
+            doc.selectPart(doc.findPart("T"));
+            const Mesh drawn = doc.mesh;
+            const vec3 first = doc.partMesh(keptCurveOf(doc, doc.findPart("T"))).tube.points[0].position;
+            CHECK(reg.execute(doc, "transform", {{move.key, std::string(move.value)}, {"masked", false}}).ok);
+            const Mesh moved = doc.mesh;
+            CHECK(!nearPositions(moved, drawn, 0.05f));
+            CHECK(reg.execute(doc, "tube_edit_curve", {{"part", std::string("T")}}).ok);
+            CHECK(nearPositions(doc.partMesh(doc.findPart("T")), moved, 2e-3f));
+            CHECK(glm::distance(doc.mesh.tube.points[0].position, first) > 0.05f); // the curve went along
+            // The curve edits the tube where it is now: its far end stays put when the first point is dragged.
+            CHECK(reg.execute(doc, "tube_set_point", {{"index", 0.0}, {"radius", doc.mesh.tube.points[0].radius * 1.5f}}).ok);
+            const Mesh& after = doc.partMesh(doc.findPart("T"));
+            CHECK(after.tubeSource.follow);
+            TubeShape swept = doc.partMesh(keptCurveOf(doc, doc.findPart("T"))).tube;
+            swept.curve = false;
+            CHECK(samePositions(after, tubeMesh(swept)));
+        }
+}
+
+TEST(tube_source_a_moved_tube_keeps_following_and_undo_brings_the_curve_back) {
+    Document doc;
+    CommandRegistry reg;
+    addTube(doc, reg, "0,0,0 1,1,0 2,0,0", "T");
+    CHECK(reg.execute(doc, "tube_bake").ok);
+    doc.selectPart(doc.findPart("T"));
+    const auto first = [&] { return doc.partMesh(keptCurveOf(doc, doc.findPart("T"))).tube.points[0].position; };
+    CHECK(reg.execute(doc, "transform", {{"translate", std::string("0,3,0")}, {"masked", false}}).ok);
+    CHECK(glm::distance(first(), vec3(0, 3, 0)) < 1e-5f && doc.partMesh(doc.findPart("T")).tubeSource.follow);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(glm::distance(first(), vec3(0, 0, 0)) < 1e-5f && doc.partMesh(doc.findPart("T")).tubeSource.follow);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(glm::distance(first(), vec3(0, 3, 0)) < 1e-5f);
+    // Saved and loaded, then turned: the curve still knows where the tube was.
+    const std::string path = tempPath("sf_tube_source_moved.sfproj");
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    std::filesystem::remove(path);
+    CHECK(tubeSourceRefresh(back) == 0);
+    back.selectPart(back.findPart("T"));
+    CHECK(reg.execute(back, "transform", {{"translate", std::string("0,-3,0")}, {"masked", false}}).ok);
+    CHECK(glm::distance(back.partMesh(keptCurveOf(back, back.findPart("T"))).tube.points[0].position, vec3(0)) < 1e-4f);
+}
+
+TEST(tube_source_a_moved_copy_leaves_the_first_tubes_curve_alone) {
+    Document doc;
+    CommandRegistry reg;
+    addTube(doc, reg, "0,0,0 1,1,0 2,0,0", "T");
+    CHECK(reg.execute(doc, "tube_bake").ok);
+    doc.selectPart(doc.findPart("T"));
+    CHECK(reg.execute(doc, "part_duplicate").ok);
+    const int copy = doc.activePart;
+    const std::string copyName = doc.parts[size_t(copy)].name;
+    CHECK(copy != doc.findPart("T"));
+    CHECK(reg.execute(doc, "transform", {{"translate", std::string("0,3,0")}, {"masked", false}}).ok);
+    CHECK(glm::distance(doc.partMesh(keptCurveOf(doc, doc.findPart("T"))).tube.points[0].position, vec3(0)) < 1e-5f);
+    CHECK(reg.execute(doc, "tube_edit_curve", {{"part", copyName}}).ok);
+    CHECK(glm::distance(doc.mesh.tube.points[0].position, vec3(0, 3, 0)) < 1e-4f);
+    CHECK(doc.partMesh(doc.findPart(copyName)).tubeSource.curve != doc.partMesh(doc.findPart("T")).tubeSource.curve);
+}
+
+// Invariant: a limb anywhere along the drawn line is found, and a line that crosses nothing makes nothing.
+TEST(tube_ring_invariant_the_whole_line_is_tested) {
+    const float length = 600.0f;
+    for (float at = 0.02f; at < 0.97f; at += 0.013f) { // a limb 8 pixels wide anywhere on the line
+        int part = -1;
+        vec3 hit(0.0f);
+        const bool found = tubeRingCross(
+            length, 4.0f,
+            [&](float f, int& p, vec3& h) {
+                if (std::abs(f - at) * length > 4.0f) return false;
+                p = 2, h = vec3(f, 0, 0);
+                return true;
+            },
+            part, hit);
+        CHECK(found && part == 2 && std::abs(hit.x - at) * length <= 4.0f);
+    }
+    int part = -1;
+    vec3 hit(0.0f);
+    CHECK(!tubeRingCross(length, 4.0f, [](float, int&, vec3&) { return false; }, part, hit));
+    // Two crossings: the one in the middle of the line.
+    CHECK(tubeRingCross(
+        length, 4.0f,
+        [](float f, int& p, vec3& h) {
+            p = f < 0.1f ? 0 : 1;
+            h = vec3(f, 0, 0);
+            return f < 0.1f || (f > 0.4f && f < 0.55f);
+        },
+        part, hit));
+    CHECK(part == 1 && hit.x > 0.4f && hit.x < 0.55f);
+}

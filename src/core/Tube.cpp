@@ -1760,6 +1760,12 @@ Json tubeToJson(const TubeShape& s) {
     if (s.strands != 3) out.set("strands", double(s.strands));
     if (s.curve) out.set("curve", true);
     if (s.straight) out.set("straight", true);
+    if (s.placedLinear != glm::mat3(1.0f) || s.placedOrigin != vec3(0.0f)) {
+        Json at = Json::array();
+        for (int k = 0; k < 9; ++k) at.push(double(s.placedLinear[k / 3][k % 3]));
+        for (int k = 0; k < 3; ++k) at.push(double(s.placedOrigin[k]));
+        out.set("placed", std::move(at));
+    }
     if (glm::length(s.up) > 0.0f) {
         Json up = Json::array();
         for (int k = 0; k < 3; ++k) up.push(double(s.up[k]));
@@ -1796,6 +1802,18 @@ TubeShape tubeFromJson(const Json& json) {
     s.strands = int(json["strands"].asNumber(3.0));
     s.curve = json["curve"].asBool(false);
     s.straight = json["straight"].asBool(false);
+    if (const Json& at = json["placed"]; at.isArray() && at.size() == 12) {
+        float v[12];
+        bool good = true;
+        for (int k = 0; k < 12; ++k) {
+            v[k] = float(at[size_t(k)].asNumber(NAN));
+            good = good && std::isfinite(v[k]) && std::abs(v[k]) <= 1.0e9f;
+        }
+        if (good) {
+            for (int k = 0; k < 9; ++k) s.placedLinear[k / 3][k % 3] = v[k];
+            s.placedOrigin = vec3(v[9], v[10], v[11]);
+        }
+    }
     if (const Json& up = json["up"]; up.isArray() && up.size() == 3)
         s.up = vec3(float(up[0].asNumber(NAN)), float(up[1].asNumber(NAN)), float(up[2].asNumber(NAN)));
     s.taperStart = float(json["taper_start"].asNumber(0.0));
@@ -2210,6 +2228,8 @@ void registerTubeCommands(CommandRegistry& reg) {
                  const bool keep = argBool(a, "keep_curve", true);
                  UndoBatchScope batch; // (the kept curve and the tube are one undo step)
                  const std::string name = doc.activePartInfo().name;
+                 s.placedLinear = doc.mesh.frame.linear;
+                 s.placedOrigin = doc.mesh.frame.origin;
                  const uint32_t kept = keep ? tubeKeepCurve(doc, s, name + " source") : 0;
                  CommandResult r = tubeEdit(doc, s, "Tube from curve");
                  if (r.ok && kept) {
@@ -2301,7 +2321,9 @@ void registerTubeCommands(CommandRegistry& reg) {
                  if (doc.mesh.tube.curve) return {false, "Tube: a curve is a guide line; tube_from_curve makes it a tube to bake"};
                  const bool uniform = argBool(a, "uniform", false);
                  Mesh m = uniform ? tubeSweep(doc.mesh.tube, true) : doc.mesh;
-                 const TubeShape shape = doc.mesh.tube;
+                 TubeShape shape = doc.mesh.tube;
+                 shape.placedLinear = doc.mesh.frame.linear; // (the kept curve follows the Part from here)
+                 shape.placedOrigin = doc.mesh.frame.origin;
                  const uint32_t had = doc.mesh.tubeSource.curve;
                  m.tube = {};
                  m.tubeSource = {};

@@ -311,8 +311,9 @@ Part show, but a plain drag always draws a new tube, even over a dot: hold <kbd>
 With **Draw Tube** on, hold <kbd>Shift</kbd> and drag a line across the model (or press **Ring round model**, then a plain drag does it).
 A plane through that line and your view direction slices the model, and the closed section it makes (over the back, all the way round)
 becomes the curve or tube, lying just outside the skin. Release to make it; <kbd>Esc</kbd> or a drag shorter than a click makes nothing.
-It follows **Size**, **Point spacing**, the Shape settings and **Result > Curve** like a drawn stroke, and it is one undo step. Only the
-Part under the line is sliced (the first the line crosses, else the active one), and a section with a hole in the model is refused. The
+It follows **Size**, **Point spacing**, the Shape settings and **Result > Curve** like a drawn stroke, and it is one undo step. Only what
+the drawn line crosses is ringed (a thin arm too); crossing several things, the one nearest the middle of the line. A line that crosses
+nothing makes nothing, and a section with a hole in the model is refused. The
 `tube_ring` command does the same from a plane (`plane_point`, `plane_normal`). With **X** symmetry, a ring round one side (an arm) is
 mirrored to the other; a ring that crosses the middle stays a single ring.
 
@@ -331,7 +332,9 @@ for each end. Tick **Even edges** first to bake it in triangles of one size inst
 **Keep curve** (on by default, next to Bake and **Tube from curve**) leaves the curve behind as a hidden Curve Part in a **Curves** folder in
 the Parts list, with every Shape and Ends setting it had. Select the tube and press **Edit curve** at the top of Tool > Tube: the curve shows
 and is selected, and while you move, add or resize its points, change **Shape**, **Ends**, **Taper** or the modifiers, or **Edge**
-(the resolution), the tube is swept again from it (undo and redo follow too). **Back to the tube** hides the curve again. A tube follows its
+(the resolution), the tube is swept again from it (undo and redo follow too). **Back to the tube** hides the curve again. Moving, turning
+or scaling the whole tube takes its curve along, so it stays where you put it (a mirrored tube moved off its mirror line can't; undo
+the move to edit its curve). A copy of the tube that you move gets a curve of its own when you press **Edit curve** on it. A tube follows its
 curve until you sculpt or paint it; after that it is yours and stays as it is, and **Edit curve** on it sweeps it again on purpose (the
 sculpting is replaced; select the tube and undo to get it back). A tube baked with **Even edges** is swept again in even triangles. Untick
 **Keep curve** to bake as before. Projects save the link; delete the kept curve and the tube becomes a plain Part. Commands: `tube_bake` and

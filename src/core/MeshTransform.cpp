@@ -372,6 +372,7 @@ static PartFrame movedFrame(const PartFrame& frame, const MeshTransform& t) {
         out.axes = glm::mat3(x, glm::cross(z, x), z);
     }
     out.origin = t.apply(frame.origin);
+    out.linear = glm::mat3(t.matrix()) * frame.linear;
     const float volume = std::abs(t.scale.x * t.scale.y * t.scale.z);
     if (volume != 1.0f && std::isfinite(volume) && volume > 0.0f) out.scale = frame.scale * std::cbrt(volume);
     return out;

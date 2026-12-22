@@ -155,7 +155,11 @@ TubeSection tubeSectionLoop(const Document& doc, int part, const vec3& planePoin
         float score;
         if (seed) {
             score = std::numeric_limits<float>::max();
-            for (const uint32_t v : loops[li]) score = std::min(score, glm::distance(pts[v].position, *seed));
+            for (size_t i = 0; i < loops[li].size(); ++i) { // (to the loop's line, not only its points: a coarse mesh)
+                const vec3 a = pts[loops[li][i]].position, ab = pts[loops[li][(i + 1) % loops[li].size()]].position - a;
+                const float t = glm::clamp(glm::dot(*seed - a, ab) / std::max(glm::dot(ab, ab), 1e-20f), 0.0f, 1.0f);
+                score = std::min(score, glm::distance(a + ab * t, *seed));
+            }
             if (score < bestScore) bestScore = score, best = li;
         } else {
             score = loopLength(loops[li]);
@@ -166,6 +170,34 @@ TubeSection tubeSectionLoop(const Document& doc, int part, const vec3& planePoin
     out.points.reserve(loop.size());
     for (const uint32_t v : loop) out.points.push_back(pts[v].position + pts[v].normal * outward);
     return out;
+}
+
+bool tubeRingCross(float length, float step, const std::function<bool(float, int&, vec3&)>& pick, int& part, vec3& hit) {
+    if (!(length > 0.0f) || !(step > 0.0f)) return false;
+    const int samples = std::max(2, int(std::ceil(std::min(length / step, 4000.0f))) + 1);
+    std::vector<vec3> run;
+    int runPart = -1, runStart = 0;
+    float best = std::numeric_limits<float>::max();
+    for (int i = 0; i <= samples; ++i) {
+        int p = -1;
+        vec3 at(0.0f);
+        if (i == samples || !pick(float(i) / float(samples - 1), p, at)) p = -1;
+        if (p != runPart) {
+            if (runPart >= 0) {
+                const float middle = 0.5f * float(runStart + i - 1) / float(samples - 1);
+                if (std::abs(middle - 0.5f) < best) {
+                    best = std::abs(middle - 0.5f);
+                    part = runPart;
+                    hit = run[run.size() / 2];
+                }
+            }
+            run.clear();
+            runPart = p;
+            runStart = i;
+        }
+        if (p >= 0) run.push_back(at);
+    }
+    return best < std::numeric_limits<float>::max();
 }
 
 bool tubeRingPlane(const vec3& a, const vec3& b, const vec3& view, vec3& point, vec3& normal) {

@@ -9,6 +9,7 @@
 
 #include "core/Mesh.h"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,12 @@ struct TubeSection {
 // don't count. A section that stays open (a hole in the model) is not a ring: `error` says so.
 TubeSection tubeSectionLoop(const Document& doc, int part, const glm::vec3& planePoint, const glm::vec3& planeNormal,
                             const glm::vec3* seed = nullptr, float outward = 0.0f);
+
+// What the drawn line crosses: pick(f, part, hit) says which Part lies under the point a fraction f along the line (false:
+// none), asked every `step` of the line's `length` (pixels). Each stretch of one Part is a crossing; with several, the one
+// nearest the line's middle. `part` and `hit` (a surface point under it, on the section's loop) are that crossing's.
+// False when the line crosses nothing.
+bool tubeRingCross(float length, float step, const std::function<bool(float f, int& part, glm::vec3& hit)>& pick, int& part, glm::vec3& hit);
 
 // A drag line on screen to a plane: through the world points `a` and `b` of the line, containing the view direction `view`.
 // False when the line is too short or lies along the view.
