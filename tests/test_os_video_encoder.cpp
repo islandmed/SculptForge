@@ -165,7 +165,9 @@ TEST(os_video_without_media_foundation_takes_the_ffmpeg_way) {
     CHECK(!enc.start(spec, error));
     CHECK(error.find("needs ffmpeg") != std::string::npos);
     CHECK(error.find("Media Feature Pack") != std::string::npos);
-    CHECK(logged.size() == 1 && logged[0].find("trying ffmpeg") != std::string::npos);
+    CHECK(logged.size() == 2); // (ffmpeg was tried, and there is none either: said once, as the error)
+    CHECK(!logged.empty() && logged[0].find("trying ffmpeg") != std::string::npos);
+    CHECK(!logged.empty() && logged.back() == error);
     setMediaFoundationMissingForTest(false);
     CHECK(mediaFoundationPresent()); // (the runner is not an N edition)
     setEnvVar("SCULPTFORGE_FFMPEG", "");
