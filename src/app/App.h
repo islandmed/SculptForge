@@ -5290,6 +5290,9 @@ private:
     float spaceMouseQuiet_ = 1e9f;
     Uint64 spaceMouseReadNs_ = 0;
     bool spaceMouseEcho(const SDL_Event& e) const;
+    // A model that never reports its release leaves the last push latched in SDL: the watch (core/SpaceMouse.h) sees
+    // the axes stand bit-identical for kSpaceMouseReportTimeout and then reads the cap as let go.
+    SpaceMouseReportWatch spaceMouseWatch_;
     // ---- end SpaceMouse ----
     // ---- Controller buttons (Controller.cpp, core/Controller.h, docs/guide/shortcuts.md) ----
     // Any button of a game controller (SDL's gamepad API: a trigger counts once pulled past half way) or of the

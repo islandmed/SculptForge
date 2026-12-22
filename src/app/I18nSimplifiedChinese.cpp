@@ -3950,6 +3950,10 @@ constexpr Entry kSimplifiedChinese[] = {
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",
      "在雕刻、绘制或遮罩时，SpaceMouse 不会移动视图，其按钮也不起作用，因此放在控制帽上的手绝不会让笔下的模型移动。关"
      "闭：笔触进行中视图也会旋转。"},
+    {"Stop when the cap stops reporting",
+     "帽盖停止上报时停止"},
+    {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
+     "部分较旧的型号不会上报帽盖已松开,导致视图以最后的速度持续移动。开启:帽盖的六个轴整整三分之一秒完全没有变化时,视为已松开。关闭:始终以最后一次上报为准。"},
     {"Only the direction you push the most moves the view: a twist doesn't also pan a little.",
      "只有推力最大的方向会移动视图：扭转时不会顺带平移一点。"},
     {"Move the view the other way for this push or turn of the cap.", "对控制帽的此推力或扭转，反向移动视图。"},

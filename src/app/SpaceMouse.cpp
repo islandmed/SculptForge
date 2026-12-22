@@ -94,6 +94,7 @@ void App::spaceMouseScan(bool retry) {
         spaceMouseName_ = name && *name ? name : "SpaceMouse";
         spaceMouseButtonCount_ = std::max(SDL_GetNumJoystickButtons(j), 0);
         spaceMouseAxes_ = {};
+        spaceMouseWatch_.reset();
         spaceMouseReported_ = false;
         SDL_Log("SpaceMouse: %s (%04x:%04x, %d buttons)", spaceMouseName_.c_str(), SDL_GetJoystickVendor(j),
                 SDL_GetJoystickProduct(j), spaceMouseButtonCount_);
@@ -108,6 +109,7 @@ void App::spaceMouseClose() {
     spaceMouseName_.clear();
     spaceMouseButtonCount_ = 0;
     spaceMouseAxes_ = {};
+    spaceMouseWatch_.reset();
     spaceMouseMoving_ = spaceMousePushed_ = false;
 }
 
@@ -122,7 +124,8 @@ std::array<float, kSmAxes> readAxes(SDL_Joystick* j) {
 
 bool App::spaceMouseDeflected() const {
     if (!spaceMouse_) return false;
-    return spaceMouseMotion(readAxes(spaceMouse_), 1.0f / 60.0f, uiPrefs_.spaceMouse).any();
+    const SpaceMouseSettings& s = uiPrefs_.spaceMouse;
+    return spaceMouseMotion(spaceMouseWatch_.peek(readAxes(spaceMouse_), s.releaseTimeout), 1.0f / 60.0f, s).any();
 }
 
 void App::spaceMouseEvent(const SDL_Event& e) {
@@ -182,10 +185,12 @@ void App::updateSpaceMouse(float dt) {
         }
         return;
     }
-    spaceMouseAxes_ = readAxes(spaceMouse_);
-    if (spaceMouseStirred(spaceMouseAxes_, uiPrefs_.spaceMouse)) spaceMouseQuiet_ = 0.0f;
-    for (float v : spaceMouseAxes_) spaceMouseReported_ = spaceMouseReported_ || v != 0.0f;
     const SpaceMouseSettings& s = uiPrefs_.spaceMouse;
+    const std::array<float, kSmAxes> raw = readAxes(spaceMouse_);
+    for (float v : raw) spaceMouseReported_ = spaceMouseReported_ || v != 0.0f;
+    // What the device last said, unless it has said nothing at all for so long that the cap must have been let go.
+    spaceMouseAxes_ = spaceMouseWatch_.update(raw, dt, s.releaseTimeout);
+    if (spaceMouseStirred(spaceMouseAxes_, s)) spaceMouseQuiet_ = 0.0f;
     const SpaceMouseMotion m = spaceMouseMotion(spaceMouseAxes_, dt, s);
     spaceMousePushed_ = m.any();
     if (spaceMouseHeld()) return; // (the axes above still show in Preferences)
@@ -264,7 +269,8 @@ bool App::spaceMouseEcho(const SDL_Event& e) const {
     // (The cap as it is now, too: the echo of its first push comes in the same batch of events as the push, before
     // the frame reads the axes.)
     if (!spaceMouse_) return false;
-    if (spaceMousePushed_ || spaceMouseStirred(readAxes(spaceMouse_), uiPrefs_.spaceMouse)) return true;
+    const SpaceMouseSettings& s = uiPrefs_.spaceMouse;
+    if (spaceMousePushed_ || spaceMouseStirred(spaceMouseWatch_.peek(readAxes(spaceMouse_), s.releaseTimeout), s)) return true;
     // Only the scrolling may trail the cap: a mouse picked up as the cap is let go moves the cursor at once.
     if (e.type != SDL_EVENT_MOUSE_WHEEL) return false;
     // (Plus the time since that read: a loop that slept while idle reads the cap again only after this event.)
@@ -383,6 +389,12 @@ void App::drawSpaceMouseSection() {
     ui::HelpText("Hold during strokes", nullptr,
                  "While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so "
                  "a hand resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",
+                 path);
+    ui::Checkbox("Stop when the cap stops reporting##spacemouse.release_timeout", &s.releaseTimeout);
+    ui::HelpText("Stop when the cap stops reporting", nullptr,
+                 "Some older models never report that the cap was let go, so the view would drift on at the last speed. "
+                 "On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is "
+                 "trusted for ever.",
                  path);
     ui::Checkbox("Dominant axis##spacemouse.dominant", &s.dominant);
     ui::HelpText("Dominant axis", nullptr,

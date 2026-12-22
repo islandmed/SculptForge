@@ -295,6 +295,9 @@ pen while they turn the view, and that works best, but you don't have to.
 - **Hold during strokes** (on by default): while you sculpt, paint or mask, the SpaceMouse leaves the view alone and
   its buttons do nothing, so a hand resting on the cap never moves the model under the pen. Turn it off to turn
   the view mid-stroke.
+- **Stop when the cap stops reporting** (on by default): some older models never tell the computer that the cap
+  was let go, which would leave the view drifting at the last speed. A cap whose six axes have not changed at all
+  for a third of a second counts as let go. Turn it off only if a very steady push stops the view.
 - **Dominant axis**: only the direction you push the most moves the view, so a twist doesn't also pan a little.
 - **Invert**: reverse any of the six moves (Pan X, Zoom, Pan Y, Tilt, Roll, Spin). If a direction feels wrong on
   your model of SpaceMouse, flip it here.
