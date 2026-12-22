@@ -4,12 +4,14 @@
 
 > **In short:**
 > - Shows **SculptForge**, your time in it and one word, **Sculpting**, **Painting** or **Idle**, on your Discord profile.
-> - On by default for new installs on Windows, macOS and Linux; turn it off in **Edit > Preferences > Integrations**.
+> - New installs on macOS and Linux start with it on; the Windows installer asks. Turn it off in
+>   **Edit > Preferences > Integrations**.
 > - Nothing else is sent: no file names, folders, Part names, user name or model details.
 
 Let your Discord friends see that you're sculpting. Discord's profile and member list then show **SculptForge**,
-its icon, how long you've been at it and one word for what you're doing. It's on by default for new installs on a
-computer. If you already had SculptForge, your setting stays as it was, and a studio's setup leaves it off.
+its icon, how long you've been at it and one word for what you're doing. New installs on macOS and Linux start with it on. On Windows the installer asks
+(ticked by default); installs without that page (silent, winget, Scoop, the portable zip) start with it off. If you
+already had SculptForge, your setting stays as it was, and a studio's setup leaves it off.
 
 ## Switch it on or off
 

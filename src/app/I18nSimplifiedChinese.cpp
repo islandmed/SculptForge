@@ -2709,8 +2709,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Show SculptForge on Discord", "在 Discord 上显示 SculptForge"},
     {"Your Discord profile shows SculptForge, its icon, the time since you started it and one word for what you're "
      "doing: Sculpting, Painting or Idle. Sent only to the Discord app on this computer, which shows it to your "
-     "friends. Needs the Discord app running. On by default for new desktop installs.",
-     "您的 Discord 个人资料会显示 SculptForge、其图标、启动后的经过时间，以及代表当前操作的一个词: Sculpting、Painting 或 Idle。仅发送至此计算机上的 Discord 应用并向好友展示。需要 Discord 应用保持运行。在电脑上全新安装时默认开启。"},
+     "friends. Needs the Discord app running. New installs on macOS and Linux start with it on; the Windows installer asks.",
+     "您的 Discord 个人资料会显示 SculptForge、其图标、启动后的经过时间，以及代表当前操作的一个词: Sculpting、Painting 或 Idle。仅发送至此计算机上的 Discord 应用并向好友展示。需要 Discord 应用保持运行。在 macOS 和 Linux 上全新安装时默认开启；Windows 安装程序会询问。"},
     {"Shown on your Discord profile: SculptForge, its icon, the time since you started it, and Sculpting, Painting "
      "or Idle (nothing done for five minutes). Sent only to the Discord app on this computer. Nothing else: no "
      "file names, folders, Part names, user name or model details.",

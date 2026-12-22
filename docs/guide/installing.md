@@ -164,6 +164,13 @@ To build the Flatpak yourself from the source, install `flatpak` and `flatpak-bu
 Windows is where most SculptForge artists work. The notes below cover the first start, pen tablets and screen
 scaling.
 
+### Installer choices
+
+The installer has one page with two boxes, both ticked: **Check for updates once a day** and
+**[Show SculptForge on Discord](discord.md)** (for a new installation; a saved setting is kept). A silent install
+(`/S`, as winget does) shows no page: update checks are on and Discord is off. To turn it on, add `/DISCORD=1` (before
+`/D=`, if you give an install folder). Scoop and the portable zip have no installer, so Discord starts off.
+
 ### SmartScreen
 
 The builds are not code-signed yet, so the first start may show "Windows protected your PC".

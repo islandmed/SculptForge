@@ -3000,8 +3000,8 @@ constexpr Entry kSpanish[] = {
     {"Show SculptForge on Discord", "Mostrar SculptForge en Discord"},
     {"Your Discord profile shows SculptForge, its icon, the time since you started it and one word for what you're "
      "doing: Sculpting, Painting or Idle. Sent only to the Discord app on this computer, which shows it to your "
-     "friends. Needs the Discord app running. On by default for new desktop installs.",
-     "Tu perfil de Discord muestra SculptForge, su icono, el tiempo desde que lo iniciaste y una palabra para lo que estás haciendo: Sculpting, Painting o Idle. Se envía solo a la aplicación de Discord de este equipo, que lo muestra a tus amigos. Necesita la aplicación de Discord abierta. Activado por defecto en las instalaciones nuevas de escritorio."},
+     "friends. Needs the Discord app running. New installs on macOS and Linux start with it on; the Windows installer asks.",
+     "Tu perfil de Discord muestra SculptForge, su icono, el tiempo desde que lo iniciaste y una palabra para lo que estás haciendo: Sculpting, Painting o Idle. Se envía solo a la aplicación de Discord de este equipo, que lo muestra a tus amigos. Necesita la aplicación de Discord abierta. Las instalaciones nuevas en macOS y Linux empiezan con esto activado; el instalador de Windows lo pregunta."},
     {"Shown on your Discord profile: SculptForge, its icon, the time since you started it, and Sculpting, Painting "
      "or Idle (nothing done for five minutes). Sent only to the Discord app on this computer. Nothing else: no "
      "file names, folders, Part names, user name or model details.",

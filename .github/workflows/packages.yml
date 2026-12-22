@@ -689,6 +689,13 @@ jobs:
           $u = Start-Process "$dir\Uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait -PassThru
           if ($u.ExitCode -ne 0) { throw "silent uninstall exited $($u.ExitCode)" }
           if (Test-Path "$dir\bin\installer.json") { throw 'the uninstaller left bin\installer.json behind' }
+          if ($j.discord_presence -ne $false) { throw 'a silent install turned Show SculptForge on Discord on' }
+          $p = Start-Process (Get-ChildItem build\SculptForge-*-windows-*.exe).FullName -ArgumentList '/S', '/DISCORD=1', "/D=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "silent install with /DISCORD=1 exited $($p.ExitCode)" }
+          $j = Get-Content "$dir\bin\installer.json" -Raw | ConvertFrom-Json
+          if ($j.discord_presence -ne $true) { throw "installer.json after /DISCORD=1: $($j | ConvertTo-Json -Compress)" }
+          $u = Start-Process "$dir\Uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "silent uninstall exited $($u.ExitCode)" }
       - name: Portable marker (portable.txt beside the zip's sculptforge.exe, so its data stays in its own folder; the installer is untouched)
         shell: pwsh
         run: |

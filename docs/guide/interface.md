@@ -136,7 +136,7 @@ setting is then locked. See [Studios](studios.md#environment-variables).
 
 ## What leaves your computer
 
-Your sculpt never does. [Show SculptForge on Discord](discord.md), on for new desktop installs, tells the Discord app
+Your sculpt never does. [Show SculptForge on Discord](discord.md), when on, tells the Discord app
 on this computer only that you're sculpting, painting or idle; Discord shows it on your profile. An AI feature sends only the request below, only when you press its button. The first time a
 service on someone else's computer would receive anything, the panel says what is sent, to which address and who pays,
 and nothing goes until you press **Allow and generate** (**Allow and create** in the AI Brush), asked once per service.
