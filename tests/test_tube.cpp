@@ -2964,3 +2964,107 @@ TEST(tube_bake_low_poly_invariant_follows_the_curve_and_a_loop_is_watertight) {
     CHECK(reg2.execute(loop, "tube_bake", {{"low_poly", true}, {"rings", 100000.0}, {"segments", 1.0}}).ok);
     CHECK(loop.mesh.quadCount() == size_t(kTubeQuadRingsMax * kTubeQuadSegmentsMin));
 }
+
+namespace {
+// The direction (degrees, 0..180) of a ribbon's width across a tube that runs along +X, at the given x.
+float ribbonAngle(const Mesh& m, float x) {
+    float best = 0.0f, angle = 0.0f;
+    for (const vec3& p : m.positions) {
+        if (std::abs(p.x - x) > 0.02f) continue;
+        const float r = std::hypot(p.y, p.z);
+        if (r > best) best = r, angle = std::atan2(p.z, p.y) * 180.0f / 3.14159265f;
+    }
+    return std::fmod(angle + 360.0f, 180.0f);
+}
+float turnBetween(float a, float b) {
+    const float d = std::fmod(std::abs(a - b), 180.0f);
+    return std::min(d, 180.0f - d);
+}
+float farthest(const Mesh& a, const Mesh& b) {
+    if (a.positions.size() != b.positions.size()) return 1e9f;
+    float worst = 0.0f;
+    for (size_t i = 0; i < a.positions.size(); ++i) worst = std::max(worst, glm::distance(a.positions[i], b.positions[i]));
+    return worst;
+}
+const char* kStraight = "0,0,0,0.1 1,0,0,0.1 2,0,0,0.1";
+} // namespace
+
+TEST(tube_spiral_invariant_a_points_twist_turns_the_section_there_and_blends_to_its_neighbours) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string(kStraight)}, {"profile", std::string("ribbon")}}).ok);
+    doc.selectPart(1);
+    const float at0 = ribbonAngle(doc.mesh, 0.0f);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"twist", 60.0}}).ok);
+    CHECK(doc.mesh.tube.along == TubeShape::Along::Points);
+    CHECK(turnBetween(ribbonAngle(doc.mesh, 0.0f), at0) < 3.0f);  // the other points keep theirs
+    CHECK(turnBetween(ribbonAngle(doc.mesh, 2.0f), at0) < 3.0f);
+    CHECK(std::abs(turnBetween(ribbonAngle(doc.mesh, 1.0f), at0) - 60.0f) < 4.0f);
+    CHECK(std::abs(turnBetween(ribbonAngle(doc.mesh, 0.5f), at0) - 30.0f) < 6.0f); // half way
+    CHECK(watertight(doc.mesh) && oriented(doc.mesh));
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.mesh.tube.along == TubeShape::Along::Whole);
+}
+
+TEST(tube_spiral_invariant_changing_where_the_values_sit_keeps_the_look) {
+    for (const char* profile : {"ribbon", "rope", "braid", "sleeve"}) {
+        Document doc;
+        CommandRegistry reg;
+        CHECK(reg.execute(doc, "tube_new", {{"points", std::string(kStraight)}, {"profile", std::string(profile)}, {"twist", 90.0}, {"spread", 0.7}}).ok);
+        doc.selectPart(1);
+        const Mesh whole = doc.mesh;
+        for (const char* along : {"ends", "points", "ends", "whole"}) {
+            CHECK(reg.execute(doc, "tube_set", {{"along", std::string(along)}}).ok);
+            CHECK(farthest(doc.mesh, whole) < 1e-4f);
+        }
+        CHECK(std::abs(doc.mesh.tube.twist - 90.0f) < 1e-3f);
+    }
+}
+
+TEST(tube_spiral_invariant_spread_from_start_to_end_opens_the_strands_and_saves) {
+    for (const char* profile : {"rope", "braid"}) {
+        Document doc;
+        CommandRegistry reg;
+        CHECK(reg.execute(doc, "tube_new", {{"points", std::string(kStraight)}, {"profile", std::string(profile)}, {"strands", 3.0}}).ok);
+        doc.selectPart(1);
+        CHECK(reg.execute(doc, "tube_set", {{"along", std::string("ends")}, {"spread", 0.1}, {"spread_end", 0.9}}).ok);
+        CHECK(watertight(doc.mesh) && oriented(doc.mesh));
+        // Strands packed at the start are thicker than strands spread apart at the end: the outline stays inside the radius.
+        float outer = 0.0f;
+        for (const vec3& p : doc.mesh.positions) outer = std::max(outer, std::hypot(p.y, p.z));
+        CHECK(outer < 0.101f);
+        const TubeShape back = tubeFromJson(tubeToJson(doc.mesh.tube));
+        CHECK(back.along == TubeShape::Along::Ends && back.spreadEnd == doc.mesh.tube.spreadEnd && back.spread == doc.mesh.tube.spread);
+    }
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string(kStraight)}, {"profile", std::string("ribbon")}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 2.0}, {"twist", 45.0}, {"spread", 0.9}}).ok);
+    const TubeShape back = tubeFromJson(tubeToJson(doc.mesh.tube));
+    CHECK(back.along == TubeShape::Along::Points && back.points[2].twist == 45.0f && back.points[2].spread == 0.9f);
+    // Resampled points keep the twist at their place.
+    CHECK(reg.execute(doc, "tube_resample", {{"count", 5.0}}).ok);
+    CHECK(std::abs(doc.mesh.tube.points[4].twist - 45.0f) < 1e-3f);
+    CHECK(std::abs(doc.mesh.tube.points[3].twist - 22.5f) < 1e-3f);
+    // An inserted point sits half way between its neighbours' values.
+    CHECK(reg.execute(doc, "tube_insert_point", {{"index", 3.0}}).ok);
+    CHECK(std::abs(doc.mesh.tube.points[4].twist - 33.75f) < 1e-3f);
+}
+
+TEST(tube_subdivide_invariant_halves_the_edges_before_bake_and_stays_watertight) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string(kStraight)}}).ok);
+    doc.selectPart(1);
+    size_t last = doc.mesh.triangleCount();
+    for (int levels = 1; levels <= kTubeMaxSubdiv; ++levels) {
+        CHECK(reg.execute(doc, "tube_set", {{"subdiv", double(levels)}}).ok);
+        CHECK(doc.mesh.triangleCount() > 3 * last);
+        CHECK(watertight(doc.mesh) && oriented(doc.mesh));
+        last = doc.mesh.triangleCount();
+    }
+    CHECK(reg.execute(doc, "tube_bake").ok);
+    CHECK(doc.mesh.tube.empty() && doc.mesh.triangleCount() == last);
+    CHECK(!reg.execute(doc, "tube_set", {{"subdiv", 9.0}}).ok);
+}

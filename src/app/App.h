@@ -2446,6 +2446,11 @@ private:
     void drawScatterContents();                             // Tool > Scatter (PanelScatter.cpp)
     void runScatter();                                      // ... with the settings below (a setting changed: redoes the last one)
     void drawTubeShapeControls(float width);                // its Shape group
+    using TubePreviewFn = std::function<void(const std::function<void(TubeShape&)>&)>;
+    using TubeEndPreviewFn = std::function<std::optional<TubeShape>()>;
+    using TubeSliderFn = std::function<void(const char*, float TubeShape::*, float, float, const char*, const char*, const char*, const char*)>;
+    void drawTubeSpiral(float full, const TubeShape& shown, bool active, const TubeSliderFn& slider, const TubePreviewFn& preview,
+                        const TubeEndPreviewFn& endPreview, const std::function<void()>& strandsRow);
     bool tubeMouseDown(float x, float y, SDL_Keymod mod);   // true if it took the click
     void tubeDragTo(float x, float y);
     void tubeRelease();
@@ -2578,6 +2583,9 @@ private:
     static constexpr uint32_t kTubeCarveKey = 0xFFFFFF01u; // its renderer slot (next to the Boolean preview's)
     float tubeResampleEdit_ = -1.0f; // the Resample slider while held (the point count), else -1
     float tubeStrandsEdit_ = -1.0f; // the Strands slider while held, else -1
+    bool tubeSpiralOpen_ = true;    // the Spiral group (Twist, Spin, Spread) is shown
+    float tubeSubdivEdit_ = -1.0f;  // the Subdivide slider while held, else -1
+    float tubePointSpiralEdit_ = 0.0f; // the value of a point's Twist, Spin or Spread slider while held
     float tubeStarEdit_ = -1.0f;    // the star Points slider while held, else -1
     uint32_t tubeRepeatPart_ = 0;   // Repeat along curve: the Part to repeat (its id; 0 = none picked)
     RepeatSpec tubeRepeatSpec_;     // ... how far apart the copies are, how far each is turned, sized, twisted, leaned to the surface

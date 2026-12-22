@@ -85,11 +85,26 @@ Beside **Circle**, **Square**, **Triangle** and **Ribbon**, four profiles build 
 **Corner** (with Square) rounds the square's corners: 0 keeps them sharp, 1 makes the section a circle. Ribbon's
 **Thickness** sets how flat it is, down to a thin strap.
 
-For any profile but Circle, **Twist** turns the cross-section a set number of degrees from the start to the end, and
+For any profile but Circle, tick **Spiral** to see **Twist**, **Spin** and **Spread** together (unticking it takes the
+twist and spin off again). **Twist** turns the cross-section a set number of degrees from the start to the end, and
 **Spin** turns it steadily, so many degrees per tube radius of length (a screw thread). **Spread** sets a rope's
 strands (0.5: touching) and a braid's weave (0: the strands packed together, touching, a tight rope; 1: wide apart
 with long turns), and for a sleeve how thick the wall is. **Strands** sets how many strands a rope or braid has, 1 to
 8 (3 for a rope, 2 for a braid to begin with).
+
+**Along the tube** says where those three take their values:
+
+- **Whole tube**: one value for all of it.
+- **Start and end**: a value for each end (**Twist at start**, **Twist at end** and so on), blending evenly between.
+  A braid can start tight and open out, or a ribbon can turn one way at the start and another at the end.
+- **Each point**: select one or more points and set **Point twist**, **Point spin** and **Point spread** for them; the
+  tube blends from each point to the next.
+
+Changing between them keeps the tube looking as it did. Scripts: `along=whole|ends|points`, `twist_end`, `spin_end`,
+`spread_end` on `tube_set`, and `twist`, `spin`, `spread` on `tube_set_point`.
+
+**Subdivide** (0 to 3) makes the tube denser while its points are still editable, each step halving the edges, so
+**Bake** gives a finer mesh to sculpt. Scripts: `subdiv` on `tube_set`.
 
 A braid's round strands twist over and under each other, so more strands make a thicker cord. A rope of one strand is
 a **spring**: **Spread** opens the coils, and **Spin** changes how tightly it winds. **Taper** narrows strands and

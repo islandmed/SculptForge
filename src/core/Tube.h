@@ -105,6 +105,9 @@ std::vector<TubeSample> tubeCenterline(const TubeShape& shape, float edge);
 // twisting (rotation-minimizing frames). The first normal is `up` at right angles to the tangent (0: any).
 std::vector<glm::vec3> tubeFrames(const std::vector<TubeSample>& line, const glm::vec3& up = glm::vec3(0.0f));
 
+// Twist, Spin and Spread for the whole tube, its two ends or each point: the values move over so the tube keeps its look.
+void tubeSetAlong(TubeShape& shape, TubeShape::Along along);
+
 // The tube as a plain mesh (no Mesh::tube): watertight, face groups as above. `uniform`: every edge near the edge
 // length (triangles; rings get as many sides as their radius needs) for dynamic topology; else rings with the
 // same number of sides, in quads. `edge` <= 0: tubeEdgeLength(shape). Empty when the shape is invalid.
