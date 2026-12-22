@@ -12,4 +12,5 @@ testers:
   - Type 8, then 40, in the box beside Resample: the curve keeps its shape.
   - Curve on a sphere, select the sphere, Push along curve, drag up and down; Esc during a drag drops it.
 member_request: true
+queue: 1568690495725633608
 ---
