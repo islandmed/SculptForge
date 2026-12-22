@@ -172,7 +172,7 @@
  "Each button downloads the newest version. <1>All downloads</1> (ARM64, one-command install) · on macOS also <2>brew install --cask islandmed/tap/sculptforge</2> · <3>older versions</3>.": "各ボタンから最新版をダウンロードできます。<1>すべてのダウンロード</1>（ARM64、ワンコマンドインストール）· macOSでは <2>brew install --cask islandmed/tap/sculptforge</2> も利用可能 · <3>旧バージョン</3>。",
  "The interface speaks English, Deutsch, Español, Français, Italiano, Português (Brasil), 日本語, 한국어, Русский, 简体中文 and 繁體中文 (Edit > Preferences > Interface > Language; it starts in your computer's language when SculptForge has it). <1/>.": "インターフェースはEnglish、Deutsch、Español、Français、Italiano、Português (Brasil)、日本語、한국어、Русский、简体中文、繁體中文に対応しています（編集 > 環境設定 > インターフェース > 言語。SculptForgeがお使いのPCの言語に対応していれば、その言語で起動します）。<1/>。",
  "SculptForge for Android is being prepared for Google Play. Until its listing is public there is nothing to download from there.": "Android版SculptForgeはGoogle Playでの公開に向けて準備中です。ストアページが公開されるまで、Google Playからダウンロードできるものはありません。",
- "Package managers: Homebrew is live; winget and Omarchy are in review; the AUR package is ready but not published yet; apt and dnf repositories are being built. Status: <1>Install guide</1>.": "パッケージマネージャー: Homebrewは公開済み。wingetとOmarchyは審査中。AURパッケージは準備完了・公開待ち。aptとdnfリポジトリは構築中です。状況: <1>インストールガイド</1>。",
+ "Package managers: Homebrew and winget are live; Omarchy is in review; the AUR package is ready but not published yet; apt and dnf repositories are being built. Status: <1>Install guide</1>.": "パッケージマネージャー: Homebrewとwingetは公開済み。Omarchyは審査中。AURパッケージは準備完了・公開待ち。aptとdnfリポジトリは構築中です。状況: <1>インストールガイド</1>。",
  "The builds aren't code-signed yet. Windows code signing via SignPath Foundation is being set up (<1>Code signing policy</1>).": "ビルドはまだコード署名されていません。SignPath Foundationを通じたWindowsのコード署名を準備中です（<1>コード署名ポリシー</1>）。",
  "On macOS, right-click the app and choose <1>Open</1> the first time. On Windows, if SmartScreen appears, choose <2>More info → Run anyway</2>. You can also <3>build from source</3>.": "macOSでは初回のみアプリを右クリックして<1>開く</1>を選択してください。WindowsでSmartScreenが表示された場合は、<2>詳細情報 → 実行</2>を選択してください。<3>ソースからビルド</3>することもできます。",
  "Questions": "よくある質問",
@@ -847,7 +847,7 @@
  "Deploy with Rez": "Rez でのデプロイ",
  "package.py": "package.py",
  "Package managers": "パッケージマネージャー",
- "Homebrew cask: available (<1>brew install --cask islandmed/tap/sculptforge</1>). FlatPark (Flatpak): available. winget: submitted and in review, not installable yet. AUR: ready, not published yet. apt and dnf repositories: not live.": "Homebrew cask：利用可能（<1>brew install --cask islandmed/tap/sculptforge</1>）。FlatPark（Flatpak）：利用可能。winget：申請済み・審査中（まだインストール不可）。AUR：準備済み・未公開。apt および dnf リポジトリ：未稼働。",
+ "Homebrew cask: available (<1>brew install --cask islandmed/tap/sculptforge</1>). FlatPark (Flatpak): available. winget: available (<2>winget install SculptForge.SculptForge</2>). AUR: ready, not published yet. apt and dnf repositories: not live.": "Homebrew cask：利用可能（<1>brew install --cask islandmed/tap/sculptforge</1>）。FlatPark（Flatpak）：利用可能。winget：利用可能（<2>winget install SculptForge.SculptForge</2>）。AUR：準備済み・未公開。apt および dnf リポジトリ：未稼働。",
  "Graphics: OpenGL 3.3 core profile. Every release carries <1>SHA256SUMS.txt</1>; see <2>Security and IT</2> for its signature. Silent-install switches are not documented for the Windows installer, so none are listed here.": "グラフィックス要件：OpenGL 3.3 コアプロファイル。すべてのリリースに <1>SHA256SUMS.txt</1> が付属します。署名については<2>セキュリティと IT</2>をご覧ください。Windows インストーラーのサイレントインストール用オプションは未文書化のため、ここには記載していません。",
  "3. Linux desktop": "3. Linux デスクトップ",
  "One build, native on both display servers.": "1 つのビルドで両方のディスプレイサーバーにネイティブ対応。",
@@ -1789,5 +1789,9 @@
  "More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them": "50種類以上の新しいマテリアルを追加。保存したパラメトリックヘッドは、スライダーが設定したままの状態で開きます",
  "More than 50 new materials, Parametric Head keeps your sliders <1>new in {v}</1>": "50種類以上の新しいマテリアル、パラメトリックヘッドのスライダーを保持 <1>{v}の新機能</1>",
  "More than 50 new materials": "50種類以上の新しいマテリアル",
- "Parametric Head keeps your sliders": "パラメトリックヘッドのスライダーを保持"
+ "Parametric Head keeps your sliders": "パラメトリックヘッドのスライダーを保持",
+ "Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target": "ボクセルリメッシュの解像度を4まで下げて、粗い形から始められるようになりました。対称を使った高いターゲットのQuad Remeshで中央に穴が開く問題も修正しました",
+ "Voxel Remesh from Resolution 4, Quad Remesh fix with Symmetry <1>new in {v}</1>": "ボクセルリメッシュが解像度4から使用可能に、対称を使ったQuad Remeshの修正 <1>{v}の新機能</1>",
+ "Voxel Remesh from Resolution 4": "ボクセルリメッシュが解像度4から使用可能に",
+ "Quad Remesh fix with Symmetry": "対称を使ったQuad Remeshの修正"
 }
