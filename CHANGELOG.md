@@ -6,6 +6,34 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.23] - 2026-12-22
+
+### Added
+- **Voxel Remesh Resolution** (Tool > Remesh) goes from 4 to 4096 (was 32 to 4096; `remesh resolution=` and the
+  command bar `remesh 12` too). 4 to 16 make a small closed mesh to start a sculpt from. The slider has its own first
+  stretch for 4 to 31, four buttons under it jump to **Coarse** (16), **Medium** (200), **Fine** (512) and **Very
+  fine** (1024), Ctrl+click or a double-click types an exact value and **Medium** puts the default, 200, back. The
+  triangle estimate under the slider and the memory line above 512 are unchanged. <!-- queue: 1583547652895801384 -->
+
+### Changed
+- Voxel Remesh on an open Part (one with holes or torn edges) closes wide gaps in proportion to the Resolution, so at
+  Resolutions below 96 it closes wide gaps less than before and a Part no longer comes out as a box. The default
+  Resolution is unchanged.
+- Live mode: a file name without a folder now always means the project folder.
+
+### Fixed
+- The Windows install command (`irm .../install.ps1 | iex`) works in Windows PowerShell again: it stopped with "is not
+  in SHA256SUMS.txt" because it read the checksum file as bytes. Every download is still checked before it is
+  installed.
+- Store builds: with the app bought and a monthly member signed in, Purchase and restore thanked the owner and, below
+  it, still said "try it free or own it with one payment". An owner no longer sees that line, nor the ones asking to
+  go online to keep the app unlocked.
+- **Quad Remesh** with Symmetry at a high Target (a 2.8M-triangle sculpt to 1.4M quads) could leave holes or slits
+  across the middle: where the layout missed the symmetry plane, the half's edge bit into the surface and the mirror
+  image left a gap. Those bites are now closed at any size, in Quad Remesh 2 and the Legacy method; Legacy also no
+  longer caps a whole half across the middle (an open neck at a fine Target). A model with openings of its own keeps
+  those. Reported by rand_gogh on Discord.
+
 ## [0.16.22] - 2026-12-22
 
 ### Added
