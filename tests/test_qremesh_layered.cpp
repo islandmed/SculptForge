@@ -151,6 +151,29 @@ TEST(qremesh_layered_invariant_open_surface_keeps_its_opening) {
     CHECK(s.st.quality.hausdorff < 1.0f);
 }
 
+// A pit narrower than a layout quad (here about half of one) is followed down, not bridged.
+TEST(qremesh_layered_invariant_narrow_pit_is_not_bridged) {
+    Mesh src = makeQuadSphere(160, 2.0f);
+    const glm::vec3 dir = glm::normalize(glm::vec3(0.31f, 0.42f, 0.85f));
+    for (glm::vec3& p : src.positions) {
+        const glm::vec3 n = glm::normalize(p);
+        const float d = glm::length(n - dir) / 0.05f;
+        p = n * (1.0f - (d < 1.0f ? 0.15f * (1.0f - d * d) * (1.0f - d * d) : 0.0f));
+    }
+    src.recomputeAllNormals();
+    const Seen s = layered(src, 40000, 600);
+    clean(s, 40000, true);
+    TriangleBVH result;
+    result.build(s.out);
+    float farthest = 0.0f;
+    for (const glm::vec3& p : src.positions) {
+        SurfaceHit hit;
+        if (result.closestPoint(p, 1e30f, hit)) farthest = std::max(farthest, glm::length(p - hit.position));
+    }
+    std::printf("  narrow pit: farthest sculpt point %.4f off (quad %.4f)\n", double(farthest), std::sqrt(12.57 / 40000.0));
+    CHECK(farthest < 0.018f); // (one quad)
+}
+
 // topologyReport counts per vertex, on all cores; the plain count over a map of edges is what it must agree with.
 TEST(qremesh_topology_report_matches_a_plain_count) {
     Mesh m = makeQuadSphere(30, 2.0f);
