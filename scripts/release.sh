@@ -184,6 +184,17 @@ PROMOTE_LOCK="$(git rev-parse --git-common-dir)/sf-promoting"
 # Staging holds main the same way while it runs (sf-staging, same format): the queue's auto-merges and site-lane pushes
 # wait for it, so a green stage doesn't end in "main moved" (0.11.14: a queue.html edit restarted the stage).
 STAGING_LOCK="$(git rev-parse --git-common-dir)/sf-staging"
+# Releases go out in batches (owner 12-21): no stage of any version, hotfixes too, without input's go for that version. The go is a file
+# input writes, one line "input: <why>"; nobody else writes it. Checked before the locks and hold-main. SF_BATCH_GO: the folder (tests).
+BATCH_GO=${SF_BATCH_GO:-$HOME/Work/.sf/state/batch-go}
+if [ $MODE = stage ]; then
+    if ! grep -qE '^input: *[^ ]' "$BATCH_GO/$V" 2>/dev/null; then
+        printf '%s\n' "no go for $V: releases go out in batches, when input says so ($BATCH_GO/$V is missing or has no \"input: <why>\" line)" \
+            "  approved branches keep landing on main without a release; ask input (a crash, lost work, a security hole or a store blocker can't wait)" >&2
+        exit 2
+    fi
+    echo "   go for $V: $(grep -m1 -E '^input: ' "$BATCH_GO/$V")"
+fi
 if [ $MODE != stage ] && [ -z "$STAGED" ]; then
     echo "$$ $(cut -d' ' -f22 /proc/$$/stat 2>/dev/null || echo 0) $V" > "$PROMOTE_LOCK"
     trap 'rm -rf "$work"; [ "$(cut -d" " -f1 "$PROMOTE_LOCK" 2>/dev/null)" = $$ ] && rm -f "$PROMOTE_LOCK"' EXIT
@@ -975,6 +986,7 @@ signpath_watch() {
         sleep 90
     done
 }
+NOTES_TESTS='ui_whats_new|ui_guide|ui_quick_tour|ui_touch_dismiss|ui_touch_phone_cards|release_|tour_|marks'
 step_stage() {
     local sha c with=${STAGE_WITH-}
     sha=$(git rev-parse HEAD)
@@ -1010,6 +1022,19 @@ step_stage() {
         else
             reused=""
         fi
+    fi
+    # The tests that read the release's own words, on the PC before anything is pushed: 0.16.20's one What's New card broke a UI test and
+    # the stage said so only after 100 minutes of CI. Also when the full PC suite is reused above (that run had the notes unwritten).
+    # A hotfix ran T0 full on its head. STAGE_NOTES_TEST: another command, or empty for none (tests); an unreachable PC (exit 3) goes on.
+    local notes=${STAGE_NOTES_TEST-} nrc=0
+    if [ -z "${STAGE_NOTES_TEST+x}${STAGE_WITH+x}" ] && [ -z "$HOTFIX" ] && [ -x "$HOME/Work/.sf/pc.sh" ]; then
+        notes="$HOME/Work/.sf/pc.sh . -R '^($NOTES_TESTS)'"
+    fi
+    if [ -n "$notes" ]; then
+        echo "   the release's own words first: $notes" >&2
+        SF_PC_PRIO=1 bash -c "$notes" || nrc=$?
+        [ $nrc = 0 ] || [ $nrc = 3 ] || die "a test of What's New, the guide or the release notes failed (above); nothing was pushed" "fix the text or the test in the batch, then $(resume stage)"
+        [ $nrc = 0 ] && ok "What's New, guide and release tests passed on ${sha:0:8}" || printf '   warning: %s\n' "the PC is unreachable: What's New, guide and release tests run with the full suite"
     fi
     # The release's own suite goes first on the PC (pc.sh priority lane), not behind benches (0.11.14 waited for one).
     # A failed staging CI run gets one rerun of its failed jobs (merge-queue.sh wait_ci calls the exported infra_retry); a PC test that
