@@ -301,6 +301,56 @@ TEST(deform_smooth_and_keep_volume) {
     CHECK(roundness(deformPositions(m, DeformOp::Smooth, o)) > roundness(plain));
 }
 
+// Decimate leaves long thin triangles on flat areas: Smooth pulled a vertex there toward its far neighbours, and one light
+// pass tore the rim of a print's base. A vertex inside a flat area stays put, however uneven its triangles are.
+TEST(deform_smooth_invariant_flat_areas_with_uneven_triangles_stay) {
+    Mesh m = makeCube(12);
+    m.quadPartners.clear(); // plain triangles, as after Decimate
+    auto onFaces = [&](const vec3& p) {
+        int n = 0;
+        for (int a = 0; a < 3; ++a) n += std::abs(std::abs(p[a]) - 1.0f) < 1e-5f;
+        return n;
+    };
+    // Crowd the inside of every face toward one corner of it: spacing from fine to coarse, the shape unchanged.
+    for (vec3& p : m.positions)
+        if (onFaces(p) == 1)
+            for (int a = 0; a < 3; ++a)
+                if (std::abs(std::abs(p[a]) - 1.0f) >= 1e-5f) p[a] = 2.0f * std::pow(0.5f * (p[a] + 1.0f), 3.0f) - 1.0f;
+    m.rebuildTopology();
+    DeformOptions o;
+    o.amount = 5.0f; // one full pass
+    const std::vector<vec3> out = deformPositions(m, DeformOp::Smooth, o);
+    int inside = 0;
+    float most = 0.0f, rim = 0.0f;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+        const float moved = glm::distance(out[v], m.positions[v]);
+        if (onFaces(m.positions[v]) == 1) most = std::max(most, moved), ++inside;
+        else rim = std::max(rim, moved);
+    }
+    CHECK(inside > 600);
+    CHECK(most < 1e-4f);  // the plain average moved some of these by a quarter of a cell and more
+    CHECK(rim > 1e-3f);   // the sharp edges still soften
+}
+
+// A dense sphere whose triangles run from fine at one pole to coarse at the other: Smooth only cuts (nothing rises above
+// the surface), and Keep volume still gives most of the loss back.
+TEST(deform_smooth_invariant_dense_uneven_sphere_only_cuts_and_keeps_volume) {
+    Mesh m = makeIcosphere(6);
+    for (vec3& p : m.positions) p = glm::normalize(p + vec3(0.0f, 0.0f, 0.7f));
+    m.rebuildTopology();
+    DeformOptions o;
+    o.amount = 60.0f;
+    const std::vector<vec3> plain = deformPositions(m, DeformOp::Smooth, o);
+    float highest = 0.0f;
+    for (const vec3& p : plain) highest = std::max(highest, glm::length(p));
+    CHECK(highest < 1.0f + 1e-5f);
+    o.keepVolume = true;
+    const std::vector<vec3> taubin = deformPositions(m, DeformOp::Smooth, o);
+    const float v0 = volume(m, m.positions);
+    const float lostPlain = v0 - volume(m, plain), lostTaubin = std::abs(v0 - volume(m, taubin));
+    CHECK(lostPlain > 0.0f && lostTaubin < 0.5f * lostPlain);
+}
+
 TEST(deform_relax_evens_spacing_keeps_shape) {
     // A sphere whose vertices slid along it at random, by up to a third of the spacing (the shape is still the
     // sphere).

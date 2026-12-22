@@ -192,6 +192,29 @@ vec3 laplacian(const Mesh& m, const std::vector<vec3>& P, uint32_t v) {
     return avg / float(ring.size()) - P[v];
 }
 
+// Toward the neighbours' mean value coordinates (Floater 2003), for Smooth on triangles. The plain average above lets a
+// far neighbour pull as hard as a near one, so on the long thin triangles Decimate leaves on flat areas one light Smooth
+// tore a sharp rim (1 mm on an 80 mm print). These weights leave a vertex inside a flat area where it is, however uneven
+// its triangles. A mesh with quads keeps the plain average: its triangles' diagonals are not edges, and its spacing is even.
+vec3 meanValueLaplacian(const Mesh& m, const std::vector<vec3>& P, uint32_t v) {
+    vec3 sum(0.0f);
+    float weight = 0.0f;
+    const vec3 p = P[v];
+    for (uint32_t t : m.vertexTriangles(v)) {
+        const glm::uvec3& f = m.triangles[t];
+        const uint32_t a = f.x == v ? f.y : f.y == v ? f.z : f.x;
+        const uint32_t b = f.x == v ? f.z : f.y == v ? f.x : f.y;
+        const vec3 e = P[a] - p, g = P[b] - p;
+        const float le = glm::length(e), lg = glm::length(g);
+        if (!(le > 1e-20f) || !(lg > 1e-20f)) continue; // on top of a neighbour: no direction to weigh
+        const float c = std::clamp(glm::dot(e / le, g / lg), -0.9999f, 1.0f);
+        const float half = std::sqrt((1.0f - c) / (1.0f + c)); // tan of half the corner's angle
+        sum += e * (half / le) + g * (half / lg);
+        weight += half / le + half / lg;
+    }
+    return weight > 0.0f ? sum / weight : vec3(0.0f);
+}
+
 // One Jacobi step: Q[v] = P[v] + k[v] * step(v) for the vertices that may move.
 template <class F>
 void step(const std::vector<float>& k, std::vector<vec3>& P, std::vector<vec3>& Q, F&& delta) {
@@ -225,9 +248,11 @@ void surfaceOp(const Mesh& m, std::vector<vec3>& P, DeformOp op, const DeformOpt
         const float lambda = 0.5f * each;
         // Taubin: mu from lambda and the pass-band frequency 0.1 (1/lambda + 1/mu = 0.1), a little stronger back.
         const float mu = 1.0f / (0.1f - 1.0f / std::max(lambda, 1e-3f));
+        const bool quads = m.hasQuads();
+        const auto toward = [&](uint32_t v) { return quads ? laplacian(m, P, v) : meanValueLaplacian(m, P, v); };
         for (int i = 0; i < count; ++i) {
-            step(k, P, Q, [&](uint32_t v) { return laplacian(m, P, v) * lambda; });
-            if (o.keepVolume) step(k, P, Q, [&](uint32_t v) { return laplacian(m, P, v) * mu; });
+            step(k, P, Q, [&](uint32_t v) { return toward(v) * lambda; });
+            if (o.keepVolume) step(k, P, Q, [&](uint32_t v) { return toward(v) * mu; });
         }
         break;
     }
