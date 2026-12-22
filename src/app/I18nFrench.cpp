@@ -356,6 +356,9 @@ constexpr Entry kFrench[] = {
     {"Tile size", "Taille des vignettes"},
     {"Small", "Petit"},
     {"Medium", "Moyen"},
+    {"Coarse", "Grossier"},
+    {"Fine", "Fin"},
+    {"Very fine", "Très fin"},
     {"Show panel",
      "Afficher le panneau"},
     {"Hide panel",
@@ -7475,13 +7478,8 @@ constexpr Entry kFrench[] = {
      "en donne moins). Au-delà de 512, indique aussi la mémoire nécessaire au remesh; en orange "
      "lorsque cela dépasse la mémoire actuellement libre mais peut tourner sur le swap (lent), en "
      "rouge lorsque l'ordinateur ne peut pas du tout la contenir."},
-    {"Voxels across the model, 32 to 4096: higher keeps more detail and makes more triangles (about 4x for each doubling). The line under it estimates the result. Above 512 a remesh can make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. Ctrl+click to type a value.",
-     "Voxels à travers le modèle, de 32 à 4096: une valeur plus élevée conserve plus de détails et "
-     "crée plus de triangles (environ 4x à chaque doublement). La ligne du dessous estime le "
-     "résultat. Au-delà de 512, un remesh peut générer des dizaines de millions de triangles et "
-     "prendre plusieurs minutes; une confirmation est demandée la première fois. S'il nécessite plus "
-     "que la mémoire libre, il demande à chaque fois (le swap le ralentit), et il ne démarrera pas si "
-     "l'ordinateur ne peut pas du tout le supporter. Ctrl+clic pour saisir une valeur."},
+    {"Voxels across the model, 4 to 4096: higher keeps more detail and makes more triangles (about 4x for each doubling). 4 to 16 gives about 100 to 2,000 triangles to start a sculpt from; a loose piece smaller than a voxel can vanish (the status line says so). The buttons under it jump to Coarse, Medium, Fine and Very fine. The line under the buttons estimates the result. Above 512 a remesh can make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. Ctrl+click or double-click to type a value; Medium goes back to 200.",
+     "Voxels sur la largeur du modèle, de 4 à 4096 : une valeur plus élevée conserve plus de détails et génère plus de triangles (environ 4x à chaque doublement). De 4 à 16 donne environ 100 à 2 000 triangles pour démarrer une sculpture ; un morceau détaché plus petit qu'un voxel peut disparaître (la ligne d'état l'indique). Les boutons en dessous passent directement à Grossier, Moyen, Fin et Très fin. La ligne sous les boutons estime le résultat. Au-dessus de 512, un remaillage peut créer des dizaines de millions de triangles et prendre plusieurs minutes ; une confirmation est demandée une première fois. S'il nécessite plus que la mémoire libre, il demande confirmation à chaque fois (le swap le ralentit), et il ne démarrera pas si l'ordinateur ne peut pas du tout le contenir. Ctrl+clic ou double-clic pour saisir une valeur ; Moyen revient à 200."},
     {"High resolution remesh",
      "Remesh haute résolution"},
     {"Voxel Remesh at resolution %d makes about %s triangles and needs about %s of memory (%s free).",

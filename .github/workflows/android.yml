@@ -20,7 +20,7 @@ on:
       - 'src/app/main.cpp'
       - 'CMakeLists.txt'
       - 'cmake/**'
-    tags: ['v*'] # (a tag push ignores the paths filter above)
+    tags: ['v*', '!v*-signtest*'] # (a tag push ignores the paths filter above; -signtest tags exist only for release.yml's mac_sign_test)
   schedule:
     - cron: '17 9 * * *' # daily on main: any change to the shared code that breaks the Android build shows the next day
   workflow_dispatch:

@@ -25,12 +25,12 @@ name: T0
 # On main (every push) it only builds, and saves the compiler cache ccache-t0-linux.<commit> every T0 starts from. A t0/release/**
 # run (a release batch's T0, repeated all day) also saves ccache-t0rel-linux.<commit> when its build missed > 10% (caches are per
 # branch: a t0/ ref reads its own and main's, so the next T0 of that ref starts from its own, then main's).
-# Locked down (tools/release/check_workflows.py): pushes to main and t0/** only, contents: read, no secrets, pinned
+# Locked down (tools/release/check_workflows.py): pushes to main and t0/** (not t0/full/**) only, contents: read, no secrets, pinned
 # actions, no shell tracing; caches are saved from main and t0/release/** only, other t0/ runs only restore them.
 
 on:
   push:
-    branches: [main, 't0/**']
+    branches: [main, 't0/**', '!t0/full/**'] # t0/full/<branch> only holds the commit a ci.yml dispatch tests: that commit's T0 is green already
 
 permissions:
   contents: read
