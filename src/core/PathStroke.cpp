@@ -142,6 +142,7 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
     base.invert = stroke.invert;
     base.frontFacesOnly = recipe && recipe->frontFacesOnly;
     base.contactFacing = stroke.contactFacing;
+    base.surfaceDistance = stroke.surfaceDistance;
     base.visibleOnly = stroke.visibleOnly;
     base.facingAngle = stroke.facingAngle;
     base.alpha = &doc.brushAlpha;

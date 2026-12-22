@@ -1,19 +1,15 @@
 {
-  "version": "0.15.8",
+  "version": "0.16.22",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "SculptForge on Google Play for members (7-day free trial)",
-    "Hard-surface panels from a face group or a mask",
-    "Cut a Part with a tube drawn on its surface",
-    "glTF and GLB models open with their colour",
-    "Booleans keep their quads again"
+    "More than 50 new materials, and a saved Parametric Head reopens with its sliders where you left them",
+    "The new materials: skin tones, metals, wax, jade, ceramics, toon and ink looks, with search, families and favourites"
   ],
   "support": {
     "founding": {
-      "taken": 23,
+      "taken": 29,
       "limit": 100
-    },
-    "member_requests_this_release": 1
+    }
   }
 }

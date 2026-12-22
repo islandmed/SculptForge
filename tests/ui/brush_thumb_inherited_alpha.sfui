@@ -1,0 +1,44 @@
+# Member report: a custom brush's shelf tile turned into a picture (an image alpha pressed into the ball) once the brush was
+# used. A brush used for the first time strokes with the alpha that is on, but that alpha is not its own: its thumbnail stays
+# the clay ball, before and after a stroke, until the brush gets an alpha of its own. brush_looks counts the alpha looks the
+# thumbnails were asked for.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=4
+key f
+expect_value brush_looks == 0
+
+# An image alpha is on (picked on Move, a brush that takes no alpha: its tile never shows one).
+click "Move##brush.move"
+run brush_set_alpha path=$SCRIPT_DIR/data/packs/demo/alphas/Grit.png
+wait_idle 60
+expect_value brush_looks == 0
+
+# A custom brush made and used next strokes with that image, but its tile stays the plain clay ball: no look asked for.
+run brush_create name="Plain Slab" depth=0.3
+wait 0.3
+click "##addbrush"
+click "Plain Slab"
+wait_idle 60
+wait 0.5
+expect_value brush_looks == 0
+shot inherited-before
+stroke 0.3 0.5 0.7 0.5
+wait_idle 60
+wait 0.5
+expect_value brush_looks == 0
+shot inherited-after
+
+# Away and back: still the plain ball.
+click "Move##brush.move"
+wait 0.3
+click "Plain Slab##brush.recipe.Plain Slab"
+wait_idle 60
+wait 0.5
+expect_value brush_looks == 0
+
+# An alpha picked for that brush is its own: its tile shows it.
+run brush_set_alpha name=scales
+wait_idle 60
+wait 0.5
+expect_value brush_looks == 1
+shot own-alpha

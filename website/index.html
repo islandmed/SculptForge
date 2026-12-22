@@ -3,6 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- i18n-head:start -->
+  <link rel="alternate" hreflang="en" href="https://sculptforge.app/">
+  <link rel="alternate" hreflang="de" href="https://sculptforge.app/de/">
+  <link rel="alternate" hreflang="es" href="https://sculptforge.app/es/">
+  <link rel="alternate" hreflang="fr" href="https://sculptforge.app/fr/">
+  <link rel="alternate" hreflang="it" href="https://sculptforge.app/it/">
+  <link rel="alternate" hreflang="pt-BR" href="https://sculptforge.app/pt-BR/">
+  <link rel="alternate" hreflang="ja" href="https://sculptforge.app/ja/">
+  <link rel="alternate" hreflang="ko" href="https://sculptforge.app/ko/">
+  <link rel="alternate" hreflang="ru" href="https://sculptforge.app/ru/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://sculptforge.app/zh-Hans/">
+  <link rel="alternate" hreflang="zh-Hant" href="https://sculptforge.app/zh-Hant/">
+  <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/">
+  <link rel="stylesheet" href="i18n.css?v=3">
+  <script>
+  (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
+  window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
+  d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
+  d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
+  try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
+  if(h.dataset.root)return;
+  var pick=localStorage.getItem("sf-lang"),n=navigator.languages||[navigator.language],i,c,p;
+  for(i=0;!pick&&i<n.length;i++){c=String(n[i]).toLowerCase();p=c.split("-")[0];
+  if(p==="zh")pick=c.indexOf("hans")<0&&/hant|-tw|-hk|-mo/.test(c)?"zh-Hant":"zh-Hans";else if(p==="pt")pick="pt-BR";else if(p==="en"||L.indexOf(p)>=0)pick=p}
+  if(L.indexOf(pick)<0)return;
+  sessionStorage.setItem("sf-ref",d.referrer);location.replace(pick+"/"+location.search+location.hash)}catch(x){}})();
+  </script>
+  <!-- i18n-head:end -->
   <title>SculptForge - the free, open-source sculpting app for VFX, animation and games</title>
   <meta name="description" content="SculptForge is a free, open-source sculpting app for VFX, animation and game studios: VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API, Send to Unreal, Gaussian splats, quad retopology and texture painting, on Linux, macOS and Windows, shaped by its members and community.">
   <meta name="theme-color" content="#111114">
@@ -13,22 +43,23 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="SculptForge - the free, open-source sculpting app for VFX, animation and games">
   <meta property="og:description" content="Sculpting for VFX, animation and games, with classic sculpting keys available. VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API and Send to Unreal. Free updates, no subscription, shaped by its community.">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:url" content="https://sculptforge.app/">
   <link rel="canonical" href="https://sculptforge.app/">
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.15.8", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=5", "sameAs": ["https://github.com/islandmed/SculptForge"]}
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.22", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
   </script>
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=5">
+  <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="style.css?v=46">
-  <link rel="stylesheet" href="home.css?v=7">
+  <link rel="stylesheet" href="style.css?v=47">
+  <link rel="stylesheet" href="home.css?v=9">
   <link rel="preload" as="image" type="image/avif" imagesrcset="media/home-lion-gold-640.avif 640w, media/home-lion-gold-960.avif 960w, media/home-lion-gold-1280.avif 1280w" imagesizes="(min-width: 900px) 620px, 100vw" fetchpriority="high">
   <script src="motion.js?v=16" defer></script>
-  <script src="testimonials.js?v=2" defer></script>
+  <script src="testimonials.js?v=3" defer></script>
+  <script src="download-card.js?v=2" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -41,12 +72,15 @@
         <a href="#demos">Demos</a>
         <a href="brushes.html">Brushes</a>
         <a href="guide/index.html">Guide</a>
+        <a href="tutorials.html">Tutorials</a>
         <a href="studios.html">For studios</a>
         <a href="why.html">About</a>
+        <a href="community.html">Get involved</a>
         <a href="labs/index.html">Labs</a>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=nav" rel="noopener">Shop</a>
         <span class="nav-social"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></span>
-        <a class="nav-support" href="support.html">Support</a>
+        <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="Language" aria-label="Language: English"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">English</span><span class="lang-code">EN</span></summary><ul><li><a href="index.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a></li><li><a href="de/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="es/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="fr/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="it/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="pt-BR/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="ja/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="ko/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="ru/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="zh-Hans/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li><li><a href="zh-Hant/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
+        <!-- i18n-switch:end --><a class="nav-support" href="support.html">Support</a>
         <a class="nav-dl" href="#download">Download</a>
         <button class="nav-toggle" type="button" aria-controls="site-menu" aria-expanded="false" aria-label="Menu"><span></span><span></span><span></span></button>
       </nav>
@@ -55,9 +89,9 @@
 
   <main id="top">
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
-    <aside class="news-bar" data-version="0.15.8" aria-label="Latest release">
+    <aside class="news-bar" data-version="0.16.22" aria-label="Latest release">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="guide/whats-new.html#version-0158"><span class="news-pill">New</span><span class="news-bar-text">SculptForge on Google Play for members, hard-surface panels from a face group or a mask, cut with a tube, plus fixes asked for by the community</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="guide/whats-new.html#version-01622"><span class="news-pill">New</span><span class="news-bar-text">More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="Dismiss this announcement">&times;</button>
       </div>
     </aside>
@@ -69,9 +103,9 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <picture>
           <source type="image/avif" srcset="media/home-lion-gold-640.avif 640w, media/home-lion-gold-960.avif 960w, media/home-lion-gold-1280.avif 1280w" sizes="(min-width: 900px) 620px, 100vw">
           <source type="image/webp" srcset="media/home-lion-gold-640.webp 640w, media/home-lion-gold-960.webp 960w, media/home-lion-gold-1280.webp 1280w" sizes="(min-width: 900px) 620px, 100vw">
-          <img src="media/home-lion-gold-960.jpg" srcset="media/home-lion-gold-640.jpg 640w, media/home-lion-gold-960.jpg 960w, media/home-lion-gold-1280.jpg 1280w" sizes="(min-width: 900px) 620px, 100vw" width="1280" height="1600" fetchpriority="high" alt="A gold lion head sculpted and rendered in SculptForge, lit from the side against black">
+          <img src="media/home-lion-gold-960.jpg" srcset="media/home-lion-gold-640.jpg 640w, media/home-lion-gold-960.jpg 960w, media/home-lion-gold-1280.jpg 1280w" sizes="(min-width: 900px) 620px, 100vw" width="1280" height="1600" fetchpriority="high" alt="A gold lion head rendered in SculptForge, lit from the side against black">
         </picture>
-        <figcaption>Lion head: <a href="https://polyhaven.com/a/lion_head" rel="noopener">Poly Haven</a> scan by Tina (CC0), sculpted and rendered in SculptForge</figcaption>
+        <figcaption>Lion head: <a href="https://polyhaven.com/a/lion_head" rel="noopener">Poly Haven</a> scan by Tina (CC0), rendered in SculptForge</figcaption>
       </figure>
       <div class="wrap">
         <div class="ha-copy">
@@ -80,32 +114,53 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <!-- hero-news:end -->
           <h1 id="h1">Sculpt <em>free.</em></h1>
           <p class="ha-sub">Built by Artists, for Artists.</p>
-          <p class="ha-what">Free for Windows, macOS and Linux. Android on Google Play for members.</p>
+          <p class="ha-what">Free for Windows, macOS and Linux. SculptForge for Android is being prepared for Google Play.</p>
           <div class="ctas ha-ctas">
             <a class="btn primary big" id="dl-main" href="#download" data-label="Download free">Download free</a>
             <a class="btn big" href="how-its-built.html">How SculptForge is built</a>
           </div>
-          <div class="plat-row ha-row" role="group" aria-label="Download for your platform"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>Installer</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon and Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage, .deb, .rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play, for members</span></a></div>
+          <div class="plat-row ha-row" role="group" aria-label="Download for your platform"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>Installer</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon and Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage, .deb, .rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play, in preparation</span></a></div>
         </div>
       </div>
     </section>
     <div class="wrap">
       <div class="ha-picker" aria-labelledby="pk-t">
-        <div><h2 id="pk-t">Download SculptForge</h2><p>Free for Windows, macOS and Linux. Android: coming to Google Play for members (7-day free trial).</p></div>
+        <div><h2 id="pk-t">Download SculptForge</h2><p>Free for Windows, macOS and Linux. SculptForge for Android is being prepared for Google Play.</p></div>
         <p style="text-align:right"><a href="guide/first-sculpt.html">New to sculpting? Start with the first-sculpt guide &rarr;</a></p>
-        <div class="plat-row" role="group" aria-label="Download for your platform"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>Installer</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon and Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage, .deb, .rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play, for members</span></a></div>
+        <div class="plat-row" role="group" aria-label="Download for your platform"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>Installer</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon and Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage, .deb, .rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play, in preparation</span></a></div>
       </div>
+    </div>
+    <section class="ha-head" id="parametric-head" aria-labelledby="ph-t">
+      <div class="wrap ha-head-grid">
+        <div class="ha-head-copy">
+          <h2 id="ph-t">New in 0.16.17: start from a parametric head</h2>
+          <p>Shape a head with sliders, or press Random Face or pick an expression. When it looks right, press Sculpt It and keep going with your brushes.</p>
+          <p>Built on Google's open-source GNM head model (Apache-2.0). It runs fully on your machine.</p>
+          <p><a class="btn primary" href="guide/parametric-head.html">How it works</a></p>
+        </div>
+        <figure class="ha-head-pic">
+          <picture>
+            <source type="image/webp" srcset="media/home-parametric-head-640.webp 640w, media/home-parametric-head-960.webp 960w, media/home-parametric-head-1440.webp 1440w" sizes="(min-width: 900px) 640px, 100vw">
+            <img src="media/home-parametric-head-960.webp" width="960" height="540" loading="eager" decoding="async" alt="SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.">
+          </picture>
+        </figure>
+      </div>
+    </section>
+    <div class="wrap">
+      <p class="ha-award"><a href="https://sourceforge.net/projects/sculptforge/" rel="noopener"><img src="img/sourceforge-rising-star.svg" width="72" height="72" alt="SourceForge Rising Star badge"></a><span>SourceForge named SculptForge a Rising Star project. <a href="https://sourceforge.net/projects/sculptforge/" rel="noopener">See it on SourceForge</a></span></p>
     </div>
 
     <section class="ha-help" aria-labelledby="help-t" style="--strip: url(media/home-strip-2560x900.jpg)">
       <div class="wrap ha-help-in">
         <div>
           <h2 id="help-t">Help keep SculptForge going</h2>
-          <p>The desktop app is free for everyone, made by a small independent team. Members keep it going.</p>
+          <p>The desktop app is free for everyone, made by a small independent team. Members keep it going. Founding Members are our first 100 yearly members.</p>
+          <p>Want a say? Members steer what we build, creators get a free kit, and every idea goes in a public queue.</p>
           <p class="ha-help-shop">New in the shop: a mug, a bucket hat, a sketchbook, a sticker sheet and a tote. Order by Dec 12 for the best chance of delivery before Christmas.</p>
         </div>
         <div class="ha-help-btns">
           <a class="btn primary" href="support.html?utm_source=site&amp;utm_medium=home-strip&amp;utm_campaign=home-strip">Become a member</a>
+          <a class="btn" href="community.html?utm_source=site&amp;utm_medium=home-strip">Get involved</a>
           <a class="btn" href="shop.html">Visit the shop</a>
         </div>
       </div>
@@ -126,14 +181,14 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <!-- whats-new:start (tools/guide/build_site.py writes this from docs/guide/whats-new.md: edit that) -->
         <p class="section-lede"><a href="guide/whats-new.html">Everything that changed</a> &middot; <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">changelog</a></p>
         <div class="wn-home">
-          <article class="wn-home-card"><a href="guide/whats-new.html#version-0158"><div class="wn-card-body"><h3>Hard-surface panels <small>new in 0.15.8</small></h3><ul><li>Hard-surface panels</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="guide/whats-new.html#version-0157"><div class="wn-card-body"><h3>Right-click any slider <small>new in 0.15.7</small></h3><p>Brush along any curve, ready-made Boolean cutters and posable mannequins, plus more asked for by the community.</p><ul><li>Posable mannequins</li><li>Brush along a curve</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="guide/whats-new.html#version-0156"><div class="wn-card-body"><h3>Touch screen with a pen <small>new in 0.15.6</small></h3><p>Booleans with soft blends that keep up on heavy scenes, one window at a time, plus more fixes asked for by the community.</p><ul><li>Soft blends on Booleans</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="guide/whats-new.html#version-01622"><div class="wn-card-body"><h3>More than 50 new materials, Parametric Head keeps your sliders <small>new in 0.16.22</small></h3><ul><li>More than 50 new materials</li><li>Parametric Head keeps your sliders</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="guide/whats-new.html#version-01621"><div class="wn-card-body"><h3>Android keeps your sculpt <small>new in 0.16.21</small></h3><p>On Android your sculpt is saved the moment you switch away and comes back as it was</p><ul><li>Android keeps your sculpt</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="guide/whats-new.html#version-01620"><div class="wn-card-body"><h3>Menu sections always come up <small>new in 0.16.20</small></h3><p>Choosing Parts &amp; Geometry in the Mesh menu opens the side panel again when it is closed</p><ul><li>Menu sections always come up</li></ul></div></a></article>
         </div>
         <div class="wn-home-groups">
-          <a class="wn-home-group" href="guide/whats-new.html#versions-0150-to-0155"><h3>0.15.0 to 0.15.5</h3><ul><li>Arrays</li></ul><span>All changes &rarr;</span></a>
-          <a class="wn-home-group" href="guide/whats-new.html#versions-014x"><h3>0.14.x</h3><ul><li>macOS</li><li>Six new interface languages</li><li>Polygon mode</li></ul><span>All changes &rarr;</span></a>
-          <a class="wn-home-group" href="guide/whats-new.html#versions-013-and-earlier"><h3>0.13 and earlier</h3><ul><li>Booleans between Parts</li><li>Pan and zoom keys work again</li><li>Garments and cloth</li></ul><span>All changes &rarr;</span></a>
+          <a class="wn-home-group" href="guide/whats-new.html#versions-0160-to-01619"><h3>0.16.0 to 0.16.19</h3><ul></ul><span>All changes &rarr;</span></a>
+          <a class="wn-home-group" href="guide/whats-new.html#versions-015x"><h3>0.15.x</h3><ul><li>Arrays</li></ul><span>All changes &rarr;</span></a>
+          <a class="wn-home-group" href="guide/whats-new.html#versions-014-and-earlier"><h3>0.14 and earlier</h3><ul><li>Polygon mode</li><li>Booleans between Parts</li><li>Pan and zoom keys work again</li><li>Garments and cloth</li></ul><span>All changes &rarr;</span></a>
         </div>
         <!-- whats-new:end -->
       </div>
@@ -152,7 +207,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <li><a class="ha-card" href="guide/garments.html"><span class="t"><strong>Garments and cloth</strong>Real-size sewing patterns, draped with a cloth brush.</span></a></li>
           <li><a class="ha-card" href="guide/brush-lab.html"><span class="t"><strong>Optional AI brushes</strong>Describe a brush in words and Brush Lab makes it. Your own provider, no account, and one switch turns AI off.</span></a></li>
         </ul>
-        <p class="stand-foot" style="margin-top:26px;color:var(--muted)">Free and open source (GPL v3) on Linux, macOS and Windows; Android on Google Play for members. <a href="guide/whats-new.html">A new version every few days &rarr;</a></p>
+        <p class="stand-foot" style="margin-top:26px;color:var(--muted)">Free and open source (GPL v3) on Linux, macOS and Windows; Android is being prepared for Google Play. <a href="guide/whats-new.html">A new version every few days &rarr;</a></p>
         <p style="margin:8px 0 0;color:var(--muted)">Prefer no AI? Switch every AI feature off in <strong>Preferences &gt; AI</strong>. <a href="ai.html">About the AI tools</a></p>
       </div>
     </section>
@@ -234,7 +289,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
             </div>
             <div class="cv-body">
               <p class="cv-caption">An illustrated walkthrough of SculptForge, from high-resolution sculpting to engine-ready assets.</p>
-              <p class="cv-by">By <a href="https://www.youtube.com/@alexander-hitt" rel="noopener">Alex Hitt</a> <span aria-hidden="true">&middot;</span> <a href="https://www.youtube.com/watch?v=hNL7kkXLaD4" rel="noopener">Watch on YouTube</a></p>
+              <p class="cv-by">By <a href="https://www.youtube.com/@alexander-hitt" rel="noopener" translate="no">Alex Hitt</a> <span aria-hidden="true">&middot;</span> <a href="https://www.youtube.com/watch?v=hNL7kkXLaD4" rel="noopener">Watch on YouTube</a></p>
               <details class="cv-note"><summary>Since this video (16 Nov)</summary><ul><li>Sculpt layers go to Blender and back as shape keys (0.13.10). <a href="guide/blender.html">Details</a></li><li>Splats show their view-dependent colour in the viewport (0.13.8; not on the Essential tier). .splat files still have none. <a href="guide/scan-to-splat.html">Details</a></li><li>Windows code signing is in progress; builds stay unsigned until it is live. <a href="code-signing.html">Details</a></li></ul><p>Still true: the benchmark figures are our own measurements. Raw outputs are on the <a href="benchmarks/">benchmarks page</a>.</p></details>
             </div>
           </article>
@@ -245,7 +300,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
             </div>
             <div class="cv-body">
               <p class="cv-caption">An illustrated overview of sculpting, painting, AI creation and the Blender bridge in SculptForge.</p>
-              <p class="cv-by">By <a href="https://www.youtube.com/@alexander-hitt" rel="noopener">Alex Hitt</a> <span aria-hidden="true">&middot;</span> <a href="https://www.youtube.com/watch?v=qiNPiWJ5PRM" rel="noopener">Watch on YouTube</a></p>
+              <p class="cv-by">By <a href="https://www.youtube.com/@alexander-hitt" rel="noopener" translate="no">Alex Hitt</a> <span aria-hidden="true">&middot;</span> <a href="https://www.youtube.com/watch?v=qiNPiWJ5PRM" rel="noopener">Watch on YouTube</a></p>
               
             </div>
           </article>
@@ -256,7 +311,18 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
             </div>
             <div class="cv-body">
               <p class="cv-caption">A screen recording of the Blob-It Python script building a head in SculptForge.</p>
-              <p class="cv-by">By <a href="https://www.youtube.com/@tpqztpqz5738" rel="noopener">TPQZ</a> <span aria-hidden="true">&middot;</span> <a href="https://www.youtube.com/watch?v=AL5q4gKyiZc" rel="noopener">Watch on YouTube</a></p>
+              <p class="cv-by">By <a href="https://www.youtube.com/@tpqztpqz5738" rel="noopener" translate="no">TPQZ</a> <span aria-hidden="true">&middot;</span> <a href="https://www.youtube.com/watch?v=AL5q4gKyiZc" rel="noopener">Watch on YouTube</a></p>
+              
+            </div>
+          </article>
+          <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/hfWLzIDPz9I?rel=0&amp;autoplay=1" data-title="A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.">
+            <div class="cv-media">
+              <img src="media/cv-hfWLzIDPz9I.jpg" alt="" width="1280" height="720" loading="lazy" decoding="async">
+              <button type="button" class="cv-play" aria-label="Play: A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge."><span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>Play</span></button>
+            </div>
+            <div class="cv-body">
+              <p class="cv-caption">A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.</p>
+              <p class="cv-by">By <a href="https://www.youtube.com/@theblenderghost" rel="noopener" translate="no">The Blender Ghost</a> <span aria-hidden="true">&middot;</span> <a href="https://www.youtube.com/watch?v=hfWLzIDPz9I" rel="noopener">Watch on YouTube</a></p>
               
             </div>
           </article>
@@ -323,7 +389,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>Download</h2>
-        <p class="section-lede">Version 0.15.8. All builds come from the
+        <p class="section-lede">Version 0.16.22. All builds come from the
           <a href="https://github.com/islandmed/SculptForge/releases/latest">latest GitHub release</a>, with
           SHA-256 checksums. Free forever; <a href="support.html">membership</a> adds early builds (from SculptForge 2027, each release about two weeks early), plus Member Requests, a roadmap vote and credits.</p>
         <div class="downloads">
@@ -344,7 +410,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <a class="dl" href="https://github.com/islandmed/SculptForge/tree/main/packaging/arch">
             <strong>Arch Linux</strong><span>PKGBUILD · <code>makepkg -si</code></span></a>
           <a class="dl" id="android" href="support.html">
-            <strong>Android: coming to Google Play</strong><span>For members (7-day free trial) · tablets, phones &amp; Chromebooks</span></a>
+            <strong>Android: being prepared for Google Play</strong><span>Not on Google Play yet · tablets, phones &amp; Chromebooks</span></a>
           <a class="dl vfx-dl" href="https://github.com/islandmed/SculptForge/releases/latest">
             <strong>VFX Reference Platform</strong><span>CY2026 (Rocky 8) &amp; CY2027 (Rocky 9) · .tar.gz with Python module</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/blob/main/docs/studios.md#deploying-with-rez">
@@ -355,15 +421,16 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           (ARM64, one-command install) · on macOS also
           <code>brew install --cask islandmed/tap/sculptforge</code> ·
           <a href="https://github.com/islandmed/SculptForge/releases">older versions</a>.</p>
-        <p class="fine">The interface speaks English, Español, 繁體中文, 简体中文 and 日本語 (Edit &gt; Preferences &gt; Interface &gt; Language;
+        <p class="fine">The interface speaks English, Deutsch, Español, Français, Italiano, Português (Brasil), 日本語, 한국어, Русский, 简体中文 and 繁體中文 (Edit &gt; Preferences &gt; Interface &gt; Language;
           it starts in your computer's language when SculptForge has it).
           <a href="getting-started-ja.html" hreflang="ja" lang="ja">日本語のはじめ方</a>.</p>
-        <p class="fine"><strong>Android: coming to Google Play for members (7-day free trial).</strong></p>
+        <p class="fine"><strong>SculptForge for Android is being prepared for Google Play. Until its listing is public there is nothing to download from there.</strong></p>
         <p class="fine">Package managers: Homebrew is live; winget and Omarchy are in review; the AUR package is ready
           but not published yet; apt and dnf repositories are being built. Status:
           <a href="guide/installing.html">Install guide</a>.</p>
         <p class="fine">The builds aren't code-signed yet. Windows code signing via SignPath Foundation is being set up
-          (<a href="code-signing.html">Code signing policy</a>). On macOS, right-click the app and choose <em>Open</em>
+          (<a href="code-signing.html">Code signing policy</a>).</p>
+        <p class="fine">On macOS, right-click the app and choose <em>Open</em>
           the first time. On Windows, if SmartScreen appears, choose <em>More info → Run anyway</em>.
           You can also <a href="https://github.com/islandmed/SculptForge#building">build from source</a>.</p>
       </div>
@@ -394,7 +461,8 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <details><summary>Does it fit a VFX studio pipeline?</summary>
           <p>Yes. Every release includes VFX Reference Platform CY2026 and CY2027 builds (Rocky Linux 8 and 9, GCC
             14.2, Python 3.13), there's a Rez package, and everything the app does can be scripted from Python or the
-            headless CLI. It reads and writes OpenUSD (USDA/USDZ), FBX and glTF. Binary <code>.usdc</code>, USD
+            headless CLI.</p>
+          <p>It reads and writes OpenUSD (USDA/USDZ), FBX and glTF. Binary <code>.usdc</code>, USD
             references and OpenColorIO aren't supported yet. See the
             <a href="https://github.com/islandmed/SculptForge/blob/main/docs/studios.md">studio guide</a>.</p></details>
         <details><summary>How can I help?</summary>
@@ -420,6 +488,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <a href="https://discord.gg/gWrYkEmQhH">Community Discord</a>
         <a href="why.html">Why SculptForge</a>
         <a href="how-its-built.html">How SculptForge is built</a>
+        <a href="community.html">Get involved</a>
         <a href="support.html">Membership</a>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=footer" rel="noopener">Shop</a>
         <a href="supporters.html">Members</a>
@@ -434,9 +503,11 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <a href="https://github.com/islandmed/SculptForge/blob/main/CODE_OF_CONDUCT.md">Code of conduct</a>
         <div class="social" role="group" aria-label="Follow SculptForge"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></div>
       </div>
-      <p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners. Unreal and Unreal Engine are trademarks of Epic
+      <!-- i18n-footer:start --><nav class="lang-row" aria-label="Language" translate="no"><a href="index.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a><a href="de/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="es/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="fr/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="it/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="pt-BR/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="ja/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="ko/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="ru/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="zh-Hans/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="zh-Hant/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
+      <!-- i18n-footer:end --><p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners. Unreal and Unreal Engine are trademarks of Epic
         Games, Inc. glTF is a trademark of the Khronos Group Inc. All other
-        trademarks belong to their owners. The site uses the Inter typeface (SIL Open Font License), self-hosted,
+        trademarks belong to their owners.</p>
+      <p class="fine trademarks">The site uses the Inter typeface (SIL Open Font License), self-hosted,
         and no cookies. Visits and download clicks are counted anonymously with
         <a href="https://www.goatcounter.com/">GoatCounter</a> (no cookies, no personal data).</p>
     </div>
@@ -452,22 +523,23 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       if (!p) return;
       ["dl-main", "dl-main-2"].forEach(function (id) {
         var b = document.getElementById(id); if (!b) return;
-        b.textContent = os === "android" ? "Android: coming to Google Play" : b.dataset.label + " for " + names[os]; b.href = p.getAttribute("href");
+        b.textContent = os === "android" ? sft("Android: being prepared for Google Play") : sft("{button} for {os}", { button: b.dataset.label, os: names[os] }); b.href = p.getAttribute("href");
       });
     })();
     // Challenge winners: from challenge-winners.json (month, theme, name, image, Discord post); hidden while the file has none.
     (function () {
       var s = document.querySelector('[data-slot="challenge-winners"]'); if (!s) return;
-      fetch("challenge-winners.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : { winners: [] }; }).then(function (j) {
+      var root = document.documentElement.dataset.root || "";
+      fetch(root + "challenge-winners.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : { winners: [] }; }).then(function (j) {
         var l = s.querySelector(".ha-win-list"), n = 0;
         (j.winners || []).slice().reverse().forEach(function (w) {
           if (!w || !/^media\/[\w.-]+\.(jpg|jpeg|png|webp)$/.test(w.image || "") || !w.by || !w.label || !w.theme) return;
           var f = document.createElement("figure"), i = document.createElement("img"), c = document.createElement("figcaption"), t = document.createElement("strong");
-          i.src = w.image; i.alt = w.alt || ""; i.loading = "lazy"; i.width = w.width || 1200; i.height = w.height || 675;
+          i.src = root + w.image; i.alt = w.alt || ""; i.loading = "lazy"; i.width = w.width || 1200; i.height = w.height || 675;
           t.textContent = w.label + ": " + w.theme;
-          c.append(t, document.createElement("br"), "By " + w.by + ". ");
+          c.append(t, document.createElement("br"), sft("By {name}.", { name: w.by }) + " ");
           if (/^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(w.post || "")) {
-            var a = document.createElement("a"); a.href = w.post; a.textContent = "See the challenge on Discord"; c.append(a);
+            var a = document.createElement("a"); a.href = w.post; a.textContent = sft("See the challenge on Discord"); c.append(a);
           }
           f.append(i, c); l.append(f); n++;
         });
@@ -477,13 +549,14 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     // Made with SculptForge: credited work with consent on record, from members-work.json; hidden while the file has none.
     (function () {
       var s = document.querySelector('[data-slot="members-work"]'); if (!s) return;
-      fetch("members-work.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : { items: [] }; }).then(function (j) {
+      var root = document.documentElement.dataset.root || "";
+      fetch(root + "members-work.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : { items: [] }; }).then(function (j) {
         var g = s.querySelector(".ha-made-grid"), n = 0;
         (j.items || []).forEach(function (it) {
           if (!it || !/^media\/[\w.-]+\.(jpg|jpeg|png|webp)$/.test(it.image || "") || !it.by) return;
           var f = document.createElement("figure"), i = document.createElement("img"), c = document.createElement("figcaption");
-          i.src = it.image; i.alt = it.alt || ""; i.loading = "lazy"; i.width = 1200; i.height = 675;
-          c.textContent = (it.title ? it.title + " by " : "By ") + it.by + ". Shared with permission.";
+          i.src = root + it.image; i.alt = it.alt || ""; i.loading = "lazy"; i.width = 1200; i.height = 675;
+          c.textContent = (it.title ? sft("{title} by {name}.", { title: it.title, name: it.by }) : sft("By {name}.", { name: it.by })) + " " + sft("Shared with permission.");
           f.append(i, c); g.append(f); n++;
         });
         s.hidden = n === 0;
@@ -509,7 +582,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       btn.addEventListener("click", function () {
         var f = document.createElement("iframe");
         f.src = fig.getAttribute("data-embed");
-        f.title = "askNK's video review of SculptForge";
+        f.title = sft("askNK's video review of SculptForge");
         f.allow = "accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen";
         f.allowFullscreen = true;
         f.referrerPolicy = "strict-origin-when-cross-origin";

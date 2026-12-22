@@ -2,7 +2,7 @@
 # SculptForge - open source digital sculpting
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Writes the two lit-sphere images custom_lit spheres.sfui loads (Gold.png, Rose.png) next to this script: a sphere
+# Writes the two lit-sphere images custom_lit spheres.sfui loads (Dusk.png, Rose.png) next to this script: a sphere
 # shaded with a key light, a rim and a highlight in one tint, drawn here so the test data has a known origin.
 # Standard library only. Run it again to regenerate them: python3 tests/ui/data/make_test_lit spheres.py
 import math
@@ -53,5 +53,5 @@ def lit_sphere(size, tint, shine):
 
 
 here = os.path.dirname(os.path.abspath(__file__))
-png(os.path.join(here, "Gold.png"), 256, lit_sphere(256, (230, 180, 80), 0.9))
+png(os.path.join(here, "Dusk.png"), 256, lit_sphere(256, (230, 180, 80), 0.9))
 png(os.path.join(here, "Rose.png"), 64, lit_sphere(64, (220, 120, 145), 0.5))

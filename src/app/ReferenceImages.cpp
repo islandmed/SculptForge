@@ -425,10 +425,12 @@ void App::drawReferencesSection() {
     ImGui::SameLine();
     ui::ActionButton(*this, "reference.pair", ImVec2(-1, 0), ui::Look::IconLabel);
     if (doc_.references.empty()) {
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextDisabled("%s", tr("Pictures to sculpt against: behind the model, or planes at its front, side or top. "
-                                     "Drop images on the window while this shows."));
-        ImGui::PopTextWrapPos();
+        if (!touchLayout()) { // (a touch screen has nothing to drop onto the window: Add images... above is the way in)
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("%s", tr("Pictures to sculpt against: behind the model, or planes at its front, side or top. "
+                                         "Drop images on the window while this shows."));
+            ImGui::PopTextWrapPos();
+        }
         return;
     }
     if (refUi_.selected < 0 || refUi_.selected >= int(doc_.references.size())) refUi_.selected = int(doc_.references.size()) - 1;

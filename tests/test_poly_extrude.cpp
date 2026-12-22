@@ -840,3 +840,76 @@ TEST(poly_extrude_op_on_open_border_edges) {
     CHECK(!r.ok);
     CHECK(r.message.find("open border") != std::string::npos);
 }
+
+// Close bottom: a whole open patch extrudes into a closed solid (the old faces stay behind the walls, turned away);
+// a selection with a border on the surface and the option off are unchanged.
+TEST(poly_extrude_close_bottom_makes_an_open_plane_solid) {
+    const Mesh plane = makePlane(4); // 4 x 4 quads, open
+    CHECK(openEdges(plane) == 16);
+    const std::vector<uint8_t> all(plane.triangleCount(), 1);
+    ExtrudeOptions o;
+    o.closeBottom = true;
+    const ExtrudePlan plan = planExtrude(plane, all, o);
+    CHECK(plan.ok());
+    Mesh out = buildExtrude(plane, plan, 0.4f, 0.0f);
+    // cap (32) + walls (32) + bottom (32 triangles): the bottom is the plane again, turned over.
+    CHECK(out.triangleCount() == plane.triangleCount() * 3 + 0);
+    CHECK(openEdges(out) == 0);
+    CHECK(closedAndOriented(out));
+    CHECK(out.vertexCount() == plane.vertexCount() * 2); // every vertex split: the cap's copy and the bottom's
+    CHECK(plan.bottoms == 16);
+    // Solid and positive: the volume is the plane's area times the distance (outward normals).
+    double area = 0.0;
+    for (const glm::uvec3& t : plane.triangles)
+        area += 0.5 * glm::length(glm::cross(plane.positions[t.y] - plane.positions[t.x], plane.positions[t.z] - plane.positions[t.x]));
+    CHECK(std::abs(std::abs(volume(out)) - area * 0.4) < 1e-3 * area);
+    // The cap is still what is selected, and the bottom lies where the plane was.
+    size_t capTris = 0;
+    for (uint8_t c : plan.cap) capTris += c;
+    CHECK(capTris == plane.triangleCount());
+    for (size_t t = plan.firstWall + plan.walls * 2; t < out.triangleCount(); ++t) CHECK(!plan.cap[t]);
+    // Quads stay quads in the bottom.
+    if (plane.hasQuads()) {
+        size_t paired = 0;
+        for (size_t t = plan.firstWall + plan.walls * 2; t < out.triangleCount(); ++t) paired += out.quadPartnerAt(uint32_t(t)) != Mesh::kNoQuad;
+        CHECK(paired == plane.triangleCount());
+    }
+    // Off: the hollow shell as before.
+    CHECK(!planExtrude(plane, all, {}).bottoms);
+    Mesh open = buildExtrude(plane, planExtrude(plane, all, {}), 0.4f, 0.0f);
+    CHECK(openEdges(open) == 16);
+    // A piece of the plane with a border across the surface: not a whole patch, nothing closed.
+    const std::vector<uint8_t> middle = selectWhere(plane, [](glm::vec3 c) { return std::abs(c.x) < 0.5f && std::abs(c.y) < 0.5f && std::abs(c.z) < 0.5f; });
+    const ExtrudePlan partial = planExtrude(plane, middle, o);
+    CHECK(partial.ok() && partial.bottoms == 0);
+    // A closed mesh's side: no change either.
+    const Mesh cube = makeCube(2);
+    const std::vector<uint8_t> side = selectGroup(cube, cube.facegroupAt(0));
+    const ExtrudePlan closed = planExtrude(cube, side, o);
+    CHECK(closed.ok() && closed.bottoms == 0);
+    CHECK(closed.triangles.size() == planExtrude(cube, side, {}).triangles.size());
+}
+
+TEST(poly_extrude_close_bottom_op_is_on_by_default_and_one_undo_step) {
+    Document doc;
+    doc.setMesh(makePlane(3));
+    const Mesh before = doc.mesh;
+    const CommandRegistry& reg = commands();
+    CHECK(reg.execute(doc, "poly_mode").ok);
+    CHECK(reg.execute(doc, "poly_select", {{"op", std::string("all")}}).ok);
+    const size_t steps = doc.undo.undoCount();
+    CommandResult r = reg.execute(doc, "poly_op", {{"op", std::string("extrude")}});
+    std::printf("  %s\n", r.message.c_str());
+    CHECK(r.ok);
+    CHECK(r.message.find("back closed") != std::string::npos);
+    CHECK(closedAndOriented(doc.mesh));
+    CHECK(doc.undo.undoCount() == steps + 1);
+    CHECK(doc.polySelection.count() == before.triangleCount() / 2); // the cap's polygons (quads)
+    reg.execute(doc, "undo", {});
+    CHECK(doc.mesh.triangles == before.triangles);
+    // Switched off: a hollow shell again.
+    reg.execute(doc, "poly_select", {{"op", std::string("all")}});
+    r = reg.execute(doc, "poly_op", {{"op", std::string("extrude")}, {"closeBottom", false}});
+    CHECK(r.ok && r.message.find("back closed") == std::string::npos);
+    CHECK(!closedAndOriented(doc.mesh));
+}

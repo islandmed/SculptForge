@@ -1,0 +1,21 @@
+# The File menu with a mouse (1440 x 900 and 2880 x 1800): as before the phone pass (owner 12-13): the sections in a list beside the
+# body, rows at the mouse's height, the shortcuts shown; it closes with Esc and with a click outside.
+run ui_look look=classic layout=sculptforge
+run new_sphere subdivisions=3
+wait 0.5
+click "File##menu.file"
+wait 0.3
+expect_value dropdown_open == 1
+expect_value "item_x:File##section.file" >= 0
+remember "item_x:File##section.file" listx
+expect_value "item_x:New Sphere##file.new_sphere" > $listx # (the body beside the list, not under it)
+expect_value clipped_labels == 0
+shot file_menu
+key escape
+wait 0.3
+expect_value dropdown_open == 0
+click "File##menu.file"
+wait 0.3
+click "Script##section.script"
+wait 0.3
+shot script_section

@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -94,6 +95,7 @@ struct HoleFixOptions {
     bool refine = true;   // the caps are split and curved to the surface around them (false: plain triangulation)
     bool newGroup = true; // the caps get a face group of their own
     bool dropStray = false; // delete loose single triangles (all three edges open: a cap could only repeat them) first
+    std::function<bool(const Mesh& mesh, const std::vector<uint32_t>& loop)> only; // cap only these rims (CloseHolesOptions::only; empty: every one)
     bool splitNonManifold = false; // (Find Problems > Holes > Fix: true) loosen the extra triangles of non-manifold edges first (a hole along one can't be capped otherwise)
 };
 bool fixHoles(const Mesh& mesh, Mesh& out, HoleFixStats& stats, const HoleFixOptions& options = {});
@@ -101,6 +103,12 @@ bool fixHoles(const Mesh& mesh, Mesh& out, HoleFixStats& stats, const HoleFixOpt
 std::string holeFixSummary(const HoleFixStats& stats);
 // Does the mesh have an open edge (one triangle on it)? For the remesh notes and "Fill Holes First".
 bool hasOpenBoundary(const Mesh& mesh);
+// Cracks that are closed to the eye but open to the topology: an unwelded seam (the same spot doubled along an edge, as a Part split
+// along a seam or an import leaves it), a T-junction (a point on a neighbour's edge) and a hairline gap along a seam (within a quarter
+// of an open edge). The doubled points on open edges are merged and the T-junctions split in, nothing else moves and nothing is capped;
+// a step that would make another kind of problem is left out. Returns the points merged, and in `sewn` (optional) the T-junctions sewn.
+// Quad Remesh does it first: the two sides of a crack are otherwise remeshed as separate open pieces that leave a gap between them.
+size_t closeSeamsFirst(Mesh& mesh, size_t* sewn = nullptr);
 
 // Budgets (see orientWinding): meshes over kOrientFullPassLimit triangles, containment work kOrientNestWork.
 inline constexpr size_t kOrientFullPassLimit = 8000000;

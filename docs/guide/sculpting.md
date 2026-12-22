@@ -153,8 +153,9 @@ whole brush, so the rings stay round and steady over fine bumps and detail. With
 shows where each copy of the brush lands.
 
 Off the model the rings are flat circles. **Edit > Preferences > Cursor**: **Cursor follows surface** (on by default)
-switches back to flat rings everywhere, and **Hide ring while stroking** (off by default) shows only the dot while a
-stroke runs. The crosshair pointer stays while you turn the view.
+switches back to flat rings everywhere, **Hide ring while stroking** (off by default) shows only the dot while a
+stroke runs, and **Show brush normal line** (on by default; also in the right-click Quick Menu) turns the short line
+out of the ring's centre off, keeping the ring and the dot. The crosshair pointer stays while you turn the view.
 
 The <kbd>S</kbd>, <kbd>U</kbd>, <kbd>I</kbd> and <kbd>O</kbd> pop-ups take the mouse or the keyboard: drag the
 slider and release to close it, or type a number and press <kbd>Enter</kbd> (a minus first for a negative Falloff). <kbd>Esc</kbd> closes the pop-up without typing anything new.
@@ -218,7 +219,7 @@ These toggles sit on the top shelf and in **Sculpt > Draw & Tablet**:
 | **Sculpt** / **Paint** | **Sculpt** makes brushes change the shape. **Paint** (<kbd>P</kbd>) paints colour only. |
 | **Add** / **Sub** | **Add** makes brushes add (the default), **Sub** makes them subtract. <kbd>Alt</kbd> flips the current choice for one stroke. |
 | **Rgb** | Sculpt brushes also paint the current colour as they sculpt. |
-| **Front** | Front faces only: brushes leave the far side of thin parts alone, such as the back of an ear or a cape. With Move it also keeps still any surface that faces away from you, such as the wall of a slit, and eases the surface round it in, so a grab beside such a wall can follow the pen only partly. The status line says so the first time a Move press lands there (once per brush a session): turn **Front faces only** off to pull that surface fully. |
+| **Front** | Front faces only: brushes leave the far side of thin parts alone, such as the back of an ear or a cape. With Move it also keeps still any surface that faces away from you, such as the wall of a slit, and eases the surface round it in, so a grab beside such a wall can follow the pen only partly. The status line says so the first time a Move press lands there (once per brush a session), and again when a long pull (more than about a brush radius) stretches the held surface into a lip: turn **Front faces only** off to pull that surface fully into a clean spike. |
 
 **Sculpt > Brush** has the same Front and invert settings as the checkboxes **Front faces only** and
 **Invert (Alt)**.
@@ -232,7 +233,8 @@ are saved with the preferences and the project (custom brushes can turn them on 
 | Option | What it does |
 |---|---|
 | **Connected only** | The brush only moves the surface joined to the point under the cursor, within the brush size. Inflate a finger and the next finger stays as it is; Move one leg and the other doesn't follow, however close they are. Move and Elastic Grab both keep to the piece under the cursor. |
-| **Contact facing** | The surface under the cursor decides what moves. The falloff is measured along the surface, so what the brush only reaches round a fold stays put: brush along the edge of a narrow slot and the opposite wall stays where it is, while the rim under the cursor follows smoothly. Surface turned away from the one under the cursor fades as well: **Facing angle** (180 at first) keeps full strength up to half of it and none past it, so at 180 only surface turned back toward the cursor's (the back of a thin part) fades; lower it to also keep walls and floors at right angles. Smooth forms move exactly as without it, and so do shallow folds that face the way the surface under the cursor does, such as the lids round an eye or the lips: Clay over an eye still smooths over it, with no seam. The cut is for folds deeper than about the brush size, and for surface turned across or against the cursor's. On Micro levels the surface distance is measured on the base mesh, so a slot carved into the micro detail only, shallower than the brush, still needs a lower Facing angle. Move and Grab still reach everything. In the Classic layout this row shows with **Edit > Preferences > Interface > Show newer menu rows**. |
+| **Contact facing** | The surface under the cursor decides what moves. The falloff is measured along the surface, so what the brush only reaches round a fold stays put: brush along the edge of a narrow slot and the opposite wall stays where it is, while the rim under the cursor follows smoothly. Surface turned away from the one under the cursor fades as well: **Facing angle** (180 at first) keeps full strength up to half of it and none past it, so at 180 only surface turned back toward the cursor's (the back of a thin part) fades; lower it to also keep walls and floors at right angles. Smooth forms move exactly as without it, and so do shallow folds that face the way the surface under the cursor does, such as the lids round an eye or the lips: Clay over an eye still smooths over it, with no seam. The cut is for folds deeper than about the brush size, and for surface turned across or against the cursor's. On Micro levels the surface distance is measured on the base mesh, so a slot carved into the micro detail only, shallower than the brush, still needs a lower Facing angle. Move and Grab still reach everything: **Surface distance** is the option for those. In the Classic layout this row shows with **Edit > Preferences > Interface > Show newer menu rows**. |
+| **Surface distance** | For **Move** and **Elastic Grab**: the falloff is measured along the surface from the point you grab, not through space. Grab the lower lip and the upper lip, which lies inside the brush circle but a long way round along the surface, stays where it is; the cheek under the nose follows while the lip below stays. It works on one connected mesh, where Connected only cannot tell the two lips apart. Where the surface turns sharply away from the point you grab (round a lip's rim onto the wall behind it, a tight fold) the turn counts as distance too, along the wall (so the pull eases down over it, without pinching the rim), and the wall further in stays; forms no tighter than the brush measure as before. The grab starts from the triangle under the cursor, so where two lips touch it takes the one you pressed on, from any angle. The reach is fixed when you press, so a long drag keeps to the patch it took hold of. Off at first: the falloff is measured in space. In the Classic layout this row shows with **Edit > Preferences > Interface > Show newer menu rows**. |
 | **Visible surface only** | The brush moves only the surface you can see. What the model covers along the view stays put: stroke across an eye or the mouth and the inside of the opening, behind the lid or the lips, is left as it is. **Front faces only** can't do this, because the inside of an eye socket faces you too. Off at first, so brushes reach everything inside the brush as before. It works with the sculpt brushes, Brush Lab recipes, Move and Grab, and with Symmetry (the mirrored stroke sees from the mirrored side); Micro levels, VDM stamps and paint don't use it yet. The Mask brush takes it too: a mask stroke from the top view leaves what the model covers. Each dab only moves surface you can see at that moment: what a stroke uncovers as it goes (a lid pushed aside), the dabs after it can reach. It costs more on dense meshes with a big brush. It looks along the view, so it is for the model in front of you, not for other Parts. In the Classic layout this row shows with **Edit > Preferences > Interface > Show newer menu rows**. |
 | **View falloff** | The falloff is measured on screen, across the view, as a cylinder along the view: Move and the grab brushes reach everything inside the brush circle, through the model and out the back. Add **Front faces only** to keep Move to the near side of one piece (a head's back is connected to its front), or **Connected only** to keep it to the piece under the cursor when the model is in separate pieces. The brushes that pull to a plane (Clay, Clay Block, Flatten, Trim) take the plane of the surface under the cursor and reach as deep behind it as the brush is wide: through an ear or a horn, not out the back of a head. The brushes that build or cut along the surface (Standard, Inflate, Crease, Pinch, Sharp Crease, Layer, Nudge) stop about 1.5 to 3 brush radii behind the surface under the cursor, so the far side of the model stays as it is. With **Back faces** ticked, the Mask brush and the sculpt brushes also skip what the model covers along the view (the chest under the chin, seen from the top), as **Visible surface only** does; without it they reach through. | **Tendril** leaves what lies more than about 1.5 radii behind the tip alone, so a pull does not drag front and back together.
 
@@ -240,6 +242,24 @@ Kelvinlet brushes keep their own elastic falloff, and the Gizmo's falloff eases 
 than from a brush centre, so these options don't apply to them. On a 10-million-vertex Part a dab that moves half
 a million vertices takes about 10 ms, and about 16 ms with Connected only.
 
+### Blend across Parts
+
+**Sculpt > Brush > Blend across Parts** (off at first) lets a Part you appended melt into the one it overlaps: add a
+sphere where an ear goes, then smooth over the join until it reads as one form.
+
+- **With Dynamic on**, a stroke that starts where another shown Part crosses the active one first merges the two into
+  one Part, named after the active one. Dynamic then remeshes across the join, so Smooth (or any brush Dynamic works
+  with) closes the seam. The originals stay in the Parts list, hidden; one Undo after the stroke takes the merge back
+  and shows them again. Parts that only touch, or one inside the other, are not merged, and neither is a Part with a
+  mask, layers, hidden faces or micro detail, which the merge would lose (the status line says why).
+- **With Dynamic off**, Smooth keeps the Parts apart and rounds the active Part into the other along the seam: the
+  crease becomes a curved fillet about half the brush size wide that meets the other Part's surface at a much gentler
+  angle. Within one stroke, going over it again settles on the same fillet; each new stroke rounds it a little further.
+  Along a sharp edge or corner of the other Part (a box's edges) the fillet eases off, so the surface never tears there.
+  Only the active Part moves, so sculpt from the Part you want to grow into the other.
+
+In the Classic layout the switch shows with **Show newer menu rows**, or once it is on. It is saved with the
+preferences and the project.
 ### Auto-masking
 
 **Sculpt > Brush > Auto-masking** holds back part of the surface for the brush you are using, dab by dab, without
@@ -404,6 +424,10 @@ ignore the mask); from a menu, a key or the command palette, **Smooth**, **Relax
 once at amount 50. On a 10-million-vertex Part at amount 50,
 Smooth takes about 0.5 s, Balloon 0.7 s, Relax 0.9 s and Polish 2 s (Apple M1 Pro).
 
+**Smooth group borders** (**Tool > Reshape**, also in **Tool > Face Groups**) is a Surface operation for the borders
+between face groups: it relaxes all of them into clean curves in one click, sliding the border points along the surface so
+the shape stays. See [Smooth group borders](face-groups.md#smooth-group-borders).
+
 ### Size
 
 **Tool > Reshape > Size** shows the active Part's width (**X**), height (**Y**) and depth (**Z**) in scene units
@@ -483,6 +507,39 @@ presets you saved: type a name and **Save preset**, and it is kept in the Librar
 file. For scripts and the AI: `noise_apply type=ridges scale=60 strength=0.25 detail=3`, and `mask_by_noise` with the
 same settings (`unmask=true` to unmask); `curve="0,0;0.5,0.8;1,1"` sets the curve.
 
+### Displacement maps
+
+**Tool > Reshape > Apply Displacement Map...** moves the active Part along its normals by a height map read through the
+Part's UVs, as one undo step. The Part needs UVs (**UV Editor > Unwrap**) and no micro level. Choose the map
+(PNG, OpenEXR or TIFF; JPG, BMP and TGA as 8-bit), then set:
+
+| Setting | What it does |
+|---|---|
+| **Strength** | How far a white texel moves the surface from the midlevel, in scene units (default 2 % of the Part's size; below 0 it goes inside out). |
+| **Midlevel** | The texel value that does not move the surface: 0.5 (default), or 0 for a 0 to 1 map that only rises. |
+
+The height is (texel - midlevel) x strength. 8- and 16-bit PNG and TIFF, and half or full float EXR and TIFF, are read
+at their own bit depth, so a 16-bit map doesn't step and a float map keeps its own range. A vertex that lies on a UV seam
+takes the average of what its corners read, so a seam doesn't open. The mask holds (a masked vertex stays put, a half
+masked one moves half as far) and hidden faces stay.
+
+**UDIM sets:** put `<UDIM>` in the file name (`rock.<UDIM>.exr`), or give one tile's file (`rock.1001.exr`) when the Part's
+UVs span more than one tile: each tile reads its own map, one at a time. A tile whose file can't be read stays flat and
+the message says so.
+
+**Big maps:** 16K (16384) and 32K (32768) maps are held at their own bit depth in tiles, never as a float copy: a 16K
+16-bit map takes 512 MB and a 16K float map 1 GB of memory, a 32K one four times that. A map that doesn't fit the free
+memory is refused before it is read, with the size it needs; 32K maps want a computer with 16 GB of memory or more. An
+EXR is decoded with all its channels at once, so save a big height map as a one-channel EXR (or a 16-bit PNG or TIFF).
+TIFF may be uncompressed or LZW, Deflate or PackBits compressed, in strips or tiles, with 8, 16 or 32 bits a sample
+(BigTIFF too); a colour TIFF is read as its brightness.
+
+**A mesh too coarse for the map:** a vertex shows one texel, so a map needs about two triangles per texel to show all of
+its detail. When the Part has far fewer, the message says how many it would need and how many **Subdivide** levels get
+closer (a window button, **Subdivide first**, undoes the displacement and subdivides once). The map is still applied.
+
+From a script or the AI: `displace_map path=rock.png strength=0.3 midlevel=0.5`, with `udim=true` to force a UDIM set.
+
 ## Strokes
 
 The stroke type decides how cursor movement becomes brush dabs. Choose it from the **Stroke** tile on the left
@@ -503,6 +560,19 @@ type; see [Precision work](#precision-work).
 
 **Continuous**, under the stroke tiles in the stroke picker and in **Sculpt > Stroke**, keeps the brush working
 while you hold it still on the model (30 dabs a second), with any stroke type.
+
+**Roll stroke**, beside it (also under **More** on the 2027 bar), lays the brush's alpha along the stroke like a wheel or a tape: one
+whole alpha per tile, its top pointing along the path and bending with it, each tile starting where the last one
+ended. Seams, stitches, chains, zips and treads come out as one continuous strip instead of stamped dabs. A tile
+appears once the pen has gone its length (the alpha is as long as the brush is wide), and on release the strip ends
+within half a tile of the pen; a click lays one. Pen pressure sets the depth, and **Roll stroke width follows pressure**
+(under Roll when it is on) lays a narrower strip for a lighter press while each tile keeps its full length. Roll
+works with the **Dots** and **Lazy Stroke** types, symmetry and Local symmetry, Dynamic topology and micro levels. Pick
+an alpha that repeats from top to bottom (**Stitch Strip**, or the **Roll Stitch** brush in Cloth & Folds, which
+starts with it); with no alpha Roll lays a flat band. Roll turns off Falloff, Follow stroke direction, the jitters and
+the alpha pool for that stroke, **Angle** still turns the pattern. On a surface turned well away from the view the tiles
+are laid at the view's spacing, so roll a seam where it faces you. Each brush keeps its own Roll. The same switch is
+under **Tube > Brush along curve**, where one tile goes on each stamp and **Whole stamps** shares the curve out equally.
 
 Notes:
 
@@ -530,7 +600,7 @@ the **Stroke** tile on the left shelf. The top row holds the stroke types, then 
 
 The keys are the ones your input style (**Edit > Preferences > Input > Style**) uses; each tile's corner shows them.
 
-**Shapes** pick how Mask and Select draw: **Mask Pen**, **Lasso Mask**, **Rectangle Mask** and **Circle Mask** turn Mask on with that
+**Shapes** pick how Mask and Select draw: **Mask Pen**, **Lasso Mask**, **Rectangle Mask**, **Circle Mask** and **Polyline Mask** turn Mask on with that
 shape, **Cut Line**, **Cut Lasso**, **Cut Rect**, **Cut Circle** and **Cut Polyline** turn Select on with that Cut shape. A plain drag
 then masks or cuts with it, no keys held (with a mask shape, <kbd>Ctrl</kbd>+drag unmasks; **Tool > Cut** still sets
 Away, In, Add, Clip or Split).
@@ -565,9 +635,14 @@ off to end the line a string's length behind.
 as you zoom in.
 
 With World Size on, the size is kept in model units instead: a 0.4 mm pore brush stays 0.4 mm whether you are looking
-at the whole head or one eyelid. Every Size slider shows both numbers, for example **Size 12 px 0.40 mm**; the mm
-figure is the brush radius on the surface under the cursor (a model unit is a metre, as when exporting for 3D
-printing).
+at the whole head or one eyelid. Every Size slider then shows both numbers, for example
+**Size 12 px, 0.40 mm**; the mm figure is the brush radius on the surface under the cursor (a model unit is a metre, as
+when exporting for 3D printing).
+
+The mm is optional with World Size off: the Size sliders read **Size 12 px** until you turn on **Edit > Preferences >
+Interface > Show brush size in mm**, or right-click a Size slider and choose **Show brush size in mm**. The unit
+(mm, cm, m or in) is the one picked under **Units** in the same place. Hovering Size always says what the radius is on
+the model.
 
 **Finer size control.**
 
@@ -623,6 +698,7 @@ levels](micro-levels.md) too, with every stroke type including Drag Stamp.
 | **Scales** | Overlapping rounded scales in offset rows, for reptiles and fish. |
 | **Rivets** | A three by three grid of round rivet heads, for armour and machines. |
 | **Stitches** | A seam with cross stitches along it (drag along the seam with Drag Stamp or a stroke). |
+| **Stitch Strip** | A seam with slanted stitches that repeats edge to edge along its length: use it with **Roll** (Stroke settings) for one unbroken seam. |
 | **Fabric Weave** | Threads woven over and under, for cloth and canvas. |
 | **Bark** | Rough vertical ridges and furrows, as on tree bark. |
 | **Rock Strata** | Stepped layers of rock, wavy and broken, for cliffs and stone. |
@@ -664,14 +740,20 @@ Each is made once, the first time a brush uses it (a fraction of a second), and 
 To use your own image:
 
 1. Click **Load image...** in the alpha picker or **Sculpt > Alpha**.
-2. Choose a PNG, OpenEXR, JPG, BMP, TGA, PSD or GIF. Colour images are converted to grayscale. 16-bit PNGs and EXRs
+2. Choose a PNG, OpenEXR, TIFF, JPG, BMP, TGA, PSD or GIF. Colour images are converted to grayscale. 16-bit PNGs and EXRs
    (half or full float) keep their full precision, so smooth height maps don't step; an EXR whose values run outside
-   0 to 1 is stretched to its own lowest and highest values. Images are used at up to 2048 pixels a side.
+   0 to 1 is stretched to its own lowest and highest values. Images up to 32768 pixels a side load: the brush reads the picture at its full size and bit depth (a greyscale
+   16-bit image takes 2 bytes a pixel in memory, 16K is 512 MB; one that doesn't fit the free memory is refused with the size
+   it needs), while the picker's preview and the GPU use a smaller copy. Over 2048 pixels the first channel is used, so save it
+   as greyscale. TIFF files load too.
 3. Turn on **Invert loaded image** *before* loading if your image is white where it should have no effect.
 
 Images you keep in the `Alphas` folder of your Library library (Documents/SculptForge/Alphas by default)
 appear in the picker's **Images** section, so you can switch between them with one click. The alpha's top edge
 points up the screen; with **Drag Stamp** it follows the drag direction instead.
+
+An image you load with **Load image...** stays in the same **Images** section after you pick another alpha, and
+after a restart. Right-click it and choose **Remove from list** to take it off (the image file is not touched).
 
 From a script: `brush_set_alpha name=square`, or `brush_set_alpha path=bark.png invert=true`.
 
@@ -1029,6 +1111,11 @@ Symmetry mirrors across the scene's axes through the origin. Models that are cen
 SculptForge's primitives and most character exports, mirror correctly. If a stroke lands in the wrong place on
 the other side, the model is off-centre: turn on **Local** (below).
 
+To see where the strokes mirror, turn on **View > Show symmetry line** (also under the buttons in **Sculpt > Symmetry &
+Gizmo**): a thin line, in the axis's colour, where each mirror plane cuts the active Part (a plane seen from the side is a
+line; from a corner it shows as a square). It is off by default and kept in your preferences; scripts use
+`symmetry_line on=true|false`.
+
 ### Radial symmetry
 
 Radial symmetry repeats every stroke around an axis, for wheels, flowers, columns, crowns and other round
@@ -1056,6 +1143,11 @@ or saved by an older version), set the planes yourself: in the Gizmo panel leave
 until the gizmo's axes line up with the head (the gizmo turns, the model stays; add Shift to snap to 15 degrees, the quick
 exact way for a head turned by a round number), then click **Set local axes from gizmo** (under **Local**). It is one undo
 step too. Don't use Alt+click on the curved skull for this: it tilts the gizmo to that spot's surface, not to the head.
+
+Local works with every brush and stroke type (Draw, Clay, Inflate, Crease, Pinch, Smooth, Move, masks, paint and
+Insert alike), not only Insert. For a mirrored second Part that follows the first, see [Mirror Copy](linked-duplicates.md#mirror-copy).
+The planes are worked out in the Part's own mesh, so they hold when the Part is a linked or Mirror Copy that has been moved or
+turned on its own (a Mirror Copy with **Follow** unticked): stroke on either ear and it mirrors about that ear's own centre and axes.
 
 **R** and **Local** have no default key; you can assign one (see [The interface](interface.md)). Projects save
 the symmetry settings, radial and local included. Scripts and `sculptforge-cli` use the same settings: commands

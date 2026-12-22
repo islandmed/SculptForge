@@ -1,0 +1,45 @@
+# My Panel's settings, free grid, popup and resizable window, for the look review at 1440 logical px (ui_my_panel_layout_1440 at 100 %,
+# ui_my_panel_layout_1440_200 at 200 %): the Settings row open, buttons in free cells with a gap, the popup at the cursor, the resized window.
+logical_width 1440
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+click "Edit##palette.edit"
+click "My Panel...##edit.mypanel"
+hold shift
+click "My Panel/##totray"
+hold none
+hold alt
+drag_to "Wire##view.wire" "My Panel/##totray" 0 100
+drag_to "Orthographic##view.ortho" "My Panel/##totray" 0 100
+hold none
+wait 0.2
+shot stacked
+click "Settings##mypanel.settings"
+wait 0.2
+shot settings
+click "Free grid##mypanel.set.layout1"
+wait 0.2
+hold alt
+drag_to "My Panel/Wire##view.wire" "My Panel/Wire##view.wire" 130 56
+hold none
+wait 0.2
+shot free_gap
+click "Hide settings##mypanel.settings"
+wait 0.2
+shot free_folded
+# The popup at the cursor, and the window resized by its corner.
+click "Settings##mypanel.settings"
+click "A popup##mypanel.set.popup1"
+click "Hide settings##mypanel.settings"
+key f4
+wait 0.3
+shot popup
+key escape
+wait 0.2
+click "Settings##mypanel.settings"
+click "A window##mypanel.set.popup0"
+click "Hide settings##mypanel.settings"
+key f4
+wait 0.3
+shot window
+expect_value mypanel_floating == 1

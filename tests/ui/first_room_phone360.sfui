@@ -1,0 +1,45 @@
+# cold
+# The first start on a small phone (360x640) (owner 12-20: the model was mostly covered): one pop-up (the 2027 or Classic card) and nothing else, then
+# at least 55% of the screen free canvas upright and 50% on its side, the model standing clear of the panels; turning the screen
+# and back keeps the stroke, the settings and the open dock. Shots: ui-shots/first_room_phone360/.
+env SF_FIRST_MOVES 1
+env SF_START_PICK 1
+env SF_SWITCH_2027 1            # (a new install is made 2027 behind the card, as for a person)
+touch_display 720 1280 200
+ui_scale auto
+restart
+wait 2.0
+expect_value first_start_popups == 1
+expect_value p27_back_w == 0
+expect_value tools_over_gizmo == 0
+expect_value preview2027 == 1
+touch_tap "##startpick.2027"
+wait 2.0
+expect_value preview2027 == 1
+expect_value first_start_popups == 0
+expect_value library_open == 0
+expect_value free_canvas_pct >= 55
+expect_value model_bottom_clear >= 0
+expect_value p27_clear == 1
+shot 01_upright
+touch_stroke 0.45 0.45 0.55 0.45
+wait 0.5
+expect_value undo_steps == 1
+window_size 1280 720
+touch_display 1280 720 200
+wait 2.0
+expect_value undo_steps == 1
+expect_value preview2027 == 1
+expect_value first_start_popups == 0
+expect_value p27_clear == 1
+expect_value model_bottom_clear >= 0
+shot 03_turned
+expect_value free_canvas_pct >= 50
+window_size 720 1280
+touch_display 720 1280 200
+wait 2.0
+expect_value undo_steps == 1
+expect_value free_canvas_pct >= 55
+expect_value model_bottom_clear >= 0
+expect_value p27_clear == 1
+shot 04_upright_again

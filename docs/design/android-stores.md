@@ -1,22 +1,23 @@
-# Android stores: F-Droid and Google Play
+# Android stores: Google Play (F-Droid dropped)
 
-**F-Droid is not planned (owner, 12-05):** Android is members-only from 0.15.7, so a source build on F-Droid would ship ungated. The F-Droid
-material below (audit, metadata, the `reproducible` job) stays for reference; Google Play is the store.
-
-Status 12-05: the build, the F-Droid metadata and the Play bundle are prepared and checked by CI jobs
-(`android.yml`: `store`, and `reproducible` on request). **Not tried yet on F-Droid's build server or in Play Console**:
-both need accounts (owner steps, below). Everything about the sideloaded APK stays as it was
-(`scripts/android-build.sh`, `android-release-sign`, `release_apk`).
+Status 12-05 (owner 22:50): **Android ships through Google Play only**, for members (store billing: 7-day trial, then Member
+$5/mo or $48/yr). There is **no sideload `.apk`** for now: the public ones were deleted from the releases, and `release_apk`
+publishes nothing unless `SF_APK_PUBLISH=1` (insiders only; the switch for when the `.apk` carries the membership gate, slice 3).
+The build and signing jobs stay. Until the Play listing is public the site says "coming to Google Play" and links nothing.
+**F-Droid is dropped**: F-Droid builds the GPL source itself and would ship without the membership gate, so there is no
+submission and no metadata (`packaging/fdroid` is gone). What stays: the `--store` build and the `reproducible` job (a
+byte-identical build also helps Play and the signing check). The F-Droid text below is kept as the record of what was found.
+Not tried yet in Play Console: it needs the owner's account (steps below).
 
 ## One build, three flavours
 
-| | sideload APK (public, Insiders) | F-Droid | Google Play |
+| | sideload APK (not published now) | `--store` (was F-Droid) | Google Play |
 |---|---|---|---|
 | command | `android-build.sh` | `android-build.sh --store` | `android-build.sh --play` |
 | output | signed APK, arm64 + x86_64 | unsigned APK (F-Droid signs) | unsigned `.aab` (upload key signs) |
 | update check | on (turn off in Preferences) | none, the store updates | none |
 | payment links | on | off | off (Play's payments policy) |
-| membership | the website's | none | members-only: Play subscription (7-day free trial) |
+| membership | the website's | none | none: a 7-day app trial, then a one-time purchase |
 | permissions | INTERNET (the update check) | none | BILLING, ACCESS_NETWORK_STATE (the billing library's) |
 | targetSdk | 35 | 35 | 36 (Play's rule since 2026-08-31) |
 | commit stamp, source paths in the binary | as before | none, mapped out (reproducible) | same as F-Droid |
@@ -59,10 +60,7 @@ longer compiled into the app, and `android-release-sign` signs AGP's unsigned by
 folders** (12-05, android.yml run 47575069272, job `reproducible`: the arm64 store APK built from two copies of the tree in different
 folders, all 17 entries identical). Not yet proven: F-Droid's own build server (other JDK, Gradle, NDK build and folder) and the
 two-ABI APK. Rerun it with `gh workflow run android.yml --ref <branch> -f reproducible_check=true` after any build change; a red run
-lists the entries that differ and what differs inside them. To go on: F-Droid builds, then add `Binaries:` (our release URL) and
-`AllowedAPKSigningKeys:` (the pin in `scripts/android-cert.sha256`) to the metadata. That also needs the release train to publish
-the store APK next to the sideload one (a new signed artifact; cto reviews). Until then F-Droid users are on F-Droid's key, which
-the listing says.
+lists the entries that differ and what differs inside them. (F-Droid was the reason for this; dropped 12-05, so nothing publishes the store APK next to the sideload one.)
 
 ### Blockers and risks (honest list)
 
@@ -137,7 +135,7 @@ accounts does not cover it. If he says yes, it is built on a follow-up branch an
 
 In `fastlane/metadata/android/en-US/` (single source). Category: **Art & Design**. Tags: 3D, sculpting, art, drawing tools.
 Contact: the support address from the website (email needs JavaScript there: use the shared mailbox the company sets up) and
-`https://sculptforge.app/`. No "alternative to", no other product's name. Price copy (owner 12-05): free to download, 7-day free trial, then Member $5 a month or
+`https://sculptforge.app/`. No "alternative to", no other product's name. Price copy (owner 12-11: no "free" beside Android; the listing says "7-day trial, then Member" and that nothing is charged during it): 7-day trial, then Member $5 a month or
 $48 a year, billed through Google Play; open source stays a stated fact (GPL v3 or later), not a price claim. The line about members who
 joined on the site signing in waits for the member sign-in (slice 3).
 
@@ -223,6 +221,29 @@ How it works (`src/core/StoreMembership.h`, `src/app/StoreBilling.h`, `android/a
 - **Not done here:** server-side receipt checks (none in v1), the App Store (StoreKit 2, after Apple's enrolment), and a sign-in
   for website members (a separate, reviewed design).
 
+### App trial and one-time unlock (`SCULPTFORGE_STORE_OWN`)
+
+What `scripts/android-build.sh --play` builds (owner 12-20; `SF_STORE_OWN=0` turns it off; CMake `SCULPTFORGE_STORE_OWN`, Gradle
+`-PsfStoreOwn`): a free download with a 7-day trial of the whole app, owned with one purchase. No plans are sold in it, and a
+subscription Play still lists counts for nothing (`core/StoreMembership.h` `ownOnce`). Off, it is the members-only build above:
+it queries no one-time product, keeps no trial and backs up nothing.
+
+- **Owning it:** a managed (one-time) product `app_unlock`, never consumed (`PlayBilling.buyUnlock`). The app asks Play twice
+  per refresh (subscriptions, then one-time products) and counts a purchase only when it is PURCHASED and its signature,
+  package and product check out; an answer is whole only when both queries answered (else `purchases=error` and the app keeps
+  what it remembered). It is not a membership (no betas, votes, requests or credits) and has no expiry offline. Its price text
+  is Play's, and the button shows only while Play returns the product. Console: In-app products > Create product
+  `app_unlock` (managed, active; its price is set there, nothing about it is stored in this repository).
+- **The trial:** Play sells nothing for free, so the app keeps it (`PlayBilling.startTrial`): its start and the latest time it
+  has reached, in preferences of their own (`sf_trial`). Those are the only file Android's backup takes from the Play build
+  (`android/app/src/play/res/xml/`), so a reinstall or a new phone on the same Google account finds them; no server, permission
+  or id. The app counts from the latest time reached (the clock, the time spent running, the install's last update), so a clock
+  set back adds nothing. What this can't stop: "Clear storage" in Android's settings, a reinstall before the backup ran or with
+  backup off, another Google account, and a changed or rooted install.
+- **Yearly members keep the app** (services/member-worker), with their member code. The Play build has no sign-in (no
+  INTERNET permission), so on Android they use the members' APK, which stays theirs after the plan ends too.
+- A Play build with member sign-in (`SF_PLAY_SIGNIN=1`) backs up nothing at all, the trial's file included.
+
 ### Owner: setting up the products in Play Console (the company account)
 
 1. **Payments profile:** Play Console > Settings > Payments profile: the company's legal name, bank account and tax forms
@@ -288,7 +309,10 @@ has the Membership window:
 
 Per release: the version code is `major * 1,000,000 + minor * 1,000 + patch` (0.15.5 is 15005), the same for every
 flavour. `python3 tools/android/fastlane_changelog.py X.Y.Z` writes the store changelog (and `--check` fails when it is
-stale: wire it into `release.sh` next). A sideload build and a store build of one tag come from the same source and differ
+stale: wire it into `release.sh` next). The `--play` build also writes `SculptForge-X.Y.Z-android-...-native-debug-symbols.zip` (the libraries before the strip, one folder
+per ABI; CI artifact `sculptforge-android-store`, next to the bundle). It is uploaded by hand with each bundle (Play Console, App
+bundle explorer, Downloads, Native debug symbols) so Play can read crash reports. Play refuses angle brackets in release notes:
+`fastlane_changelog.py` writes none. A sideload build and a store build of one tag come from the same source and differ
 only as the table above says.
 
 ## Next, in order
@@ -297,5 +321,4 @@ only as the table above says.
    with and without `-f reproducible_check=true`): nothing here was built on this machine (no SDK or NDK).
 2. A tester installs the `--play` bundle's APK set (`bundletool build-apks`) on a Pixel and a Samsung tablet at targetSdk 36
    (edge-to-edge insets are enforced there; the window must not draw under the system bars).
-3. Owner: Play Console account (company), F-Droid GitLab account, per the steps above.
-4. A `release.sh` step and `android/version-code.txt` so F-Droid's `AutoUpdateMode: Version` can follow each tag.
+3. Owner: Play Console account (company), per the steps above.

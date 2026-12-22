@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Private statement</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0f0f12">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" type="image/png" sizes="32x32" href="../../../img/favicon-32.png?v=5">
+  <link rel="stylesheet" href="../page.css?v=1">
+  <script defer src="../app.js?v=1"></script>
+</head>
+<body>
+  <header class="bar"><div class="wrap">
+    <a class="brand" href="../../../index.html"><svg viewBox="0 0 56 56" width="34" height="34" aria-hidden="true" focusable="false"><rect x="1" y="1" width="54" height="54" rx="13" fill="#1b1a1e"/><path fill="#ffb877" d="M28 11.1L43.16 19.85L28 28.6L12.84 19.85Z"/><path fill="#f28c3c" d="M12.84 19.85L28 28.6L28 46.1L12.84 37.35Z"/><path fill="#b8561a" d="M28 28.6L43.16 19.85L43.16 37.35L28 46.1Z"/></svg><span>SculptForge</span></a>
+    <span class="label">Private statement</span>
+  </div></header>
+  <main><div class="wrap">
+    <noscript><p class="card">This page needs JavaScript to open your statement. It runs only in your browser; nothing is sent anywhere.</p></noscript>
+    <section id="locked">
+      <p class="label">Creator referral statement</p>
+      <h1>Your SculptForge <span>statement.</span></h1>
+      <p class="lede">Enter the passcode we sent you in a separate message. It opens in your browser only; it is never sent to us or stored.</p>
+      <div class="card">
+        <form id="unlock" autocomplete="off">
+          <label class="f" for="pass">Passcode</label>
+          <input id="pass" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+          <label class="row"><input id="showpass" type="checkbox"> Show passcode</label>
+          <button class="btn" type="submit">Open statement</button>
+          <p id="msg" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>
+    <section id="statement" hidden>
+      <div class="top">
+        <div><p class="label">Statement as of <span id="asof" data-fill></span></p>
+        <h1>Hello, <span id="who" data-fill></span>.</h1></div>
+        <button class="btn ghost" id="lock" type="button">Lock this page</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><small>Signups from your link</small><b id="signups" data-fill></b></div>
+        <div class="stat"><small>Paying members</small><b id="paying" data-fill></b></div>
+        <div class="stat"><small>Earned (<span id="rate" data-fill></span>%, first 12 months)</small><b id="earned" data-fill></b></div>
+        <div class="stat"><small>Paid to you so far</small><b id="paid" data-fill></b></div>
+        <div class="stat hi"><small>Owed now</small><b id="owed" data-fill></b></div>
+        <div class="stat"><small>Next quarterly payout (expected)</small><b id="next" data-fill></b></div>
+      </div>
+      <p class="note">Counts only: members are never named. Refunded, failed and charged-back payments and app-store purchases are not counted. We pay by hand each quarter (the date above is when we expect to), once you are owed <span id="minpay" data-fill></span> or more; under that it carries to the next quarter.</p>
+      <p class="note">Questions, or your payment details: write to <span id="contact" data-fill></span>.</p>
+    </section>
+    <div id="blob" hidden data-blob="{&quot;v&quot;:1,&quot;kdf&quot;:&quot;PBKDF2-SHA256&quot;,&quot;i&quot;:600000,&quot;salt&quot;:&quot;yGF7hWkpXZVcru8T7HSMXA==&quot;,&quot;iv&quot;:&quot;AX0LRkuIMDTx6MWs&quot;,&quot;ct&quot;:&quot;5Qf4N2y6TmZsG9uCBgiHhFY2wJ9Pti9NzCl2rtEGLp/BWGILiky6R+xudXfM9eHXcRIgbXDasz8Mb1+JT9eP5hw2O7Q4BhS13WYgR4psUClr5DLNYcChBcW+NgsTwRWxRyEZEIkYqqRRcDEQnKfH3sZTjSEggDLUTlMQqczvksOnNoNAOCoZ4MLVHQqOsdS1Ba0zAZ8coCi4DRkT9v3cXDCQ9nM6Ca4jHRJ1JOkuomycY4lrCN1E32Udnnr6SLuZTGbzaC7xl793t4qqddPxYPB7ciGKlV70gK1G0LxS3IG0eBRHaa8k/WdTNESyAJOr9i+cuf69UKTiV0Hr7ulim9yl2yiOEOCR+qQdpy5u+d/38W4qOY2EKPLeEtAiDUZ2QpdLVD4cmUg6SG9Lokj2ELgyqkQYfbVfl6W4tBTH51Xd+o8y3Vw7FTNPa4kEnUBWBJ33yjGSQ9R0B/+EUMDG9N/fP2bdSWRpfLoEJOahxiyI4uymgxVNuBNbP1r3GnFfIOw6HIz7TqpVzB/geqL7yF0oALQJOteNn+JAz1gjJUtIGxYTo6r6Zq7IQmYPmgf4cd3rtUDq3Ymioy75xqsMJlVIiJYO8SnC37AcNPrH/LkaiHbps8Te8MhTQEExomvyfoqHkgJtMZ6eXlKSgH7stSlAXsIV+bp+MfGHhS0ZT+gQFOPlbLVuGDUYBlfkkZ6r7FEEJpLMu5177HhFUu9OZDlHeAtqzTNos9hdlibZCtx+UXVdbC7wFSUHDprBYLBSq8QseP6HQOSZ/D/7aLx7qWxrRyeAF9t8WItFq0KL5OlOJdKThAyO18kn0ezNN/mP0goxqUbnZrn8nqcPFdpLIcvMvhwLYiHFC2GHR6dp8oah71tm7bv6uM0Zo2NBTUMMuUsrL9BNJt88wn462QvqGsUSOp+Z5/IRFFIRFKLm1yCKEdpkYRCAKVcaC6xI4Vp3O574oToPj140YaXreiS04L++YuOJANsQjhV0gsLkdhO2vjCNdjP2bXoU8F8edAoIqb24vKKzPJWSp4V8R0Hwt7Wuv7F6MuF9S4sOOas4mktImkwU7xHwTZJ6K703Oe7q8FRlgbVdoNS54yWXF0mK8hJjKl5d7bOm1yiYbJEXUaBv4c+Jhqite7rWWhxdltQcVW3pdEDChUNAJPA7/dQ+K+gdzwaV/lcbiF2+SR2VzdtgpWgNSATX20SrStpSyxSsgm8iCozqvUpD7i3iFl3hAcoeJs5X59cUifL87zKRqPYYyoGGuZcEpzD4naDJuWo7UCBIe5vqMi5/c5nioMG94mHe6xyS80D5VwASYtPuco3uMNYV4+1yXBTxQRYBK619iB2herzQ9aFLbcFrT6d1cXAqw+BY16814hw9MvXv+/8=&quot;}"></div>
+  </div></main>
+</body>
+</html>

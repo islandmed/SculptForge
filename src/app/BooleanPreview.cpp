@@ -28,6 +28,9 @@ namespace sf {
 namespace {
 
 constexpr double kLiveMs = 120.0; // runs this quick follow an edit live
+// Results up to this many land during a Gizmo drag: laptop, drag frames while runs land, p95 12 ms at 82k and 15.7 ms at
+// 325k triangles; 60.7 ms at 1.3M (each landing a whole upload), 8.9 ms there with the cutter alone over the last result.
+constexpr size_t kDragTriangles = 350000;
 
 uint64_t mix(uint64_t h, uint64_t v) {
     h ^= v + 0x9E3779B97F4A7C15ull + (h << 6) + (h >> 2);
@@ -189,6 +192,7 @@ void syncBase(BooleanPreviewResult& r, const Mesh& base, const glm::mat4& transf
     Mesh& out = *r.mesh;
     const glm::mat3 turn = glm::transpose(glm::inverse(glm::mat3(transform))); // (normals: a stretch too)
     const bool normals = base.normals.size() == base.positions.size() && out.normals.size() == out.positions.size();
+    const bool maskOn = r.hasMask && out.mask.size() == out.positions.size() && base.mask.size() == base.positions.size();
     const uint32_t end = std::min<uint32_t>(base.dirtyEnd, uint32_t(base.positions.size()));
     const size_t lastBlock = end == 0 ? 0 : std::min(base.dirtyBlocks.size(), size_t((end - 1) >> Mesh::kDirtyBlockShift) + 1);
     for (size_t blk = base.dirtyBegin >> Mesh::kDirtyBlockShift; blk < lastBlock; ++blk) {
@@ -199,6 +203,13 @@ void syncBase(BooleanPreviewResult& r, const Mesh& base, const glm::mat4& transf
             if (!(base.dirtyBits[v >> 6] >> (v & 63) & 1)) continue;
             const uint32_t o = r.baseTo[v];
             if (o == BooleanPreviewResult::kNoVertex) continue;
+            if (maskOn) { // (a mask stroke on the base shows as it is drawn)
+                const float m = base.maskAt(v);
+                if (out.mask[o] != m) {
+                    out.mask[o] = m;
+                    out.markDirty(o);
+                }
+            }
             const glm::vec3 p = moved ? glm::vec3(transform * glm::vec4(base.positions[v], 1.0f)) : base.positions[v];
             glm::vec3 n = normals ? base.normals[v] : glm::vec3(0.0f);
             if (normals && moved) {
@@ -251,6 +262,7 @@ void App::updateBooleanPreview() {
     const bool interacting = drag_ == Drag::Stroke || drag_ == Drag::Gizmo;
     bool editing = false;
     uint64_t sig = 0x51F0B001ull;
+    const uint32_t activeId = doc_.activePartInfo().id;
     for (int i : parts) {
         const Part& s = doc_.parts[size_t(i)];
         const Mesh& m = doc_.partMesh(i);
@@ -262,6 +274,7 @@ void App::updateBooleanPreview() {
             sig = mix(sig, bits);
         }
         sig = mix(sig, doc_.partUndo(i).revision());
+        if (s.id == activeId && m.hasMask()) sig = mix(sig, 0x4D41534Bull); // (its mask is drawn on the result: Part switches and mask edits re-run)
         sig = mix(sig, m.vertexCount() * 31 + m.triangleCount());
         for (int c = 0; c < 4; ++c)
             for (int r = 0; r < 4; ++r) {
@@ -276,6 +289,19 @@ void App::updateBooleanPreview() {
     }
     if (editing) ++p.edits;
     if (interacting || editing) sig = mix(sig, p.edits);
+    // A whole Part the gizmo drags is drawn moved by one matrix and its vertices move only at the release
+    // (Gizmo.cpp, gizmo_.gpu): the runs take it where it is drawn, so the result follows the drag.
+    const std::vector<std::pair<uint32_t, glm::mat4>> dragged = gizmoMatrixDrags();
+    for (const auto& [id, m] : dragged) {
+        sig = mix(sig, id);
+        for (int c = 0; c < 4; ++c)
+            for (int r = 0; r < 4; ++r) {
+                float f = m[c][r];
+                uint32_t bits;
+                std::memcpy(&bits, &f, sizeof bits);
+                sig = mix(sig, bits);
+            }
+    }
     // A finished run.
     if (p.job.valid() && p.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         BooleanPreviewResult r = p.job.get();
@@ -294,12 +320,14 @@ void App::updateBooleanPreview() {
     const bool slow = p.lastMs > (liveEnv && *liveEnv ? std::atof(liveEnv) : kLiveMs);
     const bool behind = interacting && slow && p.shown.signature != sig;
     const bool baseEdited = doc_.activePart == parts.front();
+    bool baseDragged = false; // (moved by the gizmo's matrix: its result's vertex map doesn't follow that)
+    for (const auto& d : dragged) baseDragged = baseDragged || d.first == doc_.parts[size_t(parts.front())].id;
     const Part& basePart = doc_.parts[size_t(parts.front())];
     const Mesh& baseMesh = doc_.partMesh(parts.front());
     // The result can follow the base's own edits: its map is for this base, which still has those triangles, in that place.
     const bool mapped = p.shown.mesh && p.shown.baseTo.size() == baseMesh.positions.size() &&
                         p.shown.baseShape == baseShape(basePart.id, baseMesh) && p.shown.baseTransform == basePart.transform &&
-                        baseMesh.changedTriangles.empty() && p.shown.ids.size() == parts.size() && p.shown.ids.front() == basePart.id &&
+                        baseMesh.changedTriangles.empty() && !baseDragged && p.shown.ids.size() == parts.size() && p.shown.ids.front() == basePart.id &&
                         (!behind || !baseEdited || p.shown.baseSample == triangleSample(baseMesh));
     p.synced = behind && baseEdited && mapped;
     p.raw = behind && baseEdited && !mapped;
@@ -308,10 +336,26 @@ void App::updateBooleanPreview() {
     // more the more of it was sculpted; the release's run brings the exact result.)
     if (p.synced && booleanPreviewDrawn(basePart.id)) syncBase(p.shown, baseMesh, basePart.transform, basePart.moved());
     if (p.job.valid() || sig == p.started) return;
-    if (interacting && slow) return; // (the release starts the exact run)
+    // Too slow to follow every frame: a stroke waits for its release (the exact run then). A Gizmo drag of a cutter (not of
+    // the base) keeps following at the pace runs allow, the newest place each time: the cutter is drawn as it is meanwhile,
+    // see-through over the last result (booleanGhostPart). Only while a result lands within about a frame, though: each one
+    // is uploaded whole (a 1.3M result is a 55 ms frame, cto 12-18); above kDragTriangles the drag shows the cutter over the
+    // last result and the release lands the new one.
+    const char* capEnv = std::getenv("SF_BOOLEAN_DRAG_TRIANGLES"); // (UI tests and benches: the cap; 0 = never during a drag)
+    const size_t cap = capEnv && *capEnv ? size_t(std::atof(capEnv)) : kDragTriangles;
+    const bool light = !p.shown.mesh || p.shown.mesh->triangleCount() <= cap;
+    if (drag_ == Drag::Gizmo && !light) return;
+    const bool follow = drag_ == Drag::Gizmo && !baseEdited && !baseDragged;
+    if (interacting && slow && !follow) return; // (the release starts the exact run)
     p.started = sig;
     p.cancel = std::make_shared<std::atomic<bool>>(false);
     std::vector<BooleanOperand> ops = booleanOperands(doc_, true);
+    for (BooleanOperand& op : ops)
+        for (const auto& [id, m] : dragged)
+            if (op.partId == id)
+                parallelFor(op.mesh.positions.size(), [&, m = m](size_t b, size_t e) {
+                    for (size_t v = b; v < e; ++v) op.mesh.positions[v] = glm::vec3(m * glm::vec4(op.mesh.positions[v], 1.0f));
+                });
     p.blended = false;
     for (size_t k = 1; k < ops.size(); ++k) p.blended = p.blended || ops[k].blend > 0.0f;
     BooleanSceneOptions o = booleanOptions_;
@@ -325,6 +369,19 @@ void App::updateBooleanPreview() {
     o.baseClosed = p.closedBase == baseKey;
     std::vector<uint32_t> ids;
     for (int i : parts) ids.push_back(doc_.parts[size_t(i)].id);
+    // The active Part's mask, drawn on the result like on any Part: its vertices (with its mask, the other Parts' places
+    // unmasked) are what each result vertex takes the nearest mask of (transferVertexAttributes).
+    Mesh maskSource;
+    for (int i : parts) {
+        const Mesh& m = doc_.partMesh(i);
+        if (doc_.parts[size_t(i)].id != activeId || !m.hasMask() || m.mask.size() != m.positions.size()) continue;
+        for (const BooleanOperand& op : ops) {
+            maskSource.positions.insert(maskSource.positions.end(), op.mesh.positions.begin(), op.mesh.positions.end());
+            if (op.partId == activeId && op.mesh.positions.size() == m.mask.size()) maskSource.mask.insert(maskSource.mask.end(), m.mask.begin(), m.mask.end());
+            else maskSource.mask.resize(maskSource.positions.size(), 0.0f);
+        }
+        break;
+    }
     // The base vertex map (syncBase): for a base big enough that its strokes outrun the runs.
     std::vector<glm::vec3> basePositions;
     if (baseMesh.positions.size() >= kMapVertices || (liveEnv && *liveEnv)) basePositions = ops.front().mesh.positions;
@@ -332,7 +389,7 @@ void App::updateBooleanPreview() {
     std::vector<glm::uvec3> sample = basePositions.empty() ? std::vector<glm::uvec3>() : triangleSample(baseMesh);
     p.job = std::async(std::launch::async, [ops = std::move(ops), o, sig, ids = std::move(ids), cancel = p.cancel, baseKey,
                                             basePositions = std::move(basePositions), shape, place = basePart.transform,
-                                            sample = std::move(sample)]() mutable {
+                                            sample = std::move(sample), maskSource = std::move(maskSource)]() mutable {
         BooleanPreviewResult r;
         const auto t0 = std::chrono::steady_clock::now();
         Mesh out;
@@ -340,6 +397,10 @@ void App::updateBooleanPreview() {
         o.cancel = cancel.get();
         if (combineOperands(std::move(ops), o, out, r.error, &info)) {
             out.topologyDirty = true;
+            if (!maskSource.mask.empty() && !cancel->load()) {
+                transferVertexAttributes(maskSource, out, false);
+                r.hasMask = out.mask.size() == out.positions.size();
+            }
             r.mesh = std::make_shared<Mesh>(std::move(out));
             r.voxel = info.voxel;
             if (info.voxel) r.error = info.exactError;
@@ -373,9 +434,65 @@ Mesh* App::booleanPreviewMesh() {
     return boolPreview_->shown.mesh.get();
 }
 
+std::vector<int> App::hiddenCutters() const {
+    if (!booleanPreview_) return {};
+    std::vector<int> cutters = booleanCutterParts(doc_);
+    // Only the cutter picked to work on counts (and draws as itself); the others stay out of the way, so a far cutter
+    // does not stretch Frame and the orbit while its neighbour is selected.
+    cutters.erase(std::remove(cutters.begin(), cutters.end(), doc_.activePart), cutters.end());
+    return cutters;
+}
+
+int App::pickShown(float x, float y, RayHit* out) {
+    glm::vec3 origin, dir;
+    canvasRay(x, y, origin, dir);
+    doc_.syncBvh();
+    std::vector<int> skip = hiddenCutters();
+    Mesh* result = booleanPreviewMesh();
+    int base = -1;
+    if (result) {
+        const std::vector<int> parts = booleanPartIndices(doc_);
+        for (int i : parts)
+            if (booleanPreviewDrawn(doc_.parts[size_t(i)].id)) {
+                skip.push_back(i); // (the result stands in for it)
+                if (base < 0) base = i;
+            }
+    }
+    RayHit best;
+    int part = nearestPartOnRayExcept(doc_, origin, dir, skip, best);
+    if (result && base >= 0 && result->triangles.size()) {
+        BooleanPreviewState& p = *boolPreview_;
+        const uint64_t key = p.shown.signature * 1099511628211ull ^ (p.edits + 1) * 31u ^ result->triangles.size();
+        if (p.bvhMesh != result || p.bvhKey != key) {
+            p.bvh.build(*result);
+            p.bvhMesh = result;
+            p.bvhKey = key;
+        }
+        RayHit hit;
+        if (p.bvh.raycast(*result, origin, dir, hit) && (part < 0 || hit.t < best.t)) {
+            best = hit;
+            part = base;
+        }
+    }
+    if (out && part >= 0) *out = best;
+    return part;
+}
+
+int App::booleanGhostPart() {
+    if (!booleanGhost_ || doc_.activePart < 0 || !booleanPreviewMesh()) return -1;
+    const Part& s = doc_.parts[size_t(doc_.activePart)];
+    if (s.glass.active() || !s.visible) return -1; // (glass already shows what is behind it)
+    const std::vector<int> cutters = booleanCutterParts(doc_);
+    return std::find(cutters.begin(), cutters.end(), doc_.activePart) != cutters.end() ? doc_.activePart : -1;
+}
+
 bool App::booleanPreviewDrawn(uint32_t partId) const {
     if (!booleanPreview_ || !boolPreview_ || boolPreview_->raw || !boolPreview_->shown.mesh) return false;
     if (partId == boolPreview_->rawPart) return false; // (being moved or sculpted: drawn as it is)
+    if (partId == doc_.activePartInfo().id) { // a cutter picked to work on: drawn as itself, over the result
+        const std::vector<int> cutters = booleanCutterParts(doc_);
+        if (std::find(cutters.begin(), cutters.end(), doc_.activePart) != cutters.end()) return false;
+    }
     const auto& ids = boolPreview_->shown.ids;
     return std::find(ids.begin(), ids.end(), partId) != ids.end();
 }

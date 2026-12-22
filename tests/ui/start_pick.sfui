@@ -1,0 +1,62 @@
+# cold
+# The first start asks which interface (CMake runs it at 1440x900 and 2880x1800; the iPad and the phone are start_pick_ipad / start_pick_phone):
+# a new install opens on the lit scene with ONE card of two captures, "Classic" and "2027 preview" (highlighted, tagged Suggested; the look behind it changes on a pick),
+# and under them where to change it later. One click picks; nothing is modal (a stroke works with the card up); the "Where are you starting
+# from?" question comes after it. The answer survives a restart and the card is never asked again. (SF_START_PICK is this test's ask: the
+# other first start scripts keep their own layout.)
+env SF_FIRST_MOVES 1
+env SF_START_PICK 1
+wait 0.6
+expect_value triangles > 0
+expect_value welcome_open == 0
+expect_value start_pick == 1
+expect_value start_bar == 0
+expect_value start_look == -1
+expect_value preview2027 == 0
+expect_text Pick your interface
+expect_text Suggested
+expect_text Change it any time in Preferences > Interface.
+expect "##startpick.classic"
+expect "##startpick.2027"
+shot 01_pick_default_2027
+
+# Not a gate: a stroke works with the card up.
+stroke 0.3 0.5 0.7 0.5 0.5
+wait 0.4
+expect_value undo_steps == 1
+expect_value start_pick == 1
+expect_value start_look == -1
+
+# Classic: one click; the card goes, the question comes, the Classic look is back.
+click "##startpick.classic"
+wait_idle 20
+expect_value start_look == 0
+expect_value preview2027 == 0
+expect_value start_pick == 0
+expect_value start_bar == 0            # (the card was the one question: nothing else is asked, the hint line teaches)
+shot 02_picked_classic
+
+# A restart keeps it, and nothing is asked again.
+restart
+wait 0.6
+expect_value start_look == 0
+expect_value preview2027 == 0
+expect_value start_pick == 0
+
+# The way back is in Preferences > Interface (and the Experimental entry still works).
+click "Edit##menu.edit"
+click "Preferences##section.preferences"
+click "Interface##preferences.interface"
+expect_text Interface
+expect "2027##start.look.1"
+click "2027##start.look.1"
+wait_idle 20
+expect_value preview2027 == 1
+expect_value start_look == 1
+expect_value p27_clear == 1
+shot 03_prefs_back_to_2027
+restart
+wait 0.6
+expect_value start_look == 1
+expect_value preview2027 == 1
+expect_value start_pick == 0

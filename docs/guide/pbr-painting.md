@@ -103,6 +103,14 @@ the light, emissive glows.
   SculptForge reads `.hdr` files and **uncompressed** `.exr` files. An `.exr` saved with ZIP, PIZ or another
   compression is listed greyed out ("can't be used") with the reason, and Add HDRI... refuses it with the
   same reason: save it again with compression off, or as `.hdr`.
+- **Lighting presets** (under the Lit Sphere | PBR buttons) apply a whole lit look in one pick: shading, environment and its
+  rotation, exposure, tone map, Roughness / Metallic / Cavity, shadows, ambient occlusion and every added light.
+  **Studio clay** is built in: a soft, plasticine clay look under a soft key, a strong blue rim and a faint cool fill.
+  Move the pointer over the list, or use the arrow keys, to see each look before you pick it; closing the list without
+  a pick gives your look back. **Save as...** keeps the look you have under a name of your own, **Rename** and **Delete**
+  work on your own presets, and **Reset to the look before** goes back to what you had before the last preset.
+  **Export yours...** and **Import presets...** share your presets as a small `.json` file. Scripts and the assistant use
+  the `lighting_preset` command (`lighting_preset name="Studio clay"`, `action=save name=...`, `action=get`).
 - **Exposure** in stops, **Rotation** of the environment, and the **Tone map**: ACES (filmic contrast), AgX
   (softer, keeps bright colours from going flat), Reinhard or None.
 - **Environment: Fixed in the world / Follows the view** chooses what the environment, and the background if
@@ -138,6 +146,38 @@ The view stays as fast as Lit Sphere: lighting is precomputed per environment (o
 switch), and only the pixels on screen pay for it. A 20.9-million-triangle Part draws in about 8 ms in PBR next
 to about 6 ms with Lit Sphere on an Apple M1 Pro. The settings are saved with the project
 (`viewport_shading mode=pbr environment=outdoor_sky exposure=0.5 tone_map=agx`).
+
+### Still Render
+
+**Render > Materials > Still Render** (under Save Render, and in the Render Bench) builds a finished picture from many
+frames of the view instead of one. Press **Render Still** and a window shows the picture clearing up; press **Stop**
+when it looks right, then **Save PNG** or **Save EXR**. Nothing runs until you press it, so the view stays as fast as
+before.
+
+- **Clean edges.** Every frame is moved by a fraction of a pixel, so the frames added up give smooth edges and thin
+  hairs without the stair-steps of one frame.
+- **Soft shadows from the environment.** In the PBR view each frame takes a few directions from the environment you
+  picked, more of them from its bright parts (a window or a sun) than from its dim ones, and casts a shadow from each.
+  The shadows fill in as frames are added: sharp where one light dominates, wide and gentle under an overcast sky. In
+  the Lit Sphere view the key light is used instead, over a small cone. **Lights per frame** (1 to 8) is how many
+  directions each frame uses; **Shadows** is how dark they get.
+- **Match view brightness** (on) lifts the picture a little so it is not darker than the view: shadows take light away, and
+  the lift puts back what they took on average. Turn it off to see them exactly as the light leaves them.
+- **Depth of field.** Tick **Depth of field** to blur what is nearer or farther than the focus. **Aperture** is the
+  lens size (larger blurs more) and **Focus** moves the sharp plane from where your line of sight enters the model (-1)
+  to where it leaves it (1); 0 is the middle. A turntable is always rendered without depth of field.
+- **Samples** is how many frames are added up: 16 is a quick look, 64 a good still, 256 for the final. The size and
+  shape are Save Render's (**Size** and the **View**, **1:1**, **16:9**... buttons just above).
+- **Save PNG** and **Save EXR** write into your library's Images folder. The EXR holds linear light in half floats
+  (it looks dark in a viewer that doesn't convert it, which is right), for compositing.
+- **Turntable...** asks for a folder and renders a ring of 36 stills turning once round the model, at 16 samples each,
+  as `turntable_000.png` and on.
+- Changing the scene while it renders (a stroke, an undo, showing a Part) starts the picture again from the first
+  sample. A phone or tablet stops at 64 samples and 2 lights a frame, to keep the device cool.
+
+Commands: `still_render samples=64 lights=4 dof=true aperture=0.4 focus=0.2 width=2000 height=1200`,
+`still_render_stop`, `still_render_save format=exr path=...`; from the command line,
+`sculptforge model.sfproj --render out.png --still-samples 64` (an `.exr` name writes an EXR).
 
 ## See one channel on its own
 

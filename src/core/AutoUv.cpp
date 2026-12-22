@@ -387,7 +387,7 @@ bool computeAutoUv(const std::vector<glm::vec3>& meshPositions, const std::vecto
         charts.maxChartArea = float(area * kChartFaces / double(triangles.size()));
     }
     xatlas::PackOptions pack;
-    pack.resolution = uint32_t(std::clamp(resolution, 256, 8192));
+    pack.resolution = uint32_t(std::clamp(resolution, 256, 16384));
     pack.padding = uint32_t(kTextureGutter); // the painter pads islands by this much
     pack.bilinear = true;
     pack.blockAlign = true; // faster packing on big meshes

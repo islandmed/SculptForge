@@ -12,7 +12,7 @@ wait_for "Generate 3D/Generate 3D model" 5
 
 generator_stub nomodel
 click "Generate 3D/Generate 3D model"
-click "Allow##send"
+click "Allow and generate##send"
 click OK
 wait 0.3
 wait_idle 60

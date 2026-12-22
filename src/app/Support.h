@@ -58,6 +58,15 @@ inline constexpr const char* kSupportUrlMemberYearly = "https://buy.stripe.com/a
 inline constexpr const char* kStudioPageUrl = "https://sculptforge.app/studios.html#membership";
 // The membership terms (refunds, cancelling): the page website/support.html and studios.html link to.
 inline constexpr const char* kTermsUrl = "https://sculptforge.app/terms.html";
+// The App Store membership's paywall (PanelStoreMembership.cpp: App Review wants both on it): our privacy policy and Apple's
+// standard licensed-application terms (the Terms of Use of an auto-renewing subscription; none of ours differ from them).
+inline constexpr const char* kPrivacyUrl = "https://sculptforge.app/privacy.html";
+inline constexpr const char* kAppleTermsUrl = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/";
+// The iPad build (SF_IOS) sells only through the App Store's in-app purchase (StoreKit, app/StoreBilling.h; docs/ipad.md) and
+// has no other purchase path (App Store guideline 3.1.1; input 11-17): CMake builds it with
+// SCULPTFORGE_EXTERNAL_PAYMENT_LINKS off (below), so no membership card, appeal or member card, no "Support SculptForge" or
+// "Become a member" button, and no link to the membership page or a checkout (NativeDialog's openUrl refuses them, the
+// embedded guide's links included). Members join on the website; their perks come with their account.
 
 // External payment links (CMake SCULPTFORGE_EXTERNAL_PAYMENT_LINKS, a compile definition; ON for the desktop builds and our
 // own sideloaded APK). OFF is for a build that must not send people to pay outside it (a Play or App Store build, which has
@@ -74,6 +83,13 @@ inline constexpr bool kExternalPaymentLinks = SF_EXTERNAL_PAYMENT_LINKS != 0;
 // Support, the quick tour's last slide, What's New's line, the About and update-banner buttons, the top bar's heart): a store
 // build sells the membership through the store only (PanelStoreMembership.cpp). tests/store_build checks the call sites.
 inline constexpr bool kSiteMembershipShown = kExternalPaymentLinks;
+// A link that leads to buying a membership: the membership and studio pages, a checkout, the old donate page.
+inline bool membershipPurchaseLink(std::string_view url) {
+    for (const char* part : {"sculptforge.app/support", "sculptforge.app/studios", "sculptforge.app/donate", "buy.stripe.com",
+                             "checkout.stripe.com"})
+        if (url.find(part) != std::string_view::npos) return true;
+    return false;
+}
 // No membership ask of any kind (App::pleaBlocked): a member (verified, or signed in for member builds), a Studio build, or a
 // build without external payment links.
 inline bool pleaBlockedFor(bool supporter, bool memberSignedIn, bool studio) {
@@ -182,7 +198,7 @@ inline std::vector<std::string> parseSupporters(std::string_view text) {
 }
 
 // --- Founding Members (website/founding.json, compiled in; the coordinator updates it by hand) ---
-// The first 100 members are Founding Members for good: a badge (the Discord role), their name in the credits (Help >
+// Founding Members are our first 100 yearly members (owner 12-08; the first 25 joined before that), for good: a badge (the Discord role), their name in the credits (Help >
 // About) and on the website's members page, and their price locked for as long as they stay. The card and the
 // website stop offering it once `taken` reaches `limit`.
 struct FoundingMembers {

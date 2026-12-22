@@ -25,6 +25,7 @@ struct SubdivTopology;
 struct ImplicitAdjacency;
 struct MicroMesh;
 struct SelectionSetList;
+struct SkinRig;
 
 // The vertices or triangles around a vertex (Mesh::neighbors, Mesh::vertexTriangles), in ascending order: a view
 // of the mesh's adjacency lists or, where the mesh's adjacency is implicit, the list itself. Use it like a span
@@ -95,6 +96,7 @@ struct ForgeSphere {
 struct TubePoint {
     glm::vec3 position{0.0f};
     float radius = 0.1f;
+    bool sharp = false; // a corner: the curve ends at this point on each side and the tube is mitred there (else smooth through it)
 };
 struct TubeShape {
     std::vector<TubePoint> points;
@@ -305,6 +307,10 @@ public:
     // Part, not to one subdivision level: stepping levels keeps them. Null = none.
     std::shared_ptr<const SelectionSetList> selectionSets;
 
+    // Skeleton and skin weights (core/Skeleton.h): a Part imported with a rig, posed by turning its joints. Immutable and
+    // shared like the sets (a pose makes a new one; undo steps swap it, UndoRecord::skin). Null = none.
+    std::shared_ptr<const SkinRig> skin;
+
     // Where the Part is, in its own terms: a frame that whole-Part transforms (the Gizmo, `transform`, unmasked) and Mirror
     // keep up to date, so what follows the Part (Local symmetry's planes, a triplanar projection) follows it. Undo steps swap
     // it (UndoRecord::frame); projects save it (the optional Part field "frame").
@@ -316,6 +322,9 @@ public:
     // Must be called after the triangle list or vertex count changes. A mesh that is the current level of its
     // subdivision stack, made by Divide, gets implicit adjacency (implicitAdjacency).
     void rebuildTopology();
+    // Frees the vertex adjacency (and the normal-update scratch) of a mesh put away for a while (Figure Pose's
+    // Pose Mesh in an undo step): rebuildTopology() must run before the mesh is used again.
+    void releaseTopology();
     void recomputeAllNormals();
     // Recompute normals of the faces around `verts` and of every vertex they touch. With `curvature` (indexed
     // by vertex), also each of those vertices' curvatureAt, from the same triangles (a brush stroke hands it to
@@ -447,7 +456,8 @@ void taubinSmooth(Mesh& m, int iterations);
 // hold per-vertex deltas indexed like m.positions and become sculpt layers.
 // Optional attributes of `m` are carried over (vertex ones from the first
 // vertex of each welded group, triangle/corner ones per kept triangle).
-Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers = {});
+// `kept` (optional) gets, per welded vertex, the input vertex it was made from (the first of those merged into it).
+Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers = {}, std::vector<uint32_t>* kept = nullptr);
 
 // Carries the quad pairs of `src` over to `dst`, built from some of its triangles: `newIndex[t]` is the index of
 // src triangle t in dst (Mesh::kNoQuad = dropped). Pairs that lost a half are dropped; call before

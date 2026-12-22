@@ -37,6 +37,12 @@ void DefaultNextOf(const float& member, float scale = 1.0f);
 void BeginSliderDefault(const void* shown);
 void EndSliderDefault();
 
+// The right-click menu of the slider that edits the value at `shown` also offers a check item `label` (a string literal, translated here)
+// for `*flag`: the Size slider's "Show brush size in mm". Call it each frame before the slider, as for DefaultNext.
+void MenuToggleFor(const void* shown, const char* label, bool* flag);
+// The same item in a host's own menu (a shelf slot), for the control with ImGui item id `item`: true when it was toggled.
+bool MenuToggleItem(const char* label, bool* flag);
+
 // The default of the control that edits the value at `p` of ImGui data type `dataType` (ImGuiDataType_Float, _S32, _U32, _Double), or false
 // when it has none, or one outside its range [lo, hi] (null: unbounded). What the right-click menu uses; public for the tests.
 bool DefaultFor(const void* p, int dataType, const void* lo, const void* hi, double& out);

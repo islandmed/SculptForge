@@ -1,7 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Geometry > QRemesh and Part > Project: the classic QRemesh and ProjectAll. QRemesh (core/QRemesh.h) runs
+// Remesh > QRemesh and Part > Project: the classic QRemesh and ProjectAll. QRemesh (core/QRemesh.h) runs
 // on a worker thread with a progress bar and Cancel, then replaces the Part as one undo step (optionally
 // keeping the original as a hidden Part below it). ProjectAll (core/Projection.h) is quick, so it runs
 // as the project_all command. The console shows both as script lines. The QRemesh Guides brush (the classic
@@ -39,7 +39,7 @@ namespace sf {
 
 namespace {
 
-constexpr const char* kQRemeshPath = "Tool > Geometry > Quad Remesh";
+constexpr const char* kQRemeshPath = "Tool > Remesh > Quad Remesh";
 constexpr const char* kProjectPath = "Tool > Parts > Project";
 constexpr const char* kClothPath = "Tool > Cloth";
 
@@ -164,7 +164,7 @@ std::string closeHolesFirst(Mesh& mesh, bool close) {
 
 void App::startQRemesh() {
     if (qremesh_ || doc_.mesh.triangleCount() == 0) return;
-    if (!unhideAllows("Quad Remesh", [this] { startQRemesh(); })) return; // #163
+    // (#163 asked before a remesh on a partly hidden Part; #244: the hidden faces now carry across, so there is nothing to ask)
     if (!levelsAllow("Quad Remesh", [this] { startQRemesh(); })) return;  // #173
     if (doc_.sculptor.strokeActive()) endStroke();
     bool allMasked = false;
@@ -175,7 +175,7 @@ void App::startQRemesh() {
     }
     QRemeshOptions o;
     o.method = retopo_.method == 1 ? QRemeshMethod::Legacy : QRemeshMethod::V2;
-    o.targetQuads = std::clamp(retopo_.target, 16, 2'000'000);
+    o.targetQuads = std::clamp(retopo_.target, kQRemeshMinTarget, 2'000'000);
     o.adaptive = retopo_.adaptive;
     o.keepGroups = retopo_.keepGroups;
     o.detectEdges = retopo_.detectEdges;
@@ -215,32 +215,44 @@ void App::startQRemesh() {
     std::thread([promise = std::move(promise), source = std::make_shared<Mesh>(doc_.mesh), o, progress = job->progress,
                  cancel = job->cancel, result = job->result, stats = job->stats, error = job->error,
                  note = job->textureNote, keepTexture, keep = std::move(keep), closeHoles = retopo_.closeHoles]() mutable {
-        // Fill Holes First: the open Part is made watertight (cracks sewn, caps) so the quads come out clean and closed. (Keep
-        // Masked picks triangles of the Part as it is: no holes are closed then.)
-        std::string holes = keep.empty() ? closeHolesFirst(*source, closeHoles) : std::string();
-        // With a texture to keep, QRemesh takes the first 80% of the bar and Auto UV + transfer the rest.
-        const float share = hasTexture(*source) && keepTexture ? 0.8f : 1.0f;
-        // Keep Masked: the unmasked part is remeshed on its own, then the masked part is joined back to it.
-        bool ok = qremesh(keep.empty() ? *source : unmaskedPart(*source, keep), o, *result, *error, [&](float f) {
-            progress->store(f * share);
-            return !cancel->load();
-        }, stats.get());
-        if (ok && !keep.empty()) {
-            Mesh stitched;
-            ok = stitchKeptTriangles(*source, keep, *result, stitched, *error);
-            if (ok) *result = std::move(stitched);
-            else *error = "Quad Remesh (Keep Masked): " + *error;
-        }
-        if (ok) {
-            *note = holes + carryTextureNote(*source, *result, keepTexture, [&](float f) {
-                progress->store(share + (1.0f - share) * f);
+        bool ok = false;
+        try { // (a bad_alloc or a failed check in here is the job's error, never the end of the app: the Part stays as it was)
+            // Fill Holes First: the open Part is made watertight (cracks sewn, caps) so the quads come out clean and closed. (Keep
+            // Masked picks triangles of the Part as it is: no holes are closed then.)
+            std::string holes = keep.empty() ? dropDuplicateTrianglesFirst(*source) : std::string();
+            if (keep.empty()) holes += weldSeamsFirst(*source);
+            if (keep.empty()) holes += closeHolesFirst(*source, closeHoles);
+            // With a texture to keep, QRemesh takes the first 80% of the bar and Auto UV + transfer the rest.
+            const float share = hasTexture(*source) && keepTexture ? 0.8f : 1.0f;
+            // Keep Masked: the unmasked part is remeshed on its own, then the masked part is joined back to it.
+            ok = qremesh(keep.empty() ? *source : unmaskedPart(*source, keep), o, *result, *error, [&](float f) {
+                progress->store(f * share);
                 return !cancel->load();
-            });
-            if (!cancel->load()) *note += carryUvsNote(*source, *result, keepTexture);
-        }
-        if (ok && cancel->load()) {
+            }, stats.get());
+            if (!ok && qremeshLeftHoles(*error)) *error += ": the Part is unchanged (Fill Holes First or a different Target Quads may help)";
+            if (ok && !keep.empty()) {
+                Mesh stitched;
+                ok = stitchKeptTriangles(*source, keep, *result, stitched, *error);
+                if (ok) *result = std::move(stitched);
+                else *error = "Quad Remesh (Keep Masked): " + *error;
+            }
+            if (ok) {
+                *note = holes + carryTextureNote(*source, *result, keepTexture, [&](float f) {
+                    progress->store(share + (1.0f - share) * f);
+                    return !cancel->load();
+                });
+                if (!cancel->load()) *note += carryUvsNote(*source, *result, keepTexture);
+            }
+            if (ok && cancel->load()) {
+                ok = false;
+                *error = "Quad Remesh cancelled";
+            }
+        } catch (const std::exception& e) {
             ok = false;
-            *error = "Quad Remesh cancelled";
+            *error = std::string("Quad Remesh failed: ") + e.what() + " (the Part is unchanged)";
+        } catch (...) {
+            ok = false;
+            *error = "Quad Remesh failed (the Part is unchanged)";
         }
         promise.set_value(ok);
     }).detach();
@@ -301,15 +313,15 @@ void App::drawGuideStrength(bool compact) {
 void App::drawTargetQuads(bool compact) {
     if (!compact) ImGui::SetNextItemWidth(-1);
     const bool grab = !compact && beginShelfGrab();
-    if (tray::SliderInt(compact ? "##qtarget.shelf" : "##qtarget", &retopo_.target, 100, 200000, "Target Quads %d", ImGuiSliderFlags_Logarithmic))
+    if (tray::SliderInt(compact ? "##qtarget.shelf" : "##qtarget", &retopo_.target, kQRemeshMinTarget, 200000, "Target Quads %d", ImGuiSliderFlags_Logarithmic))
         retopo_.targetSet = true;
     if (grab) endShelfGrab("##qtargetgrab", "widget.target_quads", "Target Quads");
 }
 
 void App::drawVoxelResolution(bool compact) {
     voxelResolution_ = std::clamp(voxelResolution_, kVoxelResolutionMin, kVoxelResolutionMax);
-    // Two thirds of the travel for 32-512 (the everyday range keeps its precision), a sixth each for 528-2048 and
-    // 2112-4096. Ctrl+click or a double-click types a number.
+    // The travel (core/Voxel.cpp): 4-31 first (log), then 32-512 on most of it, 528-2048 and 2112-4096 at the end. Ctrl+click types a
+    // number (so does a double-click, like every slider), and the presets below jump to Coarse / Medium / Fine / Very fine (Medium is 200, the default).
     if (!compact) ImGui::SetNextItemWidth(-1);
     const bool grab = !compact && beginShelfGrab();
     float t = voxelSliderFromResolution(voxelResolution_);
@@ -317,6 +329,7 @@ void App::drawVoxelResolution(bool compact) {
     if (const size_t at = label.find("%d"); at != std::string::npos) label.replace(at, 2, std::to_string(voxelResolution_));
     const int before = voxelResolution_;
     if (ui::SliderInside("##voxres", &t, 0.0f, 1.0f, label.c_str(), ImGuiSliderFlags_NoInput)) voxelResolution_ = voxelResolutionFromSlider(t);
+    const ImVec2 sliderMin = ImGui::GetItemRectMin(); // (the typed field opens just above it: never over the preset buttons below)
     if (grab) {
         endShelfGrab("##voxresgrab", "widget.voxel_resolution", "Voxel Resolution");
     } else if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -334,12 +347,15 @@ void App::drawVoxelResolution(bool compact) {
         }
     }
     ui::HelpText("Resolution", nullptr,
-                 "Voxels across the model, 32 to 4096: higher keeps more detail and makes more triangles (about 4x "
-                 "for each doubling). The line under it estimates the result. Above 512 a remesh can make tens of "
-                 "millions of triangles and take minutes; it asks once first. If it needs more than the free memory it "
+                 "Voxels across the model, 4 to 4096: higher keeps more detail and makes more triangles (about 4x "
+                 "for each doubling). 4 to 16 gives about 100 to 2,000 triangles to start a sculpt from; a loose "
+                 "piece smaller than a voxel can vanish (the status line says so). The buttons under it jump to "
+                 "Coarse, Medium, Fine and Very fine. The line under the buttons estimates the result. Above 512 a remesh can "
+                 "make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it "
                  "asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. "
-                 "Ctrl+click to type a value.",
+                 "Ctrl+click or double-click to type a value; Medium goes back to 200.",
                  "Tool > Remesh");
+    ImGui::SetNextWindowPos(ImVec2(sliderMin.x, sliderMin.y - 2.0f * uiScale_), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     if (ImGui::BeginPopup("##voxrestype")) {
         ImGui::SetNextItemWidth(120.0f * uiScale_);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
@@ -353,6 +369,20 @@ void App::drawVoxelResolution(bool compact) {
         ImGui::EndPopup();
     }
     if (voxelResolution_ <= kVoxelDenseMax) voxelHighResOk_ = false; // (asks again on the next trip above 512)
+    if (!compact) { // presets: one click to a starting point (the same with a pen or a finger as a mouse)
+        struct Preset { const char* label; int resolution; const char* id; };
+        const Preset presets[] = {{tr("Coarse"), 16, "##voxpreset.coarse"}, {tr("Medium"), kVoxelResolutionDefault, "##voxpreset.medium"},
+                                  {tr("Fine"), 512, "##voxpreset.fine"}, {tr("Very fine"), 1024, "##voxpreset.veryfine"}};
+        const ImGuiStyle& st = ImGui::GetStyle();
+        const float w = (ImGui::GetContentRegionAvail().x - st.ItemSpacing.x * 3.0f) / 4.0f;
+        for (int i = 0; i < 4; ++i) {
+            if (i) ImGui::SameLine();
+            const bool on = voxelResolution_ == presets[i].resolution;
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, theme::ink(theme::brand));
+            if (ImGui::Button((std::string(presets[i].label) + presets[i].id).c_str(), ImVec2(w, 0))) voxelResolution_ = presets[i].resolution;
+            if (on) ImGui::PopStyleColor();
+        }
+    }
     if (compact || doc_.mesh.triangleCount() == 0) return;
     const VoxelRemeshEstimate& e = voxelEstimate();
     const std::string tris = formatTriangles(e.triangles);
@@ -456,9 +486,7 @@ void App::drawVoxelHighResConfirm() {
 
 void App::startVoxelRemesh(RemeshTrigger trigger) {
     if (voxelRemesh_) return;
-    // #163: the button asks on a partly hidden Part (Quick Remesh and Remesh after each stroke just go).
-    if (!unhideAllows("Voxel Remesh", [this, trigger] { startVoxelRemesh(trigger); }, trigger != RemeshTrigger::Button))
-        return;
+    // (#163 asked on a partly hidden Part; #244: hidden faces, mask and Parts carry across the remesh, so nothing is asked.)
     voxelResolution_ = std::clamp(voxelResolution_, kVoxelResolutionMin, kVoxelResolutionMax);
     // The key and the button's own remesh go on (the levels' undo notice says so); a remesh nobody asked for after a stroke
     // asks first, and a Cancel is remembered for the Part (its note says why, once, instead of asking after every stroke).
@@ -847,6 +875,62 @@ void App::drawQuickRemeshContents() {
                  "Tool > Remesh");
 }
 
+void App::cancelQRemesh() {
+    if (!qremesh_) return;
+    qremesh_->cancel->store(true);
+    const bool command = qremesh_->command;
+    qremesh_.reset();
+    status_ = "Quad Remesh cancelled";
+    if (command) { // whoever waits on the command (console, AI link, UI test) gets the answer now
+        commandResult_ = CommandResult{false, status_};
+        console_.print(Console::Kind::Error, status_);
+        console_.seenStatus(status_);
+    }
+}
+
+CommandResult App::startQRemeshCommand(const Args& args) {
+    if (qremesh_) return {false, "Quad Remesh is already running"};
+    auto plan = std::make_shared<QRemeshCommandPlan>();
+    std::string error;
+    if (!planQRemeshCommand(doc_, args, *plan, error)) return {false, error};
+    commandResult_.reset();
+    auto job = std::make_unique<QRemeshJob>();
+    job->progress = std::make_shared<std::atomic<float>>(0.0f);
+    job->cancel = std::make_shared<std::atomic<bool>>(false);
+    job->result = std::make_shared<Mesh>();
+    job->stats = std::make_shared<QRemeshStats>();
+    job->error = std::make_shared<std::string>();
+    job->part = doc_.activePartInfo().id;
+    job->triangles = doc_.mesh.triangleCount();
+    job->keepOriginal = plan->keepOriginal;
+    job->args = args;
+    job->command = true;
+    job->revision = doc_.undo.revision();
+    job->plan = plan;
+    job->commandOut = std::make_shared<QRemeshCommandResult>();
+    plan->options.passes = job->passes;
+    std::promise<bool> promise;
+    job->done = promise.get_future();
+    const size_t triangles = job->triangles;
+    std::thread([promise = std::move(promise), plan, out = job->commandOut, progress = job->progress, cancel = job->cancel,
+                 error = job->error]() mutable {
+        bool ok = false;
+        try {
+            ok = runQRemeshCommand(*plan, *out, *error, [&](float f) {
+                progress->store(f);
+                return !cancel->load();
+            });
+        } catch (...) { // (runQRemeshCommand answers its own failures; this is the thread's last line of defence)
+            *error = "Quad Remesh failed (the Part is unchanged)";
+        }
+        promise.set_value(ok);
+        wakeMainLoop();
+    }).detach();
+    qremesh_ = std::move(job);
+    status_ = "Quad Remesh: " + std::to_string(triangles) + " triangles in the background (Cancel stops it)...";
+    return {true, status_};
+}
+
 void App::pollQRemesh() {
     pollVoxelRemesh(); // polled with QRemesh, its sibling rebuild job
     if (!qremesh_) return;
@@ -859,19 +943,52 @@ void App::pollQRemesh() {
     }
     if (jobWaitsForStroke()) return; // (the result lands when the stroke ends)
     const std::unique_ptr<QRemeshJob> job = std::move(qremesh_);
-    if (!job->done.get()) {
-        status_ = *job->error;
+    // A command's answer, for whoever waits on it (console, AI link, UI test) and the console's log.
+    auto finishCommand = [&](bool ok, const std::string& message) {
+        status_ = message;
+        lastCommandOk_ = ok;
+        commandResult_ = CommandResult{ok, message};
+        console_.print(ok ? Console::Kind::Result : Console::Kind::Error, message);
+        console_.seenStatus(status_);
+        if (!ok) SDL_Log("qremesh failed: %s", message.c_str());
+    };
+    bool workerOk = false;
+    try {
+        workerOk = job->done.get();
+    } catch (const std::exception& e) { // (a worker that died with an exception: the Part stays as it is)
+        *job->error = std::string("Quad Remesh failed: ") + e.what() + " (the Part is unchanged)";
+    } catch (...) {
+        *job->error = "Quad Remesh failed (the Part is unchanged)";
+    }
+    if (!workerOk) {
+        if (job->command) finishCommand(false, job->error->empty() ? "Quad Remesh failed" : *job->error);
+        else status_ = job->error->empty() ? "Quad Remesh failed" : *job->error;
         return;
     }
     // The Part may be inactive now, or changed topology meanwhile.
     int index = -1;
     for (int i = 0; i < doc_.partCount(); ++i)
         if (doc_.parts[size_t(i)].id == job->part) index = i;
-    if (index < 0 || doc_.partMesh(index).triangleCount() != job->triangles) {
-        status_ = "Quad Remesh skipped: the Part changed while it was being remeshed";
+    if (index < 0 || doc_.partMesh(index).triangleCount() != job->triangles ||
+        (job->command && doc_.partUndo(index).revision() != job->revision)) {
+        const std::string skipped = "Quad Remesh skipped: the Part changed while it was being remeshed";
+        if (job->command) finishCommand(false, skipped);
+        else status_ = skipped;
         return;
     }
     const JobPart part(*this, index);
+    if (job->command) {
+        lastQRemeshStats_ = job->commandOut->stats;
+        haveQRemeshStats_ = true;
+        CommandResult r = finishQRemeshCommand(doc_, *job->plan, std::move(*job->commandOut));
+        lastQRemeshPart_ = doc_.activePartInfo().id;
+        if (const std::string notice = doc_.takeNotice(); !notice.empty()) r.message += ". " + notice;
+        finishCommand(r.ok, r.message);
+        clearLods();
+        playingLayer_ = -1;
+        updateTitle();
+        return;
+    }
     lastQRemeshStats_ = *job->stats;
     haveQRemeshStats_ = true;
     CommandResult r{true, applyQRemesh(doc_, std::move(*job->result), job->keepOriginal, *job->stats) + *job->textureNote};
@@ -896,6 +1013,22 @@ size_t App::polygonCount() {
     return polygons_;
 }
 
+// Tool > Geometry: where people look for it. One labelled row, no second copy of the controls.
+void App::drawQRemeshLink() {
+    tray::GroupLabel(*this, "Quad Remesh");
+    const float full = ImGui::GetContentRegionAvail().x;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s", tr("Quad Remesh is in Remesh"));
+    ImGui::SameLine();
+    const float w = ImGui::CalcTextSize(tr("Open Remesh")).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+    if (ImGui::GetCursorPosX() + w > full + ImGui::GetCursorStartPos().x) ImGui::NewLine();
+    if (ImGui::SmallButton((std::string(tr("Open Remesh")) + "##qremesh_link").c_str())) showToolSection("tool.remesh");
+    ui::HelpText("Open Remesh", nullptr,
+                 "Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, "
+                 "next to Voxel Remesh. This opens it.",
+                 "Tool > Geometry");
+}
+
 void App::drawQRemeshContents() {
     const ImGuiStyle& style = ImGui::GetStyle();
     const float x0 = ImGui::GetCursorPosX(); // line start, inside the section indent
@@ -912,9 +1045,7 @@ void App::drawQRemeshContents() {
         if (ImGui::Button(tr("Cancel"), ImVec2(-1, 0))) {
             // At once on any machine (gh#226): the job is let go here; its thread stops at its next Cancel check (a
             // second or two on a slow one, in the longest steps) and its result, which nothing holds now, is dropped.
-            qremesh_->cancel->store(true);
-            qremesh_.reset();
-            status_ = "Quad Remesh cancelled";
+            cancelQRemesh();
         }
         ui::HelpText("Cancel", nullptr, "Stop Quad Remesh; the Part stays as it is.", kQRemeshPath);
     } else {
@@ -941,9 +1072,9 @@ void App::drawQRemeshContents() {
                  kQRemeshPath);
     const size_t faces = polygonCount();
     // 50% / 200% act on the Target itself, so clicks add up (50k, 25k, 12.5k); until the Target has been set they start
-    // from the Part's polygon count, which is also what 100% sets. Clamped to 100..2M with a note at the limit.
+    // from the Part's polygon count, which is also what 100% sets. Clamped to 16..2M with a note at the limit.
     auto setTarget = [&](double k, bool fromTarget) {
-        constexpr double lo = 100.0, hi = 2'000'000.0;
+        constexpr double lo = double(kQRemeshMinTarget), hi = 2'000'000.0;
         const double from = fromTarget && retopo_.targetSet ? double(retopo_.target) : double(faces);
         const double want = from * k;
         retopo_.target = int(std::clamp(want, lo, hi));
@@ -1355,7 +1486,7 @@ void App::drawQRemeshGuides() {
 void App::drawProjectContents() {
     const ImGuiStyle& style = ImGui::GetStyle();
     const float x0 = ImGui::GetCursorPosX(); // line start, inside the section indent
-    tray::GroupLabel(*this, "Project");
+    if (!calm2027()) tray::GroupLabel(*this, "Project");
     const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
     // Each pair shares a row when both labels fit half of it, else each takes its own row (no words cut off).
     const bool detailPair = ui::ButtonWidth("Project Detail") <= half && ui::SliderWidth("Dist %.3f", 0.2) <= half;

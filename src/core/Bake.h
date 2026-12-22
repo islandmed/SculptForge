@@ -25,6 +25,7 @@
 #pragma once
 
 #include "core/Commands.h"
+#include "core/BigImage.h"
 #include "core/Image.h"
 #include "core/Mesh.h"
 
@@ -48,7 +49,7 @@ const char* bakeMapLabel(BakeMap m); // "Normal (tangent)", ...
 bool parseBakeMaps(const std::string& list, uint32_t& maps, std::string& error);
 
 struct BakeSettings {
-    int size = 2048;                       // square map, 512..8192
+    int size = 2048;                       // square map, 64..16384
     uint32_t maps = bakeBit(BakeMap::Normal);
     bool autoDistance = true;              // measure front / rear from the meshes (they are reported back)
     float front = 0.02f, rear = 0.02f;     // ray range in front of / behind the low-poly, x bounding-box diagonal
@@ -129,8 +130,12 @@ std::vector<uint16_t> displacement16(const BakeResult& result);
 std::string bakeFileName(const std::string& base, BakeMap map, const char* extension = ".png", int udim = 0);
 // Writes every baked map into `folder` (created if needed); `written` gets the paths. Displacement goes out as
 // a 16-bit PNG and, with `exr`, as a 32-bit float EXR in world units.
+// Files are written a row at a time; `progress` (0..1 over all the files) returning false cancels ("Cancelled").
 bool saveBakeMaps(const BakeResult& result, const std::string& folder, const std::string& base, bool exr,
-                  std::vector<std::string>& written, std::string& error);
+                  std::vector<std::string>& written, std::string& error, const BigProgress& progress = {});
+// Why a bake at `size` of `maps` can't run here (16K needs about 5 GB for a normal map, more for others; the
+// sizes up to 8K always run): "" = fine, else the reason for the user.
+std::string bakeSizeProblem(int size, uint32_t maps);
 
 // One line for people: what was baked, the ranges, the displacement scale and the time.
 std::string bakeSummary(const BakeResult& result);
