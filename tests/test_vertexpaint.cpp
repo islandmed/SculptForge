@@ -370,6 +370,11 @@ TEST(litsphere_builtin_materials) {
     for (size_t k = 0; k < clay.size(); k += 4) brightest = std::max(brightest, int(clay[k]));
     CHECK(brightest < 225);
     CHECK(litsphereCavity(-1).crease > 0.0f && litsphereCavity(builtinLitSphereCount()).crease == litsphereCavity(-1).crease);
+    // A light mesh gets less of it (its per-vertex creases show as polygon-sized diamonds); from the default sphere up, all.
+    CHECK(litsphereCavityShare(0) == kCavityLightShare && litsphereCavityShare(kCavityLightTriangles) == kCavityLightShare);
+    CHECK(litsphereCavityShare(81920) == 1.0f && litsphereCavityShare(20'000'000) == 1.0f);
+    for (size_t n = kCavityLightTriangles; n < kCavityFullTriangles; n += 1000)
+        CHECK(litsphereCavityShare(n + 1000) >= litsphereCavityShare(n) && litsphereCavityShare(n + 1000) - litsphereCavityShare(n) < 0.2f);
     // The pickers list the default first, then every other Lit Sphere once, in index order.
     CHECK(litsphereInListOrder(0) == defaultLitSphere() && litsphereInListOrder(1) == 0);
     CHECK(litsphereInListOrder(-1) == -1 && litsphereInListOrder(builtinLitSphereCount()) == -1);

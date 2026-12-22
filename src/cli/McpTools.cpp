@@ -793,7 +793,8 @@ Json mcpLiveTools() {
          {"blur", schemaProp("number", "Background blur, 0 (sharp) to 1.")},
          {"roughness", schemaProp("number", "Roughness of meshes without a material texture (0-1).")},
          {"metallic", schemaProp("number", "Metallic of meshes without a material texture (0-1).")},
-         {"cavity", schemaProp("number", "How much creases darken under PBR, 0-1 (default 0.5).")}}));
+         {"cavity", schemaProp("number", "How much creases darken under PBR, 0-1 (default 0.5).")},
+         {"lit_cavity", schemaProp("number", "Lit Sphere and Studio shading: the material's cavity shading, 0 (off) to 1 (default).")}}));
     return tools;
 }
 

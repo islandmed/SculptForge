@@ -4112,6 +4112,8 @@ constexpr Entry kSpanish[] = {
     {"Metallic %.2f", "Metálico %.2f"},
     {"How much the sculpt's creases darken, so detail reads under even light. 0 is plain PBR.",
      "Cuánto se oscurecen los pliegues de la escultura, para que el detalle se lea con luz uniforme. 0 es PBR puro."},
+    {"How much the Lit Sphere and Studio shading darken creases and lift ridges. 100% is the material's own look, 0% turns it off. Saved with the project.",
+     "Cuánto oscurecen los pliegues y aclaran las aristas el sombreado de Lit Sphere y de Studio. 100% es el aspecto propio del material, 0% lo desactiva. Se guarda con el proyecto."},
     // --- PanelView.cpp (tools/i18n/coverage.py) ---
     {"See through the other Parts to the active one (again: solid). With only the active Part shown, it is "
      "see-through itself (#80, #91).",

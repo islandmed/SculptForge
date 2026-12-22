@@ -1,0 +1,42 @@
+# Lit Sphere Cavity (Material > Viewport Shading): the material's own crease darkening, 100% by default, 0% off;
+# saved with the project. Files are written to the working directory (the build folder).
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=4
+expect_value litsphere_cavity == 1
+run set_material name=Sculpt
+run set_shading mode=smooth
+camera 0 0
+# A crease carved into a coarse sphere: the default shading darkens it, Cavity 0 draws none of that.
+hold alt
+stroke 0.4 0.5 0.6 0.5
+hold none
+expect_value view_cavity_marks > 0
+run viewport_shading lit_cavity=0
+expect_value view_cavity_marks == 0
+run viewport_shading lit_cavity=1
+run set_material name=studio
+expect_value view_cavity_marks > 0
+run viewport_shading lit_cavity=0
+expect_value view_cavity_marks == 0
+run set_material name=Sculpt
+run viewport_shading lit_cavity=1
+
+# The Material palette: the slider, and Reset once it is turned down.
+click "Material##palette.material"
+expect "Vertex Paint & Materials/##LitCavity"
+shot litsphere-cavity-slider
+key escape
+run viewport_shading lit_cavity=0
+expect_value litsphere_cavity == 0
+click "Material##palette.material"
+shot litsphere-cavity-off
+click "Reset##litcavity"
+expect_value litsphere_cavity == 1
+key escape
+
+# Saved with the project.
+run viewport_shading lit_cavity=0.25
+run save_project path=litsphere_cavity.sfproj
+run viewport_shading lit_cavity=1
+run open path=litsphere_cavity.sfproj
+expect_value litsphere_cavity == 0.25

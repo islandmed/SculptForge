@@ -4593,6 +4593,8 @@ constexpr Entry kFrench[] = {
     {"How much the sculpt's creases darken, so detail reads under even light. 0 is plain PBR.",
      "Niveau d'assombrissement des creux de la sculpture, pour que les détails soient lisibles sous "
      "un éclairage uniforme. 0 correspond au PBR simple."},
+    {"How much the Lit Sphere and Studio shading darken creases and lift ridges. 100% is the material's own look, 0% turns it off. Saved with the project.",
+     "À quel point l'ombrage Lit Sphere et Studio assombrit les creux et éclaircit les arêtes. 100 % correspond à l'aspect propre du matériau, 0 % le désactive. Enregistré avec le projet."},
     // --- PanelView.cpp (tools/i18n/coverage.py) ---
     {"See through the other Parts to the active one (again: solid). With only the active Part shown, it is "
      "see-through itself (#80, #91).",

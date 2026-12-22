@@ -7,6 +7,7 @@
 // fetch. Vertex paint multiplies the lit sphere; cavity shading is applied on top.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -28,6 +29,12 @@ struct LitSphereCavity {
     float crease = 0.55f, ridge = 0.2f;
 };
 LitSphereCavity litsphereCavity(int index);
+// The share of that shading a mesh of `triangles` gets: the cavity term is per vertex, so on a light mesh it shows as
+// dark diamonds the size of the polygons. Eased to kCavityLightShare at kCavityLightTriangles and below, all of it from
+// kCavityFullTriangles (just under the default sphere's 81920) up, smoothly in the logarithm between.
+constexpr size_t kCavityLightTriangles = 5000, kCavityFullTriangles = 80000;
+constexpr float kCavityLightShare = 0.35f;
+float litsphereCavityShare(size_t triangles);
 
 // `size` x `size` RGBA8 pixels, sRGB-encoded, rows bottom-up (OpenGL order):
 // pixel (i, j) shows the sphere normal x = (i + 0.5) / size * 2 - 1,

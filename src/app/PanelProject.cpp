@@ -775,6 +775,7 @@ void App::storeProjectSettings() {
         pbr.set("roughness", double(v.pbrRoughness));
         pbr.set("metallic", double(v.pbrMetallic));
         pbr.set("cavity", double(v.pbrCavity));
+        pbr.set("lit_cavity", double(v.litsphereCavity));
         render.set("viewport", std::move(pbr));
         // The whole lit look as one object (core/LightingPreset.h): what the Eevee render options' "Use viewport lighting" and
         // other tools read. Opening a project takes the values above; the shadows and AO stay the member's preferences.
@@ -911,6 +912,7 @@ void App::applyProjectSettings() {
             v.pbrRoughness = num("roughness", defaults.pbrRoughness, 0.0f, 1.0f);
             v.pbrMetallic = num("metallic", defaults.pbrMetallic, 0.0f, 1.0f);
             v.pbrCavity = num("cavity", defaults.pbrCavity, 0.0f, 1.0f);
+            v.litsphereCavity = num("lit_cavity", defaults.litsphereCavity, 0.0f, 1.0f);
         }
         // The light (#80); projects from before it: the material's own.
         {

@@ -125,6 +125,9 @@ struct RenderSettings {
     float backgroundBlur = 0.4f;        // 0 = sharp .. 1 = the roughest level
     float pbrRoughness = 0.45f, pbrMetallic = 0.0f;
     float pbrCavity = 0.5f; // how much the sculpt's creases darken under PBR (0 = physically plain)
+    // Lit Sphere and studio shading: how much of the material's own crease darkening and ridge lift shows
+    // (1 = all of it, the default; 0 = none). PBR has pbrCavity.
+    float litsphereCavity = 1.0f;
     // View shadows and ambient occlusion (render/Occlusion.h): traced in the drawn view's depth, in the PBR view and,
     // with occlusionInLitSphere, the Lit Sphere and studio shading too. The app turns them on by the hardware tier
     // (App::applyViewEffects) and off while the view moves or a stroke runs where they would cost the frame.

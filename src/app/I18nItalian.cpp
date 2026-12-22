@@ -2509,6 +2509,8 @@ constexpr Entry kItalian[] = {
     {"Metallic of Parts without a material texture.", "Metallicità delle Parti senza una texture di materiale."},
     {"Metallic %.2f", "Metallicità %.2f"},
     {"How much the sculpt's creases darken, so detail reads under even light. 0 is plain PBR.", "Quanto scurire le pieghe della scultura, affinché i dettagli risaltino sotto una luce uniforme. 0 è PBR puro."},
+    {"How much the Lit Sphere and Studio shading darken creases and lift ridges. 100% is the material's own look, 0% turns it off. Saved with the project.",
+     "Quanto l'ombreggiatura Lit Sphere e Studio scurisce le pieghe e schiarisce le creste. 100% è l'aspetto proprio del materiale, 0% la disattiva. Salvato con il progetto."},
     {"See through the other Parts to the active one (again: solid). With only the active Part shown, it is see-through itself (#80, #91).", "Guarda attraverso le altre Parti fino a quella attiva (di nuovo: solide). Se è mostrata solo la Parte attiva, diventa essa stessa trasparente (#80, #91)."},
     {"Save Render writes a PNG (lossless).", "Salva render scrive un file PNG (senza perdita)."},
     {"Save Render writes a JPG (smaller files, for sharing).", "Salva render scrive un file JPG (file più piccoli, per la condivisione)."},

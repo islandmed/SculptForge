@@ -178,7 +178,7 @@ void App::registerPaintUiCommands() {
     commands_.add({"set_material",
                    "Viewport material: a built-in Lit Sphere (Sculpt, the default, is made for reading strokes), one of "
                    "your own (loaded with Load Lit Sphere) or studio (soft clay lighting in the Base colour). Vertex Paint multiplies "
-                   "the lit sphere; cavity shading stays on.",
+                   "the lit sphere; cavity shading is applied on top (viewport_shading lit_cavity).",
                    {{"name", ParamSpec::Type::String, "A Lit Sphere's name (Soft Clay, Sculpt, Red Wax, Clay, Skin, Chrome, "
                                                       "White, Bronze or a custom one) or studio.", true}},
                    [this](Document&, const Args& a) -> CommandResult {
@@ -329,7 +329,10 @@ void App::registerPaintUiCommands() {
                     {"blur", ParamSpec::Type::Number, "Background blur, 0 (sharp) to 1.", false},
                     {"roughness", ParamSpec::Type::Number, "Roughness of meshes without a material texture (0-1).", false},
                     {"metallic", ParamSpec::Type::Number, "Metallic of meshes without a material texture (0-1).", false},
-                    {"cavity", ParamSpec::Type::Number, "How much creases darken under PBR, 0-1 (default 0.5).", false}},
+                    {"cavity", ParamSpec::Type::Number, "How much creases darken under PBR, 0-1 (default 0.5).", false},
+                    {"lit_cavity", ParamSpec::Type::Number,
+                     "Lit Sphere and Studio shading: how much of the material's own cavity shading shows, 0 (off) to 1 "
+                     "(default 1).", false}},
                    [this](Document&, const Args& a) -> CommandResult {
                        RenderSettings v = renderSettings_;
                        if (a.contains("mode")) {
@@ -364,6 +367,7 @@ void App::registerPaintUiCommands() {
                        v.pbrRoughness = std::clamp(float(argNumber(a, "roughness", v.pbrRoughness)), 0.0f, 1.0f);
                        v.pbrMetallic = std::clamp(float(argNumber(a, "metallic", v.pbrMetallic)), 0.0f, 1.0f);
                        v.pbrCavity = std::clamp(float(argNumber(a, "cavity", v.pbrCavity)), 0.0f, 1.0f);
+                       v.litsphereCavity = std::clamp(float(argNumber(a, "lit_cavity", v.litsphereCavity)), 0.0f, 1.0f);
                        renderSettings_ = v;
                        if (!v.pbr()) return {true, "Viewport shading: Lit Sphere"};
                        char buf[200];
@@ -854,6 +858,20 @@ void App::drawViewportShadingControls() {
                  "reads exactly as stored. Works with vertex paint, texture paint and PBR; the mask and wireframe still "
                  "draw. Saved with the project.",
                  "Material > Viewport Shading");
+    if (!renderSettings_.pbr() && !renderSettings_.unlit) { // the Lit Sphere's and Studio's own creases and ridges
+        float percent = renderSettings_.litsphereCavity * 100.0f;
+        ImGui::SetNextItemWidth(-1);
+        if (ImGui::SliderFloat("##LitCavity", &percent, 0.0f, 100.0f, tr("Cavity %.0f%%"), ImGuiSliderFlags_AlwaysClamp))
+            renderSettings_.litsphereCavity = percent / 100.0f;
+        if (ImGui::IsItemDeactivatedAfterEdit())
+            runCommand("viewport_shading", {{"lit_cavity", double(renderSettings_.litsphereCavity)}});
+        ui::HelpText("Cavity", nullptr,
+                     "How much the Lit Sphere and Studio shading darken creases and lift ridges. 100% is the material's "
+                     "own look, 0% turns it off. Saved with the project.",
+                     "Material > Viewport Shading");
+        if (renderSettings_.litsphereCavity < 1.0f && ImGui::SmallButton((std::string(tr("Reset")) + "##litcavity").c_str()))
+            runCommand("viewport_shading", {{"lit_cavity", 1.0}});
+    }
     drawLightingPresetControls(); // PanelLighting.cpp
     if (!renderSettings_.pbr()) return;
     RenderSettings& v = renderSettings_;

@@ -3247,6 +3247,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "view_shadows") return app_.renderSettings_.shadows ? 1.0 : 0.0;
     if (name == "occlusion_on") return app_.renderer_.occlusionWanted(app_.renderSettings_) ? 1.0 : 0.0; // shadows or AO shade the view
     if (name == "view_resolution") return double(app_.uiPrefs_.viewResolution);
+    if (name == "litsphere_cavity") return double(app_.renderSettings_.litsphereCavity);
     if (name == "light_yaw") return double(app_.renderSettings_.lightYaw);
     if (name == "light_pitch") return double(app_.renderSettings_.lightPitch);
     if (name == "light_intensity") return double(app_.renderSettings_.lightIntensity);
@@ -3319,6 +3320,25 @@ double Demo::query(const std::string& name, bool& known) const {
         if (name == "view_clipped_share") return 100.0 * double(clipped) / double(luma.size());
         std::sort(luma.begin(), luma.end());
         return double(luma[std::min(luma.size() - 1, size_t(double(luma.size()) * 0.995))]);
+    }
+    if (name == "view_cavity_marks") {
+        // What the Lit Sphere / Studio cavity changes in the view now: pixels whose grey level differs by more than 4
+        // from the same view with Cavity at 0 (so 0 when it is off).
+        const int w = 960, h = 540;
+        Camera cam = app_.camera_;
+        cam.aspect = float(w) / float(h);
+        RenderSettings off = app_.renderSettings_;
+        off.litsphereCavity = 0.0f;
+        std::vector<uint8_t> on, none;
+        std::string error;
+        app_.syncScene();
+        if (!app_.renderer_.renderToImage(cam, w, h, app_.renderSettings_, on, error) ||
+            !app_.renderer_.renderToImage(cam, w, h, off, none, error) || on.size() != none.size())
+            return -1.0;
+        size_t marks = 0;
+        for (size_t i = 0; i < on.size(); i += 4)
+            marks += std::abs(0.2126 * (on[i] - none[i]) + 0.7152 * (on[i + 1] - none[i + 1]) + 0.0722 * (on[i + 2] - none[i + 2])) > 4.0;
+        return double(marks);
     }
     if (name == "view_others_marks") {
         // Near-coplanar Parts (a garment, a Shell or a copy 0.5-2% off the body): the view against the same view with only

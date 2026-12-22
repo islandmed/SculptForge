@@ -3729,6 +3729,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Metallic %.2f", "金属度 %.2f"},
     {"How much the sculpt's creases darken, so detail reads under even light. 0 is plain PBR.",
      "雕刻折痕变暗的程度，让细节在均匀光线下也清楚可见。0 为纯 PBR。"},
+    {"How much the Lit Sphere and Studio shading darken creases and lift ridges. 100% is the material's own look, 0% turns it off. Saved with the project.",
+     "Lit Sphere 和 Studio 着色加深折痕、提亮棱线的程度。100% 是材质本身的外观，0% 为关闭。随项目保存。"},
     // --- PanelView.cpp (tools/i18n/coverage.py) ---
     {"See through the other Parts to the active one (again: solid). With only the active Part shown, it is "
      "see-through itself (#80, #91).",

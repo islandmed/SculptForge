@@ -498,7 +498,7 @@ uniform float uCheckerScale; // checker squares per UV unit
 uniform int uUnlit;              // 1: the colour as it is, no lighting (RenderSettings::unlit)
 uniform int uLitSphere;          // 1: shade with the lit sphere texture instead of the studio lights
 uniform sampler2D uLitSphereTex; // sRGB-encoded lit sphere (core/Lit Sphere.h)
-uniform vec2 uLitSphereCavity;   // crease darkening, ridge lift (sf::lit sphereCavity)
+uniform vec2 uLitSphereCavity;   // crease darkening, ridge lift (litsphereCavityUniform)
 uniform int uDim;             // 1: an inactive Part, shown a little darker and greyer
 uniform mat3 uLightRot;       // turns the light (Lit Sphere and studio) in view space (RenderSettings::lightYaw / Pitch)
 uniform vec2 uLightLevels;    // light intensity, ambient
@@ -905,8 +905,8 @@ void main() {
     float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.3;
     float facing = smoothstep(-0.2, 0.6, dot(n, v));
     // curvature > 0 in creases, < 0 on ridges (see curvatureAt in Renderer.cpp).
-    float crease = smoothstep(0.0, 0.16, curvature);
-    float ridge = smoothstep(0.0, 0.2, -curvature);
+    float crease = smoothstep(0.0, 0.16, curvature) * uLitSphereCavity.x;
+    float ridge = smoothstep(0.0, 0.2, -curvature) * uLitSphereCavity.y;
     float cavity = 1.0 - 0.62 * crease;
     vec3 c = albedo * (0.12 * hemi + 0.95 * diff * diff + fillL * vec3(0.7, 0.8, 1.0)) * mix(0.7, 1.0, facing) * cavity;
     c *= mix(vec3(1.0), vec3(0.72, 0.55, 0.5), crease * 0.7); // warm, deeper colour in the cracks
@@ -1385,6 +1385,16 @@ GLuint linkNew(const char* vs, const char* fs, std::string& error, const char* f
 }
 
 } // namespace
+
+// uLitSphereCavity: the material's crease darkening and ridge lift times the view's Cavity (RenderSettings). The studio
+// shading (no lit sphere) has its own strengths in the shader, so it only takes the Cavity.
+// `triangles`: the drawn mesh's (a light one gets less: litsphereCavityShare); micro levels pass none.
+static glm::vec2 litsphereCavityUniform(const RenderSettings& s, size_t triangles = kCavityFullTriangles) {
+    const float k = std::clamp(s.litsphereCavity, 0.0f, 1.0f) * litsphereCavityShare(triangles);
+    if (s.litsphere < 0) return {k, k};
+    const LitSphereCavity c = litsphereCavity(s.litsphere);
+    return {c.crease * k, c.ridge * k};
+}
 
 glm::vec3 facegroupColor(uint32_t id) {
     uint32_t h = id * 0x9E3779B1u;
@@ -5417,8 +5427,8 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, const Render
     gl::Uniform3fv(p->tintShift, 1, glm::value_ptr(materialTintShift(settings, s.hasColors)));
     gl::Uniform1i(p->litsphere, litsphereTexture(settings.litsphere) ? 1 : 0);
     gl::Uniform1i(p->unlit, settings.unlit ? 1 : 0);
-    const LitSphereCavity cavity = litsphereCavity(settings.litsphere);
-    gl::Uniform2f(p->litsphereCavity, cavity.crease, cavity.ridge);
+    const glm::vec2 cavity = litsphereCavityUniform(settings);
+    gl::Uniform2f(p->litsphereCavity, cavity.x, cavity.y);
     gl::Uniform1i(p->paint, 0);
     gl::Uniform1i(p->showMask, active && settings.showMask ? 1 : 0);
     gl::Uniform1f(p->maskDarkness, std::clamp(settings.maskDarkness, 0.0f, 1.0f));
@@ -5581,8 +5591,8 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     gl::Uniform3fv(p->tintShift, 1, glm::value_ptr(materialTintShift(settings, s.hasColors)));
     gl::Uniform1i(p->litsphere, litsphereTexture(settings.litsphere) ? 1 : 0);
     gl::Uniform1i(p->unlit, settings.unlit ? 1 : 0);
-    const LitSphereCavity cavity = litsphereCavity(settings.litsphere);
-    gl::Uniform2f(p->litsphereCavity, cavity.crease, cavity.ridge);
+    const glm::vec2 cavity = litsphereCavityUniform(settings, s.order.triangleCount());
+    gl::Uniform2f(p->litsphereCavity, cavity.x, cavity.y);
     if (textured || normalMapped) {
         gl::ActiveTexture(GL_TEXTURE3);
         gl::BindTexture(GL_TEXTURE_BUFFER, s.uvWidth > 0 || !s.uvTexture ? dummyUvBufferTexture_ : s.uvTexture);

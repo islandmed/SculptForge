@@ -90,6 +90,10 @@ while sculpting) and **PBR**, which lights the material channels the way game en
 surfaces spread the light, metals reflect the environment in their own colour, painted height and normals catch
 the light, emissive glows.
 
+In the Lit Sphere view, **Cavity** (under the Lit Sphere | PBR buttons) sets how much the material darkens creases
+and lifts ridges: 100% is the material's own look, 0% turns it off, **Reset** goes back to 100%. It applies to Studio
+too and is saved with the project.
+
 ![PBR viewport, Photo Studio: gold metal and a raised rough red stroke](images/pbr-viewport.jpg)
 
 - **Environment**: **Studio** (made by SculptForge), **Photo Studio**, **Small Studio** and **Outdoor Sky** (free

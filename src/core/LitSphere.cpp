@@ -135,6 +135,12 @@ const char* litsphereName(int index) {
     return index >= 0 && index < styleCount() ? styles()[size_t(index)].name : "";
 }
 
+float litsphereCavityShare(size_t triangles) {
+    const float t = std::clamp(std::log(float(std::max<size_t>(triangles, 1)) / float(kCavityLightTriangles)) /
+                                   std::log(float(kCavityFullTriangles) / float(kCavityLightTriangles)),
+                               0.0f, 1.0f);
+    return kCavityLightShare + (1.0f - kCavityLightShare) * t * t * (3.0f - 2.0f * t);
+}
 LitSphereCavity litsphereCavity(int index) { return index >= 0 && index < styleCount() ? styles()[size_t(index)].cavity : LitSphereCavity{}; }
 
 int findLitSphere(const std::string& name) {

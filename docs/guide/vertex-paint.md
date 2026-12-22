@@ -252,7 +252,10 @@ To choose one:
 
 ![The material picker with the built-in Lit Spheres and Studio](images/material-picker.jpg)
 
-Vertex Paint multiplies the material, and cavity shading stays on with every material (strongest with Sculpt). The
+Vertex Paint multiplies the material. Every material darkens creases and lifts ridges (strongest with Sculpt):
+**Cavity** in **Render > Materials**, under **Viewport Shading**, turns that down or off (100% is the material's own
+look, 0% is off, **Reset** goes back to 100%; it is saved with the project). Light meshes get less of it on their own, so the creases don't show as
+polygon-sized patches. The
 material is saved with the project: projects saved with Studio open with Studio.
 
 **Colour tints the material** (in the **Paint** menu, on by default): on a Part with no vertex paint yet, the current
