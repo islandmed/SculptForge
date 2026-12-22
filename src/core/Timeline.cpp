@@ -191,12 +191,16 @@ void Timeline::freeSubtree(uint32_t id) {
 // ---------------------------------------------------------------------------------------------------------------
 // Following the undo stack
 
-void Timeline::undoPushed(UndoRecord& pushed, std::deque<UndoRecord>& discardedRedo) {
+void Timeline::redoDropped(std::deque<UndoRecord>& discardedRedo) {
     // The redo steps become an inactive branch: redo.back() is path_[cursor_ + 1].
     const size_t n = discardedRedo.size();
     for (size_t k = 0; k < n && cursor_ + 1 + k < path_.size(); ++k)
         nodes_[path_[cursor_ + 1 + k]].stored = std::make_unique<UndoRecord>(std::move(discardedRedo[n - 1 - k]));
     path_.resize(cursor_ + 1);
+}
+
+void Timeline::undoPushed(UndoRecord& pushed, std::deque<UndoRecord>& discardedRedo) {
+    redoDropped(discardedRedo);
     path_.push_back(newNode(path_.back(), &pushed));
     ++cursor_;
     enforceBudgets();

@@ -11,6 +11,7 @@
 #include "core/Commands.h"
 #include "core/CloseHoles.h"
 #include "core/GnmHead.h"
+#include "core/Project.h"
 #include "core/Multires.h"
 
 #include <algorithm>
@@ -362,4 +363,65 @@ TEST(gnm_head_refuses_damaged_data) {
     CHECK(!parseGnmHead(junk, sizeof junk, m, error));
     CHECK(!error.empty());
     CHECK(!parseGnmHead(nullptr, 0, m, error));
+}
+
+// Sliders are saved with the project and live again on reopening; a file without them (0.16.17 to 0.16.21), or one whose
+// head was sculpted since (an older app keeps the key), opens as an ordinary mesh that no slider can overwrite.
+TEST(gnm_head_sliders_survive_a_reopen) {
+    Document d;
+    std::string error;
+    CHECK(newGnmHead(d, {}, 0, error));
+    GnmHeadParams p;
+    p.identity = {1.5f, -0.75f};
+    p.strength = 1.4f;
+    CHECK(setGnmHeadShape(d, p));
+    const std::string path = "gnm_head_reopen.sfproj";
+
+    CHECK(saveProject(path, d, error)); // new file
+    Document back;
+    CHECK(loadProject(path, back, error));
+    CHECK(gnmHeadSlidersLive(back));
+    CHECK(back.parametricHead->params.identity.size() >= 2 && back.parametricHead->params.identity[0] == 1.5f);
+    CHECK(back.parametricHead->params.strength == 1.4f);
+    CHECK(!back.projectSettings.has("parametric_head"));
+
+    Document old = std::move(back); // as 0.16.21 saved it: the same head, no slider values
+    old.parametricHead.reset();
+    CHECK(saveProject(path, old, error));
+    Document plain;
+    CHECK(loadProject(path, plain, error));
+    CHECK(!gnmHeadSlidersLive(plain));
+    const glm::vec3 before = plain.partMesh(0).positions[100];
+    CHECK(!setGnmHeadShape(plain, {}));
+    CHECK(plain.partMesh(0).positions[100] == before);
+
+    // An older app opens a new file, sculpts and saves: it hands the key back untouched.
+    Json stale = Json::object();
+    writeGnmHeadSliders(d, stale);
+    d.partMesh(0).positions[100].x += 1.0f;
+    CHECK(!gnmHeadSlidersLive(d));
+    CHECK(!setGnmHeadShape(d, p));
+    d.parametricHead.reset();
+    readGnmHeadSliders(d, stale);
+    CHECK(!d.parametricHead);
+    std::remove(path.c_str());
+}
+
+// Sculpt, undo, move a slider: the redo steps hold positions of the old shape, so they are gone (redoing them would
+// spike the new one).
+TEST(gnm_head_slider_after_undo_drops_redo) {
+    CommandRegistry reg;
+    Document d;
+    std::string error;
+    CHECK(newGnmHead(d, {}, 0, error));
+    CHECK(reg.execute(d, "deform_balloon", {{"amount", 50.0}, {"masked", false}}).ok);
+    CHECK(!gnmHeadSlidersLive(d));
+    CHECK(d.undo.undo(d.mesh, d.bvh));
+    CHECK(gnmHeadSlidersLive(d)); // (undo brings the sliders back)
+    CHECK(d.undo.canRedo());
+    GnmHeadParams p;
+    p.identity = {1.5f};
+    CHECK(setGnmHeadShape(d, p));
+    CHECK(!d.undo.canRedo());
+    CHECK(gnmHeadSlidersLive(d));
 }
