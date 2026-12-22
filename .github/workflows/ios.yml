@@ -8,7 +8,7 @@ name: iPad
 on:
   push:
     branches: [main, staging, 'feat/ipad-port', 'feat/ipad-signing']
-    tags: ['v*']
+    tags: ['v*', '!v*-signtest*'] # (-signtest tags exist only for release.yml's mac_sign_test)
     paths:
       - 'packaging/ios/**'
       - 'scripts/ios-*.sh'

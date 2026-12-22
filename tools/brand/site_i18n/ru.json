@@ -172,7 +172,7 @@
  "Each button downloads the newest version. <1>All downloads</1> (ARM64, one-command install) · on macOS also <2>brew install --cask islandmed/tap/sculptforge</2> · <3>older versions</3>.": "Каждая кнопка скачивает самую свежую версию. <1>Все загрузки</1> (ARM64, установка одной командой) · на macOS также <2>brew install --cask islandmed/tap/sculptforge</2> · <3>предыдущие версии</3>.",
  "The interface speaks English, Deutsch, Español, Français, Italiano, Português (Brasil), 日本語, 한국어, Русский, 简体中文 and 繁體中文 (Edit > Preferences > Interface > Language; it starts in your computer's language when SculptForge has it). <1/>.": "Интерфейс доступен на языках: English, Deutsch, Español, Français, Italiano, Português (Brasil), 日本語, 한국어, Русский, 简体中文 и 繁體中文 (Правка > Настройки > Интерфейс > Язык; при запуске автоматически выбирается язык вашей системы, если он есть в SculptForge). <1/>.",
  "SculptForge for Android is being prepared for Google Play. Until its listing is public there is nothing to download from there.": "SculptForge для Android готовится к выходу в Google Play. Пока страница приложения не опубликована, скачать его оттуда нельзя.",
- "Package managers: Homebrew is live; winget and Omarchy are in review; the AUR package is ready but not published yet; apt and dnf repositories are being built. Status: <1>Install guide</1>.": "Менеджеры пакетов: Homebrew уже работает; winget и Omarchy на проверке; пакет для AUR готов, но еще не опубликован; репозитории apt и dnf в разработке. Статус: <1>Руководство по установке</1>.",
+ "Package managers: Homebrew and winget are live; Omarchy is in review; the AUR package is ready but not published yet; apt and dnf repositories are being built. Status: <1>Install guide</1>.": "Менеджеры пакетов: Homebrew и winget уже работают; Omarchy на проверке; пакет для AUR готов, но еще не опубликован; репозитории apt и dnf в разработке. Статус: <1>Руководство по установке</1>.",
  "The builds aren't code-signed yet. Windows code signing via SignPath Foundation is being set up (<1>Code signing policy</1>).": "Сборки пока не подписаны. Подпись кода для Windows через SignPath Foundation сейчас настраивается (<1>Политика подписи кода</1>).",
  "On macOS, right-click the app and choose <1>Open</1> the first time. On Windows, if SmartScreen appears, choose <2>More info → Run anyway</2>. You can also <3>build from source</3>.": "На macOS при первом запуске нажмите на приложение правой кнопкой мыши и выберите <1>Открыть</1>. На Windows при появлении SmartScreen выберите <2>Подробнее → Выполнить в любом случае</2>. Вы также можете <3>собрать из исходников</3>.",
  "Questions": "Вопросы",
@@ -861,7 +861,7 @@
  "Deploy with Rez": "Развёртывание через Rez",
  "package.py": "package.py",
  "Package managers": "Менеджеры пакетов",
- "Homebrew cask: available (<1>brew install --cask islandmed/tap/sculptforge</1>). FlatPark (Flatpak): available. winget: submitted and in review, not installable yet. AUR: ready, not published yet. apt and dnf repositories: not live.": "Homebrew cask: доступен (<1>brew install --cask islandmed/tap/sculptforge</1>). FlatPark (Flatpak): доступен. winget: отправлен на проверку, установить пока нельзя. AUR: готов, ещё не опубликован. Репозитории apt и dnf: не запущены.",
+ "Homebrew cask: available (<1>brew install --cask islandmed/tap/sculptforge</1>). FlatPark (Flatpak): available. winget: available (<2>winget install SculptForge.SculptForge</2>). AUR: ready, not published yet. apt and dnf repositories: not live.": "Homebrew cask: доступен (<1>brew install --cask islandmed/tap/sculptforge</1>). FlatPark (Flatpak): доступен. winget: доступен (<2>winget install SculptForge.SculptForge</2>). AUR: готов, ещё не опубликован. Репозитории apt и dnf: не запущены.",
  "Graphics: OpenGL 3.3 core profile. Every release carries <1>SHA256SUMS.txt</1>; see <2>Security and IT</2> for its signature. Silent-install switches are not documented for the Windows installer, so none are listed here.": "Графика: OpenGL 3.3 core profile. Каждый релиз включает <1>SHA256SUMS.txt</1>; о его подписи см. в разделе <2>Безопасность и IT</2>. Флаги тихой установки для установщика Windows не задокументированы, поэтому здесь не приводятся.",
  "3. Linux desktop": "3. Десктоп на Linux",
  "One build, native on both display servers.": "Одна сборка, нативная работа на обоих дисплейных серверах.",
@@ -1785,5 +1785,13 @@
  "Android keeps your sculpt <1>new in {v}</1>": "Android сохраняет ваш скульпт <1>новое в {v}</1>",
  "Android keeps your sculpt": "Android сохраняет ваш скульпт",
  "A role leaves this page when its posting closes or after <1/> days. \"New\" marks roles we first saw in the last <2/> days. SculptForge isn't affiliated with these companies.": "Вакансия убирается со страницы после закрытия объявления или через <1/> дней. Пометка «New» — вакансии, которые мы впервые увидели за последние <2/> дней. SculptForge не связан с этими компаниями.",
- "New this week (<1/>)": "Новые за неделю (<1/>)"
+ "New this week (<1/>)": "Новые за неделю (<1/>)",
+ "More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them": "Более 50 новых материалов для скульпта, а сохранённая параметрическая голова открывается с ползунками там, где вы их оставили",
+ "More than 50 new materials, Parametric Head keeps your sliders <1>new in {v}</1>": "Более 50 новых материалов, Параметрическая голова сохраняет ползунки <1>новое в {v}</1>",
+ "More than 50 new materials": "Более 50 новых материалов",
+ "Parametric Head keeps your sliders": "Параметрическая голова сохраняет ползунки",
+ "Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target": "Voxel Remesh теперь работает от разрешения 4 для грубой заготовки, а в Quad Remesh с симметрией и высокой целью исправлены дыры посередине",
+ "Voxel Remesh from Resolution 4, Quad Remesh fix with Symmetry <1>new in {v}</1>": "Voxel Remesh от разрешения 4, Исправлен Quad Remesh с симметрией <1>новое в {v}</1>",
+ "Voxel Remesh from Resolution 4": "Voxel Remesh от разрешения 4",
+ "Quad Remesh fix with Symmetry": "Исправлен Quad Remesh с симметрией"
 }

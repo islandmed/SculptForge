@@ -40,7 +40,7 @@ Catalog catalog() {
         entry("view.xray", "X-Ray", Role::Switch, {"X 光"}),
         entry("view.ortho", "Orthographic", Role::Plain, {"正交"}),
         entry("view.orbit_lock_y", "Y (turntable)", Role::Plain, {"转盘"}),
-        entry("geometry.remesh", "Voxel Remesh", Role::Amount, {"体素重新网格化"}, 32, 4096),
+        entry("geometry.remesh", "Voxel Remesh", Role::Amount, {"体素重新网格化"}, 4, 4096),
         entry("@hide", "Hide", Role::Visibility, {"隐藏", "Ocultar"}),
         entry("@show", "Show", Role::Visibility, {"显示"}),
         entry("@isolate", "Isolate", Role::Visibility),
@@ -150,7 +150,9 @@ TEST(command_parse_remesh_amounts) {
     r = interpret(c, "remesh 1000"); // from 1000 a bare number is triangles: never a 1000-voxel grid by surprise
     CHECK(topId(c, r) == "geometry.remesh" && top(r)->unit == Unit::Triangles && near(top(r)->number, 1000));
     r = interpret(c, "remesh 20");
-    CHECK(top(r) && near(top(r)->number, 32) && top(r)->clamped); // voxels: 32 to 4096
+    CHECK(top(r) && near(top(r)->number, 20) && !top(r)->clamped); // voxels: 4 to 4096
+    r = interpret(c, "remesh 2");
+    CHECK(top(r) && near(top(r)->number, 4) && top(r)->clamped);
     r = interpret(c, "remesh 9000m");
     CHECK(top(r) && top(r)->unit == Unit::Triangles && near(top(r)->number, 50e6) && top(r)->clamped);
     r = interpret(c, "remesh");
