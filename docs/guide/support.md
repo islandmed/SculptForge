@@ -8,7 +8,7 @@
 
 ## What a membership adds
 
-Every desktop release stays free for everyone; bug-fix and security releases go out to everyone the same day. SculptForge for Android is coming to Google Play for members (7-day free trial).
+Every desktop release stays free for everyone; bug-fix and security releases go out to everyone the same day. SculptForge for Android is being prepared for Google Play.
 
 - **Early builds**: the next version before everyone else (from SculptForge 2027, each release about two weeks early)
 - **A vote** on what gets built next.

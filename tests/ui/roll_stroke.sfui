@@ -1,0 +1,93 @@
+# Roll (Stroke settings, core/RollStroke.h): the brush's alpha laid along the stroke as one continuous strip, one whole alpha per tile,
+# its top along the path. Off: stamped dabs at the brush's spacing (before); on: tile after tile (after). Reported by a member.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=6
+key f
+click "Standard##brush.standard"
+run brush_set_alpha name="Stitch Strip"
+run brush_alpha_options follow_stroke=false angle=0
+wait 0.1
+expect_value alpha_roll == 0
+brush_size 60
+key f3
+type "##Command palette" "intensity 100"
+key enter
+wait 0.1
+snapshot
+stroke 0.2 0.5 0.8 0.5
+expect_value moved > 100
+shot before-dabs
+run undo
+
+# The labeled switch is in the Stroke palette, with its help; on, a tile is laid every alpha length along the path.
+click "Stroke##palette.stroke"
+expect "Roll stroke##stroke.roll"
+hold ctrl
+hover "Roll stroke##stroke.roll"
+expect_help "like a tape"
+hold none
+click "Roll stroke##stroke.roll"
+expect_value alpha_roll == 1
+expect "Roll stroke width follows pressure##stroke.roll_width"
+key escape
+snapshot
+stroke 0.2 0.5 0.8 0.5
+# a path of 0.6 of the canvas at a 60 px brush: tiles of 120 px, one after another (the last when half a tile is left)
+expect_value roll_tiles >= 4
+expect_value roll_tiles <= 60
+expect_value moved > 40
+# Left to right: every tile's top points right.
+expect_value last_dab_angle >= -91
+expect_value last_dab_angle <= -89
+shot after-roll
+run undo
+
+# Right to left, then up: the direction follows the path.
+stroke 0.8 0.45 0.2 0.45
+expect_value last_dab_angle >= 89
+expect_value last_dab_angle <= 91
+run undo
+stroke 0.5 0.8 0.5 0.2
+expect_value last_dab_angle >= -1
+expect_value last_dab_angle <= 1
+run undo
+
+# A click lays one tile; Angle turns the pattern on top.
+snapshot
+stroke 0.5 0.5 0.5 0.5
+expect_value roll_tiles == 1
+expect_value moved > 1
+run undo
+run brush_alpha_options angle=30
+stroke 0.2 0.5 0.8 0.5
+expect_value last_dab_angle == -60
+run undo
+run brush_alpha_options angle=0
+
+# Each brush keeps its own Roll: a brush not used yet starts without it, and Standard still has it.
+click "Clay##brush.clay"
+wait 0.1
+expect_value alpha_roll == 0
+click "Standard##brush.standard"
+wait 0.1
+expect_value alpha_roll == 1
+
+# The command, and Width follows pressure.
+run brush_alpha_options roll=false roll_width=true
+expect_value alpha_roll == 0
+run brush_alpha_options roll=true
+expect_value alpha_roll_width == 1
+
+# The Roll Stitch brush (Cloth & Folds) starts with Roll and the Stitch Strip alpha.
+run brush_use name="Roll Stitch"
+wait 0.2
+key f3
+type "##Command palette" "intensity 100"
+key enter
+wait 0.1
+expect_value alpha_roll == 1
+expect_value recipe_alpha_roll == 1
+snapshot
+stroke 0.2 0.4 0.8 0.6
+expect_value moved > 40
+shot roll-stitch-brush

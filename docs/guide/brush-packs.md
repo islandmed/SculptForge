@@ -114,6 +114,7 @@ Folds, seams, stitches, weave and knit for clothing and soft goods.
 | **Fold Valley** | Carves the soft valley between two folds. |  |
 | **Tension Crease** | A sharp crease where cloth pulls tight, for armpits, elbows and seams under strain. |  |
 | **Seam Stitch** | A sewn seam with cross stitches; drag along the seam. | Stitches |
+| **Roll Stitch** | A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins. | Stitch Strip |
 | **Woven Cloth** | Threads woven over and under, for canvas, denim and sacking. | Fabric Weave |
 | **Knitted Wool** | Rows of V-shaped loops, for jumpers, scarves and chunky knits. | Knit |
 | **Hem Edge** | A flat, square-edged band along the stroke, for hems, cuffs and straps. | Square |

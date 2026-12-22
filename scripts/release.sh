@@ -184,6 +184,19 @@ PROMOTE_LOCK="$(git rev-parse --git-common-dir)/sf-promoting"
 # Staging holds main the same way while it runs (sf-staging, same format): the queue's auto-merges and site-lane pushes
 # wait for it, so a green stage doesn't end in "main moved" (0.11.14: a queue.html edit restarted the stage).
 STAGING_LOCK="$(git rev-parse --git-common-dir)/sf-staging"
+# Releases go out in batches (owner 12-21): no stage and no new tag of any version, hotfixes and betas too, without input's go for that
+# version. The go is a file input writes, one line "input: <why>"; nobody else writes it. A stage asks before the locks and hold-main, step
+# tag again (a bump landed with --only bump --staged, or a beta, never went through --stage). SF_BATCH_GO: the folder (tests).
+BATCH_GO=${SF_BATCH_GO:-$HOME/Work/.sf/state/batch-go}
+batch_go() {
+    if ! grep -qE '^input: *[^ ]' "$BATCH_GO/$V" 2>/dev/null; then
+        printf '%s\n' "no go for $V: releases go out in batches, when input says so ($BATCH_GO/$V is missing or has no \"input: <why>\" line)" \
+            "  approved branches keep landing on main without a release; ask input (a crash, lost work, a security hole or a store blocker can't wait)" >&2
+        exit 2
+    fi
+    echo "   go for $V: $(grep -m1 -E '^input: ' "$BATCH_GO/$V")"
+}
+[ $MODE != stage ] || batch_go
 if [ $MODE != stage ] && [ -z "$STAGED" ]; then
     echo "$$ $(cut -d' ' -f22 /proc/$$/stat 2>/dev/null || echo 0) $V" > "$PROMOTE_LOCK"
     trap 'rm -rf "$work"; [ "$(cut -d" " -f1 "$PROMOTE_LOCK" 2>/dev/null)" = $$ ] && rm -f "$PROMOTE_LOCK"' EXIT
@@ -885,6 +898,20 @@ PY
     # made from the CHANGELOG section written above and committed with the other bumped files, so the tag carries them.
     [ -n "$PRE" ] || { python3 -I tools/android/fastlane_changelog.py "$V" >/dev/null && git add fastlane/metadata/android/en-US/changelogs; } ||
         die "tools/android/fastlane_changelog.py $V failed (the Play release notes)" "fix the CHANGELOG entry, commit, $(resume bump)"
+    # Discord's one release message (discord-announce.yml): the launch file's approved "post", carried by the release commit. No file or
+    # no post: the workflow uses the highlights.
+    local lf=${SF_LAUNCH_DIR:-$HOME/Work/.sf/state/launch}/$V.json rp=.github/announcements/release-$V.md
+    if [ -z "$PRE" ] && [ -f "$lf" ]; then
+        python3 -I - "$lf" "$rp" <<'PY' || die "$lf: its post can't be written to $rp" "fix the launch file, $(resume bump)"
+import json, pathlib, sys
+post = str(json.load(open(sys.argv[1], encoding="utf-8")).get("post") or "").strip()
+if post:
+    out = pathlib.Path(sys.argv[2])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(post + "\n", encoding="utf-8")
+PY
+        [ ! -f "$rp" ] || git add "$rp"
+    fi
     git add CMakeLists.txt CITATION.cff packaging/rez/package.py packaging/linux/org.sculptforge.SculptForge.metainfo.xml CHANGELOG.md website/index.html docs/guide/whats-new.md
     git add website/founding.json docs/supporters.txt
     [ ! -f README.md ] || git add README.md # build_site.py rewrites its "New in" line (a sparse test checkout has no README)
@@ -961,6 +988,7 @@ signpath_watch() {
         sleep 90
     done
 }
+NOTES_TESTS='discord_announce|android_fastlane_changelog|guide_|ui_whats_new|ui_guide|ui_quick_tour|ui_touch_dismiss|ui_touch_phone_cards|release_|tour_|marks'
 step_stage() {
     local sha c with=${STAGE_WITH-}
     sha=$(git rev-parse HEAD)
@@ -996,6 +1024,20 @@ step_stage() {
         else
             reused=""
         fi
+    fi
+    # The tests that read the release's own words, on the PC before anything is pushed: 0.16.20's one What's New card broke a UI test and
+    # the stage said so only after 100 minutes of CI. Also when the full PC suite is reused above (that run had the notes unwritten).
+    # A hotfix ran T0 full on its head. STAGE_NOTES_TEST: another command, or empty for none; an empty STAGE_WITH (tests) means none
+    # too, a STAGE_WITH that names a suite does not. An unreachable PC (exit 3) goes on.
+    local notes=${STAGE_NOTES_TEST-} nrc=0
+    if [ -z "${STAGE_NOTES_TEST+x}" ] && [ -n "${STAGE_WITH-default}" ] && [ -z "$HOTFIX" ] && [ -x "$HOME/Work/.sf/pc.sh" ]; then
+        notes="$HOME/Work/.sf/pc.sh . -R '^($NOTES_TESTS)'"
+    fi
+    if [ -n "$notes" ]; then
+        echo "   the release's own words first: $notes" >&2
+        SF_PC_PRIO=1 bash -c "$notes" || nrc=$?
+        [ $nrc = 0 ] || [ $nrc = 3 ] || die "a test of What's New, the guide or the release notes failed (above); nothing was pushed" "fix the text or the test in the batch, then $(resume stage)"
+        [ $nrc = 0 ] && ok "What's New, guide and release tests passed on ${sha:0:8}" || printf '   warning: %s\n' "the PC is unreachable: What's New, guide and release tests run with the full suite"
     fi
     # The release's own suite goes first on the PC (pc.sh priority lane), not behind benches (0.11.14 waited for one).
     # A failed staging CI run gets one rerun of its failed jobs (merge-queue.sh wait_ci calls the exported infra_retry); a PC test that
@@ -1131,6 +1173,7 @@ step_ci() {
 
 step_tag() {
     if gh api "repos/$REPO/git/ref/tags/$T" >/dev/null 2>&1; then ok "$T is already pushed"; return; fi
+    batch_go
     local sha
     sha=$(git rev-parse HEAD)
     if [ -n "$HOTFIX" ]; then # the tag goes on exactly the staged hotfix head, which is staging (main did not move)
@@ -1518,7 +1561,7 @@ release_apk() {
     done
     # The members' download service (stable only: a beta must not replace what members get): the verified arm64 APK, SF_APK_PUBLISH=1.
     f=$(printf '%s\n' "${files[@]}" | grep -m1 'android-arm64-v8a.*\.apk$' || true)
-    [ -z "$f" ] || a64=$(sha256 "$f") # (the bytes the verification above accepted: the R2 check and the #members post carry it)
+    [ -z "$f" ] || a64=$(sha256 "$f") # (the bytes the verification above accepted: the R2 check carries it; the #members post does not)
     if [ "${SF_APK_PUBLISH:-}" = 1 ] && [ -z "$PRE" ]; then
         if [ -n "$f" ]; then apk_publish_r2 "$f" "$a64"; else apk_missing "the members' APK was not put in R2: no arm64-v8a APK among run $id's files"; fi
     fi
@@ -1529,7 +1572,7 @@ release_apk() {
     done
     if [ ! -s "$work/apk-missing" ]; then
         # A beta's #members post comes from release.yml; a stable release's Android drop is posted by sfmonitor.
-        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up for members: https://github.com/$INSIDERS_REPO/releases/tag/$T; arm64-v8a for phones and tablets; its SHA-256: $a64" >/dev/null 2>&1 & } 2>/dev/null || true
+        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up for members: https://github.com/$INSIDERS_REPO/releases/tag/$T; arm64-v8a for phones and tablets" >/dev/null 2>&1 & } 2>/dev/null || true
     fi
     return 0
 }

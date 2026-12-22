@@ -4,6 +4,7 @@
 
 #include "core/FigurePose.h"
 #include "core/PaintLayer.h"
+#include "core/PolyOps.h"
 #include "core/Reference.h"
 #include "core/SelectionSets.h"
 #include "core/Splats.h"
@@ -172,6 +173,7 @@ bool undoOnce(Document& doc) {
             }
         }
     }
+    if (r && r->polySel && !r->part) polySelectionRestore(doc, r->polySel->before); // (a Polygon mode op: its selection too)
     if (group) undoGroupOnOtherParts(doc, group, true);
     doc.modified = true;
     return true;
@@ -215,6 +217,7 @@ static bool redoPlain(Document& doc) {
     UndoRecord* r = doc.undo.lastUndo();
     const uint64_t group = r ? r->group : 0;
     if (r && r->part) doc.applyPartStep(*r->part);
+    if (r && r->polySel && !r->part) polySelectionRestore(doc, r->polySel->after);
     if (group) undoGroupOnOtherParts(doc, group, false);
     doc.modified = true;
     return true;

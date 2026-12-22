@@ -288,3 +288,18 @@ key_up c
 expect_value wireframe == 1
 expect_value key_sequence_waiting == 0
 two_key_window 0.4
+
+# --- Two-key shortcuts off (Preferences > Input): C runs at once, nothing waits ---
+input_style sculptforge
+set_shortcut color.pick C
+set_shortcut color.switch V
+set_shortcut view.wireframe C then V
+two_key_shortcuts off
+expect_value two_key_shortcuts == 0
+key c
+expect_value key_sequence_waiting == 0
+two_key_shortcuts on
+key c
+expect_value key_sequence_waiting == 1
+wait 0.6
+expect_value key_sequence_waiting == 0

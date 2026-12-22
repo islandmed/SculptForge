@@ -29,10 +29,12 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <iterator>
+#include <map>
 #include <string>
 #include <utility>
 
@@ -286,7 +288,236 @@ bool SliderInt(const char* id, int* v, int lo, int hi, const char* format, ImGui
 
 } // namespace tray
 
+// The right panel's foot in the 2027 layout (owner 12-20, pins): one row, "All tools - N more", that turns into a search box. The search finds a
+// section by its name or by the name of a control in it (the action catalogue's own words, plus every control a tray has drawn); each result row
+// shows the section, the control that matched (dim) and a star: filled = on this Bench's list. A click on a row brings the section up (for now,
+// unpinned); the star pins or unpins it. Same 22 px as a section header: the panel is no taller than its old "More sections" row.
+void App::drawAllTools2027() {
+    const float s = uiScale_;
+    const float h = (touchLayout() ? 44.0f : kSectionHeaderH) * s; // (rows and the star: a finger's size on touch)
+    const float w = ImGui::GetContentRegionAvail().x;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImFont* font = ImGui::GetFont();
+    const int more = benchHidden_;
+    char count[64];
+    std::snprintf(count, sizeof count, tr("%d more"), more);
+    ImGui::PushID("alltools2027");
+    auto lower = [](std::string t) {
+        for (char& c : t) c = char(std::tolower(static_cast<unsigned char>(c)));
+        return t;
+    };
+    if (!allToolsOpen_) {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool clicked = ImGui::InvisibleButton("##alltools", ImVec2(w, h));
+        const bool hovered = ImGui::IsItemHovered();
+        if (hovered) dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), theme::u32(theme::headerHover, 0.6f), theme::rounding(2.0f * s));
+        dl->AddLine(ImVec2(p.x, p.y + h - 0.5f * s), ImVec2(p.x + w, p.y + h - 0.5f * s), sectionRule(), 1.0f * s);
+        const float ty = std::floor(p.y + (h - ImGui::GetFontSize()) * 0.5f);
+        const char* label = tr("All tools");
+        dl->AddText(ImVec2(p.x + kSectionInset * s, ty), theme::u32(theme::text, hovered ? 1.0f : 0.78f), label);
+        ImGui::LogText("%s", label); // (drawn by hand: UI tests read the log as the screen's text)
+        if (more > 0)
+            dl->AddText(ImVec2(p.x + kSectionInset * s + ImGui::CalcTextSize(label).x + 8.0f * s, ty), theme::u32(theme::textDim), count);
+        const char* glyph = ICON_LC_SEARCH;
+        const ImVec2 gs = font->CalcTextSizeA(ImGui::GetFontSize() * 0.8f, FLT_MAX, 0.0f, glyph);
+        dl->AddText(font, ImGui::GetFontSize() * 0.8f, ImVec2(std::floor(p.x + w - h * 0.5f - gs.x * 0.5f), std::floor(p.y + (h - gs.y) * 0.5f)),
+                    theme::u32(hovered ? theme::text : theme::textDim), glyph);
+        ui::HelpText("All tools", nullptr,
+                     "Every Tool section, by name or by the name of a control in it. The star pins one to this Bench; right-click any section "
+                     "to pin, hide or move it.",
+                     "Benches");
+        if (clicked) {
+            allToolsOpen_ = true;
+            toolSearchFocus_ = true;
+            starredHere_.clear();
+        }
+        ImGui::PopID();
+        return;
+    }
+    // Open: the row is the search field (Esc clears the text; Esc again, or the x, closes it).
+    const bool had = !toolSearch_.empty();
+    std::string hint = std::string(tr("Search tools"));
+    if (more > 0) hint += std::string("  \xC2\xB7  ") + count;
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(kSectionInset * s - 2.0f * s, std::max(0.0f, (h - ImGui::GetFontSize()) * 0.5f)));
+    ImGui::SetNextItemWidth(std::max(40.0f * s, w - h));
+    static std::string scrolledFor = "\1"; // (the field goes to the top of the panel on open and on a new search: its results show under it)
+    static int scrollFrames = 0;
+    if (toolSearchFocus_) {
+        ImGui::SetKeyboardFocusHere();
+        toolSearchFocus_ = false;
+        scrolledFor = "\1";
+    }
+    if (scrolledFor != toolSearch_) {
+        scrolledFor = toolSearch_;
+        scrollFrames = 2; // (the second frame knows the new list's height)
+    }
+    if (scrollFrames > 0) {
+        --scrollFrames;
+        ImGui::SetScrollHereY(0.0f);
+        redrawIn(0.0);
+    }
+    char buf[96];
+    std::snprintf(buf, sizeof buf, "%s", toolSearch_.c_str());
+    ImGui::InputTextWithHint("##toolsearch", hint.c_str(), buf, sizeof buf, ImGuiInputTextFlags_EscapeClearsAll);
+    toolSearch_ = buf;
+    ImGui::PopStyleVar();
+    // Esc: in the field ImGui clears the text (and stays), an empty field lets go; out of it (a star was clicked) the same two steps.
+    bool closeIt = false;
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsItemActive()) {
+        if (had && !ImGui::IsItemDeactivated()) toolSearch_.clear();
+        else closeIt = true;
+    }
+    ui::HelpText("Search tools", nullptr, "Type a section's name or a control's name. Esc clears the search, Esc again closes it.", "Benches");
+    ImGui::SameLine(0.0f, 0.0f);
+    {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##closesearch", ImVec2(h, h))) closeIt = true;
+        const bool hovered = ImGui::IsItemHovered();
+        const char* glyph = ICON_LC_X;
+        const ImVec2 gs = font->CalcTextSizeA(ImGui::GetFontSize() * 0.8f, FLT_MAX, 0.0f, glyph);
+        dl->AddText(font, ImGui::GetFontSize() * 0.8f, ImVec2(std::floor(p.x + h * 0.5f - gs.x * 0.5f), std::floor(p.y + (h - gs.y) * 0.5f)),
+                    theme::u32(hovered ? theme::textBright : theme::textDim), glyph);
+        ui::HelpText("Close search", nullptr, "Back to the pinned sections. Esc does the same.", "Benches");
+    }
+    if (closeIt) {
+        allToolsOpen_ = false;
+        toolSearch_.clear();
+        starredHere_.clear();
+        ImGui::PopID();
+        return;
+    }
+    // The control-name hits for this text (rebuilt when the text changes): section id -> the first control that matched.
+    const std::string q = lower(toolSearch_);
+    static std::string hitsFor;
+    static std::map<std::string, std::string> hits;
+    if (hitsFor != q) {
+        hitsFor = q;
+        hits.clear();
+        if (!q.empty()) {
+            for (const auto& [id, labels] : toolLabels_)
+                for (const std::string& l : labels)
+                    if (!hits.count(id) && lower(tr(l.c_str())).find(q) != std::string::npos) hits[id] = tr(l.c_str());
+            for (const Action& a : actions_.all()) {
+                if (a.palette.rfind("Tool > ", 0) != 0) continue;
+                std::string title = a.palette.substr(7);
+                if (const size_t gt = title.find(" > "); gt != std::string::npos) title.resize(gt);
+                for (const auto& [id, t] : toolSecTable_) {
+                    if (t != title || hits.count(id)) continue;
+                    const std::string shown = trAction(a.id, a.label);
+                    if (lower(shown).find(q) != std::string::npos) hits[id] = shown;
+                }
+            }
+        }
+    }
+    struct Row {
+        int rank;
+        const std::string* id;
+        const std::string* title;
+        std::string hit;
+    };
+    std::vector<Row> rows;
+    for (const auto& [id, title] : toolSecTable_) {
+        // (no text: the sections that are not on this Bench, and the ones starred since the list opened, so no row moves away)
+        if (q.empty() && benchSectionPinned(id) && !std::any_of(starredHere_.begin(), starredHere_.end(), [&](const auto& s) { return s.first == id; })) continue;
+        int rank = 0;
+        std::string hitName;
+        if (!q.empty()) {
+            const std::string names[] = {lower(tr(title.c_str())), lower(title)};
+            rank = 3;
+            for (const std::string& n : names)
+                rank = std::min(rank, n == q ? 0 : n.rfind(q, 0) == 0 ? 1 : n.find(q) != std::string::npos ? 2 : 3);
+            if (rank == 3) {
+                const auto it = hits.find(id);
+                if (it == hits.end()) continue;
+                hitName = it->second;
+            }
+        }
+        rows.push_back({rank, &id, &title, std::move(hitName)});
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.rank < b.rank; });
+    toolRows_.clear();
+    for (const Row& row : rows) toolRows_.push_back(*row.id);
+    const int shown = int(rows.size());
+    for (const auto& [rank, idp, titlep, hitName] : rows) {
+        const std::string id = *idp, title = *titlep; // (a star changes the Bench's list, not the section table)
+        const bool pinned = benchSectionPinned(id);
+        const char* tt = tr(title.c_str());
+        ImGui::PushID(id.c_str());
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool clicked = ImGui::InvisibleButton("##row", ImVec2(std::max(1.0f, w - h), h));
+        const bool rowHover = ImGui::IsItemHovered();
+        ImGui::SameLine(0.0f, 0.0f);
+        const bool star = ImGui::InvisibleButton(("##star." + id).c_str(), ImVec2(h, h)); // (named: UI tests press one row's star)
+        const bool starHover = ImGui::IsItemHovered();
+        ui::HelpText(pinned ? "Unpin" : "Pin to this Bench", nullptr,
+                     pinned ? "Leave this section out of this Bench's panel (it stays here, in the menus and in F3)."
+                            : "Put this section on this Bench's panel.",
+                     "Benches");
+        if (rowHover || starHover) dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), theme::u32(theme::headerHover, 0.6f), theme::rounding(2.0f * s));
+        dl->AddLine(ImVec2(p.x, p.y + h - 0.5f * s), ImVec2(p.x + w, p.y + h - 0.5f * s), sectionRule(), 1.0f * s);
+        const float ty = std::floor(p.y + (h - ImGui::GetFontSize()) * 0.5f);
+        dl->AddText(ImVec2(p.x + kSectionInset * s, ty), theme::u32(theme::text, rowHover ? 1.0f : 0.85f), tt);
+        ImGui::LogText("%s", tt);
+        if (!hitName.empty()) {
+            const float x = p.x + kSectionInset * s + ImGui::CalcTextSize(tt).x + 8.0f * s;
+            const std::string t = "\xC2\xB7  " + hitName;
+            if (x + ImGui::CalcTextSize(t.c_str()).x < p.x + w - h) dl->AddText(ImVec2(x, ty), theme::u32(theme::textDim), t.c_str());
+        }
+        if (pinned) { // a filled star in the accent: on this Bench's panel, at a glance (the icon font has no filled one)
+            const float r = ImGui::GetFontSize() * 0.46f;
+            const ImVec2 c(p.x + w - h * 0.5f, p.y + h * 0.5f);
+            ImVec2 pts[10];
+            for (int k = 0; k < 10; ++k) {
+                const float a = -1.5707963f + float(k) * 0.62831853f, len = k % 2 ? r * 0.46f : r;
+                pts[k] = ImVec2(c.x + std::cos(a) * len, c.y + std::sin(a) * len);
+            }
+            const ImU32 fill = theme::u32(theme::accent);
+            for (int k = 0; k < 10; ++k) dl->AddTriangleFilled(c, pts[k], pts[(k + 1) % 10], fill);
+            dl->AddPolyline(pts, 10, fill, ImDrawFlags_Closed, 1.0f * s);
+        } else {
+            const ImVec2 gs = font->CalcTextSizeA(ImGui::GetFontSize() * 0.85f, FLT_MAX, 0.0f, ICON_LC_STAR);
+            dl->AddText(font, ImGui::GetFontSize() * 0.85f, ImVec2(std::floor(p.x + w - h * 0.5f - gs.x * 0.5f), std::floor(p.y + (h - gs.y) * 0.5f)),
+                        theme::u32(theme::textDim, starHover ? 0.9f : 0.5f), ICON_LC_STAR);
+        }
+        if (star) {
+            // The headers above keep what they had until the list closes: the clicked row stays under the pointer, a second click undoes it.
+            if (!std::any_of(starredHere_.begin(), starredHere_.end(), [&](const auto& s) { return s.first == id; })) starredHere_.emplace_back(id, pinned);
+            if (pinned) hideBenchSection(id);
+            else pinBenchSection(id);
+        } else if (clicked) { // bring it up: shown for now when it is not pinned, opened, scrolled to and flashed
+            std::erase_if(starredHere_, [&](const auto& s) { return s.first == id; });
+            if (!pinned && std::find(tempShown_.begin(), tempShown_.end(), id) == tempShown_.end()) tempShown_.push_back(id);
+            showMeSection_ = title;
+            redrawIn(0.0);
+        }
+        ImGui::PopID();
+    }
+    if (shown == 0) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::Indent(kSectionInset * s);
+        ImGui::TextDisabled("%s", tr(q.empty() ? "Every tool is on this Bench" : "No tools match"));
+        ImGui::Unindent(kSectionInset * s);
+    }
+    ImGui::Dummy(ImVec2(0, ImGui::GetWindowHeight() * 0.6f)); // (room for the field to reach the top with its results under it)
+    ImGui::PopID();
+}
+
+void App::partsGroup2027(const char* id, const char* englishTitle, const std::function<void()>& body, const char* needs) {
+    if (!calm2027()) { // Classic and the full preview: the body as it always was, with its own label
+        body();
+        return;
+    }
+    sectionHint_ = needs ? needs : "";
+    const bool open = subpalette(id, englishTitle);
+    sectionHint_.clear();
+    if (!open) return;
+    tray::Section section;
+    body();
+}
+
 bool App::subpalette(const char* id, const char* englishTitle) {
+    std::string hint; // dimmed-never-hidden: why this one can't do anything yet (partsGroup2027)
+    hint.swap(sectionHint_);
     ui::PinSection(""); // (set below while the section is open; its Section object clears it)
     if (!myPanelSection_.empty()) { // My Panel draws this section's body and nothing else of the palette
         if (myPanelPaletteLevel_) return false; // ... or only the palette's own controls, outside every section
@@ -337,6 +568,17 @@ bool App::subpalette(const char* id, const char* englishTitle) {
     ui::MyPanelDragSource(id, true, title);
     ui::TouchPin(std::string("section:") + id, title);
     if (clicked && ui::MyPanelDragged()) clicked = false; // the end of an Alt-drag into My Panel, not a click
+    // 2027 pins: a Tool section's header carries a grip in its left margin (on hover): drag it to reorder this Bench's list.
+    const bool pins = calm2027() && drawingTray_ && std::string_view(id).rfind("tool.", 0) == 0;
+    bool gripHot = false;
+    if (pins) {
+        headerRects_.push_back({id, {p.y, p.y + h}});
+        gripX0_ = p.x;
+        gripX1_ = p.x + w;
+        gripHot = hovered && ImGui::GetIO().MousePos.x < p.x + kSectionInset * s;
+        if (gripHot && ImGui::IsMouseClicked(0) && gripId_.empty()) gripId_ = id;
+        if (!gripId_.empty()) clicked = false; // (a grip press, drag or drop is never a click on the header)
+    }
     // A quiet section header in the palette header's grammar: title at the left, chevron at the right. No fill until
     // hovered or open, a hairline under it. The title lines up with the section's content (tray::Section). The accent
     // is kept for the current tool (docs/ui-design.md §10), so an open section shows by its fill and text only.
@@ -375,12 +617,34 @@ bool App::subpalette(const char* id, const char* englishTitle) {
     dl->AddText(font, chevronSize, ImVec2(std::floor(p.x + w - h * 0.5f - cs.x * 0.5f), std::floor(p.y + (h - cs.y) * 0.5f)),
                 theme::u32(isOpen || hovered ? theme::text : theme::textDim, isOpen ? 0.9f : 1.0f), chevron);
     const float ty = std::floor(p.y + (h - ImGui::GetFontSize()) * 0.5f);
-    dl->AddText(ImVec2(p.x + kSectionInset * s, ty), theme::u32(theme::text, isOpen || hovered ? 1.0f : 0.78f), title);
+    dl->AddText(ImVec2(p.x + kSectionInset * s, ty), theme::u32(theme::text, (isOpen || hovered ? 1.0f : 0.78f) * (hint.empty() ? 1.0f : 0.55f)), title);
     ImGui::LogText("%s", title);
+    if (!hint.empty()) { // the reason, in the header's right half (cut to what fits; the section still opens)
+        const float hs = ImGui::GetFontSize() * 0.85f;
+        const float room = w - kSectionInset * s - font->CalcTextSizeA(ImGui::GetFontSize(), FLT_MAX, 0.0f, title).x - h - 10.0f * s;
+        std::string t = hint, shown = hint;
+        while (!t.empty() && font->CalcTextSizeA(hs, FLT_MAX, 0.0f, shown.c_str()).x > room) {
+            do t.pop_back();
+            while (!t.empty() && (static_cast<unsigned char>(t.back()) & 0xC0) == 0x80);
+            shown = t + "...";
+        }
+        t = shown;
+        ImGui::LogText("%s", hint.c_str());
+        const ImVec2 hsz = font->CalcTextSizeA(hs, FLT_MAX, 0.0f, t.c_str());
+        if (hsz.x <= room)
+            dl->AddText(font, hs, ImVec2(std::floor(p.x + w - h - 4.0f * s - hsz.x), std::floor(p.y + (h - hsz.y) * 0.5f)), theme::u32(theme::textDim, 0.9f),
+                        t.c_str());
+    }
     ui::HelpText(title, nullptr,
                  "Click to open or close. Opening one closes the others (Shift+click keeps them open; Preferences > "
                  "Interface).",
                  "Tool");
+    }
+    if (pins && (hovered || gripId_ == id)) { // the grip: two columns of three dots in the left margin, quiet until pointed at
+        const ImU32 gc = theme::u32(gripHot || gripId_ == id ? theme::textBright : theme::textDim, 0.85f);
+        for (int c = 0; c < 2; ++c)
+            for (int r = 0; r < 3; ++r)
+                dl->AddCircleFilled(ImVec2(p.x + (2.0f + 3.0f * float(c)) * s, p.y + h * 0.5f + (float(r) - 1.0f) * 3.5f * s), 0.8f * s, gc, 6);
     }
     if (flashSubpalette_ == id) { // the quick tour's "Show me" (QuickTour.cpp): scrolled into view and flashed
         const double t = ImGui::GetTime() - flashSubpaletteStart_;
@@ -439,8 +703,13 @@ void App::drawPalette_Brush() {
     ImGui::Checkbox(tr("Front faces only"), &frontFacesOnly_);
     ui::HelpAction(*this, "draw.front_faces");
     ImGui::SameLine();
-    ImGui::Checkbox(tr("Invert (Alt)"), &invertToggle_);
-    ui::HelpText("Invert", "Alt", "Brushes subtract instead of add. Holding Alt flips it for one stroke.", "Brush");
+    // The key the active style inverts with (chet9999, 12-21: the Blender keys on, the tooltips named the Classic ones): Ctrl in Blender's and Maya's.
+    const bool ctrlInverts = this->ctrlInverts();
+    ImGui::Checkbox((std::string(tr(ctrlInverts ? "Invert (Ctrl)" : "Invert (Alt)")) + "##draw.invert").c_str(), &invertToggle_);
+    ui::HelpText("Invert", ctrlInverts ? "Ctrl" : "Alt",
+                 ctrlInverts ? "Brushes subtract instead of add. Holding Ctrl flips it for one stroke."
+                             : "Brushes subtract instead of add. Holding Alt flips it for one stroke.",
+                 "Brush");
     ui::Checkbox("Connected only##draw.connected_only", &uiPrefs_.connectedOnly);
     ui::HelpAction(*this, "draw.connected_only");
     ImGui::SameLine();
@@ -468,6 +737,10 @@ void App::drawPalette_Brush() {
         ui::HelpAction(*this, "draw.surface_distance");
     }
     if (facingRow && uiPrefs_.contactFacing) ui::SliderInside("##facing_angle", &uiPrefs_.facingAngle, 30.0f, 180.0f, "Facing angle %.0f");
+    if (newerMenuRows() || uiPrefs_.blendParts) { // (a row after 0.15.1: Classic keeps its old rows unless asked)
+        ui::Checkbox("Blend across Parts##draw.blend_parts", &uiPrefs_.blendParts);
+        ui::HelpAction(*this, "draw.blend_parts");
+    }
     if (!activeRecipe() && brushAccumulates(brush_)) { // (the brushes that pile up under overlap: not the grabs, Smooth, Layer...)
         ui::Checkbox("Accumulate##draw.accumulate", &accumulate_);
         ui::HelpAction(*this, "draw.accumulate");
@@ -608,7 +881,8 @@ void App::drawPalette_Draw() {
         segmented(*this, {"view.corner_axes", "view.corner_widget", "view.corner_off"});
         hint(*this, "Position");
         segmented(*this, {"view.corner_top_left", "view.corner_top_right"});
-        ui::Checkbox("View Figure##draw.view_figure", &uiPrefs_.showViewFigure);
+        bool figure = uiPrefs_.showViewFigure && (!calm2027() || (uiPrefs_.preview2027Hidden & 8)); // ticked only while it is shown
+        if (ui::Checkbox("View Figure##draw.view_figure", &figure)) setShowViewFigure(figure);
         ui::HelpText("View Figure", nullptr,
                      "Show a small shaded head in the corner of the canvas that turns with the view. Click it to look "
                      "from the nearest side (front, back, left, right, top or bottom).",
@@ -750,6 +1024,7 @@ void App::drawPalette_File() {
     menuAction(*this, "file.new_sphere");
     menuAction(*this, "file.new_plane");
     if (const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); ImGui::BeginMenu(tr("New from Starter Mesh"))) {
+        menuAction(*this, "head.new"); // the Parametric Head first: shaped with sliders (PanelParamHead.cpp)
         for (const StarterMesh& m : starterMeshes()) {
             if (ImGui::MenuItem((std::string(m.name) + "##starter." + m.id).c_str())) {
                 const std::string id = m.id;
@@ -758,7 +1033,6 @@ void App::drawPalette_File() {
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", m.description);
         }
         ImGui::Separator();
-        menuAction(*this, "head.new"); // shaped with sliders first (PanelParamHead.cpp)
         menuAction(*this, "file.new_starter");
         ImGui::EndMenu();
     }
@@ -980,7 +1254,7 @@ void App::drawPalette_Preferences() {
         tray::Section section;
         drawIntegrationsPrefs(); // Show SculptForge on Discord (PanelIntegrations.cpp)
     }
-    if (membershipBuild() && subpalette("preferences.membership", "Membership")) {
+    if (membershipBuild() && subpalette("preferences.membership", storebilling::ownOffered() ? "Purchase and restore" : "Membership")) {
         tray::Section section;
         drawStoreMembershipPrefs(); // a store build's membership (PanelStoreMembership.cpp)
     }
@@ -1048,6 +1322,7 @@ void App::drawPalette_Render() {
         ui::ActionButton(*this, layout_.focusMode ? "ui.focus_mode_off" : "ui.focus_mode", ImVec2(-1, 0), ui::Look::IconLabel);
         ui::HelpAction(*this, layout_.focusMode ? "ui.focus_mode_off" : "ui.focus_mode");
     }
+    if (uiPrefs_.preview2027) drawPanelToggles2027(); // (View > Panels: each panel on its own, the owner's "toggle stuff off for more space")
     actionRow(*this, {"ui.library", "ui.console"}); // (the SculptForge layout's View menu: they left the shelf)
     // Benches (View > Benches, PanelBenches.cpp): in Classic this is where they are; Ctrl+1 to Ctrl+5 switch from anywhere.
     tray::GroupLabel(*this, "Benches");
@@ -1160,6 +1435,8 @@ void App::drawPalette_Script() {
 void App::drawPalette_Stroke() {
     drawStrokeGrid(*this, GridMode::Palette); // Pickers.cpp, as in the stroke picker
     drawOptionRow(*this, {"stroke.continuous"});
+    drawOptionRow(*this, {"stroke.roll"}); // Roll (core/RollStroke.h), and its Width when it is on
+    if (alphaOptions_.roll) drawOptionRow(*this, {"stroke.roll_width"});
 }
 
 void App::drawPalette_Tool() {
@@ -1191,47 +1468,61 @@ void App::drawPalette_Tool() {
     }
     // By what you do (fix/ip-palettes): make the Parts, shape them (levels, remesh, reshape, cut, layers), mask and
     // group, paint and texture, then bake and export; how the viewport looks last. The ids stay (saved layouts).
-    if (subpalette("tool.part", "Parts")) {
+    // The sections as a table (2027 pins): drawn in this Bench's own order, the pinned ones first (layout_.toolSections), the rest in code order.
+    // The table also tells the "All tools" row every section's id and title, drawn or left out.
+    std::vector<ToolSection> secs;
+    auto sec = [&](const char* id, const char* title, std::function<void()> draw) { secs.push_back({id, title, std::move(draw)}); };
+    sec("tool.part", "Parts", [&] { if (subpalette("tool.part", "Parts")) {
         tray::Section section;
         Demo::pushScope("Parts");
         drawPartsContents();
         Demo::popScope();
-        drawExtractContents(); // PanelExtract.cpp
+        partsGroup2027("p27g.extract", "Extract", [this] { drawExtractContents(); }); // PanelExtract.cpp
+        if (calm2027() && newerMenuRows()) {
+            const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+            partsGroup2027("p27g.solidify", "Solidify", [this, half] { drawSolidifyContents(half); });
+            partsGroup2027("p27g.strips", "Panel strips", [this, half] { drawPanelStripsContents(half); },
+                           panel_.source != 2 && !doc_.mesh.hasMask() && !doc_.mesh.hasFaceGroups() ? tr("Mask or pick a Face group first") : nullptr);
+        }
         Demo::pushScope("Project");
-        drawProjectContents(); // ProjectAll (PanelRetopo.cpp)
+        partsGroup2027("p27g.project", "Project", [this] { drawProjectContents(); }); // ProjectAll (PanelRetopo.cpp)
         Demo::popScope();
-    }
-    if (subpalette("tool.garments", "Garments")) {
+    } });
+    sec("tool.param_head", "Parametric Head", [&] { if (subpalette("tool.param_head", "Parametric Head")) { // (near the top, under Parts: the owner, 12-20)
+        tray::Section section;
+        drawParamHeadContents(); // PanelParamHead.cpp
+    } });
+    sec("tool.garments", "Garments", [&] { if (subpalette("tool.garments", "Garments")) {
         tray::Section section;
         Demo::pushScope("Garments");
         drawGarmentsContents(); // PanelGarments.cpp
         Demo::popScope();
-    }
-    if (subpalette("tool.forgespheres", "Forge Spheres")) {
+    } });
+    sec("tool.forgespheres", "Forge Spheres", [&] { if (subpalette("tool.forgespheres", "Forge Spheres")) {
         tray::Section section;
         Demo::pushScope("Forge Spheres");
         drawForgeSpheresContents(); // PanelForge Spheres.cpp
         Demo::popScope();
-    }
-    if (subpalette("tool.tube", "Tube")) {
+    } });
+    sec("tool.tube", "Tube", [&] { if (subpalette("tool.tube", "Tube")) {
         tray::Section section;
         Demo::pushScope("Tube");
         drawTubeContents(); // PanelTube.cpp
         Demo::popScope();
-    }
-    if (subpalette("tool.geometry", "Geometry")) {
+    } });
+    sec("tool.geometry", "Geometry", [&] { if (subpalette("tool.geometry", "Geometry")) {
         tray::Section section;
         Demo::pushScope("Geometry");
         drawGeometrySection(); // PanelGeometry.cpp
         Demo::popScope();
-    }
-    if (subpalette("tool.polygon", "Polygon")) {
+    } });
+    sec("tool.polygon", "Polygon", [&] { if (subpalette("tool.polygon", "Polygon")) {
         tray::Section section;
         Demo::pushScope("Polygon");
         drawPolygonContents(); // Polygon mode: Points / Edges / Faces and the operations (PanelPolygon.cpp)
         Demo::popScope();
-    }
-    if (subpalette("tool.remesh", "Remesh")) {
+    } });
+    sec("tool.remesh", "Remesh", [&] { if (subpalette("tool.remesh", "Remesh")) {
         tray::Section section;
         // QRemesh (quad retopology) first: its one home (Tool > Geometry has a link here).
         ImGui::PushID("remesh_qremesh");
@@ -1267,79 +1558,79 @@ void App::drawPalette_Tool() {
             ui::HelpText("Keep Face Groups", nullptr, kKeepGroupsHelp, "Tool > Remesh");
         }
         drawQuickRemeshContents(); // Quick Remesh, Remesh after each stroke (#121, PanelRetopo.cpp)
-    }
-    if (subpalette("tool.deformation", "Reshape")) {
+    } });
+    sec("tool.deformation", "Reshape", [&] { if (subpalette("tool.deformation", "Reshape")) {
         tray::Section section;
         Demo::pushScope("Reshape");
         drawDeformationContents(); // Smooth, Relax, Polish, Balloon, Size, Stack (PanelExtract.cpp)
         Demo::popScope();
-    }
+    } });
     // Added after 0.13.0: in the Classic layout only with Show newer menu rows (next to Drape, which it also holds).
-    if (newerMenuRows() && subpalette("tool.cloth", "Cloth")) {
+    if (newerMenuRows()) sec("tool.cloth", "Cloth", [&] { if (subpalette("tool.cloth", "Cloth")) {
         tray::Section section;
         drawClothPanel(); // PanelCloth.cpp
-    }
-    if (subpalette("tool.drape", "Drape")) {
+    } });
+    sec("tool.drape", "Drape", [&] { if (subpalette("tool.drape", "Drape")) {
         tray::Section section;
         drawDrapeSection(); // PanelDrape.cpp
-    }
-    if (subpalette("tool.cut", "Cut")) {
+    } });
+    sec("tool.cut", "Cut", [&] { if (subpalette("tool.cut", "Cut")) {
         tray::Section section;
         drawCutSection(); // PanelCut.cpp
-    }
-    if (subpalette("tool.layers", "Layers")) {
+    } });
+    sec("tool.layers", "Layers", [&] { if (subpalette("tool.layers", "Layers")) {
         tray::Section section;
         Demo::pushScope("Layers");
         drawLayersContents();
         Demo::popScope();
-    }
-    if (subpalette("tool.face", "Facial Shapes")) {
+    } });
+    sec("tool.face", "Facial Shapes", [&] { if (subpalette("tool.face", "Facial Shapes")) {
         tray::Section section;
         Demo::pushScope("Facial Shapes");
         drawFaceContents(); // PanelFace.cpp
         Demo::popScope();
-    }
-    if (subpalette("tool.masking", "Masking")) {
+    } });
+    sec("tool.masking", "Masking", [&] { if (subpalette("tool.masking", "Masking")) {
         tray::Section section;
         drawMaskingSection();
-    }
-    if (subpalette("tool.facegroups", "Face Groups")) {
+    } });
+    sec("tool.facegroups", "Face Groups", [&] { if (subpalette("tool.facegroups", "Face Groups")) {
         tray::Section section;
         drawFaceGroupsSection();
-    }
-    if (subpalette("tool.visibility", "Visibility")) {
+    } });
+    sec("tool.visibility", "Visibility", [&] { if (subpalette("tool.visibility", "Visibility")) {
         tray::Section section;
         drawVisibilitySection();
-    }
-    if (subpalette("tool.selection_sets", "Selection Sets")) {
+    } });
+    sec("tool.selection_sets", "Selection Sets", [&] { if (subpalette("tool.selection_sets", "Selection Sets")) {
         tray::Section section;
         drawSelectionSetsSection();
-    }
-    if (subpalette("tool.paint_layers", "Paint Layers")) {
+    } });
+    sec("tool.paint_layers", "Paint Layers", [&] { if (subpalette("tool.paint_layers", "Paint Layers")) {
         tray::Section section;
         Demo::pushScope("Paint Layers");
         drawPaintLayersContents();
         Demo::popScope();
-    }
-    if (subpalette("tool.texture", "Texture Image")) {
+    } });
+    sec("tool.texture", "Texture Image", [&] { if (subpalette("tool.texture", "Texture Image")) {
         tray::Section section;
         Demo::pushScope("Texture Image");
         drawTextureMapContents();
         Demo::popScope();
-    }
-    if (subpalette("tool.bake", "Bake")) {
+    } });
+    sec("tool.bake", "Bake", [&] { if (subpalette("tool.bake", "Bake")) {
         tray::Section section;
         Demo::pushScope("Bake");
         drawBakeContents();
         Demo::popScope();
-    }
-    if (subpalette("tool.export", "Export")) {
+    } });
+    sec("tool.export", "Export", [&] { if (subpalette("tool.export", "Export")) {
         tray::Section section;
         Demo::pushScope("Game Ready");
         drawGameExportContents();
         Demo::popScope();
-    }
-    if (subpalette("tool.display", "Viewport Look")) {
+    } });
+    sec("tool.display", "Viewport Look", [&] { if (subpalette("tool.display", "Viewport Look")) {
         tray::Section section;
         ImGui::Checkbox(tr("Wireframe##display"), &renderSettings_.wireframe);
         ui::HelpAction(*this, "view.wireframe");
@@ -1367,28 +1658,25 @@ void App::drawPalette_Tool() {
         ImGui::ColorEdit3(tr("Material colour"), &renderSettings_.baseColor.x, ImGuiColorEditFlags_NoInputs);
         ui::HelpText("Material colour", nullptr, "Colour of the Studio material (the clay colour).", "Tool > Viewport Look");
         drawShadingControls();
-    }
+    } });
     // After Viewport Look so a section that grew the palette never pushes the older ones out of view (the detached Tool window).
-    if (subpalette("tool.morph", "Morph")) {
+    sec("tool.morph", "Morph", [&] { if (subpalette("tool.morph", "Morph")) {
         tray::Section section;
         drawMorphSection();
-    }
-    if (subpalette("tool.stored_masks", "Stored Masks")) {
+    } });
+    sec("tool.stored_masks", "Stored Masks", [&] { if (subpalette("tool.stored_masks", "Stored Masks")) {
         tray::Section section;
         drawSelectionSetsSection(true);
-    }
+    } });
     // Added after 0.13.0: in the Classic layout only with Show newer menu rows (or while a Scatter is still live). Last,
     // so the rows above sit in the same place in both looks.
-    if ((newerMenuRows() || scatterRevision_) && subpalette("tool.scatter", "Scatter")) {
+    if ((newerMenuRows() || scatterRevision_)) sec("tool.scatter", "Scatter", [&] { if (subpalette("tool.scatter", "Scatter")) {
         tray::Section section;
         Demo::pushScope("Scatter");
         drawScatterContents(); // PanelScatter.cpp
         Demo::popScope();
-    }
-    if (subpalette("tool.param_head", "Parametric Head")) { // (last: added after 0.16.16, the sections above keep their places)
-        tray::Section section;
-        drawParamHeadContents(); // PanelParamHead.cpp
-    }
+    } });
+    runToolSections(secs);
 }
 
 // Radial symmetry (#63): the toggle with Local, then the count and the axis.

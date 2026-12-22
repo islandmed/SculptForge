@@ -17,6 +17,7 @@
 
 #include "core/Commands.h"
 #include "core/Document.h"
+#include "core/GnmHeadParams.h"
 
 #include <glm/glm.hpp>
 
@@ -85,19 +86,6 @@ bool parseGnmHead(const uint8_t* data, size_t size, GnmHeadModel& out, std::stri
 // The embedded model, parsed once (thread-safe); null with `error` if it is damaged.
 const GnmHeadModel* gnmHeadModel(std::string* error = nullptr);
 
-// The shape's parameters: missing entries are 0, extra ones ignored, each clamped to +-kGnmParamLimit.
-struct GnmHeadParams {
-    std::vector<float> identity;
-    std::vector<float> expression;
-    float feminine = 0.0f; // -1 the average masculine face's shape .. +1 the average feminine one's (added to identity);
-                           // out to +-2 it goes as far again (exaggerated)
-    // Ancestry mix: a weight 0..1 per GnmHeadModel::ancestry group, normalised (only the proportions count; empty or
-    // all 0 = an even mix, the average head).
-    std::vector<float> ancestry;
-    // Strength (character): how far the face is from the average head, as a multiple of all the above (1 = as set,
-    // 0 = the average head, up to 3 = a caricature). Expression is not scaled.
-    float strength = 1.0f;
-};
 inline constexpr float kGnmStrengthLimit = 3.0f;
 inline constexpr float kGnmRandomStrength = 1.5f; // Random Face's strength: visibly different people
 inline constexpr float kGnmFeminineLimit = 2.0f;
@@ -128,8 +116,15 @@ bool newGnmHead(Document& doc, const GnmHeadParams& params, int levels, std::str
 // Whether the scene is still the head newGnmHead made with no levels (Parts by name and vertex count, no sculpt
 // layers, no subdivision levels), so the sliders can reshape it.
 bool isGnmHeadScene(const Document& doc);
-// Reshapes that head in place (positions and normals; no undo step, like live face weights). False if the scene
-// is not one (isGnmHeadScene).
+// Whether the sliders still own the head: one nothing has sculpted since they shaped it. A project saved without its
+// slider values (SculptForge 0.16.17 to 0.16.21) opens as an ordinary mesh: a slider at 0 would overwrite the face.
+bool gnmHeadSlidersLive(const Document& doc);
+// The sliders in a project's manifest (core/Project.cpp): written while they are live; read back only when they still
+// rebuild the loaded head (an older app keeps the key through a sculpt, and it must not come back to life).
+void writeGnmHeadSliders(const Document& doc, Json& manifest);
+void readGnmHeadSliders(Document& doc, const Json& manifest);
+// Reshapes that head in place (positions and normals; no undo step, like live face weights). False unless the
+// sliders are live.
 bool setGnmHeadShape(Document& doc, const GnmHeadParams& params);
 // "0.5, -1, 2" -> {0.5, -1, 2} (commas or spaces; empty = none). False on anything that isn't a number.
 bool parseGnmParamList(const std::string& text, std::vector<float>& out);
