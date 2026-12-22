@@ -97,6 +97,10 @@ struct TubePoint {
     glm::vec3 position{0.0f};
     float radius = 0.1f;
     bool sharp = false; // a corner: the curve ends at this point on each side and the tube is mitred there (else smooth through it)
+    // Bezier handles dragged by hand (tube_handle), as offsets from `position` towards the point before (`hin`) and after
+    // (`hout`). Without them (`handles` false) the smooth curve's own tangents are used (core/Tube.h: tubeHandles).
+    bool handles = false;
+    glm::vec3 hin{0.0f}, hout{0.0f};
 };
 struct TubeShape {
     std::vector<TubePoint> points;

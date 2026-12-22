@@ -58,8 +58,22 @@ std::vector<TubePoint> tubeFromStroke(const std::vector<TubePoint>& samples, flo
 // (at least 2), or earlier when the next would change it by more than `tolerance` radii (0 = no limit).
 std::vector<TubePoint> tubeSimplify(const std::vector<TubePoint>& points, float keep, float tolerance = 0.0f);
 
+// The Bezier handles point `i` of the smooth curve through `points` has, as offsets from it: the dragged ones, else the
+// curve's own (the span to the next point is the cubic with control points p + out and q + q's in). Zero past an open
+// curve's ends. False when `i` is no point.
+bool tubeHandles(const std::vector<TubePoint>& points, int i, glm::vec3& in, glm::vec3& out);
+// Drags one handle of point `i` to the offset `to` (`outSide`: the handle towards the next point). The point's handles
+// become its own; the opposite one turns to stay in line (keeping its length) unless the point is Sharp. A closed
+// curve's join is one point in two places (the first and the last): both follow. False when `i` has no such handle.
+bool tubeSetHandle(std::vector<TubePoint>& points, int i, bool outSide, const glm::vec3& to);
+// Gives the points `indices` the curve's own tangents again (both places of a closed curve's join).
+void tubeAutoHandles(std::vector<TubePoint>& points, const std::vector<int>& indices);
+
 // Exactly `count` (2..kTubeMaxPoints) points evenly spaced along the curve through `points` (smooth, or `straight`
 // spans), radii blended between them; the first and last stay as they were. Empty for fewer than two distinct points.
+// A smooth curve keeps its shape: when the points' own tangents would stray from it by more than kTubeResampleDrift of its
+// length (or it had dragged handles), the new points get handles along the old curve.
+constexpr float kTubeResampleDrift = 0.002f;
 std::vector<TubePoint> tubeResample(const std::vector<TubePoint>& points, size_t count, bool straight = false);
 
 // Fit: the fewest of `points` whose smooth curve stays within `tolerance` (scene units) of the line through all of

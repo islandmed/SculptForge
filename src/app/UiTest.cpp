@@ -1301,6 +1301,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "forgesphere_preview") return m.forgespherePreview ? 1.0 : 0.0;
     if (name == "tube_points") return double(m.tube.points.size()); // the active Tube Part's (Tube, PanelTube.cpp)
     if (name == "tube_draw") return app_.tubeDraw_ ? 1.0 : 0.0;
+    if (name == "tube_handles") { // the active Tube Part's points with dragged handles
+        double n = 0.0;
+        for (const TubePoint& p : m.tube.points) n += p.handles ? 1.0 : 0.0;
+        return n;
+    }
+    if (name == "curve_push_mode") return app_.curvePushMode_ ? 1.0 : 0.0; // Push along curve waits for a drag
     if (name == "tube_subtract") return app_.tubeSubtract_ ? 1.0 : 0.0;
     if (name == "symmetry_off_plane") return app_.symmetryOffPlane_ ? 1.0 : 0.0; // the active Part is off a mirror plane (the Centre on origin note)
     if (name == "insert_mode") return app_.insertType_.empty() ? 0.0 : 1.0; // Append > Insert on the model waits for a drag
@@ -4763,16 +4769,18 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::DragTubePoint: {
-        // drag_tube_point K DX DY [seconds] [keep|right]: press on control point K of the active Tube Part (else the first
+        // drag_tube_point K DX DY [seconds] [keep|right|in|out] (in, out: the point's Bezier handle instead of its dot): press on control point K of the active Tube Part (else the first
         // visible one; Tube, PanelTube.cpp) and drag it DX, DY pixels; 0 0 is a click. keep: the button stays down
         // (release lets go). right: the right button (0 0 opens the point's menu).
         if (!need(3)) return false;
         const int index = int(num(1, 0));
         const bool keep = w.back() == "keep", right = w.back() == "right";
-        const float dx = num(2, 0), dy = num(3, 0), seconds = w.size() > 4 && w[4] != "keep" && w[4] != "right" ? num(4, 0.4f) : 0.4f;
+        const int side = w.back() == "in" ? 0 : w.back() == "out" ? 1 : -1;
+        const float dx = num(2, 0), dy = num(3, 0),
+                    seconds = w.size() > 4 && w[4] != "keep" && w[4] != "right" && w[4] != "in" && w[4] != "out" ? num(4, 0.4f) : 0.4f;
         auto start = std::make_shared<ImVec2>();
         auto sent = std::make_shared<bool>(false);
-        steps_.push_back([this, line, index, dx, dy, seconds, start, sent, keep, right](float t) {
+        steps_.push_back([this, line, index, dx, dy, seconds, start, sent, keep, right, side](float t) {
             if (t == 0.0f) {
                 const Document& doc = app_.doc_;
                 int part = doc.mesh.tube.empty() ? -1 : doc.activePart;
@@ -4783,6 +4791,15 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                     !app_.gizmoProject(tube->points[size_t(index)].position, *start)) {
                     fail(line, "tube point " + std::to_string(index) + " is not on screen");
                     return true;
+                }
+                if (side >= 0) {
+                    bool found = false;
+                    for (const auto& h : app_.tubeShownHandles())
+                        if (h.point == index && h.side == side) found = app_.gizmoProject(h.end, *start);
+                    if (!found) {
+                        fail(line, "tube point " + std::to_string(index) + " shows no such handle");
+                        return true;
+                    }
                 }
                 mouseMotion(start->x, start->y);
                 return false;

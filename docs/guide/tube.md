@@ -211,13 +211,31 @@ From a script: `curve_stroke curve="Curve" brush=Crease width=1.5 strength=0.6` 
 one back). After moving points with `tube_set_point`, `curve_reapply curve="Curve" join=true` makes the last stroke
 again along the new line, as one undo step with the move.
 
+### Push along curve: move the whole line at once
+
+**Push along curve** (under Brush along curve) lifts a brow ridge, presses in a seam or pulls a fold out evenly, with
+no brush: press it, then **drag on the model**. The surface along the whole curve moves together, up to pull it out,
+down to push it in, and you see it while you drag; let go to keep it (one undo step), <kbd>Esc</kbd> while dragging to
+drop it. **Done pushing** or <kbd>Esc</kbd> ends the mode.
+
+| Setting | What it does |
+|---|---|
+| **Surface normal / Screen plane** | Out from and into the surface under the curve, or the way you drag across the screen |
+| **Width** | How far the push reaches to each side, in thicknesses of the curve |
+| **Taper ends** | Eases the push to nothing towards both ends (not on a closed loop) |
+
+The mask and hidden faces hold still, symmetry mirrors it, and **Stroke follows curve** makes the push again when you
+move the curve's points. Pen pressure does not change the distance: the drag sets it. From a script:
+`curve_push curve="Curve" distance=0.05 width=2 taper=0.5`.
+
 ## Curves: draw first, tube later
 
 Set **Result > Curve** and each stroke becomes a **Curve Part**: a thin guide line you draw on or over the surface
 (Snap to surfaces and Depth work as for tubes). Its points move, resize and delete like a tube's.
 
-- **Resample** sets the number of points exactly, evenly spaced along the curve (the ends stay). Fewer points give a
-  smoother curve that is easier to edit.
+- **Resample** sets the number of points exactly, evenly spaced along the curve (the ends stay): drag the slider or
+  type the number beside it. A **Smooth** curve keeps its shape: where fewer points would cut its bends, the new points
+  get [handles](#handles-shape-the-bend-at-a-point) along the old line.
 - **Tube from curve** turns it into a tube with the Shape, Ends, Taper and the modifiers above. Undo brings the
   curve back; **Size** sets the tube's thickness when you draw, and the point **Radius** changes it per point.
 
@@ -244,6 +262,15 @@ leaves it in a new direction, and the tube is mitred there, a clean bend that ke
 Press it again to make the points Smooth, so the curve bends round them. Sharp points show as square dots, smooth ones
 as round dots; each toggle is one undo step and the corners are saved with the project. The two ends of a curve have no
 corner. Simplify, Fit Smooth and Resample keep the Sharp points. `tube_corner` does the same from a script.
+
+### Handles: shape the bend at a point
+
+Select a point of a **Smooth** curve or tube (click or drag its dot) and two diamonds show on short lines: the
+direction the curve arrives in and leaves in. **Drag a diamond** to bend the curve; a longer line holds that
+direction further. The other handle stays in line with it, except at a **Sharp corner**, where each side moves on its
+own. **Auto handles** (the Tube palette, or right-click a dot) gives the selected points the curve's own handles again.
+A **Straight** line has no handles; switching back to Smooth brings them back. Each drag is one undo step, handles
+are saved with the project, and Tube from curve, Repeat along curve, bridges and Brush along curve all follow them.
 
 ### Select points, move them with the gizmo
 
@@ -379,6 +406,8 @@ tube_set straight=false
 tube_delete_point indices="1 3"
 tube_snap_points indices="0 2" sink=0.5
 tube_fit tolerance=0.5
+tube_handle index=1 side=out position="0.6,0.9,0"
+tube_handle auto=true
 curve_stroke curve="Curve" brush=Crease width=1.5
 curve_reapply curve="Curve" join=true
 edge_select op=loop edge=120
