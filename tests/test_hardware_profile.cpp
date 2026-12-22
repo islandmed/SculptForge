@@ -103,6 +103,29 @@ struct Lcg {
 
 } // namespace
 
+TEST(hw_system_info_text) {
+    HardwareInfo h;
+    h.appVersion = "0.16.17";
+    h.os = "Linux 6.9.1 x86_64";
+    h.glRenderer = "NVIDIA GeForce RTX 4070/PCIe/SSE2";
+    h.glVendor = "NVIDIA Corporation";
+    h.glVersion = "4.6.0 NVIDIA 550.54.14";
+    h.cpu = "AMD Ryzen 7 5800X";
+    h.cpuThreads = 16;
+    h.ramMB = 32768;
+    const std::string text = systemInfoText(h, "Arch Linux");
+    CHECK(text.find("SculptForge 0.16.17\n") == 0);
+    CHECK(text.find("OS: Arch Linux (Linux 6.9.1 x86_64)\n") != std::string::npos);
+    CHECK(text.find("GPU: NVIDIA GeForce RTX 4070/PCIe/SSE2 (NVIDIA Corporation)\n") != std::string::npos);
+    CHECK(text.find("Driver: OpenGL 4.6.0 NVIDIA 550.54.14\n") != std::string::npos);
+    CHECK(text.find("CPU: AMD Ryzen 7 5800X, 16 threads\n") != std::string::npos);
+    CHECK(text.find("RAM: 32.0 GB\n") != std::string::npos);
+    const std::string bare = systemInfoText(HardwareInfo());
+    CHECK(bare.find("GPU: unknown") != std::string::npos && bare.find("RAM: unknown") != std::string::npos); // no probe: it says so
+    CHECK(osReleasePrettyName("NAME=\"Arch Linux\"\nPRETTY_NAME=\"Arch Linux\"\nID=arch\n") == "Arch Linux");
+    CHECK(osReleasePrettyName("ID=arch\n").empty());
+}
+
 TEST(hw_classify_gpu) {
     CHECK(classifyGpu("Mesa", "llvmpipe (LLVM 19.1.0, 256 bits)") == GpuKind::Software);
     CHECK(classifyGpu("Microsoft Corporation", "GDI Generic") == GpuKind::Software);

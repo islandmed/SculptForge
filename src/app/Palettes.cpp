@@ -1262,6 +1262,10 @@ void App::drawPalette_Preferences() {
         tray::Section section;
         drawSupportPrefs(); // the support card at launch (PanelSupportCard.cpp)
     }
+    if (subpalette("preferences.files", "Files")) {
+        tray::Section section;
+        drawFilesPrefs(); // the startup project (PanelProject.cpp)
+    }
     if (subpalette("preferences.autosave", "Autosave")) {
         tray::Section section;
         ImGui::SetNextItemWidth(-1);

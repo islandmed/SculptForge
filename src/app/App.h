@@ -271,7 +271,7 @@ public:
     float uiScale() const { return uiScale_; } // the scale the UI is built at now (0.7-3.0)
     std::string displayScaleKey() const; // the window's display (name + pixel size), "" without a window
 
-    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, ViewFigure, WatchUsd, ExportForgeNotes, ImportForgeNotes, ForgeNotesCompare, ForgeNotesLogo, Count };
+    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, ViewFigure, WatchUsd, ExportForgeNotes, ImportForgeNotes, ForgeNotesCompare, ForgeNotesLogo, StartupProject, Count };
     struct DialogRequest {
         App* app;
         FileAction action;
@@ -754,6 +754,7 @@ private:
     std::vector<GroupedMask> groupedMasks_;
     bool showHelp_ = false;
     bool showAbout_ = false;
+    std::string aboutSystem_; // Help > About's System block (core/HardwareProfile.h systemInfoText), made when it opens
     std::string legalTitle_, legalText_; // About > License / Third-party notices read from the APK on Android (the text; empty: closed)
     bool showConnectAi_ = false; // Help > Connect an AI tool (PanelConnectAi.cpp; only while AI is on)
     std::string connectClient_ = "claude_code"; // its "Pick your tool" choice (a connect::Client id)
@@ -2976,6 +2977,14 @@ private:
     void pollInstanceRequest(float dt); // a second launch asked this copy to come to the front (PanelProject.cpp)
     void saveProjectAs(bool forceDialog); // Ctrl+S (dialog only when needed) / Ctrl+Shift+S
     void saveProjectTo(const std::string& path);
+    // The startup project (Preferences > Files, PanelProject.cpp): opened at each start as an untitled copy (Save asks a name,
+    // so the file itself is never written over). A missing or unreadable file falls back to the normal start with a status line.
+    std::string startupProject_;
+    void drawFilesPrefs();
+    void chooseStartupProject();
+    void saveAsStartupProject();
+    void openStartupProject();
+    void saveVersionUp(); // File > Save Version Up (Ctrl+Alt+Shift+S): Dragon_v002.sfproj, _v003 ...: a new file each time, never an old one
     void saveVisiblePartsAs(); // File > Save Visible Parts As...: a copy with only the visible Parts
     void storeProjectSettings(); // camera, render, brush and symmetry -> doc_.projectSettings
     void applyProjectSettings(); // and back, after opening a project
@@ -5410,7 +5419,7 @@ private:
     float timelineStripH_ = 0.0f;     // and its height (UI tests: timeline_height)
     bool timelineDrawn_ = false;      // drawTimelineUi has run (before it, framing assumes the strip at its default)
     void registerTimelineUiActions(); // view.timeline, timeline.timelapse, help.benchmark
-    void startTimelapse(const std::string& path, int width, int height, float seconds, int fps);
+    void startTimelapse(const std::string& path, int width, int height, float seconds, int fps, bool currentView = false); // currentView: the live camera held still, no turntable
     void drawFfmpegNeeded(); // "The timelapse needs ffmpeg": the steps, Copy command, Pick ffmpeg, Check again (PanelTimeline.cpp)
     // The same dialog for the turntable (`what`: "turntable GIF" ...): `then` runs once ffmpeg is found; Save PNG frames
     // instead and (where the system encodes MP4) Make an MP4 instead are the ways on without it.

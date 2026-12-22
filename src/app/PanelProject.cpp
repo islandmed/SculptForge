@@ -156,6 +156,7 @@ void App::initProject() {
         for (const auto& p : prefs["recent_files"].items())
             if (p.isString()) recentFiles_.push_back(p.asString());
         autosaveMinutes_ = std::clamp(int(prefs["autosave_minutes"].asNumber(autosaveMinutes_)), 0, 120);
+        if (prefs["startup_project"].isString()) startupProject_ = prefs["startup_project"].asString().substr(0, 1024);
         // Updated since the last start (a new install has no prefs yet and gets the Library instead).
         const std::string lastSeen = prefs["last_seen_version"].isString() ? prefs["last_seen_version"].asString() : "";
         showWhatsNew_ = lastSeen != SCULPTFORGE_VERSION;
@@ -379,6 +380,7 @@ void App::saveProjectPrefs() {
     for (const auto& p : recentFiles_) recent.push(p);
     prefs.set("recent_files", std::move(recent));
     prefs.set("autosave_minutes", autosaveMinutes_);
+    if (!startupProject_.empty()) prefs.set("startup_project", startupProject_);
     if (startInputStyle_ >= 0) prefs.set("input_style", startInputStyle_);
     prefs.set("last_seen_version", std::string(SCULPTFORGE_VERSION));
     prefs.set("check_updates", checkUpdates_);
@@ -671,6 +673,85 @@ void App::saveProjectAs(bool forceDialog) {
     }
     sf::dialogs::saveFile(onProjectChosen, &dialogRequests_[int(FileAction::SaveProject)], window_, kProjectFilters, 2,
                            suggestion.empty() ? nullptr : suggestion.c_str());
+}
+
+void App::chooseStartupProject() {
+    static const SDL_DialogFileFilter kFilters[] = {{"SculptForge projects", "sfproj"}, {"All files", "*"}};
+    sf::dialogs::openFile(onProjectChosen, &dialogRequests_[int(FileAction::StartupProject)], window_, kFilters, 2, nullptr, false);
+}
+
+// A copy of the scene as it is now, in the settings folder; the open project keeps its name and its unsaved mark.
+void App::saveAsStartupProject() {
+    if (prefDir_.empty()) {
+        status_ = "The startup project needs the settings folder, and there is none on this computer";
+        return;
+    }
+    const std::string path = prefDir_ + "startup" + kProjectExtension;
+    storeProjectSettings();
+    std::string err;
+    if (!saveProject(path, doc_, err, /*autosave*/ true)) {
+        status_ = "The startup project wasn't saved. " + err;
+        return;
+    }
+    startupProject_ = path;
+    saveProjectPrefs();
+    status_ = "Saved as your startup project: it opens at each start";
+}
+
+// At the start, before anything the person asked for (a file named on the command line, a crash's Welcome back) is in front.
+void App::openStartupProject() {
+    if (startupProject_.empty() || !interactive() || recoveryHeld_ || offerRestore_ || restoreQuietly_) return;
+    const std::string path = startupProject_;
+    if (!isProjectPath(path) || !fileExists(path)) {
+        status_ = "The startup project " + fileNameUtf8(path) + " isn't there: starting with a sphere. Preferences > Files changes it.";
+        return;
+    }
+    lastCommandOk_ = false;
+    runCommand("open_project", {{"path", path}});
+    if (!lastCommandOk_) {
+        status_ = "The startup project " + fileNameUtf8(path) + " couldn't be opened: starting with a sphere. Preferences > Files changes it.";
+        return;
+    }
+    doc_.path.clear(); // an untitled copy: Save asks for a name, the startup file stays as it is
+    recentFiles_.erase(std::remove(recentFiles_.begin(), recentFiles_.end(), path), recentFiles_.end());
+    status_ = "Started from your startup project " + fileNameUtf8(path) + ". Save asks for a name.";
+}
+
+void App::drawFilesPrefs() {
+    ImGui::TextUnformatted(tr("Startup project"));
+    if (startupProject_.empty()) ImGui::TextDisabled("%s", tr("None: SculptForge starts with a sphere."));
+    else {
+        ImGui::TextWrapped("%s", fileNameUtf8(startupProject_).c_str());
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", startupProject_.c_str());
+        if (!fileExists(startupProject_)) {
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+            ImGui::TextWrapped("%s", tr("This file isn't there any more: SculptForge starts with a sphere."));
+            ImGui::PopStyleColor();
+        }
+    }
+    ui::ActionButton(*this, "file.startup_choose", ImVec2(-1, 0));
+    ui::ActionButton(*this, "file.startup_save_current", ImVec2(-1, 0));
+    ui::ActionButton(*this, "file.startup_clear", ImVec2(-1, 0));
+    ui::HelpText("Startup project", nullptr,
+                 "Opens at each start as an untitled copy, so Save asks for a name and the startup file is never written over. "
+                 "A missing file falls back to the normal start, with a note in the status line. Clear goes back to a sphere.",
+                 "Preferences > Files");
+}
+
+// One click: the project goes to the next free name beside it (core/Project.h nextVersionPath). The earlier file stays as it was
+// last saved; an untitled scene has no name to count from, so it asks for one as Save As does.
+void App::saveVersionUp() {
+    if (!isProjectPath(doc_.path)) {
+        saveProjectAs(true);
+        return;
+    }
+    const std::string next = nextVersionPath(doc_.path, fileExists);
+    if (next.empty()) {
+        status_ = "Save Version Up found no free name beside " + utf8(fsPath(doc_.path).filename()) + ". Use Save As.";
+        return;
+    }
+    saveProjectTo(next);
+    if (lastCommandOk_) status_ = "Saved as " + utf8(fsPath(next).filename()) + ". The earlier version is as you last saved it.";
 }
 
 void App::saveVisiblePartsAs() {
@@ -1137,6 +1218,7 @@ void App::drawFileMenuProjectItems() {
     const bool keys = !ui::TouchShortcutsHidden(uiScale_);
     if (ImGui::MenuItem(tr("Save"), keys ? "Ctrl+S" : nullptr)) saveProjectAs(false);
     if (ImGui::MenuItem(tr("Save As..."), keys ? "Ctrl+Shift+S" : nullptr)) saveProjectAs(true);
+    if (ImGui::MenuItem(tr("Save Version Up"), keys ? "Ctrl+Alt+Shift+S" : nullptr)) saveVersionUp();
     if (ImGui::MenuItem(tr("Save Visible Parts As..."))) saveVisiblePartsAs();
     rows.reset();
     ImGui::SetNextItemWidth(120.0f * uiScale_);

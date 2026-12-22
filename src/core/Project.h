@@ -93,4 +93,11 @@ std::vector<std::string> addRecentFile(std::vector<std::string> list, const std:
 std::vector<std::string> pruneRecentFiles(std::vector<std::string> list,
                                           const std::function<bool(const std::string&)>& exists);
 
+// --- Save Version Up (pure: the app passes the file test) ---
+
+// The next free versioned name beside `path`: "Dragon.sfproj" -> "Dragon_v002.sfproj", "Dragon_v002.sfproj" -> "Dragon_v003.sfproj"
+// (the digits keep their width: "_v2" -> "_v3"). A name that is taken is skipped, so it never names an existing file. "" when
+// `path` has no file name or 9999 names are taken.
+std::string nextVersionPath(const std::string& path, const std::function<bool(const std::string&)>& exists);
+
 } // namespace sf

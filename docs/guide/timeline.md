@@ -96,6 +96,10 @@ history of the active Part, from the start to the step you are at, as a turntabl
 stroke while the camera goes once around it, with a short pause at the start and the end. Pick 1080p or 4K, the
 length, and where to save the MP4.
 
+**Camera** has two choices: **Turntable** (the camera goes once around the model) and **Current view** (the camera stays
+exactly where the view is when you press Export, so the model builds up in place, with no turning; orbit, zoom and pan
+the view first). The video keeps what the view shows from top to bottom.
+
 There are no captions or interface in the video. On Windows and macOS nothing needs installing (see below). On Linux it
 needs [ffmpeg](https://ffmpeg.org/), a free video program; if it isn't found, the export shows the steps for your
 computer: the install command with a **Copy command** button (Windows: `winget install -e --id Gyan.FFmpeg` in PowerShell;

@@ -84,6 +84,7 @@ struct TimelapseJob {
     size_t steps = 0, restore = 0;
     Camera camera;
     float yaw0 = 0.0f;
+    bool fixedView = false; // Camera > Current view: the view as it was at Export, held for the whole video (no turntable)
     std::vector<uint8_t> rgba;
     std::string error;
     bool cancelled = false;
@@ -106,6 +107,7 @@ struct TimelineUiState {
     bool timelapseDialog = false;
     int timelapseRes = 0; // 0 = 1080p, 1 = 4K
     float timelapseSeconds = 20.0f;
+    int timelapseCamera = 0; // 0 = Turntable, 1 = Current view
     char timelapsePath[1024] = "";
     std::unique_ptr<TimelapseJob> job;
     // ffmpeg isn't found: a dialog with the steps (install command, or pick a copy), then the export goes on
@@ -114,7 +116,7 @@ struct TimelineUiState {
     bool ffmpegNoteBad = false;
     bool ffmpegClose = false; // a good pick: the export runs, the dialog closes
     bool ffmpegDrawn = false; // the dialog was drawn on the last frame (UI tests: timelapse_ffmpeg_dialog)
-    struct { std::string path; int width = 1920, height = 1080, fps = 30; float seconds = 20.0f; } pending; // the export to go on with
+    struct { std::string path; int width = 1920, height = 1080, fps = 30; float seconds = 20.0f; bool currentView = false; } pending; // the export to go on with
     // The same dialog for File > Export > Turntable video (a GIF, or an MP4 where the system has no H.264 encoder): what goes
     // on once ffmpeg is found, and the two ways on without it (PNG frames now; an MP4 where this computer makes one itself).
     bool ffmpegTurntable = false;
@@ -194,7 +196,7 @@ void App::drawFfmpegNeeded() {
         if (s.ffmpegTurntable) {
             if (s.ffmpegThen) s.ffmpegThen();
         } else {
-            startTimelapse(s.pending.path, s.pending.width, s.pending.height, s.pending.seconds, s.pending.fps);
+            startTimelapse(s.pending.path, s.pending.width, s.pending.height, s.pending.seconds, s.pending.fps, s.pending.currentView);
         }
     };
     {
@@ -428,7 +430,7 @@ Camera App::timelapseCamera(Timeline* t, float aspect) {
     return Camera::turntable(bounds, aspect, camera_.yaw, camera_.pitch);
 }
 
-void App::startTimelapse(const std::string& path, int width, int height, float seconds, int fps) {
+void App::startTimelapse(const std::string& path, int width, int height, float seconds, int fps, bool currentView) {
     if (!timelineUi_) timelineUi_ = std::make_shared<TimelineUiState>();
     TimelineUiState& s = *timelineUi_;
     Timeline* t = Timeline::of(doc_.undo);
@@ -449,7 +451,9 @@ void App::startTimelapse(const std::string& path, int width, int height, float s
     job->hold1 = std::min(job->frames / 4, job->fps * 3 / 2);
     job->steps = t->cursor(); // the history up to what the view shows now
     job->restore = t->cursor();
-    job->camera = timelapseCamera(t, float(job->width) / float(std::max(job->height, 1)));
+    job->fixedView = currentView;
+    job->camera = currentView ? camera_ : timelapseCamera(t, float(job->width) / float(std::max(job->height, 1))); // (the view's own: yaw, pitch, zoom, pan, roll, lens)
+    job->camera.aspect = float(job->width) / float(std::max(job->height, 1)); // (the video's shape; the view's height stays what it shows)
     job->yaw0 = camera_.yaw;
     ai::VideoEncoderSpec spec;
     spec.output = path;
@@ -537,7 +541,7 @@ bool App::timelapseStep(double budgetSeconds) {
             return finish(false);
         }
         Camera cam = j.camera;
-        cam.yaw = j.yaw0 + 6.2831853f * float(j.frame) / float(j.frames);
+        if (!j.fixedView) cam.yaw = j.yaw0 + 6.2831853f * float(j.frame) / float(j.frames);
         if (!renderTimelapseFrame(cam, j.width, j.height, j.rgba, err)) {
             j.error = err;
             return finish(false);
@@ -658,13 +662,23 @@ void App::drawTimelineUi() {
         ImGui::RadioButton("1080p", &s.timelapseRes, 0);
         ImGui::SameLine();
         ImGui::RadioButton("4K", &s.timelapseRes, 1);
+        ImGui::TextUnformatted(tr("Camera"));
+        ImGui::SameLine();
+        ImGui::RadioButton((std::string(tr("Turntable")) + "##timelapse.cam_turn").c_str(), &s.timelapseCamera, 0);
+        ui::HelpText("Turntable", nullptr, "The camera turns once round the model while the history plays.", "Export timelapse");
+        ImGui::SameLine();
+        ImGui::RadioButton((std::string(tr("Current view")) + "##timelapse.cam_view").c_str(), &s.timelapseCamera, 1);
+        ui::HelpText("Current view", nullptr,
+                     "The camera stays exactly where the view is when you press Export (orbit, zoom and pan it first): "
+                     "no turning, so the sculpt grows in place.",
+                     "Export timelapse");
         ImGui::SetNextItemWidth(200 * uiScale_);
         ImGui::SliderFloat(tr("Length"), &s.timelapseSeconds, 5.0f, 90.0f, "%.0f s");
         ImGui::SetNextItemWidth(420 * uiScale_);
         ImGui::InputText(tr("File"), s.timelapsePath, sizeof s.timelapsePath);
         if (ImGui::Button(tr("Export"))) {
             const bool k4 = s.timelapseRes == 1;
-            s.pending = {s.timelapsePath, k4 ? 3840 : 1920, k4 ? 2160 : 1080, 30, s.timelapseSeconds};
+            s.pending = {s.timelapsePath, k4 ? 3840 : 1920, k4 ? 2160 : 1080, 30, s.timelapseSeconds, s.timelapseCamera == 1};
             if (ai::findFfmpegExe().empty() && !ai::osVideoEncoderAvailable()) {
                 // No ffmpeg and no system encoder (Linux, Windows N without the Media Feature Pack): the steps to get it (not an error to read); the export goes on from there with these settings.
                 s.ffmpegNote.clear();
@@ -673,7 +687,7 @@ void App::drawTimelineUi() {
                 status_ = s.message = ai::VideoEncoder::notFoundMessage("timelapse");
                 SDL_Log("%s", status_.c_str());
             } else {
-                startTimelapse(s.pending.path, s.pending.width, s.pending.height, s.pending.seconds, s.pending.fps);
+                startTimelapse(s.pending.path, s.pending.width, s.pending.height, s.pending.seconds, s.pending.fps, s.pending.currentView);
             }
             ImGui::CloseCurrentPopup();
         }

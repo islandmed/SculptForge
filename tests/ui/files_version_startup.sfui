@@ -1,0 +1,44 @@
+# Files (Discord members): File > Save Version Up never overwrites (Dragon_v002, v003...), Preferences > Files keeps a startup
+# project and clears it, Help > About shows the System block with Copy system info, and Export timelapse has Camera: Turntable /
+# Current view. READY shots at 1440 and 2880.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+run save_project path=sf_ui_vup.sfproj
+# (the size variants share one folder, so the number counts on from the earlier runs: the exact numbers are the unit test's)
+action file.save_version_up
+expect_status Saved as sf_ui_vup_v
+expect_status The earlier version is as you last saved it
+action file.save_version_up
+expect_status Saved as sf_ui_vup_v
+# the first file is still there and opens
+run open path=sf_ui_vup.sfproj
+
+# Preferences > Files: set, then the way back.
+click "Preferences##palette.preferences"
+click "Files##preferences.files"
+expect_text Startup project
+expect_text None: SculptForge starts with a sphere.
+action file.startup_save_current
+expect_status Saved as your startup project
+expect "Clear startup project"
+shot prefs-files
+action file.startup_clear
+expect_status Startup project cleared
+expect_text None: SculptForge starts with a sphere.
+click "Preferences##palette.preferences"
+
+# Help > About: the System block and its Copy button.
+action help.about
+expect_text System
+expect_text OpenGL
+expect "Copy system info##about"
+click "Copy system info##about"
+shot about-system
+key escape
+
+# Export timelapse: the camera choice.
+action timeline.timelapse
+expect_text Camera
+expect "Turntable##timelapse.cam_turn"
+click "Current view##timelapse.cam_view"
+shot timelapse-camera

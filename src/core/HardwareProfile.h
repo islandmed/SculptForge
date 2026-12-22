@@ -71,6 +71,14 @@ struct HardwareInfo {
 int detectLogicalThreads();
 // Fills the machine fields (os, cpu, cpuThreads, ramMB, simd, simdBuild, appVersion).
 void probeSystem(HardwareInfo& info);
+// The "System" block of Help > About and its Copy system info button, for a bug report: the app and its version, the
+// operating system, the graphics card and driver (the OpenGL strings), the CPU and its threads, and the RAM. Nothing about the
+// person (no user name, computer name, folder or address). `distro` is the Linux distribution's name ("" elsewhere).
+std::string systemInfoText(const HardwareInfo& info, const std::string& distro = std::string());
+// PRETTY_NAME= of an /etc/os-release text ("Arch Linux"); "" when there is none.
+std::string osReleasePrettyName(const std::string& text);
+// The name this computer's /etc/os-release gives (Linux), else "".
+std::string osDistroName();
 // Processor time this process has used so far, every thread's (user + system), in seconds. Not std::clock(): on
 // Windows that is wall time, so an idle app read as 100 % of a core.
 double processCpuSeconds();

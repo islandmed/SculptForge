@@ -33,6 +33,10 @@ them is an export, not a save. See [Exporting](exporting.md).
 - **File > Save** (<kbd>Ctrl</kbd>+<kbd>S</kbd>) saves to the current project. The first time, it asks for a file
   name.
 - **File > Save As...** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) saves under a new name.
+- **File > Save Version Up** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) saves the project as the next numbered file
+  beside it: `Dragon.sfproj` becomes `Dragon_v002.sfproj`, then `Dragon_v003.sfproj`, and so on. One click, and it never
+  writes over a file: a name that is taken is skipped. The earlier file stays as you last saved it, and the window now
+  works on the new one. An untitled scene asks for a name first, like Save As.
 - **File > Save Visible Parts As...** saves a copy with only the Parts you can see (hidden ones are left out), keeping
   their materials, layers, folders and the scene's cameras and settings. The open project stays as it is.
 - In the Classic layout, clicking the document name in the title strip also saves.
@@ -43,6 +47,18 @@ The window title and the top bar also show the SculptForge version, so a screens
 
 If you opened a model file (an OBJ, say) rather than a project, **Save** asks where to save a new `.sfproj`; the
 original model file is left alone.
+
+## Start with a project
+
+**Edit > Preferences > Files** sets a **startup project**: a project that opens each time SculptForge starts, instead of a
+sphere (a base scene with your lights, Parts and brushes, say).
+
+- **Choose startup project...** picks a project file. **Save current as startup project** keeps a copy of the scene you
+  have now (the open project keeps its own name and file).
+- **Clear startup project** goes back to the sphere; the file itself is not deleted.
+- It opens as an untitled copy, so **Save** asks for a name and the startup file is never written over.
+- If the file has been moved or deleted, SculptForge starts normally and the status line says so. A file named on the
+  command line, or a *Welcome back* after a crash, comes first.
 
 ## Open a project or model
 

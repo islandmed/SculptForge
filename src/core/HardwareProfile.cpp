@@ -20,6 +20,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <mutex>
 #include <sstream>
 #include <thread>
@@ -1244,6 +1245,48 @@ void registerHardwareProfileCommands(CommandRegistry& registry) {
                       return {true, name + " = " + (text.empty() && value > 0 ? std::to_string(uint64_t(value)) : text.empty() ? "auto" : text) +
                                         "; " + p.reason};
                   }});
+}
+
+std::string osReleasePrettyName(const std::string& text) {
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos) end = text.size();
+        const std::string line = text.substr(at, end - at);
+        at = end + 1;
+        if (line.rfind("PRETTY_NAME=", 0) != 0) continue;
+        std::string v = line.substr(12);
+        v.erase(std::remove(v.begin(), v.end(), '"'), v.end());
+        v.erase(std::remove(v.begin(), v.end(), '\r'), v.end());
+        return trim(v);
+    }
+    return std::string();
+}
+
+std::string osDistroName() {
+#if defined(__linux__) && !defined(__ANDROID__)
+    std::ifstream f("/etc/os-release");
+    if (!f) return std::string();
+    return osReleasePrettyName(std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()).substr(0, 8192));
+#else
+    return std::string();
+#endif
+}
+
+std::string systemInfoText(const HardwareInfo& h, const std::string& distro) {
+    auto or_unknown = [](const std::string& v) { return v.empty() ? std::string("unknown") : v; };
+    std::string out = "SculptForge " + or_unknown(h.appVersion) + "\n";
+    out += "OS: " + (distro.empty() ? or_unknown(h.os) : distro + " (" + or_unknown(h.os) + ")") + "\n";
+    out += "GPU: " + or_unknown(h.glRenderer) + (h.glVendor.empty() ? "" : " (" + h.glVendor + ")") + "\n";
+    out += "Driver: OpenGL " + or_unknown(h.glVersion) + "\n";
+    out += "CPU: " + or_unknown(h.cpu) + (h.cpuThreads > 0 ? ", " + std::to_string(h.cpuThreads) + " threads" : "") + "\n";
+    char ram[48];
+    if (h.ramMB > 0) std::snprintf(ram, sizeof ram, "%.1f GB", double(h.ramMB) / 1024.0);
+    else std::snprintf(ram, sizeof ram, "unknown");
+    out += std::string("RAM: ") + ram;
+    if (h.vramMB > 0) out += ", video memory " + std::to_string(h.vramMB) + " MB";
+    out += "\n";
+    return out;
 }
 
 } // namespace sf

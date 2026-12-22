@@ -27,6 +27,7 @@
       "Open Recent",
       "Save",
       "Save As...",
+      "Save Version Up",
       "Save Visible Parts As...",
       "Autosave (min)",
       "Import##file.import",
@@ -71,6 +72,7 @@
       "AI##preferences.ai",
       "Updates##preferences.updates",
       "Support##preferences.support",
+      "Files##preferences.files",
       "Autosave##preferences.autosave"
     ],
     "script": [

@@ -3051,6 +3051,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Member betas are paused: the Help text and the Quick Tour last page name early builds (READY shots at 1440 + 2880).
     sculptforge_ui_test(betas_wording_1440 betas_wording --size 1440x900)
     sculptforge_ui_test(betas_wording_2880 betas_wording --size 2880x1620)
+    sculptforge_ui_test(files_version_startup_1440 files_version_startup --size 1440x900)
+    sculptforge_ui_test(files_version_startup_2880 files_version_startup --size 2880x1620)
     sculptforge_ui_test(member_card_1440 member_card --size 1440x900) # the Updated member card's wording (shot "updated")
     sculptforge_ui_test(member_card_2880 member_card --size 2880x1620)
     sculptforge_ui_test(support_card_2880 support_card --size 2880x1620)

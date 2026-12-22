@@ -381,6 +381,24 @@ TEST(project_recent_files_logic) {
     CHECK(pruneRecentFiles({"/x"}, [](const std::string&) { return false; }).empty());
 }
 
+TEST(project_save_version_up_names) {
+    const auto none = [](const std::string&) { return false; };
+    CHECK(nextVersionPath("/w/Dragon.sfproj", none) == "/w/Dragon_v002.sfproj"); // no number yet: the second version
+    CHECK(nextVersionPath("/w/Dragon_v002.sfproj", none) == "/w/Dragon_v003.sfproj");
+    CHECK(nextVersionPath("/w/Dragon_v009.sfproj", none) == "/w/Dragon_v010.sfproj");
+    CHECK(nextVersionPath("/w/Dragon_v2.sfproj", none) == "/w/Dragon_v3.sfproj"); // the digits keep their width
+    CHECK(nextVersionPath("C:\\w\\Dragon_v002.sfproj", none) == "C:\\w\\Dragon_v003.sfproj");
+    CHECK(nextVersionPath("/w/Dragon 2.sfproj", none) == "/w/Dragon 2_v002.sfproj"); // another number is part of the name
+    CHECK(nextVersionPath("Dragon.sfproj", none) == "Dragon_v002.sfproj");
+    // Never an existing name: taken ones are skipped.
+    const auto taken = [](const std::string& p) { return p == "/w/Dragon_v003.sfproj" || p == "/w/Dragon_v004.sfproj"; };
+    CHECK(nextVersionPath("/w/Dragon_v002.sfproj", taken) == "/w/Dragon_v005.sfproj");
+    CHECK(nextVersionPath("/w/Dragon_v001.sfproj", [](const std::string& p) { return p != "/w/Dragon_v100.sfproj"; }) == "/w/Dragon_v100.sfproj");
+    CHECK(nextVersionPath("/w/", none).empty());
+    CHECK(nextVersionPath("", none).empty());
+    CHECK(nextVersionPath("/w/Dragon.sfproj", [](const std::string&) { return true; }).empty()); // all taken: no name
+}
+
 TEST(project_save_obj_is_an_export) {
     // OBJ drops the mask, groups, visibility and layers: it must not mark the project saved.
     CommandRegistry reg;

@@ -31,6 +31,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -2003,6 +2004,33 @@ std::vector<std::string> pruneRecentFiles(std::vector<std::string> list,
     for (auto& p : list)
         if (!p.empty() && std::find(out.begin(), out.end(), p) == out.end() && exists(p)) out.push_back(std::move(p));
     return out;
+}
+
+std::string nextVersionPath(const std::string& path, const std::function<bool(const std::string&)>& exists) {
+    const size_t slash = path.find_last_of("/\\");
+    const std::string dir = slash == std::string::npos ? std::string() : path.substr(0, slash + 1);
+    const std::string file = slash == std::string::npos ? path : path.substr(slash + 1);
+    const size_t dot = file.find_last_of('.');
+    const std::string ext = dot == std::string::npos || dot == 0 ? std::string() : file.substr(dot);
+    std::string stem = ext.empty() ? file : file.substr(0, dot);
+    if (stem.empty()) return std::string();
+    int number = 1;
+    size_t width = 3;
+    size_t digits = stem.size();
+    while (digits > 0 && std::isdigit(static_cast<unsigned char>(stem[digits - 1]))) --digits;
+    if (digits < stem.size() && digits >= 2 && stem.size() - digits <= 6 && stem[digits - 1] == 'v' && stem[digits - 2] == '_') {
+        number = std::atoi(stem.c_str() + digits); // "Dragon_v002": the number after "_v"
+        width = stem.size() - digits;
+        stem.resize(digits - 2);
+        if (stem.empty()) stem = "Untitled";
+    }
+    for (int tries = 0; tries < 9999; ++tries) {
+        char suffix[24];
+        std::snprintf(suffix, sizeof suffix, "_v%0*d", int(width), ++number);
+        const std::string candidate = dir + stem + suffix + ext;
+        if (!exists(candidate)) return candidate;
+    }
+    return std::string();
 }
 
 } // namespace sf

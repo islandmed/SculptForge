@@ -142,6 +142,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Quit | <kbd>Ctrl</kbd>+<kbd>Q</kbd> | Close SculptForge (asks to save changes first). |
 | Save | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save the project (.sfproj: every Part, layer, brush and setting). Asks for a name the first time. |
 | Save As... | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Save the project under a new name. |
+| Save Version Up | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Save the project as the next numbered file beside it: Dragon.sfproj becomes Dragon_v002.sfproj, then _v003 and so on. A new file each time, never over an earlier one. An untitled scene asks for a name first. |
 | Send to Unreal | <kbd>Ctrl</kbd>+<kbd>U</kbd> | Export a game-ready FBX and import it into the running Unreal Editor (Python remote execution). |
 
 ### Help

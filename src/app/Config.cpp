@@ -1105,6 +1105,20 @@ void App::initActions() {
         "Save the project (.sfproj: every Part, layer, brush and setting). Asks for a name the first time.");
     add("file.save_as", "Save As...", "File", "Ctrl+Shift+S", [this] { saveProjectAs(true); }, nullptr, nullptr, nullptr, nullptr,
         "Save the project under a new name.");
+    add("file.save_version_up", "Save Version Up", "File", "Ctrl+Alt+Shift+S", [this] { saveVersionUp(); }, nullptr, nullptr, nullptr, nullptr,
+        "Save the project as the next numbered file beside it: Dragon.sfproj becomes Dragon_v002.sfproj, then _v003 and so on. "
+        "A new file each time, never over an earlier one. An untitled scene asks for a name first.");
+    add("file.startup_choose", "Choose startup project...", "File", nullptr, [this] { chooseStartupProject(); }, nullptr, nullptr,
+        nullptr, nullptr,
+        "Pick a project (.sfproj) that opens each time SculptForge starts, as an untitled copy: Save asks for a name, so the "
+        "startup file itself stays as it is. Preferences > Files.");
+    add("file.startup_save_current", "Save current as startup project", "File", nullptr, [this] { saveAsStartupProject(); }, nullptr,
+        nullptr, nullptr, nullptr,
+        "Keep a copy of the scene you have now in the settings folder and open it at each start. Your open project stays as it "
+        "is. Preferences > Files.");
+    add("file.startup_clear", "Clear startup project", "File", nullptr, [this] { startupProject_.clear(); saveProjectPrefs(); status_ = "Startup project cleared: SculptForge starts with a sphere again"; },
+        nullptr, nullptr, nullptr, [this] { return !startupProject_.empty(); },
+        "Go back to the normal start (a sphere). The startup project's file is not deleted. Preferences > Files.");
     add("file.recover_ai_replaced", "Recover AI-replaced scene", "File", nullptr, [this] { recoverAiReplaced(); }, nullptr,
         nullptr, nullptr,
         [this] {

@@ -453,6 +453,7 @@ bool App::init(const AppOptions& options) {
     timer.step("new sphere");
     splashCheckpoint();
     if (!options.openPath.empty()) openPath(options.openPath);
+    else openStartupProject(); // Preferences > Files (PanelProject.cpp)
     if (!options.script.empty()) {
         std::vector<ScriptStatement> statements;
         std::string err;
@@ -4430,7 +4431,7 @@ void App::queueFile(FileAction action, std::string path) {
     if (action != FileAction::OpenObj && action != FileAction::LoadBrush && action != FileAction::OpenImage &&
         action != FileAction::AppendPart && action != FileAction::ComfyWorkflow && action != FileAction::InsertMesh &&
         action != FileAction::InsertSet && action != FileAction::ViewFigure && action != FileAction::WatchUsd &&
-        action != FileAction::ExportForgeNotes && action != FileAction::ImportForgeNotes && action != FileAction::ForgeNotesCompare && action != FileAction::ForgeNotesLogo &&
+        action != FileAction::ExportForgeNotes && action != FileAction::ImportForgeNotes && action != FileAction::ForgeNotesCompare && action != FileAction::ForgeNotesLogo && action != FileAction::StartupProject &&
         !path.empty() &&
         std::filesystem::path(std::u8string(path.begin(), path.end())).extension().empty())
         path += action == FileAction::SaveObj      ? ".obj"
@@ -4629,6 +4630,9 @@ void App::processPendingFiles() {
         case FileAction::ImportForgeNotes: importForgeNotes(f.path); break;
         case FileAction::ForgeNotesCompare: forgeNotes_.comparePath = f.path; break;
         case FileAction::ForgeNotesLogo: forgeNotes_.logoPath = f.path; break;
+        case FileAction::StartupProject:
+            if (!f.path.empty()) startupProject_ = f.path, saveProjectPrefs(), status_ = "Startup project: " + fileNameUtf8(f.path);
+            break;
         case FileAction::Count: break;
         }
     }
@@ -4997,6 +5001,7 @@ void App::drawUi() {
         ImGui::End();
         if (!open) std::string().swap(legalText_);
     }
+    if (!showAbout_) aboutSystem_.clear();
     if (showAbout_) {
         ImGui::SetNextWindowSize(ImVec2(460 * uiScale_, 0), ImGuiCond_Always);
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
@@ -5026,6 +5031,30 @@ void App::drawUi() {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
                 ImGui::TextWrapped("%s", tr("Offline: no outside connections. Updates come only from your studio's channel."));
                 ImGui::PopStyleColor();
+                ImGui::Spacing();
+            }
+            { // for a bug report: this computer, as the OpenGL driver and the system name it (read once; nothing is sent anywhere)
+                if (aboutSystem_.empty()) {
+                    HardwareInfo hw;
+                    probeSystem(hw);
+                    const auto glText = [](unsigned name) {
+                        const char* v = reinterpret_cast<const char*>(gl::GetString(name));
+                        return std::string(v ? v : "");
+                    };
+                    hw.glVendor = glText(0x1F00); // GL_VENDOR (the loader header has no name for it)
+                    hw.glRenderer = glText(GL_RENDERER);
+                    hw.glVersion = glText(GL_VERSION);
+                    aboutSystem_ = systemInfoText(hw, osDistroName());
+                }
+                ImGui::SeparatorText(tr("System"));
+                ImGui::PushTextWrapPos(0.0f);
+                ImGui::TextDisabled("%s", aboutSystem_.c_str());
+                ImGui::PopTextWrapPos();
+                if (ImGui::Button(tr("Copy system info##about"), ImVec2(0, std::max(ImGui::GetFrameHeight(), ui::TouchLayout() ? 44.0f * uiScale_ : 0.0f))))
+                    ImGui::SetClipboardText(aboutSystem_.c_str());
+                ui::HelpText("Copy system info", nullptr,
+                             "Copies the lines above (SculptForge version, system, graphics card and driver, CPU, RAM) to paste into a bug report. "
+                             "It stays on this computer until you paste it.", "Help > About SculptForge");
                 ImGui::Spacing();
             }
             ImGui::TextWrapped("%s", tr(ai::kPrivacyLine)); // also on the site (website/index.html) and in docs/ai-services.md
