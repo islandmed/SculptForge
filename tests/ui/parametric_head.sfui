@@ -43,6 +43,16 @@ wait 0.2
 shot parametric-head-shaped
 expect_value parts == 5
 
+# Saved and reopened, the sliders are where they were and still live.
+run save_project path=sf_ui_head.sfproj
+action head.new
+wait_idle 30
+expect_value head_shape1 == 0
+run open path=sf_ui_head.sfproj
+wait_idle 30
+expect "Sculpt It##head.apply"
+expect_value head_shape1 > 0.5
+
 action head.apply
 wait_idle 60
 expect_value parts == 5

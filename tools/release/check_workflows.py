@@ -160,9 +160,14 @@ def check_signing(pk):
         errs.append(f"packages.yml: reads {sorted(names - {'SIGNPATH_API_TOKEN'})} (staging builds see no secret but the SignPath token)")
     on = re.search(r"^on:\s*\n(?:[ \t]+.*\n|\s*\n|#.*\n)*", pk, re.M)
     on = on.group(0) if on else pk.split("\njobs:")[0]
-    if re.search(r"\b(pull_request|pull_request_target|schedule|issue_comment|workflow_run)\b|t0/", on):
-        errs.append("packages.yml: runs on pull requests, t0/** or other triggers than push to main/staging, dispatch and call "
+    if re.search(r"\b(pull_request|pull_request_target|issue_comment|workflow_run)\b|t0/", on):
+        errs.append("packages.yml: runs on pull requests, t0/** or other triggers than push to main/staging, the nightly schedule, dispatch and call "
                     "(SIGNPATH_API_TOKEN must never be reachable there)")
+    # Build once: the release promotes the staging push's run. Without a run per main push, the nightly is the check that packaging works.
+    if not re.search(r"^  push:\s*\n\s+branches:\s*\[[^\]]*\bstaging\b", on, re.M):
+        errs.append("packages.yml: doesn't run on pushes to staging (the release promotes that run)")
+    if not re.search(r"^  schedule:\s*\n\s+- cron:", on, re.M) and not re.search(r"^\s+branches:\s*\[\s*main\b", on, re.M):
+        errs.append("packages.yml: neither a push to main nor a schedule runs it (nothing would notice broken packaging before a release stage)")
     pj = jobs(pk)
     for job, lines in pj.items():
         body = "\n".join(lines)
@@ -1023,7 +1028,7 @@ def check(files):
     t0 = files.get("t0.yml")
     if t0 is not None:
         on = t0.split("\njobs:")[0]
-        if not re.search(r"^on:\s*\n\s+push:\s*\n\s+branches:\s*\[\s*main,\s*'t0/\*\*'\s*\]\s*$", on, re.M) or re.search(
+        if not re.search(r"^on:\s*\n\s+push:\s*\n\s+branches:\s*\[\s*main,\s*'t0/\*\*'(,\s*'!t0/full/\*\*')?\s*\]\s*(#.*)?$", on, re.M) or re.search(
                 r"\b(tags|pull_request|workflow_dispatch|schedule|workflow_run|issue_comment)\b", on):
             errs.append("t0.yml: must run on pushes to main and t0/** only")
         if "secrets." in t0:
@@ -1655,6 +1660,9 @@ def self_test():
         "short sha": ({"release.yml": GOOD.replace("3d3c42e5aac5ba805825da76410c181273ba90b1", "3d3c42e")}, 1),
         "no environment": ({"release.yml": GOOD.replace("    environment: member-release\n", "")}, 1),
         "packages good": ({"release.yml": GOOD, "packages.yml": PACKAGES}, 0),
+        "packages nightly": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]\n", "[staging]\n  schedule:\n    - cron: '1 2 * * *'\n")}, 0),
+        "packages staging only": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]", "[staging]")}, 1),
+        "packages not on staging": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]", "[main]")}, 1),
         "packages unattested": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("attest-build-provenance", "x")}, 1),
         "packages attest unpinned": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("@4d101475d8b20a2381f78447822ac1eab6504dd8", "@v4")}, 1),
         "attest: no retry": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("      - if: steps.attest.outcome == 'failure'\n        run: sleep 45\n      - if: steps.attest.outcome == 'failure'\n        uses: " + ATT + "\n        with:\n          subject-path: |\n            build/*.deb\n            build/*.mcpb\n", "")}, 1),
@@ -1821,6 +1829,8 @@ def self_test():
         "android verify_tag always cancels": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(
             "${{ !inputs.verify_tag && !startsWith(github.ref, 'refs/tags/v') }}", "true")}, 1),
         "t0 good": ({"release.yml": GOOD, "t0.yml": T0}, 0),
+        "t0 without t0/full": ({"release.yml": GOOD, "t0.yml": T0.replace("'t0/**']", "'t0/**', '!t0/full/**'] # why")}, 0),
+        "t0 with another branch": ({"release.yml": GOOD, "t0.yml": T0.replace("'t0/**']", "'t0/**', 'x/**']")}, 1),
         "t0 on all branches": ({"release.yml": GOOD, "t0.yml": T0.replace("[main, 't0/**']", "['**']")}, 1),
         "t0 dispatch": ({"release.yml": GOOD, "t0.yml": T0.replace("permissions:", "  workflow_dispatch:\npermissions:")}, 1),
         "t0 write": ({"release.yml": GOOD, "t0.yml": T0.replace("contents: read", "contents: write")}, 1),

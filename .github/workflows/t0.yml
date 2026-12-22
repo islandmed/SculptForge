@@ -12,6 +12,9 @@ name: T0
 #           FILTER TIER (tools/ci/t0_filter.py): a t0/filter/<branch> ref runs exactly the tests of a ctest -R (and -E) that
 #           ~/Work/.sf/t0-ci.sh put in the file .t0-filter of one extra commit (never in the branch). At least 1 and at most 400 tests, no iwyu,
 #           up to 4 runners; tier `filter`, never a READY verdict. The regexes reach ctest as program arguments, never through a shell.
+#           GUIDE TIER (tools/ci/t0_notes.py "GUIDE-ONLY"): a t0/guide/<branch> ref (a delta of docs/guide + website/guide on a commit with a green T0) builds
+#           the app, runs the notes checks and exactly the tests of .t0-filter (origin/main's guide regex, written by t0-ci.sh): tier `guide`, never full.
+#           A t0/notes/<branch> ref is the notes tier forced for a delta ready.sh classified. Both count for READY only through ready.sh's reuse rule.
 #   test    only for a larger set: at most 3 runners (8 for `[t0 full]` and t0/release/**), each downloads the build and runs its share
 #   iwyu    tools/ci/iwyu_lite.py on the changed C++ files, next to the tests (a larger set)
 #   store   only when store code, its flows or SCULPTFORGE_STORE_OWN change: builds with a store (the option off, then on)
@@ -22,12 +25,12 @@ name: T0
 # On main (every push) it only builds, and saves the compiler cache ccache-t0-linux.<commit> every T0 starts from. A t0/release/**
 # run (a release batch's T0, repeated all day) also saves ccache-t0rel-linux.<commit> when its build missed > 10% (caches are per
 # branch: a t0/ ref reads its own and main's, so the next T0 of that ref starts from its own, then main's).
-# Locked down (tools/release/check_workflows.py): pushes to main and t0/** only, contents: read, no secrets, pinned
+# Locked down (tools/release/check_workflows.py): pushes to main and t0/** (not t0/full/**) only, contents: read, no secrets, pinned
 # actions, no shell tracing; caches are saved from main and t0/release/** only, other t0/ runs only restore them.
 
 on:
   push:
-    branches: [main, 't0/**']
+    branches: [main, 't0/**', '!t0/full/**'] # t0/full/<branch> only holds the commit a ci.yml dispatch tests: that commit's T0 is green already
 
 permissions:
   contents: read

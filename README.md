@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.21:</strong> on Android your sculpt is saved the moment you switch away and comes back as it was (<a href="https://sculptforge.app/guide/projects.html#autosave-and-crash-recovery">how it works</a>)
+  <strong>New in 0.16.22:</strong> more than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them (<a href="https://sculptforge.app/guide/vertex-paint.html#materials-lit-spheres">how it works</a>)
 </p>
 
 <p align="center">
