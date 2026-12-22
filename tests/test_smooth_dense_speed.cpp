@@ -7,6 +7,9 @@
 // dab short: the mesh's shells (a pass over all of it) are worked out only for a stroke that has something covered under it.
 #include "TestHarness.h"
 
+#include "GeomInvariants.h"
+
+#include "core/MeshBoolean.h"
 #include "core/Primitives.h"
 #include "core/Sculpt.h"
 
@@ -76,6 +79,44 @@ TEST(smooth_stroke_with_nothing_covered_never_works_out_the_shells) {
 TEST(stroke_over_a_hidden_shell_works_them_out_once) {
     CHECK(shellMapsOf(hiddenShell(6), BrushType::Smooth, false) == 1);
     CHECK(shellMapsOf(hiddenShell(8), BrushType::Standard, true) == 1);
+}
+
+// The promise behind the test the shells are for: a shell hidden under the skin the brush is on does not move at all, a cut lets
+// no vertex rise, Smooth keeps the volume, and nothing turns over. (660k triangles, curved, the shell a tenth of a radius down.)
+TEST(stroke_over_a_hidden_shell_invariant_it_stays_put) {
+    struct Case { BrushType type; bool invert; };
+    Mesh base = hiddenShell(7);
+    base.recomputeAllNormals();
+    const size_t outer = base.vertexCount() / 2;
+    for (const Case c : {Case{BrushType::Smooth, false}, Case{BrushType::Standard, true}, Case{BrushType::Clay, true}}) {
+        Document d;
+        d.replaceMeshUndoable(Mesh(base), "Sculpt", true);
+        d.mesh.recomputeAllNormals();
+        d.bvh.build(d.mesh);
+        const std::vector<glm::vec3> before = d.mesh.positions, dirs = d.mesh.normals;
+        const double volume = meshVolume(d.mesh);
+        d.sculptor.beginStroke(d.mesh, "Stroke");
+        for (int k = 0; k < 9; ++k) {
+            DabParams p;
+            p.center = glm::normalize(glm::vec3(-0.2f + 0.05f * float(k), 0.02f, 1.0f));
+            p.viewDir = {0, 0, -1};
+            p.radius = 0.25f;
+            p.strength = 0.3f;
+            p.invert = c.invert;
+            p.keepVolume = c.type == BrushType::Smooth;
+            d.sculptor.dab(d.mesh, d.bvh, c.type, p, Symmetry{false, false, false});
+        }
+        d.sculptor.endStroke();
+        size_t moved = 0, hidden = 0;
+        for (size_t v = 0; v < before.size(); ++v)
+            if (d.mesh.positions[v] != before[v]) ++(v < outer ? moved : hidden);
+        CHECK(moved > 1000); // (the skin takes the stroke)
+        CHECK(hidden == 0);
+        CHECK(geom::nonFinite(d.mesh) == 0);
+        CHECK(geom::flippedFaces(before, d.mesh) == 0);
+        if (c.invert) CHECK(geom::maxRise(before, d.mesh, dirs) < 1e-4f);
+        else CHECK(std::abs(geom::volumeChange(volume, meshVolume(d.mesh))) < 1e-4f);
+    }
 }
 
 // The pass on the pool against the plain one, on pieces whose vertices are shuffled through the whole list, with some no triangle uses.
