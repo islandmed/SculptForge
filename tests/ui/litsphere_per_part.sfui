@@ -140,6 +140,8 @@ run part_material material=Skin
 run part_select index=1
 run part_visibility index=0 visible=false
 run part_material material=Skin
+key f
+wait 0.5
 click "Tool##palette.tool"
 click "Reshape##tool.deformation"
 click "Noise/Make Noise...##noise_open"
@@ -150,4 +152,4 @@ run part_material material=Chrome
 wait 0.3
 expect_value noise_preview == 1
 shot noise-own-chrome
-expect_value view_vs_mark > 0.3
+expect_value view_vs_mark > 5   # (the Part fills the view; off camera, or in the scene's material, nothing near this changes)
