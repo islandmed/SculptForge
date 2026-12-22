@@ -45,6 +45,7 @@ ui_generate_*               ai
 ui_comfyui                  ai
 ui_connect_ai               ai
 ui_phone_link               ai
+ui_discord_old_profile      ai
 ui_discord_presence         ai
 ui_self_update              ai
 ui_update_check             ai

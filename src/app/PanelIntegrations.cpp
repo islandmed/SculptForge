@@ -1,7 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Preferences > Integrations > Show SculptForge on Discord (off by default; core/DiscordPresence.h): the icon, the
+// Preferences > Integrations > Show SculptForge on Discord (on for new desktop installs; core/DiscordPresence.h): the icon, the
 // name SculptForge, the elapsed time and one word for the work, Sculpting, Painting or Idle. Nothing from the scene
 // (the owner's conditions, 11-23: no file names, Part names, paths or user names; the file-name and challenge
 // options of 0.11 to 0.14.0 are gone). Only to the Discord app on this computer; it shows it to the user's friends.
@@ -69,7 +69,7 @@ void App::drawIntegrationsPrefs() {
     ui::HelpText("Show SculptForge on Discord", nullptr,
                  "Your Discord profile shows SculptForge, its icon, the time since you started it and one word for what "
                  "you're doing: Sculpting, Painting or Idle. Sent only to the Discord app on this computer, which shows "
-                 "it to your friends. Needs the Discord app running. Off by default.",
+                 "it to your friends. Needs the Discord app running. On by default for new desktop installs.",
                  path);
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::TextWrapped("%s", tr("Shown on your Discord profile: SculptForge, its icon, the time since you started it, and Sculpting, "

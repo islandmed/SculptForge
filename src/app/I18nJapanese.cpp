@@ -3579,9 +3579,8 @@ constexpr Entry kJapanese[] = {
      "DiscordにSculptForgeを表示"},
     {"Your Discord profile shows SculptForge, its icon, the time since you started it and one word for what you're "
      "doing: Sculpting, Painting or Idle. Sent only to the Discord app on this computer, which shows it to your "
-     "friends. Needs the Discord app running. Off by default.",
-     "Discordのプロフィールに表示される内容: SculptForge、アイコン、起動からの経過時間、現在の作業を表す1単語(Sculpting、Painting または "
-     "Idle)。このコンピューター上のDiscordアプリにのみ送信され、フレンドに表示されます。Discordアプリの起動が必要です。デフォルトではオフです。"},
+     "friends. Needs the Discord app running. On by default for new desktop installs.",
+     "Discordのプロフィールに表示される内容: SculptForge、アイコン、起動からの経過時間、現在の作業を表す1単語(Sculpting、Painting または Idle)。このコンピューター上のDiscordアプリにのみ送信され、フレンドに表示されます。Discordアプリの起動が必要です。デスクトップ版の新規インストールではデフォルトでオンです。"},
     {"Shown on your Discord profile: SculptForge, its icon, the time since you started it, and Sculpting, Painting "
      "or Idle (nothing done for five minutes). Sent only to the Discord app on this computer. Nothing else: no "
      "file names, folders, Part names, user name or model details.",

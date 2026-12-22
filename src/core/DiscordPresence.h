@@ -1,7 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Show SculptForge on Discord (Preferences > Integrations, off by default): a minimal in-house client of Discord's
+// Show SculptForge on Discord (Preferences > Integrations; on for new desktop installs): a minimal in-house client of Discord's
 // documented local RPC. It talks only to the Discord app on this computer, through its local IPC endpoint (Windows:
 // the named pipe \\.\pipe\discord-ipc-N; Linux/macOS: the Unix socket discord-ipc-N in the runtime folder). No SDK,
 // no network socket, nothing listens. Outbound only: HANDSHAKE, then SET_ACTIVITY (an empty one clears it on
@@ -27,6 +27,10 @@
 #include <thread>
 #include <vector>
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 namespace sf::discord {
 
 // The SculptForge application on Discord's developer portal (a public ID, not a secret). "0" hides the feature and
@@ -36,6 +40,14 @@ inline constexpr const char* kDiscordAppId = "1567737303210926130";
 // this file never changes: a new icon gets a new file name (sculptforge-icon-1024.png changed, yet Discord kept
 // showing the SF mark; @ebarranco). tests/test_discord_presence.cpp pins its content.
 inline constexpr const char* kLargeImageUrl = "https://sculptforge.app/press/sculptforge-app-icon-cube-outline-1024.png";
+
+// The switch on a new install (no saved settings yet; a saved choice is always kept). Off on Android and iPad: there
+// is no local Discord connection there, so nothing would show.
+#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
+inline constexpr bool kNewInstallDefault = false;
+#else
+inline constexpr bool kNewInstallDefault = true;
+#endif
 
 // A run made by a script or an agent, never the user at the window: SDL_APP_ID=sculptforge-agent,
 // SDL_VIDEO_DRIVER=offscreen (or videoDriver "offscreen") or SF_NO_DISCORD set. It never shows anything on the

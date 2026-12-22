@@ -275,6 +275,8 @@ void App::initProject() {
         const bool noScreen = driver && (std::strcmp(driver, "offscreen") == 0 || std::strcmp(driver, "dummy") == 0);
         if (realStart && !noScreen && !uiConfigDeterministic_ && !studioMembership() && !fileExists(uiConfigPath()))
             offerFirstRunLanguage(osLanguageTag());
+        // (a project.json that is there but unreadable or broken may hold "off": it counts as not new)
+        if (!fileExists(prefDir_ + "project.json")) discordPrefs_.enabled = discord::kNewInstallDefault;
         newLookCardDone_ = true; // a new install starts in the new look (or ui.json's): nothing to announce
     }
     applyInstallerUpdateChoice();
