@@ -1727,7 +1727,6 @@
  "Fuller USD authoring (layers, variants, references, <1>.usdc</1>) is not done. Sources: <2>Formats in a pipeline</2>, <3>Exporting</3>, <4>Selection sets</4>, <5>Facial shapes</5>. Output is checked with OpenUSD's validation framework by <6>tools/export_check/run.sh</6> (see Pipeline).": "Полноценная работа с USD (слои, варианты, ссылки, <1>.usdc</1>) ещё не реализована. Источники: <2>Форматы в пайплайне</2>, <3>Экспорт</3>, <4>Наборы выделения</4>, <5>Лицевые формы</5>. Результат проверяется фреймворком валидации OpenUSD через <6>tools/export_check/run.sh</6> (см. Пайплайн).",
  "On main, in each merge batch before it reaches main, and on request:": "В ветке main, в каждом пакете слияния перед попаданием в main и по запросу:",
  "<1><2/></1> roles from <3/> companies, updated <4/>.": "Вакансий: <1><2/></1>, компаний: <3/>, обновлено <4/>.",
- "A role leaves this page when its posting closes or after <1/> days. SculptForge isn't affiliated with these companies.": "Вакансия убирается со страницы после закрытия объявления или через <1/> дней. SculptForge не связан с этими компаниями.",
  "Close": "Закрыть",
  "Your download is starting. It's free, and it stays free.": "Загрузка начинается. Это бесплатно и останется бесплатным.",
  "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "Работу финансируют участники. $5 в месяц или $48 в год: вы голосуете за то, что будет сделано дальше.",
@@ -1781,5 +1780,10 @@
  "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "Шов из стежков, уложенный вдоль штриха одной непрерывной полосой, без разрывов и стыков.",
  "Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed": "Пункт «Части и геометрия» в меню «Сетка» снова открывает боковую панель, если она закрыта",
  "Menu sections always come up <1>new in {v}</1>": "Разделы меню всегда открываются <1>новое в {v}</1>",
- "Menu sections always come up": "Разделы меню всегда открываются"
+ "Menu sections always come up": "Разделы меню всегда открываются",
+ "On Android your sculpt is saved the moment you switch away and comes back as it was": "На Android скульпт сохраняется, как только вы переключаетесь на другое приложение, и возвращается таким, каким был",
+ "Android keeps your sculpt <1>new in {v}</1>": "Android сохраняет ваш скульпт <1>новое в {v}</1>",
+ "Android keeps your sculpt": "Android сохраняет ваш скульпт",
+ "A role leaves this page when its posting closes or after <1/> days. \"New\" marks roles we first saw in the last <2/> days. SculptForge isn't affiliated with these companies.": "Вакансия убирается со страницы после закрытия объявления или через <1/> дней. Пометка «New» — вакансии, которые мы впервые увидели за последние <2/> дней. SculptForge не связан с этими компаниями.",
+ "New this week (<1/>)": "Новые за неделю (<1/>)"
 }

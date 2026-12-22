@@ -267,7 +267,17 @@ git switch -q --detach
 notes_main=$(git rev-parse HEAD)
 git rm -q changes/lost-test.md && git commit -q -m "a batch that lost a note"
 lost=$(git rev-parse HEAD)
-MERGE_QUEUE=$S/bin/mq STAGE_WITH= quiet scripts/release.sh 9.0.1 --stage
+# no go from input: the stage stops before the bump, the lock and hold-main; a file without input's line is no go
+go=$HOME/Work/.sf/state/batch-go; mkdir -p "$go"; : > "$go/9.0.1"
+MERGE_QUEUE=$S/bin/mq STAGE_WITH= scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a stage ran without input's go"
+grep -q 'no go for 9.0.1' "$S/out.log" || fail "no go: $(cat "$S/out.log")"
+[ ! -e "$S/home/Work/.sf/hold-main" ] && [ ! -e "$S/mq.args" ] && [ "$(git rev-parse HEAD)" = "$lost" ] || fail "a refused stage left something behind"
+echo 'input: test batch' > "$go/9.0.1"
+# a red test of the release's words stops the stage before the push
+MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_NOTES_TEST='exit 1' scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "red notes tests passed"
+grep -q 'nothing was pushed' "$S/out.log" && [ ! -e "$S/mq.args" ] || fail "red notes tests: $(cat "$S/out.log")"
+MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_NOTES_TEST="touch $S/notes-ran" quiet scripts/release.sh 9.0.1 --stage
+[ -e "$S/notes-ran" ] || fail "--stage didn't run the notes tests"
 staged=$(git rev-parse HEAD)
 # T0's stale_tree on the bump: the note it folded in is named as removed on purpose (from the bump's own list), and only that one
 [ "$(git log -1 --format=%b | grep '^Removed on purpose:')" = "Removed on purpose: changes/promote-test.md" ] || fail "the bump commit names: $(git log -1 --format=%B)"
@@ -290,8 +300,9 @@ if [ -x "$REAL_HOME/Work/.sf/sitepush.sh" ]; then
 fi
 # a stage that stops (merge queue red) leaves hold-main and says how to lift it
 printf '#!/bin/sh\nexit 1\n' > "$S/bin/mq-red"; chmod +x "$S/bin/mq-red"
-MERGE_QUEUE=$S/bin/mq-red STAGE_WITH= scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a red staging passed"
+MERGE_QUEUE=$S/bin/mq-red STAGE_WITH= STAGE_NOTES_TEST='exit 3' scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a red staging passed"
 [ -f "$HOLD" ] || fail "an aborted stage lifted hold-main"
+grep -q 'the PC is unreachable' "$S/out.log" || fail "an unreachable PC wasn't named: $(cat "$S/out.log")"
 grep -q "hold-main stays set.*rm $HOLD" "$S/out.log" || fail "no lift message after an aborted stage: $(tail -5 "$S/out.log")"
 # the hold functions: a hand-set hold is never replaced or lifted; another version's promote leaves ours; ours is lifted by its promote
 holdfn() { # holdfn VERSION CALLS...
@@ -326,6 +337,10 @@ STAGED_ACTOR=mallory scripts/release.sh 9.0.1 --only tag >"$S/out.log" 2>&1 && f
 git -C "$S/origin.git" rev-parse -q --verify v9.0.1 >/dev/null && fail "a refused promotion pushed the tag"
 quiet scripts/release.sh 9.0.1 --only ci
 grep -q "Packages run 77 built and tested 9.0.1" "$S/out.log" || fail "promote ci: $(cat "$S/out.log")"
+mv "$go/9.0.1" "$go/away" # no tag without input's go either: a bump can reach main without --stage
+scripts/release.sh 9.0.1 --only tag >"$S/out.log" 2>&1 && fail "tagged without input's go"
+grep -q 'no go for 9.0.1' "$S/out.log" && ! git -C "$S/origin.git" rev-parse -q --verify refs/tags/v9.0.1 >/dev/null || fail "tag without a go: $(cat "$S/out.log")"
+mv "$go/away" "$go/9.0.1"
 quiet scripts/release.sh 9.0.1 --only tag
 [ "$(git -C "$S/origin.git" rev-parse 'v9.0.1^{commit}')" = "$staged" ] || fail "v9.0.1 doesn't tag the staged commit"
 # The headline check still asks the CMO (the stand-in got it, so nothing real did). It runs in the background.

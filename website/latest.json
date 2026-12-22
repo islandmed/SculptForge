@@ -1,9 +1,9 @@
 {
-  "version": "0.16.20",
+  "version": "0.16.21",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Mesh > Parts & Geometry opens again when the side panel is closed"
+    "On Android, your sculpt is saved when you switch away and comes back as it was"
   ],
   "support": {
     "founding": {

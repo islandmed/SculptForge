@@ -1727,7 +1727,6 @@
  "<1>Performance:</1> big brushes on very dense meshes are the weak spot (stroke timings are being re-measured); the slowest frame of a 104M-triangle orbit right after a stroke is about 348 ms on the RTX 3060;": "<1>성능:</1> 초고밀도 메시에서 큰 브러시를 사용할 때가 약점입니다(스트로크 처리 시간은 재측정 중). 스트로크 직후 1억 400만 삼각형 메시를 오빗 회전할 때 가장 느린 프레임은 RTX 3060 기준 약 348 ms입니다.",
  "no real integrated-graphics laptop is in the measured set; the public benchmark results table has no submitted results yet.": "실제 내장 그래픽 노트북은 측정 목록에 없으며, 공개 벤치마크 결과표에도 아직 제출된 결과가 없습니다.",
  "<1><2/></1> roles from <3/> companies, updated <4/>.": "<3/>개 기업의 <1><2/></1>개 포지션, <4/> 업데이트.",
- "A role leaves this page when its posting closes or after <1/> days. SculptForge isn't affiliated with these companies.": "공고가 마감되거나 <1/>일이 지나면 목록에서 제외됩니다. SculptForge는 이 기업들과 제휴 관계가 아닙니다.",
  "Close": "닫기",
  "Your download is starting. It's free, and it stays free.": "다운로드가 시작됩니다. 무료이며, 앞으로도 계속 무료입니다.",
  "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "멤버가 개발을 후원합니다. 월 $5 또는 연 $48로, 다음에 무엇을 만들지 투표할 수 있습니다.",
@@ -1781,5 +1780,10 @@
  "A seam of stitches rolled out along the stroke as one continuous strip, with no gaps or joins.": "스트로크를 따라 하나의 이어진 띠로 깔린 바늘땀 솔기, 틈도 이음매도 없습니다.",
  "Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed": "메시 메뉴에서 파트 & 지오메트리를 선택하면 닫혀 있던 사이드 패널이 다시 열립니다",
  "Menu sections always come up <1>new in {v}</1>": "메뉴 섹션이 항상 열림 <1>{v} 신규</1>",
- "Menu sections always come up": "메뉴 섹션이 항상 열림"
+ "Menu sections always come up": "메뉴 섹션이 항상 열림",
+ "On Android your sculpt is saved the moment you switch away and comes back as it was": "Android에서 다른 앱으로 전환하는 순간 스컬프트가 저장되고, 돌아오면 그대로 이어집니다",
+ "Android keeps your sculpt <1>new in {v}</1>": "Android에서 스컬프트 유지 <1>{v} 신규</1>",
+ "Android keeps your sculpt": "Android에서 스컬프트 유지",
+ "A role leaves this page when its posting closes or after <1/> days. \"New\" marks roles we first saw in the last <2/> days. SculptForge isn't affiliated with these companies.": "공고가 마감되거나 <1/>일이 지나면 목록에서 제외됩니다. “New”는 최근 <2/>일 안에 처음 확인한 공고입니다. SculptForge는 이 기업들과 제휴 관계가 아닙니다.",
+ "New this week (<1/>)": "이번 주 새 공고 (<1/>)"
 }

@@ -4045,6 +4045,8 @@ private:
     friend void drawAlphaGrid(App&, GridMode);
     friend void drawMaterialGrid(App&, GridMode);
     friend void litsphereMenu(App&, int, const std::function<void()>&);
+    friend std::string materialListGroup(const App&, int);
+    friend void materialFavouriteItem(App&, int);
     friend void drawStrokeGrid(App&, GridMode);
     void initLibraryBrowser();   // end of init(): library folders, thumbnail cache, actions, project thumbnails
     void showStarterMeshes(); // the Library at Tool > Starter meshes (File > New from Starter Mesh, the welcome)

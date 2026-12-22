@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.20:</strong> choosing Parts &amp; Geometry in the Mesh menu opens the side panel again when it is closed (<a href="https://sculptforge.app/guide/parts.html">how it works</a>)
+  <strong>New in 0.16.21:</strong> on Android your sculpt is saved the moment you switch away and comes back as it was (<a href="https://sculptforge.app/guide/projects.html#autosave-and-crash-recovery">how it works</a>)
 </p>
 
 <p align="center">

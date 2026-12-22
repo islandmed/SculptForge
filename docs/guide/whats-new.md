@@ -5,6 +5,22 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.21
+
+```features
+date: 2026-12-21
+tagline: On Android your sculpt is saved the moment you switch away and comes back as it was
+title: Android keeps your sculpt
+line: On Android, your sculpt is saved when you switch away and comes back as it was.
+action: guide:projects.md#autosave-and-crash-recovery
+```
+
+- **Add to a shelf shows where it went**: in the 2027 interface, **Add to the top shelf** (right-click or long-press a
+  control) puts it right after the tools, where you can see it, and it flashes; a folded shelf opens for it, and the
+  status line says when it sits under a button.
+- **Dynamic in the bar's More**: the 2027 bar's **More** has **Dynamic** (and its **Detail** while it is on), each
+  with a star that puts it on the bar. **Solo** has its own button beside the view buttons again.
+
 ## Version 0.16.20
 
 ```features
