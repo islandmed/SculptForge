@@ -82,11 +82,23 @@ deleted); otherwise the changes wait in Play Console until the owner clicks **Se
 also the first step of play.yml's `publish`, before any upload) and tests/android_play_upload_test.py fail without both params.
 
 A draft app (no reviewed release yet) with Managed publishing on answers that pair with 400 "Changes are sent for review automatically.
-The query parameter changesNotSentForReview must not be set." (runs 16009, 16010). Mode `internal` alone then retries ONCE with
-`changesInReviewBehavior=ERROR_IF_IN_REVIEW` only, after `guard_draft_app` on the same edit: production, beta, alpha and any other
-non-internal track hold no release, and internal holds exactly the uploaded version code; otherwise it exits 1 naming the track and codes
-and deletes the edit. Mode `production` never falls back (the first Production release goes through Play Console). `check_play_commit`
-allows that one flagless URL only as `e.commit_unheld()` under `if a.mode == "internal":` right after `guard_draft_app(...)`.
+The query parameter changesNotSentForReview must not be set." (runs 16009, 16010). Then the run **fails and nothing is sent**.
+
+A commit without the hold sends **every waiting change of the app** for review: the store listing, countries, store settings and app content
+too, not only the release (run 50993152543, 12-22: 11 of them went). The API has no call that lists those changes, so no check can know that
+none is waiting. Two ways on:
+
+- Wait until the app's first review is through: the hold works from then on.
+- Look at Play Console > Publishing overview. If everything waiting there may go to review (discard there what may not), run again with the input `send_all` =
+  `send all waiting changes for review`. Mode `internal` then retries ONCE with `changesInReviewBehavior=ERROR_IF_IN_REVIEW` only, after
+  `guard_draft_app` on the same edit: production, beta, alpha and any other non-internal track hold no release, and internal holds exactly the
+  uploaded version code; otherwise it exits 1 naming the track and codes and deletes the edit.
+
+Mode `production` never falls back (the first Production release goes through Play Console). `check_play_commit` allows that one flagless URL
+only as `e.commit_unheld()` under `if a.mode == "internal":` right after `require_send_all(a)` and `guard_draft_app(...)`, and
+`check_workflows.py` fails when play.yml fills `send_all` itself or gives it a default.
+
+**play.yml runs as the tag has it.** Tags up to v0.16.21 hold the old uploader, which sends everything without asking: never run it on them.
 
 ## Limits to know
 
