@@ -33,7 +33,7 @@ expect_value pivot_x > -0.001
 shot aimed
 
 # The labelled way back.
-click "Reset gizmo orientation##gizmo_reset_orient"
+click "Reset gizmo orientation##gizmo_reset_orient_c"
 expect_value gizmo_turned == 0
 expect_value gizmo_axis_y_y > 0.999
 expect_value can_undo == 0
