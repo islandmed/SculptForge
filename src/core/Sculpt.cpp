@@ -1600,6 +1600,12 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     if (mesh.micro) inkMesh_ = &mesh; // (Forge Ink: endStroke settles this mesh's kept strokes)
     // Morph: nothing without a target (Tool > Selection Sets > Morph Target); not on micro levels (no grid shapes).
     if (type == BrushType::Morph && (mesh.micro || !morphTarget(mesh))) return;
+    // Smooth moves each vertex along its normal from where the last dab left it: on a draft's stale normals the error feeds itself
+    // and a groove's walls are drawn into long strips (member chet9999: Predictive and Draft Strokes, Falloff -100). Never a draft.
+    if (draft_ && (type == BrushType::Smooth || type == BrushType::SmoothPeaks)) {
+        flushDraft(mesh, bvh);
+        draft_ = false;
+    }
     if (type == BrushType::Cloth) { // ClothBrush.cpp (no remeshing: the simulation keeps its own topology)
         dabCloth(mesh, bvh, p, sym);
         return;
