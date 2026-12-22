@@ -276,8 +276,14 @@ echo 'input: test batch' > "$go/9.0.1"
 # a red test of the release's words stops the stage before the push
 MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_NOTES_TEST='exit 1' scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "red notes tests passed"
 grep -q 'nothing was pushed' "$S/out.log" && [ ! -e "$S/mq.args" ] || fail "red notes tests: $(cat "$S/out.log")"
-MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_NOTES_TEST="touch $S/notes-ran" quiet scripts/release.sh 9.0.1 --stage
+# the strict speed checks: red (1), NOT RUN on a busy PC (1 through ctest), nothing matched (5) and an unreachable PC (3) all stop it there
+for rc in 1 3 5; do
+    MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_TIMING_TEST="exit $rc" scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a stage passed without green speed checks (exit $rc)"
+    grep -q 'the strict speed checks are not green.*nothing was pushed' "$S/out.log" && [ ! -e "$S/mq.args" ] || fail "speed checks, exit $rc: $(cat "$S/out.log")"
+done
+MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_NOTES_TEST="touch $S/notes-ran" STAGE_TIMING_TEST="touch $S/timing-ran" quiet scripts/release.sh 9.0.1 --stage
 [ -e "$S/notes-ran" ] || fail "--stage didn't run the notes tests"
+[ -e "$S/timing-ran" ] || fail "--stage didn't run the strict speed checks"
 staged=$(git rev-parse HEAD)
 # T0's stale_tree on the bump: the note it folded in is named as removed on purpose (from the bump's own list), and only that one
 [ "$(git log -1 --format=%b | grep '^Removed on purpose:')" = "Removed on purpose: changes/promote-test.md" ] || fail "the bump commit names: $(git log -1 --format=%B)"

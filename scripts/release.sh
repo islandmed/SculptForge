@@ -1039,6 +1039,18 @@ step_stage() {
         [ $nrc = 0 ] || [ $nrc = 3 ] || die "a test of What's New, the guide or the release notes failed (above); nothing was pushed" "fix the text or the test in the batch, then $(resume stage)"
         [ $nrc = 0 ] && ok "What's New, guide and release tests passed on ${sha:0:8}" || printf '   warning: %s\n' "the PC is unreachable: What's New, guide and release tests run with the full suite"
     fi
+    # The strict speed checks on the PC, alone (docs/testing-flow.md "Timing gate"), for this very commit: a reused suite above does not
+    # cover them. Red, a busy PC (NOT RUN) and an unreachable one all stop here: no release without one real run. A hotfix can't touch
+    # performance (its allowlist). STAGE_TIMING_TEST: another command, or empty for none, as STAGE_NOTES_TEST.
+    local timing=${STAGE_TIMING_TEST-} trc=0
+    [ -n "${STAGE_TIMING_TEST+x}" ] || [ -z "${STAGE_WITH-default}" ] || [ -n "$HOTFIX" ] ||
+        timing="SF_PC_HOST=sfwin SF_NO_CACHE=1 $HOME/Work/.sf/pc.sh . -L '^timing\$'"
+    if [ -n "$timing" ]; then
+        echo "   the strict speed checks: $timing" >&2
+        SF_PC_PRIO=1 bash -c "$timing" || trc=$?
+        [ $trc = 0 ] || die "the strict speed checks are not green on ${sha:0:8} (above: RED, NOT RUN on a busy PC, or the PC did not answer); nothing was pushed" "RED: fix the slowdown, never the limit. NOT RUN: quiet the PC, then $(resume stage)"
+        ok "strict speed checks green on ${sha:0:8} (the PC, alone)"
+    fi
     # The release's own suite goes first on the PC (pc.sh priority lane), not behind benches (0.11.14 waited for one).
     # A failed staging CI run gets one rerun of its failed jobs (merge-queue.sh wait_ci calls the exported infra_retry); a PC test that
     # failed, then passed on run.py's rerun is logged below. Red twice stays red, named.

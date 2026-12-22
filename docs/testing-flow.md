@@ -495,6 +495,19 @@ all one colour; the picture goes to `--ui-out` as `FAIL-cell-*.png`. A failing c
   (`SF_NIGHTLY_WIN=1`: it opens a window on that desktop), an idle and calibration check on the Windows desktop
   (`win.sh`). Every other app run is offscreen (`SDL_VIDEO_DRIVER=offscreen`). The summary goes to `~/Work/.sf/nightly/<date>.md`.
 
+## Timing gate
+
+`timing_gate` (tools/test/timing_gate.py, label `timing`) runs the strict speed checks where a time means something: the
+maintainers' PC, with nothing beside them. Today: the Smooth fold step on/off, Smooth along the mirror plane, and Quad Remesh of a
+small mesh, each at the limit in its test. `scripts/release.sh --stage` runs it for the exact commit it stages, before anything is
+pushed, also when the full suite of the batch is reused. By hand: `SF_PC_HOST=sfwin SF_NO_CACHE=1 ~/Work/.sf/pc.sh . -L '^timing$'`.
+
+- **Red** = over the limit: fix the slowdown, never the limit. No rerun, no cache.
+- **NOT RUN** = other programs used more than 2 cores (Windows' own counter, so programs outside WSL count too), or the load could
+  not be read. That is no pass: the stage stops until it has run once. It waits 3 minutes for a quiet machine first.
+- It is registered only on that PC, so a hosted runner never runs or judges it.
+- A new strict speed check: add its test's name to `TESTS` there.
+
 ## Speculative CI
 
 `~/Work/.sf/sfwatch.sh` runs in the background and tests every new commit as it lands. A worktree's HEAD gets T0
