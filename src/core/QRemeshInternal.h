@@ -75,12 +75,16 @@ struct PieceCheck {
     float farthest = 0.0f;  // the sculpt point farthest from the result
     float most = 0.0f;      // 99.9 % of the sculpt points lie within this
     size_t defects() const { return nonManifold + folded + zeroArea + strayOpen + extraShells; }
-    // Torn: not what anyone asked for, whatever the Target. Kept wide on purpose, so an ordinary result is never sent round
-    // twice: a few folded faces in a fine wrinkle and a rim a quad off pass (the 2M head at 25k-50k has both). Loose pieces,
-    // a hole, a tenth of the vertices as poles (the head at 100k: 9,652; a sound layout has a few hundred) do not.
+    // Torn: not what anyone asked for. Kept wide on purpose, so an ordinary result is never sent round twice; measured on
+    // the first run of this check over the test suite and the 2M head and bust:
+    //  - a thin blade's edge and a horn's tip fold right over by design, and sound results of either method carry a few
+    //    vertices with two fans and a few specks of their own (the legacy method on the head with Symmetry at 850k: 5 specks, 6
+    //    such vertices), so those count only in numbers no sound result had;
+    //  - torn ones are far beyond that: the head without Symmetry at 200k has 74 loose pieces, 418-644 stray open edges and
+    //    78,000 poles (a sound layout: a few hundred), at 400k 11,000 loose pieces.
     bool torn() const {
-        return extraShells > 0 || nonManifold > 0 || strayOpen > 0 || folded + zeroArea > 8 + faces / 2000 ||
-               (faces >= 20000 && poles > 64 + faces / 25) || farthest > 6.0f; // (a small Target on a grainy sculpt is mostly poles)
+        return extraShells > 2 + faces / 50000 || nonManifold > 16 + faces / 5000 || strayOpen > 8 || folded + zeroArea > 64 + faces / 50 ||
+               poles > 64 + faces / 25 || farthest > 6.0f;
     }
     bool betterThan(const PieceCheck& o) const {
         if (torn() != o.torn()) return !torn();

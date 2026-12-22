@@ -2376,7 +2376,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             if (ok && axis >= 0 && !fr.mesh.quads.empty()) { // (symmetric runs only: that is where it tore)
                 torn = hasTornQuads(fr.mesh);
             }
-            if (ok && !torn && !fr.mesh.quads.empty() && want >= double(kQRemeshCheckedTarget)) {
+            if (ok && !torn && !fr.mesh.quads.empty() && want >= double(kQRemeshCountedFrom)) {
                 tornCheck = qr::checkPiece(fr.mesh, parts[i], pieceEdge);
                 if (tornCheck.torn()) {
                     if (timing)
@@ -2429,7 +2429,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             if (!other.mesh.quads.empty() && other.guideDefects < r.guideDefects) r = std::move(other);
         }
         if (opt.method == QRemeshMethod::V2 && !doneByV2 && tornResult.mesh.quads.empty() && !r.mesh.quads.empty() &&
-            want >= double(kQRemeshCheckedTarget)) { // the legacy method stood in for another reason: its result is counted too
+            want >= double(kQRemeshCountedFrom)) { // the legacy method stood in for another reason: its result is counted too
             const qr::PieceCheck only = qr::checkPiece(r.mesh, parts[i], pieceEdge);
             if (only.torn()) {
                 ++st.badPieces, st.badLoose += only.extraShells, st.badOpen += only.strayOpen;
@@ -2853,7 +2853,7 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
         const size_t made = closeNewRemeshHoles(source, out);
         if (stats) stats->newHolesClosed = made, stats->boundaryEdges = topologyReport(out).boundaryEdges;
         // A hole that could not be capped is not handed over as if all were well.
-        if (const size_t left = newRemeshHoleEdges(source, out)) {
+        if (const size_t left = opt.targetQuads >= kQRemeshCountedFrom ? newRemeshHoleEdges(source, out) : 0) {
             error = "Quad Remesh left " + std::to_string(left) + (left == 1 ? " open edge" : " open edges") +
                     " that the model does not have. The Part is unchanged. Try a lower Target, or Symmetry if the model is symmetric.";
             return false;

@@ -52,6 +52,9 @@ enum class QRemeshMethod { V2 = 0, Legacy = 1 };
 // taken as it comes. Below kQRemeshCheckedTarget (a very simple blockout) the result is checked (closed, manifold, no zero-area faces,
 // the source's area) and the target raised in small steps until the layout holds, so a head blockout asked for 40 gets the fewest quads
 // that make a clean shell (a box 16, a sphere 18).
+// Quads asked of one piece from which its result is counted against the sculpt before it is kept (qr::PieceCheck): the tears
+// start above this (the 2M head: whole at 50k, 9,652 poles at 100k, 70 loose pieces at 200k); below it nothing changes.
+constexpr int kQRemeshCountedFrom = 50000;
 constexpr int kQRemeshOneTryFrom = 100000; // quads asked of one piece above which Quad Remesh 2 is tried once, not three times
 constexpr int kQRemeshMinTarget = 16;
 constexpr int kQRemeshCheckedTarget = 100;

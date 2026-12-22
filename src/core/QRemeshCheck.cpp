@@ -159,15 +159,17 @@ PieceCheck checkPiece(const QuadMesh& m, const WorkMesh& piece, float h) {
             if (own.empty() || !own.closestPoint(0.5f * (m.P[a] + m.P[b]), 3.0f * h, hit)) ++c.strayOpen;
         }
     }
-    // The sculpt's points against the result (up to ~100k of them, evenly through the piece).
+    // The sculpt against the result: the middles of up to ~100k of the piece's triangles, evenly through it (not its
+    // points: the list can hold other pieces' too).
     TriangleBVH result;
     result.build(m.P, std::move(T));
-    const size_t stride = std::max<size_t>(1, piece.P.size() / 100000), count = piece.P.size() / stride;
+    const size_t stride = std::max<size_t>(1, piece.T.size() / 100000), count = piece.T.size() / stride;
     std::vector<float> d(count, 0.0f);
     poolFor(count, [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) {
             SurfaceHit hit;
-            const vec3 p = piece.P[i * stride];
+            const glm::uvec3 t = piece.T[i * stride];
+            const vec3 p = (piece.P[t.x] + piece.P[t.y] + piece.P[t.z]) / 3.0f;
             d[i] = result.closestPoint(p, 1e30f, hit) ? glm::distance(p, hit.position) : 1e30f;
         }
     }, 4096);
