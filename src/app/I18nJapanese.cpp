@@ -9698,7 +9698,7 @@ constexpr Entry kJapanese[] = {
     {"Unmasked centre",
      "非マスク領域の中心"},
     {"Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass (where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
-     "ピボットが自動で配置される位置です。非マスク領域の中心(移動対象の中心、デフォルト)、重心(表面が釣り合う位置)、マスク領域の中心(マスク領域の中央)、マスク境界の中心(マスク領域と自由領域が接する輪の中央)。Alt+ドラッグやAlt+クリックで手動配置もでき、リセットで元に戻せます。"},
+     "ピボットが自動で配置される位置です。非マスク領域の中心(移動対象の中心、デフォルト)、重心(表面のバランスが取れる位置)、マスク領域の中心(マスク領域の中央)、マスク境界の中心(マスク領域と自由領域が接する輪の中央)。Alt+ドラッグやAlt+クリックで手動配置もでき、リセットで元に戻せます。"},
 };
 
 } // namespace
