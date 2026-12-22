@@ -68,3 +68,4 @@ tool/tool.remesh/Coarse  # Voxel Remesh Resolution presets: shortcuts for the Re
 tool/tool.remesh/Medium  # (same)
 tool/tool.remesh/Fine  # (same)
 tool/tool.remesh/Very fine  # (same)
+script/Set up a provider  # opens Preferences > AI (shown only with no provider set up), not a setting

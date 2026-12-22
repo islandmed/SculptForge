@@ -1,0 +1,82 @@
+# "Write a script for me" (app/PanelScriptWizard.cpp): hidden without the artist's own provider, never runs on its
+# own, two clicks before a script runs, warnings ask every time, Save makes a new file. script_stub stands in for
+# the provider: nothing reaches the network.
+run ui_look look=classic layout=classic newer_rows=true
+run new_sphere subdivisions=2
+click "Preferences##palette.preferences"
+click "Scripts##preferences.scripts"
+click "Enable Python scripts##prefs.python"
+expect_value python_enabled == 1
+key escape
+
+# The Free provider isn't the artist's own: a line and a labelled way to set one up, no wizard button.
+click "Script##palette.script"
+expect_text needs your own AI provider
+expect_not "Write a script for me...##wizard.open"
+shot wizard_no_provider
+click "Set up a provider##wizard"
+click "##provider"
+click "Ollama (this computer)"
+key escape
+
+click "Script##palette.script"
+click "Write a script for me...##wizard.open"
+expect_text "Sends to: localhost:11434"
+script_stub $SCRIPT_DIR/data/ai_script_wizard/spheres.md
+type "##wizard.request" "add a level of detail"
+click "Write##wizard"
+wait_idle 10
+expect_text Smooths the sphere
+# Written, not run.
+expect_value triangles == 320
+expect_value python_loads == 0
+shot wizard_script
+
+# The first Run ever asks; the second click runs it as one undo step.
+click "Run##wizard"
+expect_text "This runs code on your computer."
+expect_value triangles == 320
+shot wizard_confirm
+click "Yes, run it##wizard"
+expect_value triangles == 1280
+run undo
+expect_value triangles == 320
+# A script with no warning asks only once.
+click "Run##wizard"
+expect_value triangles == 1280
+
+# One with a warning asks every time.
+script_stub $SCRIPT_DIR/data/ai_script_wizard/warns.md
+type "##wizard.request" "list my files"
+click "Write##wizard"
+wait_idle 10
+expect_text Imports os
+expect_value triangles == 1280
+shot wizard_warning
+click "Run##wizard"
+expect_value triangles == 1280
+click "Don't run##wizard"
+click "Run##wizard"
+click "Yes, run it##wizard"
+expect_value triangles == 5120
+click "Run##wizard"
+expect_value triangles == 5120
+click "Don't run##wizard"
+
+# Save: a new file in the Scripts folder, never over one.
+click "Save to Scripts##wizard"
+expect_text Saved as my script.py
+wait_real 2.5 # the Scripts folder is listed again at most every two seconds
+expect_value python_scripts_listed == 1
+click "Save to Scripts##wizard"
+expect_text already there
+script_stub off
+
+# Gone with Python forbidden, and gone with AI off.
+run ui_policy json="{\"format\":\"sculptforge-policy\",\"version\":1,\"python\":{\"scripts\":\"never\"}}"
+expect_not "Run##wizard"
+run ui_policy json=""
+run ui_policy json="{\"format\":\"sculptforge-policy\",\"version\":1,\"ai\":{\"enabled\":false}}"
+expect_not "Run##wizard"
+expect_not "Write a script for me...##wizard.open"
+run ui_policy json=""

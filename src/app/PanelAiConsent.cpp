@@ -67,7 +67,8 @@ bool App::askToSend(const ai::SendTarget& target, SendPanel panel, std::function
         });
     }
     if (panel == SendPanel::BrushLab) showBrushLab_ = true;
-    else showImageTo3D_ = true;
+    else if (panel == SendPanel::Generate3D) showImageTo3D_ = true;
+    else openScriptWizard();
     status_ = "Nothing sent yet: " + target.label + " asks first (in the panel)";
     return false;
 }
@@ -114,7 +115,9 @@ void App::drawSendNotice(SendPanel panel) {
         const float w = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2.0f;
         bool close = false;
         std::function<void()> retry;
-        if (ui::AccentButton(tr(panel == SendPanel::Generate3D ? "Allow and generate##send" : "Allow and create##send"),
+        if (ui::AccentButton(tr(panel == SendPanel::Generate3D   ? "Allow and generate##send"
+                              : panel == SendPanel::BrushLab ? "Allow and create##send"
+                                                             : "Allow and write##send"),
                               ImVec2(-1, 0))) {
             rememberSend(t.id, true);
             retry = sendNotice_->retry;
@@ -125,8 +128,8 @@ void App::drawSendNotice(SendPanel panel) {
         ImGui::BeginDisabled(!localProbed_);
         if (ImGui::Button(found ? tr("Use local instead##send") : tr("Set up local##send"), ImVec2(w, 0))) {
             if (!found) {
-                guide_.open(panel == SendPanel::BrushLab ? "brush-lab.md#run-a-model-on-your-own-computer"
-                                                         : "generate-3d.md#comfyui-your-own-server");
+                guide_.open(panel == SendPanel::Generate3D ? "generate-3d.md#comfyui-your-own-server"
+                                                           : "brush-lab.md#run-a-model-on-your-own-computer");
             } else {
                 ai::AiSettings saved = aiSettingsPath_.empty() ? aiSettings_ : ai::AiSettings::load(aiSettingsPath_);
                 if (localFound_ == "comfyui") {

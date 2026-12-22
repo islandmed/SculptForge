@@ -154,6 +154,33 @@ bool AiLinkPolicy::reachable(const std::string& path) const {
     return std::any_of(picked.begin(), picked.end(), [&](const std::string& k) { return isShare(k) && toPath(k).root_name() == root; });
 }
 
+bool AiLinkPolicy::sceneOnly(const Command& cmd, const Args& written) const {
+    if (classify(&cmd, cmd.name, {}).verdict != AiVerdict::Allow) return false;
+    // Files, by link/AiFiles.h. A name that may also be a file (an alpha, an insert set) and a text the table doesn't
+    // know are fine only when not given, or written out as a plain name.
+    for (const ParamSpec& p : cmd.params) {
+        if (p.type != ParamSpec::Type::String) continue;
+        const AiFileUse use = aiFileUse(cmd.name, p.name, written);
+        if (use == AiFileUse::None) continue;
+        const bool named = p.name == "alpha" || p.name == "set";
+        if (!named && use != AiFileUse::Unknown) return false;
+        const auto it = written.find(p.name);
+        if (it == written.end()) continue;
+        const std::string* v = std::get_if<std::string>(&it->second);
+        if (!v) return false;
+        if (named ? !isPlainName(p.name, *v) : looksLikePath(*v) || !plainText(*v)) return false; // (as live mode judges it)
+    }
+    // (asks classify() has no need of: an AI tool's call is logged and shown, a script's is not)
+    static const char* const kFamilies[] = {
+        "brush_", "pack_",  "macro_",  "plugin_", "ui_",        "render",     "still_render", "turntable", "unreal_",    "bridge_",
+        "blender_", "maya_", "max_",   "live_",   "image_",     "text_to_",   "comfyui",      "ai_",       "set_perf",   "set_multi",
+        "performance_", "save", "load", "export", "import",     "open",       "_send",        "_receive",  "_detect",    "_generate",
+        "capture_", "vdm_",  "hdri",   "litsphere", "cutter_",  "stencil_",   "reference",    "pose_save", "splat_train", "run"};
+    for (const char* f : kFamilies)
+        if (cmd.name.find(f) != std::string::npos) return false;
+    return true;
+}
+
 bool AiLinkPolicy::allowedPath(const std::string& path) const {
     if (!reachable(path)) return false;
     const fs::path p = resolved(path, projectDir);

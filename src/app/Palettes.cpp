@@ -1426,6 +1426,7 @@ void App::drawPalette_Script() {
     actionRow(*this, {"ui.console"});
     actionRow(*this, {"script.run_file"});
     actionRow(*this, {"script.copy_session", "script.clear_console"});
+    drawScriptWizardEntry(); // (PanelScriptWizard.cpp)
     drawPythonScripts(); // the .py files in the Scripts folder (PanelPython.cpp)
     if (!any)
         hint(*this, "Every action is a script command: run them with --script \"subdivide; remesh resolution=200\" or the "

@@ -3872,7 +3872,7 @@ enum class StepVerb { None,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart,
-    RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
+    RecoveryFolder, GeneratorStub, ScriptStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
@@ -3971,6 +3971,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"restart", StepVerb::Restart},
         {"recovery_folder", StepVerb::RecoveryFolder},
         {"generator_stub", StepVerb::GeneratorStub},
+        {"script_stub", StepVerb::ScriptStub},
         {"env", StepVerb::Env},
         {"run", StepVerb::Run},
         {"run_fails", StepVerb::RunFails}, {"python_startup", StepVerb::PythonStartup},
@@ -6055,6 +6056,22 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             app_.findRecovery();
         });
         wait(0.6f);
+        break;
+    }
+    case StepVerb::ScriptStub: { // script_stub FILE|off: the script wizard's reply, instead of any provider
+        if (!need(1)) return false;
+        std::string path = restOf(lineText_, 1);
+        if (const size_t at = path.find("$SCRIPT_DIR"); at != std::string::npos) path.replace(at, 11, scriptDir_);
+        std::string reply;
+        if (path != "off") {
+            std::ifstream f(path, std::ios::binary);
+            reply.assign(std::istreambuf_iterator<char>(f), {});
+            if (reply.empty()) {
+                error = "script_stub: nothing in " + path;
+                return false;
+            }
+        }
+        run([this, reply] { app_.scriptStub_ = reply; });
         break;
     }
     case StepVerb::GeneratorStub: {

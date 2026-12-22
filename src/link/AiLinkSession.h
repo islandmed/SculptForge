@@ -76,6 +76,9 @@ struct AiLinkPolicy {
     bool reachable(const std::string& path) const;
     // `cmd` null: a live-window tool (viewport_image, view_set...), always allowed.
     AiDecision classify(const Command* cmd, const std::string& name, const Args& args) const;
+    // A command that changes the scene and nothing else: no ask by classify(), no file parameter, not of a family that
+    // reaches files, the network, other programs, the library or preferences (the script wizard's sf.run warning).
+    bool sceneOnly(const Command& cmd, const Args& written = {}) const;
     // Never offered to an AI tool: installing / switching packs and the AI switch stay the user's.
     static bool hidden(const std::string& name);
     // True when `path` is inside the project folder, is a picked file, or is inside a picked folder.

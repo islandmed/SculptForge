@@ -77,7 +77,8 @@
       "Console##ui.console",
       "Run script file...##script.run_file",
       "Copy session as script##script.copy_session",
-      "Clear console##script.clear_console"
+      "Clear console##script.clear_console",
+      "Set up a provider##wizard"
     ]
   },
   "shelves": {

@@ -56,6 +56,14 @@ void App::runPythonFile(const std::string& path) {
     else if (r == PythonScripting::Result::Error) status_ = std::string(name.begin(), name.end()) + " stopped with an error (see the console)";
 }
 
+void App::runPythonText(const std::string& source) {
+    if (!layout_.consoleOpen) setConsoleOpen(true);
+    console_.print(Console::Kind::Command, "Running the script from Write a script for me");
+    const PythonScripting::Result r = python().runText(source);
+    if (r == PythonScripting::Result::Ok) status_ = "Ran the script";
+    else if (r == PythonScripting::Result::Error) status_ = "The script stopped with an error (see the console)";
+}
+
 void App::drawPythonPrefs() {
     PythonScripting& py = python();
     std::string why;

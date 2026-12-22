@@ -1057,7 +1057,7 @@ private:
     void drawAiStudioPrefs(); // Preferences > AI: what the studio's policy manages, the studio sign-in, the audit log
     // The first-use notice (PanelAiConsent.cpp, ai/Consent.h): before the first request to a third-party AI host the
     // panel says what is sent, to whom and who pays; nothing goes until Allow (remembered per service in ai.json).
-    enum class SendPanel { BrushLab, Generate3D };
+    enum class SendPanel { BrushLab, Generate3D, ScriptWizard };
     // True when TARGET may be sent to now. Otherwise the notice opens in PANEL (or the studio's "no" goes to the
     // status line) and RETRY runs after Allow or Use local instead.
     bool askToSend(const ai::SendTarget& target, SendPanel panel, std::function<void()> retry);
@@ -1098,6 +1098,17 @@ private:
     void drawPythonScripts();      // the Script palette's list of the Scripts folder
     void drawPythonPanel(python::UiPanel& panel); // a script's panel (sf.ui.panel), a section of the Script palette
     void runPythonFile(const std::string& path);
+    // ---- "Write a script for me" (PanelScriptWizard.cpp, ai/ScriptWizard.h) ----
+    std::shared_ptr<struct ScriptWizardUi> wizard_;
+    std::string scriptStub_; // UI tests (script_stub): the reply, instead of any provider
+    bool scriptWizardOffered();
+    void openScriptWizard();
+    void drawScriptWizardEntry();
+    void drawScriptWizard();
+    void sendScriptRequest();
+    bool scriptWizardBusy() const;
+    static bool scriptWizardBuilt(); // not in phone, tablet or store builds
+    void runPythonText(const std::string& source); // exactly this text, as one undo step
     std::unique_ptr<PythonScripting> python_;
     void aiLinkDisconnect(const std::string& why); // the kill switch: closes the connection now
     void aiLinkPicked(const std::string& path);    // a file the user chose: an AI tool may use it without asking

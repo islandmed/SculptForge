@@ -172,6 +172,12 @@ HttpResponse getOnce(const std::string& method, const std::string& url, const st
 
 } // namespace
 
+namespace {
+thread_local int gNoRedirects = 0;
+}
+NoRedirects::NoRedirects() { ++gNoRedirects; }
+NoRedirects::~NoRedirects() { --gNoRedirects; }
+
 HttpResponse followRedirects(const std::string& url, const std::function<bool(const std::string&)>& allowed,
                              const std::function<HttpResponse(const std::string&, std::string&)>& once) {
     std::string current = url;
@@ -325,7 +331,7 @@ HttpResponse streamWin(const std::string& method, const std::string& url, const 
     }
     const int ms = timeoutSeconds * 1000;
     WinHttpSetTimeouts(session.h, ms, ms, ms, ms);
-    if (net::offlineMode()) { // studio mode: a redirect could leave the studio's list
+    if (net::offlineMode() || gNoRedirects) { // studio mode: a redirect could leave the studio's list; or NoRedirects
         DWORD never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
         WinHttpSetOption(session.h, WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof never);
     }
@@ -540,7 +546,7 @@ HttpResponse httpRequestStream(const std::string& method, const std::string& url
     } else {
         curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
     }
-    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, net::offlineMode() ? 0L : 1L); // studio mode: no redirects off its list
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, net::offlineMode() || gNoRedirects ? 0L : 1L); // studio mode: no redirects off its list
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeCallback);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);

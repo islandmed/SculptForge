@@ -27,6 +27,22 @@ other programs. SculptForge doesn't limit it, the way your system's own Python d
 To share tools with people you don't know, make a [plugin](packs-and-macros.md) instead: plugins run sandboxed, with no
 access to your files or the network.
 
+## Write a script for me
+
+Describe what you want in plain words ("make 20 random spheres on a grid") and your AI provider writes the script.
+**File > Script > Write a script for me...** (or <kbd>F3</kbd>).
+
+It needs your own provider in **Edit > Preferences > AI > Provider**: a key, or a model on your computer (Ollama, LM
+Studio), which works offline. The free provider isn't used for scripts. The window names the server it sends to; a server
+on someone else's computer asks before the first request. Only your words, the model's earlier replies and SculptForge's
+own script reference are sent: no files, mesh, paths or names from your scene. A small local model needs a context of
+about 8,000 tokens or more.
+
+**Nothing runs on its own.** Read the script (you can edit it), then press **Run** and confirm, or **Save to Scripts**
+under a new name. The model's description is its own words, not a check. SculptForge lists what it notices a script
+reaching for (files, the network, other programs); it can miss things, so no list doesn't mean the script is harmless. A
+script with warnings asks every time you run it. Desktop only.
+
 ## The console's Python mode
 
 Open the console (<kbd>`</kbd>) and click **Python** in its header. Two names are ready:

@@ -56,6 +56,16 @@ NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch", "return", "sizeof", "d
 # Struct tables whose fields are shown through tr(): table name -> field indices (a nested {...} field: each literal).
 # Strings tr() gets from a variable the search can't follow: the code that picks them, then the strings.
 DYNAMIC = {
+    "ai/ScriptWizard.cpp warnings and errors (PanelScriptWizard.cpp)": [
+        "Has hidden characters", "Has code out of view (a very long line or a big gap): scroll to read all of it",
+        "Tells Python to read the text as %s, not as shown", "Doesn't read as Python, so this list may miss things",
+        "Imports %s", "Imports a file from the Scripts folder", "Imports everything (*), so names can mean anything",
+        "Runs a command under another name", "Has names with letters that can look like others: %s",
+        "Uses %s, which can reach files, other programs or Python itself",
+        "Runs the command %s, which can do more than change the scene", "Runs a command whose name can't be read here",
+        "your script description", "The model sent no script. Try saying it another way.",
+        "The script was cut off before its end.", "The script is too long (over 64 KB).", "The model declined this request.",
+        "A script with that name is already there: pick another name"],
     "PanelNoise.cpp noise types and presets": ["Bumps", "Ridges", "Cells", "Alpha", "Fine Pores", "Wrinkles", "Rough Stone",
                                                "Pebbles", "Hammered"],
     "Input.cpp along-normal key": ["With Alt", "With Ctrl"],

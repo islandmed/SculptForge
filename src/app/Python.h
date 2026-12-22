@@ -46,6 +46,10 @@ public:
     Result runLine(const std::string& line); // console (More: a block is open, send its next line)
     void cancelLine();
     Result runFile(const std::string& path); // a .py file
+    Result runText(const std::string& source); // the script wizard's editor, exactly as shown
+    // The wizard's "this runs code on your computer" was answered once (python.json).
+    bool wizardAcked() const;
+    void ackWizard();
     std::vector<std::string> complete(const std::string& text);
 
     // The Scripts folder (Documents/SculptForge/Scripts) and the .py files in it, sorted (re-read at most every
@@ -109,6 +113,7 @@ private:
     std::string version_;
     std::string loadError_; // why the host didn't load (said once per attempt)
     mutable int enabled_ = -1; // -1: python.json not read yet
+    mutable bool wizardAck_ = false;
     mutable std::vector<std::pair<std::string, std::string>> startup_; // Run at start-up: path, SHA-256
     bool startupRan_ = false;
     std::set<std::string> changed_; // ticked scripts that changed since: they didn't run

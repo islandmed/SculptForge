@@ -1241,7 +1241,7 @@ void wakeMainLoop() {
 
 bool App::backgroundBusy() const {
     auto running = [](const auto& f) { return f.valid() && f.wait_for(std::chrono::seconds(0)) != std::future_status::ready; };
-    return running(pendingBrush_) || running(localProbe_) || running(pendingGenerator_) || running(pendingBase_) || running(pendingModels_) || running(pendingUnreal_) ||
+    return scriptWizardBusy() || running(pendingBrush_) || running(localProbe_) || running(pendingGenerator_) || running(pendingBase_) || running(pendingModels_) || running(pendingUnreal_) ||
            running(pendingComfyCheck_) || galleryBusy() || thumbs_.busy() || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ ||
            bakeBusy() || qremesh_ || voxelRemesh_ || updateJob_ || splatTrainBusy() || stillRenderBusy() || renderBridgeBusy() || sculptableBusy() || phoneBusy() || uvEditorBusy() ||
            renderer_.environmentPending() || meshMapsBusy();
@@ -4941,6 +4941,7 @@ void App::drawUi() {
         drawGarments();    // Tool > Garments > Pattern (PanelGarments.cpp)
         drawNoiseWindow(); // Tool > Reshape > Noise > Make Noise (PanelNoise.cpp)
         drawDisplaceWindow(); // Tool > Reshape > Displacement Map (PanelDisplace.cpp)
+        drawScriptWizard();   // File > Script > Write a script for me (PanelScriptWizard.cpp)
         drawTimelineUi();  // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
         drawEdges(); // after the strips (the History strip's buttons stay over the top edge: Shell.cpp)
     }

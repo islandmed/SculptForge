@@ -66,6 +66,13 @@ struct MultipartField {
 // Builds the body; `contentTypeHeader` receives the matching "Content-Type: multipart/form-data; boundary=..." header.
 std::string multipartBody(const std::vector<MultipartField>& fields, std::string& contentTypeHeader);
 
+// While one is alive, httpRequest on this thread follows no redirect: a 3xx comes back as it is. For requests whose
+// key or body must go to the address given and nowhere else.
+struct NoRedirects {
+    NoRedirects();
+    ~NoRedirects();
+};
+
 // Every request this process started (tests: the AI switch sends nothing while it is off).
 uint64_t httpRequestCount();
 void resetHttpRequestCount(); // (the warm UI test server, between scripts: app/UiServe.h)

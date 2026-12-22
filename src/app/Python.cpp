@@ -180,6 +180,7 @@ void PythonScripting::readPrefs() const {
     std::string err;
     if (!f || !Json::parse(std::string((std::istreambuf_iterator<char>(f)), {}), j, err)) return;
     enabled_ = j["enabled"].asBool(false) ? 1 : 0;
+    wizardAck_ = j["wizardAck"].asBool(false);
     if (j["startup"].isArray())
         for (size_t i = 0; i < j["startup"].size(); ++i) {
             const Json& e = j["startup"][i];
@@ -192,6 +193,7 @@ void PythonScripting::savePrefs() const {
     if (path.empty()) return;
     Json j = Json::object();
     j.set("enabled", Json(enabled_ == 1));
+    if (wizardAck_) j.set("wizardAck", Json(true));
     Json list = Json::array();
     for (const auto& [p, sha] : startup_) {
         Json e = Json::object();
@@ -390,6 +392,22 @@ void PythonScripting::cancelLine() {
 
 PythonScripting::Result PythonScripting::runFile(const std::string& path) {
     return run([&] { return host_->runFile(path); });
+}
+
+PythonScripting::Result PythonScripting::runText(const std::string& source) {
+    if (!enabled()) return Result::Unavailable;
+    return run([&] { return host_->runSource(source, "script_wizard.py"); });
+}
+
+bool PythonScripting::wizardAcked() const {
+    if (enabled_ < 0) readPrefs();
+    return wizardAck_;
+}
+
+void PythonScripting::ackWizard() {
+    if (enabled_ < 0) readPrefs();
+    wizardAck_ = true;
+    savePrefs();
 }
 
 bool PythonScripting::timerWake(double& inSeconds) const { return host_ && host_->timerDue(inSeconds) && enabled(); }

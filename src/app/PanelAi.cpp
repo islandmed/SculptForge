@@ -168,6 +168,15 @@ void App::registerAiActions() {
          "Brush Lab: describe a brush in words and AI builds it; tweak the recipe with sliders.");
     flag("ui.generate3d", "Generate 3D", ICON_LC_WAND_SPARKLES, "Generate", &showImageTo3D_,
          "Turn an image or a description into a sculptable model (Hugging Face, fal.ai, Meshy, ComfyUI or offline).");
+    Action wizard; // File > Script > Write a script for me (PanelScriptWizard.cpp)
+    wizard.id = "ui.script_wizard";
+    wizard.label = "Write a script for me...";
+    wizard.icon = ICON_LC_SPARKLES;
+    wizard.palette = "Script";
+    wizard.description = "Describe it in plain words; your AI provider writes a Python script that you read, then run.";
+    wizard.run = [this] { openScriptWizard(); };
+    wizard.enabled = [this] { return scriptWizardOffered(); };
+    if (scriptWizardBuilt()) actions_.add(std::move(wizard));
     // Help > Connect an AI tool (PanelConnectAi.cpp): not when a studio's policy turns AI tools (MCP) off.
     if (!policy::mcpAllowed()) return;
     Action connect;
@@ -205,6 +214,7 @@ void App::applyAiFeatures(bool on, bool save) {
         for (const std::string& name : ai::aiCommandNames()) actions_.removePrefix("cmd." + name);
         actions_.removePrefix("ui.brush_lab");
         actions_.removePrefix("ui.generate3d");
+        actions_.removePrefix("ui.script_wizard");
         actions_.removePrefix("help.connect_ai");
         showConnectAi_ = false;
         showBrushLab_ = false;
