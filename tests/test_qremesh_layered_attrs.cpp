@@ -6,6 +6,9 @@
 // symmetry, each held to what the one-map method gives on the same Part. Small layouts keep it quick, as in test_qremesh_layered.cpp.
 #include "TestHarness.h"
 
+#include "core/KeepMasked.h"
+#include "core/Commands.h"
+#include "core/Document.h"
 #include "core/Primitives.h"
 #include "core/QRemesh.h"
 #include "core/QRemeshInternal.h"
@@ -20,6 +23,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -523,4 +527,72 @@ TEST(qremesh_layered_attrs_invariant_piece_check_counts) {
     size_t calls = 0;
     qr::checkPiece(clean, piece, surface, h, [&](float) { return ++calls < 3; });
     CHECK(calls == 3);
+}
+
+// Keep Masked with a refined layout: the masked triangles stay bit for bit where they were, the quads join them without an opening.
+TEST(qremesh_layered_attrs_invariant_keep_masked) {
+    Mesh src = bumpySphere();
+    src.ensureMask();
+    for (size_t v = 0; v < src.vertexCount(); ++v) src.mask[v] = src.positions[v].y > 0.4f ? 1.0f : 0.0f;
+    const auto at = [](const Mesh& m, uint32_t v) { return std::tuple(m.positions[v].x, m.positions[v].y, m.positions[v].z); };
+    const std::vector<uint8_t> keep = keepMaskedTriangles(src);
+    std::set<std::tuple<float, float, float>> kept;
+    for (size_t t = 0; t < src.triangleCount(); ++t)
+        for (int k = 0; k < 3 && keep[t]; ++k) kept.insert(at(src, src.triangles[t][k]));
+    CHECK(kept.size() > 500);
+    Document doc = sf::test::makeDoc(src);
+    QRemeshCommandPlan plan;
+    QRemeshCommandResult done;
+    std::string error;
+    CHECK(planQRemeshCommand(doc, {{"target", double(kTarget)}, {"keep_masked", true}}, plan, error));
+    plan.options.layoutQuads = kLayout;
+    const bool ok = runQRemeshCommand(plan, done, error, {});
+    if (!ok) std::printf("  %s\n", error.c_str());
+    CHECK(ok);
+    CHECK(done.stats.layeredPieces == 1);
+    for (uint32_t v = 0; v < done.out.vertexCount(); ++v) kept.erase(at(done.out, v));
+    const TopologyReport topo = topologyReport(done.out);
+    std::printf("  %zu kept points lost, %zu open edges, %zu non-manifold%s\n", kept.size(), topo.boundaryEdges, topo.nonManifoldEdges, done.notes.c_str());
+    CHECK(kept.empty());
+    CHECK(topo.boundaryEdges == 0 && topo.nonManifoldEdges == 0);
+}
+
+// Two separate pieces in the Part come back as two, each closed, with its own face group and paint; another Part is left alone.
+TEST(qremesh_layered_attrs_invariant_pieces_and_parts) {
+    Mesh src = bumpySphere();
+    const uint32_t nv = uint32_t(src.vertexCount()), nt = uint32_t(src.triangleCount());
+    for (uint32_t v = 0; v < nv; ++v) src.positions.push_back(src.positions[v] + glm::vec3(4.0f, 0.0f, 0.0f));
+    for (uint32_t t = 0; t < nt; ++t) src.triangles.push_back(src.triangles[t] + glm::uvec3(nv));
+    src.quadPartners.clear();
+    src.rebuildTopology();
+    src.recomputeAllNormals();
+    src.ensureColors(), src.ensureFaceGroups();
+    for (uint32_t v = 0; v < src.vertexCount(); ++v) src.colors[v] = v < nv ? glm::vec3(1, 0, 0) : glm::vec3(0, 0, 1);
+    for (uint32_t t = 0; t < src.triangleCount(); ++t) src.facegroups[t] = t < nt ? 3 : 7;
+    Document doc = sf::test::makeDoc(src);
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}, {"name", std::string("Box")}, {"size", 0.5}}).ok);
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    CHECK(doc.partCount() == 2 && doc.mesh.triangleCount() == 2 * nt);
+    const std::vector<glm::vec3> other = doc.partMesh(1).positions;
+    QRemeshCommandPlan plan;
+    QRemeshCommandResult done;
+    std::string error;
+    CHECK(planQRemeshCommand(doc, {{"target", 2.0 * kTarget}, {"keep_groups", true}}, plan, error));
+    plan.options.layoutQuads = kLayout;
+    CHECK(runQRemeshCommand(plan, done, error, {}));
+    CHECK(done.stats.layeredPieces == 2);
+    CHECK(finishQRemeshCommand(doc, plan, std::move(done)).ok);
+    CHECK(doc.partCount() == 2 && doc.partMesh(1).positions == other);
+    const Mesh& m = doc.mesh;
+    CHECK(topologyReport(m).boundaryEdges == 0);
+    size_t wrong = 0, sides[2] = {0, 0};
+    for (uint32_t t = 0; t < m.triangleCount(); ++t) {
+        const bool right = middle(m, t).x > 2.0f;
+        ++sides[right];
+        wrong += m.facegroupAt(t) != (right ? 7u : 3u) || glm::distance(m.colors[m.triangles[t].x], right ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0)) > 1e-3f;
+    }
+    std::printf("  %zu and %zu triangles, %zu with the other piece's group or paint\n", sides[0], sides[1], wrong);
+    CHECK(wrong == 0);
+    CHECK(std::abs(double(sides[0]) - double(sides[1])) < 0.05 * double(sides[0]));
 }
