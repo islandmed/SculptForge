@@ -3,12 +3,14 @@
 AI
 Kelvinlet
 PNG
+GIF
 JPG
 Rgb
 Mask Pen
 Lasso Mask
 Rectangle Mask
 Circle Mask
+Polyline Mask
 Select Rectangle
 Select Lasso
 Select Circle
@@ -21,6 +23,7 @@ VDM
 SpaceMouse
 Lit Sphere
 PBR
+HDRI
 %.0f / %.0f ms, %.0f / %.0f px
 %.0f ms
 %.1f ms
@@ -33,6 +36,7 @@ COLMAP
 Esc
 Hunyuan3D 3.1 Pro (Tencent)
 Meshy 6
+Meshy 7.5
 Rodin 2.5 (Hyper3D)
 Unreal Engine
 Unreal, Unity, Godot, Blender, three.js
@@ -66,3 +70,10 @@ Adds File > Forge Deck: your phone becomes a control pad for the session (brush 
 Python
 EXR
 SFMK-...
+3ds Max
+# Forge Notes (PanelForgeNotes.cpp): the feature's name
+Forge Notes
+XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX
+ArtCraft
+SourceForge Rising Star project
+Parametric Head: GNM Head by Google, Apache-2.0.

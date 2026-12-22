@@ -12,6 +12,7 @@ wait_idle 30
 
 ui_scale 100
 wait_idle 10
+wait 2.0 # (a second F within 1.5 s would be the tight outline fit: frame_twice_tighter.sfui)
 key f
 wait_idle 5
 expect_value model_top_clear >= 0
@@ -21,6 +22,7 @@ shot s100
 
 ui_scale 150
 wait_idle 10
+wait 2.0 # (a second F within 1.5 s would be the tight outline fit: frame_twice_tighter.sfui)
 key f
 wait_idle 5
 expect_value model_top_clear >= 0
@@ -30,6 +32,7 @@ shot s150
 
 ui_scale 200
 wait_idle 10
+wait 2.0 # (a second F within 1.5 s would be the tight outline fit: frame_twice_tighter.sfui)
 key f
 wait_idle 5
 expect_value model_top_clear >= 0
@@ -45,6 +48,7 @@ expect_value library_open == 0
 wait_idle 5
 expect_value camera_shift_y < 0
 expect_value model_top_clear >= 0
+wait 2.0 # (a second F within 1.5 s would be the tight outline fit: frame_twice_tighter.sfui)
 key f
 wait_idle 5
 expect_value model_top_clear >= 0

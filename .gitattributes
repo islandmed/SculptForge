@@ -18,3 +18,5 @@ docs/guide/whats-new.md merge=union
 tests/data/hdri/* binary
 # Damaged files the fuzz found (tests/test_malformed_files.cpp): binary.
 tests/data/malformed/* binary
+# File > ArtCraft test models (tests/ui/artcraft_bridge.sfui): the truncated GLB must keep its exact bytes.
+tests/ui/data/artcraft/models/* binary

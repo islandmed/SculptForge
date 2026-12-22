@@ -8,6 +8,10 @@
 // An alpha-beta-gamma filter over the samples (position, velocity, acceleration; the gains of a critically
 // damped tracker), extrapolated with the acceleration damped, at most kMaxAhead seconds ahead. A pointer that
 // stops, or one that hasn't sent a sample for a while, predicts where it is.
+//
+// The prediction never goes past the real pen: it is held to the last two samples' own velocity times the look-ahead
+// (the filter's velocity and acceleration lag a sudden stop or a slow machine's uneven sample times, and extrapolated
+// from them the head overshot, then pulled back: the jelly cursor), and it only points the way the pen last moved.
 #pragma once
 
 #include <glm/glm.hpp>
@@ -27,9 +31,11 @@ public:
 
     void reset(glm::vec2 p, double t) {
         pos_ = p;
-        vel_ = acc_ = glm::vec2(0.0f);
+        vel_ = acc_ = seg_ = glm::vec2(0.0f);
         last_ = t;
         samples_ = 1;
+        rawP_ = p;
+        rawT_ = t;
     }
 
     void add(glm::vec2 p, double t) {
@@ -38,6 +44,12 @@ public:
             return;
         }
         const double dt = t - last_;
+        // The pen's own last step: between the last two samples at least kMinStep apart (no filter in it).
+        if (t - rawT_ >= kMinStep) {
+            seg_ = (p - rawP_) / float(t - rawT_);
+            rawP_ = p;
+            rawT_ = t;
+        }
         // Too soon after the last step: wait for the next one, which spans this sample's motion with its true time
         // (moving the position without the time would read as slower motion). predict() starts from the newest
         // sample its caller passes, so nothing is lost.
@@ -78,7 +90,13 @@ public:
         const float h = float(std::clamp(since, 0.0, kMaxAhead));
         // From the newest sample (not the filtered position, which trails it a little), with the motion the
         // filter sees; the acceleration counts half, since it is the noisiest part.
-        return latest + vel_ * h + 0.25f * acc_ * h * h;
+        glm::vec2 d = vel_ * h + 0.25f * acc_ * h * h;
+        // Not past the real pen: only the way its last step went, and no further than that step's speed carries it
+        // in h (a stopped pen, or samples repeating the same spot, predict where it is).
+        const float cap = glm::length(seg_) * h, len = glm::length(d);
+        if (cap < 1e-4f || glm::dot(d, seg_) <= 0.0f) return latest;
+        if (len > cap) d *= cap / len;
+        return latest + d;
     }
 
     glm::vec2 velocity() const { return vel_; }
@@ -86,6 +104,8 @@ public:
 
 private:
     glm::vec2 pos_{0.0f}, vel_{0.0f}, acc_{0.0f};
+    glm::vec2 seg_{0.0f}, rawP_{0.0f}; // the last step between samples (px / s); the sample it started from
+    double rawT_ = 0.0;
     double last_ = 0.0;
     int samples_ = 0;
 };

@@ -1,0 +1,13 @@
+# The guide's SpaceMouse section (Navigation) names the macOS probe (`--hid-probe`): the chapter opens and the
+# section is reachable from the page's outline.
+run ui_look look=classic layout=classic
+click "Help##palette.help"
+click "User Guide##help.guide"
+expect_value guide_open == 1
+# The contents list is long: Navigating the view is below the page edge until it is scrolled
+wheel_item "User Guide/Welcome to SculptForge" 0 -8
+click "User Guide/Navigating the view"
+expect_guide navigation.md
+expect "User Guide/SpaceMouse (experimental)##guide.sec.spacemouse-experimental"
+click "User Guide/SpaceMouse (experimental)##guide.sec.spacemouse-experimental"
+shot spacemouse_section

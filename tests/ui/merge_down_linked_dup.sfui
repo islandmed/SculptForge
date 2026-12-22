@@ -1,0 +1,23 @@
+# wacom (#members, beta.1): two cubes next to a sphere, Merge Down, then Linked Duplicate of the merged Part. The scene
+# keeps its triangle count (no extra piece), and the Parts list's link badge sits after the name, never over it.
+run new_sphere subdivisions=3 ; part_rename to=Sphere
+run part_append type=cube
+run part_rename to=Cube2
+run part_append type=cube
+run part_rename to=Cube3
+run transform translate=2.5,0,0
+expect_value parts == 3
+run part_select index=1
+click "Parts/Merge down..."
+wait 0.3
+shot merge-dialog
+click "Merge"
+wait 0.3
+expect_value parts == 2
+expect_value triangles == 55296
+click "Parts/Linked Duplicate##part.duplicate_linked"
+expect_value parts == 3
+expect_value linked_parts == 2
+key f
+wait 0.5
+shot merged-then-linked

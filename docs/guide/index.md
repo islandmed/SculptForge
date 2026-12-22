@@ -15,10 +15,11 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
 | Install it | [Install SculptForge](installing.md): downloads for Windows, macOS and Linux |
 | Set it up on Windows | [The Windows notes](installing.md#windows): SmartScreen, pen tablets (Windows Ink, Mouse mode), screen scaling |
 | Make your first sculpt | [Your first sculpt in 10 minutes](first-sculpt.md): a cute owl head from the default sphere |
+| Follow a lesson series | [Learn SculptForge](learn.md): short lessons, one skill each |
 | Start from a head or body | [Starter meshes](projects.md#start-from-a-starter-mesh): base meshes with clean quads, **File > New from Starter Mesh** |
 | Find your way around | [The interface](interface.md): the menus **File, Edit, Sculpt, Paint, Mesh, View, Render, Help**, the shelves and the Tool panel; [Navigating the view](navigation.md) |
 | Learn the brushes | [Sculpting and brushes](sculpting.md) |
-| Switch from another sculpting app | [Quick tour for experienced sculptors](quick-tour.md) (the Classic layout and keys) and the [Glossary](glossary.md) |
+| Switch from another sculpting app | [Coming from another sculpting app](coming-from-another-app.md), the [Quick tour for experienced sculptors](quick-tour.md) (the Classic layout and keys) and the [Glossary](glossary.md) |
 | Switch from Blender | [Blender keys](shortcuts.md#blender-keys), and [Working with Blender](blender.md) for the bridge add-on |
 | Fix a problem | [Troubleshooting](troubleshooting.md) |
 
@@ -28,6 +29,10 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
 
 1. [Welcome to SculptForge](welcome.md)
 2. [Your first sculpt in 10 minutes](first-sculpt.md)
+    - [Learn SculptForge: a lesson series](learn.md)
+    - [Lesson 1: View, brush and symmetry](learn-1-view-and-brush.md)
+    - [Lesson 2: Block out, then remesh](learn-2-block-out-remesh.md)
+    - [Coming from another sculpting app](coming-from-another-app.md)
 3. [What's new](whats-new.md)
 4. [Quick tour for experienced sculptors](quick-tour.md)
 5. [Install SculptForge on Windows, macOS and Linux](installing.md)
@@ -47,6 +52,7 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
     - [Linked Duplicates](linked-duplicates.md)
     - [Garments: sewing patterns at real size](garments.md)
 14. [Forge Spheres](forge-spheres.md)
+    - [Mannequins: posable figures](mannequins.md)
     - [Tube: draw in 3D space](tube.md)
     - [Scatter: copies over a surface](scatter.md)
 15. [Vertex Paint and materials](vertex-paint.md)
@@ -56,6 +62,7 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
     - [Fill layers, Mesh Maps and Material Recipes](fill-layers.md)
 19. [Sculpt layers and blend shapes](layers.md)
 20. [Facial shapes and live face](facial-shapes.md)
+    - [Parametric Head: a realistic head from sliders](parametric-head.md)
 21. [Subdivision levels](subdivision-levels.md)
     - [Edges: selecting edges for creases](edges.md)
     - [Polygon mode: modelling with points, edges and faces](polygon-mode.md)
@@ -80,9 +87,12 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
 33. [Baking normal and displacement maps](baking.md)
 34. [Exporting, Unreal and Bridge](exporting.md)
     - [Render with your renderer](render-bridge.md)
+    - [Forge Notes: client markup without a server](forge-notes.md)
 35. [Export presets](export-presets.md)
 36. [Working with Blender](blender.md)
 37. [Working with Maya](maya.md)
+    - [Working with 3ds Max](max.md)
+    - [Working with ArtCraft](artcraft.md)
 38. [Projects, autosave and Snapshots](projects.md)
 39. [Scripting and automation](scripting.md)
     - [Python scripting](python.md)
@@ -99,7 +109,8 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
 46. [Glossary](glossary.md)
 47. [Show SculptForge on Discord](discord.md)
 48. [Forge Deck (prototype)](forge-deck.md)
-49. [Support and membership](support.md)
+49. [The 2027 interface](preview-2027.md)
+50. [Support and membership](support.md)
 
 ## Getting help
 

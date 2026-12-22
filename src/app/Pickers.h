@@ -25,6 +25,7 @@ void openPicker(Picker picker, ImVec2 anchor);
 // The brush picker in "add to bottom shelf" mode (the shelf's [+] tile): picking adds instead of selecting.
 void openBrushPickerForShelf(ImVec2 anchor);
 bool pickerOpen(); // any picker or size/strength pop-up is showing
+void dismissPickers(); // close them (Android's Back)
 void drawPickers(App& app);
 // The brush grid, reused by the Brush palette.
 void drawBrushGrid(App& app, GridMode mode);
@@ -35,13 +36,26 @@ void drawStrokeGrid(App& app, GridMode mode);
 // The right-click menu of a custom Lit Sphere (#124), inside an open pop-up: Rename..., Move to folder, Remove.
 // `beforeRemove` runs just before it is removed (the picker puts its hover preview back).
 void litsphereMenu(App& app, int index, const std::function<void()>& beforeRemove = {});
+// How the material lists (pickers, Material palette, Library) group their looks: Studio, the default look and your
+// ungrouped Lit Spheres first with no heading, then Favourites, then each family of the built-in looks, then the
+// sub-folders of your Lit Spheres folder. `group` is the heading ("" = none); the rank is its place in that order.
+bool materialMatches(int index, const std::string& name, const std::string& needle); // needle: lowerUtf8
+std::string materialListGroup(const App& app, int index);
+int materialListGroupRank(const App& app, const std::string& group);
+// "Add to favourites" / "Remove from favourites" for a look, inside an open menu (right-click on its tile).
+void materialFavouriteItem(App& app, int index);
 // The VDM brush's maps (built-in and library), reused by Brush > Vector Displacement; picking one makes the VDM
 // brush the brush. The Alpha picker shows them first while the VDM brush is the brush.
 void drawVdmGrid(App& app, GridMode mode);
 
+// The shapes Insert on the model places (Tool > Parts > Append > Insert on the model, and the picker's Insert group), and a
+// shape's label ("quadsphere" -> "Quad Sphere").
+const std::vector<std::string>& insertShapeTypes();
+std::string insertShapeLabel(const std::string& type);
+
 // One brush of the picker, the Library Brush tab and the shelves.
 struct BrushItem {
-    enum class Kind { Type, Paint, Recipe, File, Guides, FaceGroup } kind = Kind::Type; // Guides: QRemesh Guides (PanelRetopo.cpp); FaceGroup: the Face group brush (PanelFaceGroupBrush.cpp)
+    enum class Kind { Type, Paint, Recipe, File, Guides, FaceGroup, Insert } kind = Kind::Type; // Guides: QRemesh Guides (PanelRetopo.cpp); FaceGroup: the Face group brush (PanelFaceGroupBrush.cpp); Insert: Append > Insert on the model started from the picker (path: "shape:<type>", "set:<path>", "set-file", "set-folder")
     int index = -1;   // BrushType (Type) or doc.brushes index (Recipe)
     std::string name; // shown under the tile
     std::string path; // .sfbrush (File)
@@ -64,6 +78,7 @@ struct PickerUi {
     // The open slider's knob (its current value) in window coordinates, as last drawn; false when none is open.
     static bool sliderKnob(ImVec2& knob);
     static bool sliderGrabsPress(); // a press now takes the knob of a pop-up whose bar sits below a small ring (it starts no stroke)
+    static float sortOverflow(); // UI tests: how far the last Sort button ended past its window's right edge (<= 0: whole)
     static bool sliderRect(ImVec2& lo, ImVec2& hi); // the S / U / I / O pop-up's window, as drawn (UI tests: size_popup_*)
     // While Size (S) or Falloff (O) is open (#138): where it opened (window coordinates), which, and the value it is
     // setting: the number being typed (not applied before Enter), else the current one. Size and Falloff show a ring;
@@ -93,8 +108,9 @@ std::string brushOriginText(const struct BrushRecipe& recipe);
 // A thumbnail tile: the image (or `glyph` on a dark square while it loads), the label under it,
 // accent outline when selected. `id` must be unique in the window. Returns true on click; check
 // ImGui::IsItemHovered() / IsMouseDoubleClicked() after it for more.
+// `labelLines` > 1 wraps a long label at its spaces onto that many lines (the last one elides) instead of cutting it short.
 bool AssetTile(const char* id, ImTextureID texture, const char* glyph, const std::string& label, float thumbSize,
-               bool selected, const char* badge = nullptr, bool dim = false);
+               bool selected, const char* badge = nullptr, bool dim = false, int labelLines = 1);
 // Draws the 1.5x hover "glow" of the tile under the mouse (call once the grid is drawn).
 void AssetTileHoverGlow();
 

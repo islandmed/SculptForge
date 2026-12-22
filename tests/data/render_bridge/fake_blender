@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+# SculptForge - open source digital sculpting
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A stand-in for Blender in the Eevee render bridge tests (tests/test_render_blender.cpp, tests/ui/render_eevee.sfui):
+`--version` prints Blender's first line; a render checks the command line, the environment and the job folder exactly as the
+app must give them (the real src/ai/blender/sf_render.py validates job.json and must be the render.py that was written),
+then writes small PNGs the way the real script names them. Triggers by the job's width: 17 = the scene won't import (exit 6),
+18 = slow (30 s), 19 = no GPU (exit 4), 21 = still.png is a link (the app must not follow it), 22 = writes only half the frames,
+23 = a stray .blend and script next to the PNGs. fake_blender_old says 3.4.1, else 4.2.1."""
+import importlib.util
+import json
+import os
+import struct
+import sys
+import time
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, "..", "..", "..", "src", "ai", "blender", "sf_render.py")
+VERSION = globals().get("FAKE_VERSION", "4.2.1")  # (fake_blender_old says 3.4.1)
+
+
+def png(path, w, h):
+    rows = b"".join(b"\x00" + bytes((x * 255 // max(w - 1, 1), y * 255 // max(h - 1, 1), 128, 255)[i % 4]
+                                    for x in range(w) for i in range(4)) for y in range(h))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) +
+                chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def fail(code, message):
+    print("fake_blender: " + message, file=sys.stderr)
+    return code
+
+
+def main(argv):
+    if argv == ["--version"]:
+        print("Blender %s\n\tbuild date: 2026-01-01" % VERSION)
+        return 0
+    if len(argv) != 10 or argv[:7] != ["-b", "--factory-startup", "--disable-autoexec", "-noaudio", "--python-exit-code", "2",
+                                       "--python"] or argv[8] != "--" or any(a.endswith(".blend") for a in argv):
+        return fail(2, "unexpected arguments: %r" % (argv,))
+    script, job = argv[7], argv[9]
+    if script != os.path.join(job, "render.py") or not os.path.isdir(job):
+        return fail(2, "the script is not the job's render.py")
+    for name in os.environ:
+        if name.startswith(("SF_", "PYTHON", "BLENDER")) or "SECRET" in name or "TOKEN" in name:
+            return fail(5, "%s reached Blender" % name)
+    for name in ("TMPDIR", "TMP", "TEMP"):
+        if os.environ.get(name) != os.path.join(job, "tmp"):
+            return fail(5, "%s is not the job's tmp folder" % name)
+    spec = importlib.util.spec_from_file_location("sf_render", SCRIPT)
+    sf = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sf)
+    with open(script, "rb") as a, open(SCRIPT, "rb") as b:
+        if a.read() != b.read():
+            return fail(5, "render.py is not the embedded template")
+    if not os.path.isfile(os.path.join(job, "scene.usda")):
+        return fail(6, "no scene.usda")
+    try:
+        data = sf.read_job(job)
+    except sf.JobError as e:
+        return fail(e.code, str(e))
+    w, h = data["width"], data["height"]
+    if w == 17:
+        return fail(6, "the scene would not import: fake")
+    if w == 18:
+        time.sleep(30)
+    if w == 19:
+        print("Failed to create GPU context: no display, EGL unavailable", file=sys.stderr)
+        return 4
+    w, h = min(w, 128), max(1, min(h, 128))
+    if data["width"] == 21:
+        real = os.path.join(job, "elsewhere.dat")
+        png(real, 8, 8)
+        os.symlink(real, os.path.join(job, "still.png"))
+        return 0
+    if data["mode"] == "still":
+        png(os.path.join(job, "still.png"), w, h)
+    else:
+        count = data["frames"] // 2 if data["width"] == 22 else data["frames"]
+        for i in range(1, count + 1):
+            png(os.path.join(job, sf.frame_name(i)), w, h)
+            time.sleep(0.01)
+    if data["width"] == 23:
+        open(os.path.join(job, "evil.blend"), "wb").write(b"BLENDER")
+        open(os.path.join(job, "evil.py"), "w").write("raise SystemExit(99)\n")
+    print("Eevee %s %s %dx%d" % (data["preset"], data["mode"], data["width"], data["height"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

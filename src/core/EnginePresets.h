@@ -17,6 +17,7 @@ struct UnrealExportOptions {
     int lods = 4;               // LOD0..N-1 in one file (1 = no LOD group)
     float ratio = 0.5f;         // triangle ratio between LODs
     std::string assetName;      // empty = SM_/SK_ + document name
+    bool activeOnly = false;    // only the active Part, not every visible one
 };
 
 struct UnrealExportResult {

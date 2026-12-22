@@ -21,6 +21,8 @@ TEST(splash_only_for_a_person_with_a_window_system_and_the_preference_on) {
     CHECK(!splash::enabled(s));
     s.videoDriver = "dummy";
     CHECK(!splash::enabled(s));
+    s.videoDriver = "uikit"; // the iPad: one full-screen window, its launch screen is the splash
+    CHECK(!splash::enabled(s));
     s.videoDriver = "x11";
     s.preference = false; // Preferences > Interface > Show startup splash
     CHECK(!splash::enabled(s));
@@ -51,7 +53,7 @@ TEST(splash_stays_at_least_half_a_second_and_adds_nothing_to_a_slower_start) {
     CHECK(splash::holdMs(splash::kMinVisibleMs) == 0.0);
     CHECK(splash::holdMs(5000.0) == 0.0); // a slow start that showed it for seconds: no extra wait
     CHECK(splash::holdMs(-3.0) == splash::kMinVisibleMs); // (a clock that stepped back never waits longer than the minimum)
-    CHECK(splash::kFadeMs > 0.0 && splash::kFadeMs <= 250.0); // the fade into the main window is short
+    CHECK(splash::kFadeMs > 0.0 && splash::kFadeMs <= 250.0); // the fade into the main window is short; timing-ok: a constant
 }
 
 TEST(splash_preference_is_on_unless_ui_json_turns_it_off) {

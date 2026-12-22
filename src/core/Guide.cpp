@@ -317,6 +317,23 @@ std::string plainText(const Block& block) {
     }
 }
 
+// A list item's trailing "<!-- open: ID -->" (What's New: what its "Open it" link opens) taken out of TEXT; the ID, or "" when
+// there is none or it is not made of letters, digits and . _ : # - (a bad one is dropped with the comment, never shown).
+static std::string takeOpenMarker(std::string& text) {
+    const size_t end = text.rfind("-->");
+    if (end == std::string::npos || trim(std::string_view(text).substr(end + 3)).size()) return {};
+    const size_t begin = text.rfind("<!--", end);
+    if (begin == std::string::npos) return {};
+    std::string_view inner = trim(std::string_view(text).substr(begin + 4, end - begin - 4));
+    if (inner.rfind("open:", 0) != 0) return {};
+    std::string id(trim(inner.substr(5)));
+    text.erase(begin);
+    while (!text.empty() && text.back() == ' ') text.pop_back();
+    for (char c : id)
+        if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == ':' || c == '#' || c == '-')) return {};
+    return id;
+}
+
 Document parse(std::string_view md) {
     Document doc;
     std::vector<std::string_view> lines;
@@ -343,7 +360,10 @@ Document parse(std::string_view md) {
         }
     };
     auto endList = [&] {
-        if (listItem) listItem->spans = parseInline(listItem->text), listItem->text.clear();
+        if (listItem) {
+            listItem->open = takeOpenMarker(listItem->text);
+            listItem->spans = parseInline(listItem->text), listItem->text.clear();
+        }
         listItem = nullptr;
     };
 
@@ -353,6 +373,10 @@ Document parse(std::string_view md) {
         if (t.empty()) {
             endParagraph();
             endList();
+            continue;
+        }
+        if (listItem && startsWith(t, "<!--") && t.find("-->") == t.size() - 3 && t.find("open:") != std::string_view::npos) {
+            listItem->text += ' ' + std::string(t); // an item's open marker on a line of its own (see takeOpenMarker)
             continue;
         }
         if (startsWith(t, "<!--")) { // comments (generated-section markers)
@@ -578,12 +602,50 @@ Target splitTarget(std::string_view target) {
     return t;
 }
 
+std::string withoutLinksTo(std::string_view markdown, std::string_view file) {
+    std::vector<std::string_view> lines;
+    for (size_t at = 0; at <= markdown.size();) {
+        size_t nl = markdown.find('\n', at);
+        if (nl == std::string_view::npos) nl = markdown.size();
+        lines.push_back(markdown.substr(at, nl - at));
+        at = nl + 1;
+    }
+    const std::string link = "(" + std::string(file), action = "guide:" + std::string(file);
+    auto mentions = [&](std::string_view l) { return l.find(link) != std::string_view::npos || l.find(action) != std::string_view::npos; };
+    auto listItem = [](std::string_view l) {
+        if (l.rfind("- ", 0) == 0 || l.rfind("* ", 0) == 0) return true;
+        size_t d = 0;
+        while (d < l.size() && l[d] >= '0' && l[d] <= '9') ++d;
+        return d > 0 && l.compare(d, 2, ". ") == 0;
+    };
+    std::vector<bool> drop(lines.size(), false);
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (!mentions(lines[i])) continue;
+        if (listItem(lines[i]) || lines[i].rfind("action:", 0) == 0) {
+            drop[i] = true;
+            continue;
+        }
+        size_t a = i, b = i; // the paragraph: the lines around it up to blank lines
+        while (a > 0 && !lines[a - 1].empty()) --a;
+        while (b + 1 < lines.size() && !lines[b + 1].empty()) ++b;
+        for (size_t k = a; k <= b; ++k) drop[k] = true;
+    }
+    std::string out;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (drop[i]) continue;
+        out.append(lines[i]);
+        if (i + 1 < lines.size()) out += '\n';
+    }
+    return out;
+}
+
 // ---------------------------------------------------------------------------
 // Book
 // ---------------------------------------------------------------------------
 
 bool Book::load(Loader loader, void* user, std::string& error) {
     chapters_.clear();
+    searchText_.clear();
     std::string text;
     if (!loader("index.md", text, user)) {
         error = "index.md not found";
@@ -639,17 +701,26 @@ std::vector<SearchHit> Book::search(std::string_view query, size_t limit) const 
     }
     std::vector<SearchHit> hits;
     if (words.empty()) return hits;
+    if (searchText_.size() != chapters_.size()) {
+        searchText_.assign(chapters_.size(), {});
+        for (size_t c = 0; c < chapters_.size(); ++c)
+            for (const Block& b : chapters_[c].doc.blocks) {
+                std::string text = plainText(b);
+                std::string low = lower(text);
+                searchText_[c].emplace_back(std::move(text), std::move(low));
+            }
+    }
     for (size_t c = 0; c < chapters_.size(); ++c) {
         const Chapter& ch = chapters_[c];
         std::string section, anchor;
         for (size_t bi = 0; bi < ch.doc.blocks.size(); ++bi) {
             const Block& b = ch.doc.blocks[bi];
-            const std::string text = plainText(b);
+            const std::string& text = searchText_[c][bi].first;
             if (b.kind == BlockKind::Heading && b.level >= 2) {
                 section = text;
                 anchor = b.anchor;
             }
-            const std::string low = lower(text);
+            const std::string& low = searchText_[c][bi].second;
             size_t first = std::string::npos;
             bool all = true;
             for (const auto& w : words) {

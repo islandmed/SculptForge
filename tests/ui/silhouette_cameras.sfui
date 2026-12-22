@@ -1,0 +1,134 @@
+# Silhouette view, saved camera angles and the lens in mm (a member's three requests), through the real app:
+# the commands, the View menu, the keys and the project file.
+run new_head
+key f
+camera 30 20
+
+# Lens in mm: the slider's number, the presets and the command agree; the default view is a normal lens.
+expect_value lens_mm > 30
+expect_value lens_mm < 45
+run lens mm=85
+expect_value lens_mm == 85
+run lens mm=24
+expect_value lens_mm == 24
+run_fails lens mm=900
+expect_value lens_mm == 24
+run lens mm=50
+shot lens
+
+# Silhouette view: off, free; open, it renders the outline once, not every frame. (wait_real: its redraws are capped
+# by the clock, not by frames.)
+expect_value silhouette_open == 0
+expect_value silhouette_texture == 0
+click "View##menu.view"
+expect_text "Silhouette view"
+key escape
+run silhouette
+expect_value silhouette_open == 1
+wait_real 0.3
+expect_value silhouette_texture == 1
+expect_value silhouette_coverage > 5
+expect_value silhouette_coverage < 80
+remember silhouette_renders drawn
+wait_real 0.3
+expect_value silhouette_renders == $drawn
+shot silhouette_open
+click "Flip##silhouette.flip"
+click "Invert##silhouette.invert"
+shot silhouette_flipped
+click "Flip##silhouette.flip"
+click "Invert##silhouette.invert"
+
+# Orbit: it follows the view live. Zoom and pan: the outline does not change, so nothing is rendered again.
+camera 100 -30
+wait_real 0.3
+expect_value silhouette_renders > $drawn
+remember silhouette_renders turned
+zoom 0.5
+wait_real 0.3
+expect_value silhouette_renders == $turned
+
+# A stroke changes the model: the outline catches up when it ends (nothing is rendered in the middle of it).
+remember silhouette_renders beforestroke
+stroke 0.3 0.4 0.7 0.5
+wait_real 0.3
+expect_value silhouette_renders > $beforestroke
+
+# Saved views: save, rename, recall by key 1 (the Blender keys leave 1-9 free), update, delete.
+input_style blender
+camera 30 20
+run saved_view action=save name=Hero
+camera 0 0
+run saved_view action=save name=Front
+expect_value saved_views == 2
+key 1
+expect_value camera_yaw > 29.9
+expect_value camera_yaw < 30.1
+key 2
+expect_value camera_yaw < 0.1
+expect_shortcut view.recall_1 1
+expect_shortcut view.recall_9 9
+run saved_view action=rename name=Hero to=Profile
+run saved_view action=go name=Profile
+expect_value camera_yaw > 29.9
+camera 60 10
+run saved_view action=update name=Profile
+camera 0 0
+key 1
+expect_value camera_yaw > 59.9
+key 3
+expect_status No saved view 3
+# A silhouette from a fixed saved angle stays when the main view turns.
+run silhouette from=Profile
+camera 200 0
+wait_real 0.3
+remember silhouette_renders fixed
+camera 210 0
+wait_real 0.3
+expect_value silhouette_renders == $fixed
+click "View##menu.view"
+expect_text "Profile"
+shot saved_views
+# The "..." button beside a view opens its menu (the right-click's), for a finger, a pen or a first look.
+click "##viewmore"
+expect_text "Set to the current view"
+shot view_menu
+key escape
+key escape
+run saved_view action=delete name=Front
+expect_value saved_views == 1
+# The SculptForge keys use 1-9 for brushes: no saved-view keys there.
+input_style sculptforge
+expect_shortcut view.recall_1
+# 3/4 view: perspective, a quarter turn.
+action view.three_quarter
+expect_value camera_yaw > 34.9
+expect_value camera_yaw < 35.1
+expect_value camera_ortho == 0
+
+# Dragging the picture moves the window; the X closes it.
+remember item_x:##silhouettesource at
+drag_item "Flip##silhouette.flip" 0 120
+expect_value item_x:##silhouettesource == $at
+click "Silhouette view/#CLOSE"
+expect_value silhouette_open == 0
+wait_real 0.3
+expect_value silhouette_texture == 0
+run silhouette
+expect_value silhouette_open == 1
+# Closing it frees it; the views and the lens live in the project.
+run silhouette on=false
+expect_value silhouette_open == 0
+wait_real 0.3
+expect_value silhouette_texture == 0
+# Emulate Numpad makes the number row the numpad: no saved-view keys then.
+input_style blender
+expect_shortcut view.recall_1 1
+action input.emulate_numpad
+expect_shortcut view.recall_1
+action input.emulate_numpad
+expect_shortcut view.recall_1 1
+# The Classic sculpting keys: 1-8 (9 is Quick save).
+input_style classic
+expect_shortcut view.recall_8 8
+expect_shortcut view.recall_9

@@ -1,0 +1,17 @@
+# The eye column's drag at a smaller menu size (rows are not a whole 38 px there): the rows between the pressed eye and the
+# pointer are all set, even when the pointer rests in the gap between two eyes.
+menu_size 85
+run new_sphere subdivisions=3 ; part_rename to=Head
+run part_append type=sphere ; part_rename to=EyeL
+run part_append type=sphere ; part_rename to=EyeR
+run part_append type=cube ; part_rename to=Hat
+run part_append type=cube ; part_rename to=Cape
+expect_value visible_parts == 5
+drag_item "Parts/##eye EyeL" 0 80 0.5
+expect_value visible_parts == 2
+shot eyes-dragged-small
+run undo
+expect_value visible_parts == 5
+# Upwards from Cape's eye over two rows.
+drag_item "Parts/##eye Cape" 0 -80 0.5
+expect_value visible_parts == 2

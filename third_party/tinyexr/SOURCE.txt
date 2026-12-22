@@ -1,3 +1,10 @@
 tinyexr.h, exr_reader.hh, streamreader.hh and LICENSE from https://github.com/syoyo/tinyexr tag v1.0.13 (BSD 3-Clause; contains OpenEXR code
-under the OpenEXR BSD licence, reproduced in tinyexr.h). Unmodified. tinyexr_impl.cpp is ours: it builds the
+under the OpenEXR BSD licence, reproduced in tinyexr.h). tinyexr_impl.cpp is ours: it builds the
 implementation with stb's zlib (TINYEXR_USE_STB_ZLIB) instead of miniz.
+
+tinyexr.h is patched (12-08, mutation fuzz under ASan + UBSan; upstream's newest tag, v3.4.0, has none of these fixes). Grep "patched" in the file:
+- DecodePixelData, uncompressed branch: refuses a chunk whose length is smaller than width x lines x bytes per pixel. Before, the
+  half-to-half copy read past the file buffer (heap-buffer-overflow) and the other copies were only checked line by line.
+- DecodeEXRImage: the data window width/height guard compares in 64 bits (max - min overflowed int).
+- LoadEXRFromMemory: frees the header and image on the "R/G/B channel not found" returns (they leaked).
+When updating to a newer tinyexr, re-apply these and run sf_fuzz_parsers (--only tinyexr_none_half etc.) under ASan + UBSan.

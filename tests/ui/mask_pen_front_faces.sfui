@@ -4,6 +4,7 @@
 run new_sphere subdivisions=5
 camera 0 0
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border, so the brush at this size still reaches the far side)
 expect_value mask_pen_front_faces == 1
 click "Masking"
 click "Mask Pen##mask.pen"

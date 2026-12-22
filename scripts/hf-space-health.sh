@@ -16,7 +16,7 @@ try: c = json.load(sys.stdin)
 except Exception: print(sp, "DOWN (not JSON)"); sys.exit()
 comp = {x["id"]: x["type"] for x in c.get("components", [])}
 for d in c.get("dependencies", []):
-    if d.get("api_name") in ("shape_generation", "preprocess_image", "image_to_3d", "extract_glb", "requires_bg_remove", "run_button"):
+    if d.get("api_name") in ("shape_generation", "preprocess_image", "generate_glb", "requires_bg_remove", "run_button"):
         print(sp, d["api_name"], "in=" + ",".join(comp.get(i, "?") for i in d["inputs"]), "out=" + ",".join(comp.get(i, "?") for i in d["outputs"]))
 ' "$sp"
 done)

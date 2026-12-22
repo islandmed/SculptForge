@@ -33,7 +33,8 @@ override it in its preferences).
 |---|---|---|
 | `to_sculptforge/manifest.json` + `r<rev>_<k>.<ext>` | the add-on | what Blender sent |
 | `to_blender/manifest.json` + `r<rev>_<k>.<ext>` | SculptForge | what SculptForge sent |
-| `app.json` | SculptForge, at start | `{"path": executable, "version": ...}`: the AppImage (`$APPIMAGE`), the `.app` bundle, or the binary |
+| `app.json` | SculptForge, at start | `{"path": executable, "version": ..., "addon_version": ...}`: the AppImage (`$APPIMAGE`), the `.app` bundle, or the binary; `addon_version` is the add-on this SculptForge comes with |
+| `addon.json` | the add-on (1.3.1+), at start when the folder exists and on every send | `{"version": add-on, "blender": Blender's version}` |
 | `alive.json` | SculptForge, every 2 s once `to_sculptforge/` exists | `{"pid": ..., "time": unix seconds}`; removed on exit |
 
 Writers write the Bridge files first, then the manifest through a temporary file and a rename, so a reader never
@@ -50,6 +51,7 @@ Windows).
   "revision": 12,
   "sender": "blender",
   "sender_version": "4.2.3",
+  "addon_version": "1.3.1",
   "time": 1761300000.5,
   "objects": [
     {"name": "Suzanne.001", "file": "r12_000.<ext>",
@@ -58,16 +60,32 @@ Windows).
 }
 ```
 
+- `version` is 1, or 2 when SculptForge places an object by `matrix_world` or names an `instance_of`: add-ons before
+  1.3.0 ignore both (every such object would land at the origin), and refuse a newer version with "update the add-on"
+  (1.3.0 also refuses it: it reads version 1 only). The add-on writes 1 and reads up to 2 (1.3.1+).
+- Versions: SculptForge names the add-on it comes with in `app.json` (`kBlenderAddonVersion`, kept equal to
+  `blender_manifest.toml` by `build_addon.py --check`); the add-on writes its own in `addon.json` and in its manifests
+  (`addon_version`). When the add-on is older (no `addon.json` after a send from Blender means older than 1.3.1), SculptForge
+  adds a plain "install sculptforge_bridge.zip from this release" sentence to its send and receive messages and to
+  **File > Blender**; the add-on shows the same in its panel, its preferences and its messages.
 - `revision` is the previous manifest's plus one. A reader loads a manifest whose revision differs from the one
   it loaded last (not "greater": a deleted folder restarts at 1). It reads the revision once a
   second rather than trusting file times (Windows copies keep them; FAT and network drives store them coarsely).
 - `name` is the exact Blender object name (UTF-8); the Bridge file's own name is GoB's ASCII escape of it. In SculptForge
   it is the Part's `bridgeName` (shared with the Bridge; saved in projects), so the next send updates the same object.
 - `file` must be a plain file name in the same folder (`..`, `/`, `\` and `:` are refused).
-- `matrix_world` (Blender -> SculptForge only): the object's matrix, rows as Blender prints them, Z-up. The Bridge file
-  holds the mesh in object space. SculptForge places it with `A * M * A^-1` where `A` maps Blender
-  `(x, y, z)` to SculptForge `(x, z, -y)` (metres both). SculptForge -> Blender sends world space without a
-  matrix; the add-on applies the inverse of the object's current `matrix_world`.
+- `matrix_world`: the object's matrix, rows as Blender prints them, Z-up. Blender -> SculptForge: the Bridge file
+  holds the mesh in object space and SculptForge places it with `A * M * A^-1` where `A` maps Blender
+  `(x, y, z)` to SculptForge `(x, z, -y)` (metres both). SculptForge -> Blender: a Part that was moved (a Linked Duplicate
+  moved on its own, #94) goes in its own space with its matrix (`A^-1 * M * A`, any rotation, scale, even mirrored);
+  the add-on sets it on a new object, and for an existing one puts the mesh into the object's own space with the
+  inverse of its current `matrix_world`. A Part that was not moved has no matrix: its mesh is in world space and the add-on
+  applies that inverse.
+- `instance_of` (SculptForge -> Blender, optional): the name of the entry whose mesh this one shares: a Linked Duplicate.
+  `file` is that entry's file (written once) and `matrix_world` places this copy; the add-on makes the object with the
+  same mesh data (Blender's linked duplicate) or relinks the object of that name from an earlier send. An older add-on
+  ignores the key and makes separate objects from the file, at the origin. The Part names go as the object names
+  ("Cube link 1"); a Part linked to others is sent by its own name, never the shared mesh's Bridge name.
 - `shapes` (optional, both directions): a file beside the Bridge file with the object's sculpt layers / shape keys. The Bridge
   file then holds the base shape (every layer at zero, the Basis). SculptForge -> Blender: the add-on turns it into shape
   keys (a Basis, then one key per layer with its name and weight; the 52 ARKit facial shapes keep their names); the offsets
@@ -79,6 +97,19 @@ Windows).
   `"SFSHAPES"`, u32 version 1, u32 vertex count, u32 shape count, then per shape u32 name length, the UTF-8 name,
   f32 weight, u32 count N, u32[N] vertex indices, f32[3N] offsets in Blender's axes (metres). A shape with N = 0 is kept.
   Older add-ons ignore the field (and then get the base shape without the keys).
+- `multires` (optional, both directions; older readers skip the key, so the version stays 1): `{levels, top, pure}`, Divide
+  levels for Blender's Multires modifier. `file` then holds the **base** mesh and `top` / `pure` are Bridge files of the top
+  level and of the same level without detail (the base subdivided smoothly `levels` times), all in the same space as `file`
+  (SculptForge -> Blender: world space; Blender -> SculptForge: object space with `matrix_world`). Blender keeps one
+  displacement field at its top level (lower levels are samples of it, on the limit surface), so the top level travels
+  exactly and the lower ones are whatever each program derives. Each program numbers a subdivided mesh its own way
+  (SculptForge: the coarse vertices, then one per edge, then one per polygon; Blender's Multires another order), so the
+  receiver pairs the vertices of its own `pure` level with the sender's by position (nearest, within one mean edge length,
+  all different) and checks that the faces then agree (`exchange.multires_pairing`, `blenderMultiresToMesh`); if not it
+  keeps the base and says why. SculptForge sends this for stacks of smooth Catmull-Clark levels without sculpt layers
+  (top level up to 4 million triangles: `src/io/BlenderMultires.h`); the add-on for a Multires modifier shown in the viewport
+  on an object without shape keys, with **Modifiers: Keep live**. The add-on builds the modifier with `multires_subdivide`
+  (Catmull-Clark) and sets the top level with `multires_reshape` from a copy in Blender's numbering.
 - Version: readers refuse a manifest with a higher `version` and say which side to update.
 
 - `splats` (optional, beside `objects`; older readers skip the key, so the version stays 1): Gaussian splat objects, each
@@ -149,11 +180,12 @@ in an old SculptForge send); **Receive** always loads the current one.
 
 ## Packaging
 
-`addons/blender/build_addon.py --out DIR [--version X.Y.Z] [--check]` writes `sculptforge_bridge-X.Y.Z.zip` (an
+`addons/blender/build_addon.py --out DIR [--check]` writes `sculptforge_bridge-X.Y.Z.zip` (an
 extension: `blender_manifest.toml` at the root) and `sculptforge_bridge-X.Y.Z-legacy.zip` (a `sculptforge_bridge/`
 folder for **Add-ons > Install from Disk**), with fixed timestamps. CMake: `--target blender_addon`; ctest
-`blender_addon_package` runs the checks. The release workflow attaches both, plus `sculptforge_bridge.zip`
-(version-less, for the website's link).
+`blender_addon_package` runs the checks. The release workflow (betas too) attaches both, plus `sculptforge_bridge.zip`
+(version-less, for the website's link), under the add-on's own version: a stamped `--version` would no longer match
+`kBlenderAddonVersion`, and `--check` refuses it.
 
 ## Classic sculpting keys in Sculpt Mode
 

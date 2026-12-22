@@ -472,10 +472,19 @@ void registerPaintCommands(CommandRegistry& registry) {
                                       : area == PaintArea::Masked ? m.maskAt(v)
                                                                   : 1.0f) * amount;
                           UndoRecord r = captureTexture(m, "Fill Texture");
-                          const size_t n = textureFill(m, c, w);
+                          // The channels paint_material set go in too (metallic, roughness...); the colour when the brush
+                          // paints it, when it was given, or when no channel is left to fill.
+                          BrushMaterial material = doc.paintMaterial;
+                          material.color = c;
+                          const uint32_t channels = material.channels & enabledChannelMask(*m.texture);
+                          const bool colour = a.contains("color") || (channels & 1u) || !(channels & ~1u);
+                          const size_t n = textureFill(m, material, colour, w);
                           finishTextureUndo(r, m);
                           doc.undo.push(std::move(r));
-                          return {true, "Filled " + std::to_string(n) + " texels with " + colorToHex(c)};
+                          std::string what = colour ? colorToHex(c) : std::string();
+                          for (int ch = 1; ch < kChannelCount; ++ch)
+                              if (channels & (1u << ch)) what += (what.empty() ? "" : ", ") + std::string(channelFormat(ch).id);
+                          return {true, "Filled " + std::to_string(n) + " texels with " + what};
                       }
                       doc.undo.push(colorUndo(doc.mesh, "Fill Color"));
                       const size_t n = paintFill(doc.mesh, c, area, float(argNumber(a, "strength", 1.0)));
@@ -599,12 +608,14 @@ void registerPaintCommands(CommandRegistry& registry) {
     registry.add({"export_ply",
                   "Export the visible Parts as one binary PLY mesh with vertex colours (vertex paint), for scan tools, MeshLab, Blender. "
                   "In metres, or the units of the STL/OBJ/PLY the scene was opened from.",
-                  {{"path", T::String, "Output .ply path (UTF-8).", true}},
+                  {{"path", T::String, "Output .ply path (UTF-8).", true},
+                   {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
                   [](Document& doc, const Args& a) -> CommandResult {
                       const std::string path = argString(a, "path");
                       std::string err;
-                      Mesh merged; // no copy for a single Part
-                      const Mesh& mesh = doc.partCount() == 1 ? doc.mesh : (merged = mergedVisibleMesh(doc));
+                      Mesh merged; // no copy for a single Part (without an array: core/PartArray.h)
+                      const Mesh& mesh = doc.partCount() == 1 && !doc.parts[0].array.active() ? doc.mesh
+                                         : (merged = mergedVisibleMesh(doc, argBool(a, "only_active", false)));
                       if (mesh.triangleCount() == 0) return {false, "Nothing visible to export"};
                       if (!savePlyMesh(path, mesh, err, doc.unitlessExportScale("ply"))) return {false, err};
                       return {true, "Exported " + path + (mesh.hasColors() ? " (with vertex paint)" : "")};

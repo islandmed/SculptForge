@@ -1,0 +1,42 @@
+# Sculpt > Brush > Blend across Parts (queue row): off at first, a Brush row Classic shows with Show newer menu rows.
+# The fillet and the merge are measured in tests/test_part_blend.cpp; here the switch is the control: with it on, Smooth
+# along the join of a sunk-in sphere (Dynamic off) keeps two Parts; with Dynamic on, the stroke's start merges them.
+run ui_look look=classic layout=classic
+wait 0.3
+run new_sphere subdivisions=5
+run part_append type=sphere size=0.5 at_origin=true name=Blob
+run transform translate=0.8,0,0
+run part_select index=0
+camera 0 0
+key f
+brush_size 90
+click "Brush##palette.brush"
+expect_not "Blend across Parts##draw.blend_parts"
+expect_value blend_parts == 0
+run ui_look look=classic layout=classic newer_rows=true
+wait 0.3
+expect "Blend across Parts##draw.blend_parts"
+shot classic_row
+click "Blend across Parts##draw.blend_parts"
+expect_value blend_parts == 1
+hold shift
+stroke 0.9 0.35 0.9 0.65
+stroke 0.9 0.65 0.9 0.35
+hold none
+expect_value parts == 2
+expect_mesh_valid
+camera 30 15
+shot fillet
+camera 0 0
+run dyntopo enabled=true detail=50
+hold shift
+stroke 0.9 0.5 0.9 0.65
+hold none
+expect_value parts == 3
+expect_value active_part == 2
+expect_mesh_valid
+camera 30 15
+shot merged
+# (the action, as the command palette and the Streamlined layout reach it)
+action draw.blend_parts
+expect_value blend_parts == 0

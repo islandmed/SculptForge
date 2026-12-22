@@ -44,12 +44,26 @@ std::string& partBridgeName(Document& doc, int i) {
     return doc.checkedOut(i) ? doc.bridgeName : doc.parts[size_t(i)].data->bridgeName;
 }
 
-std::vector<MeshObjectRef> bridgeObjects(Document& doc, std::vector<int>& indices) {
+std::vector<MeshObjectRef> bridgeObjects(Document& doc, std::vector<int>& indices, bool instances) {
     std::vector<MeshObjectRef> out;
+    std::vector<const PartData*> data; // by object, for instanceOf
     for (int i = 0; i < doc.partCount(); ++i) {
-        if (!doc.parts[size_t(i)].visible || doc.partMesh(i).triangleCount() == 0) continue;
-        const std::string& bridge = partBridgeName(doc, i);
-        out.push_back({bridge.empty() ? doc.parts[size_t(i)].name : bridge, &doc.partMesh(i)});
+        const Part& p = doc.parts[size_t(i)];
+        if (!p.visible || doc.partMesh(i).triangleCount() == 0) continue;
+        // (linked copies share their mesh's Bridge name, so each goes by its own Part name)
+        const std::string& bridge = doc.linkCount(i) > 1 ? std::string() : partBridgeName(doc, i);
+        MeshObjectRef o{bridge.empty() ? p.name : bridge, &doc.partMesh(i)};
+        if (instances) {
+            // The mesh as it is, with the Part's place; a linked copy names the first object with the same mesh.
+            o.transform = p.transform;
+            const auto first = std::find(data.begin(), data.end(), p.data.get());
+            if (first != data.end()) o.instanceOf = int(first - data.begin());
+        } else if (p.moved()) {
+            o.owned = std::make_shared<const Mesh>(placedMesh(doc.partMesh(i), p.transform));
+            o.mesh = o.owned.get();
+        }
+        data.push_back(p.data.get());
+        out.push_back(std::move(o));
         indices.push_back(i);
     }
     return out;
@@ -60,10 +74,14 @@ std::vector<MeshObjectRef> bridgeObjects(Document& doc, std::vector<int>& indice
 void receiveObjects(Document& doc, std::vector<MeshObject>& objects, const std::string& undoLabel, bool renameFresh) {
     const int original = doc.activePart; // new Parts go to the end, so this index stays valid
     auto findBridge = [&](const std::string& name) {
+        if (name.empty()) return -1;
         for (int i = 0; i < doc.partCount(); ++i)
-            if (!name.empty() && partBridgeName(doc, i) == name) return i;
+            if (partBridgeName(doc, i) == name && doc.linkCount(i) <= 1) return i;
+        for (int i = 0; i < doc.partCount(); ++i) // (linked copies are sent by their Part names: their mesh's Bridge name is shared)
+            if (doc.linkCount(i) > 1 && doc.parts[size_t(i)].name == name) return i;
         return -1;
     };
+    std::vector<const PartData*> updated; // meshes already replaced by this receive (a linked group has one)
     for (size_t k = 0; k < objects.size(); ++k) {
         MeshObject& obj = objects[k];
         int target = findBridge(obj.name);
@@ -74,6 +92,19 @@ void receiveObjects(Document& doc, std::vector<MeshObject>& objects, const std::
             const int i = doc.addPart(std::move(obj.mesh), obj.name, false);
             partBridgeName(doc, i) = obj.name;
             continue;
+        }
+        // Objects come in the scene (placed); a moved Part keeps its transform, so its mesh goes back into its own space.
+        // Copies linked to it share that mesh: the first one received sets it, the others only follow their transforms.
+        const PartData* shared = doc.parts[size_t(target)].data.get();
+        if (doc.linkCount(target) > 1) {
+            if (std::find(updated.begin(), updated.end(), shared) != updated.end()) continue;
+            updated.push_back(shared);
+        }
+        const Part& tp = doc.parts[size_t(target)];
+        if (tp.moved()) {
+            const glm::mat4 back = glm::inverse(tp.transform);
+            for (glm::vec3& p : obj.mesh.positions) p = glm::vec3(back * glm::vec4(p, 1.0f));
+            obj.mesh.recomputeAllNormals();
         }
         doc.selectPart(target);
         if (doc.mesh.triangleCount()) doc.replaceMeshUndoable(std::move(obj.mesh), undoLabel);
@@ -196,12 +227,14 @@ void registerBridgeCommands(CommandRegistry& reg) {
               {"height_mm", T::Number, "Print height in millimetres: scales the model to this height (overrides scale).", false},
               {"scale", T::Number, "File units per SculptForge unit. Default 1000 (metres to millimetres), or the "
                                    "unit of the STL the scene was opened from.", false},
-              {"z_up", T::Bool, "Turn Y up into Z up, so the model stands upright on the print bed. Default true.", false}},
+              {"z_up", T::Bool, "Turn Y up into Z up, so the model stands upright on the print bed. Default true.", false},
+              {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  const std::string path = argString(a, "path");
                  std::string err;
-                 Mesh merged; // no copy for a single Part
-                 const Mesh& mesh = doc.partCount() == 1 ? doc.mesh : (merged = mergedVisibleMesh(doc));
+                 const bool onlyActive = argBool(a, "only_active", false);
+                 Mesh merged; // no copy for a single Part (without an array: core/PartArray.h)
+                 const Mesh& mesh = doc.partCount() == 1 && !doc.parts[0].array.active() ? doc.mesh : (merged = mergedVisibleMesh(doc, onlyActive));
                  StlExportOptions o;
                  o.heightMm = float(argNumber(a, "height_mm", 0.0));
                  o.scale = argNumber(a, "scale", doc.unitlessExportScale("stl"));

@@ -1,0 +1,51 @@
+# Somebody who was here before 2027 became the look (owner 12-20): their own layout is switched to 2027 once, a note and the quiet
+# chip both bring it back in one click exactly (layout, My Panel, saved layout, window settings), and it is never switched again.
+run ui_look look=classic layout=classic
+wait 1.0
+run new_sphere subdivisions=3
+ui_scale 100
+menu_size 0
+mypanel_fill 5
+click "##rightdivider"
+expect_value right_tray_open == 0
+action config.save_layout
+expect_value saved_layout == 1
+wait 1.0
+remember ui_state_hash mine
+remember saved_layout_hash saved
+remember imgui_ini_hash ini
+expect_value preview2027 == 0
+# The copy of the settings cannot be written: not switched, everything stays, the next start tries again.
+env SF_SWITCH_2027 nobackup
+restart
+wait 1.0
+expect_value preview2027 == 0
+expect_value ui_state_hash == $mine
+# The update's first start: switched, their layout kept beside the settings, the note says how to go back.
+env SF_SWITCH_2027 1
+restart
+wait 1.0
+expect_value preview2027 == 1
+expect_value old_look_frames == 0
+expect_value preview_before_file == 1
+expect "Back to my layout##switch2027.back"
+expect "##p27.back_btn"
+shot 01_switched_note
+click "Back to my layout##switch2027.back"
+wait 1.0
+expect_value preview2027 == 0
+expect_value ui_state_hash == $mine
+expect_value saved_layout_hash == $saved
+expect_value imgui_ini_hash == $ini
+expect_value mypanel_entries == 5
+expect_value right_tray_open == 0
+# Never again: not on the next start, nor the one after.
+restart
+wait 1.0
+expect_value preview2027 == 0
+expect_value ui_state_hash == $mine
+restart
+wait 1.0
+expect_value preview2027 == 0
+expect_value ui_state_hash == $mine
+expect_value saved_layout_hash == $saved

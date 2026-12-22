@@ -1,0 +1,155 @@
+# Fly navigation (the Fly action, Ctrl+Shift+F): W A S D move the camera along the view, Q / E down and up, the mouse looks about the
+# eye, the wheel sets the speed, Shift is faster; Esc lands. Outside a flight those keys are free (D is Higher resolution
+# in the Classic sculpting keys: it must still act there and must not while flying). Perspective only.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+input_style classic
+camera 0 0
+key f
+expect_value flying == 0
+
+# Not flying: the movement keys do not move the view.
+remember camera_eye_x ex0
+remember camera_eye_z ez0
+key_down a
+wait 0.3
+key_up a
+wait 0.2
+expect_value camera_eye_x == $ex0
+
+# Tap the key: flying until it is pressed again.
+key ctrl+shift+f
+expect_value flying == 1
+expect_status Flying
+key_down w
+wait 0.4
+shot fly_flying                     # (mid-flight: the status line says how to fly and land)
+key_up w
+remember triangles t0
+remember camera_distance d0
+
+# Forward (W) goes where the view looks (the front view looks down -Z); S back.
+remember camera_eye_z e0
+key_down w
+wait 0.4
+key_up w
+wait 0.2
+expect_value camera_eye_z < $e0
+remember camera_eye_z e0
+key_down s
+wait 0.4
+key_up s
+wait 0.2
+expect_value camera_eye_z > $e0
+
+# A / D sideways, Q / E down and up; the distance (the orbit target's) stays.
+remember camera_eye_x e0
+key_down d
+wait 0.4
+key_up d
+wait 0.2
+expect_value camera_eye_x > $e0
+remember camera_eye_x e0
+key_down a
+wait 0.4
+key_up a
+wait 0.2
+expect_value camera_eye_x < $e0
+remember camera_eye_y e0
+key_down e
+wait 0.4
+key_up e
+wait 0.2
+expect_value camera_eye_y > $e0
+remember camera_eye_y e0
+key_down q
+wait 0.4
+key_up q
+wait 0.2
+expect_value camera_eye_y < $e0
+expect_value camera_distance == $d0
+expect_value triangles == $t0           # (D in the Classic keys is Higher resolution: not while flying)
+
+# The wheel is the speed (not the zoom); Shift goes further in the same time.
+remember fly_speed s0
+wheel 0.5 0.5 3
+expect_value fly_speed > $s0
+expect_value camera_distance == $d0
+camera 0 0                       # (the wheel step glides the pointer onto the model: that look turned the view by a window-size dependent angle)
+key_down w
+wait 0.3
+key_up w
+wait 0.2
+remember camera_eye_z e1
+hold shift
+key_down w
+wait 0.3
+key_up w
+wait 0.2
+hold none
+expect_value camera_eye_z < $e1
+
+# The mouse looks about the eye: the eye stays, the angle changes.
+remember camera_eye_x_mm ex0
+remember camera_eye_z_mm ez0
+remember camera_yaw y0
+mouse_by 60 0
+mouse_by 60 0
+wait 0.2
+expect_value camera_yaw != $y0           # (the mouse to the right turns the view right: the angle wraps below 0)
+expect_value camera_eye_x_mm == $ex0
+expect_value camera_eye_z_mm == $ez0
+
+# Esc lands: the keys are free again, the orbit target is a real distance ahead (orbiting works).
+key escape
+expect_value flying == 0
+remember camera_eye_x ex0
+key_down d
+wait 0.3
+key_up d
+wait 0.2
+expect_value camera_eye_x == $ex0
+expect_value camera_distance > 0
+
+# Hold to fly: the key held longer than a tap flies while it is down only.
+key_down ctrl+shift+f
+wait_real 0.6                      # (real time: the hold is told by the clock, the runner's wait is frame time)
+expect_value flying == 1
+key_up ctrl+shift+f
+wait 0.2
+expect_value flying == 0
+
+# A click lands the flight too (it does not sculpt).
+key ctrl+shift+f
+expect_value flying == 1
+remember triangles t0
+click_here
+wait 0.2
+expect_value flying == 0
+expect_value triangles == $t0
+
+# A shortcut with Ctrl lands it and runs (Ctrl+Z here); the key that started it, pressed again, lands it without starting it anew.
+key ctrl+shift+f
+expect_value flying == 1
+key ctrl+z
+expect_value flying == 0
+key ctrl+shift+f
+expect_value flying == 1
+key ctrl+shift+f
+expect_value flying == 0
+
+# Orthographic: no flight, and it says why.
+action view.ortho
+key ctrl+shift+f
+expect_value flying == 0
+expect_status perspective
+action view.ortho
+
+# Rebound: the action follows its key (Preferences > Hotkeys).
+set_shortcut view.fly F9
+key ctrl+shift+f
+expect_value flying == 0
+key f9
+expect_value flying == 1
+key f9
+expect_value flying == 0

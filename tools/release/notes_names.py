@@ -11,6 +11,8 @@ headline (state/launch/X.Y.Z.json "line": the GitHub release's first line), the 
 HIGHLIGHTS lines (update feed, Discord) may only name an issue (#123) or a capitalised product word (Voxel Remesh, Tube,
 PBR) that those notes name too. 0.13.1: a fix pulled after the headline was written still led the release and the
 README. Exit 1 lists each one, so a pulled fix stops the release instead of being announced.
+The launch kit's line, tagline, post and post_x also name only **bold features** and platforms (Android, iPad ...) that the
+CHANGELOG section carries (0.16.5: Target Quads down to 16 was announced, its note had no `added:`).
 """
 import json
 import re
@@ -78,6 +80,42 @@ def problems(version, texts, root=ROOT):
     return out
 
 
+# Platforms a launch text may claim beyond the desktop trio (Windows, Mac, Linux: every release ships there).
+LAUNCH_PLATFORMS = ("Android", "iPad", "iPhone", "iOS", "tablet", "phone")
+LAUNCH_FIELDS = ("line", "tagline", "post", "post_x")
+
+
+def stem(w):
+    w = w.lower()
+    for suf in ("ing", "ed", "es", "s"):
+        if w.endswith(suf) and len(w) - len(suf) >= 3:
+            return w[: -len(suf)]
+    return w
+
+
+def launch_problems(version, launch, root=ROOT):
+    """The launch kit (state/launch/X.Y.Z.json line, tagline, post, post_x) may only name what the version's CHANGELOG section
+    carries: its **bold names** and the platforms it claims (Android, iPad ...). 0.16.5: the kit announced Target Quads down to 16,
+    a change whose note had no `added:`, so the CHANGELOG never named it. No section yet (before the bump): no verdict."""
+    cl = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    sec = section(cl, rf"^## \[{re.escape(version)}\]", r"^## \[")
+    if not sec.strip() or not isinstance(launch, dict):
+        return []
+    have = {stem(w) for w in re.findall(r"[A-Za-z0-9]+", sec)}
+    out = []
+    for field in LAUNCH_FIELDS:
+        text = launch.get(field)
+        if not isinstance(text, str):
+            continue
+        for name in re.findall(r"\*\*(.+?)\*\*", text):
+            if not all(stem(w) in have for w in re.findall(r"[A-Za-z0-9]+", name)):
+                out.append(f"the launch kit's {field} names \"{name}\", which the {version} CHANGELOG section doesn't")
+        for plat in LAUNCH_PLATFORMS:
+            if re.search(rf"\b{plat}\b", text, re.I) and not re.search(rf"\b{plat}\b", sec, re.I):
+                out.append(f"the launch kit's {field} claims {plat}, which the {version} CHANGELOG section doesn't name")
+    return out
+
+
 def unnamed_closes(version, tsv, root=ROOT):
     """close-on-release rows for VERSION ("#N<TAB>X.Y.Z<TAB>branch") whose #N the version's CHANGELOG section doesn't name:
     the timer closes an issue only when the tag's CHANGELOG names it (0.13.5: #218's line had no "(#218)", so it stayed
@@ -101,7 +139,7 @@ def main(argv):
     if argv[1:] == ["--self-test"]:
         return self_test()
     version = argv[1]
-    launch = highlights = None
+    launch = highlights = kit = None
     if "--launch" in argv:
         launch = argv[argv.index("--launch") + 1]
     if "--highlights" in argv:
@@ -109,16 +147,17 @@ def main(argv):
     texts = []
     if launch and Path(launch).is_file():
         try:
-            texts.append(("the launch headline", str(json.loads(Path(launch).read_text())["line"])))
+            kit = json.loads(Path(launch).read_text())
+            texts.append(("the launch headline", str(kit["line"])))
         except (ValueError, KeyError, TypeError):
-            pass
+            kit = None
     r = readme_line(version)
     if r.strip():
         texts.append(("README's New in line", r))
     if highlights and Path(highlights).is_file():
         for i, line in enumerate(l for l in Path(highlights).read_text(encoding="utf-8").splitlines() if l.strip()):
             texts.append((f"HIGHLIGHTS line {i + 1}", line))
-    out = problems(version, texts)
+    out = problems(version, texts) + launch_problems(version, kit)
     if "--close" in argv:
         out += unnamed_closes(version, argv[argv.index("--close") + 1])
     for p in out:
@@ -155,6 +194,15 @@ def self_test():
         miss = unnamed_closes("9.0.1", tsv, root)
         assert len(miss) == 1 and "#218" in miss[0] and "#215" not in miss[0], miss
         assert unnamed_closes("9.9.9", tsv, root) == [], "a version with no CHANGELOG section gave a verdict"
+        # the 0.16.5 case: the kit announces a bold feature and a platform the CHANGELOG section never named
+        kit = {"line": "Dissolve", "post": "9.0.1 is out: **Moving Tube points** no longer crash, and **Target Quads** goes down to 16.",
+               "post_x": "9.0.1 on Android: fewer crashes", "tagline": "Long Tubes edit without crashing."}
+        bad = launch_problems("9.0.1", kit, root)
+        assert len(bad) == 2 and any("Target Quads" in p and "post " in p for p in bad) and any("Android" in p for p in bad), bad
+        assert not any("Moving Tube points" in p for p in bad), bad
+        good = {"post": "9.0.1 is out: **Moving Tube points** no longer crash, on Windows, Mac and Linux.", "post_x": "9.0.1: Tube crash fixed"}
+        assert launch_problems("9.0.1", good, root) == []
+        assert launch_problems("9.9.9", kit, root) == [], "a version with no CHANGELOG section gave a verdict"
         # no notes for the version yet: no verdict
         assert problems("9.9.9", [("x", "Voxel Remesh")], root) == []
     print("notes_names: ok")

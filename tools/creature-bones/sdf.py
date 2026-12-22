@@ -124,10 +124,12 @@ def fbm(p, freq, octaves=3, seed=0):
 
 
 # ---------------------------------------------------------------- mesher
-def surface_nets(f, lo, hi, cell, path, name="piece", mirror_x=False):
+def surface_nets(f, lo, hi, cell, path, name="piece", mirror_x=False, band=1.0, shift=0.0):
     """Meshes {f < 0} inside the box lo..hi with cubic cells of size `cell` (naive surface nets: one vertex per
     sign-changing cell, one quad per sign-changing edge), narrow band: a coarse pass finds the blocks near the
     surface. With mirror_x the field is evaluated for x <= 0 only and mirrored (an exactly symmetric mesh)."""
+    # shift: the grid moved by this fraction of a cell (another try when a cell's corners made a non-manifold edge)
+    lo = (lo[0] - shift * 0.37 * cell * (not mirror_x), lo[1] - shift * 0.61 * cell, lo[2] - shift * 0.83 * cell)
     n = [max(2, int(math.ceil((hi[k] - lo[k]) / cell))) for k in range(3)]
     if mirror_x:  # the grid symmetric about x = 0, x = 0 on a grid plane
         half = int(math.ceil(max(-lo[0], hi[0]) / cell))
@@ -148,7 +150,7 @@ def surface_nets(f, lo, hi, cell, path, name="piece", mirror_x=False):
             vals[key] = v
         return v
 
-    margin = 1.6 * B * cell * math.sqrt(3) / 2 * 1.6
+    margin = 1.6 * B * cell * math.sqrt(3) / 2 * 1.6 * band  # band > 1 for fields stretched thin (their value overshoots the distance)
     active = []
     for bi in range(nb[0]):
         for bj in range(nb[1]):

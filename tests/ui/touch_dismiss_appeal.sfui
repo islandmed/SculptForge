@@ -1,0 +1,20 @@
+# cold
+# The appeal card's "Not now" is finger sized too (touch_dismiss.sfui has the rest of the first-run screens). iPad sizes only: on a
+# 390 px phone the card is a narrow strip between the side shelves (canvasRect) and its buttons are off screen (found 12-07, REPORT.md).
+run ui_look look=classic layout=classic
+touch_display 2048 1536 100
+run new_sphere subdivisions=3
+wait 0.5
+# The appeal card (the second start): Not now.
+member_card appeal starts=2
+wait_idle
+wait 0.3
+expect_value appeal_open == 1
+expect_value dismiss_controls >= 1
+expect_value dismiss_min_px >= 44
+expect_value dismiss_outside_px == 0
+shot appeal-card
+touch_tap "Not now##appeal.not_now"
+wait 0.3
+expect_value appeal_open == 0
+

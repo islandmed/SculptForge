@@ -6,6 +6,8 @@
 #include "app/Theme.h"
 #include "app/NativeDialog.h"
 #include "app/Pickers.h"
+#include "app/ShellGeometry.h"
+#include "app/PrimitiveIcons.h"
 #include "app/TypedNumber.h"
 
 #include "app/App.h"
@@ -17,6 +19,8 @@
 #include "core/BrushLibrary.h"
 #include "core/BrushPacks.h"
 #include "core/ListSort.h"
+#include "core/HelpSearch.h"
+#include "core/LitMaterial.h"
 #include "core/LitSphere.h"
 
 #include <IconsLucide.h>
@@ -38,7 +42,7 @@ namespace {
 
 // Theme tokens (docs/ui-design.md section 10): the Classic look's values, or the current look's tokens.
 ImU32 lookColor(ImU32 classic, const ImVec4& token, float alpha = 1.0f) {
-    return theme::look.id == 0 ? classic : theme::u32(token, alpha);
+    return theme::classicGreys() ? classic : theme::u32(token, alpha);
 }
 ImU32 kAccent() { return lookColor(IM_COL32(240, 136, 46, 255), theme::accent); }
 ImU32 kTileBg() { return lookColor(IM_COL32(42, 42, 46, 255), theme::tile); }
@@ -59,7 +63,7 @@ constexpr float kHueStripW = 10.0f; // wide enough to read as a control next to 
 constexpr float kSwatchH = 30.0f;  // the main and second colour: the ones in use, clearly the biggest cells (Fenix: 18 px was too small)
 constexpr float kRecentMin = 20.0f; // a recent colour cell is never smaller than this (logical px); the row wraps instead
 
-const SDL_DialogFileFilter kAlphaFilters[] = {{"Images", "png;exr;jpg;jpeg;bmp;tga;psd;gif"}, {"All files", "*"}};
+const SDL_DialogFileFilter kAlphaFilters[] = {{"Images", "png;exr;tif;tiff;jpg;jpeg;bmp;tga;psd;gif"}, {"All files", "*"}};
 
 std::string lower(std::string s) {
     for (auto& c : s)
@@ -167,6 +171,11 @@ void tileGrid(int& column, int columns) {
     if (column > 0 && column < columns) ImGui::SameLine(0.0f, 6.0f);
     if (column >= columns) column = 0;
     ++column;
+}
+
+// The picker tiles' edge in px at this UI scale (shell::pickerTile: smaller on a narrow window).
+float pickerTilePx(float scale) {
+    return shell::pickerTile(ImGui::GetMainViewport()->Size.x / std::max(scale, 0.01f)) * scale;
 }
 
 int columnsFor(float tile, GridMode mode) {
@@ -287,8 +296,30 @@ char paletteFilter[64] = ""; // the brush palette's filter field
 // ---------------------------------------------------------------------------
 
 bool AssetTile(const char* id, ImTextureID texture, const char* glyph, const std::string& label, float thumbSize,
-               bool selected, const char* badge, bool dim) {
-    const float labelH = ImGui::GetFontSize() + 4.0f;
+               bool selected, const char* badge, bool dim, int labelLines) {
+    const float lineH = ImGui::GetFontSize() + 4.0f;
+    // The label's lines: one elided line, or wrapped at spaces (words never split) up to labelLines.
+    std::vector<std::string> lines;
+    if (labelLines > 1) {
+        std::string line;
+        size_t pos = 0;
+        while (pos < label.size()) {
+            size_t sp = label.find(' ', pos);
+            if (sp == std::string::npos) sp = label.size();
+            const std::string word = label.substr(pos, sp - pos);
+            pos = sp + 1;
+            const std::string joined = line.empty() ? word : line + " " + word;
+            if (line.empty() || ImGui::CalcTextSize(joined.c_str()).x <= thumbSize || int(lines.size()) + 1 >= labelLines)
+                line = joined;
+            else {
+                lines.push_back(line);
+                line = word;
+            }
+        }
+        lines.push_back(line);
+    } else
+        lines.push_back(label);
+    const float labelH = lineH * float(lines.size()) - (lines.size() > 1 ? 2.0f : 0.0f);
     const ImVec2 size(thumbSize, thumbSize + labelH);
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const bool clicked = ImGui::InvisibleButton(id, size);
@@ -323,13 +354,15 @@ bool AssetTile(const char* id, ImTextureID texture, const char* glyph, const std
         ImGui::LogText(" [%s]", badge);
     }
     ui::EndTileLift(lift);
-    const std::string shown = elide(label, thumbSize);
-    const ImVec2 ls = ImGui::CalcTextSize(shown.c_str());
-    dl->AddText(ImVec2(std::round(p.x + (thumbSize - ls.x) * 0.5f), t1.y + 2.0f),
-                selected ? IM_COL32(255, 255, 255, 255)
-                : dim    ? kTextDim()
-                         : kText(),
-                shown.c_str());
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const std::string shown = elide(lines[i], thumbSize);
+        const ImVec2 ls = ImGui::CalcTextSize(shown.c_str());
+        dl->AddText(ImVec2(std::round(p.x + (thumbSize - ls.x) * 0.5f), t1.y + 2.0f + lineH * float(i)),
+                    selected ? IM_COL32(255, 255, 255, 255)
+                    : dim    ? kTextDim()
+                             : kText(),
+                    shown.c_str());
+    }
     ImGui::LogText(" %s", label.c_str()); // drawn directly: tell the log (UI tests read it) too
     if (hovered) {
         Glow& g = glow();
@@ -354,11 +387,17 @@ int builtinBrushPackRank(const std::string& pack) {
     return it == packs.end() ? -1 : int(it - packs.begin());
 }
 
+static float& sortButtonOverflow() { // how far the last Sort button ends past its window's right edge (test hook)
+    static float v = 0.0f;
+    return v;
+}
+
 bool SortMenu(const char* id, std::string& pref, bool packs) {
     const ListSort cur = listSortFromId(pref);
     char label[64];
     std::snprintf(label, sizeof label, tr("Sort: %s##%s"), tr(listSortLabel(cur)), id);
     if (ImGui::SmallButton(label)) ImGui::OpenPopup(id);
+    sortButtonOverflow() = ImGui::GetItemRectMax().x - (ImGui::GetWindowPos().x + ImGui::GetWindowSize().x);
     ui::HelpText("Sort", nullptr,
                  packs ? "The order of this list: A-Z (the default), the most recently used first, or grouped by pack."
                        : "The order of this list: A-Z (the default) or the most recently changed first.",
@@ -423,6 +462,8 @@ std::string BrushItem::id() const {
         return "qremesh_guides";
     case Kind::FaceGroup:
         return "facegroup";
+    case Kind::Insert:
+        return "insert:" + path;
     }
     return {};
 }
@@ -441,6 +482,8 @@ std::string brushActionId(const BrushItem& item) {
         return "brush.qremesh_guides";
     case BrushItem::Kind::FaceGroup:
         return "brush.facegroup";
+    case BrushItem::Kind::Insert:
+        return {}; // not on the bottom shelf
     }
     return {};
 }
@@ -534,6 +577,25 @@ std::vector<BrushItem> PickerUi::brushItems(App& app, bool libraryFiles) {
     guides.description = "quad remesh Guides: draw curves on the model for Quad Remesh's edge loops to follow (a curve "
                          "that ends where it started makes a loop). Alt+click a curve to delete it.";
     items.push_back(std::move(guides));
+    // Insert on the model (Tool > Parts > Append > Insert on the model): each shape and set starts it from here too.
+    const auto insertItem = [&](const std::string& path, const std::string& name, const std::string& description) {
+        BrushItem b;
+        b.kind = BrushItem::Kind::Insert;
+        b.path = path;
+        b.name = name;
+        b.description = description;
+        items.push_back(std::move(b));
+    };
+    for (const std::string& t : insertShapeTypes())
+        insertItem("shape:" + t, insertShapeLabel(t),
+                   "Insert on the model: drag on the surface and a " + insertShapeLabel(t) +
+                       " is added there as a new face group; the drag sets its size and turns it. Esc or any brush stops.");
+    insertItem("set-file", "Insert set...",
+               "Kitbash: choose a model file with several objects, then click one in the Insert set window and drag on the "
+               "model to place it. [ and ] step through the set. Right-click for a folder of models.");
+    for (const BuiltinInsertSet& s : builtinInsertSets())
+        insertItem(std::string("set:") + kBuiltinInsertSetPrefix + s.id, s.name,
+                   std::string(s.about) + ". Pick a piece in the Insert set window, then drag on the model to place it.");
     for (int i = 0; i < int(app.doc_.brushes.size()); ++i) {
         const BrushRecipe& r = app.doc_.brushes[size_t(i)];
         BrushItem b;
@@ -599,9 +661,11 @@ bool PickerUi::isActive(const App& app, const BrushItem& item) {
     case BrushItem::Kind::File:
         return false;
     case BrushItem::Kind::Guides:
-        return app.guidesMode_;
+        return app.guidesMode_ && !app.guidesFold_;
     case BrushItem::Kind::FaceGroup:
         return app.faceGroupMode_;
+    case BrushItem::Kind::Insert:
+        return app.insertTileActive(item.path);
     }
     return false;
 }
@@ -640,6 +704,10 @@ void PickerUi::select(App& app, const BrushItem& item) {
     case BrushItem::Kind::FaceGroup:
         app.setFaceGroupMode(true);
         break;
+    case BrushItem::Kind::Insert:
+        left.clear(); // (picking an Insert tile while inserting just changes what is inserted)
+        app.startInsertTile(item.path);
+        break;
     }
     if (!left.empty()) app.status_ = "Left " + left + ". " + app.status_;
 }
@@ -657,6 +725,7 @@ ImTextureID PickerUi::thumbnail(App& app, const BrushItem& item) {
     case BrushItem::Kind::File:
     case BrushItem::Kind::Guides:
     case BrushItem::Kind::FaceGroup:
+    case BrushItem::Kind::Insert:
         return ImTextureID(0);
     }
     return ImTextureID(0);
@@ -665,7 +734,7 @@ ImTextureID PickerUi::thumbnail(App& app, const BrushItem& item) {
 void drawBrushGrid(App& app, GridMode mode) {
     State& s = st();
     const bool popup = mode == GridMode::Popup;
-    const float tile = 64.0f * app.uiScale_;
+    const float tile = pickerTilePx(app.uiScale_);
     const std::vector<BrushItem> items = PickerUi::brushItems(app, true);
 
     if (!popup) {
@@ -676,9 +745,10 @@ void drawBrushGrid(App& app, GridMode mode) {
         SortMenu("brushsort", app.uiPrefs_.brushSort);
     }
     const std::string typed = popup ? s.typed : typedName(paletteFilter);
+    // What typing matches: an Insert tile also answers to "insert" and "kitbash" ("Insert Sphere", "Creature bones kitbash").
     std::vector<std::string> names;
     for (const auto& it : items)
-        names.push_back(it.name);
+        names.push_back(it.kind == BrushItem::Kind::Insert ? "Insert " + it.name + " kitbash" : it.name);
     bool substring = false;
     std::vector<size_t> shown = filterByTyped(names, typed, &substring);
     // The chosen order (A-Z by default): the letter badges and Enter follow it.
@@ -720,9 +790,10 @@ void drawBrushGrid(App& app, GridMode mode) {
     if (popup) {
         // What was typed, or how to type.
         if (typed.empty()) {
-            ImGui::TextDisabled("%s", tr("Type a letter to narrow the brushes, then press its orange key"));
-            ImGui::SameLine();
+            // Sort first: on a narrow window the hint is the part that gets cut, never the button.
             SortMenu("brushsortpop", app.uiPrefs_.brushSort);
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", tr("Type a letter to narrow the brushes, then press its orange key"));
         } else {
             std::string shownTyped = typed;
             for (auto& c : shownTyped)
@@ -738,6 +809,7 @@ void drawBrushGrid(App& app, GridMode mode) {
     {
         std::array<int, 26> counts{};
         for (const auto& it : items) {
+            if (it.kind == BrushItem::Kind::Insert) continue;
             const std::string n = typedName(it.name);
             if (!n.empty() && n[0] >= 'a' && n[0] <= 'z') ++counts[size_t(n[0] - 'a')];
         }
@@ -782,18 +854,28 @@ void drawBrushGrid(App& app, GridMode mode) {
         const char* glyph = b.kind == BrushItem::Kind::Paint       ? ICON_LC_PAINTBRUSH
                             : b.kind == BrushItem::Kind::Guides    ? ICON_LC_SPLINE
                             : b.kind == BrushItem::Kind::FaceGroup ? ICON_LC_SHAPES
+                            : b.kind == BrushItem::Kind::Insert    ? ICON_LC_BOX
                                                                    : ICON_LC_BRUSH;
-        const bool picked = AssetTile(id.c_str(), tex, glyph, b.name, tile, PickerUi::isActive(app, b),
+        const std::string label = b.kind == BrushItem::Kind::Insert ? std::string(tr(b.name.c_str())) : b.name; // (the shapes and sets are named in the tables)
+        const bool shape = b.kind == BrushItem::Kind::Insert && b.path.rfind("shape:", 0) == 0; // drawn with its own icon below
+        const bool picked = AssetTile(id.c_str(), tex, shape ? nullptr : glyph, label, tile, PickerUi::isActive(app, b),
                                       badge[0] ? badge : nullptr, b.kind == BrushItem::Kind::File);
+        if (shape) {
+            const ImVec2 at = ImGui::GetItemRectMin();
+            const float icon = tile * 0.56f;
+            drawPrimitiveIcon(ImGui::GetWindowDrawList(), ImVec2(at.x + (tile - icon) * 0.5f, at.y + (tile - icon) * 0.5f), icon,
+                              b.path.substr(6), ImGui::GetColorU32(ImGuiCol_Text));
+        }
         std::string footer = b.kind == BrushItem::Kind::Recipe
                                  ? brushOriginText(app.doc_.brushes[size_t(b.index)])
                              : b.kind == BrushItem::Kind::File   ? "Library file - pick to load it"
-                             : b.kind == BrushItem::Kind::Guides ? "Tool > Geometry > Quad Remesh"
+                             : b.kind == BrushItem::Kind::Guides ? "Tool > Remesh > Quad Remesh"
                              : b.kind == BrushItem::Kind::FaceGroup ? "Tool > Face Groups"
+                             : b.kind == BrushItem::Kind::Insert ? "Insert on the model (Tool > Parts)"
                                                                  : "Built-in brush";
         if (b.kind == BrushItem::Kind::Recipe && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             BrushAlpha::prefetch(app.doc_.brushes[size_t(b.index)].alpha); // (a Creature Skin alpha, made by the click)
-        quickInfo(tex, glyph, b.name, b.description, footer);
+        quickInfo(tex, glyph, label, b.description, footer);
         ui::HelpText(b.name.c_str(), nullptr, b.description.c_str(), "Brush");
         if (ImGui::BeginPopupContextItem()) {
             ImGui::TextDisabled("%s", b.name.c_str());
@@ -801,7 +883,10 @@ void drawBrushGrid(App& app, GridMode mode) {
             const std::string action = brushActionId(b);
             auto& shelf = app.layout_.bottomShelf;
             const bool onShelf = std::find(shelf.begin(), shelf.end(), action) != shelf.end();
-            if (ImGui::MenuItem(tr("Add to bottom shelf"), nullptr, false, !onShelf && b.kind != BrushItem::Kind::File)) {
+            if (b.path == "set-file" && ImGui::MenuItem(tr("Insert set from folder...")))
+                app.startInsertTile("set-folder");
+            if (ImGui::MenuItem(tr("Add to bottom shelf"), nullptr, false,
+                                !onShelf && b.kind != BrushItem::Kind::File && b.kind != BrushItem::Kind::Insert)) {
                 shelf.insert(std::find(shelf.begin(), shelf.end(), "widget.add_brush"), action); // before [+]
                 app.status_ = "Added " + b.name + " to the bottom shelf";
             }
@@ -835,7 +920,7 @@ void drawBrushGrid(App& app, GridMode mode) {
             ImGui::EndPopup();
         }
         if (picked) {
-            if (popup && s.addToShelf) {
+            if (popup && s.addToShelf && b.kind != BrushItem::Kind::Insert) {
                 auto& shelf = app.layout_.bottomShelf;
                 const std::string action = brushActionId(b);
                 if (std::find(shelf.begin(), shelf.end(), action) == shelf.end())
@@ -871,6 +956,7 @@ void drawBrushGrid(App& app, GridMode mode) {
              return b.kind == BrushItem::Kind::Type || b.kind == BrushItem::Kind::Paint || b.kind == BrushItem::Kind::Guides ||
                     b.kind == BrushItem::Kind::FaceGroup;
          }},
+        {"Insert", [](const BrushItem& b) { return b.kind == BrushItem::Kind::Insert; }},
         {"Custom", [](const BrushItem& b) { return b.kind == BrushItem::Kind::Recipe && b.pack.empty(); }},
     };
     if (sort == ListSort::Pack) {
@@ -890,13 +976,15 @@ void drawBrushGrid(App& app, GridMode mode) {
         const float rowH = tile + ImGui::GetFontSize() + 4.0f + ImGui::GetStyle().ItemSpacing.y;
         ImGui::SetNextWindowSizeConstraints(
             ImVec2(0, 0), ImVec2(FLT_MAX, std::min(rowH * 6.5f, ImGui::GetMainViewport()->Size.y * 0.6f)));
-        ImGui::BeginChild("##brushgrid", ImVec2(columns * (tile + 6.0f), 0), ImGuiChildFlags_AutoResizeY,
+        // (the scrollbar takes its width from the child: the sixth column must still clear it)
+        ImGui::BeginChild("##brushgrid", ImVec2(columns * (tile + 6.0f) + ImGui::GetStyle().ScrollbarSize, 0), ImGuiChildFlags_AutoResizeY,
                           ImGuiWindowFlags_NoBackground);
     }
     for (const Section& sec : sections) {
         std::vector<size_t> in;
         for (size_t i : shown)
             if (sec.match(items[i])) in.push_back(i);
+        if (sec.title == "Insert") std::sort(in.begin(), in.end()); // the shapes, Insert set..., the built-in sets: not A-Z
         if (in.empty()) continue;
         sectionHeader(sec.title.c_str());
         if (const std::string help = builtinBrushPackHelp(sec.title); !help.empty())
@@ -915,7 +1003,7 @@ void drawBrushGrid(App& app, GridMode mode) {
 // ---------------------------------------------------------------------------
 
 void drawStrokeGrid(App& app, GridMode mode) {
-    const float tile = 64.0f * app.uiScale_;
+    const float tile = pickerTilePx(app.uiScale_);
     static const char* const glyphs[] = {ICON_LC_ELLIPSIS, ICON_LC_SQUARE_DASHED_MOUSE_POINTER, ICON_LC_MOUSE_POINTER_2,
                                          ICON_LC_SPRAY_CAN, ICON_LC_SPLINE_POINTER};
     static const char* const help[] = {
@@ -934,6 +1022,7 @@ void drawStrokeGrid(App& app, GridMode mode) {
                       app.strokeType_ == StrokeType(i))) {
             app.strokeType_ = StrokeType(i);
             app.status_ = std::string("Stroke: ") + strokeTypeName(StrokeType(i));
+            if (mode == GridMode::Popup) closePicker(); // a choice closes its menu (the brush and material pickers do)
         }
         quickInfo(ImTextureID(0), glyphs[i], strokeTypeName(StrokeType(i)), help[i]);
         ui::HelpText(strokeTypeName(StrokeType(i)), nullptr, help[i], "Stroke");
@@ -948,7 +1037,7 @@ void drawStrokeGrid(App& app, GridMode mode) {
 }
 
 void drawVdmGrid(App& app, GridMode mode) {
-    const float tile = 64.0f * app.uiScale_;
+    const float tile = pickerTilePx(app.uiScale_);
     const int columns = columnsFor(tile, mode);
     sectionHeader("Vector displacement");
     int column = 0;
@@ -986,7 +1075,7 @@ void drawAlphaGrid(App& app, GridMode mode) {
         ImGui::Dummy(ImVec2(0, 4));
     }
     State& s = st();
-    const float tile = 64.0f * app.uiScale_;
+    const float tile = pickerTilePx(app.uiScale_);
     const BrushAlpha& current = app.doc_.brushAlpha;
     static char filter[64] = "";
     ImGui::SetNextItemWidth(mode == GridMode::Popup ? 200.0f * app.uiScale_ : -SortMenuWidth());
@@ -997,9 +1086,10 @@ void drawAlphaGrid(App& app, GridMode mode) {
 
     // Every alpha in one list: the built-ins, the loaded image, the library's Alphas folder and the packs'.
     struct Entry {
-        enum class Kind { Builtin, Current, File, Pack } kind;
+        enum class Kind { Builtin, Current, File, Pack, Imported } kind;
         std::string name, help, path, pack, group;
         int builtin = -1;
+        int imported = -1; // place in UiPrefs::importedAlphas
     };
     std::vector<Entry> entries;
     for (int i = 0; i < int(BrushAlpha::builtins().size()); ++i) {
@@ -1024,12 +1114,27 @@ void drawAlphaGrid(App& app, GridMode mode) {
     for (const PackContentItem& it : app.packAlphas()) // tagged with the pack's name
         entries.push_back({Entry::Kind::Pack, it.label(), "From the pack " + it.packName + ".", it.file, it.packName,
                            it.packName});
+    // Images loaded with Load image... stay here after another alpha is picked, until removed (UiPrefs::importedAlphas).
+    for (int n = 0; n < int(app.uiPrefs_.importedAlphas.size()); ++n) {
+        const std::string& path = app.uiPrefs_.importedAlphas[size_t(n)];
+        if (custom && path == current.path) continue; // (the loaded one is listed above)
+        const bool listed = std::any_of(entries.begin(), entries.end(), [&](const Entry& e) { return e.path == path; });
+        const std::filesystem::path file(std::u8string(path.begin(), path.end()));
+        std::error_code ec;
+        if (listed || !std::filesystem::exists(file, ec)) continue;
+        const std::u8string stem = file.stem().u8string();
+        entries.push_back({Entry::Kind::Imported, std::string(stem.begin(), stem.end()), "An image you loaded as an alpha (right-click to remove it from the list).",
+                           path, "", "Images", -1, n});
+    }
 
     const std::string f = lower(filter);
     std::vector<ListSortKey> keys;
     std::vector<size_t> kept;
     for (size_t i = 0; i < entries.size(); ++i) {
-        if (!f.empty() && lower(entries[i].name).find(f) == std::string::npos) continue;
+        // (the plain round tip is also found by "no alpha", the way people look for it)
+        if (!f.empty() && lower(entries[i].name).find(f) == std::string::npos &&
+            !(entries[i].builtin == 0 && (lower(tr("No alpha")).find(f) != std::string::npos || lower("No alpha").find(f) != std::string::npos)))
+            continue;
         kept.push_back(i);
         // Round is "no alpha": it stays first in every order (the pack order puts it with the built-ins).
         const Entry& e = entries[i];
@@ -1073,27 +1178,38 @@ void drawAlphaGrid(App& app, GridMode mode) {
             break;
         default: tex = app.thumbs_.file(e.path); break;
         }
-        const std::string id = e.name + "##alpha" + std::to_string(int(e.kind)) + e.path;
-        if (AssetTile(id.c_str(), tex, glyph, e.name, tile, on)) {
+        // (an imported alpha's id is its place in the list, not its path: stable for a script, unique per frame)
+        const std::string id = e.name + "##alpha" + std::to_string(int(e.kind)) +
+                               (e.kind == Entry::Kind::Imported ? std::to_string(e.imported) : e.path);
+        const bool plain = e.kind == Entry::Kind::Builtin && e.builtin == 0; // Round = no alpha
+        if (AssetTile(id.c_str(), tex, glyph, plain ? std::string(tr("No alpha")) : e.name, tile, on)) {
             if (e.kind == Entry::Kind::Builtin) app.runCommand("brush_set_alpha", {{"name", e.name}});
             else if (e.kind != Entry::Kind::Current)
                 app.runCommand("brush_set_alpha", {{"path", e.path}, {"invert", app.alphaInvert_}});
+            if (mode == GridMode::Popup) closePicker(); // a choice closes its menu (on touch it was the only way out but a tap outside)
         }
         if (e.kind == Entry::Kind::Builtin && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) BrushAlpha::prefetch(e.name);
-        quickInfo(tex, glyph, e.name, e.help, e.path);
+        quickInfo(tex, glyph, plain ? std::string(tr("Round (no alpha)")) : e.name, e.help, e.path);
         ui::HelpText(e.name.c_str(), nullptr, e.help.c_str(), "Alpha");
         if (ImGui::BeginPopupContextItem(("##alphapoolmenu" + id).c_str())) { // the alpha pool (core/AlphaOptions.h)
             ImGui::TextDisabled("%s", e.name.c_str());
             if (ImGui::MenuItem(tr("Add to alpha pool")))
                 app.runCommand("brush_alpha_pool", e.kind == Entry::Kind::Builtin ? Args{{"name", e.name}}
                                                                                    : Args{{"path", e.path}});
+            if (e.kind == Entry::Kind::Imported || (e.kind == Entry::Kind::Current && !e.path.empty())) {
+                auto& list = app.uiPrefs_.importedAlphas;
+                if (std::find(list.begin(), list.end(), e.path) != list.end() && ImGui::MenuItem(tr("Remove from list")))
+                    list.erase(std::remove(list.begin(), list.end(), e.path), list.end()); // (the image file stays where it is)
+            }
             ImGui::EndPopup();
         }
     }
     if (order.empty()) ImGui::TextDisabled(tr("No alpha matches \"%s\""), filter);
     ImGui::Dummy(ImVec2(0, 2));
-    if (ImGui::Button(tr(ICON_LC_FOLDER_OPEN "  Load image..."), ImVec2(mode == GridMode::Popup ? 0.0f : -1.0f, 0)))
+    if (ImGui::Button(tr(ICON_LC_FOLDER_OPEN "  Load image..."), ImVec2(mode == GridMode::Popup ? 0.0f : -1.0f, 0))) {
         sf::dialogs::openFile(App::onAlphaChosen, &app, app.window_, kAlphaFilters, 2, nullptr, false);
+        if (mode == GridMode::Popup) closePicker(); // the file chooser takes over; the picker must not sit behind it
+    }
     ui::HelpText("Load image", nullptr, "Use any grayscale image as the alpha: white = full effect, black = none.",
                  "Alpha");
     if (mode == GridMode::Popup) ImGui::SameLine();
@@ -1118,6 +1234,8 @@ void litsphereMenu(App& app, int index, const std::function<void()>& beforeRemov
         const std::u8string file = (c->group.empty() ? p.filename() : p.parent_path().filename() / p.filename()).u8string();
         ImGui::TextDisabled("%s", reinterpret_cast<const char*>(file.c_str()));
     }
+    ImGui::Separator();
+    materialFavouriteItem(app, index);
     ImGui::Separator();
     const std::string locked = app.litsphereLocked(index);
     const auto lockedTip = [&] {
@@ -1187,39 +1305,99 @@ void litsphereMenu(App& app, int index, const std::function<void()>& beforeRemov
     }
 }
 
+// The family counts, in English and as it is shown: "metal" (or "Metalle" in German) finds every metal.
+bool materialMatches(int index, const std::string& name, const std::string& needle) {
+    if (helpsearch::lowerUtf8(name).find(needle) != std::string::npos) return true;
+    const std::string family = index < 0 ? std::string() : litsphereFamily(index);
+    return !family.empty() && (helpsearch::lowerUtf8(family).find(needle) != std::string::npos ||
+                               helpsearch::lowerUtf8(tr(family.c_str())).find(needle) != std::string::npos);
+}
+
+std::string materialListGroup(const App& app, int index) {
+    if (index < 0) return std::string(); // Studio
+    const std::string name = litsphereName(index);
+    const auto& fav = app.uiPrefs_.favouriteMaterials;
+    if (std::find(fav.begin(), fav.end(), name) != fav.end()) return "Favourites";
+    if (const CustomLitSphere* c = customLitSphere(index)) return c->group;
+    // The eight looks of earlier versions stay together at the top, where hands expect them.
+    return index <= defaultLitSphere() ? std::string() : std::string(litsphereFamily(index));
+}
+
+int materialListGroupRank(const App& app, const std::string& group) {
+    (void)app;
+    if (group.empty()) return 0;
+    if (group == "Favourites") return 1;
+    const std::vector<std::string>& families = litMaterialFamilies();
+    for (size_t i = 0; i < families.size(); ++i)
+        if (families[i] == group) return 2 + int(i);
+    const std::vector<std::string> groups = litsphereGroups();
+    return 2 + int(families.size()) + int(std::find(groups.begin(), groups.end(), group) - groups.begin());
+}
+
+void materialFavouriteItem(App& app, int index) {
+    if (index < 0) return;
+    auto& fav = app.uiPrefs_.favouriteMaterials;
+    const std::string name = litsphereName(index);
+    const bool is = std::find(fav.begin(), fav.end(), name) != fav.end();
+    // A row a finger can hit, as the hold menus' rows are.
+    if (ImGui::Selectable(tr(is ? "Remove from favourites" : "Add to favourites"), false, 0,
+                          ImVec2(std::max(220.0f * app.uiScale_, ImGui::CalcTextSize(tr("Remove from favourites")).x),
+                                 34.0f * app.uiScale_))) {
+        if (is) fav.erase(std::remove(fav.begin(), fav.end(), name), fav.end());
+        else fav.push_back(name);
+        std::string err;
+        app.saveUiPrefs(err);
+    }
+}
+
 void drawMaterialGrid(App& app, GridMode mode) {
     State& s = st();
     const bool popup = mode == GridMode::Popup;
-    const float tile = 64.0f * app.uiScale_;
-    const int columns = columnsFor(tile, mode);
+    const float tile = pickerTilePx(app.uiScale_);
+    int columns = columnsFor(tile, mode);
     int column = 0;
     int hovered = -2;
     const int active = s.previewing ? s.savedLitSphere : app.renderSettings_.litsphere;
     app.materialListShown(); // just opened: pick up images added to the Lit Spheres folder meanwhile
+    static char filter[64] = "";
+    if (ImGui::IsWindowAppearing()) filter[0] = '\0'; // a search left over from last time would hide the list
+    ImGui::SetNextItemWidth(popup ? 200.0f * app.uiScale_ : -SortMenuWidth());
+    ImGui::InputTextWithHint("##matfilter", tr(ICON_LC_SEARCH "  Search looks"), filter, sizeof filter);
+    ImGui::SameLine();
     SortMenu("materialsort", app.uiPrefs_.materialSort, false);
-    std::vector<int> list; // the Lit Spheres and Studio (-1), in the chosen order (A-Z by default)
+    const std::string f = helpsearch::lowerUtf8(filter);
+    std::vector<int> list; // the Lit Spheres and Studio (-1) that match the search, in the chosen order (A-Z by default)
     std::vector<ListSortKey> keys;
     for (int k = 0; k <= litsphereCount(); ++k) {
         const int i = k < litsphereCount() ? litsphereInListOrder(k) : -1;
         if (i >= 0 && !isLitSphereListed(i)) continue; // removed
+        const std::string name = i < 0 ? "Studio" : litsphereName(i);
+        if (!f.empty() && !materialMatches(i, name, f)) continue;
         list.push_back(i);
-        keys.push_back({i < 0 ? "Studio" : litsphereName(i), "", recentRank(s.recentMaterials, std::to_string(i))});
+        keys.push_back({name, "", recentRank(s.recentMaterials, std::to_string(i))});
     }
-    // The chosen order, then grouped (#124): ungrouped first, then each sub-folder of the Lit Spheres folder under its heading.
+    // The chosen order, then grouped: Studio and the default first, then Favourites, then each family of looks, then
+    // each sub-folder of the Lit Spheres folder (#124), every group under its heading.
     std::vector<size_t> order = listSortOrder(keys, listSortFromId(app.uiPrefs_.materialSort));
-    const std::vector<std::string> groups = litsphereGroups();
-    const auto groupRank = [&](size_t o) {
-        const CustomLitSphere* c = customLitSphere(list[o]);
-        if (!c || c->group.empty()) return 0;
-        return int(std::find(groups.begin(), groups.end(), c->group) - groups.begin()) + 1;
-    };
-    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return groupRank(a) < groupRank(b); });
+    std::vector<std::string> groupOf(list.size());
+    std::vector<int> rankOf(list.size());
+    for (size_t o = 0; o < list.size(); ++o) {
+        groupOf[o] = materialListGroup(app, list[o]);
+        rankOf[o] = materialListGroupRank(app, groupOf[o]);
+    }
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return rankOf[a] < rankOf[b]; });
     int shownGroup = 0;
+    // In the palette the looks scroll in their own box, so the settings under them (the light ball) stay in reach.
+    if (!popup) {
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, ImGui::GetFrameHeight() * 3.0f + tile * 4.5f));
+        ImGui::BeginChild("##looks", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
+        columns = columnsFor(tile, mode);
+    }
     for (size_t o : order) {
         const int i = list[o];
-        if (const int g = groupRank(o); g != shownGroup) {
-            shownGroup = g;
-            sectionHeader(groups[size_t(g - 1)].c_str());
+        if (rankOf[o] != shownGroup) {
+            shownGroup = rankOf[o];
+            sectionHeader(groupOf[o].c_str());
             column = 0;
         }
         tileGrid(column, columns);
@@ -1232,6 +1410,19 @@ void drawMaterialGrid(App& app, GridMode mode) {
             if (popup) closePicker();
         }
         if (ImGui::IsItemHovered()) hovered = i;
+        // The look's own menu (its star; your own ones' rename, folders, remove): a right-click, or a finger held still.
+        const auto menu = [&] {
+            if (isCustomLitSphere(i))
+                litsphereMenu(app, i, [&] {
+                    if (popup && s.previewing) { // put the real material back before it can go
+                        app.renderSettings_.litsphere = s.savedLitSphere;
+                        s.previewing = false;
+                    }
+                });
+            else materialFavouriteItem(app, i);
+        };
+        const bool pinned = !popup; // (the palette's hold is My Panel's: the star goes at the top of that menu)
+        if (i >= 0 && pinned) ui::SetTouchPinItemRows([&] { materialFavouriteItem(app, i); });
         ui::HelpText(name, nullptr,
                      i < 0                ? "Soft studio lighting with cavity shading, in the Base colour."
                      : i == defaultLitSphere() ? "The default: a matte warm clay with a clear key light and a soft "
@@ -1239,18 +1430,24 @@ void drawMaterialGrid(App& app, GridMode mode) {
                      : i == 0 ? "Made for sculpting: a strong key light, crisp highlights and deep cavities so "
                                 "every stroke reads."
                      : isCustomLitSphere(i) ? "Your own Lit Sphere. Right-click to rename it, move it to a folder or remove it."
-                              : "Lit Sphere material: the whole lit look in one image.",
+                     : *litsphereNote(i)     ? litsphereNote(i)
+                              : "Lit Sphere material: the whole lit look in one image. Right-click or hold to add it to your favourites.",
                      "Material");
-        if (isCustomLitSphere(i) && ImGui::BeginPopupContextItem()) {
-            litsphereMenu(app, i, [&] {
-                if (popup && s.previewing) { // put the real material back before it can go
-                    app.renderSettings_.litsphere = s.savedLitSphere;
-                    s.previewing = false;
-                }
-            });
+        ui::SetTouchPinItemRows({});
+        // (after HelpText: it notes the popups open before a right-click, so its own menu does not come over this one)
+        const std::string menuId = std::string(name) + "##lookmenu";
+        if (i >= 0 && !pinned && ui::ItemHeld()) ImGui::OpenPopup(menuId.c_str());
+        if (i >= 0 && ImGui::BeginPopupContextItem(menuId.c_str())) {
+            if (!isCustomLitSphere(i)) {
+                ImGui::TextDisabled("%s", name);
+                ImGui::Separator();
+            }
+            menu();
             ImGui::EndPopup();
         }
     }
+    if (list.empty()) ImGui::TextDisabled(tr("No look matches \"%s\""), filter);
+    if (!popup) ImGui::EndChild();
     // the classic "Preview Material On Mesh": hovering a material shows it on the model until the pointer leaves.
     if (popup && st().open) {
         if (hovered >= -1) {
@@ -1301,6 +1498,11 @@ void openBrushPickerForShelf(ImVec2 anchor) {
 
 bool pickerOpen() { return st().open || st().slider >= 0; }
 
+void dismissPickers() {
+    closePicker();
+    st().slider = -1;
+}
+
 void PickerUi::sizePopup(App& app, Slider which) {
     State& s = st();
     s.slider = int(which);
@@ -1348,7 +1550,7 @@ void drawPickers(App& app) {
     // Remember what was picked recently, from anywhere (picker, shelf, keys, scripts).
     {
         BrushItem active;
-        if (app.guidesMode_)
+        if (app.guidesMode_ && !app.guidesFold_)
             active.kind = BrushItem::Kind::Guides;
         else if (app.faceGroupMode_)
             active.kind = BrushItem::Kind::FaceGroup;
@@ -1382,17 +1584,21 @@ void drawPickers(App& app) {
     }
     if (s.open) {
         const float scale = app.uiScale_;
-        const float gridW = 6 * (64.0f * scale + 6.0f) + 20.0f + ImGui::GetStyle().ScrollbarSize;
+        const float gridW = 6 * (pickerTilePx(scale) + 6.0f) + 20.0f + ImGui::GetStyle().ScrollbarSize;
         if (s.held != 0) { // Ctrl / Ctrl+Shift held: the mask or selection brushes (Brush and Stroke only)
+            // Sized from the live list (a new shape adds a column, a narrow window wraps the row), never a fixed count.
+            const App::HeldBrush held = s.held == 1 ? App::HeldBrush::Mask : App::HeldBrush::Select;
+            const float tile = pickerTilePx(scale);
+            const int columns = App::heldBrushColumns(held, tile, ImGui::GetMainViewport()->Size.x - 28.0f);
             if (beginPickerWindow(tr(s.picker == Picker::Brush ? "Brushes##picker" : "Strokes##picker"),
-                                  (s.held == 1 ? 4 : 5) * (64.0f * scale + 6.0f) + 20.0f)) { // Ctrl: 4 mask shapes; Ctrl+Shift: 5 Cut shapes a row
+                                  float(columns) * (tile + 6.0f) + 20.0f)) {
                 const bool strokes = s.picker == Picker::Stroke;
                 pickerTitle(strokes ? ICON_LC_SPLINE : ICON_LC_BRUSH,
                             tr(s.held == 1 ? (strokes ? "Mask stroke (Ctrl)" : "Mask brushes (Ctrl)")
                                         : (strokes ? "Selection stroke (Ctrl+Shift)" : "Selection brushes (Ctrl+Shift)")),
                             nullptr);
                 ImGui::Spacing();
-                if (app.drawHeldBrushGrid(s.held == 1 ? App::HeldBrush::Mask : App::HeldBrush::Select, strokes))
+                if (app.drawHeldBrushGrid(held, strokes, columns))
                     closePicker();
             }
             ImGui::End();
@@ -1406,13 +1612,14 @@ void drawPickers(App& app) {
                 ImGui::End();
                 break;
             case Picker::Stroke:
-                if (beginPickerWindow(tr("Strokes##picker"), 4 * (64.0f * scale + 6.0f) + 20.0f)) {
+                if (beginPickerWindow(tr("Strokes##picker"), 4 * (pickerTilePx(scale) + 6.0f) + 20.0f)) {
                     pickerTitle(ICON_LC_SPLINE, tr("Stroke"), nullptr);
                     ImGui::Spacing();
                     drawStrokeGrid(app, GridMode::Popup);
                     // Continuous (#31) here too, beside the strokes, as in the Stroke palette (#43)
                     ImGui::Spacing();
                     ui::ActionButton(app, "stroke.continuous", ImVec2(-1.0f, 0.0f));
+                    ui::ActionButton(app, "stroke.roll", ImVec2(-1.0f, 0.0f)); // Roll (core/RollStroke.h)
                 }
                 ImGui::End();
                 break;
@@ -1661,6 +1868,8 @@ bool PickerUi::sliderPreview(const App& app, ImVec2& at, Slider& which, float& v
     return true;
 }
 
+float PickerUi::sortOverflow() { return sortButtonOverflow(); }
+
 bool PickerUi::sliderRect(ImVec2& lo, ImVec2& hi) {
     const State& s = st();
     if (s.slider < 0 || !s.sliderPlaced) return false;
@@ -1814,7 +2023,7 @@ void App::drawColorWidget(float width, float fit) {
     ImGui::PopID();
     if (fieldIndent > 0.0f) ImGui::Unindent(fieldIndent);
     ImGui::EndGroup();
-    ui::HelpText("Colour", "C", "The vertex paint colour (C over the model picks one).", "Left shelf");
+    ui::HelpTextKey(*this, "Colour", "color.pick", "The vertex paint colour (C over the model picks one).", "Left shelf");
 
     // Two swatches main and secondary colour: clicking either swaps them ("Alternate"). Equal halves of
     // the column, main on the left, the same gap as between the square and the strip.
@@ -1855,9 +2064,16 @@ void App::drawColorWidget(float width, float fit) {
             if (use) doc_.paintColor = recentColors_[i];
         }
     }
-    ui::ActionButton(*this, "color.fill", ImVec2(width, 0), ui::Look::IconLabel);
-    ImGui::PopStyleVar();
+    // The Eyedropper goes right under Fill; on a shelf too short for it (fit < 1: the tiles and picker already shrank) the two
+    // share one row so nothing is pushed out of view.
+    const bool oneRow = fit < 0.999f;
+    const float halfW = std::floor((width - gap) * 0.5f);
+    ui::ActionButton(*this, "color.fill", ImVec2(oneRow ? halfW : width, 0), ui::Look::IconLabel);
     ui::HelpAction(*this, "color.fill");
+    if (oneRow) ImGui::SameLine();
+    ui::ActionButton(*this, "color.eyedropper", ImVec2(oneRow ? width - gap - halfW : width, 0), ui::Look::IconLabel);
+    ImGui::PopStyleVar();
+    ui::HelpAction(*this, "color.eyedropper");
     ImGui::EndGroup();
 }
 

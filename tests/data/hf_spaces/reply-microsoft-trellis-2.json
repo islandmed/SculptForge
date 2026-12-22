@@ -1,0 +1,26 @@
+{
+ "_note": "Hand-built 2026-12-02 in the shape of a Gradio 6 download-button reply (the Space refused every anonymous job: 360 s GPU slot); the real one is a single FileData",
+ "msg": "process_completed",
+ "event_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+ "output": {
+  "data": [
+   {
+    "path": "/tmp/gradio/9c1f5a0e2d7b44a38b8a0f6d2e3c4b5a/sample.glb",
+    "url": "https://microsoft-trellis-2.hf.space/gradio_api/file=/tmp/gradio/9c1f5a0e2d7b44a38b8a0f6d2e3c4b5a/sample.glb",
+    "size": 21474836,
+    "orig_name": "sample.glb",
+    "mime_type": null,
+    "is_stream": false,
+    "meta": {
+     "_type": "gradio.FileData"
+    }
+   }
+  ],
+  "is_generating": false,
+  "duration": 48.2,
+  "average_duration": 52.0,
+  "render_config": null,
+  "changed_state_ids": []
+ },
+ "success": true
+}

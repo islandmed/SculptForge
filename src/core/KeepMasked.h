@@ -36,8 +36,10 @@ Mesh unmaskedPart(const Mesh& source, const std::vector<uint8_t>& keep);
 // the stitch can't follow is tidied and tried again (#67): triangles where the edge touches itself and masked
 // spots smaller than the new polygons are remeshed, narrow gaps between masked areas are kept; `note` (when
 // given) then says so, else it is cleared. Fails, saying what to change, when even that can't be joined up;
-// `out` is then untouched.
+// `out` is then untouched. A mask with in-between values (a brush's soft edge, or one Dynamic topology split) whose
+// triangles are much finer than the new polygons has them smoothed over a new polygon first, so its edge doesn't zigzag
+// (gh#244 follow-up); `used` (when given) gets the triangles that were finally kept.
 bool stitchKeptTriangles(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh& remeshed, Mesh& out,
-                         std::string& error, std::string* note = nullptr);
+                         std::string& error, std::string* note = nullptr, std::vector<uint8_t>* used = nullptr);
 
 } // namespace sf

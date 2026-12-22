@@ -134,6 +134,14 @@ TEST(update_check_once_a_day) {
     CHECK(updateCheckDue(5000, 1000)); // the clock went back
 }
 
+// Automated runs stay off the public feed; a feed they name is still read.
+TEST(update_check_throwaway_profile_skips_the_public_feed) {
+    CHECK(updateCheckLocalOnly(true, false, kUpdateFeedUrl));      // a UI test or a take
+    CHECK(updateCheckLocalOnly(false, true, kUpdateFeedUrl));      // an agent's or benchmark run
+    CHECK(!updateCheckLocalOnly(false, false, kUpdateFeedUrl));    // a person's run
+    CHECK(!updateCheckLocalOnly(false, true, "/tmp/latest.json")); // SF_UPDATE_FEED (update tests)
+}
+
 // The start-up check (the same gate on every platform, Android included): the Preferences switch, SF_NO_UPDATE_CHECK and
 // the local-only runs turn it off; otherwise it runs at most once in 24 hours.
 TEST(update_check_start_up_gate_and_off_switch) {
