@@ -224,6 +224,7 @@
     "benchTabs": false,
     "mouseOrbitSpeed": 1,
     "invertZoom": false,
+    "zoomAnyDirection": false,
     "invertTwist": false,
     "touchTapUndo": false,
     "touchTapRedo": false,
