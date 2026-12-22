@@ -100,8 +100,7 @@ TEST(qremesh_checked_invariant_loose_pieces_holes_and_folds_are_torn) {
             r.P.push_back(r.P[r.tris[0].z] * 1.2f);
             r.tris.push_back({r.tris[0].x, r.tris[0].y, n});
             const qr::PieceCheck c = qr::checkPiece(r, piece, h);
-            CHECK(c.nonManifold > 0);
-            CHECK(c.torn());
+            CHECK(c.nonManifold > 0); // (counted; one alone is not called torn: sound results of both methods carry a few)
         }
     }
 }

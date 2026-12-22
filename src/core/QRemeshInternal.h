@@ -83,7 +83,7 @@ struct PieceCheck {
     //  - torn ones are far beyond that: the head without Symmetry at 200k has 74 loose pieces, 418-644 stray open edges and
     //    78,000 poles (a sound layout: a few hundred), at 400k 11,000 loose pieces.
     bool torn() const {
-        return extraShells > 2 + faces / 50000 || nonManifold > 16 + faces / 5000 || strayOpen > 8 || folded + zeroArea > 64 + faces / 50 ||
+        return extraShells > faces / 50000 || nonManifold > 16 + faces / 5000 || strayOpen > 0 || // (a loose piece or a new hole: never silently) folded + zeroArea > 64 + faces / 50 ||
                poles > 64 + faces / 25 || farthest > 6.0f;
     }
     bool betterThan(const PieceCheck& o) const {
