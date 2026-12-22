@@ -1143,7 +1143,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  if (drop) {
                      std::string error;
                      if (!symmetryCopiesArg(a, doc.mesh, mirrors, error)) return {false, error};
-                     dropAt = glm::vec3(float(argNumber(a, "x")), float(argNumber(a, "y")), float(argNumber(a, "z")));
+                     dropAt = glm::vec3(float(argNumber(a, "x", 0.0)), float(argNumber(a, "y", 0.0)), float(argNumber(a, "z", 0.0)));
                      place = doc.activePartInfo().transform;
                  }
                  const auto placement = [&](CommandResult done) {
