@@ -4,7 +4,36 @@
 
   ],
   "products" : [
-
+    {
+      "displayPrice" : "0",
+      "familyShareable" : false,
+      "internalID" : "21500032",
+      "localizations" : [
+        {
+          "description" : "Try the whole app free for 7 days.",
+          "displayName" : "7-day Trial",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "app_trial7",
+      "referenceName" : "7-day Trial",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "9.99",
+      "familyShareable" : false,
+      "internalID" : "21500031",
+      "localizations" : [
+        {
+          "description" : "One-time app unlock. Membership is separate.",
+          "displayName" : "Unlock the app",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "app_unlock",
+      "referenceName" : "App unlock",
+      "type" : "NonConsumable"
+    }
   ],
   "settings" : {
     "_applicationInternalID" : "",

@@ -1,0 +1,58 @@
+# Store build: a purchase that doesn't end in owning the app says so in the window itself (owner 12-21, TestFlight: paid, and nothing
+# changed): the window still open, closed, an error, finished but not listed, listed but not verified. Restore never says "No purchases found" over an
+# unverified one. The store's raw answer (SCULPTFORGE_STORE_FACTS) is in no build we ship (app/StoreBilling.cpp: SF_STORE_FAKE_* switches).
+env SF_STORE_FAKE_TRIAL 1
+run new_sphere subdivisions=3
+wait 1.2
+action help.membership
+wait 0.8
+expect_not "Copy##store.copy_facts"
+env SF_STORE_FAKE_FLOW cancelled
+touch_tap "Own it, US$12.34##store.unlock"
+wait 1.2
+expect_text The purchase wasn't finished in the window of the store: nothing was charged.
+expect_text Own it, US$12.34
+env SF_STORE_FAKE_FLOW open
+wait 1.2
+expect_text Not finished yet: confirm it in the window of the store. Nothing is charged until you do.
+shot unlock-window-open
+# Ours closed and opened again while the store's window is still open: Own it is grey, so the line has to be there again.
+# (The first Escape closes the machine check's card.)
+key Escape
+wait 0.4
+key Escape
+wait 0.6
+expect_no_text Not finished yet: confirm it
+action help.membership
+wait 0.8
+expect_text Not finished yet: confirm it in the window of the store. Nothing is charged until you do.
+ui_language de
+wait 0.6
+expect_text Bestätige im Fenster von store.
+ui_language en
+wait 0.6
+expect_value store_unlocked == 0
+env SF_STORE_FAKE_FLOW error
+wait 1.2
+expect_text The store didn't complete the purchase.
+env SF_STORE_FAKE_FLOW done
+wait 1.2
+expect_text The store finished, but doesn't list the purchase yet.
+shot unlock-not-listed
+touch_tap "Restore purchases##store.restore"
+wait 1.2
+expect_text No purchases found.
+expect_no_text doesn't list the purchase yet
+env SF_STORE_FAKE_FLOW 0
+env SF_STORE_FAKE_UNVERIFIED 1
+touch_tap "OK##store.restore_ok"
+wait 1.2
+expect_text The store lists your purchase, but this device couldn't verify it
+touch_tap "Restore purchases##store.restore"
+wait 1.2
+expect_text The store lists your purchase, but this device couldn't verify it
+expect_no_text No purchases found.
+expect_no_text app_unlock now
+expect_not "Copy##store.copy_facts"
+expect_value store_unlocked == 0
+shot unlock-unverified

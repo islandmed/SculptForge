@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Google Play build without member sign-in (Gradle property sfPlay): merged over the main manifest. No INTERNET, as in
+     every store build (src/store/AndroidManifest.xml). Android's backup is on for one file only, the app trial's two times
+     (PlayBilling.java), so a reinstall doesn't start a new trial; no project, setting or anything else is backed up. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <application
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/play_backup"
+        android:dataExtractionRules="@xml/play_data_extraction"
+        tools:replace="android:allowBackup" />
+</manifest>

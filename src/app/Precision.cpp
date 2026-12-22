@@ -87,6 +87,7 @@ const LengthUnit& App::lengthUnit() const {
 
 std::string App::drawSizeLabel(bool world) const {
     std::string s = radiusPx_ < 10.0f ? "Size %.1f px" : "Size %.0f px";
+    if (p27_.barShortSize) return radiusPx_ < 10.0f ? "%.1f px" : "%.0f px";
     if (world && showBrushMm() && cursorWorldPerPx_ > 0.0f) s += ", " + sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit());
     return s;
 }

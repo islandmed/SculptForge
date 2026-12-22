@@ -185,6 +185,8 @@ selected Part is a mesh and the scene has a Curve or Tube Part.
 
 The alpha's own turn applies too, as it does in a stroke on the model: with **Follow stroke direction** on, each stamp's top points along the curve; with it off the stamps keep one direction (up, laid on the surface). **Angle** turns them by a fixed amount either way, and **Angle jitter** by a random amount per stamp (the same each time you press Apply, so a stroke that follows its curve is the one it replaces).
 
+**Roll stroke.** Tick **Roll stroke** (the same switch as in **Sculpt > Stroke**) and the alpha is laid along the curve as one continuous strip: each stamp is one whole alpha, its top along the curve, edge to edge with the next (Spacing is not used, and Follow stroke direction and the jitters do not apply). The first stamp begins at the curve's end; with **Whole stamps** the stamps share the curve out equally, so a seam, zip or tread starts and ends clean. Use an alpha that repeats from top to bottom, such as **Stitch Strip**. A tight bend (a curve that turns more than about 30 degrees in one stamp's length) shows a small wedge between stamps: use a narrower **Width**.
+
 The brush's own **Intensity** sets the strength, and **Symmetry** strokes the mirror side too (a curve drawn with
 symmetry does that by itself).
 

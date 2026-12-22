@@ -125,7 +125,9 @@ ImTextureID ThumbnailCache::request(const std::string& key, Producer produce, bo
             return r;
         };
     }
-    queue_.emplace_front(key, std::move(produce));
+    if (const int frame = ImGui::GetFrameCount(); frame != queueFrame_) queueFrame_ = frame, queueAt_ = 0;
+    queueAt_ = std::min(queueAt_, queue_.size());
+    queue_.emplace(queue_.begin() + std::ptrdiff_t(queueAt_++), key, std::move(produce));
     return ImTextureID(0);
 }
 

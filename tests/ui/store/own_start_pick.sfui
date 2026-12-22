@@ -1,0 +1,19 @@
+# cold
+# SCULPTFORGE_STORE_OWN builds, a phone held upright: the first start's interface choice (start_pick_phone.sfui) waits while
+# the store's first screen is up, and comes once the trial is on.
+env SF_FIRST_MOVES 1
+env SF_START_PICK 1
+env SF_STORE_FAKE_GATE 1
+wait 1.0
+expect_text Sculpt on this device: try the whole app first, or own it with one payment.
+expect_value start_pick == 0
+expect_value start_bar == 0
+expect_no_text Pick your interface
+# (an idle app draws nothing by itself: the screen asks for the frames that put it there, its first is hidden)
+expect_value store_screen_asked >= 2
+shot 01_gate
+touch_tap "Try free for 7 days##store.trial"
+wait 1.2
+expect_no_text Sculpt on this device: try the whole app first, or own it with one payment.
+expect_value start_look == -1
+shot 02_after

@@ -507,7 +507,7 @@ bool closeHoles(Mesh& mesh, const CloseHolesOptions& options, CloseHolesStats& s
             if (threeLoops.count(key)) looseTriangles.insert(key);
         }
     for (const std::vector<uint32_t>& loop : loops) {
-        if (options.maxEdges && loop.size() > options.maxEdges) {
+        if ((options.maxEdges && loop.size() > options.maxEdges) || (options.only && !options.only(mesh, loop))) {
             ++stats.skipped;
             continue;
         }

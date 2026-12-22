@@ -1,15 +1,15 @@
 {
-  "version": "0.16.17",
+  "version": "0.16.22",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Start from a parametric head"
+    "More than 50 new materials, and a saved Parametric Head reopens with its sliders where you left them",
+    "The new materials: skin tones, metals, wax, jade, ceramics, toon and ink looks, with search, families and favourites"
   ],
   "support": {
     "founding": {
       "taken": 29,
       "limit": 100
-    },
-    "member_requests_this_release": 10
+    }
   }
 }

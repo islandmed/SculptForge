@@ -192,6 +192,7 @@ key escape
 
 # Restore default menus: Brushes, Masking and Strokes again.
 click "Preferences##palette.preferences"
+wheel_item "Restore default menus##radial.defaults" 0 -20 # (Input is a row longer: the button is below the fold)
 click "Restore default menus##radial.defaults"
 expect_value radial_menus == 3
 expect_value radial_slots_1 == 8
