@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Welcome back card stays unanswered until it is answered: the real app, a settings folder of its own.
 
-  check_recovery_card.py APP DIR answer|answered|held|copies   DIR: emptied, then used; the four parts each fit the test time budget
+  check_recovery_card.py APP DIR answer|answered|held|copies|background   DIR: emptied, then used; each part fits the test time budget
 
 Each case starts from a crash's autosave. Quit requests and kills go to the app as a person would run it; the card is
 answered (or dismissed and worked past) by UI test runs on the same folder, which end like a kill: they write no clean_exit
@@ -227,4 +227,27 @@ if group == "copies":
     ui("peek", CARD + "close_popups\nwait 0.3\n" + opened(held) + save_as(1, root / "peeked.sfproj") + "app_finish\n")
     kept(held)
     ui("peek-next", CARD)
+if group == "background":
+    # Android ends an app in the background without a word. SDL tells event watchers only, and its pause then waits in the event
+    # pump: the save is the watcher's (AppLifecycle.cpp). A UI test run never autosaves by itself and ends like a kill.
+    case = "to the background, then ended there"
+    print(f"-- {case}")
+    shutil.rmtree(base, ignore_errors=True)
+    data.mkdir(parents=True)
+    ui("sculpted", "run new_sphere subdivisions=3\nwait_idle 5\nrun subdivide\nwait_idle 5\nexpect_value dirty == 1\n"
+                   "shot sculpted\napp_background\nwait 0.3\n")
+    if not autosave.is_file():
+        sys.exit(f"{case}: nothing was saved on the way to the background")
+    if not (data / "background_saved").is_file():
+        sys.exit(f"{case}: no background_saved marker after the save")
+    # Ended in the background is no crash: the work comes back without the Welcome back card (BackgroundRestore.h).
+    ui("back", NO_CARD + "wait_idle 10\nexpect_value triangles == 5120\nexpect_value dirty == 1\nshot restored\n")
+
+    case = "to the background, back in front, then ended"
+    print(f"-- {case}")  # (in front again an end is a crash: the card asks, nothing is restored without a word)
+    ui("returned", "wait_idle 5\napp_background\nwait 0.3\napp_foreground\n")
+    if (data / "background_saved").is_file():
+        sys.exit(f"{case}: the background_saved marker outlived the return")
+    ui("returned-next", CARD)
+
 print("ok")
