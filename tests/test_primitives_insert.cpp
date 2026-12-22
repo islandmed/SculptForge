@@ -645,3 +645,26 @@ TEST(insert_conform_and_sink_hold_their_promises) {
     CHECK(worstBase < size * 0.005f);
     CHECK(worstTop < (high - low) * 0.02f);
 }
+
+// Symmetry mirrors a conformed piece exactly.
+TEST(insert_conformed_twin_is_an_exact_mirror) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 6.0}}).ok);
+    float radius = 0.0f;
+    for (const glm::vec3& p : doc.mesh.positions) radius = std::max(radius, glm::length(p));
+    const glm::vec3 at = glm::normalize(glm::vec3(0.6f, 0.5f, 0.6f)) * radius, n = glm::normalize(at);
+    const Args a{{"type", std::string("cylinder")}, {"x", double(at.x)}, {"y", double(at.y)}, {"z", double(at.z)},
+                 {"nx", double(n.x)}, {"ny", double(n.y)}, {"nz", double(n.z)}, {"size", double(radius / 5.0f)},
+                 {"conform", 1.0}, {"sink", 0.0}, {"symmetry", std::string("x")}};
+    const size_t before = doc.mesh.positions.size();
+    CHECK(reg.execute(doc, "insert_primitive", a).ok);
+    const auto& p = doc.mesh.positions;
+    CHECK(p.size() > before && (p.size() - before) % 2 == 0);
+    for (size_t i = before; i < p.size(); ++i) {
+        float nearest = 1e9f;
+        for (size_t k = before; k < p.size(); ++k)
+            nearest = std::min(nearest, glm::length(p[k] - glm::vec3(-p[i].x, p[i].y, p[i].z)));
+        CHECK(nearest < radius * 2e-4f);
+    }
+}

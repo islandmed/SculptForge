@@ -32,11 +32,12 @@ expect_value parts == 1
 key escape
 expect_value insert_mode == 0
 
+# (A wider window from here: at 1440 the Library's tabs fold into one list, where a tab has no name of its own.)
+window_size 1600 960
+wait 0.3
 # The Library: Shift+dragged onto the model the Cube stands there as a new Part.
 key ,
-# (At 1440 wide the Library's tabs fold into one list.)
-click "Library/##lbtab"
-click "##Combo_00/Tool"
+click "Library/Tool"
 hold shift
 drag_item "Library/Cube" 760 520
 hold none
