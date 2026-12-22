@@ -31,6 +31,10 @@ struct PathDab {
     float x = 0.0f, y = 0.0f; // screen pixels
     float pressure = 1.0f;
     bool stamp = false; // the first dab of a stroke: a stamp's, which takes the footprint (DabParams::stampFootprint)
+    // A Roll tile (core/RollStroke.h): the alpha's top turned by `rollAngle` (radians, App::dabAt's convention), one whole tile
+    // long, never thinned out of the queue.
+    bool roll = false;
+    float rollAngle = 0.0f;
 };
 
 class StrokePath {

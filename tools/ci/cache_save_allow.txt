@@ -1,0 +1,6 @@
+# Cache saves that are not main-only (tools/ci/check_cache_saves.py). file<TAB>text on the save step's key: line<TAB>reason. A line that matches no save step fails.
+ci.yml	steps.cmake-cache.outputs.cache-primary-key	staging's own configure cache: only staging's CI reads it (one per ref and kind, prune_caches.py keeps the newest)
+ci.yml	ccache-ci-${{ matrix.key }}.	staging's compiler caches, read by the next staging batch; Windows saves on any dispatch (self-hosted runner timing); newest per ref kept
+ci.yml	ccache-ci-blender-	staging's Blender compiler cache, read by the next staging batch
+ci.yml	ccache-ci-${{ matrix.cy }}.	staging's VFX compiler caches, read by the next staging batch
+t0.yml	ccache-t0rel-linux.	a t0/release/** run that missed over 10% saves for the next t0/release/** run (a branch family, not a one-off ref)

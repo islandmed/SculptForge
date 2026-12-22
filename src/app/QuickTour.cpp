@@ -132,6 +132,22 @@ std::string formatted(const char* format, int days, const char* store) {
 TourSlide slideAt(int k, int trialDays, std::string& title, std::string& text) {
     k = std::clamp(k, 0, slideCount() - 1);
     if (k != kCommonSlides || !storeCloses()) return kSlides[k];
+    // SCULPTFORGE_STORE_OWN: `trialDays` is what is left of the app's free trial (0: owned or included).
+    if (storebilling::ownOffered()) {
+        if (trialDays > 0) {
+            char out[768];
+            title = tr("Your free trial");
+            std::snprintf(out, sizeof out,
+                          tr("Free trial, days left: %d. To keep SculptForge after it, own it with one payment: "
+                             "Help > Purchase and restore."),
+                          trialDays);
+            text = out;
+        } else {
+            title = tr("Your SculptForge");
+            text = tr("Your purchase, and Restore purchases for another device, are in Help > Purchase and restore.");
+        }
+        return {"trial", title.c_str(), "", text.c_str(), nullptr, nullptr};
+    }
 #ifdef __ANDROID__
     const char* store = "Google Play";
 #else
@@ -317,7 +333,9 @@ void App::drawQuickTour() {
     if (!quickTourOpen_) return;
     const int kSlideCount = slideCount(); // (at run time: a store build's last slide depends on its billing)
     const int i = std::clamp(quickTourSlide_, 0, kSlideCount - 1);
-    const int trialDays = std::max(store::trialDays(storeSnap_.trialMonthly), store::trialDays(storeSnap_.trialYearly));
+    int trialDays = std::max(store::trialDays(storeSnap_.trialMonthly), store::trialDays(storeSnap_.trialYearly));
+    if (storebilling::ownOffered()) // (the app's own trial, not the membership's)
+        trialDays = storeAppIncluded() ? 0 : store::trialDaysLeft(storeCache_, storeSnap_, memberClock());
     std::string trialTitle, trialText;
     const TourSlide slide = slideAt(i, trialDays, trialTitle, trialText);
     const bool last = i == kSlideCount - 1;

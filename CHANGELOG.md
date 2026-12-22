@@ -6,6 +6,215 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.21] - 2026-12-21
+
+### Added
+- The 2027 bar's **More** holds **Dynamic** (dynamic topology) beside **Detail**, each with a star that puts it on the
+  bar.
+
+### Changed
+- Nothing a desktop user sees: store builds ask the member sign-in service less often when you switch between apps.
+
+### Fixed
+- 2027 interface: **Add to the top shelf** put the item at the end of the tool row, behind its **Options** button, and
+  the status line still said "Added to the shelf"; adding to the left shelf or the brush row, which this layout folds,
+  landed out of sight too. An added item now goes where it shows, flashes, an item already there moves instead of
+  being added twice, and the status line names the shelf (or the button it is under, or why it does not show).
+- 2027 interface: **Solo** was hidden inside the **View** button; it is a button of its own on the view rail again.
+- With the Blender or Maya keys, the Brush palette still said **Invert (Alt)** and the Add / Sub help said Alt flips a
+  stroke; both now name Ctrl, the key those styles invert with.
+- Android: your sculpt is saved the moment you switch away from the app and comes back as it was, even when Android
+  closed the app meanwhile; coming back also checks your membership again.
+- Store builds: buying the app shows right away, also when the store was being asked at that moment, and the open
+  window says so.
+- Nothing a desktop user sees: store builds keep saying "Not finished yet" when their purchase window is closed and
+  opened again while the store's own window is open, and name the store without the English "the" in other languages.
+
+## [0.16.20] - 2026-12-21
+
+### Fixed
+- **Menu sections kept in a side panel** (Mesh > Parts & Geometry): choosing one opens the panel if it was closed. It
+  only flashed inside the closed panel before, so nothing seemed to happen.
+
+## [0.16.19] - 2026-12-21
+
+SculptForge now opens in a new interface, **2027**, for everyone. An existing install is switched once, on its first
+start of this version. To go back, press **Back to my layout** beside **History** at the top of the 3D view (phones:
+**More > Back to my layout**), or choose Classic in **Edit > Preferences > Interface**. Your own layout comes back
+exactly as it was.
+
+### Added
+- **Blend across Parts** (Sculpt > Brush): Smooth and Dynamic strokes blend the active Part into the shown Parts it
+  overlaps. Dynamic on: a stroke starting where another Part crosses the active one merges them into one Part (an
+  exact union; the originals stay hidden, one Undo after the stroke brings them back), then remeshes and smooths
+  across the seam. Dynamic off: Smooth fillets the active Part onto the other along the seam, about half the brush
+  size wide, without merging. Off at first; saved with the preferences and the project.
+- **Brush along curve** honours the Alpha palette's options: **Follow stroke direction** turns each stamp's top along
+  the curve (off: the stamps keep one direction, up, laid on the surface), **Angle** turns them by a fixed amount
+  either way and **Angle jitter** by a random amount per stamp. The jitter is seeded, so pressing Apply again, or a
+  stroke that follows its moved curve, gives the same stamps. `curve_stroke` takes `alpha_follow` (default true, as
+  before), `alpha_angle`, `alpha_jitter` and `alpha_seed`. **Whole stamps** (Tool > Tube > Brush along curve;
+  `fit=true`) rounds the spacing to the nearest that puts a whole number of stamps over the curve end to end, each in
+  its own equal share, so a stitch or rivet pattern starts and ends clean. The first stamp is now turned along the
+  curve like the rest. Reported by Clarois3D on Discord.
+- **Head from face (for AI and scripts, Experimental):** the `parametric_head_from_landmarks` command fits the
+  Parametric Head to dense face points (from one or more pictures of the same face) and opens it still reshapeable.
+  Everything runs on your computer. Only use pictures of yourself or of someone who agreed.
+- **Pick your interface** on the first start: a new install shows one card with a real picture of **Classic** and of
+  **2027** (2027 is highlighted and tagged Suggested). A click or a tap picks, Esc keeps the highlighted one, and
+  nothing blocks sculpting; the "Where are you starting from?" question follows. A card left unanswered never changes
+  the layout under the pen: somebody who has sculpted past it keeps the interface they are in. A line under the
+  pictures says where to change it later. **Preferences > Interface** now has an **Interface** row in front of
+  Language. Existing installs are not asked: they are switched to 2027 once, with the way back. Works on large and
+  small screens.
+- **2027 on phones** (upright and sideways): no shelves or edge lines; the bar (Brush, Size, Intensity, your own
+  controls and **More**), a **Tools** sheet (families, Mask, the family's brushes, Library), **Undo / Redo / Frame /
+  View** above the bar, and a **More** sheet (transform tools, stroke, alpha, material, symmetry, Dynamic, Tool panel,
+  History). A transform tool shows **Done** in the bar. While the first start's question is up on a small phone, one
+  row (Tools, Undo, Redo, Frame, View) stands in for the bar. Sheets close by **Close**, a tap outside or Back. Camera
+  and sculpting gestures are unchanged.
+- **Roll stroke** (Sculpt > Stroke, **More** on the bar and the stroke picker; `brush_alpha_options roll=true`): the
+  brush's alpha is laid along the stroke as one continuous strip. Tiles one alpha length long (the brush's diameter)
+  are laid end to end along the path, each turning with it (best on gentle curves: tight turns show steps at the
+  joins), each starting where the last ended, across fast or slow input, Lazy Stroke and curved paths. Pressure sets
+  the depth; **Roll stroke width follows pressure** narrows the strip while each tile keeps its length. Works with
+  symmetry, Local symmetry, Dynamic topology and micro levels; each brush keeps its own Roll. In **Tube > Brush along
+  curve** a **Roll stroke** tick puts one whole alpha on each stamp along the curve (`curve_stroke roll=true`; **Whole
+  stamps** shares the curve out equally). New **Stitch Strip** alpha (a seam of slanted stitches that repeats from top
+  to bottom) and the **Roll Stitch** brush in Cloth & Folds.
+- **Two-key shortcuts** switch (Preferences > Input; the action is in Search (F3) and can have its own key): off, a
+  key with an action of its own never waits for a second key; on (the default), a key that is part of a two-key
+  shortcut waits the Two-key window as before, and a key that is in no two-key shortcut never waits. Saved in the
+  preferences.
+- **Both sides (average)** for **Make Symmetric** (Tool > Geometry > Symmetry), beside + to -, - to + and Last stroke:
+  each point moves halfway to the spot where the other side mirrors it, then the result is copied across, so neither
+  side wins. The two sides may have different topology; layers, face groups and paint come along as before. One undo
+  step. Thanks tysoares on Discord.
+- **Grow visible** is also on **Ctrl+Shift+X** (Classic and SculptForge keys; **Ctrl+]** still works). **Shrink
+  visible** stays on **Ctrl+[**: Ctrl+Shift+S is Save As. Thanks tysoares on Discord.
+- **More space** (Shift+Tab): the panels glide away and one slim bar stays, with **Show panels** to bring them back.
+  **View > Panels** switches each panel on its own.
+- **Benches always on screen**: a row at the end of the menu bar (after Help). The active Bench is an Ember pill with
+  its name, the others are icons (name on hover), **+** makes a new one, right-click opens its menu, drag your own to
+  reorder; Ctrl+number keys unchanged. The orange mode tag and the tool row's Sculpt / Paint pair go (the row says
+  it). Below 1280 px, in More space and on a phone the row folds to the one pill with its list.
+- **Pin your tools per Bench**: the right panel shows each Bench's own **Tool** sections, in your order. **All tools**
+  at its foot has the rest, with a search and a star to pin. Right-click (long-press) a section for **Pin to this
+  Bench**, hide or move, or drag its grip to reorder.
+- **Frosted glass panels**: the 3D view behind **Tools** and the bar is softly blurred, so labels stay easy to read
+  over your model. **Solid panels** in Preferences makes them opaque.
+- The log (Help > Open log folder) says more when SculptForge ends badly: where a crash happened (address, thread, the
+  program's build id for AppImage builds, whose backtrace has no names), a note when the program quits through
+  `exit()` before closing, a `STALL` line with the main thread's stack when the window stops drawing for a while (a
+  hang that ended in a Force Quit), and the last memory figures (`sculptforge-vitals.txt`, kept in the log) when it
+  ended from outside with no note.
+- **Back to my layout**: a labeled chip beside History while the 2027 look is on (on a phone in More), also in
+  Preferences > Interface, Preferences > Saving & Layouts and Search (F3).
+- **Extrude** (Polygon mode) has a **Close bottom** option, on by default: when the selection is a whole open patch (a
+  plane, a sheet, a lid: every border edge is an open edge of the Part) the original faces stay behind the walls,
+  turned to face outward, so the result is a closed solid instead of a hollow shell. A selection with a border on the
+  surface, and **Individual**, are unchanged; untick it for the old open shell. `poly_op extrude closeBottom=false`
+  does the same from scripts. Asked for by tpqz.draw on Discord.
+- **Mirror Copy twin follows the Gizmo, or is posed apart**: with Follow ticked (the default) a Gizmo move, turn or
+  scale of one copy moves its twin mirrored, live while you drag, as one undo step (Esc puts both back). Untick
+  **Follow** (Tool > Parts, `part_mirror_follow follow=false`) and the copy and its Part are moved and turned each on
+  their own while they stay one mesh, so a stroke on either shows on both. With **Symmetry > Local** every stroke
+  still mirrors about the Part's own centre and axes, on either Part, for every brush, after a save and reopen.
+  **Re-mirror** (`part_mirror_follow follow=true`) snaps the copy back to the mirrored place and follows again. One
+  undo step each; projects keep it (an older version opens the pair following). Thanks tysoares on Discord.
+
+### Changed
+- **Brush along curve** stamps now keep one direction (up) unless the Alpha palette's **Follow stroke direction** is
+  on; before, they always turned along the curve. Tick **Alpha > Follow stroke direction** to get the old look.
+  Scripts (`curve_stroke`) still follow the curve unless `alpha_follow=false`.
+- **2027 is the default.** A new install starts in it (the first-start card keeps Classic one click away). An existing
+  install is switched once at its next start: the layout, My Panel, saved layout and shortcuts are kept, a copy of the
+  settings stays beside them (ui.before-2027.json), and a note offers the way back. Whoever goes back stays in
+  Classic. The lowest hardware tier and software OpenGL start with Solid panels. **Back to my layout** is now a small
+  chip beside History instead of a large button. The **Bench** list is compact: one short line per Bench, only as wide
+  as it needs, about a quarter of the view; the rest scrolls.
+- **2027 on a tablet leaves the screen to your model.** The Library stays closed, **Tools** folds to a tab, and the
+  bar is one row: Brush, Size, Intensity, your own controls and **More**. The model is framed clear of the panels,
+  upright and sideways.
+- Steadier checks for the Android build (nothing changes on the desktop).
+- Nothing a user sees: UI tests can make strokes the way a hand moves a mouse or pen (seeded speed changes, tremor,
+  uneven sample timing, overshoot or an abrupt stop, pen pressure ramps), and run a scenario for many seeds. Smooth,
+  Crease, Tendril and Clay are swept for folds, spikes and stroke time on every change and for 200 seeds nightly.
+- **More room for the model**: **Tools** are one column down the left (Build, Carve, Smooth, Move, Inflate, Trim,
+  Detail, Mask), and the tool row and view buttons sit at the top of the right panel. Close the panel and they go back
+  to the view.
+- **One steady bar at the bottom**: Brush, Size, Intensity, your own controls and **More**, in one row that keeps its
+  place. **More** holds the stroke, symmetry, falloff and surface settings; click the star to add any of them to the
+  bar. A tray closes as soon as you sculpt, unless you tick **Keep open**. Drag a button along the bar to move it, or
+  right-click (long-press) a control you added to move or remove it.
+- **Calmer 2027 interface**: each control has one home, so the rows no longer repeat each other. **Calm layout** in
+  Preferences turns this off for the full set.
+- **Android (Google Play build):** Help and Preferences > Updates no longer offer "Check for updates", which can't
+  work in a build that has no network access (the store updates the app). Preferences > Updates says so.
+- Nothing a user sees: a test measures a stroke of Clay, Clay Slab, Clay Block and Clay Strip on flat ground, a wave,
+  with Dynamic topology and on two shells of one Part, and keeps the four brushes apart.
+- **Parametric Head comes first** - it now tops File > New from Starter Mesh and the Library's Starter list, and its
+  Tool panel section sits under Parts.
+- Nothing a user sees: UI test steps that click, double-click, drag or hover an item scroll it into view first (the
+  nearest scrolling panel is wheeled, as a person would), and say where the item is and why it stayed hidden when it
+  still is. A test no longer needs a wheel_item before a click when an earlier step left a long palette section open.
+
+### Removed
+- **redundant controls in the 2027 interface** (one home each; the menus and F3 keep every command): the second
+  Library tile, the 1 2 3 layout chips (the Benches are the workspaces), the menu-row brush chip, the lone tool-row
+  More with R (R sits beside X Y Z under More), Solo and the Mask overlay from the rail's View list. The long Parts
+  section folds into labeled headers (Boolean, Array, Extract, Solidify, Panel strips, Project), one open at a time,
+  the open one remembered.
+
+### Fixed
+- with every shelf hidden (Tab, or a saved layout) the 2027 interface showed no way back. A labeled **Show panels**
+  tab now stays at the view's edge whenever a shelf is hidden, a Tool panel folded to its edge line gets a labeled
+  **Tool** tab, and Tab opens a folded Tool panel together with the shelves.
+- **Preferences > Performance**: **Keep Strokes Editable**, **Background Preview**, **Fast Upload** and **Fast Big
+  Brushes** are checked against the scene and the free memory before they turn on, and again once a second while they
+  are on. A scene too big for the memory leaves them off, with the reason on the status line ("Not turned on: ..."),
+  or switches them off for now and back on when there is room. A setting you turn on is provisional until a session
+  closes normally; if the next start finds the last session did not close, those settings are turned back off and a
+  note says so (**The last start crashed**), with **Restore** (also in Preferences > Performance; one that no longer
+  fits stays off and says why). A phone or tablet ending the app in the background is not taken for a crash.
+- **Crease on the mirror line**: with symmetry on, a Crease stroke along the centre line cut its groove twice as deep
+  as one beside it (the two mirror dabs sat on one spot and the second cut what the first had moved), which crumpled
+  the seam before any Smooth. Dabs that meet on the mirror plane are now one dab, as Smooth's already were (part of
+  #244).
+- **2027 interface**: trying it could replace your saved Classic layout (custom shelves, My Panel, panel sizes) with
+  the preview's, so turning it off and **Restore my saved layout** gave a standard layout. It now keeps your layout,
+  your saved layout and where every window was, exactly, and puts all of it back when it goes off, also after a
+  restart. **Save my layout** and **Restore my saved layout** inside 2027 use a slot of its own. **Undo last reset**
+  no longer puts a Classic backup into the 2027 layout or the other way round.
+- macOS trackpad zoom jumped too far in or out: a two-finger slide counted every bit of precise scroll (and the glide
+  after lifting) as a full wheel notch, and the fingers drifting apart during the slide zoomed a second time. A slide
+  now zooms in proportion to the distance scrolled, its glide fades within a quarter second and stops if it turns, and
+  a touch is either a pinch or a slide, never both. A pinch follows the fingers' spread 1:1 and keeps the point under
+  the pointer in place. A plain mouse wheel is unchanged.
+- Polygon mode: after **Span**, one **Undo** now puts back the selection too (the edges you spanned between come back
+  selected); before, they stayed as they were until a second Undo. **Redo** selects the new band again, for every
+  Polygon mode operation. Thanks Rand_Gogh on Discord.
+- **Predictive Strokes** on a slow computer: the stroke's head and the brush cursor are drawn where the pen is about
+  to be, and when the pen stopped or its samples arrived late the guess could run ahead of the pen and then pull back
+  (a jelly cursor). The guess is now held to the pen's last step and drops to the pen's own position as soon as it
+  stops. Thanks chet9999 on Discord.
+- **Dynamic topology with Smooth over a thin neck**: when Smooth thinned a bridge between two shapes to nothing, a
+  ring of sliver triangles and knots stayed where it had been. Smooth now cuts the ring out and closes both ends, so
+  the model ends in two clean closed pieces (Parts > Split parts then makes them separate Parts). Thanks tpqz.draw on
+  Discord.
+- **Brushes across two overlapping shells, again** (thanks to wacom on Discord, who found it still happening in
+  0.16.17): Clay Block, Standard, Inflate, Clay and Clay Slab (Add and Alt) dragged across where two overlapping
+  shells of one Part meet no longer take the hidden inside of the other shell into their plane or move it. The same
+  now holds for big brushes on dense models (the fused strokes) and on Micro levels, which had no test for it, and for
+  covered vertices whose covering skin lies outside the brush's circle.
+- **My Panel** (the window on its key): it kept the height of its first frames, so a section folded in it left an
+  empty band and one unfolded in it scrolled behind a scrollbar. It now fits what it holds again whenever that
+  changes, until the window is resized by hand.
+- **Search help** (Help menu, Ctrl+Shift+/) did nothing for a member on 0.16.17: a shortcut written with a punctuation
+  key now also matches by where the key is (the character it has on a US keyboard), after the character it types, so a
+  layout switched by Ctrl+Shift or a slash key that types another character still reaches it. A Ctrl+Shift press that
+  has not moved gives way to a shortcut typed meanwhile, so the release no longer hides or shows anything.
+
 ## [0.16.17] - 2026-12-19
 
 ### Added

@@ -29,6 +29,12 @@ if grep -q 'android:allowBackup="true"\|fullBackupContent\|dataExtractionRules' 
   echo "AndroidManifest.xml: allowBackup must be false, with no backup rules (users' projects stay on the device)" >&2; exit 1
 fi
 cd "$(dirname "$0")/.."
+# The Play build alone backs up one file, the app trial's two times (src/play): its rules may name nothing else.
+for f in android/app/src/play/res/xml/play_backup.xml android/app/src/play/res/xml/play_data_extraction.xml; do
+  if [ "$(grep -c '<include domain="sharedpref" path="sf_trial.xml" />' "$f")" != "$(grep -c '<include' "$f")" ] || ! grep -q '<include' "$f"; then
+    echo "$f: only sf_trial.xml may be backed up (users' projects stay on the device)" >&2; exit 1
+  fi
+done
 
 abis=() type=release out=build-android unsigned= store= play= members= deps=
 while [ $# -gt 0 ]; do
@@ -60,6 +66,10 @@ code=$((ma * 1000000 + mi * 1000 + pa)) # 0.12.6 -> 12006: a newer version insta
 # Store builds: no update check, no payment links, no dev stamp; the checkout's path is mapped out of every string in the code
 # (assert and log text, debug info), so two machines building the same tag in different folders get the same libraries.
 store_cmake=() store_gradle=()
+# The app trial and one-time unlock (CMake SCULPTFORGE_STORE_OWN, Gradle sfStoreOwn): on in the Play build (owner
+# 12-20; SF_STORE_OWN=0 turns it off); every other build is told OFF (a reused native folder keeps what it was configured with).
+own=OFF
+if [ -n "$play" ] && [ "${SF_STORE_OWN:-1}" = 1 ]; then own=ON; fi
 if [ -n "$store" ]; then
   pmap="-ffile-prefix-map=$PWD=/sf"
   [ -z "$deps" ] || pmap="$pmap -ffile-prefix-map=$deps=/deps"
@@ -82,6 +92,8 @@ if [ -n "$play" ]; then
 elif [ -n "$store" ]; then
   store_cmake+=(-DSCULPTFORGE_STORE_BILLING=OFF -DSCULPTFORGE_STORE_GATE=OFF) # (the same native folder as a Play build: back off)
 fi
+store_cmake+=(-DSCULPTFORGE_STORE_OWN=$own)
+if [ $own = ON ]; then store_gradle+=(-PsfStoreOwn=1); fi
 # Member sign-in (docs/design/member-signin.md): --members is the members' sideloaded APK: sign-in is its members-only gate, no
 # store, no update check (it would reach the network without a sign-in; members hear of releases in #members), no website
 # membership asks. A Play build gets sign-in ("existing members sign in") only with SF_PLAY_SIGNIN=1: it brings INTERNET back,

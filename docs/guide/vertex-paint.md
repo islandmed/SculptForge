@@ -216,20 +216,32 @@ once.
 
 ## Materials (Lit Spheres)
 
-The materials are material capture (lit sphere) images: each one is a picture of a lit sphere that shades the whole
-model. They change only how the model is shaded in the viewport. They aren't exported and don't change vertex paint.
+SculptForge ships about 60 looks, grouped by family: **Clay & sculpt**, **Skin** (nine tones, from pale to deep, plus
+a wet look), **Wax, gel & jade**, **Ceramic & plastic**, **Metals**, **Toon & ink**, **Reading aids** and **Stylised**.
+Each is a picture of a lit sphere that shades the whole model. SculptForge draws every one itself from a small set of
+numbers (colour, softness, shine, rim light, metal reflection, thin-film colour, toon bands), so they are sharp at any
+size. They change only how the model is shaded in the viewport. They aren't exported and don't change vertex paint.
+
+A few to start with:
 
 | Material | Look |
 |---|---|
 | Soft Clay | The default: a matte warm light grey with a clear light and shadow side and a soft rim |
 | Sculpt | Made for sculpting: neutral warm clay under a strong key light from the upper left, a crisp highlight and deep cavity shading, so small strokes and undulations stay readable |
-| Red Wax | Glossy deep red wax, the classic sculpting look |
-| Clay | Matte grey-brown clay |
-| Skin | Warm, soft skin tones |
-| Chrome | Mirror-like metal, good for checking surface flow |
-| White | Neutral off-white for judging forms |
-| Bronze | Polished bronze |
+| Form Reader | Hard planes, a cool fill and deep creases: the best look for judging form and reading stroke edges |
+| Skin and the skin tones | Warm skin with a soft light falloff; Wet Skin adds a shine |
+| Red Wax, Candle, Jade | Waxy, glossy and glassy looks that let the light sink in |
+| Chrome, Gold, Copper, Old Bronze, Satin Steel | Metals with their own reflections, good for checking surface flow |
+| 3-Tone Toon, Ink Toon | Flat bands of colour with crisp edges |
+| Normals | The surface direction as colour |
 | Studio | Softer clay shading with studio lighting (the default in earlier versions). Its colour is **Base colour** in **Render > Materials** |
+
+The eight looks of earlier versions (Sculpt, Red Wax, Clay, Skin, Chrome, White, Bronze, Soft Clay) are unchanged, so
+projects keep their look. They stay together at the top of the list with Studio, before the families.
+
+Find a look fast: type in **Search looks** at the top of the material list (it matches the name and the family), or
+right-click a look (or hold a finger or the pen on it) and choose **Add to favourites**: favourites collect under their own **Favourites** heading at the
+top of the Material picker and the Library's Material tab, and are kept with your preferences.
 
 To choose one:
 
@@ -262,7 +274,7 @@ with the sphere filling it (a non-square image is cropped to its centre; big one
 - **Render > Materials > Load Lit Sphere...** picks an image. It joins the material list under its file name, the view uses
   it, and a copy goes into the **Lit Spheres** folder of your library (**Documents/SculptForge/Lit Spheres**, or the
   folder set in **Edit > Preferences > Library**), so it is there next time.
-- Or put images into that **Lit Spheres** folder yourself: they show up the next time you open the material picker,
+- Or put images into that **Lit Spheres** folder yourself (a whole folder of images you have the rights to works the same way: copy it in and each sub-folder becomes a heading): they show up the next time you open the material picker,
   **Render > Materials** or the Library's Material tab, no restart needed. Studios can share a read-only folder by
   listing it in the `SCULPTFORGE_LITSPHERE_PATH` environment variable (separated by `:`, `;` on Windows); those load
   when SculptForge starts.

@@ -4,6 +4,7 @@
 """The one way every tier runs ctest (docs/testing-flow.md): ctest plus a test cache, a flake rerun and a time budget.
 
   tools/test/run.py --build build [--cache DIR] [--budget 20] [--flaky-log tests/flaky.md] [-- ctest args...]
+  tools/test/run.py --remeasure FILE... [--time-limit SECONDS]     (FILE: written by a run with --remeasure-later)
   tools/test/run.py --self-test
 
 * Nightly tests (label `nightly`) never run here unless the ctest args pick labels (-L nightly, -L bench: any -L
@@ -21,6 +22,10 @@
   the run, with the list. Make it wait on events instead of fixed frames, split it, or label it nightly. An
   over-budget ctest entry runs once more alone first (--no-alone: not): only a test over budget alone counts, so a
   busy machine's parallel run doesn't fail an innocent UI test.
+* Two steps (ci.yml): with --remeasure-later FILE the run gives its test verdict (pass/fail, flake reruns) and only
+  writes the over-budget tests to FILE; --remeasure FILE then runs them alone and judges the budget, in its own step
+  with its own timeout, so a long remeasure can't take the test verdict with it. It prints `remeasure: N over budget`,
+  or `remeasure ran out of time: not measured` (and a missing FILE is "not measured" too): both red, never green.
 Exit code: 0 green, 1 a real failure or a test over budget, 2 ctest itself could not run, 4 only GPU-lost failures
 (the output says the graphics device went away: the machine, not the code).
 """
@@ -31,6 +36,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -280,11 +286,58 @@ def run_env():
     return {k: v for k, v in os.environ.items() if k.startswith(ENV_PREFIXES) and k not in ENV_IGNORE}
 
 
-def ctest(build, args, junit):
+def bounded(cmd, deadline=None, **kw):
+    """subprocess.run that ends the whole process tree at `deadline` (time.monotonic(); None: no limit) and then
+    returns None. Killing only ctest would leave its test running and holding the step's output open."""
+    if deadline is None:
+        return subprocess.run(cmd, **kw)
+    left = deadline - time.monotonic()
+    if left <= 0:
+        return None
+    if kw.pop("capture_output", False):
+        kw.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    p = subprocess.Popen(cmd, **kw)
+    try:
+        out, err = p.communicate(timeout=left)
+    except subprocess.TimeoutExpired:
+        kill_tree(p.pid)
+        try:
+            p.communicate(timeout=30)
+        except subprocess.TimeoutExpired:  # a survivor holds a pipe: the step's own timeout is the backstop
+            p.kill()
+        return None
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
+def kill_tree(pid):
+    """End pid and every process under it (ctest may start a test in a process group of its own, so one killpg is not
+    enough)."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
+        return
+    ps = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout
+    children = {}
+    for line in ps.splitlines():
+        c, parent = map(int, line.split())
+        children.setdefault(parent, []).append(c)
+    tree, todo = [], [pid]
+    while todo:
+        x = todo.pop()
+        tree.append(x)
+        todo += children.get(x, [])
+    for x in tree:  # parents first: a killed ctest starts no next test
+        try:
+            os.kill(x, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def ctest(build, args, junit, deadline=None):
     cmd = ["ctest", "--test-dir", build, "--output-on-failure", "--output-junit", junit,
            "--test-output-size-passed", "1048576", *args]
     print("+ " + " ".join(cmd), flush=True)
-    return subprocess.run(cmd).returncode
+    r = bounded(cmd, deadline)
+    return None if r is None else r.returncode
 
 
 # A failure whose output says the GPU went away is the machine, not the code (the PC's WSL GPU path can lose its
@@ -409,11 +462,20 @@ def run_tests(argv=None):
     ap.add_argument("--times", default="", help="write name<TAB>seconds<TAB>result for every test run here")
     ap.add_argument("--threads-per-test", default="", help="'auto': SF_THREADS = cores / ctest -j for each test process")
     ap.add_argument("--junit", default="", help="also keep the first run's JUnit file here (CI: build/ctest.xml)")
+    ap.add_argument("--remeasure-later", default="", metavar="FILE",
+                    help="don't remeasure over-budget tests here: write them to FILE for a --remeasure step")
+    ap.add_argument("--remeasure", nargs="+", default=[], metavar="FILE",
+                    help="only remeasure, alone, what a --remeasure-later run wrote, and judge the budget")
+    ap.add_argument("--time-limit", type=float, default=0, help="seconds --remeasure may take (0 = no limit)")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("ctest_args", nargs=argparse.REMAINDER)
     a = ap.parse_args(argv)
     if a.self_test:
         return self_test()
+    if a.remeasure:
+        return run_remeasure(a.remeasure, a.time_limit, a.budget_warnings)
+    if a.remeasure_later and os.path.exists(a.remeasure_later):
+        os.unlink(a.remeasure_later)  # an older run's list must never stand in for this one's
     args = [x for x in a.ctest_args if x != "--"]
     build = os.path.abspath(a.build)
     if ET is None:  # no JUnit to read: no cache, rerun or budget, just the tests
@@ -536,6 +598,12 @@ def run_tests(argv=None):
     # red and the whole 60 min stage reran): each such test, a ctest entry or one sculptforge_tests case, runs once more
     # alone on this build. Only a test still over its budget alone counts; over only under load is a warning (+ a row for
     # whoever fixes the flake). More than MAX_REMEASURE (8) of them is a real slowdown, not load: all fail.
+    if a.remeasure_later:  # the verdict first; the budget is the --remeasure step's to judge
+        write_pending(a.remeasure_later, build, args, a.budget, [(d, n, known.get(n)) for d, n in slow], res)
+        flakes = [n for n, (s, _) in res.items() if s == "flaky"]
+        report(f"tests: {len(res)} run, {len(real)} failed{named(real)}, {len(flakes)} flaky{named(flakes)}, "
+               f"{len(slow)} over budget under load (remeasured in the next step)", red=bool(real))
+        slow = []
     if slow and not a.no_alone:
         with tempfile.TemporaryDirectory() as tmp2:
             run_alone = alone_runner(build, args, tests, tmp2)
@@ -556,16 +624,94 @@ def run_tests(argv=None):
     return 1 if real or slow else 4 if gpu_lost else 0
 
 
-def alone_runner(build, args, tests, tmp):
-    """run_alone(name) -> (status, seconds): a ctest entry through ctest -R, `sculptforge_tests: case` in its shard's program."""
+def alone_runner(build, args, tests, tmp, deadline=None):
+    """run_alone(name) -> (status, seconds): a ctest entry through ctest -R, `sculptforge_tests: case` in its shard's
+    program. Status "timeout": the deadline passed before it was measured."""
     shard = next((t for t in tests if t["name"].startswith("sculptforge_tests") and t["command"]), None)
 
     def run_alone(n):
         if n.startswith("sculptforge_tests: "):
-            return case_alone(shard, n.split(": ", 1)[1])
-        ctest(build, alone_args(n, args), os.path.join(tmp, "alone.xml"))
-        return results(os.path.join(tmp, "alone.xml")).get(n, ("fail", 0.0))
+            return case_alone(shard, n.split(": ", 1)[1], deadline)
+        xml = os.path.join(tmp, "alone.xml")
+        if os.path.exists(xml):
+            os.unlink(xml)  # (the last test's result must not answer for this one)
+        if ctest(build, alone_args(n, args), xml, deadline) is None:
+            return "timeout", 0.0
+        return results(xml).get(n, ("fail", 0.0))
     return run_alone
+
+
+def named(names, cap=8):
+    return f" ({' '.join(names[:cap])}{' ...' if len(names) > cap else ''})" if names else ""
+
+
+def report(line, red=False):
+    """A verdict line: the log, the job summary, and on CI an error annotation when it is red."""
+    print(f"::error::{line}" if red and os.environ.get("CI") else line, flush=True)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write(line + "\n\n")
+
+
+def write_pending(path, build, args, budget, slow, res):
+    """--remeasure-later: this run's verdict (status and seconds per test) and what is left to measure alone:
+    [(loaded seconds, name, listed seconds or None)], with the driver variables the tests ran with."""
+    data = {"build": build, "args": args, "budget": budget, "env": run_env(), "slow": slow, "results": res}
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path + ".part", "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(path + ".part", path)
+
+
+def run_remeasure(paths, time_limit, warnings_path):
+    """The --remeasure step: 0 only when every listed test was measured alone and is within its limit."""
+    deadline = time.monotonic() + time_limit if time_limit > 0 else None
+    over, unmeasured, lost = [], [], []
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8") as f:
+                p = json.load(f)
+            build, args, budget = p["build"], p["args"], p["budget"]
+            slow = [(d, n) for d, n, _ in p["slow"]]
+            known = {n: k for _, n, k in p["slow"] if k is not None}
+            env = dict(p["env"])
+        except (OSError, ValueError, KeyError, TypeError):
+            lost.append(os.path.basename(path))
+            continue
+        if not slow:
+            continue
+        os.environ.update(env)
+        scale = max(1.0, budget / 20.0)
+        tests = load_tests(build, args)
+        if tests is None:
+            lost.append(f"{os.path.basename(path)}: ctest can't list its tests")
+            continue
+        missed = []
+        with tempfile.TemporaryDirectory() as tmp:
+            alone = alone_runner(build, args, tests, tmp, deadline)
+
+            def run_alone(n):
+                s, d = alone(n)
+                if s == "timeout":
+                    missed.append(n)
+                return s, d
+            left, warned = remeasure(slow, run_alone, known, scale, budget)
+        note_budget_warnings(warned, warnings_path or os.environ.get(
+            "SF_BUDGET_WARNINGS", os.path.expanduser("~/Work/.sf/state/budget-warnings.tsv")))
+        unmeasured += missed
+        for d, n in left:
+            if n not in missed:
+                why = f"1.5x its {known[n] * scale:g} s in tests/slow_tests.txt" if n in known else f"the {budget:g} s budget"
+                over.append(n)
+                print(f"over budget: {n} {d:.1f} s, over {why} (wait on events, use a smaller mesh, split it, or label it nightly)")
+    if lost:
+        report(f"remeasure: no usable list from the test step ({', '.join(lost)}): not measured", red=True)
+    if unmeasured:
+        report(f"remeasure ran out of time: not measured{named(unmeasured)}", red=True)
+    if over or not (lost or unmeasured):
+        report(f"remeasure: {len(over)} over budget{named(over)}", red=bool(over))
+    return 1 if over or unmeasured or lost else 0
 
 
 def run_only(names, build, args, tests, a, root):
@@ -627,7 +773,7 @@ def note_budget_warnings(warned, path, today=None):
         f.write("".join(f"{today}\t{n}\t{d:.1f}\t{d2:.1f}\n" for n, d, d2 in warned))
 
 
-def case_alone(shard, case):
+def case_alone(shard, case, deadline=None):
     """One sculptforge_tests TEST case, alone, in the shard's own program and environment: (status, seconds). A case the
     program does not report counts as failed."""
     if not shard:
@@ -636,7 +782,10 @@ def case_alone(shard, case):
     for kv in shard["env"] if isinstance(shard["env"], list) else []:
         k, _, v = kv.partition("=")
         env[k] = v
-    out = subprocess.run([shard["command"][0], case], cwd=shard["cwd"], env=env, capture_output=True, text=True).stdout
+    r = bounded([shard["command"][0], case], deadline, cwd=shard["cwd"], env=env, capture_output=True, text=True)
+    if r is None:
+        return "timeout", 0.0
+    out = r.stdout
     print(f"+ {shard['command'][0]} {case}\n" + out[-2000:], flush=True)
     m = re.search(r"^\[(?: OK |FAIL)\] " + re.escape(case) + r" \((\d+) ms\)$", out, re.M)
     ok = m and re.search(r"^\[ OK \] " + re.escape(case) + r" \(", out, re.M)
@@ -787,6 +936,7 @@ def self_test():
         assert timeouts(junit) == {"sculptforge_tests_1of2": "spin", "ui_y": ""}
         open(os.path.join(d, "slow.txt"), "w").write("# x\nui_bake 40 smaller mesh\nsculptforge_tests: lion 50.5 nightly\n")
         assert load_slow_list(os.path.join(d, "slow.txt")) == {"ui_bake": 40.0, "sculptforge_tests: lion": 50.5}
+    self_test_two_steps()
     assert parallel_jobs(["-j10"]) == 10 and parallel_jobs(["-C", "Release", "-j", "4"]) == 4 and parallel_jobs([]) == 1
     assert rerun_args(["-C", "Release", "-j", "4", "-L", "ui"]) == ["-C", "Release", "-j", "4"]
     assert rerun_args(["-j10", "-CRelease", "-R", "x"]) == ["-j10", "-CRelease"] and rerun_args(["-j"]) == ["-j"]
@@ -795,6 +945,49 @@ def self_test():
     assert names_args(["ui_a_1440", "t.b"], ["-j", "4", "-L", "ui"]) == ["-R", "^(ui_a_1440|t\\.b)$", "-j", "4"]
     print("run.py self-test passed")
     return 0
+
+
+def self_test_two_steps():
+    """--remeasure-later then --remeasure on a real ctest folder: the verdict survives, over budget is red, a forced
+    slow remeasure says "not measured" (red) and ends its test's processes, and a missing list is red."""
+    import contextlib
+    import io
+    with tempfile.TemporaryDirectory() as d:
+        alive = os.path.join(d, "alive").replace("\\", "/")
+        body = f"import time; time.sleep(1.5); open('{alive}', 'a').write('x')"
+        py = sys.executable.replace("\\", "/")
+        open(os.path.join(d, "CTestTestfile.cmake"), "w").write(f'add_test(slow_a "{py}" "-c" [==[{body}]==])\n'
+                                                                f'add_test(red_b "{py}" "-c" "raise SystemExit(1)")\n')
+        pending = os.path.join(d, "out", "remeasure.json")
+
+        def run(*argv):
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                rc = run_tests(list(argv))
+            return rc, said.getvalue()
+        saved = {k: os.environ.pop(k, None) for k in ("GITHUB_STEP_SUMMARY", "CI", "SF_BUDGET_WARNINGS")}
+        os.environ["SF_BUDGET_WARNINGS"] = os.path.join(d, "nodir", "w.tsv")
+        try:
+            rc, said = run("--build", d, "--budget", "0.5", "--slow-list", "none", "--remeasure-later", pending)
+            assert rc == 1 and "tests: 2 run, 1 failed (red_b)" in said and "1 over budget under load" in said, (rc, said)
+            left = json.load(open(pending))
+            assert [n for _, n, _ in left["slow"]] == ["slow_a"] and left["results"]["slow_a"][0] == "pass", left
+            rc, said = run("--remeasure", pending)
+            assert rc == 1 and "remeasure: 1 over budget (slow_a)" in said, (rc, said)
+            os.unlink(alive)
+            rc, said = run("--remeasure", pending, "--time-limit", "0.8")
+            assert rc == 1 and "remeasure ran out of time: not measured (slow_a)" in said and "over budget:" not in said, (rc, said)
+            time.sleep(1.5)
+            assert not os.path.exists(alive), "the timed-out test's process was left running"
+            rc, said = run("--remeasure", pending, os.path.join(d, "absent.json"), "--time-limit", "60")
+            assert rc == 1 and "no usable list from the test step (absent.json): not measured" in said and "1 over budget" in said, (rc, said)
+            left["slow"] = []
+            json.dump(left, open(pending, "w"))
+            rc, said = run("--remeasure", pending)
+            assert rc == 0 and "remeasure: 0 over budget" in said, (rc, said)
+        finally:
+            os.environ.pop("SF_BUDGET_WARNINGS", None)
+            os.environ.update({k: v for k, v in saved.items() if v is not None})
 
 
 def disk_tmp():

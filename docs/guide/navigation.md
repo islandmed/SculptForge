@@ -62,7 +62,7 @@ model. **Corner gizmo** picks the widget, the X / Y / Z axes (the Classic layout
 the preferences.
 
 **Sculpt > Draw & Tablet > Camera > Gizmo size** makes the axes **Small**, **Medium** (the default) or **Large**; they grow with the
-UI scale too, and clicking an end works at every size. **View Figure** (beside **Axes**; shown for a new profile, except in a phone-sized window (a shorter side under 600 points; an iPad shows it); **Sculpt > Draw & Tablet > Camera > View Figure** turns it off and on) adds a small
+UI scale too, and clicking an end works at every size. **View Figure** (beside **Axes**; shown for a new profile, except in a phone-sized window (a shorter side under 520 points; an iPad shows it); **Sculpt > Draw & Tablet > Camera > View Figure** turns it off and on) adds a small
 head in the corner that turns with the camera, so you can tell front from back at a glance: a calm head with a strong brow,
 a nose wedge, a jaw and chin, and ears, lit from the upper left with a thin rim and outline, so it reads even at the Small
 size and scales with the gizmo size. Click it to look from the nearest side: the front, back, left, right, top or bottom view, orthographic like the
@@ -194,11 +194,13 @@ Two fingers on the model navigate; they never sculpt.
 
 | Gesture | Touch screen | Trackpad |
 |---|---|---|
-| Spread or pinch two fingers | Zoom in or out | Zoom in or out |
+| Spread or pinch two fingers | Zoom in or out | Zoom in or out, about the point under the pointer |
 | Twist two fingers | Roll the view with them | Roll the view with them |
 | Slide two fingers | Pan | Zoom (as the scroll wheel) |
 | One finger | Sculpt, as with the mouse | Moves the pointer |
 
+On a trackpad the model follows your fingers' spread, and a two-finger slide zooms gently, by how far you slide;
+the glide after you lift fades out quickly. A slide never zooms twice, even when the fingers drift apart a little.
 A twist starts rolling once the fingers have turned about 10 degrees, so a pinch doesn't tilt the view by accident.
 With a rotation lock on (Turntable, X axis or Z axis), a twist does nothing: the view stays upright, and a pinch still zooms. If the roll goes against your fingers, turn on **Edit > Preferences > Input > Invert twist**.
 On a touch screen a single finger waits a moment for a second one before it sculpts; if the second finger lands

@@ -1,0 +1,17 @@
+GLR v4 (Google's dense face landmark model), used as data only: no code or model weights from it are in this
+repository or in the app.
+
+Upstream:   the Hugging Face model card google/glr-v4 (revision e7139c988ea7c1c6f0fc481fc0a5d7198f0f217a), whose card
+            says "This project and model weights are licensed under the Apache License, Version 2.0" and points to
+            https://github.com/google/GNM for the code.
+File:       v4_0/tflite/glr_head_small/metadata.json (identical to glr_head_large's), copied here unchanged
+SHA-256:    6e3426d4e9d84eeef0fc6fd29b00ed01ce7ea57d7da85e729a00c16bf41102b2 (matches the card's checksums.sha256)
+Fetched:    2026-12-18
+LICENSE:    the model card repository has no LICENSE or NOTICE file (checked 2026-12-20: both answer 404), so LICENSE
+            here is the Apache License 2.0 text, the same terms as google/GNM's (see third_party/gnm/LICENSE, which
+            adds an MIT notice that covers only GNM's tongue meshes). Apache License 2.0 section 4(d) asks for nothing more.
+
+What SculptForge made from it: assets/gnm/face-landmarks.tsv, by tools/gnm/bake_face_landmarks.py (deterministic):
+  the 729 landmark indices from this metadata.json, each mapped to the Parametric Head Part and vertex it sits on,
+  with a per-point calibration. The landmark model itself (model.tflite) is not shipped; a later release downloads
+  it from SculptForge's own signed release assets after the user agrees.
