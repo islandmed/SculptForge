@@ -5,6 +5,19 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.23
+
+```features
+date: unreleased
+tagline: Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target
+title: Voxel Remesh from Resolution 4
+line: Make a small closed mesh to start a sculpt from. Coarse, Medium, Fine and Very fine buttons sit under the slider.
+action: guide:geometry.md#voxel-remesh
+title: Quad Remesh fix with Symmetry
+line: Fixes holes and slits down the middle with Symmetry at a high Target. Openings your model already has stay open.
+action: guide:retopology.md#quad-remesh
+```
+
 ## Version 0.16.22
 
 ```features
