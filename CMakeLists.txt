@@ -1703,6 +1703,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     # the real release's asset list too).
     add_test(NAME release_install_assets COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_install_assets.py)
     add_test(NAME release_install_assets_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_install_assets.py --self-test)
+    # install.ps1 with stand-ins for the downloads and the installer: a right checksum installs, a wrong or missing one never does. In
+    # every PowerShell there is: 5.1 is what Windows has, 7 is on the CI runners (Linux too).
+    foreach(shell powershell pwsh)
+      find_program(SF_${shell} ${shell})
+      if(SF_${shell})
+        add_test(NAME install_ps1_${shell} COMMAND ${SF_${shell}} -NoProfile -ExecutionPolicy Bypass -File ${CMAKE_CURRENT_SOURCE_DIR}/tests/install_ps1_test.ps1)
+        set_tests_properties(install_ps1_${shell} PROPERTIES TIMEOUT 120)
+      endif()
+    endforeach()
     # The website's download links name the versioned files (pages.yml); every rule finds its asset in a real release's list.
     add_test(NAME release_site_download_names COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/site_download_names.py --self-test)
     # release.sh --stage warns (never fails) when the CMO's launch headline is missing or its keywords miss HIGHLIGHTS line 1 / the tagline.

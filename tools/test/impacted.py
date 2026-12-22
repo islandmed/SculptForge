@@ -58,7 +58,8 @@ HAND_MAP = [
                         " release_workflows_self_test release_paperwork release_staged_run release_verify_staged"
                         " release_install_assets release_install_assets_self_test release_notes_names"),
     (".github/workflows/*", "release_workflows release_script_beta release_install_assets"),
-    ("install/*", "release_install_assets"),
+    ("install/*", "release_install_assets install_ps1_powershell install_ps1_pwsh"),
+    ("tests/install_ps1_test.ps1", "install_ps1_powershell install_ps1_pwsh"),
     ("packaging/windows/*", "ui_windows_dpi_2560 ui_windows_dpi_2160 ui_ui_scale_900"),
     ("addons/blender/*", "blender_exchange blender_addon_package blender_addon"),
     ("integrations/maya/*", "maya_shelf_script ui_maya_bridge"),
