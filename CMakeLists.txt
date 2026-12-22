@@ -341,6 +341,8 @@ add_library(sculptforge_core STATIC
   src/core/ViewCapture.cpp
   third_party/tinyexr/tinyexr_impl.cpp
   src/core/LitSphere.cpp
+  src/core/LitMaterial.cpp
+  src/core/LitMaterialPresets.cpp
   src/core/Trash.cpp
   src/core/DiscordPresence.cpp
   src/core/UiTestSeed.cpp
@@ -1940,6 +1942,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_(figure(_ipad11|_rightclick)?|glass)\\.sfui$") # (1280x720, 1440, 2880 and an iPad, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_phone(_wide)?\\.sfui$") # (6.1 and 6.7 inch phones, upright and sideways, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_first_start(_ipad(11(_portrait)?|13)?)?\\.sfui$") # (1440 + 2880 + an iPad landscape, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/material_library\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/poly_orbit\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_(dismiss(_appeal)?|phone_cards|phone_welcome)\\.sfui$") # (an iPad's two shapes and a phone, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_file_menu\\.sfui$") # (a phone's window, below)
@@ -2983,6 +2986,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(poly_symmetry_hint_1440 poly_symmetry_hint --size 1440x900)
     sculptforge_ui_test(poly_symmetry_hint_2880 poly_symmetry_hint --size 2880x1800)
     # Polygon mode orbits from empty space like sculpt mode; Shift / Ctrl / Box select / Lock camera box (tests/ui/poly_orbit.sfui).
+    sculptforge_ui_test(material_library_1440 material_library --size 1440x900)
+    sculptforge_ui_test(material_library_2880 material_library --size 2880x1800)
     sculptforge_ui_test(poly_orbit_1440 poly_orbit --size 1440x900)
     sculptforge_ui_test(poly_orbit_2880 poly_orbit --size 2880x1800)
     # Extrude in Polygon mode (tests/ui/polygon_extrude.sfui): faces as a region, individual, undo, then open border edges.

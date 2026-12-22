@@ -36,6 +36,14 @@ void drawStrokeGrid(App& app, GridMode mode);
 // The right-click menu of a custom Lit Sphere (#124), inside an open pop-up: Rename..., Move to folder, Remove.
 // `beforeRemove` runs just before it is removed (the picker puts its hover preview back).
 void litsphereMenu(App& app, int index, const std::function<void()>& beforeRemove = {});
+// How the material lists (pickers, Material palette, Library) group their looks: Studio, the default look and your
+// ungrouped Lit Spheres first with no heading, then Favourites, then each family of the built-in looks, then the
+// sub-folders of your Lit Spheres folder. `group` is the heading ("" = none); the rank is its place in that order.
+bool materialMatches(int index, const std::string& name, const std::string& needle); // needle: lowerUtf8
+std::string materialListGroup(const App& app, int index);
+int materialListGroupRank(const App& app, const std::string& group);
+// "Add to favourites" / "Remove from favourites" for a look, inside an open menu (right-click on its tile).
+void materialFavouriteItem(App& app, int index);
 // The VDM brush's maps (built-in and library), reused by Brush > Vector Displacement; picking one makes the VDM
 // brush the brush. The Alpha picker shows them first while the VDM brush is the brush.
 void drawVdmGrid(App& app, GridMode mode);
