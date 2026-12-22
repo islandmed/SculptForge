@@ -197,7 +197,7 @@ TEST(qremesh_topology_report_matches_a_plain_count) {
 // the layout comes first and its result is the one kept when it is clean and on the sculpt.
 TEST(qremesh_layered_invariant_automatic_leaves_lower_targets_alone) {
     const Mesh src = makeQuadSphere(40, 2.0f); // (a small source: the switch point's own Target is the slow one)
-    for (int target : {3000, kQRemeshLayeredFrom}) {
+    for (int target : {3000, 30000}) { // (the switch point itself takes too long for this suite: sf_remesh_proof has it)
         QRemeshOptions o;
         o.targetQuads = target;
         Mesh a, b;
@@ -216,7 +216,7 @@ TEST(qremesh_layered_invariant_automatic_leaves_lower_targets_alone) {
 TEST(qremesh_layered_invariant_automatic_takes_a_high_target) {
     const Mesh src = bumpySphere();
     QRemeshOptions o;
-    o.targetQuads = 2 * kQRemeshLayeredFrom;
+    o.targetQuads = kQRemeshLayeredFrom + kQRemeshLayeredFrom / 5;
     Mesh out;
     std::string error;
     QRemeshStats st;

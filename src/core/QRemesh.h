@@ -59,8 +59,9 @@ constexpr int kQRemeshRaiseCap = 140; // a raised target stops here at the lates
 
 constexpr int kQRemeshLayoutQuads = 24000;
 // A piece asked for more quads than this is built as a layout refined into grids first (one map tears above some size:
-// the proxy has too few triangles per quad). PROVISIONAL until the sweep of the one-map method per Target is in.
-constexpr int kQRemeshLayeredFrom = 40000;
+// the proxy has too few triangles per quad). From the sweep on 2M sculpts: one map is whole up to 100k quads a piece on
+// head, body and bust and closer to the sculpt there, and torn at 200k. A refused layout above it goes to the legacy method.
+constexpr int kQRemeshLayeredFrom = 150000;
 
 struct QRemeshOptions {
     QRemeshMethod method = QRemeshMethod::V2;

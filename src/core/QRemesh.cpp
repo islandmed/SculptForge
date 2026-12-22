@@ -2390,7 +2390,8 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         if (opt.method == QRemeshMethod::V2 && !doneByV2) {
             qr::FieldPieceResult fr;
             bool cancelled = false;
-            const bool ok = opt.layoutQuads > 0
+            // (a refused layout: one map tears at this size, its three tries are skipped for the legacy method)
+            const bool ok = opt.layoutQuads > 0 || !refused.mesh.quads.empty()
                                 ? false
                                 : qr::remeshPieceV2(parts[i], axis, want, opt, diag, guides, pieceReport, fr, cancelled);
             if (cancelled) {
@@ -2445,9 +2446,12 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             bool keep = r.mesh.quads.empty();
             if (!keep) {
                 TriangleBVH surface;
-                if (!surface.build(parts[i].P, parts[i].T, [&] { return asked(); })) return false;
-                const qr::PieceCheck other = qr::checkPiece(r.mesh, parts[i], surface, pieceEdge, [&](float) { return asked(); });
-                if (!asked()) return false;
+                const bool built = surface.build(parts[i].P, parts[i].T, [&] { return asked(); });
+                const qr::PieceCheck other = built ? qr::checkPiece(r.mesh, parts[i], surface, pieceEdge, [&](float) { return asked(); }) : qr::PieceCheck{};
+                if (!built || !asked()) {
+                    error = "Quad Remesh cancelled";
+                    return false;
+                }
                 keep = !other.passes() && refusedCheck.betterThan(other);
                 if (timing)
                     std::fprintf(stderr, "  piece %zu: the one-map path gave %zu defects, farthest %.2f quad edges: %s kept\n", i, other.defects(),
