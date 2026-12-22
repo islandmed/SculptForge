@@ -2708,6 +2708,8 @@ constexpr Entry kGerman[] = {
     {"How strongly the brush changes the surface.", "Wie stark der Pinsel die Oberfläche verändert."},
     {"How strongly painting colours the surface.", "Wie stark das Malen die Oberfläche färbt."},
     // --- LibraryBrowser.cpp (tools/i18n/coverage.py) ---
+    {"Closes the Library strip. Esc, the comma key or the Library button open and close it too.",
+     "Schließt die Bibliotheksleiste. Esc, die Kommataste oder die Schaltfläche Bibliothek öffnen und schließen sie ebenfalls."},
     {"Close the Library (Esc)", "Bibliothek schließen (Esc)"},
     {"Library tabs", "Bibliotheks-Reiter"},
     {"What the Library shows: projects, models, brushes, alphas, materials, images, splats, snapshots, recent files "

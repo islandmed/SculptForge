@@ -3128,6 +3128,8 @@ constexpr Entry kJapanese[] = {
      "カラーの強さ"},
     {"How strongly painting colours the surface.",
      "ペイントがサーフェスを着色する強さを指定します。"},
+    {"Closes the Library strip. Esc, the comma key or the Library button open and close it too.",
+     "ライブラリのストリップを閉じます。Esc、カンマキー、ライブラリボタンでも開閉できます。"},
     {"Close the Library (Esc)", "ライブラリを閉じる (Esc)"},
     {"Library tabs",
      "ライブラリタブ"},

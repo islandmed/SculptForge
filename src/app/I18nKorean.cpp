@@ -2409,6 +2409,8 @@ constexpr Entry kKorean[] = {
     {"How strongly the brush changes the surface.", "브러시가 표면을 변화시키는 강도입니다."},
     {"How strongly painting colours the surface.", "페인팅 시 표면에 색상이 적용되는 강도입니다."},
     // --- LibraryBrowser.cpp (tools/i18n/coverage.py) ---
+    {"Closes the Library strip. Esc, the comma key or the Library button open and close it too.",
+     "라이브러리 스트립을 닫습니다. Esc, 쉼표 키 또는 라이브러리 버튼으로도 열고 닫을 수 있습니다."},
     {"Close the Library (Esc)", "라이브러리 닫기 (Esc)"},
     {"Library tabs", "라이브러리 탭"},
     {"What the Library shows: projects, models, brushes, alphas, materials, images, splats, snapshots, recent files "
