@@ -6160,6 +6160,9 @@ constexpr Entry kItalian[] = {
      "La rotazione varia gradualmente dai valori iniziali fino a Fine X, Y e Z alla fine della curva, invece di rimanere uguale su ogni copia."},
     {"Vary along curve",
      "Varia lungo la curva"},
+    {"Rotate %s", "Ruota %s"},
+    {"Rotate %s at start", "Ruota %s all'inizio"},
+    {"Rotate %s at end", "Ruota %s alla fine"},
 };
 
 } // namespace

@@ -9806,6 +9806,9 @@ constexpr Entry kGerman[] = {
      "Die Drehung geht von den Startwerten bis zu Ende X, Y und Z am Ende der Kurve über, statt bei jeder Kopie gleich zu bleiben."},
     {"Vary along curve",
      "Entlang Kurve variieren"},
+    {"Rotate %s", "%s drehen"},
+    {"Rotate %s at start", "%s drehen am Anfang"},
+    {"Rotate %s at end", "%s drehen am Ende"},
 };
 
 } // namespace

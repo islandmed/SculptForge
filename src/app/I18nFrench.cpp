@@ -9926,6 +9926,9 @@ constexpr Entry kFrench[] = {
      "La rotation évolue progressivement des valeurs de départ vers Fin X, Y et Z à la fin de la courbe, au lieu de rester identique sur chaque copie."},
     {"Vary along curve",
      "Varier le long de la courbe"},
+    {"Rotate %s", "Rotation %s"},
+    {"Rotate %s at start", "Rotation %s au début"},
+    {"Rotate %s at end", "Rotation %s à la fin"},
 };
 
 } // namespace

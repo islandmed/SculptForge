@@ -8485,6 +8485,9 @@ constexpr Entry kTraditionalChinese[] = {
      "旋轉角度會從起始值漸變至曲線末端的終點 X、Y 與 Z，而非在每個副本上保持相同。"},
     {"Vary along curve",
      "沿曲線變化"},
+    {"Rotate %s", "旋轉 %s"},
+    {"Rotate %s at start", "起點旋轉 %s"},
+    {"Rotate %s at end", "終點旋轉 %s"},
 };
 
 } // namespace

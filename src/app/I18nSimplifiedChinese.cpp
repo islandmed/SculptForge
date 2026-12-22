@@ -8486,6 +8486,9 @@ constexpr Entry kSimplifiedChinese[] = {
      "旋转角度会从起始值渐变至曲线末端的终点 X、Y 和 Z，而不是在每个副本上保持相同。"},
     {"Vary along curve",
      "沿曲线变化"},
+    {"Rotate %s", "旋转 %s"},
+    {"Rotate %s at start", "起点旋转 %s"},
+    {"Rotate %s at end", "终点旋转 %s"},
 };
 
 } // namespace

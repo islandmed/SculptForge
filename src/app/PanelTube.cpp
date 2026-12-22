@@ -681,8 +681,9 @@ void App::drawTubeContents() {
             for (int i = 0; i < 3; ++i) {
                 ImGui::SetNextItemWidth(full);
                 const std::string id = std::string("##tuberepeatrot") + axisName[i];
-                char label[48];
-                std::snprintf(label, sizeof label, spec.vary ? tr("Rotate %s at start %%.0f\xc2\xb0") : tr("Rotate %s %%.0f\xc2\xb0"), axisName[i]);
+                char label[96];
+                std::snprintf(label, sizeof label, spec.vary ? tr("Rotate %s at start") : tr("Rotate %s"), axisName[i]);
+                std::strncat(label, " %.0f\xc2\xb0", sizeof label - std::strlen(label) - 1);
                 ui::SliderInside(id.c_str(), &spec.rot[i], -180.0f, 180.0f, label);
                 ui::HelpText((std::string("Repeat rotate ") + axisName[i]).c_str(), nullptr, axisHelp[i], kTubePath);
             }
@@ -694,8 +695,9 @@ void App::drawTubeContents() {
                 for (int i = 0; i < 3; ++i) {
                     ImGui::SetNextItemWidth(full);
                     const std::string id = std::string("##tuberepeatrotend") + axisName[i];
-                    char label[48];
-                    std::snprintf(label, sizeof label, tr("Rotate %s at end %%.0f\xc2\xb0"), axisName[i]);
+                    char label[96];
+                    std::snprintf(label, sizeof label, tr("Rotate %s at end"), axisName[i]);
+                    std::strncat(label, " %.0f\xc2\xb0", sizeof label - std::strlen(label) - 1);
                     ui::SliderInside(id.c_str(), &spec.rotEnd[i], -180.0f, 180.0f, label);
                     ui::HelpText((std::string("Repeat rotate end ") + axisName[i]).c_str(), nullptr,
                                  "The rotation of the last copy about this axis: the copies between ramp smoothly from the start value.", kTubePath);

@@ -9697,6 +9697,9 @@ constexpr Entry kJapanese[] = {
      "回転がすべてのコピーで一定になるのではなく、開始値からカーブ終端の終了 X、Y、Z へと徐々に変化します。"},
     {"Vary along curve",
      "カーブに沿って変化"},
+    {"Rotate %s", "%s 回転"},
+    {"Rotate %s at start", "開始の %s 回転"},
+    {"Rotate %s at end", "終了の %s 回転"},
 };
 
 } // namespace

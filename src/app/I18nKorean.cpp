@@ -8827,6 +8827,9 @@ constexpr Entry kKorean[] = {
      "모든 복제본에 동일한 회전값이 적용되는 대신, 시작값에서 커브 끝의 종료 X, Y, Z까지 회전이 점진적으로 변합니다."},
     {"Vary along curve",
      "커브를 따라 변화"},
+    {"Rotate %s", "%s 회전"},
+    {"Rotate %s at start", "시작 %s 회전"},
+    {"Rotate %s at end", "끝 %s 회전"},
 };
 
 } // namespace
