@@ -16,6 +16,7 @@
 #include "core/LitSphere.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
+#include "core/GnmBody.h"
 #include "core/GnmHead.h"
 #include "core/StarterMeshes.h"
 #include "core/Mannequins.h"
@@ -389,6 +390,11 @@ std::vector<AssetEntry> LibraryBrowser::entries(App& app) {
             h.name = "Parametric Head";
             h.path = utf8(fsPath(place_.folder) / (std::string(kGnmHeadStarterId) + kProjectExtension));
             out.push_back(std::move(h));
+            AssetEntry b; // then the Parametric Body (core/GnmBody.h)
+            b.kind = AssetKind::Project;
+            b.name = "Parametric Body";
+            b.path = utf8(fsPath(place_.folder) / (std::string(kGnmBodyStarterId) + kProjectExtension));
+            out.push_back(std::move(b));
             for (const StarterMesh& m : starterMeshes()) {
                 AssetEntry e;
                 e.kind = AssetKind::Project;
@@ -532,6 +538,10 @@ void LibraryBrowser::activate(App& app, const AssetEntry& e, bool append) {
         }
         if (isGnmHeadStarterFile(app.library_.starter, e.path) && !append) { // shaped with sliders first
             if (const Action* a = app.actions_.find("head.new"); a && a->run) a->run();
+            return;
+        }
+        if (isGnmBodyStarterFile(app.library_.starter, e.path) && !append) {
+            if (const Action* a = app.actions_.find("body.new"); a && a->run) a->run();
             return;
         }
         if (const StarterMesh* m = starterMeshForPath(app.library_.starter, e.path); m && !append) {
@@ -1239,6 +1249,7 @@ void App::initLibraryBrowser() {
         if (!dir.empty() && writeStarterMeshes(utf8(dir), err)) {
             library_.starter = utf8(dir);
             if (!writeGnmHeadStarterFile(library_.starter, err)) SDL_Log("Parametric Head: %s", err.c_str());
+            if (!writeGnmBodyStarterFile(library_.starter, err)) SDL_Log("Parametric Body: %s", err.c_str());
         }
         else if (!dir.empty())
             SDL_Log("Starter meshes: %s", err.c_str());

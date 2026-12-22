@@ -1,0 +1,21 @@
+# cold
+# Parametric Body on a touch screen in the 2027 layout (phone): made from the menu action, its sliders reachable and
+# draggable by finger. Shots: ui-shots/parametric_body_phone/.
+env SF_FIRST_MOVES 1
+touch_display 1080 2400 400
+ui_scale auto
+safe_area 0 80 0 40
+wait 0.6
+run ui_2027 on=true light=false
+wait_idle 20
+expect_value calm_2027 == 1
+action body.new
+wait_idle 30
+expect_value parts == 5
+expect "Sculpt It##body.apply"
+shot 01_body
+expect_value "item_h:Sculpt It##body.apply" >= 132
+drag_item "##bodyslider0" 90 0
+wait 0.3
+expect_value body_height > 0.2
+shot 02_dragged

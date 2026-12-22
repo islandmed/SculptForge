@@ -17,6 +17,7 @@
 
 #include "core/Commands.h"
 #include "core/Document.h"
+#include "core/GnmShared.h"
 
 #include <glm/glm.hpp>
 
@@ -27,10 +28,7 @@
 
 namespace sf {
 
-struct GnmHeadPart {
-    std::string name;
-    uint32_t firstVertex = 0, vertexCount = 0, firstQuad = 0, quadCount = 0;
-};
+using GnmHeadPart = GnmPart;
 
 struct GnmHeadComponent {
     std::string name;      // GNM's own ("head_000", "lower_face_region_003", "left_eye_region_001")
@@ -131,9 +129,6 @@ bool isGnmHeadScene(const Document& doc);
 // Reshapes that head in place (positions and normals; no undo step, like live face weights). False if the scene
 // is not one (isGnmHeadScene).
 bool setGnmHeadShape(Document& doc, const GnmHeadParams& params);
-// "0.5, -1, 2" -> {0.5, -1, 2} (commas or spaces; empty = none). False on anything that isn't a number.
-bool parseGnmParamList(const std::string& text, std::vector<float>& out);
-
 // The Library's tile for it (Library > Tool > Starter meshes): `dir`/parametric-head.sfproj, the head at zero, written
 // once (left alone when it is there, so its thumbnail stays cached). Opening it runs New Parametric Head.
 inline constexpr const char* kGnmHeadStarterId = "parametric-head";

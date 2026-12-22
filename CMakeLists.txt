@@ -410,6 +410,10 @@ target_sources(sculptforge_core PRIVATE src/core/StarterMeshes.cpp ${CMAKE_CURRE
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGnmHead.cpp sf::assets
   gnmHeadData ${CMAKE_CURRENT_SOURCE_DIR}/assets/gnm/gnm-head.bin.z)
 target_sources(sculptforge_core PRIVATE src/core/GnmHead.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGnmHead.cpp)
+# Parametric Body (core/GnmBody.h): the same for Google's GNM Body v4 preview (tools/gnm/bake_gnm_body.py, docs/parametric-body.md).
+embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGnmBody.cpp sf::assets
+  gnmBodyData ${CMAKE_CURRENT_SOURCE_DIR}/assets/gnm/gnm-body.bin.z)
+target_sources(sculptforge_core PRIVATE src/core/GnmShared.cpp src/core/GnmBody.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGnmBody.cpp)
 # Head from face (core/FaceFit.h): Google GLR v4's 729 face points -> Parametric Head vertices + calibration
 # (Apache-2.0 landmark indices), written by tools/gnm/bake_face_landmarks.py.
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedFaceLandmarks.cpp sf::assets
@@ -842,6 +846,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelForgeSpheres.cpp
     src/app/PanelMannequins.cpp
     src/app/PanelParamHead.cpp
+    src/app/PanelParamBody.cpp
     src/app/PanelTube.cpp
     src/app/InsertPreview.cpp
     src/app/PanelSkeleton.cpp
@@ -1932,6 +1937,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/switch_2027_(new|new_phone|upgrade)\\.sfui$") # (2027 for everyone: the one switch, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/start_pick(_2027|_esc|_existing|_ipad|_phone|_phone_landscape|_capture|_timeout_held|_timeout_sculpted)?\\.sfui$") # (the first start's interface choice: 1440 + 2880, an iPad and phone sizes, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_wide\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/parametric_body(_ipad|_phone)?\\.sfui$") # (at 1440, 2880, an iPad and a phone, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/layout_restore_2027\\.sfui$") # (1440 and 2880: the point-vs-pixel scale of macOS, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_header\\.sfui$") # (1280x720, 1440, 2880 below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_bar\\.sfui$") # (1440 and 2880 below)
@@ -2834,6 +2840,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The first-use notice for online AI services (tests/ui/ai_consent.sfui, 100% and 200% inside).
     sculptforge_ui_test(ai_consent_1440 ai_consent --size 1440x900)
     sculptforge_ui_test(ai_consent_2880 ai_consent --size 2880x1800) # its 200% shots: 1440 px of UI
+    # Parametric Body at both review sizes (tests/ui/parametric_body.sfui).
+    sculptforge_ui_test(parametric_body_1440 parametric_body --size 1440x900)
+    sculptforge_ui_test(parametric_body_2880 parametric_body --size 2880x1800)
+    sculptforge_ui_test(parametric_body_ipad parametric_body_ipad --size 2388x1668)
+    sculptforge_ui_test(parametric_body_phone parametric_body_phone --size 1080x2400)
     # Generate 3D's first run with a paid service: key on paste, one confirm, the Part lands, undo (tests/ui/generate_first_run*.sfui).
     sculptforge_ui_test(generate_first_run_1440 generate_first_run --size 1440x900)
     sculptforge_ui_test(generate_first_run_2880 generate_first_run --size 2880x1800)

@@ -1080,6 +1080,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "full_uploads") return double(app_.renderer_.fullUploads());
     if (name == "vertices") return double(m.vertexCount());
     if (name == "head_shape1") return app_.paramHead_.identity.empty() ? 0.0 : double(app_.paramHead_.identity[0]); // (Tool > Parametric Head)
+    if (name == "body_height") return app_.paramBody_.sliders.empty() ? 0.0 : double(app_.paramBody_.sliders[0]); // (Tool > Parametric Body)
+    if (name == "body_pose") {
+        for (size_t i = 0; i < kGnmBodyPoses.size(); ++i)
+            if (app_.paramBody_.pose == kGnmBodyPoses[i]) return double(i);
+        return -1.0;
+    }
     if (name == "head_feminine") return double(app_.paramHead_.feminine);
     if (name == "head_presets_clipped") // -1: the expression grid is not on screen
         return ImGui::GetFrameCount() - app_.paramHeadPresetsFrame_ > 2 ? -1.0 : double(app_.paramHeadPresetsClipped_);

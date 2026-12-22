@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/GnmBodyParams.h"
 #include "core/AiProvenance.h"
 #include "core/BVH.h"
 #include "core/BrushAlpha.h"
@@ -12,6 +13,7 @@
 #include "core/PartArray.h"
 #include "core/PartGlass.h"
 #include "core/PolyMode.h"
+#include <optional>
 #include <tuple>
 #include "core/PrimitiveKit.h"
 #include "core/QRemeshGuides.h"
@@ -191,6 +193,7 @@ struct ExtractPreview {
 // structure and edit history. UI-independent so it can be driven by tests,
 // scripts or an AI assistant through the command registry.
 struct Document {
+    std::optional<ParametricBody> parametricBody; // the Parametric Body sliders (core/GnmBody.h), saved with the project
     // The active Part's working data (see Part).
     Mesh mesh;
     BVH bvh;

@@ -52,12 +52,23 @@ struct SkelJoint {
     glm::mat4 rest{1.0f};  // its rest transform relative to its parent (the file's restTransforms, else from the binds)
 };
 
+// A hidden helper of a rig that spreads a twist along a limb, so a turned forearm or thigh doesn't collapse: not a
+// joint (nothing shows or turns it). It follows `joint`, turned on about `axis` (that joint's local bind frame) by
+// `scale` times the twist `driver`'s own turn has about that axis. Skin weights name it as joints.size() + its index.
+struct SkelTwist {
+    uint16_t joint = 0, driver = 0;
+    float scale = 0.0f;
+    glm::vec3 axis{0.0f, 1.0f, 0.0f};
+};
+
 struct Skeleton {
     std::string name; // the skeleton prim's name
     // Which figure it poses: the Parts bound to one skeleton prim of one import share it (saved in projects), so an unrelated
     // rig with the same name, or a second import of the same character, poses on its own. 0 = unknown (match by name).
     uint64_t figure = 0;
     std::vector<SkelJoint> joints;
+    std::vector<SkelTwist> twists; // hidden helpers (the Parametric Body's)
+    size_t influenceCount() const { return joints.size() + twists.size(); }
     // Derived by finalize(): inverse binds, each joint's bind relative to its parent, its mirror (-1 = none) and the
     // joints below it (descendants, in index order).
     std::vector<glm::mat4> inverseBind, localBind;
@@ -100,7 +111,7 @@ bool skinFits(const Mesh& mesh);
 
 // Posed world (Part space) transforms of every joint for `pose` (per joint; missing = identity).
 std::vector<glm::mat4> jointTransforms(const Skeleton& s, std::span<const glm::quat> pose);
-// The skinning matrices posed_j * inverse(bind_j).
+// The skinning matrices posed_j * inverse(bind_j), then one for each twist helper (influenceCount() in all).
 std::vector<glm::mat4> skinMatrices(const Skeleton& s, std::span<const glm::quat> pose);
 
 // The rotation of joint `j`'s frame before its own turn (its posed parent * its bind relative to that parent), from

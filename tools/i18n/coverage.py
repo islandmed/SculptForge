@@ -56,6 +56,9 @@ NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch", "return", "sizeof", "d
 # Struct tables whose fields are shown through tr(): table name -> field indices (a nested {...} field: each literal).
 # Strings tr() gets from a variable the search can't follow: the code that picks them, then the strings.
 DYNAMIC = {
+    "PanelParamBody.cpp sliders, poses and shape names (core/GnmBody.h)": [
+        "Height", "Build", "Shoulders", "Hips", "Limb Length", "Head Size", "Hands", "Waist", "Arm Length",
+        "Leg Length", "Neck Length", "Feet", "A-Pose", "T-Pose", "Relaxed", "Shape", "Face"],
     "PanelNoise.cpp noise types and presets": ["Bumps", "Ridges", "Cells", "Alpha", "Fine Pores", "Wrinkles", "Rough Stone",
                                                "Pebbles", "Hammered"],
     "Input.cpp along-normal key": ["With Alt", "With Ctrl"],

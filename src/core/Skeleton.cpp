@@ -150,7 +150,18 @@ std::vector<glm::mat4> jointTransforms(const Skeleton& s, std::span<const glm::q
 
 std::vector<glm::mat4> skinMatrices(const Skeleton& s, std::span<const glm::quat> pose) {
     std::vector<glm::mat4> k = jointTransforms(s, pose);
+    const std::vector<glm::mat4> world = s.twists.empty() ? std::vector<glm::mat4>() : k;
     for (size_t j = 0; j < k.size(); ++j) k[j] = k[j] * s.inverseBind[j];
+    k.reserve(s.influenceCount());
+    for (const SkelTwist& t : s.twists) {
+        // The driver's turn, seen in the followed joint's frame; its twist is the part about the axis (swing-twist).
+        glm::quat q = t.driver < pose.size() ? glm::normalize(pose[t.driver]) : glm::quat(1, 0, 0, 0);
+        const glm::quat frame = glm::inverse(rotationOf(s.joints[t.joint].bind)) * rotationOf(s.joints[t.driver].bind);
+        q = frame * q * glm::inverse(frame);
+        if (q.w < 0.0f) q = -q;
+        const float angle = 2.0f * std::atan2(glm::dot(glm::vec3(q.x, q.y, q.z), t.axis), q.w);
+        k.push_back(world[t.joint] * glm::mat4_cast(glm::angleAxis(t.scale * angle, t.axis)) * s.inverseBind[t.joint]);
+    }
     return k;
 }
 
@@ -362,8 +373,14 @@ bool PoseSession::begin(const Mesh& mesh, std::span<const int> changing) {
         for (size_t v = 0; v < n; ++v) {
             const glm::u16vec4& j = sw.joints[v];
             const glm::vec4& w = sw.weights[v];
+            const auto moves = [&](size_t i) { // a joint in the changing branches, or a helper that follows one
+                if (i < in.size()) return in[i] != 0;
+                if (i >= s.influenceCount()) return false;
+                const SkelTwist& t = s.twists[i - in.size()];
+                return in[t.joint] != 0 || in[t.driver] != 0;
+            };
             for (int k = 0; k < 4; ++k)
-                if (w[k] > 0.0f && j[k] < in.size() && in[j[k]]) {
+                if (w[k] > 0.0f && moves(j[k])) {
                     verts_.push_back(uint32_t(v));
                     break;
                 }

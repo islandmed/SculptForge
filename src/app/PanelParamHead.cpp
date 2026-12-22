@@ -7,6 +7,7 @@
 // Again goes back to the sliders (a new head at the same settings).
 #include "app/App.h"
 #include "app/Palettes.h"
+#include "app/PanelParam.h"
 #include "app/Ui.h"
 #include "core/GnmHead.h"
 
@@ -20,12 +21,9 @@
 
 namespace sf {
 
-namespace {
+namespace ui {
 
-constexpr const char* kHeadPath = "Tool > Parametric Head";
-constexpr int kPresetColumns = 3; // named expressions per row at most (fewer when a translated name is wider)
-
-std::string paramList(const std::vector<float>& v) {
+std::string ParamList(const std::vector<float>& v) {
     std::string out;
     char buf[32];
     for (float x : v) {
@@ -35,11 +33,32 @@ std::string paramList(const std::vector<float>& v) {
     return out;
 }
 
-void dimText(const char* text) {
+void DimText(const char* text) {
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::TextWrapped("%s", text);
     ImGui::PopStyleColor();
 }
+
+bool ParamSlider(float& v, const char* id, const char* fmt, float lo, float hi, float def) {
+    ImGui::SetNextItemWidth(-1);
+    ui::DefaultNext(double(def));
+    bool changed = ui::SliderInside(id, &v, lo, hi, fmt);
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+        v = def;
+        changed = true;
+        // A double-click also opens the slider's typed-value field, which would write the old text back when it
+        // closes: close it now, so the default stays.
+        if (ImGui::GetActiveID() == ImGui::GetItemID()) ImGui::ClearActiveID();
+    }
+    return changed;
+}
+
+} // namespace ui
+
+namespace {
+
+constexpr const char* kHeadPath = "Tool > Parametric Head";
+constexpr int kPresetColumns = 3; // named expressions per row at most (fewer when a translated name is wider)
 
 } // namespace
 
@@ -99,10 +118,10 @@ void App::registerParamHeadUiActions() {
         [this] {
             paramHeadApplied_ = paramHead_;
             paramHeadHasApplied_ = true;
-            runCommand("new_parametric_head", {{"shape", paramList(paramHead_.identity)},
-                                               {"expression", paramList(paramHead_.expression)},
+            runCommand("new_parametric_head", {{"shape", ui::ParamList(paramHead_.identity)},
+                                               {"expression", ui::ParamList(paramHead_.expression)},
                                                {"feminine", double(paramHead_.feminine)},
-                                               {"ancestry", paramList(paramHead_.ancestry)},
+                                               {"ancestry", ui::ParamList(paramHead_.ancestry)},
                                                {"strength", double(paramHead_.strength)},
                                                {"levels", 2.0}});
         },
@@ -129,10 +148,10 @@ void App::newParamHeadUi(const GnmHeadParams& params) {
     paramHead_.expression.resize(m->expression.size(), 0.0f);
     paramHead_.ancestry.resize(kGnmAncestryNames.size(), kGnmAncestryDefault);
     runCommand("new_parametric_head",
-               {{"shape", paramList(paramHead_.identity)},
-                {"expression", paramList(paramHead_.expression)},
+               {{"shape", ui::ParamList(paramHead_.identity)},
+                {"expression", ui::ParamList(paramHead_.expression)},
                 {"feminine", double(paramHead_.feminine)},
-                {"ancestry", paramList(paramHead_.ancestry)},
+                {"ancestry", ui::ParamList(paramHead_.ancestry)},
                 {"strength", double(paramHead_.strength)}});
     auto& open = layout_.openSubpalettes; // show the sliders
     if (std::find(open.begin(), open.end(), "tool.param_head") == open.end()) open.push_back("tool.param_head");
@@ -145,7 +164,7 @@ void App::drawParamHeadContents() {
     const bool live = m && isGnmHeadScene(doc_);
     if (!live) {
         if (paramHeadHasApplied_) ui::ActionButton(*this, "head.shape_again", ImVec2(ImGui::GetContentRegionAvail().x, 0));
-        dimText(tr("A realistic human head you shape with sliders, then sculpt."));
+        ui::DimText(tr("A realistic human head you shape with sliders, then sculpt."));
         ui::ActionButton(*this, "head.new", ImVec2(ImGui::GetContentRegionAvail().x, 0));
         return;
     }
@@ -153,19 +172,8 @@ void App::drawParamHeadContents() {
     paramHead_.expression.resize(m->expression.size(), 0.0f);
     paramHead_.ancestry.resize(kGnmAncestryNames.size(), kGnmAncestryDefault);
     bool changed = false;
-    // A slider that shows its name and value inside; double-click puts it back to its default.
     auto sliderText = [&](float& v, const char* id, const char* fmt, float lo, float hi, float def = 0.0f) {
-        ImGui::SetNextItemWidth(-1);
-        ui::DefaultNext(double(def));
-        const bool c = ui::SliderInside(id, &v, lo, hi, fmt);
-        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-            v = def;
-            changed = true;
-            // A double-click also opens the slider's typed-value field, which would write the old text back when it
-            // closes: close it now, so 0 stays.
-            if (ImGui::GetActiveID() == ImGui::GetItemID()) ImGui::ClearActiveID();
-        }
-        changed |= c;
+        changed |= ui::ParamSlider(v, id, fmt, lo, hi, def);
     };
     auto slider = [&](float& v, const char* id, const char* label, int n) {
         char fmt[64];
@@ -190,7 +198,7 @@ void App::drawParamHeadContents() {
                      kHeadPath);
     }
     char id[48];
-    dimText(tr("Ancestry"));
+    ui::DimText(tr("Ancestry"));
     ui::HelpText("Ancestry", nullptr,
                  "A mix of the four groups the head model was trained with (Google's GNM): African, Asian, European, "
                  "Middle Eastern. Each slider is a weight and only the proportions count; mixing them gives in-between "

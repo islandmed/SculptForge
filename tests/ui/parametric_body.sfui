@@ -1,0 +1,73 @@
+# Parametric Body (core/GnmBody.h, PanelParamBody.cpp): New Parametric Body makes the figure (5 Parts) and opens
+# Tool > Parametric Body; a dragged and a clicked slider, a pose button, an expression and Random Body reshape it in
+# place; Sculpt It divides it and the sliders give way to Shape Body Again, which brings them back. The Library's
+# Starter meshes folder has its tile, and double-clicking it starts a new one.
+run ui_2027 on=true light=false
+wait_idle 20
+expect_value calm_2027 == 1
+run new_plane resolution=8
+action body.new
+wait_idle 30
+expect_status New Parametric Body
+expect_value parts == 5
+expect_value vertices == 31750
+expect "Sculpt It##body.apply"
+expect "Random Body##body.random"
+shot parametric-body
+
+click "T-Pose##bodypose1"
+wait 0.2
+expect_value body_pose == 1
+drag_item "##bodyslider0" 90 0
+expect_value body_height > 0.4
+drag_item "##bodyslider2" 60 0
+drag_item "##bodyslider5" 90 0
+wait 0.2
+shot parametric-body-shaped
+double_click "##bodyslider0"
+wait 0.2
+key escape
+wait 0.2
+expect_value body_height == 0
+# Saved and reopened, the sliders are where they were and still live.
+drag_item "##bodyslider2" -40 0
+wait 0.2
+run save_project path=sf_ui_body.sfproj
+run new_plane resolution=8
+run open path=sf_ui_body.sfproj
+wait_idle 30
+expect "Sculpt It##body.apply"
+expect "##bodyslider2"
+click "Relaxed##bodypose2"
+action body.random
+wait 0.2
+shot parametric-body-random
+click "More sliders##body"
+wait 0.2
+click "Expression##body"
+wait 0.2
+action body.reset
+expect_value body_pose == 0
+expect_value parts == 5
+expect_value vertices == 31750
+
+action body.apply
+wait_idle 60
+expect_value parts == 5
+expect_value vertices > 120000
+expect "Shape Body Again##body.shape_again"
+shot parametric-body-applied
+
+action body.shape_again
+wait_idle 30
+expect_value vertices == 31750
+expect "Sculpt It##body.apply"
+
+action file.new_starter
+expect_value library_open == 1
+wait_idle 60
+expect "Library/Parametric Body"
+double_click "Library/Parametric Body"
+wait_idle 30
+expect_value vertices == 31750
+expect "Sculpt It##body.apply"

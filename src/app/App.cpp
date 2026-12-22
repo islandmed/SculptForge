@@ -4393,7 +4393,7 @@ void App::runCommand(const std::string& name, const Args& args) {
         SDL_Log("subdivide: %zu -> %zu triangles, %.0f ms", trisBefore, doc_.mesh.triangleCount(),
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - commandStart).count());
     if (r.ok && (name == "new_sphere" || name == "new_plane" || name == "new_head" || name == "new_starter_mesh" ||
-                 name == "new_parametric_head" ||
+                 name == "new_parametric_head" || name == "new_parametric_body" ||
                  name == "open_obj" || name == "open" || name == "image_relief" || name == "image_inflate" || name == "splat_to_mesh" ||
                  (name == "splat_transform" && args.contains("fit"))))
         frameView(sceneBounds()), recoveryName_.clear(); // (another scene: the recovery copy's name goes with the old one)
@@ -5043,6 +5043,7 @@ void App::drawUi() {
                                "usrsctp (BSD-3-Clause) and Mbed TLS (Apache-2.0). Plugins run in Wasmtime (Apache-2.0 with LLVM "
                                "exception) and scripts in CPython (PSF). Uses libcurl (curl license) where available."));
             ImGui::TextWrapped("%s", tr("Parametric Head: GNM Head by Google, Apache-2.0.")); // (THIRD_PARTY_NOTICES.md)
+    ImGui::TextWrapped("%s", tr("Parametric Body: GNM Body by Google, Apache-2.0."));
             ImGui::Spacing();
             // Android has the files in the APK (scripts/android-build.sh): read offline, in a window of our own. Elsewhere they
             // are the web page's.

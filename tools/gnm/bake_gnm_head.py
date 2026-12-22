@@ -99,13 +99,14 @@ def boundary_loops(quads, inside):
     return loops
 
 
-def add_caps(m):
+def add_caps(m, parts=PARTS, per_vertex=()):
     """Closes every Part's open edges (the bust cut, the backs of the eyes, teeth and tongue) with an all-quad cap,
     so the head is closed and divides cleanly. A cap is rings drawn towards the loop's centre and a fan of quads
     around a centre vertex (loops have an even vertex count: quads (centre, r[2j], r[2j+1], r[2j+2])). Every cap
     vertex is a fixed blend of its loop's vertices, applied to the template and to every component alike, so the
     sliders move the cap with the loop. Mirror images: a cap on a loop that is its own mirror image starts at a
-    vertex on X = 0, and the cap of a mirrored pair of loops is built from the mirror image of the other's."""
+    vertex on X = 0, and the cap of a mirrored pair of loops is built from the mirror image of the other's.
+    `per_vertex`: keys of other (n, V) arrays blended the same way (bake_gnm_body.py's skin weights)."""
     names = [str(n) for n in m["vertex_group_names"]]
     groups = m["vertex_groups"]
     quads, mirror = m["quads"], m["mirror_indices"]
@@ -115,7 +116,7 @@ def add_caps(m):
         for c in range(4):
             corner_uv.setdefault(int(q[c]), uvq[c])
     loops = []
-    for _, group in PARTS:
+    for _, group in parts:
         inside = np.any([groups[names.index(g)] > 0.5 for g in group], axis=0)
         loops += boundary_loops(quads, inside)
     done, ordered = set(), []
@@ -187,7 +188,7 @@ def add_caps(m):
         tt = np.vstack([t, np.array(rows) @ t]) if rows else t
         q0 = quads_here[0]
         nrm = np.cross(tt[q0[1]] - tt[q0[0]], tt[q0[3]] - tt[q0[0]])
-        part = next(g for _, g in PARTS if any(groups[names.index(x)][loop[0]] > 0.5 for x in g))
+        part = next(g for _, g in parts if any(groups[names.index(x)][loop[0]] > 0.5 for x in g))
         body_mid = t[np.any([groups[names.index(x)] > 0.5 for x in part], axis=0)].mean(0)
         if np.dot(nrm, tt[q0[0]] - body_mid) < 0:
             quads_here = [q[::-1] for q in quads_here]
@@ -203,6 +204,8 @@ def add_caps(m):
     for key in ("vertex_identity_basis", "expression_basis"):
         b = m[key].astype(np.float64)
         m[key] = np.concatenate([b, np.einsum("nv,kvc->knc", W, b)], axis=1)
+    for key in per_vertex:
+        m[key] = np.concatenate([m[key], m[key] @ W.T], axis=1)
     m["quads"] = np.vstack([quads, np.array(new_quads)])
     m["quad_uvs"] = np.concatenate([m["quad_uvs"], np.array(new_uvs)])
     # A cap vertex belongs to its loop's groups (the loop's vertices all agree on the Part).

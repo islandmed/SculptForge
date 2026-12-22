@@ -1025,6 +1025,7 @@ void App::drawPalette_File() {
     menuAction(*this, "file.new_plane");
     if (const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); ImGui::BeginMenu(tr("New from Starter Mesh"))) {
         menuAction(*this, "head.new"); // the Parametric Head first: shaped with sliders (PanelParamHead.cpp)
+        menuAction(*this, "body.new"); // then the Parametric Body (PanelParamBody.cpp)
         for (const StarterMesh& m : starterMeshes()) {
             if (ImGui::MenuItem((std::string(m.name) + "##starter." + m.id).c_str())) {
                 const std::string id = m.id;
@@ -1491,6 +1492,10 @@ void App::drawPalette_Tool() {
     sec("tool.param_head", "Parametric Head", [&] { if (subpalette("tool.param_head", "Parametric Head")) { // (near the top, under Parts: the owner, 12-20)
         tray::Section section;
         drawParamHeadContents(); // PanelParamHead.cpp
+    } });
+    sec("tool.param_body", "Parametric Body", [&] { if (subpalette("tool.param_body", "Parametric Body")) {
+        tray::Section section;
+        drawParamBodyContents(); // PanelParamBody.cpp
     } });
     sec("tool.garments", "Garments", [&] { if (subpalette("tool.garments", "Garments")) {
         tray::Section section;

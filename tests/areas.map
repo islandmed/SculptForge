@@ -344,6 +344,11 @@ test_retopo*                mesh
 test_sculptable             mesh
 test_selection_sets         mesh
 test_starter_meshes         mesh
+test_gnm_body               mesh
+ui_parametric_body_1440     mesh
+ui_parametric_body_2880     mesh
+ui_parametric_body_ipad     mesh
+ui_parametric_body_phone    mesh
 test_transform              mesh
 test_tube                   mesh
 test_curve_bridge           mesh

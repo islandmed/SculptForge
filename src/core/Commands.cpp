@@ -66,6 +66,7 @@
 #include "core/Drape.h"
 #include "core/Sculptable.h"
 #include "core/Splats.h"
+#include "core/GnmBody.h"
 #include "core/GnmHead.h"
 #include "core/StarterMeshes.h"
 #include "core/TextureTransfer.h"
@@ -1099,6 +1100,7 @@ CommandRegistry::CommandRegistry() {
     registerFaceCommands(*this); // face_shapes_generate, face_weights, ... (core/FaceCommands.cpp)
     registerStarterMeshCommands(*this); // new_starter_mesh (core/StarterMeshes.h)
     registerGnmHeadCommands(*this);     // new_parametric_head, parametric_head_shape, parametric_head_from_landmarks
+    registerGnmBodyCommands(*this);     // new_parametric_body, parametric_body_shape
     registerPackCommands(*this);    // pack_install, pack_list, pack_remove, ... (core/Pack.h)
     registerPluginCommands(*this);  // plugin_list, plugin_run, plugin_enable (core/Plugin.h)
     registerMacroCommands(*this);   // macro_run, macro_list, macro_check (core/Macro.h)

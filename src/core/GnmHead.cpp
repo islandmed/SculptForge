@@ -8,14 +8,10 @@
 #include "core/Project.h"
 #include "core/Utf8Path.h"
 
-#include <stb_image.h>
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
-#include <cstring>
 #include <filesystem>
-#include <memory>
 #include <random>
 
 // assets/gnm/gnm-head.bin.z (tools/gnm/bake_gnm_head.py), embedded by CMakeLists.txt.
@@ -28,105 +24,35 @@ namespace sf {
 
 namespace {
 
-struct Reader {
-    const uint8_t* p;
-    const uint8_t* end;
-    bool ok = true;
-    bool need(size_t n) {
-        if (!ok || size_t(end - p) < n) ok = false;
-        return ok;
-    }
-    template <class T> T get() {
-        T v{};
-        if (!need(sizeof(T))) return v;
-        std::memcpy(&v, p, sizeof(T)); // the file is little-endian, as every platform we build for
-        p += sizeof(T);
-        return v;
-    }
-    std::string name() {
-        const uint8_t n = get<uint8_t>();
-        if (!need(n)) return {};
-        std::string s(reinterpret_cast<const char*>(p), n);
-        p += n;
-        return s;
-    }
-};
-
 constexpr uint32_t kMaxVertices = 1u << 20, kMaxComponents = 1024;
 
 float clampParam(float v) { return std::isfinite(v) ? std::clamp(v, -kGnmParamLimit, kGnmParamLimit) : 0.0f; }
 
 void addComponents(std::vector<glm::vec3>& out, const std::vector<GnmHeadComponent>& comps,
                    const std::vector<float>& weights, bool clamp = true) {
-    const size_t nv = out.size();
     for (size_t c = 0; c < comps.size() && c < weights.size(); ++c) {
         const float w = clamp ? clampParam(weights[c]) : (std::isfinite(weights[c]) ? weights[c] : 0.0f);
         if (w == 0.0f) continue;
-        const float k = w * comps[c].scale;
-        const int8_t* x = comps[c].data.data();
-        const int8_t* y = x + nv;
-        const int8_t* z = y + nv;
-        for (size_t v = 0; v < nv; ++v) out[v] += k * glm::vec3(float(x[v]), float(y[v]), float(z[v]));
+        addGnmComponent(out, w * comps[c].scale, comps[c].data.data());
     }
-}
-
-// The Part `part` of the model at `all` (the model's positions) as a quad mesh with UVs.
-Mesh partMesh(const GnmHeadModel& model, const GnmHeadPart& part, const std::vector<glm::vec3>& all) {
-    Mesh m;
-    m.positions.assign(all.begin() + part.firstVertex, all.begin() + part.firstVertex + part.vertexCount);
-    m.triangles.reserve(size_t(part.quadCount) * 2);
-    m.uvs.reserve(size_t(part.quadCount) * 6);
-    for (uint32_t q = part.firstQuad; q < part.firstQuad + part.quadCount; ++q) {
-        const glm::uvec4 f = model.quads[q] - glm::uvec4(part.firstVertex);
-        const glm::vec2* uv = &model.quadUvs[size_t(q) * 4];
-        const uint32_t t = uint32_t(m.triangles.size());
-        m.triangles.push_back({f.x, f.y, f.z}); // (a,b,c) + (a,c,d), paired as one quad (as OBJ import does)
-        m.triangles.push_back({f.x, f.z, f.w});
-        m.uvs.insert(m.uvs.end(), {uv[0], uv[1], uv[2], uv[0], uv[2], uv[3]});
-        m.pairQuad(t, t + 1);
-    }
-    m.colors.assign(model.colors.begin() + part.firstVertex, model.colors.begin() + part.firstVertex + part.vertexCount);
-    m.rebuildTopology();
-    m.recomputeAllNormals();
-    return m;
 }
 
 } // namespace
 
 bool parseGnmHead(const uint8_t* data, size_t size, GnmHeadModel& out, std::string& error) {
-    int len = 0;
-    std::unique_ptr<char, decltype(&std::free)> raw(
-        size > 0 && size < (1u << 30) ? stbi_zlib_decode_malloc(reinterpret_cast<const char*>(data), int(size), &len)
-                                      : nullptr,
-        &std::free);
-    if (!raw || len <= 8 || std::memcmp(raw.get(), "SFGNMH02", 8) != 0) {
+    const std::vector<uint8_t> raw = gnmInflate(data, size, "SFGNMH02");
+    if (raw.empty()) {
         error = "The parametric head data is damaged";
         return false;
     }
-    Reader r{reinterpret_cast<const uint8_t*>(raw.get()) + 8, reinterpret_cast<const uint8_t*>(raw.get()) + len};
+    GnmReader r{raw.data() + 8, raw.data() + raw.size()};
     GnmHeadModel m;
     const uint32_t nv = r.get<uint32_t>(), nq = r.get<uint32_t>(), np = r.get<uint32_t>();
     if (!r.ok || nv == 0 || nv > kMaxVertices || nq == 0 || nq > kMaxVertices || np == 0 || np > 16) {
         error = "The parametric head data has a bad header";
         return false;
     }
-    uint32_t nextVertex = 0, nextQuad = 0;
-    for (uint32_t i = 0; i < np && r.ok; ++i) {
-        GnmHeadPart p;
-        p.name = r.name();
-        p.firstVertex = r.get<uint32_t>();
-        p.vertexCount = r.get<uint32_t>();
-        p.firstQuad = r.get<uint32_t>();
-        p.quadCount = r.get<uint32_t>();
-        // Parts are consecutive runs of vertices and quads that cover the model.
-        if (p.firstVertex != nextVertex || p.firstQuad != nextQuad || p.vertexCount == 0 || p.quadCount == 0 ||
-            p.vertexCount > nv - p.firstVertex || p.quadCount > nq - p.firstQuad)
-            r.ok = false;
-        nextVertex += p.vertexCount;
-        nextQuad += p.quadCount;
-        m.parts.push_back(std::move(p));
-    }
-    if (!r.ok || nextVertex != nv || nextQuad != nq) {
+    if (!readGnmParts(r, np, nv, nq, m.parts)) {
         error = "The parametric head data has bad Parts";
         return false;
     }
@@ -140,12 +66,7 @@ bool parseGnmHead(const uint8_t* data, size_t size, GnmHeadModel& out, std::stri
     for (size_t q = 0; q < nq; ++q) {
         glm::uvec4& f = m.quads[q];
         f = {r.get<uint32_t>(), r.get<uint32_t>(), r.get<uint32_t>(), r.get<uint32_t>()};
-        // Each quad stays inside its own Part.
-        const auto part = std::find_if(m.parts.begin(), m.parts.end(), [&](const GnmHeadPart& p) {
-            return q >= p.firstQuad && q < p.firstQuad + p.quadCount;
-        });
-        for (int c = 0; c < 4; ++c)
-            if (f[c] < part->firstVertex || f[c] >= part->firstVertex + part->vertexCount) r.ok = false;
+        if (!gnmQuadInPart(m.parts, q, f)) r.ok = false;
     }
     m.quadUvs.resize(size_t(nq) * 4);
     for (auto& uv : m.quadUvs) {
@@ -311,7 +232,7 @@ bool newGnmHead(Document& doc, const GnmHeadParams& params, int levels, std::str
     levels = std::clamp(levels, 0, 4);
     std::vector<Mesh> meshes;
     for (const GnmHeadPart& p : model->parts) {
-        meshes.push_back(partMesh(*model, p, all));
+        meshes.push_back(gnmPartMesh(p, all, model->quads, model->quadUvs, model->colors));
         for (int l = 0; l < levels; ++l)
             if (!subdivDivide(meshes.back(), true, error)) return false;
     }
@@ -324,15 +245,7 @@ bool newGnmHead(Document& doc, const GnmHeadParams& params, int levels, std::str
 
 bool isGnmHeadScene(const Document& doc) {
     const GnmHeadModel* model = gnmHeadModel();
-    if (!model || doc.partCount() != int(model->parts.size())) return false;
-    for (int i = 0; i < doc.partCount(); ++i) {
-        const Mesh& m = doc.partMesh(i);
-        const GnmHeadPart& p = model->parts[size_t(i)];
-        if (doc.parts[size_t(i)].name != p.name || m.vertexCount() != p.vertexCount ||
-            m.triangleCount() != size_t(p.quadCount) * 2 || !m.layers.empty() || subdivLevelCount(m) > 0)
-            return false;
-    }
-    return true;
+    return model && isGnmScene(doc, model->parts);
 }
 
 bool setGnmHeadShape(Document& doc, const GnmHeadParams& params) {
@@ -340,32 +253,8 @@ bool setGnmHeadShape(Document& doc, const GnmHeadParams& params) {
     const GnmHeadModel& model = *gnmHeadModel();
     std::vector<glm::vec3> all;
     evaluateGnmHead(model, params, all);
-    for (int i = 0; i < doc.partCount(); ++i) {
-        const GnmHeadPart& p = model.parts[size_t(i)];
-        Mesh& m = doc.partMesh(i);
-        std::copy(all.begin() + p.firstVertex, all.begin() + p.firstVertex + p.vertexCount, m.positions.begin());
-        std::vector<uint32_t> verts(p.vertexCount);
-        for (uint32_t v = 0; v < p.vertexCount; ++v) verts[v] = v;
-        m.updateNormals(verts); // (also marks them for the GPU)
-        if (doc.checkedOut(i)) doc.bvhDirty = true;
-        else doc.parts[size_t(i)].data->bvhDirty = true;
-    }
+    for (int i = 0; i < doc.partCount(); ++i) setGnmPartPositions(doc, i, model.parts[size_t(i)], all);
     doc.modified = true;
-    return true;
-}
-
-bool parseGnmParamList(const std::string& text, std::vector<float>& out) {
-    out.clear();
-    const char* s = text.c_str();
-    while (*s) {
-        while (*s == ' ' || *s == ',' || *s == '\t' || *s == '\n') ++s;
-        if (!*s) break;
-        char* end = nullptr;
-        const float v = std::strtof(s, &end);
-        if (end == s || !std::isfinite(v)) return false;
-        out.push_back(v);
-        s = end;
-    }
     return true;
 }
 
@@ -379,10 +268,7 @@ bool writeGnmHeadStarterFile(const std::string& dir, std::string& error) {
 }
 
 bool isGnmHeadStarterFile(const std::string& dir, const std::string& path) {
-    if (dir.empty() || path.empty()) return false;
-    const std::filesystem::path p = pathFromUtf8(path);
-    return p.parent_path().lexically_normal() == pathFromUtf8(dir).lexically_normal() &&
-           pathToUtf8(p.filename()) == std::string(kGnmHeadStarterId) + kProjectExtension;
+    return isGnmStarter(dir, path, kGnmHeadStarterId);
 }
 
 void registerGnmHeadCommands(CommandRegistry& registry) {

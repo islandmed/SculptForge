@@ -5,6 +5,7 @@
 #include "core/FileReplace.h"
 #include "core/LegacyNames.h"
 #include "core/FocusDetail.h"
+#include "core/GnmBody.h"
 #include "core/Micro.h"
 #include "core/Timeline.h"
 
@@ -69,7 +70,7 @@ ProjectThumbnailProvider& thumbnailProvider() {
 // Document::projectSettings (camera, render, brush, symmetry, ...).
 const char* const kCoreKeys[] = {"format", "version", "app_version", "mesh", "layers", "active_layer",
                                  "parts", "active_part", "part_folders", "brushes", "active_brush", "splats", "attachments",
-                                 "references", "unitless_scale", "unitless_format"};
+                                 "references", "unitless_scale", "unitless_format", "parametric_body"};
 
 std::filesystem::path fsPath(const std::string& p) { return std::filesystem::path(std::u8string(p.begin(), p.end())); }
 std::string utf8(const std::filesystem::path& p) {
@@ -1021,6 +1022,16 @@ Json writeSkeleton(Writer& w, const std::string& prefix, const Mesh& m) {
         joints.push(std::move(one));
     }
     j.set("joints", std::move(joints));
+    if (!s.twists.empty()) {
+        Json twists = Json::array();
+        for (const SkelTwist& t : s.twists) {
+            Json one = Json::array();
+            for (double v : {double(t.joint), double(t.driver), double(t.scale), double(t.axis.x), double(t.axis.y), double(t.axis.z)})
+                one.push(v);
+            twists.push(std::move(one));
+        }
+        j.set("twists", std::move(twists));
+    }
     Json pose = Json::array();
     for (const glm::quat& q : rig.pose) {
         Json c = Json::array();
@@ -1071,6 +1082,22 @@ void readSkeleton(Reader& r, const Json& j, Mesh& m) {
         joint.parent = int(parent);
         skel->joints.push_back(std::move(joint));
     }
+    if (j.has("twists")) {
+        const Json& twists = j["twists"];
+        if (!twists.isArray() || twists.size() > kMaxJoints) return skip("twists");
+        for (size_t k = 0; k < twists.size(); ++k) {
+            if (!twists[k].isArray() || twists[k].size() != 6) return skip("twists");
+            double v[6];
+            for (size_t i = 0; i < 6; ++i) {
+                v[i] = twists[k][i].asNumber(std::nan(""));
+                if (!std::isfinite(v[i]) || std::abs(v[i]) > 1e6) return skip("twists");
+            }
+            const glm::vec3 axis{float(v[3]), float(v[4]), float(v[5])};
+            if (!(v[0] >= 0 && v[0] < double(n) && v[1] >= 0 && v[1] < double(n)) || std::abs(v[2]) > 4.0 || glm::length(axis) < 0.5f)
+                return skip("twists");
+            skel->twists.push_back({uint16_t(v[0]), uint16_t(v[1]), float(v[2]), glm::normalize(axis)});
+        }
+    }
     skel->finalize();
     for (const glm::mat4& m : skel->inverseBind)
         for (int c = 0; c < 4; ++c)
@@ -1103,7 +1130,7 @@ void readSkeleton(Reader& r, const Json& j, Mesh& m) {
         glm::vec4& w = weights->weights[v];
         float sum = 0.0f;
         for (int k = 0; k < 4; ++k) {
-            if (idx[v * 4 + size_t(k)] >= n) return skip("weights");
+            if (idx[v * 4 + size_t(k)] >= skel->influenceCount()) return skip("weights");
             weights->joints[v][k] = uint16_t(idx[v * 4 + size_t(k)]);
             if (!std::isfinite(w[k]) || w[k] < 0.0f) w[k] = 0.0f;
             sum += w[k];
@@ -1355,6 +1382,15 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         parts.push(std::move(st));
     }
     manifest.set("parts", std::move(parts));
+    if (!visibleOnly && gnmBodySlidersLive(doc)) { // Parametric Body sliders (core/GnmBody.h); optional
+        const GnmBodyParams& p = doc.parametricBody->params;
+        Json body = Json::object(), sliders = Json::array();
+        for (const float v : p.sliders) sliders.push(double(v));
+        body.set("sliders", std::move(sliders));
+        body.set("pose", p.pose);
+        body.set("expression", p.expression);
+        manifest.set("parametric_body", std::move(body));
+    }
     manifest.set("active_part", std::max(0, newIndex[size_t(doc.activePart)])); // (a hidden active Part: the first)
     if (!keptFolders.empty()) { // Parts list folders (#96); no format change: older readers ignore them
         Json folders = Json::array();
@@ -1875,6 +1911,20 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
                               r.bytes(j["image"], "reference image", n, bytes);
         r.error.clear();
         if (ReferenceImage ref; referenceFromJson(j, embedded ? &bytes : nullptr, ref)) doc.references.push_back(std::move(ref));
+    }
+    doc.parametricBody.reset();
+    if (const Json& j = manifest["parametric_body"]; j.isObject()) {
+        GnmBodyParams p;
+        for (const Json& v : j["sliders"].items()) {
+            if (p.sliders.size() >= 64) break;
+            const double x = v.asNumber(0.0);
+            p.sliders.push_back(std::isfinite(x) ? float(std::clamp(x, -double(kGnmBodyLimit), double(kGnmBodyLimit))) : 0.0f);
+        }
+        const std::string pose = j["pose"].asString(), expression = j["expression"].asString();
+        for (const char* name : kGnmBodyPoses)
+            if (pose == name) p.pose = pose;
+        if (expression.size() <= 64) p.expression = expression;
+        adoptGnmBody(doc, std::move(p));
     }
     doc.path = path;
     doc.markClean();

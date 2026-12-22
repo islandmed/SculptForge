@@ -31,3 +31,29 @@ Changes (Apache License 2.0, section 4(b)):
   - Each component is quantised to 8-bit integers with its own scale.
   - Metres became centimetres; the head was moved to stand on Y = 0, centred on X and Z.
   - The template was made exactly mirror-symmetric (averaged with its mirror image; it moves at most 2.2 mm).
+
+GNM Body v4 PREVIEW (Google's parametric human body model), used as data only: no code from it is copied.
+
+Upstream:   the same repository (https://github.com/google/GNM) and model card (google/gnm-v4), Apache License 2.0.
+File:       gnm_body.npz, variant "body", version 4.0
+SHA-256:    262c7a3ff1a3b28926b3b251324a58c465eace7a8d1950c9da28f41db3556353
+Fetched:    2026-12-22
+NOTICE:     none upstream (as above). LICENSE: the same file as above, its MIT tongue notice included (SculptForge
+            ships the tongue).
+
+What SculptForge made from it: assets/gnm/gnm-body.bin.z, by tools/gnm/bake_gnm_body.py (deterministic).
+Changes (Apache License 2.0, section 4(b)):
+  - Kept the skin, the two eyes, the teeth with their gums and the tongue (five Parts), the 64 control joints and
+    the deformation rig's skinning weights (the 4 heaviest per vertex, 8-bit), its twist helpers evaluated as hidden
+    rows of the skeleton rather than joints. The vertex groups are dropped.
+  - Closed the open backs of the eyes, teeth and tongue with quad caps (fixed blends of their boundary vertices), and
+    gave each vertex a colour from the model's vertex groups (skin white).
+  - Replaced the 352 identity components with 36 derived ones: 12 named body measurements (height, build, shoulders,
+    hips, limb, arm, leg and neck length, head, hand and foot size, waist), each the most likely parameter change
+    that moves its measurement while others are held, and 12 body and 12 face principal components of the
+    mirror-symmetric halves of the surface modes. Teeth and eye components are dropped.
+  - No expression data of its own: the body's expression space is the head's, so the file only maps each body vertex
+    to a Parametric Head vertex.
+  - Each component is quantised to 16-bit integers (0.02 mm); the template to 0.1 mm; UVs to 16 bits, laid
+    out in the model's own UDIM tiles 1001-1007.
+  - Metres became centimetres; the template and joints were made exactly mirror-symmetric.

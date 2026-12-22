@@ -41,6 +41,7 @@
 #include "core/StoreMembership.h"
 #include "core/MemberToken.h"
 #include "core/BrushSets.h"
+#include "core/GnmBody.h"
 #include "core/GnmHead.h"
 #include "core/BrushSettings.h"
 #include "core/Commands.h"
@@ -2414,6 +2415,15 @@ private:
     int paramHeadPresetsClipped_ = 0;                // Expression names wider than their button (UI test)
     int paramHeadPresetsFrame_ = -100;               // The frame that last drew them
     uint32_t paramHeadSeed_ = 1;                     // Random Face's next seed
+    // Parametric Body (PanelParamBody.cpp, core/GnmBody.h): the same for a whole figure, with pose presets.
+    void registerParamBodyUiActions();
+    void drawParamBodyContents();                    // Tool > Parametric Body
+    void newParamBodyUi(const GnmBodyParams& params); // a new body at `params`, the sliders shown
+    void reshapeParamBody();                         // paramBody_ onto the scene
+    GnmBodyParams paramBody_;                        // the sliders
+    GnmBodyParams paramBodyApplied_;                 // what Sculpt It last divided (Shape Again)
+    bool paramBodyHasApplied_ = false;
+    uint32_t paramBodySeed_ = 1;                     // Random Body's next seed
     mutable std::vector<std::string> savedPosesCache_; // savedPoses(), listed again once a second at most
     mutable uint64_t savedPosesAt_ = 0;                // SDL_GetTicks() of that listing (0 = list it now)
     struct ForgeSphereDrag {
