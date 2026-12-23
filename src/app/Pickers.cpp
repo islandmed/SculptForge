@@ -750,12 +750,9 @@ void drawBrushGrid(App& app, GridMode mode) {
     const std::vector<BrushItem> items = PickerUi::brushItems(app, true);
 
     if (!popup) {
-        const bool dropdown = app.dropdown_ == "brush";
-        focusListSearch(dropdown && !app.touchLayout());
         ImGui::SetNextItemWidth(-SortMenuWidth());
         ImGui::InputTextWithHint("##brushfilter", tr(ICON_LC_SEARCH "  Filter brushes"), paletteFilter,
                                  sizeof paletteFilter);
-        if (dropdown && searchEscaped()) app.dropdown_.clear(), ImGui::CloseCurrentPopup();
         ImGui::SameLine();
         SortMenu("brushsort", app.uiPrefs_.brushSort);
     }

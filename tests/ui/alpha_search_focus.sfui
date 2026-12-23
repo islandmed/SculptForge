@@ -1,5 +1,5 @@
-# Opening a list with a search box (alphas, brushes, materials) puts the keyboard in its search box: typing searches instead of running shortcuts, and one Esc
-# still closes the list. The palette bar's Alpha, Brush and Material lists, the alpha and material pickers, and the Noise window's list. 1440 and 2880.
+# Opening a list with a search box (alphas, materials) puts the keyboard in its search box: typing searches instead of running shortcuts, and one Esc
+# still closes the list. The palette bar's Alpha and Material lists, the alpha and material pickers, and the Noise window's list. 1440 and 2880.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
 
@@ -31,19 +31,8 @@ key escape
 wait 0.3
 expect_not "##alphafilter"
 
-# The palette bar's Brush and Material lists, and the material picker: the same.
+# The palette bar's Material list and the material picker: the same.
 run ui_look look=classic layout=classic
-click "Brush##palette.brush"
-wait 0.3
-expect "Brush/Standard##brush.standard"
-type_here zzzz
-wait 0.2
-expect_not "Brush/Standard##brush.standard"
-expect_value masked == 0
-shot brushes
-key escape
-wait 0.3
-expect_not "##brushfilter"
 click "Material##palette.material"
 wait 0.3
 expect "Material/Gold"
