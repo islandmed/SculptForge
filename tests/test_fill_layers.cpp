@@ -344,7 +344,33 @@ TEST(fill_layer_undo_after_a_uv_change_never_bakes) {
         run("undo", {}), run("redo", {});
         CHECK(doc.mesh.texture->layers[0].rgba == before);
         CHECK(doc.mesh.texture->meshMaps == maps);
+        // The unwrap again, the app's bake on its layout, and back.
+        run("redo", {}), run("mesh_maps", {}), run("undo", {});
+        CHECK(doc.mesh.texture->layers[0].rgba == before);
+        CHECK(doc.mesh.texture->meshMaps == maps);
     }
+}
+
+// Live maps: every bake after sculpting is a new set. Fill edits' steps must not hold the old ones.
+TEST(fill_layer_undo_holds_no_old_mesh_maps) {
+    Document doc = makeDoc(trenchPart());
+    CommandRegistry reg;
+    auto run = [&](const char* name, const Args& a) {
+        const CommandResult r = reg.execute(doc, name, a);
+        if (!r.ok) std::printf("  %s: %s\n", name, r.message.c_str());
+        CHECK(r.ok);
+    };
+    run("fill_layer", {{"generator", std::string("edge_wear")}, {"color", std::string("#e0e0e8")}, {"breakup", 0.0}});
+    std::vector<std::weak_ptr<const MeshMapSet>> sets;
+    for (int i = 0; i < 5; ++i) {
+        for (glm::vec3& p : doc.mesh.positions) p.y *= 0.9f;
+        doc.mesh.recomputeAllNormals();
+        run("mesh_maps", {});
+        sets.push_back(doc.mesh.texture->meshMaps);
+        run("fill_layer", {{"action", std::string("set")}, {"color", std::string(i % 2 ? "#c09050" : "#506070")}});
+    }
+    CHECK(sets.back().lock() == doc.mesh.texture->meshMaps);
+    for (size_t i = 0; i + 1 < sets.size(); ++i) CHECK(sets[i].expired());
 }
 
 TEST(material_recipes_are_data_and_wear_the_model) {

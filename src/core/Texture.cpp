@@ -518,7 +518,6 @@ std::shared_ptr<PaintTexture> packTexture(const PaintTexture* t, const PaintText
     shell->channels = t->channels; // material channels: copy-on-write tiles, shared until either side edits them
     shell->heightNormalStrength = t->heightNormalStrength;
     shell->ignoreVertexColor = t->ignoreVertexColor;
-    shell->meshMaps = t->meshMaps; // (what the dropped Fill texels are computed from again)
     for (ChannelPlane& c : shell->channels) c.composite.clear(); // (composited again)
     shell->layers.reserve(t->layers.size());
     for (const TextureLayer& l : t->layers) {
@@ -537,6 +536,13 @@ std::shared_ptr<PaintTexture> packTexture(const PaintTexture* t, const PaintText
             for (LayerChannel& c : s.channels) c.image.clear();
         shell->layers.push_back(std::move(s));
     }
+    // The step holds Mesh Maps only where `ref`'s, which stay, don't give the dropped Fill texels again: with live
+    // maps every bake is a new set.
+    const MeshMapSet* stay = ref && ref->meshMaps && ref->width == t->width && ref->height == t->height ? ref->meshMaps.get() : nullptr;
+    bool keepMaps = t->meshMaps && (!stay || stay->uvKey != t->meshMaps->uvKey);
+    for (const TextureLayer& l : t->layers)
+        if (recomputable(l, *t) && !fillMapsFit(stay, t->width, t->height, l)) keepMaps = true;
+    if (keepMaps) shell->meshMaps = t->meshMaps;
     const int tilesX = tileCount(t->width), tilesY = tileCount(t->height);
     const size_t stride = size_t(t->width) * 4;
     planes.resize(planeCount(*t));
@@ -597,9 +603,9 @@ std::shared_ptr<PaintTexture> unpackTexture(const Mesh& mesh, const PaintTexture
     t->channels = shell.channels;
     t->heightNormalStrength = shell.heightNormalStrength;
     t->ignoreVertexColor = shell.ignoreVertexColor;
-    // The newest maps that fit the UVs now back, else the step's own (a UV change leaves the texture without any).
+    // The newest maps, if they fit the UVs now back, else the step's own.
     const bool newer = ref && ref->meshMaps && ref->width == shell.width && ref->height == shell.height &&
-                       (!shell.meshMaps || ref->meshMaps->uvKey == meshUvFingerprint(mesh));
+                       ref->meshMaps->uvKey == meshUvFingerprint(mesh);
     t->meshMaps = newer ? ref->meshMaps : shell.meshMaps;
     t->layers = shell.layers;
     const size_t n = t->texelCount() * 4, stride = size_t(t->width) * 4;
@@ -2450,6 +2456,8 @@ size_t TextureStackUndo::bytes() const {
     for (int c = 1; c < kChannelCount; ++c)
         n += texture->channels[size_t(c)].base.uniqueBytes() + texture->channels[size_t(c)].composite.uniqueBytes();
     for (const auto& p : planes) n += p.bytes() + sizeof(PackedTexels);
+    // (maps only this step holds, as with the images)
+    if (texture->meshMaps && texture->meshMaps.use_count() == 1) n += texture->meshMaps->bytes();
     return n;
 }
 
