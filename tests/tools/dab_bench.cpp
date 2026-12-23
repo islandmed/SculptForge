@@ -8,9 +8,11 @@
 // fingerprint (positions and normals, bit for bit), so two builds or two thread counts can be compared.
 //
 //   sf_dab_bench [--tris 28000000] [--share 0.25] [--dabs 12] [--brush standard|clay|flatten|crease|pinch|inflate|smooth]
-//                [--fast] [--no-analytic] [--threads N] [--log]
+//                [--fast] [--no-analytic] [--batch N] [--threads N] [--log]
 //
 // --share: the share of the mesh's vertices a dab reaches. --fast: Fast Big Brushes (Sculptor::adaptiveDabs).
+// --batch N (with --fast): the dabs go to the solver N at a time, as when N are waiting (fused batches, core/SculptBatch.cpp):
+// what the exact solve behind a stroke costs per dab when it takes the waiting dabs in one pass.
 // --no-analytic: the exact path (normals from the rings, dab by dab). --brush takes a list (a,b,c): each on the same
 // untouched mesh. Threads: --threads or SF_THREADS.
 #include "core/Benchmark.h"
@@ -54,7 +56,7 @@ int main(int argc, char** argv) {
     int dabs = 12;
     std::string brush = "standard";
     bool fast = false, analytic = true, log = false;
-    int threads = 0;
+    int threads = 0, batch = 1;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
@@ -64,6 +66,7 @@ int main(int argc, char** argv) {
         else if (a == "--brush") brush = next();
         else if (a == "--fast") fast = true;
         else if (a == "--no-analytic") analytic = false;
+        else if (a == "--batch") batch = std::max(1, std::atoi(next().c_str()));
         else if (a == "--threads") threads = std::atoi(next().c_str());
         else if (a == "--log") log = true;
     }
@@ -114,6 +117,9 @@ int main(int argc, char** argv) {
     const Symmetry sym{false, false, false};
     std::vector<double> wall, query, filter, plane, offset, apply, kernel, bvh, normals, verts;
     glm::vec3 last(0.0f);
+    int pendingDabs = 0;
+    Clock::time_point batchStart;
+    SculptTimings batchBefore;
     for (int i = 0; i < dabs; ++i) {
         // A stroke across the front of the sphere, a seventh of the brush radius a dab (36 px at 240 px).
         const float x = (float(i) - 0.5f * float(dabs - 1)) * radius / 6.7f;
@@ -126,6 +132,24 @@ int main(int argc, char** argv) {
         p.strength = 0.5f;
         p.strokeDelta = i ? hit.position - last : glm::vec3(0.0f);
         last = hit.position;
+        p.pickNormal = hit.normal;
+        p.pickDir = glm::vec3(0, 0, -1);
+        if (batch > 1) { // (timed per batch below)
+            if (pendingDabs == 0) batchStart = Clock::now(), batchBefore = sc.timings, sc.beginBatch();
+            sc.dab(m, doc.bvh, type, p, sym);
+            if (++pendingDabs < batch && i + 1 < dabs) continue;
+            sc.endBatch(m, doc.bvh);
+            sc.catchUpBehind(m, doc.bvh, 0.35);
+            const double ms = msSince(batchStart) / double(pendingDabs);
+            const SculptTimings& a = sc.timings;
+            const double n = double(pendingDabs);
+            wall.push_back(ms), kernel.push_back((a.kernelMs - batchBefore.kernelMs) / n), bvh.push_back((a.bvhMs - batchBefore.bvhMs) / n);
+            normals.push_back((a.normalsMs - batchBefore.normalsMs) / n), verts.push_back(double(a.vertices - batchBefore.vertices) / n);
+            query.push_back(0), filter.push_back(0), plane.push_back(0), offset.push_back(0), apply.push_back(0);
+            if (log) std::printf("batch of %d: %7.1f ms a dab = kernel %6.1f + BVH %5.1f + normals %5.1f\n", pendingDabs, ms, kernel.back(), bvh.back(), normals.back());
+            pendingDabs = 0;
+            continue;
+        }
         const SculptTimings b = sc.timings;
         const auto t = Clock::now();
         sc.dab(m, doc.bvh, type, p, sym);

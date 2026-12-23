@@ -1498,6 +1498,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME dab_bench_t${t} COMMAND sf_dab_bench --threads ${t} --brush standard,clay,smooth)
     set_tests_properties(dab_bench_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
   endforeach()
+  # ... and the waiting dabs of a whole stroke taken 32 at a time (fused batches): the exact solve behind a stroke, per dab.
+  foreach(t 4 0)
+    add_test(NAME dab_bench_fused_t${t} COMMAND sf_dab_bench --threads ${t} --fast --batch 32 --dabs 96 --brush standard,clay)
+    set_tests_properties(dab_bench_fused_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
+  endforeach()
   # Nightly (and the 3060 sanity row: pc.sh . -L nightly -R '^remesh_bench$' -V): the matrix at the UI defaults.
   add_test(NAME remesh_bench COMMAND sf_remesh_bench --runs 3 --tris 1000,10000,100000,1000000 --bumpy)
   set_tests_properties(remesh_bench PROPERTIES LABELS nightly TIMEOUT 1800)
