@@ -22,7 +22,10 @@ the gates, what each step does, and how to recover.
    `scripts/merge-queue.sh staging` (with `STAGE_WITH`, default `~/Work/.sf/t1.sh .`), so staging builds and tests the
    packages of the exact commit that will be tagged (`RELEASE=X.Y.Z ~/Work/.sf/merge-batch.sh <branches>` does the
    same through `--only bump --staged`). A stage starts, and a tag is made, only with input's go for that version (`~/Work/.sf/state/batch-go/X.Y.Z`,
-   one line `input: <why>`), and runs the What's New, guide and release tests on the PC before it pushes anything. The release command afterwards finds the versions already set, reuses CI and
+   one line `input: <why>`). A go is good for one staged commit: right before the push to staging it moves to `batch-go/used/X.Y.Z` with a
+   `staged: <sha> <date>` line. The commit staged last can be staged again (a runner died) and is the only one the tag accepts;
+   any other commit (a fix, a revert, one more branch) needs a new go. Without a stage (`--only bump --staged`, a beta) the tag uses the go up
+   (`tagged: <sha>`). Input withdraws a go by deleting the file, there or in `used/`. The stage also runs the What's New, guide and release tests on the PC before it pushes anything. The release command afterwards finds the versions already set, reuses CI and
    promotes those packages: tag to published is verification and the smoke tests, about 5 minutes.
 2. **Version and words**:
    - written by people, on main before the release: one note fragment per branch, `changes/<branch>.md`
