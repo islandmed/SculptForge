@@ -137,6 +137,18 @@ def load_tests(build, ctest_args):
     return tests
 
 
+def fresh_work_dirs(build, tests):
+    """Each UI test's own working folder (CMakeLists.txt, sculptforge_ui_test: build/ui-work/NAME), made and empty before every try (the
+    first, the rerun, the solo measure): a build unpacked on another machine may lack it, and a file the try before left there would
+    stand in for one this try never wrote. Only the tests about to run: a red test's files stay for a look."""
+    home = os.path.join(os.path.realpath(build), "ui-work") + os.sep
+    for t in tests:
+        cwd = os.path.realpath(t["cwd"])
+        if cwd.startswith(home):
+            shutil.rmtree(cwd, ignore_errors=True)
+            os.makedirs(cwd, exist_ok=True)
+
+
 def fingerprint(t, root, build, run_env):
     h = hashlib.sha256()
     h.update(json.dumps([t["name"], t["command"], sorted(t["env"]), sorted(run_env.items())]).encode())
@@ -528,6 +540,7 @@ def run_tests(argv=None):
     rc, said = 0, {}
     with tempfile.TemporaryDirectory() as tmp:
         if todo:
+            fresh_work_dirs(build, [t for t in tests if t["name"] in set(todo)])
             run_args = list(args)
             if cached:  # only the rest: their names (a subset of what the args selected, so -R gives way)
                 run_args = [x for i, x in enumerate(run_args) if x not in ("-R", "--tests-regex")
@@ -558,6 +571,7 @@ def run_tests(argv=None):
                 whole = [n for n in failed if n not in cases]
                 again = {}
                 if whole:
+                    fresh_work_dirs(build, [entry[n] for n in whole])
                     # A limit from outside, as ctest's own did not hold: on a Mac without its graphics driver a rerun with TIMEOUT 600 sat
                     # there for 59 minutes, with only ctest itself left (12-22).
                     limit = rerun_limit(whole, entry, res, parallel_jobs(args))
@@ -689,6 +703,7 @@ def alone_runner(build, args, tests, tmp, deadline=None):
         xml = os.path.join(tmp, "alone.xml")
         if os.path.exists(xml):
             os.unlink(xml)  # (the last test's result must not answer for this one)
+        fresh_work_dirs(build, [t for t in tests if t["name"] == n])
         if ctest(build, alone_args(n, args), xml, deadline) is None:
             return "timeout", 0.0
         return results(xml).get(n, ("fail", 0.0))
@@ -863,7 +878,22 @@ deletes it; remove its lines once fixed.
 """
 
 
+def self_test_work_dirs():
+    with tempfile.TemporaryDirectory() as build:
+        kept = os.path.join(build, "ui-shots", "a.png")
+        left = os.path.join(build, "ui-work", "a", "left.sfproj")
+        for f in (kept, left):
+            os.makedirs(os.path.dirname(f))
+            open(f, "w").close()
+        fresh_work_dirs(build, [{"cwd": os.path.join(build, "ui-work", "a")}, {"cwd": os.path.join(build, "ui-work", "new")},
+                                {"cwd": build}, {"cwd": os.path.dirname(kept)}])
+        assert not os.path.exists(left) and os.path.isdir(os.path.dirname(left)), "a test's own folder is empty before a try"
+        assert os.path.isdir(os.path.join(build, "ui-work", "new")), "a missing one is made"
+        assert os.path.exists(kept), "nothing outside ui-work is touched"
+
+
 def self_test():
+    self_test_work_dirs()
     q = {"a": ("qa", "2026-11-18", "x", ""), "b": ("qa", "2026-11-01", "y", ""), "m": ("qa", "2026-11-18", "t", "[monkey 1064]")}
     blocking, tolerated, notes = split_failures(["a", "b", "c", "d"], {"d": ["flaky"]}, q, "2026-11-11")
     assert (blocking, tolerated) == (["b", "c"], ["a", "d"]), (blocking, tolerated)

@@ -50,11 +50,13 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
         // (copies: addPart inserts into doc.parts, and a reference into it dangles after the vector grows: ASan, 12-12)
         const std::string originalName = doc.activePartInfo().name + " Original";
         const auto transform = doc.activePartInfo().transform;
+        const int litsphere = doc.activePartInfo().litsphere;
         const int at = doc.activePart + 1;
         doc.addPart(doc.mesh, originalName, false, at);
         doc.parts[size_t(at)].visible = false;
         doc.parts[size_t(at)].data->qremeshGuides = doc.qremeshGuides; // to remesh it again with them
         doc.parts[size_t(at)].transform = transform;
+        doc.parts[size_t(at)].litsphere = litsphere;
     }
     doc.replaceMeshUndoable(std::move(result), "Quad Remesh");
     const size_t faces = st.quads + st.triangles;

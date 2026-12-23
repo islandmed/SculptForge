@@ -7,6 +7,9 @@
 #include "TestHarness.h"
 
 #include "core/Commands.h"
+#include "core/Document.h"
+#include "core/EdgeLoopInsert.h"
+#include "core/EdgeSelect.h"
 #include "core/FaceGroups.h"
 #include "core/Primitives.h"
 #include "core/Sculpt.h"
@@ -1186,4 +1189,68 @@ TEST(visibility_touching_near_plane) {
     CHECK(!reg.execute(d, "hide_rect", {{"x0", -0.1}, {"y0", 0.8}, {"x1", 0.1}, {"y1", 0.9}, {"view_proj", view}}).ok);
     // The centre rule judges the centre behind the camera as outside.
     CHECK(!reg.execute(d, "hide_rect", {{"x0", -0.1}, {"y0", -0.9}, {"x1", 0.1}, {"y1", -0.8}, {"view_proj", view}, {"touching", false}}).ok);
+}
+
+TEST(hide_edge_loop_takes_the_strip_show_brings_it_back) { // the quads through an edge; show: the loop beyond the border
+    CommandRegistry reg;
+    registerFaceGroupCommands(reg);
+    Document d;
+    d.mesh = makeTorus(48); // all quads: a loop closes on itself
+    const Mesh start = d.mesh;
+    const EdgeTopology& topo = d.edgeSelection.sync(d.mesh);
+    const uint32_t edge = 0;
+    const std::vector<uint32_t> strip = edgeLoopStrip(d.mesh, topo, edge, false);
+    const EdgeRing ring = edgeRing(d.mesh, topo, edge);
+    CHECK(ring.closed);
+    CHECK(strip.size() == ring.quads.size() * 2); // both halves of every quad, each once
+    CHECK(std::set<uint32_t>(strip.begin(), strip.end()).size() == strip.size());
+    CHECK(!edgeBordersHidden(d.mesh, topo, edge));
+    CHECK(edgeLoopStrip(d.mesh, topo, edge, true).empty()); // nothing hidden, nothing to show
+
+    CHECK(reg.execute(d, "hide_edge_loop", {{"edge", double(edge)}}).ok);
+    CHECK(hiddenCount(d.mesh) == strip.size());
+    CHECK(d.mesh.positions == start.positions && d.mesh.triangles == start.triangles); // visibility only
+
+    // A rail of the hidden strip borders it; showing there brings back exactly that strip.
+    uint32_t border = kNoEdge;
+    for (uint32_t e = 0; e < topo.edgeCount() && border == kNoEdge; ++e)
+        if (edgeBordersHidden(d.mesh, topo, e)) border = e;
+    CHECK(border != kNoEdge);
+    CHECK(reg.execute(d, "show_edge_loop", {{"edge", double(border)}}).ok);
+    CHECK(hiddenCount(d.mesh) == 0);
+    CHECK(reg.execute(d, "undo").ok);
+    CHECK(hiddenCount(d.mesh) == strip.size()); // one undo step each
+    CHECK(reg.execute(d, "undo").ok);
+    CHECK(hiddenCount(d.mesh) == 0);
+
+    // With X symmetry both mirror strips go.
+    const uint32_t off = [&] {
+        for (uint32_t e = 0; e < topo.edgeCount(); ++e) {
+            const glm::vec3 a = d.mesh.positions[topo.ends[e].x], b = d.mesh.positions[topo.ends[e].y];
+            if (a.x > 0.3f && b.x > 0.3f && std::abs(a.x - b.x) > 0.01f) return e;
+        }
+        return 0u;
+    }();
+    const size_t one = edgeLoopStrip(d.mesh, topo, off, false).size();
+    CHECK(reg.execute(d, "hide_edge_loop", {{"edge", double(off)}, {"symmetry", "x"}}).ok);
+    CHECK(hiddenCount(d.mesh) >= one);
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+        if (!d.mesh.triangleHidden(t)) continue;
+        auto centre = [&](uint32_t i) {
+            const glm::uvec3& tri = d.mesh.triangles[i];
+            return (d.mesh.positions[tri.x] + d.mesh.positions[tri.y] + d.mesh.positions[tri.z]) / 3.0f;
+        };
+        const glm::vec3 image = centre(t) * glm::vec3(-1, 1, 1);
+        bool found = false; // (the mirrored quad may split on its other diagonal: within an edge's length)
+        for (uint32_t u = 0; u < d.mesh.triangleCount() && !found; ++u)
+            found = d.mesh.triangleHidden(u) && glm::distance(centre(u), image) < 0.08f;
+        CHECK(found);
+    }
+
+    // Triangles only: no loop to take, and it says so without touching anything.
+    Document tri;
+    tri.mesh = makeIcosphere(2);
+    CHECK(!reg.execute(tri, "hide_edge_loop", {{"edge", 0.0}}).ok);
+    CHECK(hiddenCount(tri.mesh) == 0);
+    CHECK(!reg.execute(tri, "hide_edge_loop", {{"edge", 1e9}}).ok);
 }
