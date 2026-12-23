@@ -294,11 +294,30 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
     const auto& pos = mesh.positions;
     std::vector<glm::vec3>& normals = mesh.normals;
     for (Group& g : groups) {
-        // About kAreaSamples in each dab's own sphere (lastRegion_: the size of one, both copies' if they met).
-        const size_t inDab = std::max<size_t>(1, lastRegion_ * (g.passes.size() > dabs.size() ? 2 : 1));
-        const size_t stride = std::max<size_t>(1, inDab / kAreaSamples);
+        // About kAreaSamples in each dab's own sphere, as the dab-by-dab path takes them. The sample is one for the group, so its
+        // density comes from the dab that reaches the FEWEST vertices (a lighter pen, the model's edge), counted here on a thin
+        // scatter of the group: taken from the stroke's first dab, a group whose dabs are smaller than that one left them a
+        // fraction of the sample, and where a brush reaches the front and the back of a model, whose normals nearly cancel, their
+        // area normals turned by 20 degrees and more. Never more than kGroupSamples in all: a dab at the very edge gets fewer.
+        // A vertex is in the sample by its number alone, so neither the group's order nor an even step through it can lean it.
+        const auto scattered = [](uint32_t v, size_t one) { return one <= 1 || (uint64_t(v) * 0x9E3779B97F4A7C15ull >> 32) % one == 0; };
+        const size_t n = g.verts.size();
+        const size_t thin = std::max<size_t>(1, n / (4 * kAreaSamples));
+        std::vector<size_t> reach(g.passes.size(), 0);
+        for (size_t i = 0; i < n; ++i) {
+            const uint32_t v = g.verts[i];
+            if (!scattered(v, thin)) continue;
+            for (size_t j = 0; j < g.passes.size(); ++j)
+                if (brushDistance(passes[g.passes[j]].p, pos[v]) <= passes[g.passes[j]].p.radius) ++reach[j];
+        }
+        size_t fewest = n;
+        for (size_t r : reach)
+            if (r > 0) fewest = std::min(fewest, r * thin);
+        constexpr size_t kGroupSamples = 32 * kAreaSamples;
+        const size_t stride = std::max<size_t>({size_t(1), std::min(fewest / kAreaSamples, n), (n + kGroupSamples - 1) / kGroupSamples});
         g.sample.clear();
-        for (size_t i = 0; i < g.verts.size(); i += stride) g.sample.push_back(g.verts[i]);
+        for (size_t i = 0; i < n; ++i)
+            if (scattered(g.verts[i], stride)) g.sample.push_back(g.verts[i]);
         g.samplePos.resize(g.sample.size());
         g.sampleNrm.resize(g.sample.size());
         for (size_t i = 0; i < g.sample.size(); ++i) {

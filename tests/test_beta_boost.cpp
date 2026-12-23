@@ -24,6 +24,7 @@ namespace {
 
 std::vector<glm::vec3>* g_record = nullptr; // (diagnosis: the exact run's centres, replayed)
 const std::vector<glm::vec3>* g_replay = nullptr;
+bool g_pressure = false; // the pen's pressure on the size: the first dab full, the rest 0.62 to 0.85 of it, dab by dab
 
 struct StrokeResult {
     Mesh mesh;
@@ -58,7 +59,8 @@ StrokeResult strokeOn(const Mesh& head, BrushType type, float radius, bool adapt
             d.sculptor.beginBatch();
         }
         DabParams p;
-        const float t = -0.5f + float(i) * 0.15f * radius;
+        // (with the pen's pressure: to and fro over the face, crossing itself, so any number of dabs stays on the model)
+        const float t = g_pressure ? -0.5f + float(std::abs(i % 24 - 12)) / 12.0f : -0.5f + float(i) * 0.15f * radius;
         p.center = glm::vec3(t, 0.1f, 1.0f);
         if (RayHit hit; d.bvh.raycast(d.mesh, glm::vec3(t, 0.1f, 5.0f), glm::vec3(0, 0, -1), hit)) {
             p.center = hit.position;
@@ -67,7 +69,7 @@ StrokeResult strokeOn(const Mesh& head, BrushType type, float radius, bool adapt
         if (g_record) g_record->push_back(p.center);
         if (g_replay) p.center = (*g_replay)[size_t(i)];
         p.viewDir = p.pickDir = glm::vec3(0, 0, -1);
-        p.radius = radius;
+        p.radius = g_pressure && i > 0 ? radius * (0.62f + 0.23f * float((i * 7) % 11) / 10.0f) : radius;
         p.strength = strength;
         p.strokeDelta = glm::vec3(0.15f * radius, 0, 0);
         if (alpha) p.alpha = &stamp;
@@ -166,7 +168,43 @@ void fusedBatchesMatchExact(int dabs, bool bothSizes, size_t first, size_t count
     }
 }
 
+// The app's groups: 16 dabs, and up to 64 once the pen has lifted, on a ROUGH model the brush reaches through (front and back in
+// its sphere, their normals nearly cancelling in the area normal), with the pen's pressure on the size, so the group's dabs are
+// smaller than the stroke's first. The same picks for both strokes (the exact one's, replayed), so only the fused pass differs.
+// (A group took its sample's density from the stroke's first dab: the smaller dabs' planes turned by 20 degrees.)
+void fusedGroupsMatchExact(int dabs, int batch, std::initializer_list<BrushType> types) {
+    Mesh model = makeBenchHead(3'000'000);
+    for (size_t v = 0; v < model.vertexCount(); ++v) { // roughness of a scan, about a hundredth of the brush
+        const glm::vec3 x = model.positions[v] * 90.0f;
+        model.positions[v] += model.normals[v] * (0.006f * std::sin(x.x + 1.7f * std::sin(x.y)) * std::cos(x.z + 1.3f * std::sin(x.x)));
+    }
+    model.recomputeAllNormals();
+    for (const BrushType type : types) {
+        std::vector<glm::vec3> centres;
+        g_pressure = true;
+        g_record = &centres;
+        const StrokeResult exact = strokeOn(model, type, 1.2f, false, dabs);
+        g_record = nullptr;
+        g_replay = &centres;
+        const StrokeResult fused = strokeOn(model, type, 1.2f, true, dabs, false, false, 0.3f, batch);
+        g_replay = nullptr;
+        g_pressure = false;
+        const Difference d = compare(model, exact.mesh, fused.mesh);
+        std::printf("  %-12s groups of %d, %d dabs: moved %.4f, within %.2g (%.2f%%), normals: mean %.3f deg; %.0f vs %.0f ms\n", brushName(type), batch,
+                    dabs, double(d.moved), double(d.position), 100.0 * double(d.position / std::max(d.moved, 1e-9f)), d.meanDeg, exact.ms, fused.ms);
+        CHECK(d.moved > 1e-3f);
+        CHECK(d.position <= 0.025f * d.moved);
+    }
+}
+
 } // namespace
+
+TEST(adaptive_dabs_fused_groups_of_8_match_exact_on_a_rough_model) { fusedGroupsMatchExact(17, 8, {BrushType::Standard, BrushType::Clay}); }
+TEST(adaptive_dabs_fused_groups_of_16_match_exact_on_a_rough_model) { fusedGroupsMatchExact(33, 16, {BrushType::Standard, BrushType::Clay}); }
+TEST(nightly_adaptive_dabs_fused_groups_of_32_and_64_match_exact_on_a_rough_model) {
+    fusedGroupsMatchExact(33, 32, {BrushType::Standard, BrushType::Flatten});
+    fusedGroupsMatchExact(65, 64, {BrushType::Standard, BrushType::Clay, BrushType::Crease});
+}
 
 // Each brush's strokes take 1-3 s (the 3M-triangle head copied and its BVH built per stroke): the cases run as two
 // tests of three brushes each, which the shards (tests/shard_times.inc) put on different processes.

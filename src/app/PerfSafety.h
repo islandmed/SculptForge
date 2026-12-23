@@ -139,7 +139,9 @@ inline std::string perfFlagNames(const PerfFlags& f) {
 // up) that perfSafety lets through. Never more than the check allows, whatever the numbers said.
 inline PerfFlags perfSuggestion(const PerfMachine& m, std::vector<std::string>* refused = nullptr) {
     PerfFlags want;
-    if (m.sceneTriangles >= 5'000'000) want.backgroundPreview = want.fastBigBrushes = true;
+    // (Fast Big Brushes is not suggested: its groups of dabs are being proven against the dab-by-dab stroke on rough and thin models;
+    // it stays a setting to turn on by hand.)
+    if (m.sceneTriangles >= 5'000'000) want.backgroundPreview = true;
     if (m.sceneTriangles >= 10'000'000) want.fastUpload = true;
     if (m.sceneTriangles >= 20'000'000) want.keepStrokesEditable = true;
     const PerfVerdict v = perfSafety(m, want);
