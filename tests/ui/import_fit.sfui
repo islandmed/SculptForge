@@ -82,6 +82,16 @@ expect_value parts == 1
 expect_value visible_parts == 1
 expect_value camera_distance > 2
 
+# A horn: small, inside the sphere's box, but there to see. The sculpt stays.
+run new_sphere subdivisions=4
+run transform scale=1.01
+choose_file append data/import_horn.stl
+wait 0.5
+expect_value import_put_away == 0
+expect_value visible_parts == 2
+expect_value import_offer == 1
+shot import-horn
+
 # Two imports, taken back one by one: each gives back the view from before it.
 run new_sphere subdivisions=4
 choose_file append data/import_print.stl

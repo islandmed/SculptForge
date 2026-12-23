@@ -5,12 +5,13 @@
 // to see, and it looked broken). Only the ways in a person uses come here; scripts and AI tools run part_append as before.
 //  * Start sphere nobody has touched: it steps aside (hidden, not deleted).
 //  * Real work and the new Part hidden inside or behind it: the new Part is shown alone.
-//  * Either way, or far smaller / larger than what's there: the view frames it, and a line offers Scale to fit.
+//  * Far smaller / larger than what's there: a line offers Scale to fit.
 // Nothing is moved or resized unless asked, and the whole import is one undo step.
 #include "app/App.h"
 
 #include "app/I18n.h"
 #include "app/Ui.h"
+#include "core/Parts.h"
 #include "core/Undo.h"
 #include "core/Units.h"
 
@@ -30,23 +31,29 @@ float largestSide(const AABB& b) {
     return std::max({e.x, e.y, e.z});
 }
 
-bool inside(const AABB& in, const AABB& out) {
-    return glm::all(glm::greaterThanEqual(in.min, out.min)) && glm::all(glm::lessThanEqual(in.max, out.max));
-}
-
-// `box` on screen (x, y in -1..1) and the distance of its centre; false when a corner is behind the camera.
-bool screenRect(const glm::mat4& viewProj, const AABB& box, glm::vec2& lo, glm::vec2& hi, float& depth) {
-    lo = glm::vec2(1e9f);
-    hi = glm::vec2(-1e9f);
-    for (int i = 0; i < 8; ++i) {
-        const glm::vec3 c((i & 1) ? box.max.x : box.min.x, (i & 2) ? box.max.y : box.min.y, (i & 4) ? box.max.z : box.min.z);
-        const glm::vec4 p = viewProj * glm::vec4(c, 1.0f);
-        if (p.w <= 0.0f) return false;
-        lo = glm::min(lo, glm::vec2(p) / p.w);
-        hi = glm::max(hi, glm::vec2(p) / p.w);
+// Can any of the new Parts be seen past the old ones? Rays from the view to a few hundred of their points: enclosed by
+// or behind what was there, they are all stopped. A horn poking out of a head is not, even inside the head's box.
+// (Boxes can't tell those apart: putting the artist's own sculpt away for a horn that shows would be worse than nothing.)
+bool buried(Document& doc, const Camera& cam, const std::vector<int>& added) {
+    constexpr size_t kPoints = 400;
+    const glm::mat4 viewProj = cam.projection() * cam.view();
+    size_t total = 0, seen = 0;
+    for (int i : added) {
+        const std::vector<glm::vec3>& pos = doc.partMesh(i).positions;
+        const glm::mat4 place = doc.parts[size_t(i)].transform;
+        const size_t stride = std::max<size_t>(1, pos.size() / kPoints);
+        for (size_t v = 0; v < pos.size(); v += stride) {
+            const glm::vec3 at(place * glm::vec4(pos[v], 1.0f));
+            const glm::vec4 clip = viewProj * glm::vec4(at, 1.0f);
+            if (clip.w <= 0.0f) continue;
+            glm::vec3 origin, dir;
+            cam.screenRay(clip.x / clip.w + 1.0f, 1.0f - clip.y / clip.w, 2.0f, 2.0f, origin, dir);
+            RayHit hit;
+            ++total;
+            if (nearestPartOnRayExcept(doc, origin, dir, added, hit) < 0 || hit.t >= glm::dot(at - origin, dir)) ++seen;
+        }
     }
-    depth = (viewProj * glm::vec4(box.center(), 1.0f)).w;
-    return true;
+    return total > 0 && seen * 50 < total; // (under 2 %: a speck through a gap is still not seen)
 }
 
 std::string commaList(const std::vector<int>& v) {
@@ -104,27 +111,15 @@ void App::appendModelFile(const std::string& path, Args args) {
     }
     // (the old Parts' indices moved if the new ones went in above them)
     std::vector<int> others;
-    bool hidden = false;
-    for (int i = 0; i < doc_.partCount(); ++i) {
-        const uint32_t id = doc_.parts[size_t(i)].id;
-        if (!doc_.parts[size_t(i)].visible || std::find(before.begin(), before.end(), id) == before.end()) continue;
-        others.push_back(i);
-        hidden = hidden || inside(fresh, doc_.partBounds(i));
-    }
+    for (int i = 0; i < doc_.partCount(); ++i)
+        if (doc_.parts[size_t(i)].visible && std::find(before.begin(), before.end(), doc_.parts[size_t(i)].id) != before.end())
+            others.push_back(i);
     const float newSide = largestSide(fresh), oldSide = largestSide(old);
     const bool farSize = newSide > 0.0f && oldSide > 0.0f && (newSide * kFarSize < oldSide || oldSide * kFarSize < newSide);
 
     frameView(sceneBounds());
-    if (!hidden) { // behind, as the view stands now
-        const glm::mat4 viewProj = camera_.projection() * camera_.view();
-        glm::vec2 lo, hi, oLo, oHi;
-        float depth = 0.0f, oDepth = 0.0f;
-        if (screenRect(viewProj, fresh, lo, hi, depth))
-            for (int i : others)
-                hidden = hidden || (screenRect(viewProj, doc_.partBounds(i), oLo, oHi, oDepth) && depth > oDepth &&
-                                    glm::all(glm::greaterThanEqual(lo, oLo)) && glm::all(glm::lessThanEqual(hi, oHi)));
-    }
-    importViews_.push_back({{}, view, largestSide(fresh), hidden || farSize});
+    const bool hidden = !others.empty() && buried(doc_, camera_, added); // as the view stands with everything in it
+    importViews_.push_back({{}, view, largestSide(fresh), false});
     for (int i : added) importViews_.back().added.push_back(doc_.parts[size_t(i)].id);
     if (importViews_.size() > 16) importViews_.erase(importViews_.begin());
     if (!hidden && !farSize) return;
@@ -136,7 +131,10 @@ void App::appendModelFile(const std::string& path, Args args) {
         runCommand("part_visibility_set", {{"indices", commaList(others)}, {"visible", false}});
         status_ = status;
     }
-    frameView(fresh);
+    if (putAway) { // (a Part that shows on the sculpt keeps the view that has both)
+        frameView(fresh);
+        importViews_.back().solo = true;
+    }
     importFit_.sphere = startSphere;
     for (int i : added) importFit_.added.push_back(doc_.parts[size_t(i)].id);
     importFit_.name = doc_.parts[size_t(added.front())].name;
