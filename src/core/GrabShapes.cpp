@@ -346,6 +346,11 @@ bool Sculptor::buildBend() {
         for (size_t i = 0; i < moved.size(); ++i) {
             const uint32_t v = moved[i];
             float w = soft(v);
+            if (!limb) { // a lean, not a swing: it dies away in front of the joint too, or the body under a jaw goes along
+                float s, rad;
+                coords(v, s, rad);
+                w *= 1.0f - smooth01((s - 0.5f * R2) / R2);
+            }
             if (i < whole) { // (the piece: whole, from the soft weight at the cut so there is no step)
                 float s, rad;
                 coords(v, s, rad);

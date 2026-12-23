@@ -463,6 +463,25 @@ TEST(bend_on_a_hand_cuts_no_finger) {
         }
 }
 
+TEST(bend_under_a_jaw_leaves_the_body_where_it_is) {
+    CommandRegistry reg;
+    Document d;
+    CHECK(reg.execute(d, "new_starter_mesh", {{"name", std::string("full-body")}, {"levels", 2.0}}).ok);
+    const std::vector<glm::vec3> before = d.mesh.positions;
+    RayHit hit; // from below, between chin and neck
+    CHECK(d.bvh.raycast(d.mesh, {0.834f, 140.0f, 1.2f}, glm::normalize(glm::vec3(-0.106f, 0.953f, -0.283f)), hit));
+    DabParams p = press(hit.position, 4.0f);
+    p.viewDir = glm::normalize(glm::vec3(-0.106f, 0.953f, -0.283f));
+    p.pickNormal = hit.normal;
+    drag(d, BrushType::Bend, p, {0.412f, -0.516f, -1.888f});
+    float reach = 0.0f;
+    for (size_t v = 0; v < before.size(); ++v)
+        if (glm::distance(before[v], d.mesh.positions[v]) > 1e-3f) reach = std::max(reach, glm::distance(before[v], p.center));
+    std::printf("    jaw: moved as far as %.2f radii from the press\n", reach / p.radius);
+    CHECK(reach > 0.0f);
+    CHECK(reach < 4.0f * p.radius); // (the whole body swung: 36)
+}
+
 TEST(bend_with_alt_twists_a_patch_and_swings_an_open_edge) {
     { // on a ball: a turn about the press normal
         Document d = denseSphere();
