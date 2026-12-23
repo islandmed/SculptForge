@@ -2361,6 +2361,18 @@ public:
     void previewFromMask() { fromMaskPreview_.hotFrame = ImGui::GetFrameCount(); } // a "From Mask" button is hot this frame
 private:
     void drawFromMaskPreview();
+    void drawFaceTint(const std::vector<uint32_t>& tris, size_t* drawn); // triangles filled and outlined over the model
+    // Hide / Show edge loop (PanelFaceGroups.cpp): the key acts on the edge under the pointer; the button (the pointer is on
+    // it, not on the model) arms a pick, so the next click or tap on an edge does it, with the loop tinted under the pointer.
+    enum class LoopPick { Off, Hide, Show };
+    LoopPick loopPick_ = LoopPick::Off;
+    uint32_t loopPreviewEdge_ = ~0u;
+    uint64_t loopPreviewKey_ = ~0ull;
+    std::vector<uint32_t> loopPreview_; // the triangles a click would take
+    void edgeLoopAction(bool show);
+    bool loopEdgeAt(float x, float y, bool show, uint32_t& edge); // false off the model
+    bool loopPickMouseDown(float x, float y, SDL_Keymod mod);    // true if it took the click
+    void drawLoopPickPreview();
     std::vector<glm::vec3> guidePath_; // the curve being drawn (points on the surface)
     float guidePathLast_[2] = {0.0f, 0.0f};
     float curvesStrength_ = 50.0f;     // Guide Strength 0-100 (QRemeshOptions::guideStrength x 100)
@@ -5223,6 +5235,8 @@ private:
     bool lifecycleRun();
     std::atomic<uint32_t> lifecyclePending_{0}; // what a watcher saw that the loop still has to do
     bool lifecycleWatching_ = false;
+    std::atomic<bool> backgroundSaved_{false}; // the background save is done and nothing ran since
+    void endBySystem();                        // Android destroyed the window: save for the next start, end the process
     bool windowHidden_ = false;  // the iPad's window is minimised or has no pixels: no frames either (WindowVisibility.h)
     void windowVisibilityEvent(const SDL_Event& event); // (iOS: minimised, hidden or no pixels)
     bool saveForBackground();    // the sculpt and the preferences, now (DID_ENTER_BACKGROUND, a minimised window); false: unsaved work is in no file
@@ -5251,6 +5265,9 @@ private:
     bool brushRingDrawn_ = false;                     // this frame drew the brush ring (UI test query brush_ring_drawn)
     void keepImGuiOnPen();                            // after ImGui_ImplSDL3_NewFrame (Tablet.cpp)
     bool penSoftCursor() const; // mouse mode with the pen: the arrow is drawn at the brush (Tablet.cpp)
+    uint32_t penGuardDropped_ = 0; // mouse buttons (a bit each) whose press the hovering-pen guard dropped (dispatchEvent)
+    bool penHoveringNow() const; // the pen is moving in range with its tip up (and did not just touch): no click of its own is coming (Tablet.cpp)
+    bool popupOpenNow() const;   // a size/intensity slider, the Quick Menu, the stroke popup or a radial menu is open (Tablet.cpp)
     void mapPenPosition(SDL_Event& e);                // mouse mode: the pen moves the cursor relatively (Tablet.cpp)
     // The system cursor (#73): ImGui's (resize handles, text fields, links) over the panels, a crosshair over the
     // 3D view where a brush acts (Preferences > Cursor > Viewport cursor). Called after each ImGui::Render.

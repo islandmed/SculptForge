@@ -413,7 +413,7 @@ jobs:
         if: runner.os == 'macOS'
         run: >
           python3 tools/test/run.py --build build --junit build/ctest-ui.xml --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 3
-          -R '^ui_(startup_splash|first_run_modal_order|update_check|self_update|self_update_mac|prefs_updates_1440|prefs_updates_2880|menu_stable|menu_click_through|right_click_menu|no_native_dialogs|ui_scale|ui_scale_900|ui_scale_prefs_1440|ui_scale_prefs_2880|hidpi_5k)$'
+          -R '^ui_(startup_splash|first_run_modal_order|update_check|self_update|self_update_mac|prefs_updates_1440|prefs_updates_2880|menu_stable|menu_click_through|right_click_menu|no_native_dialogs|ui_scale|ui_scale_900|ui_scale_prefs_1440|ui_scale_prefs_2880|hidpi_5k|save_waits_export)$'
       - name: Test (C++, Python API, UI tests with Mesa llvmpipe)
         id: test_windows
         if: runner.os == 'Windows'

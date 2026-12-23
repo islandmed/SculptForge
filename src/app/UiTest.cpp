@@ -461,7 +461,9 @@
 //                            events Windows Ink sends beside the pen's
 //   click_item_twice LABEL DX DY [SLIP [GAP]]  two clicks on the item at DX DY px from its centre: the second GAP seconds (default 0.1)
 //                            after the first and SLIP px to the right of it (the hand drifts, a pen's second tap lands beside the first)
-//   click_here [right]       click where the mouse is (the press and the release, no move)
+//   popup_log on|off         the pop-up log (PopupLog.h) into popup-log.txt beside the shots; on empties it first
+//   expect_popup_log TEXT / expect_no_popup_log TEXT   that file contains TEXT
+//   click_here [right] [down|up]  click where the mouse is (the press and the release, no move); down or up: only that half
 //   mouse_by DX DY           the mouse moves by DX DY pixels from where it is (no button): the S / U pop-up follows it;
 //                            in a Fly flight it is the only step that turns the view (other glides carry no relative motion)
 //   expect_value size_ring_value (the preview's value: Size px, Falloff -1..1, Intensity 0..1)
@@ -501,6 +503,8 @@
 //   save_then quit|COMMAND   as Save in that question, at once, and what was to follow it
 //   end_stroke_as_panel      as a panel that ends the stroke itself before its work
 //   app_foreground           as the app coming back to the front (a store build's decision point)
+//   app_destroyed            as Android closing the app's window: what it saves (there the process ends too; here the script goes on)
+//   autosave_minutes N       File > Autosave (min), 0 = off
 //   restore_autosave         opens the autosave file, to see what it holds
 //   ui_language CODE         the interface language, as Preferences > Interface sets it (es, ja, zh-TW ...)
 //   recovery_folder DIR      as a start whose settings folder is DIR (a test run's own is empty): its crash autosave is offered
@@ -558,6 +562,7 @@
 //                            dragged or hovered, fading out after)
 //   expect_value look (0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint), shell_layout (0 classic, 1 SculptForge)
 #include "ai/Process.h"
+#include "app/PopupLog.h"
 #include "app/App.h"
 #include "app/BooleanPreview.h"
 #include "app/OsModifiers.h"
@@ -3894,11 +3899,11 @@ void Demo::testKey(int line, const std::string& combo, int phase, int repeats) {
 enum class StepVerb { None,
     SafeArea, AndroidBack, TouchDragAt, TouchTap, TouchHold,
     Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, AxisClick,
-    AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint, ClickJoint,
+    AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, PopupLogFile, ExpectPopupLog, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint, ClickJoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, AppAskQuit, SaveThen, EndStrokeAsPanel, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppDestroyed, AutosaveMinutes, AppTick, AppFinish, AppAskQuit, SaveThen, EndStrokeAsPanel, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
@@ -3986,7 +3991,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"classic_keys", StepVerb::ClassicKeys},
         {"quick_tour_offers", StepVerb::QuickTourOffers},
         {"recovery_card", StepVerb::RecoveryCard}, {"crashed", StepVerb::Crashed},
-        {"app_background", StepVerb::AppBackground}, {"app_foreground", StepVerb::AppForeground}, {"app_tick", StepVerb::AppTick},
+        {"app_background", StepVerb::AppBackground}, {"app_foreground", StepVerb::AppForeground}, {"app_destroyed", StepVerb::AppDestroyed}, {"autosave_minutes", StepVerb::AutosaveMinutes}, {"app_tick", StepVerb::AppTick},
         {"app_finish", StepVerb::AppFinish}, {"app_ask_quit", StepVerb::AppAskQuit}, {"save_then", StepVerb::SaveThen}, {"end_stroke_as_panel", StepVerb::EndStrokeAsPanel}, {"restore_autosave", StepVerb::RestoreAutosave}, {"ui_language", StepVerb::UiLanguage},
         {"key_nav_speed", StepVerb::KeyNavSpeed},
         {"mouse_orbit_speed", StepVerb::MouseOrbitSpeed},
@@ -4062,6 +4067,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"wheel_item", StepVerb::WheelItem},
         {"mouse_move", StepVerb::MouseMove},
         {"click_here", StepVerb::ClickHere},
+        {"popup_log", StepVerb::PopupLogFile}, {"expect_popup_log", StepVerb::ExpectPopupLog}, {"expect_no_popup_log", StepVerb::ExpectPopupLog},
         {"mouse_by", StepVerb::MouseBy},
         {"touch_pinch", StepVerb::TouchPinch}, {"touch_stroke", StepVerb::TouchPinch}, {"touch_multi", StepVerb::TouchMulti},
         {"spacemouse", StepVerb::Spacemouse}, {"spacemouse_hold", StepVerb::Spacemouse},
@@ -5989,6 +5995,22 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         wait(1.2f); // (the stand-in answers on the next poll, twice a second)
         break;
     }
+    case StepVerb::AutosaveMinutes: {
+        if (!need(1)) return false;
+        run([this, n = int(num(1, 5.0f))] { app_.autosaveMinutes_ = std::clamp(n, 0, 60); });
+        break;
+    }
+    case StepVerb::AppDestroyed: {
+        run([this] {
+            app_.projectTest_ = true;
+            SDL_Event e{};
+            e.type = SDL_EVENT_TERMINATING;
+            SDL_PushEvent(&e); // (the watcher acts on it, as on SDL's own call)
+            app_.projectTest_ = false;
+        });
+        wait(0.3f);
+        break;
+    }
     case StepVerb::UiLanguage: {
         if (!need(1)) return false;
         run([this, code = w[1]] { app_.setInterfaceLanguage(languageFromCode(code)); });
@@ -7534,11 +7556,34 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         wait(0.05f);
         break;
     }
+    case StepVerb::PopupLogFile: {
+        if (!need(1)) return false;
+        run([this, on = w[1] == "on"] {
+            const std::filesystem::path dir(std::u8string(shotDir_.begin(), shotDir_.end()));
+            std::filesystem::create_directories(dir);
+            const std::u8string file = (dir / "popup-log.txt").u8string();
+            popuplog::startAt(on ? std::string(file.begin(), file.end()) : std::string());
+        });
+        break;
+    }
+    case StepVerb::ExpectPopupLog: {
+        if (!need(1)) return false;
+        const bool want = verb == "expect_popup_log";
+        run([this, line, text = restOf(lineText_, 1), want] {
+            std::ifstream in(std::filesystem::path(std::u8string(shotDir_.begin(), shotDir_.end())) / "popup-log.txt", std::ios::binary);
+            const std::string log((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            if (!in.is_open()) fail(line, "no popup-log.txt");
+            else if ((log.find(text) != std::string::npos) != want)
+                fail(line, (want ? "the pop-up log lacks \"" : "the pop-up log has \"") + text + "\"");
+        });
+        break;
+    }
     case StepVerb::ClickHere: {
         const int button = w.size() > 1 && w[1] == "right" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
-        run([this, button] {
-            mouseButton(true, button);
-            mouseButton(false, button);
+        const std::string half = !w.empty() && (w.back() == "down" || w.back() == "up") ? w.back() : std::string();
+        run([this, button, half] {
+            if (half != "up") mouseButton(true, button);
+            if (half != "down") mouseButton(false, button);
         });
         wait(0.1f);
         break;

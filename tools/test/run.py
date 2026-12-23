@@ -151,7 +151,8 @@ def fresh_work_dirs(build, tests):
 
 def fingerprint(t, root, build, run_env):
     h = hashlib.sha256()
-    h.update(json.dumps([t["name"], t["command"], sorted(t["env"]), sorted(run_env.items())]).encode())
+    # (Its working folder, seen from the build: a pass in a folder shared with other tests says nothing about one in its own.)
+    h.update(json.dumps([t["name"], t["command"], sorted(t["env"]), sorted(run_env.items()), os.path.relpath(t["cwd"], build)]).encode())
     is_app = False
     cmd = t["command"]
     for i, arg in enumerate(cmd):
@@ -999,6 +1000,7 @@ def self_test():
         f3 = fingerprint(t, src, d, {})
         assert f3 != f2, "the app's assets are inputs"
         assert fingerprint(t, src, d, {"SF_X": "1"}) != f3, "the environment is an input"
+        assert fingerprint({**t, "cwd": os.path.join(d, "ui-work", "s")}, src, d, {}) != f3, "the working folder is an input"
         py = {"name": "unknown_script", "command": [sys.executable, os.path.join(src, "t.py")], "labels": [], "env": [], "cwd": d}
         open(os.path.join(src, "t.py"), "w").write("")
         g1 = fingerprint(py, src, d, {})
