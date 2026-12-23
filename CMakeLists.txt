@@ -1490,6 +1490,14 @@ if(SCULPTFORGE_BUILD_TESTS)
   # Make panel (core/PanelStrips.h): the live preview's per-change cost on a 1M-triangle Part and the step (tests/tools/panel_strips_bench.cpp).
   add_executable(sf_panel_strips_bench tests/tools/panel_strips_bench.cpp)
   target_link_libraries(sf_panel_strips_bench PRIVATE sculptforge_core)
+  # One big dab on a dense mesh, part by part (query, plane, offsets, moving, BVH, normals) and by thread count (tests/tools/dab_bench.cpp).
+  add_executable(sf_dab_bench tests/tools/dab_bench.cpp)
+  target_link_libraries(sf_dab_bench PRIVATE sculptforge_core)
+  # (by hand, on a quiet machine: pc.sh . -L nightly -R '^dab_bench' -V; 28M triangles, a quarter of the mesh a dab; 1 thread, the floor tier's 4, all)
+  foreach(t 1 4 0)
+    add_test(NAME dab_bench_t${t} COMMAND sf_dab_bench --threads ${t} --brush standard,clay,smooth)
+    set_tests_properties(dab_bench_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
+  endforeach()
   # Nightly (and the 3060 sanity row: pc.sh . -L nightly -R '^remesh_bench$' -V): the matrix at the UI defaults.
   add_test(NAME remesh_bench COMMAND sf_remesh_bench --runs 3 --tris 1000,10000,100000,1000000 --bumpy)
   set_tests_properties(remesh_bench PROPERTIES LABELS nightly TIMEOUT 1800)

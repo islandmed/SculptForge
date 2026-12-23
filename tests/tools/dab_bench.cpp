@@ -1,0 +1,157 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// One big dab on a dense mesh, part by part. A 240 px brush on 28M triangles reaches a quarter of the mesh (3.6M
+// vertices) per dab; this places a short stroke of such dabs the way the app's solver does (dab, then a share of the
+// exact normals behind the brush; the rest at the stroke's end) and prints where each dab's time goes: finding the
+// vertices, the filters, the area plane, the offsets, moving them, the BVH, the normals. Then the whole mesh's
+// fingerprint (positions and normals, bit for bit), so two builds or two thread counts can be compared.
+//
+//   sf_dab_bench [--tris 28000000] [--share 0.25] [--dabs 12] [--brush standard|clay|flatten|crease|pinch|inflate|smooth]
+//                [--fast] [--no-analytic] [--threads N] [--log]
+//
+// --share: the share of the mesh's vertices a dab reaches. --fast: Fast Big Brushes (Sculptor::adaptiveDabs).
+// --no-analytic: the exact path (normals from the rings, dab by dab). --brush takes a list (a,b,c): each on the same
+// untouched mesh. Threads: --threads or SF_THREADS.
+#include "core/Benchmark.h"
+#include "core/Document.h"
+#include "core/ThreadPool.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+using namespace sf;
+using Clock = std::chrono::steady_clock;
+
+namespace {
+
+double msSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
+
+double median(std::vector<double> v) {
+    if (v.empty()) return 0.0;
+    std::sort(v.begin(), v.end());
+    return v[v.size() / 2];
+}
+
+uint64_t fingerprint(const std::vector<glm::vec3>& a) { // FNV-1a over the bytes
+    uint64_t h = 1469598103934665603ull;
+    const unsigned char* b = reinterpret_cast<const unsigned char*>(a.data());
+    for (size_t i = 0, n = a.size() * sizeof(glm::vec3); i < n; ++i) h = (h ^ b[i]) * 1099511628211ull;
+    return h;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    size_t tris = 28'000'000;
+    double share = 0.25;
+    int dabs = 12;
+    std::string brush = "standard";
+    bool fast = false, analytic = true, log = false;
+    int threads = 0;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
+        if (a == "--tris") tris = size_t(std::atof(next().c_str()));
+        else if (a == "--share") share = std::atof(next().c_str());
+        else if (a == "--dabs") dabs = std::atoi(next().c_str());
+        else if (a == "--brush") brush = next();
+        else if (a == "--fast") fast = true;
+        else if (a == "--no-analytic") analytic = false;
+        else if (a == "--threads") threads = std::atoi(next().c_str());
+        else if (a == "--log") log = true;
+    }
+    if (threads > 0) ThreadPool::setSharedThreadCount(threads);
+    std::vector<std::string> brushes;
+    for (size_t at = 0; at <= brush.size();) {
+        const size_t comma = std::min(brush.find(',', at), brush.size());
+        if (comma > at) brushes.push_back(brush.substr(at, comma - at));
+        at = comma + 1;
+    }
+
+    Document doc;
+    auto t0 = Clock::now();
+    doc.mesh = makeBenchSphere(tris);
+    doc.mesh.multires.reset();
+    doc.mesh.rebuildTopology();
+    const double meshMs = msSince(t0);
+    t0 = Clock::now();
+    doc.bvh.build(doc.mesh);
+    Mesh& m = doc.mesh;
+    // The sphere's radius, and the dab radius whose ball holds `share` of its surface: a cap of chord c has the
+    // area pi c^2, the sphere 4 pi R^2.
+    float R = 0.0f;
+    for (size_t v = 0; v < m.vertexCount(); v += std::max<size_t>(1, m.vertexCount() / 1024)) R = std::max(R, glm::length(m.positions[v]));
+    const float radius = 2.0f * R * float(std::sqrt(std::clamp(share, 0.0001, 0.9)));
+    std::printf("mesh: %zu triangles, %zu vertices (made in %.0f ms, BVH %.0f ms); %d threads; dab radius %.3f of sphere radius %.3f%s%s\n",
+                m.triangleCount(), m.vertexCount(), meshMs, msSince(t0), ThreadPool::shared().threads(), radius, R,
+                fast ? ", Fast Big Brushes" : "", analytic ? "" : ", exact normals dab by dab");
+    const std::vector<glm::vec3> positions0 = m.positions, normals0 = m.normals;
+
+    for (size_t bi = 0; bi < brushes.size(); ++bi) {
+    brush = brushes[bi];
+    BrushType type = BrushType::Standard;
+    if (brush == "clay") type = BrushType::Clay;
+    else if (brush == "flatten") type = BrushType::Flatten;
+    else if (brush == "crease") type = BrushType::Crease;
+    else if (brush == "pinch") type = BrushType::Pinch;
+    else if (brush == "inflate") type = BrushType::Inflate;
+    else if (brush == "smooth") type = BrushType::Smooth;
+    if (bi > 0) { // (the mesh as it was)
+        m.positions = positions0, m.normals = normals0;
+        doc.bvh.build(m);
+    }
+    Sculptor& sc = doc.sculptor;
+    sc.adaptiveDabs = fast;
+    sc.analyticNormals = analytic;
+    sc.beginStroke(m, brush);
+    const Symmetry sym{false, false, false};
+    std::vector<double> wall, query, filter, plane, offset, apply, kernel, bvh, normals, verts;
+    glm::vec3 last(0.0f);
+    for (int i = 0; i < dabs; ++i) {
+        // A stroke across the front of the sphere, a seventh of the brush radius a dab (36 px at 240 px).
+        const float x = (float(i) - 0.5f * float(dabs - 1)) * radius / 6.7f;
+        RayHit hit;
+        if (!doc.bvh.raycast(m, glm::vec3(x, 0.1f * R, 5.0f * R), glm::vec3(0, 0, -1), hit)) continue;
+        DabParams p;
+        p.center = hit.position;
+        p.viewDir = glm::vec3(0, 0, -1);
+        p.radius = radius;
+        p.strength = 0.5f;
+        p.strokeDelta = i ? hit.position - last : glm::vec3(0.0f);
+        last = hit.position;
+        const SculptTimings b = sc.timings;
+        const auto t = Clock::now();
+        sc.dab(m, doc.bvh, type, p, sym);
+        sc.catchUpBehind(m, doc.bvh, 0.35); // (the solver's share of the exact normals, app/AsyncStroke.cpp)
+        const double ms = msSince(t);
+        const SculptTimings& a = sc.timings;
+        wall.push_back(ms), query.push_back(a.queryMs - b.queryMs), filter.push_back(a.filterMs - b.filterMs);
+        plane.push_back(a.planeMs - b.planeMs), offset.push_back(a.offsetMs - b.offsetMs), apply.push_back(a.applyMs - b.applyMs);
+        kernel.push_back(a.kernelMs - b.kernelMs), bvh.push_back(a.bvhMs - b.bvhMs), normals.push_back(a.normalsMs - b.normalsMs);
+        verts.push_back(double(a.vertices - b.vertices));
+        if (log)
+            std::printf("dab %2d: %7.1f ms = kernel %6.1f (query %5.1f, filters %5.1f, plane %5.1f, offsets %5.1f, move %5.1f) + BVH %5.1f + normals %5.1f; %.2fM vertices\n", i,
+                        ms, kernel.back(), query.back(), filter.back(), plane.back(), offset.back(), apply.back(), bvh.back(), normals.back(), verts.back() / 1e6);
+    }
+    t0 = Clock::now();
+    sc.flushDraft(m, doc.bvh);
+    const double flushMs = msSince(t0);
+    t0 = Clock::now();
+    UndoRecord rec = sc.endStroke();
+    const double endMs = msSince(t0);
+    std::printf("%s per dab, median of %zu (ms): wall %.1f = kernel %.1f (query %.1f, filters %.1f, plane %.1f, offsets %.1f, move %.1f) + BVH %.1f + normals %.1f; %.2fM vertices = %.1f ns a vertex\n",
+                brush.c_str(), wall.size(), median(wall), median(kernel), median(query), median(filter), median(plane), median(offset), median(apply), median(bvh), median(normals),
+                median(verts) / 1e6, median(verts) > 0.0 ? median(wall) * 1e6 / median(verts) : 0.0);
+    std::printf("worst dab %.1f ms; pen-up: normals %.1f ms, end of stroke %.1f ms\n", wall.empty() ? 0.0 : *std::max_element(wall.begin(), wall.end()), flushMs, endMs);
+    std::printf("fingerprint: positions %016llx normals %016llx\n", static_cast<unsigned long long>(fingerprint(m.positions)),
+                static_cast<unsigned long long>(fingerprint(m.normals)));
+    }
+    return 0;
+}
