@@ -164,6 +164,34 @@ TEST(voxel_thin_invariant_brick_grid_matches) {
     CHECK(hashOf(bricks) == hashOf(dense));
 }
 
+// The usual way of working: remesh, pull a new thin spike, remesh again at the same Resolution. The new spike is kept although
+// the rest of the Part is a remesh result; without a new pull, a second remesh with it on is the same as with it off.
+TEST(voxel_thin_invariant_spike_pulled_after_a_remesh) {
+    Mesh base = makeIcosphere(4, 1.0f);
+    addTube(base, 0.7f, 2.0f, 0.3f, 0.2f, 0.0f); // (sets the bounds, so the second remesh uses the same grid)
+    base.rebuildTopology();
+    Mesh result = voxelRemesh(base, 100, nullptr, {}, false, false, nullptr, true);
+    CHECK(result.triangleCount() > 0);
+    auto same = [](const Mesh& a, const Mesh& b) { return hashOf(a) == hashOf(b); };
+    CHECK(same(voxelRemesh(result, 100, nullptr, {}, false, false, nullptr, true), voxelRemesh(result, 100, nullptr, {}, false, false, nullptr, false)));
+    // Pull the point nearest +Y out into a needle: a few vertices move far, so their triangles stretch.
+    size_t top = 0;
+    for (size_t v = 1; v < result.positions.size(); ++v)
+        if (result.positions[v].y > result.positions[top].y) top = v;
+    const glm::vec3 at = result.positions[top];
+    const float reach = 0.06f, height = 0.4f;
+    for (glm::vec3& p : result.positions) {
+        const float q = glm::distance(p, at) / reach;
+        if (q < 1.0f) p.y += height * (1.0f - q) * (1.0f - q);
+    }
+    result.recomputeAllNormals();
+    const Mesh off = voxelRemesh(result, 100, nullptr, {}, false, false, nullptr, false);
+    const Mesh on = voxelRemesh(result, 100, nullptr, {}, false, false, nullptr, true);
+    std::printf("    needle pulled after a remesh: top at %.3f, off %.3f, on %.3f\n", at.y + height, off.bounds().max.y, on.bounds().max.y);
+    CHECK(on.bounds().max.y > off.bounds().max.y + 0.03f);
+    CHECK(on.bounds().max.y > at.y + height - 0.08f);
+}
+
 // Anything already thick comes out exactly as without it: a smooth sphere, a cube (sharp edges and corners), a torus.
 TEST(voxel_thin_invariant_thick_surfaces_untouched) {
     const Mesh shapes[] = {makeQuadSphere(120, 1.0f), makeCube(24, 2.0f), makeTorus(48, 2.0f), makeIcosphere(4, 1.0f)};

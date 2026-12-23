@@ -132,7 +132,7 @@ void morph(const Bricks& g, std::vector<uint8_t>& flags, Src src, Uniform unifor
 } // namespace
 
 Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float band, bool checkClosed, std::string* error,
-                        const std::function<bool(float)>& step, bool allowSwap, CreaseReport* creases, bool keepThin) {
+                        const std::function<bool(float)>& step, bool allowSwap, CreaseReport* creases, bool keepThin, float thinOnlyOver) {
     auto fits = [&](size_t need) { // (free memory, or past it with the person's go-ahead and room on swap)
         const MemoryTier tier = classifyMemory(need);
         return tier == MemoryTier::Fits || (allowSwap && tier == MemoryTier::NeedsSwap);
@@ -566,6 +566,7 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
             std::vector<uint64_t>& out = rescued[b0 / 256];
             for (size_t i = b0 * kB3; i < b1 * kB3; ++i) {
                 if ((flags[i] & kInside) || nearest[i] < 0 || dist2[i] >= kThinReach * kThinReach) continue;
+                if (thinOnlyOver > 0.0f && !hasEdgeOver(mesh, size_t(nearest[i]), thinOnlyOver)) continue;
                 const glm::ivec3 p = g.sample(i);
                 if (!g.inGrid(p) || p.x < 1 || p.y < 1 || p.z < 1 || p.x + 1 >= g.dims.x || p.y + 1 >= g.dims.y || p.z + 1 >= g.dims.z) continue;
                 float deep = 0.0f;

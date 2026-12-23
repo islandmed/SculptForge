@@ -352,7 +352,7 @@ Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, flo
 std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& grid, const std::vector<uint8_t>& solid,
                                              float band, const StagePoll& poll, bool& stopped,
                                              std::vector<int32_t>* nearestOut = nullptr, size_t* sealedOpened = nullptr,
-                                             bool keepThin = false, size_t* thinKept = nullptr);
+                                             bool keepThin = false, size_t* thinKept = nullptr, float thinOnlyOver = 0.0f);
 
 glm::vec3 closestOnTriangle(const glm::vec3& p, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c);
 
@@ -1345,7 +1345,7 @@ std::vector<float> insideDistanceField(const Mesh& mesh, const VoxelGrid& grid, 
 
 std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& grid, const std::vector<uint8_t>& solid,
                                              float band, const StagePoll& poll, bool& stopped, std::vector<int32_t>* nearestOut,
-                                             size_t* sealedOpened, bool keepThin, size_t* thinKept) {
+                                             size_t* sealedOpened, bool keepThin, size_t* thinKept, float thinOnlyOver) {
     stopped = false;
     auto stop = [&] { return stopped = true, std::vector<float>{}; };
     static const bool timing = std::getenv("SF_VOXEL_TIMING") != nullptr;
@@ -1798,6 +1798,7 @@ std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& 
                     for (int x = 1; x + 1 < dims.x; ++x) {
                         const size_t i = grid.index(x, y, int(z));
                         if (inside[i] || nearest[i] < 0 || dist2[i] >= kThinReach * kThinReach) continue; // (beside the part, solid or not: the shell touches only some of them)
+                        if (thinOnlyOver > 0.0f && !hasEdgeOver(mesh, size_t(nearest[i]), thinOnlyOver)) continue;
                         float deep2 = 0.0f;
                         for (int dz = -1; dz <= 1; ++dz)
                             for (int dy = -1; dy <= 1; ++dy)
@@ -2181,13 +2182,12 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         }
     }
     const Mesh& mesh = open ? capped : source;
-    // Keep thin parts is for a surface that has thin parts the mesher would lose. A remesh result already has them one cell
-    // across (a previous pass's rescue): rescuing again thickens them a little more each pass, and 20 passes at 200 on the
-    // crease fixture ended with 3 self-intersections against 0 (off: 0 to 0). The same test as the vertex keep: a surface that
-    // looks like the mesher's own, on the lattice it would use again.
+    // Keep thin parts on a remesh result (the same test as the vertex keep): its thin parts are a cell across already, so
+    // only what has been stretched since is rescued (kThinStretched in VoxelSparse.h): a newly pulled spike, not the rest.
+    float thinOnlyOver = 0.0f;
     if (keepThin) {
         VoxelLattice lat;
-        if (voxelLattice(source.bounds(), resolution, 4, lat) && looksLikeRemeshResult(source, lat.cell)) keepThin = false;
+        if (voxelLattice(source.bounds(), resolution, 4, lat) && looksLikeRemeshResult(source, lat.cell)) thinOnlyOver = kThinStretched * lat.cell;
     }
     auto step = [&](float f) {
         if (!progress || progress(f)) return true;
@@ -2219,7 +2219,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         std::string why;
         Mesh out;
         try {
-            out = sparseVoxelSurface(mesh, resolution, 4, 3.0f, open, &why, step, allowSwap, &creases, keepThin);
+            out = sparseVoxelSurface(mesh, resolution, 4, 3.0f, open, &why, step, allowSwap, &creases, keepThin, thinOnlyOver);
         } catch (const std::bad_alloc&) {
             why = "Voxel Remesh at " + std::to_string(resolution) + " ran out of memory; the Part is unchanged. Lower the Resolution";
         }
@@ -2299,7 +2299,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     std::vector<int32_t> nearest;
     size_t sealedOpened = 0;
     const std::vector<float> field = insideDistanceFieldPolled(sided, grid, solid, 3.0f, {&stepFn, 0.25f, 0.6f}, stopped,
-                                                               g_creaseSnap ? &nearest : nullptr, &sealedOpened, keepThin, &creases.thinKept);
+                                                               g_creaseSnap ? &nearest : nullptr, &sealedOpened, keepThin, &creases.thinKept, thinOnlyOver);
     if (stopped) return {};
     std::vector<uint8_t>().swap(solid);
     if (!step(0.6f)) return {};

@@ -27,6 +27,14 @@ constexpr float kOnSurface = 1e-3f;
 // less (a needle, a horn tip, a blade edge): on a thick surface that sum is the neighbour's offset along the surface normal, at
 // least a cell. It is turned inside, kThinReach - its distance deep, so the part comes out at least about a cell across.
 constexpr float kThinReach = 0.75f, kThinSpan = 0.85f;
+// On a remesh result Keep Thin Parts acts only beside stretched triangles, one edge over this many cells (a spike pulled
+// since). The rest already had its turn: thickening it again, pass after pass, creeps and ends in self-intersections.
+constexpr float kThinStretched = 2.0f;
+inline bool hasEdgeOver(const Mesh& m, size_t t, float length) {
+    const glm::uvec3 v = m.triangles[t];
+    const glm::vec3 a = m.positions[v.x], b = m.positions[v.y], c = m.positions[v.z];
+    return glm::distance(a, b) > length || glm::distance(b, c) > length || glm::distance(c, a) > length;
+}
 
 struct CreaseReport {
     size_t creases = 0, fine = 0;
@@ -81,6 +89,6 @@ bool snapVoxelCreases(Mesh& m, const Mesh& source, const glm::vec3& origin, floa
 // is within RAM + the most swap, MemoryTier::NeedsSwap, and the person agreed).
 Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float band, bool checkClosed, std::string* error,
                         const std::function<bool(float)>& step, bool allowSwap = false, CreaseReport* creases = nullptr,
-                        bool keepThin = false);
+                        bool keepThin = false, float thinOnlyOver = 0.0f);
 
 } // namespace sf
