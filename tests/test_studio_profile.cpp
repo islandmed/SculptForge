@@ -199,4 +199,5 @@ TEST(studio_setup_counts_online_and_refused_profiles) {
     std::filesystem::remove(file);
     CHECK(startStudioMode("", file.string(), false).setup); // named but not there
     CHECK(!startStudioMode("", "", false).setup);           // no studio at all
+    CHECK(startStudioMode("", "", true).setup);             // --offline counts without a profile
 }

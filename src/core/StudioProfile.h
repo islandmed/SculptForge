@@ -74,7 +74,7 @@ bool isStudioBuild();
 struct StudioStart {
     bool active = false;       // studio mode is on (the network policy is offline)
     bool setup = false;        // this computer has a studio's setup: a studio.json named or found (read or refused), a
-                               // Studio build or a managed policy, offline or not
+                               // Studio build, --offline / SF_OFFLINE=1 or a managed policy, offline or not
     StudioProfile profile;     // when one was found
     std::vector<std::string> messages; // what to log (a broken profile, a pack that didn't install)
 };
