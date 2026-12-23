@@ -2364,6 +2364,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         const float kexp = std::exp2(2.0f * std::clamp(p.focal, -1.0f, 1.0f));
         std::vector<glm::vec3>& normals = mesh.normals;
         const bool wide = analytic && wideKernel && plane.wide4();
+        std::atomic<size_t> tookWide{0};
         poolFor(verts_.size(), [&](size_t begin, size_t end) {
             size_t i = begin;
             if (wide) // four vertices at once, each with the bits of the loop below (PlaneKernel::offsetAndNormal4)
@@ -2382,6 +2383,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
                     }
                     plane.offsetAndNormal4(xs, ns, out, ds);
                 }
+            if (wide) tookWide.fetch_add(i - begin, std::memory_order_relaxed);
             for (; i < end; ++i) {
                 const uint32_t v = verts_[i];
                 const glm::vec3 x = pos[v];
@@ -2408,6 +2410,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
                 if (len > 1e-20f && glm::dot(m, n) > 0.0f) normals[v] = m / len;
             }
         });
+        wideVertices += tookWide.load();
     }
 
     timings.offsetMs += lapMs(stage);

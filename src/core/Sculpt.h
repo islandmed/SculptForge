@@ -536,6 +536,7 @@ public:
     static constexpr bool kWideByDefault = false;
 #endif
     bool wideKernel = kWideByDefault;
+    size_t wideVertices = 0; // (how many vertices this sculptor's dabs took four at once: tests see that the loop ran)
     // A recipe's Drag (Palette Knife) carries the shape and leaves the vertices spread as they were (slideBack, #198). Off: the
     // vertices themselves travel with the stroke (0.13.x and before; the invariant tests compare the two shapes).
     // SF_DRAG_SLIDE=0: off (A/B).

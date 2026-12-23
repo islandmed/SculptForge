@@ -17,7 +17,7 @@ using namespace sf;
 
 namespace {
 
-Mesh wideStroke(const Mesh& head, BrushType type, float radius, bool invert, bool wide, int dabs) {
+Mesh wideStroke(const Mesh& head, BrushType type, float radius, bool invert, bool wide, int dabs, size_t& tookWide) {
     Document d = makeDoc(head);
     // Normals of zero length, and vertices put exactly on the first dab's rim and at its centre.
     for (size_t v = 0; v < d.mesh.vertexCount(); v += 977) d.mesh.normals[v] = glm::vec3(0.0f);
@@ -41,6 +41,7 @@ Mesh wideStroke(const Mesh& head, BrushType type, float radius, bool invert, boo
         d.sculptor.dab(d.mesh, d.bvh, type, p, Symmetry{});
     }
     Mesh m = d.mesh; // (the carried normals, before the end of the stroke makes them exact)
+    tookWide = d.sculptor.wideVertices;
     d.sculptor.endStroke();
     return m;
 }
@@ -63,14 +64,15 @@ TEST(kernel_four_at_once_has_the_bits_of_one_by_one) {
                 Sculptor::kWideByDefault ? "yes" : "no (one by one)");
     for (BrushType type : {BrushType::Standard, BrushType::Clay})
         for (bool invert : {false, true}) {
-            const Mesh one = wideStroke(head, type, 0.8f, invert, false, 6);
-            const Mesh four = wideStroke(head, type, 0.8f, invert, true, 6);
+            size_t tookOne = 0, tookFour = 0;
+            const Mesh one = wideStroke(head, type, 0.8f, invert, false, 6, tookOne);
+            const Mesh four = wideStroke(head, type, 0.8f, invert, true, 6, tookFour);
             const size_t diff = differing(one, four);
             std::printf("  %-9s%s: %zu vertices differ in a bit (four at once / one by one)\n", brushName(type), invert ? " inverted" : "", diff);
             CHECK(diff == 0);
-            const size_t moved = differing(one, head);
-            std::printf("            (%zu vertices moved)\n", moved);
-            CHECK(moved > 2 * Sculptor::kAdaptiveMinVertices); // (the dabs were big ones: the loop under test ran)
+            std::printf("            (%zu vertices taken four at once, %zu with the loop off; %zu moved)\n", tookFour, tookOne, differing(one, head));
+            CHECK(tookFour > 2 * Sculptor::kAdaptiveMinVertices); // (the loop under test ran, on big dabs)
+            CHECK(tookOne == 0);
         }
     CHECK(PlaneKernel::kHasWide4);                     // (this compiler takes the four-at-once path: GCC or Clang, SSE2 or ARM64)
 }
