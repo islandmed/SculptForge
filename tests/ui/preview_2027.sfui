@@ -46,18 +46,18 @@ expect_value p27_flyout == 1
 click "##shelf2027.flyout.close"
 wait_idle 5
 expect_value p27_flyout == -1
-# A press that drags onto a brush picks it (Move > the second one, Nudge).
-# (p27_item1_dx / _dy: from the Move tile to Nudge, the flyout's second row, read from the app.)
+# A press that drags onto a brush picks it (Move > the second one, Move Surface).
+# (p27_item1_dx / _dy: from the Move tile to Move Surface, the flyout's second row, read from the app.)
 run ui_2027 flyout=move
 wait_idle 5
 expect_value p27_item1_dx == 226
-expect_value p27_item1_dy == 43
+expect_value p27_item1_dy == -5
 run ui_2027 flyout=none
 wait_idle 5
-drag_item "##shelf2027.move" 226 43 0.6
+drag_item "##shelf2027.move" 226 -5 0.6
 wait_idle 5
 expect_value p27_flyout == -1
-expect_value main_brush == 13
+expect_value main_brush == 23
 # Inflate has no variants: one click picks it.
 click "##shelf2027.inflate"
 wait_idle 5

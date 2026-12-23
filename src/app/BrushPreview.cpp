@@ -262,8 +262,21 @@ std::unique_ptr<Mesh> sculptBrushPreview(const BrushRecipe* recipe, int type, co
         stroke(d, nullptr, bt, arc(0.0f, 0.42f, 0.62f, kPi * 1.18f, kPi * 1.82f), 0.17f, 1.0f);
         stroke(d, nullptr, bt, arc(0.0f, 0.42f, 0.62f, kPi * 1.18f, kPi * 1.82f), 0.17f, 1.0f);
         break;
-    case BrushType::MoveSurface:
-    case BrushType::MoveGroup:
+    case BrushType::MoveSurface: // two stubs side by side, one pulled away: its neighbour stays
+        stroke(d, nullptr, BrushType::Move, line({-0.26f, 0.62f, 2.0f}, {-0.32f, 1.0f, 2.0f}), 0.24f, 1.0f, false);
+        stroke(d, nullptr, BrushType::Move, line({0.26f, 0.62f, 2.0f}, {0.32f, 1.0f, 2.0f}), 0.24f, 1.0f, false);
+        stroke(d, nullptr, bt, line({-0.31f, 0.95f, 2.0f}, {-0.75f, 0.92f, 2.0f}), 0.45f, 1.0f, false);
+        break;
+    case BrushType::MoveGroup: { // the left half is its own face group: the pull ends in a clean step at its border
+        Mesh& m = d.mesh;
+        m.facegroups.resize(m.triangles.size());
+        for (size_t t = 0; t < m.triangles.size(); ++t) {
+            const glm::uvec3 c = m.triangles[t];
+            m.facegroups[t] = m.positions[c.x].x + m.positions[c.y].x + m.positions[c.z].x < 0.0f ? 1u : 0u;
+        }
+        stroke(d, nullptr, bt, line({-0.2f, 0.62f, 2.0f}, {-0.26f, 1.02f, 2.0f}), 0.55f, 1.0f, false);
+        break;
+    }
     case BrushType::Move: // the silhouette pulled out into a broad soft lobe on the upper left
         stroke(d, nullptr, bt, line({-0.5f, 0.45f, 2.0f}, {-0.78f, 0.72f, 2.0f}), 0.5f, 1.0f, false);
         break;
