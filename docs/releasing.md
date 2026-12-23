@@ -222,8 +222,8 @@ untrusted root and requires the signer, and such a run can never be promoted (no
 `release.sh --stage` and `verify_staged.py` refuse the test certificate anyway).
 
 **Only the Windows packages of a branch**, to try them on a PC: `gh workflow run packages.yml --ref <branch> -f only=windows` (one job
-instead of all platforms; the run is named "Packages, Windows only, <branch>"). Refused on `main`, `staging` and tags, and never
-promotable: a release takes only staging and main pushes, and `release.yml`'s `promote_run` wants the run's green "Record checksums" job, which needs every platform.
+instead of all platforms; the run is named "Packages, Windows only, <branch>"). Such a trial build is never
+attested, signed or cached (check_workflows.py). Refused on `main`, `staging` and tags, and never promotable: a release takes only staging and main pushes, and `release.yml`'s `promote_run` wants the run's green "Record checksums" job, which needs every platform.
 
 **One-time setup in SignPath (the maintainer; the workflow only submits requests).** In the SculptForge organization:
 0. Install the **SignPath GitHub App** (github.com/apps/signpath) on this repository only. Without it every request fails
