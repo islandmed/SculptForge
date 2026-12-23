@@ -320,8 +320,8 @@ void App::drawTargetQuads(bool compact) {
 
 void App::drawVoxelResolution(bool compact) {
     voxelResolution_ = std::clamp(voxelResolution_, kVoxelResolutionMin, kVoxelResolutionMax);
-    // Two thirds of the travel for 32-512 (the everyday range keeps its precision), a sixth each for 528-2048 and
-    // 2112-4096. Ctrl+click or a double-click types a number.
+    // The travel (core/Voxel.cpp): 4-31 first (log), then 32-512 on most of it, 528-2048 and 2112-4096 at the end. Ctrl+click types a
+    // number (so does a double-click, like every slider), and the presets below jump to Coarse / Medium / Fine / Very fine (Medium is 200, the default).
     if (!compact) ImGui::SetNextItemWidth(-1);
     const bool grab = !compact && beginShelfGrab();
     float t = voxelSliderFromResolution(voxelResolution_);
@@ -329,6 +329,7 @@ void App::drawVoxelResolution(bool compact) {
     if (const size_t at = label.find("%d"); at != std::string::npos) label.replace(at, 2, std::to_string(voxelResolution_));
     const int before = voxelResolution_;
     if (ui::SliderInside("##voxres", &t, 0.0f, 1.0f, label.c_str(), ImGuiSliderFlags_NoInput)) voxelResolution_ = voxelResolutionFromSlider(t);
+    const ImVec2 sliderMin = ImGui::GetItemRectMin(); // (the typed field opens just above it: never over the preset buttons below)
     if (grab) {
         endShelfGrab("##voxresgrab", "widget.voxel_resolution", "Voxel Resolution");
     } else if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -346,12 +347,15 @@ void App::drawVoxelResolution(bool compact) {
         }
     }
     ui::HelpText("Resolution", nullptr,
-                 "Voxels across the model, 32 to 4096: higher keeps more detail and makes more triangles (about 4x "
-                 "for each doubling). The line under it estimates the result. Above 512 a remesh can make tens of "
-                 "millions of triangles and take minutes; it asks once first. If it needs more than the free memory it "
+                 "Voxels across the model, 4 to 4096: higher keeps more detail and makes more triangles (about 4x "
+                 "for each doubling). 4 to 16 gives about 100 to 2,000 triangles to start a sculpt from; a loose "
+                 "piece smaller than a voxel can vanish (the status line says so). The buttons under it jump to "
+                 "Coarse, Medium, Fine and Very fine. The line under the buttons estimates the result. Above 512 a remesh can "
+                 "make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it "
                  "asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. "
-                 "Ctrl+click to type a value.",
+                 "Ctrl+click or double-click to type a value; Medium goes back to 200.",
                  "Tool > Remesh");
+    ImGui::SetNextWindowPos(ImVec2(sliderMin.x, sliderMin.y - 2.0f * uiScale_), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     if (ImGui::BeginPopup("##voxrestype")) {
         ImGui::SetNextItemWidth(120.0f * uiScale_);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
@@ -365,6 +369,20 @@ void App::drawVoxelResolution(bool compact) {
         ImGui::EndPopup();
     }
     if (voxelResolution_ <= kVoxelDenseMax) voxelHighResOk_ = false; // (asks again on the next trip above 512)
+    if (!compact) { // presets: one click to a starting point (the same with a pen or a finger as a mouse)
+        struct Preset { const char* label; int resolution; const char* id; };
+        const Preset presets[] = {{tr("Coarse"), 16, "##voxpreset.coarse"}, {tr("Medium"), kVoxelResolutionDefault, "##voxpreset.medium"},
+                                  {tr("Fine"), 512, "##voxpreset.fine"}, {tr("Very fine"), 1024, "##voxpreset.veryfine"}};
+        const ImGuiStyle& st = ImGui::GetStyle();
+        const float w = (ImGui::GetContentRegionAvail().x - st.ItemSpacing.x * 3.0f) / 4.0f;
+        for (int i = 0; i < 4; ++i) {
+            if (i) ImGui::SameLine();
+            const bool on = voxelResolution_ == presets[i].resolution;
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, theme::ink(theme::brand));
+            if (ImGui::Button((std::string(presets[i].label) + presets[i].id).c_str(), ImVec2(w, 0))) voxelResolution_ = presets[i].resolution;
+            if (on) ImGui::PopStyleColor();
+        }
+    }
     if (compact || doc_.mesh.triangleCount() == 0) return;
     const VoxelRemeshEstimate& e = voxelEstimate();
     const std::string tris = formatTriangles(e.triangles);
@@ -604,7 +622,9 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
 }
 
 void App::pollVoxelRemesh() {
-    // Remesh after each stroke: a stretching stroke asks; the remesh starts once no stroke or job is in the way.
+    // Remesh after each stroke: a stretching stroke asks; the remesh starts once no stroke or job is in the way. It is for
+    // the Part of that stroke: with another one active by then it is dropped.
+    if (autoRemeshDue_ && autoRemeshPart_ != doc_.activePartInfo().id) autoRemeshDue_ = false;
     if (autoRemeshDue_ && !voxelRemesh_ && !jobWaitsForStroke()) {
         autoRemeshDue_ = false;
         quickRemesh(RemeshTrigger::AfterStroke);
@@ -623,7 +643,14 @@ void App::pollVoxelRemesh() {
         status_ = *job->error;
         return;
     }
-    if (job->trigger != RemeshTrigger::Button && doc_.undo.revision() != job->revision) {
+    int index = -1; // the Part it was asked for, active or not
+    for (int i = 0; i < doc_.partCount(); ++i)
+        if (doc_.parts[size_t(i)].id == job->part) index = i;
+    if (job->trigger != RemeshTrigger::Button && index >= 0 && doc_.partUndo(index).revision() != job->revision) {
+        if (index != doc_.activePart) { // (a remesh starts on the active Part)
+            status_ = std::string(name) + "stopped, its Part changed and another Part is active now";
+            return;
+        }
         // Sculpted (or undone) while it ran: landing would throw that work away, so it remeshes the Part as it is now.
         // Twice at most in a row (Quick Remesh is on by default since 0.14.0): a key pressed by mistake mid-stroke must
         // not keep the computer remeshing for as long as the sculpting goes on.
@@ -636,9 +663,6 @@ void App::pollVoxelRemesh() {
         startVoxelRemesh(job->trigger);
         return;
     }
-    int index = -1;
-    for (int i = 0; i < doc_.partCount(); ++i)
-        if (doc_.parts[size_t(i)].id == job->part) index = i;
     if (index < 0 || doc_.partMesh(index).triangleCount() != job->triangles) {
         status_ = "Voxel Remesh skipped: the Part changed while it was being remeshed";
         return;
@@ -714,7 +738,10 @@ void App::strokeEndedForRemesh(const UndoRecord& stroke) {
         return;
     }
     lastStrokeStretched_ = s.stretched;
-    if (stretchWantsRemesh(s)) autoRemeshDue_ = true; // pollVoxelRemesh starts it once nothing is in the way
+    if (stretchWantsRemesh(s)) { // pollVoxelRemesh starts it once nothing is in the way
+        autoRemeshDue_ = true;
+        autoRemeshPart_ = part;
+    }
 }
 
 // "Remesh after each stroke" passed over this Part: why, and the way out (Quick Remesh's key, else the Remesh button).

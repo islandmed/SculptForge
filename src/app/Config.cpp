@@ -781,7 +781,7 @@ void App::initActions() {
 
     // --- The shortcuts SculptForge always had (unchanged meaning) ---
     add("edit.undo", "Undo", "Edit", "Ctrl+Z", [this] { runCommand("undo"); }, ICON_LC_UNDO_2, "undo", nullptr,
-        [this] { return doc_.undo.canUndo(); });
+        [this] { return undoAvailable(); });
     add("edit.redo", "Redo", "Edit", "Ctrl+Shift+Z / Ctrl+Y", [this] { runCommand("redo"); }, ICON_LC_REDO_2, "redo", nullptr,
         [this] { return doc_.canRedo(); });
     // Subdivide bakes: it keeps no levels, and on a Part with levels it removes them. Named and placed apart from

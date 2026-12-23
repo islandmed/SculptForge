@@ -163,7 +163,6 @@ const update::Install& App::updateInstall() {
         } else if (std::string(kind) == "pacman") {
             t.kind = update::InstallKind::PackageManager;
             t.manager = "pacman";
-            t.command = "yay -Syu sculptforge";
         } else if (std::string(kind) == "macapp") {
             t.kind = update::InstallKind::MacApp;
             t.target = "/Applications/SculptForge.app";

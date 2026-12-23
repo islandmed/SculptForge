@@ -1,8 +1,12 @@
 name: Packages
+run-name: ${{ inputs.only == 'windows' && format('Packages, Windows only, {0}', github.ref_name) || '' }}
 
 # The release packages (.deb, AppImage, .tar.gz, Flatpak, .rpm and VFX Reference Platform tarballs, .dmg, Windows
-# installer and .zip), each built and tested exactly as a release ships them. It runs on every push to staging and main,
-# so a tagged release promotes those packages instead of building them again (.github/workflows/release.yml);
+# installer and .zip), each built and tested exactly as a release ships them. It runs on every push to staging (a release
+# stage or a batch), so a tagged release promotes those packages instead of building them again (.github/workflows/release.yml),
+# and once a night on main's tip: the check that packaging still works between releases, and the run that saves the compiler
+# caches. A nightly run is never promoted (staged_run.py takes pushes only). A push to main builds no packages (12-22: 29 runs
+# and 5500 job-minutes on 12-20, for packages nobody took);
 # release.yml also calls it to build from the tag (--rebuild).
 #
 # Build once: job reuse computes the push's build-input key (tools/release/build_key.py: a hash of every file that goes
@@ -27,8 +31,10 @@ name: Packages
 # tools/release/check_workflows.py). Everything else about signing is in that job.
 
 on:
+  schedule:
+    - cron: '23 10 * * *' # main's tip, after the evening's landings and hours before the daily cut
   push:
-    branches: [main, staging] # staging: the merge queue's batch, the release's packages (built once, promoted unchanged)
+    branches: [staging] # the merge queue's batch, the release's packages (built once, promoted unchanged)
     # No paths: job reuse skips the builds when nothing that goes into the packages changed (tools/release/build_inputs.txt).
   workflow_dispatch:
     inputs:
@@ -36,6 +42,11 @@ on:
         description: Sign this run's Windows packages with SignPath's TEST policy (self-signed cert; never promotable, never for release)
         type: boolean
         default: false
+      only:
+        description: windows = only the Windows installer and .zip of a branch, to try them on a PC (55 of about 446 job-minutes; refused on main, staging and tags; never promotable)
+        type: choice
+        options: [all, windows]
+        default: all
   workflow_call:
     inputs:
       ref:
@@ -54,10 +65,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: packages-${{ inputs.ref || github.ref }}
-  # main never cancels a build in progress: with no paths: filter every push runs, and a website push (the queue page
-  # merges often) would cancel the build of the app change before it; the newer run waits, then reuses that build.
-  # (Waiting runs still replace each other: the newest push is the one checked.) A newer staging batch supersedes.
+  group: packages-${{ inputs.ref || github.ref }}${{ inputs.only == 'windows' && '-windows' || '' }}
+  # A run on main (the nightly) is never cancelled. A newer staging batch supersedes.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -78,9 +87,10 @@ jobs:
     # The packages of an earlier green run on a maintainer's push to main or staging whose build inputs are byte for
     # byte this commit's (tools/release/staged_run.py: the same SHA, or the same tools/release/build_key.py key): reused,
     # not rebuilt, and the release promotes that run. Only runs older than this one count, so two runs never wait for
-    # each other; one in progress is waited for. Failed, cancelled, expired or none: build. Dispatches and tags build.
+    # each other; one in progress is waited for. Failed, cancelled, expired or none: build. Dispatches and tags build. The nightly
+    # reuses a staging run too: main unchanged since the last stage builds nothing.
     name: Reuse an earlier build of the same inputs
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/staging') || (github.event_name == 'schedule' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     permissions:
@@ -115,7 +125,7 @@ jobs:
   linux:
     name: Linux ${{ matrix.arch }} (.deb, AppImage, .tar.gz)
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     permissions: # the attestation: a signed statement of what this run built
       contents: read
       id-token: write
@@ -221,7 +231,7 @@ jobs:
   flatpak:
     name: Flatpak ${{ matrix.arch }}
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     permissions: # the attestation: a signed statement of what this run built
       contents: read
       id-token: write
@@ -285,7 +295,7 @@ jobs:
   vfx:
     name: ${{ matrix.label }} ${{ matrix.arch }}
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     permissions: # the attestation: a signed statement of what this run built
       contents: read
       id-token: write
@@ -398,7 +408,7 @@ jobs:
   macos:
     name: macOS (universal .dmg)
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     permissions: # the attestation: a signed statement of what this run built
       contents: read
       id-token: write
@@ -543,6 +553,9 @@ jobs:
       SIGN: ${{ (vars.SIGNING == 'signpath' && (github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && inputs.sign_test == true) }}
       SIGN_POLICY: ${{ (github.event_name == 'workflow_dispatch' && inputs.sign_test == true) && (vars.SIGNPATH_TEST_POLICY_SLUG || 'test-signing') || vars.SIGNPATH_SIGNING_POLICY_SLUG }}
     steps:
+      - name: Windows only is for branches (a release needs every platform)
+        if: inputs.only == 'windows' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || !startsWith(github.ref, 'refs/heads/'))
+        run: throw "only=windows is refused on main, staging and tags"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: '${{ env.REF }}' }
       - name: Downloads (cmake/Fetch.cmake's archives and pinned tools, kept by hash by tools/ci/fetch.sh)
@@ -669,6 +682,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the signed sculptforge-cli.exe does not start" }
       - name: Package
         run: cd build && cpack -C Release -G "NSIS;ZIP"
+      - name: Static DLL imports of the built programs (Windows N has no Media Foundation)
+        run: python tools/ci/check_pe_imports.py build/Release/sculptforge.exe build/Release/sculptforge-cli.exe
       - name: Product name and version in the installer
         shell: pwsh
         run: ./tools/ci/check_pe_metadata.ps1 -Path (Get-ChildItem build\SculptForge-*-windows-*.exe).FullName
@@ -809,7 +824,7 @@ jobs:
     # holds the app's release (continue-on-error; job pypi then publishes nothing).
     name: Python wheels ${{ matrix.name }}
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     continue-on-error: true
     permissions: # the attestation: a signed statement of what this run built
       contents: read

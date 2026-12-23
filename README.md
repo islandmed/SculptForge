@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.21:</strong> on Android your sculpt is saved the moment you switch away and comes back as it was (<a href="https://sculptforge.app/guide/projects.html#autosave-and-crash-recovery">how it works</a>)
+  <strong>New in 0.16.23:</strong> Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target (<a href="https://sculptforge.app/guide/geometry.html#voxel-remesh">how it works</a>)
 </p>
 
 <p align="center">

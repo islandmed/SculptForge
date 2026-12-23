@@ -7,12 +7,12 @@
 #include "core/BrushAlpha.h"
 #include "core/BrushRecipe.h"
 #include "core/EdgeSelect.h"
+#include "core/GnmHeadParams.h"
 #include "core/Json.h"
 #include "core/Mesh.h"
 #include "core/PartArray.h"
 #include "core/PartGlass.h"
 #include "core/PolyMode.h"
-#include <tuple>
 #include "core/PrimitiveKit.h"
 #include "core/QRemeshGuides.h"
 #include "core/Reference.h"
@@ -25,8 +25,11 @@
 #include "core/Uv.h"
 #include "core/Vdm.h"
 
+#include <functional>
 #include <map>
+#include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace sf {
@@ -173,6 +176,9 @@ struct PartStep {
     // With `isName` it instead renamed Part `id` (Document::renamePart): `name` holds the other name (swapped like `transform`).
     bool isName = false;
     std::string name;
+    // Set when the step deleted Part `id` while it was the active one (Document::removePartUndoable): undo makes it the active
+    // Part again (undoOnce), and Redo goes back to the Part that was active then.
+    bool wasActive = false;
     // With `isFollow` it instead changed the Mirror Copy `id`'s follow flag (Document::setMirrorFollow): `follow` holds the other
     // flag and `transform` the copy's other transform (Re-mirror snaps it), both swapped like `transform` above.
     bool isFollow = false;
@@ -191,10 +197,18 @@ struct ExtractPreview {
 // structure and edit history. UI-independent so it can be driven by tests,
 // scripts or an AI assistant through the command registry.
 struct Document {
+    std::optional<ParametricHead> parametricHead; // the Parametric Head sliders (core/GnmHead.h), saved with the project
     // The active Part's working data (see Part).
     Mesh mesh;
     BVH bvh;
     UndoStack undo;
+    // Which history this is: a new number (never repeated, whatever other Documents do: a file import has a scratch one of its
+    // own) whenever the history is cleared (a new scene, an open), so marks made before it know their steps are gone.
+    uint64_t historyEpoch = nextUndoSeq();
+    void clearHistory() {
+        undo.clear();
+        historyEpoch = nextUndoSeq();
+    }
     std::vector<std::pair<std::string, HistoryMark>> checkpoints; // named places in the history (MCP checkpoint_save)
     Sculptor sculptor;
     std::string path; // empty until saved/loaded
@@ -335,6 +349,10 @@ struct Document {
     // removePart as one undo step (in the history of the Part that is active afterwards): undo puts the Part back with its
     // data, its own history, its place in the list and its folder. The step holds the mesh until the history lets it go.
     bool removePartUndoable(int i, const std::string& label = "Delete Part");
+    // Runs `change` (which may only show or hide Parts and set their Solo memory) and records what it changed as ONE undo step
+    // in the active Part's history (isVisibility): undo and redo swap every changed Part's state. A change that leaves
+    // everything as it was records nothing. Returns whether anything changed.
+    bool editVisibility(const std::string& label, const std::function<void()>& change);
     // Renames Part `i` to exactly `name` (callers make it unique), as one undo step in the active Part's history.
     void renamePart(int i, const std::string& name, const std::string& label = "Rename Part");
     // Records that Part `at` was just added (addPart), as one undo step in the active Part's history: undo takes it away,
@@ -355,14 +373,34 @@ struct Document {
     // A Part that undo took away along with its own history (Make Boolean Mesh: the step is in the new Part's history
     // and undo makes `activeId` active): the step Redo brings back from there. Valid while that Part's history is
     // as undo left it (`revision`); undoOnce sets it, redoOnce uses it.
+    // Where a history stands.
+    struct StackMark { // (not the revision: that also counts the undo and redo that bring a history back here)
+        uint64_t top = 0, redoTop = 0;
+        size_t redos = 0;
+        bool operator==(const StackMark&) const = default;
+    };
+    static StackMark stackMark(const UndoStack& u) {
+        return {u.topSeq(), u.redoCount() ? u.redoStep(0)->seq : 0, u.redoCount()};
+    }
     struct AwayRedo {
         std::shared_ptr<PartStep> step;
         uint32_t activeId = 0;
-        uint64_t revision = 0;
+        StackMark at; // that Part's history then: its own undo and redo in between comes back to it, new work does not
     } awayRedo;
     // Older ones, when one undo walk (a batch) took several made Parts away: each is the newest again once the one above it
     // is back (redoOnce). The most recent 64 are kept; each holds its Part.
     std::vector<AwayRedo> awayRedoBelow;
+    // Undo of a deleted active Part makes it the active Part again (PartStep::wasActive); the step stays in the history of the
+    // Part that was active then (`backId`). While both histories stand where they stood then (`restored`, `back`: their own
+    // undo and redo in between comes back to it, new work does not), Redo goes back to `backId` first. undoOnce sets it,
+    // redoOnce uses it.
+    struct RedoSwitch {
+        uint32_t restoredId = 0, backId = 0;
+        StackMark restored, back;
+    } redoSwitch;
+    // Older ones, when one undo walk brought back several deleted Parts: each is the newest once the one above it is redone.
+    std::vector<RedoSwitch> redoSwitchBelow;
+    bool redoSwitchValid() const;
     // Whether Redo has a step: the active Part's own, or the made Part undo took away (awayRedo).
     bool canRedo() const;
     const std::string& redoLabel() const;

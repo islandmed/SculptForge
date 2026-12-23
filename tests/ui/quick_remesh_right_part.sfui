@@ -1,0 +1,94 @@
+# A quick remesh works on the Part it was asked for. Picking (or being left with) another Part while it runs must never remesh
+# that one: not when the job ends, not when its own Part was sculpted or deleted meanwhile, not for a stroke's own remesh.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+key f
+camera 0 0
+click "Remesh##tool.remesh"
+double_click "##voxres"
+type_here 320
+key enter
+expect_value voxel_resolution == 320
+run mask_clear
+expect_value masked == 0
+click "Quick Remesh##remesh.quick"
+expect_value quick_remesh == 1
+run part_append type=cube name=Box
+# (Strokes on the Box: its count of undo steps must differ from the other Part's, or a mix-up of the two goes unseen.)
+run part_visibility index=0 visible=false
+click "Standard##brush.standard"
+stroke 0.45 0.5 0.55 0.5
+stroke 0.45 0.55 0.55 0.55
+stroke 0.45 0.45 0.55 0.45
+stroke 0.5 0.45 0.5 0.55
+expect_value undo_steps >= 5
+run part_visibility index=0 visible=true
+remember triangles box
+remember undo_steps box_steps
+snapshot
+run part_select index=0
+wait_idle 60
+remember triangles before
+
+# Another Part picked while it runs: it lands on its own Part, one undo step there; the picked one keeps every vertex.
+key shift+r
+expect_value voxel_remesh_running == 1
+run part_select index=1
+wait_idle 60
+expect_value active_part == 1
+expect_value triangles == $box
+expect_value undo_steps == $box_steps
+expect_value moved_exact == 0
+run part_select index=0
+expect_value triangles != $before
+key ctrl+z
+expect_value triangles == $before
+
+# Its own Part sculpted while it runs, then another one picked: nothing lands, it doesn't start on the picked one.
+key shift+r
+stroke 0.6 0.5 0.7 0.42
+run part_select index=1
+wait_idle 60
+expect_value triangles == $box
+expect_value undo_steps == $box_steps
+expect_value moved_exact == 0
+run part_select index=0
+
+# Remesh after each stroke, two stretching strokes, then another Part picked: neither the job nor the second stroke's
+# own remesh may go to the picked one.
+click "Remesh after each stroke##remesh.after_stroke"
+expect_value remesh_after_stroke == 1
+click "Move##brush.move"
+wait_idle 60
+stroke 0.6 0.5 0.8 0.3
+expect_value stroke_stretched > 0
+stroke 0.45 0.55 0.25 0.75
+run part_select index=1
+wait_idle 60
+wait 0.5
+wait_idle 60
+expect_value triangles == $box
+expect_value undo_steps == $box_steps
+expect_value moved_exact == 0
+click "Remesh after each stroke##remesh.after_stroke"
+run part_select index=0
+wait_idle 60
+
+# Its own Part deleted while it runs: the one that is active then stays as it is.
+key shift+r
+expect_value voxel_remesh_running == 1
+run part_delete index=0
+wait_idle 60
+expect_value triangles == $box
+expect_value moved_exact == 0
+
+# Another project opened while it runs: that project's Part stays as it is.
+run save_project path=sf_ui_right_part.sfproj
+run subdivide
+expect_value triangles != $box
+key shift+r
+expect_value voxel_remesh_running == 1
+run open path=sf_ui_right_part.sfproj
+wait_idle 60
+expect_value triangles == $box
+expect_value moved_exact == 0

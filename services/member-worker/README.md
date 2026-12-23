@@ -12,7 +12,7 @@ the public key compiled into it. Design and threat model: [docs/design/member-si
 | `POST /v1/devices/remove` | the same fields plus `remove` (a device id from the 409), signed by the new device → signs that device out (a signed-out device can't) |
 | `POST /v1/report` | the weekly private report (onboarding tool, enrol key): attempts past the device limit and sign-outs per member, last 7 days; op `yearly`: puts on record who has paid for a year (a dry run unless `apply` is true; counts only) |
 | `POST /v1/enrol` | the onboarding tool registers a member's code: `{"payload","sig"}`, Ed25519 under the enrol key, at most 5 minutes old, each nonce once; one code per member, a new one replaces the old, which stays refused |
-| `POST /v1/apk` | the members page's form (`code`) → `303` to a link of ours signed for 5 minutes (`GET /v1/apk/file`: the APK streamed from the R2 bucket), or back to the page with `?e=code\|busy\|none\|down`. Without the bucket: GitHub's short-lived URL on the latest members' release |
+| `POST /v1/apk` | the members page's form (`code`) → `303` to a link of ours signed for 5 minutes (`GET /v1/apk/file`: the APK streamed from the R2 bucket), or back to the page with `?e=code\|wait\|busy\|none\|down` (`wait`: too many wrong tries from this address; `busy`: this code's downloads today). Without the bucket: GitHub's short-lived URL on the latest members' release |
 
 What it keeps (one SQLite Durable Object): per code, SHA-256 of the code, the member's billing customer id, a random
 opaque id that goes into tokens, and for its signed-in devices (up to the device limit) the install hash, the device's public key, its model and the
@@ -26,8 +26,11 @@ A refund or dispute on the latest charge, or on any charge of the current period
 membership like a cancellation. That includes a goodwill or partial refund: access ends until the next paid period. Every refusal (unknown code, membership
 ended, code replaced, device signed out) is the same signed refusal after the same
 minimum time, so the answer doesn't tell a guesser which it was. Limits: 10 requests per IP per minute and 100 a day, 30
-per code a day, 1 per install a minute, 5 APK downloads per code a day; 5 unknown codes from one IP in an hour block it
-for a day; 10 device sign-outs per code a day.
+per code a day, 1 per install a minute, 5 APK downloads per code a day, 10 device sign-outs per code a day; more than 10
+unknown codes from one IP in an hour: it waits 15 minutes, and again after each further one. The limits per IP hold for unknown
+codes only: a member's present code, a good download link (20 fetches per link) and a good signed request of the onboarding tool
+are never held back by the address they come from. The enrol key has its own limit, 200 enrol and rotate requests a day over all
+addresses (`enrolDay` in `LIMITS`): reissuing everybody's codes at once needs it raised first.
 
 ## Device limit
 

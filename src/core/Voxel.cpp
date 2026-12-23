@@ -1849,20 +1849,27 @@ int g_sparseAbove = kVoxelDenseMax;
 
 void setVoxelSparseAbove(int resolution) { g_sparseAbove = resolution; }
 
+namespace {
+// The slider's stretches: [0, kT0] is 4-32 (geometric), up to kT1 is 32-512 (linear), the rest 512-4096 (geometric: three octaves, so the
+// right end moves the number by steps a hand can place; the buttons jump further).
+constexpr float kT0 = 0.10f, kT1 = 0.62f;
+} // namespace
+
 int voxelResolutionFromSlider(float t) {
     t = std::clamp(t, 0.0f, 1.0f);
-    const float a = 2.0f / 3.0f, b = 5.0f / 6.0f;
-    if (t <= a) return int(std::lround(32.0f + (t / a) * float(kVoxelDenseMax - 32)));
-    if (t <= b) return std::clamp(int(std::lround((512.0f + (t - a) / (b - a) * 1536.0f) / 16.0f)) * 16, 528, 2048);
-    return std::clamp(int(std::lround((2048.0f + (t - b) / (1.0f - b) * 2048.0f) / 64.0f)) * 64, 2112, kVoxelResolutionMax);
+    if (t < kT0) return std::clamp(int(std::lround(float(kVoxelResolutionMin) * std::pow(float(kVoxelEverydayMin) / kVoxelResolutionMin, t / kT0))),
+                                   kVoxelResolutionMin, kVoxelEverydayMin - 1);
+    if (t <= kT1) return int(std::lround(32.0f + ((t - kT0) / (kT1 - kT0)) * float(kVoxelDenseMax - 32)));
+    const float r = float(kVoxelDenseMax) * std::pow(float(kVoxelResolutionMax) / kVoxelDenseMax, (t - kT1) / (1.0f - kT1));
+    const int step = r > 2048.0f ? 64 : 16;
+    return std::clamp(int(std::lround(r / float(step))) * step, 528, kVoxelResolutionMax);
 }
 
 float voxelSliderFromResolution(int r) {
     r = std::clamp(r, kVoxelResolutionMin, kVoxelResolutionMax);
-    const float a = 2.0f / 3.0f, b = 5.0f / 6.0f;
-    if (r <= kVoxelDenseMax) return float(r - 32) / float(kVoxelDenseMax - 32) * a;
-    if (r <= 2048) return a + float(r - 512) / 1536.0f * (b - a);
-    return b + float(r - 2048) / 2048.0f * (1.0f - b);
+    if (r < kVoxelEverydayMin) return kT0 * std::log(float(r) / kVoxelResolutionMin) / std::log(float(kVoxelEverydayMin) / kVoxelResolutionMin);
+    if (r <= kVoxelDenseMax) return kT0 + float(r - 32) / float(kVoxelDenseMax - 32) * (kT1 - kT0);
+    return kT1 + (1.0f - kT1) * std::log(float(r) / kVoxelDenseMax) / std::log(float(kVoxelResolutionMax) / kVoxelDenseMax);
 }
 
 double surfaceArea(const Mesh& mesh) {
@@ -2041,6 +2048,42 @@ void noteFineCreases(const Mesh& mesh, int resolution, const CreaseReport& r, Vo
     notes->creaseTriangles = e.triangles;
 }
 
+// How many loose pieces of `mesh` (joined by shared points) are gone from `out`: no wider than two voxels and no result surface
+// within a voxel and a half. A coarse remesh can't hold a piece smaller than its voxels; the status says so rather than leaving
+// a person to hunt for what vanished. Only at a Resolution of 128 or less (a finer one loses specks nobody asked about, and the
+// tree over the result would cost more than the remesh).
+void noteLostPieces(const Mesh& mesh, const Mesh& out, int resolution, VoxelRemeshNotes* notes) {
+    if (!notes || resolution > 128 || out.triangleCount() == 0 || mesh.triangleCount() == 0) return;
+    VoxelLattice lattice;
+    if (!voxelLattice(mesh.bounds(), resolution, 4, lattice)) return;
+    const size_t nv = mesh.positions.size();
+    std::vector<uint32_t> root(nv);
+    std::iota(root.begin(), root.end(), 0u);
+    auto find = [&](uint32_t v) {
+        while (root[v] != v) v = root[v] = root[root[v]];
+        return v;
+    };
+    for (const glm::uvec3& t : mesh.triangles) {
+        const uint32_t a = find(t.x);
+        const uint32_t b = find(t.y), c = find(t.z);
+        root[b] = a;
+        root[find(c)] = a;
+    }
+    std::unordered_map<uint32_t, AABB> pieces;
+    for (const glm::uvec3& t : mesh.triangles) {
+        AABB& box = pieces[find(t.x)];
+        for (int k = 0; k < 3; ++k) box.expand(mesh.positions[t[k]]);
+    }
+    TriangleBVH bvh;
+    for (const auto& [r, box] : pieces) {
+        const glm::vec3 e = box.extent();
+        if (std::max({e.x, e.y, e.z}) > 2.0f * lattice.cell) continue;
+        if (bvh.empty()) bvh.build(out);
+        SurfaceHit hit;
+        if (!bvh.closestPoint(box.center(), 1.5f * lattice.cell + 0.5f * glm::length(e), hit)) ++notes->lostPieces;
+    }
+}
+
 // The surface nets of a very ragged Part can leave a few open edges where sealed gaps touch (cells of several pieces): a remesh is
 // a closed solid, so they are capped here, plainly (no new points beyond the caps' own, the voxels have smoothed everything).
 void sealResidualHoles(Mesh& out) {
@@ -2145,6 +2188,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         if (open) sealResidualHoles(out);
         noteFineCreases(mesh, resolution, creases, notes);
         if (!step(0.9f)) return {};
+        noteLostPieces(mesh, out, resolution, notes);
         transferRemeshPaint(source, out);
         transferHiddenAndGroups(source, out, keepGroups);
         step(1.0f);
@@ -2166,7 +2210,9 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         // Widen the closing until the solid stops growing by more than a few percent a step: a leak closing makes it many
         // times bigger, a sealed one grows about 1% per cell (measured on a torn scan: x9 at the step that closes the leak,
         // then +1%). Only open Parts: a closed one has no leak, and a wider closing would seal its real creases.
-        constexpr int kMaxClose = 6;
+        // (A closing of r cells is r/resolution of the model: at a coarse Resolution it swallows the whole Part into a box of fins, so
+        // it grows with the Resolution: none below 32, 2 at 32, the full 6 from 96.)
+        const int kMaxClose = std::clamp(resolution / 16, 1, 6);
         constexpr double kStillGrowing = 1.04;
         auto count = [](const std::vector<uint8_t>& v) { return size_t(std::count(v.begin(), v.end(), uint8_t(1))); };
         size_t have = count(solid);
@@ -2227,6 +2273,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     if (open) sealResidualHoles(out);
     if (out.triangleCount() == 0 && error) *error = "Remesh produced no surface";
     if (!step(0.9f)) return {};
+    noteLostPieces(mesh, out, resolution, notes);
     // Mask and vertex paint follow the nearest original vertex; UVs don't survive a rebuild, hidden faces follow the
     // nearest original triangle (#244), and face groups only with Keep Face Groups (the nearest original triangle's).
     // The original's quads don't either: the new surface is all quads of its own.
@@ -2415,12 +2462,16 @@ void transferFaceGroups(const Mesh& source, Mesh& dst, const TriangleBVH* given)
 }
 
 std::string voxelRemeshNote(const VoxelRemeshNotes& notes) {
-    if (notes.creaseResolution <= 0) return {};
+    std::string lost;
+    if (notes.lostPieces > 0)
+        lost = std::to_string(notes.lostPieces) + (notes.lostPieces == 1 ? " loose piece" : " loose pieces") +
+               " smaller than a voxel " + (notes.lostPieces == 1 ? "is" : "are") + " gone (a higher Resolution keeps them). ";
+    if (notes.creaseResolution <= 0) return lost;
     const double t = double(notes.creaseTriangles);
     char tris[32];
     if (t >= 1e6) std::snprintf(tris, sizeof tris, "%.1fM", t / 1e6);
     else std::snprintf(tris, sizeof tris, "%.0fk", std::max(1.0, t / 1e3));
-    return "Resolution " + std::to_string(notes.creaseResolution) + " keeps fine creases (about " + tris + " triangles). ";
+    return "Resolution " + std::to_string(notes.creaseResolution) + " keeps fine creases (about " + tris + " triangles). " + lost;
 }
 
 Mesh voxelRemesh(const Mesh& source, int resolution, std::string* error, const std::function<bool(float)>& progress,
