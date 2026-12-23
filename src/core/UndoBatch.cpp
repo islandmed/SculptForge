@@ -331,7 +331,7 @@ uint64_t sceneHash(const Document& doc, HashScope scope) {
 
 HistoryMark markHistory(const Document& doc, HashScope scope) {
     HistoryMark m;
-    m.epoch = undoClearEpoch();
+    m.epoch = doc.historyEpoch;
     m.everything = scope == HashScope::Everything;
     m.hash = sceneHash(doc, scope);
     m.tops = topsOf(doc);
@@ -340,7 +340,7 @@ HistoryMark markHistory(const Document& doc, HashScope scope) {
 
 HistoryWalk walkToMark(Document& doc, const HistoryMark& mark, uint64_t groupId) {
     HistoryWalk w;
-    if (mark.epoch != undoClearEpoch()) {
+    if (mark.epoch != doc.historyEpoch) {
         w.problem = "the history was cleared since (a new scene, an open or a step that can't be undone)";
         return w;
     }
@@ -385,7 +385,7 @@ HistoryWalk walkToMark(Document& doc, const HistoryMark& mark, uint64_t groupId)
 }
 
 std::string markUnreachable(const Document& doc, const HistoryMark& mark) {
-    if (mark.epoch != undoClearEpoch()) return "the history was cleared since (a new scene, an open or a step that can't be undone)";
+    if (mark.epoch != doc.historyEpoch) return "the history was cleared since (a new scene, an open or a step that can't be undone)";
     for (int i : historyParts(doc)) {
         const uint64_t target = targetOf(mark, doc.meshKey(i));
         if (!doc.partUndo(i).reaches(target))
@@ -431,7 +431,7 @@ HistoryRestore restoreToMark(Document& doc, const HistoryMark& mark, uint64_t gr
 
 HistoryDistance distanceToMark(const Document& doc, const HistoryMark& mark) {
     HistoryDistance d;
-    if (mark.epoch != undoClearEpoch()) return {-1, -1, false};
+    if (mark.epoch != doc.historyEpoch) return {-1, -1, false};
     for (int i : historyParts(doc)) {
         const UndoStack& s = doc.partUndo(i);
         const uint64_t target = targetOf(mark, doc.meshKey(i));

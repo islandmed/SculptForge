@@ -5,6 +5,7 @@
 // assistant.
 #include "core/Commands.h"
 #include "core/FocusDetail.h"
+#include "core/MemoryGuard.h"
 #include "core/Micro.h"
 #include "core/MicroHistory.h"
 #include "core/Multires.h"
@@ -105,14 +106,10 @@ void registerMicroCommands(CommandRegistry& reg) {
              "triangles of the one below. The standard, clay, smooth, inflate, flatten, trim, layer, pinch / crease "
              "and mask brushes work on it; it bakes down to a mesh or to displacement maps. It has no cancel point: once started it runs to the end.",
              {{"level", T::Number, "Micro levels above the base: 1-7 (each 4x; 4 = 256 micro triangles per triangle).", false},
-              {"triangles", T::Number, "Instead of level: about this many micro triangles, in millions (e.g. 300).", false}},
+              {"triangles", T::Number, "Instead of level: about this many micro triangles, in millions (e.g. 300). 100000 or more is read as a plain count.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
-                 int level = int(argNumber(a, "level", 0));
-                 if (a.contains("triangles"))
-                     level = microLevelFor(doc.mesh, size_t(std::max(1.0, argNumber(a, "triangles", 100)) * 1e6));
-                 if (level <= 0) level = microLevelFor(doc.mesh, size_t(100e6));
                  std::string msg;
-                 const bool ok = microDivideUndoable(doc, level, msg);
+                 const bool ok = microDivideUndoable(doc, microDivideLevel(doc.mesh, a), msg);
                  return {ok, msg};
              }});
 

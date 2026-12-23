@@ -372,6 +372,11 @@ Packages, ci.yml and nightly.yml run `ctest -LE ui` on machines with no GL displ
 (fix/touch-pin-slider-drag 11-27: its UI tests passed on state only the hook fills, and it did nothing for users; the Alt+click text box
 guard, the hover rings and My Panel's neighbour test had the same fault.)
 
+The CY2026 / CY2027 VFX package jobs run the ctest Python tools on Python 3.9, which branch T0 does not. The T0 check `py39`
+(tools/ci/check_py39.py, under a second, stdlib only; also ctest `py39_syntax`) reads every tracked `.py` for what 3.9 refuses:
+newer syntax, `X | None` in an annotation Python evaluates without `from __future__ import annotations` (a TypeError, not a syntax
+error: 0.15.0 stage), and a short denylist of newer library names (known traps, not a compatibility proof). A file not run by a 3.9 job goes in its EXCLUDED with the reason.
+
 **Slop check** (tools/ci/slop_check.py, T0 `--build`, no build, seconds; `ctest -R slop_check` runs its fixtures). Looks at the branch's
 ADDED lines only and names file:line, the rule and why: a function that grew past 150 lines, a block of 10+ lines already in src/ or
 tools/ (whitespace and comments ignored), a new function with another one's body, a TODO/FIXME/XXX with no `#issue` or queue id, a new

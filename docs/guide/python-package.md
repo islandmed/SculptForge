@@ -2,7 +2,7 @@
 
 > **In short:**
 > - Install the wheel for your Python and system from the [release page](https://github.com/islandmed/SculptForge/releases/latest),
->   then `import sculptforge as sf`: the sculpting engine in your own Python, no app needed (PyPI coming).
+>   then `import sculptforge as sf`: the sculpting engine in your own Python, no app needed.
 > - Build procedural assets, batch-convert folders of models, and test your pipeline, with loops, functions and NumPy.
 > - Every editor command, Parts, layers, masks, face groups, paint and selection sets; imports and exports OBJ, PLY,
 >   FBX, glTF/GLB, STL and USD.
@@ -10,8 +10,7 @@
 
 Each release has wheels on its [release page](https://github.com/islandmed/SculptForge/releases/latest) for CPython 3.12, 3.13 and 3.14 on Windows x64, macOS (Apple silicon and
 Intel, macOS 11 or later) and Linux (x86_64 and aarch64, glibc 2.28 or later: Ubuntu 20.04, Debian 11, RHEL 8 and
-newer). It is the same `sculptforge` module that runs [inside the app](python.md), without the open scene. It is coming
-to PyPI too (`pip install sculptforge`).
+newer). It is the same `sculptforge` module that runs [inside the app](python.md), without the open scene.
 
 Pick the file named for your Python (`cp312`, `cp313`, `cp314`) and system (`win_amd64`, `macosx_11_0_universal2`,
 `manylinux_..._x86_64` or `..._aarch64`), copy its link, and install it:
