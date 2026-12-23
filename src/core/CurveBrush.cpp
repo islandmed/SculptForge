@@ -97,7 +97,7 @@ bool closestOnMesh(const Mesh& mesh, const BVH& bvh, const glm::vec3& p, float m
 }
 
 bool grabBrush(BrushType t) {
-    return t == BrushType::Move || t == BrushType::Tendril || t == BrushType::KelvinGrab || t == BrushType::KelvinSnake ||
+    return isMoveBrush(t) || t == BrushType::Tendril || t == BrushType::KelvinGrab || t == BrushType::KelvinSnake ||
            t == BrushType::KelvinTwist || t == BrushType::KelvinScale;
 }
 

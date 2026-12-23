@@ -96,7 +96,7 @@ bool MicroRecord::applied() const { return !undo || undo->applied; }
 MicroHistory::MicroHistory() = default;
 MicroHistory::~MicroHistory() = default;
 
-bool MicroHistory::replayable(BrushType type) { return type != BrushType::Move && microBrushSupport(type) > 0; }
+bool MicroHistory::replayable(BrushType type) { return !isMoveBrush(type) && microBrushSupport(type) > 0; }
 
 void MicroHistory::run(Mesh& m, const BVH& bvh, MicroRecord& rec) {
     MicroStroke st;

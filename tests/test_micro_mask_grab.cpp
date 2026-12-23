@@ -56,7 +56,7 @@ void stroke(Document& doc, BrushType type) {
     Symmetry sym;
     sym.x = false;
     CHECK(doc.sculptor.beginStroke(doc.mesh, brushName(type)));
-    if (type == BrushType::Move) {
+    if (isMoveBrush(type)) {
         doc.sculptor.beginGrab(doc.mesh, doc.bvh, dabAt(kFront, 0.4f), sym);
         for (int i = 0; i < 5; ++i) doc.sculptor.grab(doc.mesh, doc.bvh, glm::vec3(0.03f, 0.0f, 0.02f));
     } else {

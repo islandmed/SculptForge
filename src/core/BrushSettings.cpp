@@ -178,7 +178,7 @@ BrushToolSettings BrushSettingsStore::shipped(const std::string& key) {
         s.stroke = StrokeType::DragRect;     // stamps a VDM where you drag (PanelVdm.cpp)
         s.alphaOptions.followStroke = true; // ...turned by the drag, as before the VDM's own Angle options (#136)
     }
-    for (BrushType t : {BrushType::Move, BrushType::KelvinGrab, BrushType::KelvinTwist, BrushType::KelvinScale,
+    for (BrushType t : {BrushType::Move, BrushType::MoveSurface, BrushType::MoveGroup, BrushType::KelvinGrab, BrushType::KelvinTwist, BrushType::KelvinScale,
                         BrushType::Tendril, BrushType::KelvinSnake})
         if (key == brushSettingsKey(brushName(t))) s.pressureSize = PenPressure::Off;
     return s;

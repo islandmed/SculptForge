@@ -55,7 +55,7 @@ void bigStroke(Document& d) {
             p.radius = radius;
             p.strength = 0.6f;
             p.strokeDelta = glm::vec3(0.01f, 0.0f, 0.0f);
-            if (type == BrushType::Move) {
+            if (isMoveBrush(type)) {
                 if (i == 0) d.sculptor.beginGrab(d.mesh, d.bvh, p, Symmetry{});
                 else d.sculptor.grab(d.mesh, d.bvh, glm::vec3(0.01f, 0.005f, 0.0f));
             } else {

@@ -93,7 +93,9 @@ int microBrushSupport(BrushType type) {
     case BrushType::Pinch:
     case BrushType::Crease:
     case BrushType::SharpCrease:
-    case BrushType::Move: return 1;
+    case BrushType::Move:
+    case BrushType::MoveSurface:
+    case BrushType::MoveGroup: return 1;
     default: return 0;
     }
 }

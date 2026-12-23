@@ -199,6 +199,8 @@ void drawBrushIcon(ImDrawList* dl, ImVec2 c, float r, int type) {
         break;
     }
     case BrushType::Move:
+    case BrushType::MoveSurface:
+    case BrushType::MoveGroup:
     case BrushType::Tendril:
     case BrushType::Nudge: {
         const ImVec2 a(c.x - r * 0.45f, c.y + r * 0.35f), b(c.x + r * 0.45f, c.y - r * 0.35f);
@@ -517,6 +519,9 @@ void App::registerShellActions() {
         "Target); Alt pushes away. Works at any subdivision level.",
         "Moves the surface like fabric: drag it and it folds where it bunches up. Mode and fabric in Brush > Cloth.",
         "Smooths only the high points: lowers what sticks out above the surrounding surface and leaves the hollows alone.",
+        "Move that pulls only what is joined along the surface: a lower lip without the upper one, one finger without "
+        "its neighbour, an ear without the head behind it.",
+        "Move that pulls only the face group you start on: separate one part from the next. Face groups: Tool > Face Groups.",
     };
     static_assert(std::size(kBrushHelp) == size_t(BrushType::Count));
     for (int i = 0; i < int(BrushType::Count); ++i) {

@@ -32,6 +32,8 @@ const char* brushName(BrushType type) {
     case BrushType::Clay: return "Clay";
     case BrushType::Smooth: return "Smooth";
     case BrushType::Move: return "Move";
+    case BrushType::MoveSurface: return "Move Surface";
+    case BrushType::MoveGroup: return "Move Group";
     case BrushType::Inflate: return "Inflate";
     case BrushType::Crease: return "Crease";
     case BrushType::Flatten: return "Flatten";
@@ -1650,7 +1652,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         return;
     }
     if (!pending_.empty()) flushBatch(mesh, bvh);
-    if (type != BrushType::Move && type != BrushType::Morph) { // (Morph needs the vertices the target has)
+    if (!isMoveBrush(type) && type != BrushType::Morph) { // (Morph needs the vertices the target has)
         const bool useAlpha = p.alpha && !p.alpha->empty(); // (the reach dabSingle gives the brush)
         const float reach = useAlpha ? kAlphaReach : type == BrushType::ClayBlock ? 1.3f : 1.0f;
         const float scale = type == BrushType::Smooth ? dyntopoSmoothScale(dyntopo) : 1.0f;
@@ -1692,7 +1694,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         earlyNormals_ = false;
     }
     if (!dabVerts_.empty() || !dabLeaves_.empty() || lastLazyLeaves_.empty()) updateDabNormals(mesh, bvh);
-    if (type != BrushType::Move) repairDab(mesh, bvh);
+    if (!isMoveBrush(type)) repairDab(mesh, bvh);
     if (type == BrushType::Smooth && partBlend && !dyntopo.enabled) blendDab(mesh, bvh, p, sym); // (PartBlend.cpp)
     if (type == BrushType::Tendril && !dyntopo.enabled && !topologyHeld_) {
         tendrilTravel_ += glm::length(p.strokeDelta);

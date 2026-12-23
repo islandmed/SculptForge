@@ -182,6 +182,8 @@ bool makeAlphaLook(const BrushToolSettings& s, AlphaLook& out) {
 bool brushTakesAlpha(BrushType type) {
     switch (type) {
     case BrushType::Move:
+    case BrushType::MoveSurface:
+    case BrushType::MoveGroup:
     case BrushType::Tendril:
     case BrushType::KelvinGrab:
     case BrushType::KelvinTwist:
@@ -260,6 +262,8 @@ std::unique_ptr<Mesh> sculptBrushPreview(const BrushRecipe* recipe, int type, co
         stroke(d, nullptr, bt, arc(0.0f, 0.42f, 0.62f, kPi * 1.18f, kPi * 1.82f), 0.17f, 1.0f);
         stroke(d, nullptr, bt, arc(0.0f, 0.42f, 0.62f, kPi * 1.18f, kPi * 1.82f), 0.17f, 1.0f);
         break;
+    case BrushType::MoveSurface:
+    case BrushType::MoveGroup:
     case BrushType::Move: // the silhouette pulled out into a broad soft lobe on the upper left
         stroke(d, nullptr, bt, line({-0.5f, 0.45f, 2.0f}, {-0.78f, 0.72f, 2.0f}), 0.5f, 1.0f, false);
         break;

@@ -51,8 +51,13 @@ enum class BrushType {
     Morph,       // pulls the surface toward the Part's morph target, a selection set's shape (core/SelectionSets.h)
     Cloth,       // simulates the surface under the stroke as fabric: drags fold, gravity drapes (core/Cloth.h)
     SmoothPeaks, // Smooth that only lowers the points above the local average along their normal; hollows stay
+    MoveSurface, // Move that pulls only what is joined along the surface from the grabbed point (moveTraits)
+    MoveGroup,   // Move that pulls only the face group the stroke starts on (moveTraits)
     Count
 };
+
+// The brushes that grab as Move does (Sculptor::beginGrab): Move and its ready-made variants.
+inline bool isMoveBrush(BrushType t) { return t == BrushType::Move || t == BrushType::MoveSurface || t == BrushType::MoveGroup; }
 
 // The brushes Kelvinlet.cpp implements (Sculptor::dab hands them over).
 inline bool isKelvinletBrush(BrushType t) {
@@ -152,6 +157,16 @@ struct DabParams {
 // Local symmetry's centre for a Part: the middle of its bounding box (in parallel).
 glm::vec3 symmetryPivot(const Mesh& mesh);
 // A dab's parameters for one copy: its centre, view direction, stroke delta and alpha orientation moved by it.
+// What Move Surface and Move Group add to Move: the falloff along the surface, or auto-masking to the face group
+// pressed. `storage` holds the changed auto-mask and must outlive the call that takes `p` (beginGrab).
+inline void moveTraits(BrushType t, DabParams& p, AutoMask& storage) {
+    if (t == BrushType::MoveSurface) p.surfaceDistance = p.connectedOnly = true;
+    if (t != BrushType::MoveGroup) return;
+    storage = p.autoMask ? *p.autoMask : AutoMask{};
+    storage.channel[AutoMask::FaceGroup] = {true, 1.0f, 1.0f};
+    p.autoMask = &storage;
+}
+
 inline DabParams transformed(const DabParams& p, const SymCopy& c) {
     DabParams o = p;
     o.center = c.point(p.center);

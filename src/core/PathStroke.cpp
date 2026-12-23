@@ -150,12 +150,14 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
     base.vdm = doc.brushVdm.get();
 
     int dabs = 0;
-    if (type == BrushType::Move && !recipe) {
+    if (isMoveBrush(type) && !recipe) {
         // Move grabs the region under the first point and drags it along the path.
         RayHit hit;
         if (project(samples.front(), hit)) {
             DabParams p = base;
             p.center = hit.position;
+            AutoMask variant;
+            moveTraits(type, p, variant);
             doc.sculptor.beginGrab(mesh, doc.bvh, p, stroke.symmetry);
             for (size_t i = 1; i < samples.size(); ++i) doc.sculptor.grab(mesh, doc.bvh, samples[i] - samples[i - 1]);
             dabs = int(samples.size());

@@ -96,7 +96,7 @@ Spill slotStroke(const Mesh& start, BrushType type, bool micro, const std::funct
     if (micro) mb = geom::microSnapshot(d.mesh, glm::vec3(0, 0, 1), 0.5f);
     Symmetry none{false, false, false};
     CHECK(d.sculptor.beginStroke(d.mesh, brushName(type)));
-    if (type == BrushType::Move) {
+    if (isMoveBrush(type)) {
         DabParams p;
         p.center = c0, p.viewDir = view, p.radius = radius, p.strength = 0.5f;
         if (tweak) tweak(p);
@@ -481,4 +481,51 @@ TEST(surface_falloff_contact_facing_trim_dense_sphere_invariants) {
     CHECK(rep[1].worst <= std::max(1.2f * rep[0].worst, geom::kSpike));
     CHECK(asym[1] <= std::max(asym[0], 1e-5f) + 1e-5f); // (symmetry holds)
     CHECK(diff < 0.01f * peak);                         // (a smooth form moves as without the option)
+}
+
+// Move Surface (the variant's own traits, no option set by hand): across the slot, only the lip grabbed follows.
+TEST(move_surface_brush_leaves_the_other_lip) {
+    const Mesh slot = slotSphere(6);
+    AutoMask storage;
+    const Spill plain = slotStroke(slot, BrushType::Move, false);
+    const Spill surface = slotStroke(slot, BrushType::MoveSurface, false, [&](DabParams& p) { moveTraits(BrushType::MoveSurface, p, storage); });
+    CHECK(plain.share() > 0.25f); // (invariant: the fixture really is one Move reaches across)
+    CHECK(surface.share() < 0.02f);
+    CHECK(surface.nearMax > 0.5f * plain.nearMax);
+}
+
+// Move Group: the face group pressed follows the drag, the one beside it does not move at all (invariant), and a
+// Part without face groups moves as plain Move does.
+TEST(move_group_brush_moves_only_the_group_pressed) {
+    for (const bool grouped : {true, false}) {
+        geom::Fixture f;
+        f.mesh = makeIcosphere(5);
+        if (grouped) {
+            f.mesh.facegroups.resize(f.mesh.triangleCount());
+            for (uint32_t t = 0; t < f.mesh.triangleCount(); ++t) {
+                const glm::uvec3 v = f.mesh.triangles[t];
+                f.mesh.facegroups[t] = f.mesh.positions[v.x].x + f.mesh.positions[v.y].x + f.mesh.positions[v.z].x > 0.0f ? 2 : 1;
+            }
+        }
+        f.bvh.build(f.mesh);
+        Document d = geom::docFrom(f);
+        const std::vector<glm::vec3> before = d.mesh.positions;
+        CHECK(d.sculptor.beginStroke(d.mesh, brushName(BrushType::MoveGroup)));
+        DabParams p;
+        p.center = glm::normalize(glm::vec3(0.15f, 0.0f, 1.0f)), p.viewDir = glm::vec3(0, 0, -1), p.radius = 0.5f, p.strength = 0.5f;
+        AutoMask storage;
+        moveTraits(BrushType::MoveGroup, p, storage);
+        d.sculptor.beginGrab(d.mesh, d.bvh, p, Symmetry{false, false, false});
+        d.sculptor.grab(d.mesh, d.bvh, glm::vec3(0.0f, 0.1f, 0.0f));
+        d.undo.push(d.sculptor.endStroke());
+        float mine = 0.0f, other = 0.0f;
+        for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) {
+            const float moved = glm::distance(before[v], d.mesh.positions[v]);
+            if (before[v].x > 0.05f) mine = std::max(mine, moved);
+            if (before[v].x < -0.05f) other = std::max(other, moved);
+        }
+        CHECK(mine > 0.05f);
+        if (grouped) CHECK(other == 0.0f);
+        else CHECK(other > 0.02f);
+    }
 }
