@@ -81,8 +81,9 @@ float alphaMean(const BrushAlpha& a) {
 
 std::shared_ptr<const BrushAlpha> loadPatternAlpha(const std::string& name, std::string& error, bool wait) {
     BrushAlpha a;
-    // (a name can come from a project file: never a network share)
-    if (name.rfind("//", 0) == 0 || name.rfind("\\\\", 0) == 0) {
+    // (a name can come from a project file: never a network share; Windows takes the two separators mixed too)
+    const auto sep = [](char c) { return c == '/' || c == '\\'; };
+    if (name.size() >= 2 && sep(name[0]) && sep(name[1])) {
         error = "Noise: an alpha on a network path is not loaded: copy it to this computer";
         return nullptr;
     }

@@ -16,6 +16,7 @@
 #include "core/Micro.h"
 #include "core/Noise.h"
 #include "core/Primitives.h"
+#include "core/UvBridge.h"
 
 #include <chrono>
 #include <cmath>
@@ -499,4 +500,49 @@ TEST(noise_alpha_preview_does_not_wait) {
     CHECK(BrushAlpha::builtin(c->name, full));
     std::printf("  %s: tile %.1f ms, full %.1f ms more\n", c->name, tile,
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count());
+}
+
+// Many fine cuts and one long diagonal one (a coarse base plate merged with a dense sculpt): a cut costs its length,
+// not the volume of its box, or that one alone would fill billions of cells.
+TEST(noise_through_uvs_one_long_cut_among_fine_ones) {
+    Mesh m;
+    // Two triangles on a shared edge p0-p1 whose UVs have nothing to do with each other: both sides of one cut.
+    const auto pair = [&](vec3 p0, vec3 p1, vec3 a, vec3 b) {
+        const uint32_t v = uint32_t(m.positions.size());
+        for (const vec3& p : {p0, p1, a, b}) m.positions.push_back(p);
+        m.triangles.push_back({v, v + 1, v + 2});
+        for (const glm::vec2 uv : {glm::vec2(0.1f, 0.1f), glm::vec2(0.4f, 0.1f), glm::vec2(0.25f, 0.3f)}) m.uvs.push_back(uv);
+        m.triangles.push_back({v + 1, v, v + 3});
+        for (const glm::vec2 uv : {glm::vec2(0.7f, 0.5f), glm::vec2(0.7f, 0.8f), glm::vec2(0.9f, 0.65f)}) m.uvs.push_back(uv);
+    };
+    const float s = 0.001f;
+    for (int j = 0; j < 100; ++j)
+        for (int i = 0; i < 100; ++i) {
+            const vec3 p(0.01f * float(i), 0.01f * float(j), 0.0f);
+            pair(p, p + vec3(s, 0, 0), p + vec3(0, s, 0), p + vec3(0, -s, 0));
+        }
+    const vec3 p0(0.0f, 0.0f, 0.5f), p1(2.0f, 2.0f, 2.5f);
+    pair(p0, p1, {2.0f, 0.0f, 0.5f}, {0.0f, 2.0f, 2.5f});
+    m.rebuildTopology();
+    const uint32_t first = uint32_t(m.triangleCount()) - 2;
+
+    const auto start = std::chrono::steady_clock::now();
+    const UvBridge bridge(m, s);
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    std::printf("  20,000 short cuts and one long one: %.3f s\n", seconds);
+    CHECK(bridge.ok());
+    CHECK(seconds < 2.0);
+
+    const auto pattern = [](const glm::vec2& q) { return 0.5f + 0.5f * std::sin(40.0f * q.x) * std::cos(31.0f * q.y); };
+    float across = 0.0f, raw = 0.0f;
+    for (int k = 1; k < 100; ++k) {
+        const float h = float(k) / 100.0f;
+        const vec3 p = glm::mix(p0, p1, h);
+        const glm::vec2 a = glm::mix(glm::vec2(0.1f, 0.1f), glm::vec2(0.4f, 0.1f), h);
+        const glm::vec2 b = glm::mix(glm::vec2(0.7f, 0.8f), glm::vec2(0.7f, 0.5f), h); // (the twin runs the other way)
+        across = std::max(across, std::abs(bridge.sample(first, p, a, 0.5f, pattern) - bridge.sample(first + 1, p, b, 0.5f, pattern)));
+        raw = std::max(raw, std::abs(pattern(a) - pattern(b)));
+    }
+    CHECK(across < 0.01f);
+    CHECK(raw > 0.3f); // (the two sides differ without the bridge)
 }

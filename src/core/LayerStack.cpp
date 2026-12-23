@@ -1055,6 +1055,9 @@ void registerLayerStackCommands(CommandRegistry& reg) {
                          layer = fillLayerArg(t, a, err);
                          if (layer < 0) return false;
                          auto f = std::make_shared<FillLayer>(*t.layers[size_t(layer)].fill);
+                         // (the undo snapshot shares the old layer: it must not keep its Pattern images alive, one
+                         // full-texture float image per change; they are a cache and are made again when needed)
+                         t.layers[size_t(layer)].fill->patterns.clear();
                          if (!materialArgs(a, f->material, err)) return false;
                          for (int c = 1; c < kChannelCount; ++c)
                              if (f->material.channels & (1u << c)) setChannelEnabled(t, Channel(c), true);
@@ -1066,6 +1069,9 @@ void registerLayerStackCommands(CommandRegistry& reg) {
                          layer = fillLayerArg(t, a, err);
                          if (layer < 0) return false;
                          auto f = std::make_shared<FillLayer>(*t.layers[size_t(layer)].fill);
+                         // (the undo snapshot shares the old layer: it must not keep its Pattern images alive, one
+                         // full-texture float image per change; they are a cache and are made again when needed)
+                         t.layers[size_t(layer)].fill->patterns.clear();
                          const int n = int(f->effects.size());
                          const int k = a.contains("effect") ? int(argNumber(a, "effect", -1)) : -1;
                          if (action == "remove_effect") {

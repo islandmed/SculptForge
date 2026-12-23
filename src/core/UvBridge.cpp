@@ -74,11 +74,22 @@ UvBridge::UvBridge(const Mesh& m, float band) {
     // Each cell lists the cuts within `band` of it, so a lookup reads one cell.
     cellSize_ = std::max(band_, total / float(cuts_.size()));
     for (uint32_t s = 0; s < uint32_t(cuts_.size()); ++s) {
+        // Walk the cut a cell at a time and list it around each step: a cut costs its length, not the volume of its
+        // box (one long diagonal cut among fine ones would fill billions of cells). The mean length is part of the
+        // cell size, so all the steps together are at most about twice the number of cuts.
         const Cut& c = cuts_[s];
-        const glm::ivec3 lo = cell(glm::min(c.p0, c.p1) - band_), hi = cell(glm::max(c.p0, c.p1) + band_);
-        for (int z = lo.z; z <= hi.z; ++z)
-            for (int y = lo.y; y <= hi.y; ++y)
-                for (int x = lo.x; x <= hi.x; ++x) cells_[key({x, y, z})].push_back(s);
+        const int steps = std::max(1, int(std::ceil(glm::length(c.p1 - c.p0) / cellSize_)));
+        const float reach = band_ + 0.5f * cellSize_; // (anywhere within `band` of the cut is this close to a step)
+        for (int i = 0; i <= steps; ++i) {
+            const glm::vec3 q = glm::mix(c.p0, c.p1, float(i) / float(steps));
+            const glm::ivec3 lo = cell(q - reach), hi = cell(q + reach);
+            for (int z = lo.z; z <= hi.z; ++z)
+                for (int y = lo.y; y <= hi.y; ++y)
+                    for (int x = lo.x; x <= hi.x; ++x) {
+                        std::vector<uint32_t>& list = cells_[key({x, y, z})];
+                        if (list.empty() || list.back() != s) list.push_back(s); // (the steps overlap)
+                    }
+        }
     }
 }
 

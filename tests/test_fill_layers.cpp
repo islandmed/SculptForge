@@ -479,6 +479,15 @@ TEST(fill_layer_pattern_crosses_island_borders_without_a_seam) {
     CHECK(across <= within * 1.5f + 0.02f); // (no more than any two texels that far apart)
     CHECK(hi - lo > 0.2f);
     Json j = fillLayerJson(*t.layers[0].fill);
+    // The undo snapshot shares the old layer: it keeps no Pattern image, or every change would add a full-texture one.
+    for (const Args& change : {Args{{"action", std::string("effect")}, {"effect", 0.0}, {"scale", 0.4}},
+                                      Args{{"action", std::string("set")}, {"color", std::string("#808080")}}}) {
+        const std::shared_ptr<FillLayer> old = doc.mesh.texture->layers[0].fill;
+        CHECK(!old->patterns.empty());
+        CHECK(reg.execute(doc, "fill_layer", change).ok);
+        CHECK(old->patterns.empty());
+        CHECK(!doc.mesh.texture->layers[0].fill->patterns.empty());
+    }
     FillLayer back;
     std::string err;
     CHECK(fillLayerFromJson(j, back, err));
