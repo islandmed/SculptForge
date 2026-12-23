@@ -4433,7 +4433,8 @@ void App::runCommand(const std::string& name, const Args& args) {
     if (r.ok && name != "export_glb" && name != "export_lods" && name != "export_usd" && name != "export_fbx" &&
         name != "export_unreal" && name.rfind("unreal_", 0) != 0 && name != "save_obj" && name != "save_project" &&
         name != "mesh_info" && name.rfind("brush_", 0) != 0 && name.rfind("splat_", 0) != 0 && name != "mesh_to_splats" &&
-        name != "set_color" && name != "set_material" && name != "load_litsphere" && name != "set_shading" && name != "part_shading" && name != "part_glass" &&
+        name != "set_color" && name != "set_material" && name != "load_litsphere" && name != "set_shading" && name != "part_shading" &&
+        name != "part_material" && name != "part_glass" &&
         name != "viewport_shading" && name.rfind("still_render", 0) != 0 &&
         name != "export_ply" && name != "face_weights" &&
         name != "face_preset" && name.rfind("face_take", 0) != 0 && name != "face_landmarks_detect" &&
@@ -4750,6 +4751,7 @@ void App::syncScene() {
                           (polyMode_ && active);
         const uint32_t key = doc_.meshKey(i); // (linked Parts, #94: one GPU mesh, drawn where each is)
         scene.push_back({key, mesh, active, s.visible, bakeNormalMap(s.id, *mesh), renderSettings_.wireframe, flat});
+        scene.back().litsphere = s.litsphere; // its own material (part_material), or the view's (kLitSphereScene)
         scene.back().model = gizmoDrawnTransform(i);
         scene.back().pbr = renderSettings_.pbr();
         scene.back().glass = s.glass;
@@ -4781,6 +4783,7 @@ void App::syncScene() {
     if (tubeCarve) {
         scene.push_back({kTubeCarveKey, tubeCarve, true, true, nullptr, renderSettings_.wireframe, renderSettings_.flatShading});
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().litsphere = doc_.activePartInfo().litsphere; // (a preview of the Part wears the Part's own material)
         scene.back().model = gizmoDrawnTransform(doc_.activePart); // (the Part's place; the cut is in its own space)
     }
     if (noisePreview) {
@@ -4788,6 +4791,7 @@ void App::syncScene() {
         scene.push_back({kNoisePreviewKey, noisePreview, true, p.visible, nullptr, renderSettings_.wireframe,
                          p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading)});
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().litsphere = p.litsphere;
         scene.back().hideMicro = !renderSettings_.showMicro;
         scene.back().model = gizmoDrawnTransform(doc_.activePart);
     }
@@ -4796,6 +4800,7 @@ void App::syncScene() {
         const bool flat = p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading);
         scene.push_back({kPanelPatchKey, panelPatch, true, p.visible, nullptr, renderSettings_.wireframe, flat});
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().litsphere = p.litsphere;
         scene.back().hideMicro = !renderSettings_.showMicro;
         scene.back().model = gizmoDrawnTransform(doc_.activePart);
     }
@@ -4806,6 +4811,9 @@ void App::syncScene() {
         scene.push_back({BooleanPreviewState::kKey, booleanResult, activeSource, true, nullptr,
                          activeSource && renderSettings_.wireframe, renderSettings_.flatShading});
         scene.back().pbr = renderSettings_.pbr();
+        // (one mesh: the base Part's material, as Apply leaves it on the base)
+        if (const int base = boolPreview_ && !boolPreview_->shown.ids.empty() ? doc_.partIndex(boolPreview_->shown.ids.front()) : -1; base >= 0)
+            scene.back().litsphere = doc_.parts[size_t(base)].litsphere;
     }
     renderer_.syncScene(scene);
     renderer_.syncSplats(doc_.splats, doc_.splatsVersion,

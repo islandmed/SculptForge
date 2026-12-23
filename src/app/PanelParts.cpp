@@ -256,7 +256,8 @@ void App::updatePartThumbnails() {
         const UndoStack& undo = doc_.partUndo(i);
         uint64_t key = undo.revision();
         for (uint64_t part : {uint64_t(m.triangleCount()), uint64_t(m.vertexCount()), uint64_t(s.visible),
-                              uint64_t(s.shading), uint64_t(renderSettings_.litsphere + 1), uint64_t(renderSettings_.showVertexPaint)})
+                              uint64_t(s.shading), uint64_t(doc_.partLitSphere(first, renderSettings_.litsphere) + 1),
+                              uint64_t(renderSettings_.showVertexPaint)})
             key = key * 1099511628211ull ^ part;
         partThumbSchedule_.observe(mk, key, now);
         ids.push_back(mk);
@@ -479,10 +480,13 @@ void App::drawPartsContents() {
                         std::snprintf(ai, sizeof ai, tr("AI: %s"), ui::AiProvenanceText(s.ai).c_str());
                         more += std::string("\n") + ai;
                     }
-                    ImGui::SetTooltip(tr("%s\n%zu vertices, %zu triangles%s%s%s\nClick to select, double-click to rename"),
+                    std::string material; // its own Lit Sphere material (part_material), if it has one
+                    if (s.litsphere != kLitSphereScene)
+                        material = std::string("\n") + tr("Material") + ": " + (s.litsphere < 0 ? "Studio" : litsphereName(s.litsphere)); // (material names stay as listed)
+                    ImGui::SetTooltip(tr("%s\n%zu vertices, %zu triangles%s%s%s%s\nClick to select, double-click to rename"),
                                       s.name.c_str(), doc_.partMesh(i).vertexCount(), doc_.partMesh(i).triangleCount(),
                                       subdivLevelCount(doc_.partMesh(i)) ? ", " : "",
-                                      subdivLevelText(doc_.partMesh(i)).c_str(), more.c_str());
+                                      subdivLevelText(doc_.partMesh(i)).c_str(), more.c_str(), material.c_str());
                 }
                 if (ImGui::BeginPopupContextItem("##row")) {
                     ImGui::TextDisabled("%s", s.name.c_str());
