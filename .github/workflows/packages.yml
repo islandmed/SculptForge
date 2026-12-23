@@ -374,6 +374,7 @@ jobs:
           path: .ccache
           key: ccache-pkg-${{ matrix.suffix }}-${{ matrix.arch }}.${{ github.sha }}
       - name: Test and package
+        env: { SF_TIMING_STRICT: '0' } # hosted: the strict speed checks print, the PC's timing gate judges (docs/testing-flow.md)
         run: |
           # UI tests need a display; they run under Xvfb in the Linux jobs above and in CI.
           ctest --test-dir build --output-on-failure -LE ui -j 4
@@ -452,6 +453,7 @@ jobs:
           path: .ccache
           key: ccache-pkg-macos.${{ github.sha }}
       - name: Test
+        env: { SF_TIMING_STRICT: '0' } # hosted: the strict speed checks print, the PC's timing gate judges (docs/testing-flow.md)
         # UI tests need a display; they run under Xvfb in the Linux jobs above and in CI.
         run: |
           ctest --test-dir build --output-on-failure -LE ui -j 4
@@ -613,6 +615,7 @@ jobs:
           path: .ccache
           key: ccache-pkg-windows-clangcl.${{ github.sha }}
       - name: Test
+        env: { SF_TIMING_STRICT: '0' } # hosted: the strict speed checks print, the PC's timing gate judges (docs/testing-flow.md)
         # UI tests need a display; they run in CI with Mesa's software OpenGL.
         run: ctest --test-dir build -C Release --output-on-failure -LE ui -j 4
       - name: Product name and version in the exes (what SignPath's artifact configuration enforces)

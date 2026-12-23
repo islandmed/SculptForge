@@ -501,6 +501,8 @@
 //   save_then quit|COMMAND   as Save in that question, at once, and what was to follow it
 //   end_stroke_as_panel      as a panel that ends the stroke itself before its work
 //   app_foreground           as the app coming back to the front (a store build's decision point)
+//   app_destroyed            as Android closing the app's window: what it saves (there the process ends too; here the script goes on)
+//   autosave_minutes N       File > Autosave (min), 0 = off
 //   restore_autosave         opens the autosave file, to see what it holds
 //   ui_language CODE         the interface language, as Preferences > Interface sets it (es, ja, zh-TW ...)
 //   recovery_folder DIR      as a start whose settings folder is DIR (a test run's own is empty): its crash autosave is offered
@@ -3897,7 +3899,7 @@ enum class StepVerb { None,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, AppAskQuit, SaveThen, EndStrokeAsPanel, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppDestroyed, AutosaveMinutes, AppTick, AppFinish, AppAskQuit, SaveThen, EndStrokeAsPanel, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
@@ -3985,7 +3987,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"classic_keys", StepVerb::ClassicKeys},
         {"quick_tour_offers", StepVerb::QuickTourOffers},
         {"recovery_card", StepVerb::RecoveryCard}, {"crashed", StepVerb::Crashed},
-        {"app_background", StepVerb::AppBackground}, {"app_foreground", StepVerb::AppForeground}, {"app_tick", StepVerb::AppTick},
+        {"app_background", StepVerb::AppBackground}, {"app_foreground", StepVerb::AppForeground}, {"app_destroyed", StepVerb::AppDestroyed}, {"autosave_minutes", StepVerb::AutosaveMinutes}, {"app_tick", StepVerb::AppTick},
         {"app_finish", StepVerb::AppFinish}, {"app_ask_quit", StepVerb::AppAskQuit}, {"save_then", StepVerb::SaveThen}, {"end_stroke_as_panel", StepVerb::EndStrokeAsPanel}, {"restore_autosave", StepVerb::RestoreAutosave}, {"ui_language", StepVerb::UiLanguage},
         {"key_nav_speed", StepVerb::KeyNavSpeed},
         {"mouse_orbit_speed", StepVerb::MouseOrbitSpeed},
@@ -5986,6 +5988,22 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         run([this] { app_.setPerfSessionAsleep(false), app_.storeForeground(true); });
 #endif
         wait(1.2f); // (the stand-in answers on the next poll, twice a second)
+        break;
+    }
+    case StepVerb::AutosaveMinutes: {
+        if (!need(1)) return false;
+        run([this, n = int(num(1, 5.0f))] { app_.autosaveMinutes_ = std::clamp(n, 0, 60); });
+        break;
+    }
+    case StepVerb::AppDestroyed: {
+        run([this] {
+            app_.projectTest_ = true;
+            SDL_Event e{};
+            e.type = SDL_EVENT_TERMINATING;
+            SDL_PushEvent(&e); // (the watcher acts on it, as on SDL's own call)
+            app_.projectTest_ = false;
+        });
+        wait(0.3f);
         break;
     }
     case StepVerb::UiLanguage: {

@@ -262,6 +262,9 @@ typedef bool (*TickFunc)(TickStage::Enum stage, uint32_t done, uint32_t total, v
 
 void SetTickFunc(Atlas *atlas, TickFunc tickFunc = nullptr, void *tickUserData = nullptr);
 
+// SculptForge, for tests: called by an idle worker thread of any atlas just before it sleeps. nullptr to clear.
+void SetWorkerSleepHook(void (*hook)());
+
 // Custom memory allocation.
 typedef void *(*ReallocFunc)(void *, size_t);
 typedef void (*FreeFunc)(void *);

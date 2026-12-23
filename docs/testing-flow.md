@@ -538,8 +538,10 @@ suite (no engine code); the stage prints that. By hand: `SF_PC_HOST=sfwin SF_NO_
 - **The Mac** (tools/release/mac_timing.sh) is there for a slowdown that shows on macOS alone. It runs beside the PC's part of the stage, in
   a checkout of its own. Red stops the stage. Asleep, busy or not through when the PC is does not, but the stage says NOT RUN for it,
   once more at its end, never green. Two stages in a row without a run wake the release owner.
-- It is registered only on those machines, so a hosted runner never runs or judges it.
-- A new strict speed check: add its test's name to `TESTS` there.
+- It is registered only on those machines, so a hosted runner never runs or judges it. The same tests also run in the hosted package and
+  nightly builds, where `SF_TIMING_STRICT=0` (set by their test steps, nowhere else: `check_workflows.py`) makes them print only: the
+  numbers go to the job's summary, with "OVER ITS LIMIT" when they are. A slowdown that shows on Windows alone is seen there and judged by nobody: read it.
+- A new strict speed check: `CHECK(timingOk(ms < limit, numbers))` (tests/TestHarness.h), and add its test's name to `TESTS` there.
 
 ## Speculative CI
 
