@@ -5,6 +5,28 @@ orbit 40 -20
 key f
 brush_size 60
 
+# Each word an artist would try finds the brush it describes.
+key f3
+type "##Command palette" "connected"
+expect_text "Move Surface"
+key escape
+key f3
+type "##Command palette" "lip"
+expect_text "Move Surface"
+key escape
+key f3
+type "##Command palette" "finger"
+expect_text "Move Surface"
+key escape
+key f3
+type "##Command palette" "region"
+expect_text "Move Group"
+key escape
+key f3
+type "##Command palette" "face group"
+expect_text "Move Group"
+key escape
+
 # Found by the job, not the name.
 key f3
 type "##Command palette" "lower lip"
@@ -21,7 +43,7 @@ expect_value moved == 0
 
 # No face groups yet: it still moves, and says why the group limit does nothing.
 key f3
-type "##Command palette" "one part from the next"
+type "##Command palette" "region"
 expect_text "Move Group"
 key enter
 snapshot

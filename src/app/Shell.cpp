@@ -519,9 +519,9 @@ void App::registerShellActions() {
         "Target); Alt pushes away. Works at any subdivision level.",
         "Moves the surface like fabric: drag it and it folds where it bunches up. Mode and fabric in Brush > Cloth.",
         "Smooths only the high points: lowers what sticks out above the surrounding surface and leaves the hollows alone.",
-        "Move that pulls only what is joined along the surface: a lower lip without the upper one, one finger without "
+        "Move that pulls only what is connected along the surface: a lower lip without the upper one, one finger without "
         "its neighbour, an ear without the head behind it.",
-        "Move that pulls only the face group you start on: separate one part from the next. Face groups: Tool > Face Groups.",
+        "Move that pulls only the face group you start on: pull one region without its neighbour. Face groups: Tool > Face Groups.",
     };
     static_assert(std::size(kBrushHelp) == size_t(BrushType::Count));
     for (int i = 0; i < int(BrushType::Count); ++i) {

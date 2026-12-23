@@ -7,6 +7,7 @@
 
 #include "GeomInvariants.h"
 #include "core/Parts.h"
+#include "core/Voxel.h"
 
 #include <chrono>
 #include <cstdio>
@@ -528,4 +529,76 @@ TEST(move_group_brush_moves_only_the_group_pressed) {
         if (grouped) CHECK(other == 0.0f);
         else CHECK(other > 0.02f);
     }
+}
+
+// A thin ear (one closed, flat sheet), pressed in the middle of one face with a brush far smaller than the way round its rim:
+// invariant: the back moves with the front (it came through it when the strength was measured along the surface).
+TEST(move_surface_takes_the_back_of_a_thin_part) {
+    Mesh ear = makeIcosphere(5);
+    for (glm::vec3& v : ear.positions) v.z *= 0.06f;
+    ear.recomputeAllNormals();
+    const auto moved = [&](BrushType type) {
+        geom::Fixture f;
+        f.mesh = ear;
+        f.bvh.build(f.mesh);
+        Document d = geom::docFrom(f);
+        const std::vector<glm::vec3> before = d.mesh.positions;
+        DabParams p;
+        p.center = glm::vec3(0.0f, 0.0f, 0.06f), p.viewDir = glm::vec3(0.0f, 0.0f, -1.0f), p.radius = 0.3f, p.strength = 0.5f;
+        AutoMask storage;
+        moveTraits(type, p, storage);
+        Symmetry none{false, false, false};
+        CHECK(d.sculptor.beginStroke(d.mesh, brushName(type)));
+        d.sculptor.beginGrab(d.mesh, d.bvh, p, none);
+        d.sculptor.grab(d.mesh, d.bvh, glm::vec3(0.0f, 0.1f, 0.0f));
+        float front = 0.0f, back = 0.0f;
+        for (size_t i = 0; i < before.size(); ++i) {
+            float& side = before[i].z > 0.0f ? front : back;
+            side = std::max(side, glm::distance(before[i], d.mesh.positions[i]));
+        }
+        return std::pair{front, back};
+    };
+    const auto [plainFront, plainBack] = moved(BrushType::Move);
+    const auto [front, back] = moved(BrushType::MoveSurface);
+    CHECK(front > 0.0f);
+    CHECK(back >= plainBack * 0.95f);
+    CHECK(front <= plainFront * 1.05f);
+}
+
+// A finger (one closed, thin rod), pressed on its side with a brush wider than it: invariant: the far side goes along as
+// with Move (the front alone was pressed flat into the back).
+TEST(move_surface_takes_a_finger_whole) {
+    Mesh rod = makeIcosphere(5);
+    for (glm::vec3& v : rod.positions) v.x *= 0.15f, v.z *= 0.15f;
+    rod.recomputeAllNormals();
+    std::string err;
+    rod = voxelRemesh(rod, 96, &err); // (even triangles, as a sculpted finger has: stretched ones lengthen every way round)
+    CHECK(rod.vertexCount() > 500);
+    rod.recomputeAllNormals();
+    const auto moved = [&](BrushType type) {
+        geom::Fixture f;
+        f.mesh = rod;
+        f.bvh.build(f.mesh);
+        Document d = geom::docFrom(f);
+        const std::vector<glm::vec3> before = d.mesh.positions;
+        DabParams p;
+        p.center = glm::vec3(0.0f, 0.0f, 0.15f), p.viewDir = glm::vec3(0.0f, 0.0f, -1.0f), p.radius = 0.4f, p.strength = 0.5f;
+        AutoMask storage;
+        moveTraits(type, p, storage);
+        Symmetry none{false, false, false};
+        CHECK(d.sculptor.beginStroke(d.mesh, brushName(type)));
+        d.sculptor.beginGrab(d.mesh, d.bvh, p, none);
+        d.sculptor.grab(d.mesh, d.bvh, glm::vec3(0.1f, 0.0f, 0.0f));
+        std::vector<glm::vec3> delta(before.size());
+        for (size_t i = 0; i < before.size(); ++i) delta[i] = d.mesh.positions[i] - before[i];
+        return delta;
+    };
+    const auto plain = moved(BrushType::Move), surface = moved(BrushType::MoveSurface);
+    float most = 0.0f, apart = 0.0f;
+    for (size_t i = 0; i < plain.size(); ++i) {
+        most = std::max(most, glm::length(plain[i]));
+        apart = std::max(apart, glm::distance(plain[i], surface[i]));
+    }
+    CHECK(most > 0.0f);
+    CHECK(apart < 0.05f * most);
 }

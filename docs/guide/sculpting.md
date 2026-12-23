@@ -55,7 +55,7 @@ are on the bottom shelf by default and in the brush picker.
 | **Elastic Tendril** | | An elastic Tendril: smooth horns and tendrils that taper as they stretch. | No change |
 | **DetailClone** | | Paints copies of a captured detail (the VDM brush's map) along the stroke, each turned to follow it. | Digs them in |
 | **Morph** | | Pulls the surface back toward the morph target, a selection set with its shape ([Selection sets](selection-sets.md#morph-targets)). Does nothing until you pick one. | Pushes away from it |
-| **Move Surface** | | **Move** that pulls only what is joined along the surface from where you press. | No change |
+| **Move Surface** | | **Move** that pulls only what is connected along the surface from where you press. | No change |
 | **Move Group** | | **Move** that pulls only the face group you press on. | No change |
 | **Cloth** | | Moves the surface like fabric: drag it and it folds where it bunches up (see [Cloth brush](#cloth-brush)). | Push mode: pulls out |
 | **Smooth Peaks** | | Smooths only the high points: lowers what sticks out above the surrounding surface and leaves the hollows alone. <kbd>Shift</kbd> still gives the plain Smooth. | No change |
@@ -75,12 +75,13 @@ Notes on particular brushes:
 |---|---|
 | Pull a broad shape | **Move** |
 | Pull the lower lip without the upper one, or one finger without its neighbour | **Move Surface** |
-| Pull one part and leave the part beside it exactly as it is | **Move Group**, after making [face groups](face-groups.md) |
+| Pull one region and leave its neighbour exactly as it is | **Move Group**, after making [face groups](face-groups.md) |
 | A soft, springy pull that keeps volume | **KelvinGrab** |
 | Draw out a horn or a tentacle | **Tendril** |
 
-**Move Surface** measures the brush's reach along the surface from the point you press, so it does not jump a gap, however
-narrow. **Move Group** reads the face group under the cursor as the stroke starts. On a Part with no face groups it moves
+**Move Surface** takes only what the surface connects to the point you press, without a long way round, so it does not
+jump a gap, however narrow. The back of a thin part, a finger or an ear, goes along. How far each point moves is the same
+as with **Move**. **Move Group** reads the face group under the cursor as the stroke starts. On a Part with no face groups it moves
 like **Move** and says so. Both need no setting up and work with symmetry, the mask and pen pressure; holding
 <kbd>Alt</kbd> as the stroke starts pulls along the surface's own direction, as with **Move**.
 

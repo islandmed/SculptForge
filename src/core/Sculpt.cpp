@@ -3861,6 +3861,45 @@ std::unordered_map<uint32_t, float> grabFrontField(const Mesh& mesh, std::span<c
     return keep;
 }
 
+namespace {
+
+// Move Surface: WHAT a grab takes. A vertex goes along when the surface reaches it without a long way round, from the
+// point pressed or from the point straight behind it (the back of a finger or an ear: left behind, it came through the
+// front). The other lip, or a finger beside, is only reached the long way and stays. Both in brush radii.
+constexpr float kGateRegion = 2.0f, kGateNear = 0.75f, kGateFar = 1.25f;
+
+// `verts`: the vertices taken (ascending), `share`: each one's part of the pull (1, easing to 0 where the way round grows long).
+void moveSurfaceRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& c, const glm::vec3& view, float radius,
+                       ConnectedScratch& scratch, std::vector<uint32_t>& verts, std::vector<float>& share) {
+    std::vector<uint32_t> all, reached;
+    brushRegion(mesh, bvh, c, view, kGateRegion * radius, false, false, all, scratch);
+    std::vector<float> along, best(all.size(), 0.0f);
+    const auto flood = [&](const glm::vec3& seed) {
+        reached = all;
+        keepWithinSurface(mesh, seed, (1.0f + kGateFar) * radius, reached, scratch, along);
+        for (size_t i = 0, k = 0; i < all.size() && k < reached.size(); ++i) {
+            if (all[i] != reached[k]) continue;
+            const float round = std::max(0.0f, along[k++] - glm::distance(mesh.positions[all[i]], seed)) / radius;
+            const float t = std::clamp((round - kGateNear) / (kGateFar - kGateNear), 0.0f, 1.0f);
+            best[i] = std::max(best[i], 1.0f - t * t * (3.0f - 2.0f * t));
+        }
+    };
+    flood(c);
+    glm::vec3 normal(0.0f);
+    float nearest = std::numeric_limits<float>::max();
+    for (uint32_t v : all)
+        if (const float d = glm::distance(mesh.positions[v], c); d < nearest) nearest = d, normal = mesh.normals[v];
+    RayHit behind; // (the ray starts just under the surface, so it does not find the face pressed)
+    if (glm::length(normal) > 0.0f && bvh.raycast(mesh, c - glm::normalize(normal) * (0.01f * radius), -glm::normalize(normal), behind) &&
+        behind.t < radius)
+        flood(behind.position);
+    verts.clear(), share.clear();
+    for (size_t i = 0; i < all.size(); ++i)
+        if (best[i] > 0.0f) verts.push_back(all[i]), share.push_back(best[i]);
+}
+
+} // namespace
+
 void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym) {
     resolveBind(mesh, bvh, sym, p.center, p.radius);
     grabVerts_.clear();
@@ -3894,7 +3933,13 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     }
     for (const SymCopy& m : copies(sym)) {
         const glm::vec3 c = m.point(p.center), view = m.dir(p.viewDir);
-        if (p.surfaceDistance) { // (along the surface: the sphere, then what the surface reaches within the radius)
+        const bool gated = p.surfaceDistance && p.surfaceGate;
+        std::vector<uint32_t> taken;
+        std::vector<float> share;
+        if (gated) {
+            moveSurfaceRegion(mesh, bvh, c, view, p.radius, connected_, verts_, share);
+            taken = verts_;
+        } else if (p.surfaceDistance) { // (along the surface: the sphere, then what the surface reaches within the radius)
             brushRegion(mesh, bvh, c, view, p.radius, false, false, verts_, connected_);
             keepWithinSurface(mesh, c, p.radius, verts_, connected_, grabSurface_, p.radius);
         } else
@@ -3902,7 +3947,13 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         if (p.visibleOnly) keepVisibleSurface(mesh, bvh, m.identity() ? p : transformed(p, m), p.radius, verts_); // (what the model covers along the view stays put)
         // Front faces only: what faces away stays, and the surface towards it eases in (a hard cut tore it, on a thin part
         // such as an ear the facing alone still did): by its facing and by its distance from what faces away.
-        if (p.surfaceDistance) { // (each vertex's distance, once the other filters have thinned the list)
+        if (gated) { // (the shares follow the list the other filters thinned)
+            grabSurface_.resize(verts_.size());
+            for (size_t i = 0, k = 0; i < verts_.size(); ++i) {
+                while (taken[k] != verts_[i]) ++k;
+                grabSurface_[i] = share[k];
+            }
+        } else if (p.surfaceDistance) { // (each vertex's distance, once the other filters have thinned the list)
             grabSurface_.resize(verts_.size());
             for (size_t i = 0; i < verts_.size(); ++i) grabSurface_[i] = connected_.dist[verts_[i]];
         }
@@ -3937,6 +3988,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         for (size_t i = 0; i < verts_.size(); ++i) {
             const uint32_t v = verts_[i];
             float k = p.autoMask ? weights_[i] : 1.0f;
+            if (gated) k *= grabSurface_[i];
             float heldShare = 0.0f; // (the share of this vertex's weight the option takes away)
             if (p.frontFacesOnly) {
                 const auto it = front.find(v);
@@ -3947,7 +3999,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
                 }
             }
             if (!(k > 0.0f) && !(heldShare > 0.0f)) continue;
-            const float dist = p.surfaceDistance ? grabSurface_[i] : brushDistance(mesh.positions[v], c, view, p.viewFalloff);
+            const float dist = p.surfaceDistance && !gated ? grabSurface_[i] : brushDistance(mesh.positions[v], c, view, p.viewFalloff);
             const float reach = brushFalloff(dist, p.radius, p.focal) * std::clamp(p.strength * 2.0f, 0.0f, 1.0f);
             if (heldShare * reach > 0.1f) grabFrontHeld_ = true; // (a real share of the pull is held: not a vertex at the brush's rim)
             if (!(k > 0.0f)) continue;

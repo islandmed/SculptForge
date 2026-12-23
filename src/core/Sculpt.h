@@ -51,7 +51,7 @@ enum class BrushType {
     Morph,       // pulls the surface toward the Part's morph target, a selection set's shape (core/SelectionSets.h)
     Cloth,       // simulates the surface under the stroke as fabric: drags fold, gravity drapes (core/Cloth.h)
     SmoothPeaks, // Smooth that only lowers the points above the local average along their normal; hollows stay
-    MoveSurface, // Move that pulls only what is joined along the surface from the grabbed point (moveTraits)
+    MoveSurface, // Move that pulls only what is connected along the surface from the grabbed point (moveTraits)
     MoveGroup,   // Move that pulls only the face group the stroke starts on (moveTraits)
     Count
 };
@@ -113,6 +113,8 @@ struct DabParams {
     // on screen, so the brush reaches through the model along the view as a cylinder.
     bool connectedOnly = false;
     bool viewFalloff = false;
+    // Move Surface (with surfaceDistance): the surface decides only WHAT the grab moves; how much is the straight distance, as in Move.
+    bool surfaceGate = false;
     // Surface distance (Move and Elastic Grab): the falloff is measured along the surface from the point grabbed, not
     // through space, so a lip under the click does not carry the other lip that lies inside the radius (a member's ask;
     // Contact facing leaves shallow folds such as the lips alone, by its design).
@@ -160,7 +162,7 @@ glm::vec3 symmetryPivot(const Mesh& mesh);
 // What Move Surface and Move Group add to Move: the falloff along the surface, or auto-masking to the face group
 // pressed. `storage` holds the changed auto-mask and must outlive the call that takes `p` (beginGrab).
 inline void moveTraits(BrushType t, DabParams& p, AutoMask& storage) {
-    if (t == BrushType::MoveSurface) p.surfaceDistance = p.connectedOnly = true;
+    if (t == BrushType::MoveSurface) p.surfaceDistance = p.connectedOnly = p.surfaceGate = true;
     if (t != BrushType::MoveGroup) return;
     storage = p.autoMask ? *p.autoMask : AutoMask{};
     storage.channel[AutoMask::FaceGroup] = {true, 1.0f, 1.0f};

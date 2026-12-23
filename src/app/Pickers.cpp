@@ -500,7 +500,7 @@ const char* brushTypeDescription(int type) {
     case BrushType::Move:
         return "Grabs the area under the brush and drags it with the cursor, for big shape changes.";
     case BrushType::MoveSurface:
-        return "Pulls only what is joined along the surface: one lip without the other, one finger without its neighbour.";
+        return "Pulls only what is connected along the surface: one lip without the other, one finger without its neighbour.";
     case BrushType::MoveGroup:
         return "Pulls only the face group you start on; the groups round it stay where they are.";
     case BrushType::Inflate:

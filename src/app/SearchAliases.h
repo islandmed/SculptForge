@@ -20,6 +20,8 @@ struct SearchAlias {
 };
 
 inline constexpr SearchAlias kSearchAliases[] = {
+    {"Move Surface", "lower lip, one finger, ear, connected", true},
+    {"Move Group", "region, face group", true},
     {"Voxel Remesh", "remesh, voxel, block out, rebuild, uniform mesh", false},
     {"Quad Remesh", "retopology, retopo, quads, auto retopo", false},
     {"Dynamic", "dynamic topology, adaptive detail, tessellation", true},
