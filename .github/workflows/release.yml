@@ -976,6 +976,11 @@ jobs:
             sleep 30
           done
           cd "$RUNNER_TEMP" && v/bin/python -c "import sculptforge as sf; d = sf.Document(); sf.run(d, 'new_sphere', subdivisions=3); assert d.vertices.shape == (642, 3); assert sf.__version__ == '$VERSION'; print('sculptforge', sf.__version__, 'ok')"
+      # The action signs each wheel and leaves *.publish.attestation beside it; a second run in the same folder refuses to start
+      # when it finds them ("already have publish attestations"), so TestPyPI's go first. PyPI's step signs its own.
+      - name: Remove TestPyPI's attestations
+        if: steps.sums.outcome == 'success'
+        run: rm -f dist/*.publish.attestation
       - name: PyPI
         if: steps.sums.outcome == 'success'
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
