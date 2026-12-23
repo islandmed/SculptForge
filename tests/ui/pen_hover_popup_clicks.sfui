@@ -11,6 +11,7 @@ brush_size 60
 click "Viewport Look##tool.display"
 click "Geometry##tool.geometry"
 expect "Tool/Subdivide (removes levels)##geometry.subdivide"
+hover "Tool/Subdivide (removes levels)##geometry.subdivide" # (scrolls it into view: a pen hold does not)
 pen_hold "Tool/Subdivide (removes levels)##geometry.subdivide"
 expect_value touch_pin_menu == 1
 pen_move 0.7 0.5 0.2
