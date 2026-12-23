@@ -9,6 +9,7 @@
 #include "app/BrushPreview.h"
 #include "app/I18n.h"
 #include "app/Ui.h"
+#include <imgui.h>
 
 #include "core/BrushLibrary.h"
 #include "core/Image.h"
@@ -427,6 +428,8 @@ void App::keepPickedAlpha() {
 // Roll, angle or tiling changed after the pick (any switch, key or command): the kept picture keeps them too. Every frame.
 void App::keepAlphaOptions() {
     if (!brushSettingsOn_ || drag_ != Drag::None || doc_.sculptor.strokeActive() || currentBrushKey() != brushSettingsKey_) return;
+    // Not while a slider is dragged: each change writes the file, and on Windows that can wait on a scanner. On release.
+    if (ImGui::IsAnyItemActive()) return;
     if (doc_.brushAlpha.path.empty() || !brushSettings_.storeAlphaOptions(brushSettingsKey_, liveBrushSettings())) return;
     std::string err;
     if (const std::string path = brushSettingsPath(); !path.empty() && !brushSettings_.save(path, err)) status_ = err;
