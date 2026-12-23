@@ -156,7 +156,7 @@ struct UiPrefs {
     // "Pivot on the inserted piece" saved insertPivot: on reads as centre).
     int insertPivotAt = 0;
     // What an Insert brush puts down: false joins the active Part, true is a Part of its own.
-    bool insertNewPart = false;
+    bool insertNewPart = true;
     // Append > Insert on the model > Show a preview: a ghost of the piece follows the pointer over the model, sized and turned by the drag.
     bool insertPreview = true;
     // Tool > Masking > Visible surface only (Lasso, Rectangle and Circle Mask): the shape masks only what you can see, not the surface

@@ -4,7 +4,7 @@ highlight: Primitives as brushes
 member_request: true
 tour: none (the Insert bar labels its own choices)
 added: **Primitives as brushes** (thanks _wacom on Discord): each Insert shape is a brush of its own (bottom shelf, keys,
-  Search). An **Insert** bar shows while one is chosen: add to This Part or make a New Part (on whichever Part you press on,
+  Search). An **Insert** bar shows while one is chosen: make a New Part (the default) or add to This Part (on whichever Part you press on,
   mirrored pair included, one undo step), the pivot choice, the mask choice and Done.
 added: **Library models where you want them** (thanks _wacom on Discord): Shift+drag a model or primitive onto the model and
   it stands on that spot, along the surface, mirrored with Symmetry; Shift+double-click or **Place on model** makes it an

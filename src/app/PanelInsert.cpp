@@ -292,22 +292,26 @@ void App::drawInsertBar() {
             }
             if (changed) rollInsert();
         };
-        slider("Conform", &insertConform_, 0.0f, 1.0f, 0.0f, "%.2f",
-               "How far the piece bends to hug the surface: 0 keeps its shape, 1 follows the surface. Right-click resets.");
-        slider("Sink depth", &insertSink_, -1.0f, 1.0f, -0.5f, "%.2f",
-               "In the piece's heights: -0.5 half in, 0 resting on the surface, -1 wholly under. Right-click resets.");
-        if (insertSetActive()) {
-            if (const int p = row("Variations", {"Same item", "Next in set", "Random from set"},
-                                  {"Every press places the item shown.", "Each press places the next item of the set.",
-                                   "Each press places a random item of the set."},
-                                  insertVary_);
-                p >= 0)
-                insertVary_ = p;
+        const bool folds = ui::TouchLayout();
+        if (folds && ImGui::Button((std::string(tr("More")) + "###More").c_str(), ImVec2(-1.0f, h))) insertMore_ = !insertMore_;
+        if (!folds || insertMore_) {
+            slider("Conform", &insertConform_, 0.0f, 1.0f, 0.0f, "%.2f",
+                   "How far the piece bends to hug the surface: 0 keeps its shape, 1 follows the surface. Right-click resets.");
+            slider("Sink depth", &insertSink_, -1.0f, 1.0f, -0.5f, "%.2f",
+                   "In the piece's heights: -0.5 half in, 0 resting on the surface, -1 wholly under. Right-click resets.");
+            if (insertSetActive()) {
+                if (const int p = row("Variations", {"Same item", "Next in set", "Random from set"},
+                                      {"Every press places the item shown.", "Each press places the next item of the set.",
+                                       "Each press places a random item of the set."},
+                                      insertVary_);
+                    p >= 0)
+                    insertVary_ = p;
+            }
+            slider("Random size", &insertSizeJitter_, 0.0f, 0.5f, 0.0f, "%.2f",
+                   "Each piece comes a little larger or smaller, by up to this share. Right-click resets.");
+            slider("Random turn", &insertTurnJitter_, 0.0f, 180.0f, 0.0f, "%.0f",
+                   "Each piece is turned about the surface normal by up to this many degrees. Right-click resets.");
         }
-        slider("Random size", &insertSizeJitter_, 0.0f, 0.5f, 0.0f, "%.2f",
-               "Each piece comes a little larger or smaller, by up to this share. Right-click resets.");
-        slider("Random turn", &insertTurnJitter_, 0.0f, 180.0f, 0.0f, "%.0f",
-               "Each piece is turned about the surface normal by up to this many degrees. Right-click resets.");
         if (!insertNewPart() && subdivLevelCount(doc_.mesh) > 0)
             ImGui::TextWrapped("%s", tr("This Part has levels: the piece becomes a new Part, so no level changes."));
         if (ImGui::Button((std::string(tr("Done")) + "  (Esc)###Done").c_str(), ImVec2(-1.0f, h))) open = false;

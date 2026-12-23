@@ -245,7 +245,7 @@
     "blendParts": false,
     "insertMask": 0,
     "insertPivotAt": 0,
-    "insertNewPart": false,
+    "insertNewPart": true,
     "insertPreview": true,
     "maskShapeVisibleOnly": false,
     "facingAngle": 180,
