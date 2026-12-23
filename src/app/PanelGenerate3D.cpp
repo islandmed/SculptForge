@@ -448,7 +448,7 @@ void App::pickCandidate(int index) {
     // An untitled scene nobody has touched (the starting sphere): the model takes its place, as opening a file does.
     // Anything else keeps what is there and gains a Part beside it (on +X, as Append places one).
     glm::vec3 shift(0.0f);
-    const bool replace = !doc_.dirty() && doc_.path.empty() && doc_.partCount() == 1;
+    const bool replace = !unsaved() && doc_.path.empty() && doc_.partCount() == 1;
     if (const AABB scene = doc_.visibleBounds(); !replace && scene.valid()) {
         const AABB b = c.mesh->bounds();
         shift = glm::vec3(scene.max.x + 0.1f * (b.max.x - b.min.x) - b.min.x, scene.center().y - b.center().y,

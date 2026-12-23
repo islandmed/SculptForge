@@ -102,6 +102,7 @@
 #include <iterator>
 #include <memory>
 #include <thread>
+#include <utility>
 
 namespace sf {
 
@@ -519,10 +520,9 @@ void App::shutdown() {
     closePanelWindows(); // (panels.json keeps them for the next start)
     clearPerfTrial(); // a session that closes normally proves the experimental settings it ran with
     autosavePrefs(true); // a change still waiting for its moment
-    if (doc_.sculptor.strokeActive()) endStroke();
-    if (!drainQueue_.empty()) runDrainQueue(); // (a save asked during the stroke's end still happens)
+    settleStrokes(); // (a save asked during a stroke's end still happens, with the strokes before it)
+    flushBrushEdits(); // (before the solver's join: a dab that never ends stays there until the exit watchdog)
     solver_.reset(); // (its thread uses the renderer)
-    flushBrushEdits();
     if (blenderInitialised_) writeBridgeHeartbeat(blenderExchangeRoot(), true); // the add-on starts a new one
 
     spaceMouseClose();
@@ -904,7 +904,7 @@ int App::runUiTest(int w, int h, int fps) {
         touchTick(); // a finger's press that waited for a second finger long enough goes through
         if (interactiveStrokes_) { // (`interactive_strokes on`: what run() does each frame for a stroke's queued dabs)
             flushGrab();
-            if (drainNextFrame_) {
+            if (drainNextFrame_ || queueLeftBehind()) {
                 drainNextFrame_ = false;
                 runDrainQueue();
             } else if (asyncStroke_) pumpStroke();
@@ -1719,7 +1719,7 @@ int App::run() {
         flushGrab(); // Move: the pointer's moves since the last frame, as one
         flushGizmoDrag(); // a Gizmo drag: where the pointer is now
         flushForgeSphereDrag(); // a Forge Sphere drag: the same
-        if (drainNextFrame_) { // (the stroke ended last frame: what waited for it runs now, its own frame)
+        if (drainNextFrame_ || queueLeftBehind()) { // (the stroke ended last frame: what waited for it runs now, its own frame)
             drainNextFrame_ = false;
             runDrainQueue();
         } else if (asyncStroke_) pumpStroke();
@@ -2372,16 +2372,27 @@ void App::windowVisibilityEvent(const SDL_Event& event) {
 }
 #endif
 
-void App::saveForBackground() {
+bool App::saveForBackground() {
     // Android and iPadOS may end a background app without a word: the sculpt and the preferences are saved now, not in
     // the next autosave interval (the restore offer brings the sculpt back at the next start).
     touchReset();
+    bool done = true;
+    if (strokesWaiting() || doc_.sculptor.strokeActive()) { // (tickProject skips an autosave during a stroke: here there may be no next one)
+        const Uint64 start = SDL_GetTicksNS();
+        done = settleStrokes();
+        SDL_Log("To the background: %s for the strokes after %.0f ms", done ? "waited" : "gave up waiting", double(SDL_GetTicksNS() - start) * 1e-6);
+    }
     autosaveTimer_ = std::max(autosaveTimer_, float(std::max(autosaveMinutes_, 1)) * 60.0f);
     autosaveRevision_ = ~uint64_t(0);
     tickProject(0.0f);
     setPerfSessionAsleep(true);
     autosavePrefs(true);
-    markBackgroundSaved(); // (after the autosave: the next start restores it without the crash prompt)
+    // The marker lets the next start restore without a word, so only when the recovery file holds the work as it is now (written just
+    // above: its revision is set). Else the older file there must be asked about: a stroke that never ended, a full disk, autosave off.
+    const bool kept = done && (!doc_.dirty() || autosaveRevision_ != ~uint64_t(0));
+    if (kept) markBackgroundSaved();
+    else if (std::error_code ec; !prefDir_.empty()) std::filesystem::remove(pathFromUtf8(prefDir_ + "background_saved"), ec);
+    return kept;
 }
 
 void App::handleEvent(const SDL_Event& event) {
@@ -3582,10 +3593,12 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
     actions_.setSequenceWindow(uiPrefs_.twoKeyWindow);
     actions_.setTwoKeyShortcuts(uiPrefs_.twoKeyShortcuts);
     if (key == SDLK_ESCAPE && !drainQueue_.empty()) { // Esc drops the commands waiting for the stroke
+        const bool save = saveQueued();
         drainQueue_.clear();
         heldPointer_.clear();
         holdingPointer_ = false;
-        status_ = "Finishing stroke (queued commands cancelled)";
+        if (std::exchange(continueAfterSave_, false)) discardAction_ = nullptr; // (the Save that Open or Quit waited for)
+        status_ = save ? "Not saved: cancelled" : "Finishing stroke (queued commands cancelled)";
         return;
     }
     // A Ctrl+Shift press that has not moved yet (a click that isolates, hides or shows) gives way to a shortcut typed meanwhile:
@@ -4070,6 +4083,12 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
         return v && *v ? std::max(0, std::atoi(v)) : 0;
     }();
     if (delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+    static const int hangAt = [] { // (tests: SF_DAB_HANG_AT=N, the N-th dab on the stroke thread never ends)
+        const char* v = std::getenv("SF_DAB_HANG_AT");
+        return v && *v ? std::atoi(v) : 0;
+    }();
+    if (static int dabs = 0; hangAt > 0 && dabView_ && ++dabs == hangAt)
+        while (true) std::this_thread::sleep_for(std::chrono::seconds(1));
     // On the solver thread (predictive strokes) the dab sees the view and the brush settings as they were when its
     // batch began (DabSettings), and nothing the main thread changes meanwhile.
     const DabSettings live = dabView_ ? DabSettings() : dabSettings();
@@ -4369,8 +4388,10 @@ void App::runCommand(const std::string& name, const Args& args) {
         lastCommandOk_ = false;
         return;
     }
-    if (doc_.sculptor.strokeActive()) endStroke();
-    if (!drainQueue_.empty()) runDrainQueue(); // (what a shortcut queued runs before this, as it was asked first)
+    if (!settleStrokes()) { // (what waited, a stroke or a shortcut, was asked first: a save or an edit never sees a model half done)
+        lastCommandOk_ = false;
+        return;
+    }
     if (drape_) finishDrape(true); // (a running Drape keeps where it got to first: undo, save... see a real step)
     if (name == "garment_drape") garmentDraped(); // (the placement preview would be a collider: it goes first)
     if (name == "save_project" || name == "save_visible_parts") storeProjectSettings(); // (the copy keeps the view's materials too)
@@ -4898,7 +4919,7 @@ void App::updateTitle() {
     updateDiscordPresence(); // every frame: the switch and Sculpting / Painting / Idle (sends only on a change)
     // "Head.sfproj* — SculptForge 0.11.13": the document first (taskbars and Alt-Tab cut the end off), the version
     // last, so support screenshots show it.
-    std::string title = name + (doc_.dirty() ? "*" : "") + " — SculptForge " + appShownVersion().text();
+    std::string title = name + (unsaved() ? "*" : "") + " — SculptForge " + appShownVersion().text();
     if (const StudioStart& studio = studioMode(); studio.active && !studio.profile.title.empty())
         title += " — " + studio.profile.title; // a studio build's own title
     if (title == windowTitle_) return; // called every frame
@@ -5223,6 +5244,7 @@ void App::drawLayersContents() {
 
 void App::sendToUnreal() {
     if (pendingUnreal_.valid()) return;
+    if (!settleStrokes()) return;
     UnrealExportOptions o;
     o.heightCm = unrealHeightCm_;
     o.lods = lodLevels_;
