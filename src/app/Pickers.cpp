@@ -1079,8 +1079,17 @@ void drawAlphaGrid(App& app, GridMode mode) {
     const float tile = pickerTilePx(app.uiScale_);
     const BrushAlpha& current = app.doc_.brushAlpha;
     static char filter[64] = "";
+    // Opened as a list (the picker, the palette bar's drop-down): typing goes to the search, not to the shortcuts.
+    // Not on touch, where it would raise the screen keyboard; not docked in a tray, where nothing was opened.
+    if ((mode == GridMode::Popup || app.dropdown_ == "alpha") && ImGui::IsWindowAppearing() && !app.touchLayout())
+        ImGui::SetKeyboardFocusHere();
     ImGui::SetNextItemWidth(mode == GridMode::Popup ? 200.0f * app.uiScale_ : -SortMenuWidth());
     ImGui::InputTextWithHint("##alphafilter", tr(ICON_LC_SEARCH "  Filter alphas"), filter, sizeof filter);
+    // One Esc still closes the list: the focused search box would otherwise take the first one for itself.
+    if (ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && app.dropdown_ == "alpha") {
+        app.dropdown_.clear();
+        ImGui::CloseCurrentPopup();
+    }
     ImGui::SameLine();
     SortMenu("alphasort", app.uiPrefs_.alphaSort);
 

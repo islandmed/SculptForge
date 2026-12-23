@@ -250,8 +250,12 @@ void App::drawNoiseWindow() {
             ImGui::Separator();
             static char filter[64] = "";
             if (ImGui::IsWindowAppearing()) filter[0] = 0; // (each opening starts with the whole list)
+            // Typing goes to the search, not to the shortcuts (not on touch: it would raise the screen keyboard).
+            if (ImGui::IsWindowAppearing() && !touchLayout()) ImGui::SetKeyboardFocusHere();
             ImGui::SetNextItemWidth(-1);
             ImGui::InputTextWithHint("##noise_alpha_filter", tr(ICON_LC_SEARCH "  Filter alphas"), filter, sizeof filter);
+            // One Esc still closes the list: the focused search box would otherwise take the first one for itself.
+            if (ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
             const std::string f = lowerAscii(filter);
             const auto item = [&](const char* name) {
                 if (ImGui::Selectable((std::string(name) + "##noise_alpha_" + name).c_str(), st.alpha == name))
