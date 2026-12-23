@@ -12,6 +12,7 @@
 #include "core/LitSphere.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
+#include "core/QRemesh.h"
 #include "core/VertexPaint.h"
 #include "core/Parts.h"
 #include "io/ObjIO.h"
@@ -286,6 +287,77 @@ TEST(part_split_keeps_look) { // Split Groups / Split Parts: every piece keeps t
     CHECK(doc.partCount() == 7);
     CHECK(doc.parts[1].glass.active() && doc.parts[2].glass.active() && doc.parts[1].shading == Shading::Flat);
     CHECK(doc.parts[1].litsphere == -1 && doc.parts[2].litsphere == -1);
+}
+
+TEST(part_material_follows_into_new_parts) { // artist-qa 12-23: Make Boolean Mesh made a clay Part from a red wax base
+    CommandRegistry reg;
+    auto material = [&](Document& d, int i, const char* name) {
+        CHECK(reg.execute(d, "part_material", {{"material", std::string(name)}, {"index", double(i)}}).ok);
+        return d.parts[size_t(i)].litsphere;
+    };
+    auto pair = [&](Document& d) { // Part 0 in Red Wax, Part 1 in Chrome, overlapping
+        CHECK(reg.execute(d, "new_sphere", {{"subdivisions", 3.0}}).ok);
+        CHECK(reg.execute(d, "part_append", {{"type", std::string("cube")}, {"at_origin", true}, {"size", 0.3}}).ok);
+        for (glm::vec3& p : d.mesh.positions) p.x += 1.0f;
+        d.mesh.recomputeAllNormals();
+        d.bvhDirty = true;
+        return std::pair<int, int>{material(d, 0, "Red Wax"), material(d, 1, "Chrome")};
+    };
+    { // Make Boolean Mesh: the base's (the first Part that takes part), also after undo and redo, save and reopen
+        Document d;
+        const auto [red, chrome] = pair(d);
+        CHECK(red >= 0 && chrome >= 0 && red != chrome);
+        CHECK(reg.execute(d, "part_boolean", {{"index", 0.0}, {"mode", std::string("add")}}).ok);
+        CHECK(reg.execute(d, "part_boolean", {{"index", 1.0}, {"mode", std::string("subtract")}}).ok);
+        CHECK(reg.execute(d, "make_boolean_mesh").ok);
+        CHECK(d.partCount() == 3 && d.activePart == 2 && d.activePartInfo().litsphere == red);
+        CHECK(reg.execute(d, "undo").ok && d.partCount() == 2);
+        CHECK(reg.execute(d, "redo").ok && d.partCount() == 3 && d.parts[2].litsphere == red);
+        const std::string path = sf::test::tempPath("sf_part_material_follows.sfproj");
+        std::string err;
+        CHECK(saveProject(path, d, err));
+        Document back;
+        CHECK(loadProject(path, back, err) && back.partCount() == 3 && back.parts[2].litsphere == red);
+        // Its Parts appended to another scene, all of them, keep their own too.
+        Document other;
+        CHECK(reg.execute(other, "new_sphere", {{"subdivisions", 2.0}}).ok);
+        CHECK(reg.execute(other, "part_append", {{"path", path}}).ok);
+        CHECK(other.partCount() == 4 && other.parts[0].litsphere == kLitSphereScene);
+        CHECK(other.parts[1].litsphere == red && other.parts[2].litsphere == chrome && other.parts[3].litsphere == red);
+        std::filesystem::remove(path);
+    }
+    { // boolean_parts: a's, whichever stands first in the list
+        Document d;
+        const auto [red, chrome] = pair(d);
+        CHECK(reg.execute(d, "boolean_parts", {{"op", std::string("union")}, {"a", std::string("1")}, {"b", std::string("0")}}).ok);
+        CHECK(d.activePartInfo().litsphere == chrome && red != chrome);
+    }
+    { // Merge visible: the active Part's, as Merge Down; the first shown one's when the active Part is hidden
+        Document d;
+        const auto [red, chrome] = pair(d);
+        CHECK(d.activePart == 1 && reg.execute(d, "part_merge_visible").ok);
+        CHECK(d.partCount() == 1 && d.activePartInfo().litsphere == chrome && red != chrome);
+    }
+    { // Quad Remesh's kept original
+        Document d;
+        const auto [red, chrome] = pair(d);
+        applyQRemesh(d, Mesh(d.mesh), true, QRemeshStats());
+        CHECK(d.partCount() == 3 && d.activePartInfo().litsphere == chrome && d.parts[2].litsphere == chrome && red != chrome);
+    }
+    { // Extract and its preview; Scatter of a Part; Apply Array
+        Document d;
+        const auto [red, chrome] = pair(d);
+        CHECK(reg.execute(d, "mask_all").ok && reg.execute(d, "extract").ok);
+        CHECK(d.partCount() == 3 && d.parts[2].litsphere == chrome);
+        CHECK(reg.execute(d, "extract_accept").ok && d.parts[2].litsphere == chrome);
+        CHECK(reg.execute(d, "part_select", {{"index", 0.0}}).ok);
+        CHECK(reg.execute(d, "scatter", {{"part", 1.0}, {"count", 3.0}}).ok && d.parts[1].litsphere == chrome);
+        CHECK(reg.execute(d, "scatter", {{"shape", std::string("pebble")}, {"count", 3.0}}).ok);
+        CHECK(d.parts[1].litsphere == kLitSphereScene); // (a built-in shape is a new thing: the scene's)
+        CHECK(reg.execute(d, "part_array", {{"index", 0.0}, {"rule", std::string("radial")}, {"count", 3.0}}).ok);
+        CHECK(reg.execute(d, "part_array_apply", {{"index", 0.0}}).ok);
+        CHECK(d.parts[1].litsphere == red && d.parts[2].litsphere == red);
+    }
 }
 
 TEST(part_material_is_one_undo_step) { // QA 12-20: Ctrl+Z after setting a Part's material undid the action before it

@@ -153,3 +153,36 @@ wait 0.3
 expect_value noise_preview == 1
 shot noise-own-chrome
 expect_value view_vs_mark > 5   # (the Part fills the view; off camera, or in the scene's material, nothing near this changes)
+
+# Make Boolean Mesh: the made Part wears the base's own material, as the preview showed it, also after a reopen.
+click "Noise/Make Noise...##noise_open"   # (closed again: its preview would stand in for the made Part)
+wait_value noise_preview == 0 5
+run new_cube
+camera 30 20
+run part_append type=sphere
+run center_on_origin
+run transform translate=0.9,0.3,0.3
+run part_material material="Red Wax" index=0
+run part_material material=Chrome index=1
+run part_boolean mode=subtract
+run part_boolean index=0 mode=add
+run part_select index=0
+key f
+wait 0.5
+wait_value boolean_preview > 0 30
+wait_idle 30
+shot boolean-preview
+mark_view
+run make_boolean_mesh
+wait_value parts == 3 30
+expect_value part_material != -2
+expect_value part_material != -1
+wait_idle 30
+shot boolean-made
+expect_value view_vs_mark < 3   # (red wax still; the scene's Chrome in its place changes far more)
+run save_project path=sf_ui_litsphere_per_part.sfproj
+run new_sphere subdivisions=2
+run open path=sf_ui_litsphere_per_part.sfproj
+expect_value parts == 3
+run part_select index=2
+expect_value part_material != -2

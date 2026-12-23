@@ -1015,6 +1015,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  Mesh m;
                  std::string name;
                  PartGlass glass; // (a file's single object keeps its glass)
+                 int litsphere = kLitSphereScene; // (and a project's Part its own material)
                  std::optional<PrimitiveSpec> spec; // a primitive: its settings stay editable (core/PrimitiveKit.h)
                  if (a.contains("path")) {
                      // Load through `open` into a scratch document, so every format and its attributes work;
@@ -1030,6 +1031,7 @@ void registerPartCommands(CommandRegistry& reg) {
                          if (scratch.mesh.triangleCount() == 0) return {false, path + " has no mesh to append"};
                          m = std::move(scratch.mesh);
                          glass = scratch.parts[0].glass;
+                         litsphere = scratch.parts[0].litsphere;
                          if (atOrigin && m.bounds().valid()) moveMesh(m, -m.bounds().center());
                          name = fileStem(path);
                      } else {
@@ -1050,6 +1052,7 @@ void registerPartCommands(CommandRegistry& reg) {
                              tris += scratch.partMesh(i).triangleCount();
                              const int added = doc.addPart(std::move(scratch.partMesh(i)), scratch.parts[size_t(i)].name, false);
                              doc.parts[size_t(added)].glass = scratch.parts[size_t(i)].glass;
+                             doc.parts[size_t(added)].litsphere = scratch.parts[size_t(i)].litsphere;
                          }
                          doc.selectPart(first);
                          for (int i = 0; i < scratch.partCount(); ++i) doc.recordPartAdded(first + i, was);
@@ -1114,6 +1117,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  const uint32_t was = doc.activePartInfo().id;
                  const int i = doc.addPart(std::move(m), name);
                  doc.parts[size_t(i)].glass = glass;
+                 doc.parts[size_t(i)].litsphere = litsphere;
                  doc.recordPartAdded(i, was); // (an undo step: undo takes the Part away and makes the one before active again)
                  if (spec) setPrimitiveSpec(*doc.parts[size_t(i)].data, *spec, doc.partUndo(i).revision());
                  return {true, "Appended Part " + doc.parts[size_t(i)].name + " (" + countText(tris) + ")"};
@@ -1685,7 +1689,9 @@ void registerPartCommands(CommandRegistry& reg) {
                      if (doc.parts[size_t(i)].visible) visible.push_back(i);
                  if (visible.size() < 2) return {false, "Show at least two Parts to merge"};
                  Mesh merged = mergedVisibleMesh(doc);
-                 merged.frame = doc.partMesh(std::find(visible.begin(), visible.end(), doc.activePart) != visible.end() ? doc.activePart : visible.front()).frame; // (the active Part's frame)
+                 const int lead = std::find(visible.begin(), visible.end(), doc.activePart) != visible.end() ? doc.activePart : visible.front();
+                 merged.frame = doc.partMesh(lead).frame; // (the active Part's frame)
+                 const int litsphere = doc.parts[size_t(lead)].litsphere; // (and its own material, as Merge Down keeps it)
                  std::vector<const Mesh*> parts; // as mergedVisibleMesh gathers them
                  std::deque<Mesh> placed;
                  for (int i : visible)
@@ -1696,6 +1702,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  const size_t tris = merged.triangleCount();
                  const int at = visible.front();
                  doc.addPart(std::move(merged), "Merged", true, at);
+                 doc.activePartInfo().litsphere = litsphere;
                  for (auto it = visible.rbegin(); it != visible.rend(); ++it) doc.removePart(*it + 1);
                  return {true, "Merged " + std::to_string(visible.size()) + " Parts into " +
                                    doc.activePartInfo().name + " (" + countText(tris) + ")" + texture};
