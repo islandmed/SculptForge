@@ -26,7 +26,11 @@ function Get-Asset([string]$name) {
   $line = (Get-Content $sums) | Where-Object { $_ -match " $([regex]::Escape($name))\s*$" } | Select-Object -First 1
   if (-not $line) { throw "SculptForge: $name is not in SHA256SUMS.txt" }
   $want = ($line -split ' ')[0].ToUpper()
-  if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $want) { throw "SculptForge: $name checksum mismatch, not installing" }
+  # (.NET, not Get-FileHash, and not Expand-Archive below: a Windows PowerShell that PowerShell 7 started through another program has
+  # 7's module path, and there the one is missing and the other fails)
+  $stream = [IO.File]::OpenRead($file)
+  try { $have = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($stream)).Replace('-', '') } finally { $stream.Dispose() }
+  if ($have -ne $want) { throw "SculptForge: $name checksum mismatch, not installing" }
   return $file
 }
 
@@ -34,8 +38,11 @@ if ($Portable) {
   $zip = Get-Asset "SculptForge-$v-windows-x86_64.zip"
   $dest = Join-Path $env:LOCALAPPDATA 'SculptForge'
   if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
-  Expand-Archive $zip -DestinationPath $tmp -Force
-  Move-Item (Join-Path $tmp "SculptForge-$v-windows-x86_64") $dest
+  $unpacked = Join-Path $tmp "SculptForge-$v-windows-x86_64"
+  if (Test-Path $unpacked) { Remove-Item -Recurse -Force $unpacked } # (left by a run that was stopped)
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp)
+  Move-Item $unpacked $dest
   # This is an install, not a stick: settings stay per-user, as with the installer (portable.txt would move them into the folder).
   Remove-Item -LiteralPath (Join-Path $dest 'bin\portable.txt') -Force -ErrorAction SilentlyContinue
   $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut(

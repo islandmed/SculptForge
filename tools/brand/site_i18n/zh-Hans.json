@@ -172,7 +172,7 @@
  "Each button downloads the newest version. <1>All downloads</1> (ARM64, one-command install) · on macOS also <2>brew install --cask islandmed/tap/sculptforge</2> · <3>older versions</3>.": "每个按钮均会下载最新版本。<1>全部下载</1>（含 ARM64 与单行命令安装）· macOS 也可运行 <2>brew install --cask islandmed/tap/sculptforge</2> · <3>历史版本</3>。",
  "The interface speaks English, Deutsch, Español, Français, Italiano, Português (Brasil), 日本語, 한국어, Русский, 简体中文 and 繁體中文 (Edit > Preferences > Interface > Language; it starts in your computer's language when SculptForge has it). <1/>.": "界面支持 English、Deutsch、Español、Français、Italiano、Português (Brasil)、日本語、한국어、Русский、简体中文和繁體中文（路径：编辑 > 偏好设置 > 界面 > 语言；若 SculptForge 支持你电脑的系统语言，启动时将自动切换）。<1/>。",
  "SculptForge for Android is being prepared for Google Play. Until its listing is public there is nothing to download from there.": "SculptForge Android 版正在为登陆 Google Play 做准备。在其商店页面公开之前，那里没有可下载的内容。",
- "Package managers: Homebrew is live; winget and Omarchy are in review; the AUR package is ready but not published yet; apt and dnf repositories are being built. Status: <1>Install guide</1>.": "包管理器进展：Homebrew 已上线；winget 与 Omarchy 正在审核中；AUR 软件包已准备就绪但尚未发布；apt 与 dnf 仓库正在搭建中。最新状态请查看<1>安装指南</1>。",
+ "Package managers: Homebrew and winget are live; Omarchy is in review; the AUR package is ready but not published yet; apt and dnf repositories are being built. Status: <1>Install guide</1>.": "包管理器进展：Homebrew 与 winget 已上线；Omarchy 正在审核中；AUR 软件包已准备就绪但尚未发布；apt 与 dnf 仓库正在搭建中。最新状态请查看<1>安装指南</1>。",
  "The builds aren't code-signed yet. Windows code signing via SignPath Foundation is being set up (<1>Code signing policy</1>).": "当前构建版本尚未进行代码签名。通过 SignPath Foundation 进行的 Windows 代码签名正在配置中（<1>代码签名政策</1>）。",
  "On macOS, right-click the app and choose <1>Open</1> the first time. On Windows, if SmartScreen appears, choose <2>More info → Run anyway</2>. You can also <3>build from source</3>.": "在 macOS 上首次启动时，请右键点击应用并选择<1>打开</1>。在 Windows 上如果出现 SmartScreen 提示，请选择<2>更多信息 → 仍要运行</2>。你也可以<3>从源码自行构建</3>。",
  "Questions": "常见问题",
@@ -860,7 +860,7 @@
  "Deploy with Rez": "使用 Rez 部署",
  "package.py": "package.py",
  "Package managers": "包管理器",
- "Homebrew cask: available (<1>brew install --cask islandmed/tap/sculptforge</1>). FlatPark (Flatpak): available. winget: submitted and in review, not installable yet. AUR: ready, not published yet. apt and dnf repositories: not live.": "Homebrew cask：已可用（<1>brew install --cask islandmed/tap/sculptforge</1>）。FlatPark（Flatpak）：已可用。winget：已提交审核中，暂不可安装。AUR：已就绪，尚未发布。apt 与 dnf 软件源：尚未上线。",
+ "Homebrew cask: available (<1>brew install --cask islandmed/tap/sculptforge</1>). FlatPark (Flatpak): available. winget: available (<2>winget install SculptForge.SculptForge</2>). AUR: ready, not published yet. apt and dnf repositories: not live.": "Homebrew cask：已可用（<1>brew install --cask islandmed/tap/sculptforge</1>）。FlatPark（Flatpak）：已可用。winget：已可用（<2>winget install SculptForge.SculptForge</2>）。AUR：已就绪，尚未发布。apt 与 dnf 软件源：尚未上线。",
  "Graphics: OpenGL 3.3 core profile. Every release carries <1>SHA256SUMS.txt</1>; see <2>Security and IT</2> for its signature. Silent-install switches are not documented for the Windows installer, so none are listed here.": "图形要求：OpenGL 3.3 Core Profile。每个版本均附带 <1>SHA256SUMS.txt</1>，签名说明详见<2>安全与 IT</2>。Windows 安装程序的静默安装参数尚未写入文档，因此此处未予列出。",
  "3. Linux desktop": "3. Linux 桌面端",
  "One build, native on both display servers.": "同一份构建，原生支持两大显示服务器。",
@@ -1789,5 +1789,9 @@
  "More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them": "新增 50 多种材质；保存的参数化头部重新打开时，滑块保持在你设置的位置",
  "More than 50 new materials, Parametric Head keeps your sliders <1>new in {v}</1>": "新增 50 多种材质，参数化头部会保留你的滑块 <1>{v} 新增</1>",
  "More than 50 new materials": "新增 50 多种材质",
- "Parametric Head keeps your sliders": "参数化头部会保留你的滑块"
+ "Parametric Head keeps your sliders": "参数化头部会保留你的滑块",
+ "Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target": "体素重新网格化的分辨率现在可低至 4，适合从粗略形状开始；并修复了在对称和高目标值下四边面重新网格化中间出现孔洞的问题",
+ "Voxel Remesh from Resolution 4, Quad Remesh fix with Symmetry <1>new in {v}</1>": "体素重新网格化分辨率低至 4，修复对称下的四边面重新网格化 <1>{v} 新增</1>",
+ "Voxel Remesh from Resolution 4": "体素重新网格化分辨率低至 4",
+ "Quad Remesh fix with Symmetry": "修复对称下的四边面重新网格化"
 }
