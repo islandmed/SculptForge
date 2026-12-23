@@ -261,10 +261,27 @@ TEST(part_delete_undo_restores_the_active_part) {
     CHECK(doc.partCount() == 1 && active() == "A");
     CHECK(!doc.canRedo());
 
-    // A step on the Part before its delete (artist-qa: move, delete, undo, undo, redo, redo): redo still deletes it again.
+    // After new work on the restored Part, Redo no longer deletes it.
     CHECK(reg.execute(doc, "undo").ok);
     CHECK(reg.execute(doc, "undo").ok);
     CHECK(active() == "B" && doc.partCount() == 3);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 1.0}, {"visible", false}}).ok);
+    CHECK(!doc.canRedo());
+    CHECK(!reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 3 && active() == "B");
+}
+
+// A step on the Part before its delete (artist-qa: move, delete, undo, undo, redo, redo): Redo still deletes it again.
+TEST(part_redo_deletes_again_after_an_earlier_step) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (const char* n : {"B", "C"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+        doc.activePartInfo().name = n;
+    }
+    auto active = [&] { return doc.activePartInfo().name; };
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("B")}}).ok);
     CHECK(reg.execute(doc, "transform", {{"translate", std::string("0,1,0")}}).ok);
     CHECK(reg.execute(doc, "part_delete").ok);
     CHECK(reg.execute(doc, "undo").ok);
@@ -283,15 +300,6 @@ TEST(part_delete_undo_restores_the_active_part) {
     CHECK(reg.execute(doc, "redo").ok);
     CHECK(doc.partCount() == 3 && active() == "B");
     CHECK(!doc.canRedo());
-
-    // After new work on the restored Part, Redo no longer deletes it.
-    CHECK(reg.execute(doc, "undo").ok);
-    CHECK(reg.execute(doc, "undo").ok);
-    CHECK(active() == "B" && doc.partCount() == 3);
-    CHECK(reg.execute(doc, "part_visibility", {{"index", 1.0}, {"visible", false}}).ok);
-    CHECK(!doc.canRedo());
-    CHECK(!reg.execute(doc, "redo").ok);
-    CHECK(doc.partCount() == 3 && active() == "B");
 }
 
 // Solo remembers what was shown when it began and puts exactly that back (a hidden Part stays hidden).
