@@ -364,6 +364,11 @@ struct SculptTimings {
     double clothBuildMs = 0.0, clothSolveMs = 0.0; // Cloth brush: region (re)builds, the simulation (part of kernelMs)
     uint64_t dabs = 0, vertices = 0;
 };
+// The vertices a dab of this radius would reach on unbroken surface of a mesh with `vertices` vertices over `area`: what a brush is taken for
+// before its first dab, wherever the stroke starts (at an edge the first dab itself reaches few). With pen pressure on the size: the full radius.
+inline double dabCoverage(size_t vertices, double area, float radius) {
+    return area > 0.0 ? double(vertices) / area * 3.14159265358979323846 * double(radius) * double(radius) : 0.0;
+}
 // Milliseconds since `t`, which moves on to now (for SculptTimings).
 inline double lapMs(std::chrono::steady_clock::time_point& t) {
     const auto now = std::chrono::steady_clock::now();
@@ -510,6 +515,11 @@ public:
     // endStroke). Brushes whose offset depends on more than the vertex's place (Smooth, Layer, Morph) and the
     // remesher always take the exact path, and so do regions below the threshold (small brushes are unchanged).
     bool adaptiveDabs = false;
+    // With adaptiveDabs, for one stroke (set after beginStroke; endStroke clears it): its batches are fused whatever the last dab placed alone
+    // reached. The caller has decided once, from the Part and the brush (dabCoverage), that this stroke is a big brush's: a stroke that starts
+    // at an edge, with few vertices under its first dab, is then worked through as one that starts on the body, and nothing changes over in
+    // the middle. Off: the last dab placed alone decides (its region, scaled to the radius).
+    bool fuseWholeStroke = false;
     // This stroke's dabs dropped because a brush computed a non-finite offset (displaceAll; gh#229); the app logs it.
     size_t nonFiniteDabs = 0;
     // The same adaptive path (sampled plane, normals from the brush's own derivative, exact ones behind the brush and
@@ -533,7 +543,7 @@ public:
     // has left (the oldest first), so lifting the pen only waits for the last stretch of the stroke.
     void catchUpBehind(Mesh& mesh, const BVH& bvh, double share);
     // The last dab was big enough for a fused batch (the app then hands the solver every dab waiting at once).
-    bool fusesBatches() const { return adaptiveDabs && lastFusable_ && lastRegion_ >= kAdaptiveMinVertices; }
+    bool fusesBatches() const { return adaptiveDabs && lastFusable_ && (fuseWholeStroke || lastRegion_ >= kAdaptiveMinVertices); }
     // Fused batches (SculptBatch.cpp): between beginBatch and endBatch, the dabs of a big brush (adaptive, one of
     // the plane brushes core/SculptKernel.h lists, no alpha, mask or falloff options) wait and are then placed
     // in one pass over the vertices they reach: each vertex goes through the dabs in order, moved by exactly

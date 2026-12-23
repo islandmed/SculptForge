@@ -1520,6 +1520,7 @@ UndoRecord Sculptor::endStroke() {
     if (!pending_.empty() && pendingMesh_ && pendingBvh_) flushBatch(*pendingMesh_, *pendingBvh_); // (callers that didn't)
     pending_.clear();
     batching_ = false;
+    fuseWholeStroke = false;
     if (lazyCount_ > 0 && lazyMesh_ && lazyBvh_) flushDraft(*lazyMesh_, *lazyBvh_); // (callers that didn't)
     dropLazy();
     lazyMesh_ = nullptr;
