@@ -3,15 +3,18 @@
 #include "core/AutoUv.h"
 
 #include "core/Mesh.h"
+#include "core/OpControl.h"
 #include "core/Texture.h"
 
 #include <xatlas.h>
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 
@@ -19,25 +22,93 @@ namespace sf {
 
 namespace {
 
-struct ProgressState {
-    const AutoUvProgress* fn = nullptr;
-    float offset = 0.0f, scale = 1.0f; // this run's share of the whole job
-    std::atomic<bool> cancelled{false};
+// One run's progress, cancel and time limit. xatlas asks it from its loops and worker threads, very often.
+class Watch {
+public:
+    using Clock = std::chrono::steady_clock;
+
+    Watch(const AutoUvProgress& progress, double timeLimit, std::atomic<AutoUvStage>* stageOut, bool mcp)
+        : progress_(progress), control_(mcp ? currentOpControl() : nullptr),
+          limit_(timeLimit >= 0.0 ? timeLimit : autoUvTimeLimit), start_(Clock::now()), out_(stageOut) {}
+
+    // True to go on. `done` of `total` is how far `stage` is (total 0: not known).
+    bool check(AutoUvStage stage, uint32_t done = 0, uint32_t total = 0) {
+        if (stopped_.load(std::memory_order_relaxed)) return false;
+        const double now = std::chrono::duration<double>(Clock::now() - start_).count();
+        const bool late = limit_ > 0.0 && now > limit_;
+        // (a new stage is told at once; else ten times a second is plenty. Loose pieces are unwrapped side by side and
+        // keeping quads whole packs again, so an earlier stage can ask after a later one: the stage shown never goes back)
+        if (!late && int(stage) <= stage_.load(std::memory_order_relaxed) && now < next_.load(std::memory_order_relaxed)) return true;
+        const std::lock_guard lock(mutex_);
+        if (stopped_) return false;
+        stage_ = std::max(stage_.load(), int(stage));
+        const AutoUvStage shown = AutoUvStage(stage_.load());
+        next_ = now + 0.1;
+        // Rough share of the time each stage takes.
+        static constexpr float kFrom[] = {0.0f, 0.02f, 0.45f, 0.6f, 0.65f, 0.85f, 0.95f, 1.0f};
+        const float part = total > 0 ? std::clamp(float(done) / float(total), 0.0f, 1.0f) : 0.0f;
+        fraction_ = std::max(fraction_, kFrom[int(stage)] + part * (kFrom[int(stage) + 1] - kFrom[int(stage)]));
+        if (out_) out_->store(shown);
+        bool go = !progress_ || progress_(fraction_);
+        if (control_) {
+            const OpControlScope scope(control_); // (this may be a worker thread)
+            opProgress(0.95f * fraction_, std::string("Auto UV: ") + autoUvStageName(shown));
+            if (opCancelled()) go = false;
+        }
+        if (go && late) timedOut_ = true, go = false;
+        if (!go) stopped_ = true;
+        return go;
+    }
+    bool stopped() const { return stopped_; }
+    bool timedOut() const { return timedOut_; }
+    // Why it stopped.
+    bool fail(AutoUvResult& out, std::string& error) const {
+        out.timedOut = timedOut_;
+        error = timedOut_ ? kAutoUvTooDetailed : "Auto UV was cancelled";
+        return false;
+    }
+
+private:
+    const AutoUvProgress& progress_;
+    OpControl* const control_;
+    const double limit_;
+    const Clock::time_point start_;
+    std::atomic<AutoUvStage>* const out_;
+    std::mutex mutex_;
+    std::atomic<bool> stopped_{false}, timedOut_{false};
+    std::atomic<int> stage_{-1};
+    std::atomic<double> next_{0.0};
+    float fraction_ = 0.0f;
 };
 
-bool onProgress(xatlas::ProgressCategory category, int percent, void* user) {
-    auto* s = static_cast<ProgressState*>(user);
-    if (!s->fn || !*s->fn) return true;
-    // Rough share of the time each stage takes.
-    float from = 0.0f, span = 0.05f;
-    switch (category) {
-    case xatlas::ProgressCategory::AddMesh: from = 0.0f, span = 0.05f; break;
-    case xatlas::ProgressCategory::ComputeCharts: from = 0.05f, span = 0.6f; break;
-    case xatlas::ProgressCategory::PackCharts: from = 0.65f, span = 0.3f; break;
-    case xatlas::ProgressCategory::BuildOutputMeshes: from = 0.95f, span = 0.05f; break;
+bool onTick(xatlas::TickStage::Enum stage, uint32_t done, uint32_t total, void* user) {
+    AutoUvStage s = AutoUvStage::Cutting;
+    switch (stage) {
+    case xatlas::TickStage::Cutting: s = AutoUvStage::Cutting; break;
+    case xatlas::TickStage::Growing: s = AutoUvStage::Growing; break;
+    case xatlas::TickStage::Merging: s = AutoUvStage::Merging; break;
+    case xatlas::TickStage::Flattening:
+        s = AutoUvStage::Flattening;
+        // (xatlas counts the cutting and the flattening in one total: flattening is its second half)
+        done = done > total / 2 ? done - total / 2 : 0;
+        total /= 2;
+        break;
+    case xatlas::TickStage::Packing: s = AutoUvStage::Packing; break;
+    case xatlas::TickStage::Count: break;
     }
-    if (!(*s->fn)(s->offset + s->scale * (from + span * float(std::clamp(percent, 0, 100)) / 100.0f))) s->cancelled = true;
-    return !s->cancelled;
+    return static_cast<Watch*>(user)->check(s, done, total);
+}
+
+// Between stages xatlas only asks this (the ticks tell the stage and how far).
+bool onProgress(xatlas::ProgressCategory category, int percent, void* user) {
+    auto* watch = static_cast<Watch*>(user);
+    if (category == xatlas::ProgressCategory::AddMesh) return watch->check(AutoUvStage::Reading, uint32_t(percent), 100);
+    return !watch->stopped();
+}
+
+void attach(xatlas::Atlas* atlas, Watch& watch) {
+    xatlas::SetProgressCallback(atlas, onProgress, &watch);
+    xatlas::SetTickFunc(atlas, onTick, &watch);
 }
 
 // xatlas judges its input by absolute tolerances (colocal vertices, zero-area faces, chart planarity), so the same
@@ -274,10 +345,11 @@ struct QuadSeamFix {
     }
 
     // Returns how many pairs are still split; `moved` counts the pairs fixed.
-    size_t run(size_t& moved) {
+    size_t run(size_t& moved, Watch& watch) {
         size_t left = 0;
         moved = 0;
         for (uint32_t t = 0; t < tris.size(); ++t) {
+            if (t % 256 == 0 && !watch.check(AutoUvStage::Quads, t, uint32_t(tris.size()))) break;
             const uint32_t u = mate[t];
             if (u == kNoMate || u <= t || u >= tris.size() || mate[u] != t) continue;
             if (matches(t, u)) continue;
@@ -292,7 +364,7 @@ struct QuadSeamFix {
 // replaced by the repacked UVs when that fixed pairs, and otherwise left as it is (with splitQuads counted).
 void keepQuadsWhole(const std::vector<glm::vec3>& positions, const std::vector<glm::uvec3>& triangles,
                     const std::vector<uint32_t>& quadMates, const xatlas::Mesh& m, uint32_t width, uint32_t height,
-                    const xatlas::PackOptions& pack, const AutoUvProgress& progress, AutoUvResult& out) {
+                    const xatlas::PackOptions& pack, Watch& watch, AutoUvResult& out) {
     QuadSeamFix fix(positions, triangles, quadMates, m);
     fix.init();
     size_t before = 0;
@@ -303,16 +375,12 @@ void keepQuadsWhole(const std::vector<glm::vec3>& positions, const std::vector<g
     out.splitQuads = int(before);
     if (before == 0) return;
     size_t moved = 0;
-    const size_t left = fix.run(moved);
-    if (moved == 0) return;
+    const size_t left = fix.run(moved, watch);
+    if (moved == 0 || watch.stopped()) return;
 
     // Pack the islands again: the UVs as they are now, as a UV mesh (islands = triangles that share UV vertices).
     std::unique_ptr<xatlas::Atlas, void (*)(xatlas::Atlas*)> atlas(xatlas::Create(), xatlas::Destroy);
-    ProgressState state;
-    state.fn = &progress;
-    state.offset = 0.9f;
-    state.scale = 0.1f;
-    xatlas::SetProgressCallback(atlas.get(), onProgress, &state);
+    attach(atlas.get(), watch);
     xatlas::UvMeshDecl decl;
     decl.vertexUvData = fix.verts.data();
     decl.vertexStride = sizeof(glm::vec2);
@@ -323,7 +391,7 @@ void keepQuadsWhole(const std::vector<glm::vec3>& positions, const std::vector<g
     if (xatlas::AddUvMesh(atlas.get(), decl) != xatlas::AddMeshError::Success) return;
     xatlas::ComputeCharts(atlas.get());
     xatlas::PackCharts(atlas.get(), pack);
-    if (state.cancelled || atlas->meshCount != 1 || atlas->width == 0 || atlas->height == 0) return;
+    if (watch.stopped() || atlas->meshCount != 1 || atlas->width == 0 || atlas->height == 0) return;
     const xatlas::Mesh& r = atlas->meshes[0];
     if (r.indexCount != triangles.size() * 3) return;
     const float sx = 1.0f / float(atlas->width), sy = 1.0f / float(atlas->height);
@@ -343,7 +411,8 @@ void keepQuadsWhole(const std::vector<glm::vec3>& positions, const std::vector<g
 
 bool computeAutoUv(const std::vector<glm::vec3>& meshPositions, const std::vector<glm::uvec3>& triangles, int resolution,
                    AutoUvResult& out, std::string& error, const AutoUvProgress& progress,
-                   const std::vector<uint32_t>& quadMates) {
+                   const std::vector<uint32_t>& quadMates, double timeLimit,
+                   std::atomic<AutoUvStage>* stage, bool mcp) {
     out = AutoUvResult();
     if (meshPositions.empty() || triangles.empty()) {
         error = "There is no mesh to unwrap";
@@ -351,13 +420,12 @@ bool computeAutoUv(const std::vector<glm::vec3>& meshPositions, const std::vecto
     }
     std::vector<glm::vec3> scaledPositions;
     const std::vector<glm::vec3>& positions = xatlasPositions(meshPositions, scaledPositions);
+    Watch watch(progress, timeLimit, stage, mcp); // (before the atlas, which points at it: destroyed after it)
     std::unique_ptr<xatlas::Atlas, void (*)(xatlas::Atlas*)> atlas(xatlas::Create(), xatlas::Destroy);
     const bool quads = quadMates.size() == triangles.size() &&
                        std::any_of(quadMates.begin(), quadMates.end(), [](uint32_t u) { return u != kNoMate; });
-    ProgressState state;
-    state.fn = &progress;
-    state.scale = quads ? 0.9f : 1.0f; // (the last tenth is for packing again after keeping the quads whole)
-    xatlas::SetProgressCallback(atlas.get(), onProgress, &state);
+    if (!watch.check(AutoUvStage::Reading)) return watch.fail(out, error);
+    attach(atlas.get(), watch);
     xatlas::MeshDecl decl;
     decl.vertexPositionData = positions.data();
     decl.vertexPositionStride = sizeof(glm::vec3);
@@ -371,10 +439,7 @@ bool computeAutoUv(const std::vector<glm::vec3>& meshPositions, const std::vecto
         return false;
     }
     xatlas::AddMeshJoin(atlas.get());
-    if (state.cancelled) {
-        error = "Auto UV was cancelled";
-        return false;
-    }
+    if (!watch.check(AutoUvStage::Cutting)) return watch.fail(out, error);
     xatlas::ChartOptions charts;
     // Charts of at most about kChartFaces triangles (by area): flattening a chart costs more than linearly in its
     // size, so a dense, smooth sculpt cut into a few huge charts took minutes (a 1.3M-triangle sphere: about
@@ -392,10 +457,7 @@ bool computeAutoUv(const std::vector<glm::vec3>& meshPositions, const std::vecto
     pack.bilinear = true;
     pack.blockAlign = true; // faster packing on big meshes
     xatlas::Generate(atlas.get(), charts, pack);
-    if (state.cancelled) {
-        error = "Auto UV was cancelled";
-        return false;
-    }
+    if (watch.stopped()) return watch.fail(out, error);
     if (atlas->meshCount != 1 || atlas->width == 0 || atlas->height == 0) {
         error = "Auto UV produced no charts (" + std::to_string(triangles.size()) + " triangles)";
         return false;
@@ -412,7 +474,11 @@ bool computeAutoUv(const std::vector<glm::vec3>& meshPositions, const std::vecto
         out.uvs[i] = glm::clamp(glm::vec2(v.uv[0] * sx, v.uv[1] * sy), glm::vec2(0.0f), glm::vec2(1.0f));
     }
     out.charts = int(m.chartCount);
-    if (quads) keepQuadsWhole(positions, triangles, quadMates, m, atlas->width, atlas->height, pack, progress, out);
+    if (quads) keepQuadsWhole(positions, triangles, quadMates, m, atlas->width, atlas->height, pack, watch, out);
+    if (watch.stopped()) { // (nothing of a stopped run is used)
+        out = AutoUvResult();
+        return watch.fail(out, error);
+    }
     return true;
 }
 
@@ -457,6 +523,19 @@ bool computeAutoCharts(const std::vector<glm::vec3>& meshPositions, const std::v
         }
     charts = int(m.chartCount);
     return true;
+}
+
+const char* autoUvStageName(AutoUvStage stage) {
+    switch (stage) {
+    case AutoUvStage::Reading: return "Reading the mesh";
+    case AutoUvStage::Cutting: return "Cutting into islands";
+    case AutoUvStage::Growing: return "Growing islands";
+    case AutoUvStage::Merging: return "Merging islands";
+    case AutoUvStage::Flattening: return "Flattening islands";
+    case AutoUvStage::Packing: return "Packing islands";
+    case AutoUvStage::Quads: return "Keeping quads whole";
+    }
+    return "";
 }
 
 std::vector<uint32_t> autoUvQuadMates(const Mesh& mesh) {

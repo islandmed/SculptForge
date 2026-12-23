@@ -177,6 +177,82 @@ void Demo::beginFrame() {
     items().scopes.clear();
 }
 
+// A hash of where My Panel's window and each item drawn in it were in the last frame: a layout that does not settle (a window
+// that is one size one frame and another the next) changes it every frame.
+uint64_t Demo::panelLayoutHash() const {
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&h](float v) { h = (h ^ uint64_t(int64_t(std::lround(v * 10.0f)))) * 1099511628211ull; };
+    // (Labelled items only: the window's own resize borders and grips are items too, and appear from its second frame.)
+    for (const auto& it : items().labelled) {
+        if (std::find(it.scopes.begin(), it.scopes.end(), "My Panel") == it.scopes.end() || it.text.compare(0, 9, "##Tooltip") == 0) continue;
+        for (const char c : it.text) h = (h ^ uint64_t(uint8_t(c))) * 1099511628211ull;
+        mix(it.placed.rect.Min.x), mix(it.placed.rect.Min.y), mix(it.placed.rect.Max.x), mix(it.placed.rect.Max.y);
+    }
+    for (const ImGuiWindow* w : ImGui::GetCurrentContext()->Windows) { // (its window on its key, in a window of its own, and the children inside them)
+        if (!w->WasActive || !(std::strncmp(w->Name, "My Panel", 8) == 0 || std::strstr(w->Name, "mypanel"))) continue;
+        mix(w->Pos.x), mix(w->Pos.y), mix(w->Size.x), mix(w->Size.y), mix(w->ContentSize.y);
+    }
+    return h;
+}
+
+// One frame of watch_layout / mypanel_resize: count a flip (the layout differs from the frame before) and a ping-pong (it is the one of
+// two frames ago, not of the last: a size and a layout that feed each other).
+void Demo::sampleLayout(bool reset) {
+    if (reset) layoutLast_ = layoutBefore_ = 0, layoutFlips_ = layoutFrames_ = layoutPingPong_ = 0, layoutSeen_.clear(), layoutNote_.clear();
+    // A window ImGui hides for the frame (a new one measures itself unseen) shows nothing: that frame is not on screen.
+    for (const ImGuiWindow* w : ImGui::GetCurrentContext()->Windows)
+        if (w->Active && w->Hidden && !w->ParentWindow && (std::strncmp(w->Name, "My Panel", 8) == 0 || std::strstr(w->Name, "mypanel"))) return;
+    const uint64_t now = panelLayoutHash();
+    if (layoutFrames_ > 0 && now != layoutLast_) {
+        if (++layoutFlips_ <= 12)
+            std::fprintf(stderr, "layout flip %d at frame %d: %s  <- was: %s\n", layoutFlips_, layoutFrames_, panelLayoutNote().c_str(), layoutNote_.c_str());
+    }
+    // What differs, by label: the items that came, went or moved (the log of a flip).
+    std::map<std::string, std::array<float, 4>> labelled;
+    for (const auto& l : items().labelled)
+        if (std::find(l.scopes.begin(), l.scopes.end(), "My Panel") != l.scopes.end() && l.text.compare(0, 9, "##Tooltip") != 0)
+            labelled[l.text] = {l.placed.rect.Min.x, l.placed.rect.Min.y, l.placed.rect.Max.x, l.placed.rect.Max.y};
+    if (layoutFrames_ > 0 && now != layoutLast_ && layoutFlips_ <= 12) {
+        int shown = 0;
+        for (const auto& [text, r] : labelled) {
+            const auto old = layoutLabelled_.find(text);
+            if (shown < 10 && (old == layoutLabelled_.end() || old->second != r)) {
+                std::fprintf(stderr, "  %s \"%s\" %.1f,%.1f %.1fx%.1f", old == layoutLabelled_.end() ? "came" : "moved", text.c_str(), r[0], r[1], r[2] - r[0],
+                             r[3] - r[1]);
+                if (old != layoutLabelled_.end())
+                    std::fprintf(stderr, " (was %.1f,%.1f %.1fx%.1f)", old->second[0], old->second[1], old->second[2] - old->second[0], old->second[3] - old->second[1]);
+                std::fprintf(stderr, "\n");
+                ++shown;
+            }
+        }
+        for (const auto& [text, r] : layoutLabelled_)
+            if (shown < 10 && !labelled.count(text)) std::fprintf(stderr, "  went \"%s\"\n", text.c_str()), ++shown;
+    }
+    layoutLabelled_ = std::move(labelled);
+    layoutNote_ = panelLayoutNote();
+    if (layoutFrames_ > 1 && now == layoutBefore_ && now != layoutLast_) ++layoutPingPong_;
+    layoutBefore_ = layoutLast_;
+    layoutLast_ = now;
+    layoutSeen_.insert(now);
+    ++layoutFrames_;
+}
+
+// What panelLayoutHash() saw, for the log of a flip: the window's size, the items' count and their extent.
+std::string Demo::panelLayoutNote() const {
+    int n = 0;
+    float right = 0.0f, bottom = 0.0f;
+    for (const auto& it : items().labelled) {
+        if (std::find(it.scopes.begin(), it.scopes.end(), "My Panel") == it.scopes.end() || it.text.compare(0, 9, "##Tooltip") == 0) continue;
+        ++n, right = std::max(right, it.placed.rect.Max.x), bottom = std::max(bottom, it.placed.rect.Max.y);
+    }
+    char b[200];
+    const ImGuiWindow* w = ImGui::FindWindowByName("###mypanel.floating");
+    if (!w) w = ImGui::FindWindowByName("###float.palette.mypanel");
+    std::snprintf(b, sizeof b, "window %.1f,%.1f %.1fx%.1f scroll-y %d items %d extent %.1f,%.1f", w ? w->Pos.x : -1.0f, w ? w->Pos.y : -1.0f,
+                  w ? w->Size.x : -1.0f, w ? w->Size.y : -1.0f, w && w->ScrollbarY ? 1 : 0, n, right, bottom);
+    return b;
+}
+
 void Demo::pushScope(const char* name) { items().scopes.emplace_back(name); }
 
 void Demo::popScope() {
@@ -305,6 +381,8 @@ void Demo::update(float dt) {
     reportIdConflicts();
     if (penResting_) penRestNoise(); // (UiTest.cpp)
     if (spaceMouseEcho_ || spaceMouseScrollEcho_) spaceMouseEchoFrame(dt);
+    ++spaceMouseFrame_;
+    if (spaceMouseJitter_) writeVirtualAxes(); // (a held cap shivers by a count every other frame)
     {
         const auto now = std::chrono::steady_clock::now();
         if (lastFrame_.time_since_epoch().count() != 0) {
@@ -362,6 +440,7 @@ void Demo::mouseMotion(float x, float y, SDL_MouseID which) {
     e.motion.yrel = steps ? y - mouse_.y : 0.0f;
     e.motion.state = buttonDown_ ? SDL_BUTTON_LMASK : 0;
     mouse_ = ImVec2(x, y);
+    if (eventNs_) e.common.timestamp = eventNs_; // (stroke_synth: the sample's own time)
     app_.handleEvent(e);
     if (pointerHook) pointerHook(x, y);
 }
@@ -377,6 +456,7 @@ void Demo::mouseButton(bool down, int button, SDL_MouseID which, int clicks) {
     e.button.x = mouse_.x;
     e.button.y = mouse_.y;
     if (button == SDL_BUTTON_LEFT) buttonDown_ = down;
+    if (eventNs_) e.common.timestamp = eventNs_; // (stroke_synth: the sample's own time)
     app_.handleEvent(e);
 }
 
@@ -396,6 +476,8 @@ ImVec2 Demo::onModel(float u, float v) const {
         lo = ImVec2(std::min(lo.x, p.x), std::min(lo.y, p.y));
         hi = ImVec2(std::max(hi.x, p.x), std::max(hi.y, p.y));
     }
+    if (penBoxFrozen_) lo = penBoxLo_, hi = penBoxHi_;
+    else penBoxLo_ = lo, penBoxHi_ = hi;
     ImVec2 p(lo.x + (hi.x - lo.x) * u, lo.y + (hi.y - lo.y) * v);
     const ImVec2 centre((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
     for (int i = 0; i < 20; ++i) { // walk towards the centre until the ray hits the sculpt

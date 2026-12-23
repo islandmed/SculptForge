@@ -184,7 +184,7 @@ bool App::drawPinnedControl(const std::string& entry, const MyPanelEntry& e, int
         rect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
         ui::MyPanelDragEntry(entry, words.c_str(), panel);
         if (ImGui::BeginPopupContextItem("##pinned.ctx")) {
-            if (ImGui::MenuItem(tr(panel ? "Remove from My Panel" : "Remove from shelf"))) remove = true;
+            if (ImGui::MenuItem(ui::RemoveFromLabel(controlWords(*this, e), panel).c_str())) remove = true;
             ImGui::EndPopup();
         }
         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -290,13 +290,13 @@ void App::drawPalette_MyPanel() {
     // The right-click menu of the item just drawn: one per entry. (Its id is the entry's: with the one id every entry's
     // BeginPopupContextItem opened the same popup, so a right-click listed "Remove from My Panel" once per entry, and the
     // pick removed the first one drawn, not the one clicked.)
-    auto entryMenu = [&](const std::string& entry) {
+    auto entryMenu = [&](const std::string& entry, const std::string& name) {
         bool picked = false;
         ImGui::PushID(entry.c_str());
         if (ImGui::BeginPopupContextItem("##mypanel.ctx")) {
             if (const int frame = ImGui::GetFrameCount(); myPanelMenusFrame_ != frame) myPanelMenusFrame_ = frame, myPanelMenus_ = 0;
             ++myPanelMenus_;
-            picked = ImGui::MenuItem(tr("Remove from My Panel"));
+            picked = ImGui::MenuItem(ui::RemoveFromLabel(name, true).c_str());
             ImGui::EndPopup();
         }
         ImGui::PopID();
@@ -329,7 +329,7 @@ void App::drawPalette_MyPanel() {
         rects[i] = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
         ui::MyPanelDragSource(e.id.c_str(), true, name.c_str(), true);
         if (clicked && ui::MyPanelDragged()) clicked = false;
-        if (entryMenu(entries[i])) remove = entries[i];
+        if (entryMenu(entries[i], name)) remove = entries[i];
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), theme::u32(hovered ? theme::headerHover : theme::header, folded ? 0.6f : 0.9f),
                           theme::rounding(2.0f * s));
@@ -354,7 +354,7 @@ void App::drawPalette_MyPanel() {
         const char* icon = a->icon;
         if (ui::ActionButton(*this, e.id.c_str(), ImVec2(bw, 0), icon ? ui::Look::IconLabel : ui::Look::Label)) myPanelClicked_ = true;
         rects[i] = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-        if (entryMenu(entries[i])) remove = entries[i];
+        if (entryMenu(entries[i], trAction(a->id, a->label))) remove = entries[i];
         return true;
     };
 
@@ -647,13 +647,7 @@ void App::finishMyPanelDrag() {
         if (target == ui::HostMyPanel) {
             if (myPanelAdd(pinned, int(layout_.myPanel.size()))) status_ = "Added to My Panel";
         } else if (const std::string item = shelfItemForEntry(pinned); !item.empty()) {
-            auto& list = target == ui::ShelfTop     ? layout_.topShelf
-                         : target == ui::ShelfLeft  ? layout_.leftShelf
-                         : target == ui::ShelfRight ? layout_.rightShelf
-                                                    : layout_.bottomShelf;
-            list.push_back(item);
-            status_ = "Added to the shelf";
-            noteLayoutChanged();
+            addToShelf(target == ui::ShelfTop ? kShelfTop : target == ui::ShelfLeft ? kShelfLeft : target == ui::ShelfRight ? kShelfRight : kShelfBottom, item);
         }
     }
     if (myPanelWindowDrop_.pending && ImGui::GetTime() - myPanelWindowDrop_.since > 3.0) { // its window never drew (minimised): at the end
@@ -773,6 +767,7 @@ void App::drawMyPanelFloating() {
             // The size: fitted (a few frames), then the member's own. Kept with the layout once they let go of the edge.
             const ImVec2 size = ImGui::GetWindowSize();
             if (fitting) {
+                myPanelFitContentH_ = ImGui::GetCurrentWindow()->ContentSize.y;
                 if (--myPanelFitFrames_ <= 0) myPanelFitSize_ = size;
             } else if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
                 const bool differs = kept ? std::abs(size.x / s - layout_.myPanelW) > 1.0f || std::abs(size.y / s - layout_.myPanelH) > 1.0f
@@ -781,6 +776,12 @@ void App::drawMyPanelFloating() {
                     layout_.myPanelW = std::round(size.x / s);
                     layout_.myPanelH = std::round(size.y / s);
                     noteLayoutChanged();
+                } else if (!kept) {
+                    // Not sized by the member: it is as tall as what it holds, so a section folded or unfolded in it, a control that
+                    // turned up or went, fits it again (the window did not follow: an empty band, or a scrollbar over a short section).
+                    const float contentH = ImGui::GetCurrentWindow()->ContentSize.y;
+                    if (myPanelFitContentH_ >= 0.0f && std::abs(contentH - myPanelFitContentH_) > 1.0f) myPanelFitFrames_ = 3;
+                    myPanelFitContentH_ = contentH;
                 }
             }
         }

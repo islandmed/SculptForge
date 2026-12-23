@@ -35,6 +35,7 @@ ui_e2e_prefs_*              io
 ui_e2e_quit_*               ai
 e2e_quit_*                  ai
 e2e_record_clip            io
+ui_autosave_*               io
 ui_e2e_*                    sculpt
 ui_cloth*                   cloth
 ui_garment*                 cloth
@@ -110,6 +111,7 @@ ui_backface_culling         render
 ui_background*              render
 ui_floor_grid               render
 ui_flat_shading             render
+ui_litsphere_per_part       render
 ui_ortho_shading            render
 ui_pbr_*                    render
 ui_space_camera             render
@@ -136,6 +138,7 @@ ui_alternate_smooth         sculpt
 ui_shift_smooth_*           sculpt
 ui_smooth_option_tags       sculpt
 ui_smooth_dense_strength    sculpt
+ui_smooth_draft_*           sculpt
 ui_big_mesh_tip             sculpt
 ui_brush_*                  sculpt
 ui_builtin_presets          sculpt
@@ -186,6 +189,7 @@ ui_monkey*                  ui
 ui_mode_matrix_*            ui
 ui_*                        ui
 sculptforge_tests_*         unit
+os_video_encoder_mac        io
 figure_pose_bench           mesh
 decimate_valence_ab         mesh
 boolean_bench               mesh
@@ -224,7 +228,9 @@ sbom                        site
 stale_tree                  site
 test_hook_guard*            site
 first_five_budget           ui
+py39_syntax*               site
 apt_retry                   site
+release_promote_run         site
 *                           site
 
 [units]
@@ -349,6 +355,7 @@ test_curve_bridge           mesh
 test_voxel_crease           mesh
 test_uv_editor              mesh
 test_uv_transfer            mesh
+test_auto_uv_*              mesh
 test_deform_panel           mesh
 test_group_borders          mesh
 test_radial_symmetry        mesh

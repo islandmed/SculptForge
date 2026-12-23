@@ -10,6 +10,7 @@
 #include "app/SearchAliases.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
+#include "core/HelpSearch.h"
 #include "core/DataDir.h"
 #include "core/ListSort.h"
 #include "core/LitSphere.h"
@@ -36,9 +37,8 @@ namespace sf {
 namespace {
 
 // The sub-folder of the Lit Spheres folder a Material tile is in ("" for others): a heading in the strip (#124).
-std::string materialGroup(const AssetEntry& e) {
-    const CustomLitSphere* c = e.kind == AssetKind::Material ? customLitSphere(e.index) : nullptr;
-    return c ? c->group : std::string();
+std::string materialGroup(const App& app, const AssetEntry& e) {
+    return e.kind == AssetKind::Material ? materialListGroup(app, e.index) : std::string(); // Favourites, a family, or a folder of yours
 }
 
 namespace fs = std::filesystem;
@@ -117,8 +117,8 @@ std::string dateText(int64_t t) {
     return buf;
 }
 
-const BrushAlpha& builtinAlpha(int i) {
-    const auto& all = BrushAlpha::builtins(); // Round, Square, Noise and the generated patterns (#43)
+const std::string& builtinAlphaName(int i) {
+    const auto& all = BrushAlpha::libraryNames(); // Round, Square, Noise, the patterns and the catalogue
     return all[size_t(std::clamp(i, 0, int(all.size()) - 1))];
 }
 
@@ -269,13 +269,18 @@ void LibraryBrowser::rootEntries(App& app, std::vector<AssetEntry>& out) {
         }
         break;
     case LibraryTab::Alpha: {
-        for (int i = 0; i < int(BrushAlpha::builtins().size()); ++i) {
-            AssetEntry e;
-            e.kind = AssetKind::Alpha;
-            e.index = i;
-            e.name = builtinAlpha(i).name;
-            out.push_back(std::move(e));
-        }
+        // Favourites (the Alpha list's) first, then every built-in family by family.
+        const auto& names = BrushAlpha::libraryNames();
+        const auto& favourites = app.uiPrefs_.favouriteAlphas;
+        for (const bool starred : {true, false})
+            for (int i = 0; i < int(names.size()); ++i) {
+                if (starred != (std::find(favourites.begin(), favourites.end(), names[size_t(i)]) != favourites.end())) continue;
+                AssetEntry e;
+                e.kind = AssetKind::Alpha;
+                e.index = i;
+                e.name = names[size_t(i)];
+                out.push_back(std::move(e));
+            }
         const auto files = scan(userDir, false);
         out.insert(out.end(), files.begin(), files.end());
         for (const PackContentItem& it : app.packAlphas()) { // the enabled packs' alphas, tagged with the pack
@@ -299,12 +304,8 @@ void LibraryBrowser::rootEntries(App& app, std::vector<AssetEntry>& out) {
             out.push_back(std::move(e));
         }
         { // grouped like the pickers (#124): ungrouped first, then each sub-folder of the Lit Spheres folder
-            const std::vector<std::string> groups = litsphereGroups();
             std::stable_sort(out.begin(), out.end(), [&](const AssetEntry& a, const AssetEntry& b) {
-                const auto rank = [&](const AssetEntry& e) {
-                    const std::string g = materialGroup(e);
-                    return g.empty() ? 0 : int(std::find(groups.begin(), groups.end(), g) - groups.begin()) + 1;
-                };
+                const auto rank = [&](const AssetEntry& e) { return materialListGroupRank(app, materialGroup(app, e)); };
                 return rank(a) < rank(b);
             });
         }
@@ -387,20 +388,18 @@ std::vector<AssetEntry> LibraryBrowser::entries(App& app) {
         out.push_back(up);
         const LibraryTab tab = place_.tab;
         if (place_.folder == app.library_.starter) {
-            // In the set's order (heads first), named as the set names them.
+            // The Parametric Head first (core/GnmHead.h), then the set's order (heads first), named as the set names them.
+            AssetEntry h;
+            h.kind = AssetKind::Project;
+            h.name = "Parametric Head";
+            h.path = utf8(fsPath(place_.folder) / (std::string(kGnmHeadStarterId) + kProjectExtension));
+            out.push_back(std::move(h));
             for (const StarterMesh& m : starterMeshes()) {
                 AssetEntry e;
                 e.kind = AssetKind::Project;
                 e.name = m.name;
                 e.path = utf8(fsPath(place_.folder) / (std::string(m.id) + kProjectExtension));
                 out.push_back(std::move(e));
-                if (std::string_view(m.id) == "human-head") { // the Parametric Head next to it (core/GnmHead.h)
-                    AssetEntry h;
-                    h.kind = AssetKind::Project;
-                    h.name = "Parametric Head";
-                    h.path = utf8(fsPath(place_.folder) / (std::string(kGnmHeadStarterId) + kProjectExtension));
-                    out.push_back(std::move(h));
-                }
             }
         } else if (place_.folder == app.library_.mannequins) {
             // The figures in their order (bodies first), their files written on the first visit (the thumbnails).
@@ -434,11 +433,16 @@ std::vector<AssetEntry> LibraryBrowser::entries(App& app) {
         // A Lit Sphere also answers to its plain words (SearchAliases.h: "material capture", "material image").
         std::string litsphereWords = "lit sphere";
         for (const std::string& w : searchAliasesIn("Lit Sphere")) litsphereWords += ", " + lower(w);
+        const std::string needle = helpsearch::lowerUtf8(filter_);
         out.erase(std::remove_if(out.begin(), out.end(),
                                  [&](const AssetEntry& e) {
                                      if (e.kind == AssetKind::Up || lower(e.name).find(f) != std::string::npos) return false;
+                                     // A built-in alpha also answers to its family ("scales", "skin").
+                                     if (e.kind == AssetKind::Alpha && (BrushAlpha::library()[size_t(e.index)].lowerFamily.find(f) != std::string::npos ||
+                                                                        BrushAlpha::library()[size_t(e.index)].words.find(f) != std::string::npos))
+                                         return false;
                                      return !(e.kind == AssetKind::Material && e.index >= 0 &&
-                                              litsphereWords.find(f) != std::string::npos);
+                                              (litsphereWords.find(f) != std::string::npos || materialMatches(e.index, e.name, needle)));
                                  }),
                   out.end());
     }
@@ -470,7 +474,7 @@ ImTextureID LibraryBrowser::thumbnail(App& app, const AssetEntry& e) {
         return e.index >= 0 && e.index < int(app.doc_.brushes.size()) ? app.recipeThumbnail(app.doc_.brushes[size_t(e.index)])
                                                                       : ImTextureID(0);
     case AssetKind::Alpha:
-        return t.alpha(builtinAlpha(e.index));
+        return t.namedAlpha(builtinAlphaName(e.index));
     case AssetKind::Material:
         return t.material(e.index);
     case AssetKind::Vdm: {
@@ -572,7 +576,7 @@ void LibraryBrowser::activate(App& app, const AssetEntry& e, bool append) {
         app.runCommand("vdm_set", {{"name", e.name}});
         return;
     case AssetKind::Alpha:
-        app.runCommand("brush_set_alpha", {{"name", builtinAlpha(e.index).name}});
+        app.runCommand("brush_set_alpha", {{"name", builtinAlphaName(e.index)}});
         return;
     case AssetKind::AlphaFile:
         app.runCommand("brush_set_alpha", {{"path", e.path}, {"invert", app.alphaInvert_}});
@@ -594,6 +598,12 @@ void LibraryBrowser::contextMenu(App& app, const AssetEntry& e) {
         litsphereMenu(app, e.index);
         return;
     }
+    if (e.kind == AssetKind::Material && e.index >= 0) { // a built-in look: the star
+        ImGui::TextDisabled("%s", e.name.c_str());
+        ImGui::Separator();
+        materialFavouriteItem(app, e.index);
+        return;
+    }
     ImGui::TextDisabled("%s", e.name.c_str());
     ImGui::Separator();
     const bool mesh = e.kind == AssetKind::Mesh || e.kind == AssetKind::Project || e.kind == AssetKind::Primitive;
@@ -613,8 +623,16 @@ void LibraryBrowser::contextMenu(App& app, const AssetEntry& e) {
     if (place_.tab == LibraryTab::Alpha) { // the alpha pool (core/AlphaOptions.h): each dab takes one at random
         if (e.kind == AssetKind::Folder && ImGui::MenuItem(tr("Use folder as alpha pool")))
             app.runCommand("brush_alpha_pool", {{"folder", e.path}});
+        if (e.kind == AssetKind::Alpha && e.index >= 3) { // (Round, Square and Noise are always on top)
+            auto& favourites = app.uiPrefs_.favouriteAlphas;
+            if (std::find(favourites.begin(), favourites.end(), e.name) != favourites.end()) {
+                if (ImGui::MenuItem(tr("Remove from favourites")))
+                    favourites.erase(std::remove(favourites.begin(), favourites.end(), e.name), favourites.end());
+            } else if (ImGui::MenuItem(tr("Add to favourites")))
+                favourites.push_back(e.name);
+        }
         if (e.kind == AssetKind::Alpha && ImGui::MenuItem(tr("Add to alpha pool")))
-            app.runCommand("brush_alpha_pool", {{"name", builtinAlpha(e.index).name}});
+            app.runCommand("brush_alpha_pool", {{"name", builtinAlphaName(e.index)}});
         if (e.kind == AssetKind::AlphaFile && ImGui::MenuItem(tr("Add to alpha pool")))
             app.runCommand("brush_alpha_pool", {{"path", e.path}});
     }
@@ -816,9 +834,10 @@ void LibraryBrowser::drawHeader(App& app, float width) {
         const float sortW = buttonW("Sort: Recent") + 8.0f * scale;
         return saveW + filterW + sortW + folderW + feedbackW + 3 * 8.0f * scale;
     };
-    // The group gets what is left between the tabs and the right edge, clipped if even the compact group doesn't fit (no close
-    // button: the strip's edge toward the model closes it, owner 12-11; Esc and comma too).
-    const float groupRight = right;
+    // The group gets what is left between the tabs and the close button, clipped if even the compact group doesn't fit. The close
+    // button is always there, never clipped (fxrtst 12-21: with only the edge line, Esc and comma, the strip looked stuck open).
+    const float closeW = ImGui::GetFrameHeight();
+    const float groupRight = right - closeW - 8.0f * scale;
     const float room = groupRight - leftEnd - 8.0f;
     if (room < groupW()) compact = true;
     // A shorter filter before an icon-only "Fixes & suggestions" (it is the startup screen's way to reach us).
@@ -857,6 +876,11 @@ void LibraryBrowser::drawHeader(App& app, float width) {
     }
     ui::HelpAction(app, "help.feedback");
     ImGui::PopClipRect();
+    ImGui::SetCursorScreenPos(ImVec2(right - closeW, origin.y));
+    if (ui::GlyphButton("###Close Library", ICON_LC_X, ImVec2(closeW, closeW))) open_ = false;
+    ui::DelayedTooltip(tr("Close the Library (Esc)"));
+    ui::HelpText("Close Library", nullptr, "Closes the Library strip. Esc, the comma key or the Library button open and close it too.",
+                 "Library");
 
     const float y = origin.y + kHeader * scale - 2.0f;
     dl->AddLine(ImVec2(origin.x - 8, y), ImVec2(right + 8, y), kHeaderLine, 1.0f);
@@ -950,11 +974,11 @@ void LibraryBrowser::draw(App& app, const CanvasRect& canvas) {
         int row = 0;
         std::string group;
         for (size_t i = 0; i < items.size(); ++i) {
-            if (const std::string g = materialGroup(items[i]); g != group) {
+            if (const std::string g = materialGroup(app, items[i]); g != group) {
                 group = g;
                 if (row > 0) x += tile + gap, row = 0;
-                const float w = std::min(ImGui::CalcTextSize(g.c_str()).x, tile * 1.5f) + 10.0f * scale;
-                headings.push_back({x, w, g});
+                const float w = std::min(ImGui::CalcTextSize(tr(g.c_str())).x, tile * 1.5f) + 10.0f * scale;
+                headings.push_back({x, w, tr(g.c_str())});
                 x += w + gap;
             }
             at[i] = ImVec2(x, float(row));
@@ -1067,7 +1091,7 @@ void LibraryBrowser::draw(App& app, const CanvasRect& canvas) {
     if (onlyFolders) {
         const char* hint = filter_[0] ? nullptr
                            : place_.tab == LibraryTab::Project
-                               ? "Nothing here yet. Projects you save (Ctrl+S) into the User folder show up here."
+                               ? (app.touchLayout() ? "Nothing here yet." : "Nothing here yet. Projects you save (Ctrl+S) into the User folder show up here.")
                            : place_.tab == LibraryTab::QuickSave
                                ? "Nothing here yet. Save Snapshot keeps timestamped copies of your scene here."
                            : place_.tab == LibraryTab::Recent ? "Nothing here yet. Files you open show up here."
@@ -1273,7 +1297,7 @@ void App::initLibraryBrowser() {
 
     // classic opens the Library at startup on the Project tab (never in tests, renders or recordings).
     if (uiPrefs_.libraryAtStartup && interactive() && options_.uiTest.empty() && options_.openPath.empty() &&
-        !options_.blender)
+        !options_.blender && !calmFirstStart_ && !(touchLayout() && uiPrefs_.preview2027)) // (not over a new install, nor a tablet's 2027)
         libraryBrowser_.show(LibraryTab::Project);
 }
 
@@ -1363,6 +1387,10 @@ void App::quickSave() {
     const auto now = std::chrono::system_clock::now();
     const std::string path =
         nextQuickSavePath(folder, std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count());
+    if (!settleStrokes()) {
+        lastCommandOk_ = false;
+        return;
+    }
     storeProjectSettings();
     std::string err;
     // A copy: the document keeps its own path and unsaved state QuickSave.

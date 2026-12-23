@@ -1,0 +1,18 @@
+# cold
+# The two pictures of the first start's interface choice (assets/start/pick-*.png; tools/start-pick/capture.sh takes its two shots, cut to
+# 480x300; ctest runs it at 1440x900 too, so it keeps working). A new install's calm scene with a few soft strokes, as a stranger first
+# sees it (the default look), then with the 2027 preview on: the live interface, so the pictures follow the layout whenever the script is
+# run again.
+env SF_FIRST_MOVES 1
+wait 0.8
+click "New to sculpting##startbar.a"
+stroke 0.30 0.55 0.55 0.40 0.5
+stroke 0.45 0.60 0.70 0.55 0.5
+stroke 0.40 0.35 0.60 0.30 0.5
+wait 6
+wait_idle 30
+shot pick_classic
+run ui_2027 on=true light=false
+wait 6
+wait_idle 40
+shot pick_2027

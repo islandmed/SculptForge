@@ -242,6 +242,24 @@ Kelvinlet brushes keep their own elastic falloff, and the Gizmo's falloff eases 
 than from a brush centre, so these options don't apply to them. On a 10-million-vertex Part a dab that moves half
 a million vertices takes about 10 ms, and about 16 ms with Connected only.
 
+### Blend across Parts
+
+**Sculpt > Brush > Blend across Parts** (off at first) lets a Part you appended melt into the one it overlaps: add a
+sphere where an ear goes, then smooth over the join until it reads as one form.
+
+- **With Dynamic on**, a stroke that starts where another shown Part crosses the active one first merges the two into
+  one Part, named after the active one. Dynamic then remeshes across the join, so Smooth (or any brush Dynamic works
+  with) closes the seam. The originals stay in the Parts list, hidden; one Undo after the stroke takes the merge back
+  and shows them again. Parts that only touch, or one inside the other, are not merged, and neither is a Part with a
+  mask, layers, hidden faces or micro detail, which the merge would lose (the status line says why).
+- **With Dynamic off**, Smooth keeps the Parts apart and rounds the active Part into the other along the seam: the
+  crease becomes a curved fillet about half the brush size wide that meets the other Part's surface at a much gentler
+  angle. Within one stroke, going over it again settles on the same fillet; each new stroke rounds it a little further.
+  Along a sharp edge or corner of the other Part (a box's edges) the fillet eases off, so the surface never tears there.
+  Only the active Part moves, so sculpt from the Part you want to grow into the other.
+
+In the Classic layout the switch shows with **Show newer menu rows**, or once it is on. It is saved with the
+preferences and the project.
 ### Auto-masking
 
 **Sculpt > Brush > Auto-masking** holds back part of the surface for the brush you are using, dab by dab, without
@@ -543,6 +561,19 @@ type; see [Precision work](#precision-work).
 **Continuous**, under the stroke tiles in the stroke picker and in **Sculpt > Stroke**, keeps the brush working
 while you hold it still on the model (30 dabs a second), with any stroke type.
 
+**Roll stroke**, beside it (also under **More** on the 2027 bar), lays the brush's alpha along the stroke like a wheel or a tape: one
+whole alpha per tile, its top pointing along the path and bending with it, each tile starting where the last one
+ended. Seams, stitches, chains, zips and treads come out as one continuous strip instead of stamped dabs. A tile
+appears once the pen has gone its length (the alpha is as long as the brush is wide), and on release the strip ends
+within half a tile of the pen; a click lays one. Pen pressure sets the depth, and **Roll stroke width follows pressure**
+(under Roll when it is on) lays a narrower strip for a lighter press while each tile keeps its full length. Roll
+works with the **Dots** and **Lazy Stroke** types, symmetry and Local symmetry, Dynamic topology and micro levels. Pick
+an alpha that repeats from top to bottom (**Stitch Strip**, or the **Roll Stitch** brush in Cloth & Folds, which
+starts with it); with no alpha Roll lays a flat band. Roll turns off Falloff, Follow stroke direction, the jitters and
+the alpha pool for that stroke, **Angle** still turns the pattern. On a surface turned well away from the view the tiles
+are laid at the view's spacing, so roll a seam where it faces you. Each brush keeps its own Roll. The same switch is
+under **Tube > Brush along curve**, where one tile goes on each stamp and **Whole stamps** shares the curve out equally.
+
 Notes:
 
 - With **Drag Stamp**, the stamp is placed where you first click. While you drag, it is redrawn at the new size
@@ -667,6 +698,7 @@ levels](micro-levels.md) too, with every stroke type including Drag Stamp.
 | **Scales** | Overlapping rounded scales in offset rows, for reptiles and fish. |
 | **Rivets** | A three by three grid of round rivet heads, for armour and machines. |
 | **Stitches** | A seam with cross stitches along it (drag along the seam with Drag Stamp or a stroke). |
+| **Stitch Strip** | A seam with slanted stitches that repeats edge to edge along its length: use it with **Roll** (Stroke settings) for one unbroken seam. |
 | **Fabric Weave** | Threads woven over and under, for cloth and canvas. |
 | **Bark** | Rough vertical ridges and furrows, as on tree bark. |
 | **Rock Strata** | Stepped layers of rock, wavy and broken, for cliffs and stone. |
@@ -677,6 +709,29 @@ levels](micro-levels.md) too, with every stroke type including Drag Stamp.
 
 All of them are made by SculptForge itself the first time they're needed (no image files are downloaded or
 shipped). They show in the alpha picker and in the Library's **Alpha** tab (`brush_set_alpha name=cracks`).
+
+### The alpha library
+
+After the basics above come 249 more, drawn by SculptForge at 1024 x 1024 with full 16-bit-grade smoothness. The
+picker and the Library's **Alpha** tab group them under family headings:
+
+| Family | What is in it |
+|---|---|
+| **Basics** | Round falloffs from soft to hard, flat discs, domes, polygons, rings, bars and crescents. |
+| **Skin** | Fine and coarse pores, bumps, wrinkles, crow's feet, folds and scars. |
+| **Scales** | Lizard, snake, fish and dragon scales, plates, spikes and shells. |
+| **Fabric & Leather** | Weaves, denim, knits, cables, mesh, quilting, ribbing and leather grain. |
+| **Hard Surface** | Panels, rivets, bolts, screws, vents, grilles, hex and honeycomb, tread plate and tyre tread, knurling, circuits. |
+| **Nature** | Bark, wood grain, rock and cracks, sand ripples, pebbles, moss, leaves, feathers, fur and coral. |
+| **Ornament** | Rope, chain, braids, interlaced knots, scrolls, filigree, rosettes and bead work. |
+| **Noise** | Smooth, ridged and cell noises, craters, speckle, erosion and terraces. |
+| **Symbols** | Simple shapes, digits and letters to stamp. |
+| **Roll Tiles** | Strips that repeat end to end for the **Roll** option: zip, stitches, weld bead, rope, chain and borders. |
+
+- **Search:** type a name ("denim") or a family ("scales") in **Filter alphas**.
+- **Favourites:** right-click an alpha and choose **Add to favourites**. They move to a **Favourites** group at the top.
+- Skin, scale, fabric and most pattern alphas repeat without a seam, so **Tile** makes them finer with no join.
+- Each one is made the first time you pick it, in the background; nothing is downloaded.
 
 ### Creature Skin alphas
 
@@ -722,6 +777,10 @@ points up the screen; with **Drag Stamp** it follows the drag direction instead.
 
 An image you load with **Load image...** stays in the same **Images** section after you pick another alpha, and
 after a restart. Right-click it and choose **Remove from list** to take it off (the image file is not touched).
+
+A picture you pick as the alpha is also kept for that brush: the next start (or update) begins with it, without
+**Save Brush Settings** (only the alpha is kept; Size and the rest still need it). Pick another alpha to replace it, or
+**Reset Brush to Default** to forget it. If the image file has moved, the status line says the saved picture could not be loaded.
 
 From a script: `brush_set_alpha name=square`, or `brush_set_alpha path=bark.png invert=true`.
 
@@ -1114,6 +1173,8 @@ step too. Don't use Alt+click on the curved skull for this: it tilts the gizmo t
 
 Local works with every brush and stroke type (Draw, Clay, Inflate, Crease, Pinch, Smooth, Move, masks, paint and
 Insert alike), not only Insert. For a mirrored second Part that follows the first, see [Mirror Copy](linked-duplicates.md#mirror-copy).
+The planes are worked out in the Part's own mesh, so they hold when the Part is a linked or Mirror Copy that has been moved or
+turned on its own (a Mirror Copy with **Follow** unticked): stroke on either ear and it mirrors about that ear's own centre and axes.
 
 **R** and **Local** have no default key; you can assign one (see [The interface](interface.md)). Projects save
 the symmetry settings, radial and local included. Scripts and `sculptforge-cli` use the same settings: commands

@@ -1,15 +1,16 @@
 {
-  "version": "0.16.17",
+  "version": "0.16.23",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Start from a parametric head"
+    "Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target",
+    "Coarse, Medium, Fine and Very fine buttons under the Voxel Remesh Resolution slider"
   ],
   "support": {
     "founding": {
       "taken": 29,
       "limit": 100
     },
-    "member_requests_this_release": 10
+    "member_requests_this_release": 1
   }
 }

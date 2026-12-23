@@ -32,7 +32,8 @@ std::string App::mirrorWeldSides(bool* fromStroke) const {
                                                                                     : std::nullopt;
     for (int k = 0; k < 3; ++k) {
         if (!mirrorWeldAxes_[k]) continue;
-        if (mirrorWeldSide_ == 1) out += '-';
+        if (mirrorWeldSide_ == 3) out += '=';
+        else if (mirrorWeldSide_ == 1) out += '-';
         else if (last) out += (*last)[k] < 0.0f ? '-' : '+', any = true;
         else out += '+';
     }
@@ -50,7 +51,7 @@ void App::runExtract() {
 
 void App::drawExtractContents() {
     Demo::pushScope("Extract");
-    tray::GroupLabel(*this, "Extract");
+    if (!calm2027()) tray::GroupLabel(*this, "Extract"); // (the 2027 layout's header says it)
     const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     // Pairs share a row when both labels fit half of it; a narrow column (a small window, a big interface scale, a
     // longer translation) gives each its own row instead of cutting the words off.
@@ -102,8 +103,20 @@ void App::drawExtractContents() {
     // Solidify (core/Solidify.h): thickness for a flat, single-sided Part, in place (an Extract made with Thickness 0,
     // a Plane): the button, its Thickness, Centred. Rows added after 0.13.0: in the Classic layout only with Preferences >
     // Interface > Show newer menu rows (Classic keeps its old rows unless asked). Last, so the rows above stay put.
-    if (newerMenuRows()) {
-        tray::GroupLabel(*this, "Solidify");
+    if (newerMenuRows() && !calm2027()) {
+        drawSolidifyContents(half);
+        drawPanelStripsContents(half);
+    }
+    Demo::popScope();
+}
+
+void App::drawSolidifyContents(float half) {
+    auto actionW = [this](const char* id) {
+        const Action* a = actions_.find(id);
+        return a ? ui::ButtonWidth(trAction(a->id, a->label)) : 0.0f;
+    };
+    {
+        if (!calm2027()) tray::GroupLabel(*this, "Solidify");
         const bool solidPair = actionW("part.solidify") <= half && ui::SliderWidth("Thickness %.3f", -0.1) <= half;
         ui::ActionButton(*this, "part.solidify", ImVec2(solidPair ? half : -1.0f, 0));
         ui::HelpAction(*this, "part.solidify");
@@ -115,16 +128,14 @@ void App::drawExtractContents() {
                      "negative in front of it.",
                      "Tool > Parts > Extract");
         ui::Segmented(*this, {"part.solidify_both"}, -1.0f);
-        drawPanelStripsContents(half);
     }
-    Demo::popScope();
 }
 
 // Make panel (core/PanelStrips.h): Source (Face group, Mask, Mask border), Make panel, then Gap, Depth, Bevel and its Segments,
 // Edge Smooth and As new Part. A slider held shows the panel live over the Part.
 void App::drawPanelStripsContents(float half) {
     PanelUi& pn = panel_;
-    tray::GroupLabel(*this, "Panel strips");
+    if (!calm2027()) tray::GroupLabel(*this, "Panel strips");
     ui::Segmented(*this, {"part.panel_src_group", "part.panel_src_mask", "part.panel_src_border"}, -1.0f);
     if (pn.source == 0) {
         ImGui::PushTextWrapPos(0.0f);
@@ -312,7 +323,8 @@ void App::drawSymmetryContents() {
     ImGui::SameLine();
     ui::Segmented(*this, {"geometry.mirror_weld_x", "geometry.mirror_weld_y", "geometry.mirror_weld_z"}, -1.0f);
     // Which side is copied (kept for the session): + to -, - to +, or the side sculpted last.
-    ui::Segmented(*this, {"geometry.mirror_weld_pos", "geometry.mirror_weld_neg", "geometry.mirror_weld_last"}, -1.0f);
+    ui::Segmented(*this, {"geometry.mirror_weld_pos", "geometry.mirror_weld_neg", "geometry.mirror_weld_last",
+                    "geometry.mirror_weld_both"}, -1.0f);
     if (mirrorWeldSide_ == 2) {
         bool fromStroke = false;
         mirrorWeldSides(&fromStroke);

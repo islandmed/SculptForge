@@ -12,6 +12,8 @@
 "build_stamp": 1.7,
 "build_stamp_version": 0.0,
 "ci_no_revert": 1.7,
+"ci_full_reuse": 0.0,
+"ci_t0_filter": 0.0,
 "ci_prune_caches": 0.0,
 "ci_shard": 0.0,
 "ci_slowest_tests": 0.0,

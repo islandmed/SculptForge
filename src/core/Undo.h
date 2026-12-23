@@ -161,6 +161,18 @@ inline constexpr int kActivePaintLayer = -2;
 //  - sets: the Selection Sets list (core/SelectionSets.h)
 //  - creases: per triangle corner edge creases (core/EdgeSelect.h)
 //  - transformOp / group: see below (bookkeeping only; nothing to apply)
+// Polygon mode's selection on either side of an operation (core/PolyOps.h): one Undo puts back the mesh AND what was
+// selected, one Redo what the operation left selected. Ids are the mesh's own (triangles, vertices, edges as vertex
+// pairs); `element` is a PolyElement.
+struct PolySelSnapshot {
+    uint8_t element = 2;
+    std::vector<uint32_t> points, faces;
+    std::vector<glm::uvec2> edges;
+};
+struct PolySelUndo {
+    PolySelSnapshot before, after;
+};
+
 // Record old values before changing them (ensureX() the attribute first);
 // undo allocates a missing attribute so values can always be restored.
 struct UndoRecord {
@@ -193,6 +205,7 @@ struct UndoRecord {
     std::unique_ptr<SelectionSetsUndo> sets;
     std::unique_ptr<SkinUndo> skin;       // the skeleton and pose before a pose step (core/Skeleton.h)
     std::unique_ptr<PartFrame> frame;     // Mesh::frame before this step (undo and redo swap it with the mesh's)
+    std::shared_ptr<PolySelUndo> polySel; // a Polygon mode op: the selection before and after (undoOnce / redoOnce restore it)
     UndoChannel<float> creases;           // per corner, like `uvs`
     std::shared_ptr<const TransformOp> transformOp; // a Pose Mesh transform (core/FigurePose.h); not applied by undo
     // Steps pushed together on several Parts' histories (Figure Pose's Apply) share a non-zero id: the undo and
@@ -241,6 +254,8 @@ struct UndoListener {
     virtual void undoApplied(UndoRecord& r, Mesh& mesh, bool isUndo) = 0;
     virtual void undoDroppedOldest() = 0; // the byte budget dropped the oldest undo step
     virtual void undoCleared() = 0;
+    // The shape changed outside the history (UndoStack::dropRedo): nothing but the way back may be kept.
+    virtual void redoDropped(std::deque<UndoRecord>& discardedRedo) = 0;
 };
 
 // Where steps are being pushed from: while a scope is open, every step pushed (on any Part's history) carries its id.
@@ -258,13 +273,10 @@ public:
 private:
     uint64_t id_, previous_;
 };
-// Bumped whenever a history is cleared (a new scene, an open): marks made before it point at steps that are gone.
-uint64_t undoClearEpoch();
-
 // A place in the whole scene's history (core/UndoBatch.h): for every Part's history (by mesh key) the `seq` of its top
 // applied step (0 = none), plus what the scene looked like then. No copies of the scene: going back is undo.
 struct HistoryMark {
-    uint64_t epoch = 0; // undoClearEpoch() when made
+    uint64_t epoch = 0; // Document::historyEpoch when made
     uint64_t hash = 0;  // sceneHash() when made, of the scope below
     bool everything = false; // HashScope::Everything (a checkpoint) rather than Mesh (a batch)
     std::map<uint32_t, uint64_t> tops;
@@ -315,7 +327,10 @@ public:
     // Both rebuild/refit the BVH as needed.
     bool undo(Mesh& mesh, BVH& bvh);
     bool redo(Mesh& mesh, BVH& bvh);
-    void clear();
+    void clear(); // (a Document's own: Document::clearHistory, so its marks know)
+    // Forgets what was undone (and a Sculpt Timeline's side branches). For a change the history does not record (a Parametric slider reshaping the figure):
+    // redoing across it would write old positions onto the new shape.
+    void dropRedo();
     // Bumped by every push, undo and redo (unsaved-changes tracking).
     uint64_t revision() const { return revision_; }
     // revision() without the pushes, undos and redos of microOnly() steps: changes when the base mesh may have (#184: a

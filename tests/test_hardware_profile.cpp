@@ -10,6 +10,7 @@
 #include "core/DriverEnv.h"
 #include "core/FrameGovernor.h"
 #include "core/HardwareProfile.h"
+#include "core/PresentPacer.h"
 #include "core/ThreadPool.h"
 #include "core/TierConfig.h"
 
@@ -842,4 +843,41 @@ TEST(hw_tier_config) {
     CHECK(j["power"].asString() == "battery");
     CHECK(j["on_battery"].asBool());
     CHECK(j["target_hz"].asNumber() == 60);
+}
+
+// Windows frame pacing by DwmFlush (core/PresentPacer.h): kept while the flush really waits, given up when it fails or does not wait.
+TEST(present_pacer_keeps_a_flush_that_waits) {
+    PresentPacer p;
+    double now = 0.0;
+    for (int i = 0; i < 1000; ++i) {
+        CHECK(p.paced(now));
+        CHECK(!p.noteFlush(true, i % 6 == 0 ? 0.2 : 4.1, now)); // (a flush right before a composition is short now and then)
+        now += 0.004;
+    }
+}
+
+TEST(present_pacer_gives_up_on_a_failed_flush_and_tries_again) {
+    PresentPacer p;
+    CHECK(p.paced(10.0));
+    CHECK(p.noteFlush(false, 3.0, 10.0)); // FAILED (the desktop is not composing for the window)
+    CHECK(!p.paced(10.5));
+    CHECK(!p.noteFlush(true, 4.0, 10.5)); // (nothing to judge while the driver's vsync paces)
+    CHECK(!p.paced(10.0 + PresentPacer::kRetrySeconds - 0.1));
+    CHECK(p.paced(10.0 + PresentPacer::kRetrySeconds)); // tried again
+    CHECK(!p.noteFlush(true, 4.0, 70.0));
+}
+
+TEST(present_pacer_gives_up_when_the_flush_returns_at_once) {
+    PresentPacer p;
+    double now = 0.0;
+    for (int i = 0; i < PresentPacer::kFastFlushes - 1; ++i) CHECK(!p.noteFlush(true, 0.01, now += 0.001));
+    CHECK(!p.noteFlush(true, 5.0, now += 0.001)); // one that waited: the run starts over
+    for (int i = 0; i < PresentPacer::kFastFlushes - 1; ++i) CHECK(!p.noteFlush(true, 0.01, now += 0.001));
+    CHECK(p.noteFlush(true, 0.01, now += 0.001)); // the 24th in a row
+    CHECK(!p.paced(now + 1.0));
+    CHECK(p.paced(now + PresentPacer::kRetrySeconds + 0.001));
+    PresentPacer q;
+    q.noteFlush(false, 0.0, 0.0);
+    CHECK(q.paced(PresentPacer::kRetrySeconds));
+    for (int i = 0; i < PresentPacer::kFastFlushes - 1; ++i) CHECK(!q.noteFlush(true, 0.01, PresentPacer::kRetrySeconds));
 }

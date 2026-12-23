@@ -96,8 +96,16 @@ void App::rescanLitSphereFolder() {
     }
     for (const auto& [path, stamp] : litsphereFolderSeen_)
         if (!now.count(path))
-            if (const int i = findLitSphereByPath(path); i >= 0 && i != renderSettings_.litsphere) removeCustomLitSphere(i);
+            if (const int i = findLitSphereByPath(path); i >= 0 && !litsphereInUse(i)) removeCustomLitSphere(i);
     litsphereFolderSeen_ = std::move(now);
+}
+
+// The view shades something with Lit Sphere `index`: the scene's material or a Part's own (part_material).
+bool App::litsphereInUse(int index) const {
+    if (renderSettings_.litsphere == index) return true;
+    for (const Part& s : doc_.parts)
+        if (s.litsphere == index) return true;
+    return false;
 }
 
 std::vector<std::string> App::litsphereSubfolders() const {
@@ -242,6 +250,8 @@ void App::registerPaintUiCommands() {
                        const bool inFolder = !path.empty() && !litsphereFolder().empty() &&
                                              fs::equivalent(u8path(path).parent_path(), u8path(litsphereFolder()), ec);
                        if (renderSettings_.litsphere == index) renderSettings_.litsphere = defaultLitSphere();
+                       for (Part& s : doc_.parts) // (a Part that had it follows the scene again)
+                           if (s.litsphere == index) s.litsphere = kLitSphereScene;
                        removeCustomLitSphere(index);
                        if (!inFolder)
                            return {true, "Removed " + shown + (path.empty() ? "" : " (its image stays at " + path + ")")};
@@ -277,6 +287,12 @@ void App::registerPaintUiCommands() {
                        const std::string dest = u8string(from.parent_path() / u8path(to + u8string(from.extension())));
                        if (!moveLitSphereFile(index, dest, c->group, err) || !renameCustomLitSphere(index, to, err))
                            return {false, err};
+                       auto& fav = uiPrefs_.favouriteMaterials; // the star goes by name
+                       if (std::find(fav.begin(), fav.end(), old) != fav.end()) {
+                           std::replace(fav.begin(), fav.end(), old, std::string(litsphereName(index)));
+                           std::string prefsErr;
+                           saveUiPrefs(prefsErr);
+                       }
                        return {true, "Renamed " + old + " to " + to};
                    }});
     commands_.add({"move_litsphere",
@@ -976,6 +992,14 @@ void App::drawShadingControls() {
     ui::Segmented(*this, {"material.smooth", "material.flat"});
     ImGui::TextDisabled("%s", tr("This Part"));
     ui::Segmented(*this, {"part.shading_default", "part.shading_smooth", "part.shading_flat"});
+    // Its own material (the grid's This Part): a button that takes the Part back to the scene's material (greyed while it
+    // follows it already). Classic keeps its menus as they were, as with the glass rows below: only once the Part has one.
+    const bool ownMaterial = doc_.activePartInfo().litsphere != kLitSphereScene;
+    if (newerMenuRows() || ownMaterial) {
+        ImGui::BeginDisabled(!ownMaterial);
+        ui::ActionButton(*this, "part.material_scene", ImVec2(-1, 0));
+        ImGui::EndDisabled();
+    }
     // Glass (core/PartGlass.h). Classic keeps its menus as they were: the rows come with "Show newer menu rows", or while
     // the Part is already glass (a file, a project or a command made it).
     Part& part = doc_.activePartInfo();

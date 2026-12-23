@@ -28,7 +28,7 @@ hiding, reordering, merging, combining with Booleans and splitting Parts, and ho
 
 The list is in **Tool > Parts**, which is open in the right tray by default.
 
-Each row shows a small picture of the Part, its name, its triangle count, its [Boolean](#booleans), its shading and an eye. The pictures are drawn from
+Each row shows a small picture of the Part, its name, its triangle count, its [Boolean](#booleans), its shading and an eye. A **UV** badge on the picture marks a Part that has [UVs](uv-editor.md); pointing at a row says **Has UVs** or **No UVs**. The pictures are drawn from
 the model the viewport already has on the graphics card, so they cost almost nothing even on very dense Parts,
 and they catch up a moment after you stop changing a Part (not during a stroke).
 
@@ -40,6 +40,7 @@ and they catch up a moment after you stop changing a Part (not during a stroke).
 | Hide or show it | Click the eye at the end of the row |
 | Combine it with other Parts | Click the mark after the triangle count and pick **Add**, **Subtract** or **Intersect**; see [Booleans](#booleans) |
 | Shade it smooth or flat | Click the mark left of the eye: it goes from **as the scene** (dim) to **Smooth** (a disc) to **Flat** (a faceted hexagon) and back. Only this Part changes; the scene's own setting is **Render > Materials > Shading** |
+| Give it a material of its own | Select it, open the material picker (<kbd>M</kbd>) or **Render > Materials**, switch **Scene | This Part** and click a material: chrome eyes in a clay head. Pointing at the row names it; see [A material per Part](vertex-paint.md#a-material-per-part) |
 | Duplicate or delete it | Right-click the row > **Duplicate** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>) or **Delete...** |
 | Make a copy that shares the mesh | Right-click the row > **Linked Duplicate**, or the **Linked Duplicate** button; see [Linked Duplicates](linked-duplicates.md) |
 | Make a mirrored copy that follows the Part | **Mirror Copy** X, Y or Z under the Parts list (or right-click the row > **Mirror Copy**); see [Mirror Copy](linked-duplicates.md#mirror-copy) |
@@ -220,8 +221,8 @@ You can also add files as Parts from elsewhere:
 ## Show, hide and solo
 
 - The eye on each row shows or hides that Part.
-- <kbd>Alt</kbd>+click an eye to show only that Part (same as **Solo**, from the eye); <kbd>Alt</kbd>+click it
-  again to bring the others back. The eye's tooltip says so.
+- <kbd>Alt</kbd>+click or <kbd>Shift</kbd>+click an eye to show only that Part (same as **Solo**, from the eye);
+  click it again the same way to bring the others back. The eye's tooltip says so.
 - Press on an eye and drag down or up the eye column: every row you pass is set to the same state (show or hide,
   whatever the first one becomes). Letting go is one undo step. Drag back and the rows you leave stay as they were.
 - On a touch screen or with a pen, rest on an eye for half a second: a small menu offers **Show only this** and
@@ -242,6 +243,10 @@ You can also add files as Parts from elsewhere:
   brushes, masks and picking work on the visible front surface as always, and it is saved with the project. A
   reference image behind the model stays visible while you sculpt. **View > Render > X-Ray** and the Quick Menu have the same slider.
 - **Unhide all** shows every Part.
+
+Every one of these (an eye click, <kbd>Alt</kbd>+click, a drag down the eye column, **Solo**, **Unhide all**) is one
+undo step: <kbd>Ctrl</kbd>+<kbd>Z</kbd> puts the eyes back as they were, and **Solo**'s memory of what was shown with
+them. The same goes for the commands below.
 
 Hidden Parts aren't drawn, can't be selected with <kbd>Alt</kbd>+click, and are left out of exports.
 
@@ -626,7 +631,10 @@ script: `part_glass preset=water`, or `part_glass transmission=0.9 ior=1.7 tint=
 
 ## Delete a Part
 
-Click **Delete...** (or right-click a row > **Delete...**) and confirm. The last Part can't be deleted. **Undo** brings a
+Click **Delete...** (or right-click a row > **Delete...**) and confirm. Tick **Don't ask again until I quit** in the
+pop-up to skip it for the rest of the session (Cancel leaves the asking on), or untick **Edit > Preferences > Interface >
+Ask before deleting Parts** to stop it for good; **Ask before merging Parts** does the same for
+**Merge down...** and **Merge visible...**. The last Part can't be deleted. **Undo** brings a
 deleted Part back with its mesh, its place in the list and its folder.
 
 ## Parts in files
@@ -658,12 +666,13 @@ used.
 | `part_primitive segments=16` | Change a fresh primitive's settings and rebuild it (`rings=`, `caps=`, `quad_caps=`, `radius=`, `radius2=`, `height=`, `axis=x|y|z`, `preset=lowpoly` or `dense`; `info=true` reports them) |
 | `part_duplicate` | Copy a Part (or `index=` / `name=`); `indices=1,3,4` copies several at once, `folder=Eyes` a whole folder into a new one |
 | `part_duplicate_linked` / `part_make_unique` | A [linked copy](linked-duplicates.md) sharing the mesh / break the link |
-| `part_mirror_copy axis=x` / `part_mirror_apply` | A [Mirror Copy](linked-duplicates.md#mirror-copy): a linked copy standing as the Part's mirror image, following it live / make it real geometry |
+| `part_mirror_copy axis=x` / `part_mirror_follow follow=false` / `part_mirror_apply` | A [Mirror Copy](linked-duplicates.md#mirror-copy): a linked copy standing as the Part's mirror image, following it live / make it real geometry |
 | `part_array count=8 rule=radial` / `part_array_apply` / `part_array_remove` | An [array](linked-duplicates.md#arrays) of live copies (radial, linear, grid, spiral) / make them Parts (`merge=true`: one mesh) / take it away |
 | `part_delete name=Helmet` | Delete a Part |
 | `part_rename to=Body` | Rename a Part |
-| `part_visibility visible=false` | Show or hide (toggles when `visible` is left out) |
-| `part_solo` / `part_show_all` | Solo the active Part / show every Part |
+| `part_visibility visible=false` | Show or hide (toggles when `visible` is left out); one undo step |
+| `part_visibility_set indices=2,3,4 visible=false` | Show or hide several Parts at once; one undo step |
+| `part_solo` / `part_show_all` | Solo the active Part (`index=` or `name=` for another one) / show every Part; one undo step each |
 | `part_move direction=up` | Move a Part up or down the list |
 | `part_folder_new folder=Eyes` | Make a folder holding a Part (`empty=true`: an empty one) |
 | `part_set_folder name=EyeL folder=Eyes` | Put a Part into a folder (`folder=` empty: out of its folder) |
@@ -674,6 +683,7 @@ used.
 | `part_split_groups` / `part_split_parts` | Split |
 | `part_split_hidden` / `part_split_masked` / `part_split_unmasked` | Split off into a new Part (undoable; `keep=true` copies and leaves the source as it is) |
 | `part_shading mode=flat` | Shade a Part `default` (as the scene), `smooth` or `flat` |
+| `part_material material=Chrome` | A Part's own Lit Sphere material (`studio`, or `scene` to follow the scene's again); `all=true` for every Part |
 | `part_glass preset=glass` | Make a Part `water`, `glass` or `diamond` (`none`: ordinary again); `transmission=`, `ior=`, `tint=`, `depth=`, `roughness=` set the look |
 | `material_recipe name=frosted_glass` | Lay a glass look from a Material Recipe: `clear_glass`, `water`, `diamond`, `frosted_glass` |
 | `cutter_list` | The cutter presets (`slot`, `countersink`, `chamfer_pocket`, `bore`, `groove`), and your saved cutters in `folder=` |

@@ -1,0 +1,32 @@
+# cold
+# The 2027 preview's glass blurs the 3D view behind it (S3): the frame is taken down to a quarter of its size and blurred before the interface is
+# drawn, and the Tool Shelf and Stroke Dock show it under their tint. Solid panels (Preview settings) make none, Clean view draws no panels.
+# Shots: ui-shots/preview_2027_glass/ (the head's edge behind the dock is soft, not sharp).
+run new_head
+ui_scale 100
+menu_size 0
+wait_idle 10
+# the head close: its shoulders run under the Stroke Dock
+zoom 1.7
+wait_idle 10
+run ui_2027 on=true calm=false light=false solid=false
+wait_idle 20
+expect_value p27_clear == 1
+shot 01_glass_dark
+expect_value glass_blur == 1
+
+run ui_2027 on=true calm=false light=true solid=false
+wait_idle 20
+shot 02_glass_light
+expect_value glass_blur == 1
+
+# Solid panels: no blur is made (nothing to pay for), the panels are opaque.
+run ui_2027 on=true calm=false light=false solid=true
+wait_idle 20
+shot 03_solid
+expect_value glass_blur == 0
+
+run ui_2027 on=true calm=false light=false solid=false
+wait_idle 20
+shot 04_glass_again
+expect_value glass_blur == 1

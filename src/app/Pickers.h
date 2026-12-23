@@ -25,6 +25,7 @@ void openPicker(Picker picker, ImVec2 anchor);
 // The brush picker in "add to bottom shelf" mode (the shelf's [+] tile): picking adds instead of selecting.
 void openBrushPickerForShelf(ImVec2 anchor);
 bool pickerOpen(); // any picker or size/strength pop-up is showing
+void dismissPickers(); // close them (Android's Back)
 void drawPickers(App& app);
 // The brush grid, reused by the Brush palette.
 void drawBrushGrid(App& app, GridMode mode);
@@ -35,6 +36,14 @@ void drawStrokeGrid(App& app, GridMode mode);
 // The right-click menu of a custom Lit Sphere (#124), inside an open pop-up: Rename..., Move to folder, Remove.
 // `beforeRemove` runs just before it is removed (the picker puts its hover preview back).
 void litsphereMenu(App& app, int index, const std::function<void()>& beforeRemove = {});
+// How the material lists (pickers, Material palette, Library) group their looks: Studio, the default look and your
+// ungrouped Lit Spheres first with no heading, then Favourites, then each family of the built-in looks, then the
+// sub-folders of your Lit Spheres folder. `group` is the heading ("" = none); the rank is its place in that order.
+bool materialMatches(int index, const std::string& name, const std::string& needle); // needle: lowerUtf8
+std::string materialListGroup(const App& app, int index);
+int materialListGroupRank(const App& app, const std::string& group);
+// "Add to favourites" / "Remove from favourites" for a look, inside an open menu (right-click on its tile).
+void materialFavouriteItem(App& app, int index);
 // The VDM brush's maps (built-in and library), reused by Brush > Vector Displacement; picking one makes the VDM
 // brush the brush. The Alpha picker shows them first while the VDM brush is the brush.
 void drawVdmGrid(App& app, GridMode mode);
@@ -66,6 +75,11 @@ struct PickerUi {
     // held or Smooth is the brush), Colour intensity or Falloff.
     enum class Slider { DrawSize, ZIntensity, RgbIntensity, FocalShift };
     static void sizePopup(App& app, Slider which);
+    // The material grid's hover preview (Scene | This Part): the material it shows as chosen (the scene's, or in This Part
+    // mode the active Part's own; while a preview runs, the one it goes back to), and ending a preview (the scene's
+    // material, or the Part's own, back to what it was).
+    static int shownMaterial(const App& app);
+    static void endMaterialPreview(App& app);
     // The open slider's knob (its current value) in window coordinates, as last drawn; false when none is open.
     static bool sliderKnob(ImVec2& knob);
     static bool sliderGrabsPress(); // a press now takes the knob of a pop-up whose bar sits below a small ring (it starts no stroke)

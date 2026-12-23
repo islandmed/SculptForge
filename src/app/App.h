@@ -51,6 +51,7 @@
 #include "core/Macro.h"
 #include "core/Pack.h"
 #include "core/Plugin.h"
+#include "core/PartBlend.h"
 #include "core/PartBoolean.h"
 #include "core/Parts.h"
 #include "core/Document.h"
@@ -78,6 +79,7 @@
 #include "core/SelectionSets.h"
 #include "core/StrokePopup.h"
 #include "core/Stroke.h"
+#include "core/RollStroke.h"
 #include "core/StrokePath.h"
 #include "core/SurfaceCursor.h"
 #include "core/Controller.h"
@@ -100,6 +102,7 @@
 #include "link/PhoneLink.h"
 #include "link/Qr.h"
 #include "render/Camera.h"
+#include "render/GlassBackdrop.h"
 #include "render/Renderer.h"
 
 #include <SDL3/SDL.h>
@@ -133,7 +136,17 @@ class ChildProcess; // ai/Process.h (the updater's restart)
 }
 
 struct ImRect; // imgui_internal.h
+struct ImDrawList;
+
 namespace sf {
+
+// macOS: SDL's fractional wheel deltas are a trackpad's or Magic Mouse's precise scroll (PreciseWheelZoom). Elsewhere
+// they are a high-resolution wheel's fractions of a notch, which zoom as the notch they add up to.
+#if defined(__APPLE__) && !defined(SF_IOS)
+inline constexpr bool kPreciseWheelDefault = true;
+#else
+inline constexpr bool kPreciseWheelDefault = false;
+#endif
 
 struct AppOptions {
     std::string openPath;   // model or image to open at start
@@ -209,6 +222,7 @@ class App {
 
 public:
     App();
+    bool ctrlInverts() const { return uiPrefs_.inputStyle == 2 || uiPrefs_.inputStyle == 3; } // the Blender and Maya keys invert a stroke with Ctrl, the others with Alt
     void setMaskColor(bool custom, const glm::vec3& srgb); // Preferences > Interface > Mask colour (false: the default look)
     void setMaskDarkness(float k); // 0-1: the preference and the view (Preferences > Interface, Tool > Masking)
     ~App();
@@ -303,6 +317,11 @@ private:
     ModifierSlot strokeSlot_ = ModifierSlot::None; // the slot the stroke going on began with
     void registerModifierBrushCommands(); // set_modifier_brush, brush.shift_reset, brush.ctrl_reset
     void beginStroke(float x, float y, const RayHit& hit);
+    // Blend across Parts (core/PartBlend.h) as a stroke starts: Dynamic on, merges the shown Parts the brush touches and that
+    // cross the active one into it (`hit` is then picked again on the merged Part); off, returns the surfaces Smooth fillets
+    // onto (the stroke hands them to the sculptor once it has begun).
+    std::shared_ptr<const PartBlendField> blendPartsAtStroke(float x, float y, RayHit& hit);
+    std::shared_ptr<const PartBlendField> partBlendCache_; // (the last field: reused while the other Parts are unchanged)
     // Preferences > Input > Start strokes off the model (#62): a left press on the background waits as
     // Drag::AirStroke; the stroke begins where the drag first reaches the surface (airStrokeTo, Input.cpp).
     bool airStrokeMouseDown(float x, float y, SDL_Keymod mod);
@@ -315,7 +334,9 @@ private:
     bool airMoved_ = false;           // it moved past the click slop (a Ctrl+click still inverts the mask)
     float airX_ = 0.0f, airY_ = 0.0f; // where it was pressed
     void strokeTo(float x, float y);
-    void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false); // pressure < 0: strokePressure()
+    // pressure < 0: strokePressure(). A Roll tile (core/RollStroke.h) is `roll`: its alpha turned by rollAngle, a whole tile.
+    void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false, bool roll = false, float rollAngle = 0.0f);
+    void dabAt(const PathDab& d) { dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle); }
     void endStroke();
     // Dynamic topology (dynamic topology, core/Dyntopo.h): turns it on or off (not on a mesh with
     // subdivision levels), saying so in the status bar; the Detail slider.
@@ -553,10 +574,12 @@ private:
     // Dabs are placed along the pointer's path (strokePath_), queued, and worked through for a limited time per
     // frame in the interactive loop, so a stroke on a huge mesh keeps its curve (core/StrokePath.h).
     StrokePath strokePath_;
+    bool rollStroke_ = false; // this stroke rolls (set at the press: Dots or Lazy stroke with Roll on)
+    RollTiler rollTiler_; // Roll (AlphaOptions::roll): the stroke lays tiles between the path's marks; rollTiler_.active() while it does
     DabQueue dabQueue_;
     double fusedDabs_ = 64.0; // how many dabs a fused batch takes (AsyncStroke.cpp: sized to kFusedBatchSeconds)
     double lastDabsQueued_ = 0.0; // when pumpStroke last handed the solver dabs (catch-up waits for a pause)
-    std::vector<PathDab> strokeScratch_;
+    std::vector<PathDab> strokeScratch_, rollScratch_;
     std::vector<glm::vec2>* strokeProbe_ = nullptr; // --measure-stroke: where each dab went (screen)
     std::vector<float>* strokeRadiusProbe_ = nullptr; // ... and its brush radius (px)
     std::vector<uint8_t>* strokeHitProbe_ = nullptr; // ... and whether it reached the surface (Help > Benchmark: 0 = off the model)
@@ -783,6 +806,21 @@ private:
     // The one big-mesh tip (BigMeshTip.h): the first scene over ~20M triangles; shown once, never again (project.json).
     bool bigMeshTipDone_ = false;
     bool bigMeshTipOpen_ = false;
+    // The four experimental Performance settings and their safety (PerfSafety.h, PerfSettings.cpp).
+    PerfMachine perfMachine() const;                              // this computer and scene, as the check reads them
+    bool setPerfPref(bool PerfFlags::* which, bool on, bool announce = true); // the one way a checkbox, an action or a note turns one on or off
+    void tickPerfGuard();                                         // once a second: a setting the scene has outgrown is off for now
+    void rollBackPerfTrial();                                     // at start: the last session didn't close, its trial settings go off
+    void clearPerfTrial();                                        // at a normal quit: the trial settings are proven
+    void setPerfSessionAsleep(bool asleep);                       // to the background and back (an end there is a normal one)
+    bool restorePerfRolledBack();                                 // Restore: false when some stay off (perfRestoreRefused_)
+    std::string perfRestoreRefused_;                              // why, one "Not turned on: ..." line each
+    void drawPerfRollbackNote();                                  // the note along the bottom (PanelSupport.cpp)
+    PerfFlags perfGuardOff_;                                      // on in the prefs, off for now (tickPerfGuard)
+    std::string perfGuardWhy_;                                    // why, for Preferences > Performance
+    double perfGuardAt_ = -1.0;
+    bool perfRollbackNoteOpen_ = false;
+    bool fastUploadOn() const { return uiPrefs_.fastUpload && !perfGuardOff_.fastUpload; }
     size_t sceneTrianglesWithMicro() const; // visible base triangles, micro levels counted in full
     void openPerformancePrefs();            // Preferences > Performance, opened and flashed
     void tickBigMeshTip();                  // every frame (drawSupportUi): shows the tip when due
@@ -811,11 +849,18 @@ private:
     double storeDecideSince_ = 0.0;              // ImGui time of the last decision point (start, back in front)
     bool storeGateLocked_ = false;
     // Restore purchases was pressed: what the screen says under the button until OK (PanelStoreMembership.cpp).
-    enum class RestoreAsk { None, Asking, Nothing, Failed };
+    enum class RestoreAsk { None, Asking, Nothing, Unverified, Failed };
     RestoreAsk storeRestore_ = RestoreAsk::None;
     uint32_t storeRestoreGen_ = 0;               // the store's answers before the press
     double storeRestoreSince_ = 0.0;             // ImGui time of the press
     bool storeRestoreScroll_ = false;            // the answer just came: bring it into view
+    std::chrono::steady_clock::time_point storeTickedAt_{}; // the app trial counts running time too (store::tickTrial)
+    bool storeTrialTold_ = false;                // the days left were said this run
+    // What was just bought here: the open window says it on top until OK or closed (the status line behind it is easy to miss).
+    enum class StoreBought { None, Trial, App };
+    StoreBought storeAsked_ = StoreBought::None; // the button last pressed: how its purchase window ended is said until ours closes (not while the store's is open)
+    StoreBought storeBought_ = StoreBought::None;
+    bool storeBoughtScroll_ = false;             // it was bought this moment: bring the window's top into view
     // Member sign-in (the Android builds for members: app/MemberSignin.h, core/MemberToken.h, PanelMemberSignin.cpp). The
     // token is checked again against this install before it counts (signinRestored_). Off in every other build.
     membertoken::State signinToken_;             // project.json
@@ -823,7 +868,10 @@ private:
     uint32_t signinSeenGen_ = 0;                 // the last report generation folded in
     bool signinRestored_ = false;                // the stored token was checked against this install
     bool signinStarted_ = false;
+    int64_t signinAnsweredAt_ = 0;               // signinClock() of the service's last answer (0: none this run)
     double signinNextPoll_ = 0.0;                // ImGui time of the next look at the report
+    std::chrono::steady_clock::time_point signinTickedAt_{}; // time spent running, up to here, is counted (membertoken::observe)
+    bool signinOwnTold_ = false;                 // this run said once that the app is theirs, but it has to go online soon
     int64_t signinNextCheck_ = 0;                // signinClock() of the next request
     std::string signinMessage_;                  // the code box's last outcome ("" for none)
     char signinCode_[256] = {};                  // the code box (cleared once sent; never saved, never shown again)
@@ -839,6 +887,7 @@ private:
     bool signinAwaiting_ = false;                // a code was just sent: the next answer is reported in the box
     int64_t signinClock() const;                 // memberClock() (+ the desktop stand-in's shift)
     bool signinMember() const;                   // a valid token now
+    bool signinOwned() const;                    // the app is theirs: a paid yearly membership, also after it ended
     void tickMemberSignin();
     void drawMemberSignin(bool gate);            // the code box, or who is signed in
     CanvasRect signinRoom(const CanvasRect& safe); // `safe` cut to what the keyboard leaves while the box is typed in
@@ -854,8 +903,21 @@ private:
     void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
     void settleStoreRestore();                   // the store has answered a Restore: what to say
     void drawStoreRestoreAnswer(float width);    // ...said under the button, with OK
-    void storeForeground();                      // back in front: ask the store again (a decision point)
+    void storeGap() const;
+    void drawStoreOutcome();  // how the last purchase window ended, when it isn't owned or on trial after it
+    void drawStoreThanks(const char* text); // the window's first lines after a purchase or the trial's start
+    void drawStoreOwnChoices();                  // SCULPTFORGE_STORE_OWN: the app trial and "Own it"
+    void drawStoreOwnGateText(const std::function<void()>& underFirstLine); // SCULPTFORGE_STORE_OWN: what the gate screen says
+    bool storeAnswerDue(double t) const;         // the store or the sign-in service owes an answer: frames to read it on
+    void storeScreenSettle(bool gate);           // last in the store's window or gate screen: frames until it stands still
+    ImVec4 storeScreenAt_{};                     // its place, height and content last frame
+    int storeScreenAsked_ = 0;                   // the frames it asked for (tests: an idle app draws no others)
+    int storeScreenFrame_ = -10; // the frame the gate's screen was last drawn (UiTest store_screen)
+    void storeForeground(bool returned = false); // ask the store and the sign-in service again (a decision point); returned: back in front
     bool storeMember() const;
+    bool storeUnlocked() const;                  // the app is owned: the one-time unlock (no membership)
+    bool storeAppIncluded() const;               // sculpting needs no trial or purchase: owned, or a membership that opens this build
+    store::Trial storeTrial() const;             // the app's free trial now
     bool storeSculptLocked();                    // the gate is closed (also refuses a stroke that got through)
     bool storeGateEvent(const SDL_Event& e);     // while closed: input reaches the gate screen only
     bool storeGateBlocking() const;              // closed, or the start's first answer still awaited
@@ -1671,6 +1733,7 @@ private:
     void materialListShown();         // a material list is on screen: rescans when it has just opened
     std::vector<std::string> litsphereSubfolders() const; // sub-folders of litsphereFolder() (one level), sorted
     std::string litsphereLocked(int index) const;         // why Rename / Move can't touch it ("" = they can)
+    bool litsphereInUse(int index) const;                 // the scene's material or a Part's own (part_material)
     bool moveLitSphereFile(int index, const std::string& to, const std::string& group, std::string& error);
     std::map<std::string, std::pair<uintmax_t, int64_t>> litsphereFolderSeen_; // path -> size, time at the last scan
     std::set<std::string> hiddenLitSphereFiles_; // removed Lit Spheres whose file couldn't go to the trash
@@ -1779,8 +1842,9 @@ private:
     bool showGarments_ = false;
     // Auto UV on a worker (xatlas takes seconds on big meshes): the button, New Texture, and the uv_auto command from
     // the console, an AI tool or a UI test (resolution 0: the texture's size, or the size chosen under Texture Image).
-    void startAutoUv(int resolution = 0, bool keepTexture = true, bool command = false);
+    void startAutoUv(int resolution = 0, bool keepTexture = true, bool command = false, double timeLimit = autoUvTimeLimit);
     CommandResult startAutoUvCommand(const Args& args); // runCommand's uv_auto (macros keep the synchronous one)
+    void decimateCopyForAutoUv();
     void startNewTexture(); // New Texture on the top shelf / Color palette: Auto UV first when there are no UVs
     void pollAutoUv();
     // A command that runs on a worker (uv_auto): it returned at once and its result comes later. The console, the AI
@@ -1809,16 +1873,25 @@ private:
     struct AutoUvJob {
         std::future<bool> done;
         std::shared_ptr<std::atomic<float>> progress;
+        std::shared_ptr<std::atomic<AutoUvStage>> stage;
+        std::chrono::steady_clock::time_point started;
         std::shared_ptr<std::atomic<bool>> cancel;
         std::shared_ptr<AutoUvResult> result;
         std::shared_ptr<std::string> error;
         uint32_t part = 0;            // Part id it unwraps
         size_t triangles = 0;            // the mesh must still have this many triangles when it finishes
+        bool hadUvs = false;
         bool keepTexture = true;         // a painted texture moves onto the new UVs (uv_auto keep_texture=false: not)
         bool command = false;            // started by the uv_auto command: its result goes to commandResult_
     };
     std::unique_ptr<AutoUvJob> autoUv_;
     bool textureAfterAutoUv_ = false;    // the running Auto UV came from New Texture: make the texture after it
+    // The Auto UV that reached the time limit: the panel says what to do while that Part is still the mesh it was.
+    struct AutoUvTooDetailed {
+        uint32_t part = 0; // Part id, 0: none
+        size_t triangles = 0;
+        bool hadUvs = false;
+    } autoUvTooDetailed_;
     int textureSizeChoice_ = 1;          // 1K, 2K, 4K, 8K, 16K (opt-in)
     bool showUvView_ = false;            // Texture Image > Show UVs
     // Material channels (PanelPbr.cpp): channel toggles, the solo channel view and map export under Texture Image,
@@ -1988,6 +2061,10 @@ private:
     void drawHardwareTierSection();
     void drawTierCard();               // once per machine, after calibration (or a hardware change); never blocks
     bool tierCardCovered() const;      // a modal card is over it: the tier card waits (not drawn, no input)
+    bool calibrationQuiet() const;     // a finger screen: the machine check shows nothing and runs only while idle
+    bool calibrationBoxShown() const;
+    bool tierCardShowing() const;
+    int calibrationBoxFramesOnTouch() const; // (a check that was quiet all along reads 0)
     bool tierCardEvent(const SDL_Event& e); // its buttons take the press (never the canvas); Esc and Enter put it away
     void dismissTierCard();            // Got it, the close, Esc, Enter: not again on this machine (saved)
     void tierCardFromDisk();           // UI tests' restart: shown again unless the saved profile puts it away
@@ -2076,6 +2153,7 @@ private:
     SDL_Keycode flyChordKey_ = SDLK_UNKNOWN;        // the key that started it, for hold-to-fly
     unsigned flyKeys_ = 0;                          // the held W A S D Q E, as bits (physical keys: any layout)
     bool autoRemeshDue_ = false;                    // a stroke stretched the surface: remesh once nothing waits
+    uint32_t autoRemeshPart_ = 0;                   // the Part (id) that stroke was on: never another one
     size_t lastStrokeStretched_ = 0;                // the last stroke's stretched edges (UI tests: stroke_stretched)
     std::set<std::pair<uint32_t, int>> remeshSkipNoted_; // (Part id, reason) already told why a remesh was skipped
     struct VoxelRemeshJob {
@@ -2186,6 +2264,10 @@ private:
     std::string leaveFaceGroup(); // the mode off: "Face group brush" if it was on, else ""
     void syncFaceGroupMode();     // leaves the mode when another brush was picked
     void beginFaceGroupStroke(float x, float y, const RayHit& hit);
+    // A press (or a waiting stroke reaching the model) that is not a mask stroke: with the Face group brush on, Shift picks the
+    // group under it and anything else paints one; otherwise a sculpt or paint stroke. One door for the press, the air stroke
+    // and the Part click, so none of them sculpts under the Face group brush.
+    void beginSurfaceStroke(float x, float y, const RayHit& hit, SDL_Keymod mod);
     void pickFaceGroup(uint32_t group);        // paint with this group from now on (Shift+click, C)
     void pickFaceGroupUnderCursor();
     uint32_t faceGroupShown();                 // the group the next stroke paints with (its colour is the brush card's)
@@ -2380,6 +2462,11 @@ private:
     void drawScatterContents();                             // Tool > Scatter (PanelScatter.cpp)
     void runScatter();                                      // ... with the settings below (a setting changed: redoes the last one)
     void drawTubeShapeControls(float width);                // its Shape group
+    using TubePreviewFn = std::function<void(const std::function<void(TubeShape&)>&)>;
+    using TubeEndPreviewFn = std::function<std::optional<TubeShape>()>;
+    using TubeSliderFn = std::function<void(const char*, float TubeShape::*, float, float, const char*, const char*, const char*, const char*)>;
+    void drawTubeSpiral(float full, const TubeShape& shown, bool active, const TubeSliderFn& slider, const TubePreviewFn& preview,
+                        const TubeEndPreviewFn& endPreview, const std::function<void()>& strandsRow);
     bool tubeMouseDown(float x, float y, SDL_Keymod mod);   // true if it took the click
     void tubeDragTo(float x, float y);
     void tubeRelease();
@@ -2428,6 +2515,8 @@ private:
     bool tubeDraw_ = false;
     bool tubePoints_ = false;      // Draw Tube places points: each click adds one to the curve being built
     bool tubeKeepSnapped_ = false; // curve points stay on the surface of the other Parts as they are moved
+    float tubeSetEdit_ = -1.0f;    // the Set radius field while dragged (an exact radius for the selected points), else -1
+    float tubeQuadRings_ = 8.0f, tubeQuadSegments_ = 8.0f; // Bake low-poly quads: bands along the curve, quads round it
     float tubeThickEdit_ = -1.0f;  // the Thickness slider while held (a factor on the selected points' radii), else -1
     bool tubeLockView_ = false;    // ... and a drag places the point where it is let go (off: a drag turns the view, a click places)
     uint32_t tubePolyPart_ = 0;    // ... the Part those clicks extend (its id; 0: the next click starts a new one)
@@ -2510,6 +2599,9 @@ private:
     static constexpr uint32_t kTubeCarveKey = 0xFFFFFF01u; // its renderer slot (next to the Boolean preview's)
     float tubeResampleEdit_ = -1.0f; // the Resample slider while held (the point count), else -1
     float tubeStrandsEdit_ = -1.0f; // the Strands slider while held, else -1
+    bool tubeSpiralOpen_ = true;    // the Spiral group (Twist, Spin, Spread) is shown
+    float tubeSubdivEdit_ = -1.0f;  // the Subdivide slider while held, else -1
+    float tubePointSpiralEdit_ = 0.0f; // the value of a point's Twist, Spin or Spread slider while held
     float tubeStarEdit_ = -1.0f;    // the star Points slider while held, else -1
     uint32_t tubeRepeatPart_ = 0;   // Repeat along curve: the Part to repeat (its id; 0 = none picked)
     RepeatSpec tubeRepeatSpec_;     // ... how far apart the copies are, how far each is turned, sized, twisted, leaned to the surface
@@ -2521,6 +2613,7 @@ private:
     uint32_t curveBrushPart_ = 0;   // Brush along curve: the Curve Part to follow (its id; 0 = the newest curve)
     float curveBrushWidth_ = 1.0f;  // ... the dab as wide as this many times the curve's thickness
     float curveBrushSpacing_ = 0.0f; // ... dabs this many dab radii apart (below kCurveBrushSpacingMin: the brush's own)
+    bool curveBrushFit_ = false;    // ... a whole number of stamps over the curve
     bool curveBrushFollow_ = false, curveBrushInvert_ = false; // ... pressure from the thickness; carve
     void drawCurveBrushControls(float full);
     // Hide curve after apply: a curve whose stroke is still on the surface isn't drawn in close-ups (thicker than a
@@ -2733,11 +2826,66 @@ private:
 
     // The 2027 preview (Ui2027.cpp), Preferences > Experimental: the Ember look, the Tool Shelf and the Stroke Dock over the 3D view.
     void setPreview2027(bool on);
-    void drawExperimental2027();   // its switches in Preferences > Experimental
+    void tickSwitch2027();           // top of a start's first frame: 2027 for everyone, once (the layout is kept first)
+    // The first session (a new install's start, or the session that switched somebody): one pop-up at most, everything else waits.
+    bool quietStart() const { return quietSwitch_ || (calmStart() && startPickAllowed()); }
+    void applyTouchStartState(); // 2027 on a touch screen, first session: Library closed, Tools as its tab, the dock as its one-row bar
+    void frameForTouch2027(const AABB& box);
+    void noteFramed2027();             // the camera as framed just now
+    bool viewUntouched2027() const;    // no zoom, pan or orbit since then (or since a Frame tap)
+    glm::vec2 freeCentre2027() const;
+    void tickFrame2027();        // touch 2027: the model framed in the free area (first draw, and after the screen turns)
+    bool switch2027Allowed() const;  // a real start, or a test that asks (`env SF_SWITCH_2027 1`)
+    void keepLook2027Mark();         // after a save: the mark beside ui.json (an older version drops keys it does not know)
+    void drawSwitchNote2027(const CanvasRect& canvas);
+    void drawBackChip2027(const CanvasRect& canvas);
+    float backChipWidth2027() const; // the quiet Back to my layout chip beside History (0: none, a phone has it in More)
+    // The preview keeps the layout in use exactly as it was (the layout, the saved layout and when, ImGui's window settings) in
+    // ui.preview-before.json and puts all of it back when it goes off ("Back to my layout"); meanwhile Save my layout / Restore my saved
+    // layout work on the preview's own slot, so the member's saved layout is never touched.
+    bool keepLayoutBeforePreview2027();
+    bool restoreLayoutBeforePreview2027();
+    void backToMyLayout() { if (uiPrefs_.preview2027) setPreview2027(false); }
+    std::string preview2027BeforePath() const { return configDir_.empty() ? std::string() : configDir_ + "ui.preview-before.json"; }
+    Json preview2027Before_;           // the same, in memory (the file is for a restart in between)
+    bool ownUiOk_ = false;          // this start read its own ui.json (not damaged, not from a newer version)
+    bool switch2027Pending_ = false; // a start whose one switch to 2027 is still to be looked at (tickSwitch2027)
+    bool switch2027Note_ = false;    // the note after switching somebody who had their own layout: the way back, until closed
+    bool quietSwitch_ = false;       // this session switched them: no other pop-up
+    std::string pendingIniRestore_;    // ImGui's window settings to load at the top of the next frame (never inside a window being drawn)
     void drawPreview2027();        // the shelf, its flyout and the dock (after the shell, before the edge lines)
     void drawToolShelf2027(const CanvasRect& canvas, float dockTop);
     void drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut);
+    // The calm layout's bar (Ui2027Bar.cpp): one row that never moves, a Brush tray and a More tray above it, one open at a time.
+    void drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut);
+    void drawBarControl2027(const std::string& id, float height, float width = 0.0f);
+    bool holdBarSlot2027(const std::string& id, ImVec2 a, ImVec2 b); // a held finger or pen on a slot (true as it lifts)
+    float barSlotsWidth2027(const std::vector<std::string>& slots) const;
+    void toggleBarSlot2027(const std::string& id);
+    float barReserve2027(const CanvasRect& canvas);     // the first start's room under the bar, held while a stroke is in hand
+    std::vector<std::string> barSlots2027() const; // the member's controls, or the defaults that fit this screen
+    bool pocketDock2027(const CanvasRect& canvas) const;  // too narrow for the open dock
+    bool compactDock2027(const CanvasRect& canvas) const; // touch: the dock as its one-row bar (folded, a tight view, a narrow tablet)
+    bool drawDockBrush2027(ImDrawList* dl, int i, BrushType bt, float brushW, float tileH);
+    void drawDockLibrary2027(ImDrawList* dl, float libW, float tileH);
+    void drawTabletDock2027(const CanvasRect& canvas, float dockBottom, float e, CanvasRect& dockOut); // the open dock on a tablet: two rows
     void pickBrush2027(BrushType type);
+    // The calm layout and "more space" (owner 12-20): calm2027() = the preview with its declutter on (duplicates gone: one home for each control);
+    // moreSpace2027() = the preview in focus mode (Shift+Tab, View > Hide all panels): the Tool Shelf, rails, View Figure, gizmo and History
+    // are away and the dock is one bottom pill (drawStrokePill2027) with a labeled Show panels button.
+    bool calm2027() const { return uiPrefs_.preview2027 && uiPrefs_.preview2027Calm; }
+    bool moreSpace2027() const { return uiPrefs_.preview2027 && layout_.focusMode; }
+    void setCalm2027(bool on);                      // the calm layout on or off: the left rail and the brush row fold or come back
+    void drawShelvesTab2027(const CanvasRect& canvas); // a hidden shelf always leaves a labelled "Show panels" tab at the view's edge (owner bug 12-20)
+    void showShelvesBack2027();
+    void drawStrokePill2027(const CanvasRect& canvas); // the "more space" state of the dock: brush, Add / Sub, Size, Intensity, Falloff, Show panels
+    void drawPanelToggles2027();                    // View > Panels: every panel on its own switch
+    bool phone2027() const;                         // the preview on a phone (Ui2027Phone.cpp): no shelves, the pill, two sheets
+    void drawPhone2027(const CanvasRect& canvas);
+    void drawPhoneToolsSheet2027(float inner);
+    void drawPhoneMoreSheet2027(float inner, bool falloff);
+    void drawFalloffSlider2027(const char* id);     // the Stroke Dock's Falloff slider and its curve (the phone pill draws them too)
+    void drawFalloffCurve2027(const char* id, ImVec2 size);
     struct Preview2027 {
         int flyout = -1;                  // the family whose flyout is open, else -1
         bool pressDrag = false;           // the flyout opened on this press: a release over an item picks it
@@ -2749,6 +2897,8 @@ private:
         bool scrimDown = false;           // a press began on the scrim under an open flyout: it stays until the button is up
         CanvasRect axisRect;              // the view-axis widget (the shelf keeps clear of it)
         CanvasRect shelf, dock, flyoutRect; // as last drawn: the tests and the input check where they are
+        CanvasRect rail, sheetRect, back;   // a phone: Undo / Redo / Frame / View and the open sheet; Back to my layout
+        int sheet = 0;                      // a phone: 0 none, 1 Tools, 2 More, 3 View
         int shelfColumns = 1;
         std::array<ImVec2, ui2027::kFamilyCount + 2> tileCenter{}; // the shelf's tiles, as last drawn (the tests press and drag from them)
         int dockRows = 1;
@@ -2759,7 +2909,50 @@ private:
         ImVec2 curveLastUpPos{0.0f, 0.0f}, curveDownPos{0.0f, 0.0f};
         bool curveResetHeld = false;      // a double-click reset the falloff curve: the press that is still down does not drag it back
         float shelfTop = 0.0f;            // where the open shelf starts (under the view-axis widget when that is on its side)
+        bool glassDrawn = false;          // a glass panel was drawn since the last capture (the blur behind it is only made then)
+        float shelfT = 1.0f, dockT = 1.0f; // how open each panel is, 0 = its pill, 1 = open: eased toward the target over ~180 ms (a fold is a short glide, not a pop)
+        float pillT = 0.0f;               // the more-space pill's fade (0 = away, 1 = shown)
+        bool shelfInit = false, dockInit = false, pillInit = false, pocketInit = false, hintDrawn = false, shelvesTab = false; // the eases start at their target (a saved fold shows no glide at launch)
+        float framedDistance = 0.0f;       // the view as it was last framed (a view still there is framed again after a turn)
+        glm::vec3 framedTarget{0.0f};
+        glm::quat framedTurn{1.0f, 0.0f, 0.0f, 0.0f};
+        glm::vec2 centre{0.0f}, viewSize{0.0f}; // last steady frame: the middle of the free area (camera shift), the view's size
+        float aspect = 1.0f;                    // and the camera's aspect then
+        glm::vec2 offset{0.0f};                 // the view's shift from that middle, as a touched view keeps it
+        bool refit = false;                     // the view was untouched when its size changed
+        bool framed = false;      // the model was framed in the free area (touch)
+        int sheetPortrait = -1;   // how the screen stood when the narrow tablet's More sheet opened
+        bool dirInMore = false;   // a phone's one-row pill left Add / Sub to More
+        float floorY = 0.0f;      // a phone: the top of the pill and what stands on its line
+        int barTray = 0;          // the bar's open tray: 0 none, 1 Brush, 2 More
+        bool barKeepOpen = false; // "Keep open": a stroke or a tap outside leaves it
+        bool barPhoneMore = false; // a phone: the bar's More asks for the phone's More sheet
+        float barTrayH = 0.0f;    // the tray's height as last drawn (it stands on the bar)
+        int barTrayShown = 0, barTrayFrames = 0; // the tray (and its height) last asked for, and the frames asked for it to settle
+        int barTrayAsked = 0;                    // ... in all (tests: a tray left open stops asking)
+        float barRoom = 0.0f;     // the width the bar has for slots with Size and Intensity at their smallest
+        bool barFull = false;     // a star was refused: the More tray says why
+        int barHidden = 0;        // slots this screen has no room for (a narrower screen than the one they were added on)
+        std::string barMenuSlot;  // the slot whose menu is open (right-click, or a held finger or pen)
+        std::string holdSlot;     // the slot a finger or the pen is resting on
+        bool holdArmed = false;   // long enough: its menu opens as it lifts
+        float holdFocal = 0.0f, holdDetail = 0.0f; // the sliders' values before that press (a hold changes nothing)
+        std::string barDrag;      // the slot being dragged along the bar to a new place
+        float barReserve = 0.0f;  // barReserve2027: the room kept under the bar
+        int barHold = 0;          // and the frame it is held to
+        bool barShortSize = false, barShortStrength = false; // the bar's sliders are too narrow for their words
+        int captionsCut = 0;      // rail captions cut short in the last frame (they shrink first)
+        ImVec4 barMenu{0, 0, 0, 0}; // the slot menu on screen: x, y, w, h
+        float barMenuX = 0.0f;    // where it was asked for
+        int oldLookFrames = 0;    // frames of this start drawn in the old look
+        int barBubbles = 0;       // frames the value stood above a finger dragging Size or Intensity
+        std::vector<BrushType> barRecent; // brushes used this session, newest first
+        int reframeIn = 0;        // frames until the view is set after its size changed
     } p27_;
+    GlassBackdrop glassBackdrop_;         // the 2027 preview's blur behind its glass (render/GlassBackdrop.h)
+    bool glassBlurReady_ = false;         // the last capture worked: the panels show it
+    void captureGlassBackdrop(int fbW, int fbH); // after the view is drawn, before the interface is (a no-op unless glass was drawn this frame)
+    GLuint glassBlurTexture();            // the blurred frame for a glass panel, or 0 (solid panels, no blur yet, or not supported here)
     bool deckApplied_ = false;        // what the link was last told
     uint64_t deckRev_ = 0;
     std::string deckLastState_;
@@ -2881,7 +3074,7 @@ private:
     void dropKeptAutosave();
     void showRecoveryCardForTest();
     std::string autosaveProjectName() const;
-    void markBackgroundSaved(); // the iPad: the marker file BackgroundRestore.h reads
+    void markBackgroundSaved(); // the iPad, Android: the marker file BackgroundRestore.h reads
     float instancePollTimer_ = 0.0f;
     bool instanceLockWaiting_ = false; // started without the one-copy lock (an update's restart): no prefs or autosave written until it is taken
     std::string instanceQueuedOpen_;   // a file opened by another launch while the lock was missing: opened once it is taken (PanelProject.cpp)
@@ -3098,6 +3291,9 @@ private:
         std::string title, message, button, command;
         std::string keep; // set: the safe choice's label, shown first and taken by Enter and Esc (Keep posing)
     };
+    void askPartConfirm(PartConfirm c); // asks, unless Preferences or "until I quit" turned this one off (PanelParts.cpp)
+    std::set<std::string> confirmSessionOff_; // commands whose confirmation is off until the app quits (not saved)
+    bool partConfirmSession_ = false;         // the popup's "Don't ask again until I quit" tick
     void askCancelPose(); // Cancel Pose: asks first when the Pose Mesh has moves (PanelParts.cpp)
     PartConfirm partConfirm_;
     bool openPartConfirm_ = false;
@@ -3188,6 +3384,7 @@ public:
     // Preferences > Interface > Look: applies uiPrefs_.look (colours, style, fonts, the viewport background).
     void applyLook();
     void drawLookSection(); // Preferences > Interface > Look (Config.cpp)
+    void draw2027Options();        // under the Classic / 2027 choice: the way back and what 2027 can show (Ui2027.cpp)
     void drawCustomColours(); // its Custom colours: three pickers and the WCAG AA check (Config.cpp)
     void drawLookPicker();  // the first-run welcome's three look cards (PanelSupport.cpp)
     ImFont* smallFont() const { return fontSmall_; } // 12 px captions (shelf labels, tiles)
@@ -3205,12 +3402,19 @@ private:
 public:
     const std::string& activeBench() const { return benches_.active; }
     void switchBench(std::string id);                       // keeps the active one's layout, then shows `id`'s
+    void keepCalmShelves(UiLayout& next) const;             // calm 2027: a Bench change keeps the folded rail and brush row
     void resetBench(std::string id);                        // back to the built-in arrangement (a user Bench: to Sculpt's)
     // A user Bench, a copy of `copyOf` (default the active one); everyTool: its trays show every Tool section.
     std::string newBench(const std::string& copyOf = "", bool everyTool = false);
     // Right-click a Tool section's header in a tray: leave it out of this Bench's trays (the menus and F3 keep it).
+    std::vector<std::string> benchSectionOrder() const;
     void hideBenchSection(const std::string& id);
     void showAllBenchSections();
+    // 2027 pins: a Bench's right panel shows its pinned Tool sections (layout_.toolSections, in that order); All tools has the rest.
+    void pinBenchSection(const std::string& id);            // to the end of this Bench's list (an empty list is already everything)
+    void moveBenchSection(const std::string& id, int delta);// one place up (-1) or down (+1) among the pinned ones
+    void moveBenchSectionTo(const std::string& id, int to); // to place `to` (a grip drag)
+    bool benchSectionPinned(const std::string& id) const;
     bool deleteBench(std::string id);                       // a user Bench only; the active one goes back to Sculpt
     bool exportBench(const std::string& id, const std::string& path, std::string& err);
     bool importBench(const std::string& path, std::string& err); // a new user Bench from a .sfbench file, made active
@@ -3221,7 +3425,17 @@ public:
     // Phones and short windows (under 760 x 560 logical px, SculptForge layout): no strip; one "[icon] Sculpt v" chip in the
     // menu bar opens the list (a phone held sideways kept a sliver of canvas under a strip, artist-qa 12-06).
     bool benchChipMode() const;
+    // The 2027 calm layout keeps the Benches in the menu row, after the menus (Shell.cpp drawBenchStrip2027): the active Bench an Ember
+    // pill with its name, the others icons, + new; a narrow bar or More space folds it to the one pill + list. Never a tab strip under the bar.
+    bool bench2027Base() const { return uiPrefs_.preview2027 && uiPrefs_.preview2027Calm && sculptForgeLayout() && !cleanView_ && !hideUi_; }
+    int benchStripForm() const { return benchStripForm_; } // 0 none, 1 the pill, 2 the full row (drawn last frame)
 private:
+    int benchStripForm_ = 0;
+    float benchStripCellW_ = 0.0f, benchStripH_ = 0.0f; // (UI tests: the touch targets)
+    std::string benchDrag_;                                 // a user Bench being dragged along the strip
+    int benchDragTo_ = -1;
+    float drawBenchStrip2027(float x, float y, float h, bool full);
+    void reorderBench(const std::string& id, int toIndex);  // a user Bench to a place among the user's (the built-ins stay first, in order)
     Bench* findBench(const std::string& id);
     Json benchesJsonNow() const;                            // benches_ with the active one's layout as it is now
     void readBenches(const Json& j, bool own, bool hadLayout);
@@ -3246,6 +3460,20 @@ private:
     bool calmStart() const;        // this run is a new install's first start (calmFirstStart_, or a test that asked)
     bool calmSceneDone_ = false;   // the lit scene and the Clay brush were applied
     double startBarShownAt_ = -1.0; // when the bar first drew (it folds itself away, as New, after a long while unanswered)
+    // The interface choice before the question (PanelStartPick.cpp, StartPick.h): Classic or the 2027 preview, each with a capture.
+    bool startPickAllowed() const; // a real first start, or a test that asked (`env SF_START_PICK 1`)
+    bool startPickWanted() const;  // due and nothing in the way
+    bool startPickPending() const; // allowed and not answered: the bar and the hint wait
+    bool startPickShown_ = false;  // the card drew this frame
+    double startPickShownAt_ = -1.0;
+    int startPickFrames_ = 0;      // frames it has been drawn to be seen (0: not on screen yet; 0 again when it goes)
+    bool startPickStale_ = false;  // a press that began before it was on screen
+    int startPickAsked_ = 0;       // the frames it asked for to get there (tests: an idle app draws no others)
+    void drawStartPick();
+    void answerStartPick();        // Esc, the close, a long wait: keeps the highlighted look
+public:
+    void setStartLook(int look);   // 0 Classic, 1 2027 preview: kept in ui.json, applied now (the card, Preferences > Interface)
+private:
     bool startBarWanted() const;   // the question or the keys offer is due and nothing in the way
     bool startSettling() const;    // the first session is still being set up: the bar or the first-moves hint is up
     void drawStartBar();
@@ -3256,6 +3484,21 @@ private:
     bool drawingTray_ = false;                              // drawTray is drawing palette bodies (the Bench's section filter applies)
     mutable int benchHidden_ = 0;                           // Tool sections the filter left out while drawing the tray
     mutable std::vector<std::string> toolSectionsSeen_;     // every Tool section a tray has drawn (or left out) this session
+    struct ToolSection { const char* id; const char* title; std::function<void()> draw; };
+    void runToolSections(std::vector<ToolSection>& secs);   // draws the Tool sections in the Bench's order, remembers their ids and titles
+    void drawAllTools2027();                                 // the "All tools - N more" row, its search box and list (the right panel's foot)
+    std::vector<std::pair<std::string, std::string>> toolSecTable_; // every Tool section (id, English title) as of the last draw
+    std::map<std::string, std::vector<std::string>> toolLabels_;    // control names seen per section (the All tools search)
+    std::vector<std::string> tempShown_;                    // sections shown for now from All tools (not pinned, not saved)
+    std::string toolSearch_;                                // the All tools search text
+    bool allToolsOpen_ = false;
+    std::vector<std::string> toolRows_;    // the All tools list as last drawn (section ids, best match first)
+    std::vector<std::pair<std::string, bool>> starredHere_; // starred since the list opened: id, pinned before (its header keeps that until it closes)
+    bool toolSearchFocus_ = false;
+    std::string gripId_;                                    // a section header being dragged by its grip
+    float gripX0_ = 0.0f, gripX1_ = 0.0f;                    // the panel width the drop line spans
+    std::vector<std::pair<std::string, std::pair<float, float>>> headerRects_; // this frame's pinned headers (id, top, bottom)
+    std::string sectionHint_;                               // dimmed-never-hidden: why the next section header can't do anything yet
     friend bool drawShelfTile(App&, const Action&, ImVec2);
     friend const struct PaletteDef* palettes(int&);
     // Shell.cpp: title strip, palette bar, shelves, trays, dividers, drop-downs, customize drag and drop.
@@ -3280,6 +3523,8 @@ private:
     int menuRectChanges_ = 0;
     std::map<std::string, std::string> menuSection_; // each task menu's last section (palette id)
     void drawShelf(int shelf, const CanvasRect& rect);
+    float railCellW_ = 0.0f;     // the view rail lying in the panel header: one button's width (0: a column)
+    float column2027W_ = 0.0f;   // the 2027 Tools column's width while it stands at the canvas' left (the corner gizmo keeps clear)
     void drawEdges();                      // every panel's edge line: click to open or close, drag to resize (Shell.cpp)
     EdgeMetrics edgeMetrics() const;       // what computeEdges needs from the window and the input
     float edgeSize(int id) const;          // the size a drag on that edge works in (logical px)
@@ -3304,6 +3549,7 @@ private:
     void removePaletteFromTrays(const std::string& id);
     // In a tray that is drawn: below 1280 px the right tray isn't, and its palettes open as drop-downs instead.
     bool paletteInShownTray(const std::string& id) const;
+    bool showInTray(const std::string& id);
     // Panels in windows of their own, for a second monitor (PanelWindows.cpp, docs/design/detach-panels.md):
     // "palette.<id>", "guide" or "controls". Each has an SDL window and its own ImGui context sharing the fonts,
     // the GL context and the renderer; with no window system to make one (offscreen tests) a palette floats inside
@@ -3348,6 +3594,11 @@ private:
     void fillPanelHost(ImGuiWindowFlags& flags);
     void registerPanelActions();
     void finishShelfDrag();
+    // Add to a shelf (the right-click / long-press menu, an Alt+drop): where it shows at once, flashing; a folded shelf opens. at < 0: the
+    // shelf's own visible place (the top row: after its mode and tools, never behind its Options button). The status line says where it is.
+    void addToShelf(int shelf, const std::string& item, int at = -1);
+    int shelfVisibleInsert(int shelf) const;
+    void settleShelfFlash(int shelf, int how, const ImRect& rect); // drawShelf: 1 drawn, 2 behind a fold button, 3 not drawn
     std::string myPanelSection_;      // while drawMyPanelScope runs: the section whose body subpalette() lets through
     bool myPanelPaletteLevel_ = false; // ... or (myPanelSection_ = a palette id) the palette's own controls, no section
     struct PinnedControlPlace {       // where one control sits in its scope's body, measured (PanelMyPanel.cpp drawPinnedControl)
@@ -3395,6 +3646,7 @@ private:
     int myPanelFitFrames_ = 0;         // frames the floating window still sizes itself to what it holds (no saved size)
     size_t myPanelFitKey_ = 0;         // what it held when it last fitted: a change fits it again (until the member sizes it)
     ImVec2 myPanelFitSize_{0, 0};      // the size that fit gave
+    float myPanelFitContentH_ = -1.0f; // the content's height when it last fitted: a section folded or a control that came fits it again
     bool myPanelDrawPopup_ = false;    // drawPalette_MyPanel runs for the popup (no hint text, no title)
     void myPanelKeyUp(SDL_Keycode key); // a held My Panel key let go (popup mode)
     void drawMyPanelSettings();
@@ -3417,6 +3669,7 @@ private:
                          float height = 0.0f); // (a short height: the icon alone, no caption)
     void drawBrushTile(const char* id, ImVec2 size);
     void drawStrokeTile(const char* id, ImVec2 size);
+    void drawDynamicTile(const char* id, ImVec2 size); // dynamic topology on / off, lit while on (the 2027 bar)
     void drawStrokeIcon(ImDrawList* dl, ImVec2 a, ImVec2 b, StrokeType type); // the shelf tile's picture
     void drawAlphaTile(const char* id, ImVec2 size);
     void drawMaterialTile(const char* id, ImVec2 size);
@@ -3510,7 +3763,7 @@ private:
     ImVec2 partPressAt_;
     // The eye column's drag (press an eye, move down/up: every Part passed gets the first one's new state, one undo step).
     int partEyeFrom_ = -1;          // the Part whose eye is held (-1: none)
-    bool partEyeAlt_ = false;       // Alt was down when it was pressed (show only this Part)
+    bool partEyeAlt_ = false;       // Alt or Shift was down when it was pressed (show only this Part)
     bool partEyeMoved_ = false;     // the pointer left the pressed spot: a drag, so no rest menu
     bool partEyeTarget_ = false;    // the state the drag sets
     bool partEyeLongPressed_ = false; // a finger / pen rested on the eye: its menu opened, the release does nothing
@@ -3530,6 +3783,11 @@ private:
     // PanelExtract.cpp: Tool > Part > Extract, Tool > Geometry > Symmetry (Make Symmetric, Mirror) and
     // Tool > Reshape (Smooth, Relax, Polish, Balloon).
     void drawExtractContents();
+    void drawSolidifyContents(float half); // (the 2027 layout folds it to its own header; Classic draws it under Extract)
+    // The 2027 layout folds the long Parts section into labeled headers (Boolean, Array, Extract, Solidify, Panel strips, Project): one open at a
+    // time (the open one is saved with the layout). Anywhere else the body is just drawn.
+    // `needs`: why the group can't do anything yet (already translated); it stays on screen, dimmed, with that line in its header.
+    void partsGroup2027(const char* id, const char* englishTitle, const std::function<void()>& body, const char* needs = nullptr);
     void drawSymmetryContents();
     void drawDeformationContents();
     // PanelMeshCheck.cpp: Tool > Geometry > Merge by Distance (weld_points) and Find Problems (mesh_check / mesh_fix),
@@ -3624,7 +3882,7 @@ private:
     void updatePanelPreview();             // syncScene: the hidden region and the panel up to date (or dropped)
     void dropPanelPreview();               // give the Part its hidden flags back (before any command)
     bool mirrorWeldAxes_[3] = {true, false, false}; // Make Symmetric's X Y Z
-    int mirrorWeldSide_ = 0; // Make Symmetric's direction, kept for the session: 0 + to -, 1 - to +, 2 the side last sculpted
+    int mirrorWeldSide_ = 0; // Make Symmetric's direction, kept for the session: 0 + to -, 1 - to +, 2 the side last sculpted, 3 both sides averaged
     // The `sides` argument of mirror_and_weld for the chosen axes ("+-": one char per axis), and whether the last stroke
     // decided it (false: none on this Part yet, so + was used).
     std::string mirrorWeldSides(bool* fromStroke = nullptr) const;
@@ -3769,6 +4027,8 @@ private:
     // (topShelfFoldNeed_[n]: the logical width the row needed with n folded, to unfold again only when it is there).
     static constexpr int kTopFoldMax = 24;
     int topShelfFold_ = 0;
+    int topShelfItems_ = 0;    // how many items the fold was measured with
+    float topShelfScreen_ = 0; // and on how wide a screen
     float topShelfFoldNeed_[kTopFoldMax] = {};
     bool topShelfPaired_ = true; // Intensity is on the row beside Size (not behind More)
     bool topShelfTight_ = false; // everything that can fold has: the Size slider drops its mm, the sliders take their least width
@@ -3790,6 +4050,12 @@ private:
         bool active = false, accepted = false;
         int shelf = -1, index = -1;
     } shelfDrag_;
+    struct ShelfFlash {
+        int shelf = -1;
+        std::string item;
+        double since = 0.0;
+        int seen = 0; // 0 not drawn yet, 1 drawn on the shelf, 2 behind its More / Options / View button, 3 not shown (UI tests: shelf_flash_seen)
+    } shelfFlash_;
     // ---- end Shell (A) ----
 
     // ---- Library (B): Library, thumbnails, pickers ----
@@ -3799,6 +4065,8 @@ private:
     friend void drawAlphaGrid(App&, GridMode);
     friend void drawMaterialGrid(App&, GridMode);
     friend void litsphereMenu(App&, int, const std::function<void()>&);
+    friend std::string materialListGroup(const App&, int);
+    friend void materialFavouriteItem(App&, int);
     friend void drawStrokeGrid(App&, GridMode);
     void initLibraryBrowser();   // end of init(): library folders, thumbnail cache, actions, project thumbnails
     void showStarterMeshes(); // the Library at Tool > Starter meshes (File > New from Starter Mesh, the welcome)
@@ -3896,6 +4164,7 @@ public:
     // (Ctrl+L). The preferences, shortcuts and radial menus save themselves (autosavePrefs, #117).
     void saveLayout();
     void savePrefsNow(); // config.store: write them at once
+    void restartBrushSettingsForTest(); // the UI test step `restart_brushes`: brush-settings.json read again, the session's values gone
     void restartPrefsForTest(const std::string& uiJson = {}); // the UI test step `restart`: save, back to the defaults, read ui.json again
     void restoreStandardUi();
     // Revert / Reset run at the top of the next frame (applyPendingLayoutOp, Shell.cpp), never inside the palette that
@@ -3969,6 +4238,9 @@ private:
     void makeMainContextCurrent(bool force = false); // after any splash step
     void splashCheckpoint(); // between start-up steps and before the first frame
     void revealMainWindow(); // after the first frame
+    void presentPacing();  // after each swap: Windows waits for the desktop's composition (App.cpp)
+    static int presentInterval(); // the main window's swap interval: 0 with that wait, else 1
+    bool benchSwapOff_ = false; // a benchmark or take with vsync off runs: no pacing wait (presentPacing)
     void drawAxisGizmo();
     std::array<AxisGizmoEnd, 6> axisGizmoLayout() const; // the gizmo's ends on screen now (AxisGizmo.h)
     glm::vec2 axisGizmoCentre() const;                  // the centre of its disc
@@ -3980,7 +4252,7 @@ private:
     bool viewBackgroundLight() const;                   // the 3D view's background is light (the gizmo's disc darkens)
     glm::vec2 viewFigureCentre() const;                 // Draw > Camera > View Figure: where it sits, how big
     float viewFigureRadius() const;
-    bool phoneSizedWindow() const; // the shorter side is under 600 logical px
+    bool phoneSizedWindow() const; // the shorter side is under shell::kPhoneShortSide logical px at the base scale
     bool viewFigureOn() const; // the figure is shown (not off, and not on a phone-sized window)
     CanvasRect viewFigureRect() const;                  // its square (the 2027 preview's clear check)
     void drawViewFigure();
@@ -3988,6 +4260,7 @@ private:
     // is kept as a small OBJ in the user folder (viewFigureFile), so the choice survives a restart.
     const Mesh& viewFigureMesh();
     void setViewFigure(ViewFigureKind kind);
+    void setShowViewFigure(bool on); // shown or hidden; in the calm 2027 layout the figure is off until asked for (preview2027Hidden bit 8)
     void setViewFigureFromMesh(const Mesh& source); // fits `source` as the model figure and switches to it
     bool viewFigureModelSaved() const;
     std::string viewFigureFile() const;
@@ -4165,14 +4438,26 @@ private:
         Uint8 button;
         bool fromPen;
         Uint64 ns;
+        // What the pointer meant when it happened: the replay runs with these, not with what is held by then.
+        SDL_Keymod keys;
+        uint32_t penButtons;
+        bool penEraser, inputPen, wintabPen;
+        float tiltX, tiltY;
+        PenPressureTracker pen;
     };
     std::vector<HeldPointer> heldPointer_;
+    HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
+    void applyHeld(const HeldPointer& h);
     bool holdingPointer_ = false;
     bool drainNextFrame_ = false; // the stroke ended: the queue runs next frame (a stroke's end and a press are both long)
     static constexpr const char* kHeldPress = "(stroke)";
+    static constexpr const char* kHeldSave = "(save)"; // a Save (its path) waiting in drainQueue_: saveProjectTo runs it whole, after the strokes
     void replayHeldPointer();
     bool strokeDraining() const;
+    // Something Undo can take back: a stroke still being placed counts (the first one has no step in the history yet).
+    bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining(); }
 public:
+    bool solverStuck() const { return solverStuck_; }
     void runInteractive(const std::function<void()>& run) { // a menu item: as a shortcut (drainQueue_)
         ++interactiveCommand_;
         run();
@@ -4180,6 +4465,22 @@ public:
     }
 private:
     void runDrainQueue();
+    // A panel ended the stroke itself (endStroke): what waited for it has nobody else to run it.
+    bool queueLeftBehind() const { return !drainQueue_.empty() && !strokeDraining() && !doc_.sculptor.strokeActive(); }
+    bool saveQueued() const;
+    bool strokesWaiting() const { return strokeDraining() || !drainQueue_.empty(); }
+    // Every stroke drawn so far is on the mesh and in the undo history when this returns, and what was queued behind them has run.
+    // Whatever writes the document to a file or another app goes through here first (runCommand does): never a model half done.
+    // False: the solver made no progress for a minute (or nothing could end them). Then nothing was touched, and nothing may be written.
+    bool settleStrokes();
+    // Work a file doesn't hold: also a stroke still drawn, waiting or being solved, which doc_.dirty() doesn't know yet.
+    bool unsaved() const;
+    void askUnsaved(std::function<void()> action); // confirmDiscard, also in a test: asks when something is unsaved, else runs it
+    bool solverStuck_ = false;         // settleStrokes gave up on a batch that never ended
+    Uint64 saveQueuedNs_ = 0;          // since when a Save waits for the strokes; 0 = none, or said already
+    std::string notSavedOver_, notSavedKept_; // the "Not Saved" box: the project file that is held, and where the new version is
+    bool runningQueue_ = false;        // inside runDrainQueue's list
+    std::function<void()> afterQueue_; // what a queued Save goes on with (Quit, Open): once the queue it was in has run
     std::string drainStatus() const;
     std::mutex uiFileMutex_;
     std::vector<std::pair<int, std::string>> uiFiles_; // (kind, path) from file dialogs
@@ -4214,6 +4515,7 @@ private:
     void gizmoDragTo(float x, float y);
     void flushGizmoDrag(); // the newest pointer position of a drag, once a frame (gizmo_.pending)
     void gizmoRelease();
+    std::string gizmoScaleEdit(float s);                        // Ctrl+drag Scale: clip / inflate at drag amount s; the readout
     bool gizmoCancel(); // Esc during a drag: put back, no undo step (Gizmo.cpp)
     // The Parts a drag moves by the gizmo's matrix (gizmo_.gpu: their vertices move at the release), with that matrix.
     std::vector<std::pair<uint32_t, glm::mat4>> gizmoMatrixDrags() const;
@@ -4225,6 +4527,8 @@ private:
     uint64_t gizmoMaskKey() const;
     void updateGizmoPivot();   // follows the moving part's centre until the pivot is placed
     void resetGizmoPivot();
+    void setGizmoPivotKind(int kind);      // the pivot menu (Gizmo.cpp)
+    void resetGizmoOrientation();         // back to the world axes (or the surface's), the pivot stays
     void placeGizmoPivot(const glm::vec3& at); // the pivot there, kept (not following the centre) until a new mask, Part or Reset
     void snapGizmoPivot(const RayHit& hit, int part);
     void applyGizmoNumbers();  // the panel's Move / Rotate / Scale fields, as a transform command
@@ -4247,6 +4551,9 @@ private:
         GizmoMode mode = GizmoMode::Off;
         glm::vec3 pivot{0.0f};
         bool pivotPlaced = false;   // Alt+drag, snap or a drag moved it: stop following the centre
+        int pivotKind = 0;          // the pivot menu (PivotKind): Unmasked centre, Centre of mass, Masked centre, Mask border centre; kept for the session
+        bool surfaceBeforeTurn = false; // Surface orientation was on when the gizmo was first turned by hand
+        bool turned = false;        // Alt+drag an axis (or a ring) turned the gizmo by hand: "Reset gizmo orientation" shows while it is
         bool orientSurface = false; // axes from the surface the pivot was snapped to (else world)
         glm::mat3 frame{1.0f};      // the surface axes (turn with rotations)
         bool polyLocal = true;      // Polygon mode: the axes follow the selection's average normal (else world)
@@ -4266,6 +4573,11 @@ private:
         // The drag in progress.
         GizmoHandle handle = GizmoHandle::None;
         bool pivotOnly = false;     // Alt: move the pivot / turn the axes, not the model
+        // A scale ball's modifiers (wacom on Discord): Alt scales from the opposite side (it stays put), Ctrl clips flat
+        // from the ball's end (Ctrl+Alt: from the far end), Ctrl+Shift (any scale handle) inflates along the normals.
+        enum class ScaleKind : uint8_t { Plain, OneSide, Clip, ClipFar, Inflate } scaleKind = ScaleKind::Plain;
+        glm::vec2 extent{0.0f};     // OneSide / Clip: how far what moves reaches along the axis at the press (world, lo / hi)
+        double hoverSince = 0.0;    // ImGui time the pointer has rested on `hover` since (its tooltip waits a moment)
         glm::vec3 startPivot{0.0f};
         glm::mat3 startFrame{1.0f};
         glm::vec3 grab{0.0f};       // where the drag started on the handle's line / plane
@@ -4515,6 +4827,8 @@ public:
     bool thumbnailLook(const std::string& key, BrushToolSettings& out) const;
     void applyBrushSettings(const BrushToolSettings& s);
     void saveBrushSettings();  // Brush > Save Brush Settings
+    void keepAlphaOptions();
+    void keepPickedAlpha();    // a picture alpha picked is kept for this brush at once (no Save Brush Settings needed)
     void resetBrushSettings(); // Brush > Reset Brush to Default
     void setShareBrushSize(bool on);
     const BrushSettingsStore& brushSettingsStore() const { return brushSettings_; }
@@ -4878,6 +5192,9 @@ private:
     bool altBeforeCtrl_ = false;
     void trackModOrder();
     void wheelZoom(float x, float y, float steps); // Preferences > Input > Wheel zooms toward the pointer
+    void zoomAt(float x, float y, float steps, bool toPointer); // toPointer: the point under (x, y) stays under it
+    PreciseWheelZoom preciseWheel_; // a trackpad's precise scroll zooms gently, its momentum dies fast (macOS)
+    bool preciseWheelOn_ = kPreciseWheelDefault; // (UI tests: precise_wheel turns it on elsewhere)
     void resetView();                              // the view.reset action (Maya keys: Alt+H, #134)
     float rollStartX_ = 0.0f, rollStartY_ = 0.0f;
     glm::vec2 lastDabScreen_{0.0f}; // window pixels of the last dab (UI tests: last_dab_x / last_dab_y)
@@ -4893,9 +5210,16 @@ private:
     static constexpr double kFocusedActiveSeconds = 2.0;
     bool windowFocused_ = false; // keyboard focus (SDL_EVENT_WINDOW_FOCUS_GAINED / _LOST)
     bool inBackground_ = false;  // the iPad app is in the background: no frames (SDL_EVENT_WILL_ENTER_BACKGROUND)
+    // To the background and back (AppLifecycle.cpp): SDL tells event watchers only. The save happens in the watcher; the rest waits
+    // for the loop (lifecycleRun, true when there was something: draw a frame).
+    static bool SDLCALL lifecycleWatch(void* self, SDL_Event* e);
+    void lifecycleWatchStart(bool on);
+    bool lifecycleRun();
+    std::atomic<uint32_t> lifecyclePending_{0}; // what a watcher saw that the loop still has to do
+    bool lifecycleWatching_ = false;
     bool windowHidden_ = false;  // the iPad's window is minimised or has no pixels: no frames either (WindowVisibility.h)
     void windowVisibilityEvent(const SDL_Event& event); // (iOS: minimised, hidden or no pixels)
-    void saveForBackground();    // the sculpt and the preferences, now (DID_ENTER_BACKGROUND, a minimised window)
+    bool saveForBackground();    // the sculpt and the preferences, now (DID_ENTER_BACKGROUND, a minimised window); false: unsaved work is in no file
     double lastInputAt_ = -1e9;  // seconds (SDL clock) of the last key, mouse or pen event
     uint64_t frameKey() const;          // changes when a poller changed what the window shows
     double activeUntil_ = 0.0;          // seconds: keep drawing until then (after input: hover, tooltips)
@@ -5041,6 +5365,9 @@ private:
     float spaceMouseQuiet_ = 1e9f;
     Uint64 spaceMouseReadNs_ = 0;
     bool spaceMouseEcho(const SDL_Event& e) const;
+    // A model that never reports its release leaves the last push latched in SDL: the watch (core/SpaceMouse.h) sees
+    // the axes stand bit-identical for kSpaceMouseReportTimeout and then reads the cap as let go.
+    SpaceMouseReportWatch spaceMouseWatch_;
     // ---- end SpaceMouse ----
     // ---- Controller buttons (Controller.cpp, core/Controller.h, docs/guide/shortcuts.md) ----
     // Any button of a game controller (SDL's gamepad API: a trigger counts once pulled past half way) or of the
@@ -5122,10 +5449,11 @@ private:
     bool touchPalm_ = false;    // the touch whose mouse events are being dropped
     bool palmGuard() const;
     bool palmMouseEvent(const SDL_Event& e); // true: a palm's, dropped
-    bool touchNativePinch_ = false; // SDL sends pinch events: a trackpad's finger spread doesn't zoom again
+    bool touchNativePinch_ = false; // SDL sends pinch events (macOS, SDL 3.4+: from the start): a trackpad's finger spread doesn't zoom again
     bool touchTwisting_ = false;    // the twist passed kTouchTwistStart: it rolls the view from now on
     bool touchPinching_ = false;    // a trackpad pinch or twist is under way: its stray scroll doesn't zoom
-    float touchTwistSum_ = 0.0f, touchZoomSum_ = 0.0f;
+    float touchTwistSum_ = 0.0f;
+    TrackpadPinchLock touchPadLock_; // this trackpad touch is a pinch (its fingers zoom) or a scroll (its wheel does)
     struct TouchPress {
         bool held = false;
         float x = 0.0f, y = 0.0f;

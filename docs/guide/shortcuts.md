@@ -38,8 +38,11 @@ keys.
   hold down is one press, and so is its repeat. <kbd>A</kbd> then <kbd>Shift</kbd>+<kbd>A</kbd> is not a sequence.
 - A key that is part of a two-key shortcut and is also bound on its own still works: it waits that window and runs by
   itself when its partner does not come. A key with no shortcut of its own does nothing alone. Keys that are in no
-  two-key shortcut run at once. The wait is the Two-key window, so keys you press alone all day answer a little late when they
-  are part of a two-key shortcut (the help of the key in Hotkeys says so): pick other keys for those, or set the window to its shortest.
+  two-key shortcut run at once. The wait is the Two-key window: if keys you press alone all day answer a little late,
+  turn **Two-key shortcuts** off (below) or pick other keys for them.
+- **Two-key shortcuts** (**Edit > Preferences > Input**, also in Search (F3) and bindable in Hotkeys) turns the wait off.
+  Off, every key with an action of its own runs the moment you press it; two-key shortcuts then work only on keys that
+  do nothing alone (the key's help in Hotkeys says when a key still waits). On is the default.
 - Either key can carry <kbd>Ctrl</kbd>, <kbd>Shift</kbd> or <kbd>Alt</kbd>.
 
 On macOS, <kbd>Cmd</kbd> works wherever a shortcut says <kbd>Ctrl</kbd>, and <kbd>Option</kbd> wherever it says
@@ -212,7 +215,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Clear Mask | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> | Unmask everything (also: Ctrl+drag on the background, away from the model). |
 | Duplicate Part | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's right-click menu). |
 | Group from Mask | <kbd>Ctrl</kbd>+<kbd>W</kbd> | Turn the masked part into a new face group and clear the mask. With nothing masked, everything visible becomes one group (its own group when part of the mesh is hidden). |
-| Grow visible | <kbd>Ctrl</kbd>+<kbd>]</kbd> | Show one more ring of faces around the shown part (Ctrl+]); press again to keep walking outwards. With symmetry on, the mirrored side grows too. One undo step. |
+| Grow visible | <kbd>Ctrl</kbd>+<kbd>]</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> | Show one more ring of faces around the shown part (Ctrl+]); press again to keep walking outwards. With symmetry on, the mirrored side grows too. One undo step. |
 | Higher Level | <kbd>D</kbd> | Step one subdivision level up (more polygons, for detail). Edits made below carry the detail along. |
 | Invert Mask | <kbd>Ctrl</kbd>+<kbd>I</kbd> | Mask what is unmasked and unmask what is masked (also: Ctrl+click the background). |
 | Lower Level | <kbd>Shift</kbd>+<kbd>D</kbd> | Step one subdivision level down (fewer polygons, for big forms). The detail of the higher levels is kept. |
@@ -239,7 +242,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Frame Part | <kbd>Numpad .</kbd> | Fit the active Part in the view (Blender: View Selected; Maya keys: Alt+F). |
 | Front view | <kbd>Numpad 1</kbd> | Look at the model from the front (orthographic). |
 | Left view | <kbd>Ctrl</kbd>+<kbd>Numpad 3</kbd> | Look at the model's left side (orthographic). |
-| Move | <kbd>W</kbd> | Gizmo, Move: drag an arrow to move along an axis, a square to move in a plane, the centre to move in the view. Masked parts stay; Shift snaps to the grid; Alt+drag moves only the gizmo. W again: back to Draw. |
+| Move | <kbd>W</kbd> | Gizmo, Move: drag an arrow to move along an axis, a square to move in a plane, the centre to move in the view. Masked parts stay; Shift snaps to the grid; Alt+drag an arrow turns only the gizmo toward the pointer (Ctrl: 15 degree steps), Alt+drag a square or the centre moves only the gizmo. W again: back to Draw. |
 | Opposite side | <kbd>Numpad 9</kbd> | Look at the model from the other side. |
 | Orbit down | <kbd>Numpad 2</kbd> | Turn the view 15 degrees down under the model. |
 | Orbit left | <kbd>Numpad 4</kbd> | Turn the view 15 degrees to the left around the model. |
@@ -254,7 +257,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Right view | <kbd>Numpad 3</kbd> | Look at the model's right side (orthographic). |
 | Rotate | <kbd>R</kbd> | Gizmo, Rotate: drag a ring to turn about that axis, the outer ring to turn in the view. Mask the body and put the pivot at a joint to pose a limb. Shift snaps to 15 degrees. R again: back to Draw. |
 | Save View | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Numpad 0</kbd> | Remember this camera as a named view (View > Views; the name field names it). Saved with the project. |
-| Scale | <kbd>E</kbd> | Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps. E again: back to Draw. |
+| Scale | <kbd>E</kbd> | Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw. |
 | Top view | <kbd>Numpad 7</kbd> | Look down on the model (orthographic). |
 | X | <kbd>X</kbd> | Mirror strokes across X (left and right). |
 | Zoom in | <kbd>Numpad Plus</kbd> | Move the view closer. |
@@ -311,7 +314,7 @@ Hold keys and drag gestures of your own for orbit, pan and zoom are set in **Edi
 | Hide a face group | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Alt</kbd>+click it |
 | Show everything | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click the background |
 | Hide outside a rectangle, lasso or circle | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag (add <kbd>Alt</kbd>: hide inside); **Select Rectangle**, **Select Lasso** or **Select Circle** in **Tool > Visibility** |
-| Grow or shrink what is shown by one ring of faces | <kbd>Ctrl</kbd>+<kbd>]</kbd> grows, <kbd>Ctrl</kbd>+<kbd>[</kbd> shrinks (with something hidden); **Grow visible** and **Shrink visible** in **Tool > Visibility** |
+| Grow or shrink what is shown by one ring of faces | <kbd>Ctrl</kbd>+<kbd>]</kbd> (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>) grows, <kbd>Ctrl</kbd>+<kbd>[</kbd> shrinks (with something hidden); **Grow visible** and **Shrink visible** in **Tool > Visibility** |
 | Select a Part | <kbd>Alt</kbd>+click it in the view (<kbd>Shift</kbd>+<kbd>Alt</kbd>+click, or a triple-click on another Part: select and frame it) |
 | Sculpt the Part under the cursor | <kbd>Alt</kbd>+<kbd>Q</kbd> (every input style; the view stays put) |
 | Move, scale or rotate with the Gizmo | <kbd>W</kbd>, <kbd>E</kbd> or <kbd>R</kbd>, then drag a handle; hold <kbd>Shift</kbd> to snap (15 degrees, the grid, 10%) |

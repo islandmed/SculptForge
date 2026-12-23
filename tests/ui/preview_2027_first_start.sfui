@@ -7,7 +7,7 @@ wait 0.6
 expect_value triangles > 0
 expect_value start_bar == 1
 expect_value welcome_open == 0
-run ui_2027 on=true light=false
+run ui_2027 on=true calm=false light=false
 wait_idle 20
 expect_value p27_clear == 1
 expect_value start_bar == 1

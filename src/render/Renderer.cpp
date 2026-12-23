@@ -3,6 +3,7 @@
 #include "render/Renderer.h"
 #include "render/MicroRenderer.h"
 
+#include "core/LitMaterial.h"
 #include "core/LitSphere.h"
 #include "core/Tangents.h"
 #include "core/Texture.h"
@@ -1326,6 +1327,8 @@ bool g_keepPrograms = false;
 std::unordered_map<std::string, GLuint> g_keptPrograms;
 int g_keptVertexIdBase = -1; // checkVertexIdBase's answer (-1: not asked yet)
 std::vector<GLuint> g_keptLitSpheres; // the built-in lit spheres' textures
+std::vector<char> g_keptLitSpheresFilled; // and which of them hold their pixels
+constexpr int kLitSphereSize = 256;
 
 GLuint linkNew(const char* vs, const char* fs, std::string& error, const char* fsPrefix, const char* gs);
 
@@ -1404,10 +1407,18 @@ void Renderer::keepPrograms(bool keep) {
         g_keptVertexIdBase = -1;
         if (!g_keptLitSpheres.empty()) gl::DeleteTextures(GLsizei(g_keptLitSpheres.size()), g_keptLitSpheres.data());
         g_keptLitSpheres.clear();
+        g_keptLitSpheresFilled.clear();
     }
 }
 
 static GLenum noteGlError(const char* what);
+
+struct Renderer::LitSphereBake {
+    explicit LitSphereBake(size_t n) : pixels(n), ready(n) {}
+    std::vector<std::vector<uint8_t>> pixels;
+    std::vector<std::atomic<bool>> ready; // set after pixels[i] is written
+    std::atomic<bool> stop{false};
+};
 
 bool Renderer::init(std::string& error) {
     gl::enableDebugLog();
@@ -1489,20 +1500,26 @@ bool Renderer::init(std::string& error) {
         gl::BindTexture(GL_TEXTURE_2D, 0);
     }
 
-    // Built-in lit spheres, generated once (256 KB each, together on the thread pool) and uploaded (with keepPrograms,
-    // kept for the next Renderer: an upload is slow on some drivers, WSL's d3d12); custom ones upload in syncLitSpheres.
-    if (g_keepPrograms && !g_keptLitSpheres.empty()) litsphereTextures_ = g_keptLitSpheres;
-    else {
-        constexpr int kLitSphereSize = 256;
-        std::vector<std::vector<uint8_t>> pixels(static_cast<size_t>(builtinLitSphereCount()));
-        poolFor(pixels.size(), [&](size_t b, size_t e) {
-            for (size_t i = b; i < e; ++i) pixels[i] = generateLitSphere(int(i), kLitSphereSize);
-        }, 1, 2);
-        litsphereTextures_.assign(pixels.size(), 0);
+    // Built-in lit spheres (256 KB each): names now, pixels on first use (fillLitSphere), drawn ahead on a thread.
+    // With keepPrograms the textures are kept for the next Renderer: an upload is slow on some drivers, WSL's d3d12.
+    // Custom ones upload in syncLitSpheres.
+    if (g_keepPrograms && !g_keptLitSpheres.empty()) {
+        litsphereTextures_ = g_keptLitSpheres;
+        litsphereFilled_ = g_keptLitSpheresFilled;
+    } else {
+        litsphereTextures_.assign(size_t(builtinLitSphereCount()), 0);
         gl::GenTextures(GLsizei(litsphereTextures_.size()), litsphereTextures_.data());
-        for (size_t i = 0; i < pixels.size(); ++i) uploadLitSphere(litsphereTextures_[i], kLitSphereSize, pixels[i]);
-        if (g_keepPrograms) g_keptLitSpheres = litsphereTextures_;
+        litsphereFilled_.assign(litsphereTextures_.size(), 0);
+        if (g_keepPrograms) g_keptLitSpheres = litsphereTextures_, g_keptLitSpheresFilled = litsphereFilled_;
     }
+    litsphereBake_ = std::make_shared<LitSphereBake>(litsphereFilled_.size());
+    litsphereBakeJob_ = std::async(std::launch::async, [bake = litsphereBake_, filled = litsphereFilled_] {
+        for (size_t i = 0; i < filled.size() && !bake->stop; ++i) {
+            if (filled[i]) continue;
+            bake->pixels[i] = generateLitMaterial(litMaterialPresets()[i], kLitSphereSize);
+            bake->ready[i] = true;
+        }
+    });
     litsphereHashes_.assign(size_t(builtinLitSphereCount()), 0);
     syncLitSpheres();
     noteGlError("start-up (shader programs, Lit Spheres)");
@@ -1699,8 +1716,25 @@ void Renderer::syncLitSpheres() {
     }
 }
 
+void Renderer::fillLitSphere(int index) const {
+    const size_t i = size_t(index);
+    if (i >= litsphereFilled_.size() || litsphereFilled_[i]) return;
+    GLint bound = 0; // (asked for mid-draw: leave the active unit's texture as it was)
+    gl::GetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+    if (litsphereBake_ && litsphereBake_->ready[i]) {
+        uploadLitSphere(litsphereTextures_[i], kLitSphereSize, litsphereBake_->pixels[i]);
+        litsphereBake_->pixels[i] = std::vector<uint8_t>(); // the texture has them now (the thread is done with this one)
+    } else
+        uploadLitSphere(litsphereTextures_[i], kLitSphereSize, generateLitMaterial(litMaterialPresets()[i], kLitSphereSize));
+    gl::BindTexture(GL_TEXTURE_2D, GLuint(bound));
+    litsphereFilled_[i] = 1;
+    if (i < g_keptLitSpheres.size() && g_keptLitSpheres[i] == litsphereTextures_[i]) g_keptLitSpheresFilled[i] = 1;
+}
+
 GLuint Renderer::litsphereTexture(int index) const {
-    return index >= 0 && index < int(litsphereTextures_.size()) ? litsphereTextures_[size_t(index)] : 0;
+    if (index < 0 || index >= int(litsphereTextures_.size())) return 0;
+    fillLitSphere(index);
+    return litsphereTextures_[size_t(index)];
 }
 
 Renderer::MeshSlot& Renderer::slot(uint32_t id) {
@@ -1889,6 +1923,10 @@ void Renderer::shutdown() {
     for (GLuint& t : litsphereTextures_) // (not the kept built-ins: keepPrograms)
         if (std::find(g_keptLitSpheres.begin(), g_keptLitSpheres.end(), t) == g_keptLitSpheres.end()) gl::DeleteTextures(1, &t);
     litsphereTextures_.clear();
+    if (litsphereBake_) litsphereBake_->stop = true;
+    litsphereBakeJob_ = {};
+    litsphereBake_.reset();
+    litsphereFilled_.clear();
     litsphereHashes_.clear();
     litsphereRevision_ = 0;
     freeBackDepth();
@@ -2267,8 +2305,10 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
     }
     drawList_.clear();
     proxyPending_ = false;
+    activeLitSphere_ = kLitSphereScene;
     std::vector<uint32_t> synced; // linked Parts (#94): one mesh, uploaded once (as the active one, if it's one of them)
     for (const SceneMesh& m : scene) {
+        if (m.active) activeLitSphere_ = m.litsphere; // (hidden or not: the screen stroke follows the active Part's material)
         if (!m.visible || !m.mesh) continue; // hidden: keeps its dirty state until shown
         if (std::find(synced.begin(), synced.end(), m.id) == synced.end()) {
             synced.push_back(m.id);
@@ -2280,7 +2320,7 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
             ms.textureIgnoresColors = first->mesh->texture && first->mesh->texture->ignoreVertexColor; // (Texture.h)
             sync(ms, *first->mesh, first->normalMap, first->wireframe && first->active, first->pbr, first->hideMicro);
         }
-        drawList_.push_back({m.id, m.active, m.flat, m.model != glm::mat4(1.0f), m.model, m.glass, m.glass.active() ? 0.0f : m.ghost});
+        drawList_.push_back({m.id, m.active, m.flat, m.litsphere, m.model != glm::mat4(1.0f), m.model, m.glass, m.glass.active() ? 0.0f : m.ghost});
     }
 }
 
@@ -2303,7 +2343,7 @@ void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSet
     // opaque depth pass before the glass pass (3) draws the opaque Parts again, depth only.
     if (item.glassDraw != (glassPass_ != 0 && glassPass_ != 3)) return;
     if (!item.moved) {
-        drawSlot(s, item.active, item.flat, settings);
+        drawSlot(s, item.active, item.flat, item.litsphere, settings);
         return;
     }
     const glm::mat4 view = frameView_;
@@ -2315,7 +2355,7 @@ void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSet
     // A mirror copy (its matrix reflects): its triangles wind the other way on screen, so the front face turns with it.
     const bool mirrored = glm::determinant(glm::mat3(item.model)) < 0.0f;
     if (mirrored) gl::FrontFace(GL_CW);
-    drawSlot(s, item.active, item.flat, settings);
+    drawSlot(s, item.active, item.flat, item.litsphere, settings);
     if (mirrored) gl::FrontFace(GL_CCW);
     frameView_ = view;
     frameNormalFix_ = glm::mat3(1.0f);
@@ -4392,7 +4432,8 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     while (samples > 1 && !viewTarget(width, height, samples)) samples /= 2;
     screenStrokeDrawn_ = false;
     // A screen stroke needs the view in a target it can read back: through the single-sample one when no AA.
-    const bool screen = !viewport.secondary && !screenStroke_.dabs.empty() && settings.litsphere >= 0 && !settings.pbr() && !settings.unlit;
+    const int activeLitSphere = litsphereOf(activeLitSphere_, settings); // (the active Part's own material, if it has one)
+    const bool screen = !viewport.secondary && !screenStroke_.dabs.empty() && activeLitSphere >= 0 && !settings.pbr() && !settings.unlit;
     // ... and so do the view's shadows and AO (they read its depth).
     const bool occlusion = occlusionWanted(settings);
     // ... and a glass Part's refraction copies the frame (core/PartGlass.h): from the view target, whose format the copy
@@ -4418,7 +4459,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     if (occlusion) applyOcclusion(viewFbo_, viewResolveFbo_, width, height);
     if (screen)
         screenStrokeDrawn_ = screenPass_.apply(screenStroke_, viewFbo_, viewResolveFbo_, width, height, frameView_, frameProj_,
-                                               frameViewport_, litsphereTexture(settings.litsphere),
+                                               frameViewport_, litsphereTexture(activeLitSphere),
                                                lightRotation(settings.lightYaw, settings.lightPitch));
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_); // single-sample blit: may convert to the window's format
     gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
@@ -5361,11 +5402,15 @@ void Renderer::updateCoarse(MeshSlot& s, const Mesh& mesh) {
     s.coarsePending.clear();
 }
 
-void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings) {
+void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings) {
     const MeshProgram* p = meshProgram(kMicro | (flat ? kFlat : 0) | (settings.pbr() && envTexture_ ? kPbr : 0) |
                                        (s.micro && s.micro->focus() ? kFocus : 0) | (s.micro && s.micro->tilePagesOn() ? kTiles : 0) | (s.micro && s.micro->wide() ? kWide : 0) |
                                        (glassPass_ == 1 ? kGlass : 0));
     if (!p) return;
+    const int material = litsphereOf(litsphere, settings); // this Part's Lit Sphere (its own or the view's)
+    gl::ActiveTexture(kTexture2);
+    gl::BindTexture(GL_TEXTURE_2D, litsphereTexture(material));
+    gl::ActiveTexture(GL_TEXTURE0);
     gl::UseProgram(p->id);
     setPbrUniforms(*p, settings, false, s);
     if (glassPass_ == 1) setGlassUniforms(*p, s); // (a glass Part with levels: core/PartGlass.h, drawGlassParts)
@@ -5377,9 +5422,9 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, const Render
     gl::Uniform2f(p->projScale, orthographic ? 1e20f : frameProj_[0][0], orthographic ? 1e20f : frameProj_[1][1]);
     gl::Uniform3fv(p->baseColor, 1, glm::value_ptr(settings.baseColor));
     gl::Uniform3fv(p->tintShift, 1, glm::value_ptr(materialTintShift(settings, s.hasColors)));
-    gl::Uniform1i(p->litsphere, litsphereTexture(settings.litsphere) ? 1 : 0);
+    gl::Uniform1i(p->litsphere, litsphereTexture(material) ? 1 : 0);
     gl::Uniform1i(p->unlit, settings.unlit ? 1 : 0);
-    const LitSphereCavity cavity = litsphereCavity(settings.litsphere);
+    const LitSphereCavity cavity = litsphereCavity(material);
     gl::Uniform2f(p->litsphereCavity, cavity.crease, cavity.ridge);
     gl::Uniform1i(p->paint, 0);
     gl::Uniform1i(p->showMask, active && settings.showMask ? 1 : 0);
@@ -5498,11 +5543,15 @@ bool parseViewLightRole(const std::string& text, ViewLight::Role& out) {
     return true;
 }
 
-void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings) {
+void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings) {
     if (s.micro) {
-        drawMicro(s, active, flat, settings);
+        drawMicro(s, active, flat, litsphere, settings);
         return;
     }
+    const int material = litsphereOf(litsphere, settings); // this Part's Lit Sphere (its own or the view's)
+    gl::ActiveTexture(kTexture2);
+    gl::BindTexture(GL_TEXTURE_2D, litsphereTexture(material));
+    gl::ActiveTexture(GL_TEXTURE0);
     // The UV Editor's checker on the model.
     const bool checker = active && s.hasUvs && !s.texturedFailed && s.overlay && s.overlay->checker;
     // A painted texture shows through the textured program (vertex paint still multiplies it).
@@ -5541,9 +5590,9 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     gl::Uniform2f(p->projScale, orthographic ? 1e20f : frameProj_[0][0], orthographic ? 1e20f : frameProj_[1][1]);
     gl::Uniform3fv(p->baseColor, 1, glm::value_ptr(settings.baseColor));
     gl::Uniform3fv(p->tintShift, 1, glm::value_ptr(materialTintShift(settings, s.hasColors)));
-    gl::Uniform1i(p->litsphere, litsphereTexture(settings.litsphere) ? 1 : 0);
+    gl::Uniform1i(p->litsphere, litsphereTexture(material) ? 1 : 0);
     gl::Uniform1i(p->unlit, settings.unlit ? 1 : 0);
-    const LitSphereCavity cavity = litsphereCavity(settings.litsphere);
+    const LitSphereCavity cavity = litsphereCavity(material);
     gl::Uniform2f(p->litsphereCavity, cavity.crease, cavity.ridge);
     if (textured || normalMapped) {
         gl::ActiveTexture(GL_TEXTURE3);
@@ -6246,11 +6295,16 @@ bool Renderer::renderPartThumbnail(uint32_t id, float yaw, float pitch, int size
     constexpr size_t kProxyTriangles = size_t(1) << 20; // a big mesh: its lighter proxy, where current, is plenty at this size
     thumb.motionProxy = s->drawnTriangles >= kProxyTriangles;
     bool flat = false;
+    int litsphere = kLitSphereScene;
     for (const DrawItem& item : drawList_)
-        if (item.id == id) flat = item.flat;
+        if (item.id == id) { // (linked Parts, #94: the first one shown, as App::updatePartThumbnails keys it)
+            flat = item.flat;
+            litsphere = item.litsphere;
+            break;
+        }
     std::vector<DrawItem> scene;
     scene.swap(drawList_);
-    drawList_.push_back({id, false, flat}); // (not active: no ghost, draft or mask on it)
+    drawList_.push_back({id, false, flat, litsphere}); // (not active: no ghost, draft or mask on it; its own material)
     const bool proxyUsed = proxyUsed_;
     thumbnailPass_ = true;
     const bool ok = renderToImage(camera, size, size, thumb, rgba, error);

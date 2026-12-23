@@ -7,6 +7,7 @@
 // Export Interface / Import Interface (Ctrl+L) share all of it as a file.
 #pragma once
 
+#include "app/PerfSafety.h"
 #include "app/LookSchemes.h"
 #include "app/NavBindings.h"
 #include "app/Theme.h"
@@ -72,7 +73,9 @@ struct UiPrefs {
     bool emulateNumpad = false; // Blender style: the 1-9 and 0 keys above the letters act as the numpad (laptops)
     // The order of the asset lists (core/ListSort.h ids "az", "recent", "pack"): brushes, alphas, materials, Library.
     std::string brushSort = "az", alphaSort = "az", materialSort = "az", librarySort = "az";
+    std::vector<std::string> favouriteMaterials; // names of the looks starred in the material lists (their Favourites group)
     std::vector<std::string> importedAlphas; // image files loaded as an alpha (Load image...): listed in the Alpha picker until removed
+    std::vector<std::string> favouriteAlphas; // built-in alphas starred in the picker (their Favourites group)
     std::string brushSet; // the brush set last switched to (#143): its shelf comes back at the next start; "" = none
     bool rightClickQuickMenu = true; // a right click on the canvas (no drag) opens the QuickMenu (#22)
     ModifierBrushes modifierBrushes; // the Shift and Ctrl brushes (Shift+click / Ctrl+click a shelf brush)
@@ -105,6 +108,7 @@ struct UiPrefs {
     // (not on Android, where a finger sculpts); 0 and 1 are the user's choice (saved only then).
     int touchFingerNav = -1;
     bool penEverSeen = false; // a pen has come near the window on this machine (saved only once true: -1 above then turns on)
+    bool twoKeyShortcuts = true; // Preferences > Input: on, a key that begins a two-key shortcut waits the window for its partner; off, single keys run at once
     float twoKeyWindow = 0.4f; // seconds for the second key of a two-key shortcut (0.35 to 1, Preferences > Input)
     float keyNavSpeed = 1.0f; // the pan and zoom keys' speed, times 0.1 to 5 (Preferences > Input)
     // The mouse wheel zooms toward the surface point under the pointer (#134) instead of the view's centre. On for
@@ -142,6 +146,9 @@ struct UiPrefs {
     bool contactFacing = false;
     // Visible surface only (DabParams::visibleOnly): a brush skips what the model covers along the view (the inside of an eye, the mouth).
     bool visibleOnly = false;
+    // Blend across Parts (core/PartBlend.h): Smooth and Dynamic strokes blend the Part they start on into the shown Parts it
+    // overlaps (Dynamic on: merged at the stroke's start; off: Smooth fillets across the seam). Off by default.
+    bool blendParts = false;
     // Append > Insert on the model, what is masked: 0 nothing, 1 the inserted piece (so you sculpt around it without touching it),
     // 2 the original (the piece arrives free to sculpt, split or give a face group). 0.15.7 saved the first as a checkbox, insertMasked.
     int insertMask = 0;
@@ -187,6 +194,13 @@ struct UiPrefs {
     // The first start's one question (PanelStartBar.cpp), also Preferences > Interface > Starting point: -1 not asked yet, 0 new to
     // sculpting, 1 has sculpted before. It sets the hints and what is offered first; it never locks anything.
     int startExperience = -1;
+    // The first start's interface choice (PanelStartPick.cpp), also Preferences > Interface: -1 not asked yet, 0 Classic, 1 the 2027 preview
+    // (preview2027 holds what is on now; this says the person has answered).
+    int startLook = -1;
+    // 2027 is everyone's look from this version on (owner 12-20): set by the one switch at a start, and by any choice of a look since, so a
+    // person's own choice stays for good (tickSwitch2027, Ui2027.cpp).
+    bool look2027NoEarlier = false; // 2027 from a new install's first start: no earlier layout, so no way-back button
+    bool look2027Done = false;
     // Preferences > Interface > Timeline position (#63): the Sculpt Timeline strip along the top of the viewport
     // (true, the default: clear of the brush shelf below it) or its bottom.
     bool timelineTop = true;
@@ -221,6 +235,8 @@ struct UiPrefs {
     bool maskColorCustom = false;
     glm::vec3 maskColor{0.20f, 0.22f, 0.30f};
     bool confirmRemeshLevels = true; // Voxel/Quad Remesh and Decimate ask first on a Part with levels (#173)
+    bool confirmPartDelete = true; // Delete Part / Discard the pose ask first (Preferences > Interface)
+    bool confirmPartMerge = true;  // Merge Down / Merge Visible ask first (Preferences > Interface)
     bool confirmSubdivide = true; // Subdivide (removes levels) asks first on a Part with levels (Don't ask again)
     TabletSettings tablet;      // Preferences > Tablet: pressure curve, eraser, pen buttons
     SpaceMouseSettings spaceMouse; // Preferences > Input > SpaceMouse
@@ -272,7 +288,13 @@ struct UiPrefs {
     bool preview2027Light = false;
     int preview2027Layout = -1;
     bool preview2027Solid = false; // solid panels instead of tinted glass
-    int preview2027Hidden = 0;     // 1 the Tool Shelf, 2 the Stroke Dock folded to their pills
+    int preview2027Hidden = 0;     // 1 the Tool Shelf, 2 the Stroke Dock folded to their pills, 4 History, 8 the View Figure asked for in the calm layout (off by default there)
+    // The calm layout (declutter, owner 12-20): one home for each control. The Stroke Dock holds the brushes of the family, the brush look and the
+    // sliders; the mode row loses what the dock has; the left rail and the brush row are folded; the view toggles share one View button. All of
+    // it can be switched back (View > Panels, the edge grabbers, Preferences > Experimental). `preview2027ShelvesBefore` is the shelves-hidden
+    // bits the preview found (put back when it goes off); -1 while off.
+    bool preview2027Calm = true;
+    int preview2027ShelvesBefore = -1;
     bool liveMove = false;
     bool backgroundPreview = false;
     bool fastUpload = false;
@@ -282,6 +304,12 @@ struct UiPrefs {
     // how far it moved the surface (tests/test_beta_boost.cpp). Experimental, off by default (0.11 beta: not yet
     // faster on every machine).
     bool fastBigBrushes = false;
+    // The four experimental settings above, turned on and not yet proven by a session that closed normally (perfTrial); the
+    // ones the last start turned back off after a session that ended without closing (perfRolledBack), kept until the person
+    // turns them back on or dismisses the note (app/PerfSafety.h, App::rollBackPerfTrial).
+    PerfFlags perfTrial;
+    PerfFlags perfRolledBack;
+    bool perfSessionAsleep = false; // saved on the way to the background with a trial open: a phone or tablet ending it there is no crash
     // Dynamic topology (Draw palette): false = the detail follows the brush size on screen (dynamic topology);
     // true = one detail size for the whole mesh.
     bool dyntopoConstantDetail = false;

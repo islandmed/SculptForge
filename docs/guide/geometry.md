@@ -79,13 +79,23 @@ Use it to:
 - even out stretched triangles after heavy Move or Tendril work;
 - clean up scans, splat conversions and AI-generated models before sculpting.
 
-The **Resolution** slider next to the button sets how many voxels span the longest side of the model (32 to 4096, as
+The **Resolution** slider next to the button sets how many voxels span the longest side of the model (4 to 4096, as
 the `remesh` command; default 200). Higher keeps more detail and makes more triangles, about four times as many for
 each doubling.
 
-Two thirds of the slider covers 32 to 512, the everyday range; the last third goes up to 2048 and then 4096
-(Ctrl+click it to type a number). The line under it estimates the result, *About 1.6M triangles*, from the Part's
-surface area (fine detail smaller than a voxel counts there, so a dense scan comes out somewhat lower).
+The slider's first stretch is 4 to 31 (the coarse starts), most of the rest covers 32 to 512, the everyday range, and the
+end goes up to 2048 and then 4096. Four buttons under it jump to **Coarse** (16), **Medium** (200), **Fine** (512) and
+**Very fine** (1024). Drag the slider, or **Ctrl+click** or **double-click** it to type an exact number. **Medium** goes back to the default, 200.
+
+The line under the buttons estimates the result, *About 1.6M triangles*, from the Part's surface area (fine detail smaller
+than a voxel counts there, so a dense scan comes out somewhat lower). Above 512 it adds the memory the remesh needs: orange
+when that is more than is free now (it may use swap and be slow), red when the computer can't hold it. Past 512 a remesh asks
+once before it starts, runs in the background with a progress percentage, and **Cancel** (Tool > Remesh) stops it with the
+Part unchanged.
+
+**Coarse starts.** Resolution 4 to 16 gives a closed mesh of about 100 (at 4) to 2,000 (at 16) triangles on a sphere, a good block-out to
+sculpt from. A part thinner than a voxel is kept as a thin sliver when it can be, otherwise the status line says it was lost:
+raise the Resolution for thin parts.
 
 Creases and hard edges a little wider than the voxels (wrinkles, eyelid and lip lines) keep a clean, even line. A
 crease narrower than about two voxels can't be held at that Resolution: when a remesh loses a good share of such
@@ -255,8 +265,10 @@ without symmetry, to finish a half model, or to repair a model whose sides have 
 - Pick the axis with **X**, **Y** and **Z** beside the button (X is on by default). With several on, they apply
   one after the other.
 - Pick the direction with **+ to -** (the + side is copied onto the - side, as before), **- to +**, or
-  **Last stroke**, which keeps the side you sculpted last (until you have sculpted the Part it uses +). The choice is
-  kept for the session. With several axes on, it applies to each.
+  **Last stroke**, which keeps the side you sculpted last (until you have sculpted the Part it uses +), or
+  **Both sides (average)**, which keeps neither: each point moves halfway to the spot where the other side mirrors it,
+  and the blend is copied across (the two sides may have different topology). The choice is kept for the session.
+  With several axes on, it applies to each.
 - The mirror plane goes through the world's origin, the same plane symmetry uses. Polygons that cross it are cut
   on it, so the seam is clean wherever the model sits. Points on an open edge within 0.1% of the model's size
   from the plane are welded onto it, which closes a half model whose seam isn't exactly at 0.
@@ -359,7 +371,7 @@ each of them. Before a big change on a heavy sculpt:
 | Command | Options |
 |---|---|
 | `subdivide` | `levels` 1-4 (default 1) |
-| `remesh` | `resolution` 32-4096 voxels across the longest side (default 200; above 512 it stops with a message when it won't fit in the free memory); `keep_texture` (default true) |
+| `remesh` | `resolution` 4-4096 voxels across the longest side (default 200; above 512 it stops with a message when it won't fit in the free memory); `keep_texture` (default true) |
 | `decimate` | `ratio` 0.01-1 of the triangles to keep (default 0.5), or `triangles` for an exact target |
 | `qremesh` | `target` quads (default 5000), `adaptive`, `keep_groups`, `detect_edges`, `use_vertexpaint`, `symmetry`, `keep_original`, `keep_texture`; see [Quad retopology](retopology.md#scripting) |
 | `close_holes` | `max_edges` closes only holes with at most that many boundary edges (default 0: all); `refine` (default true; false: as few triangles as possible); `new_group` (default true) |

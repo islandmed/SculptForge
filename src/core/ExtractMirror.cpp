@@ -6,6 +6,8 @@
 #include "core/Document.h"
 #include "core/MeshCheck.h"
 #include "core/PaintLayer.h"
+#include "core/Parallel.h"
+#include "core/SurfaceQuery.h"
 #include "core/Uv.h"
 
 #include <algorithm>
@@ -564,6 +566,49 @@ Mesh mirrorAndWeld(const Mesh& mesh, int axis, bool keepPositive, std::string& e
     return out;
 }
 
+Mesh averageAcrossPlane(const Mesh& mesh, int axis) {
+    Mesh out = mesh;
+    const size_t nv = mesh.vertexCount();
+    if (nv == 0 || mesh.triangleCount() == 0) return out;
+    const float size = largestSide(mesh);
+    const float eps = 1e-5f * size;
+    // One surface per side: the triangles whose centre lies on it, reflected onto the other side, so a vertex finds the
+    // spot of the opposite side that mirrors it (the two sides need not share any vertices or topology).
+    auto reflected = [&](bool positiveSide) {
+        std::vector<glm::vec3> pos = mesh.positions;
+        for (auto& p : pos) p[axis] = -p[axis];
+        std::vector<glm::uvec3> tris;
+        for (const glm::uvec3& c : mesh.triangles) {
+            const float centre = (mesh.positions[c.x][axis] + mesh.positions[c.y][axis] + mesh.positions[c.z][axis]) / 3.0f;
+            if (positiveSide ? centre >= 0.0f : centre <= 0.0f) tris.push_back(c);
+        }
+        TriangleBVH bvh;
+        if (!tris.empty()) bvh.build(std::move(pos), std::move(tris));
+        return bvh;
+    };
+    const TriangleBVH fromPositive = reflected(true), fromNegative = reflected(false);
+    std::vector<glm::vec3> shift(nv, glm::vec3(0.0f));
+    parallelFor(nv, [&](size_t b, size_t e) {
+        for (size_t v = b; v < e; ++v) {
+            const glm::vec3 p = mesh.positions[v];
+            if (std::abs(p[axis]) < eps) continue; // on the plane: stays
+            // A vertex on the + side looks for the - side (reflected: the + side's own look-alike).
+            const TriangleBVH& other = p[axis] > 0.0f ? fromNegative : fromPositive;
+            SurfaceHit hit;
+            if (other.empty() || !other.closestPoint(p, size, hit)) continue;
+            glm::vec3 q = 0.5f * (p + hit.position) - p;
+            if (p[axis] * (p[axis] + q[axis]) <= 0.0f) q[axis] = -0.5f * p[axis]; // never across the plane
+            shift[v] = q;
+        }
+    });
+    for (size_t v = 0; v < nv; ++v) {
+        out.positions[v] += shift[v];
+        if (!out.layers.empty() && out.base.size() == nv) out.base[v] += shift[v]; // the layers sit on top of the base
+    }
+    out.recomputeAllNormals();
+    return out;
+}
+
 Mesh mirrorFlip(const Mesh& mesh, int axis, float pivot) {
     Mesh out = mesh;
     out.multires.reset(); // the other levels aren't flipped
@@ -733,6 +778,7 @@ CommandResult runExtract(Document& doc, const Args& a) {
     } else {
         const int i = doc.addPart(std::move(shell), "Extract", false, doc.activePart + 1);
         doc.parts[size_t(i)].transform = doc.activePartInfo().transform; // (made from the active mesh: where it is)
+        doc.parts[size_t(i)].litsphere = doc.activePartInfo().litsphere; // (and in its own material, preview and kept)
         doc.extractPreview = {doc.parts[size_t(i)].id, doc.activePartInfo().id, doc.undo.revision()};
     }
     if (argBool(a, "accept", false)) return acceptPreview(doc);
@@ -772,12 +818,15 @@ void registerExtractMirrorCommands(CommandRegistry& reg) {
              {{"axis", T::String, "Axis whose plane to mirror across: x (default), y or z; several (xz) in turn.", false},
               {"side", T::String, "The side kept: positive (default) or negative.", false},
               {"sides", T::String,
-               "The side kept per axis, one character each in the order of `axis`: + or - (\"+-\" with axis xz keeps +X and -Z). "
-               "Overrides `side`. The Last stroke choice of the panel uses it.",
-               false}},
+               "The side kept per axis, one character each in the order of `axis`: + or - (\"+-\" with axis xz keeps +X and -Z), "
+               "or = for both sides: the two sides are averaged first, then mirrored. Overrides `side`. The Last stroke and "
+               "Both sides choices of the panel use it.",
+               false},
+              {"average", T::Bool, "Average both sides instead of keeping one (the same as `sides` made of =).", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  std::vector<int> axes;
                  if (!parseAxes(argString(a, "axis", "x"), axes)) return {false, "Bad axis (expected x, y, z or e.g. xz)"};
+                 const bool average = argBool(a, "average", false);
                  const std::string side = argString(a, "side", "positive");
                  const bool positive = side == "positive" || side == "+" || side == "pos";
                  if (!positive && side != "negative" && side != "-" && side != "neg")
@@ -785,7 +834,7 @@ void registerExtractMirrorCommands(CommandRegistry& reg) {
                  const std::string sides = argString(a, "sides", "");
                  if (!sides.empty() && sides.size() != axes.size()) return {false, "sides needs one + or - for each axis"};
                  for (char c : sides)
-                     if (c != '+' && c != '-') return {false, "Bad sides '" + sides + "' (only + and -)"};
+                     if (c != '+' && c != '-' && c != '=') return {false, "Bad sides '" + sides + "' (only +, - and =)"};
                  if (!doc.mesh.forgespheres.empty()) return {false, "Make Symmetric works on meshes; make the Forge Spheres a mesh first"};
                  if (!doc.mesh.tube.empty()) return {false, "Make Symmetric works on meshes; bake the Tube first"};
                  if (doc.mesh.triangleCount() == 0) return {false, "The Part is empty"};
@@ -793,8 +842,10 @@ void registerExtractMirrorCommands(CommandRegistry& reg) {
                  Mesh m = doc.mesh;
                  std::string names;
                  for (size_t k = 0; k < axes.size(); ++k) {
-                     const bool keep = sides.empty() ? positive : sides[k] == '+';
+                     const bool both = average || (!sides.empty() && sides[k] == '=');
+                     const bool keep = both || (sides.empty() ? positive : sides[k] == '+');
                      std::string error;
+                     if (both) m = averageAcrossPlane(m, axes[k]);
                      m = mirrorAndWeld(m, axes[k], keep, error);
                      if (m.triangleCount() == 0) return {false, error};
                      names += axisName(axes[k]); // (the message keeps its words; the kept side is in the arguments)

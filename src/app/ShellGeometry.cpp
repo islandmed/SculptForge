@@ -202,6 +202,7 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     const float logicalW = s > 0.0f ? windowW / s : windowW;
     g.narrow = logicalW < kNarrowWidth;
     g.shelves = l.shelvesVisible && !l.focusMode;
+    g.noShelves = m.noShelves && !l.customize;
 
     const float inset = std::clamp(topInset, 0.0f, H * 0.25f);
     g.notchBand = {0, 0, W, inset};
@@ -215,7 +216,7 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     // An empty shelf takes no room outside Customize Shelves (#139).
     int hiddenBits = l.shelvesHidden; // (+ the side shelves the open Library folds on a short window: libraryFolded)
     auto shown = [&](const std::vector<std::string>& items, int bit) {
-        return g.shelves && (l.customize || (!shelfEmpty(items) && !(hiddenBits & bit)));
+        return g.shelves && !g.noShelves && (l.customize || (!shelfEmpty(items) && !(hiddenBits & bit)));
     };
     const float topH = shown(l.topShelf, 1) ? (m.topShelfH + m.grow) * s : 0.0f;
     float bottomH = shown(l.bottomShelf, 8) ? (bottomShelfSize(l.shelfTiles).shelfH + m.grow) * s : 0.0f;
@@ -274,12 +275,25 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     }
     const float span = std::max(0.0f, right - left);
 
+    // The 2027 header: the tool row, then the view rail wrapped to the tray's width, on top of the open right tray. A sheet,
+    // a closed tray, Customize Shelves or a hidden shelf keeps (or leaves) a strip where it always was.
+    const bool header = m.headerRail > 0 && g.shelves && !g.noShelves && !l.customize && !g.sheet && g.rightTray.w > 0.0f;
+    g.topInHeader = header && topH > 0.0f;
+    g.railInHeader = header && shown(l.rightShelf, 4);
+    const float headTop = g.topInHeader ? m.headerTopH * s : 0.0f;
+    float headRail = 0.0f;
+    if (g.railInHeader) {
+        const int perRow = std::max(1, int((g.rightTray.w / s - 8.0f + 2.0f) / (m.headerCell + 2.0f)));
+        const int rows = (m.headerRail + perRow - 1) / perRow;
+        headRail = (float(rows) * m.headerRailRowH + float(rows - 1) * 4.0f + 6.0f) * s;
+    }
+    const float shelfTopH = g.topInHeader ? 0.0f : topH;
     g.topShelf = {left, top, span, topH};
     g.bottomShelf = {left, H - bottomH, span, bottomH};
     const float consoleH = l.consoleOpen ? std::clamp(l.consoleHeight, kConsoleMinH, kConsoleMaxH) * s : 0.0f;
     g.console = {left, std::min(g.bottomShelf.y, sheetY) - consoleH, span, consoleH};
 
-    const float y0 = top + topH, y1 = std::max(y0, g.sheet ? std::min(sheetY, g.console.y) : g.console.y);
+    const float y0 = top + shelfTopH, y1 = std::max(y0, g.sheet ? std::min(sheetY, g.console.y) : g.console.y);
     // A short overlay window (a phone held sideways: 360 logical px high) has no room for a shelf under the open Library strip: both side
     // shelves fold while it is open (their edge lines stay: one press closes the Library and brings them back); closing it restores them.
     g.overlaySides = m.overlaySides && g.narrow;
@@ -289,7 +303,7 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         hiddenBits |= 2 | 4;
     }
     const float leftW = shown(l.leftShelf, 2) ? (leftShelfWidth(l.leftShelfWidth, logicalW) + m.grow) * s : 0.0f;
-    const float rightW = shown(l.rightShelf, 4) ? (kRightShelfW + m.grow) * s : 0.0f;
+    const float rightW = !g.railInHeader && shown(l.rightShelf, 4) ? (kRightShelfW + m.grow) * s : 0.0f;
     g.leftShelf = {left, y0, leftW, y1 - y0};
     g.rightShelf = {right - rightW, y0, rightW, y1 - y0};
     if (g.overlaySides) {
@@ -301,6 +315,10 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
                 r->h = std::max(r->h - lib, 1.0f);
             }
     } else g.canvas = {left + leftW, y0, std::max(1.0f, span - leftW - rightW), std::max(1.0f, y1 - y0)};
+    if (g.topInHeader) g.topShelf = {g.rightTray.x, g.rightTray.y, g.rightTray.w, headTop};
+    if (g.railInHeader) g.rightShelf = {g.rightTray.x, g.rightTray.y + headTop, g.rightTray.w, headRail};
+    g.rightTray.y += headTop + headRail;
+    g.rightTray.h = std::max(1.0f, g.rightTray.h - headTop - headRail);
 
     if (l.leftHanded) { // the mirrored layout: everything swaps sides
         for (CanvasRect* r : {&g.topShelf, &g.leftShelf, &g.rightShelf, &g.bottomShelf, &g.console, &g.leftDivider,
@@ -357,10 +375,11 @@ void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em) {
         const CanvasRect& shelf = leftName ? g.leftShelf : g.rightShelf;
         const CanvasRect& tray = leftName ? g.leftTray : g.rightTray;
         const bool onLeft = leftName != l.leftHanded; // (the screen side: the mirror swaps them)
-        const bool shelfHas = !shelfEmpty(leftName ? l.leftShelf : l.rightShelf);
+        const bool shelfHas = !g.noShelves && !shelfEmpty(leftName ? l.leftShelf : l.rightShelf) && !(!leftName && g.railInHeader);
         const bool shelfOpen = shelfHas && shelf.w > 0.0f;
         const bool trayOpen = tray.w > 0.0f && tray.h > 0.0f;
-        const bool trayHas = !(leftName ? l.leftTray : l.rightTray).empty() && !(g.sheet && trayOpen); // (an open sheet: its grip is the handle)
+        const bool trayHas = !(leftName ? l.leftTray : l.rightTray).empty() && !(g.sheet && trayOpen) && // (an open sheet: its grip is the handle)
+                             (!g.noShelves || trayOpen); // (a phone: no line for a folded panel, it opens from a labeled button)
         float x = shelfOpen ? (onLeft ? shelf.x + shelf.w : shelf.x) : (onLeft ? c.x : c.x + c.w);
         x = onLeft ? std::max(x, xMin) : std::min(x, xMax);
         // The edge's span: its longest stretch clear of the History buttons' corner, the corner gizmo and the corner margins. Every line
@@ -409,7 +428,7 @@ void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em) {
     for (const bool top : {true, false}) {
         const int shelfId = top ? kEdgeTopShelf : kEdgeBottomShelf;
         const CanvasRect& shelf = top ? g.topShelf : g.bottomShelf;
-        const bool shelfHas = !shelfEmpty(top ? l.topShelf : l.bottomShelf) && !(!top && g.sheet);
+        const bool shelfHas = !g.noShelves && !shelfEmpty(top ? l.topShelf : l.bottomShelf) && !(!top && g.sheet) && !(top && g.topInHeader);
         const bool shelfOpen = shelfHas && shelf.h > 0.0f;
         const bool libHere = top != l.libraryBottom, libOpenHere = libHere && libH > 0.0f;
         float lo = std::max(c.x, xMin) + 0.5f * corner, hi = std::min(c.x + c.w, xMax) - 0.5f * corner;
@@ -473,7 +492,7 @@ void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em) {
             e.hit = {h0, z0, h1 - h0, z1 - z0};
         };
         if (shelfHas) put(shelfId, s0, s1, shelfOpen);
-        if (libHere) put(kEdgeLibrary, d0, d1, libOpenHere);
+        if (libHere && (!g.noShelves || libOpenHere)) put(kEdgeLibrary, d0, d1, libOpenHere);
     }
 }
 

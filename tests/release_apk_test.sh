@@ -167,9 +167,9 @@ complete pri_insiders || fail "stable: insiders: $(cat "$S/rel/pri_insiders" 2>/
 [ ! -e "$S/rel/pub_app" ] && ! grep -q 'pub/app' "$S/uploads" || fail "stable: an APK went to the public release: $(cat "$S/uploads")"
 [ ! -s "$work/apk-missing" ] || fail "stable: marker after a clean upload: $(cat "$work/apk-missing")"
 for _ in $(seq 1 100); do grep -q 'sfmonitor post in #members' "$S/herdr.log" 2>/dev/null && break; sleep 0.1; done # (the post is a background job of the command substitution: wait cannot see it)
-grep -q 'sfmonitor post in #members: SculptForge 9.9.9 for Android is up for members: https://github.com/pri/insiders/releases/tag/v9.9.9-beta.3; arm64-v8a for phones and tablets; its SHA-256: ' "$S/herdr.log" || fail "no #members post with the insiders link: $(cat "$S/herdr.log" 2>/dev/null)"
+grep -q 'sfmonitor post in #members: SculptForge 9.9.9 for Android is up for members: https://github.com/pri/insiders/releases/tag/v9.9.9-beta.3; arm64-v8a for phones and tablets$' "$S/herdr.log" || fail "no #members post with the insiders link: $(cat "$S/herdr.log" 2>/dev/null)"
 if grep -q 'free for everyone\|pub/app' "$S/herdr.log"; then fail "the #members post names the public release: $(cat "$S/herdr.log")"; fi
-grep -qE "its SHA-256: $(sha256sum "$work/apk/release/SculptForge-9.9.9-android-arm64-v8a-debug.apk" | cut -d' ' -f1)$" "$S/herdr.log" || fail "the #members post lacks the APK's SHA-256: $(cat "$S/herdr.log")"
+if grep -qiE 'sha-?256|[0-9a-f]{64}' "$S/herdr.log"; then fail "the #members post carries a checksum (input 12-21: it stays in SHA256SUMS-android.txt): $(cat "$S/herdr.log")"; fi
 # 2b'. SF_SKIP_APK=1 (the merger's 0.15.7 switch) forces it off even with SF_APK_PUBLISH=1: nothing is looked up, made or uploaded anywhere, no #members post
 reset; stable; out=$(SF_SKIP_APK=1 release_apk 2>&1) || fail "SF_SKIP_APK failed: $out"
 [ ! -s "$S/gh.log" ] && [ ! -e "$S/uploads" ] && [ ! -e "$S/created" ] || fail "SF_SKIP_APK still called gh: $(cat "$S/gh.log" 2>/dev/null)"

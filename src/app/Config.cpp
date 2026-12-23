@@ -6,6 +6,7 @@
 // Controls sheet (generated from the action registry) and classic
 // shortcut assignment.
 #include <cstdlib>
+#include "app/MemberSignin.h"
 #include "app/IconsUsed.h"
 #include "app/UiScale.h"
 #include "app/NativeDialog.h"
@@ -106,6 +107,24 @@ int splitLensFromName(const std::string& name, int fallback) {
     return fallback;
 }
 
+Json perfFlagsToJson(const PerfFlags& f) {
+    Json j = Json::object();
+    j.set("keepStrokesEditable", f.keepStrokesEditable);
+    j.set("backgroundPreview", f.backgroundPreview);
+    j.set("fastUpload", f.fastUpload);
+    j.set("fastBigBrushes", f.fastBigBrushes);
+    return j;
+}
+PerfFlags perfFlagsFromJson(const Json& j) {
+    PerfFlags f;
+    if (!j.isObject()) return f;
+    f.keepStrokesEditable = j["keepStrokesEditable"].asBool(false);
+    f.backgroundPreview = j["backgroundPreview"].asBool(false);
+    f.fastUpload = j["fastUpload"].asBool(false);
+    f.fastBigBrushes = j["fastBigBrushes"].asBool(false);
+    return f;
+}
+
 Json toJson(const UiPrefs& p) {
     Json j = Json::object();
     j.set("popupInfo", p.popupInfo);
@@ -138,6 +157,16 @@ Json toJson(const UiPrefs& p) {
     j.set("alphaSort", p.alphaSort);
     j.set("materialSort", p.materialSort);
     j.set("librarySort", p.librarySort);
+    if (!p.favouriteMaterials.empty()) {
+        Json names = Json::array();
+        for (const std::string& n : p.favouriteMaterials) names.push(n);
+        j.set("favouriteMaterials", names);
+    }
+    if (!p.favouriteAlphas.empty()) {
+        Json names = Json::array();
+        for (const std::string& n : p.favouriteAlphas) names.push(n);
+        j.set("favouriteAlphas", names);
+    }
     if (!p.importedAlphas.empty()) {
         Json files = Json::array();
         for (const std::string& f : p.importedAlphas) files.push(f);
@@ -162,6 +191,7 @@ Json toJson(const UiPrefs& p) {
     if (p.touchFingerNav >= 0) j.set("touchFingerNav", p.touchFingerNav);
     if (p.penEverSeen) j.set("penEverSeen", true);
     j.set("keyNavSpeed", p.keyNavSpeed);
+    j.set("twoKeyShortcuts", p.twoKeyShortcuts);
     j.set("twoKeyWindow", p.twoKeyWindow);
     // The effective value as before (the Classic golden file keeps its quickRemesh=false); an explicit off is its own key,
     // since quickRemesh=false is also what every pre-0.14 file says (read as: by layout).
@@ -175,6 +205,7 @@ Json toJson(const UiPrefs& p) {
     j.set("surfaceDistance", p.surfaceDistance);
     j.set("contactFacing", p.contactFacing);
     j.set("visibleOnly", p.visibleOnly);
+    j.set("blendParts", p.blendParts);
     j.set("insertMask", p.insertMask);
     j.set("insertPivot", p.insertPivot);
     j.set("insertPreview", p.insertPreview);
@@ -252,7 +283,12 @@ Json toJson(const UiPrefs& p) {
     j.set("preview2027Layout", double(p.preview2027Layout));
     j.set("preview2027Solid", p.preview2027Solid);
     j.set("preview2027Hidden", double(p.preview2027Hidden));
+    j.set("preview2027Calm", p.preview2027Calm);
+    j.set("preview2027ShelvesBefore", double(p.preview2027ShelvesBefore));
     j.set("fastBigBrushes", p.fastBigBrushes);
+    j.set("perfTrial", perfFlagsToJson(p.perfTrial));
+    j.set("perfRolledBack", perfFlagsToJson(p.perfRolledBack));
+    j.set("perfSessionAsleep", p.perfSessionAsleep);
     j.set("dyntopoConstantDetail", p.dyntopoConstantDetail);
     j.set("flatShading", p.flatShading);
     j.set("viewportCursor", double(p.viewportCursor));
@@ -275,6 +311,9 @@ Json toJson(const UiPrefs& p) {
     for (const std::string& h : p.hiddenHints) hints.push(h);
     j.set("hiddenHints", std::move(hints));
     if (p.startExperience >= 0) j.set("startExperience", p.startExperience);
+    if (p.startLook >= 0) j.set("startLook", p.startLook);
+    if (p.look2027Done) j.set("look2027Done", true);
+    if (p.look2027NoEarlier) j.set("look2027NoEarlier", true);
     return j;
 }
 
@@ -328,6 +367,13 @@ void fromJson(const Json& j, UiPrefs& p) {
     for (auto [key, v] : {std::pair{"brushSort", &p.brushSort}, std::pair{"alphaSort", &p.alphaSort},
                           std::pair{"materialSort", &p.materialSort}, std::pair{"librarySort", &p.librarySort}})
         if (j[key].isString()) *v = listSortId(listSortFromId(j[key].asString()));
+    p.favouriteMaterials.clear();
+    for (const Json& f : j["favouriteMaterials"].items())
+        if (f.isString() && !f.asString().empty() && f.asString().size() <= 100 && p.favouriteMaterials.size() < 200) p.favouriteMaterials.push_back(f.asString());
+    p.favouriteAlphas.clear();
+    for (const Json& f : j["favouriteAlphas"].items())
+        if (f.isString() && !f.asString().empty() && f.asString().size() <= 100 && p.favouriteAlphas.size() < 300)
+            p.favouriteAlphas.push_back(f.asString());
     p.importedAlphas.clear();
     for (const Json& f : j["importedAlphas"].items())
         if (f.isString() && !f.asString().empty() && p.importedAlphas.size() < 200) p.importedAlphas.push_back(f.asString());
@@ -349,6 +395,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.touchFingerNav = std::clamp(int(j["touchFingerNav"].asNumber(-1)), -1, 1);
     p.penEverSeen = j["penEverSeen"].asBool(false);
     p.touchDragIntensity = j["touchDragIntensity"].asBool(p.touchDragIntensity);
+    p.twoKeyShortcuts = j["twoKeyShortcuts"].asBool(p.twoKeyShortcuts);
     p.twoKeyWindow = std::clamp(float(j["twoKeyWindow"].asNumber(p.twoKeyWindow)), kKeySequenceMin, kKeySequenceMax);
     p.keyNavSpeed = std::clamp(float(j["keyNavSpeed"].asNumber(p.keyNavSpeed)), 0.1f, 5.0f);
     p.quickRemesh = j["quickRemeshOff"].asBool(false) ? 0 : j["quickRemesh"].asBool(false) ? 1 : -1;
@@ -363,6 +410,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.surfaceDistance = j["surfaceDistance"].asBool(p.surfaceDistance);
     p.contactFacing = j["contactFacing"].asBool(p.contactFacing);
     p.visibleOnly = j["visibleOnly"].asBool(p.visibleOnly);
+    p.blendParts = j["blendParts"].asBool(p.blendParts);
     p.insertMask = j["insertMask"].isNumber() ? int(std::clamp(j["insertMask"].asNumber(), 0.0, 2.0))
                                               : (j["insertMasked"].asBool(false) ? 1 : 0); // (0.15.7's checkbox)
     p.insertPivot = j["insertPivot"].asBool(p.insertPivot);
@@ -467,8 +515,13 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.preview2027Light = j["preview2027Light"].asBool(p.preview2027Light);
     p.preview2027Layout = std::clamp(int(j["preview2027Layout"].asNumber(double(p.preview2027Layout))), -1, 1);
     p.preview2027Solid = j["preview2027Solid"].asBool(p.preview2027Solid);
-    p.preview2027Hidden = std::clamp(int(j["preview2027Hidden"].asNumber(double(p.preview2027Hidden))), 0, 3);
+    p.preview2027Hidden = std::clamp(int(j["preview2027Hidden"].asNumber(double(p.preview2027Hidden))), 0, 15);
+    p.preview2027Calm = j["preview2027Calm"].asBool(p.preview2027Calm);
+    p.preview2027ShelvesBefore = std::clamp(int(j["preview2027ShelvesBefore"].asNumber(double(p.preview2027ShelvesBefore))), -1, 15);
     p.fastBigBrushes = j["fastBigBrushes"].asBool(p.fastBigBrushes);
+    p.perfTrial = perfFlagsFromJson(j["perfTrial"]);
+    p.perfRolledBack = perfFlagsFromJson(j["perfRolledBack"]);
+    p.perfSessionAsleep = j["perfSessionAsleep"].asBool(false);
     p.dyntopoConstantDetail = j["dyntopoConstantDetail"].asBool(p.dyntopoConstantDetail);
     p.flatShading = j["flatShading"].asBool(p.flatShading);
     p.viewportCursor = std::clamp(int(j["viewportCursor"].asNumber(p.viewportCursor)), 0, 1);
@@ -485,6 +538,9 @@ void fromJson(const Json& j, UiPrefs& p) {
     if (j["background"].isString()) p.gradientBackground = j["background"].asString() != "flat";
     p.showHints = j["showHints"].asBool(p.showHints);
     if (j["startExperience"].isNumber()) p.startExperience = std::clamp(int(j["startExperience"].asNumber(-1)), -1, 1);
+    if (j["startLook"].isNumber()) p.startLook = std::clamp(int(j["startLook"].asNumber(-1)), -1, 1);
+    p.look2027Done = j["look2027Done"].asBool(p.look2027Done);
+    p.look2027NoEarlier = j["look2027NoEarlier"].asBool(p.look2027NoEarlier);
     if (const Json& hints = j["hiddenHints"]; hints.size() > 0) {
         p.hiddenHints.clear();
         for (size_t i = 0; i < hints.size() && i < 64; ++i)
@@ -620,6 +676,7 @@ void App::initUiConfig(bool deterministic) {
         layout_.toolSections = beginnerSculptSections();
         applyTouchLayoutDefaults();
     }
+    switch2027Pending_ = true;
 }
 
 // Menu size: Compact / Normal / Large presets, a 70-130 % slider (a phone's tops out at 110 %) and Reset. The presets and Reset apply at once;
@@ -721,7 +778,7 @@ void App::initActions() {
 
     // --- The shortcuts SculptForge always had (unchanged meaning) ---
     add("edit.undo", "Undo", "Edit", "Ctrl+Z", [this] { runCommand("undo"); }, ICON_LC_UNDO_2, "undo", nullptr,
-        [this] { return doc_.undo.canUndo(); });
+        [this] { return undoAvailable(); });
     add("edit.redo", "Redo", "Edit", "Ctrl+Shift+Z / Ctrl+Y", [this] { runCommand("redo"); }, ICON_LC_REDO_2, "redo", nullptr,
         [this] { return doc_.canRedo(); });
     // Subdivide bakes: it keeps no levels, and on a Part with levels it removes them. Named and placed apart from
@@ -915,6 +972,10 @@ void App::initActions() {
         [this] { return mirrorWeldSide_ == 2; }, nullptr,
         "Make Symmetric keeps the side you sculpted last and copies it onto the other. Until you have sculpted this Part, "
         "the + side is used.");
+    add("geometry.mirror_weld_both", "Both sides (average)", "Tool > Geometry", nullptr, [this] { mirrorWeldSide_ = 3; }, nullptr,
+        nullptr, [this] { return mirrorWeldSide_ == 3; }, nullptr,
+        "Make Symmetric blends the two sides: each point moves halfway to where the other side mirrors it, then the result is "
+        "copied across. Use it when neither side is the one to keep. The two sides may have different topology.");
     add("deformation.mirror", "Mirror", "Tool > Geometry", nullptr,
         [this] {
             runCommand("mirror", {{"axis", axesText(mirrorAxes_)}, {"parts", std::string(mirrorVisibleParts() ? "visible" : "active")}});
@@ -1191,6 +1252,10 @@ void App::initActions() {
         nullptr, nullptr, nullptr, "Make the brush 10% larger (hold to repeat; Shift+] steps one pixel).");
     add("transform.symmetry_x", "Symmetry X", "Transform", "X", [this] { symmetry_.x = !symmetry_.x; }, ICON_LC_FLIP_HORIZONTAL_2,
         nullptr, [this] { return symmetry_.x; }, nullptr, "Mirror strokes across the X axis (left / right).");
+    add("prefs.two_key_shortcuts", "Two-key shortcuts", "Preferences > Input", "",
+        [this] { uiPrefs_.twoKeyShortcuts = !uiPrefs_.twoKeyShortcuts; actions_.setTwoKeyShortcuts(uiPrefs_.twoKeyShortcuts); },
+        nullptr, nullptr, [this] { return uiPrefs_.twoKeyShortcuts; }, nullptr,
+        "On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.");
     add("view.wireframe", "Wireframe", "Render", "Shift+F", [this] { renderSettings_.wireframe = !renderSettings_.wireframe; },
         ICON_LC_GRID_3X3, nullptr, [this] { return renderSettings_.wireframe; }, nullptr,
         "Show the mesh's polygons (quads and triangles) over the surface.");
@@ -1248,10 +1313,12 @@ void App::initActions() {
                  "texturing and rendering are, each with a Show me button.");
     add("help.whats_new", "What's New", "Help", nullptr, [this] { showWhatsNew(); }, ICON_LC_SPARKLES, nullptr,
         nullptr, nullptr, "What changed in this version and the ones before it (opens once by itself after an update).");
+#if SF_UPDATE_CHECK || !defined(__ANDROID__) // (an Android store build has no network: the store updates it, so no control asks the website)
     add("help.check_updates", "Check for updates", "Help", nullptr, [this] { startUpdateCheck(true); }, ICON_LC_REFRESH_CW,
         nullptr, nullptr, [this] { return !updateJob_; },
         "Ask the SculptForge website whether a newer version is out. SculptForge also checks by itself once a day "
         "(Preferences > Updates).");
+#endif
     add("help.about", "About SculptForge", "Help", nullptr, [this] { showAbout_ = true; }, ICON_LC_INFO, nullptr, nullptr, nullptr,
         "Version, licence and the open-source components SculptForge is built with.");
     if (kSiteMembershipShown) // (a store build: the store's membership instead, below; Support.h)
@@ -1259,7 +1326,12 @@ void App::initActions() {
             nullptr, nullptr,
             "SculptForge is free and stays free. A membership adds each release about two weeks early, starting with SculptForge 2027, Member Requests (one request "
             "a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.");
-    if (membershipBuild())
+    if (storebilling::ownOffered()) // (a store build that sells the app itself, once: PanelStoreMembership.cpp)
+        add("help.membership", "Purchase and restore...", "Help", nullptr, [this] { showStoreMembership_ = true; }, ICON_LC_KEY_ROUND,
+            nullptr, nullptr, nullptr,
+            membersignin::enabled() ? "Own the app, restore your purchase on this device or sign in with a member code."
+                                    : "Own the app or restore your purchase on this device."); // (the Google Play build has no sign-in)
+    else if (membershipBuild())
         add("help.membership", "Membership...", "Help", nullptr, [this] { showStoreMembership_ = true; }, ICON_LC_HEART, nullptr,
             nullptr, nullptr, "Become a member, restore a membership on this device or manage it in the store.");
     add("help.discord", "Join the Discord...", "Help", nullptr, [this] { openDiscordPage(); }, ICON_LC_MESSAGE_CIRCLE,
@@ -1337,6 +1409,11 @@ void App::initActions() {
         },
         ICON_LC_COPY, nullptr, nullptr, nullptr,
         "Put every command run this session on the clipboard as a script, ready to replay (a macro recorder).");
+    add("script.copy_console", "Copy console", "Script", nullptr, [this] { console_.copyLog(*this, false); }, ICON_LC_COPY, nullptr,
+        nullptr, nullptr, "Copy the whole console log as text: commands, results, errors and warnings.");
+    add("script.copy_console_selection", "Copy console selection", "Script", nullptr, [this] { console_.copyLog(*this, true); },
+        ICON_LC_COPY, nullptr, nullptr, nullptr,
+        "Copy the selected console lines. Click a line or drag over several to select; Shift+click extends.");
     add("script.clear_console", "Clear console", "Script", nullptr, [this] { console_.clear(); }, ICON_LC_TRASH_2, nullptr, nullptr,
         nullptr, "Empty the console log (the session script is kept).");
 
@@ -1363,8 +1440,12 @@ void App::initActions() {
         ICON_LC_ARCHIVE_RESTORE, nullptr, nullptr, [this] { return storedLayout_.isObject(); },
         "Go back to the layout the last Save my layout kept (the layout in use saves itself, so this is the way back to it). "
         "The layout you have now is kept as a backup (Undo last reset).");
+    add("config.back_to_layout", "Back to my layout", "Preferences > Interface", nullptr, [this] { backToMyLayout(); },
+        ICON_LC_ARCHIVE_RESTORE, nullptr, nullptr, [this] { return uiPrefs_.preview2027; },
+        "Turn 2027 off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel "
+        "sizes and window places, and your saved layout (2027 never touches it).");
     add("config.undo_reset", "Undo last reset", "Preferences > Saving & Layouts", nullptr, [this] { queueLayoutOp(5); },
-        ICON_LC_UNDO_2, nullptr, nullptr, [this] { return resetBackup().isObject(); },
+        ICON_LC_UNDO_2, nullptr, nullptr, [this] { return resetBackup().isObject() && resetBackup()["preview2027"].asBool(false) == uiPrefs_.preview2027; },
         "Put back the layout, shortcuts, radial menus and panel windows you had before the last reset (or restore). Kept "
         "across a restart.");
     add("config.load", "Import layout file...", "Preferences > Saving & Layouts", "Ctrl+L", [this] { loadUiDialog(); },
@@ -1596,6 +1677,7 @@ bool App::saveUiPrefs(std::string& err) {
     j.set("prefs", toJson(uiPrefs_));
     j.set("radialMenus", toJson(radialMenus_));
     if (!writeJsonAtomic(uiConfigPath(), j, err)) return false;
+    keepLook2027Mark();
     prefsSavedKey_ = prefsKey();
     layoutSavedKey_ = layoutKey();
     prefsSaveAt_ = 0.0;
@@ -1667,10 +1749,15 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     resetBackup_ = Json(); // (a start of its own: read again from the folder)
     resetBackupLoaded_ = false;
     std::string err;
+    ownUiOk_ = false;
     if (fileExists(uiConfigPath()) && !readUiConfig(uiConfigPath(), err, true)) status_ = err;
+    switch2027Pending_ = true; // (a start: the one switch to 2027 is looked at again)
+    p27_.oldLookFrames = 0;
+    switch2027Note_ = false;
     applyInputStyle();
     registerLibraryActions(); // as at a start: registered after the style is applied (#147)
     restoreBrushSet();
+    rollBackPerfTrial(); // as a start does (PerfSettings.cpp)
     layoutBaseline_ = layoutKey();
     prefsSavedKey_ = prefsKey();
     layoutSavedKey_ = layoutKey();
@@ -1720,6 +1807,7 @@ bool App::readUiConfig(const std::string& path, std::string& err, bool own) {
         layoutSavedAt_ = storedLayout_.isObject() ? j["layoutSavedAt"].asNumber(0.0) : 0.0;
     }
     uiPrefs_ = std::move(prefs);
+    if (own) ownUiOk_ = j["version"].asNumber(1.0) <= 1.0; // (a newer version's file is never switched under it)
     lookDirty_ = true;
     requestUiScale(); // its UI scale
     const bool customize = layout_.customize;
@@ -1918,6 +2006,7 @@ bool App::backUpBeforeReset(const char* what) {
     Json j = Json::object();
     j.set("version", 1.0);
     j.set("what", std::string(what));
+    j.set("preview2027", uiPrefs_.preview2027); // (the layout of the preview and the layout of Classic are not each other's way back)
     j.set("at", double(std::time(nullptr)));
     j.set("layout", toJson(layout_)); // (all of it: the backup is exact)
     j.set("shortcuts", actions_.overridesToJson());
@@ -1948,6 +2037,11 @@ void App::undoLastReset() {
     const Json backup = resetBackup();
     if (!backup.isObject()) {
         status_ = "Nothing to undo yet";
+        return;
+    }
+    if (backup["preview2027"].asBool(false) != uiPrefs_.preview2027) { // never one layout world's backup into the other
+        status_ = uiPrefs_.preview2027 ? "That backup is from before 2027 - Back to my layout, then Undo last reset"
+                                       : "That backup is from 2027 - turn 2027 on to undo it";
         return;
     }
     std::string err;
@@ -2154,7 +2248,7 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
                 pressed = ImGui::SmallButton(act.c_str());
             }
             if (pressed && action) action();
-            ImGui::SameLine(0.0f, 12.0f * s);
+            if (buttonW <= room) ImGui::SameLine(0.0f, 12.0f * s); // (a narrow phone: Don't show again goes under)
         }
         if (ui::DismissButton(button.c_str(), {}, true)) {
             uiPrefs_.hiddenHints.insert(id);
@@ -2176,6 +2270,9 @@ void App::drawFirstMovesHint() {
         uiPrefs_.hiddenHints.insert("first_moves"); // (learned: it has done its job)
         return;
     }
+    if (startPickPending()) return; // the first start's interface choice takes its room; the line comes right after the answer
+    // (a phone's first session keeps its room)
+    if (quietStart() && phoneSizedWindow() && touchLayout()) return; // (from the next start)
     if (firstLoadState().blocked || firstLoadNotesPending()) return;
     const char* text = touchLayout() ? "Sculpt: drag on the model. Turn: drag beside it. Zoom: pinch. Move: two fingers. Undo: the Undo button."
                        : blenderStyle() ? "Sculpt: drag on the model. Turn: middle-drag. Zoom: wheel. Move: Shift+middle-drag. Undo: Ctrl+Z."
@@ -2801,6 +2898,10 @@ void drawConfigSection(App& app) {
     ImGui::SeparatorText(tr("My layout"));
     ui::ActionButton(app, "config.save_layout", full, ui::Look::IconLabel);
     ui::ActionButton(app, "config.restore_custom", full, ui::Look::IconLabel);
+    if (app.uiPrefs().preview2027 && !app.uiPrefs().look2027NoEarlier) { // its own slot: the member's saved layout waits, untouched
+        ui::ActionButton(app, "config.back_to_layout", full, ui::Look::IconLabel);
+        note(tr("2027 has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout."));
+    }
     if (!app.hasSavedLayout()) note(tr("Nothing saved yet"));
     else if (app.layoutSavedAt() > 0.0) note(std::string(tr("Saved ")) + when(app.layoutSavedAt()));
     ImGui::SeparatorText(tr("Share"));
@@ -2834,6 +2935,19 @@ void drawInterfaceSection(App& app) {
                  "New to sculpting keeps the short how-to line over the 3D view (how to turn, zoom and undo); I've sculpted before hides it. "
                  "Nothing is locked either way; Preferences > Hints and Preferences > Input change the rest.",
                  "Preferences > Interface");
+    // Interface (the first start's choice, PanelStartPick.cpp): Classic or 2027. The one switch; 2027's own options follow it.
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(tr("Interface"));
+    for (const int choice : {0, 1}) {
+        ImGui::SameLine();
+        const std::string label = std::string(choice == 0 ? tr("Classic") : "2027") + "##start.look." + std::to_string(choice);
+        if (ImGui::RadioButton(label.c_str(), p.preview2027 == (choice == 1))) app.setStartLook(choice);
+    }
+    ui::HelpText("Interface", nullptr,
+                 "Classic is the menu bar and shelves; 2027 puts Tools and one steady bar over the 3D view, in the Ember "
+                 "look. Every brush and every key works in both, and switching back brings your Classic look back as it was.",
+                 "Preferences > Interface");
+    app.draw2027Options();
     // Language (#44): each name in its own language, never translated, so it can be found in either.
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(tr("Language"));
@@ -2894,6 +3008,19 @@ void drawInterfaceSection(App& app) {
                      "Subdivide, Voxel and Quad Remesh, Decimate, Delete Masked or Hidden, Split, Mirror, Make Symmetric and "
                      "Merge by Distance remove the subdivision levels of a Part that has them. On: they ask first (Ctrl+Z "
                      "brings the levels back). Off: they go straight through.",
+                     "Preferences > Interface");
+    }
+    {
+        // "Don't ask again until I quit" in the Part pop-ups lasts one session; these switch the asking off or on for good.
+        ImGui::Checkbox(tr("Ask before deleting Parts"), &p.confirmPartDelete);
+        ui::HelpText("Ask before deleting Parts", nullptr,
+                     "Delete Part and Cancel Pose ask first (Ctrl+Z brings the Part or the pose back). Off: they go straight "
+                     "through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.",
+                     "Preferences > Interface");
+        ImGui::Checkbox(tr("Ask before merging Parts"), &p.confirmPartMerge);
+        ui::HelpText("Ask before merging Parts", nullptr,
+                     "Merge Down and Merge Visible ask first. Off: they go straight through. Tick Don't ask again until I quit in the "
+                     "pop-up to skip it for one session only.",
                      "Preferences > Interface");
     }
     ImGui::Checkbox(tr("Ctrl+hover help"), &p.popupInfo);
@@ -3185,7 +3312,7 @@ void drawShortcutCell(App& app, const Action& a, float s, const char* path) {
                            : "Click, then press the new key. Esc cancels, Backspace clears. Orange: changed from the default; "
                              "the arrow beside it puts the default back.";
     for (const Chord& c : parseChords(chord))
-        if (reg.waitsForSequence(c)) { // this key also begins or ends a two-key shortcut: pressed alone it answers late
+        if (reg.waitsForSequence(c)) { // this key begins or ends a two-key shortcut: pressed alone it answers late
             help = std::string(tr(help.c_str())) + " " + tr("This key is also part of a two-key shortcut, so pressed alone it runs once the Two-key window is up.");
             break;
         }

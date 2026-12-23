@@ -302,6 +302,15 @@ void App::registerTubeUiActions() {
         "Make the active Tube Part a plain mesh to sculpt. Its points can't be edited after this (undo brings them "
         "back).",
         "tube_bake");
+    add("tube.bake_quads", "Bake low-poly quads",
+        [this] {
+            runCommand("tube_bake", {{"low_poly", true}, {"rings", double(tubeQuadRings_)}, {"segments", double(tubeQuadSegments_)}});
+            tubeClearSelection();
+        },
+        [this] { return tubeActive() && !doc_.mesh.tube.curve; }, nullptr,
+        "Make the active Tube Part a coarse mesh of pure quads you choose the size of: Rings bands along the curve of Segments quads "
+        "round it, one Face group per band, so you can move it with the gizmo or sculpt it. Undo brings the tube back.",
+        "tube_bake");
 }
 
 // Draw Tube, Append > Insert and Edges mode take every left drag or click in the view, so picking a brush or a tool,
@@ -529,6 +538,54 @@ void App::drawTubeContents() {
                      "Scales the radius of the selected points by one factor (every point when none is selected), so the differences "
                      "between them stay. Shift+click or Ctrl+Shift+drag a loop selects several.",
                      kTubePath);
+        {   // Set: the same exact radius for the selected points (every point when none is selected), typed or dragged
+            float mean = 0.0f;
+            size_t n = 0;
+            for (size_t i = 0; i < t.points.size(); ++i)
+                if (all || std::binary_search(selectedPoints.begin(), selectedPoints.end(), int(i))) mean += t.points[i].radius, ++n;
+            mean = n ? mean / float(n) : 0.1f;
+            float v = tubeSetEdit_ > 0.0f ? tubeSetEdit_ : mean;
+            ImGui::SetNextItemWidth(full);
+            if (ImGui::DragFloat("##tubesetradius", &v, std::max(mean * 0.01f, 1e-5f), 1e-4f, 1e4f,
+                                 all ? tr("Set radius of all %.4g") : tr("Set radius of selected %.4g"), ImGuiSliderFlags_AlwaysClamp)) {
+                tubeSetEdit_ = v;
+                if (!tubeLookEditing_ && tubeMatchesMesh(doc_.mesh)) {
+                    tubeLookBefore_ = doc_.mesh;
+                    tubeLookEditing_ = true;
+                }
+                if (tubeLookEditing_) { // (the sweep as it will be, coarse while the field is dragged)
+                    TubeShape sh = tubeLookBefore_.tube;
+                    for (size_t i = 0; i < sh.points.size(); ++i)
+                        if (all || std::binary_search(selectedPoints.begin(), selectedPoints.end(), int(i))) sh.points[i].radius = std::max(v, 1e-5f);
+                    if (tubeValidate(sh).empty()) {
+                        Mesh m = tubeMesh(sh, kTubePreviewTriangles);
+                        if (m.triangleCount() > 0) {
+                            doc_.mesh = std::move(m);
+                            doc_.mesh.topologyDirty = true;
+                            doc_.bvhDirty = true;
+                        }
+                    }
+                }
+            }
+            if (ImGui::IsItemDeactivated() && tubeSetEdit_ > 0.0f) {
+                const float radius = tubeSetEdit_;
+                tubeSetEdit_ = -1.0f;
+                if (tubeLookEditing_) {
+                    doc_.mesh = std::move(tubeLookBefore_);
+                    tubeLookBefore_ = {};
+                    tubeLookEditing_ = false;
+                    doc_.mesh.topologyDirty = true;
+                    doc_.bvhDirty = true;
+                }
+                Args a{{"radius", double(radius)}};
+                if (!all) a["indices"] = indicesText(selectedPoints);
+                runCommand("tube_set_point", a);
+            }
+            ui::HelpText("Set radius", nullptr,
+                         "Gives the selected points (every point when none is selected) exactly this radius, in scene units: drag it, or "
+                         "double-click and type a value. Thickness above scales instead.",
+                         kTubePath);
+        }
     }
     {   // Resample: exactly this many evenly spaced points along the curve (one undo step when let go)
         float n = tubeResampleEdit_ > 0.0f ? tubeResampleEdit_ : float(t.points.size());
@@ -615,6 +672,37 @@ void App::drawTubeContents() {
         ui::HelpText("Repeat twist", nullptr,
                      "How many degrees the copies have turned in all from the start to the end of the curve, however many there are (positive is clockwise looking along the curve). Turn is per copy; this is the total.",
                      kTubePath);
+        {   // Rotate X / Y / Z: every copy about its own axes, fixed or ramping from the start to the end of the curve
+            static const char* const axisName[3] = {"X", "Y", "Z"};
+            static const char* const axisHelp[3] = {
+                "Rotates every copy this many degrees about its own X axis, along the curve (the same for all; Turn adds up per copy).",
+                "Rotates every copy this many degrees about its own Y axis, across the curve (tilts a piece up or down at its ends).",
+                "Rotates every copy this many degrees about its own Z axis, across the curve (swings a piece sideways)."};
+            for (int i = 0; i < 3; ++i) {
+                ImGui::SetNextItemWidth(full);
+                const std::string id = std::string("##tuberepeatrot") + axisName[i];
+                char label[96];
+                std::snprintf(label, sizeof label, spec.vary ? tr("Rotate %s at start") : tr("Rotate %s"), axisName[i]);
+                std::strncat(label, " %.0f\xc2\xb0", sizeof label - std::strlen(label) - 1);
+                ui::SliderInside(id.c_str(), &spec.rot[i], -180.0f, 180.0f, label);
+                ui::HelpText((std::string("Repeat rotate ") + axisName[i]).c_str(), nullptr, axisHelp[i], kTubePath);
+            }
+            ui::Checkbox(tr("Vary along curve##tube_repeat_vary"), &spec.vary);
+            ui::HelpText("Repeat vary along curve", nullptr,
+                         "The rotation ramps from the start values to End X, Y and Z at the end of the curve, instead of staying the same on every copy.",
+                         kTubePath);
+            if (spec.vary)
+                for (int i = 0; i < 3; ++i) {
+                    ImGui::SetNextItemWidth(full);
+                    const std::string id = std::string("##tuberepeatrotend") + axisName[i];
+                    char label[96];
+                    std::snprintf(label, sizeof label, tr("Rotate %s at end"), axisName[i]);
+                    std::strncat(label, " %.0f\xc2\xb0", sizeof label - std::strlen(label) - 1);
+                    ui::SliderInside(id.c_str(), &spec.rotEnd[i], -180.0f, 180.0f, label);
+                    ui::HelpText((std::string("Repeat rotate end ") + axisName[i]).c_str(), nullptr,
+                                 "The rotation of the last copy about this axis: the copies between ramp smoothly from the start value.", kTubePath);
+                }
+        }
         ImGui::SetNextItemWidth(full);
         ui::SliderInside("##tuberepeatscale", &spec.scale, 0.01f, 4.0f, tr("Size %.2f"), ImGuiSliderFlags_Logarithmic); // (a small Part: drag down to 0.01; typing allows up to 100)
         ui::HelpText("Repeat size", nullptr, "The size of the copies, 1 is the Part as it is.", kTubePath);
@@ -634,7 +722,7 @@ void App::drawTubeContents() {
                      kTubePath);
         tubeRepeatSpec_ = spec;
         if (following >= 0) {
-            if (!(spec == doc_.parts[size_t(following)].repeat.spec)) runCommand("tube_repeat_set", {{"part", std::to_string(following)}, {"spacing", double(spec.spacing)}, {"turn", double(spec.turn)}, {"twist", double(spec.twist)}, {"scale", double(spec.scale)}, {"end_scale", double(spec.endScale)}, {"follow_radius", spec.followRadius}, {"surface", double(spec.surface)}});
+            if (!(spec == doc_.parts[size_t(following)].repeat.spec)) runCommand("tube_repeat_set", {{"part", std::to_string(following)}, {"spacing", double(spec.spacing)}, {"turn", double(spec.turn)}, {"twist", double(spec.twist)}, {"scale", double(spec.scale)}, {"end_scale", double(spec.endScale)}, {"follow_radius", spec.followRadius}, {"surface", double(spec.surface)}, {"rot_x", double(spec.rot[0])}, {"rot_y", double(spec.rot[1])}, {"rot_z", double(spec.rot[2])}, {"vary", spec.vary}, {"rot_end_x", double(spec.rotEnd[0])}, {"rot_end_y", double(spec.rotEnd[1])}, {"rot_end_z", double(spec.rotEnd[2])}});
             ImGui::PushTextWrapPos(0.0f);
             ImGui::TextDisabled("%s", tr("This Part follows the curve while you edit it."));
             ImGui::PopTextWrapPos();
@@ -643,7 +731,7 @@ void App::drawTubeContents() {
         } else {
             ImGui::BeginDisabled(picked < 0);
             if (ImGui::Button(tr("Repeat along curve"), ImVec2(full, 0)))
-                runCommand("tube_repeat", {{"part", std::to_string(picked)}, {"spacing", double(spec.spacing)}, {"turn", double(spec.turn)}, {"twist", double(spec.twist)}, {"scale", double(spec.scale)}, {"end_scale", double(spec.endScale)}, {"follow_radius", spec.followRadius}, {"surface", double(spec.surface)}});
+                runCommand("tube_repeat", {{"part", std::to_string(picked)}, {"spacing", double(spec.spacing)}, {"turn", double(spec.turn)}, {"twist", double(spec.twist)}, {"scale", double(spec.scale)}, {"end_scale", double(spec.endScale)}, {"follow_radius", spec.followRadius}, {"surface", double(spec.surface)}, {"rot_x", double(spec.rot[0])}, {"rot_y", double(spec.rot[1])}, {"rot_z", double(spec.rot[2])}, {"vary", spec.vary}, {"rot_end_x", double(spec.rotEnd[0])}, {"rot_end_y", double(spec.rotEnd[1])}, {"rot_end_z", double(spec.rotEnd[2])}});
             ImGui::EndDisabled();
         }
     }
@@ -655,6 +743,21 @@ void App::drawTubeContents() {
     ui::HelpText("Even edges", nullptr,
                  "Bake re-sweeps the tube in triangles of one size (good for dynamic topology) instead of keeping its quads.",
                  kTubePath);
+    tray::GroupLabel(*this, "Low-poly quads");
+    ImGui::SetNextItemWidth(full);
+    ui::SliderInside("##tubequadrings", &tubeQuadRings_, float(kTubeQuadRingsMin), 64.0f, tr("Rings %.0f"));
+    tubeQuadRings_ = std::clamp(std::round(tubeQuadRings_), float(kTubeQuadRingsMin), float(kTubeQuadRingsMax));
+    ui::HelpText("Low-poly rings", nullptr,
+                 "How many bands of quads lie along the curve (the rings are evenly spaced by length). Each band gets its own Face group.",
+                 kTubePath);
+    ImGui::SetNextItemWidth(full);
+    ui::SliderInside("##tubequadsegments", &tubeQuadSegments_, float(kTubeQuadSegmentsMin), float(kTubeQuadSegmentsMax), tr("Segments %.0f"));
+    tubeQuadSegments_ = std::clamp(std::round(tubeQuadSegments_), float(kTubeQuadSegmentsMin), float(kTubeQuadSegmentsMax));
+    ui::HelpText("Low-poly segments", nullptr, "How many quads go round the tube. Rings times Segments is the number of quads.", kTubePath);
+    ui::ActionButton(*this, "tube.bake_quads", ImVec2(full, 0));
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled(tr("%.0f quads, ends open. Move them with the gizmo; undo brings the tube back."), tubeQuadRings_ * tubeQuadSegments_);
+    ImGui::PopTextWrapPos();
 }
 
 void App::pollBridgeStrips() {
@@ -780,6 +883,15 @@ void App::drawCurveBrushControls(float full) {
                  "stamps overlap and blur into a line. 2 puts one stamp after another, edge to edge, so an alpha "
                  "repeats as a pattern.",
                  kTubePath);
+    ui::Checkbox(tr("Whole stamps##curvebrush"), &curveBrushFit_);
+    ui::HelpText("Whole stamps", nullptr,
+                 "Spaces the stamps so a whole number of them covers the curve from end to end: the pattern starts and "
+                 "ends clean, with the Spacing above rounded to what fits.",
+                 kTubePath);
+    ui::Checkbox(tr("Roll stroke##curvebrush"), &alphaOptions_.roll); // (the same switch as Stroke > Roll stroke)
+    ui::HelpText("Roll stroke", nullptr,
+                 "Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+                 kTubePath);
     ui::Checkbox(tr("Follow thickness##curvebrush"), &curveBrushFollow_);
     ui::HelpText("Follow thickness", nullptr,
                  "The brush presses as hard as the curve is thick there, so a tapered curve fades the stroke out.", kTubePath);
@@ -805,7 +917,10 @@ void App::drawCurveBrushControls(float full) {
     std::strncat(label, "###curvebrush.apply", sizeof label - std::strlen(label) - 1);
     if (ImGui::Button(label, ImVec2(full, 0))) {
         Args a{{"curve", std::to_string(picked)}, {"width", double(curveBrushWidth_)}, {"strength", double(strength_)},
-               {"follow_thickness", curveBrushFollow_}, {"invert", curveBrushInvert_}};
+               {"follow_thickness", curveBrushFollow_}, {"invert", curveBrushInvert_}, {"fit", curveBrushFit_},
+               // the alpha's own turn (Alpha palette): along the curve when Follow stroke direction is on, Angle, Angle jitter
+               {"alpha_follow", alphaOptions_.followStroke}, {"alpha_angle", double(alphaOptions_.angle)},
+               {"alpha_jitter", double(alphaOptions_.jitter)}, {"roll", alphaOptions_.roll}};
         if (curveBrushSpacing_ >= kCurveBrushSpacingMin) a["spacing"] = double(curveBrushSpacing_);
         if (!custom) a["brush"] = std::string(brushName(brush_));
         std::string axes;
@@ -868,6 +983,101 @@ void App::flushCurveReapply() {
     const UndoRecord* step = doc_.partUndo(curve).lastUndo();
     if (!step || step->seq != r.step) return; // undone, or changed again since
     runCommand("curve_reapply", {{"curve", double(curve)}, {"join", true}});
+}
+
+// Spiral: Twist, Spin and Spread together, for the whole tube, from start to end, or point by point.
+void App::drawTubeSpiral(float full, const TubeShape& shown, bool active, const TubeSliderFn& slider, const TubePreviewFn& preview,
+                         const TubeEndPreviewFn& endPreview, const std::function<void()>& strandsRow) {
+    using Along = TubeShape::Along;
+    const bool sleeve = shown.profile == TubeShape::Profile::Sleeve;
+    const bool strands = shown.profile == TubeShape::Profile::Rope || shown.profile == TubeShape::Profile::Braid;
+    if (shown.profile == TubeShape::Profile::Round) return;
+    // A tube that has a twist or spin (after undo, or opened from a project) always shows the group.
+    bool on = tubeSpiralOpen_ || shown.twist != 0.0f || shown.spin != 0.0f || shown.along != Along::Whole;
+    if (ui::Checkbox(tr("Spiral##tube_spiral"), &on)) {
+        tubeSpiralOpen_ = on;
+        if (!on) { // off: no twist or spin, one value again
+            tubeLook_.twist = tubeLook_.spin = 0.0f;
+            tubeLook_.along = Along::Whole;
+            if (active && (shown.twist != 0.0f || shown.spin != 0.0f || shown.along != Along::Whole))
+                runCommand("tube_set", {{"along", std::string("whole")}, {"twist", 0.0}, {"spin", 0.0}});
+        }
+    }
+    ui::HelpText("Spiral", nullptr, "Twist, Spin and Spread: for the whole tube, from its start to its end, or point by point.", kTubePath);
+    if (!on) {
+        strandsRow();
+        return;
+    }
+    const Along along = active ? shown.along : Along::Whole;
+    if (active) {
+        ImGui::TextDisabled("%s", tr("Along the tube"));
+        const auto way = [&](const char* label, Along to, const char* name) {
+            if (ImGui::RadioButton(label, along == to) && along != to) runCommand("tube_set", {{"along", std::string(name)}});
+        };
+        way(tr("Whole tube##tube_along_whole"), Along::Whole, "whole");
+        way(tr("Start and end##tube_along_ends"), Along::Ends, "ends");
+        way(tr("Each point##tube_along_points"), Along::Points, "points");
+        if (shown.along != along) return; // (changed just now: draw it next frame)
+    }
+    if (along == Along::Whole) {
+        slider("##tubetwist", &TubeShape::twist, -720.0f, 720.0f, "Twist %.0f\xc2\xb0", "twist", "Twist",
+               "Turns the cross-section a little more along the tube, so it has turned this many degrees by the far end: "
+               "twisted ribbons, beams and ropes.");
+        slider("##tubespin", &TubeShape::spin, -90.0f, 90.0f, "Spin %.0f\xc2\xb0", "spin", "Spin",
+               "Turns the cross-section steadily, this many degrees per tube radius of length: a screw thread, a barley "
+               "twist.");
+        strandsRow();
+        if (strands || sleeve)
+            slider("##tubespread", &TubeShape::spread, 0.0f, 1.0f, sleeve ? "Wall %.2f" : "Spread %.2f", "spread",
+                   sleeve ? "Wall" : "Spread",
+                   "Rope: how far apart the strands are (0.5: touching). Braid: how loose the weave is (0: strands packed together, 1: apart, long turns). Sleeve: how thick the wall is.");
+    } else if (along == Along::Ends) {
+        const char* help = "The value at this end of the tube; it blends evenly to the other end.";
+        slider("##tubetwist0", &TubeShape::twist, -720.0f, 720.0f, "Twist at start %.0f\xc2\xb0", "twist", "Twist at start", help);
+        slider("##tubetwist1", &TubeShape::twistEnd, -720.0f, 720.0f, "Twist at end %.0f\xc2\xb0", "twist_end", "Twist at end", help);
+        slider("##tubespin0", &TubeShape::spin, -90.0f, 90.0f, "Spin at start %.0f\xc2\xb0", "spin", "Spin at start", help);
+        slider("##tubespin1", &TubeShape::spinEnd, -90.0f, 90.0f, "Spin at end %.0f\xc2\xb0", "spin_end", "Spin at end", help);
+        strandsRow();
+        if (strands || sleeve) {
+            slider("##tubespread0", &TubeShape::spread, 0.0f, 1.0f, sleeve ? "Wall at start %.2f" : "Spread at start %.2f", "spread",
+                   sleeve ? "Wall at start" : "Spread at start", help);
+            slider("##tubespread1", &TubeShape::spreadEnd, 0.0f, 1.0f, sleeve ? "Wall at end %.2f" : "Spread at end %.2f", "spread_end",
+                   sleeve ? "Wall at end" : "Spread at end", help);
+        }
+    } else {
+        std::vector<int> which = tubeSelectedPoints();
+        if (which.empty() && tubeSelection() >= 0) which.push_back(tubeSelection());
+        if (which.empty() || size_t(which.back()) >= shown.points.size()) {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("%s", tr("Select points to set their Twist, Spin and Spread."));
+            ImGui::PopTextWrapPos();
+            strandsRow();
+            return;
+        }
+        std::string list;
+        for (const int i : which) list += std::to_string(i) + " ";
+        const auto each = [&](const char* id, float TubePoint::*field, float lo, float hi, const char* format, const char* arg) {
+            const TubePoint& first = shown.points[size_t(which.front())];
+            float v = first.*field;
+            if (v < 0.0f && field == &TubePoint::spread) v = shown.spread;
+            ImGui::SetNextItemWidth(full);
+            if (ui::SliderInside(id, &v, lo, hi, tr(format))) {
+                tubePointSpiralEdit_ = v;
+                preview([&](TubeShape& t) {
+                    for (const int i : which) t.points[size_t(i)].*field = v;
+                });
+            }
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                endPreview();
+                runCommand("tube_set_point", {{"indices", list}, {arg, double(tubePointSpiralEdit_)}});
+            }
+        };
+        each("##tubepointtwist", &TubePoint::twist, -720.0f, 720.0f, "Point twist %.0f\xc2\xb0", "twist");
+        each("##tubepointspin", &TubePoint::spin, -90.0f, 90.0f, "Point spin %.0f\xc2\xb0", "spin");
+        strandsRow();
+        if (strands || sleeve)
+            each("##tubepointspread", &TubePoint::spread, 0.0f, 1.0f, sleeve ? "Point wall %.2f" : "Point spread %.2f", "spread");
+    }
 }
 
 void App::drawTubeShapeControls(float full) {
@@ -945,39 +1155,42 @@ void App::drawTubeShapeControls(float full) {
     if (shown.profile != TubeShape::Profile::Round)
         slider("##tuberoll", &TubeShape::roll, -180.0f, 180.0f, "Turn %.0f\xc2\xb0", "turn", "Turn",
                "Turns the cross-section about the curve, in degrees.");
-    if (shown.profile != TubeShape::Profile::Round) {
-        slider("##tubetwist", &TubeShape::twist, -720.0f, 720.0f, "Twist %.0f\xc2\xb0", "twist", "Twist",
-               "Turns the cross-section a little more along the tube, so it has turned this many degrees by the far end: "
-               "twisted ribbons, beams and ropes.");
-        slider("##tubespin", &TubeShape::spin, -90.0f, 90.0f, "Spin %.0f\xc2\xb0", "spin", "Spin",
-               "Turns the cross-section steadily, this many degrees per tube radius of length: a screw thread, a barley "
-               "twist.");
-    }
-    if (shown.profile == TubeShape::Profile::Rope || shown.profile == TubeShape::Profile::Braid) {
-        const bool rope = shown.profile == TubeShape::Profile::Rope;
-        float n = tubeStrandsEdit_ > 0.0f ? tubeStrandsEdit_ : float(shown.strands);
-        ImGui::SetNextItemWidth(full);
-        if (ui::SliderInside("##tubestrands", &n, rope ? 1.0f : 2.0f, float(kTubeMaxStrands), tr("Strands %.0f"))) {
-            tubeStrandsEdit_ = std::round(n);
-            tubeLook_.strands = int(tubeStrandsEdit_);
+    const auto strandsRow = [&] { // (between Spin and Spread)
+        if (shown.profile == TubeShape::Profile::Rope || shown.profile == TubeShape::Profile::Braid) {
+            const bool rope = shown.profile == TubeShape::Profile::Rope;
+            float n = tubeStrandsEdit_ > 0.0f ? tubeStrandsEdit_ : float(shown.strands);
+            ImGui::SetNextItemWidth(full);
+            if (ui::SliderInside("##tubestrands", &n, rope ? 1.0f : 2.0f, float(kTubeMaxStrands), tr("Strands %.0f"))) {
+                tubeStrandsEdit_ = std::round(n);
+                tubeLook_.strands = int(tubeStrandsEdit_);
+            }
+            if (ImGui::IsItemDeactivated() && tubeStrandsEdit_ > 0.0f) {
+                if (active && int(tubeStrandsEdit_) != doc_.mesh.tube.strands) runCommand("tube_set", {{"strands", double(tubeStrandsEdit_)}});
+                tubeStrandsEdit_ = -1.0f;
+            }
+            ui::HelpText("Strands", nullptr,
+                         "How many strands the rope or braid has (a braid starts with two). One round strand is a spring; Spread opens it up.", kTubePath);
         }
-        if (ImGui::IsItemDeactivated() && tubeStrandsEdit_ > 0.0f) {
-            if (active && int(tubeStrandsEdit_) != doc_.mesh.tube.strands) runCommand("tube_set", {{"strands", double(tubeStrandsEdit_)}});
-            tubeStrandsEdit_ = -1.0f;
-        }
-        ui::HelpText("Strands", nullptr,
-                     "How many strands the rope or braid has (a braid starts with two). One round strand is a spring; Spread opens it up.", kTubePath);
-    }
-    if (shown.profile == TubeShape::Profile::Rope || shown.profile == TubeShape::Profile::Braid ||
-        shown.profile == TubeShape::Profile::Sleeve)
-        slider("##tubespread", &TubeShape::spread, 0.0f, 1.0f,
-               shown.profile == TubeShape::Profile::Sleeve ? "Wall %.2f" : "Spread %.2f", "spread",
-               shown.profile == TubeShape::Profile::Sleeve ? "Wall" : "Spread",
-               "Rope: how far apart the strands are (0.5: touching). Braid: how loose the weave is (0: strands packed together, 1: apart, long turns). Sleeve: how thick the wall is.");
+    };
+    drawTubeSpiral(full, shown, active, slider, preview, endPreview, strandsRow);
     slider("##tubetaper0", &TubeShape::taperStart, 0.0f, 1.0f, "Taper start %.2f", "taper_start", "Taper start",
            "How much of the length narrows to a point at the start (0: none, 1: all of it): horns, claws, spikes.");
     slider("##tubetaper1", &TubeShape::taperEnd, 0.0f, 1.0f, "Taper end %.2f", "taper_end", "Taper end",
            "How much of the length narrows to a point at the end (0: none, 1: all of it).");
+    float levels = tubeSubdivEdit_ >= 0.0f ? tubeSubdivEdit_ : float(shown.subdiv);
+    ImGui::SetNextItemWidth(full);
+    if (ui::SliderInside("##tubesubdiv", &levels, 0.0f, float(kTubeMaxSubdiv), tr("Subdivide %.0f"), ImGuiSliderFlags_AlwaysClamp)) {
+        tubeSubdivEdit_ = std::round(levels);
+        tubeLook_.subdiv = int(tubeSubdivEdit_);
+        preview([&](TubeShape& t) { t.subdiv = int(tubeSubdivEdit_); });
+    }
+    if (ImGui::IsItemDeactivated() && tubeSubdivEdit_ >= 0.0f) {
+        endPreview();
+        if (active && int(tubeSubdivEdit_) != doc_.mesh.tube.subdiv) runCommand("tube_set", {{"subdiv", double(tubeSubdivEdit_)}});
+        tubeSubdivEdit_ = -1.0f;
+    }
+    ui::HelpText("Subdivide", nullptr, "A denser tube while its points stay editable: each step halves the edges, so Bake gives a finer mesh.",
+                 kTubePath);
 }
 
 // With Draw Tube on a plain press always draws (even over a tube's dot); Shift, Ctrl or Alt grab the dots.

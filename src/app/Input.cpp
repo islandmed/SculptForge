@@ -153,6 +153,16 @@ void App::registerInputActions() {
         "Continuous on or off: while you hold the brush still on the model it keeps adding, 30 dabs a second "
         "(build up a bump without moving). Not for Move, Tendril or the drag strokes.",
         [this] { strokeContinuous_ = !strokeContinuous_; }, [this] { return strokeContinuous_; });
+    add("stroke.roll", "Roll stroke", ICON_LC_SCROLL, "Stroke", "",
+        "Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads "
+        "in one strip. Works with the Dots and Lazy Stroke types.",
+        [this] { alphaOptions_.roll = !alphaOptions_.roll; status_ = alphaOptions_.roll ? "Roll on: the alpha is laid along the stroke" : "Roll off"; },
+        [this] { return alphaOptions_.roll; },
+        [this] { return strokeType_ == StrokeType::Dots || strokeType_ == StrokeType::LazyMouse; }); // (a path to lay it along)
+    add("stroke.roll_width", "Roll stroke width follows pressure", ICON_LC_MOVE_HORIZONTAL, "Stroke", "",
+        "A harder press lays a wider strip.",
+        [this] { alphaOptions_.rollWidth = !alphaOptions_.rollWidth; },
+        [this] { return alphaOptions_.rollWidth; }, [this] { return alphaOptions_.roll; });
     add("color.switch", "Switch Color", ICON_LC_ARROW_LEFT_RIGHT, "Color", "V",
         "Swap the main and the secondary colour.", [this] { std::swap(doc_.paintColor, secondaryColor_); });
 
@@ -394,7 +404,7 @@ void App::registerViewActions() {
         [this] { setViewFigure(ViewFigureKind::Skull); },
         [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Skull); });
     add("view.figure_show", "Show View Figure", "", "View Figure: show the small head in the corner again.",
-        [this] { uiPrefs_.showViewFigure = true; }, [this] { return uiPrefs_.showViewFigure; });
+        [this] { setShowViewFigure(true); }, [this] { return viewFigureOn(); });
     add("view.figure_anvil", "Anvil", "", "View Figure: an anvil, made in SculptForge.",
         [this] { setViewFigure(ViewFigureKind::Anvil); },
         [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Anvil); });
@@ -659,6 +669,8 @@ void App::applyInputStyle() {
         {"visibility.hide_group", {"", "", "H"}},
         {"visibility.isolate_group", {"", "", "Shift+H"}},
         {"visibility.show_all", {"", "", "Alt+H"}},
+        // Grow visible also on Ctrl+Shift+X (a member's habit from other sculpting apps); Shrink has no second key: Ctrl+Shift+S is Save As.
+        {"visibility.grow_ring", {"Ctrl+] / Ctrl+Shift+X", "Ctrl+] / Ctrl+Shift+X", "Ctrl+]"}},
         {"visibility.delete_hidden", {"", "Ctrl+Shift+H", ""}}, // (Ctrl+H is View Mask; the Classic and Blender keys stay as they were)
     };
     for (const Keys& k : kKeys) actions_.setDefaultShortcut(k.id, k.keys[style]);
@@ -704,6 +716,7 @@ void App::keyNavStep(const std::string& id) { keyNavTap_[id] = kKeyNavTapSeconds
 // half second out runs alone; the registry counts the frames' time, a hitch counts as 0.1 s at most).
 void App::tickKeySequence(float dt) {
     actions_.setSequenceWindow(uiPrefs_.twoKeyWindow);
+    actions_.setTwoKeyShortcuts(uiPrefs_.twoKeyShortcuts);
     actions_.tick(std::min(dt, 0.1f));
 }
 
@@ -1175,6 +1188,10 @@ void App::drawInputSection() {
     ui::HelpText("Three fingers left/right: Intensity", nullptr,
                  "Drag three fingers right on the 3D view for a stronger brush, left for a weaker one.",
                  "Preferences > Input");
+    ui::Checkbox("Two-key shortcuts##input.two_key_shortcuts", &uiPrefs_.twoKeyShortcuts);
+    ui::HelpText("Two-key shortcuts", nullptr,
+                 "On: a key that is part of a two-key shortcut waits the Two-key window for its partner key. Off: every key with an action of its own runs the moment you press it, and two-key shortcuts work only on keys that do nothing alone.",
+                 "Preferences > Input");
     {
         ImGui::TextDisabled("%s", tr("Two-key window"));
         ImGui::SetNextItemWidth(-FLT_MIN);
@@ -1302,7 +1319,7 @@ void App::drawZIntensitySlider(const char* id) {
     const std::string name = heldIntensityName();
     float shown = value * 100.0f;
     ui::DefaultNextOf(value, 100.0f);
-    if (ui::SliderInside(id, &shown, 1.0f, 100.0f, (name + " %.0f").c_str()))
+    if (ui::SliderInside(id, &shown, 1.0f, 100.0f, p27_.barShortStrength ? "%.0f%%" : (name + " %.0f").c_str()))
         value = std::clamp(shown / 100.0f, 0.01f, 1.0f);
     ui::HelpTextKey(*this, name.c_str(), "ui.strength_popup",
                  smooth ? "How strongly Smooth works. Smooth keeps its own value: hold Shift to see and "
@@ -1607,7 +1624,7 @@ void App::airStrokeTo(float x, float y) {
             firstDab(x, y);
         }
     } else {
-        beginStroke(x, y, hit);
+        beginSurfaceStroke(x, y, hit, inputMods()); // (the Face group brush too: a press that began beside the model still picks or paints a group)
         if (drag_ == Drag::Orbit) drag_ = Drag::None; // (the active layer's weight is 0: never turn the view)
     }
 }

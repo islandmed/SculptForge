@@ -62,11 +62,12 @@ void maskBelowX(Mesh& m, float edge) {
 TEST(figure_pose_builds_one_light_mesh) {
     Document d = makeFigure();
     const size_t armTris = d.partMesh(0).triangleCount();
+    for (Part& p : d.parts) p.litsphere = 3; // (both in the same material of their own: the Pose Mesh wears it)
     const FigurePoseResult r = figurePoseBegin(d, 50000);
     CHECK(r.ok);
     CHECK(r.parts == 2);
     CHECK(figurePoseEditing(d));
-    CHECK(d.partCount() == 3);
+    CHECK(d.partCount() == 3 && d.activePartInfo().litsphere == 3);
     CHECK(d.mesh.triangleCount() < armTris);
     CHECK(d.mesh.triangleCount() <= 50000 + 2 * kFigurePosePartFloor);
     // One face group per source Part; the sources are hidden, the Pose Mesh shows.

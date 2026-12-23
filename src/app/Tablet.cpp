@@ -285,7 +285,8 @@ void App::handlePenEvent(const SDL_Event& e) {
         // End the stroke here rather than waiting for SDL's mouse button up: the pen may leave
         // proximity right after, and some drivers then never send it.
         // The same for a tip drag on the background (rotate / pan / zoom); a side button's view drag goes on.
-        if (drag_ != Drag::None && dragFromPen_ && !penNavButton_) onMouseUp();
+        // (A press still waiting for the last stroke has no drag yet: its release waits with it.)
+        if (((drag_ != Drag::None && dragFromPen_) || (holdingPointer_ && lastInputPen_)) && !penNavButton_) onMouseUp();
         ++penDiag_.up;
         penTouching_ = penEraser_ = false;
         penTracker_.touchUp();
@@ -308,6 +309,10 @@ void App::handlePenEvent(const SDL_Event& e) {
             if (!penTracker_.sample(e.paxis.value)) ++penDiag_.lostSamples;
             penDiag_.sampled(penTracker_.raw(), penTouching_);
             if (drag_ == Drag::Stroke && firstDabPending_ && penTracker_.readyForFirstDab()) firstDab(lastX_, lastY_);
+            // (a waiting press: its first pressure arrives after it, keep it with the press)
+            if (holdingPointer_ && !heldPointer_.empty() && heldPointer_.back().kind != HeldPointer::Up && penTracker_.readyForFirstDab() &&
+                !heldPointer_.back().pen.readyForFirstDab())
+                heldPointer_.back().pen = penTracker_;
         } else {
             ++penDiag_.otherAxes;
             if (e.paxis.axis == SDL_PEN_AXIS_XTILT || e.paxis.axis == SDL_PEN_AXIS_YTILT) {
@@ -558,7 +563,8 @@ void App::firstDab(float x, float y) {
         beginMaskStamp(x, y); // the stamp types of a mask stroke (PanelMasking.cpp)
         return;
     }
-    if (asyncStroke_) dabQueue_.push({x, y, lastStrokePressure_, true}); // the solver thread places it (AsyncStroke.cpp)
+    if (rollStroke_) rollTiler_.begin(x, y, lastStrokePressure_); // Roll: the strip begins here (core/RollStroke.h)
+    else if (asyncStroke_) dabQueue_.push({x, y, lastStrokePressure_, true}); // the solver thread places it (AsyncStroke.cpp)
     else dabAt(x, y, lastStrokePressure_, true);
 }
 

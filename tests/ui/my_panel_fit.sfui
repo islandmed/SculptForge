@@ -1,0 +1,39 @@
+# The key's My Panel window is as tall as what it holds until the member sizes it (PanelMyPanel.cpp): fold or unfold a section in it and
+# it follows (no empty band under a folded section, no scrollbar over an unfolded one), and it settles at once (no flicker).
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar
+run new_sphere subdivisions=3
+click "Edit##palette.edit"
+click "My Panel...##edit.mypanel"
+hold shift
+click "My Panel/##totray"
+hold none
+hold alt
+drag_to "Wire##view.wire" "My Panel/##totray" 0 100
+drag_to "Orthographic##view.ortho" "My Panel/##totray" 0 100
+hold none
+click "Parts##tool.part"
+hold alt
+drag_to "Masking##tool.masking" "My Panel/##totray" 0 100
+hold none
+expect_value mypanel_entries == 3
+# Folded in the docked panel (the fold is shared): the window opens short.
+click "Masking##mypanel.section.tool.masking"
+wait 0.2
+key f4
+wait 0.6
+expect_value mypanel_floating == 1
+remember mypanel_floating_h folded
+shot folded
+# Unfolded in the window: it grows to hold the section (up to 70 % of the view), without a scrollbar over a short section.
+click "Masking##mypanel.section.tool.masking"
+wait 0.6
+expect_value mypanel_floating_h > $folded
+watch_layout 1
+expect_value layout_flips == 0
+shot unfolded
+# Folded again: it shrinks back.
+click "Masking##mypanel.section.tool.masking"
+wait 0.6
+expect_value mypanel_floating_h == $folded
+watch_layout 1
+expect_value layout_flips == 0

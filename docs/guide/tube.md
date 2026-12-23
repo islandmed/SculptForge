@@ -85,11 +85,26 @@ Beside **Circle**, **Square**, **Triangle** and **Ribbon**, four profiles build 
 **Corner** (with Square) rounds the square's corners: 0 keeps them sharp, 1 makes the section a circle. Ribbon's
 **Thickness** sets how flat it is, down to a thin strap.
 
-For any profile but Circle, **Twist** turns the cross-section a set number of degrees from the start to the end, and
+For any profile but Circle, tick **Spiral** to see **Twist**, **Spin** and **Spread** together (unticking it takes the
+twist and spin off again). **Twist** turns the cross-section a set number of degrees from the start to the end, and
 **Spin** turns it steadily, so many degrees per tube radius of length (a screw thread). **Spread** sets a rope's
 strands (0.5: touching) and a braid's weave (0: the strands packed together, touching, a tight rope; 1: wide apart
 with long turns), and for a sleeve how thick the wall is. **Strands** sets how many strands a rope or braid has, 1 to
 8 (3 for a rope, 2 for a braid to begin with).
+
+**Along the tube** says where those three take their values:
+
+- **Whole tube**: one value for all of it.
+- **Start and end**: a value for each end (**Twist at start**, **Twist at end** and so on), blending evenly between.
+  A braid can start tight and open out, or a ribbon can turn one way at the start and another at the end.
+- **Each point**: select one or more points and set **Point twist**, **Point spin** and **Point spread** for them; the
+  tube blends from each point to the next.
+
+Changing between them keeps the tube looking as it did. Scripts: `along=whole|ends|points`, `twist_end`, `spin_end`,
+`spread_end` on `tube_set`, and `twist`, `spin`, `spread` on `tube_set_point`.
+
+**Subdivide** (0 to 3) makes the tube denser while its points are still editable, each step halving the edges, so
+**Bake** gives a finer mesh to sculpt. Scripts: `subdiv` on `tube_set`.
 
 A braid's round strands twist over and under each other, so more strands make a thicker cord. A rope of one strand is
 a **spring**: **Spread** opens the coils, and **Spin** changes how tightly it winds. **Taper** narrows strands and
@@ -112,6 +127,11 @@ studs, stitches, rivets, fence posts. Add the Part you want repeated first (a si
   other way. Example: on 4 copies, Turn 30 turns them 0, 30, 60 and 90 degrees, and Twist along 120 turns them 15, 45,
   75 and 105 (each at the middle of its stretch); with 8 copies Twist along 120 still ends near 120, while Turn 30 would
   reach 210. Both add up when set together. A cube looks the same every 90 degrees, so use a flat or lopsided Part to see them.
+- **Rotate X**, **Rotate Y** and **Rotate Z** turn every copy about its own axes by that many degrees: X is along the
+  curve (the same turn for every copy, where Turn adds up copy by copy), Y and Z are across it (tilt a piece up, swing it
+  sideways). Tick **Vary along curve** and each gets an end value too: the copies ramp smoothly from the start angle to the
+  end angle along the curve, for example a row of feathers that fan out from 0 to 60 degrees. Scripts: `rot_x`, `rot_y`,
+  `rot_z`, `vary`, `rot_end_x`, `rot_end_y`, `rot_end_z` on `tube_repeat` and `tube_repeat_set`.
 - **Size** scales the copies and **Size at the end** tapers them (or grows them) towards the end of the curve; spacing
   follows their size, so a taper packs the small ones closer. **Follow thickness** also sizes them with the curve's point
   radii: Ctrl-drag a dot to set its radius and the copies there grow or shrink with it.
@@ -177,10 +197,15 @@ selected Part is a mesh and the scene has a Curve or Tube Part.
 |---|---|
 | **Width** | How wide the brush is, in thicknesses of the curve. A point made thicker or thinner (<kbd>Ctrl</kbd>+drag its dot, or its **Radius**) widens or narrows the stroke there |
 | **Spacing** | How far apart the stamps are, in brush radii. Left at the start, the brush's own spacing is used. **2** puts one stamp after another, edge to edge (see below) |
+| **Whole stamps** | Rounds the spacing so a whole number of stamps covers the curve end to end (see below) |
 | **Follow thickness** | The brush presses as hard as the curve is thick there, so a curve that thins out fades the stroke |
 | **Invert** | Carve instead of build, as holding <kbd>Alt</kbd> does while sculpting |
 
-**A repeating pattern from an alpha.** Pick the alpha first (the **Alpha** menu); each dab stamps it, turned so its top points along the curve and lying on the surface. **Width** sets the size of a stamp (the curve's thickness times Width), and **Spacing** how far apart the stamps are: the brush's own spacing overlaps them into one blurred band, **Spacing 2** lays them edge to edge, so a stitch, rivet or scale alpha repeats along the line. The alpha's **Tile** option repeats it inside each stamp; its Angle and Jitter don't apply here.
+**A repeating pattern from an alpha.** Pick the alpha first (the **Alpha** menu); each dab stamps it, lying on the surface. **Width** sets the size of a stamp (the curve's thickness times Width), and **Spacing** how far apart the stamps are: the brush's own spacing overlaps them into one blurred band, **Spacing 2** lays them edge to edge, so a stitch, rivet or scale alpha repeats along the line. Tick **Whole stamps** and the spacing is rounded to the nearest that fits a whole number of stamps over the curve, so the pattern starts and ends clean at both ends. The alpha's **Tile** option repeats it inside each stamp.
+
+The alpha's own turn applies too, as it does in a stroke on the model: with **Follow stroke direction** on, each stamp's top points along the curve; with it off the stamps keep one direction (up, laid on the surface). **Angle** turns them by a fixed amount either way, and **Angle jitter** by a random amount per stamp (the same each time you press Apply, so a stroke that follows its curve is the one it replaces).
+
+**Roll stroke.** Tick **Roll stroke** (the same switch as in **Sculpt > Stroke**) and the alpha is laid along the curve as one continuous strip: each stamp is one whole alpha, its top along the curve, edge to edge with the next (Spacing is not used, and Follow stroke direction and the jitters do not apply). The first stamp begins at the curve's end; with **Whole stamps** the stamps share the curve out equally, so a seam, zip or tread starts and ends clean. Use an alpha that repeats from top to bottom, such as **Stitch Strip**. A tight bend (a curve that turns more than about 30 degrees in one stamp's length) shows a small wedge between stamps: use a narrower **Width**.
 
 The brush's own **Intensity** sets the strength, and **Symmetry** strokes the mirror side too (a curve drawn with
 symmetry does that by itself).
@@ -202,7 +227,7 @@ hairline, it shows again to say where the stroke runs. Selected, its dots and li
 it. Turn it off to see the curve all the time, or hide it yourself with its eye in **Parts**.
 
 From a script: `curve_stroke curve="Curve" brush=Crease width=1.5 strength=0.6` (`follow_thickness=true`,
-`invert=true`, `radius=` for a fixed size in scene units, `spacing=2` for stamps edge to edge, `reapply=false` to add a stroke without putting the last
+`invert=true`, `radius=` for a fixed size in scene units, `spacing=2` for stamps edge to edge, `fit=true` for a whole number of stamps, `alpha_follow=false`, `alpha_angle=` and `alpha_jitter=` (degrees) for the alpha's turn, `reapply=false` to add a stroke without putting the last
 one back). After moving points with `tube_set_point`, `curve_reapply curve="Curve" join=true` makes the last stroke
 again along the new line, as one undo step with the move.
 
@@ -248,6 +273,11 @@ points instead of the whole mesh: the gizmo sits on their centre, an arrow drag 
 turns them about the centre, a ball scales their spread and their thickness. One selected point: Move places it
 exactly, Scale sets its thickness. No selection: the gizmo moves the whole curve. The tube follows live, each drag
 is one undo step, and the points stay editable afterwards (the Transform panel's numbers work the same way).
+
+**Thickness** scales the selected points' radii by one factor (all of them with none selected), so the differences
+between them stay. **Set radius** gives them one exact radius instead: drag the field, or double-click it and type a
+value. It works on a selection of several points (the field shows their average), and one undo step brings the old radii
+back. From a script: `tube_set_point indices="1 2 3" radius=0.05`.
 
 **Snap points to surface** puts the selected points (or all of them) on the nearest surface of the other Parts: a curve lies
 on it, a tube half sunk in, so a line drawn in the air drops onto the model. With **Snap to surfaces** on, a curve's
@@ -310,6 +340,13 @@ editing them is refused (undo the change, or bake it as it is).
 **Bake** turns the active Tube Part into a plain mesh to sculpt, in quads, with one face group for the body and one
 for each end. Tick **Even edges** first to bake it in triangles of one size instead, ready for
 [dynamic topology](dynamic-topology.md). Undo brings the points back.
+
+**Bake low-poly quads** (under **Rings** and **Segments**) makes a coarse mesh of pure quads you choose the size of:
+**Rings** bands along the curve, each of **Segments** quads round it, so 6 rings of 8 segments is exactly 48 quads. The
+rings are evenly spaced along the curve and follow its cross-section, Turn, Twist and taper; every band is its own
+Face group (the first at the start of the curve), so you can select one section and move it with the gizmo. The ends are
+left open (fill them afterwards if you need a closed model); a closed loop wraps round and has no ends. Undo brings the tube back. From a
+script: `tube_bake low_poly=true rings=6 segments=8`.
 
 **Result > Merge** skips the Tube Part: each stroke goes straight into the active Part as one undo step, with even
 edges close to that Part's own edge length, so dynamic topology carries on smoothly across it. A Part with

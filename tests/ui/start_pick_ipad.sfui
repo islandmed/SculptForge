@@ -1,0 +1,33 @@
+# cold
+# The first start's interface choice on an iPad landscape (1366x1024, fingers): two cards, a tap picks, nothing is blocked; the 2027 preview is clear of everything once picked.
+env SF_FIRST_MOVES 1
+env SF_START_PICK 1
+touch_display 2732 2048 100
+ui_scale auto
+safe_area 0 24 0 20
+wait 0.6
+expect_value triangles > 0
+expect_value start_pick == 1
+expect_value start_bar == 0
+expect_value preview2027 == 0
+expect_text Pick your interface
+expect_text Suggested
+expect_text Change it any time in Preferences > Interface.
+expect "##startpick.classic"
+expect "##startpick.2027"
+shot 01_pick
+# (Nothing is blocked: the card is a small window, the desktop script strokes through it; the rest of the view takes fingers as ever.)
+# The 2027 preview (the suggested one): one tap; the question follows, the panels sit clear of the question and the hint (p27_clear).
+touch_tap "##startpick.2027"
+wait_idle 30
+expect_value start_look == 1
+expect_value preview2027 == 1
+expect_value start_pick == 0
+expect_value start_bar == 0            # (the card was the one question: nothing else is asked, the hint line teaches)
+expect_value p27_clear == 1
+shot 02_picked_2027
+restart
+wait 0.6
+expect_value start_look == 1
+expect_value preview2027 == 1
+expect_value start_pick == 0

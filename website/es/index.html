@@ -19,7 +19,7 @@
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/">
   <meta property="og:locale" content="es_ES">
   <link rel="stylesheet" href="../i18n.css?v=3">
-  <script>window.SF_T={"Android: coming to Google Play": "Android: próximamente en Google Play", "{button} for {os}": "{button} para {os}", "By {name}.": "Por {name}.", "See the challenge on Discord": "Ver el reto en Discord", "{title} by {name}.": "{title} por {name}.", "Shared with permission.": "Compartido con permiso.", "askNK's video review of SculptForge": "Reseña en video de SculptForge por askNK", "Close": "Cerrar", "Your download is starting. It's free, and it stays free.": "Tu descarga está empezando. Es gratis y seguirá siendo gratis.", "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "Los miembros financian el trabajo. $5 al mes o $48 al año: votas qué se construye después.", "See what members get →": "Ver qué reciben los miembros →"}</script>
+  <script>window.SF_T={"Android: being prepared for Google Play": "Android: en preparación para Google Play", "{button} for {os}": "{button} para {os}", "By {name}.": "Por {name}.", "See the challenge on Discord": "Ver el reto en Discord", "{title} by {name}.": "{title} por {name}.", "Shared with permission.": "Compartido con permiso.", "askNK's video review of SculptForge": "Reseña en video de SculptForge por askNK", "Close": "Cerrar", "Your download is starting. It's free, and it stays free.": "Tu descarga está empezando. Es gratis y seguirá siendo gratis.", "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "Los miembros financian el trabajo. $5 al mes o $48 al año: votas qué se construye después.", "See what members get →": "Ver qué reciben los miembros →"}</script>
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -52,7 +52,7 @@
   <meta property="og:url" content="https://sculptforge.app/es/">
   <link rel="canonical" href="https://sculptforge.app/es/">
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.17", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.23", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
   </script>
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
@@ -92,9 +92,9 @@
 
   <main id="top">
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
-    <aside class="news-bar" data-version="0.16.17" aria-label="Última versión">
+    <aside class="news-bar" data-version="0.16.23" aria-label="Última versión">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="../guide/whats-new.html#version-01617"><span class="news-pill">Nuevo</span><span class="news-bar-text">Una cabeza paramétrica para empezar, posar todas las Partes con movimientos de pincel, una vista previa de Boolean mientras arrastras, además de opciones de render para Blender y búsqueda en la Ayuda</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="../guide/whats-new.html#version-01623"><span class="news-pill">Nuevo</span><span class="news-bar-text">Voxel Remesh ahora baja hasta la Resolución 4 para empezar con pocas caras, y se corrigen los agujeros en el centro de Quad Remesh con Simetría y un Objetivo alto</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="Cerrar este aviso">&times;</button>
       </div>
     </aside>
@@ -117,20 +117,20 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <!-- hero-news:end -->
           <h1 id="h1">Esculpe <em>libre.</em></h1>
           <p class="ha-sub">Hecha por artistas, para artistas.</p>
-          <p class="ha-what">Gratis para Windows, macOS y Linux. Android en Google Play para miembros.</p>
+          <p class="ha-what">Gratis para Windows, macOS y Linux. SculptForge para Android se está preparando para Google Play.</p>
           <div class="ctas ha-ctas">
             <a class="btn primary big" id="dl-main" href="#download" data-label="Descargar gratis">Descargar gratis</a>
             <a class="btn big" href="how-its-built.html">Cómo se crea SculptForge</a>
           </div>
-          <div class="plat-row ha-row" role="group" aria-label="Descarga para tu plataforma"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>Instalador</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon e Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage, .deb, .rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play, para miembros</span></a></div>
+          <div class="plat-row ha-row" role="group" aria-label="Descarga para tu plataforma"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>Instalador</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon e Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage, .deb, .rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play, en preparación</span></a></div>
         </div>
       </div>
     </section>
     <div class="wrap">
       <div class="ha-picker" aria-labelledby="pk-t">
-        <div><h2 id="pk-t">Descargar SculptForge</h2><p>Gratis para Windows, macOS y Linux. Android: próximamente en Google Play para miembros (prueba gratuita de 7 días).</p></div>
+        <div><h2 id="pk-t">Descargar SculptForge</h2><p>Gratis para Windows, macOS y Linux. SculptForge para Android se está preparando para Google Play.</p></div>
         <p style="text-align:right"><a href="../guide/first-sculpt.html">¿Empiezas en la escultura 3D? Comienza con la guía de tu primera escultura →</a></p>
-        <div class="plat-row" role="group" aria-label="Descarga para tu plataforma"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>Instalador</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon e Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage, .deb, .rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play, para miembros</span></a></div>
+        <div class="plat-row" role="group" aria-label="Descarga para tu plataforma"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>Instalador</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon e Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage, .deb, .rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play, en preparación</span></a></div>
       </div>
     </div>
     <section class="ha-head" id="parametric-head" aria-labelledby="ph-t">
@@ -184,12 +184,12 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <!-- whats-new:start (tools/guide/build_site.py writes this from docs/guide/whats-new.md: edit that) -->
         <p class="section-lede"><a href="../guide/whats-new.html">Todo lo que cambió</a> · <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">registro de cambios</a></p>
         <div class="wn-home">
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01617"><div class="wn-card-body"><h3>Empieza con una cabeza paramétrica <small>nuevo en 0.16.17</small></h3><ul><li>Empieza con una cabeza paramétrica</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01616"><div class="wn-card-body"><h3>Un primer inicio más tranquilo <small>nuevo en 0.16.16</small></h3><p>Un primer inicio más tranquilo, una línea de ayuda y un Suave más estable en modelos densos</p><ul><li>Un primer inicio más tranquilo</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01615"><div class="wn-card-body"><h3>Vista de silueta <small>nuevo en 0.16.15</small></h3><p>Vista de silueta, un botón de cambio de morph y órbita fluida en modelos grandes</p><ul><li>Vista de silueta y ángulos de cámara guardados</li><li>Botón de cambio de morph</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01623"><div class="wn-card-body"><h3>Voxel Remesh desde la Resolución 4, Corrección de Quad Remesh con Simetría <small>nuevo en 0.16.23</small></h3><ul><li>Voxel Remesh desde la Resolución 4</li><li>Corrección de Quad Remesh con Simetría</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01622"><div class="wn-card-body"><h3>Más de 50 materiales nuevos, La Cabeza paramétrica conserva tus controles <small>nuevo en 0.16.22</small></h3><p>Más de 50 materiales nuevos para tu escultura, y una Cabeza paramétrica guardada se abre con los controles donde los dejaste</p><ul><li>Más de 50 materiales nuevos</li><li>La Cabeza paramétrica conserva tus controles</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01621"><div class="wn-card-body"><h3>Android conserva tu escultura <small>nuevo en 0.16.21</small></h3><p>En Android tu escultura se guarda en cuanto cambias de app y vuelve tal como estaba</p><ul><li>Android conserva tu escultura</li></ul></div></a></article>
         </div>
         <div class="wn-home-groups">
-          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01614"><h3>0.16.0 a 0.16.14</h3><ul></ul><span>Todos los cambios →</span></a>
+          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01620"><h3>0.16.0 a 0.16.20</h3><ul></ul><span>Todos los cambios →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-015x"><h3>0.15.x</h3><ul><li>Matrices</li></ul><span>Todos los cambios →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-014-and-earlier"><h3>0.14 y anteriores</h3><ul><li>Modo polígono</li><li>Booleanos entre Piezas</li><li>Las teclas de paneo y zoom vuelven a funcionar</li><li>Prendas y tela</li></ul><span>Todos los cambios →</span></a>
         </div>
@@ -210,7 +210,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <li><a class="ha-card" href="../guide/garments.html"><span class="t"><strong>Prendas y tela</strong>Patrones de costura a tamaño real, moldeados con un pincel de tela.</span></a></li>
           <li><a class="ha-card" href="../guide/brush-lab.html"><span class="t"><strong>Pinceles con IA opcionales</strong>Describe un pincel con palabras y Brush Lab lo crea. Tu propio proveedor, sin cuenta, y un solo interruptor desactiva la IA.</span></a></li>
         </ul>
-        <p class="stand-foot" style="margin-top:26px;color:var(--muted)">Gratuito y de código abierto (GPL v3) en Linux, macOS y Windows; Android en Google Play para miembros. <a href="../guide/whats-new.html">Una nueva versión cada pocos días →</a></p>
+        <p class="stand-foot" style="margin-top:26px;color:var(--muted)">Gratuito y de código abierto (GPL v3) en Linux, macOS y Windows; Android se está preparando para Google Play. <a href="../guide/whats-new.html">Una nueva versión cada pocos días →</a></p>
         <p style="margin:8px 0 0;color:var(--muted)">¿Prefieres sin IA? Desactiva todas las funciones de IA en <strong>Preferencias &gt; IA</strong>. <a href="ai.html">Acerca de las herramientas de IA</a></p>
       </div>
     </section>
@@ -390,7 +390,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>Descargar</h2>
-        <p class="section-lede">Versión 0.16.17. Todas las compilaciones provienen de la <a href="https://github.com/islandmed/SculptForge/releases/latest">última versión en GitHub</a>, con sumas de comprobación SHA-256. Gratis para siempre; la <a href="support.html">membresía</a> añade compilaciones anticipadas (a partir de SculptForge 2027, cada versión unas dos semanas antes), además de Peticiones de miembros, voto en la hoja de ruta y créditos.</p>
+        <p class="section-lede">Versión 0.16.23. Todas las compilaciones provienen de la <a href="https://github.com/islandmed/SculptForge/releases/latest">última versión en GitHub</a>, con sumas de comprobación SHA-256. Gratis para siempre; la <a href="support.html">membresía</a> añade compilaciones anticipadas (a partir de SculptForge 2027, cada versión unas dos semanas antes), además de Peticiones de miembros, voto en la hoja de ruta y créditos.</p>
         <div class="downloads">
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe">
             <strong>Windows</strong><span>10 / 11 · instalador (.exe)</span></a>
@@ -409,7 +409,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <a class="dl" href="https://github.com/islandmed/SculptForge/tree/main/packaging/arch">
             <strong>Arch Linux</strong><span>PKGBUILD · <code>makepkg -si</code></span></a>
           <a class="dl" id="android" href="support.html">
-            <strong>Android: próximamente en Google Play</strong><span>Para miembros (prueba gratuita de 7 días) · tabletas, teléfonos y Chromebooks</span></a>
+            <strong>Android: en preparación para Google Play</strong><span>Aún no está en Google Play · tabletas, teléfonos y Chromebooks</span></a>
           <a class="dl vfx-dl" href="https://github.com/islandmed/SculptForge/releases/latest">
             <strong>VFX Reference Platform</strong><span>CY2026 (Rocky 8) y CY2027 (Rocky 9) · .tar.gz con módulo de Python</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/blob/main/docs/studios.md#deploying-with-rez">
@@ -417,8 +417,8 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         </div>
         <p class="fine">Cada botón descarga la versión más reciente. <a href="https://github.com/islandmed/SculptForge/tree/main/install#install-sculptforge">Todas las descargas</a> (ARM64, instalación en un comando) · en macOS también <code>brew install --cask islandmed/tap/sculptforge</code> · <a href="https://github.com/islandmed/SculptForge/releases">versiones anteriores</a>.</p>
         <p class="fine">La interfaz está disponible en English, Deutsch, Español, Français, Italiano, Português (Brasil), 日本語, 한국어, Русский, 简体中文 y 繁體中文 (Editar &gt; Preferencias &gt; Interfaz &gt; Idioma; se inicia en el idioma de tu equipo si SculptForge lo incluye). <a href="../getting-started-ja.html" hreflang="ja" lang="ja">日本語のはじめ方</a>.</p>
-        <p class="fine"><strong>Android: próximamente en Google Play para miembros (prueba gratuita de 7 días).</strong></p>
-        <p class="fine">Gestores de paquetes: Homebrew ya está activo; winget y Omarchy están en revisión; el paquete de AUR está listo pero aún sin publicar; los repositorios de apt y dnf están en desarrollo. Estado: <a href="../guide/installing.html">Guía de instalación</a>.</p>
+        <p class="fine"><strong>SculptForge para Android se está preparando para Google Play. Hasta que su ficha sea pública, no hay nada que descargar allí.</strong></p>
+        <p class="fine">Gestores de paquetes: Homebrew y winget ya están activos; Omarchy está en revisión; el paquete de AUR está listo pero aún sin publicar; los repositorios de apt y dnf están en desarrollo. Estado: <a href="../guide/installing.html">Guía de instalación</a>.</p>
         <p class="fine">Las compilaciones aún no tienen firma de código. La firma de código de Windows mediante SignPath Foundation está en configuración (<a href="../code-signing.html">Política de firma de código</a>).</p>
         <p class="fine">En macOS, haz clic derecho en la app y elige <em>Abrir</em> la primera vez. En Windows, si aparece SmartScreen, selecciona <em>Más información → Ejecutar de todas formas</em>. También puedes <a href="https://github.com/islandmed/SculptForge#building">compilar desde el código fuente</a>.</p>
       </div>
@@ -496,7 +496,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       if (!p) return;
       ["dl-main", "dl-main-2"].forEach(function (id) {
         var b = document.getElementById(id); if (!b) return;
-        b.textContent = os === "android" ? sft("Android: coming to Google Play") : sft("{button} for {os}", { button: b.dataset.label, os: names[os] }); b.href = p.getAttribute("href");
+        b.textContent = os === "android" ? sft("Android: being prepared for Google Play") : sft("{button} for {os}", { button: b.dataset.label, os: names[os] }); b.href = p.getAttribute("href");
       });
     })();
     // Challenge winners: from challenge-winners.json (month, theme, name, image, Discord post); hidden while the file has none.

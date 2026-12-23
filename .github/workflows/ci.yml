@@ -3,8 +3,11 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['website/stats/*.json'] # the hourly numbers: no run, so they can't take a landing's place in the queue either
   pull_request:
     types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: '41 7 * * *' # the nightly full matrix on main's tip (the default branch: a schedule runs there only)
   workflow_dispatch:
     inputs:
       full:
@@ -15,10 +18,18 @@ on:
 permissions:
   contents: read
 
-# A newer push cancels a branch's run, but never main's: a commit's finished run on main is what the next commits reuse
-# (a release bump right after a merge reused nothing when the bump cancelled its parent's run, 0.10.10).
+# Two tiers (docs/testing-flow.md "Fast tier and full matrix", cto 12-19). A pull request push runs the FAST tier: Linux x86_64
+# and the trademark gate, nothing else (T0, t0.yml, is the per-push verdict: one job). The FULL matrix (Windows, macOS, ARM64,
+# the oldest Linux headers, VFX Reference Platform, Blender add-on) runs on a push to main (the rolling run), the nightly schedule,
+# a dispatch, a pull request labelled `full-ci`, and automatically on a pull request whose diff touches platform paths
+# (tools/ci/platform_paths.txt: CMakeLists.txt, cmake/, packaging/, third_party/, .github/, the window/GL/SDL files, any
+# _WIN32/__APPLE__/__ANDROID__ line). A tree some earlier run already passed in full is not run again (tools/ci/full_reuse.py).
+# Concurrency: a newer push cancels a branch's run, never main's (cto and merge-0106 12-19: every main run that started finishes its
+# full matrix, because the daily cut and scripts/release.sh wait_run read it; a commit's finished run is also what a release bump reuses).
+# The group still keeps only ONE waiting main run (GitHub replaces a waiting run by the newer one), so a burst of merges runs the first
+# and the newest sha, not every one. The nightly has a group of its own, so a push never cancels it.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Compiler cache (ccache). Every job compiles through ccache and starts from the newest cache of the same job; ccache
@@ -41,7 +52,7 @@ concurrency:
 # Runners: repository variables SF_RUNNER_LINUX, SF_RUNNER_LINUX_ARM, SF_RUNNER_MAC, SF_RUNNER_WIN name other runners
 # for the build and test jobs (unset: GitHub's standard ones); the jobs that read the repository's change list stay on
 # GitHub's runners. No job here gets a secret.
-# The release packages are built by packages.yml (on pushes to main), the Flatpak check for pull requests is flatpak.yml.
+# The release packages are built by packages.yml (on pushes to staging, nightly on main), the Flatpak check for pull requests is flatpak.yml.
 
 jobs:
   # Site-lane changes (every file on tools/ci/site_lane.txt) skip the build and test jobs on every event, the merge
@@ -58,8 +69,10 @@ jobs:
       contents: read
       actions: read # the staging run this commit may reuse
     outputs:
-      code: ${{ steps.diff.outputs.code }}
+      code: ${{ steps.reuse.outputs.reused != '' && 'false' || steps.diff.outputs.code }} # (a tree that passed in full already: nothing builds)
       full: ${{ steps.diff.outputs.full }}
+      wide: ${{ steps.diff.outputs.wide }}
+      reused: ${{ steps.reuse.outputs.reused }}
       vfxpy: ${{ steps.diff.outputs.vfxpy }}
       matrix: ${{ steps.t0.outputs.matrix || steps.diff.outputs.matrix }}
       t0_run: ${{ steps.t0.outputs.t0_run }}
@@ -77,7 +90,7 @@ jobs:
         {"name":"Windows","key":"windows","shard":4,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         with: { fetch-depth: 20 } # the pushed range, for the paperwork check below; a dispatch: the commit's tree, for the T0 reuse below
       - id: diff
         env:
@@ -87,12 +100,16 @@ jobs:
           BEFORE: ${{ github.event.before }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          FULL: ${{ github.ref == 'refs/heads/main' || inputs.full == true || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          FULL: ${{ github.ref == 'refs/heads/main' || github.event_name == 'schedule' || inputs.full == true || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: |
-          echo "full=$FULL" | tee -a "$GITHUB_OUTPUT"
-          printf 'matrix={"include":%s}\n' "$MATRIX" | tee -a "$GITHUB_OUTPUT" # (the whole matrix; the step below may drop jobs)
           base=$BASE
           [ "$EVENT" = push ] && base=$BEFORE
+          # Main: everything since the last main commit whose run passed. The push before may be untested (its waiting run was replaced by this
+          # one) or red, and a docs or site push on top of it would pass without a test. No answer: no base, everything runs.
+          if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            base=$(python3 -I tools/ci/full_reuse.py --last-green) || base=""
+            echo "::notice::compared with ${base:-nothing (no passed run found): everything runs}"
+          fi
           code=true
           # A dispatch (the merge queue's staging batch, scripts/merge-queue.sh) is diffed against main.
           [ "$EVENT" = workflow_dispatch ] && base=main
@@ -128,6 +145,65 @@ jobs:
           vfxpy=false
           grep -qE '^(tests|tools|scripts)/.*\.py$' <<< "${files:-}" && vfxpy=true
           echo "vfxpy=$vfxpy" | tee -a "$GITHUB_OUTPUT"
+          # The tier (see the top of this file). Only a pull request can still be the fast tier; everything else is the full matrix.
+          # A platform path (tools/ci/platform_paths.txt, read from the base, never from the change: a pull request can't narrow it
+          # for its own run) or a platform macro line in the diff makes a pull request full too. A change list the compare API
+          # couldn't give (300+ files, or an error) is the widest case: full.
+          if [ "$EVENT" = pull_request ] && [ "$FULL" != true ]; then
+            plat=$(gh api "repos/$REPO/contents/tools/ci/platform_paths.txt?ref=$BASE" -H 'Accept: application/vnd.github.raw' 2>/dev/null | grep -v -e '^#' -e '^[[:space:]]*$') || plat=""
+            [ -n "$plat" ] || plat='^(CMakeLists\.txt|cmake/|packaging/|third_party/|\.github/)' # (a base from before the list)
+            plat_in=$(grep -v -e '^[-+]' <<< "$plat") # (the '-' and '+' lines are read by platform_filter.py below; an old base has none)
+            # A '-' line of the list skips licence, notice, readme, text and json files of third_party unless CMake names them, and a
+            # CMakeLists.txt diff that only registers tests or comments is skipped too: tools/ci/platform_filter.py (read from the base like
+            # the list; no copy there yet, or any error of it: every match counts, as before).
+            plat_left=$(grep -E -f <(echo "$plat_in") <<< "${files:-}" | head -50) || plat_left=""
+            if [ -n "$plat_left" ] &&
+               gh api "repos/$REPO/contents/tools/ci/platform_filter.py?ref=$BASE" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/platform_filter.py" 2>/dev/null &&
+               printf '%s\n' "$plat" > "$RUNNER_TEMP/plat.txt" && printf '%s\n' "$files" > "$RUNNER_TEMP/files.txt"; then
+              fargs=("$RUNNER_TEMP/plat.txt" "$RUNNER_TEMP/files.txt")
+              # CMake's own text at the base: the top CMakeLists.txt, then every other CMakeLists.txt and *.cmake of the tree (one tree call,
+              # recursive; a third_party/<lib>/CMakeLists.txt names its own data files), each after a '@@@ <path>' line. A truncated tree or
+              # any failed fetch: no text, so every skipped path counts (fail closed).
+              if cm=$(gh api "repos/$REPO/git/trees/$BASE?recursive=1" --jq 'if .truncated then error("truncated") else .tree[] | select(.type == "blob") | .path | select(test("(^|/)CMakeLists\\.txt$|\\.cmake$")) end' 2>/dev/null) &&
+                 gh api "repos/$REPO/contents/CMakeLists.txt?ref=$BASE" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/cmake.txt" 2>/dev/null; then
+                for c in $(grep -vx 'CMakeLists.txt' <<< "$cm"); do
+                  { echo "@@@ $c"; gh api "repos/$REPO/contents/$c?ref=$BASE" -H 'Accept: application/vnd.github.raw'; } >> "$RUNNER_TEMP/cmake.txt" 2>/dev/null || { rm -f "$RUNNER_TEMP/cmake.txt"; break; }
+                done
+                if [ -f "$RUNNER_TEMP/cmake.txt" ]; then fargs+=(--cmake-text "$RUNNER_TEMP/cmake.txt"); fi
+              fi
+              if gh api "repos/$REPO/compare/$base...$HEAD" --jq '.files[] | select(.filename == "CMakeLists.txt") | .patch // empty' > "$RUNNER_TEMP/cmake.patch" 2>/dev/null &&
+                 [ -s "$RUNNER_TEMP/cmake.patch" ]; then fargs+=(--cmake-patch "$RUNNER_TEMP/cmake.patch"); fi
+              fl=$(python3 -I "$RUNNER_TEMP/platform_filter.py" "${fargs[@]}" 2>/dev/null) && rc=0 || rc=$?
+              # Trust exit 0 or 1 only when the run printed its completion marker (#filter-ok, last line): a crash, a syntax error or a
+              # kill exits 2 or leaves no marker, and then the unfiltered list stands (fail closed; reviewer-be 12-20).
+              if { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } && [ "$(tail -n 1 <<< "$fl")" = '#filter-ok' ]; then
+                fl=$(grep -vx '#filter-ok' <<< "$fl") || fl=""
+                if [ "$rc" = 1 ] && [ -z "$fl" ]; then
+                  echo "::notice::platform paths skipped (tools/ci/platform_paths.txt '-' lines, CMakeLists.txt test lines): $(head -3 <<< "$plat_left" | paste -sd' ')"; plat_left=""
+                elif [ "$rc" = 0 ] && [ -n "$fl" ]; then plat_left="$fl"; fi
+              else
+                echo "::warning::platform_filter.py failed (exit $rc, no completion marker): every platform-path match counts"
+              fi
+            fi
+            if [ -z "${files:-}" ]; then
+              echo "::notice::full matrix: the change list is unknown or has 300+ files"; FULL=true
+            elif [ -n "$plat_left" ]; then
+              echo "::notice::full matrix: the diff touches platform paths (tools/ci/platform_paths.txt): $(head -3 <<< "$plat_left" | paste -sd' ')"; FULL=true
+            elif [ "$(gh api "repos/$REPO/compare/$base...$HEAD" --jq '[.files[] | select((.filename | test("\\.(c|cc|cpp|cxx|h|hh|hpp|m|mm)$")) and (.patch == null))] | length')" != 0 ]; then
+              echo "::notice::full matrix: a C/C++ file has no patch in the compare API (too large to read), so its macro lines are unknown"; FULL=true
+            elif gh api "repos/$REPO/compare/$base...$HEAD" --jq '.files[].patch // empty' | grep -qE '^[+-]([^+-]|$).*(_WIN32|__APPLE__|__ANDROID__)'; then
+              echo "::notice::full matrix: the diff adds or removes a _WIN32 / __APPLE__ / __ANDROID__ line"; FULL=true
+            fi
+          fi
+          echo "full=$FULL" | tee -a "$GITHUB_OUTPUT"
+          # wide: the whole build matrix and the oldest-Linux job (a dispatch, as before, always; a pull request only when full)
+          WIDE=$FULL; [ "$EVENT" = workflow_dispatch ] && WIDE=true
+          echo "wide=$WIDE" | tee -a "$GITHUB_OUTPUT"
+          if [ "$WIDE" = true ]; then
+            printf 'matrix={"include":%s}\n' "$(jq -c . <<< "$MATRIX")" | tee -a "$GITHUB_OUTPUT" # (the whole matrix; the step below may drop jobs)
+          else
+            printf 'matrix={"include":%s}\n' "$(jq -c 'map(select(.key == "linux-x86_64"))' <<< "$MATRIX")" | tee -a "$GITHUB_OUTPUT" # (the fast tier)
+          fi
           # T2 (docs/testing-flow.md): main only ever fast-forwards to a commit the merge queue tested on the branch
           # staging (scripts/merge-queue.sh staging). When this exact commit already passed a full run of this workflow
           # there (dispatched, full=true: its VFX Reference Platform jobs ran and passed), main's run reuses it.
@@ -144,15 +220,11 @@ jobs:
             done
           fi
           # A release bump (scripts/release.sh step bump: only version lines, notes, docs, site; checked line by line by
-          # tools/release/paperwork_only.py) on top of a main commit whose CI passed: that result stands for it.
-          if [ "$code" = true ] && [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ] && [ -f tools/release/paperwork_only.py ] &&
-             python3 tools/release/paperwork_only.py "$BEFORE" "$HEAD"; then
-            id=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$BEFORE&event=push&branch=main&status=success&per_page=5" \
-              --jq '[.workflow_runs[] | select(.head_sha == "'"$BEFORE"'" and .path == ".github/workflows/ci.yml")][0].id // empty')
-            if [ -n "$id" ]; then
-              echo "::notice::only release paperwork since $BEFORE, whose CI passed (run $id): reused"
-              code=false
-            fi
+          # tools/release/paperwork_only.py) on top of a main commit whose CI passed ($base): that result stands for it.
+          if [ "$code" = true ] && [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ] && [ -n "$base" ] && [ -f tools/release/paperwork_only.py ] &&
+             python3 tools/release/paperwork_only.py "$base" "$HEAD"; then
+            echo "::notice::only release paperwork since $base, whose CI passed: reused"
+            code=false
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
       # The stage reuses T0 (tools/ci/t0_reuse.py): when this commit's TREE is the tree of a recent green FULL T0 run (t0.yml, artifact
@@ -166,6 +238,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: python3 -I tools/ci/t0_reuse.py
+      # The full matrix on a tree an earlier run passed in full (tools/ci/full_reuse.py): the rolling run on main and the nightly only,
+      # never a pull request or a dispatch. Same rule as T0's tree reuse: identical tree hash; the jobs of that run prove it was full.
+      - id: reuse
+        if: steps.diff.outputs.code == 'true' && steps.diff.outputs.full == 'true' && (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD: ${{ github.sha }}
+        run: python3 -I tools/ci/full_reuse.py
 
   # Trademark gate (docs/legal/trademarks.md): every tracked file and path, on every push and pull request, docs-only
   # ones too. Seconds; no build.
@@ -188,7 +269,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60 # (the slowest shard took ~27 until 12-01, 46.5 at 21bf1478: retros row; a hung test stops here, not after GitHub's 6 hours)
+    # 60 for the build and the tests (the slowest shard took ~27 until 12-01, 46.5 at 21bf1478: retros row; a hung test stops
+    # here, not after GitHub's 6 hours) + 15 for the budget remeasure's own step (tools/release/check_workflows.py).
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
@@ -309,24 +392,30 @@ jobs:
       # last tests of one group finish. tools/test/run.py (docs/testing-flow.md): leaves out label nightly, reruns a
       # failed test once (a pass on the rerun is reported as flaky and doesn't fail the job), and fails a test slower
       # than SF_TEST_BUDGET seconds: 20 on the PC's GPU, scaled here for software OpenGL on 4-core runners.
+      # Each test step gives its verdict (pass/fail, flake reruns) and lists the over-budget tests (--remeasure-later);
+      # the budget is judged by the remeasure step below.
       - name: Test (C++, Python API, UI tests with Xvfb + Mesa)
+        id: test_linux
         if: runner.os == 'Linux'
         run: |
           xvfb-run -a -s "-screen 0 1920x1080x24" env LIBGL_ALWAYS_SOFTWARE=1 \
-            python3 tools/test/run.py --build build --junit build/ctest.xml -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+            python3 tools/test/run.py --build build --junit build/ctest.xml --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
       - name: Test (C++ and Python API; the UI tests below)
+        id: test_macos
         if: runner.os == 'macOS'
-        run: python3 tools/test/run.py --build build --junit build/ctest.xml -- -C Release -LE ui -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+        run: python3 tools/test/run.py --build build --junit build/ctest.xml --remeasure-later build/remeasure.json -- -C Release -LE ui -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
       # The UI tests that matter most on a Mac: start-up, the update banner and one-click update, menus, the stubbed file
       # dialogs, Retina-size windows and UI scales. The runner is a VM without a GPU of its own; the app draws with SDL's
       # Cocoa driver and Apple Software Renderer (OpenGL 4.1, on the CPU) in the runner's logged-in session (11-29: correct at 1600 to 5120 px,
       # no Mesa needed). Left out: ui_render_matrix until mac-focus-link lands (Focus Detail shaders fail Apple's link: empty cells).
       - name: UI tests (macOS subset, Cocoa + Apple Software Renderer)
+        id: test_macos_ui
         if: runner.os == 'macOS'
         run: >
-          python3 tools/test/run.py --build build --junit build/ctest-ui.xml -- -C Release -L ui -LE nightly -j 3
+          python3 tools/test/run.py --build build --junit build/ctest-ui.xml --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 3
           -R '^ui_(startup_splash|first_run_modal_order|update_check|self_update|self_update_mac|prefs_updates_1440|prefs_updates_2880|menu_stable|menu_click_through|right_click_menu|no_native_dialogs|ui_scale|ui_scale_900|ui_scale_prefs_1440|ui_scale_prefs_2880|hidpi_5k)$'
       - name: Test (C++, Python API, UI tests with Mesa llvmpipe)
+        id: test_windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -334,8 +423,23 @@ jobs:
           # ccache above, tools/ci/fetch.sh).
           7z e .deps\351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695-mesa3d-26.2.4-release-msvc.7z x64/opengl32.dll x64/libgallium_wgl.dll -obuild/Release -y | Out-Null
           $env:GALLIUM_DRIVER = 'llvmpipe'
-          python tools/test/run.py --build build --junit build/ctest.xml -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+          python tools/test/run.py --build build --junit build/ctest.xml --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # The budget's second look, with its own time: each over-budget test of the steps above, alone. Red as
+      # "remeasure: N over budget" or "remeasure ran out of time: not measured", never silently green. (The name starts
+      # with "Test": scripts/release.sh reruns a red test step's job once.)
+      - name: Test budget remeasure (over-budget tests, each alone)
+        if: ${{ !cancelled() && (steps.test_linux.outcome != 'skipped' || steps.test_macos.outcome != 'skipped' || steps.test_windows.outcome != 'skipped') }}
+        timeout-minutes: 15
+        shell: bash
+        env:
+          UI_TESTS: ${{ steps.test_macos_ui.outcome }}
+        run: |
+          lists=(build/remeasure.json)
+          if [ "$UI_TESTS" != skipped ]; then lists+=(build/remeasure-ui.json); fi
+          wrap=()
+          if [ "$RUNNER_OS" = Linux ]; then wrap=(xvfb-run -a -s "-screen 0 1920x1080x24"); fi
+          "${wrap[@]}" python tools/test/run.py --remeasure "${lists[@]}" --time-limit 840
       - name: Slowest tests (job summary; tells which test to split when a shard is the long pole)
         if: always()
         run: python tools/ci/slowest_tests.py build/ctest.xml | tee -a "$GITHUB_STEP_SUMMARY"
@@ -500,7 +604,7 @@ jobs:
           done
 
   # The oldest Linux headers the packages build against (the .deb/AppImage job runs on Ubuntu 22.04: wayland 1.20,
-  # older than 24.04's 1.22 and EL8/9's 1.21), on every code change, not just full runs: SDL 3.4.18 named a
+  # older than 24.04's 1.22 and EL8/9's 1.21), on every full-matrix run (main, the nightly, platform paths, `full-ci`): SDL 3.4.18 named a
   # wayland 1.24 enum and broke the 24.04 builds unseen (11-07). Builds only the fetched SDL, a few minutes. Also every
   # src/ and tests/ .cpp, syntax-checked without the precompiled headers (tools/ci/iwyu_lite.py): 22.04's ccache is older
   # than 4.8, so the packages build there without the PCH, and a missing standard #include (0.13.11: std::memcmp in
@@ -508,7 +612,7 @@ jobs:
   oldest-linux:
     name: Oldest Linux headers (Ubuntu 22.04, SDL, no PCH)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.wide == 'true' # (the full matrix; a pull request's fast tier skips it)
     runs-on: ${{ vars.SF_RUNNER_LINUX_OLD || 'ubuntu-22.04' }}
     env:
       SF_DEPS_CACHE: .deps

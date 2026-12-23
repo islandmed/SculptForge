@@ -36,6 +36,7 @@ echo "$*" >> "$STUB_LOG"
 case "$STUB_MODE" in
   slowdl) case "$*" in *--download-only*) [ -e "$STUB_COUNT" ] || { : > "$STUB_COUNT"; exit 124; } ;; esac ;;
   interrupted) case "$*" in "install -y"*) [ -e "$STUB_REPAIRED" ] || { echo "E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem." >&2; exit 100; } ;; esac ;;
+  msdown) grep -rqs packages.microsoft.com "$APT_RETRY_ETC"/sources.list.d/*.list "$APT_RETRY_ETC"/sources.list.d/*.sources && { echo "E: Failed to fetch https://packages.microsoft.com/ubuntu/24.04/prod/dists/noble/InRelease  403  Forbidden" >&2; exit 100; } ;;
   azure) grep -rq azure.archive.ubuntu.com "$APT_RETRY_ETC" && { echo "E: Failed to fetch http://azure.archive.ubuntu.com: Temporary failure resolving" >&2; exit 100; } ;;
   mirrorfile) grep -rq 'mirror+file:' "$APT_RETRY_ETC" && { echo "E: Failed to fetch mirror+file:/etc/apt/apt-mirrors.txt: Temporary failure resolving 'azure.archive.ubuntu.com'" >&2; exit 100; } ;;
   404twice) case "$*" in install*) [ "$(grep -c . "$STUB_404" 2>/dev/null || echo 0)" -ge 2 ] || { echo x >> "$STUB_404"; echo "E: Failed to fetch http://ports.ubuntu.com/ubuntu-ports/pool/main/d/dbus/dbus_1.12.20-2ubuntu4.3_arm64.deb  404  Not Found [IP: 1.2.3.4 80]" >&2; exit 100; } ;; esac ;;
@@ -165,4 +166,14 @@ grep -q '^1800 .* -f install -y' "$S/timeouts" || { cat "$S/timeouts"; fail "the
 reset_sources
 APT_RETRY_INSTALL_TIMEOUT=0 run interrupted install -y foo || fail "interrupted install without a timeout failed"
 grep -q ' -f install -y' "$S/timeouts" && fail "APT_RETRY_INSTALL_TIMEOUT=0 still ran the repair under timeout"
+# 12-20: packages.microsoft.com answers 403: on a runner its source is left out and the update works; elsewhere no source file is touched
+reset_sources
+ms=$S/apt/sources.list.d/microsoft-prod.list
+echo 'deb [arch=amd64] https://packages.microsoft.com/ubuntu/24.04/prod noble main' > "$ms"
+GITHUB_ACTIONS=false run msdown update && fail "the 403 stand-in did not fail"
+[ -f "$ms" ] || fail "a source file was taken out outside a runner"
+reset_sources
+GITHUB_ACTIONS=true GITHUB_STEP_SUMMARY='' run msdown update || { cat "$S/out"; fail "update did not survive packages.microsoft.com's 403"; }
+[ ! -f "$ms" ] && [ -f "$ms.sf-off" ] || fail "the Microsoft source is still listed"
+[ -f "$S/apt/sources.list.d/ubuntu.sources" ] || fail "the Ubuntu source went too"
 echo "apt_retry OK"

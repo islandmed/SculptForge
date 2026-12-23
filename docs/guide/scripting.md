@@ -53,6 +53,9 @@ the bottom shelf. Drag its top edge to resize it.
   sessions.
 - `help` (or `?`) lists every command; `help remesh` explains one command and its parameters.
 - `clear` empties the log.
+- **Copy text from the log**: click a line, or drag over several, to select them (Shift+click extends; <kbd>Esc</kbd>
+  clears). **Copy selection** (or <kbd>Ctrl</kbd>+<kbd>C</kbd>) puts those lines on the clipboard; **Copy all** puts the
+  whole log there, errors and warnings included, ready to paste into a bug report.
 
 The console buttons (also in **File > Script**):
 
@@ -250,6 +253,10 @@ The desktop app takes a few options too, for renders and start-up scripts:
 | `--demo NAME`, `--record out.mp4` | Play a scripted demo, and record it to a video (needs ffmpeg) |
 | `--ui-test FILE.sfui`, `--ui-out DIR` | Run an interface test script (for developers) |
 
+Interface test scripts can stroke the way a hand moves a mouse or pen (`stroke_synth`, with a seed, so a failing
+stroke replays exactly), and repeat a check for many seeds (`sweep`). Contributors: see "Human-like strokes and seed
+sweeps" in the repository's `docs/testing-flow.md`.
+
 A review sheet for a model, eight frames around it:
 
 ```sh
@@ -394,10 +401,11 @@ and `--mcp`; the Claude Desktop bundle is this server too.
 - `batch` runs up to 64 commands as **one undo step**. At the first error everything the batch did is rolled back, so
   the scene is exactly as it was before (the reply says which command failed and why, with each command's result).
   `stop_on_error: false` keeps going and keeps what worked. Each command passes your studio's policy and the audit log
-  as if it were called alone. Files an export wrote stay on disk if the batch is rolled back later. Adding, renaming and
-  deleting a Part are undo steps, so they roll back too. The few Part commands that are not (merging and splitting
-  Parts, Part folders, showing and hiding, the list order) don't: if one ran and a later command fails, the reply says
-  ROLLBACK INCOMPLETE and what is left.
+  as if it were called alone. Files an export wrote stay on disk if the batch is rolled back later. Changes to the
+  Parts list roll back too: Parts added (a primitive or a model file), renamed, deleted, shown, hidden or put in folders.
+  A few commands can't be undone at all: a new scene, an open, merging or splitting Parts, and edits to splats. A batch
+  that holds one says so and runs nothing; call that command alone, or pass `stop_on_error: false` to run them all
+  without a rollback.
 - `checkpoint_save`, `checkpoint_restore` and `checkpoint_list` name places in the undo history and go back (or
   forward) to them in one go, across Parts too. They cost no memory: a checkpoint is a mark on the history, not a
   copy of the scene. `undo` takes a restore back. A new edit after going back drops the steps ahead, and so the

@@ -5,7 +5,7 @@
 
   tools/ci/verdict.py finish OUT RESULT STAGE REGEX BUILD_S TEST_S TOTAL_S BASE FAILED TIER [TESTS_RUN SHARDS]
       one run's result.json + summary.md in OUT (the build stage failing, or a single-runner run)
-  tools/ci/verdict.py merge OUT PLAN_DIR SHARD_DIR...
+  tools/ci/verdict.py merge OUT PLAN_DIR SHARD_DIR...   (also the iwyu job's and the store job's folders)
       the verdict of a sharded run: PLAN_DIR is the build job's folder (plan.json, and result.json when the build stage
       already ended the run), each SHARD_DIR a test job's (shard.json, ctest.log, failed.txt, output.txt, times.tsv);
       writes OUT/{result.json,summary.md,output.txt,failed.txt,times.tsv,ui-fails/}. A shard that left nothing writes
@@ -23,6 +23,9 @@ result.json keeps the fields ~/Work/.sf/t0-ci.sh and ready.sh read ({result, sta
 test_s, total_s, tier}); tests_run and shards are new. `full` is true for a green run of every test (no areas, not the push tier):
 tools/ci/t0_reuse.py lets the stage skip its Linux x86_64 shards on the same tree for it. test_s is the slowest shard's, total_s the run from the build job's
 start to this verdict.
+The fast tier's cost is in result.json too: `jobs` (runner jobs this push used: 1 when the build job ran the tests itself and wrote
+the verdict, tools/ci/t0.sh SF_T0_FINAL; else build + test jobs + iwyu + verdict) and `wall_min` (total_s in minutes, from the
+build job's start: the queue before it is not in it).
 """
 import json
 import os
@@ -35,14 +38,14 @@ def finish(out, result, stage, regex, build_s, test_s, total_s, base, failed, ti
     os.makedirs(out, exist_ok=True)
     r = {"result": result, "stage": stage, "sha": os.environ.get("GITHUB_SHA", ""), "base": base, "regex": regex,
          "failed": failed.split(), "build_s": int(build_s), "test_s": int(test_s), "total_s": int(total_s), "tier": tier,
-         "tests_run": int(tests_run), "shards": int(shards), "full": full is True}
+         "tests_run": int(tests_run), "shards": int(shards), "full": full is True, "wall_min": round(int(total_s) / 60, 1)}
     ex = read_json(f"{out}/extra.json") or {}  # (the compiler cache and notes-tier lines t0.sh left in this folder)
     r.update(ex.get("fields") or {})
     r.update(fields or {})
     r["full"] = full is True  # (never from a file)
     json.dump(r, open(f"{out}/result.json", "w"), indent=1)
     # (a push-tier green is the per-push smoke, never the READY verdict: its title says so; a notes-tier green says what it did not run)
-    lines = [f"## T0 {result}" + ("" if result == "green" else f" ({stage})") + (" (push tier: not a READY verdict)" if tier == "push" else "")
+    lines = [f"## T0 {result}" + ("" if result == "green" else f" ({stage})") + (" (push tier: not a READY verdict)" if tier == "push" else " (filter tier: a targeted test run, not a READY verdict)" if tier == "filter" else " (guide tier: the guide build and its tests: a READY basis only for a guide-only delta)" if tier == "guide" else "")
              + (" (notes tier: no build, no tests)" if tier == "notes" else ""), "",
              f"- commit `{r['sha'][:8]}`, base `{base[:8]}`; build {build_s} s, tests {test_s} s, {total_s} s in all",
              f"- tests: `{regex or 'none'}`" + (f", {tests_run} run in {shards} runner(s)" if tests_run else "")]
@@ -108,19 +111,25 @@ def merge(out, plan_dir, shard_dirs):
             if name not in ("plan.json",) and os.path.isfile(f"{plan_dir}/{name}"):  # (result.json, summary.md, output.txt, failed.txt)
                 shutil.copy(f"{plan_dir}/{name}", f"{out}/{name}")
         r["total_s"] = elapsed
+        r["wall_min"] = round(elapsed / 60, 1)
+        if plan.get("jobs"):
+            r["jobs"] = plan["jobs"]
         json.dump(r, open(f"{out}/result.json", "w"), indent=1)
         return 0
-    shards, iw, iw_dir = {}, None, ""
+    shards, iw, iw_dir, st, st_dir = {}, None, "", None, ""
     for d in shard_dirs:
         s = read_json(f"{d}/shard.json")
-        if s is not None:
+        if read_json(f"{d}/store.json") is not None:
+            st, st_dir = read_json(f"{d}/store.json"), d
+        elif s is not None:
             shards[s["shard"]] = (d, s)
         elif read_json(f"{d}/iwyu.json") is not None:
             iw, iw_dir = read_json(f"{d}/iwyu.json"), d
     n = plan.get("n", 0)
     missing = [k for k in range(n) if k not in shards]
-    if missing or (plan.get("iwyu") and iw is None):
-        print(f"verdict.py: no result from test job(s) {missing}{' or the iwyu job' if plan.get('iwyu') and iw is None else ''}: no verdict")
+    if missing or (plan.get("iwyu") and iw is None) or (plan.get("store") and st is None):
+        print(f"verdict.py: no result from test job(s) {missing}{' or the iwyu job' if plan.get('iwyu') and iw is None else ''}"
+              f"{' or the store job' if plan.get('store') and st is None else ''}: no verdict")
         return 0
     failed, notes, out_txt, failed_txt, times, rows, ran = [], [], [], [], [], [], 0
     ui = f"{out}/ui-fails"
@@ -146,6 +155,10 @@ def merge(out, plan_dir, shard_dirs):
         failed.insert(0, "iwyu_lite")
         stage = "iwyu"
         out_txt.insert(0, read_text(f"{iw_dir}/output.txt").strip())
+    if st is not None and st.get("result") != "green":  # (the store builds' screens, required when they run)
+        failed += st.get("failed") or ["store_no_result"]
+        stage = "store"
+        out_txt.insert(0, read_text(f"{st_dir}/output.txt").strip())
     failed = list(dict.fromkeys(failed))
     open(f"{out}/output.txt", "w").write("\n".join(x for x in out_txt if x) + ("\n" if out_txt else ""))
     open(f"{out}/failed.txt", "w").write("\n".join(failed_txt) + ("\n" if failed_txt else ""))
@@ -155,10 +168,13 @@ def merge(out, plan_dir, shard_dirs):
     extra = ["", "| test job | tests | s | result |", "|---|---|---|---|"] + [f"| {k} | {t} | {s} | {r} |" for k, t, s, r in rows]
     if slow:
         extra += ["", "| slowest tests | s |", "|---|---|"] + [f"| {name} | {sec:.0f} |" for sec, name in slow]
+    if st is not None:
+        extra += ["", f"store builds (their own job): {st.get('result', 'red')}, {st.get('s', 0)} s"]
     green = not failed and all(r == "green" for *_, r in rows)
     finish(out, "green" if green else "red", "test" if green else stage, plan.get("regex", ""), plan.get("build_s", 0),
            max([s.get("test_s", 0) for _, s in shards.values()] or [0]), elapsed, plan.get("base", ""), " ".join(failed),
-           plan.get("tier", "ready"), ran, n, extra, full=plan.get("full") is True and green, fields=plan.get("fields"))
+           plan.get("tier", "ready"), ran, n, extra, full=plan.get("full") is True and green,
+           fields={**(plan.get("fields") or {}), **({"jobs": plan["jobs"]} if plan.get("jobs") else {})})
     if plan.get("lines"):  # (the compiler cache line: after the run's own lines, before the tables)
         t = read_text(f"{out}/summary.md")
         head, sep, tail = t.partition("\n\n| test job")
@@ -186,6 +202,12 @@ def self_test():
         merge(o, pl, [f"{d}/s0", f"{d}/s1"])
         r = json.load(open(f"{o}/result.json"))
         assert r["result"] == "green" and r["total_s"] >= 90 and r["full"] is False, r  # (the plan did not say full)
+        assert r["wall_min"] >= 1.5 and "jobs" not in r, r  # (a plan without a jobs count says none)
+        json.dump({"n": 2, "regex": "x", "build_s": 5, "base": "b" * 40, "tier": "ready", "started": time.time() - 600, "jobs": 4}, open(f"{pl}/plan.json", "w"))
+        merge(o, pl, [f"{d}/s0", f"{d}/s1"])
+        r = json.load(open(f"{o}/result.json"))
+        assert r["jobs"] == 4 and 10 <= r["wall_min"] < 11, r
+        json.dump({"n": 2, "regex": "x", "build_s": 5, "base": "b" * 40, "tier": "ready", "started": time.time() - 90}, open(f"{pl}/plan.json", "w"))
         json.dump({"n": 2, "regex": ".", "full": True, "build_s": 5, "base": "b" * 40, "tier": "ready", "started": time.time()}, open(f"{pl}/plan.json", "w"))
         merge(o, pl, [f"{d}/s0", f"{d}/s1"])
         assert json.load(open(f"{o}/result.json"))["full"] is True, "a green run of the full plan is full"
@@ -206,10 +228,27 @@ def self_test():
         json.dump({"n": 2, "regex": "x", "started": time.time()}, open(f"{pl}/plan.json", "w"))
         merge(o, pl, [f"{d}/s0"])  # a test job left nothing: no verdict
         assert not os.path.exists(f"{o}/result.json")
+        os.makedirs(f"{d}/st")
+        json.dump({"shard": 1, "result": "green", "failed": [], "ran": 3, "tests": 3, "test_s": 9}, open(f"{d}/s1/shard.json", "w"))
+        json.dump({"n": 2, "store": True, "regex": "x", "started": time.time()}, open(f"{pl}/plan.json", "w"))
+        shutil.rmtree(o, ignore_errors=True)
+        merge(o, pl, [f"{d}/s0", f"{d}/s1"])  # the store job left nothing: no verdict
+        assert not os.path.exists(f"{o}/result.json")
+        json.dump({"result": "red", "failed": ["store_flows_own_ON"], "s": 7}, open(f"{d}/st/store.json", "w"))
+        merge(o, pl, [f"{d}/s0", f"{d}/s1", f"{d}/st"])
+        r = json.load(open(f"{o}/result.json"))
+        assert r["result"] == "red" and r["stage"] == "store" and r["failed"] == ["store_flows_own_ON"], r
+        json.dump({"result": "green", "failed": [], "s": 7}, open(f"{d}/st/store.json", "w"))
+        merge(o, pl, [f"{d}/s0", f"{d}/s1", f"{d}/st"])
+        assert json.load(open(f"{o}/result.json"))["result"] == "green"
         json.dump({"early": True, "started": time.time()}, open(f"{pl}/plan.json", "w"))
         finish(pl, "red", "build", "x", 5, 0, 5, "b" * 40, "", "ready")
         merge(o, pl, [])
         assert json.load(open(f"{o}/result.json"))["stage"] == "build"
+        json.dump({"early": True, "started": time.time() - 120, "jobs": 1}, open(f"{pl}/plan.json", "w"))
+        merge(o, pl, [])  # the build job's own final verdict: one job
+        r = json.load(open(f"{o}/result.json"))
+        assert r["jobs"] == 1 and 2 <= r["wall_min"] < 3, r
         # retro 113: a forced build-step failure (test_timing_guard) whose t0-plan artifact was unpacked flat into parts/
         flat, o2 = f"{d}/parts", f"{d}/out2"
         os.makedirs(f"{flat}/t0-plan-missing")

@@ -25,6 +25,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace sf {
@@ -89,6 +90,7 @@ struct DabParams {
     const BrushAlpha* alpha = nullptr;   // stamp shaping the falloff (null/empty = round)
     glm::vec3 alphaUp{0.0f, 1.0f, 0.0f}; // world direction of the alpha's top edge (screen up, or rotated)
     float focal = 0.0f;                  // classic Falloff, -1..1 (brushFalloff; alphaFalloff with an alpha)
+    float alphaWidth = 1.0f;             // 0.1..1: the alpha's width across (Roll > Width: a pressed pen's narrower strip); its length stays whole
     const VectorDisplacement* vdm = nullptr; // the Vdm brush's map (null = the built-in Horn); top edge = alphaUp
     // Accumulate (the brush's own switch, on = how every brush worked): off, a stroke that crosses itself or turns back does not pile
     // up where it passes twice: within one stroke a vertex moves at most as far from where the stroke found it as the strongest
@@ -247,6 +249,15 @@ bool dabKeepsVisibleOnly(const DabParams& p);
 // keepVisibleSurface's test for one vertex `v` (unit `toward` = from it to the camera): false when it faces well away or a
 // triangle covers it. `radius` sets the hair it lifts the ray by. Mesh normals must be current. Also the Mask shapes' (core/Masking.h).
 bool visibleAlong(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3& toward, float radius);
+// Covered front (Sculpt.cpp dropCoveredFront; `shell`: each vertex's shell, Sculptor::shellsOf, when the mesh has several: then a covered
+// vertex is dropped when the triangle in its way is of another shell, whatever the region's size; none: the region's pieces answer): drops from `verts` every vertex that faces the camera but lies under ANOTHER shell of the
+// model (the inside of one sphere under the sphere crossing it), found by a ray towards the camera and the region's own pieces (a fold of
+// the same surface stays). A sample of rays first: a one-shell model pays a few rays. Past kCoverMaxRegion vertices it does nothing. Returns
+// how many it dropped. Sculptor::dab's plane and moves, the micro levels' triangles (dropCoveredTriangles) and the fused batches take it.
+size_t dropCoveredFront(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts,
+                        const std::vector<uint32_t>* shell = nullptr);
+// The same for base triangles (a micro level's dab): a triangle with two or more corners covered leaves `tris`.
+size_t dropCoveredTriangles(const Mesh& mesh, const BVH& bvh, const glm::vec3& viewDir, float radius, std::vector<uint32_t>& tris);
 // Along the normal (from the discussions: Move, Tendril, Elastic Tendril and Elastic Grab with Alt): the
 // falloff-weighted average normal of the visible surface within `radius` of `center`, unit length (zero when
 // there is no surface there).
@@ -471,6 +482,10 @@ public:
     // The last Cloth dab's simulated region (vertices) and its widest edge stretch (the brush's stats).
     size_t clothRegion() const;
 
+    // Blend across Parts with Dynamic off (core/PartBlend.h): while set, Smooth dabs also fillet the mesh onto these
+    // surfaces (the other shown Parts, in this mesh's space). The app sets it per stroke; null = off.
+    std::shared_ptr<const struct PartBlendField> partBlend;
+
     // The cavity term (Mesh::curvatureAt) of every vertex whose normal this stroke's dabs updated, by vertex,
     // worked out with the normals (the renderer packs it instead of walking the rings again); null outside a
     // stroke. Entries of other vertices are stale.
@@ -666,6 +681,12 @@ private:
     void dabKelvinlet(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Symmetry sym);
     void kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, const KelvinletStep& s);
     void dabDetailClone(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
+    // PartBlend.cpp: Blend across Parts' fillet after a Smooth dab. Per vertex, from where this stroke first found it: that
+    // place and the move the fillet asks of it alone (blendMoves_), and the place it aims at, its move averaged with its
+    // neighbours' (blendTargets_; w 0 = it stays).
+    void blendDab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
+    std::unordered_map<uint32_t, std::pair<glm::vec3, glm::vec3>> blendMoves_;
+    std::unordered_map<uint32_t, glm::vec4> blendTargets_;
     // ClothBrush.cpp
     void dabCloth(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
     std::shared_ptr<struct ClothStroke> cloth_;
@@ -839,6 +860,19 @@ private:
     size_t lastRegion_ = 0;
     bool lastFusable_ = false; // the last dab's brush and options are a fused batch's (batchable, but for its size)
     float lastRegionRadius_ = 0.0f;
+    // The shells of the mesh the last batch looked at (connected pieces, by triangle edges): a fused batch's covered test is "another
+    // shell covers it" (a ray per vertex of a region of millions, so no region pieces, SculptBatch.cpp). Rebuilt when the mesh's arrays or
+    // counts differ from the ones it was made for; one shell (a scan, a head) = no test at all.
+    struct ShellMap {
+        const void* positions = nullptr;
+        const void* triangles = nullptr;
+        size_t vertices = 0, triangleCount = 0;
+        uint64_t sig = 0;
+        uint32_t count = 0;
+        std::vector<uint32_t> id; // per vertex; ~0u for one that no triangle uses
+    } shells_;
+    const ShellMap& shellsOf(const Mesh& mesh);
+    const std::vector<uint32_t>* coverShells(const Mesh& mesh);
     bool batchable(const Mesh& mesh, BrushType type, const DabParams& p, const Symmetry& sym) const;
     void flushBatch(Mesh& mesh, BVH& bvh);
     std::vector<float> givenInfluence_;
