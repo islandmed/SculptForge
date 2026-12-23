@@ -8,8 +8,10 @@ testers:
     with a brush wider than the cylinder: it splits into two rounded pieces with no strand between them. Tool > Geometry >
     Find Problems finds nothing. Ctrl+Z brings the whole cylinder back.
   - Same with Y, with Z, and with radial symmetry round the cylinder.
+  - Stroke up and down along the neck instead of across it, long strokes and single ones: both ends come out rounded, no
+    whisker or thorn on either.
   - Two arms with X on: thin one arm through; the other comes off with it.
 ---
 Dyntopo's cutNecks returned at once with any mirror map. Now each neck is planned with its symmetric copies (copies that share
 triangles are one neck), whole strands are taken, and a cut needs two solid bodies. Not cut, as before: a neck between two
-sides that both have more than 200,000 triangles.
+sides that both have more than 200,000 triangles; a ring worn through at one spot (one body, not two: a thin link can stay).
