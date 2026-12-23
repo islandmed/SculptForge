@@ -162,11 +162,10 @@ UndoRecord UndoRecord::captureFaceGroups(const Mesh& mesh, std::string label, st
 }
 
 namespace {
-std::atomic<uint64_t> gSeq{0}, gBatch{0}, gClearEpoch{0};
+std::atomic<uint64_t> gSeq{0}, gBatch{0};
 } // namespace
 
 uint64_t nextUndoSeq() { return ++gSeq; }
-uint64_t undoClearEpoch() { return gClearEpoch.load(); }
 UndoBatchScope::UndoBatchScope() : id_(nextUndoSeq()), previous_(gBatch.exchange(id_)) {}
 UndoBatchScope::UndoBatchScope(bool join)
     : id_(join && gBatch.load() ? gBatch.load() : nextUndoSeq()), previous_(gBatch.exchange(id_)) {}
@@ -353,7 +352,6 @@ void UndoStack::dropRedo() {
 }
 
 void UndoStack::clear() {
-    ++gClearEpoch;
     undo_.clear();
     redo_.clear();
     retainedBase_ = 0;
