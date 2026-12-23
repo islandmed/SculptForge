@@ -281,6 +281,7 @@ private:
     };
     bool planNeck(std::vector<uint32_t> verts, NeckPlan& out, size_t sides = 2) const;
     bool hair(const NeckPlan& tip) const;
+    std::vector<uint32_t> thorn(uint32_t v, std::vector<uint32_t>& around) const;
     void growNeck(NeckPlan& neck) const;
     bool neckBodies(const std::vector<NeckPlan>& necks, std::vector<uint32_t>& crumbTris, std::vector<uint32_t>& crumbVerts,
                     std::vector<uint8_t>& dropped) const;

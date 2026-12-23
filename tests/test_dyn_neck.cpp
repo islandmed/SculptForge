@@ -249,23 +249,24 @@ struct NeckCase {
     size_t pieces = 2;          // what is left
     bool alongX = false;
     float along = 0.0f; // over 0: the pen scrubs this far up and down the neck instead of circling on it
+    int sweep = 0;      // 1 or -1: each stroke is one sweep only, up and down in turn, the first one up (1) or down (-1)
 };
 
-// How much of the form's height (along Y, the caps left out) is a hair: cut across there, everything is within 0.09 of the axis (the
-// form's radius is 0.6). A rounded end has a few hundredths of it.
+// How much of the form's height (along Y, the caps left out) is a hair or a thorn: cut across there, the piece is under 0.2 wide both
+// ways, wherever it stands (the form is 1.2 wide). Clean rounded ends have up to 0.06 of it; a thorn left on one stump had 0.72.
 float hairLength(const Mesh& m) {
     constexpr float kStep = 0.02f;
     float length = 0.0f;
     for (float y = -9.0f; y < 9.0f; y += kStep) {
-        float wide = -1.0f;
+        glm::vec2 lo(1e30f), hi(-1e30f);
         for (const glm::uvec3& t : m.triangles)
             for (int c = 0; c < 3; ++c) {
                 const glm::vec3 a = m.positions[t[c]], b = m.positions[t[(c + 1) % 3]];
                 if ((a.y < y) == (b.y < y)) continue;
                 const glm::vec3 q = a + (b - a) * ((y - a.y) / (b.y - a.y));
-                wide = std::max(wide, std::hypot(q.x, q.z));
+                lo = glm::min(lo, glm::vec2(q.x, q.z)), hi = glm::max(hi, glm::vec2(q.x, q.z));
             }
-        if (wide >= 0.0f && wide < 0.09f) length += kStep;
+        if (hi.x >= lo.x && std::max(hi.x - lo.x, hi.y - lo.y) < 0.2f) length += kStep;
     }
     return length;
 }
@@ -294,6 +295,11 @@ Mesh neckCase(const NeckCase& c, float radius, float wobble, int strokes = 3) { 
             const float a = 0.35f * float(i);
             glm::vec3 to(c.stroke.x + 0.6f * wobble * std::cos(a * 0.7f), c.stroke.y + wobble * std::sin(a), at.z);
             if (c.along > 0.0f) to = {c.stroke.x + wobble, c.stroke.y + c.along * (std::abs(float(i % 60) / 15.0f - 2.0f) - 1.0f), at.z};
+            if (c.sweep != 0) {
+                if (i >= 40) break;
+                to.y = c.stroke.y + c.along * float(stroke % 2 == 0 ? c.sweep : -c.sweep) * (float(i) / 19.5f - 1.0f);
+                if (i == 0) at.y = to.y;
+            }
             p.strokeDelta = to - at;
             at = to;
             RayHit hit; // (off the surface, as when the neck is thinner than the pointer: the dab stays at the depth it was)
@@ -316,7 +322,7 @@ Mesh neckCase(const NeckCase& c, float radius, float wobble, int strokes = 3) { 
     if (c.along > 0.0f) {
         const float hair = hairLength(d.mesh);
         std::printf("    hair left: %.2f\n", hair);
-        CHECK(hair < 0.1f);
+        CHECK(hair < 0.12f);
     }
     // The shape, not the vertices: Dynamic cuts the two sides into other triangles long before the neck closes (up to one edge apart).
     if (symmetryGap(original, c.sym) < 1e-3f) CHECK(shapeGap(d.mesh, c.sym) < 0.5f * dyntopoEdgeLength(d.sculptor.dyntopo, radius, 0.0f)); // (a one-sided form has no twin to match)
@@ -372,6 +378,20 @@ TEST(dyn_neck_invariant_strokes_along_the_neck_leave_no_whisker) {
                     c.along = along;
                     std::printf("  scrubbing %.1f each way, %.2f aside\n", along, aside);
                     neckCase(c, radius, aside, 10);
+                }
+}
+
+// The same with a pen lifted at each end: one sweep a stroke, 39 or 40 of them. Where the last ones start decides which stump they
+// draw out: one more or one less left a thorn (three points round, an edge wide, off the middle) that no tiny edge gives away.
+TEST(dyn_neck_invariant_single_sweeps_along_the_neck_leave_no_thorn) {
+    for (const Symmetry& sym : {Symmetry{false, false, false}, Symmetry{true, false, false}})
+        for (float along : {2.0f, 3.0f})
+            for (int sweep : {1, -1})
+                for (int strokes : {39, 40}) {
+                    NeckCase c{sym.x ? "X, sweeps" : "no symmetry, sweeps", sym, {kMiddle}};
+                    c.along = along, c.sweep = sweep;
+                    std::printf("  %d sweeps of %.1f each way, the first %s\n", strokes, along, sweep > 0 ? "up" : "down");
+                    neckCase(c, 1.5f, 0.0f, strokes);
                 }
 }
 

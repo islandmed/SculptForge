@@ -2046,6 +2046,42 @@ bool DynamicTopology::hair(const NeckPlan& tip) const {
     return reach > target_ && reach > 2.0f * ring;
 }
 
+// The thorn that ends at `v`: its vertices (sorted) as far as it stays under an edge across, or none. `around`: scratch.
+std::vector<uint32_t> DynamicTopology::thorn(uint32_t v, std::vector<uint32_t>& around) const {
+    if (deadV_[v] || locked(v)) return {};
+    const auto& p = mesh_->positions;
+    ring(v, around);
+    if (around.size() < 3) return {};
+    // A point: every neighbour lies the same way (most vertices of a surface stop here).
+    glm::vec3 way(0.0f);
+    for (uint32_t u : around)
+        if (const float len = glm::distance(p[u], p[v]); len > 1e-12f) way += (p[u] - p[v]) / len;
+    if (glm::length(way) < 0.6f * float(around.size())) return {};
+    std::vector<uint32_t> verts = around, thin;
+    verts.push_back(v);
+    for (int step = 0; step < 200; ++step) {
+        std::sort(verts.begin(), verts.end());
+        verts.erase(std::unique(verts.begin(), verts.end()), verts.end());
+        NeckPlan plan;
+        if (!planNeck(verts, plan, 1)) break;
+        const std::vector<uint32_t>& loop = plan.loops[0];
+        glm::vec3 c(0.0f);
+        for (uint32_t u : loop) c += p[u];
+        c /= float(loop.size());
+        const glm::vec3 d = c - p[v];
+        const float len = glm::length(d);
+        if (len < 1e-12f) break;
+        float across = 0.0f; // (off the thorn's own line: a loop that runs up and down it is not wide)
+        for (uint32_t u : loop) across = std::max(across, glm::length(glm::cross(p[u] - c, d / len)));
+        if (across > 0.5f * target_) break;
+        thin = plan.verts;
+        verts.insert(verts.end(), loop.begin(), loop.end());
+    }
+    NeckPlan plan;
+    if (thin.empty() || !planNeck(thin, plan, 1) || !hair(plan)) return {};
+    return thin;
+}
+
 // Whether cutting `necks` together leaves solid closed bodies: flood from each loop outwards, not through the necks. The two sides of
 // one neck that meet again are a handle or a wall (the topology would change: no). A body must hold real volume (a hair-thin
 // strand's tip, a blade's tip would be debris), except the last bit of a hair past the neck and a bead between two of the necks (a strand across
@@ -2179,7 +2215,6 @@ void DynamicTopology::cutNecks() {
     };
     join(regionTris_);
     if (mirrored) join(mirrorTris_);
-    if (up.empty()) return;
     std::map<uint32_t, std::vector<uint32_t>> byRoot;
     for (const auto& kv : up) byRoot[find(kv.first)].push_back(kv.first);
     // The clusters thin enough to be a neck: under one edge across (along a strand they may be longer).
@@ -2208,7 +2243,29 @@ void DynamicTopology::cutNecks() {
         }
         seeds.push_back({std::move(verts), c});
     }
-    std::sort(seeds.begin(), seeds.end(), [](const Seed& x, const Seed& y) { return x.verts[0] < y.verts[0]; }); // (any library's hash)
+    // Thorns: a tip that stays under an edge across for longer than that has no tiny edges, but it is as much a leftover as a hair
+    // (strokes along a neck draw one out of a stump). Taken back to where the form is an edge across.
+    std::vector<uint32_t> tips;
+    auto addTips = [&](const std::vector<uint32_t>& tris) {
+        for (uint32_t t : tris) {
+            if (t >= m.triangleCount() || deadT_[t]) continue;
+            for (int c = 0; c < 3; ++c)
+                if (const uint32_t v = m.triangles[t][c]; inside(v, v, true)) tips.push_back(v);
+        }
+    };
+    addTips(regionTris_);
+    if (mirrored) addTips(mirrorTris_);
+    std::sort(tips.begin(), tips.end());
+    tips.erase(std::unique(tips.begin(), tips.end()), tips.end());
+    std::vector<uint32_t> around;
+    for (uint32_t v : tips)
+        if (std::vector<uint32_t> verts = thorn(v, around); !verts.empty()) {
+            glm::vec3 c(0.0f);
+            for (uint32_t u : verts) c += m.positions[u];
+            seeds.push_back({verts, c / float(verts.size())});
+        }
+    if (seeds.empty()) return;
+    std::sort(seeds.begin(), seeds.end(), [](const Seed& x, const Seed& y) { return x.verts < y.verts; }); // (any library's hash)
 
     for (const Seed& seed : seeds) {
         if (ops_ >= maxOps_) break;
