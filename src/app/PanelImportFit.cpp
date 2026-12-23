@@ -124,6 +124,9 @@ void App::appendModelFile(const std::string& path, Args args) {
                 hidden = hidden || (screenRect(viewProj, doc_.partBounds(i), oLo, oHi, oDepth) && depth > oDepth &&
                                     glm::all(glm::greaterThanEqual(lo, oLo)) && glm::all(glm::lessThanEqual(hi, oHi)));
     }
+    importViews_.push_back({{}, view, largestSide(fresh), hidden || farSize});
+    for (int i : added) importViews_.back().added.push_back(doc_.parts[size_t(i)].id);
+    if (importViews_.size() > 16) importViews_.erase(importViews_.begin());
     if (!hidden && !farSize) return;
 
     const bool putAway = (startSphere || hidden) && !others.empty();
@@ -142,8 +145,6 @@ void App::appendModelFile(const std::string& path, Args args) {
     importFit_.oldCentre = old.center();
     importFit_.oldMaxX = old.max.x;
     importFit_.offer = farSize;
-    importViews_.push_back({importFit_.added, view, newSide});
-    if (importViews_.size() > 16) importViews_.erase(importViews_.begin());
 }
 
 AABB App::partsBounds(const std::vector<uint32_t>& ids) const {
@@ -175,7 +176,7 @@ void App::followImportUndo(const std::vector<int>& was) {
         if (now[i] == 0)
             camera_ = importViews_[i].before;
         else
-            frameView(now[i] == 1 ? partsBounds(importViews_[i].added) : sceneBounds());
+            frameView(now[i] == 1 && importViews_[i].solo ? partsBounds(importViews_[i].added) : sceneBounds());
     }
 }
 

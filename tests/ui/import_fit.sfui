@@ -49,6 +49,10 @@ expect_value parts == 2
 expect_value visible_parts == 2
 expect_value import_offer == 0
 expect_value import_put_away == 0
+# Undo gives back the closer view from before, even where the line had nothing to ask.
+expect_value camera_distance > 8
+run undo
+expect_value camera_distance < 8
 
 # About the same size, behind the sphere as the view stands.
 run new_sphere subdivisions=4

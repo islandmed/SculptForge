@@ -3357,6 +3357,7 @@ public:
         std::vector<uint32_t> added;
         Camera before;
         float newSide = 0.0f;
+        bool solo = false; // the view was framed on the new Part alone
     };
     std::vector<ImportView> importViews_; // oldest first
     std::vector<int> importStages() const; // one per importViews_: 0 undone, 1 at its real size, 2 resized
