@@ -14,7 +14,8 @@
 // --batch N (with --fast): the dabs go to the solver N at a time, as when N are waiting (fused batches, core/SculptBatch.cpp):
 // what the exact solve behind a stroke costs per dab when it takes the waiting dabs in one pass.
 // --compare N: instead of timing, the same dabs dab by dab (as the app places them when nothing waits) and N at a time (fused), from
-// the same mesh: how far the two results lie apart, in % of one dab's depth (the largest move one dab makes), and both fingerprints.
+// the same mesh, each dab picked on the surface as it is when it is placed (so a group's dabs aim at the surface from before the group):
+// how far the two results lie apart, in % of one dab's depth (the largest move one dab makes), and both fingerprints.
 // --no-analytic: the exact path (normals from the rings, dab by dab). --brush takes a list (a,b,c): each on the same
 // untouched mesh. Threads: --threads or SF_THREADS.
 #include "core/Benchmark.h"
@@ -137,9 +138,19 @@ int main(int argc, char** argv) {
             sc.analyticNormals = analytic;
             sc.beginStroke(m, brush);
             depth = 0.0;
+            glm::vec3 at(0.0f);
             for (size_t i = 0; i < list.size(); ++i) {
                 if (fused && i > 0 && (i - 1) % size_t(compare) == 0) sc.beginBatch(); // (the first dab alone, as a stroke's first is)
-                sc.dab(m, doc.bvh, type, list[i], none);
+                // The pick, as the app's: where the pen's ray meets the surface as it is now. Dab by dab that is after every dab before; in a
+                // group nothing has moved yet, and the sculptor carries the picked point through the group's earlier dabs (SculptBatch.cpp).
+                DabParams p = list[i];
+                RayHit hit;
+                if (doc.bvh.raycast(m, glm::vec3(p.center.x, p.center.y, 5.0f * R), glm::vec3(0, 0, -1), hit)) {
+                    p.strokeDelta = i ? hit.position - at : glm::vec3(0.0f);
+                    p.center = hit.position, p.pickNormal = hit.normal;
+                    at = hit.position;
+                }
+                sc.dab(m, doc.bvh, type, p, none);
                 if (fused && i > 0 && ((i - 1) % size_t(compare) == size_t(compare) - 1 || i + 1 == list.size())) sc.endBatch(m, doc.bvh);
                 if (i == 0) // one dab's depth: the largest move the first dab makes
                     for (size_t v = 0; v < m.vertexCount(); ++v) depth = std::max(depth, double(glm::distance(m.positions[v], positions0[v])));
