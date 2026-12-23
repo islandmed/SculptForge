@@ -302,6 +302,32 @@ TEST(part_redo_deletes_again_after_an_earlier_step) {
     CHECK(!doc.canRedo());
 }
 
+// The same for a made Part (Claude-driven session): append, then undo and redo past an earlier step, and Redo still brings it back.
+TEST(part_redo_brings_back_an_appended_part_after_an_earlier_step) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    CHECK(reg.execute(doc, "transform", {{"translate", std::string("0,1,0")}}).ok);
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partCount() == 1);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.canRedo());
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 2 && doc.activePart == 1);
+    CHECK(!doc.canRedo());
+
+    // New work in between drops it.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "transform", {{"translate", std::string("1,0,0")}}).ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(!doc.canRedo());
+    CHECK(doc.partCount() == 1);
+}
+
 // Solo remembers what was shown when it began and puts exactly that back (a hidden Part stays hidden).
 TEST(part_solo_restores_hidden_parts) {
     Document doc;

@@ -366,18 +366,7 @@ struct Document {
     // A Part that undo took away along with its own history (Make Boolean Mesh: the step is in the new Part's history
     // and undo makes `activeId` active): the step Redo brings back from there. Valid while that Part's history is
     // as undo left it (`revision`); undoOnce sets it, redoOnce uses it.
-    struct AwayRedo {
-        std::shared_ptr<PartStep> step;
-        uint32_t activeId = 0;
-        uint64_t revision = 0;
-    } awayRedo;
-    // Older ones, when one undo walk (a batch) took several made Parts away: each is the newest again once the one above it
-    // is back (redoOnce). The most recent 64 are kept; each holds its Part.
-    std::vector<AwayRedo> awayRedoBelow;
-    // Undo of a deleted active Part makes it the active Part again (PartStep::wasActive); the step stays in the history of the
-    // Part that was active then (`backId`). While both histories stand where they stood then (`restored`, `back`: their own
-    // undo and redo in between comes back to it, new work does not), Redo goes back to `backId` first. undoOnce sets it,
-    // redoOnce uses it.
+    // Where a history stands.
     struct StackMark { // (not the revision: that also counts the undo and redo that bring a history back here)
         uint64_t top = 0, redoTop = 0;
         size_t redos = 0;
@@ -386,6 +375,18 @@ struct Document {
     static StackMark stackMark(const UndoStack& u) {
         return {u.topSeq(), u.redoCount() ? u.redoStep(0)->seq : 0, u.redoCount()};
     }
+    struct AwayRedo {
+        std::shared_ptr<PartStep> step;
+        uint32_t activeId = 0;
+        StackMark at; // that Part's history then: its own undo and redo in between comes back to it, new work does not
+    } awayRedo;
+    // Older ones, when one undo walk (a batch) took several made Parts away: each is the newest again once the one above it
+    // is back (redoOnce). The most recent 64 are kept; each holds its Part.
+    std::vector<AwayRedo> awayRedoBelow;
+    // Undo of a deleted active Part makes it the active Part again (PartStep::wasActive); the step stays in the history of the
+    // Part that was active then (`backId`). While both histories stand where they stood then (`restored`, `back`: their own
+    // undo and redo in between comes back to it, new work does not), Redo goes back to `backId` first. undoOnce sets it,
+    // redoOnce uses it.
     struct RedoSwitch {
         uint32_t restoredId = 0, backId = 0;
         StackMark restored, back;

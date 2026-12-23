@@ -158,7 +158,7 @@ bool undoOnce(Document& doc) {
                 doc.awayRedoBelow.push_back(std::move(doc.awayRedo));
                 if (doc.awayRedoBelow.size() > 64) doc.awayRedoBelow.erase(doc.awayRedoBelow.begin());
             }
-            doc.awayRedo = {step, doc.activePartInfo().id, doc.undo.revision()};
+            doc.awayRedo = {step, doc.activePartInfo().id, Document::stackMark(doc.undo)};
         }
         // A deleted active Part came back: it is the active Part again, and Redo returns to the neighbour that held the step.
         if (step->wasActive && !step->stashed && step->id != was) {
@@ -208,7 +208,7 @@ static bool redoPlain(Document& doc) {
         if (!doc.awayRedoBelow.empty()) { // the next one waiting, when this Part's history is where that one left it
             doc.awayRedo = std::move(doc.awayRedoBelow.back());
             doc.awayRedoBelow.pop_back();
-            if (doc.awayRedo.activeId == doc.activePartInfo().id) doc.awayRedo.revision = doc.undo.revision();
+            if (doc.awayRedo.activeId == doc.activePartInfo().id) doc.awayRedo.at = Document::stackMark(doc.undo);
         }
         doc.modified = true;
         return true;

@@ -390,7 +390,7 @@ bool Document::applyPartStep(PartStep& step) {
 
 bool Document::awayRedoValid() const {
     return awayRedo.step && awayRedo.step->stashed && partIndex(awayRedo.step->id) < 0 &&
-           awayRedo.activeId == activePartInfo().id && awayRedo.revision == undo.revision();
+           awayRedo.activeId == activePartInfo().id && awayRedo.at == stackMark(undo);
 }
 
 bool Document::canRedo() const {
