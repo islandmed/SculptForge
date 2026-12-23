@@ -7,7 +7,8 @@
 //   sphere|cube|torus|horn|creased|starter:<id>|file:<project>]
 //                   [--target Q] [--voxel-res R] [--cancel-after MS] [--noise A] [--holes N] [--detail KIND]
 //                   [--symmetry x|y|z]
-// --shape file:<project>: the biggest Part of a saved project, as it is (--tris only names the row).
+// --shape file:<project>: the biggest Part of a saved project, as it is (--tris only names the row). On the command line
+// only: SF_REMESH_BENCH_ARGS splits its sets at '/', so a path can't go through it.
 // --noise A: every vertex moved along its normal by up to A x the bounding-box diagonal (scan or pore-like grain);
 // --holes N: N round holes punched through the surface (open boundaries, as a sculpt with deleted faces).
 // --detail KIND: a whole-surface detail_pass (pores, skin, wrinkles, scales, scars), as a finished sculpt has.

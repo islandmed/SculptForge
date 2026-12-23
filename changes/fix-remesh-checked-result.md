@@ -15,7 +15,7 @@ testers:
   - Any model at 30,000 to 40,000 quads: the result and the time are as before.
 ---
 Cause: Quad Remesh 2's map tears above ~100k-200k quads a piece; the tear test ran only for symmetric pieces, so a
-"manifold but torn" result of a plain head was kept. Also: from 100,000 quads a piece a non-manifold first try goes to
+"manifold but torn" result of a plain head was kept. Also: above 100,000 quads a piece a non-manifold first try goes to
 Legacy at once (the two finer tries never came out whole there).
 Numbers (PC, 6 threads, one run each, the PC shared with another job so times are rough; counts are by the check):
 | Input -> Target | Quad Remesh 2's result | Kept | Time |
