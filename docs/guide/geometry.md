@@ -156,7 +156,8 @@ What happens to your data:
   part already thicker than that comes out exactly as without it, and so does a smooth surface. The thickened part is
   a little fatter than the original, by up to half a voxel all round: raise the **Resolution** to get its real
   thickness back. Very thin tips can come out rough or with small faults;
-  **Find Problems > Check** lists them. Off: thin tips can vanish at low Resolutions. Command: `remesh keep_thin=true`.
+  **Find Problems > Check** lists them. On a Part that was remeshed before,
+  only what you pulled out since then is kept: not a part made thinner by smoothing, nor one grown with **Dynamic** on. Off: thin tips can vanish at low Resolutions. Command: `remesh keep_thin=true`.
 - The new surface is made of even quads (the original's quads are rebuilt, not kept).
 - **Keep Masked** (off by default): masked areas stay exactly where they are, detail included, and only the rest
   is remeshed, right up to the mask's edge. The new surface is joined to the masked area along the mask's edge by a

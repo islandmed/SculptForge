@@ -6,7 +6,7 @@ added: **Keep Thin Parts** (Tool > Remesh, under Voxel Remesh; off by default; c
   dropped, or end short of its tip. The remesh now turns the samples beside such a part inside, so it comes out about
   a voxel across in one piece, up to half a voxel fatter than the original. Remeshing a remesh result again leaves its
   thin parts as they are (they are already a voxel across), so repeated remeshes do not thicken them; a part pulled out
-  since that remesh, which stretched the mesh, is kept like any other. Thicker parts and smooth surfaces come
+  since that remesh, which stretched the mesh, is kept like any other. (A spike smoothed thinner, or grown with Dynamic on, is not.) Thicker parts and smooth surfaces come
   out exactly as before. On a sphere with a tapering needle and a thin rod, at Resolutions where both are under two
   voxels across, the result is one piece and both reach to within a voxel and a half of where they end.
 testers:

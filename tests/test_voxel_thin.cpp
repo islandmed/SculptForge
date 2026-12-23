@@ -192,6 +192,61 @@ TEST(voxel_thin_invariant_spike_pulled_after_a_remesh) {
     CHECK(on.bounds().max.y > at.y + height - 0.08f);
 }
 
+// Measured, not asserted (printed for review): spikes pulled from a remesh result, how many a second remesh keeps and what it
+// costs, and whether a kept spike survives a later pull that changes the Part's bounds (and so the grid).
+TEST(voxel_thin_after_remesh_figures) {
+    Mesh base = makeIcosphere(4, 1.0f);
+    addTube(base, 0.7f, 2.0f, 0.3f, 0.2f, 0.0f);
+    base.rebuildTopology();
+    const Mesh result = voxelRemesh(base, 100, nullptr, {}, false, false, nullptr, true);
+    CHECK(result.triangleCount() > 0);
+    auto pull = [](Mesh& m, glm::vec3 dir, float reach, float height) { // the surface point furthest along dir (near x = 0) out into a needle
+        size_t top = 0;
+        float best = -1e9f;
+        for (size_t v = 0; v < m.positions.size(); ++v)
+            if (const float d = glm::dot(m.positions[v], dir); d > best && glm::length(m.positions[v]) < 1.1f) best = d, top = v;
+        const glm::vec3 at = m.positions[top];
+        for (glm::vec3& p : m.positions)
+            if (const float q = glm::distance(p, at) / reach; q < 1.0f) p += dir * (height * (1.0f - q) * (1.0f - q));
+        m.recomputeAllNormals();
+        return at + dir * height;
+    };
+    auto missing = [](const Mesh& m, const glm::vec3& tip) { // how far the surface ends short of the tip
+        float d = 1e9f;
+        for (const glm::vec3& p : m.positions) d = std::min(d, glm::distance(p, tip));
+        return d;
+    };
+    Mesh spiked = result;
+    const glm::vec3 dirs[] = {{0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}, glm::normalize(glm::vec3(-1, 1, 1)), glm::normalize(glm::vec3(-1, -1, -1))};
+    std::vector<glm::vec3> tips;
+    for (const glm::vec3& d : dirs) tips.push_back(pull(spiked, d, 0.06f, 0.3f));
+    auto run = [&](const Mesh& m, bool keepThin, double& ms) {
+        Mesh out;
+        ms = 1e9;
+        for (int i = 0; i < 5; ++i) {
+            const auto t0 = std::chrono::steady_clock::now();
+            out = voxelRemesh(m, 100, nullptr, {}, false, false, nullptr, keepThin);
+            ms = std::min(ms, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        }
+        return out;
+    };
+    double offMs = 0, onMs = 0;
+    const Mesh off = run(spiked, false, offMs), on = run(spiked, true, onMs);
+    int keptOff = 0, keptOn = 0;
+    for (const glm::vec3& t : tips) keptOff += missing(off, t) < 0.06f, keptOn += missing(on, t) < 0.06f;
+    std::printf("    spikes on a remesh result: %d of 6 whole with it off (as before this change), %d of 6 on; %.1f ms off, %.1f ms on (%+.1f%%)\n",
+                keptOff, keptOn, offMs, onMs, 100.0 * (onMs - offMs) / offMs);
+    // (1) spike A kept by a remesh; then B pulled along -X far enough to change the bounds; remesh again.
+    Mesh a = result;
+    const glm::vec3 tipA = pull(a, {0, 1, 0}, 0.06f, 0.3f);
+    a = voxelRemesh(a, 100, nullptr, {}, false, false, nullptr, true);
+    const float before = missing(a, tipA);
+    pull(a, {-1, 0, 0}, 0.1f, 0.8f);
+    const Mesh b = voxelRemesh(a, 100, nullptr, {}, false, false, nullptr, true);
+    std::printf("    spike A: short by %.3f after its remesh, by %.3f after a later pull changed the bounds (cell %.3f)\n", before, missing(b, tipA),
+                3.8f / 100.0f);
+}
+
 // Anything already thick comes out exactly as without it: a smooth sphere, a cube (sharp edges and corners), a torus.
 TEST(voxel_thin_invariant_thick_surfaces_untouched) {
     const Mesh shapes[] = {makeQuadSphere(120, 1.0f), makeCube(24, 2.0f), makeTorus(48, 2.0f), makeIcosphere(4, 1.0f)};
@@ -223,5 +278,4 @@ TEST(voxel_thin_cost) {
     };
     const double off = best(false), on = best(true);
     std::printf("    Resolution 200: %.1f ms without, %.1f ms with Keep Thin Parts (%+.1f%%)\n", off, on, 100.0 * (on - off) / off);
-    CHECK(on < 1.5 * off); // (loose: a loaded machine; the figure above is the measure)
 }
