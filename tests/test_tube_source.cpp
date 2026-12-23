@@ -459,6 +459,34 @@ TEST(tube_source_invariant_edit_curve_on_a_turned_copy_warns_only_about_sculptin
         }
 }
 
+// Invariant: turned and scaled together, a rope's or braid's carried curve still sweeps the strands where they are, and
+// editing it warns about nothing.
+TEST(tube_source_invariant_edit_curve_on_a_turned_and_scaled_rope_keeps_its_strands) {
+    for (const char* profile : {"rope", "braid"}) {
+        Document doc;
+        CommandRegistry reg;
+        addTube(doc, reg, "0,0,0 1,1,0 2,0,0 3,1,0", "T");
+        CHECK(reg.execute(doc, "tube_set", {{"profile", std::string(profile)}}).ok);
+        CHECK(reg.execute(doc, "tube_bake").ok);
+        doc.selectPart(doc.findPart("T"));
+        CHECK(reg.execute(doc, "transform", {{"rotate", std::string("20,35,90")}, {"scale", std::string("2,2,2")}, {"masked", false}}).ok);
+        const Mesh moved = doc.mesh;
+        const CommandResult r = reg.execute(doc, "tube_edit_curve", {{"part", std::string("T")}});
+        CHECK(r.ok && r.message.find("sculpting") == std::string::npos);
+        CHECK(nearPositions(doc.partMesh(doc.findPart("T")), moved, 2e-3f));
+        TubeShape carried = doc.mesh.tube;
+        carried.curve = false;
+        const Mesh again = tubeMesh(carried);
+        float worst = 0.0f;
+        for (const vec3& p : moved.positions) {
+            float best = 1e9f;
+            for (const vec3& q : again.positions) best = std::min(best, glm::distance(p, q));
+            worst = std::max(worst, best);
+        }
+        CHECK(again.positions.size() == moved.positions.size() && worst < 0.25f * carried.points[0].radius);
+    }
+}
+
 // Invariant: a limb anywhere along the drawn line is found, and a line that crosses nothing makes nothing.
 TEST(tube_ring_invariant_the_whole_line_is_tested) {
     const float length = 600.0f;
