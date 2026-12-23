@@ -1859,7 +1859,8 @@ constexpr float kRemeshBand = 3.0f; // cells: the narrow band of the distance fi
 // toward the binomial blur of its neighbours (1-2-1 on each axis) by the weight w: 1 where the blur shifts the surface by
 // under 0.06 cell (facet noise), falling to 0 at 0.14 cell (a tip, a crease or a thin part, which stay sharp). A blur
 // pulls a curved surface in a little (a sphere of 90 cells shrinks 0.03%); the returned iso level puts that volume back,
-// so the volume doesn't move. Mesh it at the returned iso.
+// so the volume doesn't move. Mesh it at the returned iso. No sample changes sides (inside stays above the iso, outside
+// below), so the surface keeps the topology it has without the low-pass: only its vertices move.
 float denoiseField(const VoxelGrid& grid, std::vector<float>& field, float band) {
     // Only the blocks that touch the narrow band do any work: a sample 3 cells or more from the surface reads exactly
     // +-band, so a blur there either changes nothing or sits far past the 0.14 cell cut-off (weight 0). The blur is done
@@ -1932,19 +1933,23 @@ float denoiseField(const VoxelGrid& grid, std::vector<float>& field, float band)
             before[j] = vb, after[j] = va, area[j] = ar;
         }
     }, 1);
+    double vb = 0.0, va = 0.0, ar = 0.0;
+    for (size_t j = 0; j < list.size(); ++j) vb += before[j], va += after[j], ar += area[j];
+    const float iso = ar > 0.0 ? -float((vb - va) / ar) : 0.0f;
+    constexpr float kSide = 1e-3f; // cells: how close to the iso a sample that would change sides is held
     poolFor(list.size(), [&](size_t jb, size_t je) {
         for (size_t j = jb; j < je; ++j) {
             const glm::ivec3 o = blockOrigin(list[j]);
             const glm::ivec3 n = glm::min(glm::ivec3(B), dims - o);
             for (int z = 0; z < n.z; ++z)
-                for (int y = 0; y < n.y; ++y)
-                    std::copy_n(blended.data() + j * kBlockSamples + (size_t(z) * B + size_t(y)) * B, size_t(n.x),
-                                field.data() + grid.index(o.x, o.y + y, o.z + z));
+                for (int y = 0; y < n.y; ++y) {
+                    const float* g = blended.data() + j * kBlockSamples + (size_t(z) * B + size_t(y)) * B;
+                    float* d = field.data() + grid.index(o.x, o.y + y, o.z + z);
+                    for (int x = 0; x < n.x; ++x) d[x] = d[x] > 0.0f ? std::max(g[x], iso + kSide) : std::min(g[x], iso - kSide);
+                }
         }
     }, 4);
-    double vb = 0.0, va = 0.0, ar = 0.0;
-    for (size_t j = 0; j < list.size(); ++j) vb += before[j], va += after[j], ar += area[j];
-    return ar > 0.0 ? -float((vb - va) / ar) : 0.0f;
+    return iso;
 }
 } // namespace
 

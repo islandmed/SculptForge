@@ -214,11 +214,14 @@ TEST(voxel_remesh_invariant_follows_creases_down_to_the_tip) {
 TEST(voxel_remesh_invariant_creases_bricks_match_dense) {
     const float cell = kSize / 100.0f;
     const Mesh source = creasedSlab(2.5f * cell, 12.0f * cell, true, 0.0037f);
+    // (the brick grid has no field low-pass: compare without it)
+    setVoxelDenoise(false);
     setVoxelSparseAbove(kVoxelDenseMax);
     const Mesh dense = voxelRemesh(source, 100);
     setVoxelSparseAbove(0);
     const Mesh bricks = voxelRemesh(source, 100);
     setVoxelSparseAbove(kVoxelDenseMax);
+    setVoxelDenoise(true);
     CHECK(dense.triangleCount() > 0);
     CHECK(dense.triangleCount() == bricks.triangleCount());
     CHECK(dense.vertexCount() == bricks.vertexCount());

@@ -299,3 +299,35 @@ TEST(remesh_invariant_carries_attributes) {
     CHECK(wrongGroup == 0 && wrongMask == 0 && wrongColour == 0);
     CHECK(quadsKept == r.triangles.size()); // the result is still all quads
 }
+
+// Remesh, work the result, remesh again (the source is then itself a remesh result, so vertices go back to their source
+// positions where they can): smoothed areas stay smooth and facets from later strokes don't come back as grain.
+TEST(remesh_invariant_smooth_then_remesh_again) {
+    CommandRegistry reg;
+    Document doc = test::makeDoc(makeIcosphere(5, 1.0f));
+    const int resolution = 120; // about 130k triangles
+    CHECK(reg.execute(doc, "stroke", {{"points", std::string("-0.5,0.2,1 -0.1,0.35,1 0.3,0.25,1 0.55,0.1,1")}, {"brush", std::string("Clay")}, {"radius", 0.18}, {"strength", 0.6}, {"seed", 1.0}}).ok);
+    CHECK(reg.execute(doc, "remesh", {{"resolution", double(resolution)}}).ok);
+    for (int round = 1; round <= 3; ++round) {
+        const Mesh before = doc.mesh;
+        // Light strokes on the remeshed surface (facets a fraction of a cell deep), then Smooth over part of them.
+        CHECK(reg.execute(doc, "stroke", {{"points", std::string("-0.45,0.0,1 0,0.1,1 0.45,0.0,1")}, {"brush", std::string("Clay")}, {"radius", 0.12}, {"strength", 0.15}, {"seed", double(10 + round)}}).ok);
+        CHECK(reg.execute(doc, "stroke", {{"points", std::string("-0.45,0.2,1 0,0.3,1 0.45,0.2,1")}, {"brush", std::string("Smooth")}, {"radius", 0.25}, {"strength", 0.8}, {"seed", double(20 + round)}}).ok);
+        const Mesh source = doc.mesh;
+        const std::vector<glm::vec3> worked = strokedVertices(source, before, 0.001f);
+        CHECK(worked.size() > 100);
+        std::string err;
+        for (int variant = 0; variant < 3; ++variant) { // (printed only: what the low-pass and the vertex reuse each do)
+            setVoxelDenoise(variant != 0);
+            setVoxelKeepLatticeVertices(variant != 2);
+            const Mesh r = voxelRemesh(source, resolution, &err);
+            report(variant == 0 ? "again, no low-pass" : variant == 1 ? "again" : "again, no vertex reuse", source, r, measure(source, r, resolution, worked));
+        }
+        setVoxelDenoise(true);
+        setVoxelKeepLatticeVertices(true);
+        CHECK(reg.execute(doc, "remesh", {{"resolution", double(resolution)}}).ok);
+        const Fidelity f = measure(source, doc.mesh, resolution, worked);
+        CHECK(f.boundaryEdges == 0);
+        CHECK(f.curvResult < f.curvSource * 1.10);
+    }
+}

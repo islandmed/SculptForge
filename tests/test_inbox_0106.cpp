@@ -170,22 +170,15 @@ TEST(inbox0106_keep_masked_lion_stripe_at_300) {
     const CommandResult r = lionKeepMasked(stripe, 300.0, doc);
     if (!r.ok) std::printf("  %s\n", r.message.c_str());
     CHECK(r.ok);
-    // Same surface as the unsmoothed remesh, vertex for vertex.
-    Document plain;
-    CommandRegistry reg;
-    CHECK(reg.execute(plain, "open", {{"path", repoPath("assets/demo/lion-head.glb")}, {"subdivisions", 0.0}}).ok);
-    const AABB b = plain.mesh.bounds();
-    const glm::vec3 c = (b.min + b.max) * 0.5f, e = b.max - b.min;
-    auto& mask = plain.mesh.ensureMask();
-    for (size_t v = 0; v < mask.size(); ++v) mask[v] = stripe((plain.mesh.positions[v] - c) / e) ? 1.0f : 0.0f;
-    const std::vector<uint8_t> keep = keepMaskedTriangles(plain.mesh);
+    // Same surface as with the low-pass switched off, vertex for vertex.
+    Document off;
     setVoxelDenoise(false);
-    const Mesh off = voxelRemesh(plain.mesh, 300);
+    const CommandResult rOff = lionKeepMasked(stripe, 300.0, off);
     setVoxelDenoise(true);
-    const Mesh kept = voxelRemesh(plain.mesh, 300, nullptr, {}, &keep);
-    CHECK(kept.triangleCount() > 1000);
-    CHECK(kept.positions == off.positions);
-    CHECK(kept.triangles == off.triangles);
+    CHECK(rOff.ok);
+    CHECK(doc.mesh.triangleCount() > 1000);
+    CHECK(doc.mesh.positions == off.mesh.positions);
+    CHECK(doc.mesh.triangles == off.mesh.triangles);
 }
 
 TEST(inbox0106_keep_masked_tidies_awkward_masks) {

@@ -114,8 +114,8 @@ void setVoxelKeepLatticeVertices(bool on);
 // Rebuilds the mesh as an even, watertight surface (`resolution` cells across
 // its longest side). Overlapping parts are merged. Sculpt layers are baked. Open borders (a neck, a cut) are capped
 // first; a mesh that still isn't solid gives an empty result and `error` says why (never a surface full of holes).
-// Mask and colours transfer from the nearest original vertex, face groups from the nearest original triangle; hidden
-// flags and UVs reset (all visible, no UVs); the original's
+// Mask and colours transfer from the nearest original vertex; face groups,
+// hidden flags and UVs reset (all visible, group 0, no UVs); the original's
 // quads are dropped and the result is all quads of its own. `progress` (0..1) returning false cancels (empty result).
 // `keepGroups` (Keep Face Groups): each new quad takes the face group of the original surface nearest its centre
 // (transferFaceGroups below), so the groups come through with crisp borders.

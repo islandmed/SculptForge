@@ -94,10 +94,13 @@ TEST(voxel_crease_invariant_fine_creases_stay_clean) {
 }
 
 TEST(voxel_crease_invariant_brick_grid_matches) {
+    // (the brick grid has no field low-pass: compare without it)
+    setVoxelDenoise(false);
     const Mesh dense = voxelRemesh(fixture().mesh, 200);
     setVoxelSparseAbove(100);
     const Mesh bricks = voxelRemesh(fixture().mesh, 200);
     setVoxelSparseAbove(kVoxelDenseMax);
+    setVoxelDenoise(true);
     CHECK(dense.triangleCount() > 0);
     CHECK(hashOf(bricks) == hashOf(dense));
 }
