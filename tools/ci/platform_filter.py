@@ -13,7 +13,7 @@ that text names (the path itself, or relative to the CMake file's own folder, or
 --cmake-text a '-' path counts (fail closed). --cmake-patch P: the diff hunks of CMakeLists.txt; when EVERY changed line is a test
 registration (sculptforge_ui_test(, add_test(, set_tests_properties() or a '#' comment (or blank), CMakeLists.txt is not a platform
 path for this change. So is a further line of an add_test( or set_tests_properties( call when the hunk shows that call from its first to its
-last line and names no platform (whole_calls); a cut call, a mixed hunk, a target_sources, option() or find_package line, or no patch at all keeps it.
+last line and names no platform (whole_calls), and no if() open at that place in the base's CMakeLists.txt names one (--cmake-text; without it: kept); a cut call, a mixed hunk, a target_sources, option() or find_package line, or no patch at all keeps it.
 Prints the platform files (first 3 per line of output are enough for a reason) and exits 0 = platform, 1 = none.
 ci.yml (job Changes) fetches this file from the pull request's BASE, like the list, so a change can't narrow it for its own run;
 ~/Work/.sf/platform-paths.sh embeds the same rule (keep the two in step: both run --self-test).
@@ -76,7 +76,7 @@ def referenced(path, parts):
 
 
 CALL = re.compile(r"^\s*(add_test|set_tests_properties)\s*\(", re.I)
-PLATFORM = re.compile(r"(?<![A-Za-z0-9])(win|win32|win64|windows|wince|msvc[0-9]*|mingw|cygwin|apple|darwin|mac|macos|osx|ios|android|linux|unix|bsd|posix"
+PLATFORM = re.compile(r"(?<![A-Za-z0-9])(win|win32|win64|windows|wince|msvc[0-9]*|mingw|cygwin|apple|darwin|mac|macosx?|osx|ios|iphoneos|ipados|android|linux|unix|bsd|posix"
                       r"|platform|system|powershell|pwsh)(?![A-Za-z0-9])", re.I)
 
 
@@ -115,7 +115,33 @@ def whole_calls(side):
     return covered
 
 
-def cmake_tests_only(patch):
+def under_platform(old, base):
+    """an if() that names a platform is open where the hunk's old lines sit in the base's CMakeLists.txt (every place they fit; none = yes)"""
+    text, n = base.splitlines(), len(old)
+    at = [i for i in range(len(text) - n + 1) if text[i:i + n] == old] if n else []
+    stack, cond, depth = [], None, 0
+    for i, ln in enumerate(text[:at[-1]] if at else []):
+        if i in at and any(stack):
+            return True
+        code = re.sub(r'"[^"]*"', lambda m: re.sub(r"[()#]", "_", m.group(0)), ln).split("#")[0]
+        m = re.match(r"\s*(if|elseif|endif)\s*\(", code, re.I) if cond is None else None
+        if m and m.group(1).lower() == "endif":
+            stack = stack[:-1]
+        elif m:
+            if m.group(1).lower() == "if":
+                stack.append(False)
+            cond = ""
+        if cond is not None:  # (a condition may take several lines; else() keeps its if's answer)
+            cond += code + "\n"
+            depth += code.count("(") - code.count(")")
+            if depth <= 0:
+                if stack and PLATFORM.search(cond):
+                    stack[-1] = True
+                cond, depth = None, 0
+    return not at or any(stack) or cond is not None
+
+
+def cmake_tests_only(patch, base=None):
     """every +/- line of the CMakeLists.txt diff is a test registration, part of a whole one (whole_calls) or a comment (no patch = not provable)"""
     if not patch:
         return False
@@ -137,7 +163,8 @@ def cmake_tests_only(patch):
                 if TEST_LINE.match(ln[1:]):
                     continue
                 if covered is None:
-                    covered = whole_calls([s[1:] for s in side])
+                    old = [s[1:] for s in h if s[:1] != "+"]
+                    covered = set() if base is None or under_platform(old, base) else whole_calls([s[1:] for s in side])
                 if i not in covered:
                     return False
     return changed > 0
@@ -151,7 +178,7 @@ def classify(list_text, files, cmake_patch=None, cmake_text=None):
         f = f.strip()
         if not f or not any(r.search(f) for r in inc):
             continue
-        if f == "CMakeLists.txt" and cmake_tests_only(cmake_patch):
+        if f == "CMakeLists.txt" and cmake_tests_only(cmake_patch, parts[0][1] if parts else None):
             continue
         if any(r.search(f) for r in skip) and not any(r.search(f) for r in keep) \
                 and parts is not None and not referenced(f, parts):
@@ -171,6 +198,8 @@ def selftest():
 
     def ok(name, files, want, patch=None, text=cm):
         nonlocal fail
+        if text is cm and patch:  # (the base holds the hunks' old lines, as a real one does)
+            text = "".join(ln[1:] + "\n" for ln in patch.splitlines() if ln[:1] in " -") + cm
         got = bool(classify(lst, files, patch, text))
         if got != want:
             fail = 1
@@ -217,11 +246,20 @@ def selftest():
     ok("  the hunk starts inside the call: yes", ["CMakeLists.txt"], True, "@@ -2,3 +2,3 @@\n     NAME x\n-    COMMAND a\n+    COMMAND b\n     WORKING_DIRECTORY c)\n")
     ok("  the hunk ends inside the call: yes", ["CMakeLists.txt"], True, "@@ -1,3 +1,3 @@\n   add_test(NAME x\n-    COMMAND a\n+    COMMAND b\n     WORKING_DIRECTORY c\n")
     ok("  the call begins in another hunk: yes", ["CMakeLists.txt"], True, "@@ -1,1 +1,2 @@\n+  add_test(NAME x\n@@ -9,1 +10,2 @@\n+    COMMAND b)\n")
-    for word in ("$<PLATFORM_ID:Windows>", "WIN32", "sf_mac", "${CMAKE_SYSTEM_NAME}", "APPLE"):
+    for word in ("$<PLATFORM_ID:Windows>", "WIN32", "sf_mac", "${CMAKE_SYSTEM_NAME}", "APPLE", "MACOSX_BUNDLE", "IPHONEOS_DEPLOYMENT_TARGET"):
         ok("a line of the call names a platform (%s): yes" % word, ["CMakeLists.txt"], True, hunk(two[0], "+    TIMEOUT 5", "+    LABELS %s)" % word))
     ok("the call under an unchanged if(APPLE): yes", ["CMakeLists.txt"], True, "@@ -1,1 +1,3 @@\n if(APPLE)\n" + "\n".join(two) + "\n")
     ok("  an if(WIN32) below the call: no", ["CMakeLists.txt"], False, hunk(*two) + " if(WIN32)\n")
     ok("  an if(WIN32) between two calls: yes", ["CMakeLists.txt"], True, hunk(*two) + " if(WIN32)\n" + "\n".join(two) + "\n")
+    # an if() further up than the hunk shows, read from the base's file
+    far = lambda head, tail="endif()\n": head + "".join("set(v%d 1)\n" % i for i in range(9)) + " context\n" + tail
+    p2 = "@@ -40,1 +40,3 @@\n  context\n" + "\n".join(two) + "\n"
+    for head, want in (("if(APPLE)\n", True), ("if(X AND\n   NOT WIN32) # why\n", True), ("if(APPLE)\nelse()\n", True), ("if(X)\nelseif(MSVC)\n", True),
+                       ("if(WIN32)\n  if(X)\n", True), ("if(BUILD_TESTING) # not on WIN32\n", False), ("if(APPLE)\n  set(a b)\nendif()\nif(X)\n", False)):
+        ok("the base has %r above the hunk: %s" % (head, "yes" if want else "no"), ["CMakeLists.txt"], want, p2, far(head))
+    ok("  the same lines twice in the base, once under if(APPLE): yes", ["CMakeLists.txt"], True, p2, far("if(X)\n") + far("if(APPLE)\n"))
+    ok("  the hunk's lines are not in the base's text: yes", ["CMakeLists.txt"], True, p2, "set(a b)\n")
+    ok("  no base text: yes", ["CMakeLists.txt"], True, p2, None)
     ok("a whole call, then a target_sources line: yes", ["CMakeLists.txt"], True, hunk(*two, "+  target_sources(a PRIVATE b.cpp)"))
     ok("a target_sources over two lines: yes", ["CMakeLists.txt"], True, hunk("+  target_sources(a PRIVATE", "+    b.cpp)"))
     ok("something behind the call's ')': yes", ["CMakeLists.txt"], True, hunk(two[0], "+    TIMEOUT 5) add_definitions(-DX)"))

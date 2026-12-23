@@ -18,6 +18,7 @@
   flake: logged (`flaky: name` lines, appended to --flaky-log), not cached, and does not fail the run. A test in tests/quarantine.txt (owner, date)
   doesn't block until its date, then blocks again until it is fixed or deleted. A test labelled `flaky` that fails twice is
   reported but never fails the run either (it never blocks a release; fix it or delete it).
+* Label `timing` (the strict speed checks, tools/test/timing_gate.py): never cached, never rerun, its output always printed.
 * Budget: a non-nightly test that took longer than --budget seconds (default $SF_TEST_BUDGET or 20; 0 = off) fails
   the run, with the list. Make it wait on events instead of fixed frames, split it, or label it nightly. An
   over-budget ctest entry runs once more alone first (--no-alone: not): only a test over budget alone counts, so a
@@ -515,7 +516,7 @@ def run_tests(argv=None):
         os.makedirs(a.cache, exist_ok=True)
         env = run_env()
         for t in tests:
-            if t["disabled"]:
+            if t["disabled"] or "timing" in t["labels"]:  # (a speed is measured again every time, never remembered)
                 continue
             fp = prints[t["name"]] = fingerprint(t, root, build, env)
             if os.path.exists(os.path.join(a.cache, fp)):
@@ -544,7 +545,10 @@ def run_tests(argv=None):
             hung = timeouts(os.path.join(tmp, "a.xml"))
             for n, case in hung.items():
                 print(f"TIMEOUT: {n}" + (f" hung in {case}" if case else ""), flush=True)
-            failed = [n for n, (s, _) in res.items() if s == "fail" and n not in hung]
+            failed = [n for n, (s, _) in res.items() if s == "fail" and n not in hung and "timing" not in labels.get(n, [])]
+            for n, text in outputs(os.path.join(tmp, "a.xml")).items():  # a speed check's numbers show on a pass too, and it gets no rerun
+                if "timing" in labels.get(n, []):
+                    print(f"\n{n}:\n{text.strip()}", flush=True)
             flaky, why = [], {}
             if failed:
                 print(f"\nrerunning {len(failed)} failed test(s) once: {' '.join(failed)}", flush=True)
@@ -1053,6 +1057,19 @@ def self_test_two_steps():
             json.dump(left, open(pending, "w"))
             rc, said = run("--remeasure", pending)
             assert rc == 0 and "remeasure: 0 over budget" in said, (rc, said)
+            # Label timing: a red one is red at once (no rerun that could pass), a pass is never cached and shows its numbers.
+            timed = os.path.join(d, "timed")
+            os.makedirs(timed)
+            again = os.path.join(d, "again").replace("\\", "/")
+            once = f"import os, sys; print('on 80.0 ms'); n = os.path.exists('{again}'); open('{again}', 'w'); sys.exit(0 if n else 1)"
+            open(os.path.join(timed, "CTestTestfile.cmake"), "w").write(f'add_test(gate "{py}" "-c" [==[{once}]==])\n'
+                                                                        'set_tests_properties(gate PROPERTIES LABELS "nightly;timing")\n')
+            args = ("--build", timed, "--cache", os.path.join(d, "cache"), "--", "-L", "^timing$")
+            rc, said = run(*args)
+            assert rc == 1 and "FAILED: gate" in said and "rerunning" not in said and "flaky:" not in said, (rc, said)
+            for _ in range(2):
+                rc, said = run(*args)
+                assert rc == 0 and "on 80.0 ms" in said and "== 1 run, 0 cached" in said, (rc, said)
         finally:
             os.environ.pop("SF_BUDGET_WARNINGS", None)
             os.environ.update({k: v for k, v in saved.items() if v is not None})

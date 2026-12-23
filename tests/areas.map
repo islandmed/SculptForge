@@ -229,6 +229,7 @@ test_hook_guard*            site
 first_five_budget           ui
 py39_syntax*               site
 apt_retry                   site
+release_promote_run         site
 *                           site
 
 [units]
@@ -353,6 +354,7 @@ test_curve_bridge           mesh
 test_voxel_crease           mesh
 test_uv_editor              mesh
 test_uv_transfer            mesh
+test_auto_uv_*              mesh
 test_deform_panel           mesh
 test_group_borders          mesh
 test_radial_symmetry        mesh

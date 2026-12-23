@@ -25,7 +25,7 @@ the gates, what each step does, and how to recover.
    one line `input: <why>`). A go is good for one staged commit: right before the push to staging it moves to `batch-go/used/X.Y.Z` with a
    `staged: <sha> <date>` line. The commit staged last can be staged again (a runner died) and is the only one the tag accepts;
    any other commit (a fix, a revert, one more branch) needs a new go. Without a stage (`--only bump --staged`, a beta) the tag uses the go up
-   (`tagged: <sha>`). Input withdraws a go by deleting the file, there or in `used/`. The stage also runs the What's New, guide and release tests on the PC before it pushes anything. The release command afterwards finds the versions already set, reuses CI and
+   (`tagged: <sha>`). Input withdraws a go by deleting the file, there or in `used/`. The stage also runs the What's New, guide and release tests and the strict speed checks (docs/testing-flow.md "Timing gate") on the PC before it pushes anything. The release command afterwards finds the versions already set, reuses CI and
    promotes those packages: tag to published is verification and the smoke tests, about 5 minutes.
 2. **Version and words**:
    - written by people, on main before the release: one note fragment per branch, `changes/<branch>.md`
@@ -221,6 +221,10 @@ do it (check_workflows.py), the notice says `Windows: test-signed (not for relea
 untrusted root and requires the signer, and such a run can never be promoted (not a push to staging or main;
 `release.sh --stage` and `verify_staged.py` refuse the test certificate anyway).
 
+**Only the Windows packages of a branch**, to try them on a PC: `gh workflow run packages.yml --ref <branch> -f only=windows` (one job
+instead of all platforms; the run is named "Packages, Windows only, <branch>"). Refused on `main`, `staging` and tags, and never
+promotable: a release takes only staging and main pushes, and `release.yml`'s `promote_run` wants the run's green "Record checksums" job, which needs every platform.
+
 **One-time setup in SignPath (the maintainer; the workflow only submits requests).** In the SculptForge organization:
 0. Install the **SignPath GitHub App** (github.com/apps/signpath) on this repository only. Without it every request fails
    with "Failed to retrieve GitHub App token" (seen in the 11-18 dry run).
@@ -306,7 +310,7 @@ fails the check), cleanup, the fail-open `publish` and the ordering in it.
 .dmg of a Packages run and publishes nothing:
 `gh workflow run release.yml --ref v0.0.0-signtest.1 -f tag=<a stable commit sha> -f dry_run=true -f promote_run=<Packages run id> -f mac_sign_test=true`
 `locate` refuses it unless it is a dry run on a `v*` tag ref with a `promote_run`, of a stable commit, and unless that run is a
-Packages run of a push or dispatch on `main`, `staging` or `ci/**` of this repository, and the commit signed must already be on `main` or `staging` (never a pull request or a fork's head: our
+Packages run of a push or dispatch on `main`, `staging` or `ci/**` of this repository that built every platform, and the commit signed must already be on `main` or `staging` (never a pull request or a fork's head: our
 signature never goes on those). The .dmg is the run's, its sums unchecked, so it carries that run's version. A `-signtest` tag
 starts no release, Android or iOS run (their tag triggers exclude it) and a non-dry run on it is refused; delete the tag afterwards.
 The run's `mac-result` job fails if the signing did not work; the notarize job's log has the `spctl` output; the signed .dmg is the

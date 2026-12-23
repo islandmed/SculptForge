@@ -516,6 +516,8 @@
 //   spacemouse_hold TX TY TZ RX RY RZ  hold the cap there until the next spacemouse step (for steps in between,
 //                            e.g. a pen stroke while the view turns); spacemouse_hold 0 0 0 0 0 0 lets go
 //   spacemouse_button N      press and release button N (1 = left side button, 2 = right)
+//   spacemouse_jitter on|off a held cap shivers by one count every other frame, as a hand's does (default on); off holds
+//                            the exact value, as a model that never reports its release leaves it
 //   spacemouse_echo on|off   while the cap is pushed, the system pointer drifts and the wheel scrolls every frame, as
 //                            a SpaceMouse driver does for an app it doesn't know (3DxWare's defaults; fenix 11-06);
 //                            scroll: only the wheel, from the cap's first stir (inside the dead zone) and on for a
@@ -1960,6 +1962,8 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "gizmo_falloff") return app_.gizmo_.falloff;
     if (name == "pivot_placed") return app_.gizmo_.pivotPlaced ? 1.0 : 0.0;
+    if (name == "gizmo_turned") return app_.gizmo_.turned ? 1.0 : 0.0; // the axes were turned by hand (Reset gizmo orientation shows)
+    if (name == "gizmo_pivot_kind") return double(app_.gizmo_.pivotKind); // 0 unmasked centre, 1 centre of mass, 2 masked centre, 3 mask border centre
     if (name == "pivot_x") return app_.gizmo_.pivot.x;
     if (name == "pivot_y") return app_.gizmo_.pivot.y;
     if (name == "pivot_z") return app_.gizmo_.pivot.z;
@@ -2785,6 +2789,10 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "open_edges") return double(boundaryEdges(app_.doc_.mesh.triangles).size()); // 0 = closed (Solidify)
     if (name == "part_x") return double(app_.doc_.partBounds(app_.doc_.activePart).center().x);
+    if (name == "part_min_x") return double(app_.doc_.partBounds(app_.doc_.activePart).min.x); // (Alt+drag Scale keeps that side)
+    if (name == "part_max_x") return double(app_.doc_.partBounds(app_.doc_.activePart).max.x);
+    if (name == "part_min_y") return double(app_.doc_.partBounds(app_.doc_.activePart).min.y); // (Ctrl+Alt+drag Scale clips it)
+    if (name == "part_max_y") return double(app_.doc_.partBounds(app_.doc_.activePart).max.y); // (Ctrl+drag Scale clips it)
     if (name == "part_z_mm") return std::round(double(app_.doc_.partBounds(app_.doc_.activePart).center().z) * 1000.0);
     if (name == "mirror_weld_side") return double(app_.mirrorWeldSide_); // Make Symmetric's direction: 0 + to -, 1 - to +, 2 last stroke
     if (name == "mirror_visible_parts") return app_.mirrorVisibleParts() ? 1.0 : 0.0; // Symmetry > Mirror's choice in force
@@ -3873,14 +3881,14 @@ enum class StepVerb { None,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, TrackpadZoom, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
-    SpacemouseEcho, PenRest, ViewTrace, Shot,
+    SpacemouseEcho, SpacemouseJitter, PenRest, ViewTrace, Shot,
 };
 static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
     static const std::unordered_map<std::string_view, StepVerb> verbs = {
@@ -3971,6 +3979,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"set_nav_drag", StepVerb::SetNavDrag},
         {"set_left_handed", StepVerb::SetLeftHanded},
         {"restart", StepVerb::Restart},
+        {"restart_brushes", StepVerb::RestartBrushes},
         {"recovery_folder", StepVerb::RecoveryFolder},
         {"generator_stub", StepVerb::GeneratorStub},
         {"env", StepVerb::Env},
@@ -4051,7 +4060,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"pen_press", StepVerb::PenPress},
         {"pen_sample", StepVerb::PenSample},
         {"pen_lift", StepVerb::PenLift},
-        {"spacemouse_echo", StepVerb::SpacemouseEcho},
+        {"spacemouse_echo", StepVerb::SpacemouseEcho}, {"spacemouse_jitter", StepVerb::SpacemouseJitter},
         {"pen_rest", StepVerb::PenRest}, {"view_trace", StepVerb::ViewTrace},
         {"shot", StepVerb::Shot},
     };
@@ -6049,6 +6058,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
+    case StepVerb::RestartBrushes: // restart_brushes: the brush settings file read again, as at a start (the session's values are gone)
+        run([this] { app_.restartBrushSettingsForTest(); });
+        break;
     case StepVerb::RecoveryFolder: { // recovery_folder DIR: DIR is the settings folder, checked for a crash's autosave as at a start
         if (!need(1)) return false;
         run([this, dir = w[1] + "/"] {
@@ -7660,8 +7672,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         auto setAxes = [this](const std::array<float, 6>& a) {
             virtualAxes_ = a;
-            for (int i = 0; i < 6; ++i)
-                SDL_SetJoystickVirtualAxis(virtualSpaceMouseHandle_, i, Sint16(std::lround(a[size_t(i)] * 32767.0f)));
+            writeVirtualAxes();
         };
         if (hold) {
             run([setAxes, v] { setAxes(v); });
@@ -7813,6 +7824,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             penTouch(true, false);
             penPressure(pressure);
             penPressed_ = true;
+            penBoxFrozen_ = true; // (pen_sample keeps the press's model box: onModel)
         });
         wait(0.1f);
         break;
@@ -7832,11 +7844,17 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::PenLift: {
         run([this] {
             penPressed_ = false;
+            penBoxFrozen_ = false;
             if (!penDown_) return;
             penTouch(false, false);
             penPressure(0.0f);
         });
         wait(0.1f);
+        break;
+    }
+    case StepVerb::SpacemouseJitter: {
+        if (!need(1)) return false;
+        run([this, on = w[1] != "off"] { spaceMouseJitter_ = on; });
         break;
     }
     case StepVerb::SpacemouseEcho: {
@@ -8102,6 +8120,15 @@ void Demo::penRestNoise() {
     e.paxis.axis = SDL_PEN_AXIS_XTILT;
     e.paxis.value = 20.0f + jitter;
     app_.handleEvent(e);
+}
+
+void Demo::writeVirtualAxes() {
+    if (!virtualSpaceMouseHandle_) return;
+    for (int i = 0; i < 6; ++i) {
+        int v = int(std::lround(virtualAxes_[size_t(i)] * 32767.0f));
+        if (spaceMouseJitter_ && v != 0 && (spaceMouseFrame_ & 1)) v += v < 32767 ? 1 : -1;
+        SDL_SetJoystickVirtualAxis(virtualSpaceMouseHandle_, i, Sint16(v));
+    }
 }
 
 void Demo::spaceMouseEchoFrame(float dt) {

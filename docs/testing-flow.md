@@ -140,7 +140,7 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
   those tests fit 20 min (the job's 26 less setup and iwyu): the build job runs the tests itself, and `iwyu_lite` too when a C++ file changed
   (`SF_T0_INLINE_S`, `SF_T0_INLINE_TOTAL_S`).
   No test matrix, no artifact upload, no verdict job: the build job writes `t0-result` (output `final`). **One job per push.**
-- a larger set: **at most 3** test runners (`SF_T0_MAX_SHARDS`), then the verdict job. `[t0 full]` in the subject and `t0/release/**` keep 8 and never run inline.
+- a larger set: **at most 3** test runners (`SF_T0_MAX_SHARDS`), then the verdict job. Every test (`[t0 full]` in the subject, or a diff that picks them all) and `t0/release/**` get 8 and never run inline.
 - a notes-only diff, or a run that ends red in the build job (marks, guards, configure, build): the build job's own verdict, also final.
 - `iwyu_lite` runs when a `src/` or `tests/` C++ file (`.cpp`, `.cc`, `.h`, `.hpp`) changed: the build uses the precompiled standard headers,
   which hide a missing standard `#include` in a `.cpp` (the 0.13.11 `std::memcmp` break), and the oldest-Linux job runs only on the full
@@ -164,12 +164,14 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
   `third_party/`, `.github/`, `android/`, the GL/SDL/window/per-OS files of `src/app` and `src/render/GL.*`, `.mm` files. A diff line adding or
   removing `_WIN32`, `__APPLE__` or `__ANDROID__`, or a change list the compare API can't give (300+ files, an error), is full too.
   Not platform (`tools/ci/platform_filter.py`, `-`/`+` lines of the list; self-test `python3 -I tools/ci/platform_filter.py --self-test`): a `third_party/` licence, notice, readme, `.md`, `.txt` or `.json`
-  file that CMake doesn't name (`install(FILES ...)`, `file(READ ...)`, a folder glob), and a `CMakeLists.txt` diff whose every changed line is `sculptforge_ui_test(`, `add_test(`, `set_tests_properties(` or a `#` comment; a further line of an `add_test(` / `set_tests_properties(` call counts too when the hunk shows the whole call and nothing in it or above it names a platform. The run says why (`::notice::full matrix: ...`).
+  file that CMake doesn't name (`install(FILES ...)`, `file(READ ...)`, a folder glob), and a `CMakeLists.txt` diff whose every changed line is `sculptforge_ui_test(`, `add_test(`, `set_tests_properties(` or a `#` comment; a further line of an `add_test(` / `set_tests_properties(` call counts too when the hunk shows the whole call, nothing in it or above it names a platform, and no `if()` open at that place in the base's `CMakeLists.txt` does. The run says why (`::notice::full matrix: ...`).
 - **Full** = Windows, macOS, ARM64, Linux x86_64, oldest Linux headers, VFX Reference Platform, Blender add-on. `vfxpy` (a PR that changes Python
   under `tests/`, `tools/`, `scripts/`) still runs the VFX legs on its own, as before.
 - **Concurrency**: a newer push cancels a branch's run, never main's: a main run that started finishes (the daily cut and `release.sh wait_run` read it, and a
   release bump reuses its parent's). GitHub keeps one waiting main run and replaces it by the newer sha, so in a burst of merges the first and the newest sha run.
-  The nightly has its own group.
+  The nightly has its own group. A push to main is compared with the last main commit whose run **passed** (`full_reuse.py --last-green`), not with the push
+  before it: that one's run may have been replaced or red, and a docs or site push on top would then be green without a test. A push that only changes
+  the hourly numbers (`website/stats/*.json`) starts no run.
 - **Tree reuse** (`tools/ci/full_reuse.py`, same rule as T0's reuse by code tree): a push to main or the nightly whose commit TREE equals the tree of an
   earlier successful `ci.yml` run whose jobs prove a whole full matrix passed (Windows 4/4, macOS, ARM64 2/2, Linux 2/2, oldest Linux, both VFX
   builds, Blender) runs nothing: the `Changes` job says `full matrix not run again: tree <hash> passed in full in run <id>`. `python3 tools/ci/full_reuse.py --sha <sha>`
@@ -519,6 +521,25 @@ all one colour; the picture goes to `--ui-out` as `FAIL-cell-*.png`. A failing c
   cache, floor-tier stroke benchmarks on the laptop (`SF_HW_SIMULATE=floor`, only at load < 2), and, only on request
   (`SF_NIGHTLY_WIN=1`: it opens a window on that desktop), an idle and calibration check on the Windows desktop
   (`win.sh`). Every other app run is offscreen (`SDL_VIDEO_DRIVER=offscreen`). The summary goes to `~/Work/.sf/nightly/<date>.md`.
+
+## Timing gate
+
+`timing_gate` (tools/test/timing_gate.py, label `timing`) runs the strict speed checks where a time means something: the
+maintainers' PC and a Mac of our own, with nothing beside them. Today: the Smooth fold step on/off, Smooth along the mirror plane, and Quad Remesh of a
+small mesh, each at the limit in its test. `scripts/release.sh --stage` runs it for the exact commit it stages, before anything is
+pushed, also when the full suite of the batch is reused. A hotfix skips it only when `hotfix_eligible.py` answers that its diff may skip the PC
+suite (no engine code); the stage prints that. By hand: `SF_PC_HOST=sfwin SF_NO_CACHE=1 ~/Work/.sf/pc.sh . -L '^timing$'`, on the Mac with
+`SF_NEED=os=macos` in place of `SF_PC_HOST=sfwin`.
+
+- **Red** = over the limit on a quiet machine: final. Fix the slowdown, never the limit. No rerun, no cache.
+- **NOT RUN** = other programs used more than 2 cores (Windows' own counter, so programs outside WSL count too), or the load could
+  not be read. That is no pass: on the PC the stage stops until it has run once. It waits 3 minutes for a quiet machine first, and
+  when the machine gets busy during a pass it waits for quiet and measures again, three passes at most.
+- **The Mac** (tools/release/mac_timing.sh) is there for a slowdown that shows on macOS alone. It runs beside the PC's part of the stage, in
+  a checkout of its own. Red stops the stage. Asleep, busy or not through when the PC is does not, but the stage says NOT RUN for it,
+  once more at its end, never green. Two stages in a row without a run wake the release owner.
+- It is registered only on those machines, so a hosted runner never runs or judges it.
+- A new strict speed check: add its test's name to `TESTS` there.
 
 ## Speculative CI
 
