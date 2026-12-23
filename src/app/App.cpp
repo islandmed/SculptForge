@@ -14,6 +14,7 @@
 #include "app/App.h"
 #include "app/SoftKeyboard.h"
 #include "ai/Http.h"
+#include "app/PopupLog.h"
 #include "app/Python.h"
 #include "app/BooleanPreview.h"
 #include "app/NativeDialog.h"
@@ -2430,6 +2431,21 @@ void App::dispatchEvent(const SDL_Event& event) {
         if (event.type == SDL_EVENT_MOUSE_MOTION) { px = event.motion.x; py = event.motion.y; moved = true; }
         else if (event.type == SDL_EVENT_PEN_MOTION) { px = event.pmotion.x; py = event.pmotion.y; moved = true; }
         if (moved && std::hypot(px - centreClick_.x, py - centreClick_.y) > kRightClickSlop) centreClick_.pending = false;
+    }
+    if (popuplog::enabled() && popupOpenNow()) popuplog::event(event); // (opt-in log of what happens around an open pop-up)
+    // A click of a mouse device while the pen only hovers does not close or confirm an open pop-up (a driver's own click
+    // beside a hovering pen). The release of a press dropped here is dropped too, and no other release: a press that got
+    // through (the one that opens a radial menu never reaches ImGui) is let go whatever is open or hovering by then.
+    if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) && event.button.which != SDL_PEN_MOUSEID &&
+        (event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT)) {
+        const uint32_t bit = 1u << event.button.button;
+        const bool down = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        const bool drop = down ? popupOpenNow() && penHoveringNow() : (penGuardDropped_ & bit) != 0;
+        penGuardDropped_ = down && drop ? penGuardDropped_ | bit : penGuardDropped_ & ~bit;
+        if (drop) {
+            popuplog::note("ignored mouse button %d %s: the pen is hovering", int(event.button.button), down ? "down" : "up");
+            return;
+        }
     }
     if (strayMouseMotion(event)) { // neither the canvas nor the UI follows a driver's stray mouse events
         ++penDiag_.strayMouse;
