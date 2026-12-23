@@ -34,7 +34,7 @@ constexpr Entry kRussian[] = {
     {"Decimate a copy", "Упростить копию"},
     {"Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.", "Дублирует эту Part и упрощает копию до 150 000 треугольников. Оригинал остаётся."},
     {"Run without time limit", "Запустить без ограничения времени"},
-    {"This mesh is too detailed for Auto UV at this size. Decimate a copy, unwrap that, and bake the detail onto it.", "Эта сетка слишком детальна для Auto UV при таком размере. Упростите копию, сделайте развёртку на ней и запеките на неё детали."},
+    {"Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it.", "Auto UV остановлен: эта сетка слишком детальна для него при таком размере. Ничего не потеряно, сетка и её UV остались прежними. Далее: упростите копию, сделайте развёртку на ней и запеките на неё детали."},
     {"Search looks",
      "Поиск видов"},
     {"Add to favourites",

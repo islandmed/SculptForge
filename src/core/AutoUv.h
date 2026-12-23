@@ -31,7 +31,7 @@ using AutoUvProgress = std::function<bool(float fraction)>;
 // A noisy scan can cut into so many islands that the unwrap runs for hours: it stops after this many seconds.
 constexpr double kAutoUvTimeLimit = 600.0;
 inline constexpr const char* kAutoUvTooDetailed =
-    "This mesh is too detailed for Auto UV at this size. Decimate a copy, unwrap that, and bake the detail onto it.";
+    "Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it.";
 
 struct AutoUvResult {
     std::vector<glm::vec2> uvs; // per triangle corner (Mesh::uvs layout), all in [0, 1]

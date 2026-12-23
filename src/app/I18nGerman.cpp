@@ -34,7 +34,7 @@ constexpr Entry kGerman[] = {
     {"Decimate a copy", "Kopie dezimieren"},
     {"Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.", "Dupliziert diese Part und reduziert die Kopie auf 150.000 Dreiecke. Das Original bleibt."},
     {"Run without time limit", "Ohne Zeitlimit ausführen"},
-    {"This mesh is too detailed for Auto UV at this size. Decimate a copy, unwrap that, and bake the detail onto it.", "Dieses Netz ist in dieser Größe zu detailliert für Auto UV. Dezimiere eine Kopie, wickle sie ab und backe die Details darauf."},
+    {"Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it.", "Auto UV wurde angehalten: Dieses Netz ist dafür in dieser Größe zu detailliert. Nichts ist verloren, Netz und UVs sind wie zuvor. Als Nächstes: eine Kopie dezimieren, abwickeln und die Details darauf backen."},
     {"Alpha", "Alpha"},
     {"Brush", "Pinsel"},
     {"Color", "Farbe"},

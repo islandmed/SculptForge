@@ -33,7 +33,7 @@ constexpr Entry kSpanish[] = {
     {"Decimate a copy", "Reducir una copia"},
     {"Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.", "Duplica esta Part y reduce la copia a 150.000 triángulos. El original se conserva."},
     {"Run without time limit", "Ejecutar sin límite de tiempo"},
-    {"This mesh is too detailed for Auto UV at this size. Decimate a copy, unwrap that, and bake the detail onto it.", "Esta malla es demasiado detallada para Auto UV con este tamaño. Reduce una copia, despliégala y hornea el detalle en ella."},
+    {"Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it.", "Auto UV se ha detenido: esta malla es demasiado detallada para este tamaño. No se ha perdido nada, la malla y sus UV siguen como antes. Ahora: reduce una copia, despliégala y hornea el detalle en ella."},
     {"Alpha", "Alpha"},
     {"Brush", "Pincel"},
     {"Color", "Color"},

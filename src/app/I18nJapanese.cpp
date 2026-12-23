@@ -35,7 +35,7 @@ constexpr Entry kJapanese[] = {
     {"Decimate a copy", "コピーを削減"},
     {"Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.", "このPartを複製し、コピーを150,000三角形に削減します。元のPartは残ります。"},
     {"Run without time limit", "時間制限なしで実行"},
-    {"This mesh is too detailed for Auto UV at this size. Decimate a copy, unwrap that, and bake the detail onto it.", "このメッシュはこのサイズのAuto UVには細かすぎます。コピーを削減して展開し、ディテールをベイクしてください。"},
+    {"Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it.", "Auto UVを停止しました。このメッシュはこのサイズでは細かすぎます。何も失われていません。メッシュとUVは元のままです。次にコピーを削減して展開し、ディテールをベイクしてください。"},
     {"Search looks",
      "ルックを検索"},
     {"Add to favourites",

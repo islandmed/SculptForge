@@ -411,7 +411,7 @@ void App::drawTextureMapContents() {
     }
 
     if (!autoUv_ && autoUvTooDetailed_ != 0 && autoUvTooDetailed_ == doc_.activePartInfo().id) {
-        ImGui::TextWrapped("%s", tr("This mesh is too detailed for Auto UV at this size. Decimate a copy, unwrap that, and bake the detail onto it."));
+        ImGui::TextWrapped("%s", tr("Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it."));
         if (m.triangleCount() > kCopyTriangles) {
             if (ImGui::Button(tr("Decimate a copy"), ImVec2(-1, 0))) decimateCopyForAutoUv();
             ui::DelayedTooltip("Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.");

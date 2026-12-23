@@ -33,7 +33,7 @@ constexpr Entry kFrench[] = {
     {"Decimate a copy", "Décimer une copie"},
     {"Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.", "Duplique cette Part et réduit la copie à 150 000 triangles. L'original est conservé."},
     {"Run without time limit", "Lancer sans limite de temps"},
-    {"This mesh is too detailed for Auto UV at this size. Decimate a copy, unwrap that, and bake the detail onto it.", "Ce maillage est trop détaillé pour Auto UV à cette taille. Décimez une copie, dépliez-la et cuisez le détail dessus."},
+    {"Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it.", "Auto UV s'est arrêté : ce maillage est trop détaillé pour lui à cette taille. Rien n'est perdu, le maillage et ses UV sont comme avant. Ensuite : décimez une copie, dépliez-la et cuisez le détail dessus."},
     {"Alpha", "Alpha"},
     {"Brush", "Pinceau"},
     {"Color", "Couleur"},

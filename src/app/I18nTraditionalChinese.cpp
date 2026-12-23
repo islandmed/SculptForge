@@ -34,7 +34,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Decimate a copy", "減面一個副本"},
     {"Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.", "複製此 Part 並將副本減至 150,000 個三角形。原件保留。"},
     {"Run without time limit", "不限時間執行"},
-    {"This mesh is too detailed for Auto UV at this size. Decimate a copy, unwrap that, and bake the detail onto it.", "此網格在這個尺寸下對 Auto UV 來說細節過多。請對副本減面後展開，再把細節烘焙到上面。"},
+    {"Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it.", "Auto UV 已停止：此網格在這個尺寸下細節過多。沒有遺失任何內容，網格和 UV 保持原樣。下一步：對副本減面後展開，再把細節烘焙到上面。"},
     {"Search looks",
      "搜尋外觀"},
     {"Add to favourites",
