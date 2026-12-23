@@ -248,7 +248,27 @@ struct NeckCase {
     glm::vec3 stroke{0.0f};     // where the pen works
     size_t pieces = 2;          // what is left
     bool alongX = false;
+    float along = 0.0f; // over 0: the pen scrubs this far up and down the neck instead of circling on it
 };
+
+// How much of the form's height (along Y, the caps left out) is a hair: cut across there, everything is within 0.09 of the axis (the
+// form's radius is 0.6). A rounded end has a few hundredths of it.
+float hairLength(const Mesh& m) {
+    constexpr float kStep = 0.02f;
+    float length = 0.0f;
+    for (float y = -9.0f; y < 9.0f; y += kStep) {
+        float wide = -1.0f;
+        for (const glm::uvec3& t : m.triangles)
+            for (int c = 0; c < 3; ++c) {
+                const glm::vec3 a = m.positions[t[c]], b = m.positions[t[(c + 1) % 3]];
+                if ((a.y < y) == (b.y < y)) continue;
+                const glm::vec3 q = a + (b - a) * ((y - a.y) / (b.y - a.y));
+                wide = std::max(wide, std::hypot(q.x, q.z));
+            }
+        if (wide >= 0.0f && wide < 0.09f) length += kStep;
+    }
+    return length;
+}
 
 // The member's own case (tpqz.draw's clip, still so in 0.16.21): the Cylinder primitive made long, Dynamic on, Detail 74, Keep 0.50,
 // Smooth at Intensity 100 and Falloff -17 with a brush 2.5 times the cylinder's radius (1.5 here), X symmetry on (the default), the pen moved about
@@ -272,7 +292,8 @@ Mesh neckCase(const NeckCase& c, float radius, float wobble, int strokes = 3) { 
         glm::vec3 at = c.stroke + glm::vec3(0.0f, 0.0f, 1.0f);
         for (int i = 0; i < 120; ++i) {
             const float a = 0.35f * float(i);
-            const glm::vec3 to(c.stroke.x + 0.6f * wobble * std::cos(a * 0.7f), c.stroke.y + wobble * std::sin(a), at.z);
+            glm::vec3 to(c.stroke.x + 0.6f * wobble * std::cos(a * 0.7f), c.stroke.y + wobble * std::sin(a), at.z);
+            if (c.along > 0.0f) to = {c.stroke.x + wobble, c.stroke.y + c.along * (std::abs(float(i % 60) / 15.0f - 2.0f) - 1.0f), at.z};
             p.strokeDelta = to - at;
             at = to;
             RayHit hit; // (off the surface, as when the neck is thinner than the pointer: the dab stays at the depth it was)
@@ -292,6 +313,11 @@ Mesh neckCase(const NeckCase& c, float radius, float wobble, int strokes = 3) { 
     CHECK(last.pieces == c.pieces);
     CHECK(last.smallest > 0.3 * start.volume / double(c.pieces)); // (real bodies, no crumb)
     CHECK(strand.slivers == 0);
+    if (c.along > 0.0f) {
+        const float hair = hairLength(d.mesh);
+        std::printf("    hair left: %.2f\n", hair);
+        CHECK(hair < 0.1f);
+    }
     // The shape, not the vertices: Dynamic cuts the two sides into other triangles long before the neck closes (up to one edge apart).
     if (symmetryGap(original, c.sym) < 1e-3f) CHECK(shapeGap(d.mesh, c.sym) < 0.5f * dyntopoEdgeLength(d.sculptor.dyntopo, radius, 0.0f)); // (a one-sided form has no twin to match)
     const Mesh left = d.mesh;
@@ -333,6 +359,20 @@ TEST(dyn_neck_invariant_symmetry_planes_through_the_neck) {
           NeckCase{"radial 6 round the neck", turns(6, 1), {kMiddle}}, NeckCase{"radial 4 + X round the neck", turns(4, 1, true), {kMiddle}},
           NeckCase{"radial 2 across the neck", turns(2, 0), {kMiddle}}})
         for (float wobble : {0.15f, 0.8f}) neckCase(c, 2.5f, wobble);
+}
+
+// The pen scrubbing up and down along the neck, from one thick part to the other (it left a whisker on one of the halves, with no
+// symmetry too, that no more smoothing took away).
+TEST(dyn_neck_invariant_strokes_along_the_neck_leave_no_whisker) {
+    for (const Symmetry& sym : {Symmetry{false, false, false}, Symmetry{true, false, false}, Symmetry{false, true, false}})
+        for (float along : {1.2f, 2.0f})
+            for (float radius : {1.5f, 1.7f})
+                for (float aside : {0.0f, 0.15f}) {
+                    NeckCase c{sym.x ? "X, along" : sym.y ? "Y, along" : "no symmetry, along", sym, {kMiddle}};
+                    c.along = along;
+                    std::printf("  scrubbing %.1f each way, %.2f aside\n", along, aside);
+                    neckCase(c, radius, aside, 10);
+                }
 }
 
 // The neck off the plane: its copies come apart with it.
