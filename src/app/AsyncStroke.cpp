@@ -351,6 +351,9 @@ void App::solverWait() {
 void App::commitSolverBatch() {
     StrokeSolver& s = *solver_;
     s.done = false;
+    // (a batch came through: whatever held the solver up is over, and the next save waits for the stroke's rest as any save does. Without this a
+    // save right after the stuck one gave up after a tenth of a second on a stroke that was being placed again: ui_save_after_stuck)
+    solverStuck_ = false;
     if (strokeFinishing_) strokeEndWorkMs_ += s.endWorkSeconds * 1000.0, s.endWorkSeconds = 0.0;
     if (strokeFinishing_ && s.finalize) ++strokeFinalizeCount_; // (more than one a release: the end work done twice)
     ++commits_;
