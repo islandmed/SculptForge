@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/PopupLog.h"
 
+#include "app/Ui.h"
 #include "app/UserData.h"
+
+#include <imgui.h>
 
 #include <cmath>
 #include <cstdarg>
@@ -37,7 +40,42 @@ Sink& sink() {
     return s;
 }
 
+// What a key's line may say. The file is one testers are asked to send, so never typed text: no name while a text field has
+// the keyboard (as ScreencastKeys.cpp), and otherwise only the modifiers, Esc, Enter and the keys of our own pop-ups.
+const char* keyText(SDL_Keycode key) {
+    if (ImGui::GetCurrentContext() && (ui::TextFieldFocused() || ImGui::GetIO().WantTextInput)) return "(typing)";
+    switch (key) {
+    case SDLK_LSHIFT:
+    case SDLK_RSHIFT:
+    case SDLK_LCTRL:
+    case SDLK_RCTRL:
+    case SDLK_LALT:
+    case SDLK_RALT:
+    case SDLK_LGUI:
+    case SDLK_RGUI:
+    case SDLK_MODE:
+    case SDLK_ESCAPE:
+    case SDLK_RETURN:
+    case SDLK_KP_ENTER:
+    case SDLK_SPACE:
+    case SDLK_S:
+    case SDLK_U:
+    case SDLK_I:
+    case SDLK_O:
+    case SDLK_G:
+    case SDLK_B: return SDL_GetKeyName(key);
+    default: return "other key";
+    }
+}
+
 } // namespace
+
+void startAt(const std::string& path) {
+    Sink& s = sink();
+    if (s.file) std::fclose(s.file);
+    s.file = path.empty() ? nullptr : std::fopen(path.c_str(), "w");
+    s.on = s.file != nullptr;
+}
 
 bool enabled() { return sink().on; }
 
@@ -81,9 +119,9 @@ void event(const SDL_Event& e) {
         }
         break;
     case SDL_EVENT_KEY_DOWN:
-        if (!e.key.repeat) note("key down %s", SDL_GetKeyName(e.key.key));
+        if (!e.key.repeat) note("key down %s", keyText(e.key.key));
         break;
-    case SDL_EVENT_KEY_UP: note("key up %s", SDL_GetKeyName(e.key.key)); break;
+    case SDL_EVENT_KEY_UP: note("key up %s", keyText(e.key.key)); break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED: note("window focus gained"); break;
     case SDL_EVENT_WINDOW_FOCUS_LOST: note("window focus lost"); break;
     case SDL_EVENT_WINDOW_MOUSE_ENTER: note("pointer entered window"); break;

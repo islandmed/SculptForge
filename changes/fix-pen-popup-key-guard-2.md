@@ -5,6 +5,6 @@ fixed: **Pop-ups closing under a hovering pen**: a click a tablet driver sends w
 testers:
   - macOS with a Wacom pen: hold S (or tap it) and move the pen above the tablet, over the slider; it stays open and the size follows; touch the tip to confirm.
   - Same with U, Space (Quick Menu) and G (stroke popup): hovering never closes them.
-  - If one still closes: make an empty file named popup-log.txt in the settings folder, repeat, and send the file.
+  - If one still closes: make an empty file named popup-log.txt in the settings folder, repeat, and send the file. It has pen, mouse and shortcut events only, no typed text.
 ---
 Guard: App::penHoveringNow (pen in range, tip up, moving, no touch in the last 0.15 s) drops a mouse device's left/right button while a pop-up is open, and keeps a stale press from arming the slider's close-on-release. Log: PopupLog.cpp. Test: tests/ui/pen_hover_popup_clicks.sfui (fails with the guard off). Regression guard for hover/leave/focus: tests/ui/pen_hover_popups.sfui.

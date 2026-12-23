@@ -1849,7 +1849,10 @@ void drawPickers(App& app) {
                 close = true;
                 why = "right click";
             }
-            if (s.sliderGrab && !leftDown) close = true;
+            if (s.sliderGrab && !leftDown) {
+                close = true;
+                why = "grab released";
+            }
             if (clicked && !first && !dragging && !s.sliderGrab && !hover && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
                 close = true;
                 why = "click outside";
