@@ -381,6 +381,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             if (std::abs(across) > 0.2f) c = c0 + ray * (glm::dot(c - c0, n) / across);
         }
         ps.p.center = c;
+        if (groupCentres && ps.identity) groupCentres->emplace_back(c0, c);
         const DabParams& p = ps.p;
         const size_t ns = g.sample.size();
         parts.assign((ns + kBlock - 1) / kBlock, Frame{});
