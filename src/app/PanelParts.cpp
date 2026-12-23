@@ -633,15 +633,15 @@ void App::drawPartsContents() {
             const bool eyeHovered = ImGui::IsItemHovered();
             eyeRows.push_back({i, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y});
             if (ImGui::IsItemActivated() && partEyeFrom_ < 0) { // pressed: a click, or the start of a drag down / up the column
-                partEyeFrom_ = i, partEyeTarget_ = !s.visible, partEyeLongPressed_ = false, partEyeMoved_ = false, partEyeAlt_ = (keyMods() & SDL_KMOD_ALT) != 0;
+                partEyeFrom_ = i, partEyeTarget_ = !s.visible, partEyeLongPressed_ = false, partEyeMoved_ = false, partEyeAlt_ = (keyMods() & (SDL_KMOD_ALT | SDL_KMOD_SHIFT)) != 0;
                 partEyeSet_.assign(1, i);
             }
             const bool dragging = partEyeFrom_ >= 0 && partEyeSet_.size() > 1;
             const bool inDrag = dragging && std::find(partEyeSet_.begin(), partEyeSet_.end(), i) != partEyeSet_.end();
             const bool shownNow = inDrag ? partEyeTarget_ : s.visible; // the drag's preview
             if (eyeHovered && !dragging)
-                ImGui::SetTooltip(tr(s.visible ? "Hide %s\nAlt+click: show only this Part. Drag down or up to hide or show several."
-                                               : "Show %s\nAlt+click: show only this Part. Drag down or up to hide or show several."),
+                ImGui::SetTooltip(tr(s.visible ? "Hide %s\nAlt+click or Shift+click: show only this Part. Drag down or up to hide or show several."
+                                               : "Show %s\nAlt+click or Shift+click: show only this Part. Drag down or up to hide or show several."),
                                   s.name.c_str());
             const ImU32 eyeCol = ImGui::GetColorU32(inDrag      ? style.Colors[ImGuiCol_Text] // (the eye's shape says what the drag sets)
                                                     : eyeHovered ? style.Colors[ImGuiCol_ButtonHovered]
@@ -662,7 +662,7 @@ void App::drawPartsContents() {
         runCommand("part_select", {{"index", double(selectIndex)}});
         partSelected("Parts list");
     }
-    if (partEyeFrom_ >= 0) { // the eye column: click, Alt+click (show only), drag (set a run), rest (finger / pen menu)
+    if (partEyeFrom_ >= 0) { // the eye column: click, Alt+click or Shift+click (show only), drag (set a run), rest (finger / pen menu)
         const ImGuiIO& io = ImGui::GetIO();
         const auto rowOf = [&](int part) {
             for (size_t k = 0; k < eyeRows.size(); ++k)
@@ -1085,14 +1085,14 @@ void App::drawPartsContents() {
     if (ImGui::Button(tr("Split groups"), ImVec2(half, 0))) runCommand("part_split_groups");
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
-        ImGui::SetTooltip("%s", tr("One Part per face group"));
+        ImGui::SetTooltip("%s", tr("One Part per face group. This can't be undone."));
     ui::PinControl("Split groups");
     ImGui::SameLine();
     ImGui::BeginDisabled(doc_.mesh.triangleCount() == 0);
     if (ImGui::Button(tr("Split parts"), ImVec2(half, 0))) runCommand("part_split_parts");
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
-        ImGui::SetTooltip("%s", tr("One Part per disconnected piece"));
+        ImGui::SetTooltip("%s", tr("One Part per disconnected piece. This can't be undone."));
     ui::PinControl("Split parts");
     // Split off what is hidden, masked or not masked into a new Part below (one undo step each): "Split" and three
     // short buttons, so the row fits the narrowest tray; Keep original below them copies instead.

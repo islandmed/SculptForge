@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SculptForge VERSION 0.16.22 LANGUAGES C CXX)
+project(SculptForge VERSION 0.16.23 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX) # src/app/MacAppMenu.mm (here: enabled later, CMake leaves its rule variables unset)
 endif()
@@ -531,10 +531,15 @@ if(NOT ANDROID) # (an APK runs nowhere near its source tree; the path in the lib
 endif()
 # The OS's own H.264 encoder for MP4 exports with nothing to install (ai/OsVideoEncoder.h): Media Foundation on Windows,
 # AVAssetWriter on macOS / iPadOS; ffmpeg elsewhere and as the fallback. System libraries only, no new dependency.
-target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoder.cpp)
+target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoder.cpp src/ai/MfLoad.cpp)
 if(WIN32)
   target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoderWin.cpp)
   target_link_libraries(sculptforge_ai PRIVATE mfplat mfreadwrite mfuuid ole32)
+  # Windows N has no mfplat / mfreadwrite: delay-loaded, or no program starts there (ai/MfLoad.h). PUBLIC: every program that links this.
+  if(MSVC)
+    target_link_options(sculptforge_ai PUBLIC /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll)
+    target_link_libraries(sculptforge_ai PUBLIC delayimp)
+  endif()
 elseif(APPLE)
   target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoderApple.mm)
   set_source_files_properties(src/ai/OsVideoEncoderApple.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
@@ -598,7 +603,7 @@ set_source_files_properties(third_party/qrcodegen/qrcodegen.cpp ${CMAKE_CURRENT_
 
 # --- Headless command-line tool (pipelines, build farms, AI agents) ---
 # The MCP server (src/cli/McpServer.cpp) is a library of its own: the tool and the tests link it, nobody compiles it twice.
-add_library(sculptforge_mcp STATIC src/cli/McpServer.cpp src/cli/McpBatch.cpp src/cli/McpTools.cpp src/cli/McpScene.cpp src/cli/McpAttach.cpp src/link/AiLink.cpp src/link/AiLinkSession.cpp
+add_library(sculptforge_mcp STATIC src/cli/McpServer.cpp src/cli/McpBatch.cpp src/cli/McpTools.cpp src/cli/McpScene.cpp src/cli/McpAttach.cpp src/link/AiLink.cpp src/link/AiLinkSession.cpp src/link/AiFiles.cpp
   src/link/MayaLink.cpp)
 target_compile_definitions(sculptforge_mcp PRIVATE SCULPTFORGE_VERSION="${PROJECT_VERSION}")
 target_link_libraries(sculptforge_mcp PUBLIC sculptforge_core sculptforge_ai)
@@ -1351,11 +1356,23 @@ if(SCULPTFORGE_BUILD_TESTS)
   # share a scratch file.
   set(SCULPTFORGE_TEST_SHARDS 16 CACHE STRING "Number of ctest entries the sculptforge_tests suite is split into")
   math(EXPR last_shard "${SCULPTFORGE_TEST_SHARDS} - 1")
+  # macOS: the system video encoder's case has an entry of its own. On a hosted Mac whose virtual graphics driver is gone it crashes, and the
+  # rerun of its whole shard hung until the job's limit (12-22, twice).
+  set(own_entry)
+  if(APPLE)
+    set(encoder_case os_video_mp4_without_ffmpeg_where_the_os_has_an_encoder)
+    set(own_entry --skip ${encoder_case})
+    set(encoder_tmp ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/os-video-encoder)
+    file(MAKE_DIRECTORY ${encoder_tmp})
+    add_test(NAME os_video_encoder_mac COMMAND sculptforge_tests ${encoder_case})
+    set_tests_properties(os_video_encoder_mac PROPERTIES TIMEOUT 180 FAIL_REGULAR_EXPRESSION "\n0 tests," # (case renamed: red, not empty)
+                         ENVIRONMENT "TMPDIR=${encoder_tmp};TMP=${encoder_tmp};TEMP=${encoder_tmp};SF_TEST_AREA=")
+  endif()
   foreach(k RANGE ${last_shard})
     set(shard_tmp ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/shard${k})
     file(MAKE_DIRECTORY ${shard_tmp})
     add_test(NAME sculptforge_tests_${k}of${SCULPTFORGE_TEST_SHARDS}
-             COMMAND sculptforge_tests --shard ${k}/${SCULPTFORGE_TEST_SHARDS})
+             COMMAND sculptforge_tests --shard ${k}/${SCULPTFORGE_TEST_SHARDS} ${own_entry})
     set_tests_properties(sculptforge_tests_${k}of${SCULPTFORGE_TEST_SHARDS} PROPERTIES COST 1000 # the longest: start first
                          ENVIRONMENT "TMPDIR=${shard_tmp};TMP=${shard_tmp};TEMP=${shard_tmp}")
   endforeach()
@@ -1403,9 +1420,33 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_test(NAME sculptforge_tests_nightly COMMAND sculptforge_tests --nightly)
   set_tests_properties(sculptforge_tests_nightly PROPERTIES LABELS nightly TIMEOUT 3600
                        ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
+  # The strict speed checks (docs/testing-flow.md "Timing gate"): only on the maintainers' PC, seen by Windows' load counter from WSL, and on
+  # a Mac that is no hosted runner. So no hosted runner can run or judge it. scripts/release.sh --stage does, before anything is pushed.
+  if(EXISTS "/mnt/c/Windows/System32/typeperf.exe" OR (APPLE AND NOT DEFINED ENV{GITHUB_ACTIONS} AND NOT DEFINED ENV{CI}))
+    add_test(NAME timing_gate COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/timing_gate.py $<TARGET_FILE:sculptforge_tests>)
+    set_tests_properties(timing_gate PROPERTIES LABELS "nightly;timing" TIMEOUT 600 RUN_SERIAL TRUE)
+  endif()
   # The voxel and remesh real-model nightlies alone: T0 runs them when Voxel/Remesh/MemoryGuard change (tools/test/impacted.py).
-  add_test(NAME sculptforge_tests_nightly_voxel COMMAND sculptforge_tests --nightly voxel remesh)
-  set_tests_properties(sculptforge_tests_nightly_voxel PROPERTIES LABELS nightly_area TIMEOUT 900
+  # On Windows in two entries (12-22: a slow hosted runner needed more than the 900 s for all of it): the repeated crease strokes, about
+  # 40 % of the time, and everything but those, so a new test is always in one of them.
+  # tests/test_harness.cpp checks on every system that these lists put each case in exactly one entry.
+  set(voxel_all voxel remesh)
+  set(voxel_strokes remesh_repeated_crease_strokes)
+  set(voxel_rest ${voxel_all} --skip ${voxel_strokes})
+  foreach(list IN ITEMS all strokes rest)
+    string(JOIN "," joined ${voxel_${list}})
+    string(TOUPPER ${list} upper)
+    set_property(SOURCE tests/test_harness.cpp APPEND PROPERTY COMPILE_DEFINITIONS "SF_VOXEL_${upper}=\"${joined}\"")
+  endforeach()
+  set(voxel_entries sculptforge_tests_nightly_voxel)
+  if(WIN32)
+    add_test(NAME sculptforge_tests_nightly_voxel COMMAND sculptforge_tests --nightly ${voxel_rest})
+    add_test(NAME sculptforge_tests_nightly_voxel_strokes COMMAND sculptforge_tests --nightly ${voxel_strokes})
+    list(APPEND voxel_entries sculptforge_tests_nightly_voxel_strokes)
+  else()
+    add_test(NAME sculptforge_tests_nightly_voxel COMMAND sculptforge_tests --nightly ${voxel_all})
+  endif()
+  set_tests_properties(${voxel_entries} PROPERTIES LABELS nightly_area TIMEOUT 900
                        ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
   # The Dynamic topology nightlies alone (a painted Part's UVs: its strays only show in the nightly, 0.13.14).
   add_test(NAME sculptforge_tests_nightly_dyntopo COMMAND sculptforge_tests --nightly dyntopo)
@@ -1615,6 +1656,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Member betas are paused: no member-facing copy (app strings, guide, README, site) promises them; exceptions in
     # tools/ci/betas_allow.txt, each with a reason.
     add_test(NAME betas_paused COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_betas_paused.py)
+    add_test(NAME timing_gate_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/timing_gate.py --self-test)
     add_test(NAME betas_paused_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_betas_paused.py --self-test)
     # Every workflow cache save is main-only or listed in tools/ci/cache_save_allow.txt (a tag's cache evicts main's compiler caches).
     add_test(NAME cache_save_guard COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_cache_saves.py)
@@ -1675,6 +1717,9 @@ if(SCULPTFORGE_BUILD_TESTS)
       # scripts/release.sh --hotfix (docs/releasing.md "Hotfix"): refusals (minor bump, sha not on main, ineligible diff, conflict), the picks, the merge into main.
       add_test(NAME release_hotfix COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_hotfix_test.sh)
       set_tests_properties(release_hotfix PROPERTIES TIMEOUT 120)
+      # Input's go for a release is good for one staged commit: used up at the push, asked again by the tag (docs/releasing.md).
+      add_test(NAME release_go COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_go_test.sh)
+      set_tests_properties(release_go PROPERTIES TIMEOUT 60)
     endif()
     add_test(NAME discord_announce COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/discord_announce_test.py)
     # The members' beta step creates the release in the insiders repository with --target (its checkout has the tag, that repository not).
@@ -1704,6 +1749,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     # the real release's asset list too).
     add_test(NAME release_install_assets COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_install_assets.py)
     add_test(NAME release_install_assets_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_install_assets.py --self-test)
+    # install.ps1 with stand-ins for the downloads and the installer: a right checksum installs, a wrong or missing one never does. In
+    # every PowerShell there is: 5.1 is what Windows has, 7 is on the CI runners (Linux too).
+    foreach(shell powershell pwsh)
+      find_program(SF_${shell} ${shell})
+      if(SF_${shell})
+        add_test(NAME install_ps1_${shell} COMMAND ${SF_${shell}} -NoProfile -ExecutionPolicy Bypass -File ${CMAKE_CURRENT_SOURCE_DIR}/tests/install_ps1_test.ps1)
+        set_tests_properties(install_ps1_${shell} PROPERTIES TIMEOUT 120)
+      endif()
+    endforeach()
     # The website's download links name the versioned files (pages.yml); every rule finds its asset in a real release's list.
     add_test(NAME release_site_download_names COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/site_download_names.py --self-test)
     # release.sh --stage warns (never fails) when the CMO's launch headline is missing or its keywords miss HIGHLIGHTS line 1 / the tagline.
@@ -1748,6 +1802,16 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME ui_label_guard COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_ui_labels.py
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME ui_label_guard_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_ui_labels.py --self-test)
+    # Every tracked .py runs on Python 3.9 (the VFX package jobs run these tests on it): the check, and its fixtures.
+    add_test(NAME py39_syntax COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_py39.py
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME py39_syntax_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_py39.py --self-test)
+    # The built Windows programs statically import only DLLs every edition has (tools/ci/check_pe_imports.py; Windows N).
+    add_test(NAME pe_imports_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_pe_imports.py --self-test)
+    if(WIN32 AND TARGET sculptforge AND TARGET sculptforge-cli)
+      add_test(NAME pe_imports CONFIGURATIONS Release COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_pe_imports.py
+               $<TARGET_FILE:sculptforge> $<TARGET_FILE:sculptforge-cli>)
+    endif()
     # tools/ci/slop_check.py (T0, report-only): a hit and a near miss for each of its six rules, in a throw-away git repository.
     add_test(NAME slop_check COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/slop_check_test.py)
     # scripts/merge-queue.sh refuses a merge or squash that throws away the other side's change (tools/ci/no_revert.py).
@@ -1759,6 +1823,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     if(UNIX AND NOT APPLE AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
       add_test(NAME release_script_beta COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_beta_test.sh)
       set_tests_properties(release_script_beta PROPERTIES TIMEOUT 300)
+      add_test(NAME release_mac_timing COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/mac_timing_test.sh)
     endif()
     # release.sh's guide check before the bump (a colon in the What's New tagline stops the stage at once, not an hour in), and T0's
     # gallery gate (a branch changing tools/brush-gallery/repo must match the public gallery repo first).
@@ -1783,6 +1848,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     # packaging/linux/apt-retry.sh: apt-get through a mirror that fails DNS (stand-in apt-get, sandbox /etc/apt).
     if(UNIX AND NOT APPLE)
       add_test(NAME apt_retry COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/apt_retry_test.sh)
+      # release.yml takes a Packages run by id only when it built every platform: the real step, with a fake gh.
+      find_program(SF_JQ jq)
+      if(SF_JQ)
+        add_test(NAME release_promote_run COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_promote_run_test.sh)
+      endif()
       set_tests_properties(apt_retry PROPERTIES TIMEOUT 60)
     endif()
     # tools/ci/ci_status.sh: the ci-status branch's one line per finished run (ci-status.yml), in a local bare remote.
@@ -1911,6 +1981,13 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_property(GLOBAL APPEND PROPERTY SF_UI_SCRIPTS ${script})
       if(script IN_LIST SF_UI_SHARED_DIR_SCRIPTS)
         set_tests_properties(ui_${name} PROPERTIES RESOURCE_LOCK sf_ui_dir_${script})
+      endif()
+      # Tests that run at once share one display (CI: ctest -j4 under one xvfb-run), so one system clipboard: a script that
+      # copies or pastes takes turns with the others that do, or one takes the clipboard between another's copy and paste.
+      file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/${script}.sfui clipboard_lines
+           REGEX "^[ \t]*((expect_)?clipboard[ \t]|key .*ctrl\\+[cxv]|(click|touch_tap|pen_tap) .*(Copy|Paste))")
+      if(clipboard_lines)
+        set_property(TEST ui_${name} APPEND PROPERTY RESOURCE_LOCK sf_clipboard)
       endif()
     endfunction()
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
@@ -2342,8 +2419,12 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     # (any widen splits over two frames here, whatever this computer's speed; tests/ui/micro_widen_live_stroke.sfui)
     set_tests_properties(ui_micro_widen_live_stroke PROPERTIES ENVIRONMENT "SF_WIDEN_SPLIT_MS=0")
+    set_tests_properties(ui_undo_first_stroke PROPERTIES
+                         ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
+    set_tests_properties(ui_async_stroke_press_pen ui_async_stroke_press_keys PROPERTIES # (slow enough that the pen / key is up first)
+                         ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100;SF_STROKE_BACKLOG=0") # (the reference unthinned, as the replay is)
     set_tests_properties(ui_async_stroke_undo PROPERTIES
                          ENVIRONMENT "SF_TRIANGLE_BUDGET=40000;SF_STILL_FRAME_MS=0.001;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
     set_tests_properties(ui_cavity_copies PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40") # (a vertex's GPU copies, tests/ui/cavity_copies.sfui)
@@ -2769,6 +2850,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(brush_alpha_thumbnail_2880 brush_alpha_thumbnail --size 2880x1800)
     sculptforge_ui_test(brush_thumb_stable_1440 brush_thumb_stable --size 1440x900)
     sculptforge_ui_test(brush_thumb_stable_2880 brush_thumb_stable --size 2880x1800)
+    # A picture alpha is kept for the next start without Save Brush Settings (tests/ui/alpha_kept_restart.sfui).
+    sculptforge_ui_test(alpha_kept_restart_1440 alpha_kept_restart --size 1440x900)
+    sculptforge_ui_test(alpha_kept_restart_2880 alpha_kept_restart --size 2880x1800)
     # A custom brush that took over the alpha on keeps the clay ball as its tile (tests/ui/brush_thumb_inherited_alpha.sfui).
     sculptforge_ui_test(brush_thumb_inherited_alpha_1440 brush_thumb_inherited_alpha --size 1440x900)
     sculptforge_ui_test(brush_thumb_inherited_alpha_2880 brush_thumb_inherited_alpha --size 2880x1800)
@@ -2806,6 +2890,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(smooth_dense_cube_2880 smooth_dense_cube --size 2880x1800)
     sculptforge_ui_test(smooth_peaks_1440 smooth_peaks --size 1440x900)
     sculptforge_ui_test(smooth_peaks_2880 smooth_peaks --size 2880x1800)
+    # Smooth with Predictive and Draft Strokes on (tests/ui/smooth_draft.sfui), at 1440 px and at 200 % (2880 px).
+    sculptforge_ui_test(smooth_draft_1440 smooth_draft --size 1440x900)
+    sculptforge_ui_test(smooth_draft_2880 smooth_draft --size 2880x1800)
     sculptforge_ui_test(key_sequence_1440 key_sequence --size 1440x900)
     sculptforge_ui_test(key_sequence_2880 key_sequence --size 2880x1800)
     sculptforge_ui_test(double_tap_1440 double_tap --size 1440x900)

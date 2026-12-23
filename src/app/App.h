@@ -3734,7 +3734,7 @@ private:
     ImVec2 partPressAt_;
     // The eye column's drag (press an eye, move down/up: every Part passed gets the first one's new state, one undo step).
     int partEyeFrom_ = -1;          // the Part whose eye is held (-1: none)
-    bool partEyeAlt_ = false;       // Alt was down when it was pressed (show only this Part)
+    bool partEyeAlt_ = false;       // Alt or Shift was down when it was pressed (show only this Part)
     bool partEyeMoved_ = false;     // the pointer left the pressed spot: a drag, so no rest menu
     bool partEyeTarget_ = false;    // the state the drag sets
     bool partEyeLongPressed_ = false; // a finger / pen rested on the eye: its menu opened, the release does nothing
@@ -4135,6 +4135,7 @@ public:
     // (Ctrl+L). The preferences, shortcuts and radial menus save themselves (autosavePrefs, #117).
     void saveLayout();
     void savePrefsNow(); // config.store: write them at once
+    void restartBrushSettingsForTest(); // the UI test step `restart_brushes`: brush-settings.json read again, the session's values gone
     void restartPrefsForTest(const std::string& uiJson = {}); // the UI test step `restart`: save, back to the defaults, read ui.json again
     void restoreStandardUi();
     // Revert / Reset run at the top of the next frame (applyPendingLayoutOp, Shell.cpp), never inside the palette that
@@ -4208,6 +4209,9 @@ private:
     void makeMainContextCurrent(bool force = false); // after any splash step
     void splashCheckpoint(); // between start-up steps and before the first frame
     void revealMainWindow(); // after the first frame
+    void presentPacing();  // after each swap: Windows waits for the desktop's composition (App.cpp)
+    static int presentInterval(); // the main window's swap interval: 0 with that wait, else 1
+    bool benchSwapOff_ = false; // a benchmark or take with vsync off runs: no pacing wait (presentPacing)
     void drawAxisGizmo();
     std::array<AxisGizmoEnd, 6> axisGizmoLayout() const; // the gizmo's ends on screen now (AxisGizmo.h)
     glm::vec2 axisGizmoCentre() const;                  // the centre of its disc
@@ -4432,13 +4436,23 @@ private:
         Uint8 button;
         bool fromPen;
         Uint64 ns;
+        // What the pointer meant when it happened: the replay runs with these, not with what is held by then.
+        SDL_Keymod keys;
+        uint32_t penButtons;
+        bool penEraser, inputPen, wintabPen;
+        float tiltX, tiltY;
+        PenPressureTracker pen;
     };
     std::vector<HeldPointer> heldPointer_;
+    HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
+    void applyHeld(const HeldPointer& h);
     bool holdingPointer_ = false;
     bool drainNextFrame_ = false; // the stroke ended: the queue runs next frame (a stroke's end and a press are both long)
     static constexpr const char* kHeldPress = "(stroke)";
     void replayHeldPointer();
     bool strokeDraining() const;
+    // Something Undo can take back: a stroke still being placed counts (the first one has no step in the history yet).
+    bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining(); }
 public:
     void runInteractive(const std::function<void()>& run) { // a menu item: as a shortcut (drainQueue_)
         ++interactiveCommand_;
@@ -4782,6 +4796,8 @@ public:
     bool thumbnailLook(const std::string& key, BrushToolSettings& out) const;
     void applyBrushSettings(const BrushToolSettings& s);
     void saveBrushSettings();  // Brush > Save Brush Settings
+    void keepAlphaOptions();
+    void keepPickedAlpha();    // a picture alpha picked is kept for this brush at once (no Save Brush Settings needed)
     void resetBrushSettings(); // Brush > Reset Brush to Default
     void setShareBrushSize(bool on);
     const BrushSettingsStore& brushSettingsStore() const { return brushSettings_; }
@@ -5318,6 +5334,9 @@ private:
     float spaceMouseQuiet_ = 1e9f;
     Uint64 spaceMouseReadNs_ = 0;
     bool spaceMouseEcho(const SDL_Event& e) const;
+    // A model that never reports its release leaves the last push latched in SDL: the watch (core/SpaceMouse.h) sees
+    // the axes stand bit-identical for kSpaceMouseReportTimeout and then reads the cap as let go.
+    SpaceMouseReportWatch spaceMouseWatch_;
     // ---- end SpaceMouse ----
     // ---- Controller buttons (Controller.cpp, core/Controller.h, docs/guide/shortcuts.md) ----
     // Any button of a game controller (SDL's gamepad API: a trigger counts once pulled past half way) or of the

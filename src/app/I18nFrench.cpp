@@ -697,8 +697,8 @@ constexpr Entry kFrench[] = {
     {"Remove the Pose Mesh and show the Parts again; nothing changes.", "Supprimer le Pose Mesh et réafficher les Pièces; rien ne change."},
     {"Split parts", "Séparer les pièces"},
     {"Split groups", "Séparer les groupes"},
-    {"One Part per disconnected piece", "Une Pièce par élément déconnecté"},
-    {"One Part per face group", "Une Pièce par groupe de faces"},
+    {"One Part per disconnected piece. This can't be undone.", "Une Pièce par élément déconnecté. Action non annulable."},
+    {"One Part per face group. This can't be undone.", "Une Pièce par groupe de faces. Action non annulable."},
     {"Alt+click a Part to select it", "Alt+clic sur une Pièce pour la sélectionner"},
     {"Arrows outside", "Flèches à l'extérieur"},
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
@@ -4863,6 +4863,10 @@ constexpr Entry kFrench[] = {
      "rolling the cap does nothing.",
      "Le modèle reste vertical: le tourner le fait pivoter autour de l'axe vertical du monde, "
      "l'incliner permet de regarder au-dessus ou en dessous, et faire rouler le capuchon ne fait rien."},
+    {"Stop when the cap stops reporting",
+     "Arrêter quand le capuchon ne signale plus rien"},
+    {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
+     "Certains anciens modèles ne signalent jamais que le capuchon a été relâché : la vue continuerait à dériver à la dernière vitesse. Activé : un capuchon qui n'a pas changé du tout pendant un tiers de seconde est considéré comme relâché. Désactivé : le dernier signal reste toujours valable."},
     {"Hold during strokes", "Bloquer pendant les traits"},
     {"While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so a hand "
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",

@@ -1509,13 +1509,14 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, "Renamed to " + to};
              }});
 
-    reg.add({"part_visibility", "Show or hide a Part. Hidden Parts aren't drawn, picked or exported.",
+    reg.add({"part_visibility", "Show or hide a Part (one undo step). Hidden Parts aren't drawn, picked or exported.",
              {{"visible", T::Bool, "true to show, false to hide. Default: toggle.", false}, indexParam, nameParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  const int i = targetPart(doc, a);
                  if (i < 0) return notFound(a);
                  Part& s = doc.parts[size_t(i)];
-                 s.visible = argBool(a, "visible", !s.visible);
+                 const bool show = argBool(a, "visible", !s.visible);
+                 doc.editVisibility(show ? "Show Part" : "Hide Part", [&] { doc.parts[size_t(i)].visible = show; });
                  doc.modified = true;
                  return {true, s.name + (s.visible ? " shown" : " hidden")};
              }});
@@ -1670,7 +1671,7 @@ void registerPartCommands(CommandRegistry& reg) {
 
     reg.add({"part_solo",
              "Show only the active Part (or the one named by index/name: the eye's Alt+click), or (when it already is the "
-             "only one shown) show all again.",
+             "only one shown) show all again. One undo step.",
              {indexParam, nameParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  const int target = targetPart(doc, a);
@@ -1678,65 +1679,75 @@ void registerPartCommands(CommandRegistry& reg) {
                  bool othersShown = false;
                  for (int i = 0; i < doc.partCount(); ++i)
                      othersShown |= i != target && doc.parts[size_t(i)].visible;
-                 if (othersShown) { // Solo on (or the Part changed during Solo: the first memory stays)
-                     for (int i = 0; i < doc.partCount(); ++i) {
-                         Part& s = doc.parts[size_t(i)];
-                         if (s.shownBeforeSolo < 0) s.shownBeforeSolo = s.visible ? 1 : 0;
-                         s.visible = i == target;
+                 doc.editVisibility(othersShown ? "Solo" : "Show All Parts", [&] {
+                     if (othersShown) { // Solo on (or the Part changed during Solo: the first memory stays)
+                         for (int i = 0; i < doc.partCount(); ++i) {
+                             Part& s = doc.parts[size_t(i)];
+                             if (s.shownBeforeSolo < 0) s.shownBeforeSolo = s.visible ? 1 : 0;
+                             s.visible = i == target;
+                         }
+                     } else { // Solo off: back to what was shown when it began (a Part made since is shown)
+                         for (int i = 0; i < doc.partCount(); ++i) {
+                             Part& s = doc.parts[size_t(i)];
+                             s.visible = i == target || s.shownBeforeSolo != 0;
+                             s.shownBeforeSolo = -1;
+                         }
                      }
-                 } else { // Solo off: back to what was shown when it began (a Part made since is shown)
-                     for (int i = 0; i < doc.partCount(); ++i) {
-                         Part& s = doc.parts[size_t(i)];
-                         s.visible = i == target || s.shownBeforeSolo != 0;
-                         s.shownBeforeSolo = -1;
-                     }
-                 }
+                 });
                  doc.modified = true;
                  return {true, othersShown ? "Solo: " + doc.parts[size_t(target)].name : std::string("Back to the Parts shown before Solo")};
              }});
 
     reg.add({"part_visibility_set",
-             "Show or hide several Parts at once (one undo step): the eye column's drag.",
+             "Show or hide several Parts at once (one undo step): the eye column's drag. A Part named twice counts once.",
              {{"indices", T::String, "Comma-separated 0-based Part indices, e.g. \"2,3,4\".", true},
-              {"visible", T::Bool, "true to show, false to hide.", true}},
+              {"visible", T::Bool, "true to show, false to hide.", true},
+              {"opposite", T::String, "Optional comma-separated indices that get the opposite state in the same step.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  const bool show = argBool(a, "visible", true);
-                 const std::string list = argString(a, "indices");
-                 std::vector<int> which; // all checked before any changes
-                 size_t pos = 0;
-                 while (pos <= list.size()) {
-                     size_t end = list.find(',', pos);
-                     if (end == std::string::npos) end = list.size();
-                     const std::string tok = list.substr(pos, end - pos);
-                     pos = end + 1;
-                     if (tok.empty()) continue;
-                     char* stop = nullptr;
-                     const long i = std::strtol(tok.c_str(), &stop, 10);
-                     if (*stop != 0 || i < 0 || i >= doc.partCount()) return {false, "Not a Part index: " + tok};
-                     which.push_back(int(i));
-                 }
+                 // Parses a list (all checked before anything changes); empty entries and repeats are dropped.
+                 auto parse = [&](const std::string& list, std::vector<int>& out) -> std::string {
+                     size_t pos = 0;
+                     while (pos <= list.size()) {
+                         size_t end = list.find(',', pos);
+                         if (end == std::string::npos) end = list.size();
+                         const std::string tok = list.substr(pos, end - pos);
+                         pos = end + 1;
+                         if (tok.empty()) continue;
+                         char* stop = nullptr;
+                         const long i = std::strtol(tok.c_str(), &stop, 10);
+                         if (*stop != 0 || i < 0 || i >= doc.partCount()) return "Not a Part index: " + tok;
+                         if (std::find(out.begin(), out.end(), int(i)) == out.end()) out.push_back(int(i));
+                     }
+                     return {};
+                 };
+                 std::vector<int> which, other;
+                 if (std::string err = parse(argString(a, "indices"), which); !err.empty()) return {false, err};
+                 if (std::string err = parse(argString(a, "opposite"), other); !err.empty()) return {false, err};
                  const int n = int(which.size());
                  if (n == 0) return {false, "No Parts given"};
-                 auto step = std::make_shared<PartStep>(); // one undo step: each Part's state before
-                 step->isVisibility = true;
-                 step->id = doc.activePartInfo().id;
-                 for (int i : which) {
-                     Part& s = doc.parts[size_t(i)];
-                     step->vis.emplace_back(s.id, s.visible, s.shownBeforeSolo);
-                     s.visible = show;
-                     s.shownBeforeSolo = -1; // a hand edit ends Solo's memory
-                 }
-                 UndoRecord rec;
-                 rec.label = show ? "Show Parts" : "Hide Parts";
-                 rec.part = std::move(step);
-                 doc.undo.push(std::move(rec));
+                 other.erase(std::remove_if(other.begin(), other.end(),
+                                            [&](int i) { return std::find(which.begin(), which.end(), i) != which.end(); }),
+                             other.end());
+                 doc.editVisibility(show ? "Show Parts" : "Hide Parts", [&] {
+                     for (int i : which) {
+                         doc.parts[size_t(i)].visible = show;
+                         doc.parts[size_t(i)].shownBeforeSolo = -1; // a hand edit ends Solo's memory
+                     }
+                     for (int i : other) {
+                         doc.parts[size_t(i)].visible = !show;
+                         doc.parts[size_t(i)].shownBeforeSolo = -1;
+                     }
+                 });
                  doc.modified = true;
                  return {true, std::to_string(n) + (n == 1 ? " Part " : " Parts ") + (show ? "shown" : "hidden")};
              }});
 
-    reg.add({"part_show_all", "Show every Part.", {},
+    reg.add({"part_show_all", "Show every Part (one undo step).", {},
              [](Document& doc, const Args&) -> CommandResult {
-                 for (auto& s : doc.parts) s.visible = true, s.shownBeforeSolo = -1;
+                 doc.editVisibility("Show All Parts", [&] {
+                     for (auto& s : doc.parts) s.visible = true, s.shownBeforeSolo = -1;
+                 });
                  doc.modified = true;
                  return {true, "All Parts shown"};
              }});

@@ -6,6 +6,7 @@
 # errors while the run is still going is retried (0.14.1: read as red, the merger landed main by hand); a run whose state can't be
 # read is "unknown", never "failure". Stand-in gh and sleep, no network.
 set -euo pipefail
+unset V BATCH_GO SF_BATCH_GO; unset -f before_staging_push # (a release stage that runs this suite: never its real go folder)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 S=$(mktemp -d)
 trap 'rm -rf "$S"' EXIT
