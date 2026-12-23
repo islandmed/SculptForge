@@ -501,7 +501,7 @@ if(MSVC)
     # clang-cl's driver ignores the GCC spellings ("unknown argument ignored") and its default is -ffp-contract=on
     # (fused multiply-adds wherever the target has them, e.g. Windows on ARM). /clang: hands them to clang itself
     # (no /fp:precise beside them: it is the default, and clang warns that -ffp-contract=off overrides its model).
-    target_compile_options(sculptforge_core PRIVATE /clang:-ffp-contract=off /clang:-fno-fast-math)
+    target_compile_options(sculptforge_core PUBLIC /clang:-ffp-contract=off /clang:-fno-fast-math) # (PUBLIC: see the GCC/Clang branch)
   endif()
   target_compile_definitions(sculptforge_core PUBLIC NOMINMAX _USE_MATH_DEFINES)
 else()
@@ -509,7 +509,12 @@ else()
   # packages build at -O2; face_weights' fast path is tested to match a full evaluation exactly).
   # -fno-fast-math: a packager's -ffast-math / -Ofast (CFLAGS come first, these win) would turn the brushes' NaN
   # guards (std::isfinite, gh#229) into nothing.
-  target_compile_options(sculptforge_core PRIVATE -Wall -Wextra -Wno-unused-parameter -ffp-contract=off -fno-fast-math)
+  target_compile_options(sculptforge_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
+  # PUBLIC: the core's headers hold inline functions (core/SculptKernel.h and others) that the app, the tests and the tools
+  # compile too, and the linker keeps ONE copy of each for everybody. A copy compiled without these flags brought fused
+  # multiply-adds into the core's own loops on ARM (Apple clang: a Clay dab's carried normals came out one unit in the last
+  # place off, depending on which copy the linker kept).
+  target_compile_options(sculptforge_core PUBLIC -ffp-contract=off -fno-fast-math)
 endif()
 sculptforge_pch(sculptforge_core)
 set_source_files_properties(third_party/xatlas/xatlas.cpp third_party/tinyexr/tinyexr_impl.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedRecipes.cpp
@@ -1216,6 +1221,7 @@ if(SCULPTFORGE_APP_PYTHON AND SCULPTFORGE_BUILD_APP AND NOT ANDROID)
   target_link_libraries(sculptforge_pyhost PRIVATE pybind11::embed glm::glm ${CMAKE_DL_LIBS}) # (dladdr/dlopen: libdl on older glibc)
   target_include_directories(sculptforge_pyhost PRIVATE $<TARGET_PROPERTY:sculptforge_core,INTERFACE_INCLUDE_DIRECTORIES>)
   target_compile_definitions(sculptforge_pyhost PRIVATE $<TARGET_PROPERTY:sculptforge_core,INTERFACE_COMPILE_DEFINITIONS>)
+  target_compile_options(sculptforge_pyhost PRIVATE $<TARGET_PROPERTY:sculptforge_core,INTERFACE_COMPILE_OPTIONS>) # (the core's float rules)
   target_compile_definitions(sculptforge_pyhost PRIVATE SCULPTFORGE_VERSION="${PROJECT_VERSION}")
   set_target_properties(sculptforge_pyhost PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
   if(APPLE)
