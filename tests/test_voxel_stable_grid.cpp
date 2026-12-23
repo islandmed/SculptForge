@@ -195,3 +195,61 @@ TEST(voxel_stable_grid_invariant_edit_changes_only_its_area) {
     CHECK(far > 1000);
     CHECK(farKept >= far - far / 50); // (98%)
 }
+
+// Keep Thin Parts ON over 20 passes, each on the previous result (cto): it acts on the first (the source is not a result) and
+// after that only beside stretched triangles, so from pass 2 on it equals OFF bit for bit and nothing creeps. A needle added
+// after pass 10 (as a pull leaves it) is kept by the next pass, and the one after that equals OFF again.
+TEST(nightly_voxel_stable_grid_invariant_keep_thin_passes_do_not_creep) {
+    const Mesh& source = fixture().mesh;
+    auto run = [](const Mesh& m, bool keepThin) { return voxelRemesh(m, 200, nullptr, {}, false, false, nullptr, keepThin); };
+    auto same = [](const Mesh& a, const Mesh& b) { return a.positions == b.positions && a.triangles == b.triangles; };
+    Mesh m = run(source, true), tenth;
+    CHECK(m.triangleCount() > 0);
+    for (int pass = 2; pass <= 20; ++pass) {
+        Mesh on = run(m, true);
+        const bool equal = same(on, run(m, false));
+        if (!equal) std::printf("    pass %d: Keep Thin Parts on differs from off\n", pass);
+        CHECK(equal);
+        m = std::move(on);
+        if (pass == 10) tenth = m;
+    }
+    const size_t crossed = size_t(crease::selfIntersections(m));
+    std::printf("    pass 20: %zu self-intersections\n", crossed);
+    CHECK(crossed == 0);
+
+    // A needle from inside the body out past its surface, under half a voxel in radius, its triangles many cells long.
+    VoxelLattice lat;
+    CHECK(voxelLattice(tenth.bounds(), 200, 4, lat));
+    const AABB box = tenth.bounds();
+    const glm::vec3 centre = 0.5f * (box.min + box.max), half = 0.5f * (box.max - box.min);
+    const glm::vec3 from(centre.x, centre.y + 0.6f * half.y, centre.z), tip(centre.x + 0.97f * half.x, from.y, from.z);
+    constexpr uint32_t kSides = 12;
+    Mesh spiked = tenth;
+    const uint32_t base = uint32_t(spiked.positions.size());
+    for (uint32_t s = 0; s < kSides; ++s) {
+        const float a = 6.2831853f * float(s) / float(kSides);
+        spiked.positions.push_back(from + 0.4f * lat.cell * glm::vec3(0.0f, std::cos(a), std::sin(a)));
+    }
+    const uint32_t end = base + kSides, start = end + 1;
+    spiked.positions.push_back(tip);
+    spiked.positions.push_back(from);
+    for (uint32_t s = 0; s < kSides; ++s) {
+        const uint32_t a = base + s, b = base + (s + 1) % kSides;
+        spiked.triangles.push_back({a, b, end});
+        spiked.triangles.push_back({b, a, start});
+    }
+    spiked.quadPartners.resize(spiked.triangles.size(), Mesh::kNoQuad);
+    spiked.rebuildTopology();
+    spiked.recomputeAllNormals();
+    auto shortOfTip = [&](const Mesh& r) {
+        float d = 1e9f;
+        for (const glm::vec3& p : r.positions) d = std::min(d, glm::distance(p, tip));
+        return d / lat.cell;
+    };
+    const Mesh eleventh = run(spiked, true);
+    const float on = shortOfTip(eleventh), off = shortOfTip(run(spiked, false));
+    std::printf("    needle after pass 10: ends %.1f voxels from its tip on, %.1f off\n", on, off);
+    CHECK(on < 2.0f);
+    CHECK(off > 4.0f);
+    CHECK(same(run(eleventh, true), run(eleventh, false)));
+}
