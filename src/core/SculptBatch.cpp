@@ -45,7 +45,7 @@ bool Sculptor::batchable(const Mesh& mesh, BrushType type, const DabParams& p, c
     }
     // Big enough: the last region, scaled to this radius (the first dab of a stroke is placed as it comes).
     if (lastRegionRadius_ <= 0.0f || lastRegion_ == 0) return false;
-    if (fuseWholeStroke) return true; // (decided for the stroke: Sculpt.h)
+    if (fuseStroke >= 0) return fuseStroke == 1; // (decided for the stroke: Sculpt.h)
     const float k = p.radius / lastRegionRadius_;
     return double(lastRegion_) * double(k * k) >= double(kAdaptiveMinVertices);
 }

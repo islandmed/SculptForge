@@ -515,11 +515,12 @@ public:
     // endStroke). Brushes whose offset depends on more than the vertex's place (Smooth, Layer, Morph) and the
     // remesher always take the exact path, and so do regions below the threshold (small brushes are unchanged).
     bool adaptiveDabs = false;
-    // With adaptiveDabs, for one stroke (set after beginStroke; endStroke clears it): its batches are fused whatever the last dab placed alone
-    // reached. The caller has decided once, from the Part and the brush (dabCoverage), that this stroke is a big brush's: a stroke that starts
-    // at an edge, with few vertices under its first dab, is then worked through as one that starts on the body, and nothing changes over in
-    // the middle. Off: the last dab placed alone decides (its region, scaled to the radius).
-    bool fuseWholeStroke = false;
+    // With adaptiveDabs, for one stroke (set after beginStroke; endStroke puts it back to -1): the caller has decided once, from the Part and the
+    // brush (dabCoverage), whether this stroke is a big brush's, and the answer holds to the stroke's end. 1: its batches are fused whatever the
+    // last dab placed alone reached, so a stroke that starts at an edge, with few vertices under its first dab, is worked through as one that
+    // starts on the body. 0: never fused, also where a dab reaches more than the estimate (a thin part with both sides in reach, a denser
+    // area). Either way nothing changes over in the middle of a stroke. -1: the last dab placed alone decides (its region, scaled to the radius).
+    int fuseStroke = -1;
     // This stroke's dabs dropped because a brush computed a non-finite offset (displaceAll; gh#229); the app logs it.
     size_t nonFiniteDabs = 0;
     // The same adaptive path (sampled plane, normals from the brush's own derivative, exact ones behind the brush and
@@ -543,7 +544,7 @@ public:
     // has left (the oldest first), so lifting the pen only waits for the last stretch of the stroke.
     void catchUpBehind(Mesh& mesh, const BVH& bvh, double share);
     // The last dab was big enough for a fused batch (the app then hands the solver every dab waiting at once).
-    bool fusesBatches() const { return adaptiveDabs && lastFusable_ && (fuseWholeStroke || lastRegion_ >= kAdaptiveMinVertices); }
+    bool fusesBatches() const { return adaptiveDabs && lastFusable_ && (fuseStroke >= 0 ? fuseStroke == 1 : lastRegion_ >= kAdaptiveMinVertices); }
     // Fused batches (SculptBatch.cpp): between beginBatch and endBatch, the dabs of a big brush (adaptive, one of
     // the plane brushes core/SculptKernel.h lists, no alpha, mask or falloff options) wait and are then placed
     // in one pass over the vertices they reach: each vertex goes through the dabs in order, moved by exactly
