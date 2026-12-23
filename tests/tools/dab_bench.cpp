@@ -11,6 +11,7 @@
 //                [--fast] [--no-analytic] [--batch N] [--compare N] [--threads N] [--log]
 //
 // --share: the share of the mesh's vertices a dab reaches. --fast: Fast Big Brushes (Sculptor::adaptiveDabs).
+// --one-by-one: the plane brushes' vertices one at a time (Sculptor::wideKernel off).
 // --batch N (with --fast): the dabs go to the solver N at a time, as when N are waiting (fused batches, core/SculptBatch.cpp):
 // what the exact solve behind a stroke costs per dab when it takes the waiting dabs in one pass.
 // --compare N: instead of timing, the same dabs dab by dab (as the app places them when nothing waits) and N at a time (fused), from
@@ -67,7 +68,7 @@ int main(int argc, char** argv) {
     double share = 0.25;
     int dabs = 12;
     std::string brush = "standard";
-    bool fast = false, analytic = true, log = false;
+    bool fast = false, analytic = true, log = false, oneByOne = false;
     int threads = 0, batch = 1, compare = 0;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -77,6 +78,7 @@ int main(int argc, char** argv) {
         else if (a == "--dabs") dabs = std::atoi(next().c_str());
         else if (a == "--brush") brush = next();
         else if (a == "--fast") fast = true;
+        else if (a == "--one-by-one") oneByOne = true; // (Sculptor::wideKernel off: the fingerprints must be the same)
         else if (a == "--no-analytic") analytic = false;
         else if (a == "--batch") batch = std::max(1, std::atoi(next().c_str()));
         else if (a == "--compare") compare = std::max(2, std::atoi(next().c_str()));
@@ -188,6 +190,7 @@ int main(int argc, char** argv) {
     }
     Sculptor& sc = doc.sculptor;
     sc.adaptiveDabs = fast;
+    if (oneByOne) sc.wideKernel = false;
     sc.analyticNormals = analytic;
     sc.beginStroke(m, brush);
     const Symmetry sym{false, false, false};

@@ -56,22 +56,22 @@ size_t differing(const Mesh& a, const Mesh& b) {
 } // namespace
 
 TEST(kernel_four_at_once_has_the_bits_of_one_by_one) {
-    const Mesh head = makeBenchHead(1'500'000);
-    size_t moved = 0;
+    const Mesh head = makeBenchHead(3'000'000); // (1.5M vertices: a dab of 0.8 holds well over the big dab's threshold)
     // Which loops this build compares: without the four-at-once one (another compiler) both runs are one by one and the
     // test says nothing, so it says so and fails.
     std::printf("  this build: four at once %s; the brushes use it by default: %s\n", PlaneKernel::kHasWide4 ? "compiled (SSE2 or NEON)" : "NOT compiled",
                 Sculptor::kWideByDefault ? "yes" : "no (one by one)");
     for (BrushType type : {BrushType::Standard, BrushType::Clay})
         for (bool invert : {false, true}) {
-            const Mesh one = wideStroke(head, type, 0.6f, invert, false, 6);
-            const Mesh four = wideStroke(head, type, 0.6f, invert, true, 6);
+            const Mesh one = wideStroke(head, type, 0.8f, invert, false, 6);
+            const Mesh four = wideStroke(head, type, 0.8f, invert, true, 6);
             const size_t diff = differing(one, four);
             std::printf("  %-9s%s: %zu vertices differ in a bit (four at once / one by one)\n", brushName(type), invert ? " inverted" : "", diff);
             CHECK(diff == 0);
-            moved += differing(one, head);
+            const size_t moved = differing(one, head);
+            std::printf("            (%zu vertices moved)\n", moved);
+            CHECK(moved > 2 * Sculptor::kAdaptiveMinVertices); // (the dabs were big ones: the loop under test ran)
         }
-    CHECK(moved > 4 * Sculptor::kAdaptiveMinVertices); // (the dabs were big ones: the loop under test ran)
     CHECK(PlaneKernel::kHasWide4);                     // (this compiler takes the four-at-once path: GCC or Clang, SSE2 or ARM64)
 }
 

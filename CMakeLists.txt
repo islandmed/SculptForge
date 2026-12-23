@@ -1496,6 +1496,8 @@ if(SCULPTFORGE_BUILD_TESTS)
   # (by hand, on a quiet machine: pc.sh . -L nightly -R '^dab_bench' -V; 28M triangles, a quarter of the mesh a dab; 1 thread, the floor tier's 4, all)
   foreach(t 1 4 0)
     add_test(NAME dab_bench_t${t} COMMAND sf_dab_bench --threads ${t} --brush standard,clay,smooth)
+    add_test(NAME dab_bench_one_by_one_t${t} COMMAND sf_dab_bench --threads ${t} --brush standard,clay --one-by-one)
+    set_tests_properties(dab_bench_one_by_one_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
     set_tests_properties(dab_bench_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
   endforeach()
   # ... the fused pass against dab by dab on one dab list (difference in % of a dab's depth), at 1 thread and all (same fingerprints wanted).
