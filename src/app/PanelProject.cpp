@@ -80,13 +80,6 @@ void readBool(const Json& j, const char* key, bool& v) { v = j[key].asBool(v); }
 
 // Save As dialog: a cancelled dialog is reported as an empty path so a pending
 // "save, then quit/open/new" is dropped instead of firing on a later save.
-// "lit spheres/<name>.png" with the characters project attachment names allow.
-std::string litsphereAttachmentName(const std::string& name) {
-    std::string safe;
-    for (unsigned char c : name) safe += std::isalnum(c) || c == ' ' || c == '_' || c == '-' || c >= 0x80 ? char(c) : '_';
-    return "litspheres/" + (safe.empty() ? std::string("LitSphere") : safe) + ".png";
-}
-
 void SDLCALL onProjectChosen(void* userdata, const char* const* files, int) {
     wakeMainLoop(); // a file dialog answered (maybe on another thread): redraw now
     auto* req = static_cast<App::DialogRequest*>(userdata);
@@ -242,6 +235,8 @@ void App::initProject() {
         quickTourDone_ = prefs["quick_tour_done"].asBool(false);
         uiPrefs_.confirmSubdivide = prefs["confirm_subdivide"].asBool(uiPrefs_.confirmSubdivide); // (Don't ask again)
         uiPrefs_.confirmRemeshLevels = prefs["confirm_remesh_levels"].asBool(uiPrefs_.confirmRemeshLevels);
+        uiPrefs_.confirmPartDelete = prefs["confirm_part_delete"].asBool(uiPrefs_.confirmPartDelete);
+        uiPrefs_.confirmPartMerge = prefs["confirm_part_merge"].asBool(uiPrefs_.confirmPartMerge);
         recentColors_.clear();
         for (const auto& c : prefs["recent_colors"].items()) {
             if (recentColors_.size() >= kRecentColorsMax || !c.isArray()) break;
@@ -447,6 +442,8 @@ void App::saveProjectPrefs() {
     prefs.set("quick_tour_done", quickTourDone_);
     prefs.set("confirm_subdivide", uiPrefs_.confirmSubdivide);
     prefs.set("confirm_remesh_levels", uiPrefs_.confirmRemeshLevels);
+    prefs.set("confirm_part_delete", uiPrefs_.confirmPartDelete);
+    prefs.set("confirm_part_merge", uiPrefs_.confirmPartMerge);
     Json colours = Json::array(); // the left shelf's recent colours, newest first
     for (const glm::vec3& c : recentColors_) colours.push(vec3Json(c));
     prefs.set("recent_colors", std::move(colours));
@@ -788,6 +785,7 @@ void App::storeProjectSettings() {
         doc_.projectFiles[file] = std::move(png);
         render.set("litsphere_file", file);
     }
+    // (each Part's own custom Lit Sphere, part_material, is embedded by core/Project.cpp's saveProject itself)
     s.set("render", std::move(render));
 
     Json brush = Json::object();
@@ -964,7 +962,7 @@ void App::applyProjectSettings() {
                                                       : doc_.projectFiles.end();
         CustomLitSphere m;
         std::string err;
-        if (file != doc_.projectFiles.end() && decodeLitSphereImage(file->second.data(), file->second.size(), m, err)) {
+        if (file != doc_.projectFiles.end() && decodeLitSpherePng(file->second, m, err)) {
             int index = findLitSphereByHash(m.hash);
             if (index < 0) {
                 m.name = name.empty() ? std::string("Lit Sphere") : name;

@@ -157,6 +157,7 @@ void registerMicroCommands(CommandRegistry& reg) {
                  const int at = doc.addPart(std::move(baked), name, false, doc.activePart + 1);
                  doc.parts[size_t(at)].transform = doc.activePartInfo().transform; // (a linked copy's place)
                  doc.parts[size_t(at)].folder = doc.activePartInfo().folder;
+                 doc.parts[size_t(at)].litsphere = doc.activePartInfo().litsphere;
                  auto step = std::make_shared<PartStep>();
                  step->id = doc.parts[size_t(at)].id;
                  step->at = at;
