@@ -182,7 +182,7 @@ struct UvEditorState {
         std::vector<glm::vec2> uvsBefore;
         // Unwrap all Parts: one of these per Part, each a copy unwrapped in turn; they land together (one undo step).
         struct PartWork {
-            uint32_t part = 0;
+            uint32_t part = 0, key = 0; // the Part's id, and its mesh's key (shared by its linked copies)
             Mesh mesh;
             UvUnwrapOptions options;
             UvUnwrapResult result;
@@ -673,6 +673,7 @@ struct UvEditorUi {
             const Mesh& m = app.doc_.partMesh(targets[k]);
             UvEditorState::Job::PartWork& w = (*job->parts)[k];
             w.part = app.doc_.parts[size_t(targets[k])].id;
+            w.key = app.doc_.meshKey(targets[k]);
             w.mesh.positions = m.positions;
             w.mesh.triangles = m.triangles;
             w.mesh.uvs = m.uvs;
@@ -704,7 +705,8 @@ struct UvEditorUi {
 
     void landAll(UvEditorState::Job& job) {
         ++s.unwraps;
-        if (!job.done.get()) {
+        const bool finished = job.done.get();
+        if (!finished || job.cancel->load()) { // (Cancel may come after the worker ends, while a stroke holds the result)
             app.status_ = "Unwrap cancelled";
             return;
         }
@@ -714,7 +716,10 @@ struct UvEditorUi {
         std::string failed;
         UndoBatchScope batch(true);
         for (auto& w : *job.parts) {
-            const int i = doc.partIndex(w.part);
+            int i = doc.partIndex(w.part);
+            // Deleted while it ran: a linked copy of it still wants the UVs.
+            for (int k = 0; i < 0 && k < doc.partCount(); ++k)
+                if (doc.meshKey(k) == w.key) i = k;
             if (i < 0) continue;
             const std::string name = doc.parts[size_t(i)].name;
             if (!w.ok) failed += "; " + name + ": " + w.error;

@@ -817,3 +817,16 @@ TEST(uv_unwrap_all_parts_is_one_undo_step) {
     CHECK(run(doc, "undo", {}).ok);
     CHECK(doc.partMesh(0).uvs == kept);
 }
+
+TEST(uv_unwrap_all_parts_linked_copy_active_is_one_step) {
+    Document doc = makeDoc(cube(4));
+    doc.addPart(cube(), "B", false);
+    const int link = doc.linkedDuplicate(1, glm::vec3(2.0f, 0.0f, 0.0f)); // the later of the two, so not the one unwrapped
+    doc.selectPart(link);
+    CHECK(run(doc, "uv_unwrap", {{"all_parts", true}}).ok);
+    CHECK(doc.partMesh(0).hasUvs() && doc.partMesh(1).hasUvs() && doc.partMesh(link).hasUvs());
+    CHECK(run(doc, "undo", {}).ok);
+    CHECK(!doc.partMesh(0).hasUvs() && !doc.partMesh(1).hasUvs() && !doc.partMesh(link).hasUvs());
+    CHECK(run(doc, "redo", {}).ok);
+    CHECK(doc.partMesh(0).hasUvs() && doc.partMesh(1).hasUvs() && doc.partMesh(link).hasUvs());
+}
