@@ -26,6 +26,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace sf {
@@ -537,6 +538,8 @@ public:
 #endif
     bool wideKernel = kWideByDefault;
     size_t wideVertices = 0; // (how many vertices this sculptor's dabs took four at once: tests see that the loop ran)
+    // (Tests) Each dab's centre as its fused group took it: {as picked, after the group's earlier dabs moved it}, in dab order.
+    std::vector<std::pair<glm::vec3, glm::vec3>>* groupCentres = nullptr;
     // A recipe's Drag (Palette Knife) carries the shape and leaves the vertices spread as they were (slideBack, #198). Off: the
     // vertices themselves travel with the stroke (0.13.x and before; the invariant tests compare the two shapes).
     // SF_DRAG_SLIDE=0: off (A/B).
