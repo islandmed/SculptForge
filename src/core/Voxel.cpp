@@ -2066,14 +2066,14 @@ namespace {
 // surface, which keep turning up finer at every Resolution, so no number would be honest for them. "About one": the
 // median moves by a tenth of a voxel with where the lattice falls on the creases and with Keep Thin Parts (the starter head
 // at 120: 0.97 to 1.09, and 0.90 with Keep Thin on, which finds 4% more creases and 9% more fine ones: 1591 / 182 against
-// 1530 / 167), while those facets measure 0.6 at 160 and 200, so the floor sits between: 0.8.
-void noteFineCreases(const Mesh& mesh, int resolution, const CreaseReport& r, VoxelRemeshNotes* notes) {
+// 1530 / 167), while those facets measure 0.6 at 160 and 200, so the floor sits between: 0.9, or 0.8 with Keep Thin on.
+void noteFineCreases(const Mesh& mesh, int resolution, const CreaseReport& r, VoxelRemeshNotes* notes, bool keepThin) {
     if (!notes || r.fine < 64 || r.fine * 20 < r.creases || !(r.fineWidth > 0.0f)) return;
     const glm::vec3 ext = mesh.bounds().extent();
     const double longest = double(std::max({ext.x, ext.y, ext.z}));
     VoxelLattice lattice; // (the cell the remesh used: rounded to the lattice's ladder, not longest / resolution)
     if (!voxelLattice(mesh.bounds(), resolution, 4, lattice)) return;
-    constexpr double kFloorVoxels = 0.8;
+    const double kFloorVoxels = keepThin ? 0.8 : 0.9;
     const double voxels = double(r.fineWidth) / double(lattice.cell);
     if (voxels < kFloorVoxels || voxels >= 2.0) return;
     double want = std::ceil(2.0 * longest / double(r.fineWidth));
@@ -2232,7 +2232,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         const bool rims = creases.sealedOpened > 0 || creases.splitCells > 0; // (sealed creases opened, or walls touching)
         if (open || rims) dropSpecks(out, mesh, 64, resolution, rims ? kSpeckCells : 0.0f);
         if (open) sealResidualHoles(out);
-        noteFineCreases(mesh, resolution, creases, notes);
+        noteFineCreases(mesh, resolution, creases, notes, keepThin);
         if (!step(0.9f)) return {};
         noteLostPieces(mesh, out, resolution, notes);
         transferRemeshPaint(source, out);
@@ -2309,7 +2309,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         if (snapCreases(out, sided, grid, [&](const glm::ivec3& s) { return nearest[grid.index(s.x, s.y, s.z)]; }, &creases))
             out.rebuildTopology();
         out.recomputeAllNormals();
-        noteFineCreases(mesh, resolution, creases, notes);
+        noteFineCreases(mesh, resolution, creases, notes, keepThin);
     }
     if (keepLatticeVertices(out, mesh, resolution)) out.recomputeAllNormals();
     // (a few voxels: never detail at a remesh resolution. Where the sign test opened a sealed crease, the tip of a groove
