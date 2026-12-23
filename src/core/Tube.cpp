@@ -2685,7 +2685,7 @@ void registerTubeCommands(CommandRegistry& reg) {
                      TubePoint& last = s.points[size_t(i) + 1];
                      last.handles = true, last.hin = cd - d, last.hout = qout;
                  }
-                  mid.twist = 0.5f * (p.twist + q.twist);
+                 mid.twist = 0.5f * (p.twist + q.twist);
                  mid.spin = 0.5f * (p.spin + q.spin);
                  if (p.spread >= 0.0f || q.spread >= 0.0f)
                      mid.spread = 0.5f * ((p.spread < 0.0f ? s.spread : p.spread) + (q.spread < 0.0f ? s.spread : q.spread));
@@ -2712,6 +2712,7 @@ void registerTubeCommands(CommandRegistry& reg) {
                  TubePoint p = nb;
                  p.radius = float(argNumber(a, "radius", double(nb.radius)));
                  p.sharp = false;
+                 p.handles = false, p.hin = p.hout = vec3(0.0f);
                  if (!a.contains("position") || !parseVec3(argString(a, "position"), p.position)) return {false, "position must be \"x,y,z\""};
                  if (argBool(a, "snap", false)) {
                      vec3 on, nrm;
