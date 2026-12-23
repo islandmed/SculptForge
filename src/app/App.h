@@ -1196,6 +1196,7 @@ private:
     static constexpr const char* kKeepThinHelp =
         "Parts thinner than about a voxel (a needle, a horn or finger tip, a blade edge) are thickened to about a voxel "
         "across instead of breaking into specks or ending short. Anything thicker comes out as it does without it. "
+        "Very thin tips can come out rough or with small faults; Find Problems > Check lists them. "
         "Off: thin tips can vanish at low Resolutions; raising the Resolution keeps them at their real thickness.";
     static constexpr const char* kKeepGroupsHelp =
         "The new surface keeps the Part's face groups: each new polygon takes the group of the original surface "
