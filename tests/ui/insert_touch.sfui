@@ -17,6 +17,13 @@ expect_value insert_mode == 1
 expect_value insert_new_part == 1
 expect "Insert/###More"
 shot insert_touch_bar
+# Brush stays free while Insert is open: another shape is two taps.
+touch_tap "Brush##bar2027.brush"
+wait 0.4
+touch_tap "##bar2027.insert_torus"
+wait 0.4
+expect_value insert_mode == 1
+expect "Insert/###More"
 touch_tap "Insert/###More"
 wait 0.3
 expect "Insert/###Conform"

@@ -2158,6 +2158,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(insert_pivot_classic_2880 insert_pivot_classic --size 2880x1800)
     sculptforge_ui_test(insert_brushes_1440 insert_brushes --size 1440x900) # primitives as brushes, the Insert bar, the Library drop
     sculptforge_ui_test(insert_brushes_2880 insert_brushes --size 2880x1800)
+    sculptforge_ui_test(insert_touch_ipad insert_touch --size 2388x1668) # a finger on the iPad: the Insert bar leaves Brush free
     sculptforge_ui_test(mask_shape_visible_only_1440 mask_shape_visible_only --size 1440x900)
     sculptforge_ui_test(mask_shape_visible_only_2880 mask_shape_visible_only --size 2880x1800)
     sculptforge_ui_test(alt_background_nav_1440 alt_background_nav --size 1440x900)

@@ -193,11 +193,18 @@ bool App::armInsertFromLibrary(const AssetEntry& e) {
 // The Insert bar, shown while an Insert brush is chosen: the set's pieces (for a set), then the options and Done.
 void App::drawInsertBar() {
     if (insertType_.empty() || insertType_ == "cutter") return;
+    // An open tray or phone sheet has the screen (the tray holds the Insert shapes): the bar comes back when it closes.
+    if (uiPrefs_.preview2027 && (p27_.barTray != 0 || p27_.sheet != 0)) return;
     const float s = uiScale_, tile = 72.0f * s;
     const CanvasRect c = wholeCanvasRect();
-    // Bottom left of the canvas: clear of the timeline strip and the view figure at the top.
-    ImGui::SetNextWindowPos(ImVec2(c.x + 12.0f * s, c.y + c.h - 12.0f * s), ImGuiCond_Appearing, ImVec2(0.0f, 1.0f));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(tile * 2.5f, 0), ImVec2(tile * 6.2f, c.h * 0.7f));
+    // Bottom left of the canvas, above the bottom bar: the Brush button stays free to pick another shape.
+    float floor = c.y + c.h;
+    if (uiPrefs_.preview2027 && p27_.dock.h > 0.0f) floor = std::min(floor, p27_.dock.y);
+    floor -= 12.0f * s;
+    ImGui::SetNextWindowPos(ImVec2(c.x + 12.0f * s, floor), ImGuiCond_Appearing, ImVec2(0.0f, 1.0f));
+    const float room = std::max(floor - c.y - 12.0f * s, tile);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(tile * 2.5f, 0),
+                                        ImVec2(tile * 6.2f, ui::TouchLayout() ? room : std::min(room, c.h * 0.7f)));
     bool open = true;
     const std::string title = std::string(tr("Insert")) + "###insertbar";
     if (ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing)) {
@@ -293,7 +300,16 @@ void App::drawInsertBar() {
             if (changed) rollInsert();
         };
         const bool folds = ui::TouchLayout();
-        if (folds && ImGui::Button((std::string(tr("More")) + "###More").c_str(), ImVec2(-1.0f, h))) insertMore_ = !insertMore_;
+        const auto done = [&](const std::string& label) {
+            if (ImGui::Button((label + "###Done").c_str(), ImVec2(-1.0f, h))) open = false;
+        };
+        // Touch: Done sits beside More, above what More opens, so it never scrolls out of a finger's reach.
+        if (folds) {
+            const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+            if (ImGui::Button((std::string(tr("More")) + "###More").c_str(), ImVec2(half, h))) insertMore_ = !insertMore_;
+            ImGui::SameLine();
+            done(tr("Done"));
+        }
         if (!folds || insertMore_) {
             slider("Conform", &insertConform_, 0.0f, 1.0f, 0.0f, "%.2f",
                    "How far the piece bends to hug the surface: 0 keeps its shape, 1 follows the surface. Right-click resets.");
@@ -314,10 +330,10 @@ void App::drawInsertBar() {
         }
         if (!insertNewPart() && subdivLevelCount(doc_.mesh) > 0)
             ImGui::TextWrapped("%s", tr("This Part has levels: the piece becomes a new Part, so no level changes."));
-        if (ImGui::Button((std::string(tr("Done")) + "  (Esc)###Done").c_str(), ImVec2(-1.0f, h))) open = false;
+        if (!folds) done(std::string(tr("Done")) + "  (Esc)");
         // It opened anchored by its bottom but grows downward (a set after a single shape, Variations): keep it on the canvas.
         const ImVec2 pos = ImGui::GetWindowPos();
-        const float over = pos.y + ImGui::GetWindowSize().y - (c.y + c.h - 12.0f * s);
+        const float over = pos.y + ImGui::GetWindowSize().y - floor;
         if (over > 0.5f) ImGui::SetWindowPos(ImVec2(pos.x, pos.y - over));
     }
     ImGui::End();
