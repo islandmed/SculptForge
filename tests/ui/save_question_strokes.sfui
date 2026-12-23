@@ -1,0 +1,105 @@
+# cold
+# Closing, New and Open while strokes wait: the question comes, Save goes on only once the file has every stroke, and a stroke drawn
+# after that Save is neither lost with the app nor drawn on the next document: the question comes again.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+expect_value background_dabs == 1
+camera 0 0
+key f
+wait_idle 30
+brush_size 40
+run save_project path=waits.sfproj
+expect_value unsaved == 0
+
+# A model's first stroke, not done yet, is unsaved work: closing asks (it closed without a word).
+stroke 0.25 0.30 0.35 0.45 0.4 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+app_ask_quit
+wait 0.2
+expect_value quitting == 0
+expect "Don't Save"
+click "Cancel"
+wait 0.2
+expect_value quitting == 0
+
+# Save in that question: the file has the strokes, then the window would close.
+run save_project path=waits.sfproj
+snapshot
+stroke 0.60 0.55 0.75 0.70 0.3 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+stroke 0.35 0.60 0.45 0.70 0.3
+app_ask_quit
+wait 0.2
+click "Save##unsaved"
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.2
+expect_value quitting == 1
+expect_value unsaved == 0
+expect_value moved > 100
+snapshot
+run open_project path=waits.sfproj
+wait_idle 30
+expect_value moved == 0
+
+# A Save asked while strokes wait, one more stroke at once, and what was to follow the Save.
+stroke 0.25 0.30 0.35 0.45 0.4 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+save_then quit
+stroke 0.60 0.30 0.70 0.40 0.3
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.2
+expect_value quitting == 0
+expect "Don't Save"
+click "Save##unsaved"
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.2
+expect_value quitting == 1
+snapshot
+run open_project path=waits.sfproj
+wait_idle 30
+expect_value moved == 0
+
+# The same before a new model: the stroke drawn after the Save stays on its own document, and the new one starts without a step.
+stroke 0.25 0.30 0.35 0.45 0.4 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+save_then new_sphere
+stroke 0.60 0.30 0.70 0.40 0.3
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.2
+expect "Don't Save"
+expect_value undo_steps >= 2
+expect_value unsaved == 1
+click "Don't Save"
+wait_value strokes_waiting == 0 30
+wait_idle 30
+expect_value undo_steps == 0
+run open_project path=waits.sfproj
+wait_idle 30
+expect_value unsaved == 0
+
+# Esc drops the Save that waits, and what was to follow it.
+stroke 0.25 0.30 0.35 0.45 0.4 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+save_then quit
+key Escape
+expect_status Not saved: cancelled
+wait_value strokes_waiting == 0 30
+wait_idle 30
+wait 0.2
+expect_value quitting == 0
+expect_value unsaved == 1
