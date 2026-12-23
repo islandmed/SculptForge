@@ -328,6 +328,32 @@ TEST(part_redo_brings_back_an_appended_part_after_an_earlier_step) {
     CHECK(doc.partCount() == 1);
 }
 
+// An older delete that new work has dropped stays dropped once a newer one is redone (Claude-driven session: Redo took the
+// Part away again and the work was lost).
+TEST(part_redo_keeps_a_dropped_delete_dropped) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (const char* n : {"B", "C"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+        doc.activePartInfo().name = n;
+    }
+    auto active = [&] { return doc.activePartInfo().name; };
+    CHECK(reg.execute(doc, "part_delete").ok); // C
+    CHECK(reg.execute(doc, "part_delete").ok); // B
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(active() == "B");
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 0.0}, {"visible", false}}).ok); // new work: B's delete is dropped
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(active() == "C" && doc.partCount() == 3);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 2 && active() == "B");
+    CHECK(reg.execute(doc, "redo").ok); // the new work, not the dropped delete
+    CHECK(doc.partCount() == 2 && active() == "B" && !doc.parts[0].visible);
+    CHECK(!doc.canRedo());
+}
+
 // Solo remembers what was shown when it began and puts exactly that back (a hidden Part stays hidden).
 TEST(part_solo_restores_hidden_parts) {
     Document doc;

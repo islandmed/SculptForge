@@ -190,8 +190,7 @@ bool redoOnce(Document& doc) {
         const bool ok = redoPlain(doc);
         if (ok && !doc.redoSwitchBelow.empty()) { // the next one waiting, when its Part is the active one now
             doc.redoSwitch = doc.redoSwitchBelow.back();
-            doc.redoSwitchBelow.pop_back();
-            if (doc.redoSwitch.restoredId == doc.activePartInfo().id) doc.redoSwitch.restored = Document::stackMark(doc.undo);
+            doc.redoSwitchBelow.pop_back(); // (its marks stand as taken: new work since then keeps it dropped)
         }
         return ok;
     }
@@ -208,7 +207,6 @@ static bool redoPlain(Document& doc) {
         if (!doc.awayRedoBelow.empty()) { // the next one waiting, when this Part's history is where that one left it
             doc.awayRedo = std::move(doc.awayRedoBelow.back());
             doc.awayRedoBelow.pop_back();
-            if (doc.awayRedo.activeId == doc.activePartInfo().id) doc.awayRedo.at = Document::stackMark(doc.undo);
         }
         doc.modified = true;
         return true;
