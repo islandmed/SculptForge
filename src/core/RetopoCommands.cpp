@@ -89,6 +89,7 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
         sym += st.layeredPieces == 1 ? "; built as a coarse layout refined into grids" : "; " + std::to_string(st.layeredPieces) + " pieces built as coarse layouts refined into grids";
     else if (st.fallbackPieces)
         sym += "; " + std::to_string(st.fallbackPieces) + (st.fallbackPieces == 1 ? " piece" : " pieces") + " used the legacy method";
+    if (st.layeredFlawed) sym += "; a deep pit may be bridged or a few quads folded in a spot or two (Find Problems shows folds)";
     sym += qualitySummary(st.quality);
     char buf[768];
     std::snprintf(buf, sizeof buf, "Quad Remesh: %zu quads%s from %zu triangles (%.0f%% quads%s) in %.1f s%s%s", st.quads,

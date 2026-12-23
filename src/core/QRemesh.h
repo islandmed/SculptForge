@@ -134,6 +134,7 @@ struct QRemeshStats {
     size_t fallbackPieces = 0;   // V2: pieces it couldn't do well, remeshed with the legacy method
     size_t layeredPieces = 0;    // V2: pieces built as a layout refined into grids (a high Target)
     size_t layeredRefused = 0;   // ... and pieces whose refined layout failed its check, so the one-map method ran too
+    size_t layeredFlawed = 0;    // ... and pieces whose refined layout was kept with a few folds or a far point (whole, no tear)
     size_t singularities = 0;    // V2: cross-field singularities (poles the layout needs)
     size_t fusedPieces = 0;      // Fuse Overlapping Pieces: pieces fused into one surface first (0: none overlapped)
     size_t holesClosed = 0;      // a closed model came out with this many open edges: they were capped (the result is closed again)

@@ -2432,8 +2432,8 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         PieceResult r;
         double want = budget[i];
         bool doneByV2 = false;
-        // A high Target: the layout refined into grids first. Its result is kept when it passes its check (always, when the
-        // layout's size was given); else the one-map method and what follows it run as ever, and the better of the two stays.
+        // A high Target: the layout refined into grids first. Its result is kept when it passes its check or is whole with a few
+        // flaws (always, when the layout's size was given); a torn one: the legacy method runs too and the better of the two stays.
         qr::FieldPieceResult refused;
         qr::PieceCheck refusedCheck;
         const size_t fallbacksBefore = st.fallbackPieces;
@@ -2458,6 +2458,17 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
                 r.seam = std::move(fr.seam);
                 doneByV2 = true;
                 ++st.layeredPieces;
+            } else if (ok && !fr.mesh.quads.empty() && check.whole(fr.mesh.quads.size())) {
+                // Whole but not clean (a few folds, a pit bridged): kept at once, the legacy method isn't run to compare.
+                if (timing)
+                    std::fprintf(stderr, "  piece %zu: refined layout kept with flaws (%zu turned over, %zu without area, farthest %.2f, 99.9%% within %.2f quad edges)\n",
+                                 i, check.turned, check.zeroArea, double(check.farthest), double(check.most));
+                st.singularities += fr.singularities;
+                r.mesh = std::move(fr.mesh);
+                r.seam = std::move(fr.seam);
+                doneByV2 = true;
+                ++st.layeredPieces;
+                ++st.layeredFlawed;
             } else if (ok && !fr.mesh.quads.empty()) {
                 ++st.layeredRefused;
                 if (timing)
