@@ -1923,11 +1923,13 @@ namespace {
 // it is given, so detail faded pass by pass. A new vertex within kKeepReach of a source vertex in a lattice cell holding at
 // most two (a remesh result has one per cell, two where a crease's walls share it; a dense sculpt has many and is left as it
 // was) takes that vertex's position, each source vertex once (mutual nearest). An unchanged surface is then a fixed point, and a stroke
-// elsewhere changes only the cells it touched. Returns how many vertices were kept.
+// elsewhere changes only the cells it touched. Returns how many vertices were kept (in part, at a kept area's border).
 // Only a source that looks like a remesh result takes part: quads (surface nets makes pairs) and edges about one cell long
 // (median within 0.7-1.5 cells, 90% within 0.35-2). A decimated or hand-built surface, even with a vertex or two per cell,
 // keeps what the mesher made of it (a vertex snapped onto its thin triangles folds the crease).
 constexpr float kKeepReach = 0.25f; // cells
+constexpr int kFadeRings = 2;        // the border of a kept area: a third, two thirds, then the old position
+constexpr float kSureReach = 0.125f; // cells: a match this near is kept on its own (too small a move to show as a step)
 bool looksLikeRemeshResult(const Mesh& source, float cell) {
     const size_t nt = source.triangles.size();
     if (nt == 0 || source.quadPartners.size() != nt) return false;
@@ -2013,9 +2015,44 @@ size_t keepLatticeVertices(Mesh& out, const Mesh& source, int resolution) {
     std::vector<float> ownerDist(ns, 1e30f);
     for (uint32_t v = 0; v < no; ++v)
         if (pick[v] != kNone && pickDist[v] < ownerDist[pick[v]]) owner[pick[v]] = v, ownerDist[pick[v]] = pickDist[v];
-    size_t kept = 0;
+    // A match counts only where it agrees with its neighbours: on a surface that moved, some new vertices still land near an
+    // old one by chance, and those alone, each put back beside vertices that are not, made patches a glossy material shows
+    // (chet9999; every later remesh then kept them). So all the edge neighbours of a kept vertex are matched too, to edge
+    // neighbours of its old vertex. A match nearer than kSureReach needs none of that (untouched areas have a few vertices with
+    // no match, which would otherwise undo their whole surroundings).
+    std::vector<uint32_t> match(no, kNone);
     for (uint32_t i = 0; i < ns; ++i)
-        if (owner[i] != kNone) out.positions[owner[i]] = source.positions[i], ++kept;
+        if (owner[i] != kNone) match[owner[i]] = i;
+    std::vector<uint8_t> ring(no, 0); // edge steps to the nearest vertex that doesn't count, up to kFadeRings + 1
+    poolFor(no, [&](size_t b, size_t e) {
+        for (size_t v = b; v < e; ++v) {
+            if (match[v] == kNone) continue;
+            const IndexRing old = source.polygonNeighbors(match[v]);
+            bool agrees = true;
+            for (uint32_t u : out.polygonNeighbors(uint32_t(v)))
+                agrees = agrees && match[u] != kNone && std::find(old.begin(), old.end(), match[u]) != old.end();
+            if (agrees) ring[v] = kFadeRings + 1;
+        }
+    }, 1 << 12);
+    // The kept offset fades in over the first rings of a kept area, so its border is no step.
+    for (int r = 1; r <= kFadeRings; ++r) {
+        const std::vector<uint8_t> before = ring;
+        poolFor(no, [&](size_t b, size_t e) {
+            for (size_t v = b; v < e; ++v) {
+                if (before[v] <= r) continue;
+                for (uint32_t u : out.polygonNeighbors(uint32_t(v)))
+                    if (before[u] == r - 1) { ring[v] = uint8_t(r); break; }
+            }
+        }, 1 << 12);
+    }
+    size_t kept = 0;
+    for (size_t v = 0; v < no; ++v) {
+        const bool sure = match[v] != kNone && pickDist[v] <= kSureReach * lat.cell;
+        if (!sure && !ring[v]) continue;
+        const glm::vec3& was = source.positions[match[v]];
+        out.positions[v] = sure || ring[v] > kFadeRings ? was : glm::mix(out.positions[v], was, float(ring[v]) / float(kFadeRings + 1));
+        ++kept;
+    }
     if (kept) out.markAllDirty();
     return kept;
 }

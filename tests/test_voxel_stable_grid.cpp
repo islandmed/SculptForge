@@ -13,12 +13,17 @@
 
 #include "CreaseProbe.h"
 
+#include "core/Commands.h"
 #include "core/Primitives.h"
 #include "core/SurfaceQuery.h"
 #include "core/Voxel.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 using namespace sf;
 
@@ -194,3 +199,53 @@ TEST(voxel_stable_grid_invariant_edit_changes_only_its_area) {
     CHECK(far > 1000);
     CHECK(farKept >= far - far / 50); // (98%)
 }
+
+// chet9999: a remesh result, sculpted (Inflate, then Smooth) and remeshed again. Only some new vertices landed near an old
+// one, and putting those back alone made patches: the angle between neighbouring normals differed from the source's by
+// 0.358 degrees RMS (0.283 with no vertex put back).
+TEST(voxel_stable_grid_invariant_moved_surface_has_no_patches) {
+    CommandRegistry reg;
+    Document doc = test::makeDoc(makeIcosphere(6, 1.0f));
+    CHECK(reg.execute(doc, "remesh", {{"resolution", 120.0}}).ok);
+    const std::string path = "-0.2,0.6,1 -0.05,0.2,1 -0.3,-0.2,1 -0.15,-0.5,1";
+    CHECK(reg.execute(doc, "stroke", {{"points", path}, {"brush", std::string("Inflate")}, {"radius", 0.14}, {"strength", 0.5}, {"seed", 1.0}}).ok);
+    CHECK(reg.execute(doc, "stroke", {{"points", path}, {"brush", std::string("Smooth")}, {"radius", 0.3}, {"strength", 0.8}, {"seed", 2.0}}).ok);
+    const Mesh& source = doc.mesh;
+    const Mesh result = voxelRemesh(source, 120);
+    CHECK(result.triangleCount() > 0);
+    TriangleBVH bvh;
+    bvh.build(source);
+    auto normals = [](const Mesh& m) {
+        std::vector<glm::vec3> n(m.positions.size(), glm::vec3(0.0f));
+        for (const glm::uvec3& t : m.triangles) {
+            const glm::vec3 f = glm::cross(m.positions[t.y] - m.positions[t.x], m.positions[t.z] - m.positions[t.x]);
+            n[t.x] += f, n[t.y] += f, n[t.z] += f;
+        }
+        for (auto& v : n) v = glm::length(v) > 1e-20f ? glm::normalize(v) : glm::vec3(0, 1, 0);
+        return n;
+    };
+    const std::vector<glm::vec3> sn = normals(source), rn = normals(result);
+    std::vector<glm::vec3> want(result.positions.size(), glm::vec3(0.0f));
+    for (size_t i = 0; i < result.positions.size(); ++i) {
+        SurfaceHit h;
+        if (!bvh.closestPoint(result.positions[i], 0.1f, h)) continue;
+        const glm::uvec3 t = source.triangles[h.prim];
+        want[i] = glm::normalize(sn[t.x] * h.bary.x + sn[t.y] * h.bary.y + sn[t.z] * h.bary.z);
+    }
+    auto angle = [](const glm::vec3& a, const glm::vec3& b) { return double(glm::degrees(std::acos(std::clamp(glm::dot(a, b), -1.0f, 1.0f)))); };
+    double sum = 0.0;
+    size_t count = 0;
+    for (const glm::uvec3& t : result.triangles)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = t[k], b = t[(k + 1) % 3];
+            const glm::vec3 p = result.positions[a];
+            if (p.z < 0.6f || std::abs(p.x + 0.18f) > 0.35f) continue;
+            const double d = angle(rn[a], rn[b]) - angle(want[a], want[b]);
+            sum += d * d, ++count;
+        }
+    CHECK(count > 1000);
+    const double grain = std::sqrt(sum / double(std::max<size_t>(1, count)));
+    std::printf("  neighbour grain %.4f deg\n", grain);
+    CHECK(grain <= 0.30);
+}
+
