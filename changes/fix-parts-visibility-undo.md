@@ -1,5 +1,5 @@
 ---
-whats_new: **Parts**: Shift+click (or Alt+click) on an eye shows only that Part. Showing and hiding Parts is one **Undo** step, whichever way you do it: an eye click, **Alt**+click, a drag down the eye column, **Solo** or **Unhide all**. Undoing a deleted Part also makes it the active Part again.
+whats_new: **Parts**: Shift+click (or Alt+click) on an eye shows only that Part. Showing and hiding Parts is one **Undo** step: an eye click, **Alt**+click, a drag down the eye column, **Solo** or **Unhide all**. Undoing a deleted Part also makes it the active Part again.
 tour: none (undo of existing Parts controls, no slide changes)
 fixed: Shift+click on a Part's eye shows only that Part, like Alt+click (thanks tysoares on Discord); the eye's tooltip and the guide name both. Hiding or showing a Part (the eye, Alt+click, Solo, Unhide all, and the commands `part_visibility`, `part_solo`, `part_show_all`, `part_visibility_set`, also from the Command bar and MCP) is one undo step, like the eye column drag; Solo's memory of what was shown goes back with it. A Part named twice in `part_visibility_set` counts once. Undoing the delete of the active Part makes it the active Part again, and Redo takes it away again. After Undo took an added Part away, undoing and redoing an earlier step no longer loses it: Redo still brings it back.
 testers:
