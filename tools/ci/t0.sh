@@ -328,7 +328,7 @@ fi
 # fails there makes the job red. Over 300 MB a job none go, and shots.txt says why: a silent half of them would be worse.
 if [ "$tier" = filter ] && [ "$(sed -n 3p .t0-filter 2>/dev/null)" = shots ]; then
   if ! SDL_VIDEO_DRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe python3 -I tools/ci/t0_filter.py sized "$k" "$plan/shards.json" > "$out/sized.txt" 2>&1; then
-    result=red; failed="$failed $(sed -n 's/^FAILED: \([^ :]*\).*/\1/p' "$out/sized.txt" | paste -sd' ')"; [ -n "${failed// /}" ] || failed=size_runs
+    result=red; failed="$failed $(sed -n 's/^FAILED: size runs.*/size_runs/p;t;s/^FAILED: \([^ :]*\).*/\1/p' "$out/sized.txt" | paste -sd' ')"; [ -n "${failed// /}" ] || failed=size_runs
     cat "$out/sized.txt" >> "$out/output.txt"
   fi
   cat "$out/sized.txt"

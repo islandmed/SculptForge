@@ -18,7 +18,8 @@ import sys
 MAX_TESTS = 400
 MAX_LEN = 400
 SHOT_SIZES = ("1440x900", "2880x1800")  # what a READY's pictures need
-MAX_SIZED = 30  # size runs a test job makes, one after the other
+MAX_SIZED = 30  # size runs a test job makes, one after the other ...
+SIZED_S = 12 * 60  # ... in this many seconds together: GitHub stops the job at 35 min, and a stopped job leaves no result at all
 
 
 def parse(text):
@@ -95,11 +96,27 @@ def sized_runs(tests, mine):
             for t, app, a in plain if t["name"] in mine for s in SHOT_SIZES if (tuple(a), s) not in have]
 
 
+def in_budget(runs, go, clock):
+    """go(run, timeout in s) -> (exit code or None: out of time, output), one after the other. All of them share SIZED_S. -> the lines to print, ok"""
+    end, out, ok = clock() + SIZED_S, [], True
+    for r in runs:
+        left = end - clock()
+        rc, said = go(r, min(300, left)) if left > 0 else (None, "")
+        if rc is None and clock() >= end:
+            return out + [f"FAILED: size runs over their {SIZED_S // 60} min (at {r[0]}), name fewer tests"], False
+        out.append(f"size run {r[0]}: " + ("ok" if rc == 0 else "over 300 s" if rc is None else f"exit {rc}"))
+        if rc != 0:
+            ok = False
+            out += [f"FAILED: {r[0]}", *said.splitlines()[-40:]]
+    return out, ok
+
+
 def sized(k, shards, build, path):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import json
     import shutil
     import subprocess
+    import time
     import shard
     build = os.path.abspath(build)
     rx, ex = parse(open(path, encoding="utf-8").read())
@@ -109,8 +126,9 @@ def sized(k, shards, build, path):
     if tests is None or len(runs) > MAX_SIZED:
         print("FAILED: " + ("size runs: ctest lists no tests" if tests is None else f"size runs: {len(runs)} in one job (> {MAX_SIZED}), name fewer tests"))
         return 1
-    bad = 0
-    for name, t, cmd in runs:
+
+    def go(r, timeout):
+        name, t, cmd = r
         cwd = t["cwd"]
         if os.path.realpath(cwd).startswith(os.path.join(os.path.realpath(build), "ui-work") + os.sep):  # (a folder of its own, as CMake gives each test)
             cwd = os.path.join(build, "ui-work", name)
@@ -119,15 +137,14 @@ def sized(k, shards, build, path):
         env = {**os.environ, "SF_NETWORK_GUARD": "1", **dict(e.split("=", 1) for e in t["env"])}
         try:
             r = subprocess.run([*cmd, "--ui-out", os.path.join(build, "ui-shots", name)], cwd=cwd, env=env, stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, text=True, errors="replace", timeout=300)
-            rc, said = r.returncode, r.stdout
+                               stderr=subprocess.STDOUT, text=True, errors="replace", timeout=timeout)
+            return r.returncode, r.stdout
         except subprocess.TimeoutExpired:
-            rc, said = "timeout 300 s", ""
-        print(f"size run {name}: " + ("ok" if rc == 0 else f"exit {rc}"))
-        if rc != 0:
-            bad = 1
-            print(f"FAILED: {name}\n" + "\n".join(said.splitlines()[-40:]))
-    return bad
+            return None, ""
+
+    out, ok = in_budget(runs, go, time.monotonic)
+    print("\n".join(out))
+    return 0 if ok else 1
 
 
 def self_test():
@@ -152,6 +169,17 @@ def self_test():
         ("b_1440", ["app", "--ui-test", "b.sfui", "--lang", "de", "--size", "1440x900"]),
         ("b_2880", ["app", "--ui-test", "b.sfui", "--lang", "de", "--size", "2880x1800"])]
     assert [n for n, *_ in sized_runs(ts, {"a_1440", "a"})] == ["a_2880"] and sized_runs(ts, {"pad"}) == []
+    for took, want, last in (([60, 60], [300, 300], "size run r1: ok"), ([999, 60], [300, 300], "size run r1: ok"),  # (one over 300 s: red, the rest go on)
+                             ([280, 280, 280, 5], [300, 300, 160], "FAILED: size runs over their 12 min (at r2), name fewer tests"),
+                             ([300, 300, 120, 5], [300, 300, 120], "FAILED: size runs over their 12 min (at r3), name fewer tests")):
+        now, given = [0], []
+
+        def go(r, timeout):
+            given.append(timeout)
+            now[0] += min(took[r[1]], timeout)
+            return (0, "") if took[r[1]] <= timeout else (None, "")
+        out, ok = in_budget([(f"r{i}", i) for i in range(len(took))], go, lambda: now[0])
+        assert given == want and out[-1] == last and ok is (max(took) <= 300 and sum(took) <= SIZED_S) and now[0] <= SIZED_S, (took, given, out, ok)
     print("t0_filter.py self-test ok")
     return 0
 
