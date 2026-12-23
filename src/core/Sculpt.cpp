@@ -3874,7 +3874,15 @@ namespace {
 // front). The other lip, or a finger beside, is only reached the long way and stays. "Long" is the way round against the
 // straight distance (so a big brush does not reach over to the next finger), after kGateSlack brush radii of creases and
 // wrinkles: the whole share up to kGateNear times the straight distance, none from kGateFar times.
-constexpr float kGateSlack = 0.15f, kGateNear = 1.3f, kGateFar = 1.7f;
+// Towards the brush's edge both come down (by kEdgeNear, kEdgeFar), where Move itself pulls little: the foot of the next
+// finger, near the web, is close by the surface and still not the finger pressed.
+constexpr float kGateSlack = 0.15f, kGateNear = 1.3f, kGateFar = 1.7f, kEdgeNear = 0.2f, kEdgeFar = 0.35f;
+
+// 0 near the press, 1 towards the brush's edge.
+float edgeness(const glm::vec3& v, const glm::vec3& c, float radius) {
+    const float e = std::clamp((glm::distance(v, c) / radius - 0.3f) / 0.6f, 0.0f, 1.0f);
+    return e * e * (3.0f - 2.0f * e);
+}
 
 // The gate's flood from `seed` (on triangle `start`): edge paths, no further than can still matter to `targets` (the
 // vertices within `radius` of `c`), and no longer once each has its whole share. Pen-down waits for it, so it keeps its
@@ -3904,7 +3912,8 @@ void gateFlood(const Mesh& mesh, const glm::vec3& seed, const glm::uvec3& start,
         if (d + std::max(0.0f, glm::distance(mesh.positions[v], c) - radius) > cap) return; // (no way back in time)
         const bool target = sc.stamp[v] == wanted || sc.stamp[v] == got;
         if (target) {
-            const float full = (kGateNear * glm::distance(mesh.positions[v], seed) + kGateSlack * radius) * kSurfaceEdgeBias;
+            const float near = kGateNear - kEdgeNear * edgeness(mesh.positions[v], c, radius);
+            const float full = (near * glm::distance(mesh.positions[v], seed) + kGateSlack * radius) * kSurfaceEdgeBias;
             if (d <= full && !(seen && sc.dist[v] <= full)) --left;
         }
         sc.stamp[v] = target ? got : passed;
@@ -3924,9 +3933,49 @@ void gateFlood(const Mesh& mesh, const glm::vec3& seed, const glm::uvec3& start,
         if (sc.stamp[v] != got) continue;
         const float straight = glm::distance(mesh.positions[v], seed);
         const float over = std::max(0.0f, sc.dist[v] / kSurfaceEdgeBias - kGateSlack * radius);
-        const float t = std::clamp((over / std::max(straight, 1e-12f) - kGateNear) / (kGateFar - kGateNear), 0.0f, 1.0f);
+        const float e = edgeness(mesh.positions[v], c, radius);
+        const float from = kGateNear - kEdgeNear * e, to = kGateFar - kEdgeFar * e;
+        const float t = std::clamp((over / std::max(straight, 1e-12f) - from) / (to - from), 0.0f, 1.0f);
         best[i] = std::max(best[i], 1.0f - t * t * (3.0f - 2.0f * t));
     }
+}
+
+// No steps: where the gate cuts, the share comes down over `width` rings of neighbours (only ever down, so nothing the
+// gate kept out comes back). Only the vertices at such an edge are visited.
+void easeShares(const Mesh& mesh, const std::vector<uint32_t>& all, float width, ConnectedScratch& sc, std::vector<float>& best) {
+    const int rings = std::clamp(int(width), 2, 24);
+    const uint32_t mine = ++sc.epoch, queued = ++sc.epoch;
+    std::vector<uint32_t> front, next;
+    for (size_t i = 0; i < all.size(); ++i) sc.stamp[all[i]] = mine, sc.dist[all[i]] = best[i];
+    const auto in = [&](uint32_t v) { return sc.stamp[v] == mine || sc.stamp[v] == queued; };
+    const auto queue = [&](std::vector<uint32_t>& to, uint32_t v) {
+        if (sc.stamp[v] == mine && sc.dist[v] > 0.0f) sc.stamp[v] = queued, to.push_back(v);
+    };
+    for (uint32_t v : all)
+        if (sc.dist[v] < 1.0f)
+            for (uint32_t w : mesh.neighbors(v))
+                if (in(w) && sc.dist[w] > sc.dist[v]) queue(front, w);
+    std::vector<float> eased;
+    for (int ring = 0; ring < rings && !front.empty(); ++ring) {
+        eased.clear();
+        for (uint32_t v : front) {
+            float sum = 0.0f;
+            int count = 0;
+            for (uint32_t w : mesh.neighbors(v))
+                if (in(w)) sum += sc.dist[w], ++count;
+            eased.push_back(count ? std::min(sc.dist[v], sum / float(count)) : sc.dist[v]);
+        }
+        next.clear();
+        for (size_t i = 0; i < front.size(); ++i) sc.dist[front[i]] = eased[i], sc.stamp[front[i]] = mine;
+        for (size_t i = 0; i < front.size(); ++i) {
+            const uint32_t v = front[i];
+            queue(next, v);
+            for (uint32_t w : mesh.neighbors(v))
+                if (in(w) && sc.dist[w] > sc.dist[v]) queue(next, w);
+        }
+        front.swap(next);
+    }
+    for (size_t i = 0; i < all.size(); ++i) best[i] = sc.dist[all[i]] < 1e-3f ? 0.0f : sc.dist[all[i]];
 }
 
 // `verts`: the vertices taken (ascending), `share`: each one's part of the pull (1, easing to 0 where the way round grows long).
@@ -3962,6 +4011,7 @@ void moveSurfaceRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& c, con
     if (std::any_of(best.begin(), best.end(), [](float b) { return b < 1.0f; }) && glm::length(normal) > 0.0f &&
         bvh.raycast(mesh, c - glm::normalize(normal) * (0.01f * radius), -glm::normalize(normal), behind) && behind.t < radius)
         gateFlood(mesh, behind.position, mesh.triangles[behind.triangle], c, radius, all, scratch, best);
+    easeShares(mesh, all, radius / (8.0f * std::max(edge, 1e-12f)), scratch, best);
     for (size_t i = 0; i < all.size(); ++i)
         if (best[i] > 0.0f) verts.push_back(all[i]), share.push_back(best[i]);
 }
