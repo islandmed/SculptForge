@@ -1129,6 +1129,22 @@ def check_second_publish(files):
     return errs
 
 
+def check_timing_strict(files):
+    """SF_TIMING_STRICT (tests/TestHarness.h timingOk) switches the strict speed checks off: only as '0', only in the env of a test step of
+    packages.yml or nightly.yml (hosted runners). Anywhere else, the PC's and the Mac's timing gate included, they judge."""
+    errs = []
+    for name, text in files.items():
+        code = lambda t: sum("SF_TIMING_STRICT" in l.split("#")[0] for l in t.splitlines())
+        ok = 0
+        if name in ("packages.yml", "nightly.yml"):
+            for lines in jobs(text).values():
+                ok += sum(bool(re.match(r"      - name: (Test|Nightly tests)\b", s) and code(s) == 1 and
+                               re.search(r"^        env: \{ SF_TIMING_STRICT: '0' \}", s, re.M)) for s, _ in steps_of(lines))
+        if code(text) != ok:
+            errs.append(f"{name}: SF_TIMING_STRICT only as `env: {{ SF_TIMING_STRICT: '0' }}` of a test step in packages.yml or nightly.yml")
+    return errs
+
+
 def check(files):
     """files: {name: text}. Returns the list of problems."""
     errs = []
@@ -1168,6 +1184,7 @@ def check(files):
     errs += check_attest_retry(files)
     errs += check_bsd_wc(files)
     errs += check_second_publish(files)
+    errs += check_timing_strict(files)
     errs += check_ios(files)
     errs += check_play(files)
     errs += check_tag_inputs(files)
@@ -1668,6 +1685,10 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       - run: build/sf_fuzz_parsers --seconds 900
+"""
+TIMING_STEP = """      - name: Test
+        env: { SF_TIMING_STRICT: '0' }
+        run: x
 """
 CI_STATUS = """on:
   workflow_run:
@@ -2191,6 +2212,11 @@ def self_test():
         "action unpinned": ({"release.yml": GOOD, "x.yml": "on:\n  push:\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@v7\n"}, 1),
         "env reader ok": ({"release.yml": GOOD, "x.yml": f"jobs:\n  a:\n    environment: other-env\n    env:\n      T: ${{{{ {TOKEN} }}}}\n"}, 0),
         "nightly good": ({"release.yml": GOOD, "nightly.yml": NIGHTLY, "ci-status.yml": CI_STATUS}, 0),
+        "nightly: speed checks print": ({"release.yml": GOOD, "nightly.yml": NIGHTLY + TIMING_STEP, "ci-status.yml": CI_STATUS}, 0),
+        "speed checks off in ci.yml's kind of file": ({"release.yml": GOOD, "x.yml": NIGHTLY + TIMING_STEP}, 1),
+        "speed checks off for a whole job": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("    steps:\n", "    env: { SF_TIMING_STRICT: '0' }\n    steps:\n"), "ci-status.yml": CI_STATUS}, 1),
+        "speed checks off in another step": ({"release.yml": GOOD, "nightly.yml": NIGHTLY + TIMING_STEP.replace("Test", "Build"), "ci-status.yml": CI_STATUS}, 1),
+        "speed checks with another value": ({"release.yml": GOOD, "nightly.yml": NIGHTLY + TIMING_STEP.replace("'0'", "'no'"), "ci-status.yml": CI_STATUS}, 1),
         "nightly on pushes": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("  workflow_dispatch:\n", "  workflow_dispatch:\n  push:\n    branches: [main]\n")}, 1),
         "nightly on pull requests": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("  workflow_dispatch:\n", "  pull_request:\n")}, 1),
         "nightly without its schedule": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("  schedule:\n    - cron: '17 9 * * *'\n", "")}, 1),
