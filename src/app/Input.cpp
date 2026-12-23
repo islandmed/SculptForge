@@ -1591,6 +1591,7 @@ bool App::airStrokeMouseDown(float x, float y, SDL_Keymod mod) {
         return false;
     drag_ = Drag::AirStroke;
     airMask_ = ctrlDown(mod) && !(mod & SDL_KMOD_SHIFT);
+    airClear_ = ctrlAlone();
     airMoved_ = false;
     airX_ = x;
     airY_ = y;
@@ -1629,9 +1630,14 @@ void App::airStrokeTo(float x, float y) {
     }
 }
 
-// Let go before reaching the model: nothing happens, except a Ctrl+click, which inverts the mask as before.
+// Let go before reaching the model: a Ctrl+click inverts the mask, and a Ctrl+drag, which covered none of the model,
+// clears it, as a mask shape would.
 void App::airStrokeRelease() {
     if (airMask_ && !airMoved_) runCommand("mask_invert");
+    else if (airClear_ && airMoved_ && anyMasked(doc_.mesh)) {
+        runCommand("mask_clear");
+        noteMaskCleared(true);
+    }
 }
 
 void App::drawAirStrokeIndicator() {

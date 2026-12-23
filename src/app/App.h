@@ -332,6 +332,7 @@ private:
     void drawAirStrokeIndicator();
     bool airMask_ = false;            // the waiting stroke masks (Ctrl held at the press)
     bool airMoved_ = false;           // it moved past the click slop (a Ctrl+click still inverts the mask)
+    bool airClear_ = false;           // Ctrl alone at the press: a drag that never reaches the model clears the mask
     float airX_ = 0.0f, airY_ = 0.0f; // where it was pressed
     void strokeTo(float x, float y);
     // pressure < 0: strokePressure(). A Roll tile (core/RollStroke.h) is `roll`: its alpha turned by rollAngle, a whole tile.
@@ -1292,6 +1293,9 @@ private:
     void maskCanvasRelease();
     bool maskSelectMouseDown(float x, float y, SDL_Keymod mod); // true if it took the click
     void maskSelectMouseUp();
+    bool ctrlAlone() const;           // the Ctrl key itself (Blender keys turn it into the invert), without Alt or Shift
+    void noteMaskCleared(bool wasMasked);
+    bool blenderMaskMouseDown(float x, float y);
     void maskClickRelease(); // Ctrl+click on the model without dragging: blur the mask (Ctrl+Alt: sharpen)
     bool strokeMask_ = false; // the current stroke edits the mask
     float maskStrength_ = 1.0f;
