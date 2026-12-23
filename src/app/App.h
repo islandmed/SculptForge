@@ -1841,7 +1841,7 @@ private:
     bool showGarments_ = false;
     // Auto UV on a worker (xatlas takes seconds on big meshes): the button, New Texture, and the uv_auto command from
     // the console, an AI tool or a UI test (resolution 0: the texture's size, or the size chosen under Texture Image).
-    void startAutoUv(int resolution = 0, bool keepTexture = true, bool command = false, double timeLimit = kAutoUvTimeLimit);
+    void startAutoUv(int resolution = 0, bool keepTexture = true, bool command = false, double timeLimit = autoUvTimeLimit);
     CommandResult startAutoUvCommand(const Args& args); // runCommand's uv_auto (macros keep the synchronous one)
     void decimateCopyForAutoUv();
     void startNewTexture(); // New Texture on the top shelf / Color palette: Auto UV first when there are no UVs

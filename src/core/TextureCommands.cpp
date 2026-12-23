@@ -221,7 +221,7 @@ void registerTextureCommands(CommandRegistry& reg) {
                                  : doc.mesh.texture                ? std::max(doc.mesh.texture->width, doc.mesh.texture->height)
                                                                    : kDefaultTextureSize;
                  if (!computeAutoUv(doc.mesh.positions, doc.mesh.triangles, res, result, err, {}, autoUvQuadMates(doc.mesh),
-                                    argNumber(a, "time_limit", kAutoUvTimeLimit)))
+                                    argNumber(a, "time_limit", autoUvTimeLimit), nullptr, true))
                      return {false, err};
                  Mesh m = doc.mesh;
                  const std::string note = setUvsKeepingTexture(m, std::move(result.uvs), argBool(a, "keep_texture", true));

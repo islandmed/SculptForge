@@ -28,8 +28,10 @@ const char* autoUvStageName(AutoUvStage stage);
 // whatever the mesh, one call at a time, possibly from xatlas' worker threads.
 using AutoUvProgress = std::function<bool(float fraction)>;
 
-// A noisy scan can cut into so many islands that the unwrap runs for hours: it stops after this many seconds.
-constexpr double kAutoUvTimeLimit = 600.0;
+// A noisy scan can cut into so many islands that the unwrap runs for hours: Auto UV itself (the uv_auto command and the
+// panel's button) stops after this many seconds. Not the unwraps inside other operations (a texture carried over a
+// remesh or a Part merge, export): those go on without their texture if the unwrap stops. (A test sets a tiny one.)
+inline double autoUvTimeLimit = 600.0;
 inline constexpr const char* kAutoUvTooDetailed =
     "Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it.";
 
@@ -41,14 +43,15 @@ struct AutoUvResult {
 };
 
 // Unwraps `positions` / `triangles` for a `resolution` x `resolution` texture. False with `error` set on
-// failure, cancel or after `timeLimit` seconds (0: no limit). Under an MCP call (core/OpControl.h) it reports its
-// progress there and obeys its cancel. `stage` (optional) holds the stage it is in, set before `progress` is called. `quadMates` (empty, or per triangle the triangle it forms a quad with, ~0u for none: see
+// failure, cancel or after `timeLimit` seconds (0: no limit). With `mcp`, under an MCP call (core/OpControl.h) it
+// reports its progress there and obeys its cancel. `stage` (optional) holds the stage it is in, set before `progress`
+// is called. `quadMates` (empty, or per triangle the triangle it forms a quad with, ~0u for none: see
 // autoUvQuadMates) keeps every quad's two triangles in one island, so each quad keeps one UV per corner and
 // the exporters still write it as a quad; a pair that can't be kept whole is counted in splitQuads.
 bool computeAutoUv(const std::vector<glm::vec3>& positions, const std::vector<glm::uvec3>& triangles, int resolution,
                    AutoUvResult& out, std::string& error, const AutoUvProgress& progress = {},
-                   const std::vector<uint32_t>& quadMates = {}, double timeLimit = kAutoUvTimeLimit,
-                   std::atomic<AutoUvStage>* stage = nullptr);
+                   const std::vector<uint32_t>& quadMates = {}, double timeLimit = 0.0,
+                   std::atomic<AutoUvStage>* stage = nullptr, bool mcp = false);
 // The quad pairs of `mesh` as computeAutoUv takes them (what the exporters write as quads), or empty without quads.
 std::vector<uint32_t> autoUvQuadMates(const Mesh& mesh);
 // Only the charts xatlas would cut `triangles` into (per triangle, 0 .. charts - 1), for the UV Editor's unwrap of

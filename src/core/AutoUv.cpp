@@ -27,8 +27,9 @@ class Watch {
 public:
     using Clock = std::chrono::steady_clock;
 
-    Watch(const AutoUvProgress& progress, double timeLimit, std::atomic<AutoUvStage>* stageOut)
-        : progress_(progress), control_(currentOpControl()), limit_(timeLimit >= 0.0 ? timeLimit : kAutoUvTimeLimit), start_(Clock::now()), out_(stageOut) {}
+    Watch(const AutoUvProgress& progress, double timeLimit, std::atomic<AutoUvStage>* stageOut, bool mcp)
+        : progress_(progress), control_(mcp ? currentOpControl() : nullptr),
+          limit_(timeLimit >= 0.0 ? timeLimit : autoUvTimeLimit), start_(Clock::now()), out_(stageOut) {}
 
     // True to go on. `done` of `total` is how far `stage` is (total 0: not known).
     bool check(AutoUvStage stage, uint32_t done = 0, uint32_t total = 0) {
@@ -411,7 +412,7 @@ void keepQuadsWhole(const std::vector<glm::vec3>& positions, const std::vector<g
 bool computeAutoUv(const std::vector<glm::vec3>& meshPositions, const std::vector<glm::uvec3>& triangles, int resolution,
                    AutoUvResult& out, std::string& error, const AutoUvProgress& progress,
                    const std::vector<uint32_t>& quadMates, double timeLimit,
-                   std::atomic<AutoUvStage>* stage) {
+                   std::atomic<AutoUvStage>* stage, bool mcp) {
     out = AutoUvResult();
     if (meshPositions.empty() || triangles.empty()) {
         error = "There is no mesh to unwrap";
@@ -419,7 +420,7 @@ bool computeAutoUv(const std::vector<glm::vec3>& meshPositions, const std::vecto
     }
     std::vector<glm::vec3> scaledPositions;
     const std::vector<glm::vec3>& positions = xatlasPositions(meshPositions, scaledPositions);
-    Watch watch(progress, timeLimit, stage); // (before the atlas, which points at it: destroyed after it)
+    Watch watch(progress, timeLimit, stage, mcp); // (before the atlas, which points at it: destroyed after it)
     std::unique_ptr<xatlas::Atlas, void (*)(xatlas::Atlas*)> atlas(xatlas::Create(), xatlas::Destroy);
     const bool quads = quadMates.size() == triangles.size() &&
                        std::any_of(quadMates.begin(), quadMates.end(), [](uint32_t u) { return u != kNoMate; });

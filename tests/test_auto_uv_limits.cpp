@@ -10,6 +10,8 @@
 #include "core/Document.h"
 #include "core/OpControl.h"
 #include "core/Primitives.h"
+#include "core/Texture.h"
+#include "core/TextureTransfer.h"
 
 #include <cmath>
 #include <set>
@@ -40,7 +42,7 @@ TEST(auto_uv_reports_stages_and_never_goes_back) {
         last = f;
         seen.insert(stage.load());
         return true;
-    }, {}, kAutoUvTimeLimit, &stage));
+    }, {}, autoUvTimeLimit, &stage));
     for (AutoUvStage s : {AutoUvStage::Reading, AutoUvStage::Cutting, AutoUvStage::Growing, AutoUvStage::Merging,
                           AutoUvStage::Flattening, AutoUvStage::Packing}) {
         CHECK(seen.count(s) == 1);
@@ -63,7 +65,7 @@ TEST(auto_uv_stages_of_loose_pieces_never_go_back) {
         CHECK(stage.load() >= last);
         last = stage.load();
         return true;
-    }, {}, kAutoUvTimeLimit, &stage));
+    }, {}, autoUvTimeLimit, &stage));
     CHECK(last == AutoUvStage::Packing);
 }
 
@@ -80,7 +82,7 @@ TEST(auto_uv_cancels_in_every_stage) {
             after += reached ? 1 : 0;
             reached = reached || stage.load() == at;
             return !reached;
-        }, {}, kAutoUvTimeLimit, &stage));
+        }, {}, autoUvTimeLimit, &stage));
         CHECK(reached);
         CHECK(after == 0); // (not asked again once it said no)
         CHECK(error == "Auto UV was cancelled");
@@ -111,7 +113,8 @@ TEST(auto_uv_time_limit_changes_nothing) {
 }
 
 TEST(auto_uv_obeys_an_mcp_cancel) {
-    const Mesh m = roughSphere();
+    Document doc = makeDoc(roughSphere());
+    CommandRegistry reg;
     OpControl control;
     int told = 0;
     control.onProgress = [&](float, const std::string& message) {
@@ -119,10 +122,76 @@ TEST(auto_uv_obeys_an_mcp_cancel) {
         if (++told == 2) control.cancel = true;
     };
     const OpControlScope scope(&control);
-    AutoUvResult r;
-    std::string error;
-    CHECK(!computeAutoUv(m, r, error));
+    const CommandResult r = reg.execute(doc, "uv_auto", {});
+    CHECK(!r.ok);
+    CHECK(r.message == "Auto UV was cancelled");
     CHECK(told >= 2);
     CHECK(control.honoured);
-    CHECK(error == "Auto UV was cancelled");
+    CHECK(!doc.mesh.hasUvs());
+}
+
+namespace {
+
+// A Part with a painted texture.
+Document texturedDoc(CommandRegistry& reg) {
+    Document doc = makeDoc(makeIcosphere(4, 1.0f));
+    CHECK(reg.execute(doc, "uv_auto", {}).ok);
+    CHECK(reg.execute(doc, "texture_create", {{"size", 1024.0}}).ok);
+    CHECK(hasTexture(doc.mesh));
+    return doc;
+}
+
+struct TinyAutoUvLimit {
+    const double was = autoUvTimeLimit;
+    TinyAutoUvLimit() { autoUvTimeLimit = 1e-9; }
+    ~TinyAutoUvLimit() { autoUvTimeLimit = was; }
+};
+
+} // namespace
+
+// Carrying a texture onto new UVs unwraps too, but is not Auto UV: stopping it would drop the texture, for good after a
+// Part merge. Neither Auto UV's time limit nor an MCP cancel reaches it.
+TEST(auto_uv_limit_does_not_cost_a_texture) {
+    CommandRegistry reg;
+    Document doc = texturedDoc(reg);
+    const TinyAutoUvLimit tiny;
+    CHECK(!reg.execute(doc, "uv_auto", {}).ok); // (the limit is in force)
+
+    Mesh rebuilt = makeIcosphere(3, 1.0f);
+    std::string error;
+    CHECK(carryTexture(doc.mesh, rebuilt, error));
+    CHECK(hasTexture(rebuilt));
+
+    CHECK(reg.execute(doc, "part_duplicate", {}).ok);
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    CHECK(reg.execute(doc, "part_merge_down", {}).ok);
+    CHECK(doc.partCount() == 1);
+    CHECK(hasTexture(doc.mesh));
+}
+
+TEST(auto_uv_mcp_cancel_does_not_cost_a_texture) {
+    CommandRegistry reg;
+    {
+        Document doc = texturedDoc(reg);
+        CHECK(reg.execute(doc, "part_duplicate", {}).ok);
+        CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+        OpControl control;
+        control.cancel = true;
+        const OpControlScope scope(&control);
+        CHECK(reg.execute(doc, "part_merge_down", {}).ok);
+        CHECK(hasTexture(doc.mesh));
+    }
+    {
+        Document doc = texturedDoc(reg);
+        OpControl control;
+        // (a cancel that arrives while the texture is being carried)
+        control.onProgress = [&](float, const std::string& message) {
+            if (message == "Carrying the texture" || message.rfind("Auto UV: ", 0) == 0) control.cancel = true;
+        };
+        const size_t triangles = doc.mesh.triangleCount();
+        const OpControlScope scope(&control);
+        const CommandResult r = reg.execute(doc, "remesh", {{"resolution", 48.0}, {"keep_texture", true}});
+        CHECK(hasTexture(doc.mesh));
+        CHECK(r.ok || doc.mesh.triangleCount() == triangles);
+    }
 }

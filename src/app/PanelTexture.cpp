@@ -249,7 +249,7 @@ CommandResult App::startAutoUvCommand(const Args& a) {
     const int res = a.contains("resolution") ? int(argNumber(a, "resolution", kDefaultTextureSize))
                     : doc_.mesh.texture       ? std::max(doc_.mesh.texture->width, doc_.mesh.texture->height)
                                               : kDefaultTextureSize;
-    startAutoUv(res, argBool(a, "keep_texture", true), true, argNumber(a, "time_limit", kAutoUvTimeLimit));
+    startAutoUv(res, argBool(a, "keep_texture", true), true, argNumber(a, "time_limit", autoUvTimeLimit));
     return {true, "Auto UV: unwrapping " + std::to_string(doc_.mesh.triangleCount()) + " triangles in the background"};
 }
 
