@@ -9,6 +9,7 @@
 
 #include "core/Primitives.h"
 #include "core/QRemesh.h"
+#include "core/QRemeshInternal.h"
 #include "core/SurfaceQuery.h"
 
 #include <algorithm>
@@ -211,6 +212,29 @@ TEST(qremesh_layered_invariant_automatic_leaves_lower_targets_alone) {
         CHECK(a.positions == b.positions);
         CHECK(a.triangles == b.triangles);
     }
+}
+
+// A refined layout that fails its strict check but is whole is kept without the legacy method (which never did better there
+// and doubled the wait); a torn one still goes to the comparison.
+TEST(qremesh_layered_whole_with_flaws_is_kept_torn_is_not) {
+    qr::PieceCheck c;
+    CHECK(c.passes() && c.whole(400000));
+    c.turned = 1, c.farthest = 2.84f, c.most = 0.9f; // (the 1M head with eyes, PC 12-22)
+    CHECK(!c.passes() && c.whole(1000000));
+    c.turned = 8, c.zeroArea = 1; // more folds than a small piece may keep ...
+    CHECK(!c.whole(40000));
+    CHECK(c.whole(1000000)); // ... but within a million quads' allowance (8 + 20)
+    c.turned = 400, c.zeroArea = 28; // (what the legacy method leaves on the head)
+    CHECK(!c.whole(1000000));
+    c = qr::PieceCheck{};
+    c.strayOpen = 1;
+    CHECK(!c.whole(1000000));
+    c = qr::PieceCheck{};
+    c.nonManifold = 1;
+    CHECK(!c.whole(1000000));
+    c = qr::PieceCheck{};
+    c.farthest = 6.5f;
+    CHECK(!c.whole(1000000));
 }
 
 TEST(qremesh_layered_invariant_automatic_takes_a_high_target) {

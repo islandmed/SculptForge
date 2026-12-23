@@ -529,7 +529,7 @@ static int runBench(int argc, char** argv) {
                                      newRemeshHoleEdges(src, out), target, st.fallbackPieces, st.holesClosed, st.newHolesClosed,
                                      st.legacyForHoles ? ", legacy for holes" : "");
                     fallbacks = st.fallbackPieces + size_t(st.legacyForHoles);
-                    if (ok && layered == 0) std::printf("AUTO %s %zu: %zu pieces by the refined layout, %zu refused\n", path, src.triangleCount(), st.layeredPieces, st.layeredRefused);
+                    if (ok && layered == 0) std::printf("AUTO %s %zu: %zu pieces by the refined layout (%zu kept with flaws), %zu refused\n", path, src.triangleCount(), st.layeredPieces, st.layeredFlawed, st.layeredRefused);
                     if (ok) std::printf("SOLVE %s %zu target %d: %.1f s without the quality report\n", path, src.triangleCount(), target, st.seconds);
                     if (const char* dump = std::getenv("SF_BENCH_DUMP")) { // SF_BENCH_DUMP=<file>: the (last) result as OBJ
                         if (std::FILE* fo = std::fopen(dump, "w")) {

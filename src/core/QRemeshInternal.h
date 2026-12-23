@@ -78,6 +78,12 @@ struct PieceCheck {
     size_t defects() const { return nonManifold + turned + zeroArea + strayOpen; }
     // On the sculpt: a pit bridged by a quad (the head's: 2.8 edges, 99.9 % at 1.4) erases what was sculpted.
     bool passes() const { return defects() == 0 && farthest <= 2.0f && most <= 1.0f; }
+    // Not passing, yet whole: no tear (nothing non-manifold, no opening the piece doesn't have), a handful of folds at most
+    // and no point far off. Such a refined layout is kept as it is: the legacy method never did better there (PC rows 12-22:
+    // 2 to 425 turned-over quads on the same models, and 2-3x the time for running both).
+    bool whole(size_t quads) const {
+        return nonManifold == 0 && strayOpen == 0 && turned + zeroArea <= 8 + quads / 50000 && farthest <= 6.0f;
+    }
     bool betterThan(const PieceCheck& o) const { return defects() != o.defects() ? defects() < o.defects() : farthest < o.farthest; }
 };
 // `step` (optional) gets the fraction done, on the calling thread only; once it returned false the check stops, unfinished: the caller
