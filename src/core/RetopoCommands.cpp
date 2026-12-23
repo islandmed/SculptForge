@@ -96,7 +96,7 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
             what += (what.empty() ? "" : ", ") + std::to_string(st.keptOpen) + " open " + (st.keptOpen == 1 ? "edge" : "edges") + " the model does not have";
         sym += "; the result is torn in places (" + what + "): try another Target, or Voxel Remesh first";
     }
-    if (st.keptFar) sym += "; a thin part of the sculpt (a tip or a strand) may be missing from the result: compare the two";
+    if (st.keptFar) sym += "; a thin part of the sculpt (a tip or a strand) may be missing from the result: undo to compare";
     sym += qualitySummary(st.quality);
     char buf[768];
     std::snprintf(buf, sizeof buf, "Quad Remesh: %zu quads%s from %zu triangles (%.0f%% quads%s) in %.1f s%s%s", st.quads,

@@ -1604,6 +1604,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"Opens Tool > Cloth: the Cloth brush settings and Drape together in one place.", "打開 工具 > 布料：布料筆刷設定和垂墜集中在一處。"},
     {"Quad Remesh is in Remesh",
      "Quad Remesh 在重新網格化中"},
+    {"A thin part of the sculpt (a tip or a strand) may be missing from the result. Undo to compare.",
+     "雕刻中較細的部分（尖端或細條）可能未出現在結果中。復原後可進行比較。"},
     {"Open Remesh",
      "開啟重新網格化"},
     {"Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, next to Voxel Remesh. This opens it.",

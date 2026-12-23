@@ -5,8 +5,8 @@ fixed: **Quad Remesh** no longer hands over a torn mesh as if all were well. At 
   torn Quad Remesh 2 result goes to the Legacy method and the better of the two stays. When both are torn the Part is
   left exactly as it was and the Remesh panel says, in full under the Quad Remesh button, what happened and what helps
   (Symmetry, or a lower Target); it stays there until the next remesh. A small hole in
-  both results is closed as before, and a result that only lost one thin tip or strand is handed over and the status line
-  says so. The Target itself is never changed for you. A whole result with far too many poles is redone the same way and the one with fewer
+  both results is closed as before, and a result that only lost one thin tip or strand is handed over and a line
+  under the Quad Remesh button says so, until the next remesh or Undo. The Target itself is never changed for you. A whole result with far too many poles is redone the same way and the one with fewer
   poles stays. Under 50,000 quads a piece the result and the time are as before; the status line names loose pieces or
   leftover open edges if there are any. Where a result is redone, the remesh takes about the time of both methods.
 testers:
@@ -47,5 +47,5 @@ Thin parts, main against this branch (PC, one run each; the branch's times ran b
 | hand 839k -> 100k | 98,300 quads, 11 s | the same mesh, 20 s |
 The horn is refused for its loose pieces, not for distance: a result is refused only for loose pieces, non-manifold
 edges, folds, or when more than 1 in 1,000 sculpt points lie over 6 quad edges away. A few stray open edges (a small
-hole) are capped as before, and one far spot alone (a lost thin tip) is handed over and named in the status line; both
+hole) are capped as before, and one far spot alone (a lost thin tip) is handed over and named under the Quad Remesh button; both
 have a test that damages the two results on purpose. Still open: the horn waits minutes before its refusal.

@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <new>
 #include <thread>
@@ -977,6 +978,8 @@ void App::pollQRemesh() {
         else status_ = why;
         lastCommandOk_ = false; // (the bar shows it in the error colour, from the panel's button too)
         qremeshNote_ = why;     // (and the panel keeps the whole text: the bar cuts it short)
+        qremeshNoteBad_ = true;
+        qremeshNoteTriangles_ = 0;
         qremeshNotePart_ = job->part;
         return;
     }
@@ -999,6 +1002,7 @@ void App::pollQRemesh() {
         lastQRemeshPart_ = doc_.activePartInfo().id;
         if (const std::string notice = doc_.takeNotice(); !notice.empty()) r.message += ". " + notice;
         finishCommand(r.ok, r.message);
+        if (r.ok) noteQRemeshResult(lastQRemeshStats_);
         clearLods();
         playingLayer_ = -1;
         updateTitle();
@@ -1011,10 +1015,21 @@ void App::pollQRemesh() {
     if (const std::string notice = doc_.takeNotice(); !notice.empty()) r.message += ". " + notice; // levels dropped
     status_ = r.message;
     lastCommandOk_ = true;
+    noteQRemeshResult(lastQRemeshStats_);
     clearLods();
     playingLayer_ = -1;
     updateTitle();
     consoleEcho("qremesh", job->args, r);
+}
+
+// A result that was handed over with something the artist should know: said under the Quad Remesh button, whole, where
+// the refusal is said too (the status line is cut short and gone with the next action).
+void App::noteQRemeshResult(const QRemeshStats& stats) {
+    if (!stats.keptFar && !std::getenv("SF_QR_SHOW_LOST_TIP_NOTE")) return; // (the switch: the note's place in a picture)
+    qremeshNote_ = "A thin part of the sculpt (a tip or a strand) may be missing from the result. Undo to compare.";
+    qremeshNoteBad_ = false;
+    qremeshNotePart_ = doc_.activePartInfo().id;
+    qremeshNoteTriangles_ = doc_.mesh.triangleCount();
 }
 
 // The Part's polygons for the panel's line and the Target buttons: counted once per mesh revision (a pass over the Part's
@@ -1070,10 +1085,11 @@ void App::drawQRemeshContents() {
         ImGui::TextDisabled(tr("%zu polygons"), polygonCount());
     }
     if (!qremeshNote_.empty() && qremeshNotePart_ != doc_.activePartInfo().id) qremeshNote_.clear(); // (another Part: not its note)
+    if (!qremeshNote_.empty() && qremeshNoteTriangles_ && qremeshNoteTriangles_ != doc_.mesh.triangleCount()) qremeshNote_.clear(); // (not that result)
     if (!qremeshNote_.empty() && !qremesh_) {
-        ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+        if (qremeshNoteBad_) ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
         ImGui::TextWrapped("%s", tr(qremeshNote_.c_str())); // (wrapped: the advice is the point, it is never cut)
-        ImGui::PopStyleColor();
+        if (qremeshNoteBad_) ImGui::PopStyleColor();
     }
 
     {

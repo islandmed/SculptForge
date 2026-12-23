@@ -1603,6 +1603,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Opens Tool > Cloth: the Cloth brush settings and Drape together in one place.", "打开 工具 > 布料：布料笔刷设置和垂坠集中在一处。"},
     {"Quad Remesh is in Remesh",
      "Quad Remesh 在重新网格化中"},
+    {"A thin part of the sculpt (a tip or a strand) may be missing from the result. Undo to compare.",
+     "雕刻中较细的部分（尖端或细条）可能未出现在结果中。撤销后可进行比较。"},
     {"Open Remesh",
      "打开重新网格化"},
     {"Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, next to Voxel Remesh. This opens it.",

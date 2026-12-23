@@ -1555,6 +1555,8 @@ constexpr Entry kPortuguese[] = {
     {"Opens Tool > Cloth: the Cloth brush settings and Drape together in one place.", "Abre Ferramenta > Tecido: as configurações do pincel Cloth e o Drapeado juntos em um só lugar."},
     {"Quad Remesh is in Remesh",
      "Quad Remesh está em Remesh"},
+    {"A thin part of the sculpt (a tip or a strand) may be missing from the result. Undo to compare.",
+     "Uma parte fina da escultura (uma ponta ou um fio) pode estar faltando no resultado. Desfaça para comparar."},
     {"Open Remesh",
      "Abrir Remesh"},
     {"Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, next to Voxel Remesh. This opens it.",
