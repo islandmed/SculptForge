@@ -2493,7 +2493,8 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         else if (st.badOpen) error += " (" + std::to_string(st.badOpen) + " open " + (st.badOpen == 1 ? "edge" : "edges") + " that the model does not have)";
         error += ". The Part is unchanged. ";
         // (the numbers are what came out sound on our 2M models; never advice to go up, or to the Target just asked)
-        error += axis < 0 && opt.targetQuads > 400000   ? "Turn Symmetry on if the model is symmetric, or try a Target of 400,000 or less."
+        // (200,000 is where the panel's slider and a typed number end; without Symmetry it came out sound there)
+        error += axis < 0 && opt.targetQuads > 200000   ? "Turn Symmetry on if the model is symmetric, or try a Target of 200,000 or less."
                  : axis < 0 && opt.targetQuads > 100000 ? "Turn Symmetry on if the model is symmetric, or try a lower Target."
                  : opt.targetQuads > 200000             ? "Try a lower Target (100,000 quads a side came out sound in our tests)."
                                                         : "Try a lower Target, or Voxel Remesh first to clean the surface.";

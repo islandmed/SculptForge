@@ -1185,6 +1185,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (const double v = app_.sculptableTestValue(name); !std::isnan(v)) return v;
     if (const double v = app_.autoMaskTestValue(name); !std::isnan(v)) return v; // auto_mask_cavity, ...
     if (name == "qremesh_running") return app_.qremesh_ ? 1.0 : 0.0;
+    if (name == "qremesh_note") return app_.qremeshNote_.empty() ? 0.0 : 1.0; // (the panel shows why the last one gave nothing)
     if (name == "voxel_remesh_running") return app_.voxelRemesh_ ? 1.0 : 0.0;
     if (name == "voxel_keep_groups") return app_.voxelKeepGroups_ ? 1.0 : 0.0;
     if (name == "refresh_dabs") return double(app_.lastRefreshDabs_); // the last topology refresh gesture's dabs

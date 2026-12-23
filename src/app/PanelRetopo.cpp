@@ -257,6 +257,7 @@ void App::startQRemesh() {
         promise.set_value(ok);
     }).detach();
     qremesh_ = std::move(job);
+    qremeshNote_.clear();
     status_ = "Quad Remesh: " + std::to_string(faceCount(doc_.mesh)) + " polygons to about " + std::to_string(o.targetQuads) +
               " quads...";
 }
@@ -927,6 +928,7 @@ CommandResult App::startQRemeshCommand(const Args& args) {
         wakeMainLoop();
     }).detach();
     qremesh_ = std::move(job);
+    qremeshNote_.clear();
     status_ = "Quad Remesh: " + std::to_string(triangles) + " triangles in the background (Cancel stops it)...";
     return {true, status_};
 }
@@ -961,8 +963,12 @@ void App::pollQRemesh() {
         *job->error = "Quad Remesh failed (the Part is unchanged)";
     }
     if (!workerOk) {
-        if (job->command) finishCommand(false, job->error->empty() ? "Quad Remesh failed" : *job->error);
-        else status_ = job->error->empty() ? "Quad Remesh failed" : *job->error;
+        const std::string why = job->error->empty() ? "Quad Remesh failed" : *job->error;
+        if (job->command) finishCommand(false, why);
+        else status_ = why;
+        lastCommandOk_ = false; // (the bar shows it in the error colour, from the panel's button too)
+        qremeshNote_ = why;     // (and the panel keeps the whole text: the bar cuts it short)
+        qremeshNotePart_ = job->part;
         return;
     }
     // The Part may be inactive now, or changed topology meanwhile.
@@ -1053,6 +1059,12 @@ void App::drawQRemeshContents() {
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled(tr("%zu polygons"), polygonCount());
+    }
+    if (!qremeshNote_.empty() && qremeshNotePart_ != doc_.activePartInfo().id) qremeshNote_.clear(); // (another Part: not its note)
+    if (!qremeshNote_.empty() && !qremesh_) {
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+        ImGui::TextWrapped("%s", tr(qremeshNote_.c_str())); // (wrapped: the advice is the point, it is never cut)
+        ImGui::PopStyleColor();
     }
 
     {
