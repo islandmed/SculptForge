@@ -2915,6 +2915,23 @@ TEST(tube_resample_keeps_the_shape) {
     for (const TubePoint& q : tubeResample(wave(), 20, true)) CHECK(!q.handles);
 }
 
+// A new point takes its neighbour's twist, spin and spread, never its dragged handles (those belong to that place).
+TEST(tube_handles_invariant_an_added_point_starts_without_handles) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 1,0,0 2,0,0")}, {"curve", true}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 2.0}, {"twist", 40.0}, {"spread", 0.8}}).ok);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 2.0}, {"position", std::string("2,0.5,0")}}).ok);
+    CHECK(reg.execute(doc, "tube_handle", {{"index", 2.0}, {"side", std::string("in")}, {"position", std::string("1.6,1,0")}}).ok);
+    CHECK(doc.mesh.tube.points[2].handles);
+    CHECK(reg.execute(doc, "tube_add_point", {{"position", std::string("3,0,0")}}).ok);
+    const TubePoint& added = doc.mesh.tube.points.back();
+    CHECK(doc.mesh.tube.points.size() == 4);
+    CHECK(!added.handles && added.hin == vec3(0.0f) && added.hout == vec3(0.0f));
+    CHECK(added.twist == 40.0f && added.spread == 0.8f);
+}
+
 TEST(tube_handles_are_saved_resampled_undone_and_split) {
     Document doc;
     doc.setMesh(makeIcosphere(3), "Sphere");
