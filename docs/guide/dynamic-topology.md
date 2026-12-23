@@ -64,7 +64,8 @@ used to stay as slivers and knots. Now, when the ring has shrunk under a quarter
 closes both ends, so the model ends in two clean, closed pieces (or one piece with the neck gone). A neck drawn out into a long
 thin strand goes the same way, the whole strand at once. It works with symmetry off or on (X, Y, Z and radial): a neck on the
 centre line comes apart in the middle, and one off to the side comes apart together with its mirrored copies. Ctrl+Z undoes it
-with the stroke. A ring or a handle worn thin at one spot is not cut: it is one piece, not two.
+with the stroke. Keep smoothing a loose end and it gets shorter, without a hair growing out of it. A thin claw or finger you
+sculpted is not a neck: Smooth thins it as before, but never cuts it off. A ring or a handle worn thin at one spot is not cut: it is one piece, not two.
 To make the pieces separate Parts, use **Split parts** in the Parts panel afterwards.
 
 ## What it keeps and what it doesn't

@@ -252,6 +252,7 @@ struct NeckCase {
     float along = 0.0f; // over 0: the pen scrubs this far up and down the neck instead of circling on it
     int sweep = 0;      // 1 or -1: each stroke is one sweep only, up and down in turn, the first one up (1) or down (-1)
     float keep = 0.5f;  // the Smooth remesh setting (1: the default, Simplify)
+    float wear = 0.0f;     // over 0: once it is cut the strokes go on this far up the neck, on the loose end
     bool untilCut = false; // stop at the stroke that cuts it, as a person does: nothing smooths the ends over afterwards
 };
 
@@ -313,24 +314,25 @@ Mesh neckCase(const NeckCase& c, float radius, float wobble, int strokes = 3) { 
     float gap = 0.0f, gapAtCut = -1.0f; // (shapeGap now, and right after the dab that cut the neck)
     for (int stroke = 0; stroke < strokes; ++stroke) {
         bool cutNow = false; // (in this stroke)
+        const glm::vec3 on = c.stroke + glm::vec3(0.0f, gapAtCut < 0.0f ? 0.0f : c.wear, 0.0f);
         d.sculptor.beginStroke(d.mesh, "Smooth");
         DabParams p;
         p.viewDir = glm::vec3(0, 0, -1);
         p.radius = radius, p.strength = 1.0f, p.pressure = 1.0f, p.focal = -0.17f;
-        glm::vec3 at = c.stroke + glm::vec3(0.0f, 0.0f, 1.0f);
+        glm::vec3 at = on + glm::vec3(0.0f, 0.0f, 1.0f);
         for (int i = 0; i < 120; ++i) {
             const float a = 0.35f * float(i);
-            glm::vec3 to(c.stroke.x + 0.6f * wobble * std::cos(a * 0.7f), c.stroke.y + wobble * std::sin(a), at.z);
-            if (c.along > 0.0f) to = {c.stroke.x + wobble, c.stroke.y + c.along * (std::abs(float(i % 60) / 15.0f - 2.0f) - 1.0f), at.z};
+            glm::vec3 to(on.x + 0.6f * wobble * std::cos(a * 0.7f), on.y + wobble * std::sin(a), at.z);
+            if (c.along > 0.0f) to = {on.x + wobble, on.y + c.along * (std::abs(float(i % 60) / 15.0f - 2.0f) - 1.0f), at.z};
             if (c.sweep != 0) {
                 if (i >= 40) break;
-                to.y = c.stroke.y + c.along * float(stroke % 2 == 0 ? c.sweep : -c.sweep) * (float(i) / 19.5f - 1.0f);
+                to.y = on.y + c.along * float(stroke % 2 == 0 ? c.sweep : -c.sweep) * (float(i) / 19.5f - 1.0f);
                 if (i == 0) at.y = to.y;
             }
             p.strokeDelta = to - at;
             at = to;
             RayHit hit; // (off the surface, as when the neck is thinner than the pointer: the dab stays at the depth it was)
-            if (surfaceRaycast(d.mesh, d.bvh, glm::vec3(at.x, at.y, c.stroke.z + 5.0f), glm::vec3(0, 0, -1), hit)) at.z = hit.position.z;
+            if (surfaceRaycast(d.mesh, d.bvh, glm::vec3(at.x, at.y, on.z + 5.0f), glm::vec3(0, 0, -1), hit)) at.z = hit.position.z;
             p.center = at;
             d.sculptor.dab(d.mesh, d.bvh, BrushType::Smooth, p, c.sym);
             if (gapAtCut < 0.0f && measure(d.mesh).pieces == c.pieces) gapAtCut = shapeGap(d.mesh, c.sym), cutNow = true;
@@ -442,6 +444,18 @@ TEST(dyn_neck_invariant_the_stroke_that_cuts_leaves_no_thorn) {
                 c.along = along, c.sweep = sweep, c.keep = 1.0f, c.untilCut = true;
                 std::printf("  sweeps of %.1f each way, the first %s\n", along, sweep > 0 ? "up" : "down");
                 neckCase(c, 1.5f, 0.0f, 40);
+            }
+}
+
+// The strokes go on over one of the loose ends: Smooth wears it down to a hair that has a free end, longer than the brush, and that goes too.
+TEST(dyn_neck_invariant_an_end_worn_down_after_the_cut_leaves_no_hair) {
+    for (const Symmetry& sym : {Symmetry{false, false, false}, Symmetry{true, false, false}, Symmetry{true, true, false}})
+        for (float wear : {2.5f, 4.0f})
+            for (int sweep : {1, -1}) {
+                NeckCase c{sym.y ? "X + Y, worn" : sym.x ? "X, worn" : "no symmetry, worn", sym, {kMiddle}};
+                c.along = 1.8f, c.sweep = sweep, c.keep = 1.0f, c.wear = wear;
+                std::printf("  sweeps of %.1f each way, then %.1f up, the first %s\n", c.along, wear, sweep > 0 ? "up" : "down");
+                neckCase(c, 1.45f, 0.0f, 20);
             }
 }
 

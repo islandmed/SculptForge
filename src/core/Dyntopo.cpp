@@ -1921,8 +1921,8 @@ bool DynamicTopology::needleTriangle(uint32_t t) const {
 // its own copy. (The cut stopped at any symmetry before: X is on by default, and a member's cylinder never came apart.)
 
 // The neck round `verts` (sorted): the triangles touching them and the two loops left when those are gone. False when it is not
-// a clean ring of the surface (locked, a border, a knot, more or fewer than two loops).
-bool DynamicTopology::planNeck(std::vector<uint32_t> verts, NeckPlan& out) const {
+// a clean ring of the surface (locked, a border, a knot, more or fewer than two loops). `sides` 1: a hair with a free end, one loop.
+bool DynamicTopology::planNeck(std::vector<uint32_t> verts, NeckPlan& out, size_t sides) const {
     const Mesh& m = *mesh_;
     if (verts.size() < 3 || verts.size() > 600) return false;
     auto inCluster = [&](uint32_t v) { return std::binary_search(verts.begin(), verts.end(), v); };
@@ -1956,7 +1956,7 @@ bool DynamicTopology::planNeck(std::vector<uint32_t> verts, NeckPlan& out) const
     for (uint32_t t : star)
         for (int c = 0; c < 3; ++c)
             if (const uint32_t v = m.triangles[t][c]; !inCluster(v) && !next.count(v)) return false;
-    if (next.size() < 6) return false;
+    if (next.size() < 3 * sides) return false;
     std::set<uint32_t> ends;
     for (const auto& [x, y] : next)
         if (!ends.insert(y).second) return false;
@@ -1964,7 +1964,7 @@ bool DynamicTopology::planNeck(std::vector<uint32_t> verts, NeckPlan& out) const
     size_t loops = 0;
     for (const auto& [start, nx] : next) {
         if (seen.count(start)) continue;
-        if (loops == 2) return false;
+        if (loops == sides) return false;
         std::vector<uint32_t> loop;
         uint32_t v = start;
         while (seen.insert(v).second) {
@@ -1977,7 +1977,9 @@ bool DynamicTopology::planNeck(std::vector<uint32_t> verts, NeckPlan& out) const
         out.like[loops] = like[start];
         out.loops[loops++] = std::move(loop);
     }
-    if (loops != 2) return false;
+    if (loops != sides) return false;
+    if (sides == 1) out.loops[1].clear();
+    out.sides = sides;
     out.verts = std::move(verts);
     out.star = std::move(star);
     return true;
@@ -2028,7 +2030,7 @@ void DynamicTopology::growNeck(NeckPlan& neck) const {
 
 // A neck that is cut leaves no taper behind: each side goes back, ring by ring, to where the form is an edge out from its line (or, once
 // half an edge out, no longer widens: a finger worn through keeps its length). It may lie a little outside the brush: up to a radius from
-// the neck. A side that finds no such place stays as it is, only the neck is cut there.
+// where the neck ends on that side. A side that finds no such place stays as it is, only the neck is cut there.
 void DynamicTopology::trimStumps(NeckPlan& neck) const {
     const auto& p = mesh_->positions;
     auto centre = [&](const std::vector<uint32_t>& vs) {
@@ -2036,10 +2038,10 @@ void DynamicTopology::trimStumps(NeckPlan& neck) const {
         for (uint32_t v : vs) c += p[v];
         return c / float(vs.size());
     };
-    const glm::vec3 middle = centre(neck.verts);
     auto trim = [&](size_t side) {
         const std::vector<uint32_t> fixed = neck.loops[1 - side];
         std::vector<uint32_t> verts = neck.verts, loop = neck.loops[side]; // (what goes so far, and the next ring)
+        const glm::vec3 from = centre(loop);
         NeckPlan best, plan = neck;
         bool clean = true, found = false;
         float last = 0.0f;
@@ -2060,16 +2062,16 @@ void DynamicTopology::trimStumps(NeckPlan& neck) const {
                 last = across;
             }
             for (uint32_t v : loop)
-                if (glm::distance(p[v], middle) > radius_) step = 100;
+                if (glm::distance(p[v], from) > radius_) step = 100;
             if (step >= 100) break;
             verts.insert(verts.end(), loop.begin(), loop.end());
             std::sort(verts.begin(), verts.end());
             verts.erase(std::unique(verts.begin(), verts.end()), verts.end());
             NeckPlan wider;
-            clean = planNeck(verts, wider) && (wider.loops[0] == fixed || wider.loops[1] == fixed);
+            clean = planNeck(verts, wider, neck.sides) && (neck.sides == 1 || wider.loops[0] == fixed || wider.loops[1] == fixed);
             if (clean) {
                 odd = 0;
-                loop = wider.loops[wider.loops[0] == fixed ? 1 : 0];
+                loop = wider.loops[neck.sides == 2 && wider.loops[0] == fixed ? 1 : 0];
                 plan = std::move(wider);
                 continue;
             }
@@ -2085,12 +2087,117 @@ void DynamicTopology::trimStumps(NeckPlan& neck) const {
             if (out.empty()) break;
             loop = std::move(out);
         }
+        if (trace())
+            std::printf("[neck] %s, last ring %.2f of an edge at %.3f,%.3f,%.3f%s\n", found ? "trimmed" : "not trimmed", last / target_, centre(loop).x, centre(loop).y, centre(loop).z,
+                        clean ? "" : " (odd)");
         if (!found) return;
-        if (best.loops[side] == fixed) std::swap(best.loops[0], best.loops[1]), std::swap(best.like[0], best.like[1]);
+        if (neck.sides == 2 && best.loops[side] == fixed) std::swap(best.loops[0], best.loops[1]), std::swap(best.like[0], best.like[1]);
         neck = std::move(best);
     };
     trim(0);
-    trim(1);
+    if (neck.sides == 2) trim(1);
+}
+
+// A triangle over 16 times as long as it is high, whatever the edge length.
+static bool longTriangle(const Mesh& m, uint32_t t) {
+    const glm::uvec3 tri = m.triangles[t];
+    const glm::vec3 a = m.positions[tri.y] - m.positions[tri.x], b = m.positions[tri.z] - m.positions[tri.x], c = b - a;
+    const float longest2 = std::max({glm::dot(a, a), glm::dot(b, b), glm::dot(c, c)});
+    return glm::length(glm::cross(a, b)) < 0.06f * longest2;
+}
+
+// The vertices the ends of earlier cuts are at now. They are known by place (numbers change with every stroke): the nearest vertex, within an
+// edge. One that is no longer there under the brush (Undo, another tool) is forgotten.
+std::unordered_set<uint32_t> DynamicTopology::followCutEnds() {
+    std::unordered_set<uint32_t> at;
+    if (cutEndsMesh_ != mesh_) cutEnds_.clear();
+    cutEndsMesh_ = mesh_;
+    if (cutEnds_.empty()) return at;
+    const Mesh& m = *mesh_;
+    auto under = [&](const glm::vec3& q) {
+        if (glm::distance(q, center_) < radius_) return true;
+        return std::any_of(mirrorSigns_.begin(), mirrorSigns_.end(), [&](const auto& s) { return glm::distance(q, s.point(center_)) < radius_; });
+    };
+    std::vector<glm::vec3> kept, here;
+    for (const glm::vec3& q : cutEnds_) (under(q) ? here : kept).push_back(q);
+    if (here.empty()) return at;
+    std::vector<std::pair<float, uint32_t>> best(here.size(), {target_, kNone}); // (distance, vertex)
+    for (const std::vector<uint32_t>* tris : {&regionTris_, &mirrorTris_})
+        for (uint32_t t : *tris) {
+            if (t >= m.triangleCount() || deadT_[t]) continue;
+            for (int c = 0; c < 3; ++c) {
+                const uint32_t v = m.triangles[t][c];
+                for (size_t i = 0; i < here.size(); ++i) best[i] = std::min(best[i], {glm::distance(here[i], m.positions[v]), v});
+            }
+        }
+    for (const auto& [d, v] : best)
+        if (v != kNone && at.insert(v).second) kept.push_back(m.positions[v]);
+    cutEnds_ = std::move(kept);
+    return at;
+}
+
+// A loose end worn on by more strokes becomes a hair: a tangle of needles (triangles over 16 times as long as high) with a free end, that no
+// smoothing takes away. Only on an end that a cut made (cutEnds_: a claw smoothed as thin is still somebody's claw), and by its own shape,
+// whatever the brush: 60 times as long as it is thick (a thin
+// claw or finger: around 10), longer than an edge, and it stands out: slivers lying in a surface are a line too, but the opening they would
+// leave is as long as they are. `from`: a vertex of it; `seen`: the vertices looked at.
+bool DynamicTopology::findHair(uint32_t from, const std::unordered_set<uint32_t>& ends, std::unordered_set<uint32_t>& seen, NeckPlan& out) const {
+    const Mesh& m = *mesh_;
+    auto needles = [&](uint32_t v) {
+        if (deadV_[v] || locked(v)) return false;
+        for (uint32_t t : m.vertexTriangles(v))
+            if (longTriangle(m, t)) return true;
+        return false;
+    };
+    if (seen.count(from) || !needles(from)) return false;
+    std::vector<uint32_t> verts{from}, around;
+    seen.insert(from);
+    for (size_t i = 0; i < verts.size() && verts.size() <= 400; ++i) {
+        ring(verts[i], around);
+        for (uint32_t u : around)
+            if (!seen.count(u) && needles(u)) seen.insert(u), verts.push_back(u);
+    }
+    if (verts.size() < 4 || verts.size() > 400) return false;
+    glm::vec3 a = m.positions[from], b = a; // (its ends: the farthest from anywhere, and the farthest from that)
+    for (glm::vec3* end : {&a, &b}) {
+        const glm::vec3 other = end == &a ? m.positions[from] : a;
+        for (uint32_t v : verts)
+            if (glm::distance(m.positions[v], other) > glm::distance(*end, other)) *end = m.positions[v];
+    }
+    const float length = glm::distance(a, b);
+    std::unordered_set<uint32_t> tris;
+    for (uint32_t v : verts)
+        for (uint32_t t : m.vertexTriangles(v))
+            tris.insert(t);
+    // (A round strand's surface is 2 pi x its radius x its length. The solid end it grows from is not counted: only triangles of needles alone.)
+    double own = 0.0;
+    std::sort(verts.begin(), verts.end());
+    std::vector<uint32_t> inOrder(tris.begin(), tris.end()); // (the same sum on any library's hash)
+    std::sort(inOrder.begin(), inOrder.end());
+    for (uint32_t t : inOrder) {
+        const glm::uvec3 tri = m.triangles[t];
+        if (std::binary_search(verts.begin(), verts.end(), tri.x) && std::binary_search(verts.begin(), verts.end(), tri.y) && std::binary_search(verts.begin(), verts.end(), tri.z))
+            own += 0.5 * double(glm::length(glm::cross(m.positions[tri.y] - m.positions[tri.x], m.positions[tri.z] - m.positions[tri.x])));
+    }
+    if (length < target_ || own > 6.2831853 / 60.0 * double(length) * double(length)) return false;
+    // Its blunt tip and the ragged base are not needles: with the next ring or two it is one piece with one opening.
+    for (int more = 0; more < 4; ++more) {
+        if (planNeck(verts, out, 1)) {
+            glm::vec3 c(0.0f);
+            for (uint32_t v : out.loops[0]) c += m.positions[v] / float(out.loops[0].size());
+            float opening = 0.0f, reach = 0.0f;
+            for (uint32_t v : out.loops[0]) opening = std::max(opening, glm::distance(m.positions[v], c));
+            for (uint32_t v : out.verts) reach = std::max(reach, glm::distance(m.positions[v], c));
+            return reach > target_ && reach > 3.0f * opening && std::any_of(out.verts.begin(), out.verts.end(), [&](uint32_t v) { return ends.count(v) != 0; });
+        }
+        for (size_t i = 0, n = verts.size(); i < n; ++i) {
+            ring(verts[i], around);
+            verts.insert(verts.end(), around.begin(), around.end());
+        }
+        std::sort(verts.begin(), verts.end());
+        verts.erase(std::unique(verts.begin(), verts.end()), verts.end());
+    }
+    return false;
 }
 
 // Whether cutting `necks` together leaves solid closed bodies: flood from each loop outwards, not through the necks. The two sides of
@@ -2307,6 +2414,7 @@ void DynamicTopology::cutNecks() {
         return !(e && e[0] == '0');
     }();
     if (!enabled || guardOff("neck")) return;
+    if (trace()) std::printf("[neck] dab %.3f,%.3f,%.3f radius %.3f edge %.4f\n", center_.x, center_.y, center_.z, radius_, target_);
     Mesh& m = *mesh_;
     const bool mirrored = !mirrorSigns_.empty();
     const float tiny2 = 0.25f * 0.25f * target_ * target_;
@@ -2359,11 +2467,76 @@ void DynamicTopology::cutNecks() {
         }
         seeds.push_back({std::move(verts), c});
     }
-    if (seeds.empty()) return;
     std::unordered_set<uint32_t> gone; // (what an earlier cut took: a cap's middle may use such a number again, so a seed with one is stale)
     auto stale = [&](const Seed& s) { return std::any_of(s.verts.begin(), s.verts.end(), [&](uint32_t v) { return gone.count(v) != 0; }); };
     std::vector<uint32_t> middles, caps;
     std::sort(seeds.begin(), seeds.end(), [](const Seed& x, const Seed& y) { return x.verts < y.verts; }); // (any library's hash)
+    std::vector<uint32_t> crumbTris, crumbVerts;
+    std::unordered_set<uint32_t> goneTris, goneVerts;
+    struct Cap {
+        std::vector<glm::uvec3> tris; // the fan (no symmetry, or a triangle)
+        const std::vector<uint32_t>* rim = nullptr;
+        bool round = false; // or a new middle vertex closes the rim
+        uint32_t like = 0;
+    };
+    std::vector<Cap> plans;
+    // Whether `these` can go: solid bodies left, and every end can be capped.
+    auto ready = [&](const std::vector<NeckPlan>& these) {
+        std::vector<uint8_t> dropped;
+        plans.clear();
+        if (these[0].sides == 1) { // (a hair: nothing beyond it)
+            crumbTris.clear(), crumbVerts.clear();
+            dropped = {0, 1};
+        } else if (!neckBodies(these, crumbTris, crumbVerts, dropped)) return false;
+        // What a cap rests on must stay: its loop, and the triangle it takes its face group from.
+        goneTris.clear(), goneVerts.clear();
+        goneTris.insert(crumbTris.begin(), crumbTris.end()), goneVerts.insert(crumbVerts.begin(), crumbVerts.end());
+        for (const NeckPlan& n : these) goneTris.insert(n.star.begin(), n.star.end()), goneVerts.insert(n.verts.begin(), n.verts.end());
+        for (size_t i = 0; i < these.size() * 2; ++i) {
+            if (dropped[i]) continue;
+            const std::vector<uint32_t>& loop = these[i / 2].loops[i % 2];
+            Cap cap;
+            cap.rim = &loop;
+            cap.like = these[i / 2].like[i % 2];
+            if (goneTris.count(cap.like) || std::any_of(loop.begin(), loop.end(), [&](uint32_t v) { return goneVerts.count(v) != 0; })) return false;
+            if (loop.size() == 3) // (a loop that is one triangle's edge all round: the cap would lie on that triangle, nothing between)
+                for (uint32_t t : m.vertexTriangles(loop[0])) {
+                    const glm::uvec3 tri = m.triangles[t];
+                    auto has = [&](uint32_t v) { return tri.x == v || tri.y == v || tri.z == v; };
+                    if (!goneTris.count(t) && has(loop[1]) && has(loop[2])) return false;
+                }
+            if (mirrored && loop.size() > 3) cap.round = true;
+            else if (!neckCapFan(loop, cap.tris)) return false;
+            plans.push_back(std::move(cap));
+        }
+        return true;
+    };
+    auto cut = [&](const std::vector<NeckPlan>& these) {
+        for (const NeckPlan& n : these) {
+            for (uint32_t t : n.star) killTriangle(t);
+            for (uint32_t v : n.verts) killVertex(v);
+            stats.dissolved += n.verts.size();
+            stats.necksCut += n.sides == 2;
+            ++ops_;
+        }
+        for (uint32_t t : crumbTris) killTriangle(t);
+        for (uint32_t v : crumbVerts) killVertex(v);
+        gone.insert(goneVerts.begin(), goneVerts.end());
+        for (const Cap& cap : plans) {
+            for (const glm::uvec3& tri : cap.tris) newTriangle(tri, cap.like);
+            const std::vector<uint32_t>& loop = *cap.rim;
+            caps.insert(caps.end(), loop.begin(), loop.end());
+            if (!cap.round) continue;
+            glm::vec3 c(0.0f);
+            for (uint32_t v : loop) c += m.positions[v];
+            c /= float(loop.size());
+            const uint32_t mid = newVertex();
+            interpolateVertex(mid, loop[0], loop[1], 0.5f, c); // (colour, mask, layers: the loop's mean)
+            for (size_t j = 2; j < loop.size(); ++j) interpolateVertex(mid, mid, loop[j], 1.0f / float(j + 1), c);
+            for (size_t j = 0; j < loop.size(); ++j) newTriangle({mid, loop[j], loop[(j + 1) % loop.size()]}, cap.like);
+            middles.push_back(mid);
+        }
+    };
 
     for (const Seed& seed : seeds) {
         if (ops_ >= maxOps_) break;
@@ -2449,43 +2622,6 @@ void DynamicTopology::cutNecks() {
             if (ok) necks.push_back(std::move(other));
         }
         if (!ok) continue;
-        std::vector<uint32_t> crumbTris, crumbVerts;
-        std::unordered_set<uint32_t> goneTris, goneVerts;
-        struct Cap {
-            std::vector<glm::uvec3> tris; // the fan (no symmetry, or a triangle)
-            const std::vector<uint32_t>* rim = nullptr;
-            bool round = false; // or a new middle vertex closes the rim
-            uint32_t like = 0;
-        };
-        std::vector<Cap> plans;
-        // Whether `these` can go: solid bodies left, and every end can be capped.
-        auto ready = [&](const std::vector<NeckPlan>& these) {
-            std::vector<uint8_t> dropped;
-            plans.clear();
-            if (!neckBodies(these, crumbTris, crumbVerts, dropped)) return false;
-            // What a cap rests on must stay: its loop, and the triangle it takes its face group from.
-            goneTris.clear(), goneVerts.clear();
-            goneTris.insert(crumbTris.begin(), crumbTris.end()), goneVerts.insert(crumbVerts.begin(), crumbVerts.end());
-            for (const NeckPlan& n : these) goneTris.insert(n.star.begin(), n.star.end()), goneVerts.insert(n.verts.begin(), n.verts.end());
-            for (size_t i = 0; i < these.size() * 2; ++i) {
-                if (dropped[i]) continue;
-                const std::vector<uint32_t>& loop = these[i / 2].loops[i % 2];
-                Cap cap;
-                cap.rim = &loop;
-                cap.like = these[i / 2].like[i % 2];
-                if (goneTris.count(cap.like) || std::any_of(loop.begin(), loop.end(), [&](uint32_t v) { return goneVerts.count(v) != 0; })) return false;
-                if (loop.size() == 3) // (a loop that is one triangle's edge all round: the cap would lie on that triangle, nothing between)
-                    for (uint32_t t : m.vertexTriangles(loop[0])) {
-                        const glm::uvec3 tri = m.triangles[t];
-                        auto has = [&](uint32_t v) { return tri.x == v || tri.y == v || tri.z == v; };
-                        if (!goneTris.count(t) && has(loop[1]) && has(loop[2])) return false;
-                    }
-                if (mirrored && loop.size() > 3) cap.round = true;
-                else if (!neckCapFan(loop, cap.tris)) return false;
-                plans.push_back(std::move(cap));
-            }
-            return true;
-        };
         std::vector<NeckPlan> trimmed = necks;
         std::unordered_set<uint32_t> taken;
         bool apart = true; // (two necks that would meet are not trimmed)
@@ -2494,31 +2630,35 @@ void DynamicTopology::cutNecks() {
             for (uint32_t t : n.star) apart = taken.insert(t).second && apart;
         }
         const std::vector<NeckPlan>* going = apart && ready(trimmed) ? &trimmed : ready(necks) ? &necks : nullptr;
+        if (trace())
+            std::printf("[neck] %.3f,%.3f,%.3f, %zu vertices, %zu necks: %s\n", seed.centre.x, seed.centre.y, seed.centre.z, necks[0].verts.size(), necks.size(),
+                        going == &trimmed ? "cut" : going ? "cut, not trimmed" : "refused");
         if (!going) continue;
-        for (const NeckPlan& n : *going) {
-            for (uint32_t t : n.star) killTriangle(t);
-            for (uint32_t v : n.verts) killVertex(v);
-            stats.dissolved += n.verts.size();
-            ++stats.necksCut;
-            ++ops_;
+        cut(*going);
+    }
+    // Hairs with a free end, on what earlier cuts left.
+    const std::unordered_set<uint32_t> ends = followCutEnds();
+    std::vector<uint32_t> work;
+    for (const std::vector<uint32_t>* tris : {&regionTris_, &mirrorTris_})
+        for (uint32_t t : *tris)
+            if (!ends.empty() && t < m.triangleCount() && !deadT_[t] && longTriangle(m, t))
+                for (int c = 0; c < 3; ++c)
+                    if (inside(m.triangles[t][c], m.triangles[t][c], true)) work.push_back(m.triangles[t][c]);
+    std::sort(work.begin(), work.end());
+    work.erase(std::unique(work.begin(), work.end()), work.end());
+    std::unordered_set<uint32_t> looked;
+    for (uint32_t v : work) {
+        if (ops_ >= maxOps_) break;
+        NeckPlan hair;
+        if (gone.count(v) || deadV_[v] || !findHair(v, ends, looked, hair)) continue;
+        std::vector<NeckPlan> one{hair};
+        trimStumps(one[0]);
+        if (!ready(one)) {
+            one[0] = std::move(hair);
+            if (!ready(one)) continue;
         }
-        for (uint32_t t : crumbTris) killTriangle(t);
-        for (uint32_t v : crumbVerts) killVertex(v);
-        gone.insert(goneVerts.begin(), goneVerts.end());
-        for (const Cap& cap : plans) {
-            for (const glm::uvec3& tri : cap.tris) newTriangle(tri, cap.like);
-            const std::vector<uint32_t>& loop = *cap.rim;
-            caps.insert(caps.end(), loop.begin(), loop.end());
-            if (!cap.round) continue;
-            glm::vec3 c(0.0f);
-            for (uint32_t v : loop) c += m.positions[v];
-            c /= float(loop.size());
-            const uint32_t mid = newVertex();
-            interpolateVertex(mid, loop[0], loop[1], 0.5f, c); // (colour, mask, layers: the loop's mean)
-            for (size_t j = 2; j < loop.size(); ++j) interpolateVertex(mid, mid, loop[j], 1.0f / float(j + 1), c);
-            for (size_t j = 0; j < loop.size(); ++j) newTriangle({mid, loop[j], loop[(j + 1) % loop.size()]}, cap.like);
-            middles.push_back(mid);
-        }
+        if (trace()) std::printf("[neck] hair of %zu vertices cut off\n", one[0].verts.size());
+        cut(one);
     }
     // The new middles are each other's mirror images, or their own: the nearest one to the image (two caps may lie close together).
     std::sort(middles.begin(), middles.end());
@@ -2529,6 +2669,8 @@ void DynamicTopology::cutNecks() {
     caps.erase(std::unique(caps.begin(), caps.end()), caps.end());
     caps.erase(std::remove_if(caps.begin(), caps.end(), [&](uint32_t v) { return deadV_[v] != 0; }), caps.end()); // (gone with a later cut)
     if (!caps.empty()) settleCaps(caps);
+    for (uint32_t v : caps) cutEnds_.push_back(m.positions[v]);
+    if (cutEnds_.size() > 256) cutEnds_.erase(cutEnds_.begin(), cutEnds_.end() - 256); // (the latest)
     for (size_t k = 0; k < mirrorSigns_.size(); ++k)
         for (uint32_t v : middles) {
             const glm::vec3 image = mirrorSigns_[k].point(m.positions[v]);

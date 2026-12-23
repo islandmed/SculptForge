@@ -37,6 +37,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -277,8 +278,11 @@ private:
         std::vector<uint32_t> verts, star; // what goes: the thin ring or strand (sorted) and every triangle touching it
         std::vector<uint32_t> loops[2];    // the open ends it leaves, and for each a triangle outside it (the cap takes its face group)
         uint32_t like[2] = {0, 0};
+        size_t sides = 2; // 1: a hair with a free end (one opening, at its base)
     };
-    bool planNeck(std::vector<uint32_t> verts, NeckPlan& out) const;
+    bool planNeck(std::vector<uint32_t> verts, NeckPlan& out, size_t sides = 2) const;
+    bool findHair(uint32_t from, const std::unordered_set<uint32_t>& ends, std::unordered_set<uint32_t>& seen, NeckPlan& out) const;
+    std::unordered_set<uint32_t> followCutEnds();
     void growNeck(NeckPlan& neck) const;
     void trimStumps(NeckPlan& neck) const;
     bool neckBodies(const std::vector<NeckPlan>& necks, std::vector<uint32_t>& crumbTris, std::vector<uint32_t>& crumbVerts,
@@ -361,6 +365,8 @@ private:
     std::vector<VertexHit> hits_;
     std::vector<uint32_t> freeV_, freeT_;
     std::vector<uint32_t> changedV_, changedT_, regionTris_, slivers_;
+    std::vector<glm::vec3> cutEnds_; // where the ends lie that cutNecks made, kept from stroke to stroke (followCutEnds)
+    const Mesh* cutEndsMesh_ = nullptr;
     std::vector<uint32_t> mirrorTris_; // the triangles under the brush's mirror images (queryRegion)
     std::vector<uint8_t> changedVFlag_;
     std::vector<Edge> heap_;
