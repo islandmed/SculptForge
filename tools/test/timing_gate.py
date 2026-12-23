@@ -13,7 +13,7 @@ scripts/release.sh --stage runs it on both, as a slowdown can show on one system
 The load is the whole machine's: under WSL Windows' own counter (typeperf), as /proc/stat there only sees the Linux side; top on macOS.
   timing_gate.py --self-test
 """
-import argparse, os, re, resource, subprocess, sys, threading, time
+import argparse, os, re, subprocess, sys, threading, time
 
 TESTS = [
     "nightly_smooth_fold_speed_dense_sphere_costs_the_same_with_the_fold_step",
@@ -65,6 +65,7 @@ def busy_cores(seconds=3):
 
 def run_tests(exe):
     """Runs TESTS in one process; (output, cores other programs used meanwhile or None)."""
+    import resource  # (not on Windows, where only the self-test runs)
     env = {k: v for k, v in os.environ.items() if k not in ("SF_THREADS", "SF_TIME_LIMIT_SCALE", "SF_TEST_AREA")}
     env["SF_BENCH_LIMITS"] = "1"
     samples, done = [], threading.Event()

@@ -288,9 +288,10 @@ for cmd in "echo 'timing gate: RED: over the limit: x'; exit 1" "exit 1" "exit 0
     grep -q 'on the Mac for .*: RED.*nothing was pushed' "$S/out.log" && [ ! -e "$S/mq.args" ] || fail "speed checks on the Mac, $cmd: $(cat "$S/out.log")"
 done
 # the stage stops on the PC while the Mac still runs: the Mac's job is stopped with it, and said so
+alive() { local s; s=$(sed 's/.*) //' "/proc/$1/stat" 2>/dev/null) && [ -n "$s" ] && [ "${s%% *}" != Z ]; } # an ended one nobody reaped (containers) is not
 MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_TIMING_TEST="until [ -s $S/mac-child ]; do sleep 0.1; done; exit 1" STAGE_MAC_TIMING_TEST="sleep 120 & echo \$! > $S/mac-child; wait" \
     timeout 60 scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a stage passed with a red PC beside a running Mac"
-grep -q 'on the Mac for .*: NOT RUN (stopped, the stage ended first)' "$S/out.log" && ! kill -0 "$(cat "$S/mac-child")" 2>/dev/null || fail "the Mac's job outlived its stage: $(cat "$S/out.log")"
+grep -q 'on the Mac for .*: NOT RUN (stopped, the stage ended first)' "$S/out.log" && ! alive "$(cat "$S/mac-child")" || fail "the Mac's job outlived its stage: $(cat "$S/out.log")"
 [ -s "$go/9.0.1" ] && [ ! -e "$go/used/9.0.1" ] || fail "a stage that pushed nothing used input's go up"
 MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_NOTES_TEST="touch $S/notes-ran" STAGE_TIMING_TEST="touch $S/timing-ran" \
     STAGE_MAC_TIMING_TEST="exit 3" scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 || fail "the stage: $(cat "$S/out.log")"

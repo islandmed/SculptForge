@@ -8,6 +8,7 @@ T=$(cd "$(dirname "$0")/.." && pwd)/tools/release/mac_timing.sh
 S=$(mktemp -d)
 trap 'rm -rf "$S"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
+alive() { local s; s=$(sed 's/.*) //' "/proc/$1/stat" 2>/dev/null) && [ -n "$s" ] && [ "${s%% *}" != Z ]; } # an ended one nobody reaped (containers) is not
 mkdir -p "$S/bin"
 printf '#!/bin/sh\necho "$*" >> "%s/herdr.log"\n' "$S" > "$S/bin/herdr"
 chmod +x "$S/bin/herdr"
@@ -62,7 +63,7 @@ STAGE_MAC_TIMING_TEST="echo waiting; sleep 300 & echo \$! > $S/child; wait; echo
 for _ in $(seq 50); do [ -s "$S/child" ] && break; sleep 0.1; done
 out=$("$T" collect dddddddd1) || fail "a Mac that is late stopped the stage: $out"
 grep -q 'NOT RUN (not through when the PC was: waiting)' <<<"$out" || fail "late: $out"
-kill -0 "$(cat "$S/child")" 2>/dev/null && fail "the late job runs on"
+alive "$(cat "$S/child")" && fail "the late job runs on"
 wakes 2 "two in a row again"
 
 # The stage ends before collect: stopped, and not one of two in a row. One that has its answer keeps it.
@@ -71,10 +72,10 @@ says dddddddd3 "exit 3" 0 "NOT RUN"
 rm -f "$S/child"
 STAGE_MAC_TIMING_TEST="sleep 300 & echo \$! > $S/child; wait" "$T" start dddddddd4 1.2.5
 for _ in $(seq 50); do [ -s "$S/child" ] && break; sleep 0.1; done
-[ -z "$("$T" abort ffffffff1)" ] && kill -0 "$(cat "$S/child")" || fail "abort for another sha touched the job"
+[ -z "$("$T" abort ffffffff1)" ] && alive "$(cat "$S/child")" || fail "abort for another sha touched the job"
 out=$("$T" abort dddddddd4)
 grep -q 'NOT RUN (stopped, the stage ended first)' <<<"$out" || fail "abort: $out"
-kill -0 "$(cat "$S/child")" 2>/dev/null && fail "the job runs on after abort"
+alive "$(cat "$S/child")" && fail "the job runs on after abort"
 [ -z "$("$T" abort dddddddd4)" ] || fail "abort said it twice"
 wakes 2 "a stopped one does not count"
 STAGE_MAC_TIMING_TEST="echo 'timing gate: RED: over the limit: x'; exit 1" "$T" start dddddddd5 1.2.5

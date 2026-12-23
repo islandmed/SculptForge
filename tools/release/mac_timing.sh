@@ -20,7 +20,7 @@ D=${SF_MAC_TIMING_DIR:-$HOME/Work/.sf/state/mac-timing}
 GRACE=${SF_MAC_TIMING_GRACE:-10}
 CMD="SF_NEED=os=macos SF_NO_CACHE=1 $HOME/Work/.sf/pc.sh . -L '^timing\$'"
 
-started() { cut -d' ' -f22 "/proc/$1/stat" 2>/dev/null; }
+started() { awk '{ sub(/.*\) /, ""); if ($1 != "Z") print $20 }' "/proc/$1/stat" 2>/dev/null; } # nothing for one that ended and waits to be reaped (containers)
 running() { # the job of the last start is alive (its pid was not reused)
     local pid at
     [ ! -e "$D/rc" ] && [ -e "$D/job" ] && read -r pid at 2>/dev/null < "$D/job" && [ -n "$pid" ] && [ -n "${at:-}" ] && [ "$(started "$pid")" = "$at" ]
