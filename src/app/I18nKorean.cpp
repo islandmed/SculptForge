@@ -7591,6 +7591,7 @@ constexpr Entry kKorean[] = {
      "표면에 타일링할 alpha: 내장 패턴 또는 브러시의 alpha(직접 사용하려면 이미지를 브러시의 alpha로 불러오세요)."},
     {"The brush's alpha",
      "브러시의 alpha"},
+    {"Stamps (edges show when tiled)", "스탬프 (반복하면 가장자리가 보임)"},
     {"The largest offset, in percent of the Part's size. Below 0 the noise goes the other way (bumps become dents).",
      "최대 오프셋(파트 크기 대비 백분율). 0 미만이면 노이즈가 반전됩니다(돌기가 홈으로 바뀜)."},
     {"The name to save these settings under.",

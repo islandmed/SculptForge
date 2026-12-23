@@ -62,12 +62,18 @@ PressurePoints noiseCurveFromText(const std::string& text);
 // The commands' noise parameters (type, scale, strength, detail, seed, mask_magnify, symmetric, curve, alpha).
 std::vector<ParamSpec> noiseParams();
 
+struct CatalogAlpha;
+// The catalogue's alphas that repeat on every side (core/AlphaCatalog.h), family by family: the ones that tile without
+// a grid, so the Noise window lists them first.
+std::vector<const CatalogAlpha*> noiseSeamlessAlphas();
+
 // Settings made ready for one Part: sizes in its units, the alpha loaded.
 class NoiseField {
 public:
     // `bounds`: the Part's. False `ok()` with `error` set when an alpha can't be loaded. `alpha`: the Alpha type's
-    // alpha already loaded (the preview keeps it while the settings change), else it is loaded here.
-    NoiseField(const NoiseSettings& s, const AABB& bounds, std::shared_ptr<const BrushAlpha> alpha = nullptr);
+    // alpha already loaded (the preview keeps it while the settings change), else it is loaded here. `wait` false (the
+    // preview): a built-in still being made comes as its tile (alpha()->pending) rather than holding the caller.
+    NoiseField(const NoiseSettings& s, const AABB& bounds, std::shared_ptr<const BrushAlpha> alpha = nullptr, bool wait = true);
     bool ok() const { return error.empty(); }
     std::string error;
     // The curve's output 0..1 at a point with normal `n` (0.5 = no change).

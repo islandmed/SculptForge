@@ -46,6 +46,19 @@ click "Noise/Preview##noise_preview"
 wait_value noise_preview == 1 5
 expect_value moved == 0
 shot noise-pebbles
+# The Alpha type: seamless alphas by family, found by name.
+click "Noise/##noise_type"
+click "Noise/Alpha##noise_type_Alpha"
+click "Noise/##noise_alpha"
+type "##noise_alpha_filter" goosebumps
+click "Goosebumps##noise_alpha_Goosebumps"
+wait 1
+expect_value noise_preview == 1
+expect_value moved == 0
+shot noise-seamless
+click "Noise/##noise_alpha"
+shot noise-alpha-list
+key escape
 # Closing the window drops the preview.
 click "Noise/Make Noise...##noise_open"
 wait_value noise_preview == 0 5

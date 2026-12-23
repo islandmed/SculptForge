@@ -8687,6 +8687,7 @@ constexpr Entry kFrench[] = {
      "L'alpha répété en mosaïque sur la surface : un motif intégré ou l'alpha du pinceau (chargez une image comme alpha du pinceau pour utiliser la vôtre)."},
     {"The brush's alpha",
      "Alpha du pinceau"},
+    {"Stamps (edges show when tiled)", "Tampons (bords visibles en mosaïque)"},
     {"The largest offset, in percent of the Part's size. Below 0 the noise goes the other way (bumps become dents).",
      "Le décalage maximal, en pourcentage de la taille de la Pièce. Sous 0, le bruit s'inverse (les bosses deviennent des creux)."},
     {"The name to save these settings under.",

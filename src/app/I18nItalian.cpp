@@ -4928,6 +4928,7 @@ constexpr Entry kItalian[] = {
      "L'alpha ripetuto sulla superficie: un motivo integrato o l'alpha del pennello (carica un'immagine come alpha del pennello per usare la tua)."},
     {"The brush's alpha",
      "Alpha del pennello"},
+    {"Stamps (edges show when tiled)", "Timbri (bordi visibili se ripetuti)"},
     {"The largest offset, in percent of the Part's size. Below 0 the noise goes the other way (bumps become dents).",
      "Lo spostamento massimo, in percentuale della dimensione della Parte. Sotto 0 il rumore si inverte (i rilievi diventano incavi)."},
     {"The name to save these settings under.",
