@@ -1789,5 +1789,9 @@
  "More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them": "Oltre 50 nuovi materiali per la tua scultura, e una Testa parametrica salvata si riapre con i cursori dove li hai lasciati",
  "More than 50 new materials, Parametric Head keeps your sliders <1>new in {v}</1>": "Oltre 50 nuovi materiali, La Testa parametrica conserva i tuoi cursori <1>novità nella {v}</1>",
  "More than 50 new materials": "Oltre 50 nuovi materiali",
- "Parametric Head keeps your sliders": "La Testa parametrica conserva i tuoi cursori"
+ "Parametric Head keeps your sliders": "La Testa parametrica conserva i tuoi cursori",
+ "Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target": "Voxel Remesh ora scende fino alla Risoluzione 4 per partire da una forma grezza, e corretti i buchi al centro di Quad Remesh con Simmetria e un Obiettivo alto",
+ "Voxel Remesh from Resolution 4, Quad Remesh fix with Symmetry <1>new in {v}</1>": "Voxel Remesh dalla Risoluzione 4, Correzione di Quad Remesh con Simmetria <1>novità nella {v}</1>",
+ "Voxel Remesh from Resolution 4": "Voxel Remesh dalla Risoluzione 4",
+ "Quad Remesh fix with Symmetry": "Correzione di Quad Remesh con Simmetria"
 }

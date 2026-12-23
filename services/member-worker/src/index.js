@@ -36,9 +36,12 @@ export const ENROL_SKEW_S = 300;
 export const NONCE_TTL_S = 900;          // (longer than the whole +-ENROL_SKEW_S window)
 export const LIMITS = {
     ipMinute: [10, 60], ipDay: [100, 86400], codeDay: [30, 86400], installMinute: [1, 60],
-    failHour: [5, 3600], apkCodeDay: [5, 86400], removeCodeDay: [10, 86400],
+    failHour: [10, 3600], apkCodeDay: [5, 86400], removeCodeDay: [10, 86400],
+    enrolDay: [200, 86400], linkFetch: [20, 86400],
 };
-export const FAIL_BLOCK_S = 86400;
+// More than failHour wrong codes from one address in an hour: it waits this long, and again after each further one. A code is
+// 128 random bits, so this only keeps noise down: it may be short, and it never meets a code that exists (Issuer.known).
+export const FAIL_BLOCK_S = 900;
 export const APK_OBJECT = "android/SculptForge-android-arm64-v8a.apk"; // (the release uploads the members' APK here, metadata version)
 export const APK_LINK_S = 300;
 // "Yearly members keep the app" (yearlyPayments, Issuer.ownsApp).
@@ -344,6 +347,13 @@ export class Issuer {
         }
         return sums;
     }
+    // The record of a member's present code, or null: unknown, replaced and unreadable are one and the same. A known code has
+    // its own limits (codeDay, installMinute, apkCodeDay, removeCodeDay) and is never held back by its address, which it may
+    // share with somebody who mistypes or guesses.
+    async known(codeHash) {
+        const rec = codeHash ? await this.getLive(`c:${codeHash}`) : null;
+        return rec && !rec.replaced ? rec : null;
+    }
     async ipLimited(ipk) {
         if (await this.getLive(`b:${ipk}`)) return true;
         const a = await this.over("ipMinute", ipk);
@@ -444,11 +454,11 @@ export class Issuer {
             return res;
         };
         const ipk = await this.ipKey(request.headers.get("CF-Connecting-IP"));
-        if (await this.ipLimited(ipk)) return this.count("limited").then(() => pad(text(429)));
         const r = this.deviceRequest(await readBody(request, MAX_BODY));
+        const codeHash = r && (await sha256Hex(r.code));
+        if (!(await this.known(codeHash)) && (await this.ipLimited(ipk))) return this.count("limited").then(() => pad(text(429)));
         if (!r) return pad(text(400));
-        const { code, install } = r;
-        const codeHash = await sha256Hex(code);
+        const { install } = r;
         const a = await this.over("codeDay", codeHash);
         const b = await this.over("installMinute", install);
         if (a || b) return this.count("limited").then(() => pad(text(429)));
@@ -535,16 +545,16 @@ export class Issuer {
     // a new device).
     async removeRoute(request) {
         const ipk = await this.ipKey(request.headers.get("CF-Connecting-IP"));
-        if (await this.ipLimited(ipk)) return text(429);
         const raw = await readBody(request, MAX_BODY);
+        const r = this.deviceRequest(raw, ["remove"]);
+        const codeHash = r && (await sha256Hex(r.code));
+        if (!(await this.known(codeHash)) && (await this.ipLimited(ipk))) return text(429);
         let remove = null;
         try {
             remove = JSON.parse(raw || "null")?.remove;
         } catch {}
         if (typeof remove !== "string" || !DEVICE_ID.test(remove)) return text(400);
-        const r = this.deviceRequest(raw, ["remove"]);
         if (!r || Math.abs(this.nowS() - r.ts) > TS_SKEW_S) return text(400);
-        const codeHash = await sha256Hex(r.code);
         if (await this.over("removeCodeDay", codeHash)) return text(429);
         const rec = await this.getLive(`c:${codeHash}`);
         if (!rec || rec.replaced || rec.removed.includes(r.install)) { // (one answer for all three)
@@ -607,7 +617,13 @@ export class Issuer {
     // Response to answer with.
     async signedOp(request, ops) {
         const ipk = await this.ipKey(request.headers.get("CF-Connecting-IP"));
-        if (await this.ipLimited(ipk)) return text(429);
+        // Anything not good (malformed, badly signed, stale, repeated) counts against the address, like an unknown code. A good
+        // request never meets the address's limits: a member's new code has to get through while our own address waits.
+        const refuse = async (status) => {
+            if (await this.ipLimited(ipk)) return text(429);
+            await this.noteFailure(ipk);
+            return text(status);
+        };
         const raw = await readBody(request, MAX_BODY);
         let outer;
         try {
@@ -616,33 +632,32 @@ export class Issuer {
             outer = null;
         }
         if (!outer || typeof outer.payload !== "string" || typeof outer.sig !== "string" || outer.payload.length > 700 || outer.sig.length > 100)
-            return text(400);
+            return refuse(400);
         let payload, sig;
         try {
             payload = fromBase64url(outer.payload);
             sig = fromBase64url(outer.sig);
         } catch {
-            return text(400);
+            return refuse(400);
         }
         const msg = new Uint8Array(ENROL_DOMAIN.length + payload.length);
         msg.set(ENROL_DOMAIN, 0);
         msg.set(payload, ENROL_DOMAIN.length);
         const pub = await crypto.subtle.importKey("raw", unhex(this.env.ENROL_PUBLIC_KEY), { name: "Ed25519" }, false, ["verify"]);
-        if (sig.length !== 64 || !(await crypto.subtle.verify("Ed25519", pub, sig, msg))) {
-            await this.noteFailure(ipk);
-            return text(403);
-        }
+        if (sig.length !== 64 || !(await crypto.subtle.verify("Ed25519", pub, sig, msg))) return refuse(403);
         let p;
         try {
             p = JSON.parse(new TextDecoder().decode(payload));
         } catch {
-            return text(400);
+            return refuse(400);
         }
-        if (!p || !ops.includes(p.op) || !Number.isInteger(p.ts) || !HEX32.test(p.nonce || "")) return text(400);
+        if (!p || !ops.includes(p.op) || !Number.isInteger(p.ts) || !HEX32.test(p.nonce || "")) return refuse(400);
         const now = this.nowS();
-        if (Math.abs(now - p.ts) > ENROL_SKEW_S) return text(403);
-        if (await this.getLive(`n:${p.nonce}`)) return text(403);
+        if (Math.abs(now - p.ts) > ENROL_SKEW_S) return refuse(403);
+        if (await this.getLive(`n:${p.nonce}`)) return refuse(403);
         await this.ctx.storage.put(`n:${p.nonce}`, { until: now + NONCE_TTL_S });
+        // The key's own bound, over all addresses: what a stolen enrol key could do in a day.
+        if ((p.op === "enrol" || p.op === "rotate") && (await this.over("enrolDay", "all"))) return text(429);
         return p;
     }
 
@@ -682,17 +697,18 @@ export class Issuer {
     // GET /v1/apk/file?e=&s=: the APK from R2, for a link /v1/apk handed out in the last APK_LINK_S seconds (streamed from the
     // bucket binding: no CPU of ours, no egress). Anything else: 403, nothing about why.
     async apkFileRoute(request) {
-        const ipk = await this.ipKey(request.headers.get("CF-Connecting-IP"));
-        if (await this.ipLimited(ipk)) return text(429);
+        // (A good link was made for a member's code: its address doesn't matter. Everything else counts against the address.)
+        const refuse = async () => text((await this.ipLimited(await this.ipKey(request.headers.get("CF-Connecting-IP")))) ? 429 : 403);
         const q = new URL(request.url).searchParams;
         const e = q.get("e") || "", sig = q.get("s") || "";
         const exp = /^\d{1,12}$/.test(e) ? Number(e) : 0;
         const now = this.nowS();
-        if (!this.env.APKS || exp <= now || exp > now + APK_LINK_S || sig.length !== 43) return text(403);
+        if (!this.env.APKS || exp <= now || exp > now + APK_LINK_S || sig.length !== 43) return refuse();
         const want = await this.apkLinkSig(exp);
         let diff = 0;
         for (let i = 0; i < want.length; ++i) diff |= want.charCodeAt(i) ^ sig.charCodeAt(i); // (constant time)
-        if (diff !== 0) return text(403);
+        if (diff !== 0) return refuse();
+        if (await this.over("linkFetch", String(exp))) return text(429); // (one end time, one signature: members of the same second share it)
         const obj = await this.env.APKS.get(APK_OBJECT);
         if (!obj) return text(404);
         const version = /^\d+\.\d+\.\d+$/.test(obj.customMetadata?.version || "") ? obj.customMetadata.version : "latest";
@@ -708,17 +724,17 @@ export class Issuer {
         const origins = (this.env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
         if (!origins.includes(request.headers.get("Origin") || "")) return text(403);
         const ipk = await this.ipKey(request.headers.get("CF-Connecting-IP"));
-        if (await this.ipLimited(ipk)) return back("busy");
         const raw = await readBody(request, MAX_BODY);
         const code = raw === null ? null : normalizeCode(new URLSearchParams(raw).get("code") || "");
+        const codeHash = code && (await sha256Hex(code));
+        const rec = await this.known(codeHash);
+        if (!rec && (await this.ipLimited(ipk))) return back("wait"); // (too many wrong tries from this address)
         if (!code) return back("code");
-        const codeHash = await sha256Hex(code);
-        if (await this.over("apkCodeDay", codeHash)) return back("busy");
-        const rec = await this.getLive(`c:${codeHash}`);
-        if (!rec || rec.replaced) {
+        if (!rec) {
             await this.noteFailure(ipk);
             return back("code");
         }
+        if (await this.over("apkCodeDay", codeHash)) return back("busy"); // (this code's downloads today)
         let status;
         try {
             status = await stripeStatus(this.env, rec.cus, this.fetchImpl, this.nowS());
