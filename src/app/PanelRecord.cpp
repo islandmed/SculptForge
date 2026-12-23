@@ -21,10 +21,13 @@
 #include <imgui_impl_opengl3.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
 #include <mutex>
+#include <vector>
 
 namespace sf {
 
@@ -74,6 +77,9 @@ struct RecordUi {
     long frames = 0;                    // of the last or running recording
     int width = 0, height = 0;
     bool saved = false;
+    bool stopAsked = false;  // Stop, or the encoder gave up: finished once no stroke is in the way
+    bool savedFirst = false; // the sculpt was on disk when the video was finished (UI tests)
+    std::vector<float> grabMs; // what reading each frame took
 };
 
 bool App::recordingVideo() const { return record_ && record_->recorder.running(); }
@@ -99,7 +105,7 @@ void App::registerRecordUi() {
         a.icon = ICON_LC_SQUARE;
         a.palette = "File";
         a.description = "Stop recording and save the video.";
-        a.run = [this] { stopRecording(); };
+        a.run = [this] { record_->stopAsked = true; };
         a.enabled = [this] { return recordingVideo(); };
         return a;
     }());
@@ -143,6 +149,7 @@ void App::startRecording() {
     spec.osEncoder = true;
     spec.bitsPerPixel = 0.1; // (menus and text need more than a turning model)
     spec.log = [](const std::string& m) { SDL_Log("Record video: %s", m.c_str()); };
+    autosaveNow(); // the sculpt is on disk before anything touches the video (an encoder inside the app could take it down)
     Image logo;
     std::string error;
     if (uiPrefs_.recordLogo && !loadLogo(uiPrefs_.recordLogoFile, logo, error)) {
@@ -160,6 +167,8 @@ void App::startRecording() {
     ui.width = spec.width, ui.height = spec.height;
     ui.frames = 0;
     ui.saved = false;
+    ui.stopAsked = false;
+    ui.grabMs.clear();
     status_ = tr("Recording. Stop recording saves the video.");
     viewportToast_.clear(); // (the last "Video saved: <path>" would be filmed: the path carries the account's name)
     viewportToastUntil_ = 0.0;
@@ -171,6 +180,13 @@ void App::stopRecording() {
     RecordUi& ui = *record_;
     const double seconds = std::max(0.0, ImGui::GetTime() - ui.startedAt);
     std::string error;
+    // (every caller has saved: finishing can take a while, and the app may be ended while it waits)
+    ui.savedFirst = !doc_.dirty() || autosaveRevision_ == doc_.undo.revision() * 1000003u + doc_.splatsVersion;
+    if (!ui.grabMs.empty()) {
+        std::sort(ui.grabMs.begin(), ui.grabMs.end());
+        SDL_Log("Record video: grab ms median %.2f p95 %.2f, %zu frames at %dx%d", double(ui.grabMs[ui.grabMs.size() / 2]),
+                double(ui.grabMs[ui.grabMs.size() * 95 / 100]), ui.grabMs.size(), ui.width, ui.height);
+    }
     ui.saved = ui.recorder.stop(seconds, error);
     ui.frames = ui.recorder.framesQueued();
     ui.stopList = nullptr;
@@ -186,21 +202,27 @@ void grab(RecordUi& ui, Renderer& renderer, int x, int y, int w, int h, int fbH,
     const double seconds = ImGui::GetTime() - ui.startedAt;
     // (the frame Start was pressed in still shows the window of choices: the next one is the first)
     if (w <= 0 || h <= 0 || seconds <= 0.0 || !ui.recorder.wants(seconds)) return;
+    const auto start = std::chrono::steady_clock::now();
+    // Shrunk to the video's size on the GPU before reading: a 4K window is 33 MB a frame, the video 8.
+    const float k = std::min(1.0f, std::min(float(ui.width) / float(w), float(ui.height) / float(h)));
     ai::RecordFrame f;
-    f.width = w, f.height = h;
-    f.rgba.resize(size_t(w) * size_t(h) * 4);
+    f.width = std::max(1, int(std::lround(float(w) * k))), f.height = std::max(1, int(std::lround(float(h) * k)));
+    f.rgba = ui.recorder.buffer(size_t(f.width) * size_t(f.height) * 4);
     GLint readBefore = 0;
     gl::GetIntegerv(0x8CAA, &readBefore); // (GL_READ_FRAMEBUFFER_BINDING)
-    const unsigned from = renderer.readableFramebuffer();
+    unsigned from = renderer.readableFramebuffer();
+    int rx = x, ry = y;
+    if (f.width != w || f.height != h) from = renderer.shrunkFramebuffer(from, x, y, w, h, f.width, f.height), rx = ry = 0;
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, from);
     gl::PixelStorei(GL_PACK_ALIGNMENT, 1);
-    gl::ReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, f.rgba.data());
+    gl::ReadPixels(rx, ry, f.width, f.height, GL_RGBA, GL_UNSIGNED_BYTE, f.rgba.data());
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(readBefore));
+    ui.grabMs.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count());
     const ImGuiIO& io = ImGui::GetIO();
     if (ImGui::IsMousePosValid(&io.MousePos)) {
-        f.pointerX = io.MousePos.x * pixels - float(x);
-        f.pointerY = io.MousePos.y * pixels - float(fbH - y - h);
-        f.pointerRadius = 9.0f * pixels;
+        f.pointerX = (io.MousePos.x * pixels - float(x)) * k;
+        f.pointerY = (io.MousePos.y * pixels - float(fbH - y - h)) * k;
+        f.pointerRadius = 9.0f * pixels * k;
         f.pressed = io.MouseDown[0] || io.MouseDown[1] || io.MouseDown[2];
     }
     ui.recorder.push(std::move(f), seconds);
@@ -245,8 +267,11 @@ void App::drawRecordUi() {
     ui.stopList = nullptr;
     const float sc = uiScale_;
     if (recordingVideo()) {
-        if (ui.recorder.failed()) {
-            stopRecording(); // (says why)
+        if (ui.recorder.failed()) ui.stopAsked = true; // (stopRecording says why)
+        // Not under a stroke still being drawn or worked off: the sculpt is saved first, then the video is finished.
+        if (ui.stopAsked && drag_ != Drag::Stroke && !doc_.sculptor.strokeActive() && drainQueue_.empty()) {
+            if (!autosaveNow() && doc_.dirty()) SDL_Log("Record video: the sculpt could not be autosaved before finishing");
+            stopRecording();
             return;
         }
         redrawIn(1.0 / double(std::max(1, uiPrefs_.recordFps))); // (an idle app draws no frames: the video needs them)
@@ -274,7 +299,7 @@ void App::drawRecordUi() {
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.90f, 0.20f, 0.18f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.65f, 0.08f, 0.08f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
-            if (ImGui::Button(label, ImVec2(0, std::max(ImGui::GetFrameHeight(), 44.0f * sc)))) stopRecording();
+            if (ImGui::Button(label, ImVec2(0, std::max(ImGui::GetFrameHeight(), 44.0f * sc)))) ui.stopAsked = true;
             ImGui::PopStyleColor(4);
             ui::HelpText("Stop recording", nullptr, "Stop and save the video. This button is not in the video.", "File");
         }
@@ -381,6 +406,7 @@ double App::recordTestValue(const std::string& name) {
     if (name == "record_width") return record_ ? double(record_->width) : 0.0;
     if (name == "record_height") return record_ ? double(record_->height) : 0.0;
     if (name == "record_saved") return record_ && record_->saved ? 1.0 : 0.0;
+    if (name == "record_saved_first") return record_ && record_->savedFirst ? 1.0 : 0.0;
     if (name == "record_old_message") return viewportToast_.find(tr("Video saved: ")) != std::string::npos ? 1.0 : 0.0;
     return std::nan("");
 }

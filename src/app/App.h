@@ -1996,7 +1996,7 @@ private:
     void stopRecording();      // saves what was recorded (also on quit and when the app goes to the background)
     void recordGrabView(int fbW, int fbH); // after the 3D view is drawn, before the UI
     void recordRenderUi(int fbW, int fbH); // draws the UI; the whole-window frame is read before the Stop button goes on top
-    double recordTestValue(const std::string& name); // recording, record_window, record_frames, record_width, record_height, record_saved
+    double recordTestValue(const std::string& name); // recording, record_window, record_frames, record_width, record_height, record_saved, record_saved_first
     std::shared_ptr<struct RecordUi> record_;
     std::string lastExportFolder_; // where the last export went: the default folder for baked maps
     // Cached UV wireframe of the active Part for the UV view: segments in 0..1 UV space.

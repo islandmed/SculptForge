@@ -315,6 +315,9 @@ public:
     // The framebuffer to read what is drawn now from: the one bound for drawing, or, mid-capture, the multisample
     // capture resolved.
     unsigned readableFramebuffer();
+    // A rectangle of `from` shrunk on the GPU to outW x outH (linear), at the returned framebuffer's origin: a recording
+    // never reads back more than its video's size.
+    unsigned shrunkFramebuffer(unsigned from, int x, int y, int w, int h, int outW, int outH);
     void endCapture(std::vector<uint8_t>& rgba); // top-down RGBA rows
     // Between draw() and the interface drawn over it: the view's shadows and AO into the capture (never on the UI).
     void captureViewDrawn();
@@ -566,6 +569,8 @@ private:
     std::vector<uint32_t> splatSorted_;
     glm::mat4 lastSortView_{0.0f};
     GLuint captureFbo_[2] = {}, captureRb_[3] = {};
+    GLuint shrinkFbo_ = 0, shrinkRb_ = 0;
+    int shrinkW_ = 0, shrinkH_ = 0;
     // drawView's multisampled target; viewFailed_ = the sample count that couldn't be made at this size.
     bool viewTarget(int width, int height, int samples);
     // viewResolveFbo_ is a single-sample RGBA8 copy: a multisample resolve must match formats exactly, and the

@@ -492,7 +492,6 @@ bool App::init(const AppOptions& options) {
 
 void App::shutdown() {
     lifecycleWatchStart(false);
-    stopRecording(); // (the video is finished and saved, not lost)
     // The network workers: cancelled now, joined at the end of the teardown (2 s at most), before anything they could
     // touch is gone. Detached, an update check still in a TLS handshake ran into the exit's cleanup (a crash on quit).
     ai::abortHttp();
@@ -525,6 +524,9 @@ void App::shutdown() {
     solver_.reset(); // (its thread uses the renderer)
     flushBrushEdits();
     if (blenderInitialised_) writeBridgeHeartbeat(blenderExchangeRoot(), true); // the add-on starts a new one
+    // Record video: finished and saved, not lost. After the settings and the strokes: it can take a while, and the exit
+    // watchdog (main.cpp) may cut it off.
+    stopRecording();
 
     spaceMouseClose();
     controllerCloseAll();
@@ -2376,7 +2378,6 @@ void App::windowVisibilityEvent(const SDL_Event& event) {
 #endif
 
 void App::saveForBackground() {
-    stopRecording(); // (Record video: the file is finished while the app can still write)
     // Android and iPadOS may end a background app without a word: the sculpt and the preferences are saved now, not in
     // the next autosave interval (the restore offer brings the sculpt back at the next start).
     touchReset();
@@ -2386,6 +2387,8 @@ void App::saveForBackground() {
     setPerfSessionAsleep(true);
     autosavePrefs(true);
     markBackgroundSaved(); // (after the autosave: the next start restores it without the crash prompt)
+    // Record video, last: finishing can take longer than a background app is given, and the sculpt must not wait for it.
+    stopRecording();
 }
 
 void App::handleEvent(const SDL_Event& event) {

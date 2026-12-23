@@ -62,6 +62,8 @@ public:
     bool running() const { return thread_.joinable(); }
     // True when the frame for `seconds` since the start has not been taken yet and there is room for it.
     bool wants(double seconds) const;
+    // A buffer of `bytes` for the next frame, one the encoder's thread has finished with when there is one.
+    std::vector<uint8_t> buffer(size_t bytes);
     // The frame shown `seconds` after the start (only after wants()).
     void push(RecordFrame frame, double seconds);
     bool failed() const { return failed_; }
@@ -77,6 +79,9 @@ private:
         RecordFrame frame;
         long hold = 0; // times the frame before is written again first
     };
+    // A standstill (the app blocked or away) longer than this is cut short: a minute of it would be 3600 frames to encode
+    // while Stop waits.
+    long maxHold() const { return 5L * spec_.fps; }
     long slotAt(double seconds) const { return static_cast<long>(seconds * spec_.fps + 1e-6); }
     void work();
 
@@ -87,6 +92,7 @@ private:
     mutable std::mutex mutex_;
     std::condition_variable wake_;
     std::deque<Job> jobs_;
+    std::vector<std::vector<uint8_t>> spare_;
     std::string error_;
     long slots_ = 0, tailHold_ = 0;
     int startState_ = 0; // 0 starting, 1 started, -1 failed

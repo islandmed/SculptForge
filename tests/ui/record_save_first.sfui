@@ -1,0 +1,26 @@
+# Record video never costs the sculpt: finishing the video can take a while, and an app in the background can be ended at
+# any moment. The sculpt is on disk before the video is touched, and opening that file again gives it back.
+run new_sphere subdivisions=4
+wait 0.6
+action file.record
+wait 0.3
+click "Start recording"
+wait 0.5
+expect_value recording == 1
+click "Clay##brush.clay"
+remember position_sum smooth
+stroke 0.35 0.4 0.65 0.6
+expect_value dirty == 1
+expect_value autosave_file == 0
+app_background
+expect_value autosave_file == 1
+expect_value recording == 0
+expect_value record_saved == 1
+expect_value record_saved_first == 1
+app_foreground
+remember position_sum drawn
+run new_sphere subdivisions=4
+restore_autosave
+wait 0.5
+expect_value position_sum == $drawn
+expect_value position_sum != $smooth

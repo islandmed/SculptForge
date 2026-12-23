@@ -118,6 +118,7 @@ bool ScreenRecorder::start(const VideoEncoderSpec& spec, Image logo, LogoCorner 
     logo_ = std::move(logo);
     corner_ = corner;
     jobs_.clear();
+    spare_.clear();
     error_.clear();
     slots_ = tailHold_ = 0;
     startState_ = 0;
@@ -139,12 +140,22 @@ bool ScreenRecorder::wants(double seconds) const {
     return jobs_.size() < kMaxQueued;
 }
 
+std::vector<uint8_t> ScreenRecorder::buffer(size_t bytes) {
+    std::vector<uint8_t> out;
+    {
+        std::lock_guard lock(mutex_);
+        if (!spare_.empty()) out = std::move(spare_.back()), spare_.pop_back();
+    }
+    out.resize(bytes);
+    return out;
+}
+
 void ScreenRecorder::push(RecordFrame frame, double seconds) {
     const long slot = slotAt(seconds);
     if (!running() || slot < slots_) return;
     {
         std::lock_guard lock(mutex_);
-        jobs_.push_back({std::move(frame), slot - slots_});
+        jobs_.push_back({std::move(frame), std::min(slot - slots_, maxHold())});
     }
     slots_ = slot + 1;
     wake_.notify_all();
@@ -157,7 +168,7 @@ bool ScreenRecorder::stop(double seconds, std::string& error) {
     }
     {
         std::lock_guard lock(mutex_);
-        tailHold_ = std::max(0l, slotAt(seconds) - slots_);
+        tailHold_ = std::clamp(slotAt(seconds) - slots_, 0l, maxHold());
         stopping_ = true;
     }
     wake_.notify_all();
@@ -209,6 +220,8 @@ void ScreenRecorder::work() {
         const long first = shown.empty() ? job.hold + 1 : 1; // (nothing before the first frame: it covers its own gap)
         shown = std::move(next);
         write(first);
+        std::lock_guard lock(mutex_);
+        spare_.push_back(std::move(job.frame.rgba));
     }
     write(tailHold_);
     ok_ = encoder.finish(error_); // (a failed write is reported here, with its cause)

@@ -1971,6 +1971,12 @@ void Renderer::shutdown() {
         gl::DeleteRenderbuffers(3, viewRb_);
         viewFbo_ = viewResolveFbo_ = 0;
     }
+    if (shrinkFbo_) {
+        gl::DeleteFramebuffers(1, &shrinkFbo_);
+        gl::DeleteRenderbuffers(1, &shrinkRb_);
+        shrinkFbo_ = shrinkRb_ = 0;
+        shrinkW_ = shrinkH_ = 0;
+    }
     if (captureFbo_[0]) { // (screenshots and recordings; --ui-serve's context outlives the Renderer)
         gl::DeleteFramebuffers(2, captureFbo_);
         gl::DeleteRenderbuffers(3, captureRb_);
@@ -4524,6 +4530,27 @@ unsigned Renderer::readableFramebuffer() {
     gl::BlitFramebuffer(0, 0, captureW_, captureH_, 0, 0, captureW_, captureH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, captureFbo_[0]);
     return captureFbo_[1];
+}
+
+unsigned Renderer::shrunkFramebuffer(unsigned from, int x, int y, int w, int h, int outW, int outH) {
+    GLint draw = 0;
+    gl::GetIntegerv(0x8CA6, &draw); // (GL_DRAW_FRAMEBUFFER_BINDING)
+    if (!shrinkFbo_) {
+        gl::GenFramebuffers(1, &shrinkFbo_);
+        gl::GenRenderbuffers(1, &shrinkRb_);
+    }
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, shrinkFbo_);
+    if (outW != shrinkW_ || outH != shrinkH_) {
+        gl::BindRenderbuffer(GL_RENDERBUFFER, shrinkRb_);
+        gl::RenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, outW, outH);
+        gl::FramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, shrinkRb_);
+        shrinkW_ = outW, shrinkH_ = outH;
+    }
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, from);
+    gl::BlitFramebuffer(x, y, x + w, y + h, 0, 0, outW, outH, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(draw));
+    return shrinkFbo_;
 }
 
 void Renderer::endCapture(std::vector<uint8_t>& rgba) {
