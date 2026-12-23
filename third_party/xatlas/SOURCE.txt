@@ -2,4 +2,8 @@ xatlas.h, xatlas.cpp, LICENSE from https://github.com/jpcy/xatlas commit f700c77
 Local changes (marked "SculptForge:" in xatlas.cpp): planar regions must also be coplanar with their first face
 (neighbour-only tests chained whole dense, smooth meshes into one folded "planar" chart), and a chart without
 boundary vertices no longer crashes BoundingBox2D::compute.
+TaskScheduler's destructor wakes each worker under its mutex: without it a worker about to sleep lost the signal and
+join() hung. run() signals without the mutex on purpose: a worker holds its mutex while it runs tasks and tasks call
+run(), so a lock there deadlocks, and a signal lost there cannot hang (wait() runs the group's tasks itself).
+SetWorkerSleepHook is for the test of that.
 Also SetTickFunc: cancel points and stage progress inside the long loops (ProgressFunc is not called within them).

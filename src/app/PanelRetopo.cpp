@@ -531,7 +531,7 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     // Always in the background with progress, so the UI never freezes (keeping a texture adds Auto UV of the
     // result, seconds to minutes); the result lands as the remesh command's would (pollVoxelRemesh).
     if (doc_.sculptor.strokeActive()) endStroke();
-    if (allowSwap && interactive() && !prefDir_.empty() && doc_.dirty()) { // (the crash recovery path: Restore on the next start)
+    if (allowSwap && interactive() && !prefDir_.empty() && unsaved()) { // (the crash recovery path: Restore on the next start)
         if (!autosaveNow()) { // (sets status_ "Autosave failed: ...")
             status_ = "Voxel Remesh not started: the recovery copy couldn't be saved first (" + status_ + "). Save the project, then try again";
             lastCommandOk_ = false;

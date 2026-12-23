@@ -1990,6 +1990,15 @@ if(SCULPTFORGE_BUILD_TESTS)
       if(script IN_LIST SF_UI_SHARED_DIR_SCRIPTS)
         set_tests_properties(ui_${name} PROPERTIES RESOURCE_LOCK sf_ui_dir_${script})
       endif()
+      # Each TEST starts in a folder of its own (size variants too; the warm servers take the folder over from the test): ctest starts all
+      # of them in the build folder, where ten save scripts wrote one waits.sfproj and those that ran at once opened each other's file.
+      # Not a script that names ui-shots/ paths: those are meant from the build folder. tools/test/run.py makes and empties the folders
+      # before each try, so a file of the try before can't stand in for one that was never written (plain ctest: it can, as it always could).
+      file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/${script}.sfui build_paths ENCODING UTF-8 REGEX "^[^#]*ui-shots/")
+      if(NOT build_paths)
+        file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ui-work/${name})
+        set_tests_properties(ui_${name} PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ui-work/${name})
+      endif()
       # Tests that run at once share one display (CI: ctest -j4 under one xvfb-run), so one system clipboard: a script that
       # copies or pastes takes turns with the others that do, or one takes the clipboard between another's copy and paste.
       file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/${script}.sfui clipboard_lines
@@ -2438,6 +2447,14 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     # (any widen splits over two frames here, whatever this computer's speed; tests/ui/micro_widen_live_stroke.sfui)
     set_tests_properties(ui_micro_widen_live_stroke PROPERTIES ENVIRONMENT "SF_WIDEN_SPLIT_MS=0")
+    # Every way to save, 1 to 5 strokes waiting: the file is the window. (40 ms a dab and none dropped: with 20 ms the
+    # stroke was sometimes done on a slow runner before the script looked whether it was still draining.)
+    foreach(way command ctrl_s button save_as visible export background)
+      set_tests_properties(ui_save_waits_${way} PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40;SF_STROKE_BACKLOG=0")
+    endforeach()
+    set_tests_properties(ui_save_question_strokes ui_save_after_panel_ended_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
+    # (The first dab hangs: with the third, a slow runner saved before the stroke thread had come to it, and the app rightly placed the rest itself.)
+    set_tests_properties(ui_save_stuck_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_HANG_AT=1;SF_SETTLE_LIMIT_S=1")
     set_tests_properties(ui_undo_first_stroke PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
@@ -2993,6 +3010,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(click_scrolls_into_view_2880 click_scrolls_into_view --size 2880x1800)
     sculptforge_ui_test(visibility_grow_shrink_ring_1440 visibility_grow_shrink_ring --size 1440x900) # Grow / Shrink visible (one ring of faces)
     sculptforge_ui_test(visibility_grow_shrink_ring_2880 visibility_grow_shrink_ring --size 2880x1800)
+    sculptforge_ui_test(visibility_edge_loop_1440 visibility_edge_loop --size 1440x900) # Hide / Show edge loop
+    sculptforge_ui_test(visibility_edge_loop_2880 visibility_edge_loop --size 2880x1800)
     sculptforge_ui_test(facegroup_grow_shrink_2880 facegroup_grow_shrink --size 2880x1800)
     sculptforge_ui_test(facegroup_by_normals_smooth_1440 facegroup_by_normals_smooth --size 1440x900) # By normals: smooth stays one group
     sculptforge_ui_test(facegroup_by_normals_smooth_2880 facegroup_by_normals_smooth --size 2880x1800)
@@ -3232,6 +3251,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(language_ko_2880 language_ko --size 2880x1800)
     sculptforge_ui_test(save_visible_parts_1440 sizes/save_visible_parts --size 1440x900)
     sculptforge_ui_test(save_visible_parts_2880 sizes/save_visible_parts --size 2880x1800)
+    sculptforge_ui_test(save_not_replaced_1440 sizes/save_not_replaced --size 1440x900)
+    sculptforge_ui_test(save_not_replaced_2880 sizes/save_not_replaced --size 2880x1800)
     sculptforge_ui_test(help_console_1080 help_console --size 1920x1080)
     # The S / U / I / O slider on a UI scaled 1.5x (Windows at 150%, #9): it must still open under the cursor.
     sculptforge_ui_test(size_popup_scaled size_popup --size 2400x1350)
@@ -3455,7 +3476,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The Welcome back card stays unanswered until restored or declined, across quits, kills and autosaves (the real app and
     # UI test runs on one settings folder: tests/recovery/check_recovery_card.py; each part well under the 20 s budget).
     if(UNIX AND NOT APPLE AND Python3_Interpreter_FOUND)
-      foreach(half answer answered held copies background)
+      foreach(half answer answered held copies background stuck)
         add_test(NAME ui_recovery_unanswered_${half} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery/check_recovery_card.py
                  $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/recovery-card-test-${half} ${half})
         set_tests_properties(ui_recovery_unanswered_${half} PROPERTIES LABELS ui TIMEOUT 300)

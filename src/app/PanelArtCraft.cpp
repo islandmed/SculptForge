@@ -244,6 +244,7 @@ void App::artCraftCleanUp() {
 }
 
 void App::sendToArtCraft() {
+    if (!settleStrokes()) return;
     ensureArtCraftPrefs();
     if (uiPrefs_.artcraftSendFolder.empty()) {
         status_ = "Choose the folder to send ArtCraft models to";
