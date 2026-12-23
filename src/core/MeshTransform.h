@@ -26,6 +26,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,11 @@ struct MeshTransform {
     MeshTransform evenScale() const;
 };
 
+// The smallest (x) and largest (y) of dot(dir, place * p) over the vertices with weight > 0 (every vertex for empty
+// weights): how far what moves reaches along a gizmo axis (Alt+drag Scale keeps the far side, Ctrl+drag Scale clips).
+// (0, 0) when nothing moves.
+glm::vec2 extentAlong(const Mesh& mesh, const std::vector<float>& weights, const glm::mat4& place, const glm::vec3& dir);
+
 // Rotation by Euler angles in degrees about axes[0], then axes[1], then axes[2] (the splat_rotate order).
 glm::quat eulerRotation(const glm::vec3& degrees, const glm::mat3& axes = glm::mat3(1.0f));
 // Euler angles in degrees (the inverse of eulerRotation with world axes), for showing a rotation as numbers.
@@ -70,6 +76,14 @@ std::vector<float> transformWeights(const Mesh& mesh, bool useMask, float fallof
 glm::vec3 transformCenter(const Mesh& mesh, const std::vector<float>& weights);
 // Bounds of the same vertices.
 AABB transformBounds(const Mesh& mesh, const std::vector<float>& weights);
+
+// Where the Transform gizmo's pivot sits (the pivot menu): the centre of what moves (the default), the centre of mass
+// (the surface's area-weighted centroid, the mask ignored), the centre of the masked zone (bounds of the vertices with mask
+// >= 0.5), or the centre of the mask border (bounds of the masked vertices that have an unmasked neighbour).
+enum class PivotKind : uint8_t { Unmasked, Mass, Masked, MaskBorder };
+// The box whose centre is the pivot, in the mesh's space: the Unmasked kind's is transformBounds(weights); an invalid
+// box means "nothing to place it on" (no mask, nothing masked, or no border), and the caller falls back to Unmasked.
+AABB pivotBounds(const Mesh& mesh, PivotKind kind, const std::vector<float>& weights);
 
 // What a transform step did, enough to do it again on another mesh (Figure Pose, core/FigurePose.h): the final
 // transform, the symmetry asked for, and the weight of every vertex that moved (verts[i] at levels[i] /
@@ -104,6 +118,11 @@ public:
     // decides (a move along it needs no mirror), and a turn or scale takes the + side. Call after begin().
     void towards(const glm::vec3& dir);
     void apply(Mesh& mesh, const MeshTransform& t);
+    // A per-vertex edit instead of a transform (the gizmo's Ctrl+drag Scale clips flat, Ctrl+Shift+drag inflates): every
+    // moving vertex goes from where it was at begin (p, normal n) toward to(p, n) by its weight, in the mesh's space. The
+    // symmetry sides are not used (the edit is the same everywhere); finish() makes the same undo step. Don't mix it with
+    // apply() in one session. `to` runs on several threads at once: no side effects.
+    void applyDisplace(Mesh& mesh, const std::function<glm::vec3(const glm::vec3& p, const glm::vec3& n)>& to);
     void restore(Mesh& mesh); // back to the originals (the session stays open)
     // Refits the BVH and returns the undo step (empty when nothing moved). Ends the session.
     UndoRecord finish(Mesh& mesh, BVH& bvh, std::string label);
@@ -146,6 +165,8 @@ private:
     std::vector<Level> table_;                        // codes_.size() * (kLevels + 1)
     bool moved_ = false;
     bool keepOp_ = false;
+    bool displace_ = false;          // applyDisplace was used (finish keeps no TransformOp)
+    std::vector<uint8_t> displaced_; // per moving vertex: off its original after the last applyDisplace
     bool whole_ = false; // every vertex at full weight, one mirror (begin)
     // A whole, unmasked transform of the base mesh also moves Mesh::frame (the Part follows what moves it: Local symmetry's
     // planes, a triplanar projection): `frame0_` is what it was at begin; the step keeps it for undo.
