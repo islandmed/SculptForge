@@ -51,6 +51,15 @@ uint64_t fingerprint(const std::vector<glm::vec3>& a) { // FNV-1a over the bytes
     return h;
 }
 
+// Where dab i of a stroke of `dabs` lies across the front of the sphere: a seventh of the brush radius a dab (36 px at 240 px). A stroke
+// too long for the sphere turns back at 0.8 radius and crosses itself, so every dab lands on it.
+float pathX(int i, int dabs, float radius) {
+    const float step = radius / 6.7f, reach = 0.8f * radius;
+    if (0.5f * float(dabs - 1) * step <= 0.85f * radius) return (float(i) - 0.5f * float(dabs - 1)) * step;
+    const float t = std::fmod(float(i) * step, 4.0f * reach); // -reach .. reach .. -reach
+    return t < 2.0f * reach ? t - reach : 3.0f * reach - t;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -119,7 +128,7 @@ int main(int argc, char** argv) {
         std::vector<DabParams> list;
         glm::vec3 from(0.0f);
         for (int i = 0; i < dabs; ++i) {
-            const float x = (float(i) - 0.5f * float(dabs - 1)) * radius / 6.7f;
+            const float x = pathX(i, dabs, radius);
             RayHit hit;
             if (!doc.bvh.raycast(m, glm::vec3(x, 0.1f * R, 5.0f * R), glm::vec3(0, 0, -1), hit)) continue;
             DabParams p;
@@ -187,9 +196,23 @@ int main(int argc, char** argv) {
     int pendingDabs = 0;
     Clock::time_point batchStart;
     SculptTimings batchBefore;
+    const auto closeBatch = [&] { // the waiting dabs in one pass, timed per dab
+        if (pendingDabs == 0) return;
+        sc.endBatch(m, doc.bvh);
+        sc.catchUpBehind(m, doc.bvh, 0.35);
+        const double ms = msSince(batchStart) / double(pendingDabs);
+        const SculptTimings& a = sc.timings;
+        const double n = double(pendingDabs);
+        wall.push_back(ms), kernel.push_back((a.kernelMs - batchBefore.kernelMs) / n), bvh.push_back((a.bvhMs - batchBefore.bvhMs) / n);
+        normals.push_back((a.normalsMs - batchBefore.normalsMs) / n), verts.push_back(double(a.vertices - batchBefore.vertices) / n);
+        query.push_back((a.queryMs - batchBefore.queryMs) / n), filter.push_back(0), plane.push_back((a.planeMs - batchBefore.planeMs) / n);
+        offset.push_back((a.offsetMs - batchBefore.offsetMs) / n), apply.push_back((a.applyMs - batchBefore.applyMs) / n);
+        if (log) std::printf("batch of %d: %7.1f ms a dab = kernel %6.1f + BVH %5.1f + normals %5.1f\n", pendingDabs, ms, kernel.back(), bvh.back(), normals.back());
+        pendingDabs = 0;
+    };
     for (int i = 0; i < dabs; ++i) {
-        // A stroke across the front of the sphere, a seventh of the brush radius a dab (36 px at 240 px).
-        const float x = (float(i) - 0.5f * float(dabs - 1)) * radius / 6.7f;
+        // A stroke across the front of the sphere (pathX).
+        const float x = pathX(i, dabs, radius);
         RayHit hit;
         if (!doc.bvh.raycast(m, glm::vec3(x, 0.1f * R, 5.0f * R), glm::vec3(0, 0, -1), hit)) continue;
         DabParams p;
@@ -204,18 +227,7 @@ int main(int argc, char** argv) {
         if (batch > 1) { // (timed per batch below)
             if (pendingDabs == 0) batchStart = Clock::now(), batchBefore = sc.timings, sc.beginBatch();
             sc.dab(m, doc.bvh, type, p, sym);
-            if (++pendingDabs < batch && i + 1 < dabs) continue;
-            sc.endBatch(m, doc.bvh);
-            sc.catchUpBehind(m, doc.bvh, 0.35);
-            const double ms = msSince(batchStart) / double(pendingDabs);
-            const SculptTimings& a = sc.timings;
-            const double n = double(pendingDabs);
-            wall.push_back(ms), kernel.push_back((a.kernelMs - batchBefore.kernelMs) / n), bvh.push_back((a.bvhMs - batchBefore.bvhMs) / n);
-            normals.push_back((a.normalsMs - batchBefore.normalsMs) / n), verts.push_back(double(a.vertices - batchBefore.vertices) / n);
-            query.push_back((a.queryMs - batchBefore.queryMs) / n), filter.push_back(0), plane.push_back((a.planeMs - batchBefore.planeMs) / n);
-            offset.push_back((a.offsetMs - batchBefore.offsetMs) / n), apply.push_back((a.applyMs - batchBefore.applyMs) / n);
-            if (log) std::printf("batch of %d: %7.1f ms a dab = kernel %6.1f + BVH %5.1f + normals %5.1f\n", pendingDabs, ms, kernel.back(), bvh.back(), normals.back());
-            pendingDabs = 0;
+            if (++pendingDabs >= batch) closeBatch();
             continue;
         }
         const SculptTimings b = sc.timings;
@@ -232,6 +244,7 @@ int main(int argc, char** argv) {
             std::printf("dab %2d: %7.1f ms = kernel %6.1f (query %5.1f, filters %5.1f, plane %5.1f, offsets %5.1f, move %5.1f) + BVH %5.1f + normals %5.1f; %.2fM vertices\n", i,
                         ms, kernel.back(), query.back(), filter.back(), plane.back(), offset.back(), apply.back(), bvh.back(), normals.back(), verts.back() / 1e6);
     }
+    closeBatch(); // (the last, shorter batch)
     t0 = Clock::now();
     sc.flushDraft(m, doc.bvh);
     const double flushMs = msSince(t0);
