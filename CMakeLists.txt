@@ -531,10 +531,15 @@ if(NOT ANDROID) # (an APK runs nowhere near its source tree; the path in the lib
 endif()
 # The OS's own H.264 encoder for MP4 exports with nothing to install (ai/OsVideoEncoder.h): Media Foundation on Windows,
 # AVAssetWriter on macOS / iPadOS; ffmpeg elsewhere and as the fallback. System libraries only, no new dependency.
-target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoder.cpp)
+target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoder.cpp src/ai/MfLoad.cpp)
 if(WIN32)
   target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoderWin.cpp)
   target_link_libraries(sculptforge_ai PRIVATE mfplat mfreadwrite mfuuid ole32)
+  # Windows N has no mfplat / mfreadwrite: delay-loaded, or no program starts there (ai/MfLoad.h). PUBLIC: every program that links this.
+  if(MSVC)
+    target_link_options(sculptforge_ai PUBLIC /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll)
+    target_link_libraries(sculptforge_ai PUBLIC delayimp)
+  endif()
 elseif(APPLE)
   target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoderApple.mm)
   set_source_files_properties(src/ai/OsVideoEncoderApple.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
@@ -1724,6 +1729,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     # the real release's asset list too).
     add_test(NAME release_install_assets COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_install_assets.py)
     add_test(NAME release_install_assets_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_install_assets.py --self-test)
+    # install.ps1 with stand-ins for the downloads and the installer: a right checksum installs, a wrong or missing one never does. In
+    # every PowerShell there is: 5.1 is what Windows has, 7 is on the CI runners (Linux too).
+    foreach(shell powershell pwsh)
+      find_program(SF_${shell} ${shell})
+      if(SF_${shell})
+        add_test(NAME install_ps1_${shell} COMMAND ${SF_${shell}} -NoProfile -ExecutionPolicy Bypass -File ${CMAKE_CURRENT_SOURCE_DIR}/tests/install_ps1_test.ps1)
+        set_tests_properties(install_ps1_${shell} PROPERTIES TIMEOUT 120)
+      endif()
+    endforeach()
     # The website's download links name the versioned files (pages.yml); every rule finds its asset in a real release's list.
     add_test(NAME release_site_download_names COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/site_download_names.py --self-test)
     # release.sh --stage warns (never fails) when the CMO's launch headline is missing or its keywords miss HIGHLIGHTS line 1 / the tagline.
@@ -1772,6 +1786,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME py39_syntax COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_py39.py
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME py39_syntax_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_py39.py --self-test)
+    # The built Windows programs statically import only DLLs every edition has (tools/ci/check_pe_imports.py; Windows N).
+    add_test(NAME pe_imports_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_pe_imports.py --self-test)
+    if(WIN32 AND TARGET sculptforge AND TARGET sculptforge-cli)
+      add_test(NAME pe_imports CONFIGURATIONS Release COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_pe_imports.py
+               $<TARGET_FILE:sculptforge> $<TARGET_FILE:sculptforge-cli>)
+    endif()
     # tools/ci/slop_check.py (T0, report-only): a hit and a near miss for each of its six rules, in a throw-away git repository.
     add_test(NAME slop_check COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/slop_check_test.py)
     # scripts/merge-queue.sh refuses a merge or squash that throws away the other side's change (tools/ci/no_revert.py).
@@ -1935,6 +1955,13 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_property(GLOBAL APPEND PROPERTY SF_UI_SCRIPTS ${script})
       if(script IN_LIST SF_UI_SHARED_DIR_SCRIPTS)
         set_tests_properties(ui_${name} PROPERTIES RESOURCE_LOCK sf_ui_dir_${script})
+      endif()
+      # Tests that run at once share one display (CI: ctest -j4 under one xvfb-run), so one system clipboard: a script that
+      # copies or pastes takes turns with the others that do, or one takes the clipboard between another's copy and paste.
+      file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/${script}.sfui clipboard_lines
+           REGEX "^[ \t]*((expect_)?clipboard[ \t]|key .*ctrl\\+[cxv]|(click|touch_tap|pen_tap) .*(Copy|Paste))")
+      if(clipboard_lines)
+        set_property(TEST ui_${name} APPEND PROPERTY RESOURCE_LOCK sf_clipboard)
       endif()
     endfunction()
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
