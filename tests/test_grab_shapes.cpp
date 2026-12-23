@@ -357,7 +357,8 @@ TEST(long_drags_on_a_ball_fold_nothing_up_to_a_radius) {
         return flippedFaces(before, d.mesh);
     };
     CHECK(flips(BrushType::Carry, 1.0f) == size_t(0));
-    CHECK(flips(BrushType::Carry, 2.0f) <= flips(BrushType::Move, 2.0f)); // (past any falloff: no worse than Move)
+    CHECK(flips(BrushType::Carry, 1.25f) == size_t(0));                  // (Move already folds here)
+    CHECK(flips(BrushType::Carry, 1.5f) < flips(BrushType::Move, 1.5f)); // (at 2 radii both fold: past any falloff)
     CHECK(flips(BrushType::Bend, 2.0f) == size_t(0));
 }
 
