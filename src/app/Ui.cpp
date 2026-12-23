@@ -304,7 +304,9 @@ bool touchPinWanted() {
 }
 
 
+std::function<void()> g_touchPinItemRows; // SetTouchPinItemRows
 std::function<void(const std::string&, const std::string&)> g_controlSeen; // every labelled control a Tool section draws (App: the All tools search)
+std::function<bool()> g_touchPinShelves; // SetTouchPinShelves
 std::function<void(const std::string&, int)> g_touchPinSectionRows; // (entry, phase): the Bench rows before / after Add to My Panel (App::registerBenchActions)
 
 void openTouchPinMenu(const std::string& entry) {
@@ -342,9 +344,13 @@ void drawTouchPinMenu(const std::string& entry, const char* label) {
         t.menuOpen = false;
         ImGui::CloseCurrentPopup();
     };
+    if (g_touchPinItemRows) {
+        g_touchPinItemRows();
+        ImGui::Separator();
+    }
     if (g_touchPinSectionRows) g_touchPinSectionRows(entry, 0);
     row("Add to My Panel", HostMyPanel);
-    if (entry.rfind("section:", 0) != 0) { // (a section is My Panel's alone)
+    if (entry.rfind("section:", 0) != 0 && (!g_touchPinShelves || g_touchPinShelves())) { // (a section is My Panel's alone; a phone has no shelves)
         row("Add to the top shelf", ShelfTop);
         row("Add to the left shelf", ShelfLeft);
         row("Add to the right shelf", ShelfRight);
@@ -426,6 +432,40 @@ void touchPinItem(const std::string& entry, const char* label) {
     if (t.menuOpen && t.menuEntry == entry) drawTouchPinMenu(entry, label);
 }
 } // namespace
+
+void SetTouchPinItemRows(std::function<void()> rows) { g_touchPinItemRows = std::move(rows); }
+
+bool ItemHeld() {
+    static ImGuiID item = 0;
+    static double pressedAt = 0.0;
+    static bool armed = false;
+    ImGuiIO& io = ImGui::GetIO();
+    const ImGuiID id = ImGui::GetItemID();
+    const float s = uiScale();
+    if (io.MouseClicked[0] && fingerSource() && ImGui::IsItemHovered()) {
+        item = id;
+        pressedAt = io.MouseClickedTime[0];
+        armed = false;
+    }
+    if (item != id || pressedAt != io.MouseClickedTime[0]) return false;
+    const ImVec2 d(io.MousePos.x - io.MouseClickedPos[0].x, io.MousePos.y - io.MouseClickedPos[0].y);
+    const bool moved = d.x * d.x + d.y * d.y > 64.0f * s * s;
+    if (moved || !io.MouseDown[0]) { // a drag (the list's scroll), or lifted
+        item = 0;
+        return !moved && armed;
+    }
+    if (!armed && ImGui::GetTime() - pressedAt >= kLongPress) {
+        armed = true;
+        ImGui::ClearActiveID(); // no click as the finger lifts
+    }
+    if (armed) {
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        ImGui::GetForegroundDrawList()->AddRect(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s),
+                                                theme::u32(theme::accent), 4.0f * s, 0, 2.0f * s);
+    }
+    g_animating = true; // (the finger is still: nothing else would draw the next frame)
+    return false;
+}
 
 namespace {
 // Controls as My Panel entries (PinPalette / PinSection / BeginPinnedControl, Ui.h).
@@ -523,6 +563,7 @@ const std::string& TouchPinMenuEntry() {
 
 int TouchPinArmed() { return g_touchPin.armedCount; }
 
+void SetTouchPinShelves(std::function<bool()> shown) { g_touchPinShelves = std::move(shown); }
 void SetTouchPinSectionRows(std::function<void(const std::string& entry, int phase)> rows) { g_touchPinSectionRows = std::move(rows); }
 
 void SetControlSeenSink(std::function<void(const std::string& section, const std::string& label)> sink) { g_controlSeen = std::move(sink); }
@@ -943,10 +984,16 @@ void HelpAction(App& app, const char* actionId) {
     g_help.path = a->palette;
     g_help.command = a->command;
     g_help.disabled = a->enabled && !a->enabled();
-    g_help.description = tr(a->description);
+    // The active key style's keys (chet9999, 12-21: with the Blender keys the help still said Alt subtracts): Blender's and Maya's invert with Ctrl.
+    const bool ctrlInverts = app.ctrlInverts();
+    const bool raise = ctrlInverts && a->id == "draw.raise", lower = ctrlInverts && a->id == "draw.lower";
+    g_help.description = raise ? tr("Brushes add to the surface. Hold Ctrl to subtract for one stroke.")
+                         : lower ? tr("Brushes subtract from the surface. Hold Ctrl to add for one stroke.")
+                                 : tr(a->description);
     if (brushTypeOfAction(a->id) >= 0) // (ModifierBrush.cpp)
-        g_help.description += std::string(" ") + tr("Shift+click: hold Shift to use it instead of Smooth. Ctrl+click: hold "
-                                                     "Ctrl to use it instead of the mask.");
+        g_help.description += std::string(" ") + tr(ctrlInverts ? "Shift+click: hold Shift to use it instead of Smooth."
+                                                                : "Shift+click: hold Shift to use it instead of Smooth. Ctrl+click: hold "
+                                                                  "Ctrl to use it instead of the mask.");
     if (const Command* c = a->command.empty() ? nullptr : app.commands().find(a->command)) {
         if (g_help.description.empty()) g_help.description = tr(c->description);
         g_help.params = c->params;

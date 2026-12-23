@@ -52,7 +52,7 @@
   <meta property="og:url" content="https://sculptforge.app/ko/">
   <link rel="canonical" href="https://sculptforge.app/ko/">
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.19", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.22", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
   </script>
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
@@ -92,9 +92,9 @@
 
   <main id="top">
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
-    <aside class="news-bar" data-version="0.16.19" aria-label="최신 릴리스">
+    <aside class="news-bar" data-version="0.16.22" aria-label="최신 릴리스">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="../guide/whats-new.html#version-01619"><span class="news-pill">새 소식</span><span class="news-bar-text">SculptForge가 모델을 위한 공간이 더 넓은 새로운 2027 인터페이스로 열리며, 클릭 한 번으로 이전 레이아웃으로 돌아갈 수 있습니다. 롤 스트로크는 브러시 알파를 스트로크를 따라 하나의 이어진 띠로 깝니다</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="../guide/whats-new.html#version-01622"><span class="news-pill">새 소식</span><span class="news-bar-text">50개가 넘는 새 머티리얼이 추가되었고, 저장한 파라메트릭 헤드는 슬라이더가 설정한 그대로 다시 열립니다</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="이 공지 닫기">&times;</button>
       </div>
     </aside>
@@ -184,12 +184,12 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <!-- whats-new:start (tools/guide/build_site.py writes this from docs/guide/whats-new.md: edit that) -->
         <p class="section-lede"><a href="../guide/whats-new.html">전체 변경 사항</a> · <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">변경 로그</a></p>
         <div class="wn-home">
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01619"><div class="wn-card-body"><h3>2027 인터페이스, 롤 스트로크, 기즈모를 따라가는 미러 복사 <small>0.16.19 신규</small></h3><ul><li>2027 인터페이스</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01617"><div class="wn-card-body"><h3>파라메트릭 헤드로 시작하기 <small>0.16.17의 새로운 기능</small></h3><p>시작점이 되는 파라메트릭 헤드, 브러시 움직임으로 모든 파트 포즈, 드래그하는 동안의 Boolean 미리보기, 그리고 Blender용 렌더 옵션과 도움말 검색</p><ul><li>파라메트릭 헤드로 시작하기</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01616"><div class="wn-card-body"><h3>더 차분해진 첫 실행 <small>0.16.16의 새로운 기능</small></h3><p>더 차분해진 첫 실행, 사용법 안내 한 줄, 고밀도 모델에서 더 안정적인 스무스</p><ul><li>더 차분해진 첫 실행</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01622"><div class="wn-card-body"><h3>50개가 넘는 새 머티리얼, 파라메트릭 헤드가 슬라이더를 유지 <small>0.16.22 신규</small></h3><ul><li>50개가 넘는 새 머티리얼</li><li>파라메트릭 헤드가 슬라이더를 유지</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01621"><div class="wn-card-body"><h3>Android에서 스컬프트 유지 <small>0.16.21 신규</small></h3><p>Android에서 다른 앱으로 전환하는 순간 스컬프트가 저장되고, 돌아오면 그대로 이어집니다</p><ul><li>Android에서 스컬프트 유지</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01620"><div class="wn-card-body"><h3>메뉴 섹션이 항상 열림 <small>0.16.20 신규</small></h3><p>메시 메뉴에서 파트 &amp; 지오메트리를 선택하면 닫혀 있던 사이드 패널이 다시 열립니다</p><ul><li>메뉴 섹션이 항상 열림</li></ul></div></a></article>
         </div>
         <div class="wn-home-groups">
-          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01615"><h3>0.16.0에서 0.16.15까지</h3><ul></ul><span>전체 변경 사항 →</span></a>
+          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01619"><h3>0.16.0에서 0.16.19까지</h3><ul></ul><span>전체 변경 사항 →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-015x"><h3>0.15.x</h3><ul><li>배열</li></ul><span>전체 변경 사항 →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-014-and-earlier"><h3>0.14 및 이전 버전</h3><ul><li>폴리곤 모드</li><li>파트 간 불리언</li><li>화면 이동 및 확대/축소 키가 다시 정상 작동합니다</li><li>의복과 Cloth</li></ul><span>전체 변경 사항 →</span></a>
         </div>
@@ -390,7 +390,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>다운로드</h2>
-        <p class="section-lede">버전 0.16.19. 모든 빌드는 <a href="https://github.com/islandmed/SculptForge/releases/latest">최신 GitHub 릴리스</a>에서 SHA-256 체크섬과 함께 제공됩니다. 평생 무료이며, <a href="support.html">멤버십</a>에 가입하면 얼리 빌드(SculptForge 2027부터 각 릴리스 약 2주 먼저 이용), 멤버 요청, 로드맵 투표, 크레딧 등재 혜택이 추가됩니다.</p>
+        <p class="section-lede">버전 0.16.22. 모든 빌드는 <a href="https://github.com/islandmed/SculptForge/releases/latest">최신 GitHub 릴리스</a>에서 SHA-256 체크섬과 함께 제공됩니다. 평생 무료이며, <a href="support.html">멤버십</a>에 가입하면 얼리 빌드(SculptForge 2027부터 각 릴리스 약 2주 먼저 이용), 멤버 요청, 로드맵 투표, 크레딧 등재 혜택이 추가됩니다.</p>
         <div class="downloads">
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe">
             <strong>Windows</strong><span>10 / 11 · 설치 프로그램(.exe)</span></a>
@@ -418,7 +418,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <p class="fine">각 버튼을 누르면 최신 버전이 다운로드됩니다. <a href="https://github.com/islandmed/SculptForge/tree/main/install#install-sculptforge">전체 다운로드</a>(ARM64, 명령어 한 줄 설치) · macOS에서는 <code>brew install --cask islandmed/tap/sculptforge</code>도 가능 · <a href="https://github.com/islandmed/SculptForge/releases">이전 버전</a>.</p>
         <p class="fine">인터페이스는 English, Deutsch, Español, Français, Italiano, Português (Brasil), 日本語, 한국어, Русский, 简体中文, 繁體中文을 지원합니다(편집 &gt; 환경설정 &gt; 인터페이스 &gt; 언어. SculptForge가 지원하는 경우 컴퓨터의 언어로 자동 시작됩니다). <a href="../getting-started-ja.html" hreflang="ja" lang="ja">日本語のはじめ方</a>.</p>
         <p class="fine"><strong>Android용 SculptForge는 Google Play 출시를 준비 중입니다. 스토어 페이지가 공개되기 전까지는 Google Play에서 다운로드할 수 있는 것이 없습니다.</strong></p>
-        <p class="fine">패키지 관리자: Homebrew는 이용 가능하며, winget과 Omarchy는 심사 중입니다. AUR 패키지는 준비되었으나 아직 게시되지 않았고, apt 및 dnf 저장소는 구축 중입니다. 현황: <a href="../guide/installing.html">설치 가이드</a>.</p>
+        <p class="fine">패키지 관리자: Homebrew와 winget은 이용 가능하며, Omarchy는 심사 중입니다. AUR 패키지는 준비되었으나 아직 게시되지 않았고, apt 및 dnf 저장소는 구축 중입니다. 현황: <a href="../guide/installing.html">설치 가이드</a>.</p>
         <p class="fine">빌드에 아직 코드 서명이 적용되지 않았습니다. SignPath Foundation을 통한 Windows 코드 서명을 준비 중입니다(<a href="../code-signing.html">코드 서명 정책</a>).</p>
         <p class="fine">macOS에서는 처음 실행할 때 앱을 우클릭하고 <em>열기</em>를 선택하세요. Windows에서 SmartScreen이 표시되면 <em>추가 정보 → 실행</em>을 선택하세요. <a href="https://github.com/islandmed/SculptForge#building">소스에서 직접 빌드</a>할 수도 있습니다.</p>
       </div>

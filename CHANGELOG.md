@@ -6,6 +6,91 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.23] - 2026-12-22
+
+### Added
+- **Voxel Remesh Resolution** (Tool > Remesh) goes from 4 to 4096 (was 32 to 4096; `remesh resolution=` and the
+  command bar `remesh 12` too). 4 to 16 make a small closed mesh to start a sculpt from. The slider has its own first
+  stretch for 4 to 31, four buttons under it jump to **Coarse** (16), **Medium** (200), **Fine** (512) and **Very
+  fine** (1024), Ctrl+click or a double-click types an exact value and **Medium** puts the default, 200, back. The
+  triangle estimate under the slider and the memory line above 512 are unchanged. <!-- queue: 1583547652895801384 -->
+
+### Changed
+- Voxel Remesh on an open Part (one with holes or torn edges) closes wide gaps in proportion to the Resolution, so at
+  Resolutions below 96 it closes wide gaps less than before and a Part no longer comes out as a box. The default
+  Resolution is unchanged.
+- Live mode: a file name without a folder now always means the project folder.
+
+### Fixed
+- The Windows install command (`irm .../install.ps1 | iex`) works in Windows PowerShell again: it stopped with "is not
+  in SHA256SUMS.txt" because it read the checksum file as bytes. Every download is still checked before it is
+  installed.
+- Store builds: with the app bought and a monthly member signed in, Purchase and restore thanked the owner and, below
+  it, still said "try it free or own it with one payment". An owner no longer sees that line, nor the ones asking to
+  go online to keep the app unlocked.
+- **Quad Remesh** with Symmetry at a high Target (a 2.8M-triangle sculpt to 1.4M quads) could leave holes or slits
+  across the middle: where the layout missed the symmetry plane, the half's edge bit into the surface and the mirror
+  image left a gap. Those bites are now closed at any size, in Quad Remesh 2 and the Legacy method; Legacy also no
+  longer caps a whole half across the middle (an open neck at a fine Target). A model with openings of its own keeps
+  those. Reported by rand_gogh on Discord.
+
+### Security
+- **Live mode** (Preferences > AI > Let AI tools control this window, off by default): an AI tool you had approved could
+  read or replace files outside the project folder, and replace files inside it, without the app asking first. The app
+  now works out the full path before it checks, asks and runs a command, asks before replacing a file or going outside
+  the project folder and the files you picked, and asks when it isn't sure. Affects 0.11.4 to 0.16.22 with live mode
+  turned on. We know of no case where this happened. If you use live mode, please update.
+
+## [0.16.22] - 2026-12-22
+
+### Added
+- **Material library (slice 1)**: Lit Sphere materials are now made by a procedural generator (a small set of numbers
+  per look, deterministic), and the built-in list grows from 8 to about 60 looks in eight families (Clay & sculpt,
+  Skin, Wax gel & jade, Ceramic & plastic, Metals, Toon & ink, Reading aids, Stylised). The first eight keep their
+  exact pixels so projects look the same. The Material list and the Library's Material tab gain a **Search looks**
+  field, family headings and **Favourites** (right-click or hold a look > Add to favourites; saved with the
+  preferences).
+
+### Changed
+- Nothing a user sees: a Google Play upload never sends waiting store changes for review unless a person typed that it
+  may.
+- Nothing a user sees: UI tests show a fixed release's What's New cards, so a new release's notes cannot break one;
+  one test opens the cards of the release being built, at four window sizes.
+
+### Fixed
+- The Library has its close button again (the x at the right end of its header), and in the 2027 layout the Tool Shelf
+  starts below the open Library instead of hiding under it.
+- A **Parametric Head** project saved before **Sculpt It** now keeps its slider values: it reopens with the sliders
+  live and where you left them. Before, the panel showed every slider at 0 and the first drag replaced your face.
+  Heads saved by 0.16.17 to 0.16.21 have no stored values and open as ordinary meshes, so nothing overwrites them.
+
+### Security
+- The plugin sandbox engine is updated with upstream's security fixes (part of #281).
+
+## [0.16.21] - 2026-12-21
+
+### Added
+- The 2027 bar's **More** holds **Dynamic** (dynamic topology) beside **Detail**, each with a star that puts it on the
+  bar.
+
+### Changed
+- Nothing a desktop user sees: store builds ask the member sign-in service less often when you switch between apps.
+
+### Fixed
+- 2027 interface: **Add to the top shelf** put the item at the end of the tool row, behind its **Options** button, and
+  the status line still said "Added to the shelf"; adding to the left shelf or the brush row, which this layout folds,
+  landed out of sight too. An added item now goes where it shows, flashes, an item already there moves instead of
+  being added twice, and the status line names the shelf (or the button it is under, or why it does not show).
+- 2027 interface: **Solo** was hidden inside the **View** button; it is a button of its own on the view rail again.
+- With the Blender or Maya keys, the Brush palette still said **Invert (Alt)** and the Add / Sub help said Alt flips a
+  stroke; both now name Ctrl, the key those styles invert with.
+- Android: your sculpt is saved the moment you switch away from the app and comes back as it was, even when Android
+  closed the app meanwhile; coming back also checks your membership again.
+- Store builds: buying the app shows right away, also when the store was being asked at that moment, and the open
+  window says so.
+- Nothing a desktop user sees: store builds keep saying "Not finished yet" when their purchase window is closed and
+  opened again while the store's own window is open, and name the store without the English "the" in other languages.
+
 ## [0.16.20] - 2026-12-21
 
 ### Fixed

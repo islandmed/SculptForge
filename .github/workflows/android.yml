@@ -20,7 +20,7 @@ on:
       - 'src/app/main.cpp'
       - 'CMakeLists.txt'
       - 'cmake/**'
-    tags: ['v*'] # (a tag push ignores the paths filter above)
+    tags: ['v*', '!v*-signtest*'] # (a tag push ignores the paths filter above; -signtest tags exist only for release.yml's mac_sign_test)
   schedule:
     - cron: '17 9 * * *' # daily on main: any change to the shared code that breaks the Android build shows the next day
   workflow_dispatch:
@@ -116,8 +116,8 @@ jobs:
         # (a release tag: unsigned, for android-release-sign; every other run: the tester APK with the debug key). Always the members'
         # APK (--members: member sign-in is its gate): no APK without the gate, not even a CI artifact (owner 12-05/12-06).
         run: scripts/android-build.sh --members --abi ${{ matrix.abi }} --out build-android/${{ matrix.abi }} ${{ startsWith(github.ref, 'refs/tags/v') && '--unsigned' || '' }} | tee apk-path.txt
-      - name: Compiler cache (save)
-        if: always()
+      - name: Compiler cache (save; main only)
+        if: always() && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
@@ -211,8 +211,8 @@ jobs:
         run: |
           scripts/android-build.sh --play --abi arm64-v8a --abi x86_64 --out build-android/store | tee aab-path.txt
           scripts/android-build.sh --store --abi arm64-v8a --abi x86_64 --out build-android/store | tee apk-path.txt
-      - name: Compiler cache (save)
-        if: always()
+      - name: Compiler cache (save; main only)
+        if: always() && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache

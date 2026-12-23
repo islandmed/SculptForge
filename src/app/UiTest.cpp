@@ -189,7 +189,7 @@
 //                            user library), library_files (.sfbrush files in it; UI tests get an empty
 //                            one in --ui-out/brush-library), ui_config (1 once ui.json is written: the preferences save themselves, or Save Layout),
 //                            selection_pressed (a Ctrl+Shift press waits to be a click or a drag), console_open, command_palette_open, customize, shelves_visible,
-//                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), left_handed, right_tray_drawn_w / left_tray_drawn_w / right_tray_x / left_tray_x (as drawn, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, touch_layout, dropdown_clearance (window px under the open drop-down's bottom edge), title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other),  timeline_covers_windows (floating windows the Timeline strip is drawn over), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items / offscreen_items@SCOPE (past the window edge; @##render_bridge: that window only), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
+//                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), left_handed, right_tray_drawn_w / left_tray_drawn_w / right_tray_x / left_tray_x (as drawn, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, touch_layout, dropdown_clearance (window px under the open drop-down's bottom edge), title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other),  timeline_covers_windows (floating windows the Timeline strip is drawn over), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items / offscreen_items@SCOPE (past the window edge; @##render_bridge: that window only), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), shelf_flash_seen (the item just added to a shelf: 1 in sight, 2 behind More / Options / View, 3 not shown), left_tray / right_tray (palettes in
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
@@ -392,7 +392,7 @@
 //                            resume secret the window sent (kept across close, as the attach process keeps it)
 //   ai_client expect TEXT [S]   wait until a reply holding TEXT has come (default 10 s)
 //   ai_client close          disconnect
-//   values: ai_link_state (0 off, 1 listening, 2 waiting for approval, 3 connected, 4 asking), ai_client_lines,
+//   values: ai_link_unknown_files, ai_link_state (0 off, 1 listening, 2 waiting for approval, 3 connected, 4 asking), ai_client_lines,
 //                            undo_ai (1: the next undo step is labelled "AI: ..."), ai_session_allowed (the kinds
 //                            of step allowed for this link)
 //                            (tools/guide/update_shortcuts.py puts it into docs/guide/shortcuts.md)
@@ -598,6 +598,7 @@
 #include "core/Timeline.h"
 #include "io/BridgeProtocol.h"
 #include "io/ObjIO.h"
+#include "link/AiFiles.h"
 #include "link/AiLink.h"
 #include "link/HttpServer.h"
 
@@ -1872,6 +1873,11 @@ double Demo::query(const std::string& name, bool& known) const {
             }
         return conflicts;
     }
+    if (name == "ai_link_unknown_files") { // (link/AiFiles.h)
+        const std::vector<std::string> unknown = link::unknownFileParams(app_.commands_);
+        for (const std::string& u : unknown) std::fprintf(stderr, "not in link/AiFiles.cpp: %s\n", u.c_str());
+        return double(unknown.size());
+    }
     if (name == "ai_link_state") return double(app_.aiLinkStateValue()); // live mode (PanelAiLink.cpp)
     if (name == "ai_session_allowed") return double(app_.aiLinkSessionAllowedCount());
     if (name == "ai_client_lines") return g_aiClient ? double(g_aiClient->count()) : 0.0;
@@ -1997,6 +2003,8 @@ double Demo::query(const std::string& name, bool& known) const {
         for (int i = builtinLitSphereCount(); i < litsphereCount(); ++i) n += isLitSphereListed(i) ? 1 : 0;
         return double(n);
     }
+    if (name == "favourite_materials") return double(app_.uiPrefs_.favouriteMaterials.size());
+    if (name == "builtin_looks") return double(builtinLitSphereCount());
     if (name == "material_custom") return isCustomLitSphere(app_.renderSettings_.litsphere) ? 1.0 : 0.0;
     if (name == "litsphere_files") {
         int n = 0;
@@ -2066,6 +2074,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "focus_mode") return app_.layout_.focusMode ? 1.0 : 0.0; // Shift+Tab / View > Hide all panels
     if (name == "focus_hint_seen") return app_.layout_.focusHintSeen ? 1.0 : 0.0;
     if (name == "shelves_hidden") return double(app_.layout_.shelvesHidden); // bits: 1 top, 2 left, 4 right, 8 bottom
+    if (name == "shelf_flash_seen") return double(app_.shelfFlash_.seen); // the item just added to a shelf: 1 in sight, 2 behind More / Options / View, 3 not shown
     if (name == "header_strips") return double((app_.shell_.topInHeader ? 1 : 0) + (app_.shell_.railInHeader ? 2 : 0)); // the 2027 panel header
     if (name == "left_tray") return app_.layout_.leftTrayOpen ? double(app_.layout_.leftTray.size()) : -1.0;
     if (name == "right_tray") return app_.layout_.rightTrayOpen ? double(app_.layout_.rightTray.size()) : -1.0;
@@ -2893,6 +2902,8 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(shell::pickerTile(ImGui::GetMainViewport()->Size.x / std::max(app_.uiScale_, 0.01f)));
     if (name == "picker_open") return pickerOpen() ? 1.0 : 0.0; // a brush / stroke / alpha / material picker is showing
     if (name == "sort_overflow") return std::round(double(PickerUi::sortOverflow())); // last Sort button past its window edge, px
+    if (name == "library_y0") return std::round(double(app_.libraryBrowser_.shownMin().y)); // the strip as drawn, window px (0: not shown)
+    if (name == "library_y1") return std::round(double(app_.libraryBrowser_.shownMax().y));
     if (name == "library_tile") return double(app_.layout_.libraryTile);
     if (name == "library_rows") return double(app_.layout_.libraryRows);
     if (name == "timeline_height") return std::round(double(app_.timelineStripH_ / std::max(app_.uiScale_, 0.01f)));
@@ -5924,7 +5935,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::AppFinish: {
         run([this, verb = found->second] {
             app_.projectTest_ = true;
-            if (verb == StepVerb::AppBackground) app_.saveForBackground();
+            if (verb == StepVerb::AppBackground) {
+#ifndef SF_IOS // SDL's own call, as Android's pause makes it: it reaches the app only through its watcher (AppLifecycle.cpp). (Not
+                // the WillEnter one: it marks the window minimised and drops the keyboard focus, which a shared --ui-serve window would keep.)
+                SDL_OnApplicationDidEnterBackground();
+#else
+                app_.saveForBackground();
+#endif
+            }
             else if (verb == StepVerb::AppTick) app_.tickProject(0.0f);
             else app_.finishProject();
             app_.projectTest_ = false;
@@ -5933,7 +5951,16 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::AppForeground: {
+#ifndef SF_IOS // (as Android's resume: the watcher, then the loop does the rest, AppLifecycle.cpp). Pushed, not SDL_OnApplicationDid-
+        // EnterForeground: that one also gives the window keyboard focus and a RESTORED event, which on CI's window systems ate the next click.
+        run([] {
+            SDL_Event e{};
+            e.type = SDL_EVENT_DID_ENTER_FOREGROUND;
+            SDL_PushEvent(&e); // (watchers first, as SDL's own call; the queued copy reaches only the iPad's dispatchEvent)
+        });
+#else
         run([this] { app_.setPerfSessionAsleep(false), app_.storeForeground(true); });
+#endif
         wait(1.2f); // (the stand-in answers on the next poll, twice a second)
         break;
     }

@@ -35,6 +35,7 @@ ui_e2e_prefs_*              io
 ui_e2e_quit_*               ai
 e2e_quit_*                  ai
 e2e_record_clip            io
+ui_autosave_*               io
 ui_e2e_*                    sculpt
 ui_cloth*                   cloth
 ui_garment*                 cloth
@@ -136,6 +137,7 @@ ui_alternate_smooth         sculpt
 ui_shift_smooth_*           sculpt
 ui_smooth_option_tags       sculpt
 ui_smooth_dense_strength    sculpt
+ui_smooth_draft_*           sculpt
 ui_big_mesh_tip             sculpt
 ui_brush_*                  sculpt
 ui_builtin_presets          sculpt
@@ -224,6 +226,7 @@ sbom                        site
 stale_tree                  site
 test_hook_guard*            site
 first_five_budget           ui
+py39_syntax*               site
 apt_retry                   site
 *                           site
 

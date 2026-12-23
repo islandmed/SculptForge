@@ -703,8 +703,13 @@ void App::drawPalette_Brush() {
     ImGui::Checkbox(tr("Front faces only"), &frontFacesOnly_);
     ui::HelpAction(*this, "draw.front_faces");
     ImGui::SameLine();
-    ImGui::Checkbox(tr("Invert (Alt)"), &invertToggle_);
-    ui::HelpText("Invert", "Alt", "Brushes subtract instead of add. Holding Alt flips it for one stroke.", "Brush");
+    // The key the active style inverts with (chet9999, 12-21: the Blender keys on, the tooltips named the Classic ones): Ctrl in Blender's and Maya's.
+    const bool ctrlInverts = this->ctrlInverts();
+    ImGui::Checkbox((std::string(tr(ctrlInverts ? "Invert (Ctrl)" : "Invert (Alt)")) + "##draw.invert").c_str(), &invertToggle_);
+    ui::HelpText("Invert", ctrlInverts ? "Ctrl" : "Alt",
+                 ctrlInverts ? "Brushes subtract instead of add. Holding Ctrl flips it for one stroke."
+                             : "Brushes subtract instead of add. Holding Alt flips it for one stroke.",
+                 "Brush");
     ui::Checkbox("Connected only##draw.connected_only", &uiPrefs_.connectedOnly);
     ui::HelpAction(*this, "draw.connected_only");
     ImGui::SameLine();
@@ -1538,7 +1543,7 @@ void App::drawPalette_Tool() {
             ui::HelpAction(*this, "geometry.remesh");
         }
         ImGui::SameLine();
-        drawVoxelResolution(); // the slider (32-4096) and the estimate under it (PanelRetopo.cpp)
+        drawVoxelResolution(); // the slider (4-4096) and the estimate under it (PanelRetopo.cpp)
         if (voxelRemesh_) {
             if (ImGui::Button(tr("Cancel##voxelremesh"), ImVec2(half, 0))) voxelRemesh_->cancel->store(true);
             ui::HelpText("Cancel", nullptr, "Stop the remesh; the Part stays as it is.", "Tool > Remesh");

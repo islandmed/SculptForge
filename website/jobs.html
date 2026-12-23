@@ -70,6 +70,8 @@
     .job-where { color: var(--muted); font-size: 0.93rem; overflow-wrap: anywhere; }
     .job time { color: var(--muted); font-size: 0.88rem; text-align: right; font-variant-numeric: tabular-nums; }
     .tag { display: inline-block; font-size: 0.75rem; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--text); margin-left: 4px; }
+    .tag-new { color: var(--accent-2); border-color: var(--accent-2); font-weight: 600; margin-left: 8px; vertical-align: 1px; }
+    .jobs-bar label.check-new { color: var(--text); }
     .job-empty, .jobs-none { color: var(--muted); padding: 24px 4px; }
     .jobs-about { color: var(--muted); font-size: 0.93rem; max-width: 52em; margin-top: 36px; }
     .jobs-about p { margin: 0 0 10px; }
@@ -125,6 +127,7 @@
           <select id="region" aria-label="Region"><option value="">All regions</option><!-- jobs:regions --><option value="North America">North America (6)</option><option value="Latin America">Latin America (1)</option><option value="UK/Ireland">UK/Ireland (1)</option><option value="Europe">Europe (5)</option><option value="Middle East/Africa" disabled>Middle East/Africa (0)</option><option value="India" disabled>India (0)</option><option value="Greater China">Greater China (5)</option><option value="Japan" disabled>Japan (0)</option><option value="Korea">Korea (2)</option><option value="Southeast Asia">Southeast Asia (2)</option><option value="Oceania" disabled>Oceania (0)</option><!-- /jobs:regions --></select>
           <select id="sector" aria-label="Sector"><option value="">All sectors</option><!-- jobs:sectors --><option value="games">Games (22)</option><option value="film-vfx" disabled>Film &amp; VFX (0)</option><option value="animation" disabled>Animation (0)</option><option value="collectibles" disabled>Collectibles &amp; toys (0)</option><option value="3d-printing" disabled>3D printing (0)</option><option value="jewelry" disabled>Jewelry (0)</option><option value="medical-dental" disabled>Medical &amp; dental (0)</option><option value="product-viz" disabled>Product visualization (0)</option><option value="ar-vr" disabled>AR/VR &amp; 3D tech (0)</option><option value="advertising" disabled>Advertising &amp; CGI (0)</option><option value="archviz" disabled>Architectural visualization (0)</option><option value="outsourcing" disabled>Outsourcing (0)</option><!-- /jobs:sectors --></select>
           <select id="role" aria-label="Role"><option value="">All roles</option><!-- jobs:roles --><option value="character">Character &amp; creature (9)</option><option value="environment">Environment (7)</option><option value="prop" disabled>Props &amp; hard surface (0)</option><option value="print" disabled>Sculptor, figures &amp; print (0)</option><option value="cad" disabled>Jewelry &amp; dental CAD (0)</option><option value="generalist">3D artist &amp; modeler (6)</option><!-- /jobs:roles --></select>
+          <label class="check check-new"><input type="checkbox" id="fresh"> New this week (<!-- jobs:new -->0<!-- /jobs:new -->)</label>
           <label class="check"><input type="checkbox" id="remote"> Remote</label>
           <label class="check"><input type="checkbox" id="contract"> Contract or freelance</label>
         </form>
@@ -161,7 +164,7 @@
           <p>Listings come from the public job feeds companies publish for their own careers pages. We show the title as
             published, the company, the place and the date, and link to the original posting: apply there.</p>
           <p>A role leaves
-            this page when its posting closes or after <!-- jobs:maxage -->90<!-- /jobs:maxage --> days. SculptForge
+            this page when its posting closes or after <!-- jobs:maxage -->30<!-- /jobs:maxage --> days. "New" marks roles we first saw in the last <!-- jobs:newdays -->7<!-- /jobs:newdays --> days. SculptForge
             isn't affiliated with these companies.</p>
           <p>Hiring sculptors or 3D modelers, or is a studio missing? Tell us on the
             <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a>.</p>
@@ -204,7 +207,7 @@
     (() => {
       const $ = (id) => document.getElementById(id);
       const rows = [...document.querySelectorAll('#jobs .job')];
-      const ids = ['q', 'region', 'sector', 'role', 'remote', 'contract'];
+      const ids = ['q', 'region', 'sector', 'role', 'fresh', 'remote', 'contract'];
       const val = (id) => $(id).type === 'checkbox' ? ($(id).checked ? '1' : '') : $(id).value.trim();
       function apply() {
         const f = Object.fromEntries(ids.map((id) => [id, val(id)]));
@@ -213,12 +216,13 @@
         for (const li of rows) {
           const d = li.dataset;
           const ok = (!f.region || d.regions.split('|').includes(f.region)) && (!f.sector || d.sector === f.sector) &&
-            (!f.role || d.role === f.role) && (!f.remote || d.remote === '1') && (!f.contract || d.contract === '1') &&
+            (!f.role || d.role === f.role) && (!f.fresh || d.new === '1') && (!f.remote || d.remote === '1') && (!f.contract || d.contract === '1') &&
             (!q || li.textContent.toLowerCase().includes(q));
           li.hidden = !ok;
           n += ok;
         }
         $('shown').textContent = n;
+        $('fresh').disabled = !document.querySelector('#jobs .job[data-new="1"]');
         $('none').hidden = n > 0 || rows.length === 0;
         const h = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
         history.replaceState(null, '', h ? '#' + h : location.pathname);

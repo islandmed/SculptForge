@@ -184,6 +184,68 @@ PROMOTE_LOCK="$(git rev-parse --git-common-dir)/sf-promoting"
 # Staging holds main the same way while it runs (sf-staging, same format): the queue's auto-merges and site-lane pushes
 # wait for it, so a green stage doesn't end in "main moved" (0.11.14: a queue.html edit restarted the stage).
 STAGING_LOCK="$(git rev-parse --git-common-dir)/sf-staging"
+# Releases go out in batches (owner 12-21): no stage and no new tag of any version, hotfixes and betas too, without input's go for that
+# version. The go is a file input writes, one line "input: <why>"; nobody else writes it. A stage asks before the locks and hold-main, step
+# tag again (a bump landed with --only bump --staged, or a beta, never went through --stage). SF_BATCH_GO: the folder (tests).
+# A go is good for one staged commit (12-22: a second cut of 0.16.22 started from a go its stage had already used). Right before the push
+# to staging it moves to used/X.Y.Z and gets "staged: <sha> <date>"; a restage appends, nothing is ever overwritten. The commit staged
+# last may be staged again and tagged with that record; any other commit needs a new go. Without a stage the tag uses the go up
+# ("tagged: <sha>"). Input withdraws a go by deleting the file, used or not.
+BATCH_GO=${SF_BATCH_GO:-$HOME/Work/.sf/state/batch-go}
+go_unused() { grep -qE '^input: *[^ ]' "$BATCH_GO/$V" 2>/dev/null; }
+go_last() { sed -nE 's/^(staged|tagged): ([0-9a-f]{40,64})( .*)?$/\2/p' "$BATCH_GO/used/$V" 2>/dev/null | tail -1 || true; } # the commit the used go stands for
+go_refuse() { # go_refuse SHA
+    local last
+    last=$(go_last)
+    if [ -n "$last" ]; then
+        printf '%s\n' "no go for $V at ${1:0:8}: input's go was used for ${last:0:8} ($BATCH_GO/used/$V), and another commit needs a new one" \
+            "  stage or tag ${last:0:8} itself, or ask input for a new go ($BATCH_GO/$V)" >&2
+    else
+        printf '%s\n' "no go for $V: releases go out in batches, when input says so ($BATCH_GO/$V is missing or has no \"input: <why>\" line; input withdraws a go by deleting it, there or in used/)" \
+            "  approved branches keep landing on main without a release; ask input (a crash, lost work, a security hole or a store blocker can't wait)" >&2
+    fi
+}
+# go_use SHA WORD: uses the go up for SHA (WORD: staged or tagged). Fails, with the reason, when there is none for SHA or it can't be written down.
+# merge-queue.sh calls it through before_staging_push, so it prints and returns, never exits.
+go_use() {
+    local used="$BATCH_GO/used/$V" new
+    if go_unused; then
+        new="$used.new.$$"
+        { mkdir -p "$BATCH_GO/used" && mv "$BATCH_GO/$V" "$new" && { [ ! -s "$used" ] || [ -z "$(tail -c1 "$used")" ] || echo >> "$used"; } &&
+            cat "$new" >> "$used" && { [ -z "$(tail -c1 "$used")" ] || echo >> "$used"; } && rm -f "$new"; } ||
+            { echo "input's go for $V could not be moved to $used: fix that folder$([ ! -e "$new" ] || echo ", then mv $new $BATCH_GO/$V")" >&2; return 1; }
+    elif [ "$(go_last)" != "$1" ]; then
+        go_refuse "$1"; return 1
+    fi
+    printf '%s: %s %s\n' "$2" "$1" "$(date '+%F %H:%M')" >> "$used" && [ "$(go_last)" = "$1" ] ||
+        { echo "$used could not be written: ${1:0:8} is not on record as $2" >&2; return 1; }
+}
+before_staging_push() { go_use "$1" staged; } # exported to scripts/merge-queue.sh
+# go_landed SHA: while an earlier version was promoted, main got its paperwork, and the queue landed SHA merged with that (checked there:
+# paperwork only). Main, which the promote tags, is then that merge: on record too, after the same check. A branch landed on top is refused.
+go_landed() {
+    local c
+    git fetch -q origin main && c=$(git rev-parse origin/main) || { echo "origin/main could not be read" >&2; return 1; }
+    [ "$c" != "$1" ] && [ "$(git rev-parse -q --verify "$c^1")" = "$1" ] && git rev-parse -q --verify "$c^2" >/dev/null || return 0
+    python3 tools/release/paperwork_only.py --post-tag "$1" "$c" >&2 ||
+        { echo "main ${c:0:8} is a merge on the staged ${1:0:8} that brings more than release paperwork (above)" >&2; return 1; }
+    printf 'staged: %s %s (%s + the paperwork main got meanwhile)\n' "$c" "$(date '+%F %H:%M')" "${1:0:8}" >> "$BATCH_GO/used/$V" && [ "$(go_last)" = "$c" ] ||
+        { echo "$BATCH_GO/used/$V could not be written" >&2; return 1; }
+}
+stage_go() { # before the locks: an unused go, or a restage of the commit staged last (go_use asks again at the push)
+    local head
+    if go_unused; then echo "   go for $V: $(grep -m1 -E '^input: ' "$BATCH_GO/$V")"; return; fi
+    head=$(git rev-parse HEAD)
+    [ -z "$HOTFIX" ] || head=$(git rev-parse -q --verify "refs/heads/hotfix/$V" || echo "$head")
+    [ "$(go_last)" = "$head" ] || { go_refuse "$head"; exit 2; }
+    echo "   go for $V: used for ${head:0:8}, which is staged again"
+}
+tag_go() { # tag_go SHA: the commit staged last, or an unused go for a commit that was never staged and then replaced
+    if [ "$(go_last)" = "$1" ]; then echo "   go for $V: used for ${1:0:8}"; return; fi
+    go_unused && ! grep -qE "^staged: $1( |\$)" "$BATCH_GO/used/$V" 2>/dev/null || { go_refuse "$1"; exit 2; }
+    echo "   go for $V: $(grep -m1 -E '^input: ' "$BATCH_GO/$V")"
+}
+[ $MODE != stage ] || stage_go
 if [ $MODE != stage ] && [ -z "$STAGED" ]; then
     echo "$$ $(cut -d' ' -f22 /proc/$$/stat 2>/dev/null || echo 0) $V" > "$PROMOTE_LOCK"
     trap 'rm -rf "$work"; [ "$(cut -d" " -f1 "$PROMOTE_LOCK" 2>/dev/null)" = $$ ] && rm -f "$PROMOTE_LOCK"' EXIT
@@ -975,6 +1037,7 @@ signpath_watch() {
         sleep 90
     done
 }
+NOTES_TESTS='discord_announce|android_fastlane_changelog|guide_|ui_whats_new|ui_guide|ui_quick_tour|ui_touch_dismiss|ui_touch_phone_cards|release_|tour_|marks'
 step_stage() {
     local sha c with=${STAGE_WITH-}
     sha=$(git rev-parse HEAD)
@@ -1011,18 +1074,43 @@ step_stage() {
             reused=""
         fi
     fi
+    # The tests that read the release's own words, on the PC before anything is pushed: 0.16.20's one What's New card broke a UI test and
+    # the stage said so only after 100 minutes of CI. Also when the full PC suite is reused above (that run had the notes unwritten).
+    # A hotfix ran T0 full on its head. STAGE_NOTES_TEST: another command, or empty for none; an empty STAGE_WITH (tests) means none
+    # too, a STAGE_WITH that names a suite does not. An unreachable PC (exit 3) goes on.
+    local notes=${STAGE_NOTES_TEST-} nrc=0
+    if [ -z "${STAGE_NOTES_TEST+x}" ] && [ -n "${STAGE_WITH-default}" ] && [ -z "$HOTFIX" ] && [ -x "$HOME/Work/.sf/pc.sh" ]; then
+        notes="$HOME/Work/.sf/pc.sh . -R '^($NOTES_TESTS)'"
+    fi
+    if [ -n "$notes" ]; then
+        echo "   the release's own words first: $notes" >&2
+        SF_PC_PRIO=1 bash -c "$notes" || nrc=$?
+        [ $nrc = 0 ] || [ $nrc = 3 ] || die "a test of What's New, the guide or the release notes failed (above); nothing was pushed" "fix the text or the test in the batch, then $(resume stage)"
+        [ $nrc = 0 ] && ok "What's New, guide and release tests passed on ${sha:0:8}" || printf '   warning: %s\n' "the PC is unreachable: What's New, guide and release tests run with the full suite"
+    fi
     # The release's own suite goes first on the PC (pc.sh priority lane), not behind benches (0.11.14 waited for one).
     # A failed staging CI run gets one rerun of its failed jobs (merge-queue.sh wait_ci calls the exported infra_retry); a PC test that
     # failed, then passed on run.py's rerun is logged below. Red twice stays red, named.
     export REPO V; export -f infra_retry infra_rerun flaky_note run_failed_where server_error gh_watch
     local mq_rc=0 t
-    SF_STAGE_CI_REUSED=$reused SF_PC_PRIO=1 "${MERGE_QUEUE:-scripts/merge-queue.sh}" staging ${hot[@]+"${hot[@]}"} ${with:+--with "$with"} "$sha" || mq_rc=$?
+    # Input's go is used up by the merge queue right before its push (before_staging_push): what stops earlier has used nothing.
+    # A hotfix checkout has its base tag's merge-queue.sh, and up to v0.16.22 that one never asks: the go is used up here, before it pushes.
+    local mq=${MERGE_QUEUE:-scripts/merge-queue.sh}
+    if grep -q before_staging_push "$mq"; then
+        export BATCH_GO; export -f before_staging_push go_use go_unused go_last go_refuse
+    else
+        go_use "$sha" staged || die "${sha:0:8} has no go from input, or it could not be written down (above); nothing was pushed" "$(resume stage)"
+    fi
+    SF_STAGE_CI_REUSED=$reused SF_PC_PRIO=1 "$mq" staging ${hot[@]+"${hot[@]}"} ${with:+--with "$with"} "$sha" || mq_rc=$?
+    export -n BATCH_GO; export -fn before_staging_push go_use go_unused go_last go_refuse
     local why   # (run.py: "flaky: NAME passed after retry (<the first failure's line>)")
     for t in $(sed -n 's/^flaky: \([^ ]*\).*/\1/p' "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | sort -u); do
         why=$(sed -n "s/^flaky: $t passed after retry (\(.*\))\$/\1/p" "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | head -1 | tr '|' '/')
         flaky_note "$t" "PC suite, rerun${why:+: $why}"; done
     stage_flaky_summary
     [ $mq_rc = 0 ] || die "staging ${sha:0:8} is red, or main moved (above)" "fix the batch (main moved: merge origin/main), then $(resume bump)"
+    [ "$(go_last)" = "$sha" ] || go_use "$sha" staged || die "${sha:0:8} is not on record as staged with input's go (above)" "$(resume stage)"
+    [ -n "$HOTFIX" ] || go_landed "$sha" || die "main's commit is not on record as staged with input's go (above)" "fix what it names, then $(resume stage)"
     if [ -n "$HOTFIX" ]; then
         ok "staging is the hotfix head ${sha:0:8} ($V); main did not move; packages.yml is building its packages on the staging push"
         mkdir -p "$HOTFIX_STATE" && printf 'version: %s\nsha: %s\nbase: %s\npicks: %s\nrecord: %s\nstaged: %s\n' \
@@ -1147,6 +1235,7 @@ step_tag() {
     if gh api "repos/$REPO/git/ref/tags/$T" >/dev/null 2>&1; then ok "$T is already pushed"; return; fi
     local sha
     sha=$(git rev-parse HEAD)
+    tag_go "$sha"
     if [ -n "$HOTFIX" ]; then # the tag goes on exactly the staged hotfix head, which is staging (main did not move)
         git fetch -q origin staging || die "no staging branch on origin" "$(stage_fix)"
         [ "$sha" = "$(git rev-parse origin/staging)" ] || die "HEAD ${sha:0:8} is not origin/staging $(git rev-parse --short origin/staging)" "staging moved (a train staged since?): stage the hotfix again: $(MODE_FLAG=" --stage --hotfix" resume stage)"
@@ -1161,6 +1250,7 @@ step_tag() {
     fi
     confirm "Tag $T at $(git log -1 --format='%h %s' "$sha") and push it? This publishes SculptForge $V${PRE:+ for members, in $INSIDERS_REPO}." ||
         die "not confirmed" "run again and answer y (or YES=1) once the owner has said ship it for $V"
+    [ "$(go_last)" = "$sha" ] || go_use "$sha" tagged || die "input's go for $V could not be used up (above)" "fix it, then $(resume tag)"
     git rev-parse -q --verify "refs/tags/$T" >/dev/null || git tag "$T" "$sha"
     gitp push -q origin "$T" || die "pushing $T failed" "git push origin $T (check gh auth status)"
     ok "pushed $T"
@@ -2048,22 +2138,32 @@ release_signing_note() {
            echo "             say so in the release notes and #announcements (\"the Windows build of $V is not code-signed\"); the next release signs again" ;;
     esac
 }
-# mac_signing_line: the Release run's mac-sign job leaves a notice (check-run annotation "macOS signing"): "macOS: Developer ID +
-# notarized" or "macOS: ad-hoc (no Developer ID secret)"; empty if the job didn't run (yet).
+# mac_signing_line: the Release run's mac-result job leaves a notice (check-run annotation "macOS signing"): "macOS: Developer ID +
+# notarized", "macOS: ad-hoc (no Developer ID secret)" or "macOS: NOT SIGNED (signing X, notarization Y): ..." (a failure: the
+# ad-hoc .dmg shipped); empty if the job didn't run (yet).
 mac_signing_line() {
     local run jid
     run=$(gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
     [ -n "$run" ] || return 0
-    jid=$(gh run view "$run" -R "$REPO" --json jobs -q '.jobs[] | select(.name | startswith("macOS Developer ID")) | .databaseId' 2>/dev/null | head -1)
+    jid=$(gh run view "$run" -R "$REPO" --json jobs -q '.jobs[] | select(.name == "macOS signing result") | .databaseId' 2>/dev/null | head -1)
     [ -z "$jid" ] || gh api "repos/$REPO/check-runs/$jid/annotations" -q '.[] | select(.title == "macOS signing") | .message' 2>/dev/null | head -1
 }
 release_mac_note() {
-    local line
+    local line run
     line=$(mac_signing_line || true)
     case "$line" in
         "macOS: Developer ID + notarized") echo "   macOS:    Developer ID + notarized" ;;
         "macOS: ad-hoc (no Developer ID secret)") echo "   macOS:    ad-hoc (no Developer ID secret)" ;;
-        *) echo "   macOS:    signing state unknown (see job mac-sign of the Release run of $T)" ;;
+        "macOS: NOT SIGNED"*)
+            echo "   macOS:    NOT SIGNED this release (${line#macOS: NOT SIGNED }): the ad-hoc .dmg shipped"
+            echo "             fix the failed job (mac-sign or mac-notarize) of the Release run of $T; the next release signs again"
+            # the release still shipped, so nobody is waiting: wake input once with the reason (not on every status call)
+            if [ ! -e "$HOME/Work/.sf/state/mac-unsigned-woke-$T" ]; then
+                : > "$HOME/Work/.sf/state/mac-unsigned-woke-$T" 2>/dev/null || true
+                run=$(gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+                herdr agent prompt input "SculptForge $V shipped with the ad-hoc macOS .dmg: Developer ID signing or notarization failed ${line#macOS: NOT SIGNED }. Reason: the failed job of https://github.com/$REPO/actions/runs/$run (mac-sign or mac-notarize); the owner may need to act (environment testflight must accept tags v*, secrets). Not blocking the release." >/dev/null 2>&1 || true
+            fi ;;
+        *) echo "   macOS:    signing state unknown (see job mac-result of the Release run of $T)" ;;
     esac
 }
 step_status() {
