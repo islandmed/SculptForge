@@ -12,7 +12,8 @@ FILES: the changed paths, one per line. --cmake-text T: a file holding the base'
 that text names (the path itself, or relative to the CMake file's own folder, or a glob over its folder: dir/*, dir/**; a CMake file in a folder above that uses GLOB counts every file below it) still counts: CMake reads or packages it. Without
 --cmake-text a '-' path counts (fail closed). --cmake-patch P: the diff hunks of CMakeLists.txt; when EVERY changed line is a test
 registration (sculptforge_ui_test(, add_test(, set_tests_properties() or a '#' comment (or blank), CMakeLists.txt is not a platform
-path for this change; a mixed hunk, a target_sources, option() or find_package line, or no patch at all keeps it.
+path for this change. So is a further line of an add_test( or set_tests_properties( call when the hunk shows that call from its first to its
+last line and names no platform (whole_calls); a cut call, a mixed hunk, a target_sources, option() or find_package line, or no patch at all keeps it.
 Prints the platform files (first 3 per line of output are enough for a reason) and exits 0 = platform, 1 = none.
 ci.yml (job Changes) fetches this file from the pull request's BASE, like the list, so a change can't narrow it for its own run;
 ~/Work/.sf/platform-paths.sh embeds the same rule (keep the two in step: both run --self-test).
@@ -74,14 +75,72 @@ def referenced(path, parts):
     return False
 
 
+CALL = re.compile(r"^\s*(add_test|set_tests_properties)\s*\(", re.I)
+PLATFORM = re.compile(r"(?<![A-Za-z0-9])(win|win32|win64|windows|wince|msvc[0-9]*|mingw|cygwin|apple|darwin|mac|macos|osx|ios|android|linux|unix|bsd|posix"
+                      r"|platform|system|powershell|pwsh)(?![A-Za-z0-9])", re.I)
+
+
+def whole_calls(side):
+    """the indexes of a hunk side's lines that lie in an add_test( / set_tests_properties( call read from its first to its last line.
+    Anything unclear covers nothing: a call the hunk cuts, text behind its ')', a quote that spans lines, a bracket string or comment,
+    a line that names a platform in the call or above it in the hunk (an if(APPLE) around it; comments aside)"""
+    code = []
+    for ln in side:
+        if ln.count('"') % 2 or "\\" in ln or re.search(r"\[=*\[|\]=*\]", ln):
+            return set()
+        code.append(re.sub(r'"[^"]*"', lambda m: re.sub(r"[()#]", "_", m.group(0)), ln).split("#")[0])
+    covered, i = set(), 0
+    while i < len(code):
+        if not CALL.match(code[i]):
+            i += 1
+            continue
+        depth = 0
+        for j in range(i, len(code)):
+            if j > i and re.match(r"\s*[A-Za-z_]\w*\s*\(", code[j]):
+                return set()  # (another command before this one's ')')
+            for k, ch in enumerate(code[j]):
+                depth += (ch == "(") - (ch == ")")
+                if ch == ")" and depth == 0:
+                    if code[j][k + 1:].strip():
+                        return set()
+                    break
+            if depth == 0:
+                if any(PLATFORM.search(c) for c in code[:j + 1]):
+                    return covered
+                covered.update(range(i, j + 1))
+                break
+        else:
+            return covered  # (the hunk ends inside this call: it covers nothing)
+        i = j + 1
+    return covered
+
+
 def cmake_tests_only(patch):
-    """every +/- line of the CMakeLists.txt diff is a test registration or a comment (no patch = not provable)"""
+    """every +/- line of the CMakeLists.txt diff is a test registration, part of a whole one (whole_calls) or a comment (no patch = not provable)"""
     if not patch:
         return False
-    lines = patch.splitlines()
-    lines = lines[next((i for i, ln in enumerate(lines) if ln.startswith("@@")), len(lines)):]  # (a git diff's file headers come before it)
-    changed = [ln[1:] for ln in lines if ln and ln[0] in "+-"]
-    return bool(changed) and all(TEST_LINE.match(c) for c in changed)
+    hunks = []
+    for ln in patch.splitlines():
+        if ln.startswith("@@"):
+            hunks.append([])
+        elif hunks and not ln.startswith("\\"):  # (a git diff's file headers come before the first hunk; '\ No newline at end of file')
+            hunks[-1].append(ln)
+    changed = 0
+    for h in hunks:
+        for sign in "+-":
+            side = [ln for ln in h if ln[:1] != ("-" if sign == "+" else "+")]
+            covered = None
+            for i, ln in enumerate(side):
+                if ln[:1] != sign:
+                    continue
+                changed += 1
+                if TEST_LINE.match(ln[1:]):
+                    continue
+                if covered is None:
+                    covered = whole_calls([s[1:] for s in side])
+                if i not in covered:
+                    return False
+    return changed > 0
 
 
 def classify(list_text, files, cmake_patch=None, cmake_text=None):
@@ -149,6 +208,27 @@ def selftest():
        hunk("+  sculptforge_ui_test(a a)", "+  target_sources(a PRIVATE b.cpp)"))
     ok("CMakeLists.txt, no patch (too big for the API): yes", ["CMakeLists.txt"], True, None)
     ok("CMakeLists.txt tests-only + a src/app/Win file: yes", ["CMakeLists.txt", "src/app/WinShell.cpp"], True, hunk("+  add_test(NAME x COMMAND y)"))
+    # a call over several lines (12-23: 2 of 21 full matrices ran for a test's property on its second line)
+    two = ["+  set_tests_properties(ui_a PROPERTIES", '+                       ENVIRONMENT "SF_A=1;SF_B=(2)") # why']
+    ok("a whole set_tests_properties over two lines: no", ["CMakeLists.txt"], False, hunk(*two))
+    ok("a whole add_test over three lines, its property removed: no", ["CMakeLists.txt"], False,
+       hunk("+  add_test(NAME x COMMAND ${P} -I", "+    # why", "+    a.py)", "-  set_tests_properties(x PROPERTIES", "-    TIMEOUT 5)"))
+    ok("one line changed in a call the hunk shows whole: no", ["CMakeLists.txt"], False, "@@ -1,3 +1,3 @@\n   add_test(NAME x\n-    COMMAND a\n+    COMMAND b\n     WORKING_DIRECTORY c)\n")
+    ok("  the hunk starts inside the call: yes", ["CMakeLists.txt"], True, "@@ -2,3 +2,3 @@\n     NAME x\n-    COMMAND a\n+    COMMAND b\n     WORKING_DIRECTORY c)\n")
+    ok("  the hunk ends inside the call: yes", ["CMakeLists.txt"], True, "@@ -1,3 +1,3 @@\n   add_test(NAME x\n-    COMMAND a\n+    COMMAND b\n     WORKING_DIRECTORY c\n")
+    ok("  the call begins in another hunk: yes", ["CMakeLists.txt"], True, "@@ -1,1 +1,2 @@\n+  add_test(NAME x\n@@ -9,1 +10,2 @@\n+    COMMAND b)\n")
+    for word in ("$<PLATFORM_ID:Windows>", "WIN32", "sf_mac", "${CMAKE_SYSTEM_NAME}", "APPLE"):
+        ok("a line of the call names a platform (%s): yes" % word, ["CMakeLists.txt"], True, hunk(two[0], "+    TIMEOUT 5", "+    LABELS %s)" % word))
+    ok("the call under an unchanged if(APPLE): yes", ["CMakeLists.txt"], True, "@@ -1,1 +1,3 @@\n if(APPLE)\n" + "\n".join(two) + "\n")
+    ok("  an if(WIN32) below the call: no", ["CMakeLists.txt"], False, hunk(*two) + " if(WIN32)\n")
+    ok("  an if(WIN32) between two calls: yes", ["CMakeLists.txt"], True, hunk(*two) + " if(WIN32)\n" + "\n".join(two) + "\n")
+    ok("a whole call, then a target_sources line: yes", ["CMakeLists.txt"], True, hunk(*two, "+  target_sources(a PRIVATE b.cpp)"))
+    ok("a target_sources over two lines: yes", ["CMakeLists.txt"], True, hunk("+  target_sources(a PRIVATE", "+    b.cpp)"))
+    ok("something behind the call's ')': yes", ["CMakeLists.txt"], True, hunk(two[0], "+    TIMEOUT 5) add_definitions(-DX)"))
+    ok("another command before the call's ')': yes", ["CMakeLists.txt"], True, hunk(two[0], "+  option(X y ON)", "+    TIMEOUT 5)"))
+    ok("a quote over two lines: yes", ["CMakeLists.txt"], True, hunk(two[0], '+    ENVIRONMENT "A=1', '+    B=2")'))
+    ok("a bracket string: yes", ["CMakeLists.txt"], True, hunk(two[0], "+    LABELS [[a)", "+    b]])"))
+    ok("a line of another call beside a whole one: yes", ["CMakeLists.txt"], True, hunk(*two, "+    src/x.cpp"))
     ok("cmake/Foo.cmake with a test line: yes (only CMakeLists.txt is relaxed)", ["cmake/Foo.cmake"], True, hunk("+  add_test(NAME x COMMAND y)"))
     # the CLI contract (reviewer-be 12-20): exit 2 and no marker on a crash; the marker last on a finished run
     import subprocess

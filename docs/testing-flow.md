@@ -162,7 +162,7 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
   `third_party/`, `.github/`, `android/`, the GL/SDL/window/per-OS files of `src/app` and `src/render/GL.*`, `.mm` files. A diff line adding or
   removing `_WIN32`, `__APPLE__` or `__ANDROID__`, or a change list the compare API can't give (300+ files, an error), is full too.
   Not platform (`tools/ci/platform_filter.py`, `-`/`+` lines of the list; self-test `python3 -I tools/ci/platform_filter.py --self-test`): a `third_party/` licence, notice, readme, `.md`, `.txt` or `.json`
-  file that CMake doesn't name (`install(FILES ...)`, `file(READ ...)`, a folder glob), and a `CMakeLists.txt` diff whose every changed line is `sculptforge_ui_test(`, `add_test(`, `set_tests_properties(` or a `#` comment. The run says why (`::notice::full matrix: ...`).
+  file that CMake doesn't name (`install(FILES ...)`, `file(READ ...)`, a folder glob), and a `CMakeLists.txt` diff whose every changed line is `sculptforge_ui_test(`, `add_test(`, `set_tests_properties(` or a `#` comment; a further line of an `add_test(` / `set_tests_properties(` call counts too when the hunk shows the whole call and nothing in it or above it names a platform. The run says why (`::notice::full matrix: ...`).
 - **Full** = Windows, macOS, ARM64, Linux x86_64, oldest Linux headers, VFX Reference Platform, Blender add-on. `vfxpy` (a PR that changes Python
   under `tests/`, `tools/`, `scripts/`) still runs the VFX legs on its own, as before.
 - **Concurrency**: a newer push cancels a branch's run, never main's: a main run that started finishes (the daily cut and `release.sh wait_run` read it, and a
