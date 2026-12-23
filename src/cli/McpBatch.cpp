@@ -268,10 +268,17 @@ HistoryToolReply restoreCheckpoint(Document& doc, const Json& arguments) {
         r.structured.set("parts_list_restored", w.list);
         const bool steps = w.undone + w.redone > 0;
         if (!steps && !w.list) r.text = "Already at checkpoint '" + name + "'";
-        else r.text = "Restored checkpoint '" + name + "': " + plural(size_t(w.undone), "step", "steps") + " undone, " +
-                      std::to_string(w.redone) + " redone." + (steps ? " undo takes the steps back." : "") +
-                      (w.list ? " Shading, folders and order of the Parts are back to the checkpoint too; undo does not bring "
-                                "those changes back." : "");
+        else {
+            // What reverses the walk: steps it undid are on the redo side now, steps it redid on the undo side.
+            const char* back = !steps                   ? ""
+                               : w.undone && w.redone   ? " redo brings back the steps undone, undo takes back the ones redone."
+                               : w.undone               ? " redo brings the steps back."
+                                                        : " undo takes the steps back.";
+            r.text = "Restored checkpoint '" + name + "': " + plural(size_t(w.undone), "step", "steps") + " undone, " +
+                     std::to_string(w.redone) + " redone." + back +
+                     (w.list ? " Shading, folders and order of the Parts are back to the checkpoint too; neither undo nor redo "
+                               "brings those changes back." : "");
+        }
     } else {
         r.text = std::string("Could not restore checkpoint '") + name + "': " +
                  (w.offHistory ? "the scene could not be restored exactly" : "checkpoint no longer in undo history") + " (" +
@@ -361,9 +368,10 @@ Json historyToolList() {
     if (allowed("checkpoint_restore")) {
         auto [props, required] = nameOnly("The checkpoint to go back (or forward) to.");
         tools.push(tool("checkpoint_restore",
-                        "Put the scene back to a checkpoint by undoing (or redoing) the steps in between, in one go; undo takes "
-                        "those steps back. Shading, folders and order of the Parts go back too, but undo doesn't "
-                        "bring their changes back. Steps undone stay redoable until the next edit. Fails, saying why, if the history "
+                        "Put the scene back to a checkpoint by undoing (or redoing) the steps in between, in one go; after "
+                        "going back, redo brings those steps back (after going forward, undo does), with a Part it changed "
+                        "active. Shading, folders and order of the Parts go back too, but neither undo nor redo brings "
+                        "their changes back. Steps undone stay redoable until the next edit. Fails, saying why, if the history "
                         "was cleared since or the checkpoint's steps were dropped to save memory.",
                         props, required));
     }

@@ -1012,9 +1012,9 @@ TEST(mcp_checkpoint_restore_covers_what_is_no_undo_step) {
     CHECK(sceneHash(d, HashScope::Everything) == before);
 }
 
-// Undo after a restore brings the strokes back, and what was hidden, not the shading, folders and order the restore took back: the reply says so.
+// Redo after going back brings the strokes back, and what was hidden, not the shading, folders and order the restore took back: the reply says so.
 TEST(mcp_checkpoint_restore_says_what_undo_does_not_bring_back) {
-    const std::string limit = "undo does not bring those changes back";
+    const std::string limit = "neither undo nor redo brings those changes back";
     CommandRegistry reg;
     Document d = threeParts(reg);
     CHECK(!failed(call(reg, d, "checkpoint_save", R"({"name":"start"})")));
@@ -1027,20 +1027,20 @@ TEST(mcp_checkpoint_restore_says_what_undo_does_not_bring_back) {
     d.markClean();
     r = call(reg, d, "checkpoint_restore", R"({"name":"start"})");
     CHECK(!failed(r) && text(r).find("Already at") == std::string::npos && text(r).find(limit) != std::string::npos);
-    CHECK(text(r).find("undo takes the steps back") == std::string::npos);
+    CHECK(text(r).find("the steps back") == std::string::npos);
     CHECK(r["result"]["structuredContent"]["parts_list_restored"].asBool());
     CHECK(d.dirty());
 
-    // A stroke and flat shading: undo brings the stroke back, the shading stays, as the reply said.
+    // A stroke and flat shading: redo brings the stroke back, the shading stays, as the reply said.
     const Shading was = d.parts[0].shading;
     CHECK(!failed(call(reg, d, "stroke", kStroke)));
     const uint64_t stroked = sceneHash(d, HashScope::Everything);
     CHECK(!failed(call(reg, d, "part_shading", R"({"mode":"flat"})")));
     CHECK(d.parts[0].shading != was);
     r = call(reg, d, "checkpoint_restore", R"({"name":"start"})");
-    CHECK(!failed(r) && text(r).find("1 step undone") != std::string::npos && text(r).find("undo takes the steps back") != std::string::npos);
+    CHECK(!failed(r) && text(r).find("1 step undone") != std::string::npos && text(r).find("redo brings the steps back") != std::string::npos);
     CHECK(text(r).find(limit) != std::string::npos);
-    CHECK(!failed(call(reg, d, "undo", "{}")));
+    CHECK(!failed(call(reg, d, "redo", "{}")));
     CHECK(sceneHash(d, HashScope::Everything) == stroked && d.parts[0].shading == was);
 
     // A stroke alone: nothing else to say.
@@ -1049,7 +1049,7 @@ TEST(mcp_checkpoint_restore_says_what_undo_does_not_bring_back) {
     r = call(reg, d, "checkpoint_restore", R"({"name":"start"})");
     CHECK(!failed(r) && text(r).find(limit) == std::string::npos);
 
-    // Hide and Solo are steps of their own: the reply promises undo, and undo keeps the promise.
+    // Hide and Solo are steps of their own: the reply promises redo, and redo keeps the promise.
     for (const auto& [name, args] : {std::pair{"part_visibility", R"({"index":1,"visible":false})"}, std::pair{"part_solo", "{}"}}) {
         CHECK(!failed(call(reg, d, "checkpoint_save", R"({"name":"shown"})")));
         const uint64_t shown = sceneHash(d, HashScope::Everything);
@@ -1058,10 +1058,17 @@ TEST(mcp_checkpoint_restore_says_what_undo_does_not_bring_back) {
         CHECK(hidden != shown);
         r = call(reg, d, "checkpoint_restore", R"({"name":"shown"})");
         CHECK(!failed(r) && sceneHash(d, HashScope::Everything) == shown);
-        CHECK(text(r).find("1 step undone") != std::string::npos && text(r).find("undo takes the steps back") != std::string::npos);
+        CHECK(text(r).find("1 step undone") != std::string::npos && text(r).find("redo brings the steps back") != std::string::npos);
         CHECK(text(r).find(limit) == std::string::npos && !r["result"]["structuredContent"]["parts_list_restored"].asBool());
-        CHECK(!failed(call(reg, d, "undo", "{}")));
+        CHECK(!failed(call(reg, d, "redo", "{}")));
         CHECK(sceneHash(d, HashScope::Everything) == hidden);
+        // A restore that goes forward says undo, and undo takes it back.
+        CHECK(!failed(call(reg, d, "checkpoint_save", R"({"name":"later"})")));
+        CHECK(!failed(call(reg, d, "checkpoint_restore", R"({"name":"shown"})")));
+        r = call(reg, d, "checkpoint_restore", R"({"name":"later"})");
+        CHECK(!failed(r) && text(r).find("undo takes the steps back") != std::string::npos);
+        CHECK(!failed(call(reg, d, "undo", "{}")));
+        CHECK(sceneHash(d, HashScope::Everything) == shown);
         CHECK(!failed(call(reg, d, "checkpoint_restore", R"({"name":"shown"})")));
     }
 }
