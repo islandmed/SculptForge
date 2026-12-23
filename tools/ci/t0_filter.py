@@ -5,7 +5,8 @@
   tools/ci/t0_filter.py --self-test
 
 ~/Work/.sf/t0-ci.sh (SF_T0_FILTER='<-R regex>' [SF_T0_EXCLUDE='<-E regex>']) pushes the branch to t0/filter/<branch> with ONE extra commit
-that adds `.t0-filter` (line 1 the regex, line 2 the exclude regex). The file is never in the branch's own tree. tools/ci/t0.sh reads it
+that adds `.t0-filter` (line 1 the regex, line 2 the exclude regex, line 3 "shots" with SF_T0_SHOTS=1: tools/ci/t0.sh then puts the
+tests' pictures into the result). The file is never in the branch's own tree. tools/ci/t0.sh reads it
 here, on a t0/filter/ ref only, and the regexes go on as program arguments, never through a shell. The tests it names must exist
 (>= 1) and be few enough for a targeted run (<= MAX_TESTS; more is a job for the plain T0). A filter run is tier `filter`: never a READY
 verdict (ready.sh, mergeq, t0_reuse.py ignore it).
@@ -26,6 +27,8 @@ def parse(text):
             raise ValueError(f"the {what} is {len(v)} characters (> {MAX_LEN})")
         if any(ord(c) < 32 or ord(c) == 127 for c in v):
             raise ValueError(f"the {what} has a control character")
+    if len(lines) > 2 and lines[2] not in ("", "shots"):
+        raise ValueError(f"line 3 is {lines[2][:20]!r}: only \"shots\" or nothing")
     if not rx.strip():
         raise ValueError("no regex (SF_T0_FILTER is empty)")
     return rx, ex
@@ -65,8 +68,8 @@ def pick(build, path):
 
 
 def self_test():
-    assert parse("^a_.*\n") == ("^a_.*", "") and parse("a\nb\nc") == ("a", "b")
-    for bad in ("", "  \n", "a" * (MAX_LEN + 1), "a\x00b", "a\x1bb", "ok\n" + "b" * (MAX_LEN + 1)):
+    assert parse("^a_.*\n") == ("^a_.*", "") and parse("a\nb\nshots\n") == ("a", "b")
+    for bad in ("", "  \n", "a" * (MAX_LEN + 1), "a\x00b", "a\x1bb", "ok\n" + "b" * (MAX_LEN + 1), "a\nb\nshot"):
         try:
             parse(bad)
         except ValueError:
