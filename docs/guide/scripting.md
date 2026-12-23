@@ -53,6 +53,9 @@ the bottom shelf. Drag its top edge to resize it.
   sessions.
 - `help` (or `?`) lists every command; `help remesh` explains one command and its parameters.
 - `clear` empties the log.
+- **Copy text from the log**: click a line, or drag over several, to select them (Shift+click extends; <kbd>Esc</kbd>
+  clears). **Copy selection** (or <kbd>Ctrl</kbd>+<kbd>C</kbd>) puts those lines on the clipboard; **Copy all** puts the
+  whole log there, errors and warnings included, ready to paste into a bug report.
 
 The console buttons (also in **File > Script**):
 

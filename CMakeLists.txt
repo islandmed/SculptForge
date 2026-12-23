@@ -245,6 +245,12 @@ add_library(sculptforge_core STATIC
   src/core/PolyInset.cpp
   src/core/MeshCheck.cpp
   src/core/BrushAlpha.cpp
+  src/core/AlphaCatalog.cpp
+  src/core/AlphaKindsShapes.cpp
+  src/core/AlphaKindsOrganic.cpp
+  src/core/AlphaKindsNature.cpp
+  src/core/AlphaKindsMade.cpp
+  src/core/AlphaKindsOrnament.cpp
   src/core/CreatureSkin.cpp
   src/core/Stencil.cpp
   src/core/Reference.cpp
@@ -1985,6 +1991,15 @@ if(SCULPTFORGE_BUILD_TESTS)
       if(script IN_LIST SF_UI_SHARED_DIR_SCRIPTS)
         set_tests_properties(ui_${name} PROPERTIES RESOURCE_LOCK sf_ui_dir_${script})
       endif()
+      # Each TEST starts in a folder of its own (size variants too; the warm servers take the folder over from the test): ctest starts all
+      # of them in the build folder, where ten save scripts wrote one waits.sfproj and those that ran at once opened each other's file.
+      # Not a script that names ui-shots/ paths: those are meant from the build folder. tools/test/run.py makes and empties the folders
+      # before each try, so a file of the try before can't stand in for one that was never written (plain ctest: it can, as it always could).
+      file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/${script}.sfui build_paths ENCODING UTF-8 REGEX "^[^#]*ui-shots/")
+      if(NOT build_paths)
+        file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ui-work/${name})
+        set_tests_properties(ui_${name} PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ui-work/${name})
+      endif()
       # Tests that run at once share one display (CI: ctest -j4 under one xvfb-run), so one system clipboard: a script that
       # copies or pastes takes turns with the others that do, or one takes the clipboard between another's copy and paste.
       file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/${script}.sfui clipboard_lines
@@ -2043,6 +2058,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/quickmenu_xray_slider\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/quickmenu_symmetry\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/help_search_shots\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/alpha_library\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_section_jump\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/import_winding\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/export_active_part_only\\.sfui$") # (only at 1440 and 2880, below)
@@ -2311,6 +2327,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(quickmenu_symmetry_2880 quickmenu_symmetry --size 2880x1800)
     sculptforge_ui_test(help_search_shots_1440 help_search_shots --size 1440x900) # Search help: the right-click menu and Help with results, the empty state, touch
     sculptforge_ui_test(help_search_shots_2880 help_search_shots --size 2880x1800)
+    sculptforge_ui_test(alpha_library_1440 alpha_library --size 1440x900) # the alpha catalogue: families, favourites, the Library tab
+    sculptforge_ui_test(alpha_library_2880 alpha_library --size 2880x1800)
     sculptforge_ui_test(curve_edit_1440 curve_edit --size 1440x900) # standalone curves: Points, Straight / Smooth, gizmo on points
     sculptforge_ui_test(curve_edit_2880 curve_edit --size 2880x1800)
     sculptforge_ui_test(tube_curve_polish_1440 tube_curve_polish --size 1440x900) # Points turns the view, select all / grow / shrink, Thickness
@@ -2370,6 +2388,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(blend_across_parts_2880 blend_across_parts --size 2880x1800)
     sculptforge_ui_test(mask_zoom_hint_1440 mask_zoom_hint --size 1440x900) # Ctrl+drag on the background zooms with nothing masked: the note, once
     sculptforge_ui_test(mask_zoom_hint_2880 mask_zoom_hint --size 2880x1800)
+    sculptforge_ui_test(gizmo_reorient_1440 gizmo_reorient --size 1440x900)
+    sculptforge_ui_test(gizmo_reorient_2880 gizmo_reorient --size 2880x1800)
+    sculptforge_ui_test(gizmo_pivot_menu_1440 gizmo_pivot_menu --size 1440x900)
+    sculptforge_ui_test(gizmo_pivot_menu_2880 gizmo_pivot_menu --size 2880x1800)
+    sculptforge_ui_test(gizmo_reorient_720 gizmo_reorient --size 1280x720) # the panel with Reset gizmo orientation and the pivot menu, not crowded
     sculptforge_ui_test(gizmo_pick_clarity_1440 gizmo_pick_clarity --size 1440x900)
     sculptforge_ui_test(gizmo_pick_clarity_2880 gizmo_pick_clarity --size 2880x1800)
     sculptforge_ui_test(gizmo_ortho_view_ring_1440 gizmo_ortho_view_ring --size 1440x900) # Rotate: facing ring + view ring, ortho/perspective, Front/Top/Side
@@ -2429,6 +2452,14 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     # (any widen splits over two frames here, whatever this computer's speed; tests/ui/micro_widen_live_stroke.sfui)
     set_tests_properties(ui_micro_widen_live_stroke PROPERTIES ENVIRONMENT "SF_WIDEN_SPLIT_MS=0")
+    # Every way to save, 1 to 5 strokes waiting: the file is the window. (40 ms a dab and none dropped: with 20 ms the
+    # stroke was sometimes done on a slow runner before the script looked whether it was still draining.)
+    foreach(way command ctrl_s button save_as visible export background)
+      set_tests_properties(ui_save_waits_${way} PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40;SF_STROKE_BACKLOG=0")
+    endforeach()
+    set_tests_properties(ui_save_question_strokes ui_save_after_panel_ended_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
+    # (The first dab hangs: with the third, a slow runner saved before the stroke thread had come to it, and the app rightly placed the rest itself.)
+    set_tests_properties(ui_save_stuck_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_HANG_AT=1;SF_SETTLE_LIMIT_S=1")
     set_tests_properties(ui_undo_first_stroke PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
@@ -3065,6 +3096,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(levels_confirm_ops_2880 levels_confirm_ops --size 2880x1800)
     sculptforge_ui_test(levels_confirm_prefs_1440 levels_confirm_prefs --size 1440x900)
     sculptforge_ui_test(levels_confirm_prefs_2880 levels_confirm_prefs --size 2880x1800)
+    # Console: Copy all / Copy selection; Delete and Merge pop-ups: Don't ask again until I quit + the Preferences switches.
+    sculptforge_ui_test(console_copy_1440 console_copy --size 1440x900)
+    sculptforge_ui_test(console_copy_2880 console_copy --size 2880x1800)
+    sculptforge_ui_test(part_confirm_session_1440 part_confirm_session --size 1440x900)
+    sculptforge_ui_test(part_confirm_session_2880 part_confirm_session --size 2880x1800)
     # The Tool sub-palettes named and ordered by task (tests/ui/tool_palettes.sfui; narrow/ at 1024).
     sculptforge_ui_test(tool_palettes_1440 tool_palettes --size 1440x900)
     sculptforge_ui_test(tool_palettes_2880 tool_palettes --size 2880x1800)
@@ -3218,6 +3254,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(language_ko_2880 language_ko --size 2880x1800)
     sculptforge_ui_test(save_visible_parts_1440 sizes/save_visible_parts --size 1440x900)
     sculptforge_ui_test(save_visible_parts_2880 sizes/save_visible_parts --size 2880x1800)
+    sculptforge_ui_test(save_not_replaced_1440 sizes/save_not_replaced --size 1440x900)
+    sculptforge_ui_test(save_not_replaced_2880 sizes/save_not_replaced --size 2880x1800)
     sculptforge_ui_test(help_console_1080 help_console --size 1920x1080)
     # The S / U / I / O slider on a UI scaled 1.5x (Windows at 150%, #9): it must still open under the cursor.
     sculptforge_ui_test(size_popup_scaled size_popup --size 2400x1350)
@@ -3441,7 +3479,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The Welcome back card stays unanswered until restored or declined, across quits, kills and autosaves (the real app and
     # UI test runs on one settings folder: tests/recovery/check_recovery_card.py; each part well under the 20 s budget).
     if(UNIX AND NOT APPLE AND Python3_Interpreter_FOUND)
-      foreach(half answer answered held copies background)
+      foreach(half answer answered held copies background stuck)
         add_test(NAME ui_recovery_unanswered_${half} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery/check_recovery_card.py
                  $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/recovery-card-test-${half} ${half})
         set_tests_properties(ui_recovery_unanswered_${half} PROPERTIES LABELS ui TIMEOUT 300)

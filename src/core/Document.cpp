@@ -307,6 +307,14 @@ bool Document::applyPartStep(PartStep& step) {
         modified = true;
         return true;
     }
+    if (step.isLitsphere) {
+        for (auto& [id, value] : step.lit) {
+            const int k = partIndex(id);
+            if (k >= 0) std::swap(parts[size_t(k)].litsphere, value); // (deleted since: skipped)
+        }
+        modified = true;
+        return true;
+    }
     if (step.isGlass) {
         const int i = partIndex(step.id);
         if (i < 0) return false;
@@ -660,6 +668,7 @@ void Document::copyPartLook(int to, int from) {
     const Part& f = parts[size_t(from)];
     d.visible = f.visible;
     d.shading = f.shading;
+    d.litsphere = f.litsphere;
     d.glass = f.glass;
     d.boolean = f.boolean;
     d.booleanBlend = f.booleanBlend;

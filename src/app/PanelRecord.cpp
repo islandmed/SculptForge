@@ -290,7 +290,7 @@ void App::drawRecordUi() {
     if (recordingVideo()) {
         if (ui.recorder.failed()) ui.stopAsked = true; // (stopRecording says why)
         // Not under a stroke still being drawn or worked off: the sculpt is saved first, then the video is finished.
-        if (ui.stopAsked && drag_ != Drag::Stroke && !doc_.sculptor.strokeActive() && drainQueue_.empty()) {
+        if (ui.stopAsked && drag_ != Drag::Stroke && !doc_.sculptor.strokeActive() && !strokesWaiting()) {
             if (!autosaveNow() && doc_.dirty()) SDL_Log("Record video: the sculpt could not be autosaved before finishing");
             stopRecording();
             return;

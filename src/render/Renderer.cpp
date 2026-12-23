@@ -2306,8 +2306,10 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
     }
     drawList_.clear();
     proxyPending_ = false;
+    activeLitSphere_ = kLitSphereScene;
     std::vector<uint32_t> synced; // linked Parts (#94): one mesh, uploaded once (as the active one, if it's one of them)
     for (const SceneMesh& m : scene) {
+        if (m.active) activeLitSphere_ = m.litsphere; // (hidden or not: the screen stroke follows the active Part's material)
         if (!m.visible || !m.mesh) continue; // hidden: keeps its dirty state until shown
         if (std::find(synced.begin(), synced.end(), m.id) == synced.end()) {
             synced.push_back(m.id);
@@ -2319,7 +2321,7 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
             ms.textureIgnoresColors = first->mesh->texture && first->mesh->texture->ignoreVertexColor; // (Texture.h)
             sync(ms, *first->mesh, first->normalMap, first->wireframe && first->active, first->pbr, first->hideMicro);
         }
-        drawList_.push_back({m.id, m.active, m.flat, m.model != glm::mat4(1.0f), m.model, m.glass, m.glass.active() ? 0.0f : m.ghost});
+        drawList_.push_back({m.id, m.active, m.flat, m.litsphere, m.model != glm::mat4(1.0f), m.model, m.glass, m.glass.active() ? 0.0f : m.ghost});
     }
 }
 
@@ -2342,7 +2344,7 @@ void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSet
     // opaque depth pass before the glass pass (3) draws the opaque Parts again, depth only.
     if (item.glassDraw != (glassPass_ != 0 && glassPass_ != 3)) return;
     if (!item.moved) {
-        drawSlot(s, item.active, item.flat, settings);
+        drawSlot(s, item.active, item.flat, item.litsphere, settings);
         return;
     }
     const glm::mat4 view = frameView_;
@@ -2354,7 +2356,7 @@ void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSet
     // A mirror copy (its matrix reflects): its triangles wind the other way on screen, so the front face turns with it.
     const bool mirrored = glm::determinant(glm::mat3(item.model)) < 0.0f;
     if (mirrored) gl::FrontFace(GL_CW);
-    drawSlot(s, item.active, item.flat, settings);
+    drawSlot(s, item.active, item.flat, item.litsphere, settings);
     if (mirrored) gl::FrontFace(GL_CCW);
     frameView_ = view;
     frameNormalFix_ = glm::mat3(1.0f);
@@ -4431,7 +4433,8 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     while (samples > 1 && !viewTarget(width, height, samples)) samples /= 2;
     screenStrokeDrawn_ = false;
     // A screen stroke needs the view in a target it can read back: through the single-sample one when no AA.
-    const bool screen = !viewport.secondary && !screenStroke_.dabs.empty() && settings.litsphere >= 0 && !settings.pbr() && !settings.unlit;
+    const int activeLitSphere = litsphereOf(activeLitSphere_, settings); // (the active Part's own material, if it has one)
+    const bool screen = !viewport.secondary && !screenStroke_.dabs.empty() && activeLitSphere >= 0 && !settings.pbr() && !settings.unlit;
     // ... and so do the view's shadows and AO (they read its depth).
     const bool occlusion = occlusionWanted(settings);
     // ... and a glass Part's refraction copies the frame (core/PartGlass.h): from the view target, whose format the copy
@@ -4457,7 +4460,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     if (occlusion) applyOcclusion(viewFbo_, viewResolveFbo_, width, height);
     if (screen)
         screenStrokeDrawn_ = screenPass_.apply(screenStroke_, viewFbo_, viewResolveFbo_, width, height, frameView_, frameProj_,
-                                               frameViewport_, litsphereTexture(settings.litsphere),
+                                               frameViewport_, litsphereTexture(activeLitSphere),
                                                lightRotation(settings.lightYaw, settings.lightPitch));
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, viewResolveFbo_); // single-sample blit: may convert to the window's format
     gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
@@ -5485,11 +5488,15 @@ void Renderer::updateCoarse(MeshSlot& s, const Mesh& mesh) {
     s.coarsePending.clear();
 }
 
-void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings) {
+void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings) {
     const MeshProgram* p = meshProgram(kMicro | (flat ? kFlat : 0) | (settings.pbr() && envTexture_ ? kPbr : 0) |
                                        (s.micro && s.micro->focus() ? kFocus : 0) | (s.micro && s.micro->tilePagesOn() ? kTiles : 0) | (s.micro && s.micro->wide() ? kWide : 0) |
                                        (glassPass_ == 1 ? kGlass : 0));
     if (!p) return;
+    const int material = litsphereOf(litsphere, settings); // this Part's Lit Sphere (its own or the view's)
+    gl::ActiveTexture(kTexture2);
+    gl::BindTexture(GL_TEXTURE_2D, litsphereTexture(material));
+    gl::ActiveTexture(GL_TEXTURE0);
     gl::UseProgram(p->id);
     setPbrUniforms(*p, settings, false, s);
     if (glassPass_ == 1) setGlassUniforms(*p, s); // (a glass Part with levels: core/PartGlass.h, drawGlassParts)
@@ -5501,9 +5508,9 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, const Render
     gl::Uniform2f(p->projScale, orthographic ? 1e20f : frameProj_[0][0], orthographic ? 1e20f : frameProj_[1][1]);
     gl::Uniform3fv(p->baseColor, 1, glm::value_ptr(settings.baseColor));
     gl::Uniform3fv(p->tintShift, 1, glm::value_ptr(materialTintShift(settings, s.hasColors)));
-    gl::Uniform1i(p->litsphere, litsphereTexture(settings.litsphere) ? 1 : 0);
+    gl::Uniform1i(p->litsphere, litsphereTexture(material) ? 1 : 0);
     gl::Uniform1i(p->unlit, settings.unlit ? 1 : 0);
-    const LitSphereCavity cavity = litsphereCavity(settings.litsphere);
+    const LitSphereCavity cavity = litsphereCavity(material);
     gl::Uniform2f(p->litsphereCavity, cavity.crease, cavity.ridge);
     gl::Uniform1i(p->paint, 0);
     gl::Uniform1i(p->showMask, active && settings.showMask ? 1 : 0);
@@ -5622,11 +5629,15 @@ bool parseViewLightRole(const std::string& text, ViewLight::Role& out) {
     return true;
 }
 
-void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings) {
+void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings) {
     if (s.micro) {
-        drawMicro(s, active, flat, settings);
+        drawMicro(s, active, flat, litsphere, settings);
         return;
     }
+    const int material = litsphereOf(litsphere, settings); // this Part's Lit Sphere (its own or the view's)
+    gl::ActiveTexture(kTexture2);
+    gl::BindTexture(GL_TEXTURE_2D, litsphereTexture(material));
+    gl::ActiveTexture(GL_TEXTURE0);
     // The UV Editor's checker on the model.
     const bool checker = active && s.hasUvs && !s.texturedFailed && s.overlay && s.overlay->checker;
     // A painted texture shows through the textured program (vertex paint still multiplies it).
@@ -5665,9 +5676,9 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     gl::Uniform2f(p->projScale, orthographic ? 1e20f : frameProj_[0][0], orthographic ? 1e20f : frameProj_[1][1]);
     gl::Uniform3fv(p->baseColor, 1, glm::value_ptr(settings.baseColor));
     gl::Uniform3fv(p->tintShift, 1, glm::value_ptr(materialTintShift(settings, s.hasColors)));
-    gl::Uniform1i(p->litsphere, litsphereTexture(settings.litsphere) ? 1 : 0);
+    gl::Uniform1i(p->litsphere, litsphereTexture(material) ? 1 : 0);
     gl::Uniform1i(p->unlit, settings.unlit ? 1 : 0);
-    const LitSphereCavity cavity = litsphereCavity(settings.litsphere);
+    const LitSphereCavity cavity = litsphereCavity(material);
     gl::Uniform2f(p->litsphereCavity, cavity.crease, cavity.ridge);
     if (textured || normalMapped) {
         gl::ActiveTexture(GL_TEXTURE3);
@@ -6370,11 +6381,16 @@ bool Renderer::renderPartThumbnail(uint32_t id, float yaw, float pitch, int size
     constexpr size_t kProxyTriangles = size_t(1) << 20; // a big mesh: its lighter proxy, where current, is plenty at this size
     thumb.motionProxy = s->drawnTriangles >= kProxyTriangles;
     bool flat = false;
+    int litsphere = kLitSphereScene;
     for (const DrawItem& item : drawList_)
-        if (item.id == id) flat = item.flat;
+        if (item.id == id) { // (linked Parts, #94: the first one shown, as App::updatePartThumbnails keys it)
+            flat = item.flat;
+            litsphere = item.litsphere;
+            break;
+        }
     std::vector<DrawItem> scene;
     scene.swap(drawList_);
-    drawList_.push_back({id, false, flat}); // (not active: no ghost, draft or mask on it)
+    drawList_.push_back({id, false, flat, litsphere}); // (not active: no ghost, draft or mask on it; its own material)
     const bool proxyUsed = proxyUsed_;
     thumbnailPass_ = true;
     const bool ok = renderToImage(camera, size, size, thumb, rgba, error);

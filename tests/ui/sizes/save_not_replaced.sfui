@@ -1,0 +1,77 @@
+# cold
+# A project file that can't be replaced (another program holds it; here a folder with something in it stands in the way, which
+# refuses the same on every system): it stays as it was, the new version is saved beside it under a free name, the work still
+# counts as unsaved, and a box says both. The next failure writes over its own copy, never one more. Saving elsewhere is all right.
+# (what an earlier try left in the run's folder)
+delete_file held-unsaved-1.sfproj
+delete_file held-unsaved-2.sfproj
+delete_file free.sfproj
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+wait_idle 10
+run subdivide
+wait_idle 10
+copy save_not_replaced.sfui held.sfproj/inner.txt
+expect_value unsaved == 1
+dialog_answer $CWD/held.sfproj
+action file.save_as
+wait_real 2
+wait 0.3
+expect_status Not saved over held.sfproj
+expect_text held.sfproj was not replaced
+expect_text held-unsaved-1.sfproj
+expect_value unsaved == 1
+shot not_saved
+click "OK##notsaved"
+wait 0.2
+expect_no_text was not replaced
+
+# A second time: the box again, the same copy.
+run subdivide
+wait_idle 10
+dialog_answer $CWD/held.sfproj
+action file.save_as
+wait_real 2
+wait 0.3
+expect_text held-unsaved-1.sfproj
+expect_no_text held-unsaved-2.sfproj
+expect_value unsaved == 1
+key escape
+wait 0.2
+expect_no_text was not replaced
+
+# In the longest languages the box still fits and has its own words.
+ui_language de
+dialog_answer $CWD/held.sfproj
+action file.save_as
+wait_real 2
+wait 0.3
+expect_text Nicht gespeichert
+expect_text held.sfproj wurde nicht ersetzt
+shot not_saved_de
+key enter
+wait 0.2
+ui_language ja
+dialog_answer $CWD/held.sfproj
+action file.save_as
+wait_real 2
+wait 0.3
+shot not_saved_ja
+key enter
+wait 0.2
+ui_language en
+
+# The copy is the whole, newest work; another name saves as ever.
+dialog_answer $CWD/free.sfproj
+action file.save_as
+wait_real 1
+wait_idle 10
+expect_value unsaved == 0
+snapshot
+run open_project path=held-unsaved-1.sfproj
+wait_idle 10
+expect_value moved == 0
+delete_file held-unsaved-1.sfproj
+delete_file free.sfproj
+delete_file held.sfproj/inner.txt
+delete_file held.sfproj

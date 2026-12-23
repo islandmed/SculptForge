@@ -1,0 +1,188 @@
+# A Lit Sphere material per Part (part_material): the material picker's Scene | This Part, the Scene tile that puts a
+# Part back on the scene's material, the right-click "Use for this Part only", and projects that keep it. Scene stays the
+# default: with the toggle on Scene the picker is the one-material picker it was. Files go to the working directory.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+run part_append type=sphere size=0.5
+expect_value parts == 2
+expect_value part_material == -2
+camera 20 10
+
+# The picker (M) opens on Scene: a click sets the scene's material for every Part, as before.
+key m
+expect "Scene##material.target_scene"
+expect "This Part##material.target_part"
+expect_not "Scene##mat"
+click "Chrome##mat"
+expect_value part_material == -2
+expect_status "Material: Chrome"
+shot scene-chrome
+
+# This Part: the appended sphere (active) gets Red Wax of its own; the other Part keeps the scene's Chrome.
+key m
+click "This Part##material.target_part"
+expect "Scene##mat"
+# (the Part the material goes to is named under the toggle)
+expect_text "Sphere 2"
+wait_idle 20
+shot picker-this-part
+click "Red Wax##mat"
+expect_value part_material != -2
+expect_status "material: Red Wax"
+expect_value dirty == 1
+shot part-red-wax
+
+# The toggle is kept for the session: the picker opens again on This Part; the Scene tile puts the Part back.
+key m
+expect "Scene##mat"
+click "Scene##mat"
+expect_value part_material == -2
+expect_status "material: the scene's"
+# (a frame between the tile's click that closed the picker and the key that reopens it)
+wait 0.2
+
+# The material library works the same with This Part on: families, search (the Scene tile, the way back, stays), the star.
+click "Material##palette.material"
+wait_idle 20
+expect "Scene##mat"
+type "##matfilter" metal
+wait_idle 20
+expect "Material/Satin Steel"
+expect "Scene##mat"
+expect_not "Material/Skin"
+shot this-part-search
+right_click "Material/Satin Steel"
+expect "Use for the whole scene##litsphere"
+click "Add to favourites"
+wait_idle 20
+expect_value favourite_materials == 1
+click "Material/Satin Steel"
+expect_status "material: Satin Steel"
+expect_value part_material != -2
+right_click "Material/Satin Steel"
+click "Remove from favourites"
+wait_idle 20
+expect_value favourite_materials == 0
+type "##matfilter" nothingmatchesthis
+wait_idle 20
+expect_text "No look matches"
+click "Scene##mat"
+expect_value part_material == -2
+type "##matfilter" ""
+wait_idle 20
+key escape
+wait 0.2
+
+# Right-click on Scene mode: Use for this Part only.
+key m
+click "Scene##material.target_scene"
+right_click "Skin##mat"
+click "Use for this Part only##litsphere"
+expect_value part_material != -2
+key escape
+shot part-skin-context
+
+# The Material palette has the same toggle; Material > This Part > Scene material takes the Part back.
+click "Material##palette.material"
+expect "This Part##material.target_part"
+expect "Scene material##part.material_scene"
+shot material-palette
+click "Scene material##part.material_scene"
+expect_value part_material == -2
+# (Classic keeps its menu as it was while the Part follows the scene: no extra row)
+wait_idle 20
+expect_not "Scene material##part.material_scene"
+key escape
+
+# Scripted, as a Python or MCP client would: by name, Studio, and an unknown name refused.
+run part_material material=Bronze
+expect_value part_material != -2
+run part_material material=studio index=0
+run part_select index=0
+expect_value part_material == -1
+run part_select index=1
+
+# Projects keep each Part's material (the scene's stays separate); a new scene starts clean.
+run save_project path=sf_ui_litsphere_per_part.sfproj
+run new_sphere subdivisions=2
+expect_value part_material == -2
+run open path=sf_ui_litsphere_per_part.sfproj
+expect_value parts == 2
+expect_value part_material != -2
+run part_select index=0
+expect_value part_material == -1
+run part_material material=scene
+expect_value part_material == -2
+expect_value dirty == 1
+shot reopened
+
+# A glass Part with a Lit Sphere of its own (Lit Sphere view): the Part's sphere shades the glass's own surface and is what
+# it reflects, so a different material gives a different glass; the glass is still drawn as glass. (In the PBR view the
+# environment does that and a Lit Sphere never applies.)
+run viewport_shading mode=lit_sphere
+run part_select index=0
+run part_glass preset=glass
+run part_material material=Skin
+wait 0.3
+shot glass-own-skin
+expect_value glass_drawn == 1
+expect_value part_glass == 1
+mark_view
+run part_material material=Chrome
+wait 0.3
+shot glass-own-chrome
+expect_value glass_drawn == 1
+expect_value view_vs_mark > 0.3   # (the mean over the whole view; an unchanged view is under 0.01)
+
+# A preview that stands in for the Part (Noise) wears the Part's own material, not the scene's.
+run part_glass preset=off
+run part_material material=Skin
+run part_select index=1
+run part_visibility index=0 visible=false
+run part_material material=Skin
+key f
+wait 0.5
+click "Tool##palette.tool"
+click "Reshape##tool.deformation"
+click "Noise/Make Noise...##noise_open"
+wait_value noise_preview == 1 5
+wait 0.3
+mark_view
+run part_material material=Chrome
+wait 0.3
+expect_value noise_preview == 1
+shot noise-own-chrome
+expect_value view_vs_mark > 5   # (the Part fills the view; off camera, or in the scene's material, nothing near this changes)
+
+# Make Boolean Mesh: the made Part wears the base's own material, as the preview showed it, also after a reopen.
+click "Noise/Make Noise...##noise_open"   # (closed again: its preview would stand in for the made Part)
+wait_value noise_preview == 0 5
+run new_cube
+camera 30 20
+run part_append type=sphere
+run center_on_origin
+run transform translate=0.9,0.3,0.3
+run part_material material="Red Wax" index=0
+run part_material material=Chrome index=1
+run part_boolean mode=subtract
+run part_boolean index=0 mode=add
+run part_select index=0
+key f
+wait 0.5
+wait_value boolean_preview > 0 30
+wait_idle 30
+shot boolean-preview
+mark_view
+run make_boolean_mesh
+wait_value parts == 3 30
+expect_value part_material != -2
+expect_value part_material != -1
+wait_idle 30
+shot boolean-made
+expect_value view_vs_mark < 3   # (red wax still; the scene's Chrome in its place changes far more)
+run save_project path=sf_ui_litsphere_per_part.sfproj
+run new_sphere subdivisions=2
+run open path=sf_ui_litsphere_per_part.sfproj
+expect_value parts == 3
+run part_select index=2
+expect_value part_material != -2

@@ -20,8 +20,8 @@ class TiledChannel;
 // in code (Pores, Cracks, Scales, Rivets, Stitches, Fabric Weave, Bark, Rock
 // Strata, Wrinkles, Skin Folds, Hair Strands, Dot Grid; #43; Cobblestone, Leather
 // Grain, Hex Plates, Knit, Bolt, Chips for the brush packs; the wood set; the Creature Skin set, core/CreatureSkin.h,
-// made at 2048 px when a brush first needs one); anything else comes from an image's luminance (transparent pixels
-// count as black).
+// made at 2048 px when a brush first needs one), and the catalogue's families (core/AlphaCatalog.h, 1024 px, also made
+// when first needed); anything else comes from an image's luminance (transparent pixels count as black).
 struct BrushAlpha {
     std::string name = "Round";
     int width = 0, height = 0;
@@ -32,7 +32,7 @@ struct BrushAlpha {
     bool inverted = false;
     // Tile (#76, core/AlphaOptions.h): the alpha repeated tileX x tileY times inside the stamp (1 x 1: once).
     int tileX = 1, tileY = 1;
-    // A Creature Skin pick whose full alpha is still being made (BrushAlpha::setDeferCreature): this is its tile until
+    // A Creature Skin or catalogue pick whose full alpha is still being made (BrushAlpha::setDeferCreature): this is its tile until
     // finishCreature swaps it. A tile asked for as one (builtinPreview, the previews) is never pending.
     bool pending = false;
     bool tiled() const { return tileX > 1 || tileY > 1; }
@@ -62,8 +62,23 @@ struct BrushAlpha {
     // A flat strip: full along its length (its top and bottom edges meet the next copy with no dip), soft at the sides. Roll's band.
     static BrushAlpha band();
     static BrushAlpha noise(uint32_t seed = 1);
-    // Every built-in in the pickers' order (Round, Square, Noise, then the patterns), generated on first use.
+    // Round, Square, Noise, the classic patterns and the Creature Skin tiles, generated on first use. The catalogue is
+    // not in it (it would be made all at once): libraryNames() lists every built-in.
     static const std::vector<BrushAlpha>& builtins();
+    // Every built-in's name: builtins()'s, then the catalogue's.
+    static const std::vector<std::string>& libraryNames();
+    // The families a browser groups them by, in order, and a built-in's family ("" for unknown names).
+    static const std::vector<std::string>& libraryFamilies();
+    static std::string familyOf(const std::string& name);
+    // What the lists show and search, made once, in libraryNames()' order.
+    struct Info {
+        std::string name, lowerName, help, family, lowerFamily, words; // words: searchWords()
+    };
+    static const std::vector<Info>& library();
+    // Other words the alpha filters find a built-in by, lower case ("" for most).
+    static std::string searchWords(const std::string& name) { return name == "Impact Hole" ? "bullet hole" : ""; }
+    // Made only when needed (Creature Skin and the catalogue): builtin() may give its tile first (pending).
+    static bool isLarge(const std::string& name);
     // A built-in by name, ignoring case, spaces, '_' and '-' ("none" = Round); false for unknown names. A Creature
     // Skin alpha comes at full size (made on the first call, then kept); builtins() holds only their tiles.
     static bool builtin(const std::string& name, BrushAlpha& out);
@@ -82,6 +97,9 @@ struct BrushAlpha {
     // snapshot); null for anything else.
     static std::shared_ptr<const BrushAlpha> shared(const BrushAlpha& a);
     static bool finishCreature(BrushAlpha& a, bool wait);
+    // True once after a full-size make failed (out of memory): the brush keeps its tile; the app says so.
+    static bool takeMakeFailure();
+    static void failNextMakeForTest(int afterMs); // -1: none
     // The set a built-in belongs to in the lists: "Creature Skin", or empty for the classic ones.
     static std::string builtinGroup(const std::string& name);
     // A built-in pattern made at `size` x `size` (the Stencil's, which spans the view: 128 shows its pixels there).

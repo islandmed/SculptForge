@@ -9,6 +9,7 @@
 #include "core/Commands.h"
 #include "core/FileReplace.h"
 #include "core/Project.h"
+#include "io/Zip.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -752,6 +753,102 @@ TEST(file_replace_lands_or_names_the_file) {
     writeText(dir / "b.tmp", "x");
     CHECK(!replaceFile(dir / "b.tmp", dir / "blocked", err));
     CHECK(err.find("blocked") != std::string::npos && !fs::exists(dir / "b.tmp"));
+    // A project's old file is never copied over: when it can't be replaced it stays as it was, and the new one is kept beside it.
+    writeText(dir / "p.tmp", "first");
+    CHECK(replaceFileOrKeepBoth(dir / "p.tmp", dir / "p.sfproj", err) && !fs::exists(dir / "p.tmp"));
+    auto read = [](const fs::path& p) {
+        std::ifstream f(p, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    };
+    CHECK(read(dir / "p.sfproj") == "first");
+    fs::create_directories(dir / "wall.sfproj" / "inner"); // (a folder in the way: the rename fails on every system)
+    writeText(dir / "wall-unsaved-1.sfproj", "somebody else's");
+    for (const char* text : {"second", "third"}) { // (the first free name; the next failure writes over its own copy only)
+        writeText(dir / "w.tmp", text);
+        err.clear();
+        CHECK(!replaceFileOrKeepBoth(dir / "w.tmp", dir / "wall.sfproj", err));
+        CHECK(read(dir / "wall-unsaved-2.sfproj") == text && read(dir / "wall-unsaved-1.sfproj") == "somebody else's");
+        CHECK(!fs::exists(dir / "wall-unsaved-3.sfproj") && !fs::exists(dir / "w.tmp") && fs::exists(dir / "wall.sfproj" / "inner"));
+        CHECK(err.find("Not saved over wall.sfproj") == 0 && err.find("wall-unsaved-2.sfproj") != std::string::npos);
+    }
+    writeText(dir / "wall-unsaved-2.sfproj", "opened and saved again by its owner"); // no longer ours: never written over
+    writeText(dir / "w.tmp", "fourth");
+    CHECK(!replaceFileOrKeepBoth(dir / "w.tmp", dir / "wall.sfproj", err) && read(dir / "wall-unsaved-3.sfproj") == "fourth");
+    CHECK(read(dir / "wall-unsaved-2.sfproj") == "opened and saved again by its owner" && keptBeside(dir / "wall.sfproj") == dir / "wall-unsaved-3.sfproj");
+    writeText(dir / "auto.tmp", "x"); // an autosave: the old one stays, nothing is left beside it
+    CHECK(!replaceFileOrKeepOld(dir / "auto.tmp", dir / "wall.sfproj", err) && !fs::exists(dir / "auto.tmp") && !fs::exists(dir / "wall-unsaved-4.sfproj"));
+#ifdef _WIN32
+    { // Held by another program without delete sharing: the old bytes stay, the new file is beside it.
+        writeText(dir / "held3.sfproj", "old");
+        HANDLE h = CreateFileW((dir / "held3.sfproj").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                               FILE_ATTRIBUTE_NORMAL, nullptr);
+        CHECK(h != INVALID_HANDLE_VALUE);
+        writeText(dir / "held3.tmp", "new");
+        CHECK(!replaceFileOrKeepBoth(dir / "held3.tmp", dir / "held3.sfproj", err));
+        CloseHandle(h);
+        CHECK(read(dir / "held3.sfproj") == "old" && read(dir / "held3-unsaved-1.sfproj") == "new");
+    }
+#endif
+    { // The core refuses a project in the middle of a stroke, whoever asks.
+        Document d;
+        CHECK(d.sculptor.beginStroke(d.mesh, "Draw"));
+        const std::string path = (dir / "mid.sfproj").string();
+        CHECK(!saveProject(path, d, err) && err.find("Not saved") == 0 && !fs::exists(dir / "mid.sfproj"));
+        d.sculptor.endStroke();
+        CHECK(saveProject(path, d, err));
+        // A working file that is there already (another session's last resort, or half a file after a crash) is never written to.
+        writeText(dir / "mid.sfproj.tmp", "another session's work");
+        fs::create_directory(dir / "mid.sfproj.2.tmp");
+        CHECK(saveProject(path, d, err) && read(dir / "mid.sfproj.tmp") == "another session's work" && fs::is_directory(dir / "mid.sfproj.2.tmp"));
+        CHECK(!fs::exists(dir / "mid.sfproj.3.tmp"));
+#ifndef _WIN32 // Neither name can be had (the project's is a folder's, NAME-unsaved-1 is too long): the work stays in the .tmp, and there it is safe.
+        const fs::path longName = dir / (std::string(239, 'n') + ".sfproj"), first = fs::path(longName) += ".tmp";
+        fs::create_directories(longName / "inner");
+        CHECK(!saveProject(longName.string(), d, err) && err.find(".sfproj.tmp") != std::string::npos && keptBeside(longName) == first);
+        const std::string work = read(first);
+        CHECK(!work.empty());
+        writeText(first, work); // (touched by somebody: no longer ours to replace)
+        fs::last_write_time(first, fs::last_write_time(first) + std::chrono::seconds(5));
+        CHECK(!saveProject(longName.string(), d, err) && read(first) == work && keptBeside(longName) == (fs::path(longName) += ".2.tmp"));
+#endif
+#ifdef __linux__ // A full disk (/dev/full refuses every byte with that reason): the words say why.
+        bool opened = false;
+        CHECK(!writeStoredZip("/dev/full", {{"a", std::vector<uint8_t>(1 << 20)}}, 64, err, false, &opened) && opened && err.ends_with(kDiskFull));
+#endif
+    }
+#ifndef _WIN32
+    { // Settings and brushes: read-only, and no rename in its folder: the last resort still writes it.
+        const fs::path shut = dir / "shut";
+        fs::create_directories(shut);
+        writeText(shut / "s.json", "old");
+        writeText(shut / "s.tmp", "new");
+        fs::permissions(shut / "s.json", fs::perms::owner_read, fs::perm_options::replace);
+        fs::permissions(shut, fs::perms::owner_read | fs::perms::owner_exec, fs::perm_options::replace);
+        CHECK(replaceFile(shut / "s.tmp", shut / "s.json", err) && read(shut / "s.json") == "new");
+        fs::permissions(shut, fs::perms::owner_all, fs::perm_options::replace);
+    }
+#else
+    { // The same, read-only and held without delete sharing.
+        writeText(dir / "held4.json", "old");
+        writeText(dir / "held4.tmp", "new");
+        HANDLE h = CreateFileW((dir / "held4.json").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                               FILE_ATTRIBUTE_NORMAL, nullptr);
+        CHECK(h != INVALID_HANDLE_VALUE);
+        fs::permissions(dir / "held4.json", fs::perms::owner_read, fs::perm_options::replace);
+        CHECK(replaceFile(dir / "held4.tmp", dir / "held4.json", err));
+        CloseHandle(h);
+        CHECK(read(dir / "held4.json") == "new");
+    }
+#endif
+    { // A project's read-only file that can't be replaced keeps its flag.
+        const fs::path flagged = dir / "flagged.sfproj";
+        fs::create_directories(flagged / "inner");
+        fs::permissions(flagged, fs::perms::owner_read | fs::perms::owner_exec, fs::perm_options::replace);
+        const fs::perms was = fs::status(flagged).permissions();
+        writeText(dir / "f.tmp", "x");
+        CHECK(!replaceFileOrKeepBoth(dir / "f.tmp", flagged, err) && fs::status(flagged).permissions() == was);
+        fs::permissions(flagged, fs::perms::owner_all, fs::perm_options::replace);
+    }
     // The brush library goes through it: a read-only brush file still takes its edit.
     LibraryFixture lib("replacero");
     Document doc;
