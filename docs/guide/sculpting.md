@@ -85,6 +85,10 @@ as with **Move**. **Move Group** reads the face group under the cursor as the st
 like **Move** and says so. Both need no setting up and work with symmetry, the mask and pen pressure; holding
 <kbd>Alt</kbd> as the stroke starts pulls along the surface's own direction, as with **Move**.
 
+![The same pull on the lower lip: Move (left) drags the upper lip along, Move Surface (right) leaves it](images/move-lips.jpg)
+
+![Move Group pulling one of two face groups: the grabbed half rises, the other stays round](images/move-group.jpg)
+
 ## Custom brushes that ship with SculptForge
 
 Besides the built-in brushes, SculptForge ships seven custom brushes. They are *recipes*: data that you can
