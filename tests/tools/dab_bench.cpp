@@ -8,11 +8,13 @@
 // fingerprint (positions and normals, bit for bit), so two builds or two thread counts can be compared.
 //
 //   sf_dab_bench [--tris 28000000] [--share 0.25] [--dabs 12] [--brush standard|clay|flatten|crease|pinch|inflate|smooth]
-//                [--fast] [--no-analytic] [--batch N] [--threads N] [--log]
+//                [--fast] [--no-analytic] [--batch N] [--compare N] [--threads N] [--log]
 //
 // --share: the share of the mesh's vertices a dab reaches. --fast: Fast Big Brushes (Sculptor::adaptiveDabs).
 // --batch N (with --fast): the dabs go to the solver N at a time, as when N are waiting (fused batches, core/SculptBatch.cpp):
 // what the exact solve behind a stroke costs per dab when it takes the waiting dabs in one pass.
+// --compare N: instead of timing, the same dabs dab by dab (as the app places them when nothing waits) and N at a time (fused), from
+// the same mesh: how far the two results lie apart, in % of one dab's depth (the largest move one dab makes), and both fingerprints.
 // --no-analytic: the exact path (normals from the rings, dab by dab). --brush takes a list (a,b,c): each on the same
 // untouched mesh. Threads: --threads or SF_THREADS.
 #include "core/Benchmark.h"
@@ -56,7 +58,7 @@ int main(int argc, char** argv) {
     int dabs = 12;
     std::string brush = "standard";
     bool fast = false, analytic = true, log = false;
-    int threads = 0, batch = 1;
+    int threads = 0, batch = 1, compare = 0;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
@@ -67,6 +69,7 @@ int main(int argc, char** argv) {
         else if (a == "--fast") fast = true;
         else if (a == "--no-analytic") analytic = false;
         else if (a == "--batch") batch = std::max(1, std::atoi(next().c_str()));
+        else if (a == "--compare") compare = std::max(2, std::atoi(next().c_str()));
         else if (a == "--threads") threads = std::atoi(next().c_str());
         else if (a == "--log") log = true;
     }
@@ -109,6 +112,59 @@ int main(int argc, char** argv) {
     if (bi > 0) { // (the mesh as it was)
         m.positions = positions0, m.normals = normals0;
         doc.bvh.build(m);
+    }
+    if (compare > 0) {
+        // The dab list, picked once on the untouched mesh (both runs place the same dabs).
+        std::vector<DabParams> list;
+        glm::vec3 from(0.0f);
+        for (int i = 0; i < dabs; ++i) {
+            const float x = (float(i) - 0.5f * float(dabs - 1)) * radius / 6.7f;
+            RayHit hit;
+            if (!doc.bvh.raycast(m, glm::vec3(x, 0.1f * R, 5.0f * R), glm::vec3(0, 0, -1), hit)) continue;
+            DabParams p;
+            p.center = hit.position, p.viewDir = glm::vec3(0, 0, -1), p.radius = radius, p.strength = 0.5f;
+            p.strokeDelta = list.empty() ? glm::vec3(0.0f) : hit.position - from;
+            p.pickNormal = hit.normal, p.pickDir = glm::vec3(0, 0, -1);
+            from = hit.position;
+            list.push_back(p);
+        }
+        const Symmetry none{false, false, false};
+        const auto place = [&](bool fused, std::vector<glm::vec3>& out, double& depth) {
+            m.positions = positions0, m.normals = normals0;
+            doc.bvh.build(m);
+            Sculptor& sc = doc.sculptor;
+            sc.adaptiveDabs = fused;
+            sc.analyticNormals = analytic;
+            sc.beginStroke(m, brush);
+            depth = 0.0;
+            for (size_t i = 0; i < list.size(); ++i) {
+                if (fused && i > 0 && (i - 1) % size_t(compare) == 0) sc.beginBatch(); // (the first dab alone, as a stroke's first is)
+                sc.dab(m, doc.bvh, type, list[i], none);
+                if (fused && i > 0 && ((i - 1) % size_t(compare) == size_t(compare) - 1 || i + 1 == list.size())) sc.endBatch(m, doc.bvh);
+                if (i == 0) // one dab's depth: the largest move the first dab makes
+                    for (size_t v = 0; v < m.vertexCount(); ++v) depth = std::max(depth, double(glm::distance(m.positions[v], positions0[v])));
+            }
+            sc.flushDraft(m, doc.bvh);
+            UndoRecord rec = sc.endStroke();
+            out = m.positions;
+            std::printf("%s %s: fingerprint positions %016llx normals %016llx\n", brush.c_str(), fused ? "fused" : "dab by dab",
+                        static_cast<unsigned long long>(fingerprint(m.positions)), static_cast<unsigned long long>(fingerprint(m.normals)));
+        };
+        std::vector<glm::vec3> one, many;
+        double depth = 0.0, depthFused = 0.0;
+        place(false, one, depth);
+        place(true, many, depthFused);
+        double worst = 0.0, sum = 0.0, moved = 0.0, deepest = 0.0;
+        for (size_t v = 0; v < one.size(); ++v) {
+            const double far = double(glm::distance(one[v], positions0[v]));
+            if (far <= 0.0 && many[v] == positions0[v]) continue;
+            const double d = double(glm::distance(one[v], many[v]));
+            worst = std::max(worst, d), sum += d, moved += 1.0, deepest = std::max(deepest, far);
+        }
+        std::printf("%s, %zu dabs, fused %d at a time against dab by dab: largest difference %.2f %% of one dab's depth, mean %.3f %% (one dab %.5f, the stroke's "
+                    "deepest move %.5f, %.2fM vertices moved)\n", brush.c_str(), list.size(), compare, depth > 0.0 ? 100.0 * worst / depth : 0.0,
+                    depth > 0.0 && moved > 0.0 ? 100.0 * sum / moved / depth : 0.0, depth, deepest, moved / 1e6);
+        continue;
     }
     Sculptor& sc = doc.sculptor;
     sc.adaptiveDabs = fast;
