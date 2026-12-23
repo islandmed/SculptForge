@@ -589,8 +589,10 @@ void App::registerShellActions() {
     const auto moveOption = [&](const char* id, const char* label, const char* help, std::optional<BrushType> brush) {
         add({id, label, nullptr, help, "Brush", "", "",
              [this, brush] {
-                 if (brush && brush_ != *brush)
-                     if (const Action* a = actions_.find(brushActionId(*brush))) a->run();
+                 std::optional<BrushType> to = brush;
+                 if (!to && !brushDrifts(brush_)) to = BrushType::Standard; // (Drift: a brush that has the slider)
+                 if (to && brush_ != *to)
+                     if (const Action* a = actions_.find(brushActionId(*to))) a->run();
                  if (const Action* a = actions_.find("ui.palette.brush")) a->run();
              },
              nullptr, nullptr});

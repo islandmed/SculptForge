@@ -20,6 +20,7 @@ constexpr float kPi = 3.14159265f;
 constexpr float kMaxBend = 2.618f;                 // 150 degrees
 constexpr float kMaxBendBlob = glm::radians(50.0f); // (nothing to hinge on: further and the cap rolls over itself)
 constexpr float kMaxTurn = kPi / 4.0f;             // Rigid Carry's Turn with drag
+constexpr float kCarryReach = 1.35f;               // radii: how far Rigid Carry's band may reach past the ring
 constexpr float kBendPerRadius = kPi / 2.0f;       // a drag of one brush radius bends 90 degrees
 constexpr float kBandPerTravel = 1.6f;             // the smoothstep's steepest slope is 1.5: a wider band never folds
 
@@ -167,43 +168,112 @@ bool Sculptor::buildBend() {
     glm::mat3 vectors;
     eigenSymmetric(spread, values, vectors);
     glm::vec3 u(0.0f);
-    const bool limb = values[0] < 0.35f * values[1] && values[1] > 0.15f * values[2];
-    // No clear limb (a blob, a flat stretch): the press's outward normal stands in, so the pick never hangs on the
-    // first pixels of the drag, and what is in front of the joint leans with the pen.
-    if (limb) u = vectors[0];
-    else u = glm::length(p.pickNormal) > 0.5f ? p.pickNormal : -view;
-    u = glm::normalize(u);
+    bool limb = values[0] < 0.35f * values[1] && values[1] > 0.15f * values[2];
+    const glm::vec3 normal = glm::length(p.pickNormal) > 0.5f ? glm::normalize(p.pickNormal) : -view;
 
-    // Which way is "beyond": not into a flare (the body the limb grows from); of two plain ends, the longer.
-    const float lateral = std::max(3.0f * h, 1.2f * R);
+    // Cut the surface across the limb at the joint (a disk 3 half-thicknesses wide) and take what stays on the `dir`
+    // side: a finger, a horn or a nose comes off whole, whatever the brush size; a fold of the body does not.
+    const float rho = 3.0f * h;
     std::vector<uint8_t> seen(mesh.vertexCount(), 0);
-    struct Side {
-        float flare = 0.0f, reach = 0.0f;
-    } side[2];
-    std::vector<uint32_t> found;
-    for (int k = 0; k < 2 && limb; ++k) {
-        const glm::vec3 dir = k == 0 ? u : -u;
-        found.assign(1, seed);
+    const auto severed = [&](const glm::vec3& at, const glm::vec3& dir, uint32_t from, std::vector<uint32_t>& piece) {
+        const auto offset = [&](uint32_t v, float& s, float& rad) {
+            const glm::vec3 o = mesh.positions[v] - at;
+            s = glm::dot(o, dir);
+            rad = glm::length(o - dir * s);
+        };
+        std::vector<uint32_t> ring(1, from);
         std::fill(seen.begin(), seen.end(), uint8_t(0));
-        seen[seed] = 1;
-        flood(mesh, found, seen, [&](uint32_t v) {
-            const glm::vec3 o = mesh.positions[v] - P;
-            const float s = glm::dot(o, dir);
-            return s >= -2.0f * edge && glm::length(o - dir * s) <= lateral;
+        seen[from] = 1;
+        flood(mesh, ring, seen, [&](uint32_t v) {
+            float s, rad;
+            offset(v, s, rad);
+            return std::abs(s) <= 2.0f * edge && rad <= rho;
         });
-        for (uint32_t v : found) {
-            const glm::vec3 o = mesh.positions[v] - P;
-            const float s = glm::dot(o, dir);
-            side[k].reach = std::max(side[k].reach, s);
-            side[k].flare = std::max(side[k].flare, glm::length(o - dir * s));
+        piece.clear();
+        std::fill(seen.begin(), seen.end(), uint8_t(0));
+        for (uint32_t v : ring) {
+            float s, rad;
+            offset(v, s, rad);
+            if (s > 0.0f) seen[v] = 1, piece.push_back(v);
+        }
+        for (size_t head = 0; head < piece.size(); ++head)
+            for (uint32_t w : mesh.neighbors(piece[head])) {
+                if (seen[w]) continue;
+                float s, rad;
+                offset(w, s, rad);
+                if (s <= 0.0f) {
+                    if (rad > rho) return false; // round the cut: not a separate piece
+                    continue;
+                }
+                seen[w] = 1;
+                piece.push_back(w);
+            }
+        return !piece.empty();
+    };
+
+    // Which way is "beyond": the side that comes off; of two that do, not into a flare (the body the limb grows
+    // from); of two plain ends, the longer.
+    if (limb) {
+        u = glm::normalize(vectors[0]);
+        std::vector<uint32_t> piece;
+        const bool off[2] = {severed(P, u, seed, piece), severed(P, -u, seed, piece)};
+        if (off[0] != off[1]) {
+            if (off[1]) u = -u;
+        } else if (off[0]) {
+            const float lateral = 3.0f * h;
+            struct Side {
+                float flare = 0.0f, reach = 0.0f;
+            } side[2];
+            std::vector<uint32_t> found;
+            for (int k = 0; k < 2; ++k) {
+                const glm::vec3 dir = k == 0 ? u : -u;
+                found.assign(1, seed);
+                std::fill(seen.begin(), seen.end(), uint8_t(0));
+                seen[seed] = 1;
+                flood(mesh, found, seen, [&](uint32_t v) {
+                    const glm::vec3 o = mesh.positions[v] - P;
+                    const float s = glm::dot(o, dir);
+                    return s >= -2.0f * edge && glm::length(o - dir * s) <= lateral;
+                });
+                for (uint32_t v : found) {
+                    const glm::vec3 o = mesh.positions[v] - P;
+                    const float s = glm::dot(o, dir);
+                    side[k].reach = std::max(side[k].reach, s);
+                    side[k].flare = std::max(side[k].flare, glm::length(o - dir * s));
+                }
+            }
+            const bool body0 = side[0].flare > 1.7f * h, body1 = side[1].flare > 1.7f * h;
+            if (body0 != body1 ? body0 : side[1].reach > side[0].reach) u = -u;
+        } else {
+            limb = false; // nothing comes off here: a soft lean, never a cut through the neighbours
         }
     }
-    const bool body0 = side[0].flare > 1.7f * h, body1 = side[1].flare > 1.7f * h;
-    if (limb && (body0 != body1 ? body0 : side[1].reach > side[0].reach)) u = -u;
+    // An open edge nearby (a flap, a rim): the hinge runs out towards it.
+    bool flap = false;
+    if (!limb) {
+        std::vector<uint32_t> around;
+        brushRegion(mesh, *grabBvh_, c, view, R, true, false, around, connected_);
+        float best = 1e30f;
+        glm::vec3 out(0.0f);
+        for (uint32_t v : around) {
+            if (mesh.neighbors(v).size() == mesh.vertexTriangles(v).size()) continue; // (an inner vertex)
+            glm::vec3 o = mesh.positions[v] - P;
+            o -= normal * glm::dot(o, normal);
+            const float l = glm::length(o);
+            if (l > edge && l < best) best = l, out = o / l;
+        }
+        flap = best < 1e30f;
+        // No piece and no edge: the press's outward normal stands in, so the pick never hangs on the first pixels of
+        // the drag, and what is in front of the joint leans with the pen.
+        u = flap ? out : normal;
+    }
+    // Alt where the hinge would run along the normal it swings about: a plain twist about that normal.
+    grabTwist_ = p.bendAboutNormal && glm::length(glm::cross(normal, u)) < 0.3f;
+    if (grabTwist_) u = normal, limb = false, flap = false;
 
-    // What moves: within R1 of the joint's line in full, eased out to R2.
-    // (A limb is taken whole up to R1. A blob has nothing to take whole: a wide soft skirt, or the cap's rim folds.)
-    const float R1 = limb ? std::max(R, 1.3f * depth) : 0.2f * R, R2 = limb ? 1.5f * R1 : 1.8f * R;
+    // What moves: the piece that comes off, and behind the joint what is within R1 of its line in full, eased out to
+    // R2. (A blob has nothing to take whole: a wide soft skirt, or the cap's rim folds.)
+    const float R1 = limb ? 1.6f * h : (flap ? 0.6f * R : 0.2f * R), R2 = limb ? rho : (grabTwist_ ? 1.2f * R : 1.8f * R);
     float thick = 0.0f; // (the cross-section at the joint: what the spread must be long enough for)
     for (uint32_t v : near) {
         const glm::vec3 o = mesh.positions[v] - P;
@@ -228,27 +298,42 @@ bool Sculptor::buildBend() {
             rad = glm::length(o - um * s);
         };
         std::vector<uint32_t> moved;
+        size_t whole = 0; // (the first `whole` of `moved` are the piece itself)
+        const auto soft = [&](uint32_t v) {
+            float s, rad;
+            coords(v, s, rad);
+            return 1.0f - smooth01((rad - R1) / (R2 - R1));
+        };
         if (p.bendConnected) {
             brushRegion(mesh, *grabBvh_, cm, m.dir(view), std::max(2.5f * depth, 0.6f * R), true, false, verts_, connected_);
             if (verts_.empty()) {
                 grabMirrors_.push_back({grabVerts_.size(), m.m});
                 continue;
             }
-            std::fill(seen.begin(), seen.end(), uint8_t(0));
             const uint32_t s0 = nearestOf(mesh, verts_, cm);
-            moved.assign(1, s0);
-            seen[s0] = 1;
-            // First the far side, never back through the body; then the spread's near half, from there.
-            flood(mesh, moved, seen, [&](uint32_t v) {
-                float s, rad;
-                coords(v, s, rad);
-                return s >= -2.0f * edge && rad <= R2;
-            });
-            flood(mesh, moved, seen, [&](uint32_t v) {
-                float s, rad;
-                coords(v, s, rad);
-                return s >= behind && s < 0.0f && rad <= R2;
-            });
+            if (limb && severed(Pm, um, s0, moved)) {
+                whole = moved.size();
+                flood(mesh, moved, seen, [&](uint32_t v) {
+                    float s, rad;
+                    coords(v, s, rad);
+                    return s >= behind && s <= 0.0f && rad <= R2;
+                });
+            } else {
+                std::fill(seen.begin(), seen.end(), uint8_t(0));
+                moved.assign(1, s0);
+                seen[s0] = 1;
+                // First the far side, never back through the body; then the spread's near half, from there.
+                flood(mesh, moved, seen, [&](uint32_t v) {
+                    float s, rad;
+                    coords(v, s, rad);
+                    return s >= -2.0f * edge && rad <= R2;
+                });
+                flood(mesh, moved, seen, [&](uint32_t v) {
+                    float s, rad;
+                    coords(v, s, rad);
+                    return s >= behind && s < 0.0f && rad <= R2;
+                });
+            }
         } else {
             for (uint32_t v = 0; v < mesh.vertexCount(); ++v) {
                 float s, rad;
@@ -256,12 +341,21 @@ bool Sculptor::buildBend() {
                 if (s >= behind && rad <= R2) moved.push_back(v);
             }
         }
-        std::sort(moved.begin(), moved.end());
-        for (uint32_t v : moved) {
+        std::vector<std::pair<uint32_t, float>> weighted;
+        weighted.reserve(moved.size());
+        for (size_t i = 0; i < moved.size(); ++i) {
+            const uint32_t v = moved[i];
+            float w = soft(v);
+            if (i < whole) { // (the piece: whole, from the soft weight at the cut so there is no step)
+                float s, rad;
+                coords(v, s, rad);
+                w = std::max(w, smooth01(s / (2.0f * h)));
+            }
+            weighted.push_back({v, w});
+        }
+        std::sort(weighted.begin(), weighted.end());
+        for (const auto& [v, w] : weighted) {
             if (mesh.hasHidden() && mesh.vertexHidden(v)) continue;
-            float s, rad;
-            coords(v, s, rad);
-            const float w = 1.0f - smooth01((rad - R1) / (R2 - R1));
             if (!(w > 0.0f)) continue;
             grabVerts_.push_back(v);
             grabWeights_.push_back(w);
@@ -309,12 +403,16 @@ void Sculptor::shapeMove(Mesh& mesh) {
     // The shape in the pressed copy's frame.
     BendCurve curve;
     glm::mat3 turn(1.0f);
-    float core = 0.0f, band = 0.0f;
+    float core = 0.0f, band = 0.0f, twist = 0.0f;
     if (bend) {
         const glm::vec3 u = grabAlong_, across = drag - u * glm::dot(drag, u);
         glm::vec3 axis = glm::cross(u, across);
         float angle = glm::length(across) / R * kBendPerRadius;
-        if (p.bendAboutNormal) { // (Alt: swing about the surface normal at the press)
+        if (grabTwist_) { // (Alt on a blob: the drag across the screen turns the patch, a full turn's sense as seen)
+            const glm::vec3 right = glm::normalize(glm::cross(view, glm::abs(view.y) < 0.99f ? glm::vec3(0, 1, 0) : glm::vec3(0, 0, -1)));
+            twist = std::clamp(glm::dot(drag, right) / R * kBendPerRadius, -kMaxBendBlob, kMaxBendBlob);
+            axis = glm::vec3(0.0f);
+        } else if (p.bendAboutNormal) { // (Alt: swing about the surface normal at the press)
             axis = p.pickNormal;
             const glm::vec3 side = glm::cross(axis, u);
             angle = glm::length(side) > 1e-6f ? glm::dot(drag, glm::normalize(side)) / R * kBendPerRadius : 0.0f;
@@ -339,7 +437,9 @@ void Sculptor::shapeMove(Mesh& mesh) {
             for (int k = 0; k < 3; ++k) turn[k] = rotate(glm::mat3(1.0f)[k], axis, a);
             travel += a * core;
         }
+        // A long drag widens the band so it does not fold: a little past the ring, then into the core.
         band = std::max({R - core, std::min(kBandPerTravel * travel, R), 1e-6f * R});
+        core = std::clamp(kCarryReach * R - band, std::min(core, 0.4f * R), core);
     }
 
     // Each copy's pull, combined where copies meet as Move's weights are (the nearer copy wins).
@@ -354,7 +454,8 @@ void Sculptor::shapeMove(Mesh& mesh) {
             float w = grabWeights_[i];
             glm::vec3 d(0.0f);
             if (bend) {
-                if (curve.angle != 0.0f) d = curve.apply(x) - x;
+                if (twist != 0.0f) d = rotate(x - grabPivot_, grabAlong_, twist) - (x - grabPivot_);
+                else if (curve.angle != 0.0f) d = curve.apply(x) - x;
             } else {
                 const float dist = grabDist_[i];
                 w *= 1.0f - smooth01((dist - core) / band);

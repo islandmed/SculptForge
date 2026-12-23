@@ -1601,6 +1601,9 @@ int groupBorderNeighbours(const Mesh& mesh, uint32_t v, uint32_t out[3]) {
     return count;
 }
 
+// A grabbed piece travels as far as the pointer: a full slide would take its tip off it at 45 degrees.
+constexpr float kGrabDrift = 0.4f;
+
 void Sculptor::driftFor(const DabParams& p) {
     if (p.drift > 0.0f) return setDrift(p.drift, p.driftDir);
     setDrift(strokeDrift.amount, strokeDrift.dir);
@@ -1613,10 +1616,8 @@ void Sculptor::driftFor(const DabParams& p) {
 void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Symmetry sym) {
     if (!active_) return;
     if (isGrabBrush(type) && type != BrushType::Move) return; // (a drag, not dabs: beginGrab / grab)
-    // Smoothing and cloth settle by themselves: they don't drift.
-    const bool drifts = type != BrushType::Smooth && type != BrushType::SmoothPeaks && type != BrushType::Cloth;
     driftFor(p);
-    if (!drifts) driftAmount_ = 0.0f;
+    if (!brushDrifts(type)) driftAmount_ = 0.0f;
     const glm::vec3 driftBase = driftDir_;
     resolveBind(mesh, bvh, sym, p.center, p.radius);
     if (mesh.micro) inkMesh_ = &mesh; // (Forge Ink: endStroke settles this mesh's kept strokes)
@@ -3898,6 +3899,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym,
     grabType_ = shape;
     grabDist_.clear();
     driftFor(p);
+    driftAmount_ *= kGrabDrift;
     if (!active_) return;
     if (mesh.micro) inkMesh_ = &mesh;
     if (shape != BrushType::Move) {
@@ -4048,7 +4050,7 @@ void Sculptor::grab(Mesh& mesh, BVH& bvh, const glm::vec3& delta) {
 void Sculptor::grabMove(Mesh& mesh, const glm::vec3& delta) {
     if (strokeDrift.amount > 0.0f && strokeDrift.alongStroke) { // (the way the drag has gone)
         const glm::vec3 way = grabTotal_ + delta;
-        driftAmount_ = glm::length(way) > 1e-9f ? strokeDrift.amount : 0.0f;
+        driftAmount_ = glm::length(way) > 1e-9f ? strokeDrift.amount * kGrabDrift : 0.0f;
         if (driftAmount_ > 0.0f) driftDir_ = glm::normalize(way);
     }
     if (grabType_ != BrushType::Move) {

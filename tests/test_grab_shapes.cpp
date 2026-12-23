@@ -4,6 +4,7 @@
 // What Bend, Rigid Carry, Edge reach and Drift promise (core/GrabShapes.h).
 #include "GeomInvariants.h"
 
+#include "core/Commands.h"
 #include "core/GrabShapes.h"
 #include "core/PathStroke.h"
 
@@ -269,7 +270,7 @@ TEST(carry_moves_a_bump_as_one_piece) {
         }
         const float turned = glm::degrees(std::acos(std::clamp(
             glm::dot(glm::normalize(before[b] - before[a]), glm::normalize(d.mesh.positions[b] - d.mesh.positions[a])), -1.0f, 1.0f)));
-        const float rigid = pairChange(before, d.mesh, p.center, 0.25f);
+        const float rigid = pairChange(before, d.mesh, p.center, 0.15f); // (a long drag keeps a smaller core)
         std::printf("    turn: core turned %.1f deg, pairs %.3f%%\n", turned, 100 * rigid);
         CHECK(turned > 20.0f);
         CHECK(turned <= 45.1f);
@@ -396,7 +397,7 @@ TEST(drift_slides_down_over_the_surface) {
         d.undo.push(d.sculptor.endStroke());
         return d;
     };
-    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Inflate}) {
+    for (const BrushType type : {BrushType::Standard, BrushType::Clay, BrushType::Inflate, BrushType::SharpCrease}) {
         const Document plain = run(0.0f, kNone, type), drifted = run(0.5f, kNone, type);
         const std::vector<glm::vec3>& before = denseSphereFixture().mesh.positions;
         double y0 = 0.0, y1 = 0.0, w0 = 0.0, w1 = 0.0, slid = 0.0, total = 0.0;
@@ -416,4 +417,79 @@ TEST(drift_slides_down_over_the_surface) {
     }
     const Document both = run(0.5f, Symmetry{true, false, false}, BrushType::Standard);
     CHECK(symmetryError(both.mesh, mirrorMapX(denseSphereFixture().mesh)) < 2e-4f);
+}
+
+TEST(bend_carries_the_whole_limb_whatever_the_brush_size) {
+    constexpr int kAround = 96, kAlong = 300;
+    Mesh m;
+    addCylinder(m, 0.1f, kAround, kAlong);
+    Document d = docOf(std::move(m));
+    drag(d, BrushType::Bend, press({0.0f, 0.3f, 0.1f}, 0.12f), {0.12f * 0.5f, 0.0f, 0.0f}); // a brush far shorter than the rest
+    const glm::vec3 a = ringCentre(d.mesh, 6 + int(0.7f * kAlong), kAround), b = ringCentre(d.mesh, 6 + int(0.95f * kAlong), kAround);
+    CHECK(std::abs(glm::degrees(std::acos(std::clamp(glm::normalize(b - a).y, -1.0f, 1.0f))) - 45.0f) < 3.0f); // the tip too
+}
+
+TEST(bend_on_a_hand_cuts_no_finger) {
+    CommandRegistry reg;
+    Document d;
+    CHECK(reg.execute(d, "new_starter_mesh", {{"name", std::string("hand")}, {"levels", 2.0}}).ok);
+    const std::vector<glm::vec3> before = d.mesh.positions;
+    const AABB box = d.mesh.bounds();
+    glm::vec3 tip(0.0f, -1e30f, 0.0f); // the longest finger's
+    for (const glm::vec3& v : before)
+        if (v.y > tip.y) tip = v;
+    const float H = box.extent().y;
+    // From high on the finger down to the palm, with brushes from a finger's width to several.
+    for (const float down : {0.08f, 0.14f, 0.20f, 0.26f})
+        for (const float size : {0.06f, 0.12f, 0.2f}) {
+            RayHit hit;
+            if (!d.bvh.raycast(d.mesh, {tip.x, tip.y - down * H, box.max.z + 1.0f}, {0.0f, 0.0f, -1.0f}, hit)) continue;
+            DabParams p = press(hit.position, size * H);
+            p.viewDir = {0.0f, 0.0f, -1.0f};
+            p.pickNormal = hit.normal;
+            drag(d, BrushType::Bend, p, {0.6f * p.radius, 0.0f, 0.0f});
+            float stretch = 0.0f;
+            for (const auto& t : d.mesh.triangles)
+                for (int k = 0; k < 3; ++k) {
+                    const uint32_t a = t[k], b = t[(k + 1) % 3];
+                    stretch = std::max(stretch, glm::distance(d.mesh.positions[a], d.mesh.positions[b]) / glm::distance(before[a], before[b]));
+                }
+            std::printf("    hand, %.2f below the tip, brush %.2f: worst edge x%.2f, moved %.3f\n", down, size, stretch,
+                        maxMove(before, d.mesh) / H);
+            CHECK(stretch < 3.5f); // (a cut finger reads in the tens)
+            CHECK(nonFinite(d.mesh) == size_t(0));
+            CHECK(d.undo.undo(d.mesh, d.bvh));
+        }
+}
+
+TEST(bend_with_alt_twists_a_patch_and_swings_an_open_edge) {
+    { // on a ball: a turn about the press normal
+        Document d = denseSphere();
+        const std::vector<glm::vec3> before = d.mesh.positions;
+        const glm::vec3 at = glm::normalize(glm::vec3(0.3f, 0.2f, 0.93f));
+        DabParams p = press(at, 0.3f);
+        p.bendAboutNormal = true;
+        drag(d, BrushType::Bend, p, {0.15f, 0.0f, 0.0f});
+        CHECK(maxMove(before, d.mesh) > 0.02f);
+        CHECK(flippedFaces(before, d.mesh) == size_t(0));
+    }
+    for (const bool alt : {false, true}) { // a flat sheet, pressed near its right edge
+        Mesh m;
+        constexpr int n = 80;
+        for (int j = 0; j <= n; ++j)
+            for (int i = 0; i <= n; ++i) m.positions.push_back({float(i) / n - 0.5f, float(j) / n - 0.5f, 0.0f});
+        const auto at = [](int i, int j) { return uint32_t(j * (n + 1) + i); };
+        for (int j = 0; j < n; ++j)
+            for (int i = 0; i < n; ++i)
+                m.triangles.push_back({at(i, j), at(i + 1, j), at(i + 1, j + 1)}), m.triangles.push_back({at(i, j), at(i + 1, j + 1), at(i, j + 1)});
+        Document d = docOf(std::move(m));
+        const std::vector<glm::vec3> before = d.mesh.positions;
+        DabParams p = press({0.35f, 0.0f, 0.0f}, 0.25f);
+        p.bendAboutNormal = alt;
+        drag(d, BrushType::Bend, p, {0.0f, 0.12f, 0.0f});
+        const glm::vec3 edge = d.mesh.positions[at(n, n / 2)] - before[at(n, n / 2)];
+        std::printf("    sheet edge (alt %d) moved %.3f %.3f %.3f\n", int(alt), edge.x, edge.y, edge.z);
+        CHECK(edge.y > 0.02f); // the edge goes where the pen goes
+        CHECK(glm::length(d.mesh.positions[at(0, n / 2)] - before[at(0, n / 2)]) == 0.0f);
+    }
 }

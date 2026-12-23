@@ -65,6 +65,12 @@ inline bool isKelvinletBrush(BrushType t) {
 // The brushes that drag a region captured at the press (Sculptor::beginGrab), from where it stood then.
 inline bool isGrabBrush(BrushType t) { return t == BrushType::Move || t == BrushType::Bend || t == BrushType::Carry; }
 
+// The brushes Drift reads on: elsewhere the slide cannot be felt (Flatten, Layer, Trim) or tears the surface
+// (Crease, Pinch, Nudge, Clay Block), so the slider is not offered.
+inline bool brushDrifts(BrushType t) {
+    return isGrabBrush(t) || t == BrushType::Standard || t == BrushType::Clay || t == BrushType::Inflate || t == BrushType::SharpCrease;
+}
+
 // The brushes that pile up under repeated dabs, so Accumulate means something: they add, cut or pull to a plane. (The grabs, Smooth, Nudge,
 // Tendril and Morph follow the stroke or settle by themselves, Layer already stops at one height: the switch is hidden there.)
 // (Clay Block's flat slab is not one: capping its pull vertex by vertex crumples the slab, 40 faces turned over in the invariant test.)
@@ -965,6 +971,7 @@ private:
     BVH* grabBvh_ = nullptr;
     float grabAmount_ = 1.0f, grabThick_ = 0.0f;
     float grabMaxBend_ = 0.0f; // Bend: the angle's limit, lower where there is no limb
+    bool grabTwist_ = false; // (Bend with Alt on a blob: a turn about the press normal)
     glm::vec3 grabPivot_{0.0f}, grabAlong_{0.0f};
     std::vector<SymCopy> grabCopies_;
     std::vector<float> grabDist_, grabKeep_; // Carry: each entry's distance; each vertex's influence

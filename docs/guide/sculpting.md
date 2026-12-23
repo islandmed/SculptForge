@@ -73,16 +73,18 @@ Notes on particular brushes:
 
 **Bend** turns part of the model about a hinge. Press where it should bend and drag the way it should go: the press is
 the hinge, and the axis lies across both your drag and the view. Dragging one brush radius is a 90 degree bend (150 at
-most). The part keeps its length, and with **Keep thickness** its cross-section too, so a finger doesn't flatten at the
-knuckle. **Spread** sets how widely the bend is spread along the part. **Bend the pressed piece only** leaves whatever
-isn't joined to the pressed surface, such as the next finger, where it is. Hold <kbd>Alt</kbd> as you press to turn
-about the surface under the press instead, which swings an edge or a flap sideways.
+most). Where you press on a finger, horn or nose that stands clear, everything beyond the press swings over, whatever
+the brush size. It keeps its length, and with **Keep thickness** its cross-section too, so a finger doesn't flatten at
+the knuckle. **Spread** sets how widely the bend is spread along the part. Where nothing stands clear (a ball, a flat
+stretch, low between fingers) Bend only leans the surface a little. **Bend the pressed piece only** leaves whatever
+isn't joined to the pressed surface where it is. Hold <kbd>Alt</kbd> as you press to turn about the surface under the
+press instead: an open edge or flap swings sideways, and a smooth patch twists.
 
 ### Rigid Carry
 
 **Rigid Carry** moves what is under the brush as one piece: a nose, an ear or a button keeps its shape and size.
-**Solid core** is the share of the brush that stays rigid; the soft band round it keeps it joined, and widens as you
-drag far so it doesn't fold. **Turn with drag** also turns the piece a little (up to 45 degrees) the way the drag sweeps.
+**Solid core** is the share of the brush that stays rigid; the soft band round it keeps it joined. A long drag
+widens the band, a little past the ring and into the core, so it doesn't fold. **Turn with drag** also turns the piece a little (up to 45 degrees) the way the drag sweeps.
 
 ### Edge reach
 
@@ -92,9 +94,10 @@ outside, in brush radii; 0 turns it off, and each brush keeps its own.
 
 ### Drift
 
-**Drift** (**Sculpt > Brush**) lets what a brush moves also slide a little one way, over the surface: drips, sagging flesh,
+**Drift** (**Sculpt > Brush**, on **Standard**, **Clay**, **Inflate**, **Sharp Crease**, **Move**, **Bend** and **Rigid
+Carry**) lets what the brush moves also slide a little one way, over the surface: drips, sagging flesh,
 hanging folds. Point it **Down**, **Screen down** or **Along stroke**, or drag the arrow in the ball to aim it. It is 0
-(off) until you raise it, and Smooth and Cloth don't drift.
+(off) until you raise it. On Move, Bend and Rigid Carry, full Drift slides a little under half as far as you drag.
 
 ## Custom brushes that ship with SculptForge
 

@@ -18,9 +18,6 @@ namespace {
 // The brushes a press beside the outline still takes hold with.
 bool reaches(BrushType t) { return t == BrushType::Move || t == BrushType::KelvinGrab || t == BrushType::Carry; }
 
-// Smoothing and cloth settle by themselves: they don't drift.
-bool drifts(BrushType t) { return t != BrushType::Smooth && t != BrushType::SmoothPeaks && t != BrushType::Cloth; }
-
 } // namespace
 
 bool App::edgeReachPick(float x, float y, RayHit& hit, glm::vec2& offset) const {
@@ -57,7 +54,7 @@ glm::vec3 App::driftDirection() const {
 
 // As the stroke begins (Sculptor::beginStroke cleared it).
 void App::setStrokeDrift() {
-    const bool on = strokeSculpt_ && !strokeMask_ && !strokeFaceGroup_ && drifts(strokeBrush_);
+    const bool on = strokeSculpt_ && !strokeMask_ && !strokeFaceGroup_ && !activeRecipe() && brushDrifts(strokeBrush_);
     doc_.sculptor.strokeDrift = {on ? extra_.drift : 0.0f, driftDirection(), extra_.driftMode == DriftMode::AlongStroke};
     doc_.sculptor.setDrift(extra_.driftMode == DriftMode::AlongStroke ? 0.0f : doc_.sculptor.strokeDrift.amount, driftDirection());
 }
@@ -100,7 +97,7 @@ void App::drawMoveFamilyOptions() {
         ui::Checkbox("Bend the pressed piece only##draw.bend_connected", &extra_.bendConnected);
         ui::HelpAction(*this, "draw.bend_connected");
     }
-    if (!activeRecipe() && !drifts(brush_)) return;
+    if (activeRecipe() || !brushDrifts(brush_)) return;
 
     ImGui::SetNextItemWidth(-1);
     ui::SliderInside("##drift", &extra_.drift, 0.0f, 1.0f, "Drift %.2f");
