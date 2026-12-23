@@ -295,6 +295,16 @@ void App::registerInputActions() {
         "Hide the outermost ring of faces of the shown part (Ctrl+[); press again to keep walking inwards (takes back "
         "what Grow visible added). With symmetry on, the mirrored side shrinks too. One undo step.",
         [this] { runCommand("shrink_visible", withSymmetryArgs({})); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
+    add("visibility.hide_loop", "Hide edge loop", ICON_LC_EYE_OFF, "Tool > Visibility", "Ctrl+Shift+E",
+        "Point at an edge and press the key (Ctrl+Shift+E): the loop of faces running through that edge is hidden. Or click "
+        "this, then click or tap edges; click it again or press Esc to stop. With symmetry on, the mirrored loop too. One "
+        "undo step each.",
+        [this] { edgeLoopAction(false); }, [this] { return loopPick_ == LoopPick::Hide; });
+    add("visibility.show_loop", "Show edge loop", ICON_LC_EYE, "Tool > Visibility", "Ctrl+Alt+Shift+E",
+        "Point at an edge on the hidden part's border and press the key (Ctrl+Alt+Shift+E): the hidden loop just beyond it "
+        "comes back. Or click this, then click or tap border edges; click it again or press Esc to stop. One undo step each.",
+        [this] { edgeLoopAction(true); }, [this] { return loopPick_ == LoopPick::Show; },
+        [this] { return doc_.mesh.hasHidden(); });
     add("visibility.grow_groups", "Grow by groups", ICON_LC_PLUS, "Tool > Visibility", "",
         "Show the whole face groups next to the shown part, one ring a press (isolate a group, then grow to its neighbours). "
         "One undo step.",

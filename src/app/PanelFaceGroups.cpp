@@ -14,7 +14,9 @@
 #include "app/Ui.h"
 #include "app/I18n.h"
 
+#include "core/EdgeSelect.h"
 #include "core/FaceGroups.h"
+#include "core/Masking.h"
 
 namespace sf {
 
@@ -149,6 +151,11 @@ void App::drawFromMaskPreview() {
     }
     if (pv.tris.empty()) return;
 
+    drawFaceTint(pv.tris, &pv.drawn);
+}
+
+void App::drawFaceTint(const std::vector<uint32_t>& tris, size_t* drawn) {
+    const Mesh& m = doc_.mesh;
     const CanvasRect cr = canvasRect();
     const glm::vec3 eye = partCamera().position();
     ImDrawList* dl = ImGui::GetBackgroundDrawList(); // under the panels, over the model
@@ -156,11 +163,11 @@ void App::drawFromMaskPreview() {
     const float s = uiScale_;
     constexpr ImU32 kFill = IM_COL32(90, 205, 255, 70), kLine = IM_COL32(90, 205, 255, 235);
     constexpr size_t kDrawn = 60000; // polygons: a dense mesh shows an even sample, the count stays exact
-    const size_t stride = std::max<size_t>(1, pv.tris.size() / kDrawn);
-    for (size_t i = 0; i < pv.tris.size(); i += stride) {
-        const uint32_t t = pv.tris[i];
+    const size_t stride = std::max<size_t>(1, tris.size() / kDrawn);
+    for (size_t i = 0; i < tris.size(); i += stride) {
+        const uint32_t t = tris[i];
         const uint32_t u = m.quadPartnerAt(t);
-        if (u != Mesh::kNoQuad && u < t && !m.triangleHidden(u)) continue; // (drawn with its lower half)
+        if (u != Mesh::kNoQuad && u < t && m.triangleHidden(u) == m.triangleHidden(t)) continue; // (drawn with its lower half)
         glm::uvec4 f;
         int n = m.exportFace(t, f);
         if (n == 0 && u != Mesh::kNoQuad) n = m.exportFace(u, f);
@@ -172,10 +179,103 @@ void App::drawFromMaskPreview() {
         for (int k = 0; k < n && ok; ++k) ok = partProject(m.positions[f[k]], pts[k]);
         if (!ok) continue;
         dl->AddConvexPolyFilled(pts, n, kFill);
-        if (pv.tris.size() <= 4 * kDrawn) dl->AddPolyline(pts, n, kLine, ImDrawFlags_Closed, 1.25f * s);
-        ++pv.drawn;
+        if (tris.size() <= 4 * kDrawn) dl->AddPolyline(pts, n, kLine, ImDrawFlags_Closed, 1.25f * s);
+        if (drawn) ++*drawn;
     }
     dl->PopClipRect();
+}
+
+bool App::loopEdgeAt(float x, float y, bool show, uint32_t& edge) {
+    doc_.syncBvh();
+    RayHit hit;
+    if (previewLod_ >= 0 || doc_.mesh.triangleCount() == 0 || !pick(x, y, hit)) return false;
+    const Mesh& m = doc_.mesh;
+    const EdgeTopology& topo = doc_.edgeSelection.sync(m);
+    edge = edgeNearest(m, topo, hit.triangle, hit.position);
+    if (!show) return edge != kNoEdge;
+    // Show works from the hidden part's border: the nearest of the polygon's edges that lies on it, however the
+    // pointer sits in the face.
+    edge = kNoEdge;
+    float best = 1e30f;
+    for (uint32_t t : {hit.triangle, m.quadPartnerAt(hit.triangle)}) {
+        if (t == Mesh::kNoQuad) continue;
+        for (uint32_t k = 0; k < 3; ++k) {
+            const uint32_t e = topo.cornerEdge[t * 3 + k];
+            if (e == kNoEdge || !edgeBordersHidden(m, topo, e)) continue;
+            const glm::vec3 a = m.positions[topo.ends[e].x], ab = m.positions[topo.ends[e].y] - a;
+            const float len2 = glm::dot(ab, ab);
+            const float along = len2 > 0.0f ? std::clamp(glm::dot(hit.position - a, ab) / len2, 0.0f, 1.0f) : 0.0f;
+            const float d = glm::distance(hit.position, a + ab * along);
+            if (d < best) best = d, edge = e;
+        }
+    }
+    return edge != kNoEdge;
+}
+
+void App::edgeLoopAction(bool show) {
+    const LoopPick want = show ? LoopPick::Show : LoopPick::Hide;
+    const bool overView = !ImGui::GetIO().WantCaptureMouse && canvasRect().contains(mouseX_, mouseY_);
+    uint32_t edge = kNoEdge;
+    if (overView && drag_ == Drag::None && loopEdgeAt(mouseX_, mouseY_, show, edge)) { // the key, pointing at an edge
+        Args args = withSymmetryArgs({});
+        args["edge"] = double(edge);
+        runCommand(show ? "show_edge_loop" : "hide_edge_loop", args);
+        return;
+    }
+    if (loopPick_ == want) {
+        loopPick_ = LoopPick::Off;
+        status_ = "Draw";
+        return;
+    }
+    leaveDrawModes();
+    if (gizmoActive()) setGizmoMode(GizmoMode::Off);
+    loopPick_ = want;
+    loopPreviewKey_ = ~0ull;
+    status_ = show ? "Show edge loop: click an edge on the hidden part's border (Esc to stop)"
+                   : "Hide edge loop: click an edge to hide the loop through it (Esc to stop)";
+}
+
+bool App::loopPickMouseDown(float x, float y, SDL_Keymod mod) {
+    if (loopPick_ == LoopPick::Off || previewLod_ >= 0 || (mod & (SDL_KMOD_ALT | SDL_KMOD_SHIFT)) || (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)))
+        return false; // (masking, smoothing and navigation as ever)
+    const bool show = loopPick_ == LoopPick::Show;
+    uint32_t edge = kNoEdge;
+    if (!loopEdgeAt(x, y, show, edge)) return false; // the background navigates
+    Args args = withSymmetryArgs({});
+    args["edge"] = double(edge);
+    runCommand(show ? "show_edge_loop" : "hide_edge_loop", args);
+    return true;
+}
+
+void App::drawLoopPickPreview() {
+    if (loopPick_ != LoopPick::Off && (gizmoActive() || edgesMode_ || polyMode_)) loopPick_ = LoopPick::Off;
+    if (loopPick_ == LoopPick::Show && !doc_.mesh.hasHidden()) { // the last loop is back: nothing left to pick
+        loopPick_ = LoopPick::Off;
+        status_ = "Draw";
+    }
+    uint32_t edge = kNoEdge;
+    const bool show = loopPick_ == LoopPick::Show;
+    if (loopPick_ == LoopPick::Off || drag_ != Drag::None || ImGui::GetIO().WantCaptureMouse ||
+        !canvasRect().contains(mouseX_, mouseY_) || !loopEdgeAt(mouseX_, mouseY_, show, edge)) {
+        loopPreview_.clear();
+        loopPreviewKey_ = ~0ull;
+        return;
+    }
+    std::vector<SymCopy> mirrors;
+    std::string error;
+    if (!symmetryCopiesArg(withSymmetryArgs({}), doc_.mesh, mirrors, error)) mirrors.clear();
+    uint64_t key = (doc_.undo.revision() * 1000003ull + doc_.mesh.triangleCount()) * 2 + (show ? 1 : 0);
+    key = key * 31 + doc_.activePartInfo().id;
+    for (const SymCopy& m : mirrors) { // (symmetry switched with the pointer still)
+        const glm::vec3 q = m.point(glm::vec3(1.0f, 2.0f, 3.0f));
+        for (int k = 0; k < 3; ++k) key = key * 1000003ull + uint64_t(int64_t(q[k] * 1024.0f));
+    }
+    if (edge != loopPreviewEdge_ || key != loopPreviewKey_) {
+        loopPreviewEdge_ = edge;
+        loopPreviewKey_ = key;
+        loopPreview_ = edgeLoopStrip(doc_.mesh, doc_.edgeSelection.sync(doc_.mesh), edge, show, mirrors);
+    }
+    drawFaceTint(loopPreview_, nullptr);
 }
 
 void App::drawVisibilitySection() {
@@ -213,6 +313,9 @@ void App::drawVisibilitySection() {
     ui::ActionButton(*this, "visibility.grow_groups", ImVec2(half, 0), ui::Look::IconLabel);
     ImGui::SameLine();
     ui::ActionButton(*this, "visibility.shrink_groups", ImVec2(half, 0), ui::Look::IconLabel);
+    const float row = ImGui::GetContentRegionAvail().x; // one a row: at half width the longer languages left only the icon
+    ui::ActionButton(*this, "visibility.hide_loop", ImVec2(row, 0), ui::Look::IconLabel);
+    ui::ActionButton(*this, "visibility.show_loop", ImVec2(row, 0), ui::Look::IconLabel);
     ImGui::BeginDisabled(!doc_.mesh.hasHidden());
     ui::ActionButton(*this, "visibility.show_all", ImVec2(half, 0));
     ImGui::EndDisabled();

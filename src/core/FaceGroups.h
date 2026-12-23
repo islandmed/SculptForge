@@ -22,6 +22,7 @@
 namespace sf {
 
 class CommandRegistry;
+struct EdgeTopology; // core/EdgeSelect.h
 
 // Id above every group in use (1 on a mesh without face groups, 0 on an empty mesh).
 uint32_t nextFaceGroupId(const Mesh& mesh);
@@ -80,6 +81,16 @@ std::vector<uint8_t> hiddenShrunkByGroups(const Mesh& mesh);
 // triangles: a few tens of ms), plus a point lookup per point per copy with symmetry.
 std::vector<uint8_t> hiddenGrownByRing(const Mesh& mesh, const std::vector<SymCopy>& mirrors = {});
 std::vector<uint8_t> hiddenShrunkByRing(const Mesh& mesh, const std::vector<SymCopy>& mirrors = {});
+
+// One loop of faces (Tool > Visibility > Hide edge loop / Show edge loop). `edge` is an edge of `topo` (core/EdgeSelect.h).
+// Hide: the strip of quads that runs through the edge, crossing it (core/EdgeLoopInsert.h edgeRing). Show: the edge
+// borders the hidden part, and the strip is the hidden one lying along it, just beyond. Returns the strip's triangles
+// (both halves of each quad), the mirror images' strips too; empty when there is none (triangles there, or for show
+// an edge that does not border the hidden part).
+std::vector<uint32_t> edgeLoopStrip(const Mesh& mesh, const EdgeTopology& topo, uint32_t edge, bool show,
+                                    const std::vector<SymCopy>& mirrors = {});
+// Edge `edge` has a shown polygon on one side and a hidden one on the other.
+bool edgeBordersHidden(const Mesh& mesh, const EdgeTopology& topo, uint32_t edge);
 // Rectangle selection in normalised device coordinates (-1..1, y up) under
 // `viewProj`: triangles the rectangle touches (`touching`, the default: any part of the projected face is inside, so
 // a small rectangle on a big low-poly face still takes it; false: only a face whose centre projects inside) stay
