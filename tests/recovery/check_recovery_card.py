@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Welcome back card stays unanswered until it is answered: the real app, a settings folder of its own.
 
-  check_recovery_card.py APP DIR answer|answered|held|copies|background   DIR: emptied, then used; each part fits the test time budget
+  check_recovery_card.py APP DIR answer|answered|held|copies|background|stuck   DIR: emptied, then used; each part fits the test time budget
 
 Each case starts from a crash's autosave. Quit requests and kills go to the app as a person would run it; the card is
 answered (or dismissed and worked past) by UI test runs on the same folder, which end like a kill: they write no clean_exit
@@ -249,5 +249,23 @@ if group == "background":
     if (data / "background_saved").is_file():
         sys.exit(f"{case}: the background_saved marker outlived the return")
     ui("returned-next", CARD)
+if group == "stuck":
+    # The way to the background gave up on a stroke that never ends: the older recovery file is not restored without a word.
+    case = "to the background with a stroke that never ends"
+    print(f"-- {case}")
+    shutil.rmtree(base, ignore_errors=True)
+    data.mkdir(parents=True)
+    ui("older", "run new_sphere subdivisions=3\nwait_idle 5\nrun subdivide\nwait_idle 5\nexpect_value dirty == 1\napp_background\nwait 0.3\n")
+    if not autosave.is_file() or not (data / "background_saved").is_file():
+        sys.exit(f"{case}: no older recovery file to begin with")
+    older = sha(autosave)
+    env.update(SF_BACKGROUND_DABS="1", SF_DAB_HANG_AT="3", SF_SETTLE_LIMIT_S="1")
+    ui("hangs", NO_CARD + "wait_idle 10\nexpect_value triangles == 5120\ninteractive_strokes on\nstroke 0.40 0.45 0.60 0.55 0.5 hold\n"
+                "wait 0.2\nrelease\nexpect_value stroke_draining == 1\napp_background\nwait 0.3\n")
+    if (data / "background_saved").is_file():
+        sys.exit(f"{case}: background_saved says the work is in the recovery file, and the stroke is not")
+    if sha(autosave) != older:
+        sys.exit(f"{case}: the older recovery file was touched")
+    ui("hangs-next", CARD)
 
 print("ok")

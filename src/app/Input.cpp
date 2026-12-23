@@ -1625,7 +1625,7 @@ void App::airStrokeTo(float x, float y) {
             firstDab(x, y);
         }
     } else {
-        beginStroke(x, y, hit);
+        beginSurfaceStroke(x, y, hit, inputMods()); // (the Face group brush too: a press that began beside the model still picks or paints a group)
         if (drag_ == Drag::Orbit) drag_ = Drag::None; // (the active layer's weight is 0: never turn the view)
     }
 }
