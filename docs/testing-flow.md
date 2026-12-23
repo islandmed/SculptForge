@@ -195,8 +195,8 @@ When the question is "does this test (or these few) pass on Linux", not "is my b
   means "use the plain T0" (refused), and the regexes reach ctest as program arguments, never through a shell.
 - **Never a READY verdict:** tier `filter` in `results.tsv` and `result.json`; `ready.sh`, `mergeq`, the land check, the train tick and
   `t0_reuse.py` ignore it. Use the plain T0 for READY.
-- **Pictures:** `SF_T0_SHOTS=1` with the filter brings the tests' pictures back (committed work only, at most 300 MB a test job). Name the test
-  at both sizes (`^ui_NAME(_1440|_2880)?$`). The runner draws in software: right for panels and layout, not for judging GPU shading.
+- **Pictures:** `SF_T0_SHOTS=1` with the filter brings the tests' pictures back (committed work only, at most 300 MB a test job). A UI test
+  registered without `--size` also runs at 1440x900 and 2880x1800 there, so its pictures need no CMake entry. The runner draws in software: right for panels and layout, not for judging GPU shading.
 - Use the PC (`pc.sh`) for what a GitHub runner cannot do: Windows-native, bench, GPU, the floor.
 
 ### READY by reuse: a docs or guide commit on top of a green T0 (cto 12-20)
