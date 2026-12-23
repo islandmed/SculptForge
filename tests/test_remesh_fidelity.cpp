@@ -300,34 +300,70 @@ TEST(remesh_invariant_carries_attributes) {
     CHECK(quadsKept == r.triangles.size()); // the result is still all quads
 }
 
-// Remesh, work the result, remesh again (the source is then itself a remesh result, so vertices go back to their source
-// positions where they can): smoothed areas stay smooth and facets from later strokes don't come back as grain.
-TEST(remesh_invariant_smooth_then_remesh_again) {
-    CommandRegistry reg;
-    Document doc = test::makeDoc(makeIcosphere(5, 1.0f));
-    const int resolution = 120; // about 130k triangles
-    CHECK(reg.execute(doc, "stroke", {{"points", std::string("-0.5,0.2,1 -0.1,0.35,1 0.3,0.25,1 0.55,0.1,1")}, {"brush", std::string("Clay")}, {"radius", 0.18}, {"strength", 0.6}, {"seed", 1.0}}).ok);
-    CHECK(reg.execute(doc, "remesh", {{"resolution", double(resolution)}}).ok);
-    for (int round = 1; round <= 3; ++round) {
-        const Mesh before = doc.mesh;
-        // Light strokes on the remeshed surface (facets a fraction of a cell deep), then Smooth over part of them.
-        CHECK(reg.execute(doc, "stroke", {{"points", std::string("-0.45,0.0,1 0,0.1,1 0.45,0.0,1")}, {"brush", std::string("Clay")}, {"radius", 0.12}, {"strength", 0.15}, {"seed", double(10 + round)}}).ok);
-        CHECK(reg.execute(doc, "stroke", {{"points", std::string("-0.45,0.2,1 0,0.3,1 0.45,0.2,1")}, {"brush", std::string("Smooth")}, {"radius", 0.25}, {"strength", 0.8}, {"seed", double(20 + round)}}).ok);
-        const Mesh source = doc.mesh;
-        const std::vector<glm::vec3> worked = strokedVertices(source, before, 0.001f);
-        CHECK(worked.size() > 100);
-        std::string err;
-        for (int variant = 0; variant < 3; ++variant) { // (printed only: what the low-pass and the vertex reuse each do)
-            setVoxelDenoise(variant != 0);
-            setVoxelKeepLatticeVertices(variant != 2);
-            const Mesh r = voxelRemesh(source, resolution, &err);
-            report(variant == 0 ? "again, no low-pass" : variant == 1 ? "again" : "again, no vertex reuse", source, r, measure(source, r, resolution, worked));
-        }
-        setVoxelDenoise(true);
-        setVoxelKeepLatticeVertices(true);
-        CHECK(reg.execute(doc, "remesh", {{"resolution", double(resolution)}}).ok);
-        const Fidelity f = measure(source, doc.mesh, resolution, worked);
-        CHECK(f.boundaryEdges == 0);
-        CHECK(f.curvResult < f.curvSource * 1.10);
+// What a glossy material shows: how much the angle between neighbouring vertex normals differs from the source surface's
+// there (RMS, degrees), in the area the strokes went over.
+namespace {
+double neighbourGrain(const Mesh& source, const Mesh& result) {
+    TriangleBVH bvh;
+    bvh.build(source);
+    const std::vector<glm::vec3> sn = vertexNormals(source), rn = vertexNormals(result);
+    std::vector<glm::vec3> want(result.positions.size(), glm::vec3(0.0f));
+    for (size_t i = 0; i < result.positions.size(); ++i) {
+        SurfaceHit h;
+        if (!bvh.closestPoint(result.positions[i], 0.1f, h)) continue;
+        const glm::uvec3 t = source.triangles[h.prim];
+        want[i] = glm::normalize(sn[t.x] * h.bary.x + sn[t.y] * h.bary.y + sn[t.z] * h.bary.z);
     }
+    auto angle = [](const glm::vec3& a, const glm::vec3& b) { return double(glm::degrees(std::acos(std::clamp(glm::dot(a, b), -1.0f, 1.0f)))); };
+    double sum = 0.0;
+    size_t n = 0;
+    for (const glm::uvec3& t : result.triangles)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = t[k], b = t[(k + 1) % 3];
+            const glm::vec3 p = result.positions[a];
+            if (p.z < 0.6f || std::abs(p.x + 0.18f) > 0.35f) continue;
+            const double d = angle(rn[a], rn[b]) - angle(want[a], want[b]);
+            sum += d * d, ++n;
+        }
+    return n ? std::sqrt(sum / double(n)) : 0.0;
+}
+
+const char* const kChetPath = "-0.2,0.6,1 -0.05,0.2,1 -0.3,-0.2,1 -0.15,-0.5,1";
+} // namespace
+
+// Remesh, sculpt, Smooth, remesh again (chet9999): the source is itself a remesh result, so the remesh is the same as
+// without the low-pass, vertex for vertex.
+TEST(remesh_invariant_remesh_again_has_no_low_pass) {
+    CommandRegistry reg;
+    Document doc = test::makeDoc(makeIcosphere(6, 1.0f));
+    const int resolution = 120; // about 130k triangles
+    CHECK(reg.execute(doc, "remesh", {{"resolution", double(resolution)}}).ok);
+    for (int round = 0; round < 3; ++round) {
+        if (round == 0)
+            CHECK(reg.execute(doc, "stroke", {{"points", std::string(kChetPath)}, {"brush", std::string("Inflate")}, {"radius", 0.14}, {"strength", 0.5}, {"seed", 1.0}}).ok);
+        CHECK(reg.execute(doc, "stroke", {{"points", std::string(kChetPath)}, {"brush", std::string("Smooth")}, {"radius", 0.3}, {"strength", 0.8}, {"seed", double(2 + round)}}).ok);
+        setVoxelDenoise(false);
+        const Mesh plain = voxelRemesh(doc.mesh, resolution);
+        setVoxelDenoise(true);
+        const Mesh result = voxelRemesh(doc.mesh, resolution);
+        CHECK(result.triangleCount() > 0);
+        CHECK(result.positions == plain.positions);
+        CHECK(result.triangles == plain.triangles);
+        CHECK(reg.execute(doc, "remesh", {{"resolution", double(resolution)}}).ok);
+    }
+}
+
+// The first remesh of a Clay sculpt made with Dynamic topology (#193): the low-pass takes grain out of what the eye sees.
+TEST(remesh_invariant_clay_neighbour_grain) {
+    CommandRegistry reg;
+    Document doc = test::makeDoc(makeIcosphere(6, 1.0f));
+    CHECK(reg.execute(doc, "dyntopo", {{"enabled", true}, {"detail", 50.0}}).ok);
+    CHECK(reg.execute(doc, "stroke", {{"points", std::string(kChetPath)}, {"brush", std::string("Clay")}, {"radius", 0.14}, {"strength", 0.5}, {"seed", 1.0}}).ok);
+    CHECK(reg.execute(doc, "stroke", {{"points", std::string(kChetPath)}, {"brush", std::string("Smooth")}, {"radius", 0.3}, {"strength", 0.8}, {"seed", 2.0}}).ok);
+    setVoxelDenoise(false);
+    const double plain = neighbourGrain(doc.mesh, voxelRemesh(doc.mesh, 120));
+    setVoxelDenoise(true);
+    const double result = neighbourGrain(doc.mesh, voxelRemesh(doc.mesh, 120));
+    std::printf("  neighbour grain: without the low-pass %.4f deg, with it %.4f deg\n", plain, result);
+    CHECK(result < 0.9 * plain);
 }

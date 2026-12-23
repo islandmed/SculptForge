@@ -2363,8 +2363,11 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     if (stopped) return {};
     std::vector<uint8_t>().swap(solid);
     if (!step(0.6f)) return {};
-    // The low-pass (#193). Not with Keep Masked: the stitch is tuned to the unsmoothed surface.
-    const float iso = g_denoise && smoothField ? denoiseField(grid, field, kRemeshBand) : 0.0f;
+    // The low-pass (#193). Not with Keep Masked: the stitch is tuned to the unsmoothed surface. Not on a remesh result
+    // either: it has no facets finer than a voxel, and vertices that keepLatticeVertices puts back would stand between
+    // low-passed ones, which a glossy material shows as blotches (chet9999).
+    const bool lowPass = g_denoise && smoothField && !looksLikeRemeshResult(mesh, grid.cell);
+    const float iso = lowPass ? denoiseField(grid, field, kRemeshBand) : 0.0f;
     Mesh out = meshFromFieldPolled(grid, field, iso, 2, {&stepFn, 0.6f, 0.85f}, stopped, &creases.splitCells);
     if (stopped) return {};
     if (g_creaseSnap) {
