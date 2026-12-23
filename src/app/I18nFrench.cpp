@@ -1925,6 +1925,8 @@ constexpr Entry kFrench[] = {
      "Quad Remesh est dans Remailler"},
     {"A thin part of the sculpt (a tip or a strand) may be missing from the result. Undo to compare.",
      "Une partie fine de la sculpture (une pointe ou une mèche) manque peut-être dans le résultat. Annulez pour comparer."},
+    {"The open edge of the result has a small nick: look along the rim. Undo to compare.",
+     "Le bord ouvert du résultat a une petite entaille: regardez le long du bord. Annulez pour comparer."},
     {"Open Remesh",
      "Ouvrir Remailler"},
     {"Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, next to Voxel Remesh. This opens it.",

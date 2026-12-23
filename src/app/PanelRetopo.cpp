@@ -1025,8 +1025,13 @@ void App::pollQRemesh() {
 // A result that was handed over with something the artist should know: said under the Quad Remesh button, whole, where
 // the refusal is said too (the status line is cut short and gone with the next action).
 void App::noteQRemeshResult(const QRemeshStats& stats) {
-    if (!stats.keptFar && !std::getenv("SF_QR_SHOW_LOST_TIP_NOTE")) return; // (the switch: the note's place in a picture)
-    qremeshNote_ = "A thin part of the sculpt (a tip or a strand) may be missing from the result. Undo to compare.";
+    const bool tip = stats.keptFar || std::getenv("SF_QR_SHOW_LOST_TIP_NOTE"); // (the switch: the note's place in a picture)
+    if (!tip && !stats.keptNick) return;
+    qremeshNote_.clear(); // (kept in the language of the moment: two remarks are two lines)
+    if (stats.keptNick) qremeshNote_ = tr("The open edge of the result has a small nick: look along the rim. Undo to compare.");
+    if (tip)
+        qremeshNote_ += std::string(qremeshNote_.empty() ? "" : "\n") +
+                        tr("A thin part of the sculpt (a tip or a strand) may be missing from the result. Undo to compare.");
     qremeshNoteBad_ = false;
     qremeshNotePart_ = doc_.activePartInfo().id;
     qremeshNoteTriangles_ = doc_.mesh.triangleCount();

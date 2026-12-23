@@ -1606,6 +1606,8 @@ constexpr Entry kTraditionalChinese[] = {
      "Quad Remesh 在重新網格化中"},
     {"A thin part of the sculpt (a tip or a strand) may be missing from the result. Undo to compare.",
      "雕刻中較細的部分（尖端或細條）可能未出現在結果中。復原後可進行比較。"},
+    {"The open edge of the result has a small nick: look along the rim. Undo to compare.",
+     "結果的開放邊緣有一個小缺口：請沿邊緣查看。復原後可進行比較。"},
     {"Open Remesh",
      "開啟重新網格化"},
     {"Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, next to Voxel Remesh. This opens it.",

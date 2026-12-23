@@ -197,7 +197,38 @@ TEST(qremesh_checked_invariant_a_small_hole_in_both_results_of_an_open_model_is_
             CHECK(newRemeshHoleEdges(cup, out) == size_t(0));
             CHECK(boundaryLoops(out).size() == ownLoops);
             CHECK(st.newHolesClosed > 0);
+            CHECK(st.keptNick == size_t(0)); // (the rim itself is clean: no remark about a nick)
         }
+    }
+}
+
+// A notch both methods cut into the model's own open rim is no hole of its own: nothing to cap. The result is handed over
+// and the notch is counted, for the remark under the Quad Remesh button; a clean rim counts none (the test above).
+TEST(qremesh_checked_invariant_a_nick_in_the_open_rim_is_handed_over_and_named) {
+    const Damage damage([](qr::QuadMesh& m) { // the quads of a narrow strip down from the rim are gone in both results
+        std::vector<glm::uvec4> kept;
+        for (const glm::uvec4& q : m.quads) {
+            const glm::vec3 c = 0.25f * (m.P[q.x] + m.P[q.y] + m.P[q.z] + m.P[q.w]);
+            if (!(c.y > 0.5f && c.x > 0.0f && std::abs(c.z) < 0.05f)) kept.push_back(q);
+        }
+        m.quads = kept;
+    });
+    QRemeshOptions o;
+    o.targetQuads = 52000;
+    const Mesh cup = openAtTheTop(makeIcosphere(6), 0.6f);
+    Mesh out;
+    std::string error;
+    QRemeshStats st;
+    const bool ok = qremesh(cup, o, out, error, {}, &st);
+    std::printf("  nicked rim: %s, %zu loops (the model has %zu), %zu edges of the nick, %zu refused pieces %s\n", ok ? "handed over" : "REFUSED",
+                ok ? boundaryLoops(out).size() : size_t(0), boundaryLoops(cup).size(), st.keptNick, st.badPieces, error.c_str());
+    CHECK(ok);
+    CHECK(st.badPieces == size_t(0));
+    CHECK(st.keptNick >= size_t(4));
+    if (ok) {
+        CHECK(nickedRimEdges(cup, out) == st.keptNick);
+        CHECK(boundaryLoops(out).size() == boundaryLoops(cup).size());
+        CHECK(nickedRimEdges(cup, cup) == size_t(0));
     }
 }
 

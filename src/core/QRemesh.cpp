@@ -2841,6 +2841,25 @@ size_t newRemeshHoleEdges(const Mesh& source, const Mesh& out) {
     return edges;
 }
 
+size_t nickedRimEdges(const Mesh& source, const Mesh& out) {
+    const std::vector<std::vector<uint32_t>> loops = boundaryLoops(out);
+    if (loops.empty()) return 0;
+    const SegmentBVH rim = openRim(source);
+    if (rim.empty()) return 0;
+    size_t edges = 0;
+    for (const std::vector<uint32_t>& loop : loops) {
+        if (rimIsNew(rim, out, loop)) continue; // (a hole of its own: capped or refused, not a nick)
+        double length = 0.0;
+        for (size_t k = 0; k < loop.size(); ++k) length += glm::length(out.positions[loop[(k + 1) % loop.size()]] - out.positions[loop[k]]);
+        const float reach = 3.0f * float(length / double(loop.size()));
+        for (size_t k = 0; k < loop.size(); ++k) {
+            SurfaceHit hit;
+            if (!rim.closestPoint(0.5f * (out.positions[loop[k]] + out.positions[loop[(k + 1) % loop.size()]]), reach, hit)) ++edges;
+        }
+    }
+    return edges;
+}
+
 size_t closeNewRemeshHoles(const Mesh& source, Mesh& out) {
     if (topologyReport(out).boundaryEdges == 0) return 0;
     const SegmentBVH rim = openRim(source);
@@ -2886,6 +2905,8 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
                     " that the model does not have. The Part is unchanged. Try a lower Target, or Symmetry if the model is symmetric.";
             return false;
         }
+        // A notch that runs into the model's own opening is part of that rim: no hole to cap, so it is handed over and named.
+        if (stats) stats->keptNick = nickedRimEdges(source, out);
         return true;
     }
     // A closed model came out with holes (a layout that missed a corner, a piece the lattice dropped): cap them.

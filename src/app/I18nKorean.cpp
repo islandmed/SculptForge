@@ -1804,6 +1804,8 @@ constexpr Entry kKorean[] = {
      "Quad Remesh는 리메시에 있습니다"},
     {"A thin part of the sculpt (a tip or a strand) may be missing from the result. Undo to compare.",
      "스컬프트의 가는 부분(끝이나 가닥)이 결과에서 빠졌을 수 있습니다. 실행 취소하여 비교하세요."},
+    {"The open edge of the result has a small nick: look along the rim. Undo to compare.",
+     "결과의 열린 가장자리에 작은 홈이 있습니다. 가장자리를 따라 확인하세요. 실행 취소하여 비교하세요."},
     {"Open Remesh",
      "리메시 열기"},
     {"Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, next to Voxel Remesh. This opens it.",

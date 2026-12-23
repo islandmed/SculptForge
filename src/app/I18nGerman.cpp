@@ -1914,6 +1914,8 @@ constexpr Entry kGerman[] = {
      "Quad Remesh ist in Remesh"},
     {"A thin part of the sculpt (a tip or a strand) may be missing from the result. Undo to compare.",
      "Ein dünner Teil des Sculpts (eine Spitze oder eine Strähne) fehlt vielleicht im Ergebnis. Zum Vergleichen rückgängig machen."},
+    {"The open edge of the result has a small nick: look along the rim. Undo to compare.",
+     "Der offene Rand des Ergebnisses hat eine kleine Kerbe: am Rand entlang nachsehen. Zum Vergleichen rückgängig machen."},
     {"Open Remesh",
      "Remesh öffnen"},
     {"Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, next to Voxel Remesh. This opens it.",

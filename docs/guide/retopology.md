@@ -117,7 +117,8 @@ your sculpt before it replaces the Part: loose pieces, holes the model doesn't h
 is redone with the legacy method and the better one is kept, which takes about the time of both. If both are torn
 (loose pieces, folds all over, or a surface that left the sculpt broadly), the Part stays as it was and the Remesh panel
 says so under the button, with what helps: Symmetry on a symmetric model, or a lower Target. A small hole is closed as
-before, and a result that only lost one thin tip or strand is handed over with a line under the **Quad Remesh** button that says so.
+before, and a result that only lost one thin tip or strand is handed over with a line under the **Quad Remesh** button that says so. A small nick in a
+model's own open edge (the neck of a head) is handed over the same way, with a line that says to look along the rim.
 Your Target is never changed for you. Smaller results, and the legacy method when you pick it yourself, are handed
 over as they come; the status line names loose pieces if there are any.
 

@@ -127,6 +127,7 @@ struct QRemeshStats {
     size_t tornKept = 0; // pieces handed over with a flaw the status line names: loose pieces (a small Target, or a few specks in
                          // a whole result) or a new hole that could not be capped at a small Target
     size_t keptFar = 0; // ... pieces where one spot of the sculpt lies far from the result while the rest is close: a thin tip or strand was lost
+    size_t keptNick = 0; // open edges of a notch the result has in the model's own open rim (handed over, named)
     size_t keptLoose = 0, keptOpen = 0; // ... their loose pieces and open edges the model does not have
     size_t countedPieces = 0; // pieces of kQRemeshCountedFrom quads and more: their result gets the full count and may be refused
     size_t badPieces = 0, badLoose = 0, badOpen = 0; // pieces both methods tore (the remesh is refused), their loose pieces and stray open edges
@@ -159,6 +160,9 @@ size_t closeRemeshHoles(Mesh& out);
 // (plain caps, as above) and returns that count (0: none, nothing done). rand_gogh, 0.16.19: a 2.8M-triangle sculpt with one open
 // piece came out of Quad Remesh with a big hole down the front, which the closed-model check above never looked at.
 size_t newRemeshHoleEdges(const Mesh& source, const Mesh& out);
+// Open edges of the result that lie on the model's own opening but stray from it by more than three of the rim's edges: a
+// notch the remesh cut into that rim (no hole of its own, so nothing to cap).
+size_t nickedRimEdges(const Mesh& source, const Mesh& out);
 size_t closeNewRemeshHoles(const Mesh& source, Mesh& out);
 // qremesh's refusal to hand back a hole in a closed model: its error text starts so. The plain message names no panel; each caller
 // adds its own advice (Tool > Remesh: Fill Holes First / Target Quads; Generate: Resolution; Make sculptable: Detail).
