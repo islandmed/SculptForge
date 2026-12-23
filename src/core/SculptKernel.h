@@ -44,8 +44,7 @@ struct PlaneKernel {
     static glm::vec3 flat(const glm::vec3& v, const glm::vec3& n) { return v - n * glm::dot(v, n); } // onto the plane
 
     // A dab's frame on the surface from the sums over the points it reaches, each weighed by the falloff there (w): the sum of
-    // normal * w, of position * w, and of w (> 0). Whatever the points are (every vertex, an even sample of them, a coarser
-    // level's points weighed by the vertices each stands for), the frame is made from their sums here.
+    // normal * w, of position * w, and of w (> 0). Whatever the points are, the frame is made from their sums here.
     static void frameFromSums(const glm::dvec3& normalSum, const glm::dvec3& centerSum, double weight, const glm::vec3& viewDir,
                               glm::vec3& areaNormal, glm::vec3& areaCenter) {
         areaNormal = glm::vec3(normalSum), areaCenter = glm::vec3(centerSum);
