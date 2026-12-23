@@ -271,6 +271,7 @@ TEST(carry_moves_a_bump_as_one_piece) {
         const float turned = glm::degrees(std::acos(std::clamp(
             glm::dot(glm::normalize(before[b] - before[a]), glm::normalize(d.mesh.positions[b] - d.mesh.positions[a])), -1.0f, 1.0f)));
         const float rigid = pairChange(before, d.mesh, p.center, 0.15f); // (a long drag keeps a smaller core)
+        CHECK(maxMove(before, d.mesh) <= 2.6f * R); // (the turn adds no more than the core's own swing)
         std::printf("    turn: core turned %.1f deg, pairs %.3f%%\n", turned, 100 * rigid);
         CHECK(turned > 20.0f);
         CHECK(turned <= 45.1f);

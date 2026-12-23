@@ -464,7 +464,11 @@ void Sculptor::shapeMove(Mesh& mesh) {
             } else {
                 const float dist = grabDist_[i];
                 w *= 1.0f - smooth01((dist - core) / band);
-                d = drag + turn * (x - p.center) - (x - p.center);
+                // The turn's lever stops at the core's rim: further out the band would swing the further it is from
+                // the piece (a turned nose dragged the lip into steps).
+                glm::vec3 lever = x - p.center;
+                if (const float l = glm::length(lever); l > core) lever *= core / l;
+                d = drag + turn * lever - lever;
             }
             const double w4 = double(w) * w * double(w) * w;
             grabSum_[slot] += glm::dvec3(m.dir(d)) * (w4 * w);
