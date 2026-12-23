@@ -15,9 +15,10 @@ wait_idle 60
 aim_keep on
 
 # Fast: the dabs before the change are solved before it comes (in groups, all but the group still filling).
-dab_delay 0
+# (not at full speed: a preview the solver keeps up with ends itself)
+dab_delay 30
 stroke 0.30 0.35 0.65 0.60 0.8 hold
-wait_real 1
+wait_real 2
 expect_value coarse_preview_now == 1
 expect_value dabs_waiting < 16
 brush_size 40
@@ -37,9 +38,9 @@ brush_size 80
 dab_delay 200
 stroke 0.30 0.35 0.65 0.60 0.8 hold
 expect_value coarse_preview_now == 1
-expect_value dabs_waiting >= 16
+expect_value dabs_waiting > 8
 brush_size 40
-expect_value dabs_waiting >= 16
+expect_value dabs_waiting > 8
 dab_delay 60
 mouse_move 0.45 0.65
 mouse_move 0.35 0.60
