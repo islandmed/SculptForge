@@ -11,4 +11,5 @@ testers:
   - Crease some edges of a cube (Edges > Crease), Quad Remesh with Keep Hard Edges, then Add Level: the same edges stay sharp.
   - A sculpt of 2M+ triangles, Quad Remesh at 800k: the bar never sits still for long; Cancel answers within about a second.
   - A head with separate eyeballs in one Part, Quad Remesh at 500k or more: the eyes stay round and closed.
+tour: none (an existing command carries more and reports better, no new control)
 ---
