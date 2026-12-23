@@ -58,6 +58,10 @@ size_t differing(const Mesh& a, const Mesh& b) {
 TEST(kernel_four_at_once_has_the_bits_of_one_by_one) {
     const Mesh head = makeBenchHead(1'500'000);
     size_t moved = 0;
+    // Which loops this build compares: without the four-at-once one (another compiler) both runs are one by one and the
+    // test says nothing, so it says so and fails.
+    std::printf("  this build: four at once %s; the brushes use it by default: %s\n", PlaneKernel::kHasWide4 ? "compiled (SSE2 or NEON)" : "NOT compiled",
+                Sculptor::kWideByDefault ? "yes" : "no (one by one)");
     for (BrushType type : {BrushType::Standard, BrushType::Clay})
         for (bool invert : {false, true}) {
             const Mesh one = wideStroke(head, type, 0.6f, invert, false, 6);
