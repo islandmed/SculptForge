@@ -13,6 +13,7 @@
 #include "core/Decimate.h"
 #include "core/OpControl.h"
 #include "core/KeepMasked.h"
+#include "core/LayerStack.h"
 #include "core/Macro.h"
 #include "core/Pack.h"
 #include "core/Plugin.h"
@@ -118,6 +119,13 @@ std::string argString(const Args& args, const std::string& key, const std::strin
 }
 
 namespace {
+
+// Headless (MCP, CLI) has no frame: a painted Fill layer is brought up to date here, as the app's next frame does it (an undo
+// puts a mask stroke and a layer setting back one after the other, core/LayerStack.h).
+void refreshPaintedFills(Document& doc) {
+    if (doc.mesh.texture && doc.mesh.texture->fillRevision != doc.mesh.texture->revision)
+        updateFillLayers(doc.mesh, mutableTexture(doc.mesh));
+}
 
 constexpr size_t kMaxSubdivideTriangles = 50'000'000;
 
@@ -1041,12 +1049,14 @@ CommandRegistry::CommandRegistry() {
     add({"undo", "Undo the last action.", {},
          [](Document& doc, const Args&) -> CommandResult {
              if (!undoStepOrBatch(doc)) return {false, "Nothing to undo"};
+             refreshPaintedFills(doc);
              return {true, "Undone"};
          }});
 
     add({"redo", "Redo the last undone action.", {},
          [](Document& doc, const Args&) -> CommandResult {
              if (!redoStepOrBatch(doc)) return {false, "Nothing to redo"};
+             refreshPaintedFills(doc);
              return {true, "Redone"};
          }});
 

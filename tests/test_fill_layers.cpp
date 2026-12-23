@@ -539,3 +539,42 @@ TEST(mesh_maps_live_rebake_on_a_worker_while_fill_layers_evaluate) {
     std::printf("  %d of 6 updates landed; %zu sampled texels differ from a full bake\n", landed, differ);
     CHECK(differ == 0);
 }
+
+// No frame runs headless (MCP, CLI): undo and redo themselves leave a painted Fill layer's texels right.
+TEST(fill_layer_painted_mask_undo_and_redo_need_no_frame) {
+    Document doc = makeDoc(trenchPart());
+    CommandRegistry reg;
+    auto run = [&](const char* name, const Args& a) {
+        const CommandResult r = reg.execute(doc, name, a);
+        if (!r.ok) std::printf("  %s: %s\n", name, r.message.c_str());
+        CHECK(r.ok);
+    };
+    run("fill_layer", {{"kind", std::string("paint")}, {"color", std::string("#102030")}});
+    const std::vector<uint8_t> blank = doc.mesh.texture->layers[0].rgba;
+    {
+        BVH bvh;
+        bvh.build(doc.mesh);
+        TexturePainter painter;
+        CHECK(painter.begin(doc.mesh, channelBit(Channel::BaseColor)));
+        DabParams p;
+        p.center = glm::vec3(0.75f, 0.0f, 0.0f);
+        p.viewDir = glm::vec3(0, -1, 0);
+        p.radius = 0.1f;
+        p.strength = 1.0f;
+        CHECK(painter.dab(doc.mesh, bvh, p, glm::vec3(1.0f), Symmetry{false, false, false}) > 0);
+        UndoRecord r;
+        painter.end(r);
+        doc.undo.push(std::move(r));
+        CHECK(updateFillLayers(doc.mesh, *doc.mesh.texture)); // (the stroke's frame)
+    }
+    const std::vector<uint8_t> painted = doc.mesh.texture->layers[0].rgba;
+    CHECK(painted != blank);
+    run("fill_layer", {{"action", std::string("set")}, {"color", std::string("#c09050")}});
+    const std::vector<uint8_t> recoloured = doc.mesh.texture->layers[0].rgba;
+    run("undo", {}), run("undo", {});
+    CHECK(doc.mesh.texture->layers[0].rgba == blank);
+    run("redo", {}), run("redo", {});
+    CHECK(doc.mesh.texture->layers[0].rgba == recoloured);
+    run("undo", {});
+    CHECK(doc.mesh.texture->layers[0].rgba == painted);
+}
