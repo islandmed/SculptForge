@@ -32,6 +32,7 @@ wait 0.2
 expect "Don't Save"
 expect_value quitting == 0
 expect_value longest_frame_ms < 1500
+shot close-still-hanging
 click "Cancel"
 wait 0.2
 
@@ -48,3 +49,4 @@ snapshot
 run open_project path=after_stuck.sfproj
 wait_idle 30
 expect_value moved == 0
+shot reopened
