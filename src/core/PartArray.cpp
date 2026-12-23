@@ -288,6 +288,7 @@ bool applyPartArray(Document& doc, int i, bool merge, std::string& message) {
         const Part& from = doc.parts[size_t(i)];
         p.visible = from.visible;
         p.shading = from.shading;
+        p.litsphere = from.litsphere;
         p.boolean = from.boolean;
         p.folder = from.folder;
         p.ai = from.ai;

@@ -134,6 +134,7 @@
 //                            can_undo, newer_menu_rows (1 while the menu rows added after 0.13.0 show), level_switches (the Level slider's switches), typing (1 while a slider's number is typed), dirty, splats, show_face groups, show_mask, show_micro, show_mesh, wireframe,
 //                            detached_panels (in windows of their own), flat_shading (the scene's: 1 Flat), gradient_background (1 Gradient, 0 Flat Colour),
 //                            background_r / background_g / background_b (the flat colour, 0-255), part_shading (0 Scene, 1 Smooth, 2 Flat), part_glass (the active Part's transmission), part_glass_ior, part_glass_roughness, glass_drawn, glass_items, glass_thickness, glass_refraction (the scene behind bent: the colour copy was made), glass_refraction_setting (the Performance preference as the view has it), darkest_x@Y,X0,X1 (the window fraction X of the darkest pixel of the last shot's row Y between X0 and X1), row_contrast@Y,X0,X1 (its brightest minus its darkest pixel, 0-255), row_min@Y,X0,X1 (its darkest pixel's brightness),
+//                            material (the scene's Lit Sphere index, -1 Studio), part_material (the active Part's own: -2 the scene's, -1 Studio, else its index),
 //                            custom_lit spheres (Lit Spheres loaded from images), material_custom (1 when the view uses
 //                            one), lit sphere_files (images in the library's Lit Spheres folder),
 //                            support_requests (times Support SculptForge was clicked; never opens a browser in tests),
@@ -516,6 +517,8 @@
 //   spacemouse_hold TX TY TZ RX RY RZ  hold the cap there until the next spacemouse step (for steps in between,
 //                            e.g. a pen stroke while the view turns); spacemouse_hold 0 0 0 0 0 0 lets go
 //   spacemouse_button N      press and release button N (1 = left side button, 2 = right)
+//   spacemouse_jitter on|off a held cap shivers by one count every other frame, as a hand's does (default on); off holds
+//                            the exact value, as a model that never reports its release leaves it
 //   spacemouse_echo on|off   while the cap is pushed, the system pointer drifts and the wheel scrolls every frame, as
 //                            a SpaceMouse driver does for an app it doesn't know (3DxWare's defaults; fenix 11-06);
 //                            scroll: only the wheel, from the cap's first stir (inside the dead zone) and on for a
@@ -640,7 +643,7 @@ namespace {
 bool hasEditStep(const UndoStack& s) {
     for (size_t k = 0; k < s.undoCount(); ++k) {
         const UndoRecord& r = *s.undoStep(k);
-        const bool listStep = r.part && !r.part->isTransform && !r.part->isArray && !r.part->isGlass && !r.part->isFollow && !r.part->isOrder && !r.mesh &&
+        const bool listStep = r.part && !r.part->isTransform && !r.part->isArray && !r.part->isGlass && !r.part->isLitsphere && !r.part->isFollow && !r.part->isOrder && !r.mesh &&
                               r.positions.empty();
         if (!listStep) return true;
     }
@@ -1615,9 +1618,9 @@ double Demo::query(const std::string& name, bool& known) const {
         const BrushAlpha& a = app_.doc_.brushAlpha;
         if (a.empty()) return 0.0;
         if (!a.path.empty()) return -1.0;
-        const auto& all = BrushAlpha::builtins();
+        const auto& all = BrushAlpha::libraryNames();
         for (size_t i = 0; i < all.size(); ++i)
-            if (all[i].name == a.name) return double(i);
+            if (all[i] == a.name) return double(i);
         return -1.0;
     }
     if (name == "alpha_tile_x") return double(app_.doc_.brushAlpha.tileX);
@@ -1960,6 +1963,8 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "gizmo_falloff") return app_.gizmo_.falloff;
     if (name == "pivot_placed") return app_.gizmo_.pivotPlaced ? 1.0 : 0.0;
+    if (name == "gizmo_turned") return app_.gizmo_.turned ? 1.0 : 0.0; // the axes were turned by hand (Reset gizmo orientation shows)
+    if (name == "gizmo_pivot_kind") return double(app_.gizmo_.pivotKind); // 0 unmasked centre, 1 centre of mass, 2 masked centre, 3 mask border centre
     if (name == "pivot_x") return app_.gizmo_.pivot.x;
     if (name == "pivot_y") return app_.gizmo_.pivot.y;
     if (name == "pivot_z") return app_.gizmo_.pivot.z;
@@ -2031,6 +2036,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "background_r" || name == "background_g" || name == "background_b") // 0-255, display values
         return std::round(app_.renderSettings_.backgroundColor[name.back() == 'r' ? 0 : name.back() == 'g' ? 1 : 2] * 255.0f);
     if (name == "part_shading") return double(int(app_.doc_.activePartInfo().shading));
+    if (name == "part_material") return double(app_.doc_.activePartInfo().litsphere); // -2 the scene's, -1 Studio, else the index
+    if (name == "material") return double(app_.renderSettings_.litsphere);            // the scene's: -1 Studio, else the index
     if (name == "part_glass") return double(app_.doc_.activePartInfo().glass.transmission); // 0 = not glass
     if (name == "part_glass_ior") return double(app_.doc_.activePartInfo().glass.ior);
     if (name == "glass_drawn") return app_.renderer_.glassDrawn() ? 1.0 : 0.0;       // a glass Part was drawn last frame
@@ -2134,6 +2141,11 @@ double Demo::query(const std::string& name, bool& known) const {
         return !app_.prefDir_.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
     }
     if (name == "console_open") return app_.layout_.consoleOpen ? 1.0 : 0.0;
+    if (name == "console_selected") { // selected log rows
+        const std::string text = app_.console_.logText(true);
+        return double(std::count(text.begin(), text.end(), '\n'));
+    }
+    if (name == "confirm_session_off") return double(app_.confirmSessionOff_.size()); // commands whose pop-up is off until quit
     // Python scripting (app/Python.h): python_loads counts host loads (opening files must leave it 0).
     if (name == "python_loads") return app_.python_ ? app_.python_->loads() : 0.0;
     if (name == "python_loaded") return app_.python_ && app_.python_->loaded() ? 1.0 : 0.0;
@@ -2783,6 +2795,10 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "open_edges") return double(boundaryEdges(app_.doc_.mesh.triangles).size()); // 0 = closed (Solidify)
     if (name == "part_x") return double(app_.doc_.partBounds(app_.doc_.activePart).center().x);
+    if (name == "part_min_x") return double(app_.doc_.partBounds(app_.doc_.activePart).min.x); // (Alt+drag Scale keeps that side)
+    if (name == "part_max_x") return double(app_.doc_.partBounds(app_.doc_.activePart).max.x);
+    if (name == "part_min_y") return double(app_.doc_.partBounds(app_.doc_.activePart).min.y); // (Ctrl+Alt+drag Scale clips it)
+    if (name == "part_max_y") return double(app_.doc_.partBounds(app_.doc_.activePart).max.y); // (Ctrl+drag Scale clips it)
     if (name == "part_z_mm") return std::round(double(app_.doc_.partBounds(app_.doc_.activePart).center().z) * 1000.0);
     if (name == "mirror_weld_side") return double(app_.mirrorWeldSide_); // Make Symmetric's direction: 0 + to -, 1 - to +, 2 last stroke
     if (name == "mirror_visible_parts") return app_.mirrorVisibleParts() ? 1.0 : 0.0; // Symmetry > Mirror's choice in force
@@ -3709,11 +3725,15 @@ Demo::Reach Demo::reachItem(int line, const std::string& label, ImVec2& to, floa
         else probe.stuck = 0;
         probe.lastY = to.y;
         if (probe.stuck < 6 && probe.notches < 600) {
-            mouseMotion((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
+            // The panel's middle; when that moves nothing, a list there with a scroll of its own has the wheel (the material
+            // grid): off it, towards the panel's edge on the item's side, then the other one, as a person would.
+            const bool below = to.y >= clip.w;
+            const float at = probe.stuck < 2 ? 0.5f : (probe.stuck < 4) == below ? 0.92f : 0.08f;
+            mouseMotion((clip.x + clip.z) * 0.5f, clip.y + (clip.w - clip.y) * at);
             SDL_Event e{};
             e.type = SDL_EVENT_MOUSE_WHEEL;
             e.wheel.windowID = SDL_GetWindowID(app_.window_);
-            e.wheel.y = to.y >= clip.w ? -1.0f : 1.0f;
+            e.wheel.y = below ? -1.0f : 1.0f;
             e.wheel.mouse_x = mouse_.x;
             e.wheel.mouse_y = mouse_.y;
             app_.handleEvent(e);
@@ -3871,14 +3891,14 @@ enum class StepVerb { None,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
     RecoveryFolder, GeneratorStub, ScriptStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, TrackpadZoom, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
-    SpacemouseEcho, PenRest, ViewTrace, Shot,
+    SpacemouseEcho, SpacemouseJitter, PenRest, ViewTrace, Shot,
 };
 static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
     static const std::unordered_map<std::string_view, StepVerb> verbs = {
@@ -3969,6 +3989,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"set_nav_drag", StepVerb::SetNavDrag},
         {"set_left_handed", StepVerb::SetLeftHanded},
         {"restart", StepVerb::Restart},
+        {"restart_brushes", StepVerb::RestartBrushes},
         {"recovery_folder", StepVerb::RecoveryFolder},
         {"generator_stub", StepVerb::GeneratorStub},
         {"script_stub", StepVerb::ScriptStub},
@@ -4050,7 +4071,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"pen_press", StepVerb::PenPress},
         {"pen_sample", StepVerb::PenSample},
         {"pen_lift", StepVerb::PenLift},
-        {"spacemouse_echo", StepVerb::SpacemouseEcho},
+        {"spacemouse_echo", StepVerb::SpacemouseEcho}, {"spacemouse_jitter", StepVerb::SpacemouseJitter},
         {"pen_rest", StepVerb::PenRest}, {"view_trace", StepVerb::ViewTrace},
         {"shot", StepVerb::Shot},
     };
@@ -6048,6 +6069,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
+    case StepVerb::RestartBrushes: // restart_brushes: the brush settings file read again, as at a start (the session's values are gone)
+        run([this] { app_.restartBrushSettingsForTest(); });
+        break;
     case StepVerb::RecoveryFolder: { // recovery_folder DIR: DIR is the settings folder, checked for a crash's autosave as at a start
         if (!need(1)) return false;
         run([this, dir = w[1] + "/"] {
@@ -7676,8 +7700,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         auto setAxes = [this](const std::array<float, 6>& a) {
             virtualAxes_ = a;
-            for (int i = 0; i < 6; ++i)
-                SDL_SetJoystickVirtualAxis(virtualSpaceMouseHandle_, i, Sint16(std::lround(a[size_t(i)] * 32767.0f)));
+            writeVirtualAxes();
         };
         if (hold) {
             run([setAxes, v] { setAxes(v); });
@@ -7829,6 +7852,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             penTouch(true, false);
             penPressure(pressure);
             penPressed_ = true;
+            penBoxFrozen_ = true; // (pen_sample keeps the press's model box: onModel)
         });
         wait(0.1f);
         break;
@@ -7848,11 +7872,17 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::PenLift: {
         run([this] {
             penPressed_ = false;
+            penBoxFrozen_ = false;
             if (!penDown_) return;
             penTouch(false, false);
             penPressure(0.0f);
         });
         wait(0.1f);
+        break;
+    }
+    case StepVerb::SpacemouseJitter: {
+        if (!need(1)) return false;
+        run([this, on = w[1] != "off"] { spaceMouseJitter_ = on; });
         break;
     }
     case StepVerb::SpacemouseEcho: {
@@ -8118,6 +8148,15 @@ void Demo::penRestNoise() {
     e.paxis.axis = SDL_PEN_AXIS_XTILT;
     e.paxis.value = 20.0f + jitter;
     app_.handleEvent(e);
+}
+
+void Demo::writeVirtualAxes() {
+    if (!virtualSpaceMouseHandle_) return;
+    for (int i = 0; i < 6; ++i) {
+        int v = int(std::lround(virtualAxes_[size_t(i)] * 32767.0f));
+        if (spaceMouseJitter_ && v != 0 && (spaceMouseFrame_ & 1)) v += v < 32767 ? 1 : -1;
+        SDL_SetJoystickVirtualAxis(virtualSpaceMouseHandle_, i, Sint16(v));
+    }
 }
 
 void Demo::spaceMouseEchoFrame(float dt) {

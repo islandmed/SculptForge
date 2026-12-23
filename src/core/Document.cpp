@@ -148,14 +148,37 @@ bool Document::removePart(int i) {
 
 bool Document::removePartUndoable(int i, const std::string& label) {
     if (partCount() <= 1 || i < 0 || i >= partCount()) return false;
-    if (i == activePart) selectPart(i + 1 < partCount() ? i + 1 : i - 1); // (its data is checked back in before it is taken)
+    const bool wasActive = i == activePart;
+    if (wasActive) selectPart(i + 1 < partCount() ? i + 1 : i - 1); // (its data is checked back in before it is taken)
     auto step = std::make_shared<PartStep>();
     step->id = parts[size_t(i)].id;
     step->at = i;
+    step->wasActive = wasActive;
     step->stashed = std::make_unique<Part>(std::move(parts[size_t(i)])); // (applyPartStep: undo puts it back, redo takes it again)
     parts.erase(parts.begin() + i);
     if (activePart > i) --activePart;
     step->returnTo = activePartInfo().id;
+    UndoRecord r;
+    r.label = label;
+    r.part = std::move(step);
+    undo.push(std::move(r));
+    modified = true;
+    return true;
+}
+
+bool Document::editVisibility(const std::string& label, const std::function<void()>& change) {
+    std::vector<std::tuple<uint32_t, bool, int8_t>> was;
+    was.reserve(parts.size());
+    for (const Part& s : parts) was.emplace_back(s.id, s.visible, s.shownBeforeSolo);
+    change();
+    auto step = std::make_shared<PartStep>(); // each changed Part's state before (applyPartStep swaps it)
+    step->isVisibility = true;
+    step->id = activePartInfo().id;
+    for (size_t k = 0; k < parts.size() && k < was.size(); ++k) {
+        const Part& s = parts[k];
+        if (s.visible != std::get<1>(was[k]) || s.shownBeforeSolo != std::get<2>(was[k])) step->vis.push_back(was[k]);
+    }
+    if (step->vis.empty()) return false;
     UndoRecord r;
     r.label = label;
     r.part = std::move(step);
@@ -284,6 +307,14 @@ bool Document::applyPartStep(PartStep& step) {
         modified = true;
         return true;
     }
+    if (step.isLitsphere) {
+        for (auto& [id, value] : step.lit) {
+            const int k = partIndex(id);
+            if (k >= 0) std::swap(parts[size_t(k)].litsphere, value); // (deleted since: skipped)
+        }
+        modified = true;
+        return true;
+    }
     if (step.isGlass) {
         const int i = partIndex(step.id);
         if (i < 0) return false;
@@ -367,13 +398,24 @@ bool Document::applyPartStep(PartStep& step) {
 
 bool Document::awayRedoValid() const {
     return awayRedo.step && awayRedo.step->stashed && partIndex(awayRedo.step->id) < 0 &&
-           awayRedo.activeId == activePartInfo().id && awayRedo.revision == undo.revision();
+           awayRedo.activeId == activePartInfo().id && awayRedo.at == stackMark(undo);
 }
 
-bool Document::canRedo() const { return undo.canRedo() || awayRedoValid() || figurePoseRedoHost(*this) >= 0; }
+bool Document::canRedo() const {
+    return undo.canRedo() || awayRedoValid() || redoSwitchValid() || figurePoseRedoHost(*this) >= 0;
+}
+
+bool Document::redoSwitchValid() const {
+    if (!redoSwitch.restoredId || activePartInfo().id != redoSwitch.restoredId || stackMark(undo) != redoSwitch.restored)
+        return false;
+    const int back = partIndex(redoSwitch.backId);
+    return back >= 0 && back != activePart && stackMark(parts[size_t(back)].data->undo) == redoSwitch.back &&
+           parts[size_t(back)].data->undo.canRedo();
+}
 
 const std::string& Document::redoLabel() const {
     if (const int host = figurePoseRedoHost(*this); host >= 0) return partUndo(host).redoLabel();
+    if (redoSwitchValid()) return parts[size_t(partIndex(redoSwitch.backId))].data->undo.redoLabel();
     return awayRedoValid() ? awayRedo.step->stashed->data->undo.redoLabel() : undo.redoLabel();
 }
 
@@ -626,6 +668,7 @@ void Document::copyPartLook(int to, int from) {
     const Part& f = parts[size_t(from)];
     d.visible = f.visible;
     d.shading = f.shading;
+    d.litsphere = f.litsphere;
     d.glass = f.glass;
     d.boolean = f.boolean;
     d.booleanBlend = f.booleanBlend;

@@ -158,6 +158,9 @@ def paths(body, key):
     return out
 
 
+ONLY_REFUSED = "inputs.only == 'windows' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || !startsWith(github.ref, 'refs/heads/'))"
+
+
 def check_signing(pk):
     """packages.yml reads exactly one secret: the SignPath token, in job windows, in steps that run only when
     SIGN == 'true' (repository variable SIGNING=signpath, on staging or a tag), never on pull_request or t0/**. A signing
@@ -172,6 +175,9 @@ def check_signing(pk):
     if re.search(r"\b(pull_request|pull_request_target|issue_comment|workflow_run)\b|t0/", on):
         errs.append("packages.yml: runs on pull requests, t0/** or other triggers than push to main/staging, the nightly schedule, dispatch and call "
                     "(SIGNPATH_API_TOKEN must never be reachable there)")
+    # only=windows (a branch's Windows packages alone) never on what a release takes; release.yml refuses such a run by its missing jobs
+    if "inputs.only" in pk and "        if: " + ONLY_REFUSED + "\n        run: throw " not in pk:
+        errs.append(f"packages.yml: `only` needs the step that refuses it on main, staging and tags (`if: {ONLY_REFUSED}`, then throw)")
     # Build once: the release promotes the staging push's run. Without a run per main push, the nightly is the check that packaging works.
     if not re.search(r"^  push:\s*\n\s+branches:\s*\[[^\]]*\bstaging\b", on, re.M):
         errs.append("packages.yml: doesn't run on pushes to staging (the release promotes that run)")
@@ -1882,6 +1888,8 @@ def self_test():
         "wc on ubuntu": ({"release.yml": GOOD, "x.yml": "jobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: ls x | wc -l | grep -qx 1\n"}, 0),
         "mac: retry good": ({"release.yml": GOOD_MAC}, 0),
         "packages attests less": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("            build/*.mcpb\n  sums:", "  sums:")}, 1),
+        "packages only=windows": ({"release.yml": GOOD, "packages.yml": PACKAGES + "      - name: x\n        if: " + ONLY_REFUSED + "\n        run: throw \"no\"\n"}, 0),
+        "packages only=windows on tags": ({"release.yml": GOOD, "packages.yml": PACKAGES + "      - name: x\n        if: " + ONLY_REFUSED.replace(" || !startsWith(github.ref, 'refs/heads/')", "") + "\n        run: throw \"no\"\n"}, 1),
         "packages secret": ({"release.yml": GOOD, "packages.yml": PACKAGES + "        env: { K: '${{ secrets.X }}' }\n"}, 1),
         "packages paths filter": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]\n", "[main, staging]\n    paths: ['**', '!website/**']\n")}, 1),
         "packages paths-ignore": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]\n", "[main, staging]\n    paths-ignore: [website/**]\n")}, 1),

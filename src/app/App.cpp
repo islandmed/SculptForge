@@ -2968,9 +2968,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         }
         if (previewLod_ < 0 && pick(x, y, hit)) {
             if (maskMod) beginMaskStroke(x, y);
-            else if (faceGroupMode_ && (mod & SDL_KMOD_SHIFT)) pickFaceGroup(doc_.mesh.facegroupAt(hit.triangle)); // Shift+click: pick its group
-            else if (faceGroupMode_) beginFaceGroupStroke(x, y, hit);
-            else beginStroke(x, y, hit);
+            else beginSurfaceStroke(x, y, hit, mod); // (the Face group brush: Shift+click picks a group, a drag paints one)
         } else if (notePressOnAnotherPart(x, y), airStrokeMouseDown(x, y, mod)) { // Start strokes off the model (#62, Input.cpp)
         } else if (blenderStyle()) {
             // Blender: a drag beside the model navigates as the middle button would (Shift pans, Ctrl zooms).
@@ -4426,11 +4424,15 @@ void App::runCommand(const std::string& name, const Args& args) {
     garmentsChanged(name.rfind("garment_", 0) == 0); // (the Pattern window re-reads the pattern)
     if (name == "garment_drape") garmentPreviewDirty_ = false; // (no preview over the Part it made)
     lastCommandOk_ = r.ok;
-    if (r.ok && name == "brush_set_alpha") rememberImportedAlpha(doc_.brushAlpha.path); // (an image alpha stays listed after the next pick)
+    if (r.ok && name == "brush_set_alpha") {
+        rememberImportedAlpha(doc_.brushAlpha.path); // (an image alpha stays listed after the next pick)
+        keepPickedAlpha();                           // ...and stays this brush's after a restart
+    }
     if (r.ok && name != "export_glb" && name != "export_lods" && name != "export_usd" && name != "export_fbx" &&
         name != "export_unreal" && name.rfind("unreal_", 0) != 0 && name != "save_obj" && name != "save_project" &&
         name != "mesh_info" && name.rfind("brush_", 0) != 0 && name.rfind("splat_", 0) != 0 && name != "mesh_to_splats" &&
-        name != "set_color" && name != "set_material" && name != "load_litsphere" && name != "set_shading" && name != "part_shading" && name != "part_glass" &&
+        name != "set_color" && name != "set_material" && name != "load_litsphere" && name != "set_shading" && name != "part_shading" &&
+        name != "part_material" && name != "part_glass" &&
         name != "viewport_shading" && name.rfind("still_render", 0) != 0 &&
         name != "export_ply" && name != "face_weights" &&
         name != "face_preset" && name.rfind("face_take", 0) != 0 && name != "face_landmarks_detect" &&
@@ -4747,6 +4749,7 @@ void App::syncScene() {
                           (polyMode_ && active);
         const uint32_t key = doc_.meshKey(i); // (linked Parts, #94: one GPU mesh, drawn where each is)
         scene.push_back({key, mesh, active, s.visible, bakeNormalMap(s.id, *mesh), renderSettings_.wireframe, flat});
+        scene.back().litsphere = s.litsphere; // its own material (part_material), or the view's (kLitSphereScene)
         scene.back().model = gizmoDrawnTransform(i);
         scene.back().pbr = renderSettings_.pbr();
         scene.back().glass = s.glass;
@@ -4778,6 +4781,7 @@ void App::syncScene() {
     if (tubeCarve) {
         scene.push_back({kTubeCarveKey, tubeCarve, true, true, nullptr, renderSettings_.wireframe, renderSettings_.flatShading});
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().litsphere = doc_.activePartInfo().litsphere; // (a preview of the Part wears the Part's own material)
         scene.back().model = gizmoDrawnTransform(doc_.activePart); // (the Part's place; the cut is in its own space)
     }
     if (noisePreview) {
@@ -4785,6 +4789,7 @@ void App::syncScene() {
         scene.push_back({kNoisePreviewKey, noisePreview, true, p.visible, nullptr, renderSettings_.wireframe,
                          p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading)});
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().litsphere = p.litsphere;
         scene.back().hideMicro = !renderSettings_.showMicro;
         scene.back().model = gizmoDrawnTransform(doc_.activePart);
     }
@@ -4793,6 +4798,7 @@ void App::syncScene() {
         const bool flat = p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading);
         scene.push_back({kPanelPatchKey, panelPatch, true, p.visible, nullptr, renderSettings_.wireframe, flat});
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().litsphere = p.litsphere;
         scene.back().hideMicro = !renderSettings_.showMicro;
         scene.back().model = gizmoDrawnTransform(doc_.activePart);
     }
@@ -4803,6 +4809,9 @@ void App::syncScene() {
         scene.push_back({BooleanPreviewState::kKey, booleanResult, activeSource, true, nullptr,
                          activeSource && renderSettings_.wireframe, renderSettings_.flatShading});
         scene.back().pbr = renderSettings_.pbr();
+        // (one mesh: the base Part's material, as Apply leaves it on the base)
+        if (const int base = boolPreview_ && !boolPreview_->shown.ids.empty() ? doc_.partIndex(boolPreview_->shown.ids.front()) : -1; base >= 0)
+            scene.back().litsphere = doc_.parts[size_t(base)].litsphere;
     }
     renderer_.syncScene(scene);
     renderer_.syncSplats(doc_.splats, doc_.splatsVersion,
@@ -4948,8 +4957,10 @@ void App::drawUi() {
     }
     pollAlphaFile();
     BrushAlpha::finishCreature(doc_.brushAlpha, false); // a Creature Skin alpha made in the background since the pick
+    if (BrushAlpha::takeMakeFailure()) toastInViewport(tr("Not enough free memory"), 6.0);
     pollStencilFile();
     pollReferenceFiles();
+    keepAlphaOptions();  // Roll and the other alpha options stay with a kept picture
     syncBrushSettings(); // a brush switch brings back that brush's own settings (#78); before pollVdm's stroke
     syncWorldSize(); // World Size: the brush keeps its size on the surface as you zoom (Precision.cpp)
     pollVdm();

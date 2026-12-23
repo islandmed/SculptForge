@@ -251,6 +251,17 @@ typedef bool (*ProgressFunc)(ProgressCategory category, int progress, void *user
 
 void SetProgressCallback(Atlas *atlas, ProgressFunc progressFunc = nullptr, void *progressUserData = nullptr);
 
+// SculptForge: cancel points and progress inside the long loops. done/total say how far the stage is where known
+// (total 0: not known). May be called from any thread and very often. Return false to stop: the atlas is then unusable.
+struct TickStage
+{
+	enum Enum { Cutting, Growing, Merging, Flattening, Packing, Count };
+};
+
+typedef bool (*TickFunc)(TickStage::Enum stage, uint32_t done, uint32_t total, void *userData);
+
+void SetTickFunc(Atlas *atlas, TickFunc tickFunc = nullptr, void *tickUserData = nullptr);
+
 // Custom memory allocation.
 typedef void *(*ReallocFunc)(void *, size_t);
 typedef void (*FreeFunc)(void *);

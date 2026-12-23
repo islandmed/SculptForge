@@ -928,6 +928,7 @@ CommandRegistry::CommandRegistry() {
                  // Its alpha for this stroke only: the user's own comes back after.
                  BrushAlpha alpha;
                  if (*detail->alpha) BrushAlpha::builtin(detail->alpha, alpha);
+                 BrushAlpha::finishCreature(alpha, true);
                  std::swap(doc.brushAlpha, alpha);
                  const int dabs = strokePath(doc, nullptr, detail->type, st, err);
                  std::swap(doc.brushAlpha, alpha);

@@ -184,7 +184,7 @@ bool App::drawPinnedControl(const std::string& entry, const MyPanelEntry& e, int
         rect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
         ui::MyPanelDragEntry(entry, words.c_str(), panel);
         if (ImGui::BeginPopupContextItem("##pinned.ctx")) {
-            if (ImGui::MenuItem(tr(panel ? "Remove from My Panel" : "Remove from shelf"))) remove = true;
+            if (ImGui::MenuItem(ui::RemoveFromLabel(controlWords(*this, e), panel).c_str())) remove = true;
             ImGui::EndPopup();
         }
         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -290,13 +290,13 @@ void App::drawPalette_MyPanel() {
     // The right-click menu of the item just drawn: one per entry. (Its id is the entry's: with the one id every entry's
     // BeginPopupContextItem opened the same popup, so a right-click listed "Remove from My Panel" once per entry, and the
     // pick removed the first one drawn, not the one clicked.)
-    auto entryMenu = [&](const std::string& entry) {
+    auto entryMenu = [&](const std::string& entry, const std::string& name) {
         bool picked = false;
         ImGui::PushID(entry.c_str());
         if (ImGui::BeginPopupContextItem("##mypanel.ctx")) {
             if (const int frame = ImGui::GetFrameCount(); myPanelMenusFrame_ != frame) myPanelMenusFrame_ = frame, myPanelMenus_ = 0;
             ++myPanelMenus_;
-            picked = ImGui::MenuItem(tr("Remove from My Panel"));
+            picked = ImGui::MenuItem(ui::RemoveFromLabel(name, true).c_str());
             ImGui::EndPopup();
         }
         ImGui::PopID();
@@ -329,7 +329,7 @@ void App::drawPalette_MyPanel() {
         rects[i] = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
         ui::MyPanelDragSource(e.id.c_str(), true, name.c_str(), true);
         if (clicked && ui::MyPanelDragged()) clicked = false;
-        if (entryMenu(entries[i])) remove = entries[i];
+        if (entryMenu(entries[i], name)) remove = entries[i];
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), theme::u32(hovered ? theme::headerHover : theme::header, folded ? 0.6f : 0.9f),
                           theme::rounding(2.0f * s));
@@ -354,7 +354,7 @@ void App::drawPalette_MyPanel() {
         const char* icon = a->icon;
         if (ui::ActionButton(*this, e.id.c_str(), ImVec2(bw, 0), icon ? ui::Look::IconLabel : ui::Look::Label)) myPanelClicked_ = true;
         rects[i] = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-        if (entryMenu(entries[i])) remove = entries[i];
+        if (entryMenu(entries[i], trAction(a->id, a->label))) remove = entries[i];
         return true;
     };
 

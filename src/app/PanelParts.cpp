@@ -160,7 +160,7 @@ void App::partClickMove(float x, float y) {
     partClickFrame_ = false;
     RayHit hit;
     if (previewLod_ < 0 && pick(partClickX_, partClickY_, hit)) {
-        beginStroke(partClickX_, partClickY_, hit);
+        beginSurfaceStroke(partClickX_, partClickY_, hit, inputMods());
         if (drag_ == Drag::Stroke) strokeTo(x, y);
     } else if (previewLod_ < 0) {
         drag_ = Drag::AirStroke;
@@ -256,7 +256,8 @@ void App::updatePartThumbnails() {
         const UndoStack& undo = doc_.partUndo(i);
         uint64_t key = undo.revision();
         for (uint64_t part : {uint64_t(m.triangleCount()), uint64_t(m.vertexCount()), uint64_t(s.visible),
-                              uint64_t(s.shading), uint64_t(renderSettings_.litsphere + 1), uint64_t(renderSettings_.showVertexPaint)})
+                              uint64_t(s.shading), uint64_t(doc_.partLitSphere(first, renderSettings_.litsphere) + 1),
+                              uint64_t(renderSettings_.showVertexPaint)})
             key = key * 1099511628211ull ^ part;
         partThumbSchedule_.observe(mk, key, now);
         ids.push_back(mk);
@@ -473,15 +474,19 @@ void App::drawPartsContents() {
                     char linked[96] = "";
                     if (links > 1) std::snprintf(linked, sizeof linked, tr("\nLinked: %d Parts share this mesh"), links);
                     std::string more = linked;
+                    more += std::string("\n") + tr(doc_.partMesh(i).hasUvs() ? "Has UVs" : "No UVs");
                     if (!s.ai.empty()) { // the AI provenance tag (core/AiProvenance.h): model, host, date, pass
                         char ai[256];
                         std::snprintf(ai, sizeof ai, tr("AI: %s"), ui::AiProvenanceText(s.ai).c_str());
                         more += std::string("\n") + ai;
                     }
-                    ImGui::SetTooltip(tr("%s\n%zu vertices, %zu triangles%s%s%s\nClick to select, double-click to rename"),
+                    std::string material; // its own Lit Sphere material (part_material), if it has one
+                    if (s.litsphere != kLitSphereScene)
+                        material = std::string("\n") + tr("Material") + ": " + (s.litsphere < 0 ? "Studio" : litsphereName(s.litsphere)); // (material names stay as listed)
+                    ImGui::SetTooltip(tr("%s\n%zu vertices, %zu triangles%s%s%s%s\nClick to select, double-click to rename"),
                                       s.name.c_str(), doc_.partMesh(i).vertexCount(), doc_.partMesh(i).triangleCount(),
                                       subdivLevelCount(doc_.partMesh(i)) ? ", " : "",
-                                      subdivLevelText(doc_.partMesh(i)).c_str(), more.c_str());
+                                      subdivLevelText(doc_.partMesh(i)).c_str(), more.c_str(), material.c_str());
                 }
                 if (ImGui::BeginPopupContextItem("##row")) {
                     ImGui::TextDisabled("%s", s.name.c_str());
@@ -552,6 +557,14 @@ void App::drawPartsContents() {
                 else
                     dl->AddCircle(ImVec2(thumbAt.x + thumb * 0.5f, thumbAt.y + thumb * 0.5f), thumb * 0.28f,
                                   ImGui::GetColorU32(style.Colors[ImGuiCol_TextDisabled]), 0, 1.0f * scale);
+                // A Part with UVs: "UV" on the picture's top corner (it costs the name no width; the row's tooltip says it too).
+                if (doc_.partMesh(i).hasUvs()) {
+                    const float fs = ImGui::GetFontSize() * 0.7f;
+                    const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, 1e9f, 0.0f, "UV");
+                    const ImVec2 b0(thumbAt.x - 1.0f * scale, thumbAt.y - 1.0f * scale);
+                    dl->AddRectFilled(b0, ImVec2(b0.x + ts.x + 4.0f * scale, b0.y + ts.y), IM_COL32(18, 18, 20, 225), theme::rounding(3.0f * scale));
+                    dl->AddText(ImGui::GetFont(), fs, ImVec2(b0.x + 2.0f * scale, b0.y), IM_COL32(226, 226, 232, 255), "UV");
+                }
                 // Linked copies (#94): a chain and the count on the thumbnail's corner, so a Part's name keeps the whole name
                 // column (the badge used to sit at the name's end and print over it: member report, "Sphere 2 link" + badge).
                 if (const int links = doc_.linkCount(i); links > 1) {
@@ -633,15 +646,15 @@ void App::drawPartsContents() {
             const bool eyeHovered = ImGui::IsItemHovered();
             eyeRows.push_back({i, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y});
             if (ImGui::IsItemActivated() && partEyeFrom_ < 0) { // pressed: a click, or the start of a drag down / up the column
-                partEyeFrom_ = i, partEyeTarget_ = !s.visible, partEyeLongPressed_ = false, partEyeMoved_ = false, partEyeAlt_ = (keyMods() & SDL_KMOD_ALT) != 0;
+                partEyeFrom_ = i, partEyeTarget_ = !s.visible, partEyeLongPressed_ = false, partEyeMoved_ = false, partEyeAlt_ = (keyMods() & (SDL_KMOD_ALT | SDL_KMOD_SHIFT)) != 0;
                 partEyeSet_.assign(1, i);
             }
             const bool dragging = partEyeFrom_ >= 0 && partEyeSet_.size() > 1;
             const bool inDrag = dragging && std::find(partEyeSet_.begin(), partEyeSet_.end(), i) != partEyeSet_.end();
             const bool shownNow = inDrag ? partEyeTarget_ : s.visible; // the drag's preview
             if (eyeHovered && !dragging)
-                ImGui::SetTooltip(tr(s.visible ? "Hide %s\nAlt+click: show only this Part. Drag down or up to hide or show several."
-                                               : "Show %s\nAlt+click: show only this Part. Drag down or up to hide or show several."),
+                ImGui::SetTooltip(tr(s.visible ? "Hide %s\nAlt+click or Shift+click: show only this Part. Drag down or up to hide or show several."
+                                               : "Show %s\nAlt+click or Shift+click: show only this Part. Drag down or up to hide or show several."),
                                   s.name.c_str());
             const ImU32 eyeCol = ImGui::GetColorU32(inDrag      ? style.Colors[ImGuiCol_Text] // (the eye's shape says what the drag sets)
                                                     : eyeHovered ? style.Colors[ImGuiCol_ButtonHovered]
@@ -662,7 +675,7 @@ void App::drawPartsContents() {
         runCommand("part_select", {{"index", double(selectIndex)}});
         partSelected("Parts list");
     }
-    if (partEyeFrom_ >= 0) { // the eye column: click, Alt+click (show only), drag (set a run), rest (finger / pen menu)
+    if (partEyeFrom_ >= 0) { // the eye column: click, Alt+click or Shift+click (show only), drag (set a run), rest (finger / pen menu)
         const ImGuiIO& io = ImGui::GetIO();
         const auto rowOf = [&](int part) {
             for (size_t k = 0; k < eyeRows.size(); ++k)
@@ -764,8 +777,7 @@ void App::drawPartsContents() {
     int visibleCount = 0;
     for (const auto& s : doc_.parts) visibleCount += s.visible ? 1 : 0;
     auto confirm = [this](std::string title, std::string message, std::string button, std::string command) {
-        partConfirm_ = {std::move(title), std::move(message), std::move(button), std::move(command)};
-        openPartConfirm_ = true;
+        askPartConfirm({std::move(title), std::move(message), std::move(button), std::move(command)});
     };
     if (deleteIndex >= 0) {
         if (deleteIndex != doc_.activePart) runCommand("part_select", {{"index", double(deleteIndex)}});
@@ -1994,7 +2006,7 @@ void App::drawPartFolderRow(int fi, float rowH, ImVec2 cellPad, PartFolderAction
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(t.c_str()).x);
         ImGui::TextDisabled("%s", t.c_str());
     }
-    ImGui::TableSetColumnIndex(4);
+    ImGui::TableSetColumnIndex(5);
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + textDy);
     const ImVec2 eyePos = ImGui::GetCursorScreenPos();
     const ImVec2 eyeSize(ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight());
@@ -2187,10 +2199,21 @@ void App::askCancelPose() {
         runCommand("figure_pose_cancel");
         return;
     }
-    partConfirm_ = {"Discard the pose?",
+    askPartConfirm({"Discard the pose?",
                     "Drop the pose (" + std::to_string(moves) + (moves == 1 ? " move" : " moves") +
                         ") and show the Parts as they were?\nCtrl+Z brings it back.",
-                    tr("Discard"), "figure_pose_cancel", tr("Keep posing")};
+                    tr("Discard"), "figure_pose_cancel", tr("Keep posing")});
+}
+
+void App::askPartConfirm(PartConfirm c) {
+    const bool merge = c.command.rfind("part_merge", 0) == 0;
+    const bool on = merge ? uiPrefs_.confirmPartMerge : uiPrefs_.confirmPartDelete;
+    if (!on || confirmSessionOff_.count(c.command)) { // turned off in Preferences, or "until I quit": straight through
+        runCommand(c.command);
+        return;
+    }
+    partConfirm_ = std::move(c);
+    partConfirmSession_ = false;
     openPartConfirm_ = true;
 }
 
@@ -2211,6 +2234,14 @@ void App::drawPartPopups() {
     ui::RoleStrip(role);
     ImGui::TextUnformatted(partConfirm_.message.c_str());
     ImGui::Spacing();
+    ImGui::Checkbox(tr("Don't ask again until I quit"), &partConfirmSession_);
+    ImGui::Spacing();
+    // Only a click on the action itself switches the asking off (Cancel, Esc and Keep leave it on).
+    const auto act = [this] {
+        if (partConfirmSession_) confirmSessionOff_.insert(partConfirm_.command);
+        ImGui::CloseCurrentPopup();
+        runCommand(partConfirm_.command);
+    };
     const float w = 110.0f * uiScale_;
     if (!partConfirm_.keep.empty()) { // the safe choice first: Enter and Esc keep, only a click on the other goes ahead
         const float kw = std::max(w, ImGui::CalcTextSize(partConfirm_.keep.c_str()).x + 2 * ImGui::GetStyle().FramePadding.x);
@@ -2220,17 +2251,11 @@ void App::drawPartPopups() {
             ImGui::CloseCurrentPopup();
         ImGui::SetItemDefaultFocus();
         ImGui::SameLine();
-        if (ImGui::Button(partConfirm_.button.c_str(), ImVec2(w, 0))) {
-            ImGui::CloseCurrentPopup();
-            runCommand(partConfirm_.command);
-        }
+        if (ImGui::Button(partConfirm_.button.c_str(), ImVec2(w, 0))) act();
         ImGui::EndPopup();
         return;
     }
-    if (ImGui::Button(partConfirm_.button.c_str(), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter)) {
-        ImGui::CloseCurrentPopup();
-        runCommand(partConfirm_.command);
-    }
+    if (ImGui::Button(partConfirm_.button.c_str(), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter)) act();
     ImGui::SameLine();
     if (ImGui::Button(tr("Cancel"), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();

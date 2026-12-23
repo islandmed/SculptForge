@@ -109,6 +109,12 @@ struct State {
     // Material hover preview: the material to go back to.
     bool previewing = false;
     int savedLitSphere = -1;
+    // The material grid's Scene | This Part (part_material): a click or hover preview goes to the active Part's own
+    // material instead of the scene's. Off at start (Scene is exactly the one-material picker); kept for the session.
+    bool materialForPart = false;
+    bool previewForPart = false; // the running preview changed the Part's material (savedPartLitSphere), not the scene's
+    int savedPartLitSphere = kLitSphereScene;
+    uint32_t previewPart = 0; // ... and that Part's id: the one it goes back to, whichever is active when the preview ends
     // Size / Intensity / Colour intensity / Falloff at the cursor.
     int slider = -1; // PickerUi::Slider, -1 = closed
     bool sliderSmooth = false; // Intensity of the Smooth brush (Shift was held)
@@ -280,11 +286,6 @@ void pickerTitle(const char* icon, const char* title, const char* hint) {
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, ImGui::GetContentRegionAvail().x - w));
         ImGui::TextDisabled("%s", hint);
     }
-}
-
-const BrushAlpha& builtinAlpha(int i) {
-    const auto& all = BrushAlpha::builtins(); // Round, Square, Noise and the generated patterns (#43)
-    return all[size_t(std::clamp(i, 0, int(all.size()) - 1))];
 }
 
 char paletteFilter[64] = ""; // the brush palette's filter field
@@ -1082,7 +1083,6 @@ void drawAlphaGrid(App& app, GridMode mode) {
     ImGui::InputTextWithHint("##alphafilter", tr(ICON_LC_SEARCH "  Filter alphas"), filter, sizeof filter);
     ImGui::SameLine();
     SortMenu("alphasort", app.uiPrefs_.alphaSort);
-    const int columns = columnsFor(tile, mode);
 
     // Every alpha in one list: the built-ins, the loaded image, the library's Alphas folder and the packs'.
     struct Entry {
@@ -1091,15 +1091,19 @@ void drawAlphaGrid(App& app, GridMode mode) {
         int builtin = -1;
         int imported = -1; // place in UiPrefs::importedAlphas
     };
-    std::vector<Entry> entries;
-    for (int i = 0; i < int(BrushAlpha::builtins().size()); ++i) {
-        const std::string& name = builtinAlpha(i).name;
-        const std::string group = BrushAlpha::builtinGroup(name); // (the Creature Skin set sorts as its own pack)
-        entries.push_back({Entry::Kind::Builtin, name, BrushAlpha::builtinHelp(name), "", group, group.empty() ? "Built-in" : group, i});
-    }
+    // The built-ins' rows are made once (hundreds of them, drawn every frame); the others are this frame's.
+    const std::vector<BrushAlpha::Info>& builtins = BrushAlpha::library(); // the classics, then the catalogue
+    static const std::vector<Entry> fixed = [] {
+        std::vector<Entry> v;
+        const auto& all = BrushAlpha::library();
+        for (int i = 0; i < int(all.size()); ++i)
+            v.push_back({Entry::Kind::Builtin, all[size_t(i)].name, all[size_t(i)].help, "", "", all[size_t(i)].family, i});
+        return v;
+    }();
+    std::vector<Entry> own;
     const bool custom = !current.empty() && !current.path.empty();
     if (custom)
-        entries.push_back({Entry::Kind::Current, current.name, "The loaded image alpha (white = full effect).",
+        own.push_back({Entry::Kind::Current, current.name, "The loaded image alpha (white = full effect).",
                            current.path, "", "Images"});
     if (!app.library_.user.empty()) {
         const std::string dir = app.library_.user + "/Alphas";
@@ -1108,67 +1112,133 @@ void drawAlphaGrid(App& app, GridMode mode) {
             }))
             for (const auto& e : *list)
                 if (e.kind == AssetKind::AlphaFile && !(custom && lower(e.name) == lower(current.name)))
-                    entries.push_back({Entry::Kind::File, e.name, "Image in your library's Alphas folder.", e.path, "",
+                    own.push_back({Entry::Kind::File, e.name, "Image in your library's Alphas folder.", e.path, "",
                                        "Images"});
     }
     for (const PackContentItem& it : app.packAlphas()) // tagged with the pack's name
-        entries.push_back({Entry::Kind::Pack, it.label(), "From the pack " + it.packName + ".", it.file, it.packName,
+        own.push_back({Entry::Kind::Pack, it.label(), "From the pack " + it.packName + ".", it.file, it.packName,
                            it.packName});
     // Images loaded with Load image... stay here after another alpha is picked, until removed (UiPrefs::importedAlphas).
     for (int n = 0; n < int(app.uiPrefs_.importedAlphas.size()); ++n) {
         const std::string& path = app.uiPrefs_.importedAlphas[size_t(n)];
         if (custom && path == current.path) continue; // (the loaded one is listed above)
-        const bool listed = std::any_of(entries.begin(), entries.end(), [&](const Entry& e) { return e.path == path; });
+        const bool listed = std::any_of(own.begin(), own.end(), [&](const Entry& e) { return e.path == path; });
         const std::filesystem::path file(std::u8string(path.begin(), path.end()));
         std::error_code ec;
         if (listed || !std::filesystem::exists(file, ec)) continue;
         const std::u8string stem = file.stem().u8string();
-        entries.push_back({Entry::Kind::Imported, std::string(stem.begin(), stem.end()), "An image you loaded as an alpha (right-click to remove it from the list).",
+        own.push_back({Entry::Kind::Imported, std::string(stem.begin(), stem.end()), "An image you loaded as an alpha (right-click to remove it from the list).",
                            path, "", "Images", -1, n});
     }
 
+    std::vector<const Entry*> entries;
+    entries.reserve(fixed.size() + own.size());
+    for (const Entry& e : fixed) entries.push_back(&e);
+    for (const Entry& e : own) entries.push_back(&e);
+
+    // One list under family headings (Favourites first), the order chosen inside each. Round, Square and Noise stay on top.
+    // The filter finds a name or a whole family.
     const std::string f = lower(filter);
+    auto& favourites = app.uiPrefs_.favouriteAlphas;
+    const auto favourite = [&](const Entry& e) {
+        return e.kind == Entry::Kind::Builtin && std::find(favourites.begin(), favourites.end(), e.name) != favourites.end();
+    };
+    const ListSort sort = listSortFromId(app.uiPrefs_.alphaSort);
+    const std::vector<std::string>& families = BrushAlpha::libraryFamilies();
+    constexpr int kClassic = 3; // builtins 0..2
     std::vector<ListSortKey> keys;
     std::vector<size_t> kept;
+    std::vector<std::pair<int, std::string>> rank; // per kept entry: its group's place and heading ("" = none)
     for (size_t i = 0; i < entries.size(); ++i) {
+        const Entry& e = *entries[i];
+        const bool builtin = e.kind == Entry::Kind::Builtin, classic = builtin && e.builtin < kClassic;
         // (the plain round tip is also found by "no alpha", the way people look for it)
-        if (!f.empty() && lower(entries[i].name).find(f) == std::string::npos &&
-            !(entries[i].builtin == 0 && (lower(tr("No alpha")).find(f) != std::string::npos || lower("No alpha").find(f) != std::string::npos)))
+        const BrushAlpha::Info* info = builtin ? &builtins[size_t(e.builtin)] : nullptr;
+        if (!f.empty() && (info ? info->lowerName : lower(e.name)).find(f) == std::string::npos &&
+            !(info && (info->lowerFamily.find(f) != std::string::npos || info->words.find(f) != std::string::npos ||
+                       lower(tr(e.group.c_str())).find(f) != std::string::npos)) &&
+            !(e.builtin == 0 && (lower(tr("No alpha")).find(f) != std::string::npos || lower("No alpha").find(f) != std::string::npos)))
             continue;
+        ListSortKey k{e.name, "", recentRank(s.recentAlphas, info ? info->lowerName : lower(e.name))};
+        // (under Recent the plain round tip still comes first of the three)
+        if (classic && k.recent >= 0) ++k.recent;
+        if (classic && e.builtin == 0) k.recent = 0;
+        std::pair<int, std::string> group;
+        if (classic)
+            group = {0, ""}, k.name = std::string(1, char('\1' + e.builtin));
+        else if (favourite(e))
+            group = {1, "Favourites"};
+        else if (sort == ListSort::Recent && k.recent >= 0)
+            group = {2, "Recent"};
+        else if (builtin)
+            group = {3 + int(std::find(families.begin(), families.end(), e.group) - families.begin()), e.group};
+        else
+            group = {100 + (e.group == "Images" ? 0 : 1), e.group};
         kept.push_back(i);
-        // Round is "no alpha": it stays first in every order (the pack order puts it with the built-ins).
-        const Entry& e = entries[i];
-        ListSortKey k{e.name, e.kind == Entry::Kind::Builtin ? e.pack : "\x01" + e.group,
-                      recentRank(s.recentAlphas, lower(e.name))};
-        if (e.builtin == 0) k.name = std::string(1, '\0');
-        keys.push_back(std::move(k));
+        keys.push_back(k);
+        rank.push_back(std::move(group));
     }
-    const ListSort sort = listSortFromId(app.uiPrefs_.alphaSort);
-    std::vector<size_t> order;
-    for (size_t k : listSortOrder(keys, sort)) order.push_back(kept[k]);
-    if (sort == ListSort::Recent) { // Round first, then the recent ones
-        const auto round = std::find_if(order.begin(), order.end(), [&](size_t i) { return entries[i].builtin == 0; });
-        if (round != order.end()) std::rotate(order.begin(), round, round + 1);
+    std::vector<size_t> ranked = listSortOrder(keys, sort == ListSort::Recent ? ListSort::Recent : ListSort::AZ);
+    std::stable_sort(ranked.begin(), ranked.end(), [&](size_t a, size_t b) {
+        if (rank[a].first != rank[b].first) return rank[a].first < rank[b].first;
+        return rank[a].second != rank[b].second && naturalLess(rank[a].second, rank[b].second);
+    });
+
+    const auto loadRow = [&] {
+        ImGui::Dummy(ImVec2(0, 2));
+        if (ImGui::Button(tr(ICON_LC_FOLDER_OPEN "  Load image..."), ImVec2(mode == GridMode::Popup ? 0.0f : -1.0f, 0))) {
+            sf::dialogs::openFile(App::onAlphaChosen, &app, app.window_, kAlphaFilters, 2, nullptr, false);
+            if (mode == GridMode::Popup) closePicker(); // the file chooser takes over; the picker must not sit behind it
+        }
+        ui::HelpText("Load image", nullptr, "Use any grayscale image as the alpha: white = full effect, black = none.",
+                     "Alpha");
+        if (mode == GridMode::Popup) ImGui::SameLine();
+        ImGui::Checkbox(tr("Invert loaded image"), &app.alphaInvert_);
+        ui::HelpText("Invert loaded image", nullptr, "Load image alphas as their negative (black = full effect).", "Alpha");
+    };
+    // In the popup the tiles scroll by themselves, so the filter above them and Load image below stay in view with
+    // hundreds of alphas. The palette scrolls with its panel: Load image sits above its tiles.
+    const bool popup = mode == GridMode::Popup;
+    if (popup) {
+        const float listW = 6.0f * (tile + 6.0f) + ImGui::GetStyle().ScrollbarSize;
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, ImGui::GetMainViewport()->Size.y * 0.62f));
+        ImGui::BeginChild("##alphatiles", ImVec2(listW, 0.0f), ImGuiChildFlags_AutoResizeY);
+    } else {
+        loadRow();
     }
+    const int columns = columnsFor(tile, mode);
 
     int column = 0;
-    std::string group = "\x02";
-    if (sort != ListSort::Pack) sectionHeader("Alphas");
-    for (size_t i : order) {
-        const Entry& e = entries[i];
-        if (sort == ListSort::Pack && e.group != group) {
-            group = e.group;
-            sectionHeader(group.c_str());
+    std::string heading;
+    const std::string currentName = lower(current.name);
+    for (size_t k : ranked) {
+        const size_t i = kept[k];
+        const Entry& e = *entries[i];
+        if (rank[k].second != heading) {
+            heading = rank[k].second;
+            sectionHeader(heading.c_str());
             column = 0;
         }
         tileGrid(column, columns);
         bool on = false;
         ImTextureID tex = ImTextureID(0);
         const char* glyph = ICON_LC_IMAGE;
+        // (an imported alpha's id is its place in the list, not its path: stable for a script, unique per frame)
+        const std::string id = e.name + "##alpha" + std::to_string(int(e.kind)) +
+                               (e.kind == Entry::Kind::Imported ? std::to_string(e.imported) : e.path);
+        // A tile out of sight is only its button (and its name for the log, its pin): a few hundred alphas are drawn,
+        // and ask for their picture, as they are scrolled to.
+        const ImVec2 cell(tile, tile + ImGui::GetFontSize() + 4.0f); // (AssetTile's size with a one-line label)
+        if (!ImGui::IsRectVisible(cell)) {
+            ImGui::InvisibleButton(id.c_str(), cell);
+            ImGui::LogText(" %s", e.name.c_str());
+            ui::HelpText(e.name.c_str(), nullptr, e.help.c_str(), "Alpha");
+            continue;
+        }
         switch (e.kind) {
         case Entry::Kind::Builtin:
-            on = (current.path.empty() && lower(current.name) == lower(e.name)) || (e.builtin == 0 && current.empty());
-            tex = app.thumbs_.alpha(builtinAlpha(e.builtin));
+            on = (current.path.empty() && currentName == builtins[size_t(e.builtin)].lowerName) || (e.builtin == 0 && current.empty());
+            tex = app.thumbs_.namedAlpha(e.name);
             glyph = ICON_LC_CIRCLE_DASHED;
             break;
         case Entry::Kind::Current:
@@ -1176,11 +1246,10 @@ void drawAlphaGrid(App& app, GridMode mode) {
             tex = app.thumbs_.alpha(current);
             glyph = ICON_LC_CIRCLE_DASHED;
             break;
-        default: tex = app.thumbs_.file(e.path); break;
+        default:
+            tex = app.thumbs_.file(e.path);
+            break;
         }
-        // (an imported alpha's id is its place in the list, not its path: stable for a script, unique per frame)
-        const std::string id = e.name + "##alpha" + std::to_string(int(e.kind)) +
-                               (e.kind == Entry::Kind::Imported ? std::to_string(e.imported) : e.path);
         const bool plain = e.kind == Entry::Kind::Builtin && e.builtin == 0; // Round = no alpha
         if (AssetTile(id.c_str(), tex, glyph, plain ? std::string(tr("No alpha")) : e.name, tile, on)) {
             if (e.kind == Entry::Kind::Builtin) app.runCommand("brush_set_alpha", {{"name", e.name}});
@@ -1193,6 +1262,13 @@ void drawAlphaGrid(App& app, GridMode mode) {
         ui::HelpText(e.name.c_str(), nullptr, e.help.c_str(), "Alpha");
         if (ImGui::BeginPopupContextItem(("##alphapoolmenu" + id).c_str())) { // the alpha pool (core/AlphaOptions.h)
             ImGui::TextDisabled("%s", e.name.c_str());
+            if (e.kind == Entry::Kind::Builtin && e.builtin >= kClassic) { // (the three classics are always on top)
+                if (favourite(e)) {
+                    if (ImGui::MenuItem(tr("Remove from favourites")))
+                        app.uiPrefs_.favouriteAlphas.erase(std::remove(favourites.begin(), favourites.end(), e.name), favourites.end());
+                } else if (ImGui::MenuItem(tr("Add to favourites")))
+                    favourites.push_back(e.name);
+            }
             if (ImGui::MenuItem(tr("Add to alpha pool")))
                 app.runCommand("brush_alpha_pool", e.kind == Entry::Kind::Builtin ? Args{{"name", e.name}}
                                                                                    : Args{{"path", e.path}});
@@ -1204,17 +1280,9 @@ void drawAlphaGrid(App& app, GridMode mode) {
             ImGui::EndPopup();
         }
     }
-    if (order.empty()) ImGui::TextDisabled(tr("No alpha matches \"%s\""), filter);
-    ImGui::Dummy(ImVec2(0, 2));
-    if (ImGui::Button(tr(ICON_LC_FOLDER_OPEN "  Load image..."), ImVec2(mode == GridMode::Popup ? 0.0f : -1.0f, 0))) {
-        sf::dialogs::openFile(App::onAlphaChosen, &app, app.window_, kAlphaFilters, 2, nullptr, false);
-        if (mode == GridMode::Popup) closePicker(); // the file chooser takes over; the picker must not sit behind it
-    }
-    ui::HelpText("Load image", nullptr, "Use any grayscale image as the alpha: white = full effect, black = none.",
-                 "Alpha");
-    if (mode == GridMode::Popup) ImGui::SameLine();
-    ImGui::Checkbox(tr("Invert loaded image"), &app.alphaInvert_);
-    ui::HelpText("Invert loaded image", nullptr, "Load image alphas as their negative (black = full effect).", "Alpha");
+    if (ranked.empty()) ImGui::TextDisabled(tr("No alpha matches \"%s\""), filter);
+    if (popup) ImGui::EndChild();
+    if (mode == GridMode::Popup) loadRow();
     AssetTileHoverGlow();
 }
 
@@ -1305,6 +1373,26 @@ void litsphereMenu(App& app, int index, const std::function<void()>& beforeRemov
     }
 }
 
+// The material the picker shows as chosen: the scene's, or in This Part mode the active Part's own (while a hover
+// preview runs, the one it will go back to).
+int PickerUi::shownMaterial(const App& app) {
+    const State& s = st();
+    if (s.materialForPart) return s.previewing && s.previewForPart ? s.savedPartLitSphere : app.doc_.activePartInfo().litsphere;
+    return s.previewing && !s.previewForPart ? s.savedLitSphere : app.renderSettings_.litsphere;
+}
+
+// Ends a material hover preview: the scene's material, or the Part's own, back to what it was.
+void PickerUi::endMaterialPreview(App& app) {
+    State& s = st();
+    if (!s.previewing) return;
+    if (s.previewForPart) {
+        if (const int i = app.doc_.partIndex(s.previewPart); i >= 0) app.doc_.parts[size_t(i)].litsphere = s.savedPartLitSphere;
+    } else {
+        app.renderSettings_.litsphere = s.savedLitSphere;
+    }
+    s.previewing = false;
+}
+
 // The family counts, in English and as it is shown: "metal" (or "Metalle" in German) finds every metal.
 bool materialMatches(int index, const std::string& name, const std::string& needle) {
     if (helpsearch::lowerUtf8(name).find(needle) != std::string::npos) return true;
@@ -1356,9 +1444,37 @@ void drawMaterialGrid(App& app, GridMode mode) {
     const float tile = pickerTilePx(app.uiScale_);
     int columns = columnsFor(tile, mode);
     int column = 0;
-    int hovered = -2;
-    const int active = s.previewing ? s.savedLitSphere : app.renderSettings_.litsphere;
+    int hovered = -3; // -2 the Scene tile (This Part mode), -1 Studio, else a Lit Sphere; -3 none
     app.materialListShown(); // just opened: pick up images added to the Lit Spheres folder meanwhile
+    // Scene | This Part: which material a click sets. Scene (the start) is the one material every Part shares; This Part
+    // gives the active Part a Lit Sphere of its own (part_material), the other Parts keep the scene's.
+    {
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float w = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
+        const auto segment = [&](const char* label, bool on) {
+            ImGui::PushStyleColor(ImGuiCol_Button, on ? style.Colors[ImGuiCol_ButtonActive] : style.Colors[ImGuiCol_FrameBg]);
+            const bool clicked = ImGui::Button(label, ImVec2(w, 0));
+            ImGui::PopStyleColor();
+            return clicked;
+        };
+        if (segment(tr("Scene##material.target_scene"), !s.materialForPart) && s.materialForPart) {
+            PickerUi::endMaterialPreview(app);
+            s.materialForPart = false;
+        }
+        ui::HelpText("Scene", nullptr, "Pick the material every Part is shaded with (Parts with a material of their own keep it).",
+                     "Material");
+        ImGui::SameLine();
+        if (segment(tr("This Part##material.target_part"), s.materialForPart) && !s.materialForPart) {
+            PickerUi::endMaterialPreview(app);
+            s.materialForPart = true;
+        }
+        ui::HelpText("This Part", nullptr,
+                     "Pick a material for the active Part alone: chrome eyes in a clay head. The other Parts keep the scene's "
+                     "material; the Scene tile puts the Part back on it. Saved in the project.",
+                     "Material");
+        if (s.materialForPart) ImGui::TextDisabled("%s", app.doc_.activePartInfo().name.c_str()); // (which Part gets it)
+    }
+    const int active = PickerUi::shownMaterial(app);
     static char filter[64] = "";
     if (ImGui::IsWindowAppearing()) filter[0] = '\0'; // a search left over from last time would hide the list
     ImGui::SetNextItemWidth(popup ? 200.0f * app.uiScale_ : -SortMenuWidth());
@@ -1386,12 +1502,35 @@ void drawMaterialGrid(App& app, GridMode mode) {
         rankOf[o] = materialListGroupRank(app, groupOf[o]);
     }
     std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return rankOf[a] < rankOf[b]; });
+    // set_material / part_material for a tile: what a click does in Scene / This Part mode (and the right-click's other one).
+    const auto materialArg = [](int i) { return std::string(i == kLitSphereScene ? "scene" : i < 0 ? "studio" : litsphereName(i)); };
+    const auto useForScene = [&](int i) {
+        PickerUi::endMaterialPreview(app);
+        app.renderSettings_.litsphere = s.savedLitSphere = i; // runCommand below echoes it for scripts
+        app.runCommand("set_material", {{"name", materialArg(i)}});
+    };
+    const auto useForPart = [&](int i) {
+        PickerUi::endMaterialPreview(app);
+        app.runCommand("part_material", {{"material", materialArg(i)}});
+    };
+    if (s.materialForPart) { // the Scene tile: the Part follows the scene's material (shown on it) again.
+        // Above the list, not in it: a search or a scroll never hides the way back.
+        tileGrid(column, columns);
+        const int scene = app.renderSettings_.litsphere;
+        if (AssetTile("Scene##mat", app.thumbs_.material(scene), ICON_LC_SUN, tr("Scene"), tile, active == kLitSphereScene)) {
+            useForPart(kLitSphereScene);
+            if (popup) closePicker();
+        }
+        if (ImGui::IsItemHovered()) hovered = kLitSphereScene;
+        ui::HelpText("Scene", nullptr, "The active Part follows the scene's material again (the one shown here).", "Material");
+    }
     int shownGroup = 0;
     // In the palette the looks scroll in their own box, so the settings under them (the light ball) stay in reach.
     if (!popup) {
         ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, ImGui::GetFrameHeight() * 3.0f + tile * 4.5f));
         ImGui::BeginChild("##looks", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
         columns = columnsFor(tile, mode);
+        column = 0;
     }
     for (size_t o : order) {
         const int i = list[o];
@@ -1404,9 +1543,8 @@ void drawMaterialGrid(App& app, GridMode mode) {
         const char* name = i < 0 ? "Studio" : litsphereName(i);
         const ImTextureID tex = app.thumbs_.material(i);
         if (AssetTile((std::string(name) + "##mat").c_str(), tex, ICON_LC_SUN, name, tile, active == i)) {
-            s.previewing = false;
-            app.renderSettings_.litsphere = s.savedLitSphere = i; // runCommand below echoes it for scripts
-            app.runCommand("set_material", {{"name", std::string(i < 0 ? "studio" : name)}});
+            if (s.materialForPart) useForPart(i);
+            else useForScene(i);
             if (popup) closePicker();
         }
         if (ImGui::IsItemHovered()) hovered = i;
@@ -1414,15 +1552,25 @@ void drawMaterialGrid(App& app, GridMode mode) {
         const auto menu = [&] {
             if (isCustomLitSphere(i))
                 litsphereMenu(app, i, [&] {
-                    if (popup && s.previewing) { // put the real material back before it can go
-                        app.renderSettings_.litsphere = s.savedLitSphere;
-                        s.previewing = false;
-                    }
+                    if (popup && s.previewing) PickerUi::endMaterialPreview(app); // put the real material back before it can go
                 });
             else materialFavouriteItem(app, i);
         };
+        // The other target: a material for the active Part alone, or for the whole scene (Scene | This Part above). A row a
+        // finger can hit, like the star's.
+        const auto targetItem = [&] {
+            const char* label = tr(s.materialForPart ? "Use for the whole scene##litsphere" : "Use for this Part only##litsphere");
+            const ImVec2 size(std::max(220.0f * app.uiScale_, ImGui::CalcTextSize(label, nullptr, true).x), 34.0f * app.uiScale_);
+            if (!ImGui::Selectable(label, false, 0, size)) return;
+            if (s.materialForPart) useForScene(i);
+            else useForPart(i);
+        };
         const bool pinned = !popup; // (the palette's hold is My Panel's: the star goes at the top of that menu)
-        if (i >= 0 && pinned) ui::SetTouchPinItemRows([&] { materialFavouriteItem(app, i); });
+        if (pinned)
+            ui::SetTouchPinItemRows([&] {
+                targetItem();
+                materialFavouriteItem(app, i); // (nothing for Studio)
+            });
         ui::HelpText(name, nullptr,
                      i < 0                ? "Soft studio lighting with cavity shading, in the Base colour."
                      : i == defaultLitSphere() ? "The default: a matte warm clay with a clear key light and a soft "
@@ -1436,29 +1584,36 @@ void drawMaterialGrid(App& app, GridMode mode) {
         ui::SetTouchPinItemRows({});
         // (after HelpText: it notes the popups open before a right-click, so its own menu does not come over this one)
         const std::string menuId = std::string(name) + "##lookmenu";
-        if (i >= 0 && !pinned && ui::ItemHeld()) ImGui::OpenPopup(menuId.c_str());
-        if (i >= 0 && ImGui::BeginPopupContextItem(menuId.c_str())) {
+        if (!pinned && ui::ItemHeld()) ImGui::OpenPopup(menuId.c_str());
+        if (ImGui::BeginPopupContextItem(menuId.c_str())) {
             if (!isCustomLitSphere(i)) {
                 ImGui::TextDisabled("%s", name);
                 ImGui::Separator();
             }
+            targetItem();
             menu();
             ImGui::EndPopup();
         }
     }
     if (list.empty()) ImGui::TextDisabled(tr("No look matches \"%s\""), filter);
     if (!popup) ImGui::EndChild();
-    // the classic "Preview Material On Mesh": hovering a material shows it on the model until the pointer leaves.
+    // the classic "Preview Material On Mesh": hovering a material shows it on the model until the pointer leaves (in
+    // This Part mode on the active Part alone).
     if (popup && st().open) {
-        if (hovered >= -1) {
+        if (hovered >= kLitSphereScene) {
+            if (s.previewing && (s.previewForPart != s.materialForPart || (s.previewForPart && s.previewPart != app.doc_.activePartInfo().id)))
+                PickerUi::endMaterialPreview(app); // (the toggle or the active Part changed mid-hover)
             if (!s.previewing) {
                 s.previewing = true;
+                s.previewForPart = s.materialForPart;
                 s.savedLitSphere = app.renderSettings_.litsphere;
+                s.savedPartLitSphere = app.doc_.activePartInfo().litsphere;
+                s.previewPart = app.doc_.activePartInfo().id;
             }
-            app.renderSettings_.litsphere = hovered;
+            if (s.previewForPart) app.doc_.activePartInfo().litsphere = hovered;
+            else app.renderSettings_.litsphere = hovered;
         } else if (s.previewing) {
-            app.renderSettings_.litsphere = s.savedLitSphere;
-            s.previewing = false;
+            PickerUi::endMaterialPreview(app);
         }
     }
     AssetTileHoverGlow();
@@ -1641,10 +1796,7 @@ void drawPickers(App& app) {
             }
         }
     }
-    if (!s.open && s.previewing) { // closed without picking: put the material back
-        app.renderSettings_.litsphere = s.savedLitSphere;
-        s.previewing = false;
-    }
+    if (!s.open && s.previewing) PickerUi::endMaterialPreview(app); // closed without picking: put the material back
 
     // Size (S), Intensity (U), Colour intensity (I) and Falloff (O) at the cursor.
     if (s.slider >= 0) {

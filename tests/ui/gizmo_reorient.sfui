@@ -1,0 +1,61 @@
+# Alt+drag a Move arrow turns the gizmo toward the pointer and the model never moves (thanks _wacom on Discord): Ctrl snaps to
+# 15 degrees, "Reset gizmo orientation" shows while the axes are turned and puts them back, undo has nothing to take back.
+run new_sphere subdivisions=5
+key f
+key w
+expect_value gizmo_mode == 1
+wait 0.1
+snapshot
+expect_value gizmo_turned == 0
+expect_value gizmo_axis_y_y > 0.999
+expect_value part_max_x > 0.999
+expect_value part_max_x < 1.001
+expect_value can_undo == 0
+
+# Alt+drag the X arrow down: the axes swing, the pivot and the geometry stay.
+hold alt
+gizmo_drag move_x 0 60 0.5 keep
+expect_value gizmo_turned == 1
+shot aim-mid-drag
+release
+hold none
+wait 0.1
+expect_status Gizmo turned
+expect_value gizmo_turned == 1
+expect_value gizmo_axis_y_y < 0.999
+expect_value moved == 0
+expect_value can_undo == 0
+expect_value part_max_x > 0.999
+expect_value part_max_x < 1.001
+expect_value part_min_x < -0.999
+expect_value pivot_x < 0.001
+expect_value pivot_x > -0.001
+shot aimed
+
+# The labelled way back.
+click "Reset gizmo orientation##gizmo_reset_orient_c"
+expect_value gizmo_turned == 0
+expect_value gizmo_axis_y_y > 0.999
+expect_value can_undo == 0
+
+# Ctrl+Alt: 15 degree steps (the Y axis tilts by a multiple of 15 degrees: cos is one of 1, 0.966, 0.866, 0.707 ...).
+hold ctrl+alt
+gizmo_drag move_x 0 40
+hold none
+expect_value gizmo_turned == 1
+expect_value moved == 0
+expect_value can_undo == 0
+action gizmo.reset_orient
+expect_value gizmo_turned == 0
+
+# A plain drag of the same arrow still moves the model; Alt+drag the centre still moves only the gizmo.
+gizmo_drag move_x 60 0
+expect_value moved > 100
+key ctrl+z
+hold alt
+gizmo_drag move_view 60 0
+hold none
+expect_value moved == 0
+expect_value pivot_x > 0.03
+expect_value gizmo_turned == 0
+click "Reset##gizmo.reset_pivot"
