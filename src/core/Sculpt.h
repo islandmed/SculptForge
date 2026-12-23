@@ -527,6 +527,9 @@ public:
     // at the end) without fused batches: on by default (perf plan item 2: the normals were half of a big brush's
     // time). Fused batches stay with adaptiveDabs (Fast Big Brushes, Experimental).
     bool analyticNormals = true;
+    // The plane brushes' big dabs take four vertices at once (PlaneKernel::offsetAndNormal4), each with the bits of the loop that
+    // takes them one by one. Off: one by one (tests compare the two).
+    bool wideKernel = true;
     // A recipe's Drag (Palette Knife) carries the shape and leaves the vertices spread as they were (slideBack, #198). Off: the
     // vertices themselves travel with the stroke (0.13.x and before; the invariant tests compare the two shapes).
     // SF_DRAG_SLIDE=0: off (A/B).

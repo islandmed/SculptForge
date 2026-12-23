@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <cstdlib>
 #include <iterator>
 #include <limits>
@@ -2362,8 +2363,26 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         const bool analytic = isPlaneKernelBrush(type) && !p.viewFalloff;
         const float kexp = std::exp2(2.0f * std::clamp(p.focal, -1.0f, 1.0f));
         std::vector<glm::vec3>& normals = mesh.normals;
+        const bool wide = analytic && wideKernel && plane.wide4();
         poolFor(verts_.size(), [&](size_t begin, size_t end) {
-            for (size_t i = begin; i < end; ++i) {
+            size_t i = begin;
+            if (wide) // four vertices at once, each with the bits of the loop below (PlaneKernel::offsetAndNormal4)
+                for (; i + 4 <= end; i += 4) {
+                    const glm::vec3* xs[4];
+                    const glm::vec3* ns[4];
+                    glm::vec3* out[4];
+                    glm::vec3* ds[4];
+                    for (size_t j = 0; j < 4; ++j) {
+                        const uint32_t v = verts_[i + j];
+                        if (!analyticEarly && curvatureStamp_[v] != stamp) {
+                            curvatureStamp_[v] = stamp;
+                            curvature_[v] = kKeepCurvature;
+                        }
+                        xs[j] = &pos[v], ns[j] = &normals[v], out[j] = &normals[v], ds[j] = &scratch_[i + j];
+                    }
+                    plane.offsetAndNormal4(xs, ns, out, ds);
+                }
+            for (; i < end; ++i) {
                 const uint32_t v = verts_[i];
                 const glm::vec3 x = pos[v];
                 if (!analyticEarly && curvatureStamp_[v] != stamp) { // (an early dab's exact normals and cavity terms follow)
@@ -4200,6 +4219,27 @@ std::function<float(const glm::vec3&)> microPatternTexture(int pattern, float sc
     const float freq = 1.0f / std::max(radius * scale, 1e-6f);
     const auto kind = BrushRecipe::Pattern(pattern);
     return [kind, freq, amount, m](const glm::vec3& x) { return glm::mix(1.0f, samplePattern(kind, m.inversePoint(x) * freq), amount); };
+}
+
+size_t wideKernelMismatches(const PlaneKernel& k, const std::vector<glm::vec3>& xs, const std::vector<glm::vec3>& ns) {
+    size_t diff = 0;
+    for (size_t a = 0; a < xs.size(); ++a)
+        for (size_t b = 0; b < ns.size(); ++b) {
+            const glm::vec3* x[4];
+            const glm::vec3* n[4];
+            glm::vec3 outN[4], outD[4];
+            glm::vec3* on[4];
+            glm::vec3* od[4];
+            for (size_t j = 0; j < 4; ++j)
+                x[j] = &xs[(a + j * 3) % xs.size()], n[j] = &ns[(b + j * 5) % ns.size()], on[j] = &outN[j], od[j] = &outD[j];
+            k.offsetAndNormal4(x, n, on, od);
+            for (size_t j = 0; j < 4; ++j) {
+                glm::vec3 d;
+                const glm::vec3 want = k.offsetAndNormal(*x[j], *n[j], 1.0f, d);
+                diff += std::memcmp(&want, &outN[j], sizeof want) != 0 || std::memcmp(&d, &outD[j], sizeof d) != 0;
+            }
+        }
+    return diff;
 }
 
 } // namespace sf

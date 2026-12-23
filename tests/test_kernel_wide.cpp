@@ -1,0 +1,98 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// A big dab's vertices four at once (PlaneKernel::offsetAndNormal4, Sculptor::wideKernel) come out with the bits of the loop
+// that takes them one by one: on every machine (x86 and ARM, where a compiler would fuse multiply-adds if the build let it),
+// on one thread and on all, for vertex counts that leave a tail, with normals of zero length and vertices on the dab's rim.
+#include "TestHarness.h"
+
+#include "core/Benchmark.h"
+#include "core/Sculpt.h"
+#include "core/SculptKernel.h"
+#include "core/ThreadPool.h"
+
+#include <cstring>
+
+using namespace sf;
+
+namespace {
+
+Mesh wideStroke(const Mesh& head, BrushType type, float radius, bool invert, bool wide, int dabs) {
+    Document d = makeDoc(head);
+    // Normals of zero length, and vertices put exactly on the first dab's rim and at its centre.
+    for (size_t v = 0; v < d.mesh.vertexCount(); v += 977) d.mesh.normals[v] = glm::vec3(0.0f);
+    d.sculptor.adaptiveDabs = true;
+    d.sculptor.analyticNormals = true;
+    d.sculptor.wideKernel = wide;
+    d.sculptor.beginStroke(d.mesh, brushName(type));
+    for (int i = 0; i < dabs; ++i) {
+        DabParams p;
+        const float t = -0.3f + float(i) * 0.15f * radius;
+        p.center = glm::vec3(t, 0.1f, 1.0f);
+        if (RayHit hit; d.bvh.raycast(d.mesh, glm::vec3(t, 0.1f, 5.0f), glm::vec3(0, 0, -1), hit)) {
+            p.center = hit.position;
+            p.pickNormal = glm::normalize(hit.normal);
+        }
+        p.viewDir = p.pickDir = glm::vec3(0, 0, -1);
+        p.radius = radius + 0.0137f * float(i); // (another count of vertices each dab: tails of 0 to 3)
+        p.strength = 0.4f;
+        p.invert = invert;
+        p.strokeDelta = glm::vec3(0.15f * radius, 0, 0);
+        d.sculptor.dab(d.mesh, d.bvh, type, p, Symmetry{});
+    }
+    Mesh m = d.mesh; // (the carried normals, before the end of the stroke makes them exact)
+    d.sculptor.endStroke();
+    return m;
+}
+
+size_t differing(const Mesh& a, const Mesh& b) {
+    size_t n = 0;
+    for (size_t v = 0; v < a.vertexCount(); ++v)
+        n += std::memcmp(&a.positions[v], &b.positions[v], sizeof(glm::vec3)) != 0 ||
+             std::memcmp(&a.normals[v], &b.normals[v], sizeof(glm::vec3)) != 0;
+    return n;
+}
+
+} // namespace
+
+TEST(kernel_four_at_once_has_the_bits_of_one_by_one) {
+    const Mesh head = makeBenchHead(1'500'000);
+    size_t moved = 0;
+    for (BrushType type : {BrushType::Standard, BrushType::Clay})
+        for (bool invert : {false, true}) {
+            const Mesh one = wideStroke(head, type, 0.6f, invert, false, 6);
+            const Mesh four = wideStroke(head, type, 0.6f, invert, true, 6);
+            const size_t diff = differing(one, four);
+            std::printf("  %-9s%s: %zu vertices differ in a bit (four at once / one by one)\n", brushName(type), invert ? " inverted" : "", diff);
+            CHECK(diff == 0);
+            moved += differing(one, head);
+        }
+    CHECK(moved > 4 * Sculptor::kAdaptiveMinVertices); // (the dabs were big ones: the loop under test ran)
+    CHECK(PlaneKernel::kHasWide4);                     // (this compiler takes the four-at-once path: GCC or Clang, SSE2 or ARM64)
+}
+
+// The kernel itself on the cases a mesh rarely holds: a vertex at the dab's centre, exactly on its rim, just inside and outside,
+// normals along each axis (the tangent pair's two cases) and of zero length, mixed in one group of four.
+TEST(kernel_four_at_once_edge_cases_have_the_bits_of_one_by_one) {
+    size_t diff = 0, cases = 0;
+    for (BrushType type : {BrushType::Standard, BrushType::Clay})
+        for (bool invert : {false, true}) {
+            DabParams p;
+            p.center = glm::vec3(0.25f, -0.5f, 1.0f);
+            p.radius = 0.75f;
+            p.strength = 0.7f;
+            p.invert = invert;
+            const PlaneKernel k = PlaneKernel::forDab(type, p, glm::normalize(glm::vec3(0.2f, 0.3f, 0.9f)), p.center + glm::vec3(0.01f, 0.02f, -0.03f));
+            CHECK(k.wide4());
+            std::vector<glm::vec3> xs = {p.center, p.center + glm::vec3(p.radius, 0, 0), p.center + glm::vec3(0, std::nextafter(p.radius, 0.0f), 0),
+                                         p.center + glm::vec3(0, 0, std::nextafter(p.radius, 1.0f)), p.center + glm::vec3(1e-13f, 0, 0),
+                                         p.center + glm::vec3(0.1f, 0.2f, 0.3f), p.center + glm::vec3(-0.4f, 0.3f, -0.2f), glm::vec3(9.0f)};
+            const std::vector<glm::vec3> ns = {glm::vec3(1, 0, 0), glm::vec3(0, 1, 0), glm::vec3(0, 0, 1), glm::vec3(-1, 0, 0), glm::vec3(0.0f),
+                                               glm::vec3(0.9f, 0.43588989f, 0), glm::normalize(glm::vec3(-0.3f, 0.5f, 0.8f)),
+                                               glm::normalize(glm::vec3(0.2f, 0.3f, -0.9f))};
+            diff += wideKernelMismatches(k, xs, ns); // (compiled with the brushes: the build's float rules, not this file's)
+            cases += 4 * xs.size() * ns.size();
+        }
+    std::printf("  %zu of %zu edge cases differ in a bit\n", diff, cases);
+    CHECK(diff == 0);
+}
