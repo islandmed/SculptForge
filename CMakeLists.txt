@@ -1419,6 +1419,12 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_test(NAME sculptforge_tests_nightly COMMAND sculptforge_tests --nightly)
   set_tests_properties(sculptforge_tests_nightly PROPERTIES LABELS nightly TIMEOUT 3600
                        ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
+  # The strict speed checks (docs/testing-flow.md "Timing gate"): only on the maintainers' PC, seen by Windows' load counter from WSL, and on
+  # a Mac that is no hosted runner. So no hosted runner can run or judge it. scripts/release.sh --stage does, before anything is pushed.
+  if(EXISTS "/mnt/c/Windows/System32/typeperf.exe" OR (APPLE AND NOT DEFINED ENV{GITHUB_ACTIONS} AND NOT DEFINED ENV{CI}))
+    add_test(NAME timing_gate COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/timing_gate.py $<TARGET_FILE:sculptforge_tests>)
+    set_tests_properties(timing_gate PROPERTIES LABELS "nightly;timing" TIMEOUT 600 RUN_SERIAL TRUE)
+  endif()
   # The voxel and remesh real-model nightlies alone: T0 runs them when Voxel/Remesh/MemoryGuard change (tools/test/impacted.py).
   # On Windows in two entries (12-22: a slow hosted runner needed more than the 900 s for all of it): the repeated crease strokes, about
   # 40 % of the time, and everything but those, so a new test is always in one of them.
@@ -1649,6 +1655,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Member betas are paused: no member-facing copy (app strings, guide, README, site) promises them; exceptions in
     # tools/ci/betas_allow.txt, each with a reason.
     add_test(NAME betas_paused COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_betas_paused.py)
+    add_test(NAME timing_gate_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/timing_gate.py --self-test)
     add_test(NAME betas_paused_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_betas_paused.py --self-test)
     # Every workflow cache save is main-only or listed in tools/ci/cache_save_allow.txt (a tag's cache evicts main's compiler caches).
     add_test(NAME cache_save_guard COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_cache_saves.py)
@@ -1815,6 +1822,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     if(UNIX AND NOT APPLE AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
       add_test(NAME release_script_beta COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_beta_test.sh)
       set_tests_properties(release_script_beta PROPERTIES TIMEOUT 300)
+      add_test(NAME release_mac_timing COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/mac_timing_test.sh)
     endif()
     # release.sh's guide check before the bump (a colon in the What's New tagline stops the stage at once, not an hour in), and T0's
     # gallery gate (a branch changing tools/brush-gallery/repo must match the public gallery repo first).

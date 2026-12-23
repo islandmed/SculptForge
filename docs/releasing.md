@@ -25,7 +25,7 @@ the gates, what each step does, and how to recover.
    one line `input: <why>`). A go is good for one staged commit: right before the push to staging it moves to `batch-go/used/X.Y.Z` with a
    `staged: <sha> <date>` line. The commit staged last can be staged again (a runner died) and is the only one the tag accepts;
    any other commit (a fix, a revert, one more branch) needs a new go. Without a stage (`--only bump --staged`, a beta) the tag uses the go up
-   (`tagged: <sha>`). Input withdraws a go by deleting the file, there or in `used/`. The stage also runs the What's New, guide and release tests on the PC before it pushes anything. The release command afterwards finds the versions already set, reuses CI and
+   (`tagged: <sha>`). Input withdraws a go by deleting the file, there or in `used/`. The stage also runs the What's New, guide and release tests and the strict speed checks (docs/testing-flow.md "Timing gate") on the PC before it pushes anything. The release command afterwards finds the versions already set, reuses CI and
    promotes those packages: tag to published is verification and the smoke tests, about 5 minutes.
 2. **Version and words**:
    - written by people, on main before the release: one note fragment per branch, `changes/<branch>.md`

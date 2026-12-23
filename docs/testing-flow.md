@@ -520,6 +520,25 @@ all one colour; the picture goes to `--ui-out` as `FAIL-cell-*.png`. A failing c
   (`SF_NIGHTLY_WIN=1`: it opens a window on that desktop), an idle and calibration check on the Windows desktop
   (`win.sh`). Every other app run is offscreen (`SDL_VIDEO_DRIVER=offscreen`). The summary goes to `~/Work/.sf/nightly/<date>.md`.
 
+## Timing gate
+
+`timing_gate` (tools/test/timing_gate.py, label `timing`) runs the strict speed checks where a time means something: the
+maintainers' PC and a Mac of our own, with nothing beside them. Today: the Smooth fold step on/off, Smooth along the mirror plane, and Quad Remesh of a
+small mesh, each at the limit in its test. `scripts/release.sh --stage` runs it for the exact commit it stages, before anything is
+pushed, also when the full suite of the batch is reused. A hotfix skips it only when `hotfix_eligible.py` answers that its diff may skip the PC
+suite (no engine code); the stage prints that. By hand: `SF_PC_HOST=sfwin SF_NO_CACHE=1 ~/Work/.sf/pc.sh . -L '^timing$'`, on the Mac with
+`SF_NEED=os=macos` in place of `SF_PC_HOST=sfwin`.
+
+- **Red** = over the limit on a quiet machine: final. Fix the slowdown, never the limit. No rerun, no cache.
+- **NOT RUN** = other programs used more than 2 cores (Windows' own counter, so programs outside WSL count too), or the load could
+  not be read. That is no pass: on the PC the stage stops until it has run once. It waits 3 minutes for a quiet machine first, and
+  when the machine gets busy during a pass it waits for quiet and measures again, three passes at most.
+- **The Mac** (tools/release/mac_timing.sh) is there for a slowdown that shows on macOS alone. It runs beside the PC's part of the stage, in
+  a checkout of its own. Red stops the stage. Asleep, busy or not through when the PC is does not, but the stage says NOT RUN for it,
+  once more at its end, never green. Two stages in a row without a run wake the release owner.
+- It is registered only on those machines, so a hosted runner never runs or judges it.
+- A new strict speed check: add its test's name to `TESTS` there.
+
 ## Speculative CI
 
 `~/Work/.sf/sfwatch.sh` runs in the background and tests every new commit as it lands. A worktree's HEAD gets T0
