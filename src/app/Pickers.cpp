@@ -863,7 +863,9 @@ void drawBrushGrid(App& app, GridMode mode) {
         const std::string label = b.kind == BrushItem::Kind::Insert ? std::string(tr(b.name.c_str())) : b.name; // (the shapes and sets are named in the tables)
         const bool shape = b.kind == BrushItem::Kind::Insert && b.path.rfind("shape:", 0) == 0; // drawn with its own icon below
         const bool picked = AssetTile(id.c_str(), tex, shape ? nullptr : glyph, label, tile, PickerUi::isActive(app, b),
-                                      badge[0] ? badge : nullptr, b.kind == BrushItem::Kind::File);
+                                      badge[0] ? badge : nullptr, b.kind == BrushItem::Kind::File,
+                                      // The Move family wraps: elided, "Move Surface" and "Move Group" read the same.
+                                      b.kind == BrushItem::Kind::Type && isMoveBrush(BrushType(b.index)) ? 2 : 1);
         if (shape) {
             const ImVec2 at = ImGui::GetItemRectMin();
             const float icon = tile * 0.56f;
