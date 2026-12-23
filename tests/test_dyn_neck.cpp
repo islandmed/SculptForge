@@ -312,11 +312,11 @@ Mesh neckCase(const NeckCase& c, float radius, float wobble, int strokes = 3) { 
         last = measure(d.mesh);
         const Strand s = strandOf(d.mesh, necks, radius);
         const bool cutNow = gapAtCut < 0.0f && last.pieces == c.pieces;
-        const bool compare = c.sweep == 0 || cutNow || stroke == strokes - 1; // (slow: 40 sweeps compare the sides only where it counts)
+        const bool compare = cutNow || stroke == strokes - 1; // (slow, so only where it is checked)
         if (compare) gap = shapeGap(d.mesh, c.sym);
         if (cutNow) gapAtCut = gap;
-        std::printf("    stroke %d: %zu tris, %zu pieces (smallest %.2f of %.2f), bad %zu, strand slivers %zu longest %.3f, sides off by %.4f, shape %.4f\n", stroke + 1,
-                    last.tris, last.pieces, last.smallest, last.volume, last.bad, s.slivers, s.longest, compare ? symmetryGap(d.mesh, c.sym) : 0.0f, gap);
+        std::printf("    stroke %d: %zu tris, %zu pieces (smallest %.2f of %.2f), bad %zu, strand slivers %zu longest %.3f, sides off by %.4f, shape %.4f%s\n", stroke + 1,
+                    last.tris, last.pieces, last.smallest, last.volume, last.bad, s.slivers, s.longest, compare ? symmetryGap(d.mesh, c.sym) : 0.0f, gap, compare ? "" : " (not compared)");
     }
     const Strand strand = strandOf(d.mesh, necks, radius);
     CHECK(last.nonFinite == 0);
