@@ -1935,7 +1935,7 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_serve_leak PROPERTIES LABELS "ui;nightly" TIMEOUT 600)
     endif()
     # sculptforge_ui_test(NAME SCRIPT [ARGS...]): ui_NAME runs tests/ui/SCRIPT.sfui, screenshots in ui-shots/NAME.
-    set(SF_UI_SHARED_DIR_SCRIPTS splat_train blender_addon_notice sizes/save_not_replaced) # (see sculptforge_ui_test)
+    set(SF_UI_SHARED_DIR_SCRIPTS splat_train blender_addon_notice) # (see sculptforge_ui_test)
     function(sf_check_ui_variant_dirs)
       get_property(scripts GLOBAL PROPERTY SF_UI_SCRIPTS)
       list(REMOVE_DUPLICATES scripts)
@@ -1975,6 +1975,15 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_property(GLOBAL APPEND PROPERTY SF_UI_SCRIPTS ${script})
       if(script IN_LIST SF_UI_SHARED_DIR_SCRIPTS)
         set_tests_properties(ui_${name} PROPERTIES RESOURCE_LOCK sf_ui_dir_${script})
+      endif()
+      # Each TEST starts in a folder of its own (size variants too; the warm servers take the folder over from the test): ctest starts all
+      # of them in the build folder, where ten save scripts wrote one waits.sfproj and those that ran at once opened each other's file.
+      # Not a script that names ui-shots/ paths: those are meant from the build folder. tools/test/run.py makes and empties the folders
+      # before each try, so a file of the try before can't stand in for one that was never written (plain ctest: it can, as it always could).
+      file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/${script}.sfui build_paths ENCODING UTF-8 REGEX "^[^#]*ui-shots/")
+      if(NOT build_paths)
+        file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ui-work/${name})
+        set_tests_properties(ui_${name} PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ui-work/${name})
       endif()
       # Tests that run at once share one display (CI: ctest -j4 under one xvfb-run), so one system clipboard: a script that
       # copies or pastes takes turns with the others that do, or one takes the clipboard between another's copy and paste.
