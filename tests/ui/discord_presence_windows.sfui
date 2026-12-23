@@ -1,0 +1,9 @@
+# A new Windows install with no installer choice beside the app (silent, winget, Scoop, portable zip): Show SculptForge
+# on Discord starts off, and the preferences turn it on. Only Windows runs this; discord_presence.sfui covers the others.
+expect_value discord_presence == 0
+click "Preferences##palette.preferences"
+click "Integrations##preferences.integrations"
+expect_text "Nothing else"
+click "Show SculptForge on Discord##prefs.discord"
+expect_value discord_presence == 1
+expect_value discord_connects == 0

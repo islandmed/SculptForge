@@ -1,5 +1,5 @@
 # Preferences > Integrations > Show SculptForge on Discord (PanelIntegrations.cpp, core/DiscordPresence.h): on for
-# a new install on a computer (no saved settings, as here); the preferences spell out what is shared; the one word about the work follows the input and the tool in
+# a new install on macOS or Linux (no saved settings, as here; Windows: discord_presence_windows.sfui); the preferences spell out what is shared; the one word about the work follows the input and the tool in
 # hand (Idle, Sculpting, Painting); a UI test never connects to Discord.
 run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
 expect_value discord_presence == 1
