@@ -464,6 +464,14 @@ int targetFolder(const Document& doc, const Args& a) { return doc.findPartFolder
 CommandResult folderNotFound(const Args& a) { return {false, "No folder named '" + argString(a, "folder") + "'"}; }
 
 // Replaces Part `index` by `pieces`, named after it ("Body 1", "Body 2", ...); the first piece is selected.
+// Parts `merged` become one mesh in Part `lead`'s material: when they wore different ones, the message says which one it is.
+std::string mergedMaterialNote(const Document& doc, const std::vector<int>& merged, int lead) {
+    const int own = doc.parts[size_t(lead)].litsphere;
+    if (std::all_of(merged.begin(), merged.end(), [&](int i) { return doc.parts[size_t(i)].litsphere == own; })) return {};
+    return ". All of it now has " + (own == kLitSphereScene ? std::string("the scene's material") :
+           doc.parts[size_t(lead)].name + "'s material, " + (own < 0 ? std::string("Studio") : std::string(litsphereName(own))));
+}
+
 void replaceWithPieces(Document& doc, int index, std::vector<Mesh> pieces) {
     notePartLevelsDropped(doc, index); // the pieces are cut from the current level
     const std::string base = doc.parts[size_t(index)].name;
@@ -1684,10 +1692,11 @@ void registerPartCommands(CommandRegistry& reg) {
                  const std::string texture = carryMergedTexturesNote({&a0, &b0}, merged, argBool(a, "keep_texture", true));
                  for (int k : {i, i + 1}) notePartLevelsDropped(doc, k); // merged at their current levels
                  const std::string name = doc.parts[size_t(i)].name, below = doc.parts[size_t(i + 1)].name;
+                 const std::string material = mergedMaterialNote(doc, {i, i + 1}, i);
                  doc.removePart(i + 1);
                  doc.replaceActiveMesh(std::move(merged));
                  doc.activePartInfo().transform = glm::mat4(1.0f);
-                 return {true, "Merged " + below + " into " + name + " (" + countText(doc.mesh.triangleCount()) + ")" + texture};
+                 return {true, "Merged " + below + " into " + name + " (" + countText(doc.mesh.triangleCount()) + ")" + texture + material};
              }});
 
     reg.add({"part_merge_visible",
@@ -1703,6 +1712,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  const int lead = std::find(visible.begin(), visible.end(), doc.activePart) != visible.end() ? doc.activePart : visible.front();
                  merged.frame = doc.partMesh(lead).frame; // (the active Part's frame)
                  const int litsphere = doc.parts[size_t(lead)].litsphere; // (and its own material, as Merge Down keeps it)
+                 const std::string material = mergedMaterialNote(doc, visible, lead);
                  std::vector<const Mesh*> parts; // as mergedVisibleMesh gathers them
                  std::deque<Mesh> placed;
                  for (int i : visible)
@@ -1716,7 +1726,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  doc.activePartInfo().litsphere = litsphere;
                  for (auto it = visible.rbegin(); it != visible.rend(); ++it) doc.removePart(*it + 1);
                  return {true, "Merged " + std::to_string(visible.size()) + " Parts into " +
-                                   doc.activePartInfo().name + " (" + countText(tris) + ")" + texture};
+                                   doc.activePartInfo().name + " (" + countText(tris) + ")" + texture + material};
              }});
 
     reg.add({"part_split_groups", "Split the active Part into one Part per face group (not undoable).", {},
