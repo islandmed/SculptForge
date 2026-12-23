@@ -266,6 +266,14 @@ CommandResult tubeEditCurve(Document& doc, int i) {
                 const vec3 shift = to.origin - turn * was.placedOrigin;
                 for (vec3& v : expect.positions) v = turn * v + shift;
                 onlyMoved = sameSurface(doc.partMesh(i), expect);
+                // A copy of an unsculpted tube is compared with that tube itself: turned before it was copied, a rope's
+                // mesh is the old sweep turned, which no sweep of the carried curve repeats corner for corner.
+                const int first = tubeSourceTubeOf(doc, k);
+                if (!onlyMoved && first >= 0 && first != i && doc.partMesh(first).tubeSource.meshHash == builtHash(doc.partMesh(first))) {
+                    Mesh original = doc.partMesh(first);
+                    for (vec3& v : original.positions) v = turn * v + shift;
+                    onlyMoved = sameSurface(doc.partMesh(i), original);
+                }
             }
         }
         const int owner = tubeSourceTubeOf(doc, k);

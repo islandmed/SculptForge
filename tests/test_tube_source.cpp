@@ -459,6 +459,28 @@ TEST(tube_source_invariant_edit_curve_on_a_turned_copy_warns_only_about_sculptin
         }
 }
 
+// Invariant: turned first, then copied and the copy moved: still only moved, so no warning (a rope's carried curve
+// can sweep its strands from another corner than the turned mesh has them).
+TEST(tube_source_invariant_edit_curve_on_a_copy_of_a_turned_tube_warns_only_about_sculpting) {
+    for (const char* profile : {"round", "rope", "braid"})
+        for (const bool sculpt : {false, true}) {
+            Document doc;
+            CommandRegistry reg;
+            addTube(doc, reg, "-0.5,2,0 0,2.4,0.1 0.5,2,0 0.9,2.3,0.3", "T");
+            CHECK(reg.execute(doc, "tube_set", {{"profile", std::string(profile)}}).ok);
+            CHECK(reg.execute(doc, "tube_bake").ok);
+            doc.selectPart(doc.findPart("T"));
+            CHECK(reg.execute(doc, "transform", {{"rotate", std::string("0,0,30")}, {"masked", false}}).ok);
+            CHECK(reg.execute(doc, "part_duplicate").ok);
+            const std::string copy = doc.parts[size_t(doc.activePart)].name;
+            CHECK(reg.execute(doc, "transform", {{"translate", std::string("0,1,0")}, {"masked", false}}).ok);
+            if (sculpt) doc.mesh.positions[0] += vec3(0.2f, 0.0f, 0.0f);
+            const CommandResult r = reg.execute(doc, "tube_edit_curve", {{"part", copy}});
+            CHECK(r.ok);
+            CHECK((r.message.find("sculpting") != std::string::npos) == sculpt);
+        }
+}
+
 // Invariant: turned and scaled together, a rope's or braid's carried curve still sweeps the strands where they are, and
 // editing it warns about nothing.
 TEST(tube_source_invariant_edit_curve_on_a_turned_and_scaled_rope_keeps_its_strands) {
