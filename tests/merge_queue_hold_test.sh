@@ -7,6 +7,7 @@
 # (as sitepush.sh does), a local bare origin, no network: a free hold is taken and lifted after the landing, so the fake site push
 # waits and the landing goes through; a red CI lifts it too; a hold someone else set is left exactly as it was.
 set -euo pipefail
+unset V BATCH_GO SF_BATCH_GO; unset -f before_staging_push # (a release stage that runs this suite: never its real go folder)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 S=$(mktemp -d)
 trap 'rm -rf "$S"' EXIT
