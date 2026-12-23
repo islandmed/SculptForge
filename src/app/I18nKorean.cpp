@@ -8878,6 +8878,7 @@ constexpr Entry kKorean[] = {
     {"Build", "쌓기"},
     {"Carve", "파내기"},
     {"Trim", "다듬기"},
+    {"%s is %s across, the start sphere is %s.", "%s의 크기는 %s, 시작 구는 %s입니다."},
     {"%s is %s across, your sculpt is %s.", "%s의 크기는 %s, 작업 중인 조각은 %s입니다."},
     {"The start sphere is hidden.", "시작 구를 숨겼습니다."},
     {"Only the new Part is shown.", "새 파트만 표시 중입니다."},

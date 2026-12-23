@@ -4397,8 +4397,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     crashlog::action(name); // (failures reach the log through SDL_Log below)
     const auto commandStart = std::chrono::steady_clock::now();
     const size_t trisBefore = name == "subdivide" ? doc_.mesh.triangleCount() : 0;
-    std::vector<int> importWas; // PanelImportFit.cpp
-    if (name == "undo" || name == "redo") importWas = importStages();
+    const uint64_t importWas = name == "undo" || name == "redo" ? importStep(name == "redo") : 0; // PanelImportFit.cpp
     // OBJ and PLY have no units: read them in the Preferences > Interface > OBJ/PLY in unit unless the call says.
     Args withUnit;
     if ((name == "open" || name == "open_obj" || name == "part_append") && !args.contains("unit")) {
@@ -4480,7 +4479,7 @@ void App::runCommand(const std::string& name, const Args& args) {
         startSphereRevision_ = doc_.partUndo(0).revision();
         importFit_ = {};
     }
-    if (r.ok && !importWas.empty()) followImportUndo(importWas);
+    if (r.ok && (name == "undo" || name == "redo")) followImportUndo(name == "redo", importWas);
     // A new Part lands beside the model: bring it into view only if it isn't already.
     if (r.ok && (name == "part_append" || name == "part_duplicate" || name == "part_duplicate_linked" || name == "part_mirror_copy") &&
         !onScreen(doc_.partBounds(doc_.activePart)))

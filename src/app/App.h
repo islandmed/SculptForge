@@ -3386,13 +3386,14 @@ public:
     struct ImportView { // the view follows undo / redo of such an import: never left inside a sphere that came back
         std::vector<uint32_t> added;
         Camera before;
-        float newSide = 0.0f;
+        uint64_t batch = 0, scaled = 0; // the undo steps of the import, and of its Scale to fit
         bool solo = false; // the view was framed on the new Part alone
     };
     std::vector<ImportView> importViews_; // oldest first
     std::vector<std::pair<uint32_t, bool>> importAway_; // Parts an import put away, and whether each was hidden last frame
-    std::vector<int> importStages() const; // one per importViews_: 0 undone, 1 at its real size, 2 resized
-    void followImportUndo(const std::vector<int>& was);
+    // Around undo / redo: importStep() names the batch about to move, followImportUndo() moves the view if it was an import's.
+    uint64_t importStep(bool redo) const;
+    void followImportUndo(bool redo, uint64_t step);
     AABB partsBounds(const std::vector<uint32_t>& ids) const;
     uint32_t startSphereId_ = 0;       // the sphere new_sphere made, and its history then: untouched while both hold
     uint64_t startSphereRevision_ = 0;

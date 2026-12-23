@@ -6215,6 +6215,7 @@ constexpr Entry kItalian[] = {
     {"Build", "Costruire"},
     {"Carve", "Incidere"},
     {"Trim", "Rifilare"},
+    {"%s is %s across, the start sphere is %s.", "%s misura %s, la sfera iniziale %s."},
     {"%s is %s across, your sculpt is %s.", "%s misura %s, la tua scultura %s."},
     {"The start sphere is hidden.", "La sfera iniziale è nascosta."},
     {"Only the new Part is shown.", "È mostrata solo la nuova Parte."},

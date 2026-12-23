@@ -92,11 +92,6 @@ void App::appendModelFile(const std::string& path, Args args) {
     runCommand("part_append", args);
     if (!lastCommandOk_) return;
     importFit_ = {};
-    // (an import that was undone cannot come back once something new is done, and its ids may be used again)
-    const std::vector<int> stages = importStages();
-    for (size_t i = stages.size(); i-- > 0;)
-        if (stages[i] == 0) importViews_.erase(importViews_.begin() + long(i));
-
     std::vector<int> added;
     AABB fresh;
     for (int i = 0; i < doc_.partCount(); ++i) {
@@ -121,7 +116,7 @@ void App::appendModelFile(const std::string& path, Args args) {
 
     frameView(sceneBounds());
     const bool hidden = !others.empty() && buried(doc_, camera_, added); // as the view stands with everything in it
-    importViews_.push_back({{}, view, largestSide(fresh), false});
+    importViews_.push_back({{}, view, batch.id(), 0, false});
     for (int i : added) importViews_.back().added.push_back(doc_.parts[size_t(i)].id);
     if (importViews_.size() > 16) importViews_.erase(importViews_.begin());
     if (!hidden && !farSize) return;
@@ -160,24 +155,24 @@ AABB App::partsBounds(const std::vector<uint32_t>& ids) const {
     return b;
 }
 
-std::vector<int> App::importStages() const {
-    std::vector<int> out;
-    for (const ImportView& v : importViews_) {
-        const AABB b = partsBounds(v.added);
-        out.push_back(!b.valid() ? 0 : std::abs(largestSide(b) - v.newSide) <= v.newSide * 0.01f ? 1 : 2);
-    }
-    return out;
+uint64_t App::importStep(bool redo) const {
+    if (redo) return !doc_.awayRedoValid() && doc_.undo.canRedo() ? doc_.undo.redoStep(0)->batch : 0;
+    return doc_.undo.canUndo() ? doc_.undo.undoStep(0)->batch : 0;
 }
 
-// After an undo or redo: an import taken back gives the old view back, and so on the way forward again.
-void App::followImportUndo(const std::vector<int>& was) {
-    const std::vector<int> now = importStages();
-    for (size_t i = 0; i < was.size() && i < now.size(); ++i) {
-        if (now[i] == was[i]) continue;
-        if (now[i] == 0)
-            camera_ = importViews_[i].before;
-        else
-            frameView(now[i] == 1 && importViews_[i].solo ? partsBounds(importViews_[i].added) : sceneBounds());
+// The camera moves only with the undo / redo of an import or of its Scale to fit, never with anything done to the model
+// since: those are told by their undo step's batch.
+void App::followImportUndo(bool redo, uint64_t step) {
+    // (a redo that brought a removed Part back: its step is known only now, on top of the Part it made)
+    if (redo && !step && doc_.undo.canUndo()) step = doc_.undo.undoStep(0)->batch;
+    if (!step) return;
+    for (const ImportView& v : importViews_) {
+        if (step == v.batch) {
+            if (redo) frameView(v.solo ? partsBounds(v.added) : sceneBounds());
+            else camera_ = v.before;
+        } else if (step == v.scaled) {
+            frameView(!redo && v.solo ? partsBounds(v.added) : sceneBounds());
+        }
     }
 }
 
@@ -216,6 +211,8 @@ void App::scaleImportToFit() {
     const int active = doc_.activePart;
     {
         UndoBatchScope batch(true);
+        for (ImportView& v : importViews_)
+            if (v.added == fit.added) v.scaled = batch.id();
         if (!fit.sphere) showImportHidden();
         for (int i : added) {
             if (doc_.activePart != i) runCommand("part_select", {{"index", double(i)}});
@@ -272,7 +269,7 @@ void App::drawImportFit(const CanvasRect& c) {
             return ImGui::Button(label, btn);
         };
         if (importFit_.offer)
-            ImGui::TextWrapped(tr("%s is %s across, your sculpt is %s."), importFit_.name.c_str(),
+            ImGui::TextWrapped(importFit_.sphere ? tr("%s is %s across, the start sphere is %s.") : tr("%s is %s across, your sculpt is %s."), importFit_.name.c_str(),
                                formatLength(importFit_.newSide, lengthUnit()).c_str(),
                                formatLength(importFit_.oldSide, lengthUnit()).c_str());
         if (!importFit_.hidden.empty())

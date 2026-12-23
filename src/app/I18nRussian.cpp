@@ -9728,6 +9728,7 @@ constexpr Entry kRussian[] = {
     {"Build", "Объём"},
     {"Carve", "Резьба"},
     {"Trim", "Срез"},
+    {"%s is %s across, the start sphere is %s.", "Размер %s: %s, начальной сферы: %s."},
     {"%s is %s across, your sculpt is %s.", "Размер %s: %s, вашей скульптуры: %s."},
     {"The start sphere is hidden.", "Начальная сфера скрыта."},
     {"Only the new Part is shown.", "Показана только новая часть."},

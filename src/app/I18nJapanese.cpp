@@ -9749,6 +9749,7 @@ constexpr Entry kJapanese[] = {
     {"Build", "盛り付け"},
     {"Carve", "彫り込み"},
     {"Trim", "トリム"},
+    {"%s is %s across, the start sphere is %s.", "%s の大きさは %s、開始時の球は %s です。"},
     {"%s is %s across, your sculpt is %s.", "%s の大きさは %s、作業中のモデルは %s です。"},
     {"The start sphere is hidden.", "開始時の球は非表示です。"},
     {"Only the new Part is shown.", "新しいパーツだけを表示しています。"},

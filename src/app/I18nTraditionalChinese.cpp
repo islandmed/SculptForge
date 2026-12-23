@@ -8539,6 +8539,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Build", "堆積"},
     {"Carve", "刻削"},
     {"Trim", "修剪"},
+    {"%s is %s across, the start sphere is %s.", "%s 大小為 %s，初始球體為 %s。"},
     {"%s is %s across, your sculpt is %s.", "%s 大小為 %s，你的雕塑為 %s。"},
     {"The start sphere is hidden.", "初始球體已隱藏。"},
     {"Only the new Part is shown.", "僅顯示新部件。"},

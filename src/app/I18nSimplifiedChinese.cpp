@@ -8540,6 +8540,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Build", "堆积"},
     {"Carve", "挖刻"},
     {"Trim", "修剪"},
+    {"%s is %s across, the start sphere is %s.", "%s 大小为 %s，初始球体为 %s。"},
     {"%s is %s across, your sculpt is %s.", "%s 大小为 %s，你的雕塑为 %s。"},
     {"The start sphere is hidden.", "初始球体已隐藏。"},
     {"Only the new Part is shown.", "仅显示新部件。"},
