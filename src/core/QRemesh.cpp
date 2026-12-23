@@ -2370,6 +2370,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
                 error = "Quad Remesh cancelled";
                 return false;
             }
+            if (ok && qr::g_damageForTests) qr::g_damageForTests(fr.mesh);
             st.attempts += fr.attempts;
             st.singularities += fr.singularities;
             // A layout that tore (0.15.1: the quad sphere with X symmetry left quads 33x the usual edge across the seam, and
@@ -2434,11 +2435,19 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             st.attempts += other.attempts;
             if (!other.mesh.quads.empty() && other.guideDefects < r.guideDefects) r = std::move(other);
         }
+        if (qr::g_damageForTests && !doneByV2 && !r.mesh.quads.empty()) qr::g_damageForTests(r.mesh);
+        // What a kept result lacks is named in the status line: loose pieces, a thin part far off. (A stray hole is capped
+        // after the pieces are joined, or refused there.)
+        const auto named = [&](const qr::PieceCheck& kept) {
+            if (kept.extraShells || kept.lostThinPart()) ++st.tornKept;
+            st.keptLoose += kept.extraShells;
+            if (kept.lostThinPart()) ++st.keptFar;
+        };
         if (opt.method == QRemeshMethod::V2 && !doneByV2 && tornResult.mesh.quads.empty() && !r.mesh.quads.empty() &&
             want >= double(kQRemeshCheckedTarget)) { // the legacy method stood in for another reason: its result is counted too
             const qr::PieceCheck only = qr::checkPiece(r.mesh, parts[i], pieceEdge, quick);
-            if (!quick && only.broken()) ++st.badPieces, st.badLoose += only.extraShells, st.badOpen += only.strayOpen;
-            else if (only.extraShells) ++st.tornKept, st.keptLoose += only.extraShells;
+            if (!quick && only.refused()) ++st.badPieces, st.badLoose += only.extraShells, st.badOpen += only.strayOpen;
+            else named(only);
             if (quick ? only.extraShells > 0 : only.broken()) {
                 if (timing)
                     std::fprintf(stderr, "  piece %zu: legacy's result is torn (%zu loose pieces, %zu stray open edges, %zu non-manifold, %zu folded, %zu poles, farthest %.1f)\n",
@@ -2456,13 +2465,12 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
                                  i, other.broken() ? "torn too" : "whole", other.extraShells, other.strayOpen, other.nonManifold, other.folded + other.zeroArea,
                                  other.poles, double(other.farthest), keepFirst ? "Quad Remesh 2's" : "it is");
             }
-            if (const qr::PieceCheck& kept = keepFirst ? tornCheck : other; kept.broken()) {
+            if (const qr::PieceCheck& kept = keepFirst ? tornCheck : other; kept.refused()) {
                 ++st.badPieces;
                 st.badLoose += kept.extraShells;
                 st.badOpen += kept.strayOpen;
-            } else if (kept.extraShells) {
-                ++st.tornKept;
-                st.keptLoose += kept.extraShells;
+            } else {
+                named(kept);
             }
             if (keepFirst) {
                 r = std::move(tornResult);

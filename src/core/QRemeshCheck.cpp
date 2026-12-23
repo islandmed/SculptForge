@@ -59,6 +59,8 @@ size_t shells(size_t nv, const std::vector<glm::uvec3>& tris) {
 
 } // namespace
 
+std::function<void(QuadMesh&)> g_damageForTests;
+
 PieceCheck checkPiece(const QuadMesh& m, const WorkMesh& piece, float h, bool quick) {
     PieceCheck c;
     std::vector<glm::uvec3> T;

@@ -90,6 +90,14 @@ struct PieceCheck {
                farthest > 6.0f;
     }
     bool torn() const { return broken() || poles > 64 + faces / 25; }
+    // Refused: nothing is handed over when both methods' results have it. Narrower than broken(), which only asks for the
+    // second method: a stray hole is left to the capping step after the pieces are joined (qremesh() caps it, and refuses what
+    // it can't cap), and ONE far sample is a thin tip or strand both methods lost, not a tear: the distance refuses only when
+    // the sculpt is off broadly (`most`). Such a result is handed over and the status line names what it lacks.
+    bool refused() const {
+        return extraShells > faces / 50000 || nonManifold > 16 + faces / 5000 || folded + zeroArea > 64 + faces / 50 || most > 6.0f;
+    }
+    bool lostThinPart() const { return farthest > 6.0f && most <= 6.0f; }
     bool betterThan(const PieceCheck& o) const {
         if (broken() != o.broken()) return !broken();
         if (!broken() && poles != o.poles) return poles < o.poles;
@@ -100,6 +108,8 @@ struct PieceCheck {
 // `quick`: only loose pieces, open and non-manifold edges and folds (no poles, fans or distances: those stay 0), for the
 // small Targets where a result is checked on every run.
 PieceCheck checkPiece(const QuadMesh& result, const WorkMesh& piece, float h, bool quick = false);
+// Tests only: called on each method's result for a piece before it is counted (to punch a hole, to flatten a tip). Empty otherwise.
+extern std::function<void(QuadMesh&)> g_damageForTests;
 
 // Symmetry: closes the bites of a half's open boundary (paths of open edges that leave the plane, within `onPlaneWithin` of
 // it, and come back) with quads, so the mirror image leaves no slit across the middle; a path that mostly runs within

@@ -7,10 +7,15 @@
 // the piece's own openings and its own separate shells are not.
 #include "TestHarness.h"
 
+#include "core/CloseHoles.h"
+#include "core/MeshCheck.h"
 #include "core/Primitives.h"
+#include "core/QRemesh.h"
 #include "core/QRemeshInternal.h"
 
 #include <cmath>
+#include <cstdio>
+#include <string>
 #include <vector>
 
 using namespace sf;
@@ -114,4 +119,127 @@ TEST(qremesh_checked_invariant_a_result_far_off_the_sculpt_is_torn) {
     CHECK(c.farthest > 6.0f);
     CHECK(c.torn());
     CHECK(qr::checkPiece(resultOf(piece), piece, 0.05f).betterThan(c));
+}
+
+namespace {
+
+// Both methods' results for a piece are damaged the same way while one of these lives (qr::g_damageForTests).
+struct Damage {
+    explicit Damage(std::function<void(qr::QuadMesh&)> f) { qr::g_damageForTests = std::move(f); }
+    ~Damage() { qr::g_damageForTests = nullptr; }
+};
+
+// The quad lowest on the model is taken out: one small hole, four open edges the model does not have.
+void punchLowestQuad(qr::QuadMesh& m) {
+    if (m.quads.empty()) return;
+    size_t at = 0;
+    float low = 1e30f;
+    for (size_t i = 0; i < m.quads.size(); ++i) {
+        const glm::uvec4 q = m.quads[i];
+        const float y = m.P[q.x].y + m.P[q.y].y + m.P[q.z].y + m.P[q.w].y;
+        if (y < low) low = y, at = i;
+    }
+    m.quads.erase(m.quads.begin() + std::ptrdiff_t(at));
+}
+
+Mesh openAtTheTop(Mesh m, float above) {
+    std::vector<glm::uvec3> kept;
+    for (const glm::uvec3& t : m.triangles)
+        if ((m.positions[t.x].y + m.positions[t.y].y + m.positions[t.z].y) / 3.0f < above) kept.push_back(t);
+    m.triangles = kept;
+    m.quadPartners.clear();
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    return m;
+}
+
+} // namespace
+
+// A small hole in both methods' results is no reason to refuse: the capping step after the pieces are joined closes it, as it
+// did before results were counted (cto, 12-23). Closed model: handed over closed. Open model: only its own opening is left.
+TEST(qremesh_checked_invariant_a_small_hole_in_both_results_is_capped_not_refused) {
+    const Damage damage(punchLowestQuad);
+    QRemeshOptions o;
+    o.targetQuads = 52000; // (counted: 50,000 and more a piece)
+    {
+        const Mesh ball = makeIcosphere(6);
+        Mesh out;
+        std::string error;
+        QRemeshStats st;
+        const bool ok = qremesh(ball, o, out, error, {}, &st);
+        std::printf("  closed: %s, %zu open edges, %zu capped, %zu refused pieces %s\n", ok ? "handed over" : "REFUSED",
+                    ok ? topologyReport(out).boundaryEdges : size_t(0), st.holesClosed, st.badPieces, error.c_str());
+        CHECK(ok);
+        if (ok) {
+            CHECK(topologyReport(out).boundaryEdges == size_t(0));
+            CHECK(st.holesClosed > 0);
+            CHECK(st.badPieces == size_t(0));
+        }
+    }
+}
+
+TEST(qremesh_checked_invariant_a_small_hole_in_both_results_of_an_open_model_is_capped) {
+    const Damage damage(punchLowestQuad);
+    QRemeshOptions o;
+    o.targetQuads = 52000;
+    {
+        const Mesh cup = openAtTheTop(makeIcosphere(6), 0.6f);
+        const size_t ownLoops = boundaryLoops(cup).size();
+        Mesh out;
+        std::string error;
+        QRemeshStats st;
+        const bool ok = qremesh(cup, o, out, error, {}, &st);
+        std::printf("  open: %s, %zu loops (the model has %zu), %zu edges on new holes, %zu capped %s\n", ok ? "handed over" : "REFUSED",
+                    ok ? boundaryLoops(out).size() : size_t(0), ownLoops, ok ? newRemeshHoleEdges(cup, out) : size_t(0), st.newHolesClosed,
+                    error.c_str());
+        CHECK(ok);
+        if (ok) {
+            CHECK(newRemeshHoleEdges(cup, out) == size_t(0));
+            CHECK(boundaryLoops(out).size() == ownLoops);
+            CHECK(st.newHolesClosed > 0);
+        }
+    }
+}
+
+// One thin tip both methods lose is not a tear: one far spot, the rest close. The result is handed over and the flaw is
+// counted for the status line; a result off the sculpt broadly is still refused.
+TEST(qremesh_checked_invariant_a_lost_thin_tip_is_handed_over_and_named) {
+    Mesh ball = makeIcosphere(6);
+    for (glm::vec3& p : ball.positions) { // a thin tip at the top: under 0.1 % of the surface, about ten quad edges high
+        const float angle = std::acos(std::clamp(glm::normalize(p).y, -1.0f, 1.0f));
+        if (angle < 0.035f) p *= 1.0f + 0.22f * (1.0f - angle / 0.035f);
+    }
+    ball.recomputeAllNormals();
+    const Damage damage([](qr::QuadMesh& m) { // the tip is gone in both results: pressed back onto the ball
+        for (glm::vec3& p : m.P)
+            if (glm::length(p) > 1.003f) p = glm::normalize(p);
+    });
+    QRemeshOptions o;
+    o.targetQuads = 52000;
+    Mesh out;
+    std::string error;
+    QRemeshStats st;
+    const bool ok = qremesh(ball, o, out, error, {}, &st);
+    std::printf("  lost tip: %s, %zu pieces with a far spot, %zu refused %s\n", ok ? "handed over" : "REFUSED", st.keptFar, st.badPieces, error.c_str());
+    CHECK(ok);
+    CHECK(st.keptFar > 0);
+    CHECK(st.badPieces == size_t(0));
+
+    // The count itself: a far spot alone asks for the second method but is not refused; broadly off is refused.
+    qr::PieceCheck tip;
+    tip.faces = 50000, tip.farthest = 40.0f, tip.most = 0.4f;
+    CHECK(tip.broken());
+    CHECK(!tip.refused());
+    CHECK(tip.lostThinPart());
+    qr::PieceCheck off = tip;
+    off.most = 9.0f;
+    CHECK(off.refused());
+    CHECK(!off.lostThinPart());
+    qr::PieceCheck hole;
+    hole.faces = 50000, hole.strayOpen = 4;
+    CHECK(hole.broken());
+    CHECK(!hole.refused());
+    qr::PieceCheck loose;
+    loose.faces = 50000, loose.extraShells = 3;
+    CHECK(loose.refused());
 }

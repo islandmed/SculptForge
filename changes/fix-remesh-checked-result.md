@@ -4,7 +4,9 @@ fixed: **Quad Remesh** no longer hands over a torn mesh as if all were well. At 
   Each result is now counted against the sculpt (loose pieces, holes the model doesn't have, folds, poles, distance); a
   torn Quad Remesh 2 result goes to the Legacy method and the better of the two stays. When both are torn the Part is
   left exactly as it was and the Remesh panel says, in full under the Quad Remesh button, what happened and what helps
-  (Symmetry, or a lower Target); it stays there until the next remesh. The Target itself is never changed for you. A whole result with far too many poles is redone the same way and the one with fewer
+  (Symmetry, or a lower Target); it stays there until the next remesh. A small hole in
+  both results is closed as before, and a result that only lost one thin tip or strand is handed over and the status line
+  says so. The Target itself is never changed for you. A whole result with far too many poles is redone the same way and the one with fewer
   poles stays. Under 50,000 quads a piece the result and the time are as before; the status line names loose pieces or
   leftover open edges if there are any. Where a result is redone, the remesh takes about the time of both methods.
 testers:
@@ -35,3 +37,15 @@ Numbers (PC, 6 threads, one run each, the PC shared with another job so times ar
 Every kept result: 0 new open edges. Two real bug-report sculpts (about 210k triangles each, laptop): 30k as before
 (3 s); 100k and 200k redone with Legacy, whole (12-13 s and 23 s). No dense (1M+) member sculpt was tested; the dense
 rows are starter and generated models.
+Thin parts, main against this branch (PC, one run each; the branch's times ran beside other jobs):
+| Input -> Target | main | this branch |
+|---|---|---|
+| thin horn 2M -> 20k | 20,869 quads, 88 s | the same mesh, 123 s |
+| thin horn 2M -> 60k | handed over torn: 21 loose pieces, 36 non-manifold edges, 834 folded quads, 615 s | refused (both methods tear), Part unchanged |
+| thin horn 2M -> 100k | handed over torn: 52 loose pieces, 104 non-manifold edges, 2,010 folded quads, 430 s | refused (both methods tear), Part unchanged, after about 500 s |
+| hand 839k -> 60k | 59,694 quads, 11 s | the same mesh, 19 s |
+| hand 839k -> 100k | 98,300 quads, 11 s | the same mesh, 20 s |
+The horn is refused for its loose pieces, not for distance: a result is refused only for loose pieces, non-manifold
+edges, folds, or when more than 1 in 1,000 sculpt points lie over 6 quad edges away. A few stray open edges (a small
+hole) are capped as before, and one far spot alone (a lost thin tip) is handed over and named in the status line; both
+have a test that damages the two results on purpose. Still open: the horn waits minutes before its refusal.

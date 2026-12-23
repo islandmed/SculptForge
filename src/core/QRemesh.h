@@ -126,6 +126,7 @@ struct QRemeshStats {
     size_t fallbackPieces = 0;   // V2: pieces it couldn't do well, remeshed with the legacy method
     size_t tornKept = 0; // pieces handed over with a flaw the status line names: loose pieces (a small Target, or a few specks in
                          // a whole result) or a new hole that could not be capped at a small Target
+    size_t keptFar = 0; // ... pieces where one spot of the sculpt lies far from the result while the rest is close: a thin tip or strand was lost
     size_t keptLoose = 0, keptOpen = 0; // ... their loose pieces and open edges the model does not have
     size_t countedPieces = 0; // pieces of kQRemeshCountedFrom quads and more: their result gets the full count and may be refused
     size_t badPieces = 0, badLoose = 0, badOpen = 0; // pieces both methods tore (the remesh is refused), their loose pieces and stray open edges
