@@ -530,10 +530,11 @@ public:
     bool analyticNormals = true;
     // The plane brushes' big dabs take four vertices at once (PlaneKernel::offsetAndNormal4), each with the bits of the loop that
     // takes them one by one. Off: one by one (tests compare the two; on by default where kWideByDefault says).
-#if defined(__SSE2__)
+#if (defined(__GNUC__) || defined(__clang__)) && (defined(__SSE2__) || defined(__aarch64__))
+    // ARM too: the test that compares the two loops' bits is green on the ARM builds (the core's float rules stop the
+    // compilers fusing multiply-adds there, for everything that compiles these headers).
     static constexpr bool kWideByDefault = true;
-#else // ARM: not before the test that compares the two loops' bits is green on the ARM builds (compilers fuse multiply-adds
-      // there unless the build stops them); other machines have no four-at-once loop.
+#else // other machines have no four-at-once loop
     static constexpr bool kWideByDefault = false;
 #endif
     bool wideKernel = kWideByDefault;
