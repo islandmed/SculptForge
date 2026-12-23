@@ -2388,7 +2388,7 @@ void App::saveForBackground() {
     autosavePrefs(true);
     markBackgroundSaved(); // (after the autosave: the next start restores it without the crash prompt)
     // Record video, last: finishing can take longer than a background app is given, and the sculpt must not wait for it.
-    stopRecording();
+    stopRecording(false);
 }
 
 void App::handleEvent(const SDL_Event& event) {

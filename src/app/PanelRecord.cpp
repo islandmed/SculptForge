@@ -80,6 +80,8 @@ struct RecordUi {
     bool stopAsked = false;  // Stop, or the encoder gave up: finished once no stroke is in the way
     bool savedFirst = false; // the sculpt was on disk when the video was finished (UI tests)
     std::vector<float> grabMs; // what reading each frame took
+    ai::RecordFrame pending;   // asked of the GPU, copied out a frame later (empty rgba: none)
+    double pendingAt = 0.0;
 };
 
 bool App::recordingVideo() const { return record_ && record_->recorder.running(); }
@@ -169,16 +171,25 @@ void App::startRecording() {
     ui.saved = false;
     ui.stopAsked = false;
     ui.grabMs.clear();
+    ui.pending = {};
     status_ = tr("Recording. Stop recording saves the video.");
     viewportToast_.clear(); // (the last "Video saved: <path>" would be filmed: the path carries the account's name)
     viewportToastUntil_ = 0.0;
     redrawIn(0.0);
 }
 
-void App::stopRecording() {
+namespace {
+bool takeFrame(RecordUi& ui, Renderer& renderer, bool wait);
+}
+
+void App::stopRecording(bool takeLast) {
     if (!recordingVideo()) return;
     RecordUi& ui = *record_;
     const double seconds = std::max(0.0, ImGui::GetTime() - ui.startedAt);
+    // The last frame asked for is waited for and written; then the read-back's buffers go. Not on the way to the
+    // background: iPadOS ends an app that touches the GPU there, so that one frame is left out.
+    if (takeLast) takeFrame(ui, renderer_, true), renderer_.endReadback();
+    ui.pending = {};
     std::string error;
     // (every caller has saved: finishing can take a while, and the app may be ended while it waits)
     ui.savedFirst = !doc_.dirty() || autosaveRevision_ == doc_.undo.revision() * 1000003u + doc_.splatsVersion;
@@ -197,36 +208,46 @@ void App::stopRecording() {
 
 namespace {
 
-// Reads a rectangle of what is drawn (framebuffer pixels, y from the bottom) and queues it, with the pointer.
+// The frame asked for last time, out of the GPU and on to the encoder. False: not ready yet (only without `wait`).
+bool takeFrame(RecordUi& ui, Renderer& renderer, bool wait) {
+    if (ui.pending.rgba.empty()) return true;
+    const Renderer::Readback got = renderer.takeReadback(ui.pending.rgba.data(), ui.pending.rgba.size(), wait);
+    if (got == Renderer::Readback::NotReady) return false;
+    if (got == Renderer::Readback::Taken) ui.recorder.push(std::move(ui.pending), ui.pendingAt);
+    ui.pending = {};
+    ui.frames = ui.recorder.framesQueued();
+    return true;
+}
+
+// Asks for a rectangle of what is drawn (framebuffer pixels, y from the bottom) with the pointer as it is now. It is
+// copied out at the next call: a read-back that doesn't wait for the GPU, one frame late.
 void grab(RecordUi& ui, Renderer& renderer, int x, int y, int w, int h, int fbH, float pixels) {
+    const auto start = std::chrono::steady_clock::now();
+    const bool had = !ui.pending.rgba.empty();
+    const bool free = takeFrame(ui, renderer, false); // (still on the GPU: this frame is skipped, never waited for)
     const double seconds = ImGui::GetTime() - ui.startedAt;
     // (the frame Start was pressed in still shows the window of choices: the next one is the first)
-    if (w <= 0 || h <= 0 || seconds <= 0.0 || !ui.recorder.wants(seconds)) return;
-    const auto start = std::chrono::steady_clock::now();
-    // Shrunk to the video's size on the GPU before reading: a 4K window is 33 MB a frame, the video 8.
-    const float k = std::min(1.0f, std::min(float(ui.width) / float(w), float(ui.height) / float(h)));
-    ai::RecordFrame f;
-    f.width = std::max(1, int(std::lround(float(w) * k))), f.height = std::max(1, int(std::lround(float(h) * k)));
-    f.rgba = ui.recorder.buffer(size_t(f.width) * size_t(f.height) * 4);
-    GLint readBefore = 0;
-    gl::GetIntegerv(0x8CAA, &readBefore); // (GL_READ_FRAMEBUFFER_BINDING)
-    unsigned from = renderer.readableFramebuffer();
-    int rx = x, ry = y;
-    if (f.width != w || f.height != h) from = renderer.shrunkFramebuffer(from, x, y, w, h, f.width, f.height), rx = ry = 0;
-    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, from);
-    gl::PixelStorei(GL_PACK_ALIGNMENT, 1);
-    gl::ReadPixels(rx, ry, f.width, f.height, GL_RGBA, GL_UNSIGNED_BYTE, f.rgba.data());
-    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(readBefore));
-    ui.grabMs.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count());
-    const ImGuiIO& io = ImGui::GetIO();
-    if (ImGui::IsMousePosValid(&io.MousePos)) {
-        f.pointerX = (io.MousePos.x * pixels - float(x)) * k;
-        f.pointerY = (io.MousePos.y * pixels - float(fbH - y - h)) * k;
-        f.pointerRadius = 9.0f * pixels * k;
-        f.pressed = io.MouseDown[0] || io.MouseDown[1] || io.MouseDown[2];
+    const bool wanted = free && w > 0 && h > 0 && seconds > 0.0 && ui.recorder.wants(seconds);
+    if (wanted) {
+        // Shrunk to the video's size on the GPU first: a 4K window is 33 MB a frame, the video 8.
+        const float k = std::min(1.0f, std::min(float(ui.width) / float(w), float(ui.height) / float(h)));
+        ai::RecordFrame& f = ui.pending;
+        f.width = std::max(1, int(std::lround(float(w) * k))), f.height = std::max(1, int(std::lround(float(h) * k)));
+        f.rgba = ui.recorder.buffer(size_t(f.width) * size_t(f.height) * 4);
+        unsigned from = renderer.readableFramebuffer();
+        int rx = x, ry = y;
+        if (f.width != w || f.height != h) from = renderer.shrunkFramebuffer(from, x, y, w, h, f.width, f.height), rx = ry = 0;
+        renderer.startReadback(from, rx, ry, f.width, f.height);
+        ui.pendingAt = seconds;
+        const ImGuiIO& io = ImGui::GetIO();
+        if (ImGui::IsMousePosValid(&io.MousePos)) {
+            f.pointerX = (io.MousePos.x * pixels - float(x)) * k;
+            f.pointerY = (io.MousePos.y * pixels - float(fbH - y - h)) * k;
+            f.pointerRadius = 9.0f * pixels * k;
+            f.pressed = io.MouseDown[0] || io.MouseDown[1] || io.MouseDown[2];
+        }
     }
-    ui.recorder.push(std::move(f), seconds);
-    ui.frames = ui.recorder.framesQueued();
+    if (had || wanted) ui.grabMs.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count());
 }
 
 } // namespace

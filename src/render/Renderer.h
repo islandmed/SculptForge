@@ -319,6 +319,13 @@ public:
     // never reads back more than its video's size.
     unsigned shrunkFramebuffer(unsigned from, int x, int y, int w, int h, int outW, int outH);
     void endCapture(std::vector<uint8_t>& rgba); // top-down RGBA rows
+    // A read-back that doesn't make the frame wait for the GPU: startReadback() asks for a rectangle of `from` (RGBA,
+    // bottom row first), takeReadback() copies it out a frame or more later (`bytes` as asked). Without `wait`, NotReady
+    // leaves it to be asked again. endReadback() frees what recording needed.
+    enum class Readback { Taken, NotReady, Failed };
+    void startReadback(unsigned from, int x, int y, int w, int h);
+    Readback takeReadback(uint8_t* dst, size_t bytes, bool wait);
+    void endReadback();
     // Between draw() and the interface drawn over it: the view's shadows and AO into the capture (never on the UI).
     void captureViewDrawn();
 
@@ -571,6 +578,9 @@ private:
     GLuint captureFbo_[2] = {}, captureRb_[3] = {};
     GLuint shrinkFbo_ = 0, shrinkRb_ = 0;
     int shrinkW_ = 0, shrinkH_ = 0;
+    GLuint readPbo_ = 0;
+    size_t readBytes_ = 0; // asked for and not taken yet
+    GLsync readDone_ = nullptr;
     // drawView's multisampled target; viewFailed_ = the sample count that couldn't be made at this size.
     bool viewTarget(int width, int height, int samples);
     // viewResolveFbo_ is a single-sample RGBA8 copy: a multisample resolve must match formats exactly, and the
