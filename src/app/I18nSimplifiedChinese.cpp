@@ -8484,6 +8484,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Build", "堆积"},
     {"Carve", "挖刻"},
     {"Trim", "修剪"},
+    {"This Part has no face groups yet, so everything under the brush moves. Make them in Tool > Face Groups.",
+     "这个 Part 还没有面组，所以笔刷下的一切都会移动。请到 工具 > 面组 创建。"},
 };
 
 } // namespace

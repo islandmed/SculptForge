@@ -3,7 +3,7 @@
 ![Sculpting the lion head with X symmetry](images/sculpt-lion.jpg)
 
 > **In short:**
-> - Nineteen sculpting brushes plus the Paint brush, and custom brushes that ship with it.
+> - Twenty-one sculpting brushes plus the Paint brush, and custom brushes that ship with it.
 > - <kbd>B</kbd> opens the brush picker under the mouse.
 > - Covers size, strength, modifier keys, strokes, alphas, symmetry and pen pressure.
 

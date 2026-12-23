@@ -9673,6 +9673,8 @@ constexpr Entry kRussian[] = {
     {"Build", "Объём"},
     {"Carve", "Резьба"},
     {"Trim", "Срез"},
+    {"This Part has no face groups yet, so everything under the brush moves. Make them in Tool > Face Groups.",
+     "У этой Part ещё нет групп граней, поэтому двигается всё под кистью. Создайте их в Инструмент > Группы граней."},
 };
 
 } // namespace

@@ -9693,6 +9693,8 @@ constexpr Entry kJapanese[] = {
     {"Build", "盛り付け"},
     {"Carve", "彫り込み"},
     {"Trim", "トリム"},
+    {"This Part has no face groups yet, so everything under the brush moves. Make them in Tool > Face Groups.",
+     "このPartにはまだフェイスグループがないため、ブラシの下のすべてが動きます。ツール > フェイスグループ で作成してください。"},
 };
 
 } // namespace

@@ -8483,6 +8483,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"Build", "堆積"},
     {"Carve", "刻削"},
     {"Trim", "修剪"},
+    {"This Part has no face groups yet, so everything under the brush moves. Make them in Tool > Face Groups.",
+     "這個 Part 還沒有面群組，所以筆刷下的一切都會移動。請到 工具 > 面群組 建立。"},
 };
 
 } // namespace

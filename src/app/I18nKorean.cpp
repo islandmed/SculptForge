@@ -8823,6 +8823,8 @@ constexpr Entry kKorean[] = {
     {"Build", "쌓기"},
     {"Carve", "파내기"},
     {"Trim", "다듬기"},
+    {"This Part has no face groups yet, so everything under the brush moves. Make them in Tool > Face Groups.",
+     "이 Part에는 아직 페이스 그룹이 없어 브러시 아래의 모든 것이 움직입니다. 도구 > 페이스 그룹에서 만드세요."},
 };
 
 } // namespace

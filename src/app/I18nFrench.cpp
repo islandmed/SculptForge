@@ -9919,6 +9919,8 @@ constexpr Entry kFrench[] = {
     {"Build", "Ajouter"},
     {"Carve", "Creuser"},
     {"Trim", "Rogner"},
+    {"This Part has no face groups yet, so everything under the brush moves. Make them in Tool > Face Groups.",
+     "Ce Part n'a pas encore de groupes de faces : tout ce qui est sous la brosse bouge. Créez-les dans Outil > Groupes de faces."},
 };
 
 } // namespace

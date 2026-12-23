@@ -1,0 +1,41 @@
+# The Move family's two ready variants: F3 finds each by what it does, a drag moves the model, one stroke is one undo
+# step, and Move Group on a Part with no face groups moves like Move and says so.
+run new_sphere subdivisions=5
+orbit 40 -20
+key f
+brush_size 60
+
+# Found by the job, not the name.
+key f3
+type "##Command palette" "lower lip"
+expect_text "Move Surface"
+shot move_search_surface
+key enter
+expect_value command_palette_open == 0
+snapshot
+stroke 0.5 0.5 0.62 0.38
+expect_value moved_max > 0
+shot move_surface_pull
+key ctrl+z
+expect_value moved == 0
+
+# No face groups yet: it still moves, and says why the group limit does nothing.
+key f3
+type "##Command palette" "one part from the next"
+expect_text "Move Group"
+key enter
+snapshot
+stroke 0.5 0.5 0.62 0.38
+expect_value moved_max > 0
+expect_text "no face groups yet"
+key ctrl+z
+
+# With a group painted, a pull that starts on it leaves the rest where it was.
+action brush.facegroup
+stroke 0.25 0.5 0.75 0.5
+expect_value groups == 2
+action brush.movegroup
+snapshot
+stroke 0.5 0.5 0.5 0.3
+expect_value moved_max > 0
+shot move_group_pull

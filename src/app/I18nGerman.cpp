@@ -9799,6 +9799,8 @@ constexpr Entry kGerman[] = {
     {"Build", "Aufbauen"},
     {"Carve", "Schnitzen"},
     {"Trim", "Kappen"},
+    {"This Part has no face groups yet, so everything under the brush moves. Make them in Tool > Face Groups.",
+     "Dieser Part hat noch keine Flächengruppen, daher bewegt sich alles unter dem Pinsel. Erstelle sie unter Werkzeug > Flächengruppen."},
 };
 
 } // namespace
