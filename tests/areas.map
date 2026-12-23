@@ -229,6 +229,7 @@ test_hook_guard*            site
 first_five_budget           ui
 py39_syntax*               site
 apt_retry                   site
+release_promote_run         site
 *                           site
 
 [units]

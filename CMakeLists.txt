@@ -1847,6 +1847,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     # packaging/linux/apt-retry.sh: apt-get through a mirror that fails DNS (stand-in apt-get, sandbox /etc/apt).
     if(UNIX AND NOT APPLE)
       add_test(NAME apt_retry COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/apt_retry_test.sh)
+      # release.yml takes a Packages run by id only when it built every platform: the real step, with a fake gh.
+      find_program(SF_JQ jq)
+      if(SF_JQ)
+        add_test(NAME release_promote_run COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_promote_run_test.sh)
+      endif()
       set_tests_properties(apt_retry PROPERTIES TIMEOUT 60)
     endif()
     # tools/ci/ci_status.sh: the ci-status branch's one line per finished run (ci-status.yml), in a local bare remote.
