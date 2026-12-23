@@ -4407,8 +4407,16 @@ private:
         Uint8 button;
         bool fromPen;
         Uint64 ns;
+        // What the pointer meant when it happened: the replay runs with these, not with what is held by then.
+        SDL_Keymod keys;
+        uint32_t penButtons;
+        bool penEraser, inputPen, wintabPen;
+        float tiltX, tiltY;
+        PenPressureTracker pen;
     };
     std::vector<HeldPointer> heldPointer_;
+    HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
+    void applyHeld(const HeldPointer& h);
     bool holdingPointer_ = false;
     bool drainNextFrame_ = false; // the stroke ended: the queue runs next frame (a stroke's end and a press are both long)
     static constexpr const char* kHeldPress = "(stroke)";

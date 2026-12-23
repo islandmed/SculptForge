@@ -171,6 +171,27 @@ TEST(dab_queue_keeps_order_and_thins_from_the_old_end) {
     CHECK(near(newest, 99.0f)); // the newest dab always stays
 }
 
+TEST(dab_queue_invariant_a_replayed_stroke_keeps_its_whole_path) {
+    DabQueue q;
+    q.keep(true);
+    for (int i = 0; i < 50; ++i) q.push({float(i), 0.0f, 1.0f}); // a replayed stroke
+    q.keep(false);
+    for (int i = 50; i < 100; ++i) q.push({float(i), 0.0f, 1.0f}); // the pen still moving
+    q.thin(4);
+    size_t kept = 0, live = 0;
+    float last = -1.0f;
+    while (!q.empty()) {
+        const PathDab d = q.pop();
+        CHECK(d.x > last); // in the order drawn
+        last = d.x;
+        if (d.keep) CHECK(near(d.x, float(kept))); // every point of the replayed path, none skipped
+        (d.keep ? kept : live) += 1;
+    }
+    CHECK(kept == 50);
+    CHECK(live > 0 && live <= 4);
+    CHECK(near(last, 99.0f));
+}
+
 TEST(dab_queue_under_the_limit_is_untouched) {
     DabQueue q;
     for (int i = 0; i < 10; ++i) q.push({float(i), 0.0f, 1.0f});

@@ -256,16 +256,42 @@ void App::runDrainQueue() {
     }
 }
 
+App::HeldPointer App::heldNow(HeldPointer::Kind kind, float x, float y, float dx, float dy, Uint8 button, bool fromPen) const {
+    return {kind,      x,           y,          dx,            dy,         button,    fromPen,   pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS(),
+            SDL_GetModState(), penButtons_, penEraser_, lastInputPen_, wintabPen_, penTiltX_, penTiltY_, penTracker_};
+}
+
+void App::applyHeld(const HeldPointer& h) {
+    SDL_SetModState(h.keys);
+    penButtons_ = h.penButtons;
+    penEraser_ = h.penEraser;
+    lastInputPen_ = h.inputPen;
+    wintabPen_ = h.wintabPen;
+    penTiltX_ = h.tiltX;
+    penTiltY_ = h.tiltY;
+    penTracker_ = h.pen;
+}
+
 void App::replayHeldPointer() {
     std::vector<HeldPointer> held;
     held.swap(heldPointer_);
     holdingPointer_ = false;
+    const HeldPointer live = heldNow(HeldPointer::Up, 0.0f, 0.0f); // (the keys and the pen as they are now: back afterwards)
+    // The whole held stroke arrives at once: thinning its backlog would drop most of what was drawn.
+    dabQueue_.keep(true);
     for (const HeldPointer& h : held) {
+        applyHeld(h);
         pointerEventNs_ = h.ns; // (the pen predictor's sample times: when they happened)
         if (h.kind == HeldPointer::Down) onMouseDown(h.x, h.y, h.button);
         else if (h.kind == HeldPointer::Move) onMouseMove(h.x, h.y, h.dx, h.dy, h.fromPen);
-        else onMouseUp();
+        else {
+            // (a pen tap: its first pressure came after the press, with no move to place the dab)
+            if (drag_ == Drag::Stroke && firstDabPending_ && penTracker_.readyForFirstDab()) firstDab(lastX_, lastY_);
+            onMouseUp();
+        }
     }
+    dabQueue_.keep(false);
+    applyHeld(live);
     pointerEventNs_ = 0;
 }
 
