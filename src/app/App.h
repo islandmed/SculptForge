@@ -469,6 +469,7 @@ private:
     float noteTextScale_ = 1.0f;                // the current note's own text boost
     float noteFit_ = 1.0f, noteMaxH_ = 0.0f;    // a note taller than its room shrinks its text until it fits (endNote)
     std::string noteFitFor_;
+    float noteBottom_ = 0.0f; // the next note stays above this y (0: down to the room's own bottom)
     int drawPhoneSheet(const PhoneSheet& sheet); // PanelPhoneSheet.cpp: kPhoneSheetNone, kPhoneSheetClose or the footer button pressed
     bool touchLayout() const;       // fingers are the pointer: Android, iPad, or a UI test faking a touch screen (touch_display): dismiss controls get 44 px hit areas (ui::DismissHit)
     bool touchSizeControls() const; // fingers (Android, or touch_display in a test): the welcome's size row and View > Interface size
@@ -3384,6 +3385,7 @@ public:
         bool solo = false; // the view was framed on the new Part alone
     };
     std::vector<ImportView> importViews_; // oldest first
+    std::vector<std::pair<uint32_t, bool>> importAway_; // Parts an import put away, and whether each was hidden last frame
     std::vector<int> importStages() const; // one per importViews_: 0 undone, 1 at its real size, 2 resized
     void followImportUndo(const std::vector<int>& was);
     AABB partsBounds(const std::vector<uint32_t>& ids) const;

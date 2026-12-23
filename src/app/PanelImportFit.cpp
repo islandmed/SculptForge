@@ -15,6 +15,8 @@
 #include "core/Undo.h"
 #include "core/Units.h"
 
+#include <imgui_internal.h>
+
 
 #include <algorithm>
 #include <cmath>
@@ -127,6 +129,7 @@ void App::appendModelFile(const std::string& path, Args args) {
     const bool putAway = (startSphere || hidden) && !others.empty();
     if (putAway) {
         for (int i : others) importFit_.hidden.push_back(doc_.parts[size_t(i)].id);
+        for (uint32_t id : importFit_.hidden) importAway_.emplace_back(id, true);
         const std::string status = status_;
         runCommand("part_visibility_set", {{"indices", commaList(others)}, {"visible", false}});
         status_ = status;
@@ -228,6 +231,15 @@ void App::scaleImportToFit() {
 // The line under the view after such an import.
 void App::drawImportFit(const CanvasRect& c) {
     (void)c;
+    // Something put away is back (Show sphere, its eye, Unhide all): a view framed on a small Part would be inside it.
+    bool back = false;
+    for (auto& [id, was] : importAway_) {
+        bool hidden = false;
+        for (const Part& p : doc_.parts) hidden = hidden || (p.id == id && !p.visible);
+        back = back || (was && !hidden);
+        was = hidden;
+    }
+    if (back && partEnclosing(doc_, camera_.position()) >= 0) frameView(sceneBounds());
     if (importFit_.added.empty()) return;
     bool there = false, stillHidden = false;
     for (int i = 0; i < doc_.partCount(); ++i) {
@@ -242,7 +254,11 @@ void App::drawImportFit(const CanvasRect& c) {
         return;
     }
     if (firstLoadTurn_ != FirstLoadNote::None) return; // (a first-load note has the place; this one waits)
-    if (beginNote("##importfit", FirstLoadNote::None, 520.0f, ImGuiWindowFlags_NoTitleBar)) {
+    // (the 2027 layout's brush bar floats over the canvas's foot: the line goes above it, never over Size and Intensity)
+    if (const ImGuiWindow* bar = ImGui::FindWindowByName("##bar2027"); bar && (bar->Active || bar->WasActive)) noteBottom_ = bar->Pos.y;
+    const bool open = beginNote("##importfit", FirstLoadNote::None, 520.0f, ImGuiWindowFlags_NoTitleBar);
+    noteBottom_ = 0.0f;
+    if (open) {
         const ImVec2 btn(0.0f, ui::TouchHit(0.0f));
         const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
         bool first = true;

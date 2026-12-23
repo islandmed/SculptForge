@@ -105,6 +105,37 @@ run undo
 expect_value parts == 1
 expect_value camera_distance > 2
 
+# Showing what was put away gives a view of it, not the inside of it: by the button, and by the Parts list's eye.
+run new_sphere subdivisions=4
+choose_file append data/import_print.stl
+wait 0.5
+expect_value camera_inside == 0
+click "Show sphere##importfit"
+wait 0.3
+expect_value visible_parts == 2
+expect_value camera_distance > 2
+expect_value camera_inside == 0
+run new_sphere subdivisions=4
+choose_file append data/import_print.stl
+wait 0.3
+click "Keep real size##importfit"
+click "Close##importfit"
+run part_visibility index=0 visible=true
+wait 0.3
+expect_value camera_inside == 0
+
+# The 2027 layout: the line sits above the brush bar.
+run ui_look look=classic layout=sculptforge
+run ui_2027 on=true
+wait 0.4
+run new_sphere subdivisions=4
+choose_file append data/import_print.stl
+wait 0.8
+expect_value import_over_bar == 0
+shot import-2027
+run ui_2027 on=false
+wait 0.3
+
 # A script or AI tool appending is as before: nothing hidden, nothing asked.
 run new_sphere subdivisions=4
 run part_append path=$SCRIPT_DIR/data/import_print.stl
