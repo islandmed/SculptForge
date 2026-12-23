@@ -56,7 +56,7 @@ size_t differing(const Mesh& a, const Mesh& b) {
 
 } // namespace
 
-TEST(kernel_four_at_once_has_the_bits_of_one_by_one) {
+TEST(kernel_four_at_once_invariant_the_bits_of_one_by_one) {
     const Mesh head = makeBenchHead(3'000'000); // (1.5M vertices: a dab of 0.8 holds well over the big dab's threshold)
     // Which loops this build compares: without the four-at-once one (another compiler) both runs are one by one and the
     // test says nothing, so it says so and fails.
@@ -79,7 +79,7 @@ TEST(kernel_four_at_once_has_the_bits_of_one_by_one) {
 
 // The kernel itself on the cases a mesh rarely holds: a vertex at the dab's centre, exactly on its rim, just inside and outside,
 // normals along each axis (the tangent pair's two cases) and of zero length, mixed in one group of four.
-TEST(kernel_four_at_once_edge_cases_have_the_bits_of_one_by_one) {
+TEST(kernel_four_at_once_invariant_edge_cases_have_the_bits_of_one_by_one) {
     size_t diff = 0, cases = 0;
     for (BrushType type : {BrushType::Standard, BrushType::Clay})
         for (bool invert : {false, true}) {
