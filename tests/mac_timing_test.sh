@@ -70,7 +70,10 @@ wakes 2 "two in a row again"
 says dddddddd2 "echo 'timing gate: green: 3 tests'" 0 green
 says dddddddd3 "exit 3" 0 "NOT RUN"
 rm -f "$S/child"
-STAGE_MAC_TIMING_TEST="sleep 300 & echo \$! > $S/child; wait" "$T" start dddddddd4 1.2.5
+# (a child that needs a second to end, after its parent is gone: the stop waits for it too)
+printf '#!/bin/bash\ntrap "sleep 1; exit" TERM\necho $$ > "%s/child"\nfor _ in {1..3000}; do sleep 0.1; done\n' "$S" > "$S/bin/slow-end"
+chmod +x "$S/bin/slow-end"
+STAGE_MAC_TIMING_TEST="slow-end & wait" "$T" start dddddddd4 1.2.5
 for _ in $(seq 50); do [ -s "$S/child" ] && break; sleep 0.1; done
 [ -z "$("$T" abort ffffffff1)" ] && alive "$(cat "$S/child")" || fail "abort for another sha touched the job"
 out=$("$T" abort dddddddd4)

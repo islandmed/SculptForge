@@ -25,12 +25,14 @@ running() { # the job of the last start is alive (its pid was not reused)
     local pid at
     [ ! -e "$D/rc" ] && [ -e "$D/job" ] && read -r pid at 2>/dev/null < "$D/job" && [ -n "$pid" ] && [ -n "${at:-}" ] && [ "$(started "$pid")" = "$at" ]
 }
-stop() { # its whole process group; pc.sh takes the steps on the Mac down with it
+group_lives() { ps -eo pgid=,stat= | awk -v g="$1" '$1 == g && $2 !~ /^Z/ { n = 1 } END { exit !n }'; }
+stop() { # its whole process group, and waits for all of it, not just the first one; pc.sh takes the steps on the Mac down with it
     local pid at i
     read -r pid at < "$D/job"
     kill -TERM -- "-$pid" 2>/dev/null
-    for i in 1 2 3 4 5 6 7 8 9 10; do running || return 0; sleep 1; done
+    for i in {1..100}; do group_lives "$pid" || return 0; sleep 0.1; done
     kill -KILL -- "-$pid" 2>/dev/null
+    for i in {1..20}; do group_lives "$pid" || return 0; sleep 0.1; done
 }
 
 case ${1:-} in
