@@ -136,6 +136,12 @@ jobs:
                   --jq 'select((.path == ".github/workflows/packages.yml" or .path == ".github/workflows/release.yml")
                                 and .conclusion == "success") | .id')
             [ -n "$run" ] || { echo "::error::$PROMOTE_RUN is not a successful Packages (or Release) run"; exit 1; }
+            # A Packages run must have built every platform: its job "Record checksums" runs only when all of them passed. A Windows-only
+            # dispatch (packages.yml, only=windows) and a run that reused another one's packages lack it. No answer: refused.
+            whole=$(gh api "repos/$REPO/actions/runs/$run" --jq 'select(.path == ".github/workflows/release.yml") | .id') || whole=""
+            [ -n "$whole" ] || whole=$(gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name == "Record checksums" and .conclusion == "success") | .id') || whole=""
+            [ -n "$whole" ] || { echo "::error::Packages run $run did not build every platform (no green job 'Record checksums'): not taken"; exit 1; }
             if [ "$MAC_SIGN_TEST" = true ]; then
               # our signature goes only on a .dmg this repository's maintainers built: a Packages run of a push or dispatch on
               # main, staging or ci/**, from this repository (never a pull request, never a fork's head)
@@ -976,6 +982,11 @@ jobs:
             sleep 30
           done
           cd "$RUNNER_TEMP" && v/bin/python -c "import sculptforge as sf; d = sf.Document(); sf.run(d, 'new_sphere', subdivisions=3); assert d.vertices.shape == (642, 3); assert sf.__version__ == '$VERSION'; print('sculptforge', sf.__version__, 'ok')"
+      # The action signs each wheel and leaves *.publish.attestation beside it; a second run in the same folder refuses to start
+      # when it finds them ("already have publish attestations"), so TestPyPI's go first. PyPI's step signs its own.
+      - name: Remove TestPyPI's attestations
+        if: steps.sums.outcome == 'success'
+        run: rm -f dist/*.publish.attestation
       - name: PyPI
         if: steps.sums.outcome == 'success'
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

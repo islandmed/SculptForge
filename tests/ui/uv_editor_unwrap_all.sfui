@@ -1,0 +1,18 @@
+# Unwrap all Parts (UV Editor): the Parts without UVs are unwrapped in the background, one undo step for all, and the
+# Parts list marks which have UVs.
+run part_append type=cube
+run part_append type=cube
+key alt+u
+expect_value uv_editor_open == 1
+expect_value uv_parts_without_uvs == 3
+shot before
+click "UV Editor/###uvunwrapall"
+wait_idle 120
+expect_value uv_unwraps == 1
+expect_value uv_parts_without_uvs == 0
+expect_status "Unwrapped 3 Parts"
+shot unwrapped
+key ctrl+z
+expect_value uv_parts_without_uvs == 3
+key ctrl+shift+z
+expect_value uv_parts_without_uvs == 0
