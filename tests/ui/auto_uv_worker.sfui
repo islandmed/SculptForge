@@ -66,6 +66,18 @@ expect_status "too detailed"
 key backtick
 wait 0.2
 shot too-detailed
+# The hint belongs to the mesh that was too much: another one (here fewer triangles) does not carry it.
+expect "Texture Image/Run without time limit"
+run decimate ratio=0.5
+wait 0.2
+expect_not "Texture Image/Run without time limit"
+run undo
+wait 0.2
+key backtick
+type Console/##console "uv_auto time_limit=0.000001"
+key enter
+wait_value auto_uv_running == 0 120
+key backtick
 click "Texture Image/Run without time limit"
 wait_value auto_uv_running == 0 120
 expect_value uvs == 1

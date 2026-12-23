@@ -234,7 +234,7 @@ void App::startNewTexture() {
 }
 
 void App::decimateCopyForAutoUv() {
-    autoUvTooDetailed_ = 0;
+    autoUvTooDetailed_ = {};
     runCommand("part_duplicate");
     if (!lastCommandOk_) return;
     runCommand("decimate", {{"triangles", std::to_string(kCopyTriangles)}});
@@ -256,7 +256,7 @@ CommandResult App::startAutoUvCommand(const Args& a) {
 void App::startAutoUv(int resolution, bool keepTexture, bool command, double timeLimit) {
     if (autoUv_ || doc_.mesh.triangleCount() == 0) return;
     commandResult_.reset();
-    autoUvTooDetailed_ = 0;
+    autoUvTooDetailed_ = {};
     auto job = std::make_unique<AutoUvJob>();
     job->keepTexture = keepTexture;
     job->command = command;
@@ -268,6 +268,7 @@ void App::startAutoUv(int resolution, bool keepTexture, bool command, double tim
     job->error = std::make_shared<std::string>();
     job->part = doc_.activePartInfo().id;
     job->triangles = doc_.mesh.triangleCount();
+    job->hadUvs = doc_.mesh.hasUvs();
     const int res = resolution > 0       ? resolution
                     : doc_.mesh.texture ? std::max(doc_.mesh.texture->width, doc_.mesh.texture->height)
                                         : kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)];
@@ -353,7 +354,7 @@ void App::pollAutoUv() {
         return;
     }
     if (!job->done.get()) {
-        if (job->result->timedOut) autoUvTooDetailed_ = job->part;
+        if (job->result->timedOut) autoUvTooDetailed_ = {job->part, job->triangles, job->hadUvs};
         finish(false, *job->error);
         return;
     }
@@ -410,7 +411,11 @@ void App::drawTextureMapContents() {
                             int(t.layers.size()) + 1);
     }
 
-    if (!autoUv_ && autoUvTooDetailed_ != 0 && autoUvTooDetailed_ == doc_.activePartInfo().id) {
+    // (decimated, remeshed, undone to another mesh or unwrapped some other way: the hint is over)
+    if (const auto& t = autoUvTooDetailed_; t.part != 0 && t.part == doc_.activePartInfo().id &&
+                                            (t.triangles != m.triangleCount() || t.hadUvs != m.hasUvs()))
+        autoUvTooDetailed_ = {};
+    if (!autoUv_ && autoUvTooDetailed_.part != 0 && autoUvTooDetailed_.part == doc_.activePartInfo().id) {
         ImGui::TextWrapped("%s", tr("Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it."));
         if (m.triangleCount() > kCopyTriangles) {
             if (ImGui::Button(tr("Decimate a copy"), ImVec2(-1, 0))) decimateCopyForAutoUv();

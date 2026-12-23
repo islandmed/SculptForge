@@ -1879,12 +1879,18 @@ private:
         std::shared_ptr<std::string> error;
         uint32_t part = 0;            // Part id it unwraps
         size_t triangles = 0;            // the mesh must still have this many triangles when it finishes
+        bool hadUvs = false;
         bool keepTexture = true;         // a painted texture moves onto the new UVs (uv_auto keep_texture=false: not)
         bool command = false;            // started by the uv_auto command: its result goes to commandResult_
     };
     std::unique_ptr<AutoUvJob> autoUv_;
     bool textureAfterAutoUv_ = false;    // the running Auto UV came from New Texture: make the texture after it
-    uint32_t autoUvTooDetailed_ = 0;     // Part id whose Auto UV reached the time limit: the panel says what to do
+    // The Auto UV that reached the time limit: the panel says what to do while that Part is still the mesh it was.
+    struct AutoUvTooDetailed {
+        uint32_t part = 0; // Part id, 0: none
+        size_t triangles = 0;
+        bool hadUvs = false;
+    } autoUvTooDetailed_;
     int textureSizeChoice_ = 1;          // 1K, 2K, 4K, 8K, 16K (opt-in)
     bool showUvView_ = false;            // Texture Image > Show UVs
     // Material channels (PanelPbr.cpp): channel toggles, the solo channel view and map export under Texture Image,
