@@ -135,7 +135,7 @@ struct VoxelRemeshNotes {
 };
 Mesh voxelRemesh(const Mesh& mesh, int resolution, std::string* error = nullptr,
                  const std::function<bool(float)>& progress = {}, bool allowSwap = false, bool keepGroups = false,
-                 VoxelRemeshNotes* notes = nullptr, bool keepThin = true);
+                 VoxelRemeshNotes* notes = nullptr, bool keepThin = false);
 // The start of the status line for `notes` ("Resolution 512 keeps fine creases (about 1.2M triangles). ", then
 // "Remeshed to ..."), or "": first, so the number shows when a long message is cut short.
 std::string voxelRemeshNote(const VoxelRemeshNotes& notes);

@@ -697,7 +697,7 @@ void App::pollVoxelRemesh() {
     Args echo{{"resolution", double(job->resolution)}};
     if (job->keepMasked) echo["keep_masked"] = true;
     if (job->keepGroups) echo["keep_groups"] = true;
-    if (!job->keepThin) echo["keep_thin"] = false;
+    if (job->keepThin) echo["keep_thin"] = true;
     if (!job->keepTexture && job->note->find("texture") != std::string::npos) echo["keep_texture"] = false;
     consoleEcho("remesh", echo, r);
 }

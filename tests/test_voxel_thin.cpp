@@ -156,9 +156,9 @@ uint64_t hashOf(const Mesh& m) {
 // The brick grid (above 512, or lowered here) makes the same surface as the dense one, thin parts included.
 TEST(voxel_thin_invariant_brick_grid_matches) {
     const Fixture f = makeFixture();
-    const Mesh dense = voxelRemesh(f.mesh, 100);
+    const Mesh dense = voxelRemesh(f.mesh, 100, nullptr, {}, false, false, nullptr, true);
     setVoxelSparseAbove(50);
-    const Mesh bricks = voxelRemesh(f.mesh, 100);
+    const Mesh bricks = voxelRemesh(f.mesh, 100, nullptr, {}, false, false, nullptr, true);
     setVoxelSparseAbove(kVoxelDenseMax);
     CHECK(dense.triangleCount() > 0);
     CHECK(hashOf(bricks) == hashOf(dense));

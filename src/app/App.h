@@ -1192,7 +1192,7 @@ private:
     std::set<std::pair<uint32_t, uint32_t>> buriedHintShown_; // (active Part id, dense Part id): the "sculpting inside" note, once each
     bool voxelKeepMasked_ = false; // Voxel Remesh's Keep Masked (#43)
     bool voxelKeepGroups_ = false; // Voxel Remesh's Keep Face Groups (core/Voxel.h transferFaceGroups)
-    bool voxelKeepThin_ = true; // Voxel Remesh's Keep Thin Parts (core/Voxel.h keepThin)
+    bool voxelKeepThin_ = false; // Voxel Remesh's Keep Thin Parts (core/Voxel.h keepThin)
     static constexpr const char* kKeepThinHelp =
         "Parts thinner than about a voxel (a needle, a horn or finger tip, a blade edge) are thickened to about a voxel "
         "across instead of breaking into specks or ending short. Anything thicker comes out as it does without it. "
@@ -2172,7 +2172,7 @@ private:
         uint32_t part = 0;
         size_t triangles = 0;
         int resolution = 200;
-        bool keepMasked = false, keepTexture = true, keepGroups = false, keepThin = true;
+        bool keepMasked = false, keepTexture = true, keepGroups = false, keepThin = false;
         bool allowSwap = false; // the person agreed to a remesh past the free memory (MemoryTier::NeedsSwap)
         int restarts = 0;       // quick ones: how often this job started again because the Part changed meanwhile
     };

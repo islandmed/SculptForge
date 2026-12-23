@@ -364,7 +364,7 @@ CommandRegistry::CommandRegistry() {
           {"keep_groups", T::Bool, "Keep Face Groups: each new polygon takes the face group of the original surface nearest "
                                    "its centre (hard borders). Default false: one face group.", false},
           {"keep_thin", T::Bool, "Keep Thin Parts: parts under about a voxel thick (a needle, a horn tip, a blade edge) are "
-                                 "thickened to about a voxel across instead of breaking up. Default true.", false}},
+                                 "thickened to about a voxel across instead of breaking up. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string err;
              const std::vector<uint8_t> keep = argBool(a, "keep_masked", false) ? keepMaskedTriangles(doc.mesh) : std::vector<uint8_t>();
@@ -376,7 +376,7 @@ CommandRegistry::CommandRegistry() {
                                   [](float f) { // (progress and cancel for an MCP call, core/OpControl.h)
                                       opProgress(0.9f * f, "Remeshing");
                                       return !opCancelled();
-                                  }, false, argBool(a, "keep_groups", false), &notes, argBool(a, "keep_thin", true));
+                                  }, false, argBool(a, "keep_groups", false), &notes, argBool(a, "keep_thin", false));
              if (m.triangleCount() == 0) return {false, err};
              if (opCancelled()) return {false, "Remesh cancelled; the scene is unchanged"};
              std::string keepNote;
