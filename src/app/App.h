@@ -3285,6 +3285,9 @@ private:
         std::string title, message, button, command;
         std::string keep; // set: the safe choice's label, shown first and taken by Enter and Esc (Keep posing)
     };
+    void askPartConfirm(PartConfirm c); // asks, unless Preferences or "until I quit" turned this one off (PanelParts.cpp)
+    std::set<std::string> confirmSessionOff_; // commands whose confirmation is off until the app quits (not saved)
+    bool partConfirmSession_ = false;         // the popup's "Don't ask again until I quit" tick
     void askCancelPose(); // Cancel Pose: asks first when the Pose Mesh has moves (PanelParts.cpp)
     PartConfirm partConfirm_;
     bool openPartConfirm_ = false;

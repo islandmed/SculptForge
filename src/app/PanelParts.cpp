@@ -773,8 +773,7 @@ void App::drawPartsContents() {
     int visibleCount = 0;
     for (const auto& s : doc_.parts) visibleCount += s.visible ? 1 : 0;
     auto confirm = [this](std::string title, std::string message, std::string button, std::string command) {
-        partConfirm_ = {std::move(title), std::move(message), std::move(button), std::move(command)};
-        openPartConfirm_ = true;
+        askPartConfirm({std::move(title), std::move(message), std::move(button), std::move(command)});
     };
     if (deleteIndex >= 0) {
         if (deleteIndex != doc_.activePart) runCommand("part_select", {{"index", double(deleteIndex)}});
@@ -2196,10 +2195,21 @@ void App::askCancelPose() {
         runCommand("figure_pose_cancel");
         return;
     }
-    partConfirm_ = {"Discard the pose?",
+    askPartConfirm({"Discard the pose?",
                     "Drop the pose (" + std::to_string(moves) + (moves == 1 ? " move" : " moves") +
                         ") and show the Parts as they were?\nCtrl+Z brings it back.",
-                    tr("Discard"), "figure_pose_cancel", tr("Keep posing")};
+                    tr("Discard"), "figure_pose_cancel", tr("Keep posing")});
+}
+
+void App::askPartConfirm(PartConfirm c) {
+    const bool merge = c.command.rfind("part_merge", 0) == 0;
+    const bool on = merge ? uiPrefs_.confirmPartMerge : uiPrefs_.confirmPartDelete;
+    if (!on || confirmSessionOff_.count(c.command)) { // turned off in Preferences, or "until I quit": straight through
+        runCommand(c.command);
+        return;
+    }
+    partConfirm_ = std::move(c);
+    partConfirmSession_ = false;
     openPartConfirm_ = true;
 }
 
@@ -2220,6 +2230,14 @@ void App::drawPartPopups() {
     ui::RoleStrip(role);
     ImGui::TextUnformatted(partConfirm_.message.c_str());
     ImGui::Spacing();
+    ImGui::Checkbox(tr("Don't ask again until I quit"), &partConfirmSession_);
+    ImGui::Spacing();
+    // Only a click on the action itself switches the asking off (Cancel, Esc and Keep leave it on).
+    const auto act = [this] {
+        if (partConfirmSession_) confirmSessionOff_.insert(partConfirm_.command);
+        ImGui::CloseCurrentPopup();
+        runCommand(partConfirm_.command);
+    };
     const float w = 110.0f * uiScale_;
     if (!partConfirm_.keep.empty()) { // the safe choice first: Enter and Esc keep, only a click on the other goes ahead
         const float kw = std::max(w, ImGui::CalcTextSize(partConfirm_.keep.c_str()).x + 2 * ImGui::GetStyle().FramePadding.x);
@@ -2229,17 +2247,11 @@ void App::drawPartPopups() {
             ImGui::CloseCurrentPopup();
         ImGui::SetItemDefaultFocus();
         ImGui::SameLine();
-        if (ImGui::Button(partConfirm_.button.c_str(), ImVec2(w, 0))) {
-            ImGui::CloseCurrentPopup();
-            runCommand(partConfirm_.command);
-        }
+        if (ImGui::Button(partConfirm_.button.c_str(), ImVec2(w, 0))) act();
         ImGui::EndPopup();
         return;
     }
-    if (ImGui::Button(partConfirm_.button.c_str(), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter)) {
-        ImGui::CloseCurrentPopup();
-        runCommand(partConfirm_.command);
-    }
+    if (ImGui::Button(partConfirm_.button.c_str(), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter)) act();
     ImGui::SameLine();
     if (ImGui::Button(tr("Cancel"), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
