@@ -14,6 +14,7 @@
 #include "app/BackgroundRestore.h"
 #include "app/RecoveryFiles.h"
 #include "app/BigMeshTip.h"
+#include "core/FileReplace.h"
 #include "core/BuildStamp.h"
 #include "app/LookSchemes.h"
 #include "core/ManagedPolicy.h"
@@ -80,13 +81,6 @@ void readBool(const Json& j, const char* key, bool& v) { v = j[key].asBool(v); }
 
 // Save As dialog: a cancelled dialog is reported as an empty path so a pending
 // "save, then quit/open/new" is dropped instead of firing on a later save.
-// "lit spheres/<name>.png" with the characters project attachment names allow.
-std::string litsphereAttachmentName(const std::string& name) {
-    std::string safe;
-    for (unsigned char c : name) safe += std::isalnum(c) || c == ' ' || c == '_' || c == '-' || c >= 0x80 ? char(c) : '_';
-    return "litspheres/" + (safe.empty() ? std::string("LitSphere") : safe) + ".png";
-}
-
 void SDLCALL onProjectChosen(void* userdata, const char* const* files, int) {
     wakeMainLoop(); // a file dialog answered (maybe on another thread): redraw now
     auto* req = static_cast<App::DialogRequest*>(userdata);
@@ -477,6 +471,7 @@ std::string App::aiReplacedPath(int k) const {
 
 bool App::aiKeepReplacedScene() {
     if (prefDir_.empty()) return false;
+    if (!settleStrokes()) return false; // (before the older copies move up)
     std::error_code ec;
     for (int k = 2; k >= 1; --k) // ai-replaced.sfproj -> .1 -> .2 (the oldest of 3 goes)
         if (std::filesystem::is_regular_file(fsPath(aiReplacedPath(k - 1)), ec))
@@ -578,9 +573,14 @@ void App::pollInstanceRequest(float dt) {
 
 void App::tickProject(float dt) {
     updateTitle();
+    if (saveQueuedNs_ && !saveQueued()) saveQueuedNs_ = 0;
+    if (saveQueuedNs_ && SDL_GetTicksNS() - saveQueuedNs_ > 10 * SDL_NS_PER_SECOND) {
+        saveQueuedNs_ = 0;
+        status_ = "Not saved yet: still finishing your strokes";
+    }
     if (!interactive() || prefDir_.empty()) return;
     pollInstanceRequest(dt);
-    if (!doc_.dirty()) {
+    if (!unsaved()) {
         autosaveTimer_ = 0.0f;
         if (autosaveWritten_ && !autosaveHeld()) { // nothing left to recover
             std::error_code ec;
@@ -595,7 +595,7 @@ void App::tickProject(float dt) {
     const uint64_t revision = doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     // Edits only `modified` tracks (layer weights, Python setters) leave the revision alone, so
     // while it is set autosave every interval rather than trusting an unchanged revision.
-    if (autosaveMinutes_ <= 0 || autosaveTimer_ < float(autosaveMinutes_) * 60.0f || doc_.sculptor.strokeActive() ||
+    if (autosaveMinutes_ <= 0 || autosaveTimer_ < float(autosaveMinutes_) * 60.0f || doc_.sculptor.strokeActive() || strokesWaiting() ||
         drag_ == Drag::Tube || // (a tube point drag shows a coarse preview, not the Part)
         panel_.hiding() ||     // (Make panel's preview holds the Part's faces hidden while a slider is held)
         (revision == autosaveRevision_ && !doc_.modified))
@@ -609,7 +609,9 @@ void App::tickProject(float dt) {
 bool App::autosaveNow() {
     // (UI tests run as a demo script, so interactive() is false there; they set prefDir_ before it and write the file too.)
     const bool recording = !options_.renderPath.empty() || !options_.recordPath.empty() || (demo_ && options_.uiTest.empty());
-    if (recording || prefDir_.empty() || !doc_.dirty() || instanceLockWaiting_ || autosaveHeld()) return false;
+    if (recording || prefDir_.empty() || instanceLockWaiting_ || autosaveHeld()) return false;
+    if (!settleStrokes()) return false; // (before dirty() is asked: a model's first stroke counts only once it is done)
+    if (!doc_.dirty()) return false;
     const uint64_t revision = doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     std::error_code ec;
     if (recoveryUnanswered_ && !recovery::setAside(prefDir_, recoveryFile_)) { // (never written over)
@@ -625,6 +627,7 @@ bool App::autosaveNow() {
     std::string err;
     if (!saveProject(autosavePath(prefDir_), doc_, err, /*autosave*/ true)) {
         status_ = "Autosave failed: " + err;
+        autosaveTimer_ = std::max(0.0f, float(autosaveMinutes_) * 60.0f - 10.0f); // (again in 10 s, not in a whole interval)
         return false;
     }
     autosaveRevision_ = revision;
@@ -690,10 +693,21 @@ void App::saveProjectTo(const std::string& path) {
         discardAction_ = nullptr;
         return;
     }
+    if (strokesWaiting()) { // by button, menu, key or dialog alike: the window goes on, the file is written once the strokes are in
+        if (!saveQueued() && !runningQueue_) saveQueuedNs_ = SDL_GetTicksNS();
+        drainQueue_.emplace_back(kHeldSave, Args{{"path", path}});
+        status_ = drainStatus();
+        lastCommandOk_ = true;
+        return;
+    }
     runCommand("save_project", {{"path", path}});
     if (!lastCommandOk_ && isRecoveryCopy(path)) { // one of the recovery copies was picked: ask for another name
         saveProjectAs(true);
         return;
+    }
+    if (!lastCommandOk_ && status_.find("Not saved over ") != std::string::npos) { // (core/FileReplace.h: held by another program, or read-only)
+        notSavedOver_ = utf8(fsPath(path).filename());
+        notSavedKept_ = utf8(keptBeside(fsPath(path)));
     }
     if (lastCommandOk_) {
         countMemberSave(); // (the 100th save milestone: counted on this computer only)
@@ -703,7 +717,9 @@ void App::saveProjectTo(const std::string& path) {
         continueAfterSave_ = false;
         auto action = std::move(discardAction_);
         discardAction_ = nullptr;
-        if (!doc_.dirty() && action) action(); // only once the work is really saved
+        if (doc_.dirty() || !action) return; // only once the work is really saved
+        if (runningQueue_) afterQueue_ = std::move(action); // (runDrainQueue goes on with it)
+        else askUnsaved(std::move(action));
     }
 }
 
@@ -792,6 +808,7 @@ void App::storeProjectSettings() {
         doc_.projectFiles[file] = std::move(png);
         render.set("litsphere_file", file);
     }
+    // (each Part's own custom Lit Sphere, part_material, is embedded by core/Project.cpp's saveProject itself)
     s.set("render", std::move(render));
 
     Json brush = Json::object();
@@ -968,7 +985,7 @@ void App::applyProjectSettings() {
                                                       : doc_.projectFiles.end();
         CustomLitSphere m;
         std::string err;
-        if (file != doc_.projectFiles.end() && decodeLitSphereImage(file->second.data(), file->second.size(), m, err)) {
+        if (file != doc_.projectFiles.end() && decodeLitSpherePng(file->second, m, err)) {
             int index = findLitSphereByHash(m.hash);
             if (index < 0) {
                 m.name = name.empty() ? std::string("Lit Sphere") : name;
@@ -1092,7 +1109,13 @@ void App::afterCommand(const std::string& name, const Args& args, const CommandR
 }
 
 void App::confirmDiscard(std::function<void()> action) {
-    if (!interactive() || !doc_.dirty()) {
+    if (interactive()) askUnsaved(std::move(action));
+    else action();
+}
+
+void App::askUnsaved(std::function<void()> action) {
+    settleStrokes(); // (a stroke still being placed is unsaved work too; stuck: the question comes all the same)
+    if (!unsaved()) {
         action();
         return;
     }
@@ -1151,6 +1174,24 @@ void App::drawFileMenuProjectItems() {
 
 void App::drawProjectPopups() {
     const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    const std::string notSaved = std::string(tr("Not Saved")) + "###project.not_saved";
+    if (!notSavedOver_.empty() && !ImGui::IsPopupOpen(notSaved.c_str())) ImGui::OpenPopup(notSaved.c_str());
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal(notSaved.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ui::RoleStrip(theme::Role::Danger);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 460.0f * uiScale_);
+        ImGui::TextWrapped(tr("%s was not replaced: another program has it open, or it is read-only. It is as it was."), notSavedOver_.c_str());
+        if (!notSavedKept_.empty()) ImGui::TextWrapped(tr("Your work is saved beside it: %s"), notSavedKept_.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+        if (ImGui::Button((std::string(tr("OK")) + "##notsaved").c_str(), ImVec2(110.0f * uiScale_, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter) ||
+            ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            notSavedOver_.clear();
+            notSavedKept_.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
     if (openUnsavedPopup_) {
         ImGui::OpenPopup(kUnsavedPopup);
         openUnsavedPopup_ = false;
@@ -1166,13 +1207,11 @@ void App::drawProjectPopups() {
         ImGui::TextDisabled("%s", tr("Your changes will be lost if you don't save them."));
         ImGui::Spacing();
         const float w = 110.0f * uiScale_;
-        if (ImGui::Button(tr("Save"), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter)) {
+        if (ImGui::Button((std::string(tr("Save")) + "##unsaved").c_str(), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter)) {
             ImGui::CloseCurrentPopup();
             if (isProjectPath(doc_.path)) {
+                continueAfterSave_ = true; // (saveProjectTo goes on once the file is written)
                 saveProjectTo(doc_.path);
-                auto action = std::move(discardAction_);
-                discardAction_ = nullptr;
-                if (!doc_.dirty() && action) action();
             } else {
                 continueAfterSave_ = true;
                 saveProjectAs(true);

@@ -1734,6 +1734,7 @@ private:
     void materialListShown();         // a material list is on screen: rescans when it has just opened
     std::vector<std::string> litsphereSubfolders() const; // sub-folders of litsphereFolder() (one level), sorted
     std::string litsphereLocked(int index) const;         // why Rename / Move can't touch it ("" = they can)
+    bool litsphereInUse(int index) const;                 // the scene's material or a Part's own (part_material)
     bool moveLitSphereFile(int index, const std::string& to, const std::string& group, std::string& error);
     std::map<std::string, std::pair<uintmax_t, int64_t>> litsphereFolderSeen_; // path -> size, time at the last scan
     std::set<std::string> hiddenLitSphereFiles_; // removed Lit Spheres whose file couldn't go to the trash
@@ -2264,6 +2265,10 @@ private:
     std::string leaveFaceGroup(); // the mode off: "Face group brush" if it was on, else ""
     void syncFaceGroupMode();     // leaves the mode when another brush was picked
     void beginFaceGroupStroke(float x, float y, const RayHit& hit);
+    // A press (or a waiting stroke reaching the model) that is not a mask stroke: with the Face group brush on, Shift picks the
+    // group under it and anything else paints one; otherwise a sculpt or paint stroke. One door for the press, the air stroke
+    // and the Part click, so none of them sculpts under the Face group brush.
+    void beginSurfaceStroke(float x, float y, const RayHit& hit, SDL_Keymod mod);
     void pickFaceGroup(uint32_t group);        // paint with this group from now on (Shift+click, C)
     void pickFaceGroupUnderCursor();
     uint32_t faceGroupShown();                 // the group the next stroke paints with (its colour is the brush card's)
@@ -4473,11 +4478,13 @@ private:
     bool holdingPointer_ = false;
     bool drainNextFrame_ = false; // the stroke ended: the queue runs next frame (a stroke's end and a press are both long)
     static constexpr const char* kHeldPress = "(stroke)";
+    static constexpr const char* kHeldSave = "(save)"; // a Save (its path) waiting in drainQueue_: saveProjectTo runs it whole, after the strokes
     void replayHeldPointer();
     bool strokeDraining() const;
     // Something Undo can take back: a stroke still being placed counts (the first one has no step in the history yet).
     bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining(); }
 public:
+    bool solverStuck() const { return solverStuck_; }
     void runInteractive(const std::function<void()>& run) { // a menu item: as a shortcut (drainQueue_)
         ++interactiveCommand_;
         run();
@@ -4485,6 +4492,22 @@ public:
     }
 private:
     void runDrainQueue();
+    // A panel ended the stroke itself (endStroke): what waited for it has nobody else to run it.
+    bool queueLeftBehind() const { return !drainQueue_.empty() && !strokeDraining() && !doc_.sculptor.strokeActive(); }
+    bool saveQueued() const;
+    bool strokesWaiting() const { return strokeDraining() || !drainQueue_.empty(); }
+    // Every stroke drawn so far is on the mesh and in the undo history when this returns, and what was queued behind them has run.
+    // Whatever writes the document to a file or another app goes through here first (runCommand does): never a model half done.
+    // False: the solver made no progress for a minute (or nothing could end them). Then nothing was touched, and nothing may be written.
+    bool settleStrokes();
+    // Work a file doesn't hold: also a stroke still drawn, waiting or being solved, which doc_.dirty() doesn't know yet.
+    bool unsaved() const;
+    void askUnsaved(std::function<void()> action); // confirmDiscard, also in a test: asks when something is unsaved, else runs it
+    bool solverStuck_ = false;         // settleStrokes gave up on a batch that never ended
+    Uint64 saveQueuedNs_ = 0;          // since when a Save waits for the strokes; 0 = none, or said already
+    std::string notSavedOver_, notSavedKept_; // the "Not Saved" box: the project file that is held, and where the new version is
+    bool runningQueue_ = false;        // inside runDrainQueue's list
+    std::function<void()> afterQueue_; // what a queued Save goes on with (Quit, Open): once the queue it was in has run
     std::string drainStatus() const;
     std::mutex uiFileMutex_;
     std::vector<std::pair<int, std::string>> uiFiles_; // (kind, path) from file dialogs
@@ -5223,7 +5246,7 @@ private:
     bool lifecycleWatching_ = false;
     bool windowHidden_ = false;  // the iPad's window is minimised or has no pixels: no frames either (WindowVisibility.h)
     void windowVisibilityEvent(const SDL_Event& event); // (iOS: minimised, hidden or no pixels)
-    void saveForBackground();    // the sculpt and the preferences, now (DID_ENTER_BACKGROUND, a minimised window)
+    bool saveForBackground();    // the sculpt and the preferences, now (DID_ENTER_BACKGROUND, a minimised window); false: unsaved work is in no file
     double lastInputAt_ = -1e9;  // seconds (SDL clock) of the last key, mouse or pen event
     uint64_t frameKey() const;          // changes when a poller changed what the window shows
     double activeUntil_ = 0.0;          // seconds: keep drawing until then (after input: hover, tooltips)

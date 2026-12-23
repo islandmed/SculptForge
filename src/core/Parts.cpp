@@ -433,6 +433,7 @@ int duplicateOnePart(Document& doc, int i, int at, uint32_t folder) {
     Mesh copy = doc.partMesh(i);
     const Part& from = doc.parts[size_t(i)];
     const Shading shading = from.shading;
+    const int litsphere = from.litsphere;
     const PartGlass glass = from.glass;
     const PartBoolean boolean = from.boolean;
     const float blend = from.booleanBlend;
@@ -443,6 +444,7 @@ int duplicateOnePart(Document& doc, int i, int at, uint32_t folder) {
     const int added = doc.addPart(std::move(copy), name, true, at);
     Part& to = doc.parts[size_t(added)];
     to.shading = shading;
+    to.litsphere = litsphere;
     to.glass = glass;
     to.boolean = boolean; // (a copy of a cutter cuts too)
     to.booleanBlend = blend;
@@ -462,6 +464,14 @@ int targetFolder(const Document& doc, const Args& a) { return doc.findPartFolder
 CommandResult folderNotFound(const Args& a) { return {false, "No folder named '" + argString(a, "folder") + "'"}; }
 
 // Replaces Part `index` by `pieces`, named after it ("Body 1", "Body 2", ...); the first piece is selected.
+// Parts `merged` become one mesh in Part `lead`'s material: when they wore different ones, the message says which one it is.
+std::string mergedMaterialNote(const Document& doc, const std::vector<int>& merged, int lead) {
+    const int own = doc.parts[size_t(lead)].litsphere;
+    if (std::all_of(merged.begin(), merged.end(), [&](int i) { return doc.parts[size_t(i)].litsphere == own; })) return {};
+    return ". All of it now has " + (own == kLitSphereScene ? std::string("the scene's material") :
+           doc.parts[size_t(lead)].name + "'s material, " + (own < 0 ? std::string("Studio") : std::string(litsphereName(own))));
+}
+
 void replaceWithPieces(Document& doc, int index, std::vector<Mesh> pieces) {
     notePartLevelsDropped(doc, index); // the pieces are cut from the current level
     const std::string base = doc.parts[size_t(index)].name;
@@ -469,6 +479,7 @@ void replaceWithPieces(Document& doc, int index, std::vector<Mesh> pieces) {
     const uint32_t folder = doc.parts[size_t(index)].folder;
     const glm::mat4 place = doc.parts[size_t(index)].transform;
     const Shading shading = doc.parts[size_t(index)].shading;
+    const int litsphere = doc.parts[size_t(index)].litsphere; // (every piece keeps the Part's own material)
     const PartGlass glass = doc.parts[size_t(index)].glass; // (a piece of a glass Part is glass)
     const AiProvenance ai = doc.parts[size_t(index)].ai;
     for (size_t k = 0; k < pieces.size(); ++k) {
@@ -477,6 +488,7 @@ void replaceWithPieces(Document& doc, int index, std::vector<Mesh> pieces) {
         doc.parts[size_t(at)].folder = folder;
         doc.parts[size_t(at)].transform = place;
         doc.parts[size_t(at)].shading = shading;
+        doc.parts[size_t(at)].litsphere = litsphere;
         doc.parts[size_t(at)].glass = glass;
         doc.parts[size_t(at)].ai = ai;
     }
@@ -512,6 +524,7 @@ CommandResult splitOffPart(Document& doc, TriangleSet set, const char* label, co
     const bool visible = from.visible;
     const uint32_t folder = from.folder;
     const Shading shading = from.shading;
+    const int litsphere = from.litsphere;
     const PartGlass glass = from.glass; // (a piece of a glass Part is glass)
     const AiProvenance ai = from.ai; // (a piece of an AI-made model is still one)
     const glm::mat4 place = from.transform; // (a moved linked copy, #94: the piece stays where it was seen)
@@ -520,6 +533,7 @@ CommandResult splitOffPart(Document& doc, TriangleSet set, const char* label, co
     added.visible = visible;
     added.folder = folder;
     added.shading = shading;
+    added.litsphere = litsphere;
     added.glass = glass;
     added.ai = ai;
     added.transform = place;
@@ -888,6 +902,7 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
         const bool visible = from.visible;
         const uint32_t folder = from.folder;
         const Shading shading = from.shading;
+        const int litsphere = from.litsphere;
         const PartGlass glass = from.glass;
         const AiProvenance ai = from.ai;
         const glm::mat4 place = from.transform; // (a moved linked copy: the piece stays where it was placed)
@@ -896,6 +911,7 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
         added.visible = visible;
         added.folder = folder;
         added.shading = shading;
+        added.litsphere = litsphere;
         added.glass = glass;
         added.ai = ai;
         added.transform = place;
@@ -1007,6 +1023,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  Mesh m;
                  std::string name;
                  PartGlass glass; // (a file's single object keeps its glass)
+                 int litsphere = kLitSphereScene; // (and a project's Part its own material)
                  std::optional<PrimitiveSpec> spec; // a primitive: its settings stay editable (core/PrimitiveKit.h)
                  if (a.contains("path")) {
                      // Load through `open` into a scratch document, so every format and its attributes work;
@@ -1022,6 +1039,7 @@ void registerPartCommands(CommandRegistry& reg) {
                          if (scratch.mesh.triangleCount() == 0) return {false, path + " has no mesh to append"};
                          m = std::move(scratch.mesh);
                          glass = scratch.parts[0].glass;
+                         litsphere = scratch.parts[0].litsphere;
                          if (atOrigin && m.bounds().valid()) moveMesh(m, -m.bounds().center());
                          name = fileStem(path);
                      } else {
@@ -1042,6 +1060,7 @@ void registerPartCommands(CommandRegistry& reg) {
                              tris += scratch.partMesh(i).triangleCount();
                              const int added = doc.addPart(std::move(scratch.partMesh(i)), scratch.parts[size_t(i)].name, false);
                              doc.parts[size_t(added)].glass = scratch.parts[size_t(i)].glass;
+                             doc.parts[size_t(added)].litsphere = scratch.parts[size_t(i)].litsphere;
                          }
                          doc.selectPart(first);
                          for (int i = 0; i < scratch.partCount(); ++i) doc.recordPartAdded(first + i, was);
@@ -1106,6 +1125,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  const uint32_t was = doc.activePartInfo().id;
                  const int i = doc.addPart(std::move(m), name);
                  doc.parts[size_t(i)].glass = glass;
+                 doc.parts[size_t(i)].litsphere = litsphere;
                  doc.recordPartAdded(i, was); // (an undo step: undo takes the Part away and makes the one before active again)
                  if (spec) setPrimitiveSpec(*doc.parts[size_t(i)].data, *spec, doc.partUndo(i).revision());
                  return {true, "Appended Part " + doc.parts[size_t(i)].name + " (" + countText(tris) + ")"};
@@ -1367,6 +1387,54 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, s.name + " shading: " + shadingName(mode)};
              }});
 
+    // A Lit Sphere material of its own (the material picker's This Part): the view shades the Part with it instead of
+    // the scene's material; the scene's shading mode (Lit Sphere / PBR), vertex paint and Unlit apply as before.
+    reg.add({"part_material",
+             "Give a Part its own Lit Sphere material, or let it follow the scene's material again (the default).",
+             {{"material", T::String, "A Lit Sphere name (as set_material), studio, or scene (the scene's material).", true},
+              {"all", T::Bool, "Every Part instead of one (scene: one material for the whole scene again). Default false.", false},
+              indexParam, nameParam},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const bool all = argBool(a, "all", false);
+                 const int i = all ? doc.activePart : targetPart(doc, a);
+                 if (i < 0) return notFound(a);
+                 std::string want = argString(a, "material");
+                 std::string lower = want;
+                 for (char& c : lower) c = char(std::tolower(static_cast<unsigned char>(c)));
+                 int index = kLitSphereScene;
+                 if (lower == "studio") index = -1;
+                 else if (lower != "scene" && lower != "default" && !lower.empty()) {
+                     index = findLitSphere(want);
+                     if (index < 0 || !isLitSphereListed(index)) return {false, "No Lit Sphere called '" + want + "'"};
+                 }
+                 const std::string shown = index < 0 ? std::string("Studio") : std::string(litsphereName(index));
+                 auto step = std::make_shared<PartStep>(); // one undo step: each changed Part's material before
+                 step->isLitsphere = true;
+                 step->id = doc.activePartInfo().id;
+                 auto set = [&](Part& s) {
+                     if (s.litsphere == index) return;
+                     step->lit.emplace_back(s.id, s.litsphere);
+                     s.litsphere = index;
+                 };
+                 std::string msg;
+                 if (all) {
+                     for (Part& s : doc.parts) set(s);
+                     msg = index == kLitSphereScene ? std::string("Every Part follows the scene's material") : "Every Part's material: " + shown;
+                 } else {
+                     Part& s = doc.parts[size_t(i)];
+                     set(s);
+                     msg = index == kLitSphereScene ? s.name + " material: the scene's" : s.name + " material: " + shown;
+                 }
+                 if (!step->lit.empty()) {
+                     UndoRecord rec;
+                     rec.label = "Part Material";
+                     rec.part = std::move(step);
+                     doc.undo.push(std::move(rec));
+                     doc.modified = true;
+                 }
+                 return {true, msg};
+             }});
+
     reg.add({"part_glass",
              "Make a Part glass, water or diamond (or ordinary again): how see-through it is, its index of refraction, "
              "the tint it takes on through its thickness and how frosted it is. The view draws the opaque scene behind it "
@@ -1624,10 +1692,11 @@ void registerPartCommands(CommandRegistry& reg) {
                  const std::string texture = carryMergedTexturesNote({&a0, &b0}, merged, argBool(a, "keep_texture", true));
                  for (int k : {i, i + 1}) notePartLevelsDropped(doc, k); // merged at their current levels
                  const std::string name = doc.parts[size_t(i)].name, below = doc.parts[size_t(i + 1)].name;
+                 const std::string material = mergedMaterialNote(doc, {i, i + 1}, i);
                  doc.removePart(i + 1);
                  doc.replaceActiveMesh(std::move(merged));
                  doc.activePartInfo().transform = glm::mat4(1.0f);
-                 return {true, "Merged " + below + " into " + name + " (" + countText(doc.mesh.triangleCount()) + ")" + texture};
+                 return {true, "Merged " + below + " into " + name + " (" + countText(doc.mesh.triangleCount()) + ")" + texture + material};
              }});
 
     reg.add({"part_merge_visible",
@@ -1640,7 +1709,10 @@ void registerPartCommands(CommandRegistry& reg) {
                      if (doc.parts[size_t(i)].visible) visible.push_back(i);
                  if (visible.size() < 2) return {false, "Show at least two Parts to merge"};
                  Mesh merged = mergedVisibleMesh(doc);
-                 merged.frame = doc.partMesh(std::find(visible.begin(), visible.end(), doc.activePart) != visible.end() ? doc.activePart : visible.front()).frame; // (the active Part's frame)
+                 const int lead = std::find(visible.begin(), visible.end(), doc.activePart) != visible.end() ? doc.activePart : visible.front();
+                 merged.frame = doc.partMesh(lead).frame; // (the active Part's frame)
+                 const int litsphere = doc.parts[size_t(lead)].litsphere; // (and its own material, as Merge Down keeps it)
+                 const std::string material = mergedMaterialNote(doc, visible, lead);
                  std::vector<const Mesh*> parts; // as mergedVisibleMesh gathers them
                  std::deque<Mesh> placed;
                  for (int i : visible)
@@ -1651,9 +1723,10 @@ void registerPartCommands(CommandRegistry& reg) {
                  const size_t tris = merged.triangleCount();
                  const int at = visible.front();
                  doc.addPart(std::move(merged), "Merged", true, at);
+                 doc.activePartInfo().litsphere = litsphere;
                  for (auto it = visible.rbegin(); it != visible.rend(); ++it) doc.removePart(*it + 1);
                  return {true, "Merged " + std::to_string(visible.size()) + " Parts into " +
-                                   doc.activePartInfo().name + " (" + countText(tris) + ")" + texture};
+                                   doc.activePartInfo().name + " (" + countText(tris) + ")" + texture + material};
              }});
 
     reg.add({"part_split_groups", "Split the active Part into one Part per face group (not undoable).", {},

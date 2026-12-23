@@ -134,6 +134,7 @@
 //                            can_undo, newer_menu_rows (1 while the menu rows added after 0.13.0 show), level_switches (the Level slider's switches), typing (1 while a slider's number is typed), dirty, splats, show_face groups, show_mask, show_micro, show_mesh, wireframe,
 //                            detached_panels (in windows of their own), flat_shading (the scene's: 1 Flat), gradient_background (1 Gradient, 0 Flat Colour),
 //                            background_r / background_g / background_b (the flat colour, 0-255), part_shading (0 Scene, 1 Smooth, 2 Flat), part_glass (the active Part's transmission), part_glass_ior, part_glass_roughness, glass_drawn, glass_items, glass_thickness, glass_refraction (the scene behind bent: the colour copy was made), glass_refraction_setting (the Performance preference as the view has it), darkest_x@Y,X0,X1 (the window fraction X of the darkest pixel of the last shot's row Y between X0 and X1), row_contrast@Y,X0,X1 (its brightest minus its darkest pixel, 0-255), row_min@Y,X0,X1 (its darkest pixel's brightness),
+//                            material (the scene's Lit Sphere index, -1 Studio), part_material (the active Part's own: -2 the scene's, -1 Studio, else its index),
 //                            custom_lit spheres (Lit Spheres loaded from images), material_custom (1 when the view uses
 //                            one), lit sphere_files (images in the library's Lit Spheres folder),
 //                            support_requests (times Support SculptForge was clicked; never opens a browser in tests),
@@ -370,7 +371,7 @@
 //                            list is named in the log; SF_ID_CONFLICTS_LIST=1 lists them all and goes on). tests/ui/sweep_ids.sfui
 //   action ID                run a registry action as its key, shelf tile or the command palette would
 //   dialog_answer PATH|cancel   what the next file or folder dialog answers (none ever opens from a script:
-//                            NativeDialog.h; PATH relative to the script); values dialogs_requested (dialogs and URLs
+//                            NativeDialog.h; PATH relative to the script, $CWD/... = in the run's folder); values dialogs_requested (dialogs and URLs
 //                            asked for so far), dialog_kind (the last: 0 none, 1 open file, 2 save file, 3 open
 //                            folder, 4 message box, 5 URL)
 //   save_name_sheet DIR|off  saves (Save As, exports) ask their name in the sheet a phone or iPad shows (no system picker there),
@@ -496,6 +497,9 @@
 //   recovery_card            the Welcome back card (after a crash) with made-up details and a picture of the view; its buttons touch no files
 //   crashed                  as a start after a crash: the scene is autosaved, a new sphere replaces it and the card is offered
 //   app_background / app_tick / app_finish   the app's own way to the background, autosave tick and quit (UI tests skip them)
+//   app_ask_quit             as the window's close button: asks about unsaved work, then would close (value quitting; the test runs on)
+//   save_then quit|COMMAND   as Save in that question, at once, and what was to follow it
+//   end_stroke_as_panel      as a panel that ends the stroke itself before its work
 //   app_foreground           as the app coming back to the front (a store build's decision point)
 //   restore_autosave         opens the autosave file, to see what it holds
 //   ui_language CODE         the interface language, as Preferences > Interface sets it (es, ja, zh-TW ...)
@@ -642,7 +646,7 @@ namespace {
 bool hasEditStep(const UndoStack& s) {
     for (size_t k = 0; k < s.undoCount(); ++k) {
         const UndoRecord& r = *s.undoStep(k);
-        const bool listStep = r.part && !r.part->isTransform && !r.part->isArray && !r.part->isGlass && !r.part->isFollow && !r.part->isOrder && !r.mesh &&
+        const bool listStep = r.part && !r.part->isTransform && !r.part->isArray && !r.part->isGlass && !r.part->isLitsphere && !r.part->isFollow && !r.part->isOrder && !r.mesh &&
                               r.positions.empty();
         if (!listStep) return true;
     }
@@ -2035,6 +2039,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "background_r" || name == "background_g" || name == "background_b") // 0-255, display values
         return std::round(app_.renderSettings_.backgroundColor[name.back() == 'r' ? 0 : name.back() == 'g' ? 1 : 2] * 255.0f);
     if (name == "part_shading") return double(int(app_.doc_.activePartInfo().shading));
+    if (name == "part_material") return double(app_.doc_.activePartInfo().litsphere); // -2 the scene's, -1 Studio, else the index
+    if (name == "material") return double(app_.renderSettings_.litsphere);            // the scene's: -1 Studio, else the index
     if (name == "part_glass") return double(app_.doc_.activePartInfo().glass.transmission); // 0 = not glass
     if (name == "part_glass_ior") return double(app_.doc_.activePartInfo().glass.ior);
     if (name == "glass_drawn") return app_.renderer_.glassDrawn() ? 1.0 : 0.0;       // a glass Part was drawn last frame
@@ -2127,6 +2133,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "p27_back_w") return double(ImGui::FindWindowByName("##p27.back") && ImGui::FindWindowByName("##p27.back")->WasActive ? ImGui::FindWindowByName("##p27.back")->Size.x : 0.0f);
     if (name == "layout_autosaved") return app_.layoutKey() == app_.layoutSavedKey_ ? 1.0 : 0.0; // ui.json holds the layout in use
+    if (name == "quitting") return quitAsked_ ? 1.0 : 0.0; // (app_ask_quit's action ran: nothing unsaved, or Save or Don't Save answered)
     if (name == "clean_exit_file") { // written by a quit (app_finish): the next start then offers no restore
         std::error_code ec;
         const std::string p = app_.prefDir_ + "clean_exit";
@@ -3411,6 +3418,8 @@ double Demo::query(const std::string& name, bool& known) const {
     // Strokes on the stroke thread (interactive_strokes on; AsyncStroke.cpp): the stroke now running places its dabs there,
     // and the last one is still being placed (draining) or the thread is busy.
     if (name == "stroke_async") return app_.asyncStroke_ ? 1.0 : 0.0;
+    if (name == "strokes_waiting") return app_.strokesWaiting() || app_.doc_.sculptor.strokeActive() ? 1.0 : 0.0; // (any stroke not on the mesh yet)
+    if (name == "unsaved") return app_.unsaved() ? 1.0 : 0.0;               // (what the title's star shows; dirty: the document alone)
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;
     if (name == "render_tier") return double(int(currentTierConfig().tier)); // 0 Software, 1 Laptop, 2 Workstation (the render profile)
@@ -3732,11 +3741,15 @@ Demo::Reach Demo::reachItem(int line, const std::string& label, ImVec2& to, floa
         else probe.stuck = 0;
         probe.lastY = to.y;
         if (probe.stuck < 6 && probe.notches < 600) {
-            mouseMotion((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
+            // The panel's middle; when that moves nothing, a list there with a scroll of its own has the wheel (the material
+            // grid): off it, towards the panel's edge on the item's side, then the other one, as a person would.
+            const bool below = to.y >= clip.w;
+            const float at = probe.stuck < 2 ? 0.5f : (probe.stuck < 4) == below ? 0.92f : 0.08f;
+            mouseMotion((clip.x + clip.z) * 0.5f, clip.y + (clip.w - clip.y) * at);
             SDL_Event e{};
             e.type = SDL_EVENT_MOUSE_WHEEL;
             e.wheel.windowID = SDL_GetWindowID(app_.window_);
-            e.wheel.y = to.y >= clip.w ? -1.0f : 1.0f;
+            e.wheel.y = below ? -1.0f : 1.0f;
             e.wheel.mouse_x = mouse_.x;
             e.wheel.mouse_y = mouse_.y;
             app_.handleEvent(e);
@@ -3894,7 +3907,7 @@ enum class StepVerb { None,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, AppAskQuit, SaveThen, EndStrokeAsPanel, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
@@ -3983,7 +3996,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"quick_tour_offers", StepVerb::QuickTourOffers},
         {"recovery_card", StepVerb::RecoveryCard}, {"crashed", StepVerb::Crashed},
         {"app_background", StepVerb::AppBackground}, {"app_foreground", StepVerb::AppForeground}, {"app_tick", StepVerb::AppTick},
-        {"app_finish", StepVerb::AppFinish}, {"restore_autosave", StepVerb::RestoreAutosave}, {"ui_language", StepVerb::UiLanguage},
+        {"app_finish", StepVerb::AppFinish}, {"app_ask_quit", StepVerb::AppAskQuit}, {"save_then", StepVerb::SaveThen}, {"end_stroke_as_panel", StepVerb::EndStrokeAsPanel}, {"restore_autosave", StepVerb::RestoreAutosave}, {"ui_language", StepVerb::UiLanguage},
         {"key_nav_speed", StepVerb::KeyNavSpeed},
         {"mouse_orbit_speed", StepVerb::MouseOrbitSpeed},
         {"two_key_window", StepVerb::TwoKeyWindow},
@@ -5532,8 +5545,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!need(1)) return false;
         std::string path;
         if (w[1] != "cancel") {
-            const std::string name = restOf(lineText_, 1);
+            std::string name = restOf(lineText_, 1);
+            const bool here = name.rfind("$CWD/", 0) == 0; // (the test run's own folder, where `run save_project path=x` writes)
+            if (here) name = name.substr(5);
             auto file = std::filesystem::path(std::u8string(name.begin(), name.end()));
+            if (here) file = std::filesystem::current_path() / file;
             if (file.is_relative()) file = std::filesystem::path(std::u8string(scriptDir_.begin(), scriptDir_.end())) / file;
             const auto u8 = file.lexically_normal().u8string();
             path.assign(u8.begin(), u8.end());
@@ -5986,6 +6002,32 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!need(1)) return false;
         run([this, code = w[1]] { app_.setInterfaceLanguage(languageFromCode(code)); });
         wait(0.6f); // (the fonts are built again)
+        break;
+    }
+    case StepVerb::SaveThen: // (Save in the unsaved question, without its frames in between: the stroke is still waiting then)
+        if (!need(1)) return false;
+        run([this, name = w[1]] {
+            quitAsked_ = false;
+            app_.discardAction_ = [this, name] {
+                if (name == "quit") quitAsked_ = true;
+                else app_.runCommand(name, {});
+            };
+            app_.continueAfterSave_ = true;
+            app_.saveProjectTo(app_.doc_.path);
+        });
+        break;
+    case StepVerb::EndStrokeAsPanel: // (what Morph Target > Switch, Quad Remesh and other panels do before their work)
+        run([this] {
+            if (app_.doc_.sculptor.strokeActive()) app_.endStroke();
+        });
+        break;
+    case StepVerb::AppAskQuit: {
+        run([this] {
+            app_.projectTest_ = true;
+            quitAsked_ = false;
+            app_.confirmDiscard([this] { quitAsked_ = true; }); // (App::requestQuit with a note in place of the end: the test goes on)
+            app_.projectTest_ = false;
+        });
         break;
     }
     case StepVerb::RestoreAutosave: {
