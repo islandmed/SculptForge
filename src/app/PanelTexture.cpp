@@ -237,7 +237,7 @@ void App::decimateCopyForAutoUv() {
     autoUvTooDetailed_ = {};
     runCommand("part_duplicate");
     if (!lastCommandOk_) return;
-    runCommand("decimate", {{"triangles", std::to_string(kCopyTriangles)}});
+    runCommand("decimate", {{"triangles", double(kCopyTriangles)}}); // (a number: text reads as the minimum)
     if (lastCommandOk_)
         status_ = "Made a decimated copy: run Auto UV on it, then bake the original's detail onto it";
 }

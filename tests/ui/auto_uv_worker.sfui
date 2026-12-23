@@ -96,6 +96,7 @@ wait 0.2
 click "Texture Image/Decimate a copy"
 wait_value parts == 2 120
 wait_value triangles <= 150000 120
+expect_value triangles > 140000
 expect_value uvs == 0
 expect_status "decimated copy"
 expect_not "Texture Image/Run without time limit"
