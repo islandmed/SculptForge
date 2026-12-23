@@ -56,3 +56,18 @@ expect_value quickmenu_open == 1
 key escape
 expect_value quickmenu_open == 0
 pen_out
+
+# A radial menu on the right button, opened by a driver's right press beside the hovering pen: the flick's release still
+# counts (that press was never dropped, so neither is its release) and the slot runs.
+radial_import data/radial/right_button.json
+pen_enter 0.5 0.5
+pen_move 0.5 0.5 0.1
+mouse_move 0.5 0.5
+click_here right down
+pen_move 0.43 0.5 0.1
+mouse_move 0.43 0.5
+pen_move 0.43 0.5 0.1
+click_here right up
+expect_value radial_open == 0
+expect_value brush_type == 7
+pen_out

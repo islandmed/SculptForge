@@ -460,7 +460,7 @@
 //                            events Windows Ink sends beside the pen's
 //   click_item_twice LABEL DX DY [SLIP [GAP]]  two clicks on the item at DX DY px from its centre: the second GAP seconds (default 0.1)
 //                            after the first and SLIP px to the right of it (the hand drifts, a pen's second tap lands beside the first)
-//   click_here [right]       click where the mouse is (the press and the release, no move)
+//   click_here [right] [down|up]  click where the mouse is (the press and the release, no move); down or up: only that half
 //   mouse_by DX DY           the mouse moves by DX DY pixels from where it is (no button): the S / U pop-up follows it;
 //                            in a Fly flight it is the only step that turns the view (other glides carry no relative motion)
 //   expect_value size_ring_value (the preview's value: Size px, Falloff -1..1, Intensity 0..1)
@@ -7476,9 +7476,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::ClickHere: {
         const int button = w.size() > 1 && w[1] == "right" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
-        run([this, button] {
-            mouseButton(true, button);
-            mouseButton(false, button);
+        const std::string half = !w.empty() && (w.back() == "down" || w.back() == "up") ? w.back() : std::string();
+        run([this, button, half] {
+            if (half != "up") mouseButton(true, button);
+            if (half != "down") mouseButton(false, button);
         });
         wait(0.1f);
         break;
