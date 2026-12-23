@@ -187,6 +187,7 @@ ui_monkey*                  ui
 ui_mode_matrix_*            ui
 ui_*                        ui
 sculptforge_tests_*         unit
+os_video_encoder_mac        io
 figure_pose_bench           mesh
 decimate_valence_ab         mesh
 boolean_bench               mesh

@@ -38,6 +38,8 @@ kept by tree hash and base tree hash in the T0 runner's verdict log: a squash, a
 of the same tree on the same base reuses it (`SF_T0_FRESH=1` runs it again). Known flakes go in
 `tests/quarantine.txt` with an owner, a date and a follow-up task (optionally one case, `[monkey 1064]`: another case of
 the test still blocks, and every quarantined failure names its FAIL lines): they don't block until then, and block again after it.
+The rerun of failed tests has a time limit of its own (`rerun_limit` in `tools/test/run.py`): one that runs out is reported as `timed out on
+the rerun`, and the first failure stands.
 `tools/test/replay_selection.py RESULTS.tsv` (the T0 runner's log of past runs) replays past runs through a selection change before it lands.
 
 ## T0: what can this change break?

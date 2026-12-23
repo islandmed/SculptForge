@@ -132,7 +132,7 @@ def load_tests(build, ctest_args):
         props = {p["name"]: p["value"] for p in t.get("properties", [])}
         tests.append({"name": t["name"], "command": t.get("command", []), "labels": props.get("LABELS", []),
                       "env": props.get("ENVIRONMENT", []), "disabled": bool(props.get("DISABLED")),
-                      "cwd": props.get("WORKING_DIRECTORY", build)})
+                      "cwd": props.get("WORKING_DIRECTORY", build), "timeout": props.get("TIMEOUT")})
     return tests
 
 
@@ -260,6 +260,16 @@ def rerun_args(args):
             keep.append(x)
         i += 1
     return keep
+
+
+RERUN_FLOOR, RERUN_GRACE = 900, 60  # seconds
+
+
+def rerun_limit(names, entry, res, jobs):
+    """Seconds the rerun of these entries may take in all. Per entry twice its first time (at least RERUN_FLOOR: a crash says little
+    about the whole), or its own TIMEOUT if that is less. With `jobs` side by side; over half an hour only if one entry alone may be."""
+    each = [min(max(RERUN_FLOOR, 2 * res[n][1]), entry[n].get("timeout") or float("inf")) for n in names]
+    return min(max(1800, *each), max(*each, sum(each) / max(1, jobs))) + RERUN_GRACE
 
 
 def alone_args(name, args):
@@ -544,7 +554,11 @@ def run_tests(argv=None):
                 whole = [n for n in failed if n not in cases]
                 again = {}
                 if whole:
-                    ctest(build, names_args(whole, args), os.path.join(tmp, "b.xml"))
+                    # A limit from outside, as ctest's own did not hold: on a Mac without its graphics driver a rerun with TIMEOUT 600 sat
+                    # there for 59 minutes, with only ctest itself left (12-22).
+                    limit = rerun_limit(whole, entry, res, parallel_jobs(args))
+                    if ctest(build, names_args(whole, args), os.path.join(tmp, "b.xml"), time.monotonic() + limit) is None:
+                        report(f"timed out on the rerun after {limit:.0f} s, the first failure stands:{named(whole)}")
                     again = results(os.path.join(tmp, "b.xml"))
                     said = outputs(os.path.join(tmp, "b.xml"))
                 for n, red in cases.items():
@@ -974,6 +988,7 @@ def self_test():
         assert load_slow_list(os.path.join(d, "slow.txt")) == {"ui_bake": 40.0, "sculptforge_tests: lion": 50.5}
     self_test_two_steps()
     self_test_cases()
+    self_test_rerun_limit()
     assert parallel_jobs(["-j10"]) == 10 and parallel_jobs(["-C", "Release", "-j", "4"]) == 4 and parallel_jobs([]) == 1
     assert rerun_args(["-C", "Release", "-j", "4", "-L", "ui"]) == ["-C", "Release", "-j", "4"]
     assert rerun_args(["-j10", "-CRelease", "-R", "x"]) == ["-j10", "-CRelease"] and rerun_args(["-j"]) == ["-j"]
@@ -1075,6 +1090,37 @@ sys.exit(1 if red else 0)
             for k in ("BAD", "CRASH", "LOOSE"):
                 os.environ.pop(k, None)
             os.environ.update({k: v for k, v in saved.items() if v is not None})
+
+
+def self_test_rerun_limit():
+    """A rerun that hangs ends at its limit with all it started, and the first failure stands."""
+    import contextlib
+    import io
+    global RERUN_FLOOR, RERUN_GRACE
+    entry = {"shard": {"timeout": None}, "short": {"timeout": 180.0}, "night": {"timeout": 3600.0}}
+    first = {"shard": ("fail", 74.0), "short": ("fail", 2.0), "night": ("fail", 3000.0)}
+    limits = [rerun_limit(n, entry, first, 4) for n in (["shard"], ["short"], ["night"], ["shard", "short"], ["shard"] * 40)]
+    assert limits == [960, 240, 3660, 960, 1860], limits
+    floor, grace = RERUN_FLOOR, RERUN_GRACE
+    saved = {k: os.environ.pop(k, None) for k in ("GITHUB_STEP_SUMMARY", "CI")}
+    with tempfile.TemporaryDirectory() as d:
+        ran, alive, py = (p.replace("\\", "/") for p in (os.path.join(d, "ran"), os.path.join(d, "alive"), sys.executable))
+        body = f"import os, time; again = os.path.exists('{ran}'); open('{ran}', 'w'); again or os._exit(9); time.sleep(8); open('{alive}', 'w')"
+        with open(os.path.join(d, "CTestTestfile.cmake"), "w") as f:
+            f.write(f'add_test(dead_driver "{py}" "-c" [==[{body}]==])\n')
+        said, t0 = io.StringIO(), time.monotonic()
+        try:
+            RERUN_FLOOR, RERUN_GRACE = 2, 0
+            with contextlib.redirect_stdout(said):
+                rc = run_tests(["--build", d, "--budget", "0"])
+        finally:
+            RERUN_FLOOR, RERUN_GRACE = floor, grace
+            os.environ.update({k: v for k, v in saved.items() if v is not None})
+        said = said.getvalue()
+        assert rc == 1 and "timed out on the rerun after 2 s, the first failure stands: (dead_driver)" in said, (rc, said)
+        assert "1 failed" in said and "flaky:" not in said, said
+        time.sleep(max(0.0, 12 - (time.monotonic() - t0)))
+        assert not os.path.exists(alive), "the timed-out rerun's process was left running"
 
 
 def disk_tmp():
