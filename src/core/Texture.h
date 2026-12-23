@@ -93,6 +93,9 @@ struct TextureLayer {
     // A Fill layer whose `rgba` or channels were changed by hand (merge, clear) since its last evaluation, so
     // they can't be computed again from `fill`: undo keeps them like a paint layer's. Not saved.
     bool fillEdited = false;
+    // The UV layout (MeshMapSet::uvKey) of the Mesh Maps `rgba` and the channels were evaluated from, so undo knows
+    // which maps give them again; 0 = not evaluated from maps here (loaded, baking). Not saved.
+    uint64_t fillUvKey = 0;
 };
 
 struct UvTileIndex;   // (Texture.cpp)

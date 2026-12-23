@@ -454,7 +454,10 @@ void evaluateFillLayer(const Mesh& mesh, PaintTexture& tex, int layer, const std
         }
     }, 1, 2);
     l.fill->mapsRevision = ctx.maps ? ctx.maps->revision : 0;
-    if (!tilesIn) l.fillEdited = false;
+    const uint32_t need = fill.mapsNeeded();
+    const uint64_t uvKey = need && ctx.maps && (ctx.maps->kinds & need) == need ? ctx.maps->uvKey : 0;
+    if (!tilesIn) l.fillEdited = false, l.fillUvKey = uvKey;
+    else if (l.fillUvKey != uvKey) l.fillUvKey = 0;
 }
 
 void evaluateFillLayers(const Mesh& mesh, PaintTexture& tex, const std::vector<uint32_t>* tilesIn, bool onlyPainted) {

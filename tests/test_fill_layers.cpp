@@ -319,6 +319,34 @@ TEST(fill_layer_undo_keeps_settings_and_computes_the_texels_again) {
     }
 }
 
+// A UV change leaves the texture without Mesh Maps: undo computes a generator layer from the maps its step kept,
+// gives the same texels and never bakes; also with newer maps baked on the new layout in between.
+TEST(fill_layer_undo_after_a_uv_change_never_bakes) {
+    for (const bool rebake : {false, true}) {
+        Document doc = makeDoc(trenchPart());
+        CommandRegistry reg;
+        auto run = [&](const char* name, const Args& a) {
+            const CommandResult r = reg.execute(doc, name, a);
+            if (!r.ok) std::printf("  %s: %s\n", name, r.message.c_str());
+            CHECK(r.ok);
+        };
+        run("fill_layer", {{"generator", std::string("edge_wear")}, {"color", std::string("#e0e0e8")}, {"breakup", 0.0}});
+        run("fill_layer", {{"action", std::string("set")}, {"color", std::string("#c09050")}});
+        const auto maps = doc.mesh.texture->meshMaps;
+        const std::vector<uint8_t> before = doc.mesh.texture->layers[0].rgba;
+        CHECK(maps != nullptr);
+        run("uv_unwrap", {});
+        CHECK(doc.mesh.texture->layers.empty() || doc.mesh.texture->layers[0].rgba != before);
+        if (rebake) run("fill_layer", {{"generator", std::string("dirt")}, {"name", std::string("Grime")}});
+        for (int i = rebake ? 2 : 1; i > 0; --i) run("undo", {});
+        CHECK(doc.mesh.texture->layers[0].rgba == before);
+        CHECK(doc.mesh.texture->meshMaps == maps); // (the very maps: nothing was baked)
+        run("undo", {}), run("redo", {});
+        CHECK(doc.mesh.texture->layers[0].rgba == before);
+        CHECK(doc.mesh.texture->meshMaps == maps);
+    }
+}
+
 TEST(material_recipes_are_data_and_wear_the_model) {
     const auto& list = builtinMaterialRecipes();
     CHECK(list.size() == 10); // (6 Fill-layer recipes, 4 glass looks: Clear Glass, Water, Diamond, Frosted Glass)

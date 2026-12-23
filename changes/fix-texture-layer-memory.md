@@ -9,4 +9,5 @@ testers:
     every change look the same as before.
   - Any OS: paint on a Fill layer's mask, merge a layer into a Fill layer, delete a layer, then undo each.
 ---
-Undo of a Fill layer edit now re-evaluates the layer (about the time of the edit itself) instead of copying texels.
+Undo of a Fill layer edit now re-evaluates the layer instead of copying texels. A generator layer is evaluated from
+the current Mesh Maps: after sculpting and a new bake, undoing an older edit shows today's wear, not the old one.
