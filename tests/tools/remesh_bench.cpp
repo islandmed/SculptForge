@@ -4,9 +4,10 @@
 // sf_remesh_bench: times every remesh path at the UI defaults on spheres of a given size (tests/perf,
 // docs/testing-flow.md).
 //   sf_remesh_bench [--runs N] [--tris 1000,10000,...] [--paths qr2,legacy,voxel] [--bumpy] [--shape
-//   sphere|cube|torus|horn|creased|starter:<id>]
+//   sphere|cube|torus|horn|creased|starter:<id>|file:<project>]
 //                   [--target Q] [--voxel-res R] [--cancel-after MS] [--noise A] [--holes N] [--detail KIND]
 //                   [--symmetry x|y|z]
+// --shape file:<project>: the biggest Part of a saved project, as it is (--tris only names the row).
 // --noise A: every vertex moved along its normal by up to A x the bounding-box diagonal (scan or pore-like grain);
 // --holes N: N round holes punched through the surface (open boundaries, as a sculpt with deleted faces).
 // --detail KIND: a whole-surface detail_pass (pores, skin, wrinkles, scales, scars), as a finished sculpt has.
@@ -21,6 +22,7 @@
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/Primitives.h"
+#include "core/Project.h"
 #include "core/QRemesh.h"
 #include "core/StarterMeshes.h"
 #include "core/Voxel.h"
@@ -55,6 +57,18 @@ double ms(Clock::time_point a, Clock::time_point b) { return std::chrono::durati
 // cube: hard edges and corners (feature lines); torus: genus one; horn: long, flat and thin-tipped; starter:<id>: a starter mesh's biggest part (real
 // sculpt forms: bust, heads, hand), divided until it has about `tris` triangles.
 Mesh sphere(size_t tris, bool bumpy, const std::string& shape) {
+    if (shape.rfind("file:", 0) == 0) { // a saved project's biggest Part as it is (--tris is ignored)
+        Document d;
+        std::string error;
+        Mesh best;
+        if (!loadProject(shape.substr(5), d, error)) {
+            std::fprintf(stderr, "cannot open %s: %s\n", shape.substr(5).c_str(), error.c_str());
+            return best;
+        }
+        for (int i = 0; i < d.partCount(); ++i)
+            if (d.partMesh(i).triangleCount() > best.triangleCount()) best = d.partMesh(i);
+        return best;
+    }
     if (shape.rfind("starter:", 0) == 0) {
         const StarterMesh* starter = findStarterMesh(shape.substr(8));
         Mesh best;
@@ -265,6 +279,10 @@ static int runBench(int argc, char** argv) {
     for (long n : sizes) {
         Mesh src = creased ? creases.mesh : noise > 0.0f || holes > 0 ? roughen(sphere(size_t(n), bumpy, shape), noise, holes)
                                              : sphere(size_t(n), bumpy, shape);
+        if (src.triangleCount() == 0) {
+            std::fprintf(stderr, "no input mesh for --shape %s\n", shape.c_str());
+            return 2;
+        }
         if (!creased && !detail.empty()) src = withDetail(src, detail);
         if (const char* path =
                 std::getenv("SF_BENCH_SOURCE")) { // SF_BENCH_SOURCE=<file>: the input as OBJ (to open it in the app)

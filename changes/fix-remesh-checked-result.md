@@ -4,16 +4,33 @@ fixed: **Quad Remesh** no longer hands over a torn mesh as if all were well. At 
   Each result is now counted against the sculpt (loose pieces, holes the model doesn't have, folds, poles, distance); a
   torn Quad Remesh 2 result goes to the Legacy method and the better of the two stays. When both are torn the Part is
   left exactly as it was and the status line says what happened and what helps (Symmetry, or a lower Target). The Target
-  itself is never changed for you. Under 50,000 quads a piece the better result is kept and the status line names any
-  tears.
+  itself is never changed for you. A whole result with far too many poles is redone the same way and the one with fewer
+  poles stays. Under 50,000 quads a piece the result and the time are as before; the status line names loose pieces or
+  leftover open edges if there are any. Where a result is redone, the remesh takes about the time of both methods.
 testers:
   - A head sculpt of about 2M triangles, Symmetry OFF: Tool > Remesh > Quad Remesh at 200,000 and at 400,000 quads. One
     whole mesh, no loose bits (Tool > Geometry > Find Problems), the status line says the legacy method stood in.
   - The same at 750,000 quads: either a whole mesh, or the Part is unchanged with a message that names Symmetry or a
     lower Target; Undo has no new step.
-  - The same head with Symmetry on at 50,000 to 400,000 quads: the result and the time are as before.
+  - Any model at 30,000 to 40,000 quads: the result and the time are as before.
 ---
 Cause: Quad Remesh 2's map tears above ~100k-200k quads a piece; the tear test ran only for symmetric pieces, so a
 "manifold but torn" result of a plain head was kept. Also: from 100,000 quads a piece a non-manifold first try goes to
 Legacy at once (the two finer tries never came out whole there).
-Numbers: PC run pending (the first run's check was too strict; rows will be added here before READY).
+Numbers (PC, 6 threads, one run each, the PC shared with another job so times are rough; counts are by the check):
+| Input -> Target | Quad Remesh 2's result | Kept | Time |
+|---|---|---|---|
+| head 2.16M -> 100k | 33 stray open edges, 10,128 poles | Legacy, whole | 61 s |
+| head 2.16M -> 200k | 74 loose pieces, 644 stray open edges | Legacy, whole | 126 s |
+| head 2.16M -> 400k | 11,449 loose pieces | Legacy, whole | 163 s |
+| head 2.16M -> 750k | 11,605 loose pieces | nothing: Legacy torn too (317 loose pieces), Part unchanged | - |
+| bust 2.7M -> 200k / 400k | 58 / 11,218 loose pieces | Legacy, whole | 102 / 120 s |
+| head 2.16M, Symmetry -> 200k | 1 loose piece, 23 stray open edges | Legacy, whole | 42 s |
+| body 1.7M -> 200k | 16 loose pieces, 492 stray open edges | Legacy, whole | 72 s |
+| body 1.7M, Symmetry -> 400k / 750k | 24 / 5,410 loose pieces | Legacy, whole | 56 / 59 s |
+| bumpy sphere 2M -> 200k | whole, 23,479 poles | Legacy, 2,084 poles | 27 s |
+| bumpy sphere 2M -> 400k, 5M -> 1M | 350 / 18,257 loose pieces | Legacy, whole | 37 / 108 s |
+| head 2.16M -> 30k, bust 2.7M -> 40k | as before | as before | 21 / 30 s |
+Every kept result: 0 new open edges. Two real bug-report sculpts (about 210k triangles each, laptop): 30k as before
+(3 s); 100k and 200k redone with Legacy, whole (12-13 s and 23 s). No dense (1M+) member sculpt was tested; the dense
+rows are starter and generated models.
