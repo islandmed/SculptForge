@@ -21,6 +21,15 @@ expect_value parts == 1
 expect_value visible_parts == 1
 wait 0.2
 expect_value import_put_away == 0
+# The view goes back with it: framed on a 0.2 unit model it would be inside the sphere that just came back.
+expect_value camera_distance > 2
+run redo
+expect_value camera_distance < 1.5
+run redo
+expect_value camera_distance > 2
+run undo
+run undo
+expect_value camera_distance > 2
 
 # Far larger.
 run new_sphere subdivisions=4
@@ -63,9 +72,24 @@ expect_value part_x > 1.2
 run undo
 expect_value visible_parts == 1
 expect_value part_x < 0.2
+expect_value camera_distance < 1.5
 run undo
 expect_value parts == 1
 expect_value visible_parts == 1
+expect_value camera_distance > 2
+
+# Two imports, taken back one by one: each gives back the view from before it.
+run new_sphere subdivisions=4
+choose_file append data/import_print.stl
+wait 0.3
+click "Keep real size##importfit"
+choose_file append data/import_giant.stl
+wait 0.3
+run undo
+expect_value camera_distance < 1.5
+run undo
+expect_value parts == 1
+expect_value camera_distance > 2
 
 # A script or AI tool appending is as before: nothing hidden, nothing asked.
 run new_sphere subdivisions=4

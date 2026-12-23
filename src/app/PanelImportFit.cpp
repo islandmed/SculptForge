@@ -16,6 +16,7 @@
 
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace sf {
@@ -76,11 +77,16 @@ void App::appendModelFile(const std::string& path, Args args) {
         old.expand(b.max);
     }
     const bool startSphere = startSphereUntouched();
+    const Camera view = camera_;
 
     UndoBatchScope batch(true);
     runCommand("part_append", args);
     if (!lastCommandOk_) return;
     importFit_ = {};
+    // (an import that was undone cannot come back once something new is done, and its ids may be used again)
+    const std::vector<int> stages = importStages();
+    for (size_t i = stages.size(); i-- > 0;)
+        if (stages[i] == 0) importViews_.erase(importViews_.begin() + long(i));
 
     std::vector<int> added;
     AABB fresh;
@@ -136,6 +142,41 @@ void App::appendModelFile(const std::string& path, Args args) {
     importFit_.oldCentre = old.center();
     importFit_.oldMaxX = old.max.x;
     importFit_.offer = farSize;
+    importViews_.push_back({importFit_.added, view, newSide});
+    if (importViews_.size() > 16) importViews_.erase(importViews_.begin());
+}
+
+AABB App::partsBounds(const std::vector<uint32_t>& ids) const {
+    AABB b;
+    for (int i = 0; i < doc_.partCount(); ++i) {
+        if (std::find(ids.begin(), ids.end(), doc_.parts[size_t(i)].id) == ids.end()) continue;
+        const AABB part = doc_.partBounds(i);
+        if (!part.valid()) continue;
+        b.expand(part.min);
+        b.expand(part.max);
+    }
+    return b;
+}
+
+std::vector<int> App::importStages() const {
+    std::vector<int> out;
+    for (const ImportView& v : importViews_) {
+        const AABB b = partsBounds(v.added);
+        out.push_back(!b.valid() ? 0 : std::abs(largestSide(b) - v.newSide) <= v.newSide * 0.01f ? 1 : 2);
+    }
+    return out;
+}
+
+// After an undo or redo: an import taken back gives the old view back, and so on the way forward again.
+void App::followImportUndo(const std::vector<int>& was) {
+    const std::vector<int> now = importStages();
+    for (size_t i = 0; i < was.size() && i < now.size(); ++i) {
+        if (now[i] == was[i]) continue;
+        if (now[i] == 0)
+            camera_ = importViews_[i].before;
+        else
+            frameView(now[i] == 1 ? partsBounds(importViews_[i].added) : sceneBounds());
+    }
 }
 
 bool App::startSphereUntouched() const {

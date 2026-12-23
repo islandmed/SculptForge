@@ -3353,6 +3353,15 @@ public:
         bool sphere = false, offer = false; // the start sphere stepped aside; Scale to fit is on offer
     };
     ImportFit importFit_;
+    struct ImportView { // the view follows undo / redo of such an import: never left inside a sphere that came back
+        std::vector<uint32_t> added;
+        Camera before;
+        float newSide = 0.0f;
+    };
+    std::vector<ImportView> importViews_; // oldest first
+    std::vector<int> importStages() const; // one per importViews_: 0 undone, 1 at its real size, 2 resized
+    void followImportUndo(const std::vector<int>& was);
+    AABB partsBounds(const std::vector<uint32_t>& ids) const;
     uint32_t startSphereId_ = 0;       // the sphere new_sphere made, and its history then: untouched while both hold
     uint64_t startSphereRevision_ = 0;
     bool startSphereUntouched() const;
