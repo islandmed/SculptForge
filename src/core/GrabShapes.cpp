@@ -454,6 +454,7 @@ void Sculptor::shapeMove(Mesh& mesh) {
     size_t begin = 0, copy = 0;
     for (const auto& run : grabMirrors_) {
         const SymCopy& m = grabCopies_[copy++];
+        const glm::vec3 driftDir = m.dir(driftDir_); // (Drift is mirrored with its copy)
         poolFor(run.first - begin, [&](size_t first, size_t last) { // (a copy holds a vertex once: no two threads share a slot)
             for (size_t i = begin + first; i < begin + last; ++i) {
                 const uint32_t slot = grabSlot_[i];
@@ -473,7 +474,9 @@ void Sculptor::shapeMove(Mesh& mesh) {
                     d = drag + turn * lever - lever;
                 }
                 const double w4 = double(w) * w * double(w) * w;
-                grabSum_[slot] += glm::dvec3(m.dir(d)) * (w4 * w);
+                glm::vec3 moved = m.dir(d);
+                if (driftAmount_ > 0.0f) moved += driftSlide(moved, grabNormals_[slot], driftDir, driftAmount_);
+                grabSum_[slot] += glm::dvec3(moved) * (w4 * w);
                 grabDen_[slot] += w4;
             }
         }, 4096);
@@ -488,7 +491,6 @@ void Sculptor::shapeMove(Mesh& mesh) {
             if (grabKeep_[i] <= 0.0f) continue;
             glm::vec3 d(0.0f);
             if (grabDen_[i] > 0.0) d = glm::vec3(grabSum_[i] / grabDen_[i]) * grabKeep_[i];
-            if (driftAmount_ > 0.0f) d += driftSlide(d, grabNormals_[i], driftDir_, driftAmount_);
             mesh.positions[grabAll_[i]] = grabBase_[i] + d;
         }
     }, 4096);

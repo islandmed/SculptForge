@@ -1582,6 +1582,15 @@ private:
     BrushExtras extra_;      // the live brush's own (BrushToolSettings::extra)
     float grabPeak_ = 0.0f;
     bool edgeReachShown_ = false; // the hover preview is up (UI tests)
+    // The last hover search and what it was made for (two rays through the view, reach, mesh): the search casts
+    // hundreds of rays, so a still pointer over empty space doesn't repeat it every frame.
+    struct EdgeReachHover {
+        std::array<float, 13> view{};
+        uint64_t revision = 0;
+        size_t vertices = 0;
+        glm::vec2 offset{0.0f};
+        bool found = false, valid = false;
+    } edgeReachHover_;
     bool captureMouseDown(float x, float y); // true while Capture from view is armed (it takes the drag)
     void captureMouseMove(float x, float y);
     void captureMouseUp();

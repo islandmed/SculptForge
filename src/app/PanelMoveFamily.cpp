@@ -31,9 +31,22 @@ void App::drawEdgeReachPreview(ImDrawList* dl, const ImVec2& c) {
     edgeReachShown_ = false;
     RayHit hit;
     glm::vec2 offset;
-    if (drag_ != Drag::None || (inputMods() & (SDL_KMOD_ALT | SDL_KMOD_CTRL | SDL_KMOD_SHIFT)) || pick(c.x, c.y, hit) ||
-        !edgeReachPick(c.x, c.y, hit, offset))
-        return;
+    if (drag_ != Drag::None || (inputMods() & (SDL_KMOD_ALT | SDL_KMOD_CTRL | SDL_KMOD_SHIFT)) || pick(c.x, c.y, hit)) return;
+    if (!reaches(activeBrush()) || activeRecipe() || paintMode_ || faceGroupMode_ || !insertType_.empty() || previewLod_ >= 0) return;
+    EdgeReachHover now;
+    glm::vec3 o0, d0, o1, d1; // (the pointer's ray and one beside it: the camera, the Part's place and the pointer)
+    partRay(c.x, c.y, o0, d0);
+    partRay(c.x + 100.0f, c.y + 100.0f, o1, d1);
+    now.view = {o0.x, o0.y, o0.z, d0.x, d0.y, d0.z, o1.x - o0.x, o1.y - o0.y, o1.z - o0.z, d1.x, d1.y, d1.z, extra_.edgeReach * radiusPx_};
+    now.revision = doc_.undo.revision(), now.vertices = doc_.mesh.vertexCount();
+    EdgeReachHover& last = edgeReachHover_;
+    if (!last.valid || last.view != now.view || last.revision != now.revision || last.vertices != now.vertices) {
+        now.found = edgeReachPick(c.x, c.y, hit, now.offset);
+        now.valid = true;
+        last = now;
+    }
+    if (!last.found) return;
+    offset = last.offset;
     edgeReachShown_ = true;
     const ImVec2 at(c.x + offset.x, c.y + offset.y);
     dl->AddCircle(c, extra_.edgeReach * radiusPx_, IM_COL32(255, 255, 255, 60), 48, 1.0f);

@@ -3323,6 +3323,7 @@ void Sculptor::dabRecipe(Mesh& mesh, BVH& bvh, const BrushRecipe& recipe, const 
     dabLeaves_.clear();
     lastLazyLeaves_.clear();
     const std::vector<SymCopy> all = copies(sym);
+    const glm::vec3 driftBase = driftDir_;
     crispCopies_ = all; // (a crisp cut shares each vertex out among the copies: dabRecipeSingle)
     crispCopyCenters_.clear();
     for (const SymCopy& m : all) crispCopyCenters_.push_back(m.point(base.center));
@@ -3344,6 +3345,7 @@ void Sculptor::dabRecipe(Mesh& mesh, BVH& bvh, const BrushRecipe& recipe, const 
         frameWanted_ = m.identity(); // (the unmirrored pass records lastFrame)
         const DabParams mp = m.identity() ? base : transformed(base, m);
         dabCopy_ = k;
+        driftDir_ = m.dir(driftBase);
         dabRecipeSingle(mesh, bvh, recipe, mp, k, m);
     }
     dupWeight_ = 1.0f;
@@ -4084,8 +4086,10 @@ void Sculptor::grabMove(Mesh& mesh, const glm::vec3& delta) {
     if (dynTopo_.active()) { // (the remesher records each touch: the moves one by one)
         // One mirror after another (a vertex may be in two), each in parallel.
         size_t begin = 0;
+        const glm::vec3 driftBase = driftDir_;
         for (const auto& [end, m] : grabMirrors_) {
             const glm::vec3 dm = m * delta;
+            driftDir_ = m * driftBase; // (Drift is mirrored with its copy)
             scratch_.resize(end - begin);
             poolFor(end - begin, [&](size_t b, size_t e) {
                 for (size_t i = b; i < e; ++i) scratch_[i] = dm * grabWeights_[begin + i];
@@ -4094,6 +4098,7 @@ void Sculptor::grabMove(Mesh& mesh, const glm::vec3& delta) {
             displaceAll(mesh, std::span(grabVerts_).subspan(begin, end - begin), scratch_);
             begin = end;
         }
+        driftDir_ = driftBase;
     } else {
         // Each vertex from where it was at the press by its weight times the whole move so far (grabTotal_): one
         // call per pointer sample or one per frame (grabMoves) leaves the same bits, in time for the region alone.
@@ -4104,14 +4109,14 @@ void Sculptor::grabMove(Mesh& mesh, const glm::vec3& delta) {
         const float weight = mesh.layerTargetWeight(layer_);
         size_t begin = 0;
         for (const auto& [end, m] : grabMirrors_) { // one mirror after another: a vertex in two takes both, in order
-            const glm::vec3 dm = m * grabTotal_;
+            const glm::vec3 dm = m * grabTotal_, driftDir = m * driftDir_; // (Drift is mirrored with its copy)
             poolFor(end - begin, [&](size_t b, size_t e) {
                 for (size_t i = begin + b; i < begin + e; ++i) {
                     const float k = grabInfluence_[i];
                     if (k <= 0.0f) continue;
                     const uint32_t v = grabVerts_[i];
                     glm::vec3 dk = (dm * grabWeights_[i]) * k;
-                    if (driftAmount_ > 0.0f) dk += driftSlide(dk, grabNormals_[i], driftDir_, driftAmount_);
+                    if (driftAmount_ > 0.0f) dk += driftSlide(dk, grabNormals_[i], driftDir, driftAmount_);
                     if (grabFirst_[i]) {
                         mesh.positions[v] = grabStart_[i] + dk;
                         if (layered) target[v] = grabStartTarget_[i] + dk / weight;

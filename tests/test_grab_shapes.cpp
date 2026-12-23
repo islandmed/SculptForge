@@ -4,6 +4,7 @@
 // What Bend, Rigid Carry, Edge reach and Drift promise (core/GrabShapes.h).
 #include "GeomInvariants.h"
 
+#include "core/BrushRecipe.h"
 #include "core/Commands.h"
 #include "core/GrabShapes.h"
 #include "core/PathStroke.h"
@@ -419,6 +420,25 @@ TEST(drift_slides_down_over_the_surface) {
     }
     const Document both = run(0.5f, Symmetry{true, false, false}, BrushType::Standard);
     CHECK(symmetryError(both.mesh, mirrorMapX(denseSphereFixture().mesh)) < 2e-4f);
+}
+
+TEST(drift_is_mirrored) { // a sideways Drift slides each copy its own way, not both the same world way
+    const std::vector<uint32_t> mirror = mirrorMapX(denseSphereFixture().mesh);
+    constexpr Symmetry x{true, false, false};
+    DabParams p = press(glm::normalize(glm::vec3(0.5f, 0.0f, 0.87f)), 0.25f);
+    p.drift = 0.5f, p.driftDir = {1.0f, 0.0f, 0.0f};
+    for (const BrushType type : {BrushType::Move, BrushType::Bend, BrushType::Carry}) {
+        Document d = denseSphere();
+        drag(d, type, p, {0.02f, 0.08f, 0.0f}, x);
+        CHECK(symmetryError(d.mesh, mirror) < 2e-4f);
+    }
+    Document d = denseSphere();
+    d.sculptor.beginStroke(d.mesh, "Drift");
+    d.sculptor.holdTopology();
+    d.sculptor.dab(d.mesh, d.bvh, BrushType::Standard, p, x);
+    d.sculptor.dabRecipe(d.mesh, d.bvh, BrushRecipe{}, p, x);
+    d.sculptor.endStroke();
+    CHECK(symmetryError(d.mesh, mirror) < 2e-4f);
 }
 
 TEST(bend_carries_the_whole_limb_whatever_the_brush_size) {
