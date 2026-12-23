@@ -65,6 +65,14 @@ uint64_t shapeHash(const Document& doc, int curvePart) {
     return h.h;
 }
 
+// Where Part `i`'s history stands: a stroke, a mask, paint or a command each leave a step there.
+uint64_t historyMark(const Document& doc, int i) {
+    const UndoStack& u = doc.checkedOut(i) ? doc.undo : doc.parts[size_t(i)].data->undo;
+    Hasher h;
+    h.add(doc.historyEpoch), h.add(u.topSeq()), h.add(u.redoCount()), h.add(u.redoCount() ? u.redoStep(0)->seq : uint64_t(0));
+    return h.h;
+}
+
 bool isKeptCurve(const Document& doc, int i) {
     return i >= 0 && i < doc.partCount() && !doc.partMesh(i).tube.empty() && doc.partMesh(i).tube.curve;
 }
@@ -355,13 +363,19 @@ int tubeSourceRefresh(Document& doc, bool dragging) {
             continue;
         }
         if (!s.follow) continue;
+        const uint64_t fp = shapeHash(doc, k);
+        const bool preview = dragging;
+        const bool stale = !(fp == s.fingerprint || (preview && (fp ^ 1) == s.fingerprint));
+        // This runs every frame, and builtHash reads the whole mesh: look for hand edits only when the Part's history moved,
+        // and always before sweeping over the tube.
+        const uint64_t mark = historyMark(doc, i);
+        if (!stale && mark == s.seen) continue;
         if (builtHash(m) != s.meshHash) { // sculpted or painted: it is the user's now (Edit curve still goes back)
             m.tubeSource.follow = false;
             continue;
         }
-        const uint64_t fp = shapeHash(doc, k);
-        const bool preview = dragging;
-        if (fp == s.fingerprint || (preview && (fp ^ 1) == s.fingerprint)) continue;
+        m.tubeSource.seen = mark;
+        if (!stale) continue;
         Mesh fresh = sweepFrom(doc.partMesh(k).tube, s, preview);
         if (fresh.triangleCount() == 0) continue; // (a curve too long or fine for now: the tube waits)
         seal(fresh, s, preview ? fp ^ 1 : fp);

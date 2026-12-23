@@ -169,6 +169,7 @@ struct TubeSourceLink {
     bool follow = false;
     uint64_t fingerprint = 0;
     uint64_t meshHash = 0;
+    uint64_t seen = 0; // where the Part's history stood when the refresh last looked for hand edits (not saved)
     bool active() const { return curve != 0; }
 };
 

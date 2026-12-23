@@ -553,6 +553,25 @@ TEST(tube_source_invariant_the_tube_follows_dragged_handles_also_when_turned) {
     CHECK(worst < 0.5f * carried.points[0].radius);
 }
 
+// Invariant: the every-frame refresh reads a tube's mesh only after its Part's history moved or before sweeping over it
+// (a 1M-triangle tube must not be hashed each frame), and a hand edit is still never swept over.
+TEST(tube_source_invariant_an_idle_refresh_does_not_read_the_mesh) {
+    Document doc;
+    CommandRegistry reg;
+    addTube(doc, reg, "0,0,0 1,1,0 2,0,0", "T");
+    CHECK(reg.execute(doc, "tube_bake").ok);
+    CHECK_EQ(tubeSourceRefresh(doc), 0);
+    doc.mesh.positions[0] += vec3(0.0f, 0.2f, 0.0f); // (no history step: an idle frame does not look)
+    const std::vector<vec3> edited = doc.mesh.positions;
+    CHECK_EQ(tubeSourceRefresh(doc), 0);
+    CHECK(doc.mesh.tubeSource.follow);
+    const int curve = doc.partIndex(doc.mesh.tubeSource.curve);
+    doc.partMesh(curve).tube.points[1].position.y += 0.5f; // (the curve changed: looked at before any sweep)
+    CHECK_EQ(tubeSourceRefresh(doc), 0);
+    CHECK(!doc.mesh.tubeSource.follow);
+    CHECK(doc.mesh.positions == edited);
+}
+
 // Invariant: a limb anywhere along the drawn line is found, and a line that crosses nothing makes nothing.
 TEST(tube_ring_invariant_the_whole_line_is_tested) {
     const float length = 600.0f;
