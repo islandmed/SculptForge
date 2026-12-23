@@ -1,5 +1,6 @@
 ---
 whats_new: **Voxel Remesh keeps your sculpt smooth**: Clay and other strokes no longer come out grainy after a remesh.
+tour: none (same Voxel Remesh controls, a smoother result; no slide changes)
 fixed: **Voxel Remesh** (Tool > Remesh, #193): areas laid in with Clay came out grainy. The tiny facets a stroke leaves in the mesh
   (invisible under smooth shading) were sampled by the grid and showed up as blotches; the distance field is now low-passed
   where the surface is smooth, keeping tips, creases and thin parts sharp, and the volume is held (0.02% or less). A remesh with
