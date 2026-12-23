@@ -4949,6 +4949,7 @@ void App::drawUi() {
     }
     pollAlphaFile();
     BrushAlpha::finishCreature(doc_.brushAlpha, false); // a Creature Skin alpha made in the background since the pick
+    if (BrushAlpha::takeMakeFailure()) toastInViewport(tr("Not enough free memory"), 6.0);
     pollStencilFile();
     pollReferenceFiles();
     keepAlphaOptions();  // Roll and the other alpha options stay with a kept picture

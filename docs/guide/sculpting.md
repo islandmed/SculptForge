@@ -710,6 +710,29 @@ levels](micro-levels.md) too, with every stroke type including Drag Stamp.
 All of them are made by SculptForge itself the first time they're needed (no image files are downloaded or
 shipped). They show in the alpha picker and in the Library's **Alpha** tab (`brush_set_alpha name=cracks`).
 
+### The alpha library
+
+After the basics above come 249 more, drawn by SculptForge at 1024 x 1024 with full 16-bit-grade smoothness. The
+picker and the Library's **Alpha** tab group them under family headings:
+
+| Family | What is in it |
+|---|---|
+| **Basics** | Round falloffs from soft to hard, flat discs, domes, polygons, rings, bars and crescents. |
+| **Skin** | Fine and coarse pores, bumps, wrinkles, crow's feet, folds and scars. |
+| **Scales** | Lizard, snake, fish and dragon scales, plates, spikes and shells. |
+| **Fabric & Leather** | Weaves, denim, knits, cables, mesh, quilting, ribbing and leather grain. |
+| **Hard Surface** | Panels, rivets, bolts, screws, vents, grilles, hex and honeycomb, tread plate and tyre tread, knurling, circuits. |
+| **Nature** | Bark, wood grain, rock and cracks, sand ripples, pebbles, moss, leaves, feathers, fur and coral. |
+| **Ornament** | Rope, chain, braids, interlaced knots, scrolls, filigree, rosettes and bead work. |
+| **Noise** | Smooth, ridged and cell noises, craters, speckle, erosion and terraces. |
+| **Symbols** | Simple shapes, digits and letters to stamp. |
+| **Roll Tiles** | Strips that repeat end to end for the **Roll** option: zip, stitches, weld bead, rope, chain and borders. |
+
+- **Search:** type a name ("denim") or a family ("scales") in **Filter alphas**.
+- **Favourites:** right-click an alpha and choose **Add to favourites**. They move to a **Favourites** group at the top.
+- Skin, scale, fabric and most pattern alphas repeat without a seam, so **Tile** makes them finer with no join.
+- Each one is made the first time you pick it, in the background; nothing is downloaded.
+
 ### Creature Skin alphas
 
 Sixteen high-resolution alphas (2048 x 2048) for close-up creature and skin detail on [micro levels](micro-levels.md).
