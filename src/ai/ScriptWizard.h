@@ -11,6 +11,7 @@
 #include "core/Commands.h"
 
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,7 @@ bool providerReady(const AiSettings& s);
 // The first-use notice's target: the Brush Lab's host (one Allow covers both), saying what this sends.
 SendTarget target(const AiSettings& s);
 
+const std::set<std::string>& localCommands(); // the commands a local provider is told about
 // Fixed text: the scripting API and the built-in commands. Takes no scene, no paths, no live command registry, so no
 // plugin's or user's names can get into it. COMPACT (a model on this computer, often with a small context): names only.
 std::string systemPrompt(bool compact);

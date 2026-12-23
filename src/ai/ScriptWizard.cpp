@@ -404,6 +404,18 @@ SendTarget target(const AiSettings& s) {
     return t;
 }
 
+// A local model's context is small (Ollama's default is 4096 tokens, reply included): the modelling commands only.
+const std::set<std::string>& localCommands() {
+    static const std::set<std::string> kLocal = {
+        "new_sphere", "new_plane", "part_append", "part_list", "part_select", "part_duplicate", "part_delete", "part_rename",
+        "part_visibility", "part_mirror_copy", "part_merge_visible", "part_array", "boolean_parts", "transform",
+        "center_on_origin", "drop_to_floor", "remesh", "subdivide", "decimate", "close_holes", "mirror_and_weld", "solidify",
+        "extract", "deform_smooth", "deform_balloon", "deform_bend", "deform_twist", "deform_taper", "deform_scale",
+        "deform_flatten", "noise_apply", "mask_clear", "mask_all", "mask_invert", "mask_blur", "mask_by_facing",
+        "mask_by_noise", "show_all", "paint_fill", "paint_gradient", "paint_clear", "mesh_info"};
+    return kLocal;
+}
+
 std::string systemPrompt(bool compact) {
     std::string p =
         "You write Python scripts for SculptForge, a digital sculpting app. The script runs inside the app against the "
@@ -433,19 +445,12 @@ std::string systemPrompt(bool compact) {
         "part_append's size is relative to the largest Part. new_sphere and new_plane replace the whole scene: only when "
         "asked to start over.\n\n"
         "Commands:\n";
-    // A local model's context is small (Ollama's default is 4096 tokens, reply included): the modelling commands only.
-    static const std::set<std::string> kLocal = {
-        "new_sphere", "new_plane", "part_append", "part_list", "part_select", "part_duplicate", "part_delete", "part_rename",
-        "part_visibility", "part_mirror_copy", "part_merge_visible", "part_array", "boolean_parts", "transform",
-        "center_on_origin", "drop_to_floor", "remesh", "subdivide", "decimate", "close_holes", "mirror_and_weld", "solidify",
-        "extract", "deform_smooth", "deform_balloon", "deform_bend", "deform_twist", "deform_taper", "deform_scale",
-        "deform_flatten", "noise_apply", "mask_clear", "mask_all", "mask_invert", "mask_blur", "mask_by_facing",
-        "mask_by_noise", "show_all", "paint_fill", "paint_gradient", "paint_clear", "mesh_info"};
+    const std::set<std::string>& local = localCommands();
     const CommandRegistry builtin; // never the app's: no plugin's or user's names
     for (const Command& c : builtin.all()) {
         if (c.name.rfind("ui_", 0) == 0 || c.name.rfind("plugin_", 0) == 0 || c.name.rfind("pack_", 0) == 0 || c.name == "ai_features")
             continue;
-        if (compact && !kLocal.count(c.name)) continue;
+        if (compact && !local.count(c.name)) continue;
         p += c.name + "(";
         for (size_t i = 0; i < c.params.size(); ++i) p += (i ? ", " : "") + c.params[i].name;
         p += ")";
@@ -497,6 +502,26 @@ void addRequest(std::vector<ChatMessage>& history, std::string& replied, std::st
     history.push_back({ChatMessage::Role::User, followUp(words, shown, replied), words});
 }
 
+namespace {
+// A small model often leaves the setup lines out: they are added where the artist reads them.
+void addSetupLines(std::string& code) {
+    const bool usesDoc = code.find("doc.") != std::string::npos && code.find("doc =") == std::string::npos &&
+                         code.find("doc=") == std::string::npos;
+    const std::string import = "import sculptforge as sf";
+    size_t at = code.find(import);
+    while (at != std::string::npos && at != 0 && code[at - 1] != '\n') at = code.find(import, at + 1); // a line of its own
+    if (at == std::string::npos) {
+        if (usesDoc) code = "doc = sf.document()\n" + code;
+        if (usesDoc || code.find("sf.") != std::string::npos) code = import + "\n" + code;
+        return;
+    }
+    if (!usesDoc) return;
+    size_t end = code.find('\n', at);
+    if (end == std::string::npos) code += "\n", end = code.size() - 1;
+    code.insert(end + 1, "doc = sf.document()\n");
+}
+} // namespace
+
 Reply splitReply(const std::string& full) {
     Reply r;
     std::string text = newlines(full);
@@ -523,12 +548,7 @@ Reply splitReply(const std::string& full) {
         return r;
     }
     r.code = visible(text.substr(first + 1, end - first), &r.hadHidden);
-    // A small model often leaves the two setup lines out: they are added where the artist reads them.
-    const bool usesDoc = r.code.find("doc.") != std::string::npos && r.code.find("doc =") == std::string::npos &&
-                         r.code.find("doc=") == std::string::npos;
-    if (usesDoc) r.code = "doc = sf.document()\n" + r.code;
-    if ((usesDoc || r.code.find("sf.") != std::string::npos) && r.code.find("import sculptforge") == std::string::npos)
-        r.code = "import sculptforge as sf\n" + r.code;
+    addSetupLines(r.code);
     const size_t after = text.find('\n', end + 1);
     std::string words = trimmed(text.substr(0, fence));
     if (after != std::string::npos) words += "\n" + trimmed(text.substr(after));

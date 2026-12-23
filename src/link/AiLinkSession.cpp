@@ -162,6 +162,8 @@ bool AiLinkPolicy::sceneOnly(const Command& cmd, const Args& written) const {
         if (p.type != ParamSpec::Type::String) continue;
         const AiFileUse use = aiFileUse(cmd.name, p.name, written);
         if (use == AiFileUse::None) continue;
+        // part_append opens a file only when it is given one; this argument alone, others may default to a file.
+        if (cmd.name == "part_append" && p.name == "path" && !written.count(p.name)) continue;
         const bool named = p.name == "alpha" || p.name == "set";
         if (!named && use != AiFileUse::Unknown) return false;
         const auto it = written.find(p.name);

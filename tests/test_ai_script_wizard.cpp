@@ -263,6 +263,26 @@ TEST(script_wizard_adds_the_setup_lines_a_model_left_out) {
     const std::string whole = "import sculptforge as sf\ndoc = sf.document()\nprint(doc.parts)\n";
     CHECK(wiz::splitReply("```python\n" + whole + "```").code == whole);
     CHECK(wiz::splitReply("```python\nprint(1)\n```").code == "print(1)\n");
+    // With the import there, the doc line goes right after it, never above.
+    CHECK(wiz::splitReply("```python\n# hi\nimport sculptforge as sf\nprint(doc.parts)\n```").code ==
+          "# hi\nimport sculptforge as sf\ndoc = sf.document()\nprint(doc.parts)\n");
+    CHECK(wiz::splitReply("```python\nimport sculptforge\nprint(doc.parts)\n```").code ==
+          "import sculptforge as sf\ndoc = sf.document()\nimport sculptforge\nprint(doc.parts)\n");
+}
+
+TEST(script_wizard_append_is_quiet_only_without_a_path) {
+    const std::string run = "import sculptforge as sf\nsf.run('part_append', ";
+    CHECK(quiet(run + "type='sphere', size=0.5, name='Head')"));
+    for (const char* args : {"path='x.obj')", "path=p)", "type='sphere', # a comment\n    path='x.obj')", "**d)", "path='')"})
+        CHECK(!warn(run + args).empty());
+}
+
+TEST(script_wizard_every_local_command_exists) {
+    const CommandRegistry builtin;
+    for (const std::string& name : wiz::localCommands()) {
+        if (!builtin.find(name)) std::printf("  no such command: %s\n", name.c_str());
+        CHECK(builtin.find(name) != nullptr);
+    }
 }
 
 TEST(script_wizard_a_local_model_gets_the_last_exchange_only) {
