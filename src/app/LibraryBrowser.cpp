@@ -623,7 +623,7 @@ void LibraryBrowser::contextMenu(App& app, const AssetEntry& e) {
     if (place_.tab == LibraryTab::Alpha) { // the alpha pool (core/AlphaOptions.h): each dab takes one at random
         if (e.kind == AssetKind::Folder && ImGui::MenuItem(tr("Use folder as alpha pool")))
             app.runCommand("brush_alpha_pool", {{"folder", e.path}});
-        if (e.kind == AssetKind::Alpha && e.index != 0) {
+        if (e.kind == AssetKind::Alpha && e.index >= 3) { // (Round, Square and Noise are always on top)
             auto& favourites = app.uiPrefs_.favouriteAlphas;
             if (std::find(favourites.begin(), favourites.end(), e.name) != favourites.end()) {
                 if (ImGui::MenuItem(tr("Remove from favourites")))
