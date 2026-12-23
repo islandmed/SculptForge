@@ -1,0 +1,43 @@
+# Tube Spiral (Tool > Tube, PanelTube.cpp): Twist, Spin and Spread for the whole tube, start to end or each point, and
+# Subdivide. Requested by Artizmo on Discord.
+run ui_look look=classic layout=classic
+wait 0.3
+click "Tube##tool.tube"
+run tube_new points=-1.6,0.4,0|-0.6,0.8,0.2|0.5,0.5,-0.1|1.6,0.9,0.1 radius=0.18 name=Arm profile=braid
+run part_select name=Arm
+key f
+wait 0.3
+hover "Tube/Spiral"
+wait 0.2
+expect_text "Along the tube"
+expect_text "Spread"
+shot spiral-whole
+# Unticking hides the group; undo brings a twisted tube back, and the group with it.
+run tube_set twist=90
+wait 0.2
+click "Tube/Spiral"
+wait 0.2
+key ctrl+z
+wait 0.2
+expect_text "Along the tube"
+click "Tube/Start and end"
+wait 0.2
+expect_status "Tube settings"
+expect_text "Spread at end"
+drag_item "Tube/##tubespread1" 80 0
+wait 0.3
+shot spiral-ends
+click "Tube/Each point"
+wait 0.2
+expect_text "Select points to set"
+action tube.select_all
+wait 0.2
+expect_text "Point twist"
+drag_item "Tube/##tubepointtwist" 40 0
+wait 0.3
+expect_status "Tube point spiral"
+shot spiral-points
+hover "Tube/##tubesubdiv"
+drag_item "Tube/##tubesubdiv" 60 0
+wait 0.3
+shot subdivide

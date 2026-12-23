@@ -32,6 +32,10 @@ public:
     void watchStatus(const std::string& status);
     void seenStatus(const std::string& status) { lastStatus_ = status; } // already shown as a command result
     void clear();
+    // The log as plain text, one line per row as it is drawn (errors and warnings included); the selected rows only, or all.
+    std::string logText(bool selectionOnly) const;
+    void copyLog(App& app, bool selectionOnly); // to the clipboard, with a status line
+    bool hasSelection() const { return selA_ >= 0; }
     // The commands run this session, one per line, ready to paste back in (a macro recorder).
     std::string sessionScript() const;
 
@@ -69,6 +73,9 @@ private:
     };
     std::optional<Resume> resume_; // the rest of a line or file, waiting on a command running on a worker
     std::vector<Line> lines_;
+    static std::string lineText(const Line& l);
+    bool selecting_ = false; // a drag over the log rows is in progress
+    int selA_ = -1, selB_ = -1; // the selected log rows (anchor, other end; either order); -1: none
     std::vector<std::string> session_;
     std::vector<std::string> history_;
     std::string historyPath_;

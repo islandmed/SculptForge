@@ -1,0 +1,68 @@
+# The scale balls' modifiers (wacom on Discord): Alt+drag scales from the opposite side (that side stays put), Ctrl+drag clips
+# flat from the ball's end (Ctrl+Alt: from the far end), Ctrl+Shift+drag inflates; each one undo step. Resting on a handle shows the keys in a tooltip.
+run new_sphere subdivisions=5
+key f
+key e
+expect_value gizmo_mode == 2
+wait 0.1
+
+# Resting on a ball: the tooltip with the keys (Ctrl held too: the handle still lights up).
+gizmo_hover scale_x
+wait 0.9
+expect_value tooltip_shown == 1
+shot scale-tooltip
+hold ctrl
+wait 0.1
+expect_value gizmo_hover == 12
+hold none
+
+# Alt+drag the X ball outward: -X stays, +X grows.
+hold alt
+gizmo_drag scale_x 60 0
+hold none
+expect_status Gizmo Scale
+expect_value part_max_x > 1.15
+expect_value part_min_x < -0.999
+expect_value part_min_x > -1.001
+key ctrl+z
+expect_value part_max_x < 1.001
+
+# Ctrl+drag the Y ball toward the centre: the top is clipped flat, the bottom stays.
+hold ctrl
+gizmo_drag scale_y 0 40
+hold none
+expect_status Gizmo Clip
+expect_value part_max_y < 0.9
+expect_value part_min_x < -0.99
+shot clipped-top
+key ctrl+z
+expect_value part_max_y > 0.999
+
+# Ctrl+Alt+drag the Y ball toward the centre: the bottom (the far end) is clipped flat instead, the top stays.
+hold ctrl+alt
+gizmo_drag scale_y 0 40
+hold none
+expect_status Gizmo Clip
+expect_value part_min_y > -0.9
+expect_value part_max_y > 0.999
+key ctrl+z
+expect_value part_min_y < -0.999
+
+# Esc mid-drag puts a clip back, no undo step.
+hold ctrl
+gizmo_drag scale_y 0 40 keep
+key escape
+expect_status cancelled
+release
+hold none
+expect_value part_max_y > 0.999
+expect_value can_undo == 0
+
+# Ctrl+Shift+drag the centre: inflates.
+hold ctrl+shift
+gizmo_drag scale_uniform 40 0
+hold none
+expect_status Gizmo Inflate
+expect_value part_max_x > 1.01
+key ctrl+z
+expect_value part_max_x < 1.001
