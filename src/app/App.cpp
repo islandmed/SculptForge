@@ -8,6 +8,7 @@
 #include "core/FaceGroups.h"
 #include "core/DataDir.h"
 #include "core/DriverEnv.h"
+#include "core/PresentPacer.h"
 #include "core/ExitWatchdog.h"
 #include "app/FlyNav.h"
 #include "app/App.h"
@@ -316,7 +317,7 @@ bool App::init(const AppOptions& options) {
         return false;
     }
     SDL_GL_MakeCurrent(window_, glContext_);
-    SDL_GL_SetSwapInterval(1);
+    SDL_GL_SetSwapInterval(presentInterval());
 #ifdef SF_IOS
     gl::setWindowFramebuffer(GLuint(SDL_GetNumberProperty(SDL_GetWindowProperties(window_),
                                                           SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0)));
@@ -596,6 +597,57 @@ void App::splashCheckpoint() {
     } else
         SDL_Log("Start-up splash could not open after %.0f ms: %s", ms, SDL_GetError());
     makeMainContextCurrent(true);
+}
+
+// Windows (a 240 Hz display, two monitors): with the driver's vertical sync as the swap's wait, the whole UI blinked off for a
+// frame at start-up in most starts (the 3D view alone on the screen; nothing wrong in the frame the app drew). Waiting for the
+// desktop's own composition instead (swap interval 0, then DwmFlush) was clean in six starts of six; SF_PRESENT_VSYNC=1 keeps
+// the driver's wait. Elsewhere, and where dwmapi has no DwmFlush, the swap interval stays 1.
+#ifdef _WIN32
+using DwmFlushFn = long(__stdcall*)();
+static DwmFlushFn dwmFlushFn() {
+    static const DwmFlushFn fn = [] {
+        SDL_SharedObject* lib = SDL_LoadObject("dwmapi.dll");
+        return lib ? reinterpret_cast<DwmFlushFn>(SDL_LoadFunction(lib, "DwmFlush")) : nullptr;
+    }();
+    return fn;
+}
+static PresentPacer& presentPacer() {
+    static PresentPacer pacer;
+    return pacer;
+}
+#endif
+
+int App::presentInterval() {
+#ifdef _WIN32
+    static const bool vsync = std::getenv("SF_PRESENT_VSYNC") != nullptr;
+    if (!vsync && dwmFlushFn() && presentPacer().paced(double(SDL_GetTicksNS()) * 1e-9)) return 0;
+#endif
+    return 1;
+}
+
+void App::presentPacing() {
+#ifdef _WIN32
+    if (benchSwapOff_) return; // Help > Benchmark and a take with vsync off measure the frame itself: no wait in it
+    static bool applied = true; // (the swap interval is 0 and the flush paces)
+    const double now = double(SDL_GetTicksNS()) * 1e-9;
+    const bool want = presentInterval() == 0;
+    if (want != applied) {
+        applied = want;
+        SDL_GL_SetSwapInterval(want ? 0 : 1);
+        if (want) SDL_Log("Frame pacing by the desktop's composition again (%.1f s)", now);
+    }
+    if (!want) return;
+    const auto t0 = std::chrono::steady_clock::now();
+    const long hr = dwmFlushFn()();
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    if (presentPacer().noteFlush(hr >= 0, ms, now)) {
+        applied = false;
+        SDL_GL_SetSwapInterval(1);
+        SDL_Log("The desktop's composition does not pace this window (%.1f s, DwmFlush %s, %.2f ms): the driver's vertical sync again for %.0f s",
+                now, hr >= 0 ? "returned at once" : "failed", ms, PresentPacer::kRetrySeconds);
+    }
+#endif
 }
 
 void App::revealMainWindow() {
@@ -1873,6 +1925,7 @@ int App::run() {
                                                                            SDL_PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER, 0)));
 #endif
         SDL_GL_SwapWindow(window_);
+        presentPacing();
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl::Flush(); // (to the GPU now: an offscreen swap sends nothing)
@@ -2736,7 +2789,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
         holdingPointer_ = true;
-        heldPointer_.push_back({HeldPointer::Down, x, y, 0.0f, 0.0f, button, false, pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS()});
+        heldPointer_.push_back(heldNow(HeldPointer::Down, x, y, 0.0f, 0.0f, button));
         mouseX_ = x;
         mouseY_ = y;
         status_ = drainStatus();
@@ -2992,7 +3045,7 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
         return;
     }
     if (holdingPointer_) { // (after a held press: it moves as it did once the stroke before is done)
-        heldPointer_.push_back({HeldPointer::Move, x, y, dx, dy, 0, fromPen, pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS()});
+        heldPointer_.push_back(heldNow(HeldPointer::Move, x, y, dx, dy, 0, fromPen));
         mouseX_ = x;
         mouseY_ = y;
         return;
@@ -3319,7 +3372,7 @@ float App::rollSweep(float x, float y, float dx, float dy) const {
 
 void App::onMouseUp() {
     if (holdingPointer_) {
-        heldPointer_.push_back({HeldPointer::Up, mouseX_, mouseY_, 0.0f, 0.0f, 0, false, pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS()});
+        heldPointer_.push_back(heldNow(HeldPointer::Up, mouseX_, mouseY_));
         return;
     }
     rollPending_ = false;
@@ -4374,7 +4427,10 @@ void App::runCommand(const std::string& name, const Args& args) {
     garmentsChanged(name.rfind("garment_", 0) == 0); // (the Pattern window re-reads the pattern)
     if (name == "garment_drape") garmentPreviewDirty_ = false; // (no preview over the Part it made)
     lastCommandOk_ = r.ok;
-    if (r.ok && name == "brush_set_alpha") rememberImportedAlpha(doc_.brushAlpha.path); // (an image alpha stays listed after the next pick)
+    if (r.ok && name == "brush_set_alpha") {
+        rememberImportedAlpha(doc_.brushAlpha.path); // (an image alpha stays listed after the next pick)
+        keepPickedAlpha();                           // ...and stays this brush's after a restart
+    }
     if (r.ok && name != "export_glb" && name != "export_lods" && name != "export_usd" && name != "export_fbx" &&
         name != "export_unreal" && name.rfind("unreal_", 0) != 0 && name != "save_obj" && name != "save_project" &&
         name != "mesh_info" && name.rfind("brush_", 0) != 0 && name.rfind("splat_", 0) != 0 && name != "mesh_to_splats" &&
@@ -4896,6 +4952,7 @@ void App::drawUi() {
     BrushAlpha::finishCreature(doc_.brushAlpha, false); // a Creature Skin alpha made in the background since the pick
     pollStencilFile();
     pollReferenceFiles();
+    keepAlphaOptions();  // Roll and the other alpha options stay with a kept picture
     syncBrushSettings(); // a brush switch brings back that brush's own settings (#78); before pollVdm's stroke
     syncWorldSize(); // World Size: the brush keeps its size on the surface as you zoom (Precision.cpp)
     pollVdm();

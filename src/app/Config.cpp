@@ -769,7 +769,7 @@ void App::initActions() {
 
     // --- The shortcuts SculptForge always had (unchanged meaning) ---
     add("edit.undo", "Undo", "Edit", "Ctrl+Z", [this] { runCommand("undo"); }, ICON_LC_UNDO_2, "undo", nullptr,
-        [this] { return doc_.undo.canUndo(); });
+        [this] { return undoAvailable(); });
     add("edit.redo", "Redo", "Edit", "Ctrl+Shift+Z / Ctrl+Y", [this] { runCommand("redo"); }, ICON_LC_REDO_2, "redo", nullptr,
         [this] { return doc_.canRedo(); });
     // Subdivide bakes: it keeps no levels, and on a Part with levels it removes them. Named and placed apart from
@@ -1400,6 +1400,11 @@ void App::initActions() {
         },
         ICON_LC_COPY, nullptr, nullptr, nullptr,
         "Put every command run this session on the clipboard as a script, ready to replay (a macro recorder).");
+    add("script.copy_console", "Copy console", "Script", nullptr, [this] { console_.copyLog(*this, false); }, ICON_LC_COPY, nullptr,
+        nullptr, nullptr, "Copy the whole console log as text: commands, results, errors and warnings.");
+    add("script.copy_console_selection", "Copy console selection", "Script", nullptr, [this] { console_.copyLog(*this, true); },
+        ICON_LC_COPY, nullptr, nullptr, nullptr,
+        "Copy the selected console lines. Click a line or drag over several to select; Shift+click extends.");
     add("script.clear_console", "Clear console", "Script", nullptr, [this] { console_.clear(); }, ICON_LC_TRASH_2, nullptr, nullptr,
         nullptr, "Empty the console log (the session script is kept).");
 
@@ -2994,6 +2999,19 @@ void drawInterfaceSection(App& app) {
                      "Subdivide, Voxel and Quad Remesh, Decimate, Delete Masked or Hidden, Split, Mirror, Make Symmetric and "
                      "Merge by Distance remove the subdivision levels of a Part that has them. On: they ask first (Ctrl+Z "
                      "brings the levels back). Off: they go straight through.",
+                     "Preferences > Interface");
+    }
+    {
+        // "Don't ask again until I quit" in the Part pop-ups lasts one session; these switch the asking off or on for good.
+        ImGui::Checkbox(tr("Ask before deleting Parts"), &p.confirmPartDelete);
+        ui::HelpText("Ask before deleting Parts", nullptr,
+                     "Delete Part and Cancel Pose ask first (Ctrl+Z brings the Part or the pose back). Off: they go straight "
+                     "through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.",
+                     "Preferences > Interface");
+        ImGui::Checkbox(tr("Ask before merging Parts"), &p.confirmPartMerge);
+        ui::HelpText("Ask before merging Parts", nullptr,
+                     "Merge Down and Merge Visible ask first. Off: they go straight through. Tick Don't ask again until I quit in the "
+                     "pop-up to skip it for one session only.",
                      "Preferences > Interface");
     }
     ImGui::Checkbox(tr("Ctrl+hover help"), &p.popupInfo);

@@ -22,6 +22,8 @@ action: guide:retopology.md#quad-remesh
   buttons under the slider (Medium is the default, 200). *Requested by a member*
 - **iPad and Android store apps**: once you own the app, signing in with a member code no longer shows a line asking
   you to try or buy it.
+- **Security, Live mode** (off by default): an AI tool you had approved could read or replace files without the app
+  asking first. It now asks. If you use Live mode in 0.11.4 to 0.16.22, please update.
 
 ## Version 0.16.22
 

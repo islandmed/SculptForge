@@ -32,6 +32,11 @@ bool App::facegroupMouseDown(float x, float y, SDL_Keymod mod) {
     settleHideLatch(); // (a latch another brush ended this frame)
     if (cutPolylineMouseDown(x, y, mod)) return true; // Cut Polyline places points (PanelCut.cpp)
     if (!ctrlShiftDown(mod) || previewLod_ >= 0) return false;
+    // Ctrl+Shift+drag a gizmo scale handle inflates (Gizmo.cpp): the handle comes before the hide box.
+    if (gizmoActive()) {
+        const GizmoHandle h = gizmoHandleAt(x, y);
+        if (h >= GizmoHandle::ScaleX && h <= GizmoHandle::ScaleUniform) return false;
+    }
     beginSelection(x, y, SelectTarget::Hide, hideShape_);
     return true;
 }
