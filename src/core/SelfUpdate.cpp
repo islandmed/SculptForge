@@ -231,8 +231,7 @@ Install detectInstall(const InstallProbe& probe) {
         if (probe.exePath.rfind("/usr/", 0) == 0 || probe.exePath.rfind("/opt/", 0) == 0) {
             in.kind = InstallKind::PackageManager;
             if (exists("/usr/bin/pacman")) {
-                in.manager = "pacman";
-                in.command = "yay -Syu sculptforge"; // the AUR package (Omarchy's too)
+                in.manager = "pacman"; // the download page, as for the files below
             } else if (exists("/usr/bin/dpkg")) {
                 in.manager = ".deb"; // from the download page: no repository to upgrade from
             } else if (exists("/usr/bin/rpm")) {
@@ -269,7 +268,7 @@ Install detectInstall(const InstallProbe& probe) {
         if (probe.exePath.find("\\WinGet\\Packages\\") != std::string::npos) {
             in.kind = InstallKind::PackageManager;
             in.manager = "winget";
-            in.command = "winget upgrade SculptForge";
+            in.command = "winget upgrade --id SculptForge.SculptForge -e";
         } else if (exists(pathString(root / "Uninstall.exe"))) {
             // (winget's installer-type packages land here too: running the new installer updates the same entry
             // in Installed apps that winget reads, so both stay in step.)

@@ -52,7 +52,7 @@
   <meta property="og:url" content="https://sculptforge.app/ja/">
   <link rel="canonical" href="https://sculptforge.app/ja/">
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.21", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.23", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
   </script>
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
@@ -92,9 +92,9 @@
 
   <main id="top">
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
-    <aside class="news-bar" data-version="0.16.21" aria-label="最新リリース">
+    <aside class="news-bar" data-version="0.16.23" aria-label="最新リリース">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="../guide/whats-new.html#version-01621"><span class="news-pill">新着</span><span class="news-bar-text">Android では、アプリを切り替えた瞬間にスカルプトが保存され、戻るとそのままの状態で再開します</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="../guide/whats-new.html#version-01623"><span class="news-pill">新着</span><span class="news-bar-text">ボクセルリメッシュの解像度を4まで下げて、粗い形から始められるようになりました。対称を使った高いターゲットのQuad Remeshで中央に穴が開く問題も修正しました</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="このお知らせを閉じる">&times;</button>
       </div>
     </aside>
@@ -184,12 +184,12 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <!-- whats-new:start (tools/guide/build_site.py writes this from docs/guide/whats-new.md: edit that) -->
         <p class="section-lede"><a href="../guide/whats-new.html">すべての変更点</a> · <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">変更履歴</a></p>
         <div class="wn-home">
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01621"><div class="wn-card-body"><h3>Android でスカルプトが失われない <small>0.16.21の新機能</small></h3><ul><li>Android でスカルプトが失われない</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01620"><div class="wn-card-body"><h3>メニューのセクションが必ず開く <small>0.16.20の新機能</small></h3><p>メッシュメニューの「パーツ&amp;ジオメトリ」を選ぶと、閉じているサイドパネルが再び開くようになりました</p><ul><li>メニューのセクションが必ず開く</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01619"><div class="wn-card-body"><h3>2027インターフェース、ロールストローク、ミラーコピーがギズモに追従 <small>0.16.19の新機能</small></h3><p>SculptForgeは新しい2027インターフェースで開き、モデルのためのスペースが広がり、ワンクリックで以前のレイアウトに戻せます。ロールストロークはブラシのアルファをストロークに沿って一本の連続した帯として敷きます</p><ul><li>2027インターフェース</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01623"><div class="wn-card-body"><h3>ボクセルリメッシュが解像度4から使用可能に、対称を使ったQuad Remeshの修正 <small>0.16.23の新機能</small></h3><ul><li>ボクセルリメッシュが解像度4から使用可能に</li><li>対称を使ったQuad Remeshの修正</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01622"><div class="wn-card-body"><h3>50種類以上の新しいマテリアル、パラメトリックヘッドのスライダーを保持 <small>0.16.22の新機能</small></h3><p>50種類以上の新しいマテリアルを追加。保存したパラメトリックヘッドは、スライダーが設定したままの状態で開きます</p><ul><li>50種類以上の新しいマテリアル</li><li>パラメトリックヘッドのスライダーを保持</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01621"><div class="wn-card-body"><h3>Android でスカルプトが失われない <small>0.16.21の新機能</small></h3><p>Android では、アプリを切り替えた瞬間にスカルプトが保存され、戻るとそのままの状態で再開します</p><ul><li>Android でスカルプトが失われない</li></ul></div></a></article>
         </div>
         <div class="wn-home-groups">
-          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01617"><h3>0.16.0 〜 0.16.17</h3><ul></ul><span>すべての変更 →</span></a>
+          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01620"><h3>0.16.0 〜 0.16.20</h3><ul></ul><span>すべての変更 →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-015x"><h3>0.15.x</h3><ul><li>配列</li></ul><span>すべての変更 →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-014-and-earlier"><h3>0.14以前</h3><ul><li>ポリゴンモード</li><li>パーツ間のブーリアン</li><li>パンとズームのキー操作が再び機能するようになりました</li><li>衣服とクロス</li></ul><span>すべての変更 →</span></a>
         </div>
@@ -390,7 +390,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>ダウンロード</h2>
-        <p class="section-lede">バージョン 0.16.21。すべてのビルドは<a href="https://github.com/islandmed/SculptForge/releases/latest">GitHubの最新リリース</a>から提供され、SHA-256チェックサム付きです。ずっと無料。<a href="support.html">メンバーシップ</a>では先行ビルド（SculptForge 2027からは各リリースを約2週間早く提供）、メンバーリクエスト、ロードマップ投票、クレジット掲載が利用できます。</p>
+        <p class="section-lede">バージョン 0.16.23。すべてのビルドは<a href="https://github.com/islandmed/SculptForge/releases/latest">GitHubの最新リリース</a>から提供され、SHA-256チェックサム付きです。ずっと無料。<a href="support.html">メンバーシップ</a>では先行ビルド（SculptForge 2027からは各リリースを約2週間早く提供）、メンバーリクエスト、ロードマップ投票、クレジット掲載が利用できます。</p>
         <div class="downloads">
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe">
             <strong>Windows</strong><span>10 / 11 · インストーラー（.exe）</span></a>
@@ -418,7 +418,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <p class="fine">各ボタンから最新版をダウンロードできます。<a href="https://github.com/islandmed/SculptForge/tree/main/install#install-sculptforge">すべてのダウンロード</a>（ARM64、ワンコマンドインストール）· macOSでは <code>brew install --cask islandmed/tap/sculptforge</code> も利用可能 · <a href="https://github.com/islandmed/SculptForge/releases">旧バージョン</a>。</p>
         <p class="fine">インターフェースはEnglish、Deutsch、Español、Français、Italiano、Português (Brasil)、日本語、한국어、Русский、简体中文、繁體中文に対応しています（編集 &gt; 環境設定 &gt; インターフェース &gt; 言語。SculptForgeがお使いのPCの言語に対応していれば、その言語で起動します）。<a href="../getting-started-ja.html" hreflang="ja" lang="ja">日本語のはじめ方</a>。</p>
         <p class="fine"><strong>Android版SculptForgeはGoogle Playでの公開に向けて準備中です。ストアページが公開されるまで、Google Playからダウンロードできるものはありません。</strong></p>
-        <p class="fine">パッケージマネージャー: Homebrewは公開済み。wingetとOmarchyは審査中。AURパッケージは準備完了・公開待ち。aptとdnfリポジトリは構築中です。状況: <a href="../guide/installing.html">インストールガイド</a>。</p>
+        <p class="fine">パッケージマネージャー: Homebrewとwingetは公開済み。Omarchyは審査中。AURパッケージは準備完了・公開待ち。aptとdnfリポジトリは構築中です。状況: <a href="../guide/installing.html">インストールガイド</a>。</p>
         <p class="fine">ビルドはまだコード署名されていません。SignPath Foundationを通じたWindowsのコード署名を準備中です（<a href="../code-signing.html">コード署名ポリシー</a>）。</p>
         <p class="fine">macOSでは初回のみアプリを右クリックして<em>開く</em>を選択してください。WindowsでSmartScreenが表示された場合は、<em>詳細情報 → 実行</em>を選択してください。<a href="https://github.com/islandmed/SculptForge#building">ソースからビルド</a>することもできます。</p>
       </div>

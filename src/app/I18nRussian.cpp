@@ -376,6 +376,9 @@ constexpr Entry kRussian[] = {
     {"Tile size", "Размер плитки"},
     {"Small", "Маленький"},
     {"Medium", "Средний"},
+    {"Coarse", "Грубо"},
+    {"Fine", "Мелко"},
+    {"Very fine", "Очень мелко"},
     {"Show panel",
      "Показать панель"},
     {"Hide panel",
@@ -714,8 +717,8 @@ constexpr Entry kRussian[] = {
     {"Remove the Pose Mesh and show the Parts again; nothing changes.", "Удалить Pose Mesh и снова показать Части; без изменений."},
     {"Split parts", "Разделить части"},
     {"Split groups", "Разделить группы"},
-    {"One Part per disconnected piece", "По одной Части на каждый отдельный элемент"},
-    {"One Part per face group", "По одной Части на каждую группу граней"},
+    {"One Part per disconnected piece. This can't be undone.", "По одной Части на каждый отдельный элемент. Это нельзя отменить."},
+    {"One Part per face group. This can't be undone.", "По одной Части на каждую группу граней. Это нельзя отменить."},
     {"Alt+click a Part to select it", "Alt+клик по Части для выбора"},
     {"Arrows outside", "Стрелки снаружи"},
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
@@ -4676,6 +4679,10 @@ constexpr Entry kRussian[] = {
      "rolling the cap does nothing.",
      "Модель остается вертикальной: вращение поворачивает ее вокруг глобальной вертикальной оси, "
      "наклон направляет взгляд выше или ниже, а крен колпачка ничего не делает."},
+    {"Stop when the cap stops reporting",
+     "Останавливать, когда колпачок перестаёт сообщать"},
+    {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
+     "Некоторые старые модели никогда не сообщают, что колпачок отпущен, и вид продолжал бы двигаться с последней скоростью. Вкл.: колпачок, который совсем не менялся треть секунды, считается отпущенным. Выкл.: последнее сообщение действует всегда."},
     {"Hold during strokes", "Блокировать во время мазков"},
     {"While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so a hand "
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",
@@ -7209,13 +7216,8 @@ constexpr Entry kRussian[] = {
      "число будет меньше). При значении выше 512 также отображается требуемая память; оранжевым, если "
      "она превышает текущий свободный объем, но может выполниться через swap (медленно), и красным, "
      "если компьютеру вовсе не хватает памяти."},
-    {"Voxels across the model, 32 to 4096: higher keeps more detail and makes more triangles (about 4x for each doubling). The line under it estimates the result. Above 512 a remesh can make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. Ctrl+click to type a value.",
-     "Количество вокселей по габаритам модели, от 32 до 4096: более высокие значения сохраняют больше "
-     "деталей и создают больше треугольников (примерно в 4 раза при каждом удвоении). Строка ниже "
-     "оценивает результат. При значении выше 512 remesh может создать десятки миллионов треугольников "
-     "и занять несколько минут; сначала выводится один запрос. Если требуется больше свободной "
-     "памяти, запрос выводится каждый раз (из-за swap процесс идет медленно), а если памяти совсем "
-     "недостаточно, процесс не запустится. Ctrl+клик для ввода значения."},
+    {"Voxels across the model, 4 to 4096: higher keeps more detail and makes more triangles (about 4x for each doubling). 4 to 16 gives about 100 to 2,000 triangles to start a sculpt from; a loose piece smaller than a voxel can vanish (the status line says so). The buttons under it jump to Coarse, Medium, Fine and Very fine. The line under the buttons estimates the result. Above 512 a remesh can make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. Ctrl+click or double-click to type a value; Medium goes back to 200.",
+     "Воксели по ширине модели, от 4 до 4096: большее значение сохраняет больше деталей и создаёт больше треугольников (примерно в 4 раза при каждом удвоении). От 4 до 16 дают примерно от 100 до 2 000 треугольников для начала скульптинга; отдельный фрагмент меньше одного вокселя может исчезнуть (строка состояния сообщит об этом). Кнопки ниже переключают на «Грубо», «Средний», «Мелко» и «Очень мелко». Строка под кнопками оценивает результат. Выше 512 ремеш может создать десятки миллионов треугольников и занять минуты; сначала программа спросит один раз. Если требуется больше свободной памяти, она будет спрашивать каждый раз (подкачка замедляет работу), и не запустится, если компьютер вообще не сможет это вместить. Ctrl+клик или двойной клик, чтобы ввести значение; «Средний» возвращает 200."},
     {"High resolution remesh",
      "Remesh высокого разрешения"},
     {"Voxel Remesh at resolution %d makes about %s triangles and needs about %s of memory (%s free).",

@@ -7,6 +7,7 @@
 # local bare origin with refs/pull/N/head, the script run from a linked worktree: a batch of two PRs lands on main; a conflicting PR
 # is dropped and the batch goes on; a PR whose head moved after its checks is dropped; no temporary worktree is left behind.
 set -euo pipefail
+unset V BATCH_GO SF_BATCH_GO; unset -f before_staging_push # (a release stage that runs this suite: never its real go folder)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 S=$(mktemp -d)
 trap 'rm -rf "$S"' EXIT

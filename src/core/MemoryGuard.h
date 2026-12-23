@@ -131,6 +131,9 @@ std::string memorySwapMessage(size_t needBytes, size_t availableBytes);
 // first, or close other apps": the need is mostly the sculpt's triangles, hardly the Target.
 std::string quadRemeshTooBigMessage(size_t needBytes, const MemoryLimits& l);
 
+// The level micro_divide makes: "level", or the one nearest to "triangles" (in millions; 100,000 and more is a plain
+// count, 300000000 = 300: scripts and AI tools write it that way), or about 100M. The command and its memory check use it.
+int microDivideLevel(const Mesh& mesh, const Args& args);
 // About what a command would take for the mesh it builds (bytes), from `mesh` and its arguments; 0 when it isn't one
 // of the big ones (subdivide, subdiv_divide, micro_divide, qremesh; the voxel remesh has its own tiers, core/Voxel.h) or can't make the mesh at all.
 size_t commandMemoryNeed(const Mesh& mesh, const std::string& name, const Args& args);

@@ -459,6 +459,15 @@ std::string quadRemeshTooBigMessage(size_t need, const MemoryLimits& l) {
     return s + ". Decimate the Part first, or close other apps";
 }
 
+int microDivideLevel(const Mesh& mesh, const Args& args) {
+    int level = int(argNumber(args, "level", 0));
+    if (args.contains("triangles")) {
+        const double t = argNumber(args, "triangles", 100);
+        level = microLevelFor(mesh, size_t(t >= 1e5 ? std::min(t, 1e15) : std::max(1.0, t) * 1e6));
+    }
+    return level > 0 ? level : microLevelFor(mesh, size_t(100e6));
+}
+
 size_t commandMemoryNeed(const Mesh& mesh, const std::string& name, const Args& args) {
     const double nt = double(mesh.triangleCount());
     if (nt <= 0.0) return 0;
@@ -471,12 +480,7 @@ size_t commandMemoryNeed(const Mesh& mesh, const std::string& name, const Args& 
         const double projected = quads > 0.0 ? quads * 8.0 + (nt - 2.0 * quads) * 6.0 : nt * 4.0;
         return bytes(projected * double(kDivideBytesPerTriangle));
     }
-    if (name == "micro_divide") { // (the level micro_divide picks)
-        int level = int(argNumber(args, "level", 0));
-        if (args.contains("triangles")) level = microLevelFor(mesh, size_t(std::max(1.0, argNumber(args, "triangles", 100)) * 1e6));
-        if (level <= 0) level = microLevelFor(mesh, size_t(100e6));
-        return bytes(nt * std::pow(4.0, level) * kMicroBytesPerTriangle);
-    }
+    if (name == "micro_divide") return bytes(nt * std::pow(4.0, microDivideLevel(mesh, args)) * kMicroBytesPerTriangle);
     if (name == "qremesh") { // (measured peaks over the loaded Part; tests/tools/remesh_bench.cpp PEAK)
         const bool carries = mesh.hasMask() || mesh.hasColors() || mesh.hasHidden() || !mesh.uvs.empty();
         return bytes(nt * (carries ? kQuadRemeshCarryBytesPerTriangle : kQuadRemeshBytesPerTriangle) +

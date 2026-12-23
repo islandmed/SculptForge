@@ -78,6 +78,13 @@ TEST(memory_command_need) {
     CHECK(commandMemoryNeed(m, "subdivide", {{"levels", 2.0}}) == size_t(double(nt) * 16 * 150));
     CHECK(commandMemoryNeed(m, "subdiv_divide", {}) > 0);
     CHECK(commandMemoryNeed(m, "micro_divide", {{"level", 3.0}}) == size_t(double(nt) * 64 * 6));
+    // "triangles" in millions or as a plain count: the same level, so the same memory (300000000 asked for 300 trillion)
+    CHECK(microDivideLevel(m, {{"triangles", 300.0}}) == microLevelFor(m, 300000000));
+    CHECK(microDivideLevel(m, {{"triangles", 300000000.0}}) == microLevelFor(m, 300000000));
+    CHECK(microDivideLevel(m, {{"triangles", 5000000.0}}) == microLevelFor(m, 5000000));
+    CHECK(microDivideLevel(m, {{"triangles", 5000000.0}}) < microDivideLevel(m, {{"triangles", 5000.0}}));
+    CHECK(microDivideLevel(m, {}) == microLevelFor(m, 100000000));
+    CHECK(commandMemoryNeed(m, "micro_divide", {{"triangles", 300000000.0}}) == commandMemoryNeed(m, "micro_divide", {{"triangles", 300.0}}));
     CHECK(commandMemoryNeed(m, "remesh", {{"resolution", 512.0}}) == 0); // (the voxel remesh has its own tiers: one estimate, core/Voxel.h)
     CHECK(commandMemoryNeed(m, "smooth", {}) == 0); // not one of the big ones
     CHECK(commandMemoryNeed(Mesh(), "subdivide", {}) == 0);

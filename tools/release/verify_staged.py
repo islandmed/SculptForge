@@ -15,9 +15,9 @@
 3. Windows: the installer, and the exes inside the .zip and the .mcpb, never carry SignPath's TEST certificate (a dry
    run's; always checked). Unsigned is allowed: with SIGNING=signpath a release-policy request not approved in time
    ships unsigned (docs/releasing.md "Windows code signing"). --require-signed (by hand) also refuses unsigned ones.
-4. --replace-dmg (job publish, only when job mac-sign produced a Developer ID signed and notarized .dmg): DIST must still be
+4. --replace-dmg (job publish, only when job mac-notarize produced a Developer ID signed and notarized .dmg): DIST must still be
    exactly the recorded files; SIGNED.dmg must have the name of the one recorded macOS .dmg (SculptForge-X-darwin-universal.dmg)
-   and an attestation from release.yml in THIS run (--run is the Release run's id, mac-sign attests it) for SHA; it then
+   and an attestation from release.yml in THIS run (--run is the Release run's id, mac-notarize attests it) for SHA; it then
    replaces that file, and the only difference left from the record is that file's SHA-256. Nothing looser.
 """
 import argparse
@@ -84,7 +84,7 @@ def check_attestation(path, repo, run, sha, staged, ref="refs/heads/staging", wo
     return None
 
 
-# The one file release.yml's mac-sign job may replace: the universal .dmg (packages.yml's name for it).
+# The one file release.yml's mac-notarize job may replace: the universal .dmg (packages.yml's name for it).
 DMG_NAME = re.compile(r"^SculptForge-[0-9][\w.+-]*-darwin-universal\.dmg$")
 
 
@@ -303,7 +303,7 @@ def main():
     ap.add_argument("--replace-dmg", metavar="SIGNED.dmg")
     a = ap.parse_args()
     sums = read_sums(Path(a.sums).read_text(encoding="utf-8"))
-    if a.replace_dmg:  # job publish, after mac-sign signed and notarized the .dmg (this Release run's attestation)
+    if a.replace_dmg:  # job publish, after mac-sign and mac-notarize signed and notarized the .dmg (this Release run's attestation)
         errs = replace_dmg(a.dist, sums, a.replace_dmg,
                            lambda p: check_attestation(p, a.repo, a.run, a.sha, False, workflow="release.yml"))
         for e in errs:

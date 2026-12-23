@@ -353,6 +353,9 @@ constexpr Entry kGerman[] = {
     {"Tile size", "Kachelgröße"},
     {"Small", "Klein"},
     {"Medium", "Mittel"},
+    {"Coarse", "Grob"},
+    {"Fine", "Fein"},
+    {"Very fine", "Sehr fein"},
     {"Show panel",
      "Panel anzeigen"},
     {"Hide panel",
@@ -692,8 +695,8 @@ constexpr Entry kGerman[] = {
     {"Remove the Pose Mesh and show the Parts again; nothing changes.", "Das Pose Mesh entfernen und die Teile wieder anzeigen; nichts ändert sich."},
     {"Split parts", "Teile trennen"},
     {"Split groups", "Gruppen trennen"},
-    {"One Part per disconnected piece", "Ein Teil pro getrenntem Stück"},
-    {"One Part per face group", "Ein Teil pro Flächengruppe"},
+    {"One Part per disconnected piece. This can't be undone.", "Ein Teil pro getrenntem Stück. Das lässt sich nicht rückgängig machen."},
+    {"One Part per face group. This can't be undone.", "Ein Teil pro Flächengruppe. Das lässt sich nicht rückgängig machen."},
     {"Alt+click a Part to select it", "Alt+Klick auf ein Teil, um es auszuwählen"},
     {"Arrows outside", "Pfeile außen"},
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
@@ -4766,6 +4769,10 @@ constexpr Entry kGerman[] = {
      "rolling the cap does nothing.",
      "Das Modell bleibt aufrecht: Drehen dreht es um die Aufwärtsachse der Welt, Neigen blickt "
      "darüber oder darunter und das Rollen der Kappe bewirkt nichts."},
+    {"Stop when the cap stops reporting",
+     "Anhalten, wenn die Kappe nichts mehr meldet"},
+    {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
+     "Manche älteren Modelle melden nie, dass die Kappe losgelassen wurde; die Ansicht würde mit der letzten Geschwindigkeit weiterdriften. Ein: Eine Kappe, die sich eine Drittelsekunde lang gar nicht geändert hat, gilt als losgelassen. Aus: Die letzte Meldung gilt für immer."},
     {"Hold during strokes", "Während Strichen anhalten"},
     {"While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so a hand "
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",
@@ -7367,13 +7374,8 @@ constexpr Entry kGerman[] = {
      "aus). Über 512 auch der vom Remesh benötigte Speicher; in Orange, wenn dies mehr als der "
      "aktuell freie Speicher ist, aber über Swap laufen könnte (langsam), in Rot, wenn der Computer "
      "ihn überhaupt nicht fassen kann."},
-    {"Voxels across the model, 32 to 4096: higher keeps more detail and makes more triangles (about 4x for each doubling). The line under it estimates the result. Above 512 a remesh can make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. Ctrl+click to type a value.",
-     "Voxel über das Modell hinweg, 32 bis 4096: Höhere Werte behalten mehr Details und erzeugen mehr "
-     "Dreiecke (etwa das 4-Fache bei jeder Verdopplung). Die Zeile darunter schätzt das Ergebnis. "
-     "Über 512 kann ein Remesh zig Millionen Dreiecke erzeugen und Minuten dauern; es fragt vorher "
-     "einmal nach. Wenn es mehr als den freien Speicher benötigt, fragt es jedes Mal nach (Swap "
-     "verlangsamt es), und es startet nicht, wenn der Computer ihn überhaupt nicht fassen kann. "
-     "Ctrl+Klick zum Eintippen eines Werts."},
+    {"Voxels across the model, 4 to 4096: higher keeps more detail and makes more triangles (about 4x for each doubling). 4 to 16 gives about 100 to 2,000 triangles to start a sculpt from; a loose piece smaller than a voxel can vanish (the status line says so). The buttons under it jump to Coarse, Medium, Fine and Very fine. The line under the buttons estimates the result. Above 512 a remesh can make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. Ctrl+click or double-click to type a value; Medium goes back to 200.",
+     "Voxel über das Modell, 4 bis 4096: Höhere Werte erhalten mehr Details und erzeugen mehr Dreiecke (etwa 4x pro Verdopplung). 4 bis 16 ergeben etwa 100 bis 2.000 Dreiecke als Startpunkt zum Sculpten; ein loses Teil, das kleiner als ein Voxel ist, kann verschwinden (die Statuszeile weist darauf hin). Die Schaltflächen darunter springen zu Grob, Mittel, Fein und Sehr fein. Die Zeile unter den Schaltflächen schätzt das Ergebnis. Über 512 kann ein Remesh zig Millionen Dreiecke erzeugen und Minuten dauern; es fragt vorher einmal nach. Wenn mehr als der freie Speicher benötigt wird, fragt es jedes Mal nach (Swap macht es langsam), und es startet gar nicht erst, wenn der Computer es überhaupt nicht fassen kann. Strg+Klick oder Doppelklick, um einen Wert einzugeben; Mittel setzt auf 200 zurück."},
     {"High resolution remesh",
      "Hochauflösendes Remesh"},
     {"Voxel Remesh at resolution %d makes about %s triangles and needs about %s of memory (%s free).",
