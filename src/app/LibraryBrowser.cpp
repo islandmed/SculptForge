@@ -540,7 +540,7 @@ void LibraryBrowser::activate(App& app, const AssetEntry& e, bool append) {
             return;
         }
         if (append)
-            app.runCommand("part_append", {{"path", e.path}});
+            app.appendModelFile(e.path);
         else
             app.openPathConfirmed(e.path);
         return;

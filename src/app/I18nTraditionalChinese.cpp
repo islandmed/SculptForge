@@ -8483,6 +8483,13 @@ constexpr Entry kTraditionalChinese[] = {
     {"Build", "堆積"},
     {"Carve", "刻削"},
     {"Trim", "修剪"},
+    {"%s is %s across, your sculpt is %s.", "%s 大小為 %s，你的雕塑為 %s。"},
+    {"The start sphere is hidden.", "初始球體已隱藏。"},
+    {"Only the new Part is shown.", "僅顯示新部件。"},
+    {"Scale to fit", "縮放到合適大小"},
+    {"Keep real size", "保持實際大小"},
+    {"Show sphere", "顯示球體"},
+    {"Show all Parts", "顯示所有部件"},
 };
 
 } // namespace

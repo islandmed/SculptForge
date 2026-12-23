@@ -1,0 +1,74 @@
+# A model added from a file is always seen (PanelImportFit.cpp): the owner's 196 mm STL vanished inside the start sphere.
+# The untouched start sphere steps aside, the view frames the new Part, one line offers Scale to fit; one undo step.
+run new_sphere subdivisions=4
+choose_file append data/import_print.stl
+wait 0.5
+expect_value parts == 2
+expect_value visible_parts == 1
+expect_value import_offer == 1
+expect_value import_put_away == 1
+shot import-small
+click "Scale to fit##importfit"
+wait 0.5
+expect_value visible_parts == 1
+expect_value import_offer == 0
+shot import-scaled
+
+# Undo: the scale, then the whole import (the Part goes, the sphere is back).
+run undo
+run undo
+expect_value parts == 1
+expect_value visible_parts == 1
+wait 0.2
+expect_value import_put_away == 0
+
+# Far larger.
+run new_sphere subdivisions=4
+choose_file append data/import_giant.stl
+wait 0.5
+expect_value import_offer == 1
+click "Show sphere##importfit"
+expect_value visible_parts == 2
+click "Keep real size##importfit"
+expect_value import_offer == 0
+
+# About the same size, clear of the sphere: nothing steps aside and there is nothing to ask.
+run new_sphere subdivisions=4
+choose_file append data/import_beside.stl
+wait 0.5
+expect_value parts == 2
+expect_value visible_parts == 2
+expect_value import_offer == 0
+expect_value import_put_away == 0
+
+# About the same size, behind the sphere as the view stands.
+run new_sphere subdivisions=4
+
+choose_file append data/import_behind.stl
+wait 0.5
+expect_value import_put_away == 1
+expect_value visible_parts == 1
+
+# Real work: the new Part is shown alone; Scale to fit puts it beside, with everything shown, as one undo step.
+run new_sphere subdivisions=4
+run transform scale=1.2
+choose_file append data/import_print.stl
+wait 0.5
+expect_value visible_parts == 1
+shot import-real-work
+click "Scale to fit##importfit"
+wait 0.5
+expect_value visible_parts == 2
+expect_value part_x > 1.2
+run undo
+expect_value visible_parts == 1
+expect_value part_x < 0.2
+run undo
+expect_value parts == 1
+expect_value visible_parts == 1
+
+# A script or AI tool appending is as before: nothing hidden, nothing asked.
+run new_sphere subdivisions=4
+run part_append path=$SCRIPT_DIR/data/import_print.stl
+expect_value visible_parts == 2
+expect_value import_offer == 0

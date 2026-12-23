@@ -2434,6 +2434,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "guide_hits") return double(app_.guide_.searchHits());
     const Document& doc = app_.doc_;
     if (name == "parts") return double(doc.partCount());
+    if (name == "import_offer") return app_.importFit_.offer ? 1.0 : 0.0; // Scale to fit is on offer (PanelImportFit.cpp)
+    if (name == "import_put_away") return double(app_.importFit_.hidden.size()); // Parts that stepped aside for an import
     if (name == "social_requests") return double(app_.socialRequests_); // Welcome icon row clicks
     if (name == "last_social") return double(app_.lastSocial_);
     if (name == "discord_requests") return double(app_.discordRequests_); // Join the community on Discord clicks

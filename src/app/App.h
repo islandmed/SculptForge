@@ -3344,6 +3344,22 @@ public:
     // The part of the canvas no band covers (the open Library, the Sculpt Timeline strip), as fractions of the
     // canvas from its top left (x0, y0, x1, y1): what framing fits the model into.
     glm::vec4 freeCanvasArea() const;
+    // A model added from a file is always seen (PanelImportFit.cpp): the ways in a person uses call this, not part_append.
+    struct ImportFit {
+        std::vector<uint32_t> added, hidden; // Part ids: what came in, what stepped aside
+        std::string name;
+        float newSide = 0.0f, oldSide = 0.0f, oldMaxX = 0.0f;
+        glm::vec3 oldCentre{0.0f};
+        bool sphere = false, offer = false; // the start sphere stepped aside; Scale to fit is on offer
+    };
+    ImportFit importFit_;
+    uint32_t startSphereId_ = 0;       // the sphere new_sphere made, and its history then: untouched while both hold
+    uint64_t startSphereRevision_ = 0;
+    bool startSphereUntouched() const;
+    void appendModelFile(const std::string& path, Args args = {});
+    void showImportHidden();
+    void scaleImportToFit();
+    void drawImportFit(const CanvasRect& canvas);
     void frameView(const AABB& box, bool tight = false); // camera_.frame into freeCanvasArea()
     // F: the sphere round what is shown (hidden Parts and hidden triangles left out: Solo, Isolate, hide by mask or lasso) of
     // Part `part`, or of the whole scene with part < 0, fitted into freeCanvasArea() with a 7% border (tight: half of it).

@@ -9693,6 +9693,13 @@ constexpr Entry kJapanese[] = {
     {"Build", "盛り付け"},
     {"Carve", "彫り込み"},
     {"Trim", "トリム"},
+    {"%s is %s across, your sculpt is %s.", "%s の大きさは %s、作業中のモデルは %s です。"},
+    {"The start sphere is hidden.", "開始時の球は非表示です。"},
+    {"Only the new Part is shown.", "新しいパーツだけを表示しています。"},
+    {"Scale to fit", "大きさを合わせる"},
+    {"Keep real size", "実寸のままにする"},
+    {"Show sphere", "球を表示"},
+    {"Show all Parts", "すべてのパーツを表示"},
 };
 
 } // namespace

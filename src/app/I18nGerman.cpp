@@ -9799,6 +9799,13 @@ constexpr Entry kGerman[] = {
     {"Build", "Aufbauen"},
     {"Carve", "Schnitzen"},
     {"Trim", "Kappen"},
+    {"%s is %s across, your sculpt is %s.", "%s misst %s, deine Skulptur %s."},
+    {"The start sphere is hidden.", "Die Startkugel ist ausgeblendet."},
+    {"Only the new Part is shown.", "Nur das neue Teil wird angezeigt."},
+    {"Scale to fit", "Größe anpassen"},
+    {"Keep real size", "Echte Größe behalten"},
+    {"Show sphere", "Kugel anzeigen"},
+    {"Show all Parts", "Alle Teile anzeigen"},
 };
 
 } // namespace

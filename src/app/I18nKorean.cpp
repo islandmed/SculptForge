@@ -8823,6 +8823,13 @@ constexpr Entry kKorean[] = {
     {"Build", "쌓기"},
     {"Carve", "파내기"},
     {"Trim", "다듬기"},
+    {"%s is %s across, your sculpt is %s.", "%s의 크기는 %s, 작업 중인 조각은 %s입니다."},
+    {"The start sphere is hidden.", "시작 구를 숨겼습니다."},
+    {"Only the new Part is shown.", "새 파트만 표시 중입니다."},
+    {"Scale to fit", "크기 맞추기"},
+    {"Keep real size", "실제 크기 유지"},
+    {"Show sphere", "구 표시"},
+    {"Show all Parts", "모든 파트 표시"},
 };
 
 } // namespace

@@ -159,7 +159,7 @@ void App::importFromArtCraft(size_t index, bool replace) {
             return;
         }
         if (replace) runCommand("open", {{"path", staged.path}});
-        else runCommand("part_append", {{"path", staged.path}});
+        else appendModelFile(staged.path);
         const bool ok = lastCommandOk_ && doc_.mesh.triangleCount() > 0;
         if (!ok) { // (the private copy's folder is not something to show)
             for (size_t at; !staged.privateDir.empty() && (at = status_.find(staged.privateDir)) != std::string::npos;)

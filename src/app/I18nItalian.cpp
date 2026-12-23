@@ -6159,6 +6159,13 @@ constexpr Entry kItalian[] = {
     {"Build", "Costruire"},
     {"Carve", "Incidere"},
     {"Trim", "Rifilare"},
+    {"%s is %s across, your sculpt is %s.", "%s misura %s, la tua scultura %s."},
+    {"The start sphere is hidden.", "La sfera iniziale è nascosta."},
+    {"Only the new Part is shown.", "È mostrata solo la nuova Parte."},
+    {"Scale to fit", "Adatta la dimensione"},
+    {"Keep real size", "Mantieni dimensione reale"},
+    {"Show sphere", "Mostra sfera"},
+    {"Show all Parts", "Mostra tutte le Parti"},
 };
 
 } // namespace

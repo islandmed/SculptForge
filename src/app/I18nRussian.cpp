@@ -9673,6 +9673,13 @@ constexpr Entry kRussian[] = {
     {"Build", "Объём"},
     {"Carve", "Резьба"},
     {"Trim", "Срез"},
+    {"%s is %s across, your sculpt is %s.", "Размер %s: %s, вашей скульптуры: %s."},
+    {"The start sphere is hidden.", "Начальная сфера скрыта."},
+    {"Only the new Part is shown.", "Показана только новая часть."},
+    {"Scale to fit", "Подогнать размер"},
+    {"Keep real size", "Оставить реальный размер"},
+    {"Show sphere", "Показать сферу"},
+    {"Show all Parts", "Показать все части"},
 };
 
 } // namespace

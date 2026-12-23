@@ -4450,6 +4450,11 @@ void App::runCommand(const std::string& name, const Args& args) {
                  name == "open_obj" || name == "open" || name == "image_relief" || name == "image_inflate" || name == "splat_to_mesh" ||
                  (name == "splat_transform" && args.contains("fit"))))
         frameView(sceneBounds()), recoveryName_.clear(); // (another scene: the recovery copy's name goes with the old one)
+    if (r.ok && name == "new_sphere" && doc_.partCount() == 1) { // (an import may put it away while nobody has touched it)
+        startSphereId_ = doc_.parts[0].id;
+        startSphereRevision_ = doc_.partUndo(0).revision();
+        importFit_ = {};
+    }
     // A new Part lands beside the model: bring it into view only if it isn't already.
     if (r.ok && (name == "part_append" || name == "part_duplicate" || name == "part_duplicate_linked" || name == "part_mirror_copy") &&
         !onScreen(doc_.partBounds(doc_.activePart)))
@@ -4657,8 +4662,7 @@ void App::processPendingFiles() {
             if (!f.path.empty() && isRecoveryCopy(f.path)) saveVisiblePartsAs(); // (refused: ask for another name)
             break;
         case FileAction::AppendPart:
-            runCommand("part_append", {{"path", f.path}, {"at_origin", uiPrefs_.appendAtOrigin}});
-            if (lastCommandOk_) frameView(sceneBounds()); // a model can be any size, anywhere
+            appendModelFile(f.path, {{"at_origin", uiPrefs_.appendAtOrigin}});
             break;
         case FileAction::ComfyWorkflow: setComfyWorkflow(f.path, comfyPickingText_); break;
         case FileAction::LoadLitSphere: runCommand("load_litsphere", {{"path", f.path}}); break;
