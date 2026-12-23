@@ -604,7 +604,7 @@ def run_tests(argv=None):
     # Over budget in a parallel run can be the machine's load (0.16.8: one unit case 20.9 s against 20 s under -j10 went
     # red and the whole 60 min stage reran): each such test, a ctest entry or one sculptforge_tests case, runs once more
     # alone on this build. Only a test still over its budget alone counts; over only under load is a warning (+ a row for
-    # whoever fixes the flake). More than MAX_REMEASURE (8) of them is a real slowdown, not load: all fail.
+    # whoever fixes the flake). SLOWDOWN (3) of them over alone too is a real slowdown: the rest fail without a rerun.
     if a.remeasure_later:  # the verdict first; the budget is the --remeasure step's to judge
         write_pending(a.remeasure_later, build, args, a.budget, [(d, n, known.get(n)) for d, n in slow], res)
         flakes = [n for n, (s, _) in res.items() if s == "flaky"]
@@ -777,25 +777,31 @@ def run_only(names, build, args, tests, a, root):
     return 1 if red else 0
 
 
-MAX_REMEASURE = 8
+SLOWDOWN = 3
 
 
-def remeasure(slow, run_alone, known, scale, budget, cap=MAX_REMEASURE):
+def remeasure(slow, run_alone, known, scale, budget, give_up=SLOWDOWN):
     """Over-budget tests [(seconds, name)] -> (still over, [(name, loaded s, alone s)] over budget under load only).
     run_alone(name) -> (status, seconds) runs ONE test once more with nothing else running. The limit alone is the same
-    as in the run (the budget, or 1.5x a known-slow test's seconds): no loosening. More than `cap` tests over budget is
-    a real slowdown, not one test's bad luck: none is rerun, all stay."""
-    if len(slow) > cap:
-        print(f"over budget: {len(slow)} tests (more than {cap}): a slowdown, not load; not rerun alone")
-        return list(slow), []
-    left, warned = list(slow), []
-    for d, n in slow:
+    as in the run (the budget, or 1.5x a known-slow test's seconds): no loosening. The furthest over its limit goes first;
+    once `give_up` tests are over alone too it is a real slowdown: the rest are not rerun and stay. (Until 12-22 more than
+    8 over budget was called a slowdown unmeasured: 12 runs in a day went red with 9 to 30 tests, five shards side by side.)"""
+    def limit_of(n):
+        return 1.5 * known[n] * scale if n in known else budget
+    left, warned, over_alone = list(slow), [], 0
+    order = sorted(slow, key=lambda t: t[0] / limit_of(t[1]), reverse=True)
+    for i, (d, n) in enumerate(order):
+        if over_alone >= give_up:
+            print(f"over budget: {over_alone} tests are over alone too: a slowdown, not load; {len(order) - i} more not rerun alone")
+            break
         s2, d2 = run_alone(n)
-        limit = 1.5 * known[n] * scale if n in known else budget
+        limit = limit_of(n)
         if s2 == "pass" and d2 <= limit:
             left.remove((d, n))
             warned.append((n, d, d2))
             print(f"::warning::over budget under load only: {n} {d:.1f} s in the run, {d2:.1f} s alone (not counted)")
+        elif s2 != "timeout":  # (out of time is "not measured", no proof of a slowdown)
+            over_alone += 1
     return left, warned
 
 
@@ -869,7 +875,7 @@ def self_test():
                 "ui_y | qa | 2026-11-18 |  | no task\nbad line\n")
     assert load_quarantine(f.name) == {"ui_x": ("qa-lean", "2026-11-18", "fix/x", "")}, load_quarantine(f.name)
     os.unlink(f.name)
-    # Over budget under load only: rerun alone, warned, a row written; still over alone fails; more than 3 = all fail.
+    # Over budget under load only: rerun alone, warned, a row written; still over alone fails; 3 over alone = the rest fail unmeasured.
     alone = {"unit_a": ("pass", 3.0), "unit_b": ("pass", 25.0), "ui_c": ("fail", 1.0)}
     ran = []
 
@@ -877,14 +883,24 @@ def self_test():
         ran.append(n)
         return alone[n]
     left, warned = remeasure([(20.9, "unit_a"), (30.0, "unit_b"), (22.0, "ui_c")], fake_alone, {}, 1.0, 20.0)
-    assert left == [(30.0, "unit_b"), (22.0, "ui_c")] and warned == [("unit_a", 20.9, 3.0)] and ran == ["unit_a", "unit_b", "ui_c"], (left, warned)
+    assert left == [(30.0, "unit_b"), (22.0, "ui_c")] and warned == [("unit_a", 20.9, 3.0)] and ran == ["unit_b", "ui_c", "unit_a"], (left, warned, ran)
     left, warned = remeasure([(21, "unit_a")], fake_alone, {"unit_a": 3.0}, 1.0, 20.0)  # known slow: limit 1.5 x 3 s = 4.5 s
     assert left == [] and warned == [("unit_a", 21, 3.0)]
     left, warned = remeasure([(21, "unit_a")], fake_alone, {"unit_a": 1.0}, 1.0, 20.0)  # alone 3.0 s: over 1.5 x 1 s
     assert left == [(21, "unit_a")] and not warned
     ran.clear()
-    nine = [(21.0, f"u{i}") for i in range(9)]
-    assert remeasure(nine, fake_alone, {}, 1.0, 20.0) == (nine, []) and not ran, "9 over budget: a slowdown, none rerun"
+    many = [(21.0 + i, f"u{i}") for i in range(30)]
+    alone.update({n: ("pass", 9.0) for _, n in many})
+    left, warned = remeasure(many, fake_alone, {}, 1.0, 20.0)
+    assert left == [] and len(warned) == 30, "30 over under load only: a busy machine, green"
+    alone["u4"] = ("pass", 20.5)
+    assert remeasure(many, fake_alone, {}, 1.0, 20.0)[0] == [(25.0, "u4")], "one real one among 30 is still red"
+    ran.clear()
+    alone.update({n: ("pass", 25.0) for _, n in many})
+    assert remeasure(many, fake_alone, {}, 1.0, 20.0) == (many, []) and ran == ["u29", "u28", "u27"], "a slowdown: 3 reruns, all red"
+    ran.clear()
+    alone.update({n: ("timeout", 0.0) for _, n in many})
+    assert remeasure(many, fake_alone, {}, 1.0, 20.0) == (many, []) and len(ran) == 30, "out of time is not a slowdown, and stays"
     with tempfile.TemporaryDirectory() as wd:
         tsv = os.path.join(wd, "budget-warnings.tsv")
         note_budget_warnings([("unit_a", 20.9, 3.04)], tsv, today="2026-12-12")  # (a fake clock: the date is given)

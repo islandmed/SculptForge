@@ -315,7 +315,8 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   seconds). Over only under load prints `::warning::over budget under load only: test, loaded s, alone s` and adds a row
   (date, test, loaded s, alone s) to `~/Work/.sf/state/budget-warnings.tsv` (`--budget-warnings`,
   `$SF_BUDGET_WARNINGS`; written only where that folder exists) for whoever fixes that flake next. One re-run per test,
-  and more than 8 tests over budget in one run is a real slowdown: none is rerun, all fail. The limit alone is the
+  the furthest over its limit first; once 3 tests are over alone too it is a real slowdown: the rest fail without a
+  rerun. The limit alone is the
   budget itself, so the gate is no looser (0.16.8: one unit case ran 20.9 s against 20 s under load and the 60 min stage reran).
   **On ci.yml the remeasure is its own step.** Each test step gives its verdict first (`--remeasure-later FILE`: pass/fail,
   flake reruns, a `tests: N run, ...` line in the job summary) and lists its over-budget tests; the step "Test budget
