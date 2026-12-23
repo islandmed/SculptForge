@@ -35,7 +35,7 @@ SITE = "https://sculptforge.app/"
 PAGES = ["index.html", "why.html", "community.html", "ai.html", "support.html", "how-its-built.html", "brushes.html",
          "tutorials.html", "studios.html", "studios/brief.html", "labs/index.html", "labs/quantum.html",
          "benchmarks/index.html", "performance/index.html", "jobs.html", "supporters.html", "press.html", "queue.html",
-         "referrals.html", "vote.html", "creators/index.html", "rising-star.html", "fast/index.html"]
+         "referrals.html", "vote.html", "creators/index.html", "rising-star.html", "fast/index.html", "claude-3d-builds.html"]
 # Served without ".html" at this address (the page's canonical link).
 PRETTY = {"studios/brief.html": "studios/brief"}
 # Scripts the pages share (under website/) whose sft() strings the pages that load them need.

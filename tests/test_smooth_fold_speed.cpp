@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The fold relaxation in Smooth's dense step (Sculptor::smoothFold) must cost nothing where there is no fold: the same strokes
-// on a dense sphere (163k triangles, the dense step; one fine band along a fold is the case that works, the rest of a model is
+// on a dense sphere (164k points, 328k triangles, the dense step; one fine band along a fold is the case that works, the rest of a model is
 // ordinary ground) take no longer with it than without, within the timer's noise. Nightly (timings).
 #include "TestHarness.h"
 
@@ -57,9 +57,10 @@ TEST(nightly_smooth_fold_speed_dense_sphere_costs_the_same_with_the_fold_step) {
             off = std::min(off, strokeMs(false, rough));
             on = std::min(on, strokeMs(true, rough));
         }
-        std::printf("61 dabs on 163k triangles, %s: fold step off %.1f ms, on %.1f ms (%.1f%%)\n", rough ? "rough" : "smooth", off, on,
-                    100.0 * (on / off - 1.0));
-        CHECK(on < off * 1.10 + 2.0);
+        char s[160];
+        std::snprintf(s, sizeof s, "61 dabs on 328k triangles, %s: fold step off %.1f ms, on %.1f ms (%.1f%%)", rough ? "rough" : "smooth", off, on,
+                      100.0 * (on / off - 1.0));
+        CHECK(timingOk(on < off * 1.10 + 2.0, s));
     }
 }
 
@@ -96,8 +97,9 @@ TEST(nightly_smooth_seam_speed_dense_sphere_symmetry_on_the_plane_costs_one_dab)
             off = std::min(off, seamStrokeMs(false, keep));
             on = std::min(on, seamStrokeMs(true, keep));
         }
-        std::printf("61 dabs along the mirror plane on 163k triangles, keep volume %d: symmetry off %.1f ms, on %.1f ms (%.1f%%)\n", keep, off, on,
-                    100.0 * (on / off - 1.0));
-        CHECK(on < off * 1.15 + 2.0);
+        char s[160];
+        std::snprintf(s, sizeof s, "61 dabs along the mirror plane on 328k triangles, keep volume %d: symmetry off %.1f ms, on %.1f ms (%.1f%%)", keep, off, on,
+                      100.0 * (on / off - 1.0));
+        CHECK(timingOk(on < off * 1.15 + 2.0, s));
     }
 }

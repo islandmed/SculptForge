@@ -1,0 +1,42 @@
+# Tube controls (Tool > Tube, PanelTube.cpp): Set radius (an exact radius for the selected points), Repeat along curve's
+# Rotate X / Y / Z with Vary along curve, and Bake low-poly quads (Rings x Segments). Requested by _wacom on Discord.
+run ui_look look=classic layout=classic
+wait 0.3
+click "Tube##tool.tube"
+run tube_new points=-1.6,0.4,0|-0.6,0.8,0.2|0.5,0.5,-0.1|1.6,0.9,0.1 radius=0.1 name=Arm
+run part_select name=Arm
+key f
+wait 0.3
+# Set radius: every point (none selected), then only the selected ones.
+expect_text "Set radius of all"
+drag_item "Tube/##tubesetradius" 40 0
+wait 0.2
+expect_status "Tube thickness"
+shot set-radius
+key ctrl+z
+action tube.select_all
+drag_item "Tube/##tubesetradius" -30 0
+wait 0.2
+expect_status "Tube thickness"
+shot set-radius-selected
+key ctrl+z
+# Repeat along curve: Rotate X / Y / Z, and Vary along curve adds the end values.
+hover "Tube/Repeat along curve"
+wait 0.2
+expect_text "Rotate Z"
+shot repeat-rotate
+click "Tube/Vary along curve"
+wait 0.2
+expect_text "Rotate Z at end"
+shot repeat-rotate-vary
+# Bake low-poly quads.
+hover "Tube/Bake low-poly quads"
+wait 0.2
+expect_text "Rings"
+expect_text "Segments"
+shot bake-quads
+action tube.bake_quads
+expect_status "quads"
+wait 0.2
+shot bake-quads-done
+key ctrl+z

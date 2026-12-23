@@ -39,6 +39,7 @@ inline constexpr SearchAlias kSearchAliases[] = {
     {"Library", "assets, browser", false},
     {"Forge Sphere", "armature, skeleton, base mesh", false},
     {"Lit Sphere", "sphere material, shader, material capture, material image", false},
+    {"Alpha", "stamp, brush tip, pattern", false},
     {"Fill Holes", "fill holes, cap, watertight", false},
     {"Snapshot", "checkpoint, backup", false},
     {"Steady Stroke", "stabilizer, smoothing", false},

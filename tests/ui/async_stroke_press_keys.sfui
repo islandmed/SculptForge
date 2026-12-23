@@ -1,0 +1,84 @@
+# cold
+# A stroke that waits behind the last one (AsyncStroke.cpp replayHeldPointer) runs with the keys held at its press, not
+# the keys held when it replays: Alt still cuts, Ctrl still masks, and a key pressed later changes nothing.
+# (SF_DAB_DELAY_MS slows the stroke thread; CMake sets it with SF_BACKGROUND_DABS, both are read once at startup.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 30
+brush_size 40
+
+# Alt: the reference, the two strokes one after the other, the second cutting.
+snapshot
+stroke 0.25 0.30 0.35 0.45 0.5
+wait_value stroke_draining == 0 60
+wait_idle 30
+hold alt
+view_drag 0.55 0.52 0.62 0.62 0.3 # (fixed window points: a `stroke` picks a mesh still being solved)
+hold none
+wait_value stroke_draining == 0 60
+wait_idle 30
+remember moved_out alt_out
+key ctrl+z
+wait_value stroke_draining == 0 60
+wait_idle 30
+key ctrl+z
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value moved == 0
+
+# The same with Alt let go before the held press replays.
+stroke 0.25 0.30 0.35 0.45 0.5 hold
+wait 0.2
+release
+expect_value stroke_draining == 1
+hold alt
+view_drag 0.55 0.52 0.62 0.62 0.3 # (fixed window points: a `stroke` picks a mesh still being solved)
+hold none
+expect_value stroke_draining == 1
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_real 1
+wait_idle 30
+# (the waiting stroke starts a frame after the first one ends: wait for it too)
+wait_real 1
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_real 1
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value moved_out > $alt_out-0.05
+expect_value moved_out < $alt_out+0.05
+
+# Ctrl: the second stroke masks (first as drawn with nothing to wait for, the control).
+run new_sphere subdivisions=6
+wait_idle 30
+hold ctrl
+drag_path 0.4 0.5 0.6 0.5
+hold none
+wait_idle 30
+expect_value masked > 0
+remember masked live_masked
+run new_sphere subdivisions=6
+wait_idle 30
+stroke 0.25 0.30 0.35 0.45 0.5 hold
+wait 0.2
+release
+expect_value stroke_draining == 1
+hold ctrl
+drag_path 0.4 0.5 0.6 0.5
+hold none
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_real 1
+wait_idle 30
+# (the waiting stroke starts a frame after the first one ends: wait for it too)
+wait_real 1
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_real 1
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value masked > $live_masked*0.9

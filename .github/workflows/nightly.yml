@@ -44,6 +44,7 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build --parallel 4
       - name: Nightly tests (not the GPU-bound ones)
+        env: { SF_TIMING_STRICT: '0' } # hosted: the strict speed checks print, the PC's timing gate judges (docs/testing-flow.md)
         run: python3 tools/test/run.py --build build --budget 0 -- -L nightly -LE ui -j 2
 
   ui-nightly:
