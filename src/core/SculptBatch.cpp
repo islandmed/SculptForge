@@ -126,6 +126,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         return;
     }
     auto clock = std::chrono::steady_clock::now();
+    auto stage = clock; // (the parts of kernelMs, as the dab-by-dab path gives them: SculptTimings)
     const BrushType type = dabs.front().type;
     const std::vector<SymCopy> cs = copies(dabs.front().sym);
 
@@ -291,6 +292,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         }
     }
 
+    timings.queryMs += lapMs(stage);
     // 2. Dab by dab on the samples: each one's centre and area plane, then its move of the samples.
     const auto& pos = mesh.positions;
     std::vector<glm::vec3>& normals = mesh.normals;
@@ -375,6 +377,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         ++timings.dabs;
     }
 
+    timings.planeMs += lapMs(stage);
     // 3. Every vertex through its dabs; 4. the undo entries and the moves (displaceAll), once.
     if (curvature_.size() != mesh.vertexCount() || curvatureMesh_ != &mesh) {
         curvature_.assign(mesh.vertexCount(), 0.0f);
@@ -417,10 +420,13 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
                 if (reached) normals[v] = PlaneKernel::carriedNormal(t1, t2, normals[v]);
             }
         }, 2048);
+        timings.offsetMs += lapMs(stage);
         displaceAll(mesh, g.verts, scratch_, false, givenInfluence_.data());
+        timings.applyMs += lapMs(stage);
         timings.kernelMs += lapMs(clock);
         bvh.refitLeaves(mesh, g.leaves);
         timings.bvhMs += lapMs(clock);
+        stage = clock;
         timings.vertices += n;
         addLazyLeaves(bvh, g.leaves);
         lastLazyLeaves_.insert(lastLazyLeaves_.end(), g.leaves.begin(), g.leaves.end());

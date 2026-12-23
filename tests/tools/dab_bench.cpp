@@ -201,7 +201,8 @@ int main(int argc, char** argv) {
             const double n = double(pendingDabs);
             wall.push_back(ms), kernel.push_back((a.kernelMs - batchBefore.kernelMs) / n), bvh.push_back((a.bvhMs - batchBefore.bvhMs) / n);
             normals.push_back((a.normalsMs - batchBefore.normalsMs) / n), verts.push_back(double(a.vertices - batchBefore.vertices) / n);
-            query.push_back(0), filter.push_back(0), plane.push_back(0), offset.push_back(0), apply.push_back(0);
+            query.push_back((a.queryMs - batchBefore.queryMs) / n), filter.push_back(0), plane.push_back((a.planeMs - batchBefore.planeMs) / n);
+            offset.push_back((a.offsetMs - batchBefore.offsetMs) / n), apply.push_back((a.applyMs - batchBefore.applyMs) / n);
             if (log) std::printf("batch of %d: %7.1f ms a dab = kernel %6.1f + BVH %5.1f + normals %5.1f\n", pendingDabs, ms, kernel.back(), bvh.back(), normals.back());
             pendingDabs = 0;
             continue;
