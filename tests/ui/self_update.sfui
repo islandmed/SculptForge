@@ -1,5 +1,5 @@
 # One-click update (PanelUpdate.cpp): on an AppImage the banner has Update, which shows the download's progress and
-# Cancel; a package manager's install names its command instead and has no Update. UI tests never download
+# Cancel; a package manager's install has no Update, and on Arch the banner points to the download. UI tests never download
 # (SF_UPDATE_TEST_INSTALL only works in them), and nothing is sent: no request at all.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=3
@@ -24,11 +24,11 @@ expect "Skip this version"
 env SF_UPDATE_TEST_INSTALL pacman
 wait 0.2
 expect_text "Update with your package manager (pacman)"
-expect "Copy##update.copy"
+expect_text "Download the new package from the website and open it."
+expect "Download"
+expect_not "Copy##update.copy"
 expect_not "Update##update.update"
 shot update-package-manager
-click "Copy##update.copy"
-expect_clipboard "yay -Syu sculptforge"
 click "Later"
 expect_not "Skip this version"
 

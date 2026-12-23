@@ -383,6 +383,7 @@ CommandResult curveStrokeCommand(Document& doc, const Args& a) {
     if (detail) {
         BrushAlpha alpha; // (its alpha for this stroke only)
         if (*detail->alpha) BrushAlpha::builtin(detail->alpha, alpha);
+        BrushAlpha::finishCreature(alpha, true);
         std::swap(doc.brushAlpha, alpha);
         ok = curveBrushStroke(doc, nullptr, detail->type, o, r, err);
         std::swap(doc.brushAlpha, alpha);

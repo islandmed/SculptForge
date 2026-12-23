@@ -1733,6 +1733,7 @@ private:
     void materialListShown();         // a material list is on screen: rescans when it has just opened
     std::vector<std::string> litsphereSubfolders() const; // sub-folders of litsphereFolder() (one level), sorted
     std::string litsphereLocked(int index) const;         // why Rename / Move can't touch it ("" = they can)
+    bool litsphereInUse(int index) const;                 // the scene's material or a Part's own (part_material)
     bool moveLitSphereFile(int index, const std::string& to, const std::string& group, std::string& error);
     std::map<std::string, std::pair<uintmax_t, int64_t>> litsphereFolderSeen_; // path -> size, time at the last scan
     std::set<std::string> hiddenLitSphereFiles_; // removed Lit Spheres whose file couldn't go to the trash
@@ -1841,8 +1842,9 @@ private:
     bool showGarments_ = false;
     // Auto UV on a worker (xatlas takes seconds on big meshes): the button, New Texture, and the uv_auto command from
     // the console, an AI tool or a UI test (resolution 0: the texture's size, or the size chosen under Texture Image).
-    void startAutoUv(int resolution = 0, bool keepTexture = true, bool command = false);
+    void startAutoUv(int resolution = 0, bool keepTexture = true, bool command = false, double timeLimit = autoUvTimeLimit);
     CommandResult startAutoUvCommand(const Args& args); // runCommand's uv_auto (macros keep the synchronous one)
+    void decimateCopyForAutoUv();
     void startNewTexture(); // New Texture on the top shelf / Color palette: Auto UV first when there are no UVs
     void pollAutoUv();
     // A command that runs on a worker (uv_auto): it returned at once and its result comes later. The console, the AI
@@ -1871,16 +1873,25 @@ private:
     struct AutoUvJob {
         std::future<bool> done;
         std::shared_ptr<std::atomic<float>> progress;
+        std::shared_ptr<std::atomic<AutoUvStage>> stage;
+        std::chrono::steady_clock::time_point started;
         std::shared_ptr<std::atomic<bool>> cancel;
         std::shared_ptr<AutoUvResult> result;
         std::shared_ptr<std::string> error;
         uint32_t part = 0;            // Part id it unwraps
         size_t triangles = 0;            // the mesh must still have this many triangles when it finishes
+        bool hadUvs = false;
         bool keepTexture = true;         // a painted texture moves onto the new UVs (uv_auto keep_texture=false: not)
         bool command = false;            // started by the uv_auto command: its result goes to commandResult_
     };
     std::unique_ptr<AutoUvJob> autoUv_;
     bool textureAfterAutoUv_ = false;    // the running Auto UV came from New Texture: make the texture after it
+    // The Auto UV that reached the time limit: the panel says what to do while that Part is still the mesh it was.
+    struct AutoUvTooDetailed {
+        uint32_t part = 0; // Part id, 0: none
+        size_t triangles = 0;
+        bool hadUvs = false;
+    } autoUvTooDetailed_;
     int textureSizeChoice_ = 1;          // 1K, 2K, 4K, 8K, 16K (opt-in)
     bool showUvView_ = false;            // Texture Image > Show UVs
     // Material channels (PanelPbr.cpp): channel toggles, the solo channel view and map export under Texture Image,
@@ -2142,6 +2153,7 @@ private:
     SDL_Keycode flyChordKey_ = SDLK_UNKNOWN;        // the key that started it, for hold-to-fly
     unsigned flyKeys_ = 0;                          // the held W A S D Q E, as bits (physical keys: any layout)
     bool autoRemeshDue_ = false;                    // a stroke stretched the surface: remesh once nothing waits
+    uint32_t autoRemeshPart_ = 0;                   // the Part (id) that stroke was on: never another one
     size_t lastStrokeStretched_ = 0;                // the last stroke's stretched edges (UI tests: stroke_stretched)
     std::set<std::pair<uint32_t, int>> remeshSkipNoted_; // (Part id, reason) already told why a remesh was skipped
     struct VoxelRemeshJob {
@@ -2256,6 +2268,10 @@ private:
     std::string leaveFaceGroup(); // the mode off: "Face group brush" if it was on, else ""
     void syncFaceGroupMode();     // leaves the mode when another brush was picked
     void beginFaceGroupStroke(float x, float y, const RayHit& hit);
+    // A press (or a waiting stroke reaching the model) that is not a mask stroke: with the Face group brush on, Shift picks the
+    // group under it and anything else paints one; otherwise a sculpt or paint stroke. One door for the press, the air stroke
+    // and the Part click, so none of them sculpts under the Face group brush.
+    void beginSurfaceStroke(float x, float y, const RayHit& hit, SDL_Keymod mod);
     void pickFaceGroup(uint32_t group);        // paint with this group from now on (Shift+click, C)
     void pickFaceGroupUnderCursor();
     uint32_t faceGroupShown();                 // the group the next stroke paints with (its colour is the brush card's)
@@ -2450,6 +2466,11 @@ private:
     void drawScatterContents();                             // Tool > Scatter (PanelScatter.cpp)
     void runScatter();                                      // ... with the settings below (a setting changed: redoes the last one)
     void drawTubeShapeControls(float width);                // its Shape group
+    using TubePreviewFn = std::function<void(const std::function<void(TubeShape&)>&)>;
+    using TubeEndPreviewFn = std::function<std::optional<TubeShape>()>;
+    using TubeSliderFn = std::function<void(const char*, float TubeShape::*, float, float, const char*, const char*, const char*, const char*)>;
+    void drawTubeSpiral(float full, const TubeShape& shown, bool active, const TubeSliderFn& slider, const TubePreviewFn& preview,
+                        const TubeEndPreviewFn& endPreview, const std::function<void()>& strandsRow);
     bool tubeMouseDown(float x, float y, SDL_Keymod mod);   // true if it took the click
     void tubeDragTo(float x, float y);
     void tubeRelease();
@@ -2498,6 +2519,8 @@ private:
     bool tubeDraw_ = false;
     bool tubePoints_ = false;      // Draw Tube places points: each click adds one to the curve being built
     bool tubeKeepSnapped_ = false; // curve points stay on the surface of the other Parts as they are moved
+    float tubeSetEdit_ = -1.0f;    // the Set radius field while dragged (an exact radius for the selected points), else -1
+    float tubeQuadRings_ = 8.0f, tubeQuadSegments_ = 8.0f; // Bake low-poly quads: bands along the curve, quads round it
     float tubeThickEdit_ = -1.0f;  // the Thickness slider while held (a factor on the selected points' radii), else -1
     bool tubeLockView_ = false;    // ... and a drag places the point where it is let go (off: a drag turns the view, a click places)
     uint32_t tubePolyPart_ = 0;    // ... the Part those clicks extend (its id; 0: the next click starts a new one)
@@ -2580,6 +2603,9 @@ private:
     static constexpr uint32_t kTubeCarveKey = 0xFFFFFF01u; // its renderer slot (next to the Boolean preview's)
     float tubeResampleEdit_ = -1.0f; // the Resample slider while held (the point count), else -1
     float tubeStrandsEdit_ = -1.0f; // the Strands slider while held, else -1
+    bool tubeSpiralOpen_ = true;    // the Spiral group (Twist, Spin, Spread) is shown
+    float tubeSubdivEdit_ = -1.0f;  // the Subdivide slider while held, else -1
+    float tubePointSpiralEdit_ = 0.0f; // the value of a point's Twist, Spin or Spread slider while held
     float tubeStarEdit_ = -1.0f;    // the star Points slider while held, else -1
     uint32_t tubeRepeatPart_ = 0;   // Repeat along curve: the Part to repeat (its id; 0 = none picked)
     RepeatSpec tubeRepeatSpec_;     // ... how far apart the copies are, how far each is turned, sized, twisted, leaned to the surface
@@ -3268,6 +3294,9 @@ private:
         std::string title, message, button, command;
         std::string keep; // set: the safe choice's label, shown first and taken by Enter and Esc (Keep posing)
     };
+    void askPartConfirm(PartConfirm c); // asks, unless Preferences or "until I quit" turned this one off (PanelParts.cpp)
+    std::set<std::string> confirmSessionOff_; // commands whose confirmation is off until the app quits (not saved)
+    bool partConfirmSession_ = false;         // the popup's "Don't ask again until I quit" tick
     void askCancelPose(); // Cancel Pose: asks first when the Pose Mesh has moves (PanelParts.cpp)
     PartConfirm partConfirm_;
     bool openPartConfirm_ = false;
@@ -3737,7 +3766,7 @@ private:
     ImVec2 partPressAt_;
     // The eye column's drag (press an eye, move down/up: every Part passed gets the first one's new state, one undo step).
     int partEyeFrom_ = -1;          // the Part whose eye is held (-1: none)
-    bool partEyeAlt_ = false;       // Alt was down when it was pressed (show only this Part)
+    bool partEyeAlt_ = false;       // Alt or Shift was down when it was pressed (show only this Part)
     bool partEyeMoved_ = false;     // the pointer left the pressed spot: a drag, so no rest menu
     bool partEyeTarget_ = false;    // the state the drag sets
     bool partEyeLongPressed_ = false; // a finger / pen rested on the eye: its menu opened, the release does nothing
@@ -4138,6 +4167,7 @@ public:
     // (Ctrl+L). The preferences, shortcuts and radial menus save themselves (autosavePrefs, #117).
     void saveLayout();
     void savePrefsNow(); // config.store: write them at once
+    void restartBrushSettingsForTest(); // the UI test step `restart_brushes`: brush-settings.json read again, the session's values gone
     void restartPrefsForTest(const std::string& uiJson = {}); // the UI test step `restart`: save, back to the defaults, read ui.json again
     void restoreStandardUi();
     // Revert / Reset run at the top of the next frame (applyPendingLayoutOp, Shell.cpp), never inside the palette that
@@ -4211,6 +4241,9 @@ private:
     void makeMainContextCurrent(bool force = false); // after any splash step
     void splashCheckpoint(); // between start-up steps and before the first frame
     void revealMainWindow(); // after the first frame
+    void presentPacing();  // after each swap: Windows waits for the desktop's composition (App.cpp)
+    static int presentInterval(); // the main window's swap interval: 0 with that wait, else 1
+    bool benchSwapOff_ = false; // a benchmark or take with vsync off runs: no pacing wait (presentPacing)
     void drawAxisGizmo();
     std::array<AxisGizmoEnd, 6> axisGizmoLayout() const; // the gizmo's ends on screen now (AxisGizmo.h)
     glm::vec2 axisGizmoCentre() const;                  // the centre of its disc
@@ -4408,14 +4441,26 @@ private:
         Uint8 button;
         bool fromPen;
         Uint64 ns;
+        // What the pointer meant when it happened: the replay runs with these, not with what is held by then.
+        SDL_Keymod keys;
+        uint32_t penButtons;
+        bool penEraser, inputPen, wintabPen;
+        float tiltX, tiltY;
+        PenPressureTracker pen;
     };
     std::vector<HeldPointer> heldPointer_;
+    HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
+    void applyHeld(const HeldPointer& h);
     bool holdingPointer_ = false;
     bool drainNextFrame_ = false; // the stroke ended: the queue runs next frame (a stroke's end and a press are both long)
     static constexpr const char* kHeldPress = "(stroke)";
+    static constexpr const char* kHeldSave = "(save)"; // a Save (its path) waiting in drainQueue_: saveProjectTo runs it whole, after the strokes
     void replayHeldPointer();
     bool strokeDraining() const;
+    // Something Undo can take back: a stroke still being placed counts (the first one has no step in the history yet).
+    bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining(); }
 public:
+    bool solverStuck() const { return solverStuck_; }
     void runInteractive(const std::function<void()>& run) { // a menu item: as a shortcut (drainQueue_)
         ++interactiveCommand_;
         run();
@@ -4423,6 +4468,22 @@ public:
     }
 private:
     void runDrainQueue();
+    // A panel ended the stroke itself (endStroke): what waited for it has nobody else to run it.
+    bool queueLeftBehind() const { return !drainQueue_.empty() && !strokeDraining() && !doc_.sculptor.strokeActive(); }
+    bool saveQueued() const;
+    bool strokesWaiting() const { return strokeDraining() || !drainQueue_.empty(); }
+    // Every stroke drawn so far is on the mesh and in the undo history when this returns, and what was queued behind them has run.
+    // Whatever writes the document to a file or another app goes through here first (runCommand does): never a model half done.
+    // False: the solver made no progress for a minute (or nothing could end them). Then nothing was touched, and nothing may be written.
+    bool settleStrokes();
+    // Work a file doesn't hold: also a stroke still drawn, waiting or being solved, which doc_.dirty() doesn't know yet.
+    bool unsaved() const;
+    void askUnsaved(std::function<void()> action); // confirmDiscard, also in a test: asks when something is unsaved, else runs it
+    bool solverStuck_ = false;         // settleStrokes gave up on a batch that never ended
+    Uint64 saveQueuedNs_ = 0;          // since when a Save waits for the strokes; 0 = none, or said already
+    std::string notSavedOver_, notSavedKept_; // the "Not Saved" box: the project file that is held, and where the new version is
+    bool runningQueue_ = false;        // inside runDrainQueue's list
+    std::function<void()> afterQueue_; // what a queued Save goes on with (Quit, Open): once the queue it was in has run
     std::string drainStatus() const;
     std::mutex uiFileMutex_;
     std::vector<std::pair<int, std::string>> uiFiles_; // (kind, path) from file dialogs
@@ -4457,6 +4518,7 @@ private:
     void gizmoDragTo(float x, float y);
     void flushGizmoDrag(); // the newest pointer position of a drag, once a frame (gizmo_.pending)
     void gizmoRelease();
+    std::string gizmoScaleEdit(float s);                        // Ctrl+drag Scale: clip / inflate at drag amount s; the readout
     bool gizmoCancel(); // Esc during a drag: put back, no undo step (Gizmo.cpp)
     // The Parts a drag moves by the gizmo's matrix (gizmo_.gpu: their vertices move at the release), with that matrix.
     std::vector<std::pair<uint32_t, glm::mat4>> gizmoMatrixDrags() const;
@@ -4468,6 +4530,8 @@ private:
     uint64_t gizmoMaskKey() const;
     void updateGizmoPivot();   // follows the moving part's centre until the pivot is placed
     void resetGizmoPivot();
+    void setGizmoPivotKind(int kind);      // the pivot menu (Gizmo.cpp)
+    void resetGizmoOrientation();         // back to the world axes (or the surface's), the pivot stays
     void placeGizmoPivot(const glm::vec3& at); // the pivot there, kept (not following the centre) until a new mask, Part or Reset
     void snapGizmoPivot(const RayHit& hit, int part);
     void applyGizmoNumbers();  // the panel's Move / Rotate / Scale fields, as a transform command
@@ -4490,6 +4554,9 @@ private:
         GizmoMode mode = GizmoMode::Off;
         glm::vec3 pivot{0.0f};
         bool pivotPlaced = false;   // Alt+drag, snap or a drag moved it: stop following the centre
+        int pivotKind = 0;          // the pivot menu (PivotKind): Unmasked centre, Centre of mass, Masked centre, Mask border centre; kept for the session
+        bool surfaceBeforeTurn = false; // Surface orientation was on when the gizmo was first turned by hand
+        bool turned = false;        // Alt+drag an axis (or a ring) turned the gizmo by hand: "Reset gizmo orientation" shows while it is
         bool orientSurface = false; // axes from the surface the pivot was snapped to (else world)
         glm::mat3 frame{1.0f};      // the surface axes (turn with rotations)
         bool polyLocal = true;      // Polygon mode: the axes follow the selection's average normal (else world)
@@ -4509,6 +4576,11 @@ private:
         // The drag in progress.
         GizmoHandle handle = GizmoHandle::None;
         bool pivotOnly = false;     // Alt: move the pivot / turn the axes, not the model
+        // A scale ball's modifiers (wacom on Discord): Alt scales from the opposite side (it stays put), Ctrl clips flat
+        // from the ball's end (Ctrl+Alt: from the far end), Ctrl+Shift (any scale handle) inflates along the normals.
+        enum class ScaleKind : uint8_t { Plain, OneSide, Clip, ClipFar, Inflate } scaleKind = ScaleKind::Plain;
+        glm::vec2 extent{0.0f};     // OneSide / Clip: how far what moves reaches along the axis at the press (world, lo / hi)
+        double hoverSince = 0.0;    // ImGui time the pointer has rested on `hover` since (its tooltip waits a moment)
         glm::vec3 startPivot{0.0f};
         glm::mat3 startFrame{1.0f};
         glm::vec3 grab{0.0f};       // where the drag started on the handle's line / plane
@@ -4758,6 +4830,8 @@ public:
     bool thumbnailLook(const std::string& key, BrushToolSettings& out) const;
     void applyBrushSettings(const BrushToolSettings& s);
     void saveBrushSettings();  // Brush > Save Brush Settings
+    void keepAlphaOptions();
+    void keepPickedAlpha();    // a picture alpha picked is kept for this brush at once (no Save Brush Settings needed)
     void resetBrushSettings(); // Brush > Reset Brush to Default
     void setShareBrushSize(bool on);
     const BrushSettingsStore& brushSettingsStore() const { return brushSettings_; }
@@ -5148,7 +5222,7 @@ private:
     bool lifecycleWatching_ = false;
     bool windowHidden_ = false;  // the iPad's window is minimised or has no pixels: no frames either (WindowVisibility.h)
     void windowVisibilityEvent(const SDL_Event& event); // (iOS: minimised, hidden or no pixels)
-    void saveForBackground();    // the sculpt and the preferences, now (DID_ENTER_BACKGROUND, a minimised window)
+    bool saveForBackground();    // the sculpt and the preferences, now (DID_ENTER_BACKGROUND, a minimised window); false: unsaved work is in no file
     double lastInputAt_ = -1e9;  // seconds (SDL clock) of the last key, mouse or pen event
     uint64_t frameKey() const;          // changes when a poller changed what the window shows
     double activeUntil_ = 0.0;          // seconds: keep drawing until then (after input: hover, tooltips)
@@ -5294,6 +5368,9 @@ private:
     float spaceMouseQuiet_ = 1e9f;
     Uint64 spaceMouseReadNs_ = 0;
     bool spaceMouseEcho(const SDL_Event& e) const;
+    // A model that never reports its release leaves the last push latched in SDL: the watch (core/SpaceMouse.h) sees
+    // the axes stand bit-identical for kSpaceMouseReportTimeout and then reads the cap as let go.
+    SpaceMouseReportWatch spaceMouseWatch_;
     // ---- end SpaceMouse ----
     // ---- Controller buttons (Controller.cpp, core/Controller.h, docs/guide/shortcuts.md) ----
     // Any button of a game controller (SDL's gamepad API: a trigger counts once pulled past half way) or of the

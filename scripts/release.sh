@@ -282,6 +282,7 @@ hold_main_lift() {
 stage_exit() {
     local rc=$1
     rm -rf "$work"
+    [ -z "${MAC_TIMING_SHA:-}" ] || tools/release/mac_timing.sh abort "$MAC_TIMING_SHA" | sed 's/^/   /' >&2 # (a stage that died before its verdict)
     [ "$(cut -d" " -f1 "$STAGING_LOCK" 2>/dev/null)" = $$ ] && rm -f "$STAGING_LOCK"
     if [ "$rc" != 0 ] && [ -z "$HOTFIX" ] && hold_is_release; then
         printf '\033[1;31m%s\033[0m\n' "hold-main stays set (main must not move under an unfinished stage of $V): fix it and run the stage again; to give up on $V: rm $HOLD_MAIN" >&2
@@ -770,6 +771,9 @@ hotfix_check() {
     [ $rc = 0 ] || die "$out" "a hotfix may only touch the iOS/Android shell, UI, strings, docs and site files: put this fix on the full train (the batch checkout's scripts/release.sh X.Y.Z --stage), or drop the offending commit from the picks"
     HOTFIX_LINE=$(tail -1 <<<"$out")
 }
+# timing_skipped: true when hotfix_eligible.py said this diff may skip the PC suite. Its answer decides, never the --hotfix flag: a hotfix
+# it does not clear in these words (one that runs the full PC suite, say) runs the strict speed checks too.
+timing_skipped() { [ -n "$HOTFIX" ] && [[ ${HOTFIX_LINE:-} == "hotfix: PC suite skipped (eligible: "* ]]; }
 hotfix_on_branch() {
     [ "$(git rev-parse --abbrev-ref HEAD)" = "hotfix/$V" ] || die "this checkout is on $(git rev-parse --abbrev-ref HEAD), not hotfix/$V" "git switch hotfix/$V"
 }
@@ -1074,6 +1078,13 @@ step_stage() {
             reused=""
         fi
     fi
+    # The strict speed checks on our own Mac, beside all the PC does (a slowdown can show on macOS alone, and no hosted runner judges speed).
+    # Red stops the stage. A Mac that is asleep, busy or not through in time does not: it is reported as NOT RUN, never as green, and the
+    # stage never waits for it (tools/release/mac_timing.sh). STAGE_MAC_TIMING_TEST: another command, or empty for none, as STAGE_NOTES_TEST.
+    local mac=""
+    if ! timing_skipped && [ -n "${STAGE_MAC_TIMING_TEST-${STAGE_WITH-default}}" ]; then
+        mac=1 MAC_TIMING_SHA=$sha; tools/release/mac_timing.sh start "$sha" "$V"
+    fi
     # The tests that read the release's own words, on the PC before anything is pushed: 0.16.20's one What's New card broke a UI test and
     # the stage said so only after 100 minutes of CI. Also when the full PC suite is reused above (that run had the notes unwritten).
     # A hotfix ran T0 full on its head. STAGE_NOTES_TEST: another command, or empty for none; an empty STAGE_WITH (tests) means none
@@ -1087,6 +1098,29 @@ step_stage() {
         SF_PC_PRIO=1 bash -c "$notes" || nrc=$?
         [ $nrc = 0 ] || [ $nrc = 3 ] || die "a test of What's New, the guide or the release notes failed (above); nothing was pushed" "fix the text or the test in the batch, then $(resume stage)"
         [ $nrc = 0 ] && ok "What's New, guide and release tests passed on ${sha:0:8}" || printf '   warning: %s\n' "the PC is unreachable: What's New, guide and release tests run with the full suite"
+    fi
+    # The strict speed checks on the PC, alone (docs/testing-flow.md "Timing gate"), for this very commit: a reused suite above does not
+    # cover them. Red, a busy PC (NOT RUN) and an unreachable one all stop here: no release without one real run. Only a hotfix whose
+    # diff hotfix_eligible.py itself cleared of the PC suite skips them (timing_skipped). STAGE_TIMING_TEST: another command, or empty
+    # for none, as STAGE_NOTES_TEST.
+    local timing=${STAGE_TIMING_TEST-} trc=0
+    if timing_skipped; then
+        timing=""; ok "strict speed checks skipped: hotfix_eligible.py found no engine code in this hotfix (every file is on its allowlist)"
+    elif [ -z "${STAGE_TIMING_TEST+x}" ] && [ -n "${STAGE_WITH-default}" ]; then
+        timing="SF_PC_HOST=sfwin SF_NO_CACHE=1 $HOME/Work/.sf/pc.sh . -L '^timing\$'"
+    fi
+    if [ -n "$timing" ]; then
+        echo "   the strict speed checks: $timing" >&2
+        SF_PC_PRIO=1 bash -c "$timing" || trc=$?
+        [ $trc = 0 ] || die "the strict speed checks are not green on ${sha:0:8} (above: RED, NOT RUN on a busy PC, or the PC did not answer); nothing was pushed" "RED: fix the slowdown, never the limit. NOT RUN: quiet the PC, then $(resume stage)"
+        ok "strict speed checks green on ${sha:0:8} (the PC, alone)"
+    fi
+    # The Mac's verdict before anything is pushed when it is there by now, else right after the PC suite, before main moves (red = red there).
+    if [ -n "$mac" ]; then
+        if [ -z "$with" ] || tools/release/mac_timing.sh done; then
+            mac=$(tools/release/mac_timing.sh collect "$sha") || die "$mac; nothing was pushed" "a slowdown: fix it, never the limit; then $(resume stage)"
+            printf '   %s\n' "$mac"
+        else with="{ $with; } && tools/release/mac_timing.sh collect $sha"; fi
     fi
     # The release's own suite goes first on the PC (pc.sh priority lane), not behind benches (0.11.14 waited for one).
     # A failed staging CI run gets one rerun of its failed jobs (merge-queue.sh wait_ci calls the exported infra_retry); a PC test that
@@ -1108,6 +1142,7 @@ step_stage() {
         why=$(sed -n "s/^flaky: $t passed after retry (\(.*\))\$/\1/p" "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | head -1 | tr '|' '/')
         flaky_note "$t" "PC suite, rerun${why:+: $why}"; done
     stage_flaky_summary
+    [ -z "$mac" ] || tools/release/mac_timing.sh report "$sha" | sed 's/^/   /'
     [ $mq_rc = 0 ] || die "staging ${sha:0:8} is red, or main moved (above)" "fix the batch (main moved: merge origin/main), then $(resume bump)"
     [ "$(go_last)" = "$sha" ] || go_use "$sha" staged || die "${sha:0:8} is not on record as staged with input's go (above)" "$(resume stage)"
     [ -n "$HOTFIX" ] || go_landed "$sha" || die "main's commit is not on record as staged with input's go (above)" "fix what it names, then $(resume stage)"

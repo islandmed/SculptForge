@@ -19,6 +19,11 @@ struct RepeatSpec {
     bool followRadius = false; // sizes also follow the curve's point radii (relative to their average)
     float twist = 0.0f;        // degrees the copies are turned in all along the curve (the last one has turned this far more)
     float surface = 0.0f;      // 0..1: how far the piece's thinnest side is turned to stand on the surface under the curve
+    // Rotate X / Y / Z (degrees) of every copy about its own axes: X along the curve, Y and Z across it (X is the Turn's axis).
+    // `vary`: the angles ramp from `rot` at the curve's start to `rotEnd` at its end instead of staying `rot` all along.
+    float rot[3] = {0.0f, 0.0f, 0.0f};
+    float rotEnd[3] = {0.0f, 0.0f, 0.0f};
+    bool vary = false;
     bool operator==(const RepeatSpec&) const = default;
 };
 

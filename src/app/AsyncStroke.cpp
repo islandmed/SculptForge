@@ -22,6 +22,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <sched.h>
 #endif
@@ -250,28 +251,94 @@ bool App::strokeDraining() const { return asyncStroke_ && strokeFinishing_ && dr
 void App::runDrainQueue() {
     std::vector<std::pair<std::string, Args>> queued;
     queued.swap(drainQueue_); // (each runs once; one that queues again waits for the next stroke's end)
+    const bool outer = std::exchange(runningQueue_, true);
     for (const auto& [name, args] : queued) {
         if (name == kHeldPress) replayHeldPointer();
+        else if (name == kHeldSave) saveProjectTo(argString(args, "path")); // (waits once more when the press before it began a stroke)
         else runCommand(name, args);
     }
+    // Not from inside the loop: a stroke drawn after that Save is further down the list, and would be lost with the app or land on
+    // the next document. askUnsaved asks again when there is one.
+    runningQueue_ = outer;
+    if (!outer && afterQueue_) askUnsaved(std::exchange(afterQueue_, nullptr));
+}
+
+bool App::saveQueued() const {
+    return std::any_of(drainQueue_.begin(), drainQueue_.end(), [](const auto& q) { return q.first == kHeldSave; });
+}
+
+bool App::unsaved() const { return doc_.dirty() || doc_.sculptor.strokeActive() || strokesWaiting(); }
+
+bool App::settleStrokes() {
+    // The longest one batch may take before it counts as stuck (a biggest brush at 28M vertices: about 15 s). Tests shorten it.
+    static const double limit = [] {
+        const char* v = std::getenv("SF_SETTLE_LIMIT_S");
+        return v && *v ? std::max(0.1, std::strtod(v, nullptr)) : 60.0;
+    }();
+    auto stuck = [this] {
+        status_ = "Not saved: the last stroke is not finished";
+        SDL_Log("Strokes: gave up waiting for the last stroke (limit %.0f s a batch): nothing is written", limit);
+        return false;
+    };
+    // A held press replays as a stroke of its own, which can hold the next press again: until nothing is left.
+    // (Draining is asked beside the active stroke: were it ever true alone, a replayed press would be held again each round.)
+    while (doc_.sculptor.strokeActive() || strokesWaiting()) {
+        if (asyncStroke_ && solver_ && !solver_->waitFor(solverStuck_ ? 0.1 : limit)) { // (before endStroke touches anything: the stroke goes on)
+            solverStuck_ = true; // (Quit after that doesn't wait a minute once more)
+            return stuck();
+        }
+        solverStuck_ = false;
+        const bool ending = doc_.sculptor.strokeActive() || strokeDraining();
+        const size_t queued = drainQueue_.size(), held = heldPointer_.size();
+        if (ending) endStroke();
+        if (!drainQueue_.empty()) runDrainQueue();
+        if (!ending && drainQueue_.size() >= queued && heldPointer_.size() >= held) return stuck(); // (a round that changed nothing)
+    }
+    return true;
+}
+
+App::HeldPointer App::heldNow(HeldPointer::Kind kind, float x, float y, float dx, float dy, Uint8 button, bool fromPen) const {
+    return {kind,      x,           y,          dx,            dy,         button,    fromPen,   pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS(),
+            SDL_GetModState(), penButtons_, penEraser_, lastInputPen_, wintabPen_, penTiltX_, penTiltY_, penTracker_};
+}
+
+void App::applyHeld(const HeldPointer& h) {
+    SDL_SetModState(h.keys);
+    penButtons_ = h.penButtons;
+    penEraser_ = h.penEraser;
+    lastInputPen_ = h.inputPen;
+    wintabPen_ = h.wintabPen;
+    penTiltX_ = h.tiltX;
+    penTiltY_ = h.tiltY;
+    penTracker_ = h.pen;
 }
 
 void App::replayHeldPointer() {
     std::vector<HeldPointer> held;
     held.swap(heldPointer_);
     holdingPointer_ = false;
+    const HeldPointer live = heldNow(HeldPointer::Up, 0.0f, 0.0f); // (the keys and the pen as they are now: back afterwards)
+    // The whole held stroke arrives at once: thinning its backlog would drop most of what was drawn.
+    dabQueue_.keep(true);
     for (const HeldPointer& h : held) {
+        applyHeld(h);
         pointerEventNs_ = h.ns; // (the pen predictor's sample times: when they happened)
         if (h.kind == HeldPointer::Down) onMouseDown(h.x, h.y, h.button);
         else if (h.kind == HeldPointer::Move) onMouseMove(h.x, h.y, h.dx, h.dy, h.fromPen);
-        else onMouseUp();
+        else {
+            // (a pen tap: its first pressure came after the press, with no move to place the dab)
+            if (drag_ == Drag::Stroke && firstDabPending_ && penTracker_.readyForFirstDab()) firstDab(lastX_, lastY_);
+            onMouseUp();
+        }
     }
+    dabQueue_.keep(false);
+    applyHeld(live);
     pointerEventNs_ = 0;
 }
 
 std::string App::drainStatus() const {
     std::string s = "Finishing stroke: ";
-    for (size_t i = 0; i < drainQueue_.size(); ++i) s += (i ? ", " : "") + (drainQueue_[i].first == kHeldPress ? std::string("next stroke") : drainQueue_[i].first);
+    for (size_t i = 0; i < drainQueue_.size(); ++i) s += (i ? ", " : "") + (drainQueue_[i].first == kHeldPress ? std::string("next stroke") : drainQueue_[i].first == kHeldSave ? std::string("save") : drainQueue_[i].first);
     return s + " queued (Esc cancels)";
 }
 

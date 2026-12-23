@@ -77,9 +77,9 @@ expect_value moved > 1000
 expect_status Gizmo Rotate
 key ctrl+z
 
-# Alt+drag an arrow: only the gizmo moves.
+# Alt+drag the centre: only the gizmo moves.
 hold alt
-gizmo_drag move_x 80 0
+gizmo_drag move_view 80 0
 hold none
 expect_value moved == 0
 expect_value pivot_x > 0.3

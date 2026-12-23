@@ -695,6 +695,7 @@ void registerSkeletonCommands(CommandRegistry& reg) {
                  const glm::mat4 place = doc.activePartInfo().transform;
                  const int at = doc.addPart(std::move(copy), doc.uniquePartName(wanted), false, doc.activePart + 1);
                  doc.parts[size_t(at)].transform = place;
+                 doc.parts[size_t(at)].litsphere = doc.activePartInfo().litsphere;
                  UndoRecord r;
                  r.label = "Apply pose";
                  r.part = std::make_shared<PartStep>();

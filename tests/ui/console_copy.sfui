@@ -1,0 +1,34 @@
+# Console: Copy all puts the whole log on the clipboard (commands, results, errors); Copy selection and Ctrl+C copy the
+# rows picked with a click or a drag (Shift+click extends). Thanks to a member on Discord for asking.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=2
+key f3
+type "##Command palette" "layer set weight"
+key enter
+expect_value console_open == 1
+type Console/##console "remesh resolution=32"
+key enter
+type Console/##console "nonsense_command x=1"
+key enter
+expect_text "Unknown command 'nonsense_command'"
+expect "Console/Copy all"
+expect "Console/Copy selection"
+shot console_copy_buttons
+
+# Copy all: the commands and the error.
+click "Console/Copy all"
+expect_clipboard "> remesh resolution=32"
+expect_clipboard "! nonsense_command x=1"
+expect_status "Console copied"
+
+# Nothing selected yet: Copy selection waits (it is greyed).
+expect_value console_selected == 0
+
+# Drag over the last rows of the log: they are selected and Copy selection puts only those on the clipboard.
+clipboard "empty"
+drag 0.30 0.855 0.30 0.872
+expect_value console_selected >= 1
+shot console_copy_selected
+click "Console/Copy selection"
+expect_status "Console selection copied"
+expect_clipboard "nonsense_command"
