@@ -590,18 +590,18 @@ bool refineLayout(const Layout& base, int n, int axis, const std::vector<vec3>& 
     }
     clock.lap("relax");
     if (clock.on) std::fprintf(stderr, "  layered: relaxed corners %.2f degrees off square\n", angleDeviation(P, quads));
+    auto mayReach = [&](uint32_t v) { return kind[v] == Free && !rim[v] && !(axis >= 0 && onPlane[v]); };
+    auto even = [&](const std::vector<uint32_t>& move, size_t pulled) {
+        for (int it = 0; it < 3; ++it) {
+            normals();
+            // (the pulled points keep their place in the first pass: their neighbours come down to them)
+            for (size_t i = it == 0 ? pulled : 0; i < move.size(); ++i) next[move[i]] = moved(move[i], 0.6f);
+            for (size_t i = it == 0 ? pulled : 0; i < move.size(); ++i) P[move[i]] = next[move[i]];
+        }
+    };
     {
         std::vector<vec3> to;
-        const size_t far = reachIn(
-            P, quads, at, source, surface, h, [&](uint32_t v) { return kind[v] == Free && !rim[v] && !(axis >= 0 && onPlane[v]); },
-            [&](const std::vector<uint32_t>& move, size_t pulled) {
-                for (int it = 0; it < 3; ++it) {
-                    normals();
-                    // (the pulled points keep their place in the first pass: their neighbours come down to them)
-                    for (size_t i = it == 0 ? pulled : 0; i < move.size(); ++i) next[move[i]] = moved(move[i], 0.6f);
-                    for (size_t i = it == 0 ? pulled : 0; i < move.size(); ++i) P[move[i]] = next[move[i]];
-                }
-            });
+        const size_t far = reachIn(P, quads, at, source, surface, h, mayReach, even);
         if (clock.on) std::fprintf(stderr, "  layered: %zu sculpt points still out of reach\n", far);
         clock.lap("reach");
     }
@@ -670,6 +670,14 @@ bool refineLayout(const Layout& base, int n, int axis, const std::vector<vec3>& 
     };
     int rounds = 0;
     size_t best = badQuads.size();
+    const std::vector<uint32_t> atStart = badQuads;
+    // tight: free points stay near the sculpt and go back onto it afterwards. Not tight: they may sink two quads, which
+    // squares a corner off but always unfolds smoothly (what the tight way turns over takes its points from that run).
+    // False: cancelled.
+    auto untangle = [&](bool tight) -> bool {
+    badQuads = atStart;
+    rounds = 0;
+    best = badQuads.size();
     std::vector<vec3> bestP;
     if (best) bestP = P;
     for (; rounds < 60 && !badQuads.empty(); ++rounds) {
@@ -692,6 +700,7 @@ bool refineLayout(const Layout& base, int n, int axis, const std::vector<vec3>& 
             for (uint32_t v : move)
                 if (kind[v] != Free && !rim[v]) kind[v] = Free;
         const bool free = rounds >= 12 && (rounds % 2 == 0 || rounds >= 30);
+        const float reach = (!tight ? 2.0f : rounds < 30 ? 0.5f : rounds < 45 ? 1.0f : 2.0f) * h;
         for (int it = 0; it < 3; ++it) {
             for (uint32_t v : move) {
                 next[v] = moved(v, 1.0f);
@@ -701,7 +710,7 @@ bool refineLayout(const Layout& base, int n, int axis, const std::vector<vec3>& 
                 vec3 q = kind[v] == Line ? 0.5f * (P[along[v].x] + P[along[v].y]) : middle(v);
                 if (axis >= 0 && onPlane[v]) q[axis] = 0.0f;
                 SurfaceHit hit;
-                if (kind[v] == Line ? !lines.empty() && lines.closestPoint(q, h, hit) : surface.closestPoint(q, 2.0f * h, hit)) next[v] = q;
+                if (kind[v] == Line ? !lines.empty() && lines.closestPoint(q, h, hit) : surface.closestPoint(q, reach, hit)) next[v] = q;
             }
             for (uint32_t v : move) P[v] = next[v];
         }
@@ -721,6 +730,146 @@ bool refineLayout(const Layout& base, int n, int axis, const std::vector<vec3>& 
         if (badQuads.size() < best) best = badQuads.size(), bestP = P;
     }
     if (best < badQuads.size()) P = bestP;
+    // The free moves above leave points off the sculpt (up to two quads: a lid or a mouth corner squared off). Each goes
+    // back onto it, on the side it faces, wherever no quad round it folds by that; only the ones a fold needs stay off.
+    if (tight && folded) {
+        normals();
+        poolFor(quads.size(), [&](size_t b, size_t e) {
+            for (size_t f = b; f < e; ++f) refresh(f);
+        }, 16384);
+        std::vector<vec3> home(nv);
+        std::vector<uint8_t> away(nv, 0);
+        poolFor(nv, [&](size_t b, size_t e) {
+            for (size_t v = b; v < e; ++v) {
+                if (kind[v] == Pinned) continue;
+                home[v] = ontoSurface(surface, P[v], N[v], 4.0f * h);
+                if (axis >= 0 && onPlane[v]) home[v][axis] = 0.0f;
+                away[v] = glm::length(home[v] - P[v]) > 0.1f * h;
+            }
+        }, 4096);
+        size_t pass = 0;
+        auto put = [&](uint32_t v, const vec3& to) {
+            P[v] = to;
+            for (uint32_t i = at.off[v]; i < at.off[v + 1]; ++i) refresh(at.at[i] / 4);
+        };
+        auto tryMove = [&](uint32_t v, const vec3& to) { // kept only where no more quads round it fold than before
+            size_t before = 0, after = 0;
+            for (uint32_t i = at.off[v]; i < at.off[v + 1]; ++i) before += isFolded(at.at[i] / 4);
+            const vec3 was = P[v];
+            put(v, to);
+            for (uint32_t i = at.off[v]; i < at.off[v + 1]; ++i) after += isFolded(at.at[i] / 4);
+            if (after <= before) return true;
+            put(v, was);
+            return false;
+        };
+        auto goHome = [&] {
+        pass = 0;
+        // In passes: a point that cannot go all the way goes half, and the points round one still off even out on the
+        // sculpt, which makes room for it in the next pass.
+        for (bool moving = true; moving && pass < 12; ++pass) {
+            moving = false;
+            std::vector<uint32_t> stuck;
+            for (uint32_t v = 0; v < nv; ++v) {
+                if (!away[v]) continue;
+                if (tryMove(v, home[v])) away[v] = 0, moving = true;
+                else {
+                    moving |= tryMove(v, glm::mix(P[v], home[v], 0.5f));
+                    stuck.push_back(v);
+                }
+            }
+            for (uint32_t v : stuck)
+                for (uint32_t i = at.off[v]; i < at.off[v + 1]; ++i)
+                    for (int k = 0; k < 4; ++k) {
+                        const uint32_t u = quads[at.at[i] / 4][k];
+                        if (u == v || kind[u] != Free || away[u]) continue;
+                        vec3 to = ontoSurface(surface, glm::mix(P[u], middle(u), 0.5f), N[u], 2.0f * h);
+                        if (axis >= 0 && onPlane[u]) to[axis] = 0.0f;
+                        tryMove(u, to);
+                    }
+        }
+        };
+        size_t first = 0, stay = 0;
+        for (uint32_t v = 0; v < nv; ++v) first += away[v];
+        goHome();
+        for (uint32_t v = 0; v < nv; ++v) stay += away[v];
+        if (clock.on) std::fprintf(stderr, "  layered: %zu freed points back on the sculpt, %zu stay off (%zu passes)\n", first - stay, stay, pass);
+        // The untangle can pull a narrow corner's points out of it again: the reach once more, taken only where nothing folds.
+        {
+            const std::vector<vec3> settled = P;
+            reachIn(P, quads, at, source, surface, h, mayReach, even);
+            home = P;
+            P = settled;
+            normals();
+            poolFor(quads.size(), [&](size_t b, size_t e) {
+                for (size_t f = b; f < e; ++f) refresh(f);
+            }, 16384);
+            size_t wanted = 0, left = 0;
+            for (uint32_t v = 0; v < nv; ++v) wanted += away[v] = mayReach(v) && glm::length(home[v] - P[v]) > 0.1f * h;
+            goHome();
+            for (uint32_t v = 0; v < nv; ++v) left += away[v];
+            if (clock.on) std::fprintf(stderr, "  layered: reach again: %zu points moved, %zu not allowed\n", wanted - left, left);
+        }
+    }
+    return true;
+    };
+    // Turned over: a corner facing against both the sculpt under it and a quad beside it.
+    auto turnedQuads = [&] {
+        normals();
+        poolFor(quads.size(), [&](size_t b, size_t e) {
+            for (size_t f = b; f < e; ++f) refresh(f);
+        }, 16384);
+        std::vector<uint8_t> turned(quads.size(), 0);
+        poolFor(quads.size(), [&](size_t b, size_t e) {
+            for (size_t f = b; f < e; ++f) {
+                const glm::uvec4 q = quads[f];
+                for (int k = 0; k < 4 && !turned[f]; ++k) {
+                    const vec3 m = corner(q, k);
+                    SurfaceHit hit;
+                    if (!surface.closestPoint((P[q[k]] + P[q[(k + 1) % 4]] + P[q[(k + 3) % 4]]) / 3.0f, 4.0f * h, hit) || glm::dot(m, surface.faceNormal(hit.prim)) >= 0.0f)
+                        continue;
+                    for (int j = 0; j < 4 && !turned[f]; ++j)
+                        for (uint32_t i = at.off[q[j]]; i < at.off[q[j] + 1] && !turned[f]; ++i) turned[f] = glm::dot(m, fn[at.at[i] / 4]) < 0.0f;
+                }
+            }
+        }, 4096);
+        std::vector<uint32_t> out;
+        for (uint32_t f = 0; f < quads.size(); ++f)
+            if (turned[f]) out.push_back(f);
+        return out;
+    };
+    if (folded) {
+        const std::vector<vec3> start = P;
+        const auto startKind = kind;
+        if (!untangle(false)) return false;
+        const std::vector<vec3> loose = P;
+        const size_t looseTurned = turnedQuads().size();
+        P = start, kind = startKind;
+        normals();
+        if (!untangle(true)) return false;
+        // Where the tight way turned quads over, their points and a few rings round them come from the loose run.
+        std::vector<uint32_t> bad = turnedQuads();
+        const size_t before = bad.size();
+        std::vector<uint8_t> taken(nv, 0);
+        for (int pass = 0; pass < 6 && bad.size() > looseTurned; ++pass) {
+            std::vector<uint32_t> verts;
+            std::vector<uint8_t> seen(nv, 0);
+            for (uint32_t f : bad)
+                for (int k = 0; k < 4; ++k)
+                    if (!seen[quads[f][k]]) seen[quads[f][k]] = 1, verts.push_back(quads[f][k]);
+            for (int ring = 1 << std::max(0, pass - 1); ring > 0; --ring)
+                for (size_t i = 0, was = verts.size(); i < was; ++i)
+                    for (uint32_t c = at.off[verts[i]]; c < at.off[verts[i] + 1]; ++c)
+                        for (int k = 0; k < 4; ++k)
+                            if (const uint32_t u = quads[at.at[c] / 4][k]; !seen[u]) seen[u] = 1, verts.push_back(u);
+            for (uint32_t v : verts) P[v] = loose[v], taken[v] = 1;
+            bad = turnedQuads();
+        }
+        if (bad.size() > looseTurned) P = loose;
+        if (clock.on)
+            std::fprintf(stderr, "  layered: gate: turned %zu tight, %zu loose, %zu left; %zu points from the loose run%s\n", before, looseTurned,
+                         std::min(bad.size(), looseTurned), size_t(std::count(taken.begin(), taken.end(), 1)), bad.size() > looseTurned ? " (all of it)" : "");
+        normals();
+    }
     if (clock.on) std::fprintf(stderr, "  layered: %zu folded quads, %zu left after %d rounds\n", folded, best, rounds);
     if (clock.on && best) {
         size_t on[3] = {0, 0, 0};
