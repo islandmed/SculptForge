@@ -400,7 +400,7 @@ bool providerReady(const AiSettings& s) {
 
 SendTarget target(const AiSettings& s) {
     SendTarget t = brushTarget(s);
-    t.what = "your script description";
+    t.what = "your script description and, when you ask for a change, the script shown";
     return t;
 }
 
@@ -468,6 +468,13 @@ std::string requestBody(const AiSettings& s, const std::vector<ChatMessage>& his
 std::string followUp(const std::string& request, const std::string& shown, const std::string& replied) {
     if (shown.empty() || shown == replied) return request;
     return "This is the script as it is now:\n```python\n" + shown + (shown.back() == '\n' ? "" : "\n") + "```\n\n" + request;
+}
+
+void addRequest(std::vector<ChatMessage>& history, std::string& replied, std::string& heldWith, const std::string& url,
+                const std::string& words, const std::string& shown) {
+    if (url != heldWith) history.clear(), replied.clear(); // another address never gets the earlier talk
+    heldWith = url;
+    history.push_back({ChatMessage::Role::User, followUp(words, shown, replied), words});
 }
 
 Reply splitReply(const std::string& full) {

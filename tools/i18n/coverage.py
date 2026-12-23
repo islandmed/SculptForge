@@ -63,7 +63,7 @@ DYNAMIC = {
         "Runs a command under another name", "Has names with letters that can look like others: %s",
         "Uses %s, which can reach files, other programs or Python itself",
         "Runs the command %s, which can do more than change the scene", "Runs a command whose name can't be read here",
-        "your script description", "The model sent no script. Try saying it another way.",
+        "your script description and, when you ask for a change, the script shown", "The model sent no script. Try saying it another way.",
         "The script was cut off before its end.", "The script is too long (over 64 KB).", "The model declined this request.",
         "A script with that name is already there: pick another name"],
     "PanelNoise.cpp noise types and presets": ["Bumps", "Ridges", "Cells", "Alpha", "Fine Pores", "Wrinkles", "Rough Stone",

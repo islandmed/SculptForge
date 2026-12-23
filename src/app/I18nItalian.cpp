@@ -6199,7 +6199,7 @@ constexpr Entry kItalian[] = {
     {"Write", "Scrivi"},
     {"Writing...", "Scrittura in corso..."},
     {"Yes, run it", "Sì, eseguilo"},
-    {"your script description", "descrizione del tuo script"},
+    {"your script description and, when you ask for a change, the script shown", "la descrizione del tuo script e, quando chiedi una modifica, lo script mostrato"},
 };
 
 } // namespace

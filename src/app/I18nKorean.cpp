@@ -8863,7 +8863,7 @@ constexpr Entry kKorean[] = {
     {"Write", "작성"},
     {"Writing...", "작성 중..."},
     {"Yes, run it", "예, 실행합니다"},
-    {"your script description", "스크립트 설명"},
+    {"your script description and, when you ask for a change, the script shown", "스크립트 설명, 변경을 요청할 때는 표시된 스크립트"},
 };
 
 } // namespace

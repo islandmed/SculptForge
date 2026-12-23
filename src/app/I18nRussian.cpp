@@ -9713,7 +9713,7 @@ constexpr Entry kRussian[] = {
     {"Write", "Написать"},
     {"Writing...", "Написание..."},
     {"Yes, run it", "Да, запустить"},
-    {"your script description", "описание вашего скрипта"},
+    {"your script description and, when you ask for a change, the script shown", "описание вашего скрипта и, когда вы просите изменить, показанный скрипт"},
 };
 
 } // namespace

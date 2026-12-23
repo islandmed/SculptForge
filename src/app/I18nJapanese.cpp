@@ -9733,7 +9733,7 @@ constexpr Entry kJapanese[] = {
     {"Write", "書く"},
     {"Writing...", "書いています..."},
     {"Yes, run it", "はい、実行します"},
-    {"your script description", "スクリプトの説明"},
+    {"your script description and, when you ask for a change, the script shown", "スクリプトの説明（変更を頼むときは表示中のスクリプトも）"},
 };
 
 } // namespace

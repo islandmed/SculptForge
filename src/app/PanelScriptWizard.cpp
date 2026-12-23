@@ -64,6 +64,7 @@ struct ScriptWizardUi {
     bool open = false;
     Version previous;           // what a new reply or Start over replaced
     std::string replied, asked; // the model's last script; the words now being answered
+    std::string heldWith;       // the address `history` went to
     // In the boxes' ImGui ids: text put there from outside must not be written over by a box that has the keyboard.
     int codeBox = 0, requestBox = 0;
     char request[4000] = {};
@@ -116,7 +117,7 @@ void App::sendScriptRequest() {
     w.error.clear();
     w.saved.clear();
     w.asked = text;
-    w.history.push_back({ai::ChatMessage::Role::User, wiz::followUp(text, w.code.data(), w.replied), text});
+    wiz::addRequest(w.history, w.replied, w.heldWith, ai::requestUrl(aiSettings_), text, w.code.data());
     auto promise = std::make_shared<std::promise<wiz::Reply>>();
     w.pending = promise->get_future();
     httpWorkers_.start([promise, settings = aiSettings_, history = w.history, stub = scriptStub_, wait = scriptStubSeconds_] {

@@ -8523,7 +8523,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Write", "撰寫"},
     {"Writing...", "撰寫中..."},
     {"Yes, run it", "是，執行它"},
-    {"your script description", "您的指令碼描述"},
+    {"your script description and, when you ask for a change, the script shown", "您的指令碼描述，要求修改時還包括顯示的指令碼"},
 };
 
 } // namespace

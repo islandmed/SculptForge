@@ -8524,7 +8524,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Write", "编写"},
     {"Writing...", "正在编写..."},
     {"Yes, run it", "是的，运行它"},
-    {"your script description", "你的脚本描述"},
+    {"your script description and, when you ask for a change, the script shown", "你的脚本描述，请求修改时还包括显示的脚本"},
 };
 
 } // namespace

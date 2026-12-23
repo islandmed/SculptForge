@@ -34,6 +34,11 @@ std::string requestBody(const AiSettings& s, const std::vector<ChatMessage>& his
 // edited it or went back to another one).
 std::string followUp(const std::string& request, const std::string& shown, const std::string& replied);
 
+// The next turn of the talk. HELD_WITH is the address it went to so far: for another URL, HISTORY and REPLIED start
+// over, so only the words and the SHOWN script go there.
+void addRequest(std::vector<ChatMessage>& history, std::string& replied, std::string& heldWith, const std::string& url,
+                const std::string& words, const std::string& shown);
+
 struct Reply {
     bool ok = false;
     std::string summary; // the model's words, control characters stripped

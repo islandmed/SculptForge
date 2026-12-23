@@ -222,6 +222,21 @@ TEST(script_wizard_a_change_takes_the_script_on_show_along) {
     CHECK(sent.find("bigger") != std::string::npos);
 }
 
+TEST(script_wizard_the_talk_stays_with_its_address) {
+    std::vector<ai::ChatMessage> history;
+    std::string replied, heldWith;
+    wiz::addRequest(history, replied, heldWith, "http://localhost:11434/v1", "old words", "");
+    history.push_back({ai::ChatMessage::Role::Assistant, "old answer", ""});
+    replied = "x = 1\n";
+    wiz::addRequest(history, replied, heldWith, "http://localhost:11434/v1", "same place", "x = 1\n");
+    CHECK(history.size() == 3);
+    wiz::addRequest(history, replied, heldWith, "https://api.example.com/v1", "new words", "x = 1\n");
+    const std::string body = wiz::requestBody(ollama(), history);
+    CHECK(body.find("new words") != std::string::npos && body.find("x = 1") != std::string::npos);
+    CHECK(body.find("old words") == std::string::npos && body.find("old answer") == std::string::npos);
+    CHECK(body.find("same place") == std::string::npos);
+}
+
 TEST(script_wizard_prompt_holds_the_words_and_nothing_else) {
     ai::AiSettings s = ollama();
     s.apiKey = "sk-secret-123456";
