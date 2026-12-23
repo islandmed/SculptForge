@@ -1101,10 +1101,13 @@ private:
     // ---- "Write a script for me" (PanelScriptWizard.cpp, ai/ScriptWizard.h) ----
     std::shared_ptr<struct ScriptWizardUi> wizard_;
     std::string scriptStub_; // UI tests (script_stub): the reply, instead of any provider
+    float scriptStubSeconds_ = 0; // (and it answers after this long)
     bool scriptWizardOffered();
     void openScriptWizard();
     void drawScriptWizardEntry();
     void drawScriptWizard();
+    void pollScriptWizard();
+    void closeScriptWizard();
     void sendScriptRequest();
     bool scriptWizardBusy() const;
     static bool scriptWizardBuilt(); // not in phone, tablet or store builds

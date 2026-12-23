@@ -34,14 +34,18 @@ Describe what you want in plain words ("make 20 random spheres on a grid") and y
 
 It needs your own provider in **Edit > Preferences > AI > Provider**: a key, or a model on your computer (Ollama, LM
 Studio), which works offline. The free provider isn't used for scripts. The window names the server it sends to; a server
-on someone else's computer asks before the first request. Only your words, the model's earlier replies and SculptForge's
-own script reference are sent: no files, mesh, paths or names from your scene. A small local model needs a context of
+on someone else's computer asks before the first request. Only your words, the model's earlier replies, SculptForge's
+own script reference and, when you ask for a change, the script shown (if you edited it) are sent: nothing is read from
+your files, mesh or scene. A small local model needs a context of
 about 8,000 tokens or more.
 
 **Nothing runs on its own.** Read the script (you can edit it), then press **Run** and confirm, or **Save to Scripts**
 under a new name. The model's description is its own words, not a check. SculptForge lists what it notices a script
 reaching for (files, the network, other programs); it can miss things, so no list doesn't mean the script is harmless. A
 script with warnings asks every time you run it. Desktop only.
+
+**Cancel** stops waiting for an answer. **Ask for a change** replaces the script shown; **Back to the previous script**
+brings it back, your edits included, also after **Start over**.
 
 ## The console's Python mode
 

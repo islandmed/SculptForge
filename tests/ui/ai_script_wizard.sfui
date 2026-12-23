@@ -70,6 +70,40 @@ wait_real 2.5 # the Scripts folder is listed again at most every two seconds
 expect_value python_scripts_listed == 1
 click "Save to Scripts##wizard"
 expect_text already there
+
+# While it writes there is a Cancel; the words stay, and the late reply is dropped.
+script_stub $SCRIPT_DIR/data/ai_script_wizard/spheres.md 3
+type "##wizard.request" "once more"
+click "Write##wizard"
+click "Cancel##wizard"
+wait_idle 10
+expect_not "Cancel##wizard"
+expect_text Imports os
+# Closed while it writes: the reply is taken in all the same, and the app goes idle.
+click "Write##wizard"
+close_floating
+wait_idle 10
+click "Script##palette.script"
+click "Write a script for me...##wizard.open"
+expect_text Smooths the sphere
+# The one it replaced is a click away, and so is this one again.
+click "Back to the previous script##wizard"
+expect_text Imports os
+click "Back to the previous script##wizard"
+expect_text Smooths the sphere
+# A reply that lands while the script box has the keyboard is not written over.
+script_stub $SCRIPT_DIR/data/ai_script_wizard/warns.md 3
+type "##wizard.request" "list them again"
+click "Write##wizard"
+click "##wizard.code"
+wait_idle 10
+wait 0.5
+expect_text Imports os
+# Start over keeps the way back.
+click "Start over##wizard"
+expect_not "Run##wizard"
+click "Back to the previous script##wizard"
+expect_text Imports os
 script_stub off
 
 # Gone with Python forbidden, and gone with AI off.

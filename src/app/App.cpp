@@ -4921,6 +4921,7 @@ void App::drawUi() {
     drawDynamicOffer();
     drawResetConfirm();
     drawForgeNotesOverlay(); // a client's markup over the model, in beauty shots too (PanelForgeNotes.cpp)
+    pollScriptWizard(); // (PanelScriptWizard.cpp: whether or not its window is drawn)
     if (hideUi_) return; // demos: clean beauty shots
     // Draw order (ui-spec §12): shells, Library, floating windows, then pop-ups and help.
     drawShell();

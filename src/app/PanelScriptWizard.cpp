@@ -22,6 +22,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <thread>
 
 #ifndef SF_STORE_BILLING
 #define SF_STORE_BILLING 0
@@ -56,7 +57,15 @@ std::string warningText(const wiz::Warning& w) {
 } // namespace
 
 struct ScriptWizardUi {
+    struct Version {
+        std::string code, summary;
+        bool hadHidden = false;
+    };
     bool open = false;
+    Version previous;           // what a new reply or Start over replaced
+    std::string replied, asked; // the model's last script; the words now being answered
+    // In the boxes' ImGui ids: text put there from outside must not be written over by a box that has the keyboard.
+    int codeBox = 0, requestBox = 0;
     char request[4000] = {};
     std::vector<char> code = std::vector<char>(kBuffer, 0);
     char name[64] = "my script";
@@ -75,6 +84,10 @@ bool App::scriptWizardBuilt() { return kBuilt; }
 bool App::scriptWizardOffered() { return kBuilt && ai::aiEnabled() && python().allowed(); }
 
 bool App::scriptWizardBusy() const { return wizard_ && wizard_->pending.valid(); }
+
+void App::closeScriptWizard() {
+    if (wizard_) wizard_->open = false;
+}
 
 void App::openScriptWizard() {
     if (!wizard_) wizard_ = std::make_shared<ScriptWizardUi>();
@@ -102,33 +115,41 @@ void App::sendScriptRequest() {
     if (!askToSend(wiz::target(aiSettings_), SendPanel::ScriptWizard, [this] { sendScriptRequest(); })) return;
     w.error.clear();
     w.saved.clear();
-    w.history.push_back({ai::ChatMessage::Role::User, text, text});
+    w.asked = text;
+    w.history.push_back({ai::ChatMessage::Role::User, wiz::followUp(text, w.code.data(), w.replied), text});
     auto promise = std::make_shared<std::promise<wiz::Reply>>();
     w.pending = promise->get_future();
-    httpWorkers_.start([promise, settings = aiSettings_, history = w.history, stub = scriptStub_] {
+    httpWorkers_.start([promise, settings = aiSettings_, history = w.history, stub = scriptStub_, wait = scriptStubSeconds_] {
+        if (!stub.empty() && wait > 0) std::this_thread::sleep_for(std::chrono::duration<float>(wait)); // (UI tests)
         promise->set_value(stub.empty() ? wiz::request(settings, history) : wiz::splitReply(stub));
     });
+}
+
+// Every frame, window or not: a reply that waited for the window would keep the app busy for good.
+void App::pollScriptWizard() {
+    if (!wizard_ || !wizard_->pending.valid() || wizard_->pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    ScriptWizardUi& w = *wizard_;
+    wiz::Reply r = w.pending.get();
+    if (r.ok && r.code.size() >= kBuffer) r.ok = false, r.error = "The script is too long (over 64 KB).";
+    if (!r.ok) {
+        w.history.pop_back(); // only successful turns
+        w.error = r.error;
+        return;
+    }
+    w.history.push_back({ai::ChatMessage::Role::Assistant, r.raw, r.summary});
+    if (w.code[0]) w.previous = {w.code.data(), w.summary, w.hadHidden};
+    std::snprintf(w.code.data(), w.code.size(), "%s", r.code.c_str());
+    w.replied = r.code;
+    w.summary = r.summary;
+    w.hadHidden = r.hadHidden;
+    w.gate.cancel();
+    ++w.codeBox;
+    if (w.asked == w.request) w.request[0] = 0, ++w.requestBox; // (words typed since stay)
 }
 
 void App::drawScriptWizard() {
     if (!wizard_ || !wizard_->open || !scriptWizardOffered()) return;
     ScriptWizardUi& w = *wizard_;
-
-    if (w.pending.valid() && w.pending.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        wiz::Reply r = w.pending.get();
-        if (r.ok && r.code.size() >= kBuffer) r.ok = false, r.error = "The script is too long (over 64 KB).";
-        if (r.ok) {
-            w.history.push_back({ai::ChatMessage::Role::Assistant, r.raw, r.summary});
-            std::snprintf(w.code.data(), w.code.size(), "%s", r.code.c_str());
-            w.summary = r.summary;
-            w.hadHidden = r.hadHidden;
-            w.gate.cancel();
-            w.request[0] = 0;
-        } else {
-            w.history.pop_back(); // only successful turns
-            w.error = r.error;
-        }
-    }
 
     const float scale = uiScale_;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -147,19 +168,40 @@ void App::drawScriptWizard() {
         return;
     }
     dim(tr("Say what you want in plain words. Your AI provider writes a Python script; you read it, then run it."));
-    ImGui::TextDisabled(tr("Sends to: %s (your words and SculptForge's script reference)"), wiz::hostShown(aiSettings_.endpoint).c_str());
+    char sends[600];
+    std::snprintf(sends, sizeof sends, tr("Sends to: %s (your words, SculptForge's script reference and, when you ask for a change, the script shown)"),
+                  wiz::hostShown(aiSettings_.endpoint).c_str());
+    dim(sends);
 
     const bool busy = w.pending.valid();
-    ImGui::TextUnformatted(tr(w.history.empty() ? "What should it do?" : "Ask for a change"));
+    ImGui::TextUnformatted(tr(w.code[0] ? "Ask for a change" : "What should it do?"));
+    ImGui::PushID(w.requestBox);
     ImGui::InputTextMultiline("##wizard.request", w.request, sizeof w.request, ImVec2(-1, 3.5f * ImGui::GetTextLineHeight()));
+    ImGui::PopID();
     ImGui::BeginDisabled(busy || !w.request[0]);
     if (ui::AccentButton(tr(busy ? "Writing...##wizard" : "Write##wizard"), ImVec2(-1, 0))) sendScriptRequest();
     ImGui::EndDisabled();
+    if (busy && ImGui::Button(tr("Cancel##wizard"), ImVec2(-1, 0))) {
+        w.pending = {}; // (the reply, when it comes, is dropped)
+        w.history.pop_back();
+    }
     drawSendNotice(SendPanel::ScriptWizard);
     if (!w.error.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.6f, 0.4f, 1));
         ImGui::TextWrapped("%s", tr(w.error.c_str()));
         ImGui::PopStyleColor();
+    }
+
+    if (!w.previous.code.empty() && ImGui::Button(tr("Back to the previous script##wizard"), ImVec2(-1, 0))) {
+        // (the two change places, so this one is kept too)
+        const ScriptWizardUi::Version now{w.code.data(), w.summary, w.hadHidden};
+        std::snprintf(w.code.data(), w.code.size(), "%s", w.previous.code.c_str());
+        w.summary = w.previous.summary;
+        w.hadHidden = w.previous.hadHidden;
+        w.previous = now;
+        w.saved.clear();
+        w.gate.cancel();
+        ++w.codeBox;
     }
 
     if (w.code[0]) {
@@ -168,9 +210,12 @@ void App::drawScriptWizard() {
         ImGui::TextUnformatted(w.summary.c_str()); // (the model's words: never a format string)
         ImGui::PopTextWrapPos();
         ImGui::SeparatorText(tr("The script (you can edit it)"));
+        ImGui::PushID(w.codeBox);
         ImGui::InputTextMultiline("##wizard.code", w.code.data(), w.code.size(), ImVec2(-1, 14 * ImGui::GetTextLineHeight()),
                                   ImGuiInputTextFlags_AllowTabInput);
-        if (ImGui::IsItemDeactivatedAfterEdit()) { // pasted invisible characters are written out
+        const bool edited = ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::PopID();
+        if (edited) { // pasted invisible characters are written out
             const std::string shown = wiz::visible(w.code.data(), &w.hadHidden);
             std::snprintf(w.code.data(), w.code.size(), "%s", shown.c_str());
         }
@@ -225,9 +270,11 @@ void App::drawScriptWizard() {
         }
         if (!w.saved.empty()) ImGui::TextDisabled(tr("Saved as %s, listed under File > Script"), w.saved.c_str());
         if (ImGui::Button(tr("Start over##wizard"), ImVec2(-1, 0))) {
-            const bool keep = w.open;
-            wizard_ = std::make_shared<ScriptWizardUi>(); // (a request still on its way is dropped)
-            wizard_->open = keep;
+            auto fresh = std::make_shared<ScriptWizardUi>(); // (a request still on its way is dropped)
+            fresh->open = w.open;
+            fresh->previous = {code, w.summary, w.hadHidden};
+            fresh->codeBox = w.codeBox + 1, fresh->requestBox = w.requestBox + 1;
+            wizard_ = fresh;
             ImGui::End();
             return;
         }

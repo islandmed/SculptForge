@@ -6058,9 +6058,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         wait(0.6f);
         break;
     }
-    case StepVerb::ScriptStub: { // script_stub FILE|off: the script wizard's reply, instead of any provider
+    case StepVerb::ScriptStub: { // script_stub FILE|off [SECONDS]: the script wizard's reply, instead of any provider, after SECONDS
         if (!need(1)) return false;
-        std::string path = restOf(lineText_, 1);
+        std::string path = w[1];
+        const float after = num(2, 0);
         if (const size_t at = path.find("$SCRIPT_DIR"); at != std::string::npos) path.replace(at, 11, scriptDir_);
         std::string reply;
         if (path != "off") {
@@ -6071,7 +6072,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 return false;
             }
         }
-        run([this, reply] { app_.scriptStub_ = reply; });
+        run([this, reply, after] { app_.scriptStub_ = reply, app_.scriptStubSeconds_ = after; });
         break;
     }
     case StepVerb::GeneratorStub: {

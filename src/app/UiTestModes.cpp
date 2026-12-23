@@ -440,7 +440,10 @@ bool Demo::parseModeStep(int line, const std::vector<std::string>& w, std::strin
     } else if (verb == "close_floating") {
         // close_floating: only the floating windows a person would close (Community brushes, AI Brush, the new-pack
         // window), nothing else: a latch that survives Esc still shows up in expect_latched / expect_sculpts.
-        run([this] { app_.showBrushGallery_ = app_.showBrushLab_ = app_.packs_.newOpen = false; });
+        run([this] {
+            app_.showBrushGallery_ = app_.showBrushLab_ = app_.packs_.newOpen = false;
+            app_.closeScriptWizard();
+        });
         wait(0.05f);
     } else if (verb == "snapshot_start") {
         run([this] {

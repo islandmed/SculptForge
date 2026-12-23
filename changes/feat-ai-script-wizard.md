@@ -10,3 +10,4 @@ testers:
   - With the Free provider: File > Script shows a line and "Set up a provider" instead of the button.
 ---
 The request goes only to the provider address the window names.
+You can cancel while it writes, a change sends the script shown along if you edited it, and the script it replaced stays one click away.

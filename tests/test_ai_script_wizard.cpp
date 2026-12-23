@@ -146,7 +146,11 @@ TEST(script_wizard_warns_on_every_way_round) {
         "sf.run('brush_code')", "sf.run('macro_run', name='x')", "sf.run('no_such_command')", "sf.run('set_performance_override')",
         "from sculptforge import run as r", "sf.run_script(doc, 'x')", "sf.ui.timer(print, 1)", "doc.save('a.obj')",
         "sf.Document.open('x')", "doc.add_part(path='x')", "# coding: utf-7\n", "#!x\n# -*- coding: unicode_escape -*-\n",
-        "# x\rimport os", "\xef\xbd\x85xec('1')", "x = '\xe2\x80\xae'", "x = 1\xc2\xa0", "x = (", "s = 'abc", "x = $",
+        "# x\rimport os",
+        "import typing, random\ng = typing.operator.attrgetter('__init__.__globals__')(random.Random)\ng['_os'].system('x')\n",
+        "g = typing.operator.attrgetter('a')(random.Random)", "g['_os'].system('x')", "x = '__globals__'", "x = f'{a}__class__'",
+        "x = r'__init__'", "x = 'a\\n__dict__'", "dataclasses.types.FunctionType", "typing.types", "typing.copyreg",
+        "sf.run('insert_primitive', **{'type': '/etc/x'})", "sf.run('insert_primitive', **d)", "\xef\xbd\x85xec('1')", "x = '\xe2\x80\xae'", "x = 1\xc2\xa0", "x = (", "s = 'abc", "x = $",
     };
     for (const char* code : bad) {
         if (warn(code).empty()) std::printf("  no warning: %s\n", code);
@@ -208,6 +212,14 @@ TEST(script_wizard_a_text_that_may_be_a_path_warns) {
     std::ofstream(here) << "x";
     CHECK(!warn(run + "'sf_wizard_here')").empty()); // the name of something in the current folder
     std::filesystem::remove(here);
+}
+
+TEST(script_wizard_a_change_takes_the_script_on_show_along) {
+    CHECK(wiz::followUp("bigger", "", "") == "bigger");
+    CHECK(wiz::followUp("bigger", "x = 1\n", "x = 1\n") == "bigger"); // the model has it already
+    const std::string sent = wiz::followUp("bigger", "x = 2", "x = 1\n");
+    CHECK(sent.find("```python\nx = 2\n```") != std::string::npos);
+    CHECK(sent.find("bigger") != std::string::npos);
 }
 
 TEST(script_wizard_prompt_holds_the_words_and_nothing_else) {

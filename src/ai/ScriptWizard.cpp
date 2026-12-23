@@ -206,7 +206,9 @@ const std::set<std::string> kNames = {
     "run_script", "ui",
     // frames lead to the builtins; these evaluate strings
     "f_globals", "f_builtins", "f_locals", "f_back", "gi_frame", "cr_frame", "ag_frame", "tb_frame", "get_type_hints",
-    "ForwardRef", "singledispatch"};
+    "ForwardRef", "singledispatch",
+    // ways to an attribute, a function or the shell by another road
+    "operator", "attrgetter", "methodcaller", "types", "FunctionType", "CodeType", "copyreg", "system", "popen"};
 
 } // namespace
 
@@ -342,8 +344,8 @@ std::vector<Warning> warnings(const std::string& source, const std::function<boo
     }
 
     // The call's keyword texts from I (past the command's name) to its ")". What can't be read stands as "/", which is
-    // never a plain name; "**" may hand over any of them.
-    auto writtenArgs = [&](size_t i) {
+    // never a plain name. SPREAD: a "**", which may hand over any of them.
+    auto writtenArgs = [&](size_t i, bool& spread) {
         Args written;
         int depth = 0;
         for (; i < t.size(); ++i) {
@@ -351,7 +353,7 @@ std::vector<Warning> warnings(const std::string& source, const std::function<boo
             else if (op(i, ")") || op(i, "]") || op(i, "}")) {
                 if (depth-- == 0) break;
             } else if (depth == 0 && op(i, "*") && op(i + 1, "*") && (op(i - 1, ",") || op(i - 1, "("))) {
-                written["alpha"] = written["set"] = std::string("/");
+                spread = true;
             } else if (depth == 0 && name(i) && op(i - 1, ",") && op(i + 1, "=")) {
                 const bool plain = i + 2 < t.size() && t[i + 2].type == T::String && t[i + 2].plain && (op(i + 3, ",") || op(i + 3, ")"));
                 written[t[i].text] = plain ? t[i + 2].text : std::string("/");
@@ -361,6 +363,9 @@ std::vector<Warning> warnings(const std::string& source, const std::function<boo
     };
 
     for (size_t i = 0; i < t.size(); ++i) {
+        // (a text with "__" can name Python's insides to whatever takes a name as text)
+        if (t[i].type == T::String && t[i].text.find("__") != std::string::npos)
+            add("Uses %s, which can reach files, other programs or Python itself", "__");
         if (t[i].type != T::Name) continue;
         const std::string& n = t[i].text;
         const bool attribute = i > 0 && op(i - 1, ".");
@@ -373,7 +378,9 @@ std::vector<Warning> warnings(const std::string& source, const std::function<boo
         size_t a = i + 2;
         if (name(a) && op(a + 1, ",")) a += 2;
         if (op(i + 1, "(") && a < t.size() && t[a].type == T::String && t[a].plain && (op(a + 1, ",") || op(a + 1, ")"))) {
-            if (!sceneOnly || !sceneOnly(t[a].text, writtenArgs(a + 1))) add("Runs the command %s, which can do more than change the scene", t[a].text);
+            bool spread = false;
+            const Args written = writtenArgs(a + 1, spread);
+            if (spread || !sceneOnly || !sceneOnly(t[a].text, written)) add("Runs the command %s, which can do more than change the scene", t[a].text);
         } else {
             add("Runs a command whose name can't be read here");
         }
@@ -456,6 +463,11 @@ std::string requestBody(const AiSettings& s, const std::vector<ChatMessage>& his
     }
     body.set("messages", messages);
     return body.dump();
+}
+
+std::string followUp(const std::string& request, const std::string& shown, const std::string& replied) {
+    if (shown.empty() || shown == replied) return request;
+    return "This is the script as it is now:\n```python\n" + shown + (shown.back() == '\n' ? "" : "\n") + "```\n\n" + request;
 }
 
 Reply splitReply(const std::string& full) {

@@ -27,8 +27,12 @@ SendTarget target(const AiSettings& s);
 // Fixed text: the scripting API and the built-in commands. Takes no scene, no paths, no live command registry, so no
 // plugin's or user's names can get into it. COMPACT (a model on this computer, often with a small context): names only.
 std::string systemPrompt(bool compact);
-// HISTORY is the requests typed in the wizard and the model's own replies, nothing else.
+// HISTORY is the requests typed in the wizard (with followUp's script) and the model's own replies, nothing else.
 std::string requestBody(const AiSettings& s, const std::vector<ChatMessage>& history);
+
+// What to send for a change: the typed words, and the script on show when it isn't the model's last reply (the artist
+// edited it or went back to another one).
+std::string followUp(const std::string& request, const std::string& shown, const std::string& replied);
 
 struct Reply {
     bool ok = false;
