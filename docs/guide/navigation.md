@@ -297,7 +297,8 @@ pen while they turn the view, and that works best, but you don't have to.
   the view mid-stroke.
 - **Stop when the cap stops reporting** (on by default): some older models never tell the computer that the cap
   was let go, which would leave the view drifting at the last speed. A cap whose six axes have not changed at all
-  for a third of a second counts as let go. Turn it off only if a very steady push stops the view.
+  for a third of a second counts as let go; a cap pushed all the way to its stop never does. Turn it off only if a
+  very steady push stops the view.
 - **Dominant axis**: only the direction you push the most moves the view, so a twist doesn't also pan a little.
 - **Invert**: reverse any of the six moves (Pan X, Zoom, Pan Y, Tilt, Roll, Spin). If a direction feels wrong on
   your model of SpaceMouse, flip it here.

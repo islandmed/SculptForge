@@ -297,6 +297,20 @@ TEST(spacemouse_steady_hold_keeps_moving) {
     CHECK(off.frame(hold).panX > 0.0f);
 }
 
+// A cap pushed right to its stop: the pushed axis reads its maximum, the rest exact zeros, and nothing changes while the hand pushes.
+TEST(spacemouse_full_push_held_still_keeps_moving) {
+    for (float full : {1.0f, -1.0f}) {
+        Replay r;
+        r.frames(axes(full, 0, 0, 0, 0, 0), 5.0f);
+        CHECK(r.frame(axes(full, 0, 0, 0, 0, 0)).any());
+        CHECK(!r.watch.latched());
+        CHECK(r.watch.peek(axes(full, 0, 0, 0, 0, 0), true) == axes(full, 0, 0, 0, 0, 0));
+        // Eased off the stop and then left there without a report: let go, as anywhere else.
+        r.frames(axes(0.9f * full, 0, 0, 0, 0, 0), kSpaceMouseReportTimeout + 0.05f);
+        CHECK(!r.frame(axes(0.9f * full, 0, 0, 0, 0, 0)).any());
+    }
+}
+
 TEST(spacemouse_split_report_ids) {
     // Older models send the move on report 1 and the turn on report 2. SDL merges them into one axis set; the
     // reports arrive at different moments. One report's axes unchanged while the other's keep changing is a live cap.

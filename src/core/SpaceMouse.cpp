@@ -103,6 +103,14 @@ void fromJson(const Json& j, SpaceMouseSettings& s) {
             if (b[i].isString()) s.buttons[i] = b[i].asString();
 }
 
+namespace {
+// A cap pushed to its stop: the pushed axis stands at its maximum and the others may read exact zeros, so all six can stand still
+// under a hand. That never counts as let go.
+bool atItsStop(const std::array<float, kSmAxes>& axes) {
+    return std::any_of(axes.begin(), axes.end(), [](float v) { return std::abs(v) >= kSpaceMouseFullPush; });
+}
+} // namespace
+
 std::array<float, kSmAxes> SpaceMouseReportWatch::update(const std::array<float, kSmAxes>& axes, float dt, bool timeoutOn) {
     if (axes != last_) {
         last_ = axes;
@@ -110,12 +118,12 @@ std::array<float, kSmAxes> SpaceMouseReportWatch::update(const std::array<float,
     } else if (dt > 0.0f && std::isfinite(dt)) {
         still_ = std::min(still_ + dt, 1e6f);
     }
-    latched_ = timeoutOn && still_ > kSpaceMouseReportTimeout && axes != std::array<float, kSmAxes>{};
+    latched_ = timeoutOn && still_ > kSpaceMouseReportTimeout && !atItsStop(axes) && axes != std::array<float, kSmAxes>{};
     return latched_ ? std::array<float, kSmAxes>{} : axes;
 }
 
 std::array<float, kSmAxes> SpaceMouseReportWatch::peek(const std::array<float, kSmAxes>& axes, bool timeoutOn) const {
-    if (timeoutOn && axes == last_ && still_ > kSpaceMouseReportTimeout) return {};
+    if (timeoutOn && axes == last_ && still_ > kSpaceMouseReportTimeout && !atItsStop(axes)) return {};
     return axes;
 }
 

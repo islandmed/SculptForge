@@ -27,6 +27,15 @@ expect_value spacemouse_moving == 1
 expect_value camera_yaw < $y1-1
 spacemouse_hold 0 0 0 0 0 0
 
+# Pushed right to its stop, the axis reads its maximum and may stand perfectly still under the hand: the view keeps moving.
+camera 0 0
+spacemouse_hold 0 0 0 0 0 1
+wait 1.0
+expect_value spacemouse_moving == 1
+spacemouse_hold 0 0 0 0 0 0
+wait 0.2
+expect_value spacemouse_moving == 0
+
 # A hand holding the cap steady shivers a count now and then: the view keeps moving for as long as it is held.
 spacemouse_jitter on
 camera 0 0

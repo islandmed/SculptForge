@@ -89,6 +89,8 @@ bool spaceMouseStirred(const std::array<float, kSmAxes>& axes, const SpaceMouseS
 // How long all six axes may stay bit-identical before the cap counts as let go. A hand holding the cap steadily still
 // jitters at least one count of the sensor well within this; 0.3 s is far longer than any gap between real reports.
 constexpr float kSpaceMouseReportTimeout = 0.3f; // seconds
+// An axis this far out is at its stop, where a hard push may stand perfectly still: it is trusted for as long as it stands.
+constexpr float kSpaceMouseFullPush = 0.999f;
 
 // Finds a latched cap: a device that never reports its release leaves SDL showing the last push for ever. Fed the axes
 // as read each frame; once they have not changed for the timeout, the rest of the frames see a cap at rest until
