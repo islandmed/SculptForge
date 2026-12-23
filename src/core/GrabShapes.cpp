@@ -341,27 +341,28 @@ bool Sculptor::buildBend() {
                 if (s >= behind && rad <= R2) moved.push_back(v);
             }
         }
-        std::vector<std::pair<uint32_t, float>> weighted;
-        weighted.reserve(moved.size());
-        for (size_t i = 0; i < moved.size(); ++i) {
-            const uint32_t v = moved[i];
-            float w = soft(v);
-            if (!limb) { // a lean, not a swing: it dies away in front of the joint too, or the body under a jaw goes along
-                float s, rad;
-                coords(v, s, rad);
-                w *= 1.0f - smooth01((s - 0.5f * R2) / R2);
+        // Weighed in parallel (each vertex once), then read back in vertex order: cheaper than a sort on a wide skirt.
+        std::vector<float> weightOf(mesh.vertexCount(), 0.0f);
+        poolFor(moved.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                const uint32_t v = moved[i];
+                float w = soft(v);
+                if (!limb) { // a lean, not a swing: it dies away in front of the joint too, or the body under a jaw goes along
+                    float s, rad;
+                    coords(v, s, rad);
+                    w *= 1.0f - smooth01((s - 0.5f * R2) / R2);
+                }
+                if (i < whole) { // (the piece: whole, from the soft weight at the cut so there is no step)
+                    float s, rad;
+                    coords(v, s, rad);
+                    w = std::max(w, smooth01(s / (2.0f * h)));
+                }
+                weightOf[v] = w;
             }
-            if (i < whole) { // (the piece: whole, from the soft weight at the cut so there is no step)
-                float s, rad;
-                coords(v, s, rad);
-                w = std::max(w, smooth01(s / (2.0f * h)));
-            }
-            weighted.push_back({v, w});
-        }
-        std::sort(weighted.begin(), weighted.end());
-        for (const auto& [v, w] : weighted) {
-            if (mesh.hasHidden() && mesh.vertexHidden(v)) continue;
-            if (!(w > 0.0f)) continue;
+        }, 4096);
+        for (uint32_t v = 0; v < mesh.vertexCount(); ++v) {
+            const float w = weightOf[v];
+            if (!(w > 0.0f) || (mesh.hasHidden() && mesh.vertexHidden(v))) continue;
             grabVerts_.push_back(v);
             grabWeights_.push_back(w);
         }
@@ -453,27 +454,29 @@ void Sculptor::shapeMove(Mesh& mesh) {
     size_t begin = 0, copy = 0;
     for (const auto& run : grabMirrors_) {
         const SymCopy& m = grabCopies_[copy++];
-        for (size_t i = begin; i < run.first; ++i) {
-            const uint32_t slot = grabSlot_[i];
-            const glm::vec3 x = m.inversePoint(grabStart_[i]);
-            float w = grabWeights_[i];
-            glm::vec3 d(0.0f);
-            if (bend) {
-                if (twist != 0.0f) d = rotate(x - grabPivot_, grabAlong_, twist) - (x - grabPivot_);
-                else if (curve.angle != 0.0f) d = curve.apply(x) - x;
-            } else {
-                const float dist = grabDist_[i];
-                w *= 1.0f - smooth01((dist - core) / band);
-                // The turn's lever stops at the core's rim: further out the band would swing the further it is from
-                // the piece (a turned nose dragged the lip into steps).
-                glm::vec3 lever = x - p.center;
-                if (const float l = glm::length(lever); l > core) lever *= core / l;
-                d = drag + turn * lever - lever;
+        poolFor(run.first - begin, [&](size_t first, size_t last) { // (a copy holds a vertex once: no two threads share a slot)
+            for (size_t i = begin + first; i < begin + last; ++i) {
+                const uint32_t slot = grabSlot_[i];
+                const glm::vec3 x = m.inversePoint(grabStart_[i]);
+                float w = grabWeights_[i];
+                glm::vec3 d(0.0f);
+                if (bend) {
+                    if (twist != 0.0f) d = rotate(x - grabPivot_, grabAlong_, twist) - (x - grabPivot_);
+                    else if (curve.angle != 0.0f) d = curve.apply(x) - x;
+                } else {
+                    const float dist = grabDist_[i];
+                    w *= 1.0f - smooth01((dist - core) / band);
+                    // The turn's lever stops at the core's rim: further out the band would swing the further it is
+                    // from the piece (a turned nose dragged the lip into steps).
+                    glm::vec3 lever = x - p.center;
+                    if (const float l = glm::length(lever); l > core) lever *= core / l;
+                    d = drag + turn * lever - lever;
+                }
+                const double w4 = double(w) * w * double(w) * w;
+                grabSum_[slot] += glm::dvec3(m.dir(d)) * (w4 * w);
+                grabDen_[slot] += w4;
             }
-            const double w4 = double(w) * w * double(w) * w;
-            grabSum_[slot] += glm::dvec3(m.dir(d)) * (w4 * w);
-            grabDen_[slot] += w4;
-        }
+        }, 4096);
         begin = run.first;
     }
 
