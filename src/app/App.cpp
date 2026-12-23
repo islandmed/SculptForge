@@ -14,6 +14,7 @@
 #include "app/App.h"
 #include "app/SoftKeyboard.h"
 #include "ai/Http.h"
+#include "app/PopupLog.h"
 #include "app/Python.h"
 #include "app/BooleanPreview.h"
 #include "app/NativeDialog.h"
@@ -102,6 +103,7 @@
 #include <iterator>
 #include <memory>
 #include <thread>
+#include <utility>
 
 namespace sf {
 
@@ -519,10 +521,9 @@ void App::shutdown() {
     closePanelWindows(); // (panels.json keeps them for the next start)
     clearPerfTrial(); // a session that closes normally proves the experimental settings it ran with
     autosavePrefs(true); // a change still waiting for its moment
-    if (doc_.sculptor.strokeActive()) endStroke();
-    if (!drainQueue_.empty()) runDrainQueue(); // (a save asked during the stroke's end still happens)
+    settleStrokes(); // (a save asked during a stroke's end still happens, with the strokes before it)
+    flushBrushEdits(); // (before the solver's join: a dab that never ends stays there until the exit watchdog)
     solver_.reset(); // (its thread uses the renderer)
-    flushBrushEdits();
     if (blenderInitialised_) writeBridgeHeartbeat(blenderExchangeRoot(), true); // the add-on starts a new one
 
     spaceMouseClose();
@@ -904,7 +905,7 @@ int App::runUiTest(int w, int h, int fps) {
         touchTick(); // a finger's press that waited for a second finger long enough goes through
         if (interactiveStrokes_) { // (`interactive_strokes on`: what run() does each frame for a stroke's queued dabs)
             flushGrab();
-            if (drainNextFrame_) {
+            if (drainNextFrame_ || queueLeftBehind()) {
                 drainNextFrame_ = false;
                 runDrainQueue();
             } else if (asyncStroke_) pumpStroke();
@@ -1719,7 +1720,7 @@ int App::run() {
         flushGrab(); // Move: the pointer's moves since the last frame, as one
         flushGizmoDrag(); // a Gizmo drag: where the pointer is now
         flushForgeSphereDrag(); // a Forge Sphere drag: the same
-        if (drainNextFrame_) { // (the stroke ended last frame: what waited for it runs now, its own frame)
+        if (drainNextFrame_ || queueLeftBehind()) { // (the stroke ended last frame: what waited for it runs now, its own frame)
             drainNextFrame_ = false;
             runDrainQueue();
         } else if (asyncStroke_) pumpStroke();
@@ -2372,16 +2373,27 @@ void App::windowVisibilityEvent(const SDL_Event& event) {
 }
 #endif
 
-void App::saveForBackground() {
+bool App::saveForBackground() {
     // Android and iPadOS may end a background app without a word: the sculpt and the preferences are saved now, not in
     // the next autosave interval (the restore offer brings the sculpt back at the next start).
     touchReset();
+    bool done = true;
+    if (strokesWaiting() || doc_.sculptor.strokeActive()) { // (tickProject skips an autosave during a stroke: here there may be no next one)
+        const Uint64 start = SDL_GetTicksNS();
+        done = settleStrokes();
+        SDL_Log("To the background: %s for the strokes after %.0f ms", done ? "waited" : "gave up waiting", double(SDL_GetTicksNS() - start) * 1e-6);
+    }
     autosaveTimer_ = std::max(autosaveTimer_, float(std::max(autosaveMinutes_, 1)) * 60.0f);
     autosaveRevision_ = ~uint64_t(0);
     tickProject(0.0f);
     setPerfSessionAsleep(true);
     autosavePrefs(true);
-    markBackgroundSaved(); // (after the autosave: the next start restores it without the crash prompt)
+    // The marker lets the next start restore without a word, so only when the recovery file holds the work as it is now (written just
+    // above: its revision is set). Else the older file there must be asked about: a stroke that never ended, a full disk, autosave off.
+    const bool kept = done && (!doc_.dirty() || autosaveRevision_ != ~uint64_t(0));
+    if (kept) markBackgroundSaved();
+    else if (std::error_code ec; !prefDir_.empty()) std::filesystem::remove(pathFromUtf8(prefDir_ + "background_saved"), ec);
+    return kept;
 }
 
 void App::handleEvent(const SDL_Event& event) {
@@ -2419,6 +2431,21 @@ void App::dispatchEvent(const SDL_Event& event) {
         if (event.type == SDL_EVENT_MOUSE_MOTION) { px = event.motion.x; py = event.motion.y; moved = true; }
         else if (event.type == SDL_EVENT_PEN_MOTION) { px = event.pmotion.x; py = event.pmotion.y; moved = true; }
         if (moved && std::hypot(px - centreClick_.x, py - centreClick_.y) > kRightClickSlop) centreClick_.pending = false;
+    }
+    if (popuplog::enabled() && popupOpenNow()) popuplog::event(event); // (opt-in log of what happens around an open pop-up)
+    // A click of a mouse device while the pen only hovers does not close or confirm an open pop-up (a driver's own click
+    // beside a hovering pen). The release of a press dropped here is dropped too, and no other release: a press that got
+    // through (the one that opens a radial menu never reaches ImGui) is let go whatever is open or hovering by then.
+    if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) && event.button.which != SDL_PEN_MOUSEID &&
+        (event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT)) {
+        const uint32_t bit = 1u << event.button.button;
+        const bool down = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        const bool drop = down ? popupOpenNow() && penHoveringNow() : (penGuardDropped_ & bit) != 0;
+        penGuardDropped_ = down && drop ? penGuardDropped_ | bit : penGuardDropped_ & ~bit;
+        if (drop) {
+            popuplog::note("ignored mouse button %d %s: the pen is hovering", int(event.button.button), down ? "down" : "up");
+            return;
+        }
     }
     if (strayMouseMotion(event)) { // neither the canvas nor the UI follows a driver's stray mouse events
         ++penDiag_.strayMouse;
@@ -2912,6 +2939,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         if (gradientMouseDown(x, y, nav)) return; // Line Gradient: a new line or an end handle (LineGradient.cpp)
         if (polyMouseDown(x, y, mod)) return;  // Polygon mode: clicks and boxes select points / edges / faces (PanelPolygon.cpp)
         if (edgesMouseDown(x, y, mod)) return; // Edges mode: clicks select edges (PanelEdges.cpp)
+        if (loopPickMouseDown(x, y, mod)) return; // Hide / Show edge loop armed (PanelFaceGroups.cpp)
         if (facegroupMouseDown(x, y, mod)) return;
         if (maskSelectMouseDown(x, y, mod)) return;
         if (gizmoMouseDown(x, y, mod)) return; // Transform gizmo handles, pivot clicks (Gizmo.cpp)
@@ -3538,10 +3566,10 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         status_ = "Insert cancelled";
         return;
     }
-    if (key == SDLK_ESCAPE && (!insertType_.empty() || tubeDraw_ || edgesMode_ || facePlacing_)) { // Append > Insert
-        const bool tube = tubeDraw_, insert = !insertType_.empty(), edges = edgesMode_; // (#34), Draw Tube, Edges mode,
+    if (key == SDLK_ESCAPE && (!insertType_.empty() || tubeDraw_ || edgesMode_ || facePlacing_ || loopPick_ != LoopPick::Off)) { // Append > Insert
+        const bool tube = tubeDraw_, insert = !insertType_.empty(), edges = edgesMode_, loop = loopPick_ != LoopPick::Off; // (#34), Draw Tube, Edges mode,
         leaveDrawModes();                                                            // Place Landmarks off
-        status_ = tube ? "Tube: Draw Tube off" : insert ? "Insert off" : edges ? "Edges mode off" : "Place Landmarks off";
+        status_ = tube ? "Tube: Draw Tube off" : insert ? "Insert off" : edges ? "Edges mode off" : loop ? "Edge loop pick off" : "Place Landmarks off";
         return;
     }
     if (key == SDLK_ESCAPE && forgesphereActive() && forgesphereReturnPart_ >= 0 && drag_ == Drag::None && !zsMenu_.open) {
@@ -3580,10 +3608,12 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
     actions_.setSequenceWindow(uiPrefs_.twoKeyWindow);
     actions_.setTwoKeyShortcuts(uiPrefs_.twoKeyShortcuts);
     if (key == SDLK_ESCAPE && !drainQueue_.empty()) { // Esc drops the commands waiting for the stroke
+        const bool save = saveQueued();
         drainQueue_.clear();
         heldPointer_.clear();
         holdingPointer_ = false;
-        status_ = "Finishing stroke (queued commands cancelled)";
+        if (std::exchange(continueAfterSave_, false)) discardAction_ = nullptr; // (the Save that Open or Quit waited for)
+        status_ = save ? "Not saved: cancelled" : "Finishing stroke (queued commands cancelled)";
         return;
     }
     // A Ctrl+Shift press that has not moved yet (a click that isolates, hides or shows) gives way to a shortcut typed meanwhile:
@@ -4068,6 +4098,12 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
         return v && *v ? std::max(0, std::atoi(v)) : 0;
     }();
     if (delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+    static const int hangAt = [] { // (tests: SF_DAB_HANG_AT=N, the N-th dab on the stroke thread never ends)
+        const char* v = std::getenv("SF_DAB_HANG_AT");
+        return v && *v ? std::atoi(v) : 0;
+    }();
+    if (static int dabs = 0; hangAt > 0 && dabView_ && ++dabs == hangAt)
+        while (true) std::this_thread::sleep_for(std::chrono::seconds(1));
     // On the solver thread (predictive strokes) the dab sees the view and the brush settings as they were when its
     // batch began (DabSettings), and nothing the main thread changes meanwhile.
     const DabSettings live = dabView_ ? DabSettings() : dabSettings();
@@ -4367,8 +4403,10 @@ void App::runCommand(const std::string& name, const Args& args) {
         lastCommandOk_ = false;
         return;
     }
-    if (doc_.sculptor.strokeActive()) endStroke();
-    if (!drainQueue_.empty()) runDrainQueue(); // (what a shortcut queued runs before this, as it was asked first)
+    if (!settleStrokes()) { // (what waited, a stroke or a shortcut, was asked first: a save or an edit never sees a model half done)
+        lastCommandOk_ = false;
+        return;
+    }
     if (drape_) finishDrape(true); // (a running Drape keeps where it got to first: undo, save... see a real step)
     if (name == "garment_drape") garmentDraped(); // (the placement preview would be a collider: it goes first)
     if (name == "save_project" || name == "save_visible_parts") storeProjectSettings(); // (the copy keeps the view's materials too)
@@ -4904,7 +4942,7 @@ void App::updateTitle() {
     updateDiscordPresence(); // every frame: the switch and Sculpting / Painting / Idle (sends only on a change)
     // "Head.sfproj* — SculptForge 0.11.13": the document first (taskbars and Alt-Tab cut the end off), the version
     // last, so support screenshots show it.
-    std::string title = name + (doc_.dirty() ? "*" : "") + " — SculptForge " + appShownVersion().text();
+    std::string title = name + (unsaved() ? "*" : "") + " — SculptForge " + appShownVersion().text();
     if (const StudioStart& studio = studioMode(); studio.active && !studio.profile.title.empty())
         title += " — " + studio.profile.title; // a studio build's own title
     if (title == windowTitle_) return; // called every frame
@@ -4979,6 +5017,7 @@ void App::drawUi() {
     syncFaceGroupMode(); // (a brush picked another way leaves the Face group brush)
     drawEdgeOverlay();   // Edges mode: the selected edges (PanelEdges.cpp)
     drawPolyOverlay();   // Polygon mode: the selected points / edges / faces (PanelPolygon.cpp)
+    drawLoopPickPreview(); // the loop a click would hide or show
     drawFromMaskPreview(); // the faces From Mask would take, while its button is hovered (PanelFaceGroups.cpp)
     drawUvEditorOverlay(); // UV seams on the model, the Seam tool's cursor (PanelUvEditor.cpp)
     drawWeldPreviewOverlay(); // the points Merge by Distance would merge (PanelMeshCheck.cpp)
@@ -5028,7 +5067,8 @@ void App::drawUi() {
     drawInsertPreview(); // a ghost of the piece at the drop point (InsertPreview.cpp); returns at once with Insert off
     // In Gizmo mode (and with the QRemesh Guides brush) the brush ring shows only while Ctrl masks or Shift smooths.
     const bool ringOff = gizmoActive() || stencil_.adjust || (guidesMode_ && !(inputMods() & SDL_KMOD_SHIFT)) || sculptableHot() || forgesphereActive() ||
-                         uvToolActive() || tubeDraw_ || tubeActive() || edgesMode_ || polyMode_;
+                         uvToolActive() || tubeDraw_ || tubeActive() || edgesMode_ || polyMode_ ||
+                         loopPick_ != LoopPick::Off;
     // (The S / O pop-up holds the mouse, but its ring shows where it opened, #138.)
     ImVec2 sliderOpened;
     PickerUi::Slider sliderWhich;
@@ -5230,6 +5270,7 @@ void App::drawLayersContents() {
 
 void App::sendToUnreal() {
     if (pendingUnreal_.valid()) return;
+    if (!settleStrokes()) return;
     UnrealExportOptions o;
     o.heightCm = unrealHeightCm_;
     o.lods = lodLevels_;

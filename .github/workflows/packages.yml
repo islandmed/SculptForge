@@ -374,6 +374,7 @@ jobs:
           path: .ccache
           key: ccache-pkg-${{ matrix.suffix }}-${{ matrix.arch }}.${{ github.sha }}
       - name: Test and package
+        env: { SF_TIMING_STRICT: '0' } # hosted: the strict speed checks print, the PC's timing gate judges (docs/testing-flow.md)
         run: |
           # UI tests need a display; they run under Xvfb in the Linux jobs above and in CI.
           ctest --test-dir build --output-on-failure -LE ui -j 4
@@ -452,6 +453,7 @@ jobs:
           path: .ccache
           key: ccache-pkg-macos.${{ github.sha }}
       - name: Test
+        env: { SF_TIMING_STRICT: '0' } # hosted: the strict speed checks print, the PC's timing gate judges (docs/testing-flow.md)
         # UI tests need a display; they run under Xvfb in the Linux jobs above and in CI.
         run: |
           ctest --test-dir build --output-on-failure -LE ui -j 4
@@ -548,10 +550,10 @@ jobs:
       # Only runs for staging and release tags sign (what a release promotes or builds): main and a dispatch from another
       # branch build unsigned, so no approval is asked for a run that is never released.
       # SIGN_TEST: a maintainer's workflow_dispatch with sign_test signs with the TEST policy instead (self-signed
-      # test certificate; the packages say "test-signed (not for release)" and can't be promoted).
-      SIGN_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_test == true }}
-      SIGN: ${{ (vars.SIGNING == 'signpath' && (github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && inputs.sign_test == true) }}
-      SIGN_POLICY: ${{ (github.event_name == 'workflow_dispatch' && inputs.sign_test == true) && (vars.SIGNPATH_TEST_POLICY_SLUG || 'test-signing') || vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+      # test certificate; the packages say "test-signed (not for release)" and can't be promoted). only=windows never signs.
+      SIGN_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_test == true && inputs.only != 'windows' }}
+      SIGN: ${{ (vars.SIGNING == 'signpath' && (github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && inputs.sign_test == true && inputs.only != 'windows') }}
+      SIGN_POLICY: ${{ (github.event_name == 'workflow_dispatch' && inputs.sign_test == true && inputs.only != 'windows') && (vars.SIGNPATH_TEST_POLICY_SLUG || 'test-signing') || vars.SIGNPATH_SIGNING_POLICY_SLUG }}
     steps:
       - name: Windows only is for branches (a release needs every platform)
         if: inputs.only == 'windows' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || !startsWith(github.ref, 'refs/heads/'))
@@ -559,7 +561,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: '${{ env.REF }}' }
       - name: Downloads (cmake/Fetch.cmake's archives and pinned tools, kept by hash by tools/ci/fetch.sh)
+        if: inputs.only != 'windows'
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .deps
+          key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/packages.yml') }}
+          restore-keys: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
+      # actions/cache above also saves, at the end of the job: a trial build (only=windows) just restores
+      - name: Downloads (only=windows)
+        if: inputs.only == 'windows'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .deps
           key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/packages.yml') }}
@@ -604,6 +615,7 @@ jobs:
           path: .ccache
           key: ccache-pkg-windows-clangcl.${{ github.sha }}
       - name: Test
+        env: { SF_TIMING_STRICT: '0' } # hosted: the strict speed checks print, the PC's timing gate judges (docs/testing-flow.md)
         # UI tests need a display; they run in CI with Mesa's software OpenGL.
         run: ctest --test-dir build -C Release --output-on-failure -LE ui -j 4
       - name: Product name and version in the exes (what SignPath's artifact configuration enforces)
@@ -797,7 +809,9 @@ jobs:
             build/*.zip
             build/*.mcpb
           retention-days: 14
+      # Not for only=windows: a trial build has no place in the public transparency log (12-23)
       - id: attest
+        if: inputs.only != 'windows'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
         with:
@@ -805,9 +819,9 @@ jobs:
             build/*.exe
             build/*.zip
             build/*.mcpb
-      - if: steps.attest.outcome == 'failure'
+      - if: inputs.only != 'windows' && steps.attest.outcome == 'failure'
         run: sleep 45
-      - if: steps.attest.outcome == 'failure'
+      - if: inputs.only != 'windows' && steps.attest.outcome == 'failure'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
