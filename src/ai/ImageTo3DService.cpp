@@ -95,7 +95,7 @@ GeneratorResult runFal(const AiSettings& s, const std::string& imagePath, const 
                        GenerationProgress* p) {
     GeneratorResult result;
     if (s.resolvedFalKey().empty()) {
-        result.error = "Add your fal.ai API key (fal.ai/dashboard/keys) or set FAL_KEY";
+        result.error = "Add your fal.ai API key: paste it into Generate 3D > API key (get one at fal.ai/dashboard/keys), or set FAL_KEY";
         return result;
     }
     std::string uri;
@@ -108,7 +108,7 @@ GeneratorResult runFalRequest(const AiSettings& s, const std::string& model, con
     GeneratorResult result;
     const std::string key = s.resolvedFalKey();
     if (key.empty()) {
-        result.error = "Add your fal.ai API key (fal.ai/dashboard/keys) or set FAL_KEY";
+        result.error = "Add your fal.ai API key: paste it into Generate 3D > API key (get one at fal.ai/dashboard/keys), or set FAL_KEY";
         return result;
     }
     const std::vector<std::string> headers = {"Authorization: Key " + key, "Content-Type: application/json"};
@@ -194,7 +194,7 @@ GeneratorResult runMeshy(const AiSettings& s, const std::string& imagePath, cons
                          GenerationProgress* p) {
     GeneratorResult result;
     if (s.resolvedMeshyKey().empty()) {
-        result.error = "Add your Meshy API key (meshy.ai > API) or set MESHY_API_KEY";
+        result.error = "Add your Meshy API key: paste it into Generate 3D > API key (get one at meshy.ai > API), or set MESHY_API_KEY";
         return result;
     }
     std::string uri;
@@ -207,7 +207,7 @@ GeneratorResult runMeshyRequest(const AiSettings& s, const std::string& taskPath
     GeneratorResult result;
     const std::string key = s.resolvedMeshyKey();
     if (key.empty()) {
-        result.error = "Add your Meshy API key (meshy.ai > API) or set MESHY_API_KEY";
+        result.error = "Add your Meshy API key: paste it into Generate 3D > API key (get one at meshy.ai > API), or set MESHY_API_KEY";
         return result;
     }
     const std::vector<std::string> headers = {"Authorization: Bearer " + key, "Content-Type: application/json"};
@@ -281,6 +281,10 @@ GeneratorResult runHuggingFace(const AiSettings& s, const std::string& imagePath
     if (!preset) {
         preset = &resolveHfPreset(s, text, &result.note);
         if (!result.note.empty()) status(p, result.note);
+    }
+    if (!text && std::string_view(preset->id) == "trellis-2" && s.resolvedHfToken().empty()) {
+        result.error = kTrellisNoTokenNote; // stops here: nothing is sent, no other model runs
+        return result;
     }
     status(p, "Connecting to " + std::string(preset->label) + "...");
     GradioClient client;
@@ -357,16 +361,7 @@ GeneratorResult runHuggingFaceWithFallback(const AiSettings& s, const std::strin
     const HfPreset& first = resolveHfPreset(s, !prompt.empty(), &note);
     GeneratorResult r = runHuggingFace(s, imagePath, prompt, outputStem, p, &first);
     r.note = note;
-    // TRELLIS.2's Space asks for a 360 s GPU slot (12-02), more than a free account may have: Hunyuan3D 2.1 runs instead, said in the note.
-    if (!r.ok && prompt.empty() && std::string_view(first.id) == "trellis-2" && gradioNeedsPro(r.error)) {
-        for (const HfPreset& next : hfPresets()) {
-            if (std::string_view(next.id) != "hunyuan3d-2.1") continue;
-            status(p, std::string(first.label) + " needs a paid Hugging Face plan: trying " + next.label + "...");
-            GeneratorResult again = runHuggingFace(s, imagePath, prompt, outputStem, p, &next);
-            if (again.ok) again.note = std::string(first.label) + " needs a paid Hugging Face plan on its free Space just now; " + next.label + " ran instead.";
-            return again;
-        }
-    }
+    // TRELLIS.2 never hands over to another model (the Hunyuan3D licence excludes the EU, UK and South Korea, where artists pick TRELLIS.2): when it can't run, its own error says so.
     if (r.ok || !hunyuanModel(first.id) || !gradioSpaceUnavailable(r.error)) return r;
     const auto& presets = prompt.empty() ? hfPresets() : hfTextPresets();
     for (const HfPreset& next : presets) {
@@ -406,6 +401,7 @@ const std::vector<ServiceModel>& falModels() {
         {"fal-ai/trellis-2", "TRELLIS.2 (Microsoft) - detailed, open model"},
         {"fal-ai/hunyuan-3d/v3.1/pro/image-to-3d", "Hunyuan3D 3.1 Pro (Tencent)"},
         {"fal-ai/hunyuan-3d/v3.1/rapid/image-to-3d", "Hunyuan3D 3.1 Rapid (Tencent) - fast"},
+        {"meshy/v7.5/image-to-3d", "Meshy 7.5"}, // (fal lists the newer Meshy models without the "fal-ai/" owner)
         {"fal-ai/meshy/v6/image-to-3d", "Meshy 6"},
         {"fal-ai/hyper3d/rodin/v2.5", "Rodin 2.5 (Hyper3D)"},
         {"fal-ai/hyper3d/rodin/v2.5/fast", "Rodin 2.5 Fast (Hyper3D) - cheaper"},
@@ -432,6 +428,16 @@ const std::vector<RecommendedModel>& recommendedModels() {
     return list;
 }
 
+std::string generationPrice(const AiSettings& s, bool text) {
+    const std::string& svc = s.generatorService;
+    if (svc == "tripo") return text ? "~$0.10" : "~$0.20"; // (10 credits a description, 20 a picture)
+    if (svc != "fal") return {};
+    const std::string model = text ? falTextModel(s.falModel) : s.falModel;
+    for (const RecommendedModel& m : recommendedModels())
+        if (svc == m.service && model == m.model) return m.price;
+    return {};
+}
+
 bool hunyuanModel(std::string_view id) {
     for (size_t i = 0; i + 7 <= id.size(); ++i) {
         std::string word(id.substr(i, 7));
@@ -446,7 +452,7 @@ const char* kHunyuanLicenceNote =
     "South Korea. There, choose TRELLIS.2 (free token) or another model.";
 
 const char* kTrellisNoTokenNote =
-    "TRELLIS.2 needs a Hugging Face PRO token (Preferences > AI); used Hunyuan3D 2.1 instead.";
+    "TRELLIS.2 needs a Hugging Face PRO token (Edit > Preferences > AI). Pick another model, e.g. Hunyuan3D 2.1 or Stable Fast 3D.";
 
 const HfPreset& resolveHfPreset(const AiSettings& s, bool text, std::string* note) {
     const auto& presets = text ? hfTextPresets() : hfPresets();
@@ -455,14 +461,11 @@ const HfPreset& resolveHfPreset(const AiSettings& s, bool text, std::string* not
             if (id == h.id) return &h;
         return nullptr;
     };
-    if (!text && s.hfModel == "trellis-2" && s.resolvedHfToken().empty()) {
-        if (note) *note = kTrellisNoTokenNote;
-        return *find("hunyuan3d-2.1");
-    }
     const HfPreset* preset = find(s.hfModel);
     if (!preset) preset = &presets[0];
     // The feed says this Space is switched off: the first that is up runs instead, with the reason (no hang).
-    if (health::of(preset->id).state == health::State::Off) {
+    // (never from TRELLIS.2: no automatic switch to another model, the panel shows why Generate is off)
+    if (health::of(preset->id).state == health::State::Off && std::string_view(preset->id) != "trellis-2") {
         const bool token = !s.resolvedHfToken().empty();
         for (const HfPreset& next : presets) {
             if (&next == preset || health::of(next.id).state == health::State::Off) continue;
@@ -490,7 +493,8 @@ std::string base64Encode(const uint8_t* data, size_t size) {
     return out;
 }
 
-bool prepareImagePng(const std::string& imagePath, std::string& png, std::string& error, bool cutPlainBackground) {
+bool prepareImagePng(const std::string& imagePath, std::string& png, std::string& error, bool cutPlainBackground,
+                     bool keepAspect, int maxSide) {
     Image img;
     if (!Image::load(imagePath, img, error)) return false;
     if (img.width < 16 || img.height < 16) {
@@ -505,7 +509,7 @@ bool prepareImagePng(const std::string& imagePath, std::string& png, std::string
         Image cutout = img.withoutPlainBackground(&cut);
         if (cut) img = std::move(cutout);
     }
-    Image framed = img.framedSubject(0.08f).downscaled(1024);
+    Image framed = img.framedSubject(0.08f, !keepAspect).downscaled(std::clamp(maxSide, 256, 2048));
     std::vector<uint8_t> bytes;
     if (!framed.encodePng(bytes)) {
         error = "Could not encode the image";
@@ -537,7 +541,7 @@ const std::vector<HfPreset>& hfTextPresets() {
 
 const std::vector<HfPreset>& hfPresets() {
     static const std::vector<HfPreset> presets = {
-        // Hunyuan3D 2.1 first: the default, works with no token. resolveHfPreset() falls back to it.
+        // Hunyuan3D 2.1 first: the default, works with no token.
         {"hunyuan3d-2.1", "Hunyuan3D 2.1 (Tencent) - free, no token", "https://tencent-hunyuan3d-2-1.hf.space",
          {{"shape_generation", {}, {{"Image", "image", "$IMG"}, kNoPrompt}}}},
         {"trellis-2", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs a Hugging Face PRO token)", "https://microsoft-trellis-2.hf.space",
@@ -586,6 +590,7 @@ std::string falSubmitBody(const std::string& model, const std::string& dataUri) 
     const bool hunyuan = model.find("hunyuan") != std::string::npos;
     body.set(hunyuan ? "input_image_url" : "image_url", dataUri);
     if (model.find("hunyuan-3d/v3.1/rapid") != std::string::npos) body.set("enable_geometry", true); // shape only: we sculpt it
+    if (model.find("meshy/") != std::string::npos) body.set("should_texture", false); // as the direct Meshy path: skip texturing time and credits
     return body.dump();
 }
 
@@ -783,6 +788,8 @@ GeneratorResult generate3DOnce(const AiSettings& s, const std::string& imagePath
                                GenerationProgress* progress) {
     if (!aiEnabled()) return {false, {}, aiOffError()};
     if (std::string why; !serviceAllowed(s, why)) return {false, {}, why};
+    if (s.generatorService == "huggingface" && s.hfModel == "trellis-2" && s.resolvedHfToken().empty())
+        return {false, {}, kTrellisNoTokenNote}; // before any consent question: nothing is sent, no other model runs
     if (std::string why; !generateKeyMissing(s) && !checkSendAllowed(s, generateTarget(s, false), why))
         return {false, {}, why}; // nothing sent before Allow (ai/Consent.h)
     if (GeneratorResult r; stubbed(outputStem, progress, r)) return r;

@@ -111,7 +111,7 @@ std::string friendlyGradioError(const std::string& raw) {
         return "This free Hugging Face Space has switched Text to 3D off. Use Image to 3D (or another provider) for now.";
     if (raw.find("GPU duration") != std::string::npos && raw.find("larger than the maximum") != std::string::npos)
         return "This Space asks for a longer GPU slot than a free Hugging Face account can use (it needs Hugging Face PRO). "
-               "Pick Hunyuan3D 2.1 (free) or another model.";
+               "Pick another model, e.g. Hunyuan3D 2.1 or Stable Fast 3D.";
     if (raw.find("ZeroGPU") != std::string::npos || raw.find("GPU quota") != std::string::npos)
         return "Hugging Face's free GPU time is used up for now. Add a free Hugging Face token "
                "(huggingface.co/settings/tokens) for a bigger daily allowance, wait for it to refill, or pick another model. (" +

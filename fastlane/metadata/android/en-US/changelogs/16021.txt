@@ -1,0 +1,2 @@
+• Your sculpt is saved the moment you switch away from the app and comes back as it was, even when Android closed the app meanwhile; coming back also checks your membership again.
+• Everything in SculptForge 0.16.21: the full list is at sculptforge.app/guide/whats-new.html

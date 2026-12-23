@@ -1,0 +1,13 @@
+# Human-like strokes as a property test (docs/testing-flow.md, "Human-like strokes and seed sweeps"): per seed, a mouse
+# stroke that stops abruptly and a crossing pen stroke that settles, for Smooth (over a Clay ridge), Crease, Tendril and
+# Clay. After each: no folded edge, no spike, and the stroke's sculpting time within budget (x4 on CI: time_limit_scale).
+# T0 runs 3 seeds; ui_stroke_synth_sweep_night runs 200 (SF_SWEEP_SEEDS). A failing seed's lines go to replay-*.sfui.
+run ui_look look=classic layout=classic
+wait 0.2
+interactive_strokes on
+camera 0 0
+remember time_limit_scale k
+sweep 1 3 | run new_sphere subdivisions=6 | key f | wait_idle 20 | click "Clay##brush.clay" | brush_size 60 | stroke_synth 0.3 0.35 0.7 0.6 seed={seed} profile=mouse stop=abrupt | wait_idle 20 | expect_value synth_samples > 20 | expect_value folded_edges == 0 | expect_value spike_verts == 0 | expect_value last_stroke_ms < $k*80 | stroke_synth 0.35 0.65 0.65 0.3 seed={seed} profile=pen | wait_idle 20 | expect_value folded_edges == 0 | expect_value spike_verts == 0 | expect_value last_stroke_ms < $k*80
+sweep 1 3 | run new_sphere subdivisions=6 | key f | wait_idle 20 | click "Crease##brush.crease" | brush_size 60 | stroke_synth 0.3 0.35 0.7 0.6 seed={seed} profile=mouse stop=abrupt | wait_idle 20 | expect_value folded_edges == 0 | expect_value spike_verts == 0 | expect_value last_stroke_ms < $k*80 | stroke_synth 0.35 0.65 0.65 0.3 seed={seed} profile=pen | wait_idle 20 | expect_value folded_edges == 0 | expect_value spike_verts == 0 | expect_value last_stroke_ms < $k*80
+sweep 1 3 | run new_sphere subdivisions=6 | key f | wait_idle 20 | click "Clay##brush.clay" | brush_size 60 | stroke 0.3 0.5 0.7 0.5 0.4 | wait_idle 20 | click "Smooth##brush.smooth" | stroke_synth 0.3 0.35 0.7 0.6 seed={seed} profile=mouse stop=abrupt | wait_idle 20 | expect_value folded_edges == 0 | expect_value spike_verts == 0 | expect_value last_stroke_ms < $k*80 | stroke_synth 0.35 0.65 0.65 0.3 seed={seed} profile=pen | wait_idle 20 | expect_value folded_edges == 0 | expect_value spike_verts == 0 | expect_value last_stroke_ms < $k*80
+sweep 1 3 | run new_sphere subdivisions=6 | key f | wait_idle 20 | click "Tendril##brush.tendril" | brush_size 100 | stroke_synth 0.62 0.3 0.62 0.66 seed={seed} profile=mouse stop=abrupt seconds=1 | wait_idle 30 | expect_value folded_edges == 0 | expect_value spike_verts == 0 | expect_value last_stroke_ms < $k*150 | stroke_synth 0.56 0.48 0.92 0.48 seed={seed} profile=pen seconds=1 | wait_idle 30 | expect_value folded_edges == 0 | expect_value spike_verts == 0 | expect_value last_stroke_ms < $k*150

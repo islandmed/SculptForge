@@ -3,6 +3,7 @@
 #include "core/BakeImage.h"
 
 #include <array>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -200,12 +201,8 @@ bool loadPng16(const std::string& path, int& width, int& height, int& channels, 
     return true;
 }
 
-bool saveExr(const std::string& path, int width, int height, int channels, const std::vector<float>& px, std::string& error) {
-    if (width <= 0 || height <= 0 || (channels != 1 && channels != 3) ||
-        px.size() != size_t(width) * size_t(height) * size_t(channels)) {
-        error = "Bad float image";
-        return false;
-    }
+// The EXR header (magic to the end of the attributes) for an uncompressed float scanline image.
+static std::vector<uint8_t> exrHeaderBytes(int width, int height, int channels) {
     const auto chans = exrChannels(channels);
     std::vector<uint8_t> out;
     put32(out, 20000630); // magic
@@ -237,6 +234,17 @@ bool saveExr(const std::string& path, int width, int height, int channels, const
     putF(v, 1.0f);
     attribute(out, "screenWindowWidth", "float", v);
     out.push_back(0); // end of header
+    return out;
+}
+
+bool saveExr(const std::string& path, int width, int height, int channels, const std::vector<float>& px, std::string& error) {
+    if (width <= 0 || height <= 0 || (channels != 1 && channels != 3) ||
+        px.size() != size_t(width) * size_t(height) * size_t(channels)) {
+        error = "Bad float image";
+        return false;
+    }
+    const auto chans = exrChannels(channels);
+    std::vector<uint8_t> out = exrHeaderBytes(width, height, channels);
     const size_t lineBytes = size_t(width) * size_t(channels) * 4;
     const size_t table = out.size(), first = table + size_t(height) * 8;
     out.resize(first + size_t(height) * (8 + lineBytes));
@@ -255,6 +263,95 @@ bool saveExr(const std::string& path, int width, int height, int channels, const
             }
     }
     return writeFile(path, out, error);
+}
+
+struct ExrRowWriter::Impl {
+    FILE* file = nullptr;
+    std::string path;
+    int width = 0, height = 0, channels = 0, rows = 0;
+    std::vector<uint8_t> line;
+};
+
+ExrRowWriter::ExrRowWriter() : impl_(std::make_unique<Impl>()) {}
+ExrRowWriter::~ExrRowWriter() { abort(); }
+
+bool ExrRowWriter::open(const std::string& path, int width, int height, int channels, std::string& error) {
+    Impl& s = *impl_;
+    if (width <= 0 || height <= 0 || (channels != 1 && channels != 3)) {
+        error = "Bad float image";
+        return false;
+    }
+    std::vector<uint8_t> head = exrHeaderBytes(width, height, channels);
+    const size_t lineBytes = size_t(width) * size_t(channels) * 4;
+    const uint64_t first = head.size() + uint64_t(height) * 8;
+    for (int y = 0; y < height; ++y) {
+        const uint64_t off = first + uint64_t(y) * (8 + lineBytes);
+        for (int b = 0; b < 8; ++b) head.push_back(uint8_t(off >> (8 * b)));
+    }
+#if defined(_WIN32)
+    s.file = _wfopen(fsPath(path).c_str(), L"wb");
+#else
+    s.file = std::fopen(fsPath(path).c_str(), "wb");
+#endif
+    if (!s.file || std::fwrite(head.data(), 1, head.size(), s.file) != head.size()) {
+        error = "Cannot write " + path;
+        abort();
+        return false;
+    }
+    s.path = path;
+    s.width = width, s.height = height, s.channels = channels;
+    s.line.assign(8 + lineBytes, 0);
+    return true;
+}
+
+bool ExrRowWriter::writeRow(const float* row, std::string& error) {
+    Impl& s = *impl_;
+    if (!s.file || s.rows >= s.height) {
+        error = "No more rows expected";
+        return false;
+    }
+    const size_t lineBytes = size_t(s.width) * size_t(s.channels) * 4;
+    uint8_t* p = s.line.data();
+    const uint32_t hdr[2] = {uint32_t(s.rows), uint32_t(lineBytes)};
+    for (int k = 0; k < 2; ++k)
+        for (int b = 0; b < 4; ++b) *p++ = uint8_t(hdr[k] >> (8 * b));
+    for (const auto& [name, src] : exrChannels(s.channels))
+        for (int x = 0; x < s.width; ++x) {
+            std::memcpy(p, &row[size_t(x) * size_t(s.channels) + size_t(src)], 4); // (EXR is little-endian, as every platform we build for)
+            p += 4;
+        }
+    if (std::fwrite(s.line.data(), 1, s.line.size(), s.file) != s.line.size()) {
+        error = "Cannot write " + s.path + " (disk full?)";
+        return false;
+    }
+    ++s.rows;
+    return true;
+}
+
+bool ExrRowWriter::finish(std::string& error) {
+    Impl& s = *impl_;
+    if (!s.file || s.rows != s.height) {
+        error = "The image is incomplete";
+        abort();
+        return false;
+    }
+    const bool ok = std::fclose(s.file) == 0;
+    s.file = nullptr;
+    if (!ok) {
+        error = "Cannot write " + s.path + " (disk full?)";
+        std::error_code ec;
+        std::filesystem::remove(fsPath(s.path), ec);
+    }
+    return ok;
+}
+
+void ExrRowWriter::abort() {
+    Impl& s = *impl_;
+    if (!s.file) return;
+    std::fclose(s.file);
+    s.file = nullptr;
+    std::error_code ec;
+    std::filesystem::remove(fsPath(s.path), ec);
 }
 
 namespace {

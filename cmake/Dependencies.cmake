@@ -20,7 +20,7 @@ endif()
 # Linux needs 3.4.18 or later: before 3.4 a Wayland pen was a new pen each time it came into range and its eraser
 # end drew as the tip (3.4.18); an older system SDL is replaced by the pinned one.
 set(SF_SDL3_MIN 3.2)
-if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Android)$") # (Android: 3.4's pen and touch fixes too)
+if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Android|iOS)$") # (Android and iPad: 3.4's pen and touch fixes too; iPad: Apple Pencil hover)
   set(SF_SDL3_MIN 3.4.18)
   set(SF_PIN_SDL3 ${SF_PIN_SDL3_linux})
 endif()
@@ -45,11 +45,19 @@ else()
     set(SDL_STATIC ON CACHE BOOL "" FORCE)
   endif()
   set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+  if(SF_IOS) # (iPad: no camera, no game controllers over Bluetooth: neither is used, and each needs a privacy prompt text)
+    set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
+    set(SDL_HIDAPI OFF CACHE BOOL "" FORCE)
+  endif()
   set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
   # SDL 3.4 needs the XTest headers for X11 unless told not to; nothing here uses XTest, and the build machines
   # (CI, the PC's Linux builds) don't all have libxtst-dev.
   set(SDL_X11_XTEST OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(SDL3)
+  if(APPLE AND EXISTS "${sdl3_SOURCE_DIR}/src/video/cocoa/SDL_cocoapen.m") # (a tablet driver's mouse clicks: #275)
+    include(${CMAKE_CURRENT_LIST_DIR}/SdlCocoaPen.cmake)
+    sf_patch_sdl_cocoa_pen("${sdl3_SOURCE_DIR}/src/video/cocoa/SDL_cocoapen.m")
+  endif()
   # SDL 3.4.18's SDL_waylandevents.c names WL_KEYBOARD_KEY_STATE_REPEATED, which wayland-client's headers have only
   # from 1.24 (Ubuntu 22.04/24.04, EL8/9: 1.20-1.22). Which copy of wayland-client-protocol.h a file sees (the
   # system's or SDL's generated one) depends on include order, so the file itself says: without the enum's
@@ -228,6 +236,21 @@ extern void (*g_SfItemLabel)(ImGuiID, const char*);
 #else
 #define IMGUI_TEST_ENGINE_ITEM_INFO(_ID,_LABEL,_FLAGS)      do { if (g_SfItemLabel) g_SfItemLabel(_ID, _LABEL); } while (0)
 #endif
+// A slider or drag box asks the app (src/app/ValueReset.h) just before it reads its value: a right click on it offers Reset to default,
+// and a reset the app chose is written into p_data here (the hook returns true: the value changed).
+extern bool (*g_SfValueItem)(ImGuiID, int, void*, const void*, const void*, bool);
+")
+sf_imgui_widgets_patch("    const bool value_changed = SliderBehavior(frame_bb, id, data_type, p_data, p_min, p_max, format, flags, &grab_bb);
+"
+"    const bool sf_reset = g_SfValueItem && g_SfValueItem(id, data_type, p_data, p_min, p_max, hovered); // (SculptForge: Reset to default)
+    bool value_changed = SliderBehavior(frame_bb, id, data_type, p_data, p_min, p_max, format, flags, &grab_bb);
+    value_changed |= sf_reset;
+")
+sf_imgui_widgets_patch("    const bool value_changed = DragBehavior(id, data_type, p_data, v_speed, p_min, p_max, format, flags);
+"
+"    const bool sf_reset = g_SfValueItem && g_SfValueItem(id, data_type, p_data, p_min, p_max, hovered); // (SculptForge: Reset to default)
+    bool value_changed = DragBehavior(id, data_type, p_data, v_speed, p_min, p_max, format, flags);
+    value_changed |= sf_reset;
 ")
 sf_imgui_widgets_patch("        // Tabbing or CTRL+click on Slider turns it into an input box
         const bool clicked = hovered && IsMouseClicked(0, ImGuiInputFlags_None, id);
@@ -299,6 +322,7 @@ sf_imgui_core_patch("bool ImGui::ItemAdd(const ImRect& bb, ImGuiID id, const ImR
 "// SculptForge (cmake/Dependencies.cmake): the always-on item notes (src/app/ItemNotes.h); null until the app installs them.
 void (*g_SfItemAdd)(ImGuiContext*, ImGuiID, const ImRect&) = NULL;
 void (*g_SfItemLabel)(ImGuiID, const char*) = NULL;
+bool (*g_SfValueItem)(ImGuiID, int, void*, const void*, const void*, bool) = NULL;
 
 bool ImGui::ItemAdd(const ImRect& bb, ImGuiID id, const ImRect* nav_bb_arg, ImGuiItemFlags extra_flags)
 {")
@@ -332,7 +356,9 @@ target_compile_definitions(imgui PUBLIC IMGUI_USE_WCHAR32)
 target_link_libraries(imgui PUBLIC SDL3::SDL3 ${CMAKE_DL_LIBS})
 if(SCULPTFORGE_GLES)
   target_compile_definitions(imgui PUBLIC IMGUI_IMPL_OPENGL_ES3) # (on a desktop: its GLES headers and libGLESv2)
-  if(NOT ANDROID)
+  if(SF_IOS)
+    target_link_libraries(imgui PUBLIC "-framework OpenGLES")
+  elseif(NOT ANDROID)
     find_library(SF_GLESV2 GLESv2 REQUIRED)
     target_link_libraries(imgui PUBLIC ${SF_GLESV2})
   endif()

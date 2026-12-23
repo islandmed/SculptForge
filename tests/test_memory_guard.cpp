@@ -11,6 +11,9 @@
 #include "core/Voxel.h"
 
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
 
 using namespace sf;
 
@@ -72,6 +75,13 @@ TEST(memory_command_need) {
     CHECK(commandMemoryNeed(m, "subdivide", {{"levels", 2.0}}) == size_t(double(nt) * 16 * 150));
     CHECK(commandMemoryNeed(m, "subdiv_divide", {}) > 0);
     CHECK(commandMemoryNeed(m, "micro_divide", {{"level", 3.0}}) == size_t(double(nt) * 64 * 6));
+    // "triangles" in millions or as a plain count: the same level, so the same memory (300000000 asked for 300 trillion)
+    CHECK(microDivideLevel(m, {{"triangles", 300.0}}) == microLevelFor(m, 300000000));
+    CHECK(microDivideLevel(m, {{"triangles", 300000000.0}}) == microLevelFor(m, 300000000));
+    CHECK(microDivideLevel(m, {{"triangles", 5000000.0}}) == microLevelFor(m, 5000000));
+    CHECK(microDivideLevel(m, {{"triangles", 5000000.0}}) < microDivideLevel(m, {{"triangles", 5000.0}}));
+    CHECK(microDivideLevel(m, {}) == microLevelFor(m, 100000000));
+    CHECK(commandMemoryNeed(m, "micro_divide", {{"triangles", 300000000.0}}) == commandMemoryNeed(m, "micro_divide", {{"triangles", 300.0}}));
     CHECK(commandMemoryNeed(m, "remesh", {{"resolution", 512.0}}) == 0); // (the voxel remesh has its own tiers: one estimate, core/Voxel.h)
     CHECK(commandMemoryNeed(m, "smooth", {}) == 0); // not one of the big ones
     CHECK(commandMemoryNeed(Mesh(), "subdivide", {}) == 0);
@@ -233,4 +243,28 @@ TEST(memory_ceiling_tier_uses_the_maximum) {
     const MemoryLimits l{8 * kGB, 32 * kGB, size_t(84) << 30, SwapKind::PageFileSet};
     CHECK(classifyMemory(100 * kGB, l) == MemoryTier::NeedsSwap);
     CHECK(classifyMemory(115 * kGB, l) == MemoryTier::TooBig);
+}
+
+// Freed small blocks stay in the heap's pages (resident, so Play's anonymous-memory vital counts them) until the trim.
+TEST(memory_trim_gives_freed_heap_back) {
+    constexpr size_t kBlocks = 600'000, kSize = 400;               // ~240 MB in small blocks
+    std::vector<void*> blocks(kBlocks);
+    for (void*& b : blocks) {
+        b = std::malloc(kSize);
+        if (b) std::memset(b, 1, kSize);                           // (touched: resident)
+    }
+    for (size_t i = 0; i < kBlocks; ++i)
+        if (i % 4000 != 0) std::free(blocks[i]);                   // keeps the heap's top and a few blocks per page run alive
+    const size_t before = residentBytes();
+    const size_t released = trimProcessMemory();
+    const size_t after = residentBytes();
+#if defined(__GLIBC__) || defined(__ANDROID__)
+    CHECK(released > size_t(64) << 20);                            // the reported figure is real
+    CHECK(after + (size_t(64) << 20) < before);                    // and the resident memory fell by it
+#else
+    CHECK(released == 0);
+    (void)before; (void)after;
+#endif
+    for (size_t i = 0; i < kBlocks; i += 4000) std::free(blocks[i]);
+    CHECK(trimProcessMemory() < (size_t(512) << 20));              // a second trim is harmless
 }

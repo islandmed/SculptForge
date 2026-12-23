@@ -4,12 +4,14 @@
 
 #include "cli/McpServer.h"
 #include "core/AuditLog.h"
+#include "core/Macro.h"
 #include "core/ManagedPolicy.h"
 #include "core/OpControl.h"
 #include "core/UndoBatch.h"
 
 #include <algorithm>
 #include <chrono>
+#include <map>
 
 namespace sf {
 
@@ -19,6 +21,78 @@ bool isImageTool(const std::string& n) { return n == "viewport_image" || n == "v
 
 // Files an export or save wrote stay where they are when a batch is rolled back.
 bool writesFiles(const std::string& n) { return n.rfind("export", 0) == 0 || n.rfind("save", 0) == 0 || n == "splat_save"; }
+
+// Commands no undo takes back, and why: a batch that promises "all or nothing" refuses them before it runs anything.
+// (tests/test_mcp_batch.cpp runs the commands for real: one that belongs here and isn't fails there.)
+const char* whyNoRollback(const std::string& n) {
+    static const std::map<std::string, const char*, std::less<>> why = [] {
+        std::map<std::string, const char*, std::less<>> m;
+        for (const char* c : {"new_sphere", "new_plane", "new_head", "new_starter_mesh", "new_bench_sphere", "new_parametric_head",
+                              "parametric_head_from_landmarks", "open", "open_obj", "open_project", "bridge_import", "image_to_3d", "text_to_3d"})
+            m[c] = "replaces the scene and its undo history";
+        for (const char* c : {"part_merge_down", "part_merge_visible", "part_split_groups", "part_split_parts", "part_mirror_apply"})
+            m[c] = "replaces Parts and their undo history";
+        for (const char* c : {"mesh_to_splats", "splat_clean", "splat_transform", "splat_clear", "splat_test_capture"})
+            m[c] = "changes the splats, which have no undo history";
+        m["parametric_head_shape"] = "is not an undo step";
+        m["figure_pose_begin"] = "starts a pose that only figure_pose_apply or figure_pose_cancel ends";
+        m["timeline_load"] = "replaces the undo history";
+        return m;
+    }();
+    const auto it = why.find(n);
+    return it == why.end() ? nullptr : it->second;
+}
+
+// The same for a macro: the first command in it that can't be undone ("" when there is none, or it can't be read: then
+// macro_run itself says so and nothing has changed).
+std::string whyMacroNoRollback(const CommandRegistry& registry, const Json& arguments) {
+    const std::string path = arguments["path"].asString(), name = arguments["name"].asString();
+    Macro m;
+    std::string error;
+    if (path.empty() ? name.empty() || !findMacro(name, &registry, m, error) : !readMacroFile(path, &registry, m, error)) return {};
+    for (const ScriptStatement& s : m.statements)
+        if (const char* why = whyNoRollback(s.command)) return "runs " + s.command + ", which " + why;
+    return {};
+}
+
+// What the Parts list looked like before the batch, for the changes in it that are not undo steps: Parts added by a
+// command that records none (extract, forgesphere_new...), what is shown, the shading and the folders.
+struct PartListState {
+    struct Entry {
+        uint32_t id;
+        bool visible;
+        int8_t shownBeforeSolo;
+        Shading shading;
+        uint32_t folder;
+    };
+    std::vector<Entry> parts;
+    std::vector<PartFolder> folders;
+
+    explicit PartListState(const Document& doc) : folders(doc.partFolders) {
+        for (const Part& p : doc.parts) parts.push_back({p.id, p.visible, p.shownBeforeSolo, p.shading, p.folder});
+    }
+    bool had(uint32_t id) const {
+        return std::any_of(parts.begin(), parts.end(), [&](const Entry& e) { return e.id == id; });
+    }
+    // Takes away the Parts that were not there. Their own steps are undone by then.
+    bool removeAdded(Document& doc) const {
+        bool any = false;
+        for (int i = doc.partCount() - 1; i >= 0; --i)
+            if (doc.partCount() > 1 && !had(doc.parts[size_t(i)].id)) any = doc.removePart(i) || any;
+        return any;
+    }
+    void restore(Document& doc) const {
+        doc.partFolders = folders;
+        for (const Entry& e : parts)
+            if (const int i = doc.partIndex(e.id); i >= 0) {
+                Part& p = doc.parts[size_t(i)];
+                p.visible = e.visible;
+                p.shownBeforeSolo = e.shownBeforeSolo;
+                p.shading = e.shading;
+                p.folder = e.folder;
+            }
+    }
+};
 
 Json prop(const char* type, const char* description) {
     Json p = Json::object();
@@ -73,9 +147,16 @@ HistoryToolReply runBatch(const CommandRegistry& registry, Document& doc, const 
             return fail(where + " (" + n + "): undo and redo can't be inside a batch; a failed batch rolls itself back");
         if (isImageTool(n)) return fail(where + " (" + n + "): pictures can't be part of a batch; call it alone");
         if (!mcpToolCallable(registry, n)) return fail(where + ": unknown tool " + n);
+        std::string why;
+        if (const char* w = stopOnError ? whyNoRollback(n) : nullptr) why = w;
+        else if (stopOnError && n == "macro_run") why = whyMacroNoRollback(registry, c["arguments"]);
+        if (!why.empty())
+            return fail(where + " (" + n + ") " + why + ", so this batch could not be rolled back. Nothing ran. Call " + n +
+                        " alone before or after the batch, or pass stop_on_error=false to run them all without a rollback.");
     }
 
     const HistoryMark before = markHistory(doc); // (what the scene looks like, and where its history is)
+    const PartListState listBefore(doc);
     const uint32_t activeBefore = doc.parts[size_t(doc.activePart)].id;
     Json steps = Json::array();
     std::vector<std::string> wroteFiles;
@@ -125,7 +206,14 @@ HistoryToolReply runBatch(const CommandRegistry& registry, Document& doc, const 
     std::string text;
     const bool rollBack = cancelled || (failedAt >= 0 && stopOnError);
     if (rollBack) {
-        const HistoryWalk w = walkToMark(doc, before);
+        HistoryWalk w = walkToMark(doc, before);
+        if (!w.exact && listBefore.removeAdded(doc)) {
+            const HistoryWalk again = walkToMark(doc, before);
+            w.exact = again.exact;
+            w.problem = again.problem;
+            w.undone += again.undone;
+        }
+        listBefore.restore(doc);
         if (const int i = doc.partIndex(activeBefore); i >= 0) doc.selectPart(i); // (part_select isn't a history step)
         const bool same = w.exact && sceneHash(doc) == before.hash;
         reply.ok = false;
@@ -283,7 +371,10 @@ Json historyToolList() {
         required.push("commands");
         tools.push(tool("batch",
                         "Run several commands as ONE undo step, all or nothing: if one fails, the scene is put back exactly as "
-                        "it was before the batch. The reply has each command's result. Each command is checked by the studio "
+                        "it was before the batch, Parts appended from files included. Commands that can't be undone (new_*, open*, "
+                        "merging or splitting Parts, splat edits) are refused before anything runs: call them alone, or pass "
+                        "stop_on_error=false. "
+                        "The reply has each command's result. Each command is checked by the studio "
                         "policy and the audit log as if called alone. Use it for a sequence that only makes sense whole "
                         "(remesh, then subdivide, then a detail pass).",
                         props, required));

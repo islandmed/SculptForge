@@ -10,13 +10,11 @@ key tab
 hover "Undo##edit.undo"
 key tab
 expect_value shelves_hidden == 13
-expect "##shelfhandle.top"
-expect "##shelfhandle.bottom"
-expect "##shelfhandle.right"
+expect_value fold_chips == 3
 shot classic-dark
 
 run ui_look custom=1 accent="#c8641e" panel="#ececec" text="#202020"
-expect "##shelfhandle.right"
+expect_value fold_chips >= 1
 shot classic-light
 
 run ui_look custom=0 look=forge layout=sculptforge
@@ -25,10 +23,9 @@ key tab
 hover "##drawsize"
 key tab
 expect_value shelves_hidden == 9
-expect "##shelfhandle.top"
-expect "##shelfhandle.bottom"
+expect_value fold_chips == 2
 shot streamlined-dark
 
 run ui_look custom=1 accent="#c8641e" panel="#ececec" text="#202020"
-expect "##shelfhandle.top"
+expect_value fold_chips >= 1
 shot streamlined-light

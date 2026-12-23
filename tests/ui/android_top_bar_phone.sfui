@@ -1,0 +1,22 @@
+# The tool row on a real phone, upright (touch_display 1080 2400 at 300 %, CMake --size 1080x2400): no window buttons, nothing cut at the row's edge,
+# and the More pop-over stays inside the window with every label whole (artist-qa 12-11: at phone density it ran off the left edge: "Add" read
+# "d", "Dynamic" "namic"; ipad_top_bar.sfui fakes the iPad's density, so it never saw it). offscreen_items counts the pop-over's items too.
+run ui_look look=classic layout=sculptforge
+run new_sphere subdivisions=3
+touch_display 1080 2400 300
+ui_scale auto
+wait 1.0
+expect_not "Minimize##window"
+expect_not "Close##window"
+expect_value title_overlaps == 0
+expect_value "past_right:Top shelf" == 0
+shot phone
+remember offscreen_items off0 # (the bottom shelf scrolls by design: its tiles past the edge are not the pop-over's)
+click "More##shelf.more"
+wait 0.5
+expect_text "Dynamic"
+expect_value offscreen_items <= $off0
+expect_value "item_x:Add##draw.raise" >= 0 # (the pop-over starts on screen: its first buttons, whole)
+expect_value "item_x:Dynamic##draw.dynamic" >= 0
+expect_value clipped_labels == 0
+shot phone_more

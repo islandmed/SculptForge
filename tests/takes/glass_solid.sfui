@@ -1,0 +1,16 @@
+# Benchmark take for the 2027 preview's glass (S3; sculptforge --benchmark-script, frame ms from the CSV): the head close, its shoulders behind
+# the Stroke Dock, turned slowly back and forth so the whole view redraws every frame. glass_off (2027 preview off), glass_solid (Solid
+# panels: no blur is made) and glass_glass (the blur) differ in the one run line below. Gate: glass at most +0.5 ms/frame at 2880 on the
+# PC GPU and +1 ms on the M1, solid and off unchanged within noise.
+run new_head
+run ui_2027 on=true calm=false solid=true light=false
+camera 0 0
+zoom 1.7
+wait 1.0
+orbit 250 0
+orbit -250 0
+orbit 250 0
+orbit -250 0
+orbit 250 0
+orbit -250 0
+wait 0.5

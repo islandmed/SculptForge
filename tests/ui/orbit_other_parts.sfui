@@ -1,0 +1,52 @@
+# Orbit around the pointer with a second Part in view (arkfromgd #help, _wacom + Fenix #member-requests): with Lock camera
+# on, a rotation that starts over a Part that isn't the active one counts as the background, so the pivot never moves
+# onto it. Lock camera off keeps turning about the point under the pointer, on any Part.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4 ; part_rename to=Body
+input_style maya
+click "Parts/Append"
+click "Cube"
+run transform translate=3,0,0
+click "Parts/Body"
+expect_value active_part == 0
+expect_value orbit_at_pointer == 1
+key f
+camera 0 0
+shot two_parts
+
+# Lock camera off: an Alt+left drag (Maya's orbit) from the other Part turns about its surface: the target moves onto it.
+expect_value air_strokes == 0
+remember camera_yaw yaw0
+remember camera_pan pan0
+hold alt
+drag_path 2.6 0.5 2.7 0.5
+hold none
+expect_value camera_yaw != $yaw0
+expect_value camera_pan > 1.92
+remember camera_pan pan_off
+
+# Lock camera on: the same drag turns the view about the target (the Body stays put), whatever Part it began over.
+key f
+camera 0 0
+key shift+l
+expect_value air_strokes == 1
+remember camera_yaw yaw1
+remember camera_pan pan1
+hold alt
+drag_path 2.6 0.5 2.7 0.5
+hold none
+expect_value camera_yaw != $yaw1
+remember camera_pan pan_on
+expect_value camera_pan < 1.9
+expect_value camera_pan > 1.87
+expect_value active_part == 0
+
+# Over the active Part the pivot is still the point under the pointer.
+key f
+camera 0 0
+remember camera_pan pan2
+hold alt
+drag_path 0.3 0.5 0.34 0.5
+hold none
+expect_value camera_pan != $pan2
+key shift+l

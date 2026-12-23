@@ -38,7 +38,16 @@ std::string symmetryAxes(const Symmetry& s) { return std::string(s.x ? "x" : "")
 
 } // namespace
 
+void App::refreshBindMirror() {
+    if (doc_.sculptor.strokeActive() || solverBusy()) return; // (a stroke keeps the pose it started on)
+    std::shared_ptr<const BindMirror> next = skel_.bindSymmetry && !skel_.dragging ? makeBindMirror(doc_.mesh, bindMirror_) : nullptr;
+    symmetry_.bind = next != nullptr;
+    doc_.sculptor.setBindMirror(next);
+    bindMirror_ = std::move(next);
+}
+
 void App::refreshSymmetryPivot() {
+    refreshBindMirror();
     if (!symmetry_.local) return;
     if (doc_.sculptor.strokeActive() || solverBusy()) return; // (the centre holds still during a stroke)
     const uint64_t key = doc_.undo.revision() * 0x9E3779B97F4A7C15ull ^ (uint64_t(doc_.activePart) << 40) ^
@@ -146,6 +155,10 @@ void App::maskCanvasMove(float x, float y) {
     maskCanvasMoved_ = true;
     if (uiPrefs_.inputStyle == 1 && !anyMasked(doc_.mesh)) {
         drag_ = Drag::Zoom;
+        if (!maskZoomHinted_) { // (once a session: it reads as "the rectangle doesn't work")
+            maskZoomHinted_ = true;
+            toastInViewport(tr("Ctrl-drag on the background zooms while nothing is masked. Rectangle Mask (Tool > Masking) or the Classic sculpting keys (Preferences > Input) draw a mask rectangle."), 6.0);
+        }
         return;
     }
     // (MaskLasso and MaskRect draw their own shape from the press on: maskSelectMouseDown.)
@@ -161,6 +174,8 @@ void App::maskCanvasRelease() {
 bool App::maskSelectMouseDown(float x, float y, SDL_Keymod mod) {
     const bool ctrl = (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0;
     if (!ctrl || (mod & SDL_KMOD_SHIFT) || maskShape_ == SelectShape::Pen || previewLod_ >= 0) return false;
+    // Ctrl+drag a gizmo handle copies (gizmoMouseDown), whichever stroke mode is picked: the handle comes before the shape.
+    if (gizmoActive() && gizmoHandleAt(x, y) != GizmoHandle::None) return false;
     beginSelection(x, y, SelectTarget::Mask, maskShape_);
     return true;
 }
@@ -180,18 +195,22 @@ void App::maskSelectMouseUp() {
         }
         return;
     }
-    // Mask the inside, or unmask it with Alt (Mask Strength sets how much), mirrored by the symmetry like a mask
-    // stroke (#51). A shape that covers none of the model clears the mask instead.
+    runSelection("mask_rect", "mask_lasso", maskShapeArgs(alt));
+}
+
+// Mask the inside, or unmask it with Alt (Mask Strength sets how much), mirrored by the symmetry like a mask
+// stroke (#51). A shape that covers none of the model clears the mask instead.
+Args App::maskShapeArgs(bool alt) {
     Args args = withSymmetryArgs({{"unmask", alt}, {"strength", double(maskStrength_)}, {"clear_outside", !alt},
                                   {"front_faces_only", maskFrontFacesOnly_}});
-    // The brush's Back faces, View angle and Visible surface only, when ticked, hold the shape back from the surface behind
-    // what you see, like a stroke; all off, it masks straight through as it always did.
+    // The brush's Back faces and View angle, when ticked, and the shapes' own Visible surface only (Tool > Masking) hold the shape back
+    // from the surface behind what you see, like a stroke; all off, it masks straight through as it always did.
     AutoMask facing = autoMask_;
     for (int k = 0; k < AutoMask::Count; ++k)
         if (k != AutoMask::Backface && k != AutoMask::ViewAngle) facing.channel[k].on = false;
     if (facing.any()) args["auto_mask"] = facing.toJson().dump();
-    if (uiPrefs_.visibleOnly) args["visible_only"] = true;
-    runSelection("mask_rect", "mask_lasso", args);
+    if (uiPrefs_.maskShapeVisibleOnly) args["visible_only"] = true;
+    return args;
 }
 
 App::HeldBrush App::heldBrush() const {
@@ -205,7 +224,8 @@ std::vector<App::HeldBrushItem> App::heldBrushItems(HeldBrush held) {
         return {{"mask.pen", "Mask Pen", "Dots", ICON_LC_PEN_TOOL, SelectShape::Pen},
                 {"mask.lasso", "Lasso Mask", "Lasso", ICON_LC_LASSO, SelectShape::Lasso},
                 {"mask.rect", "Rectangle Mask", "Rect", ICON_LC_SQUARE_DASHED, SelectShape::Rect},
-                {"mask.circle", "Circle Mask", "Circle", ICON_LC_CIRCLE_DASHED, SelectShape::Circle}};
+                {"mask.circle", "Circle Mask", "Circle", ICON_LC_CIRCLE_DASHED, SelectShape::Circle},
+                {"mask.polyline", "Polyline Mask", "Polyline", ICON_LC_WAYPOINTS, SelectShape::Polyline}};
     if (held == HeldBrush::Select)
         return {{"select.rect", "Select Rectangle", "Rect", ICON_LC_SQUARE_DASHED, SelectShape::Rect},
                 {"select.lasso", "Select Lasso", "Lasso", ICON_LC_LASSO, SelectShape::Lasso},
@@ -229,23 +249,41 @@ const App::HeldBrushItem* App::heldBrushCurrent(HeldBrush held) const {
     return nullptr;
 }
 
-bool App::drawHeldBrushGrid(HeldBrush held, bool strokes) {
-    const float tile = 64.0f * uiScale_;
+int App::heldBrushColumns(HeldBrush held, float tile, float availW) {
+    int row = 0, widest = 0;
+    bool cutRow = false;
+    for (const HeldBrushItem& it : heldBrushItems(held)) {
+        if (isCutShape(it.shape) != cutRow) { // the Cut shapes get a row of their own under the selections
+            cutRow = true;
+            row = 0;
+        }
+        widest = std::max(widest, ++row);
+    }
+    const int fit = std::max(1, int((availW + 6.0f) / (tile + 6.0f))); // n tiles and n - 1 gaps in availW
+    return std::max(1, std::min(widest, fit));
+}
+
+bool App::drawHeldBrushGrid(HeldBrush held, bool strokes, int columns) {
+    const float tile = shell::pickerTile(ImGui::GetMainViewport()->Size.x / std::max(uiScale_, 0.01f)) * uiScale_;
     const HeldBrushItem* current = heldBrushCurrent(held);
     bool picked = false;
     int column = 0;
     bool cutRow = false;
+    heldTiles_ = heldTilesOutside_ = 0;
+    const ImVec2 winMin = ImGui::GetWindowPos(),
+                 winMax(winMin.x + ImGui::GetWindowSize().x, winMin.y + ImGui::GetWindowSize().y);
     for (const HeldBrushItem& it : heldBrushItems(held)) {
         if (isCutShape(it.shape) != cutRow) { // the Cut shapes get a row of their own under the selections
             cutRow = true;
             column = 0;
         }
+        if (column >= columns) column = 0; // a narrow window wraps the row
         if (column++ > 0) ImGui::SameLine(0.0f, 6.0f);
         const char* label = strokes ? it.stroke : it.brush;
         const std::string id = std::string(label) + "##held." + it.action;
         const Action* a = actions_.find(it.action);
-        if (AssetTile(id.c_str(), ImTextureID(0), it.icon, label, tile, current && current->shape == it.shape) && a &&
-            a->run) {
+        if (AssetTile(id.c_str(), ImTextureID(0), it.icon, label, tile, current && current->shape == it.shape, nullptr, false, 2) &&
+            a && a->run) {
             actions_.touch(a->id);
             a->run();
             status_ = std::string("Brush: ") + it.brush;
@@ -253,6 +291,9 @@ bool App::drawHeldBrushGrid(HeldBrush held, bool strokes) {
                 setModifierBrush(ModifierSlot::Ctrl, -1); // a mask brush picked with Ctrl held: Ctrl masks again
             picked = true;
         }
+        const ImVec2 a0 = ImGui::GetItemRectMin(), a1 = ImGui::GetItemRectMax();
+        ++heldTiles_;
+        if (a0.x < winMin.x || a0.y < winMin.y || a1.x > winMax.x || a1.y > winMax.y) ++heldTilesOutside_;
         const std::string help = strokes ? std::string("Stroke of ") + it.brush + ". " + (a ? a->description : "")
                                          : (a ? a->description : std::string());
         ui::HelpText(label, nullptr, help.c_str(),
@@ -265,7 +306,7 @@ namespace {
 
 // The little pictures on the Masking panel's buttons: a clay ball (or the shape of the selection), the masked part
 // dark as the viewport shows it, so each button shows what it does before it is pressed.
-enum class MaskArt { Pen, Lasso, Rect, Circle, Cavity, Peaks, FaceGroup, Colour, Facing, Border, Grow, Shrink, Sharpen, Blur,
+enum class MaskArt { Pen, Lasso, Rect, Circle, Polyline, Cavity, Peaks, FaceGroup, Colour, Facing, Border, Grow, Shrink, Sharpen, Blur,
                      Invert, Clear, All };
 
 constexpr ImU32 kClay = IM_COL32(196, 178, 160, 255), kClayShade = IM_COL32(150, 134, 120, 255),
@@ -320,6 +361,16 @@ void drawMaskArt(ImDrawList* dl, ImVec2 c, float r, MaskArt art) {
         dl->AddPolyline(pts, 24, kLine(), ImDrawFlags_Closed, t * 0.7f);
         dl->AddLine(ImVec2(c.x - r * 0.12f, c.y), ImVec2(c.x + r * 0.12f, c.y), kLine(), t * 0.6f);
         dl->AddLine(ImVec2(c.x, c.y - r * 0.12f), ImVec2(c.x, c.y + r * 0.12f), kLine(), t * 0.6f);
+        break;
+    }
+    case MaskArt::Polyline: { // a polygon masked, its corners marked
+        drawBall(dl, c, r);
+        const ImVec2 pts[5] = {ImVec2(c.x - r * 0.5f, c.y + r * 0.1f), ImVec2(c.x - r * 0.2f, c.y - r * 0.45f),
+                               ImVec2(c.x + r * 0.45f, c.y - r * 0.3f), ImVec2(c.x + r * 0.5f, c.y + r * 0.35f),
+                               ImVec2(c.x - r * 0.1f, c.y + r * 0.5f)};
+        dl->AddConvexPolyFilled(pts, 5, kMasked);
+        dl->AddPolyline(pts, 5, kLine(), ImDrawFlags_Closed, t * 0.7f);
+        for (const ImVec2& p : pts) dl->AddCircleFilled(p, t * 0.9f, kLine());
         break;
     }
     case MaskArt::Cavity: // the creases masked
@@ -488,6 +539,9 @@ void App::drawMaskingSection() {
         {"mask.circle", "Circle Mask##mask.circle", MaskArt::Circle, SelectShape::Circle,
          "Ctrl+drag a circle from its centre: what is inside gets masked (Ctrl+Alt: unmasked). Shift while dragging keeps "
          "it round."},
+        {"mask.polyline", "Polyline Mask##mask.polyline", MaskArt::Polyline, SelectShape::Polyline,
+         "Ctrl+click points: click the first point or press Enter to close the polygon and mask inside it (Ctrl+Alt: "
+         "unmasked). Backspace takes back the last point, Esc drops it."},
     };
     for (const Shape& sh : shapes) {
         next();
@@ -503,6 +557,12 @@ void App::drawMaskingSection() {
         ui::HelpText("Front faces only", nullptr,
                      tr("Lasso Mask, Rectangle Mask and Circle Mask mask only what faces you: the far side and folds turned away "
                         "stay as they are."),
+                     "Tool > Masking");
+        ui::Checkbox("Visible surface only##mask", &uiPrefs_.maskShapeVisibleOnly);
+        ui::HelpText("Visible surface only", nullptr,
+                     tr("Lasso Mask, Rectangle Mask and Circle Mask skip the surface the model covers along the view, as the Mask Pen "
+                        "does: the far side and the inside of an opening stay as they are. Off, a shape goes through the whole model. "
+                        "Kept between sessions; the cursor says which."),
                      "Tool > Masking");
     } else { // the Mask Pen keeps its own, on unless turned off (a stroke through a thin part left the far side masked)
         ImGui::Checkbox(tr("Front faces only##maskpen"), &uiPrefs_.maskPenFrontFaces);

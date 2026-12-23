@@ -6,8 +6,9 @@
 # two landings ran their CI, and each refused "main moved"). Stand-in gh whose `run view` plays a site push that respects hold-main
 # (as sitepush.sh does), a local bare origin, no network: a free hold is taken and lifted after the landing, so the fake site push
 # waits and the landing goes through; a red CI lifts it too; a hold someone else set is left exactly as it was; a run already live on
-# staging refuses the landing before its push (retro 53).
+# staging (or runs that cannot be read) refuses a landing or a hotfix before its push (retro 53).
 set -euo pipefail
+unset V BATCH_GO SF_BATCH_GO; unset -f before_staging_push # (a release stage that runs this suite: never its real go folder)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 S=$(mktemp -d)
 trap 'rm -rf "$S"' EXIT
@@ -39,7 +40,7 @@ cd "$S/seed"
 mkdir -p scripts tools/ci
 cp "$ROOT/scripts/merge-queue.sh" scripts/; cp "$ROOT/tools/ci/no_revert.py" tools/ci/
 echo seed > seed.txt
-git add -A; git commit -qm seed; git push -q origin HEAD:main
+git add -A; git commit -qm seed; git push -q origin HEAD:main; git branch one-base
 git clone -q "$S/origin.git" "$S/site" 2>/dev/null
 
 stage() { # stage <name> <ci conclusion>: a batch commit on top of main, landed with merge-queue.sh staging; sets rc
@@ -54,14 +55,15 @@ on_main() { git -C "$S/origin.git" cat-file -e "main:$1" 2>/dev/null; }
 # 1. hold-main free: taken for the CI window, the fake site push is refused, the batch lands, the hold is lifted
 stage one success
 [ $rc = 0 ] && on_main one.txt || { cat "$S/out" >&2; fail "the batch did not land (a site push moved main under it?)"; }
-[ "$(cat "$Q/held")" = held ] || fail "the site push during the CI window found main free: $(cat "$Q/held")"
+held_always() { [ -s "$Q/held" ] && ! grep -qv '^held$' "$Q/held"; } # (every `run view` call sees the hold: the status polls and the T0 note's jobs read)
+held_always || fail "the site push during the CI window found main free: $(cat "$Q/held")"
 [ ! -e "$SF_HOLD_MAIN" ] || fail "hold-main is left after the landing: $(cat "$SF_HOLD_MAIN")"
 
 # 2. red CI: nothing lands and the hold is lifted all the same
 stage two failure
 [ $rc != 0 ] || fail "a red CI landed"
 on_main two.txt && fail "a red batch is on main"
-[ "$(cat "$Q/held")" = held ] || fail "main was not held during the red run"
+held_always || fail "main was not held during the red run"
 [ ! -e "$SF_HOLD_MAIN" ] || fail "hold-main is left after a red landing: $(cat "$SF_HOLD_MAIN")"
 
 # 3. a hold someone else set (release.sh --stage, by hand): kept byte for byte, before and after a landing that goes through
@@ -81,5 +83,21 @@ rc=0; (cd "$S/seed" && bash scripts/merge-queue.sh staging) > "$S/out" 2>&1 || r
 [ $rc != 0 ] || fail "landed while staging had a live run"
 on_main four.txt && fail "batch four is on main"
 grep -q 'staging has live runs' "$S/out" || fail "wrong refusal: $(cat "$S/out")"
+[ ! -e "$SF_HOLD_MAIN" ] || fail "hold-main taken by a refused landing"
+# 5. a hotfix pushes staging too: the same refusal, and staging is not moved
+before=$(git -C "$S/origin.git" rev-parse staging)
+git -C "$S/seed" checkout -q -B bfive one-base
+echo five > "$S/seed/five.txt"; git -C "$S/seed" add -A; git -C "$S/seed" commit -qm "hotfix five"
+rc=0; (cd "$S/seed" && bash scripts/merge-queue.sh staging --hotfix) > "$S/out" 2>&1 || rc=$?
+[ $rc != 0 ] && grep -q 'staging has live runs' "$S/out" || fail "a hotfix pushed over a live run: $(cat "$S/out")"
+[ "$(git -C "$S/origin.git" rev-parse staging)" = "$before" ] || fail "a refused hotfix moved staging"
+
+# 6. the runs cannot be read: refused out loud, nothing pushed
+printf '#!/bin/sh\nexit 1\n' > "$S/bin/gh"
+git -C "$S/seed" checkout -q -B bsix origin/main
+echo six > "$S/seed/six.txt"; git -C "$S/seed" add -A; git -C "$S/seed" commit -qm "batch six"
+rc=0; (cd "$S/seed" && bash scripts/merge-queue.sh staging) > "$S/out" 2>&1 || rc=$?
+[ $rc != 0 ] && grep -q 'could not be read' "$S/out" || fail "wrong refusal with gh down: $(cat "$S/out")"
+[ "$(git -C "$S/origin.git" rev-parse staging)" = "$before" ] || fail "pushed staging without knowing its runs"
 [ ! -e "$SF_HOLD_MAIN" ] || fail "hold-main taken by a refused landing"
 echo "merge-queue staging hold: ok"

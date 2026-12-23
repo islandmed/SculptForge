@@ -72,6 +72,7 @@ TEST(generator_exit_text_decodes_the_wait_status) {
 #endif
 }
 
+#ifndef SF_IOS // (these run a shell script: the iPad runs no other programs)
 TEST(generator_exit_zero_with_a_mesh_is_a_plain_success) {
     Rig rig;
     const GeneratorResult r = runGenerator(rig.command("ok", copyGood(rig)), "in.png", rig.out("ok"));
@@ -124,3 +125,4 @@ TEST(generator_zero_exit_without_output_still_errors) {
     const GeneratorResult r = runGenerator(rig.command("none", kNoise), "in.png", rig.out("none"));
     CHECK(!r.ok && r.error.find("did not write") != std::string::npos);
 }
+#endif // SF_IOS

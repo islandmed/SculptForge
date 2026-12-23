@@ -1,0 +1,29 @@
+# My Panel (Member bug, tysoares): a right-click on one button listed "Remove from My Panel" once for EVERY entry in the panel
+# (every entry's popup had the same id), and the pick removed the first, not the one clicked. One menu, the right entry.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar
+run new_sphere subdivisions=3
+click "Edit##palette.edit"
+click "My Panel...##edit.mypanel"
+hold shift
+click "My Panel/##totray"
+hold none
+expect_value left_tray == 1
+hold alt
+drag_to "Wire##view.wire" "My Panel/##totray" 0 100
+drag_to "Orthographic##view.ortho" "My Panel/##totray" 0 100
+hold none
+expect_value mypanel_entries == 2
+expect_value mypanel_at@action:view.wire == 0
+expect_value mypanel_at@action:view.ortho == 1
+expect_value mypanel_menus == 0
+# Right-click the second button: one popup, one entry in it.
+right_click "My Panel/Orthographic##view.ortho"
+wait 0.2
+expect_value popups_open == 1
+expect_value mypanel_menus == 1
+shot menu
+click "Remove Orthographic from My Panel"
+wait 0.2
+expect_value mypanel_entries == 1
+expect_value mypanel_at@action:view.wire == 0
+expect_value mypanel_at@action:view.ortho == -1

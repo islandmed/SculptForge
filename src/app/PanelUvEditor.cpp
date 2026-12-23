@@ -20,6 +20,7 @@
 #include "app/I18n.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
+#include "app/TextureSizeCombo.h"
 
 #include "core/Texture.h"
 #include "core/Uv.h"
@@ -42,8 +43,8 @@ namespace sf {
 namespace {
 
 constexpr const char* kPath = "UV Editor";
-constexpr int kSizes[] = {1024, 2048, 4096, 8192};
-constexpr const char* kSizeLabels[] = {"1K", "2K", "4K", "8K"};
+constexpr const int* kSizes = ui::kTextureSizes; // 1K, 2K, 4K, 8K, 16K
+constexpr int kLastSize = ui::kTextureSizeCount - 1;
 constexpr UvUnwrapMethod kMethods[] = {UvUnwrapMethod::Isometric, UvUnwrapMethod::Conformal, UvUnwrapMethod::FaceGroups,
                                        UvUnwrapMethod::Planar,    UvUnwrapMethod::Unfold,    UvUnwrapMethod::Auto};
 constexpr const char* kColorLabels[] = {"Islands", "Stretch", "Density", "Plain"};
@@ -179,8 +180,19 @@ struct UvEditorState {
         UvPackOptions packOptions;
         Args packArgs;
         std::vector<glm::vec2> uvsBefore;
+        // Unwrap all Parts: one of these per Part, each a copy unwrapped in turn; they land together (one undo step).
+        struct PartWork {
+            uint32_t part = 0, key = 0; // the Part's id, and its mesh's key (shared by its linked copies)
+            Mesh mesh;
+            UvUnwrapOptions options;
+            UvUnwrapResult result;
+            std::string error;
+            bool ok = false;
+        };
+        std::shared_ptr<std::vector<PartWork>> parts;
     };
     std::unique_ptr<Job> job;
+    bool redoAll = false; // Unwrap all Parts: those with UVs too
     int unwraps = 0; // finished (UI tests)
     int packs = 0;   // background packs finished, landed or not (UI tests: uv_packs)
     int frames = 0;  // Frame clicks and F presses (UI tests: uv_frames)
@@ -198,7 +210,7 @@ struct UvEditorUi {
     Mesh& mesh() { return app.doc_.mesh; }
     int resolution() {
         const Mesh& m = mesh();
-        return m.texture ? std::max(m.texture->width, m.texture->height) : kSizes[std::clamp(s.sizeChoice, 0, 3)];
+        return m.texture ? std::max(m.texture->width, m.texture->height) : kSizes[std::clamp(s.sizeChoice, 0, kLastSize)];
     }
 
     // --- Caches ---------------------------------------------------------------------------------------------
@@ -630,6 +642,103 @@ struct UvEditorUi {
         return a;
     }
 
+    UvUnwrapOptions unwrapOptions(UvUnwrapMethod method, int res) {
+        UvUnwrapOptions o;
+        o.method = method;
+        o.resolution = res;
+        o.iterations = s.iterations;
+        o.pack = method != UvUnwrapMethod::Unfold;
+        o.packing.resolution = res;
+        o.packing.marginPx = s.marginPx;
+        o.packing.columns = app.uvPackColumns_;
+        o.packing.tiles = app.uvPackColumns_ * app.uvPackRows_;
+        o.packing.rotate = s.rotate;
+        o.packing.equalDensity = s.equalDensity;
+        return o;
+    }
+
+    // Unwrap all Parts: copies of the Parts that need it, unwrapped one after another on a worker thread.
+    void unwrapAll() {
+        if (s.job) return;
+        const std::vector<int> targets = uvPartsToUnwrap(app.doc_, s.redoAll);
+        if (targets.empty()) return;
+        const UvUnwrapMethod method = kMethods[std::clamp(s.method, 0, 5)];
+        auto job = std::make_unique<UvEditorState::Job>();
+        job->progress = std::make_shared<std::atomic<float>>(0.0f);
+        job->cancel = std::make_shared<std::atomic<bool>>(false);
+        job->method = method;
+        job->keepTexture = s.keepTexture;
+        job->parts = std::make_shared<std::vector<UvEditorState::Job::PartWork>>(targets.size());
+        for (size_t k = 0; k < targets.size(); ++k) {
+            const Mesh& m = app.doc_.partMesh(targets[k]);
+            UvEditorState::Job::PartWork& w = (*job->parts)[k];
+            w.part = app.doc_.parts[size_t(targets[k])].id;
+            w.key = app.doc_.meshKey(targets[k]);
+            w.mesh.positions = m.positions;
+            w.mesh.triangles = m.triangles;
+            w.mesh.uvs = m.uvs;
+            w.mesh.uvFlags = m.uvFlags;
+            w.mesh.facegroups = m.facegroups;
+            const int res = m.texture ? std::max(m.texture->width, m.texture->height) : kSizes[std::clamp(s.sizeChoice, 0, kLastSize)];
+            // (Unfold flattens islands that are there: a Part without UVs gets Least Stretch.)
+            w.options = unwrapOptions(method == UvUnwrapMethod::Unfold && !m.hasUvs() ? UvUnwrapMethod::Isometric : method, res);
+        }
+        std::promise<bool> promise;
+        job->done = promise.get_future();
+        std::thread([promise = std::move(promise), parts = job->parts, progress = job->progress, cancel = job->cancel]() mutable {
+            const float n = float(parts->size());
+            for (size_t k = 0; k < parts->size() && !cancel->load(); ++k) {
+                auto& w = (*parts)[k];
+                w.ok = uvUnwrap(w.mesh, w.options, w.result, w.error, [&](float f) {
+                    progress->store((float(k) + f) / n);
+                    return !cancel->load();
+                });
+                progress->store(float(k + 1) / n);
+                wakeMainLoop();
+            }
+            promise.set_value(!cancel->load());
+            wakeMainLoop();
+        }).detach();
+        s.job = std::move(job);
+        app.status_ = "Unwrapping " + std::to_string(targets.size()) + (targets.size() == 1 ? " Part..." : " Parts...");
+    }
+
+    void landAll(UvEditorState::Job& job) {
+        ++s.unwraps;
+        const bool finished = job.done.get();
+        if (!finished || job.cancel->load()) { // (Cancel may come after the worker ends, while a stroke holds the result)
+            app.status_ = "Unwrap cancelled";
+            return;
+        }
+        Document& doc = app.doc_;
+        const uint32_t back = doc.activePartInfo().id;
+        int done = 0;
+        std::string failed;
+        UndoBatchScope batch(true);
+        for (auto& w : *job.parts) {
+            int i = doc.partIndex(w.part);
+            // Deleted while it ran: a linked copy of it still wants the UVs.
+            for (int k = 0; i < 0 && k < doc.partCount(); ++k)
+                if (doc.meshKey(k) == w.key) i = k;
+            if (i < 0) continue;
+            const std::string name = doc.parts[size_t(i)].name;
+            if (!w.ok) failed += "; " + name + ": " + w.error;
+            else if (doc.partMesh(i).triangleCount() != w.mesh.triangleCount()) failed += "; " + name + ": the mesh changed";
+            else {
+                doc.selectPart(i);
+                UvEditStep step(doc, "Unwrap all Parts", job.keepTexture);
+                doc.mesh.uvs = std::move(w.result.uvs);
+                step.commit();
+                ++done;
+            }
+        }
+        doc.selectPart(doc.partIndex(back));
+        if (done) uvAnchorBatch(doc, batch.id(), "Unwrap all Parts");
+        app.status_ = "Unwrapped " + std::to_string(done) + (done == 1 ? " Part (" : " Parts (") +
+                      uvUnwrapMethodLabel(job.method) + ")" + failed;
+        s.dirty = true;
+    }
+
     void unwrap() {
         Mesh& m = mesh();
         if (s.job || m.triangleCount() == 0) return;
@@ -660,17 +769,7 @@ struct UvEditorUi {
             else
                 for (uint32_t c : s.selCorners) (*faces)[c / 3] = 1;
         }
-        UvUnwrapOptions o;
-        o.method = method;
-        o.resolution = resolution();
-        o.iterations = s.iterations;
-        o.pack = method != UvUnwrapMethod::Unfold;
-        o.packing.resolution = resolution();
-        o.packing.marginPx = s.marginPx;
-        o.packing.columns = app.uvPackColumns_;
-        o.packing.tiles = app.uvPackColumns_ * app.uvPackRows_;
-        o.packing.rotate = s.rotate;
-        o.packing.equalDensity = s.equalDensity;
+        UvUnwrapOptions o = unwrapOptions(method, resolution());
         std::promise<bool> promise;
         job->done = promise.get_future();
         std::thread([promise = std::move(promise), copy, faces, o, progress = job->progress, cancel = job->cancel,
@@ -736,6 +835,7 @@ struct UvEditorUi {
         if (app.jobWaitsForStroke()) return; // (the result lands when the stroke ends)
         const std::unique_ptr<UvEditorState::Job> job = std::move(s.job);
         if (job->pack) return landPack(*job);
+        if (job->parts) return landAll(*job);
         ++s.unwraps;
         if (!job->done.get()) {
             app.status_ = *job->error == "Unwrap was cancelled" || *job->error == "Cancelled" ? "Unwrap cancelled" : *job->error;
@@ -909,6 +1009,13 @@ void App::registerUvEditorActions() {
         "face group borders too; Planar projects each piece; Unfold flattens the current islands again in place, keeping "
         "pins; Auto Seams finds its own. Closed pieces get cut automatically. Runs in the background (Cancel under the "
         "view stops it).",
+        "uv_unwrap");
+    add("uv.unwrap_all", "Unwrap all Parts", ICON_LC_UNFOLD_HORIZONTAL, "", [this] { uvUi(*this, uvEditor_).unwrapAll(); }, nullptr,
+        [this] {
+            return !(uvEditor_ && uvEditor_->job) && !uvPartsToUnwrap(doc_, uvEditor_ && uvEditor_->redoAll).empty();
+        },
+        "Unwrap every Part that has no UVs, hidden ones too, with the chosen method (Redo Parts with UVs: every Part). "
+        "One undo step. Runs in the background (Cancel under the view stops it, and no UVs change).",
         "uv_unwrap");
     add("uv.pack", "Pack", ICON_LC_PACKAGE, "", [this] { uvUi(*this, uvEditor_).packInBackground(uvUi(*this, uvEditor_).packArgs()); },
         nullptr, [this] { return doc_.mesh.hasUvs() && !(uvEditor_ && uvEditor_->job); },
@@ -1329,7 +1436,7 @@ void App::drawUvEditor() {
         dl->AddRect(ImVec2(std::min(a.x, mouse.x), std::min(a.y, mouse.y)), ImVec2(std::max(a.x, mouse.x), std::max(a.y, mouse.y)),
                     IM_COL32(240, 136, 46, 220), 0, 0, 1.0f * scale);
     }
-    if (!s.hasUvs) {
+    if (!s.hasUvs && !s.job) { // (a running job writes its own "Unwrapping..." there)
         const char* msg = tr(m.triangleCount() ? "No UVs yet: pick a method and Unwrap (or mark seams first)" : "No mesh");
         // Wrapped to the view (a narrow view, a big UI scale or a longer translation), centred in it.
         const float wrap = std::max(viewSize.x - 48 * scale, 32 * scale);
@@ -1414,6 +1521,17 @@ void App::drawUvEditor() {
         ImGui::EndDisabled();
         ImGui::PopStyleColor(3);
         ui::HelpAction(*this, "uv.unwrap");
+        if (doc_.partCount() > 1) {
+            const int targets = int(uvPartsToUnwrap(doc_, s.redoAll).size());
+            char label[128];
+            std::snprintf(label, sizeof label, tr("Unwrap all Parts (%d)"), targets);
+            ImGui::BeginDisabled(s.job != nullptr || targets == 0);
+            if (ImGui::Button((std::string(label) + "###uvunwrapall").c_str(), ImVec2(w, 0))) u.unwrapAll();
+            ImGui::EndDisabled();
+            ui::HelpAction(*this, "uv.unwrap_all");
+            ImGui::Checkbox(tr("Redo Parts with UVs"), &s.redoAll);
+            ui::HelpText("Redo Parts with UVs", nullptr, "Unwrap all Parts also unwraps the Parts that have UVs already.", kPath);
+        }
         ImGui::Spacing();
         ImGui::TextDisabled(tr("Seams (%zu edges)"), uvSeamCount(m));
         ui::ActionButton(*this, "uv.tool_seams", ImVec2(halfW, 0), ui::Look::IconLabel);
@@ -1461,11 +1579,11 @@ void App::drawUvEditor() {
         if (m.texture) {
             ImGui::BeginDisabled();
             int texChoice = 1;
-            for (int i = 0; i < 4; ++i)
+            for (int i = 0; i <= kLastSize; ++i)
                 if (kSizes[i] == u.resolution()) texChoice = i;
-            ImGui::Combo("##uvres", &texChoice, kSizeLabels, 4);
+            ui::TextureSizeCombo("##uvres", &texChoice, nullptr);
             ImGui::EndDisabled();
-        } else if (ImGui::Combo("##uvres", &s.sizeChoice, kSizeLabels, 4)) {
+        } else if (ui::TextureSizeCombo("##uvres", &s.sizeChoice, [](int size) { return textureSizeProblem(size, 0); })) {
             s.dirty = true;
         }
         ui::HelpText("Texture size", nullptr, "The texture size densities and margins are measured at (the Part's texture's when it has one).", kPath);
@@ -1727,6 +1845,7 @@ double App::uvEditorTestValue(const std::string& name) {
     if (name == "uv_selected") return doc_.uvSelection.valid(m) ? double(doc_.uvSelection.count()) : 0.0;
     if (name == "uv_select_mode") return double(int(doc_.uvSelection.mode));
     if (name == "uv_unwrapping") return uvEditor_ && uvEditor_->job ? 1.0 : 0.0; // (an Unwrap or Pack running)
+    if (name == "uv_parts_without_uvs") return double(uvPartsToUnwrap(doc_, false).size());
     if (name == "uv_packs") return uvEditor_ ? double(uvEditor_->packs) : 0.0;
     if (name == "uv_unwraps") return uvEditor_ ? double(uvEditor_->unwraps) : 0.0;
     if (name == "uv_pack_columns") return double(uvPackColumns_); // the Pack fields

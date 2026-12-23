@@ -261,7 +261,7 @@ TEST(mcp_resources_refuse_what_they_do_not_know) {
 TEST(mcp_structured_content_covers_batch_and_checkpoints) {
     Session s;
     const Json schema = s.rpc("tools/list")["result"]["tools"][0]["outputSchema"];
-    const Json batch = s.call("batch", R"({"commands":[{"name":"new_sphere","arguments":{"subdivisions":2}},{"name":"subdivide"}]})");
+    const Json batch = s.call("batch", R"({"commands":[{"name":"part_append","arguments":{"type":"sphere"}},{"name":"subdivide"}]})");
     const Json& sc = batch["result"]["structuredContent"];
     CHECK(conforms(sc, schema, "batch").empty());
     CHECK(sc["triangles"].asNumber() == double(s.doc.mesh.triangleCount()) && sc["steps"].size() == 2); // (the batch's own fields stay)

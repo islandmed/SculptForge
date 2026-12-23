@@ -126,4 +126,6 @@ as a single Part called "Sculpt". Saving always writes the current version (5).
   (never in `--render`, `--record` or demos).
 - The pref dir (`SDL_GetPrefPath`) holds `project.json` (10 recent files, autosave interval),
   `autosave.sfproj` (every N minutes while dirty, default 5, removed once the work is saved) and
-  `clean_exit` (touched on normal exit). An autosave newer than `clean_exit` is offered for restore.
+  `clean_exit` (touched on a normal exit and on Start fresh, never while the Welcome back card is unanswered). An autosave
+  newer than `clean_exit` is offered for restore; an unanswered one is moved to `autosave.unanswered.sfproj` before a later
+  autosave would rotate it away (app/RecoveryFiles.h).

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Tube.h"
 
+#include "core/Arrangement.h"
 #include "core/BVH.h"
 #include "core/Commands.h"
 #include "core/EdgeSelect.h"
@@ -11,7 +12,10 @@
 #include "core/PathStroke.h"
 #include "core/SurfaceQuery.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -28,6 +32,8 @@ constexpr float kPi = 3.14159265358979f;
 constexpr float kTurnPerRing = 10.0f * kPi / 180.0f; // a new ring at least every 10 degrees of bend
 constexpr size_t kMaxRings = 200000;
 constexpr int kMaxSides = 256;
+constexpr float kMiterReach = 8.0f; // rings within this many radii of a sharp corner are kept from crossing its mitre plane
+constexpr float kMiterLeast = 0.2f; // a mitre is stretched at most 5 times (a sharper turn pinches a little)
 constexpr int kMaxCapRings = 64;
 constexpr float kCurveWire = 0.2f; // a Curve Part's wire, in its points' radii
 
@@ -39,8 +45,10 @@ std::vector<TubePoint> distinctPoints(const std::vector<TubePoint>& in) {
     float rmax = 0.0f;
     for (const TubePoint& p : in) rmax = std::max(rmax, p.radius);
     const float eps = std::max(rmax, 1e-6f) * 1e-4f;
-    for (const TubePoint& p : in)
+    for (const TubePoint& p : in) {
         if (out.empty() || glm::distance(out.back().position, p.position) > eps) out.push_back(p);
+        else if (p.sharp) out.back().sharp = true; // (a corner stays one when its twin is dropped)
+    }
     return out;
 }
 
@@ -64,6 +72,18 @@ TubePoint splinePoint(const std::vector<TubePoint>& p, bool closed, long i) {
     if (i < 0) return {2.0f * p[0].position - p[1].position, p[0].radius};
     if (i >= n) return {2.0f * p[size_t(n - 1)].position - p[size_t(n - 2)].position, p[size_t(n - 1)].radius};
     return p[size_t(i)];
+}
+
+// True when the curve turns sharply at point i of `p` (distinct points): an inner point flagged sharp (a curve's ends are
+// its ends; a loop's join is where it starts).
+bool sharpAt(const std::vector<TubePoint>& p, size_t i) { return i > 0 && i + 1 < p.size() && p[i].sharp; }
+
+// The spline's two control points beside span i (p[i] to p[i + 1]): the neighbours, except that a sharp end of the span has
+// none on its far side (the curve starts or ends there as a curve's own end does, heading straight along the span's chord).
+void spanNeighbours(const std::vector<TubePoint>& p, bool closed, size_t i, TubePoint& a, TubePoint& d) {
+    const TubePoint &b = p[i], &c = p[i + 1];
+    a = sharpAt(p, i) ? TubePoint{2.0f * b.position - c.position, b.radius} : splinePoint(p, closed, long(i) - 1);
+    d = sharpAt(p, i + 1) ? TubePoint{2.0f * c.position - b.position, c.radius} : splinePoint(p, closed, long(i) + 2);
 }
 
 // Barry-Goldman evaluation of a centripetal Catmull-Rom span (p1 -> p2) at knot t in [t1, t2].
@@ -171,7 +191,76 @@ struct Ring {
     int sides;
     uint32_t group; // of the band from this ring to the next
     float rollCos = 1.0f, rollSin = 0.0f; // the cross-section's turn about the curve at this ring
+    float miter = 1.0f; // a sharp corner's mitre: the ring is stretched by this along miterDir
+    vec3 miterDir{0.0f};
+    // The mitre planes of the sharp corners either side of this ring: a vertex that has gone past one (the inside of a tight
+    // bend, where the ring's wall reaches beyond the corner) is slid back along the ring's own tangent onto it, so the two
+    // legs never overlap.
+    int clips = 0;
+    vec3 clipPoint[2], clipNormal[2], clipDir{0.0f};
 };
+
+// The length along `line` (from its start) nearest each control point, never going backwards (so a closed loop's last
+// point is at the end, not back at the start).
+std::vector<float> pointArcs(const TubeShape& shape, const std::vector<TubeSample>& line, const std::vector<float>& along) {
+    std::vector<float> out(shape.points.size(), 0.0f);
+    size_t from = 0;
+    for (size_t i = 1; i < shape.points.size(); ++i) {
+        const vec3 p = shape.points[i].position;
+        const float chord = glm::distance(shape.points[i - 1].position, p);
+        float best = std::numeric_limits<float>::infinity();
+        size_t at = from;
+        for (size_t k = from; k < line.size(); ++k) {
+            const float d = glm::distance(line[k].position, p);
+            if (d < best) best = d, at = k;
+            else if (along[k] - along[from] > 2.0f * chord + best) break; // (the curve has gone past it)
+        }
+        from = at;
+        // (between samples: the point's own place along the tangent there)
+        out[i] = i + 1 == shape.points.size() ? along.back()
+                                              : std::clamp(along[at] + glm::dot(p - line[at].position, line[at].tangent), 0.0f, along.back());
+    }
+    return out;
+}
+
+// Twist, Spin and Spread at each sample of the centre line: `turn` in degrees (on top of Turn), `spread` 0..1.
+struct Spiral {
+    std::vector<float> turn, spread;
+};
+Spiral spiralAlong(const TubeShape& shape, const std::vector<TubeSample>& line, const std::vector<float>& along, float mean) {
+    const size_t n = line.size();
+    Spiral out{std::vector<float>(n, 0.0f), std::vector<float>(n, std::clamp(shape.spread, 0.0f, 1.0f))};
+    const float length = std::max(along.back(), 1e-12f), unit = std::max(mean, 1e-12f);
+    if (shape.along == TubeShape::Along::Whole) {
+        if (shape.twist != 0.0f || shape.spin != 0.0f)
+            for (size_t i = 0; i < n; ++i) out.turn[i] = shape.twist * along[i] / length + shape.spin * along[i] / unit;
+        return out;
+    }
+    struct Knot { float s, twist, spin, spread; };
+    std::vector<Knot> knots;
+    if (shape.along == TubeShape::Along::Ends) {
+        knots = {{0.0f, shape.twist, shape.spin, shape.spread}, {length, shape.twistEnd, shape.spinEnd, shape.spreadEnd}};
+    } else {
+        const std::vector<float> at = pointArcs(shape, line, along);
+        for (size_t i = 0; i < shape.points.size(); ++i) {
+            const TubePoint& p = shape.points[i];
+            knots.push_back({at[i], p.twist, p.spin, p.spread < 0.0f ? shape.spread : p.spread});
+        }
+    }
+    size_t k = 0;
+    float spun = 0.0f, lastSpin = knots.front().spin;
+    for (size_t i = 0; i < n; ++i) {
+        while (k + 2 < knots.size() && knots[k + 1].s < along[i]) ++k;
+        const Knot &a = knots[k], &b = knots[std::min(k + 1, knots.size() - 1)];
+        const float f = b.s > a.s ? std::clamp((along[i] - a.s) / (b.s - a.s), 0.0f, 1.0f) : 0.0f;
+        const float spin = glm::mix(a.spin, b.spin, f);
+        if (i > 0) spun += 0.5f * (spin + lastSpin) * (along[i] - along[i - 1]) / unit;
+        lastSpin = spin;
+        out.turn[i] = glm::mix(a.twist, b.twist, f) + spun;
+        out.spread[i] = std::clamp(glm::mix(a.spread, b.spread, f), 0.0f, 1.0f);
+    }
+    return out;
+}
 
 // Builds the triangles of one or more tubes into the same arrays.
 struct Builder {
@@ -207,6 +296,18 @@ struct Builder {
             const glm::vec2 q = profilePoint(profile, pp, float(j) / float(r.sides));
             m.positions.push_back(r.center + r.radius * (q.x * n + q.y * b));
         }
+        for (int c = 0; c < r.clips; ++c) {
+            const float along = glm::dot(r.clipDir, r.clipNormal[c]);
+            if (std::abs(along) < 1e-4f) continue; // (a ring never runs along the plane: that is a hairpin)
+            for (size_t k = first; k < m.positions.size(); ++k)
+                if (const float over = glm::dot(m.positions[k] - r.clipPoint[c], r.clipNormal[c]); over > 0.0f)
+                    m.positions[k] -= r.clipDir * (over / along);
+        }
+        if (r.miter != 1.0f) // a mitre: the ring is stretched across the bend (an affine map in the ring's plane)
+            for (size_t k = first; k < m.positions.size(); ++k) {
+                const vec3 d = m.positions[k] - r.center;
+                m.positions[k] += (r.miter - 1.0f) * glm::dot(d, r.miterDir) * r.miterDir;
+            }
         return first;
     }
     void tri(uint32_t a, uint32_t b, uint32_t c, uint32_t g) {
@@ -241,9 +342,9 @@ struct Builder {
     }
 
     // One tube of rings along `line` (taper already applied): `angle` is the cross-section's turn at each sample, in
-    // degrees. `wall` > 0: a hollow sleeve (open ends, inner wall `wall` of the radius thick) instead of capped ends.
+    // degrees. `wall` given: a hollow sleeve (open ends, inner wall `wall[i]` of the radius thick at sample i) instead of capped ends.
     void sweepLine(const std::vector<TubeSample>& line, const std::vector<float>& angle, Profile prof, bool uniform, float edge,
-                   uint32_t groupOffset, bool flat, const vec3& shapeUp, float wall) {
+                   uint32_t groupOffset, bool flat, const vec3& shapeUp, const std::vector<float>& wall) {
         profile = prof;
         const float perimeter = profilePerimeter(profile, pp);
         const int step = profileStep(profile, pp);
@@ -269,13 +370,38 @@ struct Builder {
         if (glm::length(up) == 0.0f && profile != Profile::Round) // (unchanged by the X mirror)
             up = std::abs(line[0].tangent.z) < 0.9f ? vec3(0, 0, 1) : vec3(0, 1, 0);
         const std::vector<vec3> normals = tubeFrames(line, up);
+        // The sharp corners (mitre rings) of the line, and for each ring the ones just before and after it.
+        std::vector<size_t> corners;
+        for (size_t i = 1; i + 1 < line.size(); ++i)
+            if (line[i].miter != 1.0f) corners.push_back(i);
+        auto clipped = [&](Ring r, size_t i) {
+            if (corners.empty() || line[i].miter != 1.0f) return r;
+            // (Only rings close to the corner and on the near side of its plane: a curve that loops back past its own corner
+            // keeps its far rings as they are.)
+            const auto close = [&](size_t corner, float side) {
+                const vec3 n = side * line[corner].tangent;
+                const vec3 d = line[i].position - line[corner].position;
+                return glm::dot(d, n) <= 0.0f && glm::length(d) < kMiterReach * std::max(line[i].radius, line[corner].radius);
+            };
+            const auto next = std::upper_bound(corners.begin(), corners.end(), i);
+            if (next != corners.end() && close(*next, 1.0f)) { // the corner ahead: nothing may pass its plane going forward
+                r.clipPoint[r.clips] = line[*next].position;
+                r.clipNormal[r.clips++] = line[*next].tangent;
+            }
+            if (next != corners.begin() && close(*(next - 1), -1.0f)) { // the corner behind: nothing may pass it going back
+                r.clipPoint[r.clips] = line[*(next - 1)].position;
+                r.clipNormal[r.clips++] = -line[*(next - 1)].tangent;
+            }
+            r.clipDir = line[i].tangent;
+            return r;
+        };
 
-        if (wall > 0.0f) { // outer wall, inner wall (facing the other way), and a rim at each end
+        if (!wall.empty()) { // outer wall, inner wall (facing the other way), and a rim at each end
             std::vector<Ring> outer;
             for (size_t i = 0; i < line.size(); ++i) {
                 const TubeSample& s = line[i];
-                outer.push_back(turned({s.position, normals[i], glm::cross(s.tangent, normals[i]), s.radius,
-                                        sidesFor(s.radius, leastBody), groupOffset + kTubeBodyGroup}, i));
+                outer.push_back(clipped(turned({s.position, normals[i], glm::cross(s.tangent, normals[i]), s.radius,
+                                                sidesFor(s.radius, leastBody), groupOffset + kTubeBodyGroup, 1.0f, 0.0f, s.miter, s.miterDir}, i), i));
             }
             size_t ringSides = 0;
             for (const Ring& r : outer) ringSides += size_t(r.sides);
@@ -287,7 +413,7 @@ struct Builder {
             }
             for (size_t i = 0; i < outer.size(); ++i) {
                 Ring r = outer[i];
-                r.radius *= 1.0f - wall;
+                r.radius *= 1.0f - wall[std::min(i, wall.size() - 1)];
                 in.push_back(addRing(r));
                 if (i) stitch(in[i], r.sides, in[i - 1], outer[i - 1].sides, outer[i - 1].group);
             }
@@ -328,8 +454,9 @@ struct Builder {
         cap(0, true);
         for (size_t i = 0; i < line.size(); ++i) {
             const TubeSample& s = line[i];
-            rings.push_back(turned({s.position, normals[i], glm::cross(s.tangent, normals[i]), s.radius, sidesFor(s.radius, leastBody),
-                                    groupOffset + (i + 1 < line.size() ? kTubeBodyGroup : kTubeEndCapGroup)}, i));
+            rings.push_back(clipped(turned({s.position, normals[i], glm::cross(s.tangent, normals[i]), s.radius, sidesFor(s.radius, leastBody),
+                                            groupOffset + (i + 1 < line.size() ? kTubeBodyGroup : kTubeEndCapGroup), 1.0f, 0.0f, s.miter,
+                                            s.miterDir}, i), i));
         }
         cap(line.size() - 1, false);
 
@@ -370,11 +497,10 @@ struct Builder {
                 line[i].radius *= 0.03f + 0.97f * std::clamp(k, 0.0f, 1.0f);
             }
         }
-        // Turn at each sample: Turn, plus Twist spread over the length, plus Spin per average radius of it.
+        // Turn at each sample: Turn, plus the Spiral's Twist and Spin there.
+        const Spiral spiral = spiralAlong(shape, line, along, mean);
         std::vector<float> angle(line.size(), shape.roll);
-        if (shape.twist != 0.0f || shape.spin != 0.0f)
-            for (size_t i = 0; i < line.size(); ++i)
-                angle[i] += shape.twist * along[i] / length + shape.spin * along[i] / std::max(mean, 1e-12f);
+        for (size_t i = 0; i < line.size(); ++i) angle[i] += spiral.turn[i];
 
         Profile prof = shape.profile;
         if (line.size() < 2 && (prof == Profile::Rope || prof == Profile::Braid || prof == Profile::Sleeve)) prof = Profile::Round;
@@ -385,10 +511,16 @@ struct Builder {
             const int count = std::clamp(shape.strands, 2, kTubeMaxStrands);
             float widest = 0.0f;
             for (const TubePoint& p : shape.points) widest = std::max(widest, p.radius);
-            const BraidLayout lay = braidLayout(count, shape.spread, std::max(widest, 1e-12f));
-            const float rate = 2.0f * kPi / lay.pitch * hand; // phase per unit length
+            // Spread can differ along the tube: the layout is taken per sample, and the phase adds up along it.
+            std::vector<BraidLayout> lays;
+            lays.reserve(line.size());
+            for (size_t i = 0; i < line.size(); ++i) lays.push_back(braidLayout(count, spiral.spread[i], std::max(widest, 1e-12f)));
+            auto rateAt = [&](size_t i) { return 2.0f * kPi / lays[i].pitch * hand; }; // phase per unit length
             auto stepsAt = [&](size_t i) {
-                return i == 0 ? 1 : std::clamp(int(std::ceil(std::abs(rate) * (along[i] - along[i - 1]) / (coarsen * kPi / 12.0f))), 1, 64);
+                return i == 0 ? 1
+                              : std::clamp(int(std::ceil(std::max(std::abs(rateAt(i)), std::abs(rateAt(i - 1))) * (along[i] - along[i - 1]) /
+                                                         (coarsen * kPi / 12.0f))),
+                                           1, 64);
             };
             size_t fineCount = 0;
             for (size_t i = 0; i < line.size(); ++i) fineCount += size_t(stepsAt(i));
@@ -398,7 +530,8 @@ struct Builder {
                 return;
             }
             std::vector<TubeSample> fine;
-            std::vector<float> fineAlong, fineAngle;
+            std::vector<float> fineAngle, finePhase, fineOrbit, fineRadius;
+            float phaseAlong = rateAt(0) * along[0], lastRate = rateAt(0), lastAlong = along[0];
             for (size_t i = 0; i < line.size(); ++i) {
                 const int steps = stepsAt(i);
                 for (int k = 1; k <= steps; ++k) {
@@ -413,32 +546,37 @@ struct Builder {
                         s.tangent = glm::length(t) > 1e-9f ? glm::normalize(t) : line[i].tangent;
                         al = glm::mix(along[j], along[i], f), an = glm::mix(angle[j], angle[i], f);
                     }
-                    fine.push_back(s), fineAlong.push_back(al), fineAngle.push_back(an);
+                    const float rate = i > 0 ? glm::mix(rateAt(j), rateAt(i), f) : rateAt(i);
+                    phaseAlong += 0.5f * (rate + lastRate) * (al - lastAlong);
+                    lastRate = rate, lastAlong = al;
+                    fine.push_back(s), fineAngle.push_back(an), finePhase.push_back(phaseAlong);
+                    fineOrbit.push_back(i > 0 ? glm::mix(lays[j].orbit, lays[i].orbit, f) : lays[i].orbit);
+                    fineRadius.push_back(i > 0 ? glm::mix(lays[j].radius, lays[i].radius, f) : lays[i].radius);
                 }
             }
             const std::vector<vec3> normals = tubeFrames(fine, vec3(0.0f));
             // The thin strands keep a round outline: about 12 sides each however much of the tube's radius they take.
-            const float strandEdge = edge * lay.radius / std::max(widest, 1e-12f) * (16.0f / 12.0f);
+            const float thinnest = *std::min_element(fineRadius.begin(), fineRadius.end());
+            const float strandEdge = edge * thinnest / std::max(widest, 1e-12f) * (16.0f / 12.0f);
             for (int strand = 0; strand < count && !overflow; ++strand) {
                 std::vector<TubeSample> sub(fine.size());
                 for (size_t i = 0; i < fine.size(); ++i) {
                     const TubeSample& s = fine[i];
                     const float k = std::min(s.radius / std::max(widest, 1e-12f), 1.0f); // the layout scales with a tapered radius
                     const vec3 n = normals[i], b = glm::cross(s.tangent, n);
-                    const float phase = 2.0f * kPi * float(strand) / float(count) + rate * fineAlong[i] + fineAngle[i] * kPi / 180.0f;
-                    sub[i] = {s.position + k * lay.orbit * (std::cos(phase) * n + std::sin(phase) * b), k * lay.radius, s.tangent};
+                    const float phase = 2.0f * kPi * float(strand) / float(count) + finePhase[i] + fineAngle[i] * kPi / 180.0f;
+                    sub[i] = {s.position + k * fineOrbit[i] * (std::cos(phase) * n + std::sin(phase) * b), k * fineRadius[i], s.tangent};
                 }
                 for (size_t i = 0; i < sub.size(); ++i) {
                     const vec3 d = sub[std::min(i + 1, sub.size() - 1)].position - sub[i ? i - 1 : 0].position;
                     if (glm::length(d) > 1e-12f) sub[i].tangent = glm::normalize(d);
                 }
-                sweepLine(sub, std::vector<float>(sub.size(), 0.0f), Profile::Round, uniform, uniform ? edge : strandEdge, groupOffset, flat, vec3(0.0f), 0.0f);
+                sweepLine(sub, std::vector<float>(sub.size(), 0.0f), Profile::Round, uniform, uniform ? edge : strandEdge, groupOffset, flat, vec3(0.0f), {});
             }
             return;
         }
         if (prof == Profile::Rope) {
             // Round strands wound round the centre line. One round strand is a spring.
-            const float k = 2.0f * std::clamp(shape.spread, 0.0f, 1.0f);
             const int count = std::clamp(shape.strands, 1, kTubeMaxStrands);
             const float packing = count <= 2 ? 1.0f : std::sin(kPi / float(count)); // strands of one ring touch at spread 0.5
             const std::vector<vec3> normals = tubeFrames(line, vec3(0.0f));
@@ -447,6 +585,7 @@ struct Builder {
                 std::vector<TubeSample> sub(line.size());
                 for (size_t i = 0; i < line.size(); ++i) {
                     const TubeSample& s = line[i];
+                    const float k = 2.0f * spiral.spread[i];
                     const float rho = s.radius / (1.0f + k / packing), orbit = s.radius - rho;
                     const vec3 n = normals[i], b = glm::cross(s.tangent, n);
                     const float phase = 2.0f * kPi * float(strand) / float(count) + lay * along[i] * kPi / 180.0f + angle[i] * kPi / 180.0f;
@@ -456,12 +595,98 @@ struct Builder {
                     const vec3 d = sub[std::min(i + 1, sub.size() - 1)].position - sub[i ? i - 1 : 0].position;
                     if (glm::length(d) > 1e-12f) sub[i].tangent = glm::normalize(d);
                 }
-                sweepLine(sub, std::vector<float>(sub.size(), 0.0f), Profile::Round, uniform, edge, groupOffset, flat, vec3(0.0f), 0.0f);
+                sweepLine(sub, std::vector<float>(sub.size(), 0.0f), Profile::Round, uniform, edge, groupOffset, flat, vec3(0.0f), {});
             }
             return;
         }
-        const float wall = prof == Profile::Sleeve ? std::clamp(0.5f * shape.spread, 0.03f, 0.9f) : 0.0f;
+        std::vector<float> wall;
+        if (prof == Profile::Sleeve)
+            for (size_t i = 0; i < line.size(); ++i) wall.push_back(std::clamp(0.5f * spiral.spread[i], 0.03f, 0.9f));
         sweepLine(line, angle, prof == Profile::Sleeve ? Profile::Round : prof, uniform, edge, groupOffset, flat, shape.up, wall);
+    }
+
+    // Low-poly quads: `rings` bands of `segments` quads along the centre line, the rings evenly spaced by length (a closed
+    // loop wraps round; an open tube keeps open ends so the quad count is rings x segments). One Face group per band.
+    bool lowPoly(const TubeShape& shape, int rings, int segments, uint32_t groupOffset) {
+        const bool closed = closedPoints(distinctPoints(shape.points));
+        float mean = 0.0f, length = 0.0f;
+        for (size_t i = 0; i < shape.points.size(); ++i) {
+            mean += shape.points[i].radius;
+            if (i) length += glm::distance(shape.points[i - 1].position, shape.points[i].position);
+        }
+        mean /= float(shape.points.size());
+        std::vector<TubeSample> dense = tubeCenterline(shape, std::max(length / float(std::max(rings * 16, 256)), 1e-6f));
+        if (dense.size() < 2) return false;
+        std::vector<float> along(dense.size(), 0.0f);
+        for (size_t i = 1; i < dense.size(); ++i) along[i] = along[i - 1] + glm::distance(dense[i - 1].position, dense[i].position);
+        const float total = std::max(along.back(), 1e-12f);
+        if (shape.taperStart > 0.0f || shape.taperEnd > 0.0f) {
+            float ts = std::clamp(shape.taperStart, 0.0f, 1.0f), te = std::clamp(shape.taperEnd, 0.0f, 1.0f);
+            if (ts + te > 1.0f) ts /= ts + te, te = 1.0f - ts;
+            for (size_t i = 0; i < dense.size(); ++i) {
+                const float f = along[i] / total;
+                float k = 1.0f;
+                if (ts > 0.0f) k = std::min(k, f / ts);
+                if (te > 0.0f) k = std::min(k, (1.0f - f) / te);
+                dense[i].radius *= 0.03f + 0.97f * std::clamp(k, 0.0f, 1.0f);
+            }
+        }
+        Profile prof = shape.profile;
+        if (prof == Profile::Rope || prof == Profile::Braid || prof == Profile::Sleeve) prof = Profile::Round;
+        profile = prof;
+        quads = true;
+        pp.thickness = std::clamp(shape.thickness, 0.05f, 1.0f);
+        pp.corner = std::clamp(shape.corner, 0.0f, 1.0f);
+        pp.points = std::clamp(shape.starPoints, 3, kTubeMaxStarPoints);
+        // The rings: evenly by length (the last on the end of an open tube; a loop's ring `rings` is ring 0 again).
+        const int count = closed ? rings : rings + 1;
+        const size_t nRings = size_t(count);
+        std::vector<TubeSample> line(nRings);
+        std::vector<float> at(nRings);
+        size_t cur = 1;
+        for (int i = 0; i < count; ++i) {
+            const float d = total * float(i) / float(rings);
+            while (cur + 1 < dense.size() && along[cur] < d) ++cur;
+            const float span = std::max(along[cur] - along[cur - 1], 1e-12f);
+            const float f = std::clamp((d - along[cur - 1]) / span, 0.0f, 1.0f);
+            TubeSample q;
+            q.position = glm::mix(dense[cur - 1].position, dense[cur].position, f);
+            q.radius = glm::mix(dense[cur - 1].radius, dense[cur].radius, f);
+            vec3 t = glm::mix(dense[cur - 1].tangent, dense[cur].tangent, f);
+            q.tangent = glm::length(t) > 1e-9f ? glm::normalize(t) : dense[cur].tangent;
+            line[size_t(i)] = q;
+            at[size_t(i)] = d;
+        }
+        vec3 up = shape.up;
+        if (glm::length(up) == 0.0f && prof != Profile::Round) up = std::abs(line[0].tangent.z) < 0.9f ? vec3(0, 0, 1) : vec3(0, 1, 0);
+        const std::vector<vec3> normals = tubeFrames(line, up);
+        // The Spiral is worked out on the dense line and read at each ring's length.
+        const Spiral fineSpiral = spiralAlong(shape, dense, along, mean);
+        Spiral spiral{std::vector<float>(nRings), {}};
+        for (size_t i = 0, k = 1; i < nRings; ++i) {
+            while (k + 1 < dense.size() && along[k] < at[i]) ++k;
+            const float f = std::clamp((at[i] - along[k - 1]) / std::max(along[k] - along[k - 1], 1e-12f), 0.0f, 1.0f);
+            spiral.turn[i] = glm::mix(fineSpiral.turn[k - 1], fineSpiral.turn[k], f);
+        }
+        if (!charge(size_t(2 * rings) * size_t(segments))) return false;
+        std::vector<uint32_t> first(nRings);
+        for (int i = 0; i < count; ++i) {
+            const TubeSample& q = line[size_t(i)];
+            const float angle = shape.roll + spiral.turn[size_t(i)];
+            Ring r;
+            r.center = q.position;
+            r.n = normals[size_t(i)];
+            r.b = glm::cross(q.tangent, r.n);
+            r.radius = q.radius;
+            r.sides = segments;
+            r.group = groupOffset + 1 + uint32_t(std::min(i, rings - 1));
+            r.rollCos = std::cos(angle * kPi / 180.0f);
+            r.rollSin = angle == 0.0f ? 0.0f : std::sin(angle * kPi / 180.0f);
+            first[size_t(i)] = addRing(r);
+        }
+        for (int i = 0; i < rings; ++i)
+            stitch(first[size_t(i)], segments, first[size_t(closed ? (i + 1) % rings : i + 1)], segments, groupOffset + 1 + uint32_t(i));
+        return true;
     }
 
     Mesh finish() {
@@ -556,7 +781,13 @@ std::string tubeValidate(const TubeShape& s) {
     if (!finite(s.up)) return "up must be finite";
     if (!std::isfinite(s.twist) || std::abs(s.twist) > 36000.0f) return "twist must be finite degrees";
     if (!std::isfinite(s.spin) || std::abs(s.spin) > 36000.0f) return "spin must be finite degrees";
-    if (!(s.spread >= 0.0f && s.spread <= 1.0f)) return "spread must be from 0 to 1";
+    if (!(s.spread >= 0.0f && s.spread <= 1.0f && s.spreadEnd >= 0.0f && s.spreadEnd <= 1.0f)) return "spread must be from 0 to 1";
+    auto turns = [](float v) { return std::isfinite(v) && std::abs(v) <= 36000.0f; };
+    if (!turns(s.twistEnd) || !turns(s.spinEnd)) return "twist and spin must be finite degrees";
+    for (const TubePoint& p : s.points)
+        if (!turns(p.twist) || !turns(p.spin) || !(p.spread <= 1.0f) || !std::isfinite(p.spread))
+            return "a point's twist, spin or spread is out of range";
+    if (s.subdiv < 0 || s.subdiv > kTubeMaxSubdiv) return "subdivide must be from 0 to " + std::to_string(kTubeMaxSubdiv);
     if (s.strands < 1 || s.strands > kTubeMaxStrands) return "strands must be from 1 to " + std::to_string(kTubeMaxStrands);
     if (!(s.taperStart >= 0.0f && s.taperStart <= 1.0f && s.taperEnd >= 0.0f && s.taperEnd <= 1.0f))
         return "taper must be from 0 to 1";
@@ -564,8 +795,8 @@ std::string tubeValidate(const TubeShape& s) {
 }
 
 float tubeEdgeLength(const TubeShape& s) {
-    if (s.edge > 0.0f) return s.edge;
-    return std::max(2.0f * kPi * averageRadius(s) / 16.0f, 1e-6f);
+    const float base = s.edge > 0.0f ? s.edge : 2.0f * kPi * averageRadius(s) / 16.0f;
+    return std::max(base / float(1 << std::clamp(s.subdiv, 0, kTubeMaxSubdiv)), 1e-6f);
 }
 
 std::vector<TubePoint> tubeFromStroke(const std::vector<TubePoint>& samples, float smoothing, size_t maxPoints,
@@ -622,8 +853,9 @@ std::vector<TubePoint> tubeFromStroke(const std::vector<TubePoint>& samples, flo
 
 // The smooth curve through `p` (distinct points) on span i (from p[i] to p[i + 1]) at fraction f of its knot interval.
 static vec3 spanAt(const std::vector<TubePoint>& p, bool closed, size_t i, float f) {
-    const vec3 a = splinePoint(p, closed, long(i) - 1).position, b = p[i].position, c = p[i + 1].position,
-               d = splinePoint(p, closed, long(i) + 2).position;
+    TubePoint na, nd;
+    spanNeighbours(p, closed, i, na, nd);
+    const vec3 a = na.position, b = p[i].position, c = p[i + 1].position, d = nd.position;
     const float t1 = std::max(std::sqrt(glm::distance(a, b)), 1e-6f);
     const float t2 = t1 + std::max(std::sqrt(glm::distance(b, c)), 1e-6f);
     const float t3 = t2 + std::max(std::sqrt(glm::distance(c, d)), 1e-6f);
@@ -655,6 +887,26 @@ std::vector<TubePoint> tubeResample(const std::vector<TubePoint>& points, size_t
     }
     out.front() = points.front(); // the ends stay exactly where they were
     out.back() = points.back();
+    // Sharp points stay corners: each goes to the new point nearest it along the line (the count is still exact).
+    std::vector<char> taken(out.size(), 0);
+    for (size_t i = 1; i + 1 < points.size(); ++i) {
+        if (!points[i].sharp || count < 3) continue;
+        size_t nearest = 0;
+        float best = std::numeric_limits<float>::infinity();
+        for (size_t k = 0; k < line.size(); ++k)
+            if (const float d = glm::distance(line[k].position, points[i].position); d < best) best = d, nearest = k;
+        const double d = at[nearest] / std::max(at.back(), 1e-30) * double(count - 1);
+        size_t k = size_t(std::clamp(std::llround(d), 1ll, (long long)(count) - 2));
+        for (size_t step = 0; step < count && taken[k]; ++step) { // (the nearest free one)
+            const size_t up = k + 1, down = k - 1;
+            if (up + 1 < count && !taken[up]) k = up;
+            else if (down >= 1 && !taken[down]) k = down;
+            else break;
+        }
+        if (taken[k]) continue;
+        taken[k] = 1;
+        out[k] = points[i];
+    }
     return out;
 }
 
@@ -674,6 +926,10 @@ std::vector<TubePoint> tubeFit(const std::vector<TubePoint>& points, bool straig
     // Kept points (indices into p): the ends, and for a loop the point halfway round, so it stays a loop.
     std::vector<size_t> keep{0, n - 1};
     if (closedPoints(p)) keep.insert(keep.begin() + 1, n / 2);
+    for (size_t i = 1; i + 1 < n; ++i) // (a corner is a corner: it stays)
+        if (p[i].sharp) keep.push_back(i);
+    std::sort(keep.begin(), keep.end());
+    keep.erase(std::unique(keep.begin(), keep.end()), keep.end());
     constexpr int kSteps = 24; // samples per span of the fitted curve
     for (;;) {
         std::vector<TubePoint> k;
@@ -728,7 +984,7 @@ std::vector<TubePoint> tubeSimplify(const std::vector<TubePoint>& points, float 
     while (left > target) {
         size_t best = 0;
         for (size_t i = 1; i + 1 < p.size(); ++i)
-            if (!gone[i] && (best == 0 || costs[i] < costs[best])) best = i;
+            if (!gone[i] && !p[i].sharp && (best == 0 || costs[i] < costs[best])) best = i; // (corners stay)
         if (best == 0 || (tolerance > 0.0f && costs[best] > tolerance)) break;
         gone[best] = 1;
         --left;
@@ -756,11 +1012,14 @@ std::vector<TubeSample> tubeCenterline(const TubeShape& shape, float edge) {
     // Dense samples along each span (centripetal knots; phantom ends mirror the neighbours, or wrap round a closed curve).
     const size_t n = p.size();
     const bool closed = closedPoints(p);
-    auto P = [&](long i) { return splinePoint(p, closed, i); };
     std::vector<vec3> dp;
     std::vector<float> dr;
+    std::vector<size_t> spanStart(n, 0); // where each control point's own sample is in dp
     for (size_t i = 0; i + 1 < n; ++i) {
-        const TubePoint a = P(long(i) - 1), b = P(long(i)), c = P(long(i) + 1), d = P(long(i) + 2);
+        spanStart[i] = dp.size();
+        TubePoint a, d;
+        spanNeighbours(p, closed, i, a, d);
+        const TubePoint b = p[i], c = p[i + 1];
         const float t0 = 0.0f;
         const float t1 = t0 + std::max(std::sqrt(glm::distance(a.position, b.position)), 1e-6f);
         const float t2 = t1 + std::max(std::sqrt(glm::distance(b.position, c.position)), 1e-6f);
@@ -780,6 +1039,7 @@ std::vector<TubeSample> tubeCenterline(const TubeShape& shape, float edge) {
             dr.push_back(std::clamp(catmullRom(a.radius, b.radius, c.radius, d.radius, t0, t1, t2, t3, t), lo, hi));
         }
     }
+    spanStart[n - 1] = dp.size();
     dp.push_back(p.back().position);
     dr.push_back(p.back().radius);
 
@@ -788,21 +1048,32 @@ std::vector<TubeSample> tubeCenterline(const TubeShape& shape, float edge) {
         const vec3 d = dp[std::min(i + 1, dp.size() - 1)] - dp[i > 0 ? i - 1 : 0];
         dt[i] = glm::length(d) > 1e-12f ? glm::normalize(d) : (i > 0 ? dt[i - 1] : vec3(0, 0, 1));
     }
-    if (closed && !shape.straight && dp.size() > 2) { // one tangent across the join
+    if (closed && !shape.straight && !p.front().sharp && !p.back().sharp && dp.size() > 2) { // one tangent across the join
         const vec3 d = dp[1] - dp[dp.size() - 2];
         if (glm::length(d) > 1e-12f) dt.front() = dt.back() = glm::normalize(d);
     }
     // Rings: an edge length apart, closer where the curve turns. A polyline gets a ring on every corner (its tangent
     // halfway between the two spans: a mitre), whatever the spacing.
+    // A sharp point's ring is the mitre of its two spans: the tangent is the bisector, and the ring is stretched across the
+    // bend by 1 / cos(half the turn) so the tube keeps its width round the corner (no pinch).
     std::vector<char> corner(dp.size(), 0);
-    if (shape.straight) {
-        size_t at = 0;
-        for (size_t i = 0; i + 1 < n; ++i) {
-            const float chord = glm::distance(p[i].position, p[i + 1].position);
-            const int m = std::clamp(int(std::ceil(chord / (0.25f * edge))), 2, 512);
-            if (i > 0 && at < dp.size()) corner[at] = 1;
-            at += size_t(m);
-        }
+    std::vector<float> miter(dp.size(), 1.0f);
+    std::vector<vec3> miterDir(dp.size(), vec3(0.0f));
+    for (size_t i = 1; i + 1 < n; ++i) {
+        const size_t at = spanStart[i];
+        if (at == 0 || at + 1 >= dp.size()) continue;
+        if (shape.straight) corner[at] = 1;
+        if (!p[i].sharp) continue;
+        corner[at] = 1;
+        const vec3 in = dp[at] - dp[at - 1], outv = dp[at + 1] - dp[at];
+        if (!(glm::length(in) > 1e-12f) || !(glm::length(outv) > 1e-12f)) continue;
+        const vec3 u = glm::normalize(in), v = glm::normalize(outv), sum = u + v;
+        if (glm::length(sum) < 1e-4f) continue; // (a hairpin has no mitre)
+        dt[at] = glm::normalize(sum);
+        const vec3 across = v - u;
+        if (glm::length(across) < 1e-6f) continue; // (no turn)
+        miter[at] = 1.0f / std::max(glm::dot(u, dt[at]), kMiterLeast);
+        miterDir[at] = glm::normalize(across);
     }
     std::vector<TubeSample> out{{dp[0], dr[0], dt[0]}};
     float acc = 0.0f;
@@ -811,7 +1082,7 @@ std::vector<TubeSample> tubeCenterline(const TubeShape& shape, float edge) {
     for (size_t i = 1; i + 1 < dp.size(); ++i) {
         acc += glm::distance(dp[i - 1], dp[i]);
         if (acc >= edge || corner[i] || glm::dot(dt[i], last) < cosTurn) {
-            out.push_back({dp[i], dr[i], dt[i]});
+            out.push_back({dp[i], dr[i], dt[i], miter[i], miterDir[i]});
             acc = 0.0f;
             last = dt[i];
         }
@@ -853,6 +1124,9 @@ TubeShape tubeMirrored(const TubeShape& shape) {
     m.roll = -m.roll;
     m.twist = -m.twist;
     m.spin = -m.spin;
+    m.twistEnd = -m.twistEnd;
+    m.spinEnd = -m.spinEnd;
+    for (TubePoint& p : m.points) p.twist = -p.twist, p.spin = -p.spin;
     return m;
 }
 
@@ -861,6 +1135,8 @@ static TubeShape curveWire(TubeShape w) {
     w.curve = false;
     w.profile = Profile::Round;
     w.roll = w.twist = w.spin = w.taperStart = w.taperEnd = 0.0f;
+    w.along = TubeShape::Along::Whole;
+    w.subdiv = 0;
     w.flatCaps = false;
     for (TubePoint& p : w.points) p.radius *= kCurveWire;
     return w;
@@ -889,6 +1165,55 @@ Mesh tubeSweep(const TubeShape& shape_, bool uniform, float edge, size_t budget)
         edge *= std::max(1.25f, 1.1f * (attempt < 3 ? std::sqrt(excess) : excess)); // (a runaway tube: straight to the size)
     }
     return {};
+}
+
+void tubeSetAlong(TubeShape& s, TubeShape::Along along) {
+    using Along = TubeShape::Along;
+    if (s.along == along) return;
+    if (s.along == Along::Points && !s.points.empty()) { // to the ends first: the first and last points' values
+        const TubePoint &a = s.points.front(), &b = s.points.back();
+        s.twist = a.twist, s.twistEnd = b.twist, s.spinEnd = b.spin;
+        s.spin = a.spin;
+        s.spreadEnd = b.spread < 0.0f ? s.spread : b.spread;
+        if (a.spread >= 0.0f) s.spread = a.spread;
+        s.along = Along::Ends;
+        if (along == Along::Ends) return;
+    }
+    if (along == Along::Whole) { // one value: the whole turn from the start to the end, the start's spin and spread
+        s.twist = s.twistEnd - s.twist;
+        s.along = along;
+        return;
+    }
+    if (s.along == Along::Whole) { // the same look: no turn at the start, all of it at the end
+        s.twistEnd = s.twist, s.spinEnd = s.spin, s.spreadEnd = s.spread;
+        s.twist = 0.0f;
+        s.along = Along::Ends;
+    }
+    if (along == Along::Points) {
+        float length = 0.0f;
+        std::vector<float> at(s.points.size(), 0.0f);
+        for (size_t i = 1; i < s.points.size(); ++i) at[i] = length += glm::distance(s.points[i - 1].position, s.points[i].position);
+        for (size_t i = 0; i < s.points.size(); ++i) {
+            const float f = length > 0.0f ? at[i] / length : 0.0f;
+            s.points[i].twist = glm::mix(s.twist, s.twistEnd, f);
+            s.points[i].spin = glm::mix(s.spin, s.spinEnd, f);
+            s.points[i].spread = glm::mix(s.spread, s.spreadEnd, f);
+        }
+        s.along = Along::Points;
+    }
+}
+
+Mesh tubeBakeQuads(const TubeShape& shape_, int rings, int segments) {
+    if (!tubeValidate(shape_).empty() || shape_.curve) return {};
+    rings = std::clamp(rings, kTubeQuadRingsMin, kTubeQuadRingsMax);
+    segments = std::clamp(segments, kTubeQuadSegmentsMin, kTubeQuadSegmentsMax);
+    if (closedPoints(distinctPoints(shape_.points))) rings = std::max(rings, 3); // (a loop of fewer bands folds on itself)
+    float xmax = 0.0f, rmax = 0.0f;
+    for (const TubePoint& p : shape_.points) xmax = std::max(xmax, std::abs(p.position.x)), rmax = std::max(rmax, p.radius);
+    Builder b;
+    if (!b.lowPoly(shape_, rings, segments, 0)) return {};
+    if (shape_.mirrorX && xmax > 1e-4f * rmax && !b.lowPoly(tubeMirrored(shape_), rings, segments, uint32_t(rings))) return {};
+    return b.finish();
 }
 
 Mesh tubeMesh(const TubeShape& shape, size_t maxTriangles) {
@@ -1012,6 +1337,48 @@ CommandResult tubeSubtract(Document& doc, const TubeShape& shape, int* edited) {
                       (wasTube ? " (that Part's own tube is baked now)" : "")};
 }
 
+CommandResult tubeCut(Document& doc, int target) {
+    const int me = doc.activePart;
+    if (doc.mesh.tube.empty()) return {false, "The active Part is not a Tube Part (tube_new makes one; a baked tube is a plain mesh)"};
+    if (doc.mesh.tube.curve) return {false, "Tube: a curve is a guide line and cuts nothing; tube_from_curve makes it a tube first"};
+    if (doc.mesh.triangleCount() == 0 || !arrange::closedMesh(doc.mesh))
+        return {false, "Tube: this tube isn't a closed shape, so it can't be a cutter (change its Shape or Ends)"};
+    auto usable = [&](int i) {
+        const Part& p = doc.parts[size_t(i)];
+        const Mesh& m = doc.partMesh(i);
+        return i != me && p.visible && m.triangleCount() > 0 && m.tube.empty() && m.forgespheres.empty();
+    };
+    if (target >= 0 && (target >= doc.partCount() || !usable(target)))
+        return {false, "Tube: the Part to cut must be another shown Part with a surface (not a tube or curve)"};
+    const AABB cutter = doc.partBounds(me);
+    if (target < 0) { // the shown Part the tube reaches most (a Part already in the Boolean first, then the nearer above it)
+        double best = 0.0;
+        for (int i = 0; i < doc.partCount(); ++i) {
+            if (!usable(i)) continue;
+            const AABB b = doc.partBounds(i);
+            if (!b.valid()) continue;
+            const glm::vec3 lo = glm::max(b.min, cutter.min), hi = glm::min(b.max, cutter.max);
+            if (hi.x < lo.x || hi.y < lo.y || hi.z < lo.z) continue;
+            const glm::vec3 d = glm::max(hi - lo, glm::vec3(1e-6f)); // (a flat overlap still counts)
+            double score = double(d.x) * double(d.y) * double(d.z);
+            if (doc.parts[size_t(i)].boolean != PartBoolean::None) score *= 4.0;
+            if (i < me) score *= 1.5;
+            if (score > best) best = score, target = i;
+        }
+        if (target < 0) return {false, "Tube: the tube doesn't reach any other shown Part; draw it over the Part to cut, or move it there"};
+    }
+    // The base is the first Part with a Boolean in list order, and a cutter cuts what is above it: the tube goes right below its target.
+    int at = me;
+    while (at < target && at + 1 < doc.partCount()) doc.movePart(at, 1), ++at;
+    while (at > target + 1) doc.movePart(at, -1), --at;
+    target = at - 1; // (a Part moved down past the target took its place)
+    if (doc.parts[size_t(target)].boolean == PartBoolean::None) doc.parts[size_t(target)].boolean = PartBoolean::Add;
+    doc.parts[size_t(at)].boolean = PartBoolean::Subtract;
+    doc.modified = true;
+    return {true, "\"" + doc.parts[size_t(at)].name + "\" cuts \"" + doc.parts[size_t(target)].name +
+                      "\" (Boolean Subtract): edit the tube's points and the cut follows; Make Boolean Mesh keeps the result"};
+}
+
 CommandResult tubeAdd(Document& doc, const TubeShape& shape, bool merge, const std::string& name, int* edited, bool select) {
     if (const std::string err = tubeValidate(shape); !err.empty()) return {false, "Tube: " + err};
     if (merge && shape.curve) return {false, "Tube: a curve is only a guide line; make it a tube (tube_from_curve) to merge"};
@@ -1116,89 +1483,358 @@ CommandResult curveFromEdges(Document& doc, float radius, bool straight, const s
     return {true, out};
 }
 
-CommandResult tubeRepeat(Document& doc, int source, float spacing, float turn, float scale, int* made) {
+namespace {
+
+uint64_t hashBytes(uint64_t h, const void* data, size_t n) {
+    const unsigned char* p = static_cast<const unsigned char*>(data);
+    for (size_t i = 0; i < n; ++i) h = (h ^ p[i]) * 1099511628211ull;
+    return h;
+}
+template <class T> uint64_t hashOf(uint64_t h, const T& v) { return hashBytes(h, &v, sizeof(T)); }
+// A mesh by its size and about 64 of its vertices (enough to see a sculpt, a move or a remesh; far cheaper than all of them).
+uint64_t hashMesh(uint64_t h, const Mesh& m) {
+    h = hashOf(h, m.positions.size());
+    h = hashOf(h, m.triangles.size());
+    const size_t step = std::max<size_t>(1, m.positions.size() / 64);
+    for (size_t i = 0; i < m.positions.size(); i += step) h = hashOf(h, m.positions[i]);
+    return h;
+}
+
+// The curve in scene space (the Part's own placement applied: points moved, radii by its scale).
+TubeShape sceneCurve(const Document& doc, int curvePart) {
+    TubeShape shape = doc.partMesh(curvePart).tube;
+    const Part& p = doc.parts[size_t(curvePart)];
+    if (p.moved()) {
+        const float k = glm::length(vec3(p.transform[0]));
+        for (TubePoint& pt : shape.points) {
+            pt.position = vec3(p.transform * glm::vec4(pt.position, 1.0f));
+            pt.radius *= k;
+        }
+        shape.up = glm::normalize(glm::mat3(p.transform) * shape.up);
+    }
+    return shape;
+}
+
+// What the copies of a link are laid from: the curve's points, the piece, the settings and, when they stand on the
+// surface, the Parts they stand on.
+uint64_t repeatInputs(const Document& doc, int curvePart, int sourcePart, const RepeatSpec& spec, int self) {
+    uint64_t h = 1469598103934665603ull;
+    const TubeShape& t = doc.partMesh(curvePart).tube;
+    h = hashOf(h, t.straight);
+    h = hashOf(h, t.up);
+    h = hashOf(h, t.mirrorX);
+    if (t.subdiv > 0) h = hashOf(h, t.subdiv);
+    for (const TubePoint& pt : t.points) h = hashOf(hashOf(hashOf(h, pt.position), pt.radius), pt.sharp);
+    h = hashOf(h, doc.parts[size_t(curvePart)].transform);
+    h = hashMesh(h, doc.partMesh(sourcePart));
+    h = hashOf(h, doc.parts[size_t(sourcePart)].transform);
+    h = hashOf(h, spec);
+    if (spec.surface > 0.0f)
+        for (int i = 0; i < doc.partCount(); ++i)
+            if (i != curvePart && i != self && doc.parts[size_t(i)].visible) h = hashOf(hashMesh(h, doc.partMesh(i)), doc.parts[size_t(i)].transform);
+    return h;
+}
+
+struct RepeatResult {
+    Mesh mesh;
+    size_t copies = 0;
+    std::string error;
+};
+
+// Whether the curve Part is mirrored across its own x = 0 (symmetry X), and the reflection in scene space if so. A curve on
+// the plane has no mirror copy (as in tubeSweep).
+bool curveMirror(const Document& doc, int curvePart, glm::mat4& reflect) {
+    const TubeShape& t = doc.partMesh(curvePart).tube;
+    if (!t.mirrorX) return false;
+    float xmax = 0.0f, rmax = 0.0f;
+    for (const TubePoint& p : t.points) xmax = std::max(xmax, std::abs(p.position.x)), rmax = std::max(rmax, p.radius);
+    if (!(xmax > 1e-4f * rmax)) return false;
+    const glm::mat4 T = doc.parts[size_t(curvePart)].transform;
+    reflect = T * glm::scale(glm::mat4(1.0f), vec3(-1.0f, 1.0f, 1.0f)) * glm::inverse(T);
+    return true;
+}
+
+// The copies of `placed` (the piece, in scene space) laid along `curve` (scene space) as one mesh. `skip`: Parts that are
+// not the surface the copies stand on (the curve, the piece, the result itself).
+// `mirror`: the curve has a mirror copy (symmetry X): every copy is laid again reflected through that plane (a matrix of the
+// reflection in scene space), so the mirror curve carries the same copies, mirrored.
+RepeatResult layCopies(const Document& doc, const TubeShape& curve, const Mesh& placed, const RepeatSpec& spec, const std::vector<int>& skip,
+                       const glm::mat4* mirror = nullptr) {
+    RepeatResult res;
+    if (placed.triangleCount() == 0) { res.error = "Repeat: that Part is empty"; return res; }
+    // The piece: its centre and three sides (longest, middle, shortest) as a right-handed frame.
+    vec3 lo(1e30f), hi(-1e30f);
+    for (const vec3& p : placed.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+    const vec3 centre = 0.5f * (lo + hi), size = hi - lo;
+    int order[3] = {0, 1, 2};
+    std::sort(order, order + 3, [&](int a, int b) { return size[a] > size[b]; });
+    vec3 axis[3];
+    for (int k = 0; k < 3; ++k) axis[k] = vec3(order[k] == 0, order[k] == 1, order[k] == 2);
+    if (glm::dot(glm::cross(axis[0], axis[1]), axis[2]) < 0.0f) axis[2] = -axis[2];
+    const float pieceLength = size[order[0]];
+    if (!(pieceLength > 1e-9f)) { res.error = "Repeat: that Part has no size"; return res; }
+
+    // The curve by length: position, tangent, a normal carried along without twisting, and the radius.
+    TubeShape wire = curve;
+    wire.curve = false;
+    const std::vector<TubeSample> line = tubeCenterline(wire, std::max(tubeEdgeLength(wire), 1e-6f));
+    if (line.size() < 2) { res.error = "Repeat: the curve needs at least two distinct points"; return res; }
+    const std::vector<vec3> normals = tubeFrames(line, wire.up);
+    std::vector<float> along(line.size(), 0.0f);
+    for (size_t i = 1; i < line.size(); ++i) along[i] = along[i - 1] + glm::distance(line[i - 1].position, line[i].position);
+    const float length = along.back();
+    if (!(length > 1e-9f)) { res.error = "Repeat: the curve has no length"; return res; }
+    float meanRadius = 0.0f; // (by length: a long thin run counts for what it is)
+    for (size_t i = 1; i < line.size(); ++i) meanRadius += 0.5f * (line[i - 1].radius + line[i].radius) * (along[i] - along[i - 1]);
+    meanRadius = std::max(meanRadius / length, 1e-9f);
+
+    size_t cursor = 1;
+    const auto locate = [&](float s) { // the sample span `s` is in (calls go forwards along the curve, or restart)
+        if (cursor >= line.size() || along[cursor - 1] > s) cursor = 1;
+        while (cursor + 1 < line.size() && along[cursor] < s) ++cursor;
+    };
+    const auto fractionAt = [&](float s) {
+        const float span = std::max(along[cursor] - along[cursor - 1], 1e-12f);
+        return std::clamp((s - along[cursor - 1]) / span, 0.0f, 1.0f);
+    };
+    // The copies' size at length s, a multiple of spec.scale: the taper, and the curve's radius when it is followed.
+    const auto sizeAt = [&](float s) {
+        s = std::clamp(s, 0.0f, length);
+        float f = glm::mix(1.0f, spec.endScale, s / length);
+        if (spec.followRadius) {
+            locate(s);
+            f *= glm::mix(line[cursor - 1].radius, line[cursor].radius, fractionAt(s)) / meanRadius;
+        }
+        return std::max(f, 0.02f);
+    };
+
+    // March along the curve: each copy is as long as its size makes it, with `spacing` between centres; the whole run is
+    // then stretched a little so the copies fill the curve (a last copy that would reach less than half way is dropped).
+    std::vector<float> bounds{0.0f};
+    while (bounds.back() < length) {
+        const float b = bounds.back();
+        const float guess = pieceLength * spec.scale * spec.spacing * sizeAt(b);
+        const float step = pieceLength * spec.scale * spec.spacing * sizeAt(b + 0.5f * guess);
+        bounds.push_back(b + step);
+        if (bounds.size() > kRepeatMaxCopies + 1) break;
+    }
+    size_t copies = bounds.size() - 1;
+    if (copies > 1 && bounds.back() - length > 0.5f * (bounds.back() - bounds[copies - 1])) --copies;
+    if (copies > kRepeatMaxCopies) {
+        res.error = "Repeat: that would make over " + std::to_string(kRepeatMaxCopies) + " copies; raise the spacing or the scale";
+        return res;
+    }
+    if (copies * placed.triangleCount() * (mirror ? 2 : 1) > kRepeatMaxTriangles) {
+        res.error = "Repeat: " + std::to_string(copies) + " copies would be over 4 million triangles; use a lighter Part or fewer copies";
+        return res;
+    }
+    const float stretch = length / bounds[copies];
+
+    Mesh base = placed; // (what each copy is made from: no layers, paint, levels or curve)
+    base.layers.clear();
+    base.paintLayers.clear();
+    base.multires.reset();
+    base.micro.reset();
+    base.tube = {};
+    Document& mutableDoc = const_cast<Document&>(doc); // (surface queries build a tree on first use)
+    std::vector<AABB> boxes; // (a Part's bounds take a pass over its vertices: once, not once per copy)
+    if (spec.surface > 0.0f)
+        for (int i = 0; i < doc.partCount(); ++i) boxes.push_back(std::find(skip.begin(), skip.end(), i) != skip.end() ? AABB() : doc.partMesh(i).bounds());
+    std::vector<Mesh> pieces(copies);
+    std::vector<const Mesh*> pointers;
+    pointers.reserve(copies);
+    for (size_t c = 0; c < copies; ++c) {
+        const float s = 0.5f * (bounds[c] + bounds[c + 1]) * stretch;
+        locate(s);
+        const float f = fractionAt(s);
+        const vec3 position = glm::mix(line[cursor - 1].position, line[cursor].position, f);
+        vec3 t = glm::mix(line[cursor - 1].tangent, line[cursor].tangent, f);
+        t = glm::length(t) > 1e-9f ? glm::normalize(t) : line[cursor].tangent;
+        vec3 n = glm::mix(normals[cursor - 1], normals[cursor], f);
+        n = n - t * glm::dot(n, t);
+        n = glm::length(n) > 1e-9f ? glm::normalize(n) : normals[cursor];
+        vec3 b = glm::cross(t, n); // the piece's thinnest side
+        if (spec.surface > 0.0f) {  // stand on the surface: it leans towards the normal there
+            vec3 at, normal;
+            if (surfaceClosestWorld(mutableDoc, position, 0.0f, skip, at, normal, &boxes)) {
+                vec3 u = normal - t * glm::dot(normal, t);
+                if (glm::dot(u, u) > 1e-8f) {
+                    u = glm::normalize(u);
+                    vec3 mixed = glm::mix(b, u, std::clamp(spec.surface, 0.0f, 1.0f));
+                    mixed -= t * glm::dot(mixed, t);
+                    if (glm::dot(mixed, mixed) > 1e-8f) {
+                        b = glm::normalize(mixed);
+                        n = glm::cross(b, t);
+                    }
+                }
+            }
+        }
+        const float a = glm::radians(spec.turn * float(c) + spec.twist * s / length);
+        vec3 nt = std::cos(a) * n + std::sin(a) * glm::cross(t, n);
+        vec3 bt = glm::cross(t, nt);
+        vec3 tt = t;
+        {   // Rotate X / Y / Z: about the copy's own axes (X along the curve, Y and Z across), the angles fixed or ramping along it
+            const float ramp = spec.vary ? std::clamp(s / length, 0.0f, 1.0f) : 0.0f;
+            float r[3];
+            bool any = false;
+            for (int i = 0; i < 3; ++i) {
+                r[i] = spec.vary ? glm::mix(spec.rot[i], spec.rotEnd[i], ramp) : spec.rot[i];
+                any = any || r[i] != 0.0f;
+            }
+            if (any) {
+                const glm::mat3 basis(t, nt, bt);
+                const glm::mat3 R = glm::mat3(glm::rotate(glm::mat4(1.0f), glm::radians(r[0]), vec3(1, 0, 0))) *
+                                    glm::mat3(glm::rotate(glm::mat4(1.0f), glm::radians(r[1]), vec3(0, 1, 0))) *
+                                    glm::mat3(glm::rotate(glm::mat4(1.0f), glm::radians(r[2]), vec3(0, 0, 1)));
+                const glm::mat3 f = basis * R;
+                tt = f[0], nt = f[1], bt = f[2];
+            }
+        }
+        const float k = spec.scale * sizeAt(s);
+        Mesh& piece = pieces[c];
+        piece = base;
+        for (vec3& p : piece.positions) {
+            const vec3 d = p - centre;
+            p = position + k * (glm::dot(d, axis[0]) * tt + glm::dot(d, axis[1]) * nt + glm::dot(d, axis[2]) * bt);
+        }
+        pointers.push_back(&piece);
+    }
+    std::vector<Mesh> reflected;
+    if (mirror) {
+        reflected.resize(copies);
+        for (size_t c = 0; c < copies; ++c) {
+            Mesh& m = reflected[c];
+            m = pieces[c];
+            for (vec3& p : m.positions) p = vec3(*mirror * glm::vec4(p, 1.0f));
+            for (glm::uvec3& t : m.triangles) std::swap(t.y, t.z); // (a reflection turns the faces inside out)
+            pointers.push_back(&m);
+        }
+    }
+    res.mesh = mergeMeshes(pointers);
+    res.mesh.recomputeAllNormals();
+    res.mesh.topologyDirty = true;
+    res.copies = copies;
+    return res;
+}
+
+bool validRepeatSpec(const RepeatSpec& s, std::string& why) {
+    if (!(s.spacing >= kRepeatSpacingMin && s.spacing <= kRepeatSpacingMax)) why = "Repeat: spacing must be from 0.1 to 4";
+    else if (!(s.scale > 0.0f && s.scale <= 100.0f) || !(s.endScale > 0.0f && s.endScale <= 100.0f)) why = "Repeat: scale and end scale must be above 0 and at most 100";
+    else if (!std::isfinite(s.turn) || !std::isfinite(s.twist)) why = "Repeat: turn and twist are finite degrees";
+    else if (!(s.surface >= 0.0f && s.surface <= 1.0f)) why = "Repeat: surface must be from 0 to 1";
+    else for (int i = 0; i < 3; ++i)
+        if (!std::isfinite(s.rot[i]) || !std::isfinite(s.rotEnd[i])) why = "Repeat: the rotations are finite degrees";
+    return why.empty();
+}
+
+} // namespace
+
+CommandResult tubeRepeat(Document& doc, int source, const RepeatSpec& spec, bool live, int* made) {
     const TubeShape& curve = doc.mesh.tube;
     if (curve.empty()) return {false, "Repeat: the active Part is not a Tube or Curve Part (it needs a curve to follow)"};
     if (source < 0 || size_t(source) >= doc.parts.size()) return {false, "Repeat: no such Part to repeat"};
     if (source == doc.activePart) return {false, "Repeat: pick another Part than the curve itself"};
-    if (!(spacing >= kRepeatSpacingMin && spacing <= kRepeatSpacingMax)) return {false, "Repeat: spacing must be from 0.1 to 4"};
-    if (!(scale > 0.0f && scale <= 100.0f) || !std::isfinite(turn)) return {false, "Repeat: scale must be above 0, turn finite degrees"};
+    std::string why;
+    if (!validRepeatSpec(spec, why)) return {false, why};
     Mesh scratch;
     const Mesh& placed = partPlacedMesh(doc, source, scratch);
-    if (placed.triangleCount() == 0) return {false, "Repeat: that Part is empty"};
-
-    // The piece: its centre and three sides (longest, middle, shortest) as a right-handed frame.
-    glm::vec3 lo(1e30f), hi(-1e30f);
-    for (const glm::vec3& p : placed.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
-    const glm::vec3 centre = 0.5f * (lo + hi), size = hi - lo;
-    int order[3] = {0, 1, 2};
-    std::sort(order, order + 3, [&](int a, int b) { return size[a] > size[b]; });
-    glm::vec3 axis[3];
-    for (int k = 0; k < 3; ++k) axis[k] = glm::vec3(order[k] == 0, order[k] == 1, order[k] == 2);
-    if (glm::dot(glm::cross(axis[0], axis[1]), axis[2]) < 0.0f) axis[2] = -axis[2];
-    const float pieceLength = size[order[0]] * scale;
-    if (!(pieceLength > 1e-9f)) return {false, "Repeat: that Part has no size"};
-
-    // The curve by length: `at(s)` gives position, tangent and a normal carried along without twisting.
-    TubeShape wire = curve;
-    wire.curve = false;
-    const std::vector<TubeSample> line = tubeCenterline(wire, std::max(tubeEdgeLength(wire), 1e-6f));
-    if (line.size() < 2) return {false, "Repeat: the curve needs at least two distinct points"};
-    const std::vector<glm::vec3> normals = tubeFrames(line, wire.up);
-    std::vector<float> along(line.size(), 0.0f);
-    for (size_t i = 1; i < line.size(); ++i) along[i] = along[i - 1] + glm::distance(line[i - 1].position, line[i].position);
-    const float length = along.back();
-    if (!(length > 1e-9f)) return {false, "Repeat: the curve has no length"};
-    const size_t copies = std::max<size_t>(1, size_t(std::lround(length / (pieceLength * spacing))));
-    if (copies > kRepeatMaxCopies) return {false, "Repeat: that would make " + std::to_string(copies) + " copies (at most " + std::to_string(kRepeatMaxCopies) + "); raise the spacing or the scale"};
-    if (copies * placed.triangleCount() > kRepeatMaxTriangles) return {false, "Repeat: " + std::to_string(copies) + " copies would be over 4 million triangles; use a lighter Part or fewer copies"};
-
-    std::vector<Mesh> pieces(copies);
-    std::vector<const Mesh*> pointers;
-    size_t cursor = 1;
-    for (size_t c = 0; c < copies; ++c) {
-        const float s = length * (float(c) + 0.5f) / float(copies);
-        while (cursor + 1 < line.size() && along[cursor] < s) ++cursor;
-        const float span = std::max(along[cursor] - along[cursor - 1], 1e-12f);
-        const float f = std::clamp((s - along[cursor - 1]) / span, 0.0f, 1.0f);
-        const glm::vec3 position = glm::mix(line[cursor - 1].position, line[cursor].position, f);
-        glm::vec3 t = glm::mix(line[cursor - 1].tangent, line[cursor].tangent, f);
-        t = glm::length(t) > 1e-9f ? glm::normalize(t) : line[cursor].tangent;
-        glm::vec3 n = glm::mix(normals[cursor - 1], normals[cursor], f);
-        n = n - t * glm::dot(n, t);
-        n = glm::length(n) > 1e-9f ? glm::normalize(n) : normals[cursor];
-        const float a = glm::radians(turn * float(c));
-        const glm::vec3 nt = std::cos(a) * n + std::sin(a) * glm::cross(t, n);
-        const glm::vec3 bt = glm::cross(t, nt);
-        // Piece axes (longest, middle, shortest) go to the tangent, the turned normal and the turned binormal.
-        Mesh& piece = pieces[c];
-        piece = placed;
-        piece.layers.clear();
-        piece.paintLayers.clear();
-        piece.multires.reset();
-        piece.micro.reset();
-        piece.tube = {};
-        for (glm::vec3& p : piece.positions) {
-            const glm::vec3 d = p - centre;
-            p = position + scale * (glm::dot(d, axis[0]) * t + glm::dot(d, axis[1]) * nt + glm::dot(d, axis[2]) * bt);
-        }
-        pointers.push_back(&piece);
+    const int curvePart = doc.activePart;
+    glm::mat4 reflect;
+    const bool mirrored = curveMirror(doc, curvePart, reflect);
+    RepeatResult r = layCopies(doc, sceneCurve(doc, curvePart), placed, spec, {curvePart, source}, mirrored ? &reflect : nullptr);
+    if (!r.error.empty()) return {false, r.error};
+    const std::string srcName = doc.parts[size_t(source)].name;
+    const int litsphere = doc.parts[size_t(source)].litsphere; // (copies of a Part keep its own material)
+    const std::string name = doc.uniquePartName(srcName + " Repeat");
+    const size_t tris = r.mesh.triangleCount();
+    const size_t copies = r.copies;
+    const uint64_t madeHash = hashMesh(1469598103934665603ull, r.mesh);
+    const int at = doc.addPart(std::move(r.mesh), name, false, doc.activePart + 1);
+    doc.parts[size_t(at)].litsphere = litsphere;
+    if (live) {
+        RepeatLink& link = doc.parts[size_t(at)].repeat;
+        link.curve = doc.parts[size_t(curvePart)].id;
+        link.source = doc.parts[size_t(source < at ? source : source + 1)].id;
+        link.spec = spec;
+        link.made = madeHash;
+        link.inputs = repeatInputs(doc, doc.partIndex(link.curve), doc.partIndex(link.source), spec, at);
     }
-    Mesh merged = mergeMeshes(pointers);
-    merged.recomputeAllNormals();
-    merged.topologyDirty = true;
-    const std::string name = doc.uniquePartName(doc.parts[size_t(source)].name + " Repeat");
-    const size_t tris = merged.triangleCount();
-    const int at = doc.addPart(std::move(merged), name, false, doc.activePart + 1);
-    UndoRecord r; // undo takes the new Part out again
-    r.label = "Repeat along curve";
-    r.part = std::make_shared<PartStep>();
-    r.part->id = doc.parts[size_t(at)].id;
-    r.part->at = at;
-    doc.undo.push(std::move(r));
+    UndoRecord rec; // undo takes the new Part out again
+    rec.label = "Repeat along curve";
+    rec.part = std::make_shared<PartStep>();
+    rec.part->id = doc.parts[size_t(at)].id;
+    rec.part->at = at;
+    doc.undo.push(std::move(rec));
     doc.modified = true;
     if (made) *made = at;
-    return {true, "Repeated \"" + doc.parts[size_t(source)].name + "\" " + std::to_string(copies) + " times along the curve as \"" + name + "\": " + std::to_string(tris) + " triangles"};
+    return {true, "Repeated \"" + srcName + "\" " + std::to_string(copies) + " times along the curve as \"" + name + "\": " + std::to_string(tris) + " triangles" +
+                      (live ? " (it follows the curve while it is edited; Stop following keeps it as it is)" : "")};
+}
+
+CommandResult tubeRepeat(Document& doc, int source, float spacing, float turn, float scale, int* made) {
+    RepeatSpec spec;
+    spec.spacing = spacing;
+    spec.turn = turn;
+    spec.scale = scale;
+    return tubeRepeat(doc, source, spec, false, made);
+}
+
+int tubeRepeatRefresh(Document& doc, std::string* message) {
+    int laid = 0;
+    for (int i = 0; i < doc.partCount(); ++i) {
+        RepeatLink& link = doc.parts[size_t(i)].repeat;
+        if (link.curve == 0) continue;
+        const int curvePart = doc.partIndex(link.curve), sourcePart = doc.partIndex(link.source);
+        Mesh& mine = doc.partMesh(i);
+        // The Part was sculpted or changed since: it is its own now.
+        if (hashMesh(1469598103934665603ull, mine) != link.made) {
+            link = {};
+            if (message) *message = "Repeat: \"" + doc.parts[size_t(i)].name + "\" was changed by hand, so it no longer follows its curve";
+            continue;
+        }
+        if (curvePart < 0 || sourcePart < 0 || doc.partMesh(curvePart).tube.empty()) { // curve or piece deleted: it stays as it is
+            link = {};
+            continue;
+        }
+        if (curvePart == i || sourcePart == i) { link = {}; continue; }
+        const uint64_t inputs = repeatInputs(doc, curvePart, sourcePart, link.spec, i);
+        if (inputs == link.inputs) continue;
+        Mesh scratch;
+        const Mesh& placed = partPlacedMesh(doc, sourcePart, scratch);
+        glm::mat4 reflect;
+        const bool mirrored = curveMirror(doc, curvePart, reflect);
+        RepeatResult r = layCopies(doc, sceneCurve(doc, curvePart), placed, link.spec, {curvePart, sourcePart, i}, mirrored ? &reflect : nullptr);
+        link.inputs = inputs; // (a curve that can't be laid now, too short or too many copies, keeps its last copies until it can)
+        if (!r.error.empty() || r.mesh.triangleCount() == 0) continue;
+        link.made = hashMesh(1469598103934665603ull, r.mesh);
+        mine = std::move(r.mesh);
+        mine.topologyDirty = true;
+        if (doc.checkedOut(i)) doc.bvhDirty = true;
+        else doc.parts[size_t(i)].data->bvhDirty = true;
+        ++laid;
+    }
+    if (laid) doc.modified = true;
+    return laid;
+}
+
+CommandResult tubeRepeatSet(Document& doc, int part, const RepeatSpec& spec) {
+    if (part < 0 || size_t(part) >= doc.parts.size() || doc.parts[size_t(part)].repeat.curve == 0)
+        return {false, "Repeat: that Part does not follow a curve (Repeat along curve makes one that does)"};
+    std::string why;
+    if (!validRepeatSpec(spec, why)) return {false, why};
+    doc.parts[size_t(part)].repeat.spec = spec;
+    std::string note;
+    tubeRepeatRefresh(doc, &note);
+    const RepeatLink& link = doc.parts[size_t(part)].repeat;
+    if (link.curve == 0) return {false, note.empty() ? "Repeat: that Part no longer follows a curve" : note};
+    return {true, "Repeat: \"" + doc.parts[size_t(part)].name + "\" laid again"};
+}
+
+CommandResult tubeRepeatStop(Document& doc, int part) {
+    if (part < 0 || size_t(part) >= doc.parts.size() || doc.parts[size_t(part)].repeat.curve == 0)
+        return {false, "Repeat: that Part does not follow a curve"};
+    doc.parts[size_t(part)].repeat = {};
+    return {true, "Repeat: \"" + doc.parts[size_t(part)].name + "\" stays as it is now (a plain Part)"};
 }
 
 bool tubeMatchesMesh(const Mesh& mesh) {
@@ -1215,21 +1851,21 @@ bool tubeMatchesMesh(const Mesh& mesh) {
     return glm::distance(s.positions[n - 1], mesh.positions[n - 1]) <= eps;
 }
 
-bool tubeClosestSurface(Document& doc, const vec3& p, float maxDistance, vec3& out, vec3& normal) {
-    if (!finite(p)) return false;
-    const Part& me = doc.activePartInfo();
-    const vec3 world = me.moved() ? vec3(me.transform * glm::vec4(p, 1.0f)) : p;
+bool surfaceClosestWorld(const Document& docConst, const vec3& world, float maxDistance, const std::vector<int>& skip, vec3& atWorld, vec3& normalWorld,
+                         const std::vector<AABB>* boxes) {
+    Document& doc = const_cast<Document&>(docConst); // (partBvh builds a tree on first use; nothing else changes)
+    if (!finite(world)) return false;
     float best = maxDistance > 0.0f ? maxDistance : std::numeric_limits<float>::infinity();
     bool found = false;
     std::vector<uint32_t> tris;
     for (int i = 0; i < doc.partCount(); ++i) {
-        if (doc.checkedOut(i) || !doc.parts[size_t(i)].visible) continue; // (the curve itself, and Parts linked to it)
+        if (!doc.parts[size_t(i)].visible || std::find(skip.begin(), skip.end(), i) != skip.end()) continue;
         const Mesh& m = doc.partMesh(i);
         if (m.triangleCount() == 0 || !m.tube.empty() || !m.forgespheres.empty()) continue; // (other curves are no surface to snap to)
         const Part& o = doc.parts[size_t(i)];
         const glm::mat4 inv = o.moved() ? glm::inverse(o.transform) : glm::mat4(1.0f);
         const vec3 q = o.moved() ? vec3(inv * glm::vec4(world, 1.0f)) : world;
-        const AABB box = m.bounds();
+        const AABB box = boxes ? (*boxes)[size_t(i)] : m.bounds();
         if (!box.valid()) continue;
         // Nearest triangle: the triangles whose boxes touch a sphere round q, the sphere doubled until one is found
         // (then the closest point within that radius is the closest there is; a bigger sphere adds nothing nearer).
@@ -1261,29 +1897,40 @@ bool tubeClosestSurface(Document& doc, const vec3& p, float maxDistance, vec3& o
                 }
             }
             if (!(local <= r)) continue; // (a box touched the sphere, its triangle did not: look wider)
-            // Back to the active Part's space.
-            vec3 atW = at, nW = nrm;
+            vec3 atW = at, nW = nrm; // back to the scene
             if (o.moved()) {
                 atW = vec3(o.transform * glm::vec4(at, 1.0f));
                 nW = glm::normalize(glm::mat3(glm::transpose(inv)) * nrm);
             }
-            vec3 atMe = atW, nMe = nW;
-            if (me.moved()) {
-                const glm::mat4 myInv = glm::inverse(me.transform);
-                atMe = vec3(myInv * glm::vec4(atW, 1.0f));
-                nMe = glm::normalize(glm::mat3(glm::transpose(me.transform)) * nW);
-            }
-            const float d = glm::distance(atMe, p);
+            const float d = glm::distance(atW, world);
             if (d < best) {
                 best = d;
-                out = atMe;
-                normal = nMe;
+                atWorld = atW;
+                normalWorld = nW;
                 found = true;
             }
             break;
         }
     }
     return found;
+}
+
+bool tubeClosestSurface(Document& doc, const vec3& p, float maxDistance, vec3& out, vec3& normal) {
+    if (!finite(p)) return false;
+    const Part& me = doc.activePartInfo();
+    const vec3 world = me.moved() ? vec3(me.transform * glm::vec4(p, 1.0f)) : p;
+    std::vector<int> skip; // (the curve itself, and Parts linked to it)
+    for (int i = 0; i < doc.partCount(); ++i)
+        if (doc.checkedOut(i)) skip.push_back(i);
+    vec3 atW, nW;
+    if (!surfaceClosestWorld(doc, world, maxDistance, skip, atW, nW)) return false;
+    out = atW;
+    normal = nW;
+    if (me.moved()) { // back to the active Part's space
+        out = vec3(glm::inverse(me.transform) * glm::vec4(atW, 1.0f));
+        normal = glm::normalize(glm::mat3(glm::transpose(me.transform)) * nW);
+    }
+    return true;
 }
 
 CommandResult tubeSnapPoints(Document& doc, const std::vector<int>& indices, float sink, int* moved) {
@@ -1336,6 +1983,12 @@ Json tubeToJson(const TubeShape& s) {
     }
     Json out = Json::object();
     out.set("points", std::move(pts));
+    // Sharp corners: the indices of the points (absent when none, so a tube without any is saved as before, and an older
+    // build opens a file with corners as a smooth curve rather than refusing it).
+    Json sharp = Json::array();
+    for (size_t i = 0; i < s.points.size(); ++i)
+        if (s.points[i].sharp) sharp.push(double(i));
+    if (sharp.size() > 0) out.set("sharp", std::move(sharp));
     if (s.flatCaps) out.set("flat_caps", true);
     if (s.mirrorX) out.set("mirror_x", true);
     if (s.edge > 0.0f) out.set("edge", double(s.edge));
@@ -1348,6 +2001,22 @@ Json tubeToJson(const TubeShape& s) {
     if (s.spin != 0.0f) out.set("spin", double(s.spin));
     if (s.spread != 0.5f) out.set("spread", double(s.spread));
     if (s.strands != 3) out.set("strands", double(s.strands));
+    if (s.subdiv > 0) out.set("subdiv", double(s.subdiv));
+    if (s.along == TubeShape::Along::Ends) {
+        out.set("along", std::string("ends"));
+        out.set("twist_end", double(s.twistEnd));
+        out.set("spin_end", double(s.spinEnd));
+        out.set("spread_end", double(s.spreadEnd));
+    } else if (s.along == TubeShape::Along::Points) {
+        out.set("along", std::string("points"));
+        Json each = Json::array();
+        for (const TubePoint& p : s.points) {
+            each.push(double(p.twist));
+            each.push(double(p.spin));
+            each.push(double(p.spread));
+        }
+        out.set("point_spiral", std::move(each));
+    }
     if (s.curve) out.set("curve", true);
     if (s.straight) out.set("straight", true);
     if (glm::length(s.up) > 0.0f) {
@@ -1367,6 +2036,11 @@ TubeShape tubeFromJson(const Json& json) {
     for (size_t i = 0; i < pts.size(); i += 4)
         s.points.push_back({vec3(float(pts[i].asNumber(NAN)), float(pts[i + 1].asNumber(NAN)), float(pts[i + 2].asNumber(NAN))),
                             float(pts[i + 3].asNumber(NAN))});
+    if (const Json& sharp = json["sharp"]; sharp.isArray())
+        for (size_t i = 0; i < sharp.size(); ++i) {
+            const double v = sharp[i].asNumber(-1.0);
+            if (v >= 0.0 && v < double(s.points.size())) s.points[size_t(v)].sharp = true;
+        }
     s.flatCaps = json["flat_caps"].asBool(false);
     s.mirrorX = json["mirror_x"].asBool(false);
     s.edge = float(json["edge"].asNumber(0.0));
@@ -1379,6 +2053,20 @@ TubeShape tubeFromJson(const Json& json) {
     s.spin = float(json["spin"].asNumber(0.0));
     s.spread = float(json["spread"].asNumber(0.5));
     s.strands = int(json["strands"].asNumber(3.0));
+    s.subdiv = int(std::clamp(json["subdiv"].asNumber(0.0), 0.0, double(kTubeMaxSubdiv)));
+    if (const Json& along = json["along"]; along.isString()) {
+        if (along.asString() == "ends") s.along = TubeShape::Along::Ends;
+        else if (along.asString() == "points") s.along = TubeShape::Along::Points;
+    }
+    s.twistEnd = float(json["twist_end"].asNumber(0.0));
+    s.spinEnd = float(json["spin_end"].asNumber(0.0));
+    s.spreadEnd = float(json["spread_end"].asNumber(0.5));
+    if (const Json& each = json["point_spiral"]; each.isArray() && each.size() == 3 * s.points.size())
+        for (size_t i = 0; i < s.points.size(); ++i) {
+            s.points[i].twist = float(each[3 * i].asNumber(0.0));
+            s.points[i].spin = float(each[3 * i + 1].asNumber(0.0));
+            s.points[i].spread = float(each[3 * i + 2].asNumber(-1.0));
+        }
     s.curve = json["curve"].asBool(false);
     s.straight = json["straight"].asBool(false);
     if (const Json& up = json["up"]; up.isArray() && up.size() == 3)
@@ -1428,6 +2116,22 @@ constexpr const char* kNotTube = "The active Part is not a Tube Part (tube_new m
 
 bool validPoint(const TubeShape& s, int i) { return i >= 0 && size_t(i) < s.points.size(); }
 
+// Resampled points take the Spiral values of the old ones at the same share of the way along.
+void carrySpiral(const std::vector<TubePoint>& was, TubeShape& s) {
+    if (s.along != TubeShape::Along::Points || was.size() < 2 || s.points.size() < 2) return;
+    std::vector<float> at(was.size(), 0.0f);
+    for (size_t i = 1; i < was.size(); ++i) at[i] = at[i - 1] + glm::distance(was[i - 1].position, was[i].position);
+    auto spreadOf = [&](const TubePoint& p) { return p.spread < 0.0f ? s.spread : p.spread; };
+    for (size_t k = 0, i = 1; k < s.points.size(); ++k) {
+        const float d = at.back() * float(k) / float(s.points.size() - 1);
+        while (i + 1 < was.size() && at[i] < d) ++i;
+        const float f = std::clamp((d - at[i - 1]) / std::max(at[i] - at[i - 1], 1e-12f), 0.0f, 1.0f);
+        s.points[k].twist = glm::mix(was[i - 1].twist, was[i].twist, f);
+        s.points[k].spin = glm::mix(was[i - 1].spin, was[i].spin, f);
+        s.points[k].spread = glm::mix(spreadOf(was[i - 1]), spreadOf(was[i]), f);
+    }
+}
+
 std::string applyOptions(TubeShape& s, const Args& a) {
     if (a.contains("caps")) s.flatCaps = argString(a, "caps") == "flat";
     if (a.contains("profile") && !parseTubeProfile(argString(a, "profile"), s.profile))
@@ -1439,6 +2143,19 @@ std::string applyOptions(TubeShape& s, const Args& a) {
     if (a.contains("twist")) s.twist = float(argNumber(a, "twist", 0.0));
     if (a.contains("spin")) s.spin = float(argNumber(a, "spin", 0.0));
     if (a.contains("spread")) s.spread = float(argNumber(a, "spread", 0.5));
+    if (a.contains("along")) { // (first: the values given with it are the new way's)
+        const std::string along = argString(a, "along");
+        if (along != "whole" && along != "ends" && along != "points") return "along must be whole, ends or points";
+        const float twist = s.twist, spin = s.spin, spread = s.spread;
+        tubeSetAlong(s, along == "ends" ? TubeShape::Along::Ends : along == "points" ? TubeShape::Along::Points : TubeShape::Along::Whole);
+        if (a.contains("twist")) s.twist = twist;
+        if (a.contains("spin")) s.spin = spin;
+        if (a.contains("spread")) s.spread = spread;
+    }
+    if (a.contains("twist_end")) s.twistEnd = float(argNumber(a, "twist_end", 0.0));
+    if (a.contains("spin_end")) s.spinEnd = float(argNumber(a, "spin_end", 0.0));
+    if (a.contains("spread_end")) s.spreadEnd = float(argNumber(a, "spread_end", 0.5));
+    if (a.contains("subdiv")) s.subdiv = int(std::lround(argNumber(a, "subdiv", 0.0)));
     if (a.contains("strands")) s.strands = int(std::lround(argNumber(a, "strands", 3.0)));
     if (a.contains("taper_start")) s.taperStart = float(argNumber(a, "taper_start", 0.0));
     if (a.contains("taper_end")) s.taperEnd = float(argNumber(a, "taper_end", 0.0));
@@ -1452,6 +2169,19 @@ std::string applyOptions(TubeShape& s, const Args& a) {
     return {};
 }
 
+// The `indices` argument as text; a bare number (indices=2) is that one point, never "none" (which means every point).
+std::string indicesArg(const Args& a) {
+    const auto it = a.find("indices");
+    if (it == a.end()) return {};
+    if (const double* v = std::get_if<double>(&it->second)) {
+        char b[32];
+        std::snprintf(b, sizeof b, "%.17g", *v);
+        return b;
+    }
+    if (std::holds_alternative<bool>(it->second)) return "?"; // (refused below)
+    return argString(a, "indices");
+}
+
 // "1 3 5" (spaces, ',' or ';' between them) as point indices of `s`, each once, in order; empty text = none.
 bool parseIndices(const std::string& text, const TubeShape& s, std::vector<int>& out, std::string& error) {
     out.clear();
@@ -1462,8 +2192,11 @@ bool parseIndices(const std::string& text, const TubeShape& s, std::vector<int>&
     std::string tok;
     while (in >> tok) {
         char* stop = nullptr;
+        errno = 0;
         const long v = std::strtol(tok.c_str(), &stop, 10);
-        if (stop != tok.c_str() + tok.size() || !validPoint(s, int(v))) {
+        // (range-check before the int cast: a huge token must not wrap into a valid index)
+        const bool inRange = errno == 0 && v >= 0 && v < long(s.points.size());
+        if (stop != tok.c_str() + tok.size() || !inRange || !validPoint(s, int(v))) {
             error = "indices must be from 0 to " + std::to_string(s.points.size() - 1) + " (\"" + tok + "\")";
             return false;
         }
@@ -1493,6 +2226,11 @@ void registerTubeCommands(CommandRegistry& reg) {
         {"spread", T::Number,
          "Rope and braid: how far apart the strands are (0 to 1, default 0.5: touching). Sleeve: how thick the wall is (0.5: a quarter of the radius).",
          false},
+        {"along", T::String, "Where twist, spin and spread take their values: \"whole\" (one for the whole tube, default), \"ends\" (start and end) or \"points\" (each control point, tube_set_point). Changing it keeps the look.", false},
+        {"twist_end", T::Number, "along=ends: the turn at the far end (twist is the start's).", false},
+        {"spin_end", T::Number, "along=ends: the spin at the far end.", false},
+        {"spread_end", T::Number, "along=ends: the spread at the far end.", false},
+        {"subdiv", T::Number, "Subdivide the tube: its edges are halved this many times (0 to 3), before Bake too.", false},
         {"strands", T::Number, "Rope and braid: how many strands (1 to 8, default 3). A rope of one strand is a spring.", false},
         {"up", T::String, "\"x,y,z\": the direction the cross-section's first flat side faces (default: automatic).", false},
         {"taper_start", T::Number, "Fraction of the length (0 to 1) over which the start narrows to a point.", false},
@@ -1562,17 +2300,59 @@ void registerTubeCommands(CommandRegistry& reg) {
                  for (size_t i = 0; i < s.points.size(); ++i) {
                      const TubePoint& p = s.points[i];
                      out += "\n" + std::to_string(i) + ": (" + num(p.position.x) + ", " + num(p.position.y) + ", " +
-                            num(p.position.z) + ") radius " + num(p.radius);
+                            num(p.position.z) + ") radius " + num(p.radius) + (p.sharp ? " sharp" : "");
                  }
                  return {true, out};
              }});
-    reg.add({"tube_set_point", "Move and/or resize a control point of the active Tube Part.",
-             {{"index", T::Number, "Point index (0 = the start).", true},
+    reg.add({"tube_set_point", "Move and/or resize a control point of the active Tube Part, or resize several at once (indices + radius_scale).",
+             {{"index", T::Number, "Point index (0 = the start).", false},
               {"position", T::String, "New position \"x,y,z\" (default: unchanged).", false},
-              {"radius", T::Number, "New radius (default: unchanged).", false}},
+              {"radius", T::Number, "New radius (default: unchanged); with `indices`, the same radius for all of them (Set).", false},
+              {"indices", T::String, "Several points, \"1 3 5\", for radius or radius_scale (empty with radius_scale: every point).", false},
+              {"radius_scale", T::Number, "Multiply the radius of every point in `indices` by this (the differences between them stay).", false},
+              {"twist", T::Number, "This point's (or these points') turn in degrees; the Spiral then goes along each point.", false},
+              {"spin", T::Number, "This point's (or these points') spin.", false},
+              {"spread", T::Number, "This point's (or these points') spread, 0 to 1.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  TubeShape s = doc.mesh.tube;
                  if (s.empty()) return {false, kNotTube};
+                 if (a.contains("twist") || a.contains("spin") || a.contains("spread")) {
+                     std::vector<int> which;
+                     std::string err;
+                     if (a.contains("indices") && !parseIndices(indicesArg(a), s, which, err)) return {false, "Tube: " + err};
+                     if (a.contains("index")) {
+                         const int one = int(argNumber(a, "index", -1));
+                         if (!validPoint(s, one)) return {false, "index must be from 0 to " + std::to_string(s.points.size() - 1)};
+                         which.push_back(one);
+                     }
+                     if (which.empty())
+                         for (size_t i = 0; i < s.points.size(); ++i) which.push_back(int(i));
+                     tubeSetAlong(s, TubeShape::Along::Points);
+                     for (const int i : which) {
+                         TubePoint& p = s.points[size_t(i)];
+                         if (a.contains("twist")) p.twist = float(argNumber(a, "twist", 0.0));
+                         if (a.contains("spin")) p.spin = float(argNumber(a, "spin", 0.0));
+                         if (a.contains("spread")) p.spread = std::clamp(float(argNumber(a, "spread", 0.5)), 0.0f, 1.0f);
+                     }
+                     return tubeEdit(doc, std::move(s), "Tube point spiral");
+                 }
+                 if (a.contains("indices") || a.contains("radius_scale") || (a.contains("radius") && !a.contains("index"))) {
+                     std::vector<int> which;
+                     std::string err;
+                     if (a.contains("indices") && !parseIndices(indicesArg(a), s, which, err)) return {false, "Tube: " + err};
+                     if (!a.contains("indices"))
+                         for (size_t i = 0; i < s.points.size(); ++i) which.push_back(int(i));
+                     if (a.contains("radius")) { // Set: one radius for all of them (an absolute value, not a factor)
+                         const float r = float(argNumber(a, "radius", 0.0));
+                         if (!(r > 0.0f) || !std::isfinite(r)) return {false, "radius must be above 0"};
+                         for (const int i : which) s.points[size_t(i)].radius = std::max(r, 1e-5f);
+                         return tubeEdit(doc, std::move(s), "Tube thickness");
+                     }
+                     const float k = float(argNumber(a, "radius_scale", 1.0));
+                     if (!(k > 0.0f) || !std::isfinite(k)) return {false, "radius_scale must be above 0"};
+                     for (const int i : which) s.points[size_t(i)].radius = std::max(s.points[size_t(i)].radius * k, 1e-5f);
+                     return tubeEdit(doc, std::move(s), "Tube thickness");
+                 }
                  const int i = int(argNumber(a, "index", -1));
                  if (!validPoint(s, i)) return {false, "index must be from 0 to " + std::to_string(s.points.size() - 1)};
                  TubePoint& p = s.points[size_t(i)];
@@ -1580,6 +2360,36 @@ void registerTubeCommands(CommandRegistry& reg) {
                      return {false, "position must be \"x,y,z\""};
                  p.radius = float(argNumber(a, "radius", p.radius));
                  return tubeEdit(doc, std::move(s), "Tube point");
+             }});
+    reg.add({"tube_corner",
+             "Make control points of the active Tube or Curve Part sharp (a corner: the curve is smooth up to it, then leaves it in a "
+             "new direction, and the tube is mitred there) or smooth again (the bend of a smooth curve). With no `sharp` the points "
+             "toggle: all sharp when any is smooth, else all smooth. The ends of a curve have no corner. One undo step.",
+             {{"indices", T::String, "Which points, \"1 3 5\" (or index).", false},
+              {"index", T::Number, "One point (instead of indices).", false},
+              {"sharp", T::Bool, "true: sharp, false: smooth (default: toggle).", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 TubeShape s = doc.mesh.tube;
+                 if (s.empty()) return {false, kNotTube};
+                 std::vector<int> which;
+                 std::string err;
+                 if (a.contains("indices")) {
+                     if (!parseIndices(indicesArg(a), s, which, err)) return {false, "Tube: " + err};
+                 } else {
+                     const int i = int(argNumber(a, "index", -1));
+                     if (!validPoint(s, i)) return {false, "index must be from 0 to " + std::to_string(s.points.size() - 1)};
+                     which.push_back(i);
+                 }
+                 // (the ends are ends, not corners)
+                 which.erase(std::remove_if(which.begin(), which.end(), [&](int i) { return i == 0 || size_t(i) + 1 == s.points.size(); }), which.end());
+                 if (which.empty()) return {false, "Tube: the ends of a curve have no corner (pick a point between them)"};
+                 bool sharp = false;
+                 if (a.contains("sharp")) sharp = argBool(a, "sharp", true);
+                 else
+                     for (const int i : which) sharp = sharp || !s.points[size_t(i)].sharp;
+                 for (const int i : which) s.points[size_t(i)].sharp = sharp;
+                 return tubeEdit(doc, std::move(s), sharp ? (which.size() > 1 ? "Tube sharp points" : "Tube sharp point")
+                                                          : (which.size() > 1 ? "Tube smooth points" : "Tube smooth point"));
              }});
     reg.add({"tube_insert_point",
              "Insert a control point on the active Tube Part halfway between point `index` and the next one.",
@@ -1593,7 +2403,12 @@ void registerTubeCommands(CommandRegistry& reg) {
                                                         : "index must be from 0 to " + std::to_string(s.points.size() - 2)};
                  const TubePoint& p = s.points[size_t(i)];
                  const TubePoint& q = s.points[size_t(i) + 1];
-                 s.points.insert(s.points.begin() + i + 1, TubePoint{0.5f * (p.position + q.position), 0.5f * (p.radius + q.radius)});
+                 TubePoint mid{0.5f * (p.position + q.position), 0.5f * (p.radius + q.radius)};
+                 mid.twist = 0.5f * (p.twist + q.twist);
+                 mid.spin = 0.5f * (p.spin + q.spin);
+                 if (p.spread >= 0.0f || q.spread >= 0.0f)
+                     mid.spread = 0.5f * ((p.spread < 0.0f ? s.spread : p.spread) + (q.spread < 0.0f ? s.spread : q.spread));
+                 s.points.insert(s.points.begin() + i + 1, mid);
                  return tubeEdit(doc, std::move(s), "Tube insert point");
              }});
     reg.add({"tube_add_point",
@@ -1613,7 +2428,9 @@ void registerTubeCommands(CommandRegistry& reg) {
                  if (after < -1 || size_t(after + 1) > s.points.size())
                      return {false, "index must be from -1 to " + std::to_string(s.points.size() - 1)};
                  const TubePoint& nb = s.points[size_t(std::max(after, 0))]; // (its neighbour)
-                 TubePoint p{nb.position, float(argNumber(a, "radius", double(nb.radius)))};
+                 TubePoint p = nb;
+                 p.radius = float(argNumber(a, "radius", double(nb.radius)));
+                 p.sharp = false;
                  if (!a.contains("position") || !parseVec3(argString(a, "position"), p.position)) return {false, "position must be \"x,y,z\""};
                  if (argBool(a, "snap", false)) {
                      vec3 on, nrm;
@@ -1632,7 +2449,7 @@ void registerTubeCommands(CommandRegistry& reg) {
                  std::vector<int> gone;
                  std::string err;
                  if (a.contains("indices")) {
-                     if (!parseIndices(argString(a, "indices"), s, gone, err)) return {false, "Tube: " + err};
+                     if (!parseIndices(indicesArg(a), s, gone, err)) return {false, "Tube: " + err};
                  } else {
                      const int i = int(argNumber(a, "index", -1));
                      if (!validPoint(s, i)) return {false, "index must be from 0 to " + std::to_string(s.points.size() - 1)};
@@ -1653,7 +2470,7 @@ void registerTubeCommands(CommandRegistry& reg) {
                  if (s.empty()) return {false, kNotTube};
                  std::vector<int> which;
                  std::string err;
-                 if (a.contains("indices") && !parseIndices(argString(a, "indices"), s, which, err)) return {false, "Tube: " + err};
+                 if (a.contains("indices") && !parseIndices(indicesArg(a), s, which, err)) return {false, "Tube: " + err};
                  return tubeSnapPoints(doc, which, float(argNumber(a, "sink", s.curve ? 0.0 : 0.5)));
              }});
     reg.add({"tube_set", "Change the active Tube Part's cross-section, taper, ends, mirror copy, density, thickness or line (smooth / straight).",
@@ -1695,7 +2512,9 @@ void registerTubeCommands(CommandRegistry& reg) {
                  const double n = argNumber(a, "count", 0);
                  if (!(n >= 2.0 && n <= double(kTubeMaxPoints))) return {false, "count must be from 2 to " + std::to_string(kTubeMaxPoints)};
                  const size_t before = s.points.size();
+                 const std::vector<TubePoint> was = s.points;
                  s.points = tubeResample(s.points, size_t(n), s.straight);
+                 carrySpiral(was, s);
                  if (s.points.empty()) return {false, "Tube: a curve needs two points that differ to resample"};
                  CommandResult r = tubeEdit(doc, std::move(s), "Resample curve");
                  if (r.ok) r.message = "Resampled: " + std::to_string(before) + " -> " + std::to_string(doc.mesh.tube.points.size()) + " points";
@@ -1746,37 +2565,112 @@ void registerTubeCommands(CommandRegistry& reg) {
                  s.curve = false;
                  return tubeEdit(doc, std::move(s), "Tube from curve");
              }});
+    const std::vector<ParamSpec> repeatLook{
+        {"spacing", T::Number, "How far apart the copies' centres are, in lengths of the piece (0.1 to 4, default 1: end to end; 0.8 overlaps like chain links).", false},
+        {"turn", T::Number, "Degrees each copy is turned about the curve more than the one before (default 0; 90 for chain links).", false},
+        {"scale", T::Number, "Size of the copies (default 1).", false},
+        {"end_scale", T::Number, "Size at the end of the curve as a multiple of scale (default 1; 0.2 tapers to a fifth).", false},
+        {"follow_radius", T::Bool, "Also size the copies with the curve's point radii, relative to their average (default false).", false},
+        {"twist", T::Number, "Degrees the copies are turned in over the whole curve (default 0).", false},
+        {"surface", T::Number, "0 to 1: how far the piece's thinnest side is turned to the surface normal under each copy (default 0; 1 stitches lie flat, rivets stand up).", false},
+        {"rot_x", T::Number, "Degrees every copy is rotated about its own X axis (along the curve; default 0).", false},
+        {"rot_y", T::Number, "Degrees every copy is rotated about its own Y axis (across the curve; default 0).", false},
+        {"rot_z", T::Number, "Degrees every copy is rotated about its own Z axis (across the curve; default 0).", false},
+        {"vary", T::Bool, "Vary along the curve: the rotation ramps from rot_x/y/z at the start to rot_end_x/y/z at the end (default false).", false},
+        {"rot_end_x", T::Number, "With vary: the X rotation at the end of the curve (default: rot_x).", false},
+        {"rot_end_y", T::Number, "With vary: the Y rotation at the end of the curve (default: rot_y).", false},
+        {"rot_end_z", T::Number, "With vary: the Z rotation at the end of the curve (default: rot_z).", false}};
+    const auto repeatSpec = [](const Args& a, RepeatSpec s) {
+        s.spacing = float(argNumber(a, "spacing", s.spacing));
+        s.turn = float(argNumber(a, "turn", s.turn));
+        s.scale = float(argNumber(a, "scale", s.scale));
+        s.endScale = float(argNumber(a, "end_scale", s.endScale));
+        s.followRadius = argBool(a, "follow_radius", s.followRadius);
+        s.twist = float(argNumber(a, "twist", s.twist));
+        s.surface = float(argNumber(a, "surface", s.surface));
+        const char* axes[3] = {"x", "y", "z"};
+        for (int i = 0; i < 3; ++i) {
+            const bool endWasRot = s.rotEnd[i] == s.rot[i]; // (an end not given follows the start)
+            s.rot[i] = float(argNumber(a, (std::string("rot_") + axes[i]).c_str(), s.rot[i]));
+            const std::string end = std::string("rot_end_") + axes[i];
+            s.rotEnd[i] = a.contains(end) ? float(argNumber(a, end.c_str(), s.rotEnd[i])) : endWasRot ? s.rot[i] : s.rotEnd[i];
+        }
+        s.vary = argBool(a, "vary", s.vary);
+        return s;
+    };
+    const auto findPartArg = [](Document& doc, const Args& a) {
+        const std::string which = argString(a, "part");
+        int part = which.empty() ? int(argNumber(a, "part", -1.0)) : doc.findPart(which);
+        if (part < 0 && !which.empty()) {
+            char* end = nullptr;
+            const long v = std::strtol(which.c_str(), &end, 10);
+            if (end != which.c_str() && *end == 0) part = int(v);
+        }
+        return part;
+    };
+    std::vector<ParamSpec> repeatParams{{"part", T::String, "The Part to repeat (name or index from part_list).", true}};
+    repeatParams.insert(repeatParams.end(), repeatLook.begin(), repeatLook.end());
+    repeatParams.push_back({"live", T::Bool, "Keep following the curve while its points are edited (default true; false makes plain copies).", false});
     reg.add({"tube_repeat",
-             "Repeat a Part along the active Tube or Curve Part's curve as a new Part (a chain of links, beads, scales): "
+             "Repeat a Part along the active Tube or Curve Part's curve as a new Part (a chain of links, beads, scales, stitches, rivets): "
              "the piece's longest side lies along the curve; each copy is turned a set number of degrees more than the "
-             "one before. One undo step; the curve and the piece stay as they are.",
-             {{"part", T::String, "The Part to repeat (name or index from part_list).", true},
-              {"spacing", T::Number, "How far apart the copies' centres are, in lengths of the piece (0.1 to 4, default 1: end to end; 0.8 overlaps like chain links).", false},
-              {"turn", T::Number, "Degrees each copy is turned about the curve more than the one before (default 0; 90 for chain links).", false},
-              {"scale", T::Number, "Size of the copies (default 1).", false}},
-             [](Document& doc, const Args& a) -> CommandResult {
-                 const std::string which = argString(a, "part");
-                 int source = which.empty() ? int(argNumber(a, "part", -1.0)) : doc.findPart(which);
-                 if (source < 0 && !which.empty()) {
-                     char* end = nullptr;
-                     const long v = std::strtol(which.c_str(), &end, 10);
-                     if (end != which.c_str() && *end == 0) source = int(v);
-                 }
-                 return tubeRepeat(doc, source, float(argNumber(a, "spacing", 1.0)), float(argNumber(a, "turn", 0.0)),
-                                   float(argNumber(a, "scale", 1.0)));
+             "one before, and sized, twisted and leaned to the surface as asked. The new Part follows the curve while its points are edited, "
+             "until tube_repeat_stop. One undo step; the curve and the piece stay as they are.",
+             repeatParams,
+             [=](Document& doc, const Args& a) -> CommandResult {
+                 return tubeRepeat(doc, findPartArg(doc, a), repeatSpec(a, RepeatSpec{}), argBool(a, "live", true));
              }});
+    reg.add({"tube_cut",
+             "Cut with tube: make the active Tube Part a Boolean Subtract cutter of another Part (the scene's Boolean, part_boolean). "
+             "The view shows that Part with the tube carved out and follows every edit of the tube's points, radii and profile; "
+             "make_boolean_mesh keeps the result as a new Part. The tube goes right below the Part it cuts in the list. Not for a "
+             "curve.",
+             {{"target", T::String, "The Part to cut: its name or list index. Default: the shown Part the tube reaches most.", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 int target = -1;
+                 if (a.contains("target")) {
+                     const std::string v = argString(a, "target");
+                     target = !v.empty() && std::all_of(v.begin(), v.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)); })
+                                  ? std::atoi(v.c_str())
+                                  : doc.findPart(v);
+                     if (target < 0 || target >= doc.partCount()) return {false, "Tube: no Part \"" + v + "\" to cut"};
+                 }
+                 return tubeCut(doc, target);
+             }});
+    std::vector<ParamSpec> repeatSetParams{{"part", T::String, "The Repeat Part (name or index from part_list).", true}};
+    repeatSetParams.insert(repeatSetParams.end(), repeatLook.begin(), repeatLook.end());
+    reg.add({"tube_repeat_set",
+             "Change the settings of a Part made by tube_repeat that still follows its curve (the ones you leave out stay). It is laid again at once.",
+             repeatSetParams,
+             [=](Document& doc, const Args& a) -> CommandResult {
+                 const int part = findPartArg(doc, a);
+                 if (part < 0 || size_t(part) >= doc.parts.size()) return {false, "Repeat: no such Part"};
+                 return tubeRepeatSet(doc, part, repeatSpec(a, doc.parts[size_t(part)].repeat.spec));
+             }});
+    reg.add({"tube_repeat_stop",
+             "Stop a Part made by tube_repeat following its curve: it stays as it is, a plain Part you can sculpt.",
+             {{"part", T::String, "The Repeat Part (name or index from part_list).", true}},
+             [=](Document& doc, const Args& a) -> CommandResult { return tubeRepeatStop(doc, findPartArg(doc, a)); }});
     reg.add({"tube_bake",
              "Bake the active Tube Part into a plain, sculptable mesh (its points are no longer editable). "
-             "uniform=true re-sweeps it with even edge lengths (triangles) for dynamic topology; else it keeps its quads.",
-             {{"uniform", T::Bool, "Even edge lengths (default false).", false}},
+             "uniform=true re-sweeps it with even edge lengths (triangles) for dynamic topology; else it keeps its quads. "
+             "low_poly=true makes a coarse all-quad mesh instead: `rings` bands along the curve of `segments` quads round it (so rings x "
+             "segments quads, open ends, a closed loop wraps round), one Face group per band, for blocking out and moving with the gizmo.",
+             {{"uniform", T::Bool, "Even edge lengths (default false).", false},
+              {"low_poly", T::Bool, "Low-poly quads: rings x segments (default false).", false},
+              {"rings", T::Number, "Low-poly: quad bands along the curve (2 to 256, default 8).", false},
+              {"segments", T::Number, "Low-poly: quads round the tube (3 to 64, default 8).", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  if (doc.mesh.tube.empty()) return {false, kNotTube};
                  if (doc.mesh.tube.curve) return {false, "Tube: a curve is a guide line; tube_from_curve makes it a tube to bake"};
-                 Mesh m = argBool(a, "uniform", false) ? tubeSweep(doc.mesh.tube, true) : doc.mesh;
+                 const bool lowPoly = argBool(a, "low_poly", false);
+                 Mesh m = lowPoly ? tubeBakeQuads(doc.mesh.tube, int(argNumber(a, "rings", 8.0)), int(argNumber(a, "segments", 8.0)))
+                                  : argBool(a, "uniform", false) ? tubeSweep(doc.mesh.tube, true) : doc.mesh;
                  m.tube = {};
                  const size_t tris = m.triangleCount();
                  if (tris == 0) return {false, "Tube: too long or too fine to sweep; fewer points or a thicker radius"};
-                 doc.replaceMeshUndoable(std::move(m), "Tube bake");
+                 doc.replaceMeshUndoable(std::move(m), lowPoly ? "Tube bake (low-poly quads)" : "Tube bake");
+                 if (lowPoly) return {true, "Baked the tube as " + std::to_string(doc.mesh.quadCount()) + " quads: move its points with the gizmo, or sculpt"};
                  return {true, "Baked the tube: " + std::to_string(tris) + " triangles, ready to sculpt"};
              }});
 }

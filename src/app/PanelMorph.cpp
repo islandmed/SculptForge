@@ -32,9 +32,31 @@ void App::drawMorphSection() {
     }
     ImGui::EndDisabled();
     ui::HelpText("Delete Morph Target", nullptr, "Delete the stored shape (undo brings it back).", path);
+
+    // Switch: the surface and the stored shape trade places (store the original, sculpt detail, Switch: the original is the
+    // surface and the detailed version is the target the Morph brush brings back). Always drawn; greyed with the reason below.
+    const std::string blocker = morphSwitchBlocker(doc_);
+    ImGui::BeginDisabled(!blocker.empty());
+    if (ImGui::Button(tr("Switch##morph"), ImVec2(-1, 0))) {
+        if (doc_.sculptor.strokeActive()) endStroke();
+        runCommand("morph_switch");
+        morphSlider_ = 0.0f;
+    }
+    ImGui::EndDisabled();
+    ui::HelpText("Switch", nullptr,
+                 "Swap the surface with the stored Morph Target: the surface becomes the stored shape and the target becomes the "
+                 "shape it was, so the Morph brush brings the other one back. Switch again to go back. Whole Part, positions "
+                 "only, needs the same mesh. One undo step.",
+                 path);
     if (!has) {
         ImGui::TextDisabled("%s", tr("No morph target yet: Store Morph Target saves the shape."));
         return;
+    }
+
+    if (!blocker.empty()) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("%s", tr("Switch is off: the Morph Target doesn't fit this mesh (its topology changed)."));
+        ImGui::PopTextWrapPos();
     }
 
     // Per-axis share of the move, for the slider, Apply and the Morph brush's whole-Part counterpart.

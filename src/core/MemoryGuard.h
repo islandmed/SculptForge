@@ -24,6 +24,13 @@ size_t availableMemoryBytesCached();
 // Tests: pretend this much memory is free; 0 goes back to asking the system.
 void setAvailableMemoryOverride(size_t bytes);
 
+// Gives the heap's free pages back to the system (glibc malloc_trim, Android's mallopt(M_PURGE)): freed meshes, undo
+// copies and scratch buffers otherwise stay in the process's resident (anonymous) memory, which is what Google Play's
+// memory vitals count. Called when the app goes to the background and on the system's low-memory signal. Returns the
+// resident bytes it released (0 where the figure is unknown or nothing came back; Windows and macOS return memory by
+// themselves). Safe to call from the main thread at any time; it frees nothing the app still uses.
+size_t trimProcessMemory();
+
 // The computer's physical memory (0 = unknown). SF_TOTAL_MEMORY_MB or the override replaces it, for tests and for
 // checking an 8 GB machine on a bigger one.
 size_t totalMemoryBytes();
@@ -123,6 +130,9 @@ std::string memorySwapMessage(size_t needBytes, size_t availableBytes);
 
 // About what a command would take for the mesh it builds (bytes), from `mesh` and its arguments; 0 when it isn't one
 // of the big ones (subdivide, subdiv_divide, micro_divide; the voxel remesh has its own tiers, core/Voxel.h) or can't make the mesh at all.
+// The level micro_divide makes: "level", or the one nearest to "triangles" (in millions; 100,000 and more is a plain
+// count, 300000000 = 300: scripts and AI tools write it that way), or about 100M. The command and its memory check use it.
+int microDivideLevel(const Mesh& mesh, const Args& args);
 size_t commandMemoryNeed(const Mesh& mesh, const std::string& name, const Args& args);
 
 } // namespace sf

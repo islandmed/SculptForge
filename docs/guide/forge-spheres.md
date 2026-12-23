@@ -6,6 +6,7 @@
 > - Block out a base mesh from connected spheres: torso, head, limbs, tail.
 > - **Preview** (<kbd>A</kbd>) shows the skin over the spheres.
 > - **Make Mesh** turns the skin into a new Part you sculpt as usual.
+> - Ready-made posable figures: [Mannequins](mannequins.md).
 
 Forge Spheres (experienced sculptors: Forge Spheres) block out an organic base mesh from connected spheres: start from one root sphere, grow a torso, a head,
 limbs, fingers, a tail or branches from it, set the proportions, look at the skin over them, then turn it into a
@@ -38,6 +39,7 @@ The **Move** and **Scale** modes are still there in **Tool > Forge Spheres** for
 | **Draw** | Click to grow a new sphere; drag the middle to move it, the edge to resize it | Click to add a joint halfway along the link, and drag to place it |
 | **Move** | Drag to move it across the screen at its depth. The links stretch to follow | Moves the sphere at the end of the link |
 | **Scale** | Drag up or right to make it bigger, down or left to make it smaller | Scales the sphere at the end of the link |
+| **Pose** | Drag to turn it about the sphere it grows from, with everything growing from it; <kbd>Shift</kbd>+drag twists it | Turns the sphere at the end of the link |
 
 In every mode, <kbd>Alt</kbd>+click a sphere to delete it together with everything that grows from it. The root
 sphere (orange) always stays.

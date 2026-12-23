@@ -1,0 +1,51 @@
+# Right-click any slider or drag box: Reset to default (a member request), in the Classic and the SculptForge layout. The
+# default is what the setting is at the start of the app; a slider on a copy of the setting (Intensity shows 0-1 as a percent)
+# gets it from the setting. One undo-free menu entry: the value goes back, the menu closes.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+
+# Size: the menu offers the default (60), a click puts it back; a right click alone changes nothing.
+brush_size 200
+expect_value draw_size == 200
+right_click "##drawsize"
+expect "Reset to default##value.reset.item"
+expect_value draw_size == 200
+expect_value typing == 0
+shot menu_size
+click "Reset to default##value.reset.item"
+expect_value draw_size == 60
+wait 0.2
+expect_not "Reset to default##value.reset.item"
+
+# Intensity: shown as a percent of the 0-1 setting; default 50.
+double_click "##strength"
+type_here 90
+key enter
+expect_value z_intensity == 90
+right_click "##strength"
+click "Reset to default##value.reset.item"
+expect_value z_intensity == 50
+
+# Esc closes the menu and leaves the value.
+brush_size 120
+right_click "##drawsize"
+expect "Reset to default##value.reset.item"
+key escape
+wait 0.2
+expect_not "Reset to default##value.reset.item"
+expect_value draw_size == 120
+
+# The same in the SculptForge layout.
+run ui_look look=forge layout=sculptforge
+brush_size 300
+right_click "##drawsize"
+click "Reset to default##value.reset.item"
+expect_value draw_size == 60
+double_click "##strength"
+type_here 15
+key enter
+expect_value z_intensity == 15
+right_click "##strength"
+click "Reset to default##value.reset.item"
+expect_value z_intensity == 50
+shot sculptforge

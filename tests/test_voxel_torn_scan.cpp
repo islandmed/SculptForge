@@ -97,7 +97,107 @@ double signedVolume(const Mesh& m) {
     return v / 6.0;
 }
 
+// The centres `tornSphere` tears out (its golden-angle walk).
+std::vector<glm::vec3> tearCentres(int holes) {
+    std::vector<glm::vec3> centres;
+    for (int k = 0; k < holes; ++k) {
+        const float z = 1.0f - 2.0f * (float(k) + 0.5f) / float(holes), ph = 2.39996323f * float(k);
+        const float s = std::sqrt(1.0f - z * z);
+        centres.push_back(kRadius * glm::vec3(s * std::cos(ph), s * std::sin(ph), z));
+    }
+    return centres;
+}
+
+// Six patches of a sphere where a scan's triangles face inwards (flipped), between the tears.
+std::vector<glm::vec3> flipCentres() {
+    std::vector<glm::vec3> centres;
+    for (int k = 0; k < 6; ++k) {
+        const float z = 1.0f - 2.0f * (float(k) + 0.5f) / 6.0f, ph = 2.39996323f * float(k) + 1.3f;
+        const float s = std::sqrt(1.0f - z * z);
+        centres.push_back(kRadius * glm::vec3(s * std::cos(ph), s * std::sin(ph), z));
+    }
+    return centres;
+}
+constexpr float kFlipReach = 0.06f;
+
+Mesh flipPatches(Mesh m) {
+    for (glm::uvec3& t : m.triangles) {
+        const glm::vec3 c = (m.positions[t.x] + m.positions[t.y] + m.positions[t.z]) / 3.0f;
+        for (const glm::vec3& f : flipCentres())
+            if (glm::distance(glm::normalize(c) * kRadius, f) < kFlipReach) {
+                std::swap(t.y, t.z);
+                break;
+            }
+    }
+    m.rebuildTopology();
+    return m;
+}
+
 } // namespace
+
+// A scan's flipped patches remesh as smooth as the rest (Fenix, 0.15.4: a torn orc with 10k flipped triangles came out in voxel
+// stair steps once the wider closing let it through). Next to the surface the nearest triangle's side decides the sign, and a
+// flipped one on the outer wall read as a surface buried in the solid, so the surface fell to the voxels' edge. Measured on the
+// flipped patches (away from the tears and their fins): the normals follow the sphere's (stair steps tilt them 45-90 degrees).
+TEST(voxel_remesh_invariant_flipped_patches_stay_smooth) {
+    for (int holes : {0, 30}) { // (a closed sphere, and a torn one that only the wider closing remeshes)
+        const Mesh flipped = flipPatches(tornSphere(holes, 0.012f));
+        const std::vector<glm::vec3> tears = tearCentres(holes);
+        for (int resolution : {140, -140}) { // (negative: the brick grid, as above Resolution 512)
+            if (resolution < 0) setVoxelSparseAbove(50);
+            const std::string what = std::to_string(holes) + " tears, res " + std::to_string(resolution) + ": ";
+            std::string error;
+            Mesh out = voxelRemesh(flipped, std::abs(resolution), &error);
+            setVoxelSparseAbove(kVoxelDenseMax);
+            CHECK_MSG(out.triangleCount() > 0, what + "no surface: " + error);
+            if (!out.triangleCount()) continue;
+            out.recomputeAllNormals();
+            size_t measured = 0, steep = 0;
+            double worst = 0.0;
+            for (size_t i = 0; i < out.positions.size(); ++i) {
+                const glm::vec3 dir = glm::normalize(out.positions[i]), onSphere = dir * kRadius;
+                bool inPatch = false, nearTear = false;
+                for (const glm::vec3& f : flipCentres()) inPatch = inPatch || glm::distance(onSphere, f) < 0.8f * kFlipReach;
+                for (const glm::vec3& t : tears) nearTear = nearTear || glm::distance(onSphere, t) < 0.04f;
+                if (!inPatch || nearTear) continue;
+                const double angle = std::acos(std::clamp(double(glm::dot(glm::normalize(out.normals[i]), dir)), -1.0, 1.0)) * 57.29578;
+                ++measured;
+                steep += angle > 15.0;
+                worst = std::max(worst, angle);
+            }
+            CHECK_MSG(measured > 500, what + "only " + std::to_string(measured) + " vertices on the flipped patches");
+            CHECK_MSG(steep == 0, what + std::to_string(steep) + " of " + std::to_string(measured) +
+                                      " vertices on the flipped patches tilt over 15 degrees (worst " + std::to_string(worst) + "): stair steps");
+        }
+    }
+}
+
+// A hollow ball (an inner wall facing into its cavity, 1.5 voxels in from the outer one) keeps its outer surface: the cavity's wall
+// is the right way round, though it faces into the solid (the cavity is never reached by the outside) with the outside 2 voxels
+// behind it. Turning it would put the surface on the cavity's wall, a voxel and a half inside.
+TEST(voxel_remesh_invariant_thin_hollow_shell_keeps_its_outside) {
+    const int resolution = 140;
+    const float cell = 2.0f * kRadius / float(resolution);
+    Mesh shell = tornSphere(0, 0.0f);
+    const Mesh inner = tornSphere(0, 0.0f);
+    const uint32_t base = uint32_t(shell.positions.size());
+    for (const glm::vec3& p : inner.positions) shell.positions.push_back(p * ((kRadius - 1.5f * cell) / kRadius));
+    for (const glm::uvec3& t : inner.triangles) shell.triangles.push_back(glm::uvec3(t.x, t.z, t.y) + base); // (facing the cavity)
+    shell.rebuildTopology();
+    for (int res : {resolution, -resolution}) {
+        if (res < 0) setVoxelSparseAbove(50);
+        std::string error;
+        const Mesh out = voxelRemesh(shell, resolution, &error);
+        setVoxelSparseAbove(kVoxelDenseMax);
+        CHECK_MSG(out.triangleCount() > 0, "no surface: " + error);
+        if (!out.triangleCount()) continue;
+        double off = 0.0;
+        for (const glm::vec3& p : out.positions) off += (glm::length(p) - kRadius) / cell;
+        off /= double(out.positions.size());
+        std::printf("  hollow ball, res %d: the surface %.3f voxels off the outer wall\n", res, off);
+        CHECK_MSG(std::abs(off) < 0.15, "res " + std::to_string(res) + ": the surface sits " + std::to_string(off) + " voxels off the outer wall");
+    }
+}
 
 // The remesh of a torn sphere is the whole sphere (its volume, its extent), not a pocket of it and not a refusal.
 TEST(voxel_remesh_invariant_torn_scan_comes_out_whole) {

@@ -171,7 +171,7 @@ TEST(hf_spaces_trellis_gpu_slot_limit_in_plain_words) {
     std::vector<Json> outs;
     std::string error;
     CHECK(!gradioCompleted(message, outs, error));
-    CHECK(gradioNeedsPro(error) && error.find("Hunyuan3D 2.1") != std::string::npos);
+    CHECK(gradioNeedsPro(error) && error.find("Pick another model") != std::string::npos);
     CHECK(error.find("free GPU time is used up") == std::string::npos); // not the quota text
     CHECK(!gradioSpaceUnavailable(error) && !gradioNeedsPro("You have exceeded your ZeroGPU quota"));
 }

@@ -599,6 +599,7 @@ bool shapeCoversMesh(const Mesh& mesh, const glm::mat4& viewProj, const ScreenPo
 
 void Sculptor::dabMask(Mesh& mesh, const BVH& bvh, const DabParams& p, Symmetry sym) {
     if (!active_) return;
+    resolveBind(mesh, bvh, sym, p.center, p.radius);
     const float s = std::clamp(p.strength, 0.0f, 1.0f) * std::clamp(p.pressure, 0.0f, 1.0f);
     if (s <= 0.0f) return;
     if (microReady(mesh)) { // the micro level's own mask, per grid point (core/MicroSculpt.cpp)
@@ -634,7 +635,7 @@ void Sculptor::dabMask(Mesh& mesh, const BVH& bvh, const DabParams& p, Symmetry 
         // Visible surface only and the brush's auto-masking (View angle, Back faces ...) shape a mask stroke as they do a sculpt dab:
         // from the top view a stroke no longer wraps onto the steep sides of a skull.
         const DabParams mp = mirror.identity() ? p : transformed(p, mirror);
-        if (p.visibleOnly) keepVisibleSurface(mesh, bvh, mp, reach, verts_);
+        if (dabKeepsVisibleOnly(p)) keepVisibleSurface(mesh, bvh, mp, reach, verts_);
         dabCopy_ = ci;
         const bool autoW = !verts_.empty() && autoMaskDab(mesh, mp, false);
         // New values in parallel; recording and writing them in order.

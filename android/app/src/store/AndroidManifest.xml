@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Store builds only (scripts/android-build.sh with the store or play option; Gradle property sfStore): merged over the main manifest, it removes
+     the INTERNET permission, on purpose (cto 12-20): the store build has no network surface at all, so the Play Data safety answer
+     "no data collected" stays true. It has no update check (the store updates the app), no AI and no member key box (the Play
+     build is members-only: the install and Play's own billing check are the membership), so nothing in it needs a connection.
+     Play Billing (membership in the app) verifies purchases through the Play app on the device, which needs no INTERNET of ours.
+     Adding INTERNET back is an owner decision, never a side effect of a feature. tests/store_build/check_offline_controls.py keeps this. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+</manifest>
