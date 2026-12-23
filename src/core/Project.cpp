@@ -1189,6 +1189,10 @@ bool isProjectPath(const std::string& path) {
 }
 
 bool saveProject(const std::string& path, const Document& doc, std::string& error, bool autosave, bool visibleOnly) {
+    if (doc.sculptor.strokeActive()) { // (the net under the app's settleStrokes: never a half stroke in a file)
+        error = "Not saved: finish the stroke first";
+        return false;
+    }
     if (!autosave) { // Save As into a folder that doesn't exist yet: make it (the detail file and the project go in it)
         std::error_code ec;
         const std::filesystem::path folder = fsPath(path).parent_path();
@@ -1464,9 +1468,20 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
     }
 
     // Write next to the target and rename, so a failed save never destroys the previous file.
-    const std::string tmp = path + ".tmp";
-    if (!writeStoredZip(tmp, w.entries, 64, error)) return false;
-    return replaceFile(fsPath(tmp), fsPath(path), error);
+    // An autosave's working file is its own, in the settings folder; a project's takes a free name (core/FileReplace.h).
+    const std::string tmp = autosave ? path + ".tmp" : pathToUtf8(freeTemp(fsPath(path)));
+    if (tmp.empty()) {
+        error = "Not saved: Cannot write " + path + ".tmp";
+        return false;
+    }
+    bool ours = false;
+    if (!writeStoredZip(tmp, w.entries, 64, error, false, &ours)) { // the old file is untouched; half a new one would only keep the disk full
+        std::error_code ignored;
+        if (ours) std::filesystem::remove(fsPath(tmp), ignored); // (never a file of that name we couldn't even open)
+        error = error.ends_with(kDiskFull) ? std::string("Not saved: ") + kDiskFull : "Not saved: " + error;
+        return false;
+    }
+    return autosave ? replaceFileOrKeepOld(fsPath(tmp), fsPath(path), error) : replaceFileOrKeepBoth(fsPath(tmp), fsPath(path), error);
 }
 
 namespace {

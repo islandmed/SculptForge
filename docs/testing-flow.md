@@ -195,7 +195,9 @@ When the question is "does this test (or these few) pass on Linux", not "is my b
   means "use the plain T0" (refused), and the regexes reach ctest as program arguments, never through a shell.
 - **Never a READY verdict:** tier `filter` in `results.tsv` and `result.json`; `ready.sh`, `mergeq`, the land check, the train tick and
   `t0_reuse.py` ignore it. Use the plain T0 for READY.
-- Use the PC (`pc.sh`) for what a GitHub runner cannot do: Windows-native, bench, shots, GPU, the floor.
+- **Pictures:** `SF_T0_SHOTS=1` with the filter brings the tests' pictures back (committed work only, at most 300 MB a test job). A UI test
+  registered without `--size` also runs at 1440x900 and 2880x1800 there, so its pictures need no CMake entry. The runner draws in software: right for panels and layout, not for judging GPU shading.
+- Use the PC (`pc.sh`) for what a GitHub runner cannot do: Windows-native, bench, GPU, the floor.
 
 ### READY by reuse: a docs or guide commit on top of a green T0 (cto 12-20)
 
@@ -538,8 +540,10 @@ suite (no engine code); the stage prints that. By hand: `SF_PC_HOST=sfwin SF_NO_
 - **The Mac** (tools/release/mac_timing.sh) is there for a slowdown that shows on macOS alone. It runs beside the PC's part of the stage, in
   a checkout of its own. Red stops the stage. Asleep, busy or not through when the PC is does not, but the stage says NOT RUN for it,
   once more at its end, never green. Two stages in a row without a run wake the release owner.
-- It is registered only on those machines, so a hosted runner never runs or judges it.
-- A new strict speed check: add its test's name to `TESTS` there.
+- It is registered only on those machines, so a hosted runner never runs or judges it. The same tests also run in the hosted package and
+  nightly builds, where `SF_TIMING_STRICT=0` (set by their test steps, nowhere else: `check_workflows.py`) makes them print only: the
+  numbers go to the job's summary, with "OVER ITS LIMIT" when they are. A slowdown that shows on Windows alone is seen there and judged by nobody: read it.
+- A new strict speed check: `CHECK(timingOk(ms < limit, numbers))` (tests/TestHarness.h), and add its test's name to `TESTS` there.
 
 ## Speculative CI
 

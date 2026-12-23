@@ -78,6 +78,24 @@ inline double timeLimit(double local) {
     return k > 1.0 ? local * k : local;
 }
 
+// A strict speed check (tools/test/timing_gate.py lists them): `ok` = within its limit. Judged everywhere, except where a workflow says
+// SF_TIMING_STRICT=0 (hosted runners: shared machines, 6 of 28 package builds on 12-20/21 went red on their noise alone); there the
+// numbers are printed, and written to the job's summary, as ctest hides what a passing test prints. SF_BENCH_LIMITS=1 (the timing gate) always judges.
+inline bool timingJudged(const char* strict, const char* bench) {
+    return (bench && std::string(bench) == "1") || !strict || std::string(strict) != "0";
+}
+inline bool timingOk(bool ok, const std::string& numbers) {
+    const bool judged = timingJudged(std::getenv("SF_TIMING_STRICT"), std::getenv("SF_BENCH_LIMITS"));
+    const std::string line = numbers + (judged ? "" : ok ? " (within its limit; not judged here)" : " (OVER ITS LIMIT; not judged here)");
+    std::printf("%s\n", line.c_str());
+    if (const char* f = judged ? nullptr : std::getenv("GITHUB_STEP_SUMMARY"))
+        if (std::FILE* o = std::fopen(f, "a")) {
+            std::fprintf(o, "- speed: %s\n", line.c_str());
+            std::fclose(o);
+        }
+    return ok || !judged;
+}
+
 // Tests that open real network connections (WebRTC peers over the machine's interfaces) return early with
 // SF_TEST_NO_NETWORK=1: the release package jobs (.github/workflows/packages.yml) set it, because a runner's network
 // can stall them (ar_link_sends_the_model_over_webrtc timed out on the Windows runner); CI and local runs keep them.
@@ -122,3 +140,4 @@ using sf::test::bestMs;
 using sf::test::makeDoc;
 using sf::test::tempPath;
 using sf::test::timeLimit;
+using sf::test::timingOk;
