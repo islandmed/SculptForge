@@ -357,20 +357,8 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         }
         if (sum.weight <= 0.0f) continue; // (the dab-by-dab path: a dab that reaches nothing does nothing)
         const float nlen = glm::length(sum.normal);
-        PlaneKernel& k = ps.k;
-        k.type = type;
-        k.center = p.center;
-        k.viewDir = p.viewDir;
-        k.areaNormal = nlen > 1e-12f ? sum.normal / nlen : -p.viewDir;
-        k.areaCenter = sum.center / sum.weight;
-        const float strokeLen = glm::length(p.strokeDelta);
-        k.strokeDir = strokeLen > 1e-12f ? p.strokeDelta / strokeLen : glm::vec3(0.0f);
-        k.r = p.radius;
-        k.s = std::clamp(p.strength, 0.0f, 1.0f) * std::clamp(p.pressure, 0.0f, 1.0f);
-        k.sign = p.invert ? -1.0f : 1.0f;
-        k.focal = p.focal;
-        k.invert = p.invert;
-        k.viewFalloff = p.viewFalloff;
+        ps.k = PlaneKernel::forDab(type, p, nlen > 1e-12f ? sum.normal / nlen : -p.viewDir, sum.center / sum.weight);
+        const PlaneKernel& k = ps.k;
         ps.valid = true;
         if (ps.identity) lastFrame = {p.center, k.areaNormal, k.areaCenter, true};
         const float kexp = std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f));

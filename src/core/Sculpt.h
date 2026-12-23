@@ -357,6 +357,9 @@ inline constexpr float kKeepCurvature = std::numeric_limits<float>::quiet_NaN();
 
 struct SculptTimings {
     double kernelMs = 0.0, normalsMs = 0.0, bvhMs = 0.0;
+    // Parts of kernelMs for a dab of the round brushes (Sculptor::dabSingle): finding the vertices, the filters on them (front faces,
+    // covered, facing), the area plane (and the mask scan), each vertex's offset (and carried normal), moving them (undo entries).
+    double queryMs = 0.0, filterMs = 0.0, planeMs = 0.0, offsetMs = 0.0, applyMs = 0.0;
     double remeshMs = 0.0; // dynamic topology (core/Dyntopo.h)
     double clothBuildMs = 0.0, clothSolveMs = 0.0; // Cloth brush: region (re)builds, the simulation (part of kernelMs)
     uint64_t dabs = 0, vertices = 0;

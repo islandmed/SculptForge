@@ -36,6 +36,36 @@ struct PlaneKernel {
 
     static glm::vec3 flat(const glm::vec3& v, const glm::vec3& n) { return v - n * glm::dot(v, n); } // onto the plane
 
+    // A dab's frame on the surface from the sums over the points it reaches, each weighed by the falloff there (w): the sum of
+    // normal * w, of position * w, and of w (> 0). Whatever the points are (every vertex, an even sample of them, a coarser
+    // level's points weighed by the vertices each stands for), the frame is made from their sums here.
+    static void frameFromSums(const glm::dvec3& normalSum, const glm::dvec3& centerSum, double weight, const glm::vec3& viewDir,
+                              glm::vec3& areaNormal, glm::vec3& areaCenter) {
+        areaNormal = glm::vec3(normalSum), areaCenter = glm::vec3(centerSum);
+        areaCenter /= float(weight);
+        const float nlen = glm::length(areaNormal);
+        areaNormal = nlen > 1e-12f ? areaNormal / nlen : -viewDir;
+    }
+    // The kernel of one dab with that frame: strength x pressure, the sign, the stroke's direction. The dab-by-dab path, the fused
+    // batches and anything that shows a dab before it is solved make theirs here, so they are one formula.
+    static PlaneKernel forDab(BrushType type, const DabParams& p, const glm::vec3& areaNormal, const glm::vec3& areaCenter) {
+        PlaneKernel k;
+        k.type = type;
+        k.center = p.center;
+        k.viewDir = p.viewDir;
+        k.areaNormal = areaNormal;
+        k.areaCenter = areaCenter;
+        const float strokeLen = glm::length(p.strokeDelta);
+        k.strokeDir = strokeLen > 1e-12f ? p.strokeDelta / strokeLen : glm::vec3(0.0f);
+        k.r = p.radius;
+        k.s = std::clamp(p.strength, 0.0f, 1.0f) * std::clamp(p.pressure, 0.0f, 1.0f);
+        k.sign = p.invert ? -1.0f : 1.0f;
+        k.focal = p.focal;
+        k.invert = p.invert;
+        k.viewFalloff = p.viewFalloff;
+        return k;
+    }
+
     // Clay's plane: `standoff` (r * 0.05 * s) above the area's centre, but never below the surface under the cursor,
     // and the factor `k` its pull gets. On a form that curves away faster than the plane stands off (a big brush on a
     // sphere: the middle of the dab is above the mean of the area) the middle was above the plane and stayed

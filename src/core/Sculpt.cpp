@@ -1975,6 +1975,8 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const float reach = useAlpha ? kAlphaReach : type == BrushType::ClayBlock ? 1.3f : 1.0f;
     brushRegion(mesh, bvh, p.center, p.viewDir, p.radius * reach, p.connectedOnly, p.viewFalloff, verts_, connected_,
                 useAlpha && p.stampFootprint);
+    auto stage = clock; // (the parts of kernelMs, SculptTimings)
+    timings.queryMs += lapMs(stage);
     if (verts_.empty()) return;
     StencilView stencil = p.stencil; // (averaged over the vertices' spacing where they are many pixels apart)
     if (useStencil) stencil.setSpacing(p.center, p.viewDir, p.radius * reach, verts_.size());
@@ -2002,6 +2004,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     if (type == BrushType::Trim && !p.invert) {
         trimSheet = thinness(mesh) < kTrimThinPart;
     }
+    timings.filterMs += lapMs(stage);
     // Scale-adaptive dabs (Sculpt.h, adaptiveDabs): a big region's plane from an even sample of its vertices.
     // Accumulate off: the cap moves what the brush offset (the exact path only: the carried normals follow the brush, not the cap).
     const bool capStroke = !p.accumulate && brushAccumulates(type) && !dynTopo_.active() && !draft_;
@@ -2062,16 +2065,13 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         sums = sumsWithin(p.viewFalloff);
         if (p.viewFalloff && sums.weight <= 0.0) sums = sumsWithin(false);
     }
-    glm::vec3 areaNormal = glm::vec3(sums.normal), areaCenter = glm::vec3(sums.center);
-    const float wsum = float(sums.weight);
-    if (wsum <= 0.0f) return;
+    if (float(sums.weight) <= 0.0f) return;
     if (!std::isfinite(sums.weight) || !allFinite(sums.normal) || !allFinite(sums.center)) { // (a NaN normal or position: gh#229)
         ++nonFiniteDabs;
         return;
     }
-    areaCenter /= wsum;
-    float nlen = glm::length(areaNormal);
-    areaNormal = nlen > 1e-12f ? areaNormal / nlen : -p.viewDir;
+    glm::vec3 areaNormal, areaCenter;
+    PlaneKernel::frameFromSums(sums.normal, sums.center, sums.weight, p.viewDir, areaNormal, areaCenter);
     if (frameWanted_) {
         lastFrame = {p.center, areaNormal, areaCenter, true};
         frameWanted_ = false;
@@ -2105,19 +2105,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const std::vector<glm::vec3>* morph = type == BrushType::Morph ? morphTarget(mesh) : nullptr;
     if (type == BrushType::Morph && !morph) return;
 
-    PlaneKernel plane;
-    plane.type = type;
-    plane.center = p.center;
-    plane.viewDir = p.viewDir;
-    plane.areaNormal = areaNormal;
-    plane.areaCenter = areaCenter;
-    plane.strokeDir = strokeDir;
-    plane.r = r;
-    plane.s = s;
-    plane.sign = sign;
-    plane.focal = p.focal;
-    plane.invert = p.invert;
-    plane.viewFalloff = p.viewFalloff;
+    const PlaneKernel plane = PlaneKernel::forDab(type, p, areaNormal, areaCenter);
 
     // The stroke's start positions (16 bytes a vertex) are kept from the first dab that reaches a vertex far below its plane: an
     // ordinary stroke never allocates them.
@@ -2343,6 +2331,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         }
         return d * reachFade;
     };
+    timings.planeMs += lapMs(stage);
     if (!adaptiveDab_ && !analyticEarly) {
         poolFor(verts_.size(), [&](size_t begin, size_t end) {
             for (size_t i = begin; i < end; ++i) scratch_[i] = offset(i, verts_[i], pos[verts_[i]]);
@@ -2401,6 +2390,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         });
     }
 
+    timings.offsetMs += lapMs(stage);
     if (trimSheet) keepTrimWalls(mesh, bvh, areaNormal, r, verts_, trimNormals, scratch_);
     // (Tendril is left as it was: the app pulls its tip under the cursor in many tiny steps, and a pulled horn folds into its own
     // pinch, smooth to the eye; relaxing it there made a crossing fold where it did not.)
@@ -2417,6 +2407,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             w[i] = brushFalloff(brushDistance(p, pos[verts_[i]]), p.radius, p.focal) * (facing ? facing_[i] : 1.0f);
         relaxDrag(mesh, w, kRelaxLambda * std::min(1.0f, strokeLen / (kRelaxStep * r)), kRelaxRounds);
     }
+    timings.applyMs += lapMs(stage);
     finishDab(mesh, bvh, clock);
 }
 
