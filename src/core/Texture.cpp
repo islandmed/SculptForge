@@ -737,15 +737,18 @@ size_t textureUploadTexels(const PaintTexture& t) {
     return n;
 }
 
+std::vector<uint8_t> blankFillMask(size_t texels) {
+    std::vector<uint8_t> m(texels * 4, 0);
+    for (size_t k = 0; k < m.size(); k += 4) m[k] = m[k + 1] = m[k + 2] = 255;
+    return m;
+}
+
 std::vector<uint8_t>& PaintTexture::target(int layer) {
     if (layers.empty()) return pixels;
     if (layer < 0 || layer >= int(layers.size())) return base;
     TextureLayer& l = layers[size_t(layer)];
     if (l.fill) {
-        if (l.mask.size() != texelCount() * 4) { // (a Fill layer without a painted mask yet: an empty one)
-            l.mask.assign(texelCount() * 4, 0);
-            for (size_t k = 0; k < l.mask.size(); k += 4) l.mask[k] = l.mask[k + 1] = l.mask[k + 2] = 255;
-        }
+        if (l.mask.size() != texelCount() * 4) l.mask = blankFillMask(texelCount()); // (not painted until now)
         return l.mask;
     }
     return l.rgba;

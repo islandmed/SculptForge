@@ -683,8 +683,11 @@ Json writeTexture(Writer& w, const std::string& prefix, const Mesh& m) {
         // so readers that don't know Fill layers show it as a paint layer.
         if (tl.fill) {
             l.set("fill", fillLayerJson(*tl.fill));
-            if (tl.mask.size() == t.texelCount() * 4)
-                l.set("mask", pngBlob(w, prefix + "texture/" + std::to_string(i) + "_mask.png", t.width, t.height, tl.mask));
+            // (an unpainted mask takes no memory, but the file holds it as it always has: older builds read the same project)
+            const std::vector<uint8_t> blank = tl.mask.empty() ? blankFillMask(t.texelCount()) : std::vector<uint8_t>{};
+            const std::vector<uint8_t>& mask = tl.mask.empty() ? blank : tl.mask;
+            if (mask.size() == t.texelCount() * 4)
+                l.set("mask", pngBlob(w, prefix + "texture/" + std::to_string(i) + "_mask.png", t.width, t.height, mask));
         }
         layers.push(std::move(l));
     }
@@ -724,9 +727,7 @@ bool readTexture(Reader& r, const Json& tj, Mesh& m, std::string& error) {
             l.fill = std::move(fill);
             if (lj["mask"].isObject() && !readPngBlob(r, lj["mask"], "fill layer mask", tex->width, tex->height, l.mask, error))
                 return false;
-            bool painted = false;
-            for (size_t k = 3; k < l.mask.size() && !painted; k += 4) painted = l.mask[k] != 0;
-            if (!painted) std::vector<uint8_t>().swap(l.mask); // (older files saved an unpainted mask too)
+            if (l.mask == blankFillMask(tex->texelCount())) std::vector<uint8_t>().swap(l.mask); // (never painted)
         }
         tex->layers.push_back(std::move(l));
     }

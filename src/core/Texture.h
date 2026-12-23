@@ -70,6 +70,8 @@ std::string textureSizeNote(int size, int layers = 2);
 // Shown once, the first time a stroke on a 16K texture costs over ~100 ms a dab (zoomed out the brush covers many more texels).
 std::string textureSlowHint();
 
+// The mask of a Fill layer nobody has painted: white with no coverage, RGBA8.
+std::vector<uint8_t> blankFillMask(size_t texels);
 // A fresh TextureLayer::id.
 uint32_t newTextureLayerId();
 
