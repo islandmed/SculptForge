@@ -169,7 +169,9 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
   under `tests/`, `tools/`, `scripts/`) still runs the VFX legs on its own, as before.
 - **Concurrency**: a newer push cancels a branch's run, never main's: a main run that started finishes (the daily cut and `release.sh wait_run` read it, and a
   release bump reuses its parent's). GitHub keeps one waiting main run and replaces it by the newer sha, so in a burst of merges the first and the newest sha run.
-  The nightly has its own group.
+  The nightly has its own group. A push to main is compared with the last main commit whose run **passed** (`full_reuse.py --last-green`), not with the push
+  before it: that one's run may have been replaced or red, and a docs or site push on top would then be green without a test. A push that only changes
+  the hourly numbers (`website/stats/*.json`) starts no run.
 - **Tree reuse** (`tools/ci/full_reuse.py`, same rule as T0's reuse by code tree): a push to main or the nightly whose commit TREE equals the tree of an
   earlier successful `ci.yml` run whose jobs prove a whole full matrix passed (Windows 4/4, macOS, ARM64 2/2, Linux 2/2, oldest Linux, both VFX
   builds, Blender) runs nothing: the `Changes` job says `full matrix not run again: tree <hash> passed in full in run <id>`. `python3 tools/ci/full_reuse.py --sha <sha>`
