@@ -1841,8 +1841,9 @@ private:
     bool showGarments_ = false;
     // Auto UV on a worker (xatlas takes seconds on big meshes): the button, New Texture, and the uv_auto command from
     // the console, an AI tool or a UI test (resolution 0: the texture's size, or the size chosen under Texture Image).
-    void startAutoUv(int resolution = 0, bool keepTexture = true, bool command = false);
+    void startAutoUv(int resolution = 0, bool keepTexture = true, bool command = false, double timeLimit = autoUvTimeLimit);
     CommandResult startAutoUvCommand(const Args& args); // runCommand's uv_auto (macros keep the synchronous one)
+    void decimateCopyForAutoUv();
     void startNewTexture(); // New Texture on the top shelf / Color palette: Auto UV first when there are no UVs
     void pollAutoUv();
     // A command that runs on a worker (uv_auto): it returned at once and its result comes later. The console, the AI
@@ -1871,16 +1872,25 @@ private:
     struct AutoUvJob {
         std::future<bool> done;
         std::shared_ptr<std::atomic<float>> progress;
+        std::shared_ptr<std::atomic<AutoUvStage>> stage;
+        std::chrono::steady_clock::time_point started;
         std::shared_ptr<std::atomic<bool>> cancel;
         std::shared_ptr<AutoUvResult> result;
         std::shared_ptr<std::string> error;
         uint32_t part = 0;            // Part id it unwraps
         size_t triangles = 0;            // the mesh must still have this many triangles when it finishes
+        bool hadUvs = false;
         bool keepTexture = true;         // a painted texture moves onto the new UVs (uv_auto keep_texture=false: not)
         bool command = false;            // started by the uv_auto command: its result goes to commandResult_
     };
     std::unique_ptr<AutoUvJob> autoUv_;
     bool textureAfterAutoUv_ = false;    // the running Auto UV came from New Texture: make the texture after it
+    // The Auto UV that reached the time limit: the panel says what to do while that Part is still the mesh it was.
+    struct AutoUvTooDetailed {
+        uint32_t part = 0; // Part id, 0: none
+        size_t triangles = 0;
+        bool hadUvs = false;
+    } autoUvTooDetailed_;
     int textureSizeChoice_ = 1;          // 1K, 2K, 4K, 8K, 16K (opt-in)
     bool showUvView_ = false;            // Texture Image > Show UVs
     // Material channels (PanelPbr.cpp): channel toggles, the solo channel view and map export under Texture Image,
@@ -2142,6 +2152,7 @@ private:
     SDL_Keycode flyChordKey_ = SDLK_UNKNOWN;        // the key that started it, for hold-to-fly
     unsigned flyKeys_ = 0;                          // the held W A S D Q E, as bits (physical keys: any layout)
     bool autoRemeshDue_ = false;                    // a stroke stretched the surface: remesh once nothing waits
+    uint32_t autoRemeshPart_ = 0;                   // the Part (id) that stroke was on: never another one
     size_t lastStrokeStretched_ = 0;                // the last stroke's stretched edges (UI tests: stroke_stretched)
     std::set<std::pair<uint32_t, int>> remeshSkipNoted_; // (Part id, reason) already told why a remesh was skipped
     struct VoxelRemeshJob {
@@ -3274,6 +3285,9 @@ private:
         std::string title, message, button, command;
         std::string keep; // set: the safe choice's label, shown first and taken by Enter and Esc (Keep posing)
     };
+    void askPartConfirm(PartConfirm c); // asks, unless Preferences or "until I quit" turned this one off (PanelParts.cpp)
+    std::set<std::string> confirmSessionOff_; // commands whose confirmation is off until the app quits (not saved)
+    bool partConfirmSession_ = false;         // the popup's "Don't ask again until I quit" tick
     void askCancelPose(); // Cancel Pose: asks first when the Pose Mesh has moves (PanelParts.cpp)
     PartConfirm partConfirm_;
     bool openPartConfirm_ = false;
@@ -4477,6 +4491,7 @@ private:
     void gizmoDragTo(float x, float y);
     void flushGizmoDrag(); // the newest pointer position of a drag, once a frame (gizmo_.pending)
     void gizmoRelease();
+    std::string gizmoScaleEdit(float s);                        // Ctrl+drag Scale: clip / inflate at drag amount s; the readout
     bool gizmoCancel(); // Esc during a drag: put back, no undo step (Gizmo.cpp)
     // The Parts a drag moves by the gizmo's matrix (gizmo_.gpu: their vertices move at the release), with that matrix.
     std::vector<std::pair<uint32_t, glm::mat4>> gizmoMatrixDrags() const;
@@ -4488,6 +4503,8 @@ private:
     uint64_t gizmoMaskKey() const;
     void updateGizmoPivot();   // follows the moving part's centre until the pivot is placed
     void resetGizmoPivot();
+    void setGizmoPivotKind(int kind);      // the pivot menu (Gizmo.cpp)
+    void resetGizmoOrientation();         // back to the world axes (or the surface's), the pivot stays
     void placeGizmoPivot(const glm::vec3& at); // the pivot there, kept (not following the centre) until a new mask, Part or Reset
     void snapGizmoPivot(const RayHit& hit, int part);
     void applyGizmoNumbers();  // the panel's Move / Rotate / Scale fields, as a transform command
@@ -4510,6 +4527,9 @@ private:
         GizmoMode mode = GizmoMode::Off;
         glm::vec3 pivot{0.0f};
         bool pivotPlaced = false;   // Alt+drag, snap or a drag moved it: stop following the centre
+        int pivotKind = 0;          // the pivot menu (PivotKind): Unmasked centre, Centre of mass, Masked centre, Mask border centre; kept for the session
+        bool surfaceBeforeTurn = false; // Surface orientation was on when the gizmo was first turned by hand
+        bool turned = false;        // Alt+drag an axis (or a ring) turned the gizmo by hand: "Reset gizmo orientation" shows while it is
         bool orientSurface = false; // axes from the surface the pivot was snapped to (else world)
         glm::mat3 frame{1.0f};      // the surface axes (turn with rotations)
         bool polyLocal = true;      // Polygon mode: the axes follow the selection's average normal (else world)
@@ -4529,6 +4549,11 @@ private:
         // The drag in progress.
         GizmoHandle handle = GizmoHandle::None;
         bool pivotOnly = false;     // Alt: move the pivot / turn the axes, not the model
+        // A scale ball's modifiers (wacom on Discord): Alt scales from the opposite side (it stays put), Ctrl clips flat
+        // from the ball's end (Ctrl+Alt: from the far end), Ctrl+Shift (any scale handle) inflates along the normals.
+        enum class ScaleKind : uint8_t { Plain, OneSide, Clip, ClipFar, Inflate } scaleKind = ScaleKind::Plain;
+        glm::vec2 extent{0.0f};     // OneSide / Clip: how far what moves reaches along the axis at the press (world, lo / hi)
+        double hoverSince = 0.0;    // ImGui time the pointer has rested on `hover` since (its tooltip waits a moment)
         glm::vec3 startPivot{0.0f};
         glm::mat3 startFrame{1.0f};
         glm::vec3 grab{0.0f};       // where the drag started on the handle's line / plane

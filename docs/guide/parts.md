@@ -28,7 +28,7 @@ hiding, reordering, merging, combining with Booleans and splitting Parts, and ho
 
 The list is in **Tool > Parts**, which is open in the right tray by default.
 
-Each row shows a small picture of the Part, its name, its triangle count, its [Boolean](#booleans), its shading and an eye. The pictures are drawn from
+Each row shows a small picture of the Part, its name, its triangle count, its [Boolean](#booleans), its shading and an eye. A **UV** badge on the picture marks a Part that has [UVs](uv-editor.md); pointing at a row says **Has UVs** or **No UVs**. The pictures are drawn from
 the model the viewport already has on the graphics card, so they cost almost nothing even on very dense Parts,
 and they catch up a moment after you stop changing a Part (not during a stroke).
 
@@ -625,7 +625,10 @@ script: `part_glass preset=water`, or `part_glass transmission=0.9 ior=1.7 tint=
 
 ## Delete a Part
 
-Click **Delete...** (or right-click a row > **Delete...**) and confirm. The last Part can't be deleted. **Undo** brings a
+Click **Delete...** (or right-click a row > **Delete...**) and confirm. Tick **Don't ask again until I quit** in the
+pop-up to skip it for the rest of the session (Cancel leaves the asking on), or untick **Edit > Preferences > Interface >
+Ask before deleting Parts** to stop it for good; **Ask before merging Parts** does the same for
+**Merge down...** and **Merge visible...**. The last Part can't be deleted. **Undo** brings a
 deleted Part back with its mesh, its place in the list and its folder.
 
 ## Parts in files

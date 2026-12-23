@@ -235,6 +235,8 @@ struct UiPrefs {
     bool maskColorCustom = false;
     glm::vec3 maskColor{0.20f, 0.22f, 0.30f};
     bool confirmRemeshLevels = true; // Voxel/Quad Remesh and Decimate ask first on a Part with levels (#173)
+    bool confirmPartDelete = true; // Delete Part / Discard the pose ask first (Preferences > Interface)
+    bool confirmPartMerge = true;  // Merge Down / Merge Visible ask first (Preferences > Interface)
     bool confirmSubdivide = true; // Subdivide (removes levels) asks first on a Part with levels (Don't ask again)
     TabletSettings tablet;      // Preferences > Tablet: pressure curve, eraser, pen buttons
     SpaceMouseSettings spaceMouse; // Preferences > Input > SpaceMouse
