@@ -8404,6 +8404,7 @@ constexpr Entry kRussian[] = {
      "Текстура alpha, замощённая по поверхности: встроенный узор или alpha кисти (загрузите изображение как alpha кисти, чтобы использовать своё)."},
     {"The brush's alpha",
      "Alpha кисти"},
+    {"Stamps (edges show when tiled)", "Штампы (при повторе видны края)"},
     {"The largest offset, in percent of the Part's size. Below 0 the noise goes the other way (bumps become dents).",
      "Максимальное смещение в процентах от размера Части. Ниже 0 шум инвертируется (бугорки становятся вмятинами)."},
     {"The name to save these settings under.",

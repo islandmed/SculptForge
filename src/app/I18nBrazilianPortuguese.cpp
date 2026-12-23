@@ -4890,6 +4890,7 @@ constexpr Entry kPortuguese[] = {
      "O alpha repetido em ladrilhos na superfície: um padrão integrado ou o alpha do pincel (carregue uma imagem como alpha do pincel para usar a sua)."},
     {"The brush's alpha",
      "Alpha do pincel"},
+    {"Stamps (edges show when tiled)", "Carimbos (bordas aparecem ao repetir)"},
     {"The largest offset, in percent of the Part's size. Below 0 the noise goes the other way (bumps become dents).",
      "O maior deslocamento, em porcentagem do tamanho da Peça. Abaixo de 0 o ruído inverte (saliências viram depressões)."},
     {"The name to save these settings under.",

@@ -7696,6 +7696,7 @@ constexpr Entry kSpanish[] = {
      "El alpha repetido en mosaico sobre la superficie: un patrón integrado o el alpha del pincel (carga una imagen como alpha del pincel para usar la tuya)."},
     {"The brush's alpha",
      "Alpha del pincel"},
+    {"Stamps (edges show when tiled)", "Sellos (se ven los bordes al repetir)"},
     {"The largest offset, in percent of the Part's size. Below 0 the noise goes the other way (bumps become dents).",
      "El desplazamiento máximo, en porcentaje del tamaño de la Pieza. Por debajo de 0 el ruido va al revés (los bultos se vuelven hoyos)."},
     {"The name to save these settings under.",

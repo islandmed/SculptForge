@@ -8530,6 +8530,7 @@ constexpr Entry kGerman[] = {
      "Das über die Oberfläche gekachelte Alpha: ein integriertes Muster oder das Alpha des Pinsels (ein Bild als Pinsel-Alpha laden, um ein eigenes zu verwenden)."},
     {"The brush's alpha",
      "Alpha des Pinsels"},
+    {"Stamps (edges show when tiled)", "Stempel (Kanten beim Kacheln sichtbar)"},
     {"The largest offset, in percent of the Part's size. Below 0 the noise goes the other way (bumps become dents).",
      "Der größte Versatz in Prozent der Größe des Teils. Unter 0 kehrt sich das Rauschen um (Beulen werden zu Dellen)."},
     {"The name to save these settings under.",

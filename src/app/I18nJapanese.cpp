@@ -8424,6 +8424,7 @@ constexpr Entry kJapanese[] = {
      "表面にタイル配置する alpha：内蔵パターン、またはブラシの alpha（独自の画像を使うにはブラシの alpha として読み込んでください）。"},
     {"The brush's alpha",
      "ブラシの alpha"},
+    {"Stamps (edges show when tiled)", "スタンプ（並べると縁が見えます）"},
     {"The largest offset, in percent of the Part's size. Below 0 the noise goes the other way (bumps become dents).",
      "最大オフセット量（パーツサイズに対するパーセント）。0 未満ではノイズが反転します（隆起がへこみになります）。"},
     {"The name to save these settings under.",

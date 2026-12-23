@@ -7202,6 +7202,7 @@ constexpr Entry kSimplifiedChinese[] = {
      "平铺在表面的 alpha：内置图案，或笔刷的 alpha（将图像加载为笔刷的 alpha 即可使用自定义图案）。"},
     {"The brush's alpha",
      "笔刷的 alpha"},
+    {"Stamps (edges show when tiled)", "印章（平铺时会露出边缘）"},
     {"The largest offset, in percent of the Part's size. Below 0 the noise goes the other way (bumps become dents).",
      "最大偏移量，以部件大小的百分比表示。低于 0 时噪波反向（凸起变为凹陷）。"},
     {"The name to save these settings under.",
