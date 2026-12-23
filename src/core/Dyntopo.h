@@ -372,6 +372,8 @@ private:
         glm::vec3 at;
         uint32_t vertex;
     };
+    std::vector<uint32_t> endLooked_; // followCutEnds: the search that last looked at each vertex
+    uint32_t endLook_ = 0;
     std::vector<CutEnd> cutEnds_; // where the ends lie that cutNecks made, kept from stroke to stroke (followCutEnds)
     std::vector<uint32_t> mirrorTris_; // the triangles under the brush's mirror images (queryRegion)
     std::vector<uint8_t> changedVFlag_;

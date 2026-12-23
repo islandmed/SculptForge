@@ -2153,14 +2153,15 @@ std::unordered_set<uint32_t> DynamicTopology::followCutEnds() {
                 marks[cell & 4095u] = 1;
             }
         std::vector<std::pair<float, uint32_t>> best(lost.size(), {target_, kNone}); // (distance, vertex)
-        std::vector<uint8_t> looked(m.vertexCount(), 0);
+        ++endLook_; // (each vertex once; the marks stay from dab to dab, so a big mesh costs nothing here)
+        if (endLooked_.size() < m.vertexCount()) endLooked_.resize(m.vertexCount(), 0);
         for (const std::vector<uint32_t>* tris : {&regionTris_, &mirrorTris_})
             for (uint32_t t : *tris) {
                 if (t >= m.triangleCount() || deadT_[t]) continue;
                 for (int c = 0; c < 3; ++c) {
                     const uint32_t v = m.triangles[t][c];
-                    if (looked[v]) continue;
-                    looked[v] = 1;
+                    if (endLooked_[v] == endLook_) continue;
+                    endLooked_[v] = endLook_;
                     const glm::vec3 q = m.positions[v];
                     if (q.x < lo.x || q.y < lo.y || q.z < lo.z || q.x > hi.x || q.y > hi.y || q.z > hi.z) continue;
                     const uint32_t cell = key(q);
@@ -2680,8 +2681,8 @@ void DynamicTopology::cutNecks() {
     const auto t0 = std::chrono::steady_clock::now();
     const std::unordered_set<uint32_t> ends = followCutEnds();
     if (trace() && !cutEnds_.empty())
-        std::printf("[neck] %zu of %zu cut ends followed in %.4f ms (%zu + %zu triangles)\n", ends.size(), cutEnds_.size(),
-                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(), regionTris_.size(), mirrorTris_.size());
+        std::printf("[neck] %zu of %zu cut ends followed in %.4f ms (%zu + %zu triangles, search %u)\n", ends.size(), cutEnds_.size(),
+                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(), regionTris_.size(), mirrorTris_.size(), endLook_);
     std::vector<uint32_t> work;
     for (const std::vector<uint32_t>* tris : {&regionTris_, &mirrorTris_})
         for (uint32_t t : *tris)
