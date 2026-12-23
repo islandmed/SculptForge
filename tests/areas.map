@@ -188,6 +188,7 @@ ui_monkey*                  ui
 ui_mode_matrix_*            ui
 ui_*                        ui
 sculptforge_tests_*         unit
+os_video_encoder_mac        io
 figure_pose_bench           mesh
 decimate_valence_ab         mesh
 boolean_bench               mesh
@@ -228,6 +229,7 @@ test_hook_guard*            site
 first_five_budget           ui
 py39_syntax*               site
 apt_retry                   site
+release_promote_run         site
 *                           site
 
 [units]

@@ -2789,7 +2789,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
         holdingPointer_ = true;
-        heldPointer_.push_back({HeldPointer::Down, x, y, 0.0f, 0.0f, button, false, pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS()});
+        heldPointer_.push_back(heldNow(HeldPointer::Down, x, y, 0.0f, 0.0f, button));
         mouseX_ = x;
         mouseY_ = y;
         status_ = drainStatus();
@@ -3044,7 +3044,7 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
         return;
     }
     if (holdingPointer_) { // (after a held press: it moves as it did once the stroke before is done)
-        heldPointer_.push_back({HeldPointer::Move, x, y, dx, dy, 0, fromPen, pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS()});
+        heldPointer_.push_back(heldNow(HeldPointer::Move, x, y, dx, dy, 0, fromPen));
         mouseX_ = x;
         mouseY_ = y;
         return;
@@ -3371,7 +3371,7 @@ float App::rollSweep(float x, float y, float dx, float dy) const {
 
 void App::onMouseUp() {
     if (holdingPointer_) {
-        heldPointer_.push_back({HeldPointer::Up, mouseX_, mouseY_, 0.0f, 0.0f, 0, false, pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS()});
+        heldPointer_.push_back(heldNow(HeldPointer::Up, mouseX_, mouseY_));
         return;
     }
     rollPending_ = false;
@@ -4426,7 +4426,10 @@ void App::runCommand(const std::string& name, const Args& args) {
     garmentsChanged(name.rfind("garment_", 0) == 0); // (the Pattern window re-reads the pattern)
     if (name == "garment_drape") garmentPreviewDirty_ = false; // (no preview over the Part it made)
     lastCommandOk_ = r.ok;
-    if (r.ok && name == "brush_set_alpha") rememberImportedAlpha(doc_.brushAlpha.path); // (an image alpha stays listed after the next pick)
+    if (r.ok && name == "brush_set_alpha") {
+        rememberImportedAlpha(doc_.brushAlpha.path); // (an image alpha stays listed after the next pick)
+        keepPickedAlpha();                           // ...and stays this brush's after a restart
+    }
     if (r.ok && name != "export_glb" && name != "export_lods" && name != "export_usd" && name != "export_fbx" &&
         name != "export_unreal" && name.rfind("unreal_", 0) != 0 && name != "save_obj" && name != "save_project" &&
         name != "mesh_info" && name.rfind("brush_", 0) != 0 && name.rfind("splat_", 0) != 0 && name != "mesh_to_splats" &&
@@ -4949,6 +4952,7 @@ void App::drawUi() {
     if (BrushAlpha::takeMakeFailure()) toastInViewport(tr("Not enough free memory"), 6.0);
     pollStencilFile();
     pollReferenceFiles();
+    keepAlphaOptions();  // Roll and the other alpha options stay with a kept picture
     syncBrushSettings(); // a brush switch brings back that brush's own settings (#78); before pollVdm's stroke
     syncWorldSize(); // World Size: the brush keeps its size on the surface as you zoom (Precision.cpp)
     pollVdm();

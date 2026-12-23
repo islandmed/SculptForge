@@ -778,6 +778,10 @@ points up the screen; with **Drag Stamp** it follows the drag direction instead.
 An image you load with **Load image...** stays in the same **Images** section after you pick another alpha, and
 after a restart. Right-click it and choose **Remove from list** to take it off (the image file is not touched).
 
+A picture you pick as the alpha is also kept for that brush: the next start (or update) begins with it, without
+**Save Brush Settings** (only the alpha is kept; Size and the rest still need it). Pick another alpha to replace it, or
+**Reset Brush to Default** to forget it. If the image file has moved, the status line says the saved picture could not be loaded.
+
 From a script: `brush_set_alpha name=square`, or `brush_set_alpha path=bark.png invert=true`.
 
 ### Alpha options
