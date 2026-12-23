@@ -11,7 +11,9 @@ testers:
   - Stroke up and down along the neck instead of across it, long strokes and single ones: both ends come out rounded, no
     whisker or thorn on either.
   - Two arms with X on: thin one arm through; the other comes off with it.
+  - A thin claw or finger: one light Smooth tap with a big brush leaves it whole, tip and all.
 ---
 Dyntopo's cutNecks returned at once with any mirror map. Now each neck is planned with its symmetric copies (copies that share
-triangles are one neck), whole strands are taken, and a cut needs two solid bodies. Not cut, as before: a neck between two
+triangles are one neck), whole strands are taken, and a cut needs two solid bodies: a thin spike with a free
+end (a claw, a finger) is somebody's detail and is never cut off. Each end is trimmed back to where the form is solid, then evened with its mirror image. Not cut, as before: a neck between two
 sides that both have more than 200,000 triangles; a ring worn through at one spot (one body, not two: a thin link can stay).

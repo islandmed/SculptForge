@@ -277,14 +277,13 @@ private:
         std::vector<uint32_t> verts, star; // what goes: the thin ring or strand (sorted) and every triangle touching it
         std::vector<uint32_t> loops[2];    // the open ends it leaves, and for each a triangle outside it (the cap takes its face group)
         uint32_t like[2] = {0, 0};
-        size_t sides = 2;                  // 1: a hair with a free end (one opening, at its base)
     };
-    bool planNeck(std::vector<uint32_t> verts, NeckPlan& out, size_t sides = 2) const;
-    bool hair(const NeckPlan& tip) const;
-    std::vector<uint32_t> thorn(uint32_t v, std::vector<uint32_t>& around) const;
+    bool planNeck(std::vector<uint32_t> verts, NeckPlan& out) const;
     void growNeck(NeckPlan& neck) const;
+    void trimStumps(NeckPlan& neck) const;
     bool neckBodies(const std::vector<NeckPlan>& necks, std::vector<uint32_t>& crumbTris, std::vector<uint32_t>& crumbVerts,
                     std::vector<uint8_t>& dropped) const;
+    void settleCaps(const std::vector<uint32_t>& caps);
     bool neckCapFan(const std::vector<uint32_t>& loop, std::vector<glm::uvec3>& tris) const;
     bool needleTriangle(uint32_t t) const;
     void collapse(uint32_t keep, uint32_t drop, const glm::vec3& p);
