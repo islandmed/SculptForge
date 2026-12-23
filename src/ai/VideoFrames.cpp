@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ai/VideoFrames.h"
 
+#include "ai/MfLoad.h"
 #include "ai/Process.h"
 #include "core/Image.h"
 
@@ -132,38 +133,6 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
-// mfplat.dll and mfreadwrite.dll are missing on N editions of Windows without the Media Feature Pack: a static import
-// would stop the whole app from starting there. They are loaded here, from the system folder, on first use.
-struct MfApi {
-    HMODULE plat = nullptr, readwrite = nullptr;
-    HRESULT(WINAPI* startup)(ULONG, DWORD) = nullptr;
-    HRESULT(WINAPI* shutdown)() = nullptr;
-    HRESULT(WINAPI* createAttributes)(IMFAttributes**, UINT32) = nullptr;
-    HRESULT(WINAPI* createMediaType)(IMFMediaType**) = nullptr;
-    HRESULT(WINAPI* createFile)(MF_FILE_ACCESSMODE, MF_FILE_OPENMODE, MF_FILE_FLAGS, LPCWSTR, IMFByteStream**) = nullptr;
-    HRESULT(WINAPI* createReader)(IMFByteStream*, IMFAttributes*, IMFSourceReader**) = nullptr;
-    bool ok = false;
-};
-
-const MfApi& mf() {
-    static const MfApi api = [] {
-        MfApi a;
-        a.plat = LoadLibraryExW(L"mfplat.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-        a.readwrite = LoadLibraryExW(L"mfreadwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-        if (!a.plat || !a.readwrite) return a;
-        auto sym = [](HMODULE m, const char* name) { return reinterpret_cast<void*>(GetProcAddress(m, name)); };
-        a.startup = reinterpret_cast<decltype(a.startup)>(sym(a.plat, "MFStartup"));
-        a.shutdown = reinterpret_cast<decltype(a.shutdown)>(sym(a.plat, "MFShutdown"));
-        a.createAttributes = reinterpret_cast<decltype(a.createAttributes)>(sym(a.plat, "MFCreateAttributes"));
-        a.createMediaType = reinterpret_cast<decltype(a.createMediaType)>(sym(a.plat, "MFCreateMediaType"));
-        a.createFile = reinterpret_cast<decltype(a.createFile)>(sym(a.plat, "MFCreateFile"));
-        a.createReader = reinterpret_cast<decltype(a.createReader)>(sym(a.readwrite, "MFCreateSourceReaderFromByteStream"));
-        a.ok = a.startup && a.shutdown && a.createAttributes && a.createMediaType && a.createFile && a.createReader;
-        return a;
-    }();
-    return api;
-}
-
 // SF_VIDEO_TRACE=1 (the tests set it): the stages of a read on stderr, to see where a decoder fault happened.
 std::string hex(HRESULT hr) {
     char text[16];
@@ -189,13 +158,14 @@ struct ComScope { // COM in the multithreaded apartment of the worker thread, an
         const HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         if (SUCCEEDED(hr)) com = true;           // S_OK or S_FALSE: ours to undo
         else if (hr != RPC_E_CHANGED_MODE) return hr; // (already another apartment: use it, don't undo it)
-        const HRESULT m = mf().startup(MF_VERSION, MFSTARTUP_LITE);
+        if (!mediaFoundationPresent()) return E_NOTIMPL; // (no Media Foundation call before this: ai/MfLoad.h)
+        const HRESULT m = MFStartup(MF_VERSION, MFSTARTUP_LITE);
         if (FAILED(m)) return m;
         mfStarted = true;
         return S_OK;
     }
     ~ComScope() {
-        if (mfStarted) mf().shutdown();
+        if (mfStarted) MFShutdown();
         if (com) CoUninitialize();
     }
 };
@@ -302,7 +272,6 @@ bool decodeInProcess(const std::string& video, const std::string& dir, const Vid
             const std::function<void(int)>& onFrame, VideoFramesResult& result) {
     const auto started = std::chrono::steady_clock::now();
     auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(); };
-    const MfApi& api = mf();
     bool hevc = false;
     auto fail = [&](const std::string& why) {
         result.error = hevc ? hevcMessage() : why;
@@ -313,14 +282,14 @@ bool decodeInProcess(const std::string& video, const std::string& dir, const Vid
     std::error_code ec;
     const fs::path full = fs::absolute(u8path(video), ec);
     ComPtr<IMFByteStream> stream;
-    HRESULT hr = api.createFile(MF_ACCESSMODE_READ, MF_OPENMODE_FAIL_IF_NOT_EXIST, MF_FILEFLAGS_NONE, full.c_str(), &stream);
+    HRESULT hr = MFCreateFile(MF_ACCESSMODE_READ, MF_OPENMODE_FAIL_IF_NOT_EXIST, MF_FILEFLAGS_NONE, full.c_str(), &stream);
     if (FAILED(hr) || !stream) return fail("Windows could not open the video file (" + hex(hr) + ")");
 
     ComPtr<IMFAttributes> attributes;
-    if (FAILED(api.createAttributes(&attributes, 2)) || !attributes) return fail("Windows could not start its video reader");
+    if (FAILED(MFCreateAttributes(&attributes, 2)) || !attributes) return fail("Windows could not start its video reader");
     attributes->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE); // YUV (NV12 ...) -> RGB32 by the reader itself
     ComPtr<IMFSourceReader> reader;
-    hr = api.createReader(stream.Get(), attributes.Get(), &reader);
+    hr = MFCreateSourceReaderFromByteStream(stream.Get(), attributes.Get(), &reader);
     if (FAILED(hr) || !reader) return fail("Windows cannot read this video file (" + hex(hr) + "): it is not a format it knows");
 
     // Only the first video stream: no audio, tags, subtitles or other streams are read or decoded.
@@ -344,7 +313,7 @@ bool decodeInProcess(const std::string& video, const std::string& dir, const Vid
     if (tooLarge()) return fail(tooLargeMessage());
 
     ComPtr<IMFMediaType> wanted;
-    if (FAILED(api.createMediaType(&wanted)) || !wanted) return fail("Windows could not start its video reader");
+    if (FAILED(MFCreateMediaType(&wanted)) || !wanted) return fail("Windows could not start its video reader");
     wanted->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
     wanted->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
     hr = reader->SetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, nullptr, wanted.Get());
@@ -402,7 +371,7 @@ bool decodeInProcess(const std::string& video, const std::string& dir, const Vid
 
 } // namespace
 
-bool videoFramesAvailable() { return mf().ok; }
+bool videoFramesAvailable() { return mediaFoundationPresent(); }
 
 namespace {
 
@@ -514,7 +483,7 @@ bool readVideoFrames(const std::string& video, const std::string& dir, const Vid
                      const std::function<bool()>& shouldStop, const std::function<void(int)>& onFrame, VideoFramesResult& result) {
     result = VideoFramesResult();
     if (!checkVideoFile(video, limits, result.error) || !onLocalDisk(video, result.error)) return false;
-    if (!mf().ok) {
+    if (!mediaFoundationPresent()) {
         result.error = "This Windows has no Media Foundation (a Windows N edition needs the Media Feature Pack)";
         return false;
     }

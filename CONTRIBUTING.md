@@ -3,6 +3,26 @@
 Thanks for your interest! SculptForge is GPL-3.0-or-later; by contributing you
 agree your work is licensed under the same terms.
 
+## Start here
+
+Small, self-contained tasks are labelled
+[good first issue](https://github.com/islandmed/SculptForge/issues?q=is%3Aopen+label%3A%22good+first+issue%22).
+Each says what you see now, what it should do, where to look and how to test it. Your first pull request in five steps:
+
+1. **Pick** an issue and comment that you're working on it, so two people don't do the same one.
+2. **Fork** the repository, clone your fork and make a branch.
+3. **Build and run it** ([docs/building.md](docs/building.md)), make your change, and try it in the app.
+4. **Test** it: run the tests near your change ([docs/building.md](docs/building.md) shows how), plus a test of
+   your own where it makes sense. CI runs the rest.
+5. **Commit with `git commit -s`**, push and open the pull request. Say what you changed and how you tried it,
+   attach a screenshot for anything visible, and agree to the CLA (below) in a comment.
+
+Stuck? Ask on the issue or on [Discord](https://discord.gg/gWrYkEmQhH).
+
+**AI tools are welcome.** Use whatever helps you, as long as you have built and tried the change yourself, understand
+it, can answer questions about it, and have the right to submit it. The [CLA](docs/CLA.md) and the DCO sign-off
+below apply just the same.
+
 ## Contributor Licence Agreement
 
 Before an outside pull request can be merged, its author agrees to the
@@ -71,7 +91,7 @@ trailing underscore for private members. A `.clang-format` is provided.
 
 ## Building, testing and packaging
 
-See [README.md#building](README.md#building). On Linux, `packaging/linux/install-build-deps.sh` installs the
+See [docs/building.md](docs/building.md). On Linux, `packaging/linux/install-build-deps.sh` installs the
 build dependencies. `ctest` runs the unit tests; `cpack` in the build folder makes the platform's packages.
 `ctest -j 4` runs them four at a time: the `sculptforge_tests` suite is registered as eight shards
 (`sculptforge_tests_0of8` ...), each with its own temporary folder. Run the binary itself for a quick check:
