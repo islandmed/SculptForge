@@ -9676,7 +9676,7 @@ constexpr Entry kRussian[] = {
     {"Remove %s from My Panel", "Убрать «%s» из «Моя панель»"},
     {"Don't ask again until I quit", "Больше не спрашивать до выхода"},
     {"Ask before deleting Parts", "Спрашивать перед удалением частей"},
-    {"Ask before merging Parts", "Спрашивать перед объединением частей"},
+    {"Ask before merging Parts", "Спрашивать перед объединением"},
     {"Copy all", "Копировать всё"},
     {"Copy selection", "Копировать выделенное"},
     {"Copy the whole console log as text: commands, results, errors and warnings.", "Копирует весь журнал консоли как текст: команды, результаты, ошибки и предупреждения."},

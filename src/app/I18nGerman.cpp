@@ -9802,7 +9802,7 @@ constexpr Entry kGerman[] = {
     {"Remove %s from My Panel", "%s aus \"Mein Panel\" entfernen"},
     {"Don't ask again until I quit", "Bis zum Beenden nicht mehr fragen"},
     {"Ask before deleting Parts", "Vor dem Löschen von Teilen fragen"},
-    {"Ask before merging Parts", "Vor dem Zusammenführen von Teilen fragen"},
+    {"Ask before merging Parts", "Vor Zusammenführen fragen"},
     {"Copy all", "Alles kopieren"},
     {"Copy selection", "Auswahl kopieren"},
     {"Copy the whole console log as text: commands, results, errors and warnings.", "Das ganze Konsolenprotokoll als Text kopieren: Befehle, Ergebnisse, Fehler und Warnungen."},
