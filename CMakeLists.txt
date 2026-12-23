@@ -3011,6 +3011,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(click_scrolls_into_view_2880 click_scrolls_into_view --size 2880x1800)
     sculptforge_ui_test(visibility_grow_shrink_ring_1440 visibility_grow_shrink_ring --size 1440x900) # Grow / Shrink visible (one ring of faces)
     sculptforge_ui_test(visibility_grow_shrink_ring_2880 visibility_grow_shrink_ring --size 2880x1800)
+    sculptforge_ui_test(visibility_edge_loop_1440 visibility_edge_loop --size 1440x900) # Hide / Show edge loop
+    sculptforge_ui_test(visibility_edge_loop_2880 visibility_edge_loop --size 2880x1800)
     sculptforge_ui_test(facegroup_grow_shrink_2880 facegroup_grow_shrink --size 2880x1800)
     sculptforge_ui_test(facegroup_by_normals_smooth_1440 facegroup_by_normals_smooth --size 1440x900) # By normals: smooth stays one group
     sculptforge_ui_test(facegroup_by_normals_smooth_2880 facegroup_by_normals_smooth --size 2880x1800)
@@ -3475,7 +3477,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The Welcome back card stays unanswered until restored or declined, across quits, kills and autosaves (the real app and
     # UI test runs on one settings folder: tests/recovery/check_recovery_card.py; each part well under the 20 s budget).
     if(UNIX AND NOT APPLE AND Python3_Interpreter_FOUND)
-      foreach(half answer answered held copies background stuck)
+      foreach(half answer answered held copies background closed stroke stuck)
         add_test(NAME ui_recovery_unanswered_${half} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery/check_recovery_card.py
                  $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/recovery-card-test-${half} ${half})
         set_tests_properties(ui_recovery_unanswered_${half} PROPERTIES LABELS ui TIMEOUT 300)

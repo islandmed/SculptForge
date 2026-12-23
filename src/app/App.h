@@ -2355,6 +2355,18 @@ public:
     void previewFromMask() { fromMaskPreview_.hotFrame = ImGui::GetFrameCount(); } // a "From Mask" button is hot this frame
 private:
     void drawFromMaskPreview();
+    void drawFaceTint(const std::vector<uint32_t>& tris, size_t* drawn); // triangles filled and outlined over the model
+    // Hide / Show edge loop (PanelFaceGroups.cpp): the key acts on the edge under the pointer; the button (the pointer is on
+    // it, not on the model) arms a pick, so the next click or tap on an edge does it, with the loop tinted under the pointer.
+    enum class LoopPick { Off, Hide, Show };
+    LoopPick loopPick_ = LoopPick::Off;
+    uint32_t loopPreviewEdge_ = ~0u;
+    uint64_t loopPreviewKey_ = ~0ull;
+    std::vector<uint32_t> loopPreview_; // the triangles a click would take
+    void edgeLoopAction(bool show);
+    bool loopEdgeAt(float x, float y, bool show, uint32_t& edge); // false off the model
+    bool loopPickMouseDown(float x, float y, SDL_Keymod mod);    // true if it took the click
+    void drawLoopPickPreview();
     std::vector<glm::vec3> guidePath_; // the curve being drawn (points on the surface)
     float guidePathLast_[2] = {0.0f, 0.0f};
     float curvesStrength_ = 50.0f;     // Guide Strength 0-100 (QRemeshOptions::guideStrength x 100)
@@ -5245,6 +5257,8 @@ private:
     bool lifecycleRun();
     std::atomic<uint32_t> lifecyclePending_{0}; // what a watcher saw that the loop still has to do
     bool lifecycleWatching_ = false;
+    std::atomic<bool> backgroundSaved_{false}; // the background save is done and nothing ran since
+    void endBySystem();                        // Android destroyed the window: save for the next start, end the process
     bool windowHidden_ = false;  // the iPad's window is minimised or has no pixels: no frames either (WindowVisibility.h)
     void windowVisibilityEvent(const SDL_Event& event); // (iOS: minimised, hidden or no pixels)
     bool saveForBackground();    // the sculpt and the preferences, now (DID_ENTER_BACKGROUND, a minimised window); false: unsaved work is in no file
