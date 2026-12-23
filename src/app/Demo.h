@@ -189,6 +189,10 @@ private:
 
     // World -> screen in window coordinates.
     ImVec2 project(const glm::vec3& p) const;
+    // The active Part's on-screen bounds; after aim_keep on, the ones it had then (a stroke raises the model, and its bounds with it).
+    void modelBox(ImVec2& lo, ImVec2& hi) const;
+    bool aimKept_ = false;
+    ImVec2 aimLo_{0, 0}, aimHi_{0, 0};
     // A point on the model, given as a fraction of its on-screen bounds (nudged until it hits the surface).
     ImVec2 onModel(float u, float v) const;
 
@@ -319,6 +323,7 @@ private:
     static constexpr SDL_MouseID kDriverMouse = 7; // the driver's own mouse device
     // `snapshot` saves the active mesh; moved* values compare against it. `remember` keeps values for $NAME.
     std::vector<glm::vec3> basePositions_, baseNormals_;
+    bool quitAsked_ = false; // app_ask_quit: the app would have closed
     std::vector<uint8_t> baseTexels_; // (snapshot: the texture's texels, for texture_changed)
     std::vector<int16_t> baseMicro_; // (snapshot: the micro level's grid, for micro_moved)
     std::map<std::string, double> remembered_;

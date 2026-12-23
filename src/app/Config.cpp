@@ -281,6 +281,7 @@ Json toJson(const UiPrefs& p) {
     j.set("preview2027Calm", p.preview2027Calm);
     j.set("preview2027ShelvesBefore", double(p.preview2027ShelvesBefore));
     j.set("fastBigBrushes", p.fastBigBrushes);
+    j.set("fastBigBrushesOff", p.fastBigBrushesOff);
     j.set("perfTrial", perfFlagsToJson(p.perfTrial));
     j.set("perfRolledBack", perfFlagsToJson(p.perfRolledBack));
     j.set("perfSessionAsleep", p.perfSessionAsleep);
@@ -510,6 +511,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.preview2027Calm = j["preview2027Calm"].asBool(p.preview2027Calm);
     p.preview2027ShelvesBefore = std::clamp(int(j["preview2027ShelvesBefore"].asNumber(double(p.preview2027ShelvesBefore))), -1, 15);
     p.fastBigBrushes = j["fastBigBrushes"].asBool(p.fastBigBrushes);
+    p.fastBigBrushesOff = j["fastBigBrushesOff"].asBool(p.fastBigBrushesOff);
     p.perfTrial = perfFlagsFromJson(j["perfTrial"]);
     p.perfRolledBack = perfFlagsFromJson(j["perfRolledBack"]);
     p.perfSessionAsleep = j["perfSessionAsleep"].asBool(false);

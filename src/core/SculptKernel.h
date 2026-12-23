@@ -10,8 +10,15 @@
 
 #include <glm/glm.hpp>
 
+#include <vector>
+
 #include <algorithm>
 #include <cmath>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#elif defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 
 namespace sf {
 
@@ -35,6 +42,36 @@ struct PlaneKernel {
     bool invert = false, viewFalloff = false;
 
     static glm::vec3 flat(const glm::vec3& v, const glm::vec3& n) { return v - n * glm::dot(v, n); } // onto the plane
+
+    // A dab's frame on the surface from the sums over the points it reaches, each weighed by the falloff there (w): the sum of
+    // normal * w, of position * w, and of w (> 0). Whatever the points are (every vertex, an even sample of them, a coarser
+    // level's points weighed by the vertices each stands for), the frame is made from their sums here.
+    static void frameFromSums(const glm::dvec3& normalSum, const glm::dvec3& centerSum, double weight, const glm::vec3& viewDir,
+                              glm::vec3& areaNormal, glm::vec3& areaCenter) {
+        areaNormal = glm::vec3(normalSum), areaCenter = glm::vec3(centerSum);
+        areaCenter /= float(weight);
+        const float nlen = glm::length(areaNormal);
+        areaNormal = nlen > 1e-12f ? areaNormal / nlen : -viewDir;
+    }
+    // The kernel of one dab with that frame: strength x pressure, the sign, the stroke's direction. The dab-by-dab path, the fused
+    // batches and anything that shows a dab before it is solved make theirs here, so they are one formula.
+    static PlaneKernel forDab(BrushType type, const DabParams& p, const glm::vec3& areaNormal, const glm::vec3& areaCenter) {
+        PlaneKernel k;
+        k.type = type;
+        k.center = p.center;
+        k.viewDir = p.viewDir;
+        k.areaNormal = areaNormal;
+        k.areaCenter = areaCenter;
+        const float strokeLen = glm::length(p.strokeDelta);
+        k.strokeDir = strokeLen > 1e-12f ? p.strokeDelta / strokeLen : glm::vec3(0.0f);
+        k.r = p.radius;
+        k.s = std::clamp(p.strength, 0.0f, 1.0f) * std::clamp(p.pressure, 0.0f, 1.0f);
+        k.sign = p.invert ? -1.0f : 1.0f;
+        k.focal = p.focal;
+        k.invert = p.invert;
+        k.viewFalloff = p.viewFalloff;
+        return k;
+    }
 
     // Clay's plane: `standoff` (r * 0.05 * s) above the area's centre, but never below the surface under the cursor,
     // and the factor `k` its pull gets. On a form that curves away faster than the plane stands off (a big brush on a
@@ -190,6 +227,96 @@ struct PlaneKernel {
         const float len = glm::length(m);
         return len > 1e-20f && glm::dot(m, n) > 0.0f ? m / len : n;
     }
+    // Four vertices at once through the SAME operations in the same order as offsetAndNormal, so every result has its bits (the build
+    // has no fused multiply-adds, and a vector's square root and division round as the scalar ones do): the big dab's loop spends
+    // most of its arithmetic here. For the brushes and settings wide4() names; the others go one by one.
+    bool wide4() const { return (type == BrushType::Standard || type == BrushType::Clay) && focal == 0.0f && kHasWide4; }
+#if (defined(__GNUC__) || defined(__clang__)) && (defined(__SSE2__) || defined(__aarch64__))
+    static constexpr bool kHasWide4 = true;
+    typedef float F4 __attribute__((vector_size(16)));
+    typedef int I4 __attribute__((vector_size(16)));
+    struct V4 {
+        F4 x, y, z;
+    };
+    static F4 all4(float v) { return F4{v, v, v, v}; }
+    static F4 root4(F4 v) {
+#if defined(__SSE2__)
+        return (F4)_mm_sqrt_ps((__m128)v);
+#else
+        return (F4)vsqrtq_f32((float32x4_t)v);
+#endif
+    }
+    static F4 dot4(const V4& a, const V4& b) { return a.x * b.x + a.y * b.y + a.z * b.z; } // (as glm: (x + y) + z)
+    static V4 cross4(const V4& a, const V4& b) { return {a.y * b.z - b.y * a.z, a.z * b.x - b.z * a.x, a.x * b.y - b.x * a.y}; } // (as glm)
+    static V4 pick4(I4 m, const V4& a, const V4& b) { return {m ? a.x : b.x, m ? a.y : b.y, m ? a.z : b.z}; }
+    void offsetAndNormal4(const glm::vec3* x[4], const glm::vec3* n[4], glm::vec3* nOut[4], glm::vec3* d[4]) const {
+        const V4 X{F4{x[0]->x, x[1]->x, x[2]->x, x[3]->x}, F4{x[0]->y, x[1]->y, x[2]->y, x[3]->y}, F4{x[0]->z, x[1]->z, x[2]->z, x[3]->z}};
+        const V4 N{F4{n[0]->x, n[1]->x, n[2]->x, n[3]->x}, F4{n[0]->y, n[1]->y, n[2]->y, n[3]->y}, F4{n[0]->z, n[1]->z, n[2]->z, n[3]->z}};
+        const F4 zero = all4(0.0f), one = all4(1.0f);
+        const V4 A{all4(areaNormal.x), all4(areaNormal.y), all4(areaNormal.z)};
+        // tangents(): t1 = normalize(|n.x| < 0.9 ? cross(n, (1,0,0)) : cross(n, (0,1,0))), t2 = cross(n, t1).
+        const V4 ex{one, zero, zero}, ey{zero, one, zero};
+        const I4 useX = (N.x < all4(0.9f)) & (N.x > all4(-0.9f));
+        const V4 c = pick4(useX, cross4(N, ex), cross4(N, ey));
+        const F4 inv = one / root4(dot4(c, c));
+        V4 t1{c.x * inv, c.y * inv, c.z * inv};
+        V4 t2 = cross4(N, t1);
+        // offsetAndCarry().
+        const V4 o{X.x - all4(center.x), X.y - all4(center.y), X.z - all4(center.z)};
+        const F4 dist2 = dot4(o, o);
+        const I4 outside = dist2 >= all4(r * r);
+        const F4 dist = root4(dist2);
+        const F4 t = one - dist / all4(r);
+        const F4 g = t; // (focal == 0)
+        const F4 f = g * g * (all4(3.0f) - all4(2.0f) * g);
+        const F4 slopeIn = all4(-6.0f) * g * (one - g) * one / all4(r);
+        const I4 away = dist > all4(1e-12f);
+        const F4 slope = away ? slopeIn : zero;
+        const F4 sd = slope / dist;
+        const V4 grad = pick4(away, V4{o.x * sd, o.y * sd, o.z * sd}, V4{zero, zero, zero});
+        V4 D{zero, zero, zero};
+        const F4 gf1 = dot4(grad, t1), gf2 = dot4(grad, t2);
+        if (type == BrushType::Standard) {
+            const float amount = sign * s * r * 0.06f;
+            const F4 w = all4(amount) * f;
+            D = {A.x * w, A.y * w, A.z * w};
+            const F4 w1 = all4(amount) * gf1, w2 = all4(amount) * gf2;
+            t1 = {t1.x + A.x * w1, t1.y + A.y * w1, t1.z + A.z * w1};
+            t2 = {t2.x + A.x * w2, t2.y + A.y * w2, t2.z + A.z * w2};
+        } else { // Clay
+            float k;
+            const glm::vec3 planePoint = clayPlane(k);
+            const V4 rel{X.x - all4(planePoint.x), X.y - all4(planePoint.y), X.z - all4(planePoint.z)};
+            const F4 h = dot4(rel, A);
+            const I4 below = all4(sign) * h < zero;
+            const V4 minusA{-A.x, -A.y, -A.z};
+            const F4 w = h * f * all4(clayPull(s)) * all4(k);
+            D = pick4(below, V4{minusA.x * w, minusA.y * w, minusA.z * w}, V4{zero, zero, zero});
+            const F4 pull = all4(clayPull(s) * k);
+            const F4 w1 = pull * (f * dot4(A, t1) + h * gf1), w2 = pull * (f * dot4(A, t2) + h * gf2);
+            const V4 c1 = pick4(below, V4{minusA.x * w1, minusA.y * w1, minusA.z * w1}, V4{zero, zero, zero});
+            const V4 c2 = pick4(below, V4{minusA.x * w2, minusA.y * w2, minusA.z * w2}, V4{zero, zero, zero});
+            t1 = {t1.x + c1.x, t1.y + c1.y, t1.z + c1.z};
+            t2 = {t2.x + c2.x, t2.y + c2.y, t2.z + c2.z};
+        }
+        // carriedNormal().
+        const V4 m = cross4(t1, t2);
+        const F4 len = root4(dot4(m, m));
+        const I4 turned = (len > all4(1e-20f)) & (dot4(m, N) > zero);
+        V4 out = pick4(turned, V4{m.x / len, m.y / len, m.z / len}, N);
+        out = pick4(outside, N, out);
+        D = pick4(outside, V4{zero, zero, zero}, D);
+        for (int i = 0; i < 4; ++i) {
+            *nOut[i] = glm::vec3(out.x[i], out.y[i], out.z[i]);
+            *d[i] = glm::vec3(D.x[i], D.y[i], D.z[i]);
+        }
+    }
+#else
+    static constexpr bool kHasWide4 = false;
+    void offsetAndNormal4(const glm::vec3* x[4], const glm::vec3* n[4], glm::vec3* nOut[4], glm::vec3* d[4]) const {
+        for (int i = 0; i < 4; ++i) *nOut[i] = offsetAndNormal(*x[i], *n[i], 1.0f, *d[i]);
+    }
+#endif
     // One dab: the offset at x and the normal n after it (offsetAndCarry with fresh tangents).
     glm::vec3 offsetAndNormal(const glm::vec3& x, const glm::vec3& n, float k, glm::vec3& d) const {
         glm::vec3 t1, t2;
@@ -198,5 +325,10 @@ struct PlaneKernel {
         return carriedNormal(t1, t2, n);
     }
 };
+
+// (Tests.) Every pairing of these positions and normals, mixed four to a group so the lanes take different branches: how many
+// come out of offsetAndNormal4 with other bits than offsetAndNormal's. Compiled with the brushes (core/Sculpt.cpp), so under the
+// build's float rules whatever the caller's are.
+size_t wideKernelMismatches(const PlaneKernel& k, const std::vector<glm::vec3>& xs, const std::vector<glm::vec3>& ns);
 
 } // namespace sf

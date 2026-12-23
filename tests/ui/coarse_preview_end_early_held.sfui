@@ -1,0 +1,48 @@
+# cold
+# coarse_preview_end_early with a second stroke pressed meanwhile, shown and not yet solved: a save ends both, and each comes out, to the bit,
+# as it does when it is given its time. (Environment: CMakeLists.txt.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 60
+click "Standard##brush.standard"
+brush_size 80
+wait_real 1
+wait_idle 60
+aim_keep on
+
+remember undo_steps before
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+stroke 0.35 0.62 0.62 0.36 0.8 hold
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value undo_steps == $before+2
+snapshot
+key ctrl+z
+wait_idle 60
+key ctrl+z
+wait_idle 60
+expect_value undo_steps == $before
+expect_value moved_max > 0
+
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+stroke 0.35 0.62 0.62 0.36 0.8 hold
+release
+expect_value stroke_draining == 1
+expect_value pointer_held == 1
+expect_value dabs_waiting >= 16
+run save_project path=sf_ui_end_early.sfproj
+expect_value stroke_draining == 0
+expect_value pointer_held == 0
+expect_value dabs_waiting == 0
+wait_idle 60
+expect_value undo_steps == $before+2
+expect_value moved_max == 0
+expect_value view_stale < 0.05

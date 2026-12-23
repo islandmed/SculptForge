@@ -1,5 +1,6 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/TraceSpans.h"
 #include "render/Renderer.h"
 #include "render/MicroRenderer.h"
 
@@ -1909,6 +1910,7 @@ size_t Renderer::gpuBytes() const {
 }
 
 void Renderer::shutdown() {
+    closeStrokePreview();
     screenPass_.release();
     occlusion_.release();
     stillRelease();
@@ -3762,7 +3764,8 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
     }
     if (coarseLod_ && !s.remeshing && !s.coarseTried && !s.outOfMemory && s.drawnTriangles > (lodBudget_ ? lodBudget_ : triangleBudget(RenderSettings())))
         buildCoarse(s, mesh);
-    if (s.coarse && !s.coarsePending.empty() && !s.coarseEdited && !stroking_) updateCoarse(s, mesh); // (the stroke is over)
+    if (s.coarse && !s.coarsePending.empty() && !s.coarseEdited && !stroking_ && !(coarsePreview_.active() && s.id == previewId_))
+        updateCoarse(s, mesh); // (the stroke is over, and no waiting one is shown on them)
     s.coarseEdited = false;
     if (s.coarse) syncCoarseGroups(s, mesh);
     if (syncLog) proxyMs = lapMs(lap);
@@ -5022,21 +5025,27 @@ void Renderer::cull(const MeshSlot& s, const CullView& frame, bool proxy) {
 // closed (render/Clusters.h). Clusters an edit moved draw in full until updated (their seams may gap until then).
 void Renderer::cullCoarse(const MeshSlot& s, const CullView& frame, size_t budget, bool proxy) {
     cull(s, frame, false); // (the visible clusters, in full)
+    const bool preview = coarsePreview_.active() && s.id == previewId_ && s.coarse.get() == previewLevels_;
+    if (preview) { // (every cluster: their bounds stay as before the stroke until its end, so what faces the viewer now may not have then)
+        drawClusters_.clear();
+        for (uint32_t c = 0; c < s.drawCount.size(); ++c)
+            if (s.drawCount[c] > 0) drawClusters_.push_back(c);
+    }
     coarseClusters_.clear();
     coarseLevel_.clear();
     size_t full = 0;
     for (uint32_t c : drawClusters_) full += size_t(s.drawCount[c]) / 3;
-    if (full <= budget) return;
+    if (full <= budget && !preview) return;
     // (clusters facing away stay out: the coarse ones go to the GPU's culling as the full ones)
     const CoarseLevels& L = *s.coarse;
-    const int pick = coarsePickLevel(L, drawClusters_, s.coarseDirty, budget);
+    const int pick = preview ? coarsePreview_.level() : coarsePickLevel(L, drawClusters_, s.coarseDirty, budget);
     if (pick < 0) { // (a visible cluster has no level: no coarse one beside it, the motion proxy while the view moves)
         if (proxy) cull(s, frame, true);
         return;
     }
     size_t kept = 0;
     for (uint32_t c : drawClusters_) {
-        if (s.coarseDirty[c] || L.clusters[c].levels <= pick) {
+        if ((s.coarseDirty[c] && !preview) || L.clusters[c].levels <= pick) { // (a preview: the points show the edit)
             drawClusters_[kept++] = c;
         } else {
             coarseClusters_.push_back(c);
@@ -5180,6 +5189,7 @@ void Renderer::buildCoarse(MeshSlot& s, const Mesh& mesh) {
             std::unique_ptr<CoarseLevels> levels;
             try {
                 levels = std::make_unique<CoarseLevels>(buildCoarseLevels(*copy, order));
+                if (CoarsePreview::wanted()) CoarsePreview::prepare(*levels);
                 levels->buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
                 levels->copyMs = copyMs;
             } catch (const std::bad_alloc&) {
@@ -5194,6 +5204,7 @@ void Renderer::buildCoarse(MeshSlot& s, const Mesh& mesh) {
     s.coarseTried = true;
     const auto start = std::chrono::steady_clock::now();
     auto levels = std::make_unique<CoarseLevels>(buildCoarseLevels(mesh, s.order));
+    if (CoarsePreview::wanted()) CoarsePreview::prepare(*levels);
     installCoarse(s, std::move(levels), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
 }
 
@@ -5233,6 +5244,179 @@ void Renderer::installCoarse(MeshSlot& s, std::unique_ptr<CoarseLevels> levels, 
                      double(s.coarse->positions.size() * sizeof(PackedVertex) + indexCount * 4) / 1048576.0, first, coarsest,
                      s.order.triangleCount());
     }
+}
+
+void Renderer::dropCoarseLevels() {
+    for (MeshSlot& s : slots_) s.coarse.reset(), s.coarseTried = false, s.coarseDirty.clear(), s.coarsePending.clear();
+}
+
+Renderer::MeshSlot* Renderer::previewSlot() {
+    if (!coarsePreview_.active()) return nullptr;
+    for (MeshSlot& s : slots_)
+        if (s.id == previewId_ && s.coarse && s.coarse.get() == previewLevels_) return &s;
+    closeStrokePreview(); // (a new layout, the Part gone)
+    return nullptr;
+}
+
+bool Renderer::beginStrokePreview(uint32_t id, const RenderSettings& settings) {
+    closeStrokePreview();
+    previewLast_.clear();
+    static const bool log = std::getenv("SF_COARSE_LOG") != nullptr;
+    for (MeshSlot& s : slots_) {
+        if (s.id != id) continue;
+        if (!coarseLod_ || !s.coarse || !s.coarsePending.empty() || settings.fullDetail || settings.wireframe || s.anyHidden || !s.patches.empty() ||
+            !s.coarse->mask.empty() || s.coarse->clusters.size() != s.drawCount.size()) {
+            if (log) std::fprintf(stderr, "coarse preview: not here (levels %d, pending %zu)\n", int(s.coarse != nullptr), s.coarsePending.size());
+            return false;
+        }
+        size_t triangles = 0;
+        for (const CoarseLevels::Lod& l : s.coarse->clusters)
+            if (l.levels > 0) triangles += l.count[0] / 3;
+        RenderSettings rest = settings;
+        rest.motionProxy = false;
+        // (level 0 only: the next one is too coarse, nightly_coarse_points_per_dab. About half its triangles face away and are never drawn.)
+        if (triangles == 0 || triangles > 2 * triangleBudget(rest)) {
+            if (log) std::fprintf(stderr, "coarse preview: level 0 has %zu triangles, budget %zu\n", triangles, triangleBudget(rest));
+            return false;
+        }
+        coarsePreview_.begin(*s.coarse, 0);
+        previewId_ = id, previewLevels_ = s.coarse.get(), previewHold_ = s.coarse, previewGrid_ = s.grid;
+        return coarsePreview_.active();
+    }
+    return false;
+}
+
+size_t Renderer::strokePreviewReach(const glm::vec3& center, float radius) {
+    previewWorker_.wait();
+    if (!coarsePreview_.active()) return 0;
+    size_t n = 0;
+    const auto shown = coarsePreview_.shown();
+    for (size_t k = 0; k < shown.size(); ++k)
+        if (const glm::vec3 o = shown[k] - center; glm::dot(o, o) < radius * radius) n += previewLevels_->weight[coarsePreview_.base() + k];
+    return n;
+}
+
+void Renderer::postStrokePreview(std::function<std::optional<PreviewDab>(CoarsePreview&)> job) {
+    const MeshSlot* s = previewSlot();
+    if (!s) return;
+    previewWorker_.post([this, grid = s->grid, job = std::move(job)] {
+        if (std::optional<PreviewDab> d = job(coarsePreview_)) previewDone_.push_back(std::move(*d));
+        if (previewWorker_.more()) { // (behind the pen: the points in one piece for all of them, not once a dab)
+            std::lock_guard<std::mutex> lock(previewMutex_);
+            if (!previewOut_.empty()) return;
+        }
+        packStrokePreview(grid);
+    });
+}
+
+void Renderer::packStrokePreview(const PositionGrid& grid) {
+    const auto start = std::chrono::steady_clock::now();
+    PreviewChunk out;
+    {
+        std::lock_guard<std::mutex> lock(previewMutex_);
+        if (!previewSpare_.empty()) out = std::move(previewSpare_.back()), previewSpare_.pop_back();
+    }
+    out.grid = grid;
+    out.dabs = std::exchange(previewDone_, {});
+    const auto shown = coarsePreview_.shown(), normals = coarsePreview_.shownNormals();
+    coarsePreview_.takeChanged(out.runs);
+    const double sortMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    if (grid.origin != previewGrid_.origin || grid.step != previewGrid_.step) { // (the solver's upload brought a new grid)
+        out.runs.assign(1, {0u, uint32_t(shown.size())});
+        previewGrid_ = grid;
+    }
+    size_t n = 0;
+    for (const auto& [b, e] : out.runs) n += e - b;
+    out.vertices.resize(n);
+    PackedVertex* at = out.vertices.data();
+    for (const auto& [b, e] : out.runs)
+        for (uint32_t k = b; k < e; ++k) packVertex(grid, shown[k], normals[k], 0.0f, *at++);
+    out.packMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    if (std::getenv("SF_COARSE_LOG")) SDL_Log("split pack: %zu dabs, sort %.2f, all %.2f ms, %zu points of %zu, %zu runs", out.dabs.size(), sortMs, out.packMs, n, shown.size(), out.runs.size());
+    std::lock_guard<std::mutex> lock(previewMutex_);
+    previewOut_.push_back(std::move(out));
+}
+
+// With a limit: no pack is begun after it (one always goes, so a new grid's whole pack is never put off); the rest stays, in order.
+Renderer::PreviewTaken Renderer::takeStrokePreview(std::vector<PreviewDab>& dabs, double limitSeconds) {
+    PreviewTaken taken;
+    MeshSlot* s = previewSlot();
+    if (!s) return taken;
+    std::vector<PreviewChunk> chunks;
+    {
+        spans::Span sp("M.lockPreview");
+        std::lock_guard<std::mutex> lock(previewMutex_);
+        chunks.swap(previewOut_);
+    }
+    if (chunks.empty()) return taken;
+    if (const PositionGrid& g = chunks.back().grid; g.origin != s->grid.origin || g.step != s->grid.step) { // (packed before a new grid came)
+        previewWorker_.wait();
+        try {
+            packStrokePreview(s->grid); // (every point)
+            std::lock_guard<std::mutex> lock(previewMutex_);
+            for (PreviewChunk& c : previewOut_) chunks.push_back(std::move(c));
+            previewOut_.clear();
+        } catch (const std::bad_alloc&) {
+            previewWorker_.fail(); // (strokePreviewStands says so: the stroke goes on on today's path)
+            return taken;
+        }
+    }
+    const auto sending = std::chrono::steady_clock::now();
+    size_t sent = 0;
+    size_t sendCalls = 0;
+    spans::Span sendSpan("M.previewSubData"); // (value: how many glBufferSubData calls)
+    gl::BindBuffer(GL_ARRAY_BUFFER, s->coarseVertices);
+    for (; sent < chunks.size(); ++sent) {
+        if (taken.bytes > 0 && limitSeconds > 0.0 && std::chrono::duration<double>(std::chrono::steady_clock::now() - sending).count() >= limitSeconds) break;
+        PreviewChunk& c = chunks[sent];
+        sendCalls += c.runs.size();
+        if (c.grid.origin == s->grid.origin && c.grid.step == s->grid.step) {
+            const PackedVertex* from = c.vertices.data();
+            for (const auto& [b, e] : c.runs) {
+                gl::BufferSubData(GL_ARRAY_BUFFER, GLintptr(size_t(coarsePreview_.base() + b) * sizeof(PackedVertex)), GLsizeiptr(size_t(e - b) * sizeof(PackedVertex)), from);
+                from += e - b;
+            }
+            taken.bytes += c.vertices.size() * sizeof(PackedVertex);
+        }
+        taken.packMs += c.packMs;
+        dabs.insert(dabs.end(), std::make_move_iterator(c.dabs.begin()), std::make_move_iterator(c.dabs.end()));
+        c.dabs.clear();
+    }
+    if (std::getenv("SF_COARSE_LOG")) SDL_Log("split send: %zu packs, %zu calls, %zu bytes, %.2f ms on the main thread", sent, sendCalls, taken.bytes, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - sending).count());
+    gl::BindBuffer(GL_ARRAY_BUFFER, 0);
+    sendSpan.value = double(sendCalls);
+    sendSpan.end();
+    std::lock_guard<std::mutex> lock(previewMutex_);
+    previewOut_.insert(previewOut_.begin(), std::make_move_iterator(chunks.begin() + std::ptrdiff_t(sent)), std::make_move_iterator(chunks.end()));
+    for (size_t i = 0; i < sent && previewSpare_.size() < 2; ++i) previewSpare_.push_back(std::move(chunks[i]));
+    return taken;
+}
+
+// The thread idle, nothing left of the preview.
+void Renderer::closeStrokePreview() {
+    previewWorker_.reset();
+    coarsePreview_.end();
+    previewHold_.reset();
+    previewDone_.clear();
+    std::lock_guard<std::mutex> lock(previewMutex_);
+    previewOut_.clear();
+    previewSpare_.clear();
+}
+
+void Renderer::endStrokePreview(float pixel) {
+    if (!coarsePreview_.active()) return;
+    previewWorker_.cancel();
+    if (MeshSlot* s = previewSlot()) {
+        if (std::getenv("SF_COARSE_LOG")) {
+            previewLast_.assign(coarsePreview_.shown().begin(), coarsePreview_.shown().end());
+            previewLastBase_ = coarsePreview_.base();
+            previewPixel_ = pixel;
+        }
+        // (back to the levels' own points; the clusters the stroke moved draw in full until updateCoarse has brought them up to date)
+        uploadCoarsePoints(*s);
+        gl::BindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+    closeStrokePreview();
 }
 
 // The cells' points, packed on the mesh's position grid (whole: a few MB).
@@ -5393,10 +5577,26 @@ void Renderer::updateCoarse(MeshSlot& s, const Mesh& mesh) {
     gl::BindVertexArray(0);
     gl::BindBuffer(GL_ARRAY_BUFFER, 0);
     for (uint32_t c : s.coarsePending) s.coarseDirty[c] = 0;
+    if (!previewLast_.empty() && s.coarse.get() == previewLevels_) { // how far the preview was from the solver's surface as the stroke ended
+        std::vector<float> off;
+        for (size_t k = 0; k < previewLast_.size(); ++k)
+            if (const float d = glm::distance(previewLast_[k], s.coarse->positions[previewLastBase_ + k]); d > 0.0f) off.push_back(d / std::max(previewPixel_, 1e-20f));
+        std::sort(off.begin(), off.end());
+        if (!off.empty())
+            std::fprintf(stderr, "coarse preview: against the exact surface, %zu points differ: median %.3f px, p99 %.3f, worst %.3f\n", off.size(),
+                         double(off[off.size() / 2]), double(off[off.size() * 99 / 100]), double(off.back()));
+        previewLast_.clear();
+    }
     if (std::getenv("SF_COARSE_LOG"))
         std::fprintf(stderr, "coarse lod: %zu clusters, %zu points updated in %.1f ms\n", s.coarsePending.size(), changed.size(),
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     s.coarsePending.clear();
+}
+
+void Renderer::settleCoarse(uint32_t id, const Mesh& mesh) {
+    if (coarsePreview_.active()) return;
+    for (MeshSlot& s : slots_)
+        if (s.id == id && s.coarse && !s.coarsePending.empty()) updateCoarse(s, mesh), s.coarseEdited = false;
 }
 
 void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings) {
@@ -5648,11 +5848,15 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     const bool liveMove = active && s.id == ghostId_ && !ghost_.empty() && ghost_.kind == GhostKind::Move;
     bool coarse = coarseLod_ && coarseAllowed && s.coarse && s.coarse->clusters.size() == s.drawCount.size() &&
                   s.coarsePending.empty() && !settings.fullDetail && !liveMove && (settings.motionProxy || s.drawnTriangles > budget);
+    // A stroke shown on the coarse level (beginStrokePreview): that level, whatever the frame could hold, until the stroke ends.
+    const bool strokePreview = coarsePreview_.active() && s.id == previewId_ && s.coarse && s.coarse.get() == previewLevels_ && coarseAllowed &&
+                               s.coarse->clusters.size() == s.drawCount.size();
+    if (strokePreview) coarse = true;
     // At rest the real detail, if one full frame fits the still-frame budget (a single slow frame is fine).
     if (static const bool log = std::getenv("SF_COARSE_LOG") != nullptr; log && coarse)
         std::fprintf(stderr, "coarse lod: still %.2f s, moving %d, stroking %d, pending %zu, per triangle %.3g ms\n", settings.stillSeconds,
                      int(settings.motionProxy), int(settings.stroking), s.coarsePending.size(), gpuMsPerTriangle_);
-    if (coarse && s.coarsePending.empty()) { // (a stroke with the view still decides as at rest: coarseDraw, gh#184)
+    if (coarse && !strokePreview && s.coarsePending.empty()) { // (a stroke with the view still decides as at rest: coarseDraw, gh#184)
         CoarseFrame f;
         f.moving = settings.motionProxy;
         f.stroking = settings.stroking;
@@ -5873,7 +6077,6 @@ void Renderer::setGhostUniforms(const MeshProgram& p) {
 bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, const float* curvature) {
     out.id = id;
     out.ready = false;
-    out.data.clear();
     out.packed = 0;
     out.staged = false;
     out.ranges.clear();
@@ -5894,7 +6097,9 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
         s.hasColors != (nv > 0 && mesh.colors.size() == nv) || s.hasMask != (nv > 0 && mesh.mask.size() == nv))
         return false;
     std::vector<std::pair<uint32_t, uint32_t>> runs;
+    spans::Span sp("P.dirtyRuns");
     s.order.dirtyRuns(mesh, runs);
+    sp.next("P.buffers");
     if (runs.empty()) {
         out.ready = true;
         return true;
@@ -5905,8 +6110,10 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
     const size_t nb = (ns + UploadOrder::kBlock - 1) / UploadOrder::kBlock;
     const std::span<const uint32_t> order = s.order.fromGpu();
     s.blockHash.resize(nb * 2, 0);
-    out.blockChanged.assign(nb, 0);
-    out.blockMoved.assign(nb, 0);
+    out.blockChanged.resize(nb);
+    out.blockMoved.resize(nb);
+    out.blockHashes.resize(nb * 2);
+    out.blockBoxes.resize(nb);
     // Pieces of a few thousand slots packed in parallel, each at its offset in `data`.
     constexpr uint32_t kPiece = 2048;
     struct Piece {
@@ -5925,12 +6132,12 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
             }
         out.staged = out.stagingPtr && total <= out.stagingCap;
         out.packed = total;
-        out.data.resize(out.staged ? 0 : total);
+        if (!out.staged) out.reserve(total);
     };
     cut();
     std::atomic<bool> outside{false};
-    std::vector<uint64_t> hashes(nb * 2, 0); // (written per block, then compared: a failed prepare keeps the old)
-    std::vector<AABB> boxes(nb);
+    uint64_t* const hashes = out.blockHashes.data(); // (written per block, then compared: a failed prepare keeps the old)
+    AABB* const boxes = out.blockBoxes.data();
     s.blockBox.resize(nb);
     PositionGrid grid = s.grid;
     bool everything = false;
@@ -5978,7 +6185,10 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
         }
     }, 1, 2);
     };
+    sp.next("P.pack");
+    sp.value = double(out.packed);
     pack();
+    sp.next("P.ranges");
     if (outside.load()) {
         // A vertex left the position grid: a new one round the mesh, and every vertex packed again, here on this
         // thread (the GL thread keeps drawing with the old grid and data until the commit swaps both; the
@@ -6011,6 +6221,7 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
             }
             b = e;
         }
+    sp.next("P.bounds");
     // The clusters with a block that moved, and their culling bounds.
     for (const auto& [b, e] : runs)
         for (uint32_t g = b >> UploadOrder::kBlockShift; g < (e + UploadOrder::kBlock - 1) >> UploadOrder::kBlockShift; ++g) {
@@ -6068,7 +6279,7 @@ void Renderer::commitStrokeUpload(StrokeUpload& up) {
         gl::BindBuffer(GL_ARRAY_BUFFER, s.vertexBuffer);
         for (const StrokeUpload::Range& r : up.ranges)
             gl::BufferSubData(GL_ARRAY_BUFFER, GLintptr(size_t(r.begin) * sizeof(PackedVertex)),
-                              GLsizeiptr(size_t(r.end - r.begin) * sizeof(PackedVertex)), up.data.data() + r.offset);
+                              GLsizeiptr(size_t(r.end - r.begin) * sizeof(PackedVertex)), up.data.get() + r.offset);
         gl::BindBuffer(GL_ARRAY_BUFFER, 0);
     }
     if (!up.movedClusters.empty()) {

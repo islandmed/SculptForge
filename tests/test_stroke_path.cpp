@@ -171,6 +171,36 @@ TEST(dab_queue_keeps_order_and_thins_from_the_old_end) {
     CHECK(near(newest, 99.0f)); // the newest dab always stays
 }
 
+TEST(dab_queue_numbers_say_which_dabs_have_been_taken_or_dropped) {
+    // What a preview waits for (Renderer::StrokeUpload::lastDab): never a number a waiting dab has, else a surface point would go back to
+    // before that dab and forward again when it is run.
+    DabQueue q;
+    CHECK(q.taken() == 0 && q.given() == 0);
+    for (int i = 0; i < 9; ++i) q.push({float(i), 0.0f});
+    CHECK(q.given() == 9 && q.taken() == 0); // all wait
+    CHECK(q.pop().number == 1 && q.taken() == 1);
+    // Nothing taken since (an empty or a catch-up batch while dabs wait): the same number, not the last one given.
+    CHECK(q.taken() == 1);
+    const size_t dropped = q.thin(3); // 2..9 waiting: every second one goes, the oldest first
+    CHECK(dropped > 0 && q.items().front().number > 2);
+    CHECK(q.taken() == q.items().front().number - 1); // (the dropped ones before the first waiting count as passed)
+    uint64_t last = q.taken();
+    while (!q.empty()) {
+        const uint64_t n = q.pop().number;
+        CHECK(n > last && q.taken() >= n);
+        for (const PathDab& d : q.items()) CHECK(d.number > q.taken());
+        last = n;
+    }
+    CHECK(q.taken() == 9); // none waits: all of them
+    // The next stroke's go on from there, also after a stroke was thrown away with dabs waiting.
+    q.push({0.0f, 0.0f});
+    CHECK(q.items().front().number == 10 && q.taken() == 9);
+    q.clear();
+    CHECK(q.taken() == 10);
+    q.push({0.0f, 0.0f});
+    CHECK(q.pop().number == 11);
+}
+
 TEST(dab_queue_invariant_a_replayed_stroke_keeps_its_whole_path) {
     DabQueue q;
     q.keep(true);

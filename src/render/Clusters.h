@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <span>
+#include <memory>
 #include <vector>
 
 namespace sf {
@@ -81,6 +82,8 @@ bool clusterProxy(const Mesh& mesh, const UploadOrder& order, uint32_t c, size_t
 // cells (degenerate and repeated ones dropped) and its error, the farthest any of its vertices is from its cell's
 // point. Two clusters at one level share their cells' points: no cracks between them, so the renderer draws every
 // cluster at one level (levels side by side would leave gaps along the seams: a scan's clusters are ragged strips).
+struct PickSurface; // render/CoarsePreview.h
+
 struct CoarseLevels {
     static constexpr int kMaxLevels = 5;
     double buildMs = 0.0, copyMs = 0.0; // (a build on another thread: how long it took, and the copy it started from on the main thread; for SF_COARSE_LOG)
@@ -114,6 +117,7 @@ struct CoarseLevels {
     // when the mesh has face groups: the group colours a coarse level shows (a cell's triangles take the group of one of their
     // corners). Empty when not built (coarseGroups).
     std::vector<uint32_t> groups;
+    std::shared_ptr<PickSurface> pick; // level 0 to pick on, for the coarse preview (CoarsePreview::prepare); null: not made
     // The cell of point p at a level by its grid position (cell id into positions), or ~0u: none there at the build.
     uint32_t cellOf(const glm::vec3& p, int level) const;
 };

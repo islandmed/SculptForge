@@ -1,0 +1,86 @@
+# cold
+# A dab that hangs in a later group of a stroke the coarse preview has shown: the save gives up after its limit (3 s a batch here, a minute in the
+# app), writes nothing and says so, with the pen still down as with it lifted. Once the dab comes through, the next save has the whole stroke, to the
+# bit the one nothing held up. (Environment: CMakeLists.txt.)
+run ui_look look=classic layout=classic
+interactive_strokes on
+click "Standard##brush.standard"
+delete_file sf_ui_save_stuck.sfproj
+run new_sphere subdivisions=6
+camera 0 0
+key f
+wait_idle 60
+brush_size 80
+wait_real 1
+wait_idle 60
+aim_keep on
+remember undo_steps before
+drag_path 0.30 0.35 0.65 0.60 0.35 0.65 0.65 0.35 0.30 0.35 0.60 0.65 0.40 0.70 keep S=1.5
+mouse_move 0.45 0.65
+mouse_move 0.35 0.60
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value coarse_preview_on == 1
+expect_value coarse_preview_shown > 50
+snapshot
+key ctrl+z
+wait_idle 60
+expect_value moved_max > 0
+expect_value undo_steps == $before
+
+# The pen has lifted.
+dab_hang 50
+drag_path 0.30 0.35 0.65 0.60 0.35 0.65 0.65 0.35 0.30 0.35 0.60 0.65 0.40 0.70 keep S=1.5
+mouse_move 0.45 0.65
+mouse_move 0.35 0.60
+release
+expect_value coarse_preview_now == 1
+expect_value dabs_waiting >= 40
+run_fails save_project path=sf_ui_save_stuck.sfproj
+expect_status Not saved: the last stroke is not finished
+expect_value file_there:sf_ui_save_stuck.sfproj == 0
+expect_value dabs_waiting > 0
+dab_hang off
+wait_real 3
+run save_project path=sf_ui_save_stuck.sfproj
+wait_idle 60
+expect_value stroke_draining == 0
+expect_value undo_steps == $before+1
+expect_value moved_max == 0
+run open path=sf_ui_save_stuck.sfproj
+wait_idle 60
+expect_value moved_max < 0.0001
+
+delete_file sf_ui_save_stuck.sfproj
+run new_sphere subdivisions=6
+camera 0 0
+key f
+wait_idle 60
+brush_size 80
+wait_real 1
+wait_idle 60
+aim_keep on
+remember undo_steps before
+# The pen is still down, and goes on afterwards.
+dab_hang 50
+drag_path 0.30 0.35 0.65 0.60 0.35 0.65 0.65 0.35 0.30 0.35 0.60 0.65 0.40 0.70 keep S=1.5
+expect_value coarse_preview_now == 1
+expect_value dabs_waiting >= 40
+run_fails save_project path=sf_ui_save_stuck.sfproj
+expect_status Not saved: the last stroke is not finished
+expect_value file_there:sf_ui_save_stuck.sfproj == 0
+expect_value dabs_waiting > 0
+dab_hang off
+mouse_move 0.45 0.65
+mouse_move 0.35 0.60
+release
+wait_real 3
+run save_project path=sf_ui_save_stuck.sfproj
+wait_idle 60
+expect_value stroke_draining == 0
+expect_value undo_steps == $before+1
+expect_value moved_max == 0
+run open path=sf_ui_save_stuck.sfproj
+wait_idle 60
+expect_value moved_max < 0.0001

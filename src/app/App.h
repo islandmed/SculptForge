@@ -116,6 +116,7 @@
 #include <functional>
 #include <future>
 #include <initializer_list>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <map>
@@ -336,6 +337,8 @@ private:
     void strokeTo(float x, float y);
     // pressure < 0: strokePressure(). A Roll tile (core/RollStroke.h) is `roll`: its alpha turned by rollAngle, a whole tile.
     void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false, bool roll = false, float rollAngle = 0.0f);
+    std::atomic<int> testDabHang_{-1};    // a UI test's dab_hang: the dabs on the stroke thread until one hangs; 0: it hangs; -1: none does
+    std::atomic<int> testDabDelayMs_{-1}; // a UI test's dab_delay (-1: SF_DAB_DELAY_MS)
     void dabAt(const PathDab& d) { dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle); }
     void endStroke();
     // Dynamic topology (dynamic topology, core/Dyntopo.h): turns it on or off (not on a mesh with
@@ -581,6 +584,7 @@ private:
     double lastDabsQueued_ = 0.0; // when pumpStroke last handed the solver dabs (catch-up waits for a pause)
     std::vector<PathDab> strokeScratch_, rollScratch_;
     std::vector<glm::vec2>* strokeProbe_ = nullptr; // --measure-stroke: where each dab went (screen)
+    size_t strokeProbeSecond_ = 0; // how many of them were there when the second stroke began (SF_MEASURE_TWO)
     std::vector<float>* strokeRadiusProbe_ = nullptr; // ... and its brush radius (px)
     std::vector<uint8_t>* strokeHitProbe_ = nullptr; // ... and whether it reached the surface (Help > Benchmark: 0 = off the model)
     bool slowTextureHint_ = false;    // a 16K stroke cost over 100 ms a dab: Tool > Texture Image says what helps (once per session)
@@ -618,6 +622,7 @@ private:
         float facingAngle = 180.0f;
         AutoMask autoMask; // the brush's auto-masking (a copy: the solver thread's dabs point at it)
         bool mask = false, paint = false, sculpt = true, visible = true;
+        bool backfaceCulling = false; // the view's (a pick passes the faces turned away)
         bool faceGroup = false; // a Face group stroke: faceGroupId is the group (invert: it gives its border back)
         uint32_t faceGroupId = 0;
         AlphaOptions alphaOptions; // Follow stroke direction, Angle, Angle jitter, Scale / Position jitter (#76; Tile is the alpha's own)
@@ -630,6 +635,7 @@ private:
         Stencil stencil; // (a copy: its image is shared and never changes, so the solver thread can read it)
         const VectorDisplacement* vdm = nullptr;
         std::shared_ptr<const VectorDisplacement> vdmOwner; // (keeps the VDM alive for the batch)
+        bool operator==(const DabSettings&) const = default;
     };
     DabSettings dabSettings() const; // the live values (AsyncStroke.cpp)
     std::shared_ptr<const BrushAlpha> strokeAlpha_;   // this stroke's alpha and recipe (predictive strokes)
@@ -654,6 +660,9 @@ private:
     double strokeEndWorkMs_ = 0.0;     // the released stroke's end work (flush, upload packing, finishStrokeNow), not its dabs: the bench's release split
     bool predictiveStrokes() const;    // the preference (and its environment override)
     bool previewStrokes() const;       // the stroke's dabs draw the predictive preview (predictive, or SF_BG_GHOST)
+    bool coarsePreviewAllowed() const; // the one place that says whether strokes may have the coarse preview (AsyncStroke.cpp)
+    bool previewInGroups() const;      // how a stroke with the preview is worked through: in groups, but for the tests' dab by dab
+    void standCoarsePreview();         // it stands from here to the stroke's end, and the stroke is worked through in groups
     bool fastBigBrushes() const;       // Preferences > Performance > Fast Big Brushes (SF_ADAPTIVE_DABS=0 / 1 overrides it)
     bool draftStrokes() const;         // Draft Strokes (SF_DRAFT_STROKE=0 / 1 overrides)
     // Keep Strokes Editable (SF_KEEP_EDITABLE=0 / 1 overrides), unless memory is short: the floor tier under 8 GB, or
@@ -664,8 +673,77 @@ private:
     bool asyncStrokeAllowed() const;   // the stroke beginning now may use the solver thread
     bool solverBusy() const;
     void solverWait();                 // waits for the dabs in flight and commits them
+    // The coarse-level preview (render/CoarsePreview.h; SF_COARSE_PREVIEW=1, off by default): the stroke's dabs shown as they are queued.
+    bool coarsePreviewReady();         // decides once a stroke, at its first dab
+    void previewQueuedDabs();
+    // What a dab was queued with. With the preview on it is solved seconds after it was shown: a wheel zoom, [ or ], a slider or a resize
+    // in between is for the dabs after it.
+    struct QueuedView {
+        Camera camera;
+        CanvasRect canvas;
+        DabSettings settings;
+        bool operator==(const QueuedView&) const = default;
+    };
+    void queueDab(const PathDab& d); // dabQueue_.push, with the view it is queued with
+    std::shared_ptr<const QueuedView> queuedView(uint64_t number) const;
+    std::deque<std::pair<uint64_t, std::shared_ptr<const QueuedView>>> queuedViews_; // from this dab on; a new one only where something changed
+    static DabParams plainDab(const QueuedView& v, const glm::vec3& at, const glm::vec3& normal, float radius, float pressure); // as dabAt fills it
+    static bool pickCoarsePreview(CoarsePreview& preview, PickSmoother& smoother, const QueuedView& v, float x, float y, glm::vec3& at, glm::vec3& normal, float& radius); // as dabAt finds a dab's place and size
+    void endCoarsePreview();
+    // The preview works on a thread of its own (Renderer::postStrokePreview). What one dab leaves for the next, only that thread's:
+    struct PreviewPen {
+        PickSmoother smoother; // (as pickSmoother_ for the solver's)
+        bool haveLast = false;
+        glm::vec3 lastHit{0.0f};
+    };
+    struct CoarsePreviewStroke {
+        int state = 0;                 // 0: not decided, 1: on, 2: today's path
+        bool kept = false;             // it was on: to the stroke's end no dab is dropped, each has its own view, groups are of 16
+        bool grouped = false;          // its dabs are worked through in fixed groups (showDab and pumpStroke cut them alike)
+        size_t groupLeft = 0;
+        std::shared_ptr<const QueuedView> groupView;
+        uint64_t firstNumber = 0, lastNumber = 0; // the stroke's dabs before / shown up to
+        size_t shown = 0, missed = 0, unmoved = 0, points = 0, bytes = 0;
+        std::shared_ptr<PreviewPen> pen = std::make_shared<PreviewPen>();
+        // (total, worst and pick: on the preview's thread, a dab; pack there too; main, mainWorst: what a frame spent here for it)
+        double totalMs = 0.0, worstMs = 0.0, pickMs = 0.0, packMs = 0.0, mainMs = 0.0, mainWorstMs = 0.0, worldPerPixel = 0.0;
+        glm::vec2 head{0.0f};
+        size_t heldShown = 0;          // of a press that waits for this stroke's end: its dabs shown already
+        std::vector<std::pair<PathDab, std::shared_ptr<const QueuedView>>> expected; // this stroke's dabs shown while it waited: the replay's must be these
+    } coarsePreview_;
+    // Hands the dab to the preview's thread, which runs previewDab. False: an option the points can't follow. `penNs`: its pointer event.
+    bool showDab(CoarsePreviewStroke& s, const PathDab& d, const std::shared_ptr<const QueuedView>& v, uint64_t penNs = 0);
+    static PreviewDab previewDab(CoarsePreview& preview, PreviewPen& pen, float smooth, const PathDab& d, const QueuedView& v, bool group);
+    void takeStrokePreview(double limitSeconds = 0.0); // the points ready go to the GPU, the dabs they show are counted: once a frame, before the draw
+    std::vector<PreviewDab> previewTaken_;
+    std::vector<glm::vec2> proofDabsShown_; // Help > Benchmark: the stroke's dabs that came into this frame's picture by the preview
+    double previewFrameMs_ = 0.0; // of this frame so far, on this thread for the preview
+    // A stroke pressed while the last one is still being solved (heldPointer_) is shown at once, on the points as that one is shown: its dabs
+    // are laid here as strokeTo will lay them in the replay. The replay stays the only one that makes the stroke: where its dabs come out
+    // otherwise, or the press turns out to be something else, or Esc drops it, what was shown is taken back.
+    struct HeldShow {
+        size_t seen = 0;       // of heldPointer_
+        bool stopped = false;  // no more of it is shown before the replay
+        bool firstPending = false;
+        float lastX = 0.0f, lastY = 0.0f, lastPressure = 1.0f;
+        SDL_Keymod mods = 0;
+        StrokePath path;
+        std::vector<std::pair<PathDab, std::shared_ptr<const QueuedView>>> dabs;
+        std::vector<Uint64> when; // each one's pointer event
+        size_t drawn = 0;      // of dabs
+        CoarsePreviewStroke stroke;
+    } heldShow_, heldReplay_;  // the press waiting now / the one being replayed
+    size_t heldTakenBack_ = 0; // strokes shown while they waited whose replay came out otherwise
+    static constexpr size_t kHeldDabsShown = 128; // dabs waiting for the solver, both strokes': past this a held stroke's wait unshown
+    void layHeldDabs();
+    void showHeldStroke();
+    bool takeHeldPreview();    // at the replayed stroke's start: the preview goes on into it
+    void settleHeldPreview();  // the replay's dabs against those shown
+    void dropHeldShown(HeldShow& h);
+    bool heldPreviewStands() const { return (heldShow_.drawn || heldReplay_.drawn) && renderer_.strokePreviewActive(); }
     void pumpStroke();                 // per frame: commit what the solver finished, start its next batch
     void commitSolverBatch();
+    bool finishShownDabs(double limitSeconds = 0.0);
     void finishStrokeNow();            // the rest of endStroke: undo step, timings
     void buildGhost();                 // per frame: the dabs not yet on the GPU, for the renderer's preview
     bool pickWith(const DabView& view, float x, float y, RayHit& hit) const;
@@ -690,8 +768,12 @@ private:
     double popWith_ = 0.0, popWithout_ = 0.0, popWorst_ = 0.0;
     uint64_t popCommits_ = 0;
     glm::vec2 predictedPointer() const; // where the pen will be when this frame shows (the cursor, the head)
+    std::vector<glm::vec3> measureStartPositions_, measureStartNormals_; // SF_MEASURE_VERIFY: the mesh before the stroke
+    static uint64_t measurePositionsHash(const std::vector<glm::vec3>& positions);
     static uint64_t meshStateHash(const Mesh& mesh); // --measure-stroke SF_MEASURE_VERIFY=1
-    bool verifyStroke(uint64_t before, const std::vector<glm::vec2>& dabs, const std::vector<float>& radii);
+    bool verifyStroke(uint64_t before, const std::vector<glm::vec2>& dabs, const std::vector<float>& radii, const std::vector<Sculptor::DabProbe>& placed, const std::vector<double>& passed);
+    size_t strokeReach(float x, float y, float radiusPx, glm::vec3* centre = nullptr, float* radius = nullptr); // vertices in a dab's sphere
+    bool measureEdgePath(float cx, float cy, float& x0, float& x1); // --measure-stroke SF_MEASURE_EDGE (sets the brush's size)
     bool lastInputPen_ = false; // the last mouse event came from a pen (SDL_PEN_MOUSEID)
     bool penSeen_ = false;
     BrushType strokeBrush_ = BrushType::Standard;
@@ -4431,11 +4513,13 @@ private:
     bool holdingPointer_ = false;
     bool drainNextFrame_ = false; // the stroke ended: the queue runs next frame (a stroke's end and a press are both long)
     static constexpr const char* kHeldPress = "(stroke)";
+    static constexpr const char* kHeldSave = "(save)"; // a Save (its path) waiting in drainQueue_: saveProjectTo runs it whole, after the strokes
     void replayHeldPointer();
     bool strokeDraining() const;
     // Something Undo can take back: a stroke still being placed counts (the first one has no step in the history yet).
     bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining(); }
 public:
+    bool solverStuck() const { return solverStuck_; }
     void runInteractive(const std::function<void()>& run) { // a menu item: as a shortcut (drainQueue_)
         ++interactiveCommand_;
         run();
@@ -4443,6 +4527,22 @@ public:
     }
 private:
     void runDrainQueue();
+    // A panel ended the stroke itself (endStroke): what waited for it has nobody else to run it.
+    bool queueLeftBehind() const { return !drainQueue_.empty() && !strokeDraining() && !doc_.sculptor.strokeActive(); }
+    bool saveQueued() const;
+    bool strokesWaiting() const { return strokeDraining() || !drainQueue_.empty(); }
+    // Every stroke drawn so far is on the mesh and in the undo history when this returns, and what was queued behind them has run.
+    // Whatever writes the document to a file or another app goes through here first (runCommand does): never a model half done.
+    // False: the solver made no progress for a minute (or nothing could end them). Then nothing was touched, and nothing may be written.
+    bool settleStrokes();
+    // Work a file doesn't hold: also a stroke still drawn, waiting or being solved, which doc_.dirty() doesn't know yet.
+    bool unsaved() const;
+    void askUnsaved(std::function<void()> action); // confirmDiscard, also in a test: asks when something is unsaved, else runs it
+    bool solverStuck_ = false;         // settleStrokes gave up on a batch that never ended
+    Uint64 saveQueuedNs_ = 0;          // since when a Save waits for the strokes; 0 = none, or said already
+    std::string notSavedOver_, notSavedKept_; // the "Not Saved" box: the project file that is held, and where the new version is
+    bool runningQueue_ = false;        // inside runDrainQueue's list
+    std::function<void()> afterQueue_; // what a queued Save goes on with (Quit, Open): once the queue it was in has run
     std::string drainStatus() const;
     std::mutex uiFileMutex_;
     std::vector<std::pair<int, std::string>> uiFiles_; // (kind, path) from file dialogs
@@ -5170,7 +5270,7 @@ private:
     bool lifecycleWatching_ = false;
     bool windowHidden_ = false;  // the iPad's window is minimised or has no pixels: no frames either (WindowVisibility.h)
     void windowVisibilityEvent(const SDL_Event& event); // (iOS: minimised, hidden or no pixels)
-    void saveForBackground();    // the sculpt and the preferences, now (DID_ENTER_BACKGROUND, a minimised window)
+    bool saveForBackground();    // the sculpt and the preferences, now (DID_ENTER_BACKGROUND, a minimised window); false: unsaved work is in no file
     double lastInputAt_ = -1e9;  // seconds (SDL clock) of the last key, mouse or pen event
     uint64_t frameKey() const;          // changes when a poller changed what the window shows
     double activeUntil_ = 0.0;          // seconds: keep drawing until then (after input: hover, tooltips)
@@ -5201,7 +5301,8 @@ private:
     // 3D view where a brush acts (Preferences > Cursor > Viewport cursor). Called after each ImGui::Render.
     void updateMouseCursor();
     bool viewportCursorWanted() const;
-    bool frontRaycast(const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) const; // as drawn (#68)
+    bool frontRaycast(const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) const { return frontRaycast(origin, dir, hit, renderSettings_.backfaceCulling); } // as drawn (#68)
+    bool frontRaycast(const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool culling) const;
     static constexpr int kCursorCrosshair = 100, kCursorHidden = -1;
     int cursorKind_ = 0;          // what updateMouseCursor last set: an ImGuiMouseCursor, kCursorCrosshair or kCursorHidden
     SDL_Cursor* cursors_[16] = {}; // system cursors by SDL_SystemCursor, made when first needed

@@ -1,5 +1,6 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/TraceSpans.h"
 #include "core/Sculpt.h"
 #include "core/QuickRemesh.h"
 #include "core/Skeleton.h"
@@ -15,6 +16,7 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <cstdlib>
 #include <iterator>
 #include <limits>
@@ -835,6 +837,7 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     if (const size_t triWords = (mesh.triangleCount() + 63) / 64; grouped_.size() != triWords) grouped_.assign(triWords, 0);
     ++strokeId_;
     nonFiniteDabs = 0;
+    fusedDabs = 0;
     draft_ = draftStrokes && !dyntopo.enabled;
     draftStrokes = false; // (asked for per stroke)
     draftLeaves_.clear();
@@ -1367,6 +1370,7 @@ float viewAdditiveFade(const glm::vec3& x, const glm::vec3& center, const glm::v
 void Sculptor::displaceAll(Mesh& mesh, std::span<const uint32_t> verts, std::span<const glm::vec3> d, bool influence,
                            const float* given) {
     const size_t n = verts.size();
+    spans::Span undoSpan("D.undoTouch");
     const bool cage = mesh.micro && (mesh.micro->hasMask() || mesh.hasMask()) && mesh.micro->baseTriangles == mesh.triangles.size();
     if (cage) cageFreeFor(mesh, verts);
     if (dynTopo_.active()) // the remesher's record keeps them (see touch); their bits then keep them out of ours
@@ -1403,8 +1407,11 @@ void Sculptor::displaceAll(Mesh& mesh, std::span<const uint32_t> verts, std::spa
     std::vector<glm::vec3>& target = mesh.layerTarget(layer_);
     UndoChannel<glm::vec3>& rec = record_.positions;
     const size_t base = rec.indices.size();
+    undoSpan.next("D.undoGrow");
+    undoSpan.value = double(blockFirst_.back());
     rec.indices.resize(base + blockFirst_.back());
     rec.values.resize(base + blockFirst_.back());
+    undoSpan.next("D.moveAndUndo");
     const bool layered = !mesh.layers.empty();
     const float weight = mesh.layerTargetWeight(layer_);
     poolFor(n, [&](size_t b, size_t e) {
@@ -1520,6 +1527,7 @@ UndoRecord Sculptor::endStroke() {
     if (!pending_.empty() && pendingMesh_ && pendingBvh_) flushBatch(*pendingMesh_, *pendingBvh_); // (callers that didn't)
     pending_.clear();
     batching_ = false;
+    fuseStroke = -1;
     if (lazyCount_ > 0 && lazyMesh_ && lazyBvh_) flushDraft(*lazyMesh_, *lazyBvh_); // (callers that didn't)
     dropLazy();
     lazyMesh_ = nullptr;
@@ -1656,6 +1664,10 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         return;
     }
     if (!pending_.empty()) flushBatch(mesh, bvh);
+    struct Placed { // (when this dab is done, whichever way it ends)
+        Sculptor& s;
+        ~Placed() { if (s.dabProbe) s.probeDabs(1, false); }
+    } placedProbe{*this};
     if (type != BrushType::Move && type != BrushType::Morph) { // (Morph needs the vertices the target has)
         const bool useAlpha = p.alpha && !p.alpha->empty(); // (the reach dabSingle gives the brush)
         const float reach = useAlpha ? kAlphaReach : type == BrushType::ClayBlock ? 1.3f : 1.0f;
@@ -1981,6 +1993,9 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const float reach = useAlpha ? kAlphaReach : type == BrushType::ClayBlock ? 1.3f : 1.0f;
     brushRegion(mesh, bvh, p.center, p.viewDir, p.radius * reach, p.connectedOnly, p.viewFalloff, verts_, connected_,
                 useAlpha && p.stampFootprint);
+    auto stage = clock; // (the parts of kernelMs, SculptTimings)
+    timings.queryMs += lapMs(stage);
+    spans::point("D.queryEnd", spans::now(), double(verts_.size()));
     if (verts_.empty()) return;
     StencilView stencil = p.stencil; // (averaged over the vertices' spacing where they are many pixels apart)
     if (useStencil) stencil.setSpacing(p.center, p.viewDir, p.radius * reach, verts_.size());
@@ -2008,6 +2023,8 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     if (type == BrushType::Trim && !p.invert) {
         trimSheet = thinness(mesh) < kTrimThinPart;
     }
+    timings.filterMs += lapMs(stage);
+    spans::point("D.filterEnd", spans::now(), 0);
     // Scale-adaptive dabs (Sculpt.h, adaptiveDabs): a big region's plane from an even sample of its vertices.
     // Accumulate off: the cap moves what the brush offset (the exact path only: the carried normals follow the brush, not the cap).
     const bool capStroke = !p.accumulate && brushAccumulates(type) && !dynTopo_.active() && !draft_;
@@ -2030,6 +2047,8 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         }, 65536);
         adaptiveDab_ = !masked.load();
     }
+    if (adaptiveDab_) ++carriedDabs, carriedRegion = verts_.size();
+    else ++exactDabs;
     // The normals a later mirror copy of this dab reads, carried now (earlyNormals_); not where the exact path's rings
     // matter (masks, an alpha, dynamic topology, the draft) or the brush isn't a plane brush.
     const bool analyticEarly = earlyNormals_ && !adaptiveDab_ && !capStroke && isPlaneKernelBrush(type) && !trimSheet && !p.viewFalloff && !useAlpha && !useStencil && !facing &&
@@ -2068,16 +2087,13 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         sums = sumsWithin(p.viewFalloff);
         if (p.viewFalloff && sums.weight <= 0.0) sums = sumsWithin(false);
     }
-    glm::vec3 areaNormal = glm::vec3(sums.normal), areaCenter = glm::vec3(sums.center);
-    const float wsum = float(sums.weight);
-    if (wsum <= 0.0f) return;
+    if (float(sums.weight) <= 0.0f) return;
     if (!std::isfinite(sums.weight) || !allFinite(sums.normal) || !allFinite(sums.center)) { // (a NaN normal or position: gh#229)
         ++nonFiniteDabs;
         return;
     }
-    areaCenter /= wsum;
-    float nlen = glm::length(areaNormal);
-    areaNormal = nlen > 1e-12f ? areaNormal / nlen : -p.viewDir;
+    glm::vec3 areaNormal, areaCenter;
+    PlaneKernel::frameFromSums(sums.normal, sums.center, sums.weight, p.viewDir, areaNormal, areaCenter);
     if (frameWanted_) {
         lastFrame = {p.center, areaNormal, areaCenter, true};
         frameWanted_ = false;
@@ -2111,19 +2127,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const std::vector<glm::vec3>* morph = type == BrushType::Morph ? morphTarget(mesh) : nullptr;
     if (type == BrushType::Morph && !morph) return;
 
-    PlaneKernel plane;
-    plane.type = type;
-    plane.center = p.center;
-    plane.viewDir = p.viewDir;
-    plane.areaNormal = areaNormal;
-    plane.areaCenter = areaCenter;
-    plane.strokeDir = strokeDir;
-    plane.r = r;
-    plane.s = s;
-    plane.sign = sign;
-    plane.focal = p.focal;
-    plane.invert = p.invert;
-    plane.viewFalloff = p.viewFalloff;
+    const PlaneKernel plane = PlaneKernel::forDab(type, p, areaNormal, areaCenter);
 
     // The stroke's start positions (16 bytes a vertex) are kept from the first dab that reaches a vertex far below its plane: an
     // ordinary stroke never allocates them.
@@ -2349,6 +2353,8 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         }
         return d * reachFade;
     };
+    timings.planeMs += lapMs(stage);
+    spans::point("D.planeEnd", spans::now(), 0);
     if (!adaptiveDab_ && !analyticEarly) {
         poolFor(verts_.size(), [&](size_t begin, size_t end) {
             for (size_t i = begin; i < end; ++i) scratch_[i] = offset(i, verts_[i], pos[verts_[i]]);
@@ -2378,8 +2384,28 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         const bool analytic = isPlaneKernelBrush(type) && !p.viewFalloff;
         const float kexp = std::exp2(2.0f * std::clamp(p.focal, -1.0f, 1.0f));
         std::vector<glm::vec3>& normals = mesh.normals;
+        const bool wide = analytic && wideKernel && plane.wide4();
+        std::atomic<size_t> tookWide{0};
         poolFor(verts_.size(), [&](size_t begin, size_t end) {
-            for (size_t i = begin; i < end; ++i) {
+            size_t i = begin;
+            if (wide) // four vertices at once, each with the bits of the loop below (PlaneKernel::offsetAndNormal4)
+                for (; i + 4 <= end; i += 4) {
+                    const glm::vec3* xs[4];
+                    const glm::vec3* ns[4];
+                    glm::vec3* out[4];
+                    glm::vec3* ds[4];
+                    for (size_t j = 0; j < 4; ++j) {
+                        const uint32_t v = verts_[i + j];
+                        if (!analyticEarly && curvatureStamp_[v] != stamp) {
+                            curvatureStamp_[v] = stamp;
+                            curvature_[v] = kKeepCurvature;
+                        }
+                        xs[j] = &pos[v], ns[j] = &normals[v], out[j] = &normals[v], ds[j] = &scratch_[i + j];
+                    }
+                    plane.offsetAndNormal4(xs, ns, out, ds);
+                }
+            if (wide) tookWide.fetch_add(i - begin, std::memory_order_relaxed);
+            for (; i < end; ++i) {
                 const uint32_t v = verts_[i];
                 const glm::vec3 x = pos[v];
                 if (!analyticEarly && curvatureStamp_[v] != stamp) { // (an early dab's exact normals and cavity terms follow)
@@ -2405,8 +2431,11 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
                 if (len > 1e-20f && glm::dot(m, n) > 0.0f) normals[v] = m / len;
             }
         });
+        wideVertices += tookWide.load();
     }
 
+    timings.offsetMs += lapMs(stage);
+    spans::point("D.offsetEnd", spans::now(), 0);
     if (trimSheet) keepTrimWalls(mesh, bvh, areaNormal, r, verts_, trimNormals, scratch_);
     // (Tendril is left as it was: the app pulls its tip under the cursor in many tiny steps, and a pulled horn folds into its own
     // pinch, smooth to the eye; relaxing it there made a crossing fold where it did not.)
@@ -2423,6 +2452,8 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             w[i] = brushFalloff(brushDistance(p, pos[verts_[i]]), p.radius, p.focal) * (facing ? facing_[i] : 1.0f);
         relaxDrag(mesh, w, kRelaxLambda * std::min(1.0f, strokeLen / (kRelaxStep * r)), kRelaxRounds);
     }
+    timings.applyMs += lapMs(stage);
+    spans::point("D.applyEnd", spans::now(), 0);
     finishDab(mesh, bvh, clock);
 }
 
@@ -3174,8 +3205,11 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
 void Sculptor::finishDab(Mesh& mesh, BVH& bvh, std::chrono::steady_clock::time_point clock,
                          const std::vector<uint32_t>* moved, const std::vector<uint32_t>* refitOnly) {
     timings.kernelMs += lapMs(clock);
-    if (refitOnly) bvh.refit(mesh, *refitOnly);
-    else bvh.refitQueried(mesh);
+    {
+        spans::Span sp("D.bvh");
+        if (refitOnly) bvh.refit(mesh, *refitOnly);
+        else bvh.refitQueried(mesh);
+    }
     timings.bvhMs += lapMs(clock);
     ++timings.dabs;
     timings.vertices += verts_.size();
@@ -3205,6 +3239,7 @@ void Sculptor::finishDab(Mesh& mesh, BVH& bvh, std::chrono::steady_clock::time_p
 // (implicit rings on levels made by Divide cost 7 ms a dab for 3M vertices). Dynamic topology changed the tree
 // as it remeshed, so there the rings are used.
 void Sculptor::updateDabNormals(Mesh& mesh, const BVH& bvh) {
+    spans::Span normalsSpan("D.normals");
     auto clock = std::chrono::steady_clock::now();
     if (curvature_.size() != mesh.vertexCount() || curvatureMesh_ != &mesh) {
         curvature_.assign(mesh.vertexCount(), 0.0f);
@@ -4214,6 +4249,27 @@ std::function<float(const glm::vec3&)> microPatternTexture(int pattern, float sc
     const float freq = 1.0f / std::max(radius * scale, 1e-6f);
     const auto kind = BrushRecipe::Pattern(pattern);
     return [kind, freq, amount, m](const glm::vec3& x) { return glm::mix(1.0f, samplePattern(kind, m.inversePoint(x) * freq), amount); };
+}
+
+size_t wideKernelMismatches(const PlaneKernel& k, const std::vector<glm::vec3>& xs, const std::vector<glm::vec3>& ns) {
+    size_t diff = 0;
+    for (size_t a = 0; a < xs.size(); ++a)
+        for (size_t b = 0; b < ns.size(); ++b) {
+            const glm::vec3* x[4];
+            const glm::vec3* n[4];
+            glm::vec3 outN[4], outD[4];
+            glm::vec3* on[4];
+            glm::vec3* od[4];
+            for (size_t j = 0; j < 4; ++j)
+                x[j] = &xs[(a + j * 3) % xs.size()], n[j] = &ns[(b + j * 5) % ns.size()], on[j] = &outN[j], od[j] = &outD[j];
+            k.offsetAndNormal4(x, n, on, od);
+            for (size_t j = 0; j < 4; ++j) {
+                glm::vec3 d;
+                const glm::vec3 want = k.offsetAndNormal(*x[j], *n[j], 1.0f, d);
+                diff += std::memcmp(&want, &outN[j], sizeof want) != 0 || std::memcmp(&d, &outD[j], sizeof d) != 0;
+            }
+        }
+    return diff;
 }
 
 } // namespace sf

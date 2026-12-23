@@ -1,0 +1,73 @@
+# cold
+# Saving and closing with two strokes waiting: one being solved, one pressed meanwhile and only shown yet. Both are in the file, and
+# closing asks about them though neither is an undo step yet. (Environment: CMakeLists.txt, as coarse_preview_held.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 60
+click "Standard##brush.standard"
+brush_size 80
+wait_real 1
+wait_idle 60
+aim_keep on
+run save_project path=sf_ui_held_save.sfproj
+expect_value dirty == 0
+remember undo_steps before
+snapshot
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+stroke 0.35 0.62 0.62 0.36 0.8 hold
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value moved_max > 0
+snapshot
+key ctrl+z
+wait_idle 60
+key ctrl+z
+wait_idle 60
+expect_value undo_steps == $before
+expect_value moved_max > 0
+
+# A save from outside the window (a script, the live control): it ends both first.
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+stroke 0.35 0.62 0.62 0.36 0.8 hold
+release
+expect_value stroke_draining == 1
+expect_value pointer_held == 1
+run save_project path=sf_ui_held_save.sfproj
+expect_value stroke_draining == 0
+expect_value pointer_held == 0
+expect_value undo_steps == $before+2
+expect_value dirty == 0
+run new_sphere subdivisions=6
+wait_idle 60
+expect_value moved_max > 0
+run open path=sf_ui_held_save.sfproj
+wait_idle 60
+expect_value moved_max < 0.0001
+
+# Closing the window with both waiting and nothing else changed since the save.
+run new_sphere subdivisions=6
+run save_project path=sf_ui_held_save.sfproj
+expect_value dirty == 0
+camera 0 0
+key f
+wait_idle 60
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+stroke 0.35 0.62 0.62 0.36 0.8 hold
+release
+expect_value stroke_draining == 1
+expect_value pointer_held == 1
+app_quit
+expect_value stroke_draining == 0
+expect_value pointer_held == 0
+expect_value dirty == 1
+expect "Don't Save"
+click "Cancel"

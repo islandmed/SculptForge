@@ -357,10 +357,18 @@ inline constexpr float kKeepCurvature = std::numeric_limits<float>::quiet_NaN();
 
 struct SculptTimings {
     double kernelMs = 0.0, normalsMs = 0.0, bvhMs = 0.0;
+    // Parts of kernelMs for a dab of the round brushes (Sculptor::dabSingle): finding the vertices, the filters on them (front faces,
+    // covered, facing), the area plane (and the mask scan), each vertex's offset (and carried normal), moving them (undo entries).
+    double queryMs = 0.0, filterMs = 0.0, planeMs = 0.0, offsetMs = 0.0, applyMs = 0.0;
     double remeshMs = 0.0; // dynamic topology (core/Dyntopo.h)
     double clothBuildMs = 0.0, clothSolveMs = 0.0; // Cloth brush: region (re)builds, the simulation (part of kernelMs)
     uint64_t dabs = 0, vertices = 0;
 };
+// The vertices a dab of this radius would reach on unbroken surface of a mesh with `vertices` vertices over `area`: what a brush is taken for
+// before its first dab, wherever the stroke starts (at an edge the first dab itself reaches few). With pen pressure on the size: the full radius.
+inline double dabCoverage(size_t vertices, double area, float radius) {
+    return area > 0.0 ? double(vertices) / area * 3.14159265358979323846 * double(radius) * double(radius) : 0.0;
+}
 // Milliseconds since `t`, which moves on to now (for SculptTimings).
 inline double lapMs(std::chrono::steady_clock::time_point& t) {
     const auto now = std::chrono::steady_clock::now();
@@ -507,12 +515,28 @@ public:
     // endStroke). Brushes whose offset depends on more than the vertex's place (Smooth, Layer, Morph) and the
     // remesher always take the exact path, and so do regions below the threshold (small brushes are unchanged).
     bool adaptiveDabs = false;
+    // With adaptiveDabs, for one stroke (set after beginStroke; endStroke puts it back to -1): the caller has decided once, from the Part and the
+    // brush (dabCoverage), whether this stroke is a big brush's, and the answer holds to the stroke's end. 1: its batches are fused whatever the
+    // last dab placed alone reached, so a stroke that starts at an edge, with few vertices under its first dab, is worked through as one that
+    // starts on the body. 0: never fused, also where a dab reaches more than the estimate (a thin part with both sides in reach, a denser
+    // area). Either way nothing changes over in the middle of a stroke. -1: the last dab placed alone decides (its region, scaled to the radius).
+    int fuseStroke = -1;
     // This stroke's dabs dropped because a brush computed a non-finite offset (displaceAll; gh#229); the app logs it.
     size_t nonFiniteDabs = 0;
     // The same adaptive path (sampled plane, normals from the brush's own derivative, exact ones behind the brush and
     // at the end) without fused batches: on by default (perf plan item 2: the normals were half of a big brush's
     // time). Fused batches stay with adaptiveDabs (Fast Big Brushes, Experimental).
     bool analyticNormals = true;
+    // The plane brushes' big dabs take four vertices at once (PlaneKernel::offsetAndNormal4), each with the bits of the loop that
+    // takes them one by one. Off: one by one (tests compare the two; on by default where kWideByDefault says).
+#if defined(__SSE2__)
+    static constexpr bool kWideByDefault = true;
+#else // ARM: not before the test that compares the two loops' bits is green on the ARM builds (compilers fuse multiply-adds
+      // there unless the build stops them); other machines have no four-at-once loop.
+    static constexpr bool kWideByDefault = false;
+#endif
+    bool wideKernel = kWideByDefault;
+    size_t wideVertices = 0; // (how many vertices this sculptor's dabs took four at once: tests see that the loop ran)
     // A recipe's Drag (Palette Knife) carries the shape and leaves the vertices spread as they were (slideBack, #198). Off: the
     // vertices themselves travel with the stroke (0.13.x and before; the invariant tests compare the two shapes).
     // SF_DRAG_SLIDE=0: off (A/B).
@@ -530,7 +554,20 @@ public:
     // has left (the oldest first), so lifting the pen only waits for the last stretch of the stroke.
     void catchUpBehind(Mesh& mesh, const BVH& bvh, double share);
     // The last dab was big enough for a fused batch (the app then hands the solver every dab waiting at once).
-    bool fusesBatches() const { return adaptiveDabs && lastFusable_ && lastRegion_ >= kAdaptiveMinVertices; }
+    size_t fusedDabs = 0; // this stroke's dabs worked through together with others (flushBatch)
+    size_t lastRegion() const { return lastRegion_; } // the vertices the last dab placed on its own reached
+    // --measure-stroke: each dab as it was placed, in a fused group or on its own, and when that was done (steady clock, seconds).
+    struct DabProbe {
+        bool fused = false;
+        double done = 0.0;
+    };
+    std::vector<DabProbe>* dabProbe = nullptr;
+    size_t carriedDabs = 0, exactDabs = 0, carriedRegion = 0; // (SF_STROKE_LOG: dabs placed with carried normals, dabs without, the last carried one's vertices)
+    void probeDabs(size_t n, bool fused) {
+        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        dabProbe->insert(dabProbe->end(), n, DabProbe{fused, now});
+    }
+    bool fusesBatches() const { return adaptiveDabs && lastFusable_ && (fuseStroke >= 0 ? fuseStroke == 1 : lastRegion_ >= kAdaptiveMinVertices); }
     // Fused batches (SculptBatch.cpp): between beginBatch and endBatch, the dabs of a big brush (adaptive, one of
     // the plane brushes core/SculptKernel.h lists, no alpha, mask or falloff options) wait and are then placed
     // in one pass over the vertices they reach: each vertex goes through the dabs in order, moved by exactly

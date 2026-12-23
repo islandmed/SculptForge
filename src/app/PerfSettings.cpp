@@ -78,6 +78,7 @@ bool App::setPerfPref(bool PerfFlags::* which, bool on, bool announce) {
     for (size_t i = 1; i < said.size(); ++i) said[i] = char(std::tolower(static_cast<unsigned char>(said[i])));
     if (!on) {
         pref = false;
+        if (which == &PerfFlags::fastBigBrushes) uiPrefs_.fastBigBrushesOff = true;
         uiPrefs_.perfTrial.*which = false;
         if (announce) status_ = said + " off";
         return true;
@@ -93,6 +94,7 @@ bool App::setPerfPref(bool PerfFlags::* which, bool on, bool announce) {
         return false;
     }
     pref = true;
+    if (which == &PerfFlags::fastBigBrushes) uiPrefs_.fastBigBrushesOff = false;
     uiPrefs_.perfTrial.*which = true; // on trial until a session closes normally
     uiPrefs_.perfRolledBack.*which = false;
     if (announce) status_ = said + " on";

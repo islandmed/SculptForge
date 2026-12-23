@@ -301,6 +301,7 @@ struct UiPrefs {
     // how far it moved the surface (tests/test_beta_boost.cpp). Experimental, off by default (0.11 beta: not yet
     // faster on every machine).
     bool fastBigBrushes = false;
+    bool fastBigBrushesOff = false; // turned off by hand (never touched: false): then no stroke has the coarse preview, which needs groups
     // The four experimental settings above, turned on and not yet proven by a session that closed normally (perfTrial); the
     // ones the last start turned back off after a session that ended without closing (perfRolledBack), kept until the person
     // turns them back on or dismisses the note (app/PerfSafety.h, App::rollBackPerfTrial).

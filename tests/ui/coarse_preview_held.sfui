@@ -1,0 +1,99 @@
+# cold
+# A stroke pressed while the last one is still being solved shows at once, on the points as that one is shown (AsyncStroke.cpp HeldShow). The
+# mesh is the one two strokes with a pause between them leave, to the bit; each is its own undo step; Esc takes the waiting one back.
+# (Environment: CMakeLists.txt, as coarse_preview_queued_view.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 60
+click "Standard##brush.standard"
+expect_value accumulate == 1
+brush_size 80
+wait_real 1
+wait_idle 60
+aim_keep on # (the second stroke is on the same pixels whether the first is solved yet or not)
+
+# With a pause.
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+stroke 0.35 0.62 0.62 0.36 0.8 hold
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value coarse_preview_on == 1
+snapshot
+key ctrl+z
+wait_idle 60
+key ctrl+z
+wait_idle 60
+
+# The second pressed while the first is being solved: shown while it waits, none taken back, the same mesh.
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+expect_value stroke_draining == 1
+stroke 0.35 0.62 0.62 0.36 0.8 hold
+expect_value pointer_held == 1
+wait 0.05
+expect_value pointer_held == 1
+expect_value coarse_preview_held_shown > 8
+release
+wait_value pointer_held == 0 120
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value held_taken_back == 0
+expect_value coarse_preview_on == 1
+expect_value coarse_preview_shown > 8
+expect_value coarse_preview_held_shown == 0
+expect_value moved_max == 0
+
+# One undo: the first stroke alone. (Against the first stroke made alone, below.)
+key ctrl+z
+wait_idle 60
+snapshot
+key ctrl+z
+wait_idle 60
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value moved_max == 0
+key ctrl+z
+wait_idle 60
+
+# Esc while it waits: what it showed goes, the first stroke is left.
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+stroke 0.35 0.62 0.62 0.36 0.8 hold
+expect_value pointer_held == 1
+wait 0.05
+expect_value coarse_preview_held_shown > 8
+key escape
+expect_value pointer_held == 0
+expect_value coarse_preview_held_shown == 0
+expect_value held_taken_back == 1
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value moved_max == 0
+key ctrl+z
+wait_idle 60
+
+# The brush made bigger while it waits: the replay comes out otherwise, what was shown is taken back and shown anew.
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+stroke 0.35 0.62 0.62 0.36 0.8 hold
+expect_value pointer_held == 1
+wait 0.05
+expect_value coarse_preview_held_shown > 8
+brush_size 120
+release
+wait_value pointer_held == 0 120
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value held_taken_back == 2
+expect_value coarse_preview_on == 1
+expect_value coarse_preview_shown > 8

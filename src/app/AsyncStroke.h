@@ -49,6 +49,7 @@ struct App::StrokeSolver {
     bool kelvinFar = false;
     Renderer::StrokeUpload upload;
     bool uploadReady = false; // packed (else the main thread's syncScene sends the change)
+    bool held = false; // this batch's vertices are not packed or sent (the coarse preview shows the stroke; its last batch sends all)
     bool done = false;        // a finished batch waits for its commit
 
 private:

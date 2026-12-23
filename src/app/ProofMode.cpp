@@ -12,6 +12,7 @@
 // to the display (SwapWindow; the display's own scan-out and the compositor come on top). A HUD shows the
 // numbers live; the frames go, HUD included, to an MP4 (read back through pixel buffers, encoded by ffmpeg on
 // its own thread: BenchVideo.h), and a JSON result with the hardware and version is written at the end.
+#include "core/TraceSpans.h"
 #include "app/ProofMode.h"
 #include "core/BuildStamp.h"
 #include "app/NativeDialog.h"
@@ -275,6 +276,7 @@ struct PhaseSpec {
     int gizmo = 0;           // 1 / 2: a Gizmo Move / Rotate drag of the whole Part (the centre handle), no stroke
     bool wholeView = false;  // the brush as big as the framed model (half the view's height)
     bool sweep = false;      // a serpentine over the whole front of the model instead of the figure eight: fresh surface all the way
+    const char* command = nullptr; // "undo", "redo" or "save_project", run once at the start of a phase at rest (radiusPx -1, no stroke)
 };
 
 // SF_BENCH_DENSE=1 with --benchmark-file (bench.sh dense): a dense plain mesh's interactive actions, each on the mesh
@@ -293,6 +295,46 @@ std::vector<PhaseSpec> densePhases(double seconds) {
             gm,
             gr,
             {"still", -1.0f, 0.6}};
+}
+
+// SF_BENCH_HEAVY=1 with a file or core-<N>m scene: the heavy-sculpting scoreboard. Standard, Smooth and Move at 25, 120,
+// 240 and 400 px, each brush's biggest stroke taken back (and Standard's put back), a Clay stroke as in the other
+// stroke sets (to tie the rows to the stored ones), the orbit, and a save: each command timed to the frame that shows it.
+// SF_BENCH_NORMALS=1 with a file or core-<N>m scene: the carried against exact normals A/B (SF_ANALYTIC_NORMALS=1 / 0):
+// Standard and Clay at 160, 240 and 400 px.
+std::vector<PhaseSpec> normalsPhases(double seconds) {
+    static constexpr float kSizes[] = {160.0f, 240.0f, 400.0f};
+    static constexpr const char* kNames[2][3] = {{"standard 160 px", "standard 240 px", "standard 400 px"},
+                                                 {"clay 160 px", "clay 240 px", "clay 400 px"}};
+    std::vector<PhaseSpec> out;
+    for (int k = 0; k < 3; ++k) out.push_back({kNames[0][k], kSizes[k], seconds, BrushType::Standard, 0.35f});
+    for (int k = 0; k < 3; ++k) out.push_back({kNames[1][k], kSizes[k], seconds, BrushType::Clay, 0.35f});
+    return out;
+}
+
+std::vector<PhaseSpec> heavyPhases(double seconds) {
+    static constexpr float kSizes[] = {25.0f, 120.0f, 240.0f, 400.0f};
+    static constexpr const char* kNames[3][4] = {{"standard 25 px", "standard 120 px", "standard 240 px", "standard 400 px"},
+                                                 {"smooth 25 px", "smooth 120 px", "smooth 240 px", "smooth 400 px"},
+                                                 {"move 25 px", "move 120 px", "move 240 px", "move 400 px"}};
+    auto at = [](const char* name, const char* command) {
+        PhaseSpec s{name, -1.0f, 1.0};
+        s.command = command;
+        return s;
+    };
+    std::vector<PhaseSpec> out;
+    for (int k = 0; k < 4; ++k) out.push_back({kNames[0][k], kSizes[k], seconds, BrushType::Standard, 0.35f});
+    out.push_back(at("undo standard 400 px", "undo"));
+    out.push_back(at("redo standard 400 px", "redo"));
+    for (int k = 0; k < 4; ++k) out.push_back({kNames[1][k], kSizes[k], seconds, BrushType::Smooth, 0.5f});
+    out.push_back(at("undo smooth 400 px", "undo"));
+    for (int k = 0; k < 4; ++k) out.push_back({kNames[2][k], kSizes[k], seconds, BrushType::Move, 0.25f, 0.4f});
+    out.push_back(at("undo move 400 px", "undo"));
+    out.push_back({"clay 240 px", 240.0f, seconds, BrushType::Clay, 0.35f});
+    out.push_back({"orbit", 0.0f, 10.0});
+    out.push_back({"still", -1.0f, 0.6});
+    out.push_back(at("save", "save_project"));
+    return out;
 }
 
 // The standard scenes' stroke set (kProofStrokeSet): the same figure eight with each brush in turn, on one mesh.
@@ -382,6 +424,9 @@ struct PhaseResult {
     std::string brush;
     float radiusPx = 0;
     int gizmo = 0; // a Gizmo drag (PhaseSpec::gizmo)
+    std::string command;                          // PhaseSpec::command
+    double commandMs = -1.0, commandShownMs = -1.0; // the call (the window is frozen meanwhile), and until the frame after it is shown
+    bool commandOk = false;
     double seconds = 0, pathPx = 0, releaseMs = 0; // releaseMs: lifting the pen (the dabs still queued, the undo step)
     uint64_t faceUploads = 0, faceUploadsFrom = 0; // the per-triangle data's uploads during the phase (a stroke should send none)
     double releaseDoneMs = 0; // until the stroke has ended (predictive strokes: the solver thread's last dabs on screen)
@@ -403,7 +448,12 @@ struct PhaseResult {
     // lagMs of the frames whose newest dab reached the surface: a dab off the model costs nothing, so the frames after
     // it are quick and their lag small; where they fall decided whether a heavy stroke's lag_ms p50 read 24 or 370 ms (#184)
     std::vector<double> lagOnModelMs, lagOnModelPx;
+    std::vector<double> previewLagMs; // the same in time: pen sample to the frame that shows it
     std::vector<double> previewLagPx; // the predictive preview's head behind the pointer (the surface's without it)
+    // Each dab once: from the pen passing its place to the frame that shows it (the preview's points or the solved surface, whichever is on
+    // screen), those shown after the pen has lifted too. The stroke's first dab, with the press's own work, is on its own.
+    std::vector<double> dabToScreenMs;
+    double firstDabToScreenMs = -1.0;
     std::vector<double> drawn;    // triangles each frame drew (Renderer::lastDrawnTriangles)
     std::vector<double> gpuMs;    // GPU time of the phase's frames (GL_TIME_ELAPSED; empty without timer queries)
     std::vector<double> coarse;   // clusters each frame drew at a coarse level (0: full detail)
@@ -473,6 +523,7 @@ struct ProofState {
     // The samples the newest dab / preview head were last matched to: the stroke only moves forward, so the
     // next match is searched from there on (the figure eight crosses itself; an older pass is never the match).
     size_t dabFrom = 0, previewFrom = 0;
+    size_t toScreenFrom = 0, dabsCounted = 0; // dabToScreenMs: the last dab's sample, how many of `dabs` are in it
     bool sweep = false; // PhaseSpec::sweep
     bool upright = false; // the path turned a quarter (a tall model: Lucy)
     double laps = 1.0;    // times round the path in the phase: a path fitted smaller goes round more, at the same pointer speed
@@ -589,6 +640,10 @@ void App::startProofMode() {
     p->videoPath = !options_.benchmarkVideo.empty() ? options_.benchmarkVideo : u8(dir / ("sculptforge-benchmark-" + stamp + ".mp4"));
     if (const char* dense = std::getenv("SF_BENCH_DENSE"); dense && *dense == '1' && p->scene.rfind("file:", 0) == 0)
         p->phases = densePhases(p->strokeSeconds), p->dense = true;
+    else if (const char* ab = std::getenv("SF_BENCH_NORMALS"); ab && *ab == '1' && (p->scene.rfind("core-", 0) == 0 || p->scene.rfind("file:", 0) == 0))
+        p->phases = normalsPhases(p->strokeSeconds);
+    else if (const char* heavy = std::getenv("SF_BENCH_HEAVY"); heavy && *heavy == '1' && (p->scene.rfind("core-", 0) == 0 || p->scene.rfind("file:", 0) == 0))
+        p->phases = heavyPhases(p->strokeSeconds), p->dense = true; // (dense: Move's lag is measured too)
     else if (p->scene.rfind("core-", 0) == 0 || p->scene.rfind("file:", 0) == 0) // the perf scoreboard (docs/design/perf-scoreboard.md): its three brush sizes, then orbit
         p->phases = {{"clay small", 25.0f, p->strokeSeconds, BrushType::Clay, 0.35f},
                      {"clay large", 120.0f, p->strokeSeconds, BrushType::Clay, 0.35f},
@@ -833,6 +888,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         r.phases.back().faceUploadsFrom = renderer_.faceUploads(doc_.parts[size_t(doc_.activePart)].id);
         r.phases.back().radiusPx = spec.wholeView ? 0.5f * std::min(c.w, c.h) : spec.radiusPx;
         r.phases.back().gizmo = spec.gizmo;
+        if (spec.command) r.phases.back().command = spec.command;
         if (spec.radiusPx > 0) r.phases.back().brush = proofBrushName(spec.brush);
         if (!spec.gizmo && gizmo_.mode != GizmoMode::Off) setGizmoMode(GizmoMode::Off);
         p.shownFrom = -1;
@@ -843,6 +899,8 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         p.dabHits.clear();
         p.sent = 1;
         p.dabFrom = p.previewFrom = 0;
+        p.toScreenFrom = p.dabsCounted = 0;
+        proofDabsShown_.clear();
         // SF_BENCH_REFERENCES=a.png;b.png: reference images in the view for every phase (View > Reference images): the
         // first behind the model filling the view, the others planes in the scene (front, side, top). bench.sh quick
         // SHA SHA with SHA_ENV=SF_BENCH_REFERENCES=... measures what they cost an orbit.
@@ -891,6 +949,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                 if (p.phaseIndex == 0)
                     std::fprintf(stderr, "bench brush: %s\n", doc_.activeBrush >= 0 ? doc_.brushes[doc_.activeBrush].name.c_str()
                                                                                    : brushName(brush_));
+                r.phases.back().brush = benchPaint ? "Paint" : benchFaceGroup ? "FaceGroup" : doc_.activeBrush >= 0 ? doc_.brushes[size_t(doc_.activeBrush)].name : brushName(brush_);
             }
             paintMode_ = benchPaint;
             if (benchFaceGroup) {
@@ -1156,6 +1215,20 @@ void App::proofBeforeSwap(int fbW, int fbH) {
     case Stage::Phase: {
         const PhaseSpec& spec = p.phases[p.phaseIndex];
         PhaseResult& ph = p.results.back().phases.back();
+        if ((p.pressed || p.releasing) && spec.radiusPx > 0 && !spec.gizmo && !p.samples.empty()) { // the dabs new in this frame's picture
+            const auto shown = [&](const glm::vec2& d) {
+                p.toScreenFrom = dabSampleIndex(p.samples.size(), p.toScreenFrom, d.x, d.y, [&](size_t i) { return p.samples[i].p; });
+                const double ms = (now - p.samples[p.toScreenFrom].t) * 1000.0;
+                if (ph.firstDabToScreenMs < 0.0) ph.firstDabToScreenMs = ms;
+                else ph.dabToScreenMs.push_back(ms);
+            };
+            if (coarsePreview_.kept) {
+                for (const glm::vec2& d : proofDabsShown_) shown(d);
+                p.dabsCounted = p.dabs.size();
+            } else
+                for (; p.dabsCounted < p.dabs.size(); ++p.dabsCounted) shown(p.dabs[p.dabsCounted]);
+        }
+        proofDabsShown_.clear();
         if (p.releasing) { // (frames while the last dabs land aren't the stroke's)
             if (ph.releaseFrames[0].size() < 10000) { // (but where they went is the release's: release_frames)
                 ph.releaseFrames[0].push_back(frameMs);
@@ -1201,6 +1274,23 @@ void App::proofBeforeSwap(int fbW, int fbH) {
             p.stageStart = now;
             break;
         }
+        if (spec.command && ph.commandMs < 0.0) { // once, with the last phase's work done; the next frame shows it
+            const bool save = std::string(spec.command) == "save_project";
+            const std::string file = p.jsonPath + ".save.sfproj";
+            const double t0 = nowSeconds();
+            if (save) runCommand(spec.command, {{"path", file}});
+            else runCommand(spec.command, {});
+            ph.commandMs = (nowSeconds() - t0) * 1000.0;
+            ph.commandOk = lastCommandOk_;
+            if (!ph.commandOk) p.error = std::string(spec.name) + " failed";
+            if (save) {
+                std::error_code ec;
+                std::filesystem::remove(std::filesystem::path(std::u8string(file.begin(), file.end())), ec);
+            }
+            p.stageStart = p.lastFrame = t0;
+            break;
+        }
+        if (spec.command && ph.commandShownMs < 0.0) ph.commandShownMs = (now - p.stageStart) * 1000.0;
         if (ph.frameMs.size() < 1000000 && now - p.stageStart > 0.0) {
             ph.frameMs.push_back(frameMs);
             for (int k = 0; k < 6; ++k) ph.split[k].push_back(frameSplitMs_[k]);
@@ -1250,11 +1340,15 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                 const size_t best = dabSampleIndex(p.samples.size(), p.dabFrom, d.x, d.y, [&](size_t i) { return p.samples[i].p; });
                 p.dabFrom = best;
                 ph.lagMs.push_back((now - p.samples[best].t) * 1000.0);
+                spans::point("M.shown", now, p.samples[best].t);
+                spans::point("M.dabs", now, double(p.dabs.size()));
                 ph.lagPx.push_back(p.samples.back().s - p.samples[best].s);
                 if (p.dabHits.size() == p.dabs.size() && p.dabHits.back())
                     ph.lagOnModelMs.push_back(ph.lagMs.back()), ph.lagOnModelPx.push_back(ph.lagPx.back());
+            }
+            if (!p.dabs.empty() || ghostHeadValid_) { // (a preview shows before the first batch is solved)
                 // The same for what is on screen ahead of the solved surface: the predictive preview's head.
-                const glm::vec2 h = ghostHeadValid_ ? ghostHead_ : d;
+                const glm::vec2 h = ghostHeadValid_ ? ghostHead_ : p.dabs.back();
                 size_t nearest = p.samples.size() - 1;
                 float nearDist = 1e30f;
                 for (size_t i = p.samples.size(); i-- > p.previewFrom && p.samples.size() - i < 2000;) {
@@ -1263,6 +1357,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                 }
                 p.previewFrom = nearest;
                 ph.previewLagPx.push_back(p.samples.back().s - p.samples[nearest].s);
+                ph.previewLagMs.push_back((now - p.samples[nearest].t) * 1000.0);
             }
             if (p.dense && p.dabs.empty() && (spec.gizmo || spec.brush == BrushType::Move)) {
                 if (p.shownFrom >= 0) {
@@ -1284,6 +1379,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
 #if defined(__linux__) && !defined(__ANDROID__)
                 if (std::getenv("SF_STROKE_LOG")) SDL_Log("bench: pen up at %.3f s (%s), main thread on cpu %d", double(SDL_GetTicksNS()) * 1e-9, spec.name, sched_getcpu());
 #endif
+                spans::point("M.penUp", spans::now(), double(p.dabs.size()));
                 onMouseUp(); // places the dabs still waiting, ends the stroke (undo step, timeline)
                 ph.releaseMs = (nowSeconds() - up) * 1000.0;
                 p.pressed = false;
@@ -1406,6 +1502,12 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                 Json j = Json::object();
                 j.set("name", ph.name);
                 if (!ph.brush.empty()) j.set("brush", ph.brush);
+                if (!ph.command.empty()) {
+                    j.set("command", ph.command);
+                    j.set("command_ok", ph.commandOk);
+                    j.set("command_ms", std::round(ph.commandMs * 10) / 10);
+                    j.set("command_shown_ms", std::round(ph.commandShownMs * 10) / 10);
+                }
                 if (ph.radiusPx > 0) j.set("brush_radius_px", double(ph.radiusPx));
                 j.set("worst_stall_ms", std::round(worstStallMs(ph.frameMs, ph.releaseMs) * 10) / 10);
                 if (ph.radiusPx > 0) j.set("face_uploads", double(ph.faceUploads));
@@ -1518,6 +1620,12 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                         t.set("upload_frames", double(ph.strokeFrames));
                         t.set("vertices_moved", double(ph.stroke.vertices));
                         j.set("stroke_work_ms", t);
+                    }
+                    if (!p.pack) { // (a pack's result goes into an issue form: 65,536 characters for three scenes)
+                        if (!ph.dabToScreenMs.empty()) j.set("dab_to_screen_ms", percentilesJson(percentiles(ph.dabToScreenMs)));
+                        j.set("dabs_to_screen", double(ph.dabToScreenMs.size()) + (ph.firstDabToScreenMs >= 0.0 ? 1.0 : 0.0));
+                        if (ph.firstDabToScreenMs >= 0.0) j.set("first_dab_to_screen_ms", std::round(ph.firstDabToScreenMs * 100) / 100);
+                        j.set("preview_lag_ms", percentilesJson(percentiles(ph.previewLagMs)));
                     }
                     j.set("preview_lag_px", percentilesJson(percentiles(ph.previewLagPx)));
                     j.set("pointer_speed_px_s", ph.seconds > 0 ? std::round(ph.pathPx / ph.seconds) : 0.0);

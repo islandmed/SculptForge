@@ -621,7 +621,7 @@ endif()
 if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
   add_library(sculptforge_appshared STATIC src/app/AssetLibrary.cpp src/app/BrushPreview.cpp src/app/OpenUrl.cpp src/app/UiLayout.cpp src/app/Benches.cpp
     src/app/ShellGeometry.cpp src/app/LookSchemes.cpp src/app/I18n.cpp src/app/I18nSpanish.cpp
-    src/app/I18nTraditionalChinese.cpp src/app/I18nSimplifiedChinese.cpp src/app/I18nJapanese.cpp src/app/I18nItalian.cpp src/app/I18nBrazilianPortuguese.cpp src/app/I18nFrench.cpp src/app/I18nGerman.cpp src/app/I18nRussian.cpp src/app/I18nKorean.cpp src/app/StartupSplash.cpp src/app/ConnectAi.cpp src/app/AndroidHttp.cpp src/app/StoreBilling.cpp src/app/MemberSignin.cpp src/render/Camera.cpp src/render/Clusters.cpp src/render/Ghost.cpp)
+    src/app/I18nTraditionalChinese.cpp src/app/I18nSimplifiedChinese.cpp src/app/I18nJapanese.cpp src/app/I18nItalian.cpp src/app/I18nBrazilianPortuguese.cpp src/app/I18nFrench.cpp src/app/I18nGerman.cpp src/app/I18nRussian.cpp src/app/I18nKorean.cpp src/app/StartupSplash.cpp src/app/ConnectAi.cpp src/app/AndroidHttp.cpp src/app/StoreBilling.cpp src/app/MemberSignin.cpp src/render/Camera.cpp src/render/Clusters.cpp src/render/CoarsePreview.cpp src/render/Ghost.cpp)
   target_link_libraries(sculptforge_appshared PUBLIC sculptforge_core)
   target_include_directories(sculptforge_appshared PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lucide) # (Benches.cpp: the tabs' icons)
   if(ANDROID)
@@ -1510,6 +1510,13 @@ if(SCULPTFORGE_BUILD_TESTS)
   # Remesh timings per path and stage at the UI defaults (tests/tools/remesh_bench.cpp).
   add_executable(sf_remesh_bench tests/tools/remesh_bench.cpp)
   target_link_libraries(sf_remesh_bench PRIVATE sculptforge_core)
+  # One stroke of a fixed list of dabs on a dense plain mesh: ms a dab, and its shape bit for bit against another build's (tests/tools/heavy_bench.cpp).
+  add_executable(sf_heavy_bench tests/tools/heavy_bench.cpp src/render/Camera.cpp)
+  target_link_libraries(sf_heavy_bench PRIVATE sculptforge_core)
+  add_test(NAME heavy_bench_selfcheck COMMAND sf_heavy_bench --selfcheck)
+  # By hand only (a no-op without SF_HEAVY_BENCH): SF_PC_ENV='SF_HEAVY_BENCH="judge ./sf_heavy_bench --name x"' pc.sh . --bench -L nightly -R '^heavy_bench$' -V
+  add_test(NAME heavy_bench COMMAND ${CMAKE_COMMAND} -E env python3 ${CMAKE_SOURCE_DIR}/tests/tools/heavy_bench.py)
+  set_tests_properties(heavy_bench PROPERTIES LABELS nightly TIMEOUT 14400 RUN_SERIAL TRUE SKIP_RETURN_CODE 77 WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
   # One Clay Block stroke with dynamic topology on a dense Part: per-dab and stroke-end ms (tests/tools/dyntopo_bench.cpp).
   add_executable(sf_dyntopo_bench tests/tools/dyntopo_bench.cpp)
   target_link_libraries(sf_dyntopo_bench PRIVATE sculptforge_core)
@@ -1531,6 +1538,45 @@ if(SCULPTFORGE_BUILD_TESTS)
   # Make panel (core/PanelStrips.h): the live preview's per-change cost on a 1M-triangle Part and the step (tests/tools/panel_strips_bench.cpp).
   add_executable(sf_panel_strips_bench tests/tools/panel_strips_bench.cpp)
   target_link_libraries(sf_panel_strips_bench PRIVATE sculptforge_core)
+  # One big dab on a dense mesh, part by part (query, plane, offsets, moving, BVH, normals) and by thread count (tests/tools/dab_bench.cpp).
+  add_executable(sf_dab_bench tests/tools/dab_bench.cpp)
+  target_link_libraries(sf_dab_bench PRIVATE sculptforge_core)
+  # (by hand, on a quiet machine: pc.sh . -L nightly -R '^dab_bench' -V; 28M triangles, a quarter of the mesh a dab; 1 thread, the floor tier's 4, all)
+  # The dab's search for its vertices, with and without an owner leaf per vertex (core/BVH.h), in turns: the big dab on 28M at 1 and 4
+  # threads, a small dab on 28M, and a small mesh. (pc.sh . -L nightly -R '^dab_search' -V; compare the 'query' and the fingerprints.)
+  set(SF_DAB_SEARCH_big "--tris;28000000;--share;0.25")
+  set(SF_DAB_SEARCH_smalldab "--tris;28000000;--share;0.002;--dabs;40")
+  set(SF_DAB_SEARCH_smallmesh "--tris;300000;--share;0.25;--dabs;40")
+  foreach(round 1 2)
+    foreach(case big_1 big_4 smalldab_4 smallmesh_4)
+      string(REGEX MATCH "^[a-z]+" shape ${case})
+      string(REGEX MATCH "[0-9]+$" t ${case})
+      foreach(mode owners plain)
+        set(flag "")
+        if(mode STREQUAL plain)
+          set(flag --no-owners)
+        endif()
+        add_test(NAME dab_search_${case}_${mode}_r${round} COMMAND sf_dab_bench ${SF_DAB_SEARCH_${shape}} --threads ${t} --brush standard ${flag})
+        set_tests_properties(dab_search_${case}_${mode}_r${round} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
+      endforeach()
+    endforeach()
+  endforeach()
+  foreach(t 1 4 0)
+    add_test(NAME dab_bench_t${t} COMMAND sf_dab_bench --threads ${t} --brush standard,clay,smooth)
+    add_test(NAME dab_bench_one_by_one_t${t} COMMAND sf_dab_bench --threads ${t} --brush standard,clay --one-by-one)
+    set_tests_properties(dab_bench_one_by_one_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
+    set_tests_properties(dab_bench_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
+  endforeach()
+  # ... the fused pass against dab by dab on one dab list (difference in % of a dab's depth), at 1 thread and all (same fingerprints wanted).
+  foreach(t 1 0)
+    add_test(NAME dab_bench_compare_t${t} COMMAND sf_dab_bench --threads ${t} --compare 32 --dabs 65 --brush standard,clay)
+    set_tests_properties(dab_bench_compare_t${t} PROPERTIES LABELS nightly TIMEOUT 3000 RUN_SERIAL TRUE)
+  endforeach()
+  # ... and the waiting dabs of a whole stroke taken 32 at a time (fused batches): the exact solve behind a stroke, per dab.
+  foreach(t 4 0)
+    add_test(NAME dab_bench_fused_t${t} COMMAND sf_dab_bench --threads ${t} --fast --batch 32 --dabs 96 --brush standard,clay)
+    set_tests_properties(dab_bench_fused_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
+  endforeach()
   # Nightly (and the 3060 sanity row: pc.sh . -L nightly -R '^remesh_bench$' -V): the matrix at the UI defaults.
   add_test(NAME remesh_bench COMMAND sf_remesh_bench --runs 3 --tris 1000,10000,100000,1000000 --bumpy)
   set_tests_properties(remesh_bench PROPERTIES LABELS nightly TIMEOUT 1800)
@@ -1943,7 +1989,7 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_serve_leak PROPERTIES LABELS "ui;nightly" TIMEOUT 600)
     endif()
     # sculptforge_ui_test(NAME SCRIPT [ARGS...]): ui_NAME runs tests/ui/SCRIPT.sfui, screenshots in ui-shots/NAME.
-    set(SF_UI_SHARED_DIR_SCRIPTS splat_train blender_addon_notice) # (see sculptforge_ui_test)
+    set(SF_UI_SHARED_DIR_SCRIPTS splat_train blender_addon_notice sizes/save_not_replaced) # (see sculptforge_ui_test)
     function(sf_check_ui_variant_dirs)
       get_property(scripts GLOBAL PROPERTY SF_UI_SCRIPTS)
       list(REMOVE_DUPLICATES scripts)
@@ -2422,8 +2468,35 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(async_stroke_undo_view_2880 async_stroke_undo_view --size 2880x1800)
     set_tests_properties(ui_async_stroke_undo_view ui_async_stroke_undo_view_1440 ui_async_stroke_undo_view_2880 PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
+    # (a waiting dab keeps the view and brush it was shown with: dab by dab, and in groups of 16 with Fast Big Brushes)
+    sculptforge_ui_test(coarse_preview_queued_view_1440 coarse_preview_queued_view --size 1440x900)
+    sculptforge_ui_test(coarse_preview_queued_view_2880 coarse_preview_queued_view --size 2880x1800)
+    sculptforge_ui_test(coarse_preview_queued_view_groups coarse_preview_queued_view --size 1440x900)
+    sculptforge_ui_test(coarse_preview_size_change_groups coarse_preview_size_change --size 1440x900)
+    sculptforge_ui_test(coarse_preview_end_early_groups coarse_preview_end_early --size 1440x900)
+    sculptforge_ui_test(coarse_preview_end_early_held_groups coarse_preview_end_early_held --size 1440x900)
+    set_tests_properties(ui_coarse_preview_queued_view ui_coarse_preview_queued_view_1440 ui_coarse_preview_queued_view_2880
+                         ui_coarse_preview_size_change ui_coarse_preview_end_early ui_coarse_preview_end_early_held PROPERTIES
+                         ENVIRONMENT "SF_COARSE_PREVIEW=2;SF_COARSE_PREVIEW_REACH=0;SF_TRIANGLE_BUDGET=40000;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=60;SF_ADAPTIVE_DABS=0")
+    set_tests_properties(ui_coarse_preview_queued_view_groups ui_coarse_preview_size_change_groups ui_coarse_preview_end_early_groups ui_coarse_preview_end_early_held_groups PROPERTIES
+                         ENVIRONMENT "SF_COARSE_PREVIEW=1;SF_COARSE_PREVIEW_REACH=0;SF_TRIANGLE_BUDGET=40000;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=60;SF_ADAPTIVE_DABS=1")
+    # (the preview ended in mid-stroke; and with groups that really are worked through together: a 655k vertex sphere)
+    set_tests_properties(ui_coarse_preview_midstroke ui_coarse_preview_culling ui_coarse_preview_held ui_coarse_preview_held_save PROPERTIES
+                         ENVIRONMENT "SF_COARSE_PREVIEW=2;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=60;SF_COARSE_PREVIEW_REACH=0;SF_TRIANGLE_BUDGET=40000;SF_ADAPTIVE_DABS=0")
+    set_tests_properties(ui_coarse_preview_save_stuck PROPERTIES
+                         ENVIRONMENT "SF_COARSE_PREVIEW=1;SF_COARSE_PREVIEW_REACH=0;SF_TRIANGLE_BUDGET=40000;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=60;SF_ADAPTIVE_DABS=1;SF_SETTLE_LIMIT_S=3")
+    # (no SF_ADAPTIVE_DABS: the setting as it is for anybody who never touched it)
+    set_tests_properties(ui_coarse_preview_then_command PROPERTIES
+                         ENVIRONMENT "SF_COARSE_PREVIEW=1;SF_BACKGROUND_DABS=1;SF_COARSE_PREVIEW_REACH=0;SF_TRIANGLE_BUDGET=400000")
+    set_tests_properties(ui_coarse_preview_fused_view PROPERTIES
+                         ENVIRONMENT "SF_COARSE_PREVIEW=1;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=60;SF_TRIANGLE_BUDGET=400000;SF_ADAPTIVE_DABS=1")
     # (any widen splits over two frames here, whatever this computer's speed; tests/ui/micro_widen_live_stroke.sfui)
     set_tests_properties(ui_micro_widen_live_stroke PROPERTIES ENVIRONMENT "SF_WIDEN_SPLIT_MS=0")
+    foreach(way command ctrl_s button save_as visible export background) # every way to save, 1 to 5 strokes waiting: the file is the window
+      set_tests_properties(ui_save_waits_${way} PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=20")
+    endforeach()
+    set_tests_properties(ui_save_question_strokes ui_save_after_panel_ended_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
+    set_tests_properties(ui_save_stuck_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_HANG_AT=3;SF_SETTLE_LIMIT_S=1")
     set_tests_properties(ui_undo_first_stroke PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
@@ -3213,6 +3286,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(language_ko_2880 language_ko --size 2880x1800)
     sculptforge_ui_test(save_visible_parts_1440 sizes/save_visible_parts --size 1440x900)
     sculptforge_ui_test(save_visible_parts_2880 sizes/save_visible_parts --size 2880x1800)
+    sculptforge_ui_test(save_not_replaced_1440 sizes/save_not_replaced --size 1440x900)
+    sculptforge_ui_test(save_not_replaced_2880 sizes/save_not_replaced --size 2880x1800)
     sculptforge_ui_test(help_console_1080 help_console --size 1920x1080)
     # The S / U / I / O slider on a UI scaled 1.5x (Windows at 150%, #9): it must still open under the cursor.
     sculptforge_ui_test(size_popup_scaled size_popup --size 2400x1350)
@@ -3436,7 +3511,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The Welcome back card stays unanswered until restored or declined, across quits, kills and autosaves (the real app and
     # UI test runs on one settings folder: tests/recovery/check_recovery_card.py; each part well under the 20 s budget).
     if(UNIX AND NOT APPLE AND Python3_Interpreter_FOUND)
-      foreach(half answer answered held copies background)
+      foreach(half answer answered held copies background stuck)
         add_test(NAME ui_recovery_unanswered_${half} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery/check_recovery_card.py
                  $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/recovery-card-test-${half} ${half})
         set_tests_properties(ui_recovery_unanswered_${half} PROPERTIES LABELS ui TIMEOUT 300)

@@ -9,6 +9,8 @@
 #include "core/Benchmark.h"
 #include "core/HardwareProfile.h"
 #include "core/Primitives.h"
+#include "core/Project.h"
+#include "core/SculptKernel.h"
 #include "core/ThreadPool.h"
 #include "core/TierConfig.h"
 #include "core/UploadOrder.h"
@@ -19,6 +21,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <map>
 #include <set>
 #include <random>
@@ -854,4 +857,136 @@ TEST(mesh_shader_fallback_walks_down_to_a_plain_variant) {
     CHECK(Renderer::simplerMeshFeatures(0) == 0);
     CHECK(Renderer::simplerMeshFeatures(32) == 32);                 // a micro level with nothing to drop
     CHECK(Renderer::simplerMeshFeatures(32 | 16 | 128) == (32 | 16)); // micro keeps its own bits, drops PBR first
+}
+
+// How many points a stroke would move, send and draw if it stayed on a coarse level (SF_HEAVY_FILE: a big project; SF_HEAVY_REACH:
+// the vertices one dab reaches, 3.6 million by default = a 240 px dab on the 28M triangle scan). Per level: the points one dab
+// reaches, their size on screen at 240 px a radius, the time to move and pack them, and the pop: after ten overlapping dabs, how far
+// the cell points moved by the brush lie from the means of their vertices moved by it. Each side takes the dab's plane from its own
+// points (falloff-weighted; the cells also by their vertex counts) and keeps the normals from before the stroke.
+TEST(nightly_coarse_points_per_dab) {
+    const char* path = std::getenv("SF_HEAVY_FILE");
+    if (!path || !*path) {
+        std::printf("  skipped: SF_HEAVY_FILE not set\n");
+        return;
+    }
+    const auto ms = [](std::chrono::steady_clock::time_point t0) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    };
+    Document doc;
+    std::string error;
+    CHECK(loadProject(path, doc, error));
+    const Mesh& m = doc.mesh;
+    const size_t nv = m.vertexCount();
+    if (nv == 0 || m.normals.size() != nv) {
+        CHECK(false);
+        return;
+    }
+    const char* want = std::getenv("SF_HEAVY_REACH");
+    const size_t reach = std::min(nv - 1, want && std::atoll(want) > 0 ? size_t(std::atoll(want)) : size_t(3'600'000));
+    UploadOrder order;
+    order.build(m);
+    auto t0 = std::chrono::steady_clock::now();
+    const CoarseLevels L = buildCoarseLevels(m, order);
+    std::printf("  %zu vertices, %zu triangles, %zu clusters; levels built in %.0f ms\n", nv, m.triangleCount(), L.clusters.size(), ms(t0));
+    CHECK(!L.levels.empty() && L.vertexCell.size() == nv);
+    if (L.levels.empty() || L.vertexCell.size() != nv) return;
+    const int levels = int(L.levels.size());
+    for (int l = 0; l < levels; ++l) {
+        size_t triangles = 0, without = 0;
+        for (const CoarseLevels::Lod& c : L.clusters) {
+            if (c.levels > l) triangles += c.count[l] / 3;
+            else ++without;
+        }
+        std::printf("  level %d: %zu points, %zu triangles, %zu clusters without it\n", l, L.levels[size_t(l)].keys.size(), triangles, without);
+    }
+    AABB box;
+    for (const glm::vec3& p : m.positions) box.expand(p);
+    const PositionGrid grid = PositionGrid::around(box);
+    constexpr int kSpots = 9, kDabs = 10;
+    std::vector<float> distance(nv);
+    for (int spot = 0; spot < kSpots; ++spot) {
+        const uint32_t start = uint32_t(nv / size_t(kSpots) * size_t(spot) + nv / size_t(2 * kSpots));
+        poolFor(nv, [&](size_t a, size_t b) {
+            for (size_t v = a; v < b; ++v) distance[v] = glm::distance(m.positions[v], m.positions[start]);
+        });
+        std::nth_element(distance.begin(), distance.begin() + std::ptrdiff_t(reach), distance.end());
+        const float radius = distance[reach], px = radius / 240.0f;
+        std::printf("  spot %d: radius %.4f, %zu vertices\n", spot, double(radius), reach);
+        // The stroke's dabs: 0.15 of the radius apart along the surface, each on the vertex nearest to it.
+        glm::vec3 along, across;
+        PlaneKernel::tangents(m.normals[start], along, across);
+        std::vector<glm::vec3> centres{m.positions[start]};
+        for (int d = 1; d < kDabs; ++d) {
+            const glm::vec3 aim = centres.back() + along * (0.15f * radius);
+            uint32_t best = start;
+            float bestDistance = glm::distance(m.positions[start], aim);
+            for (size_t v = 0; v < nv; ++v)
+                if (const float x = glm::distance(m.positions[v], aim); x < bestDistance) bestDistance = x, best = uint32_t(v);
+            centres.push_back(m.positions[best]);
+        }
+        const auto dab = [&](BrushType type, const glm::vec3& centre, std::span<glm::vec3> points, std::span<const glm::vec3> normals,
+                             const uint32_t* weight) {
+            PlaneKernel k;
+            k.type = type;
+            k.center = centre;
+            k.r = radius;
+            glm::dvec3 normalSum(0.0), centreSum(0.0);
+            double total = 0.0;
+            for (size_t i = 0; i < points.size(); ++i) {
+                if (!k.reaches(points[i])) continue;
+                const double w = double(brushFalloff(glm::distance(points[i], centre), radius, 0.0f)) * (weight ? double(weight[i]) : 1.0);
+                normalSum += glm::dvec3(normals[i]) * w, centreSum += glm::dvec3(points[i]) * w, total += w;
+            }
+            if (!(total > 0.0) || !(glm::length(normalSum) > 0.0)) return k;
+            k.areaNormal = glm::vec3(glm::normalize(normalSum));
+            k.areaCenter = glm::vec3(centreSum / total);
+            poolFor(points.size(), [&](size_t a, size_t b) {
+                for (size_t i = a; i < b; ++i)
+                    if (k.reaches(points[i])) points[i] += k.offset(points[i]);
+            });
+            return k;
+        };
+        for (const BrushType type : {BrushType::Standard, BrushType::Clay}) {
+            std::vector<glm::vec3> exact(m.positions);
+            for (const glm::vec3& c : centres) dab(type, c, exact, m.normals, nullptr);
+            std::vector<glm::dvec3> mean(L.positions.size(), glm::dvec3(0.0)); // (sums, then divided by the weights)
+            for (size_t v = 0; v < nv; ++v) mean[L.vertexCell[v]] += glm::dvec3(exact[v]);
+            for (int l = 0; l + 1 < levels; ++l)
+                for (size_t c = L.levels[size_t(l)].base, end = c + L.levels[size_t(l)].keys.size(); c < end; ++c)
+                    if (L.parent[c] != ~0u) mean[L.parent[c]] += mean[c];
+            for (int l = 0; l < levels; ++l) {
+                const size_t base = L.levels[size_t(l)].base, count = L.levels[size_t(l)].keys.size();
+                const std::span<const glm::vec3> before(L.positions.data() + base, count), normals(L.normals.data() + base, count);
+                std::vector<glm::vec3> preview(before.begin(), before.end());
+                PlaneKernel last;
+                for (const glm::vec3& c : centres) last = dab(type, c, preview, normals, L.weight.data() + base);
+                std::vector<float> off;
+                double highest = 0.0;
+                for (size_t i = 0; i < count; ++i) {
+                    const uint32_t w = L.weight[base + i];
+                    const glm::vec3 to = w ? glm::vec3(mean[base + i] / double(w)) : before[i];
+                    if (to == before[i] && preview[i] == before[i]) continue;
+                    highest = std::max(highest, double(glm::distance(to, before[i]) / px));
+                    if (glm::distance(to, before[i]) > 1e-3f * px || preview[i] != before[i]) off.push_back(glm::distance(to, preview[i]) / px);
+                }
+                std::sort(off.begin(), off.end());
+                // One more dab as the stroke would do it, timed: every point of the level tested, those in reach moved and packed.
+                std::vector<PackedVertex> packed(count);
+                t0 = std::chrono::steady_clock::now();
+                poolFor(count, [&](size_t a, size_t b) {
+                    for (size_t i = a; i < b; ++i)
+                        if (last.reaches(preview[i])) packVertex(grid, preview[i] + last.offset(preview[i]), normals[i], 0.0f, packed[i]);
+                });
+                const double work = ms(t0);
+                const size_t points = size_t(std::count_if(preview.begin(), preview.end(), [&](const glm::vec3& p) { return last.reaches(p); }));
+                CHECK(points > 0 && !off.empty());
+                if (off.empty()) continue;
+                std::printf("    %s level %d: a dab %zu points = %.2f MB, cell %.2f px, move + pack %.2f ms; pop p50 %.3f p99 %.3f max %.3f px (stroke up to %.1f px high)\n",
+                            type == BrushType::Clay ? "Clay" : "Standard", l, points, double(points * sizeof(PackedVertex)) / 1e6,
+                            double(L.cell) * double(1 << l) / double(px), work, double(off[off.size() / 2]), double(off[off.size() * 99 / 100]),
+                            double(off.back()), highest);
+            }
+        }
+    }
 }

@@ -467,15 +467,26 @@ ImVec2 Demo::project(const glm::vec3& p) const {
     return ImVec2(r.x + (ndc.x * 0.5f + 0.5f) * r.w, r.y + (0.5f - ndc.y * 0.5f) * r.h);
 }
 
-ImVec2 Demo::onModel(float u, float v) const {
+void Demo::modelBox(ImVec2& lo, ImVec2& hi) const {
+    if (aimKept_) {
+        lo = aimLo_;
+        hi = aimHi_;
+        return;
+    }
     const AABB b = app_.doc_.partBounds(app_.doc_.activePart); // (where it is: a moved linked copy, #94)
-    ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);
+    lo = ImVec2(1e9f, 1e9f);
+    hi = ImVec2(-1e9f, -1e9f);
     for (int i = 0; i < 8; ++i) {
         const glm::vec3 c((i & 1) ? b.max.x : b.min.x, (i & 2) ? b.max.y : b.min.y, (i & 4) ? b.max.z : b.min.z);
         const ImVec2 p = project(c);
         lo = ImVec2(std::min(lo.x, p.x), std::min(lo.y, p.y));
         hi = ImVec2(std::max(hi.x, p.x), std::max(hi.y, p.y));
     }
+}
+
+ImVec2 Demo::onModel(float u, float v) const {
+    ImVec2 lo, hi;
+    modelBox(lo, hi);
     ImVec2 p(lo.x + (hi.x - lo.x) * u, lo.y + (hi.y - lo.y) * v);
     const ImVec2 centre((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
     for (int i = 0; i < 20; ++i) { // walk towards the centre until the ray hits the sculpt

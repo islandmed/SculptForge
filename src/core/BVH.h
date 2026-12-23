@@ -109,6 +109,13 @@ public:
     void rayTrianglesPadded(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, std::span<const float> pad, float extra,
                             std::vector<uint32_t>& out) const;
     size_t memoryBytes() const;
+    // Each vertex has one owner leaf (the first leaf holding it, in the order queryVertices walks), listed leaf by leaf
+    // in that order. A sphere query then takes a leaf, or a whole subtree, that lies inside the sphere as one range of
+    // that list instead of reading every triangle's corners (a vertex is in six triangles): the same vertices, the same
+    // leaves, in the same order. build() makes the list; any dynamic edit drops it (queries then read the triangles, as
+    // before) until the next build(). dropVertexOwners(): the same by hand (tests compare the two paths).
+    bool hasVertexOwners() const { return ownValid_; }
+    void dropVertexOwners();
     // Exchanges the trees (whole-mesh undo steps keep the other mesh's tree, so undo doesn't rebuild one). Both then
     // report a new structureSerial(), so caches keyed on it (Micro) never take a swapped tree for the old one.
     void swapTree(BVH& other);
@@ -142,6 +149,14 @@ private:
 
     template <class Shape>
     void queryVerticesIn(const Mesh& mesh, const Shape& shape, std::vector<uint32_t>& out) const;
+    void buildVertexOwners(const Mesh& mesh);
+    bool ownersFit(const Mesh& mesh) const { return ownValid_ && ownTriangles_ == mesh.triangleCount() && ownVertices_ == mesh.vertexCount(); }
+    // Vertex owners: ownerVerts_ = the owned vertices, leaf by leaf in walk order (right child first); leafOrder_ = the
+    // non-empty leaves in that order; per node leafPos_ = how many leaves come before its subtree, vertBegin_ = how many
+    // owned vertices do.
+    std::vector<uint32_t> ownerVerts_, leafOrder_, leafPos_, vertBegin_;
+    size_t ownTriangles_ = 0, ownVertices_ = 0;
+    bool ownValid_ = false;
     mutable IndexBits vertBits_;               // queryVertices: the vertices found so far
     mutable std::vector<uint32_t> queryLeaves_; // the leaves holding them, for refitQueried()
     mutable std::vector<uint32_t> queryTasks_, queryNext_;

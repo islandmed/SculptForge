@@ -45,6 +45,7 @@ bool Sculptor::batchable(const Mesh& mesh, BrushType type, const DabParams& p, c
     }
     // Big enough: the last region, scaled to this radius (the first dab of a stroke is placed as it comes).
     if (lastRegionRadius_ <= 0.0f || lastRegion_ == 0) return false;
+    if (fuseStroke >= 0) return fuseStroke == 1; // (decided for the stroke: Sculpt.h)
     const float k = p.radius / lastRegionRadius_;
     return double(lastRegion_) * double(k * k) >= double(kAdaptiveMinVertices);
 }
@@ -124,7 +125,13 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         placeOneByOne();
         return;
     }
+    struct Placed { // (dabProbe: the group is done; a group that falls back marks its dabs one by one instead)
+        Sculptor& s;
+        size_t n;
+        ~Placed() { if (s.dabProbe && n) s.probeDabs(n, true); }
+    } placedProbe{*this, dabs.size()};
     auto clock = std::chrono::steady_clock::now();
+    auto stage = clock; // (the parts of kernelMs, as the dab-by-dab path gives them: SculptTimings)
     const BrushType type = dabs.front().type;
     const std::vector<SymCopy> cs = copies(dabs.front().sym);
 
@@ -241,10 +248,12 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
                     if (vertexInfluence(mesh, g.verts[i]) < 1.0f) masked.store(true, std::memory_order_relaxed);
             }, 65536);
         if (masked.load()) {
+            placedProbe.n = 0;
             placeOneByOne();
             return;
         }
     }
+    fusedDabs += dabs.size();
 
     // Covered by another shell (dropCoveredFront, Sculpt.cpp, for the dab-by-dab path): a vertex facing the camera with a triangle of a
     // DIFFERENT shell between it and the camera is the inside of the shell the brush crosses. It would tilt the plane, set Clay Slab's
@@ -290,6 +299,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         }
     }
 
+    timings.queryMs += lapMs(stage);
     // 2. Dab by dab on the samples: each one's centre and area plane, then its move of the samples.
     const auto& pos = mesh.positions;
     std::vector<glm::vec3>& normals = mesh.normals;
@@ -357,20 +367,8 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         }
         if (sum.weight <= 0.0f) continue; // (the dab-by-dab path: a dab that reaches nothing does nothing)
         const float nlen = glm::length(sum.normal);
-        PlaneKernel& k = ps.k;
-        k.type = type;
-        k.center = p.center;
-        k.viewDir = p.viewDir;
-        k.areaNormal = nlen > 1e-12f ? sum.normal / nlen : -p.viewDir;
-        k.areaCenter = sum.center / sum.weight;
-        const float strokeLen = glm::length(p.strokeDelta);
-        k.strokeDir = strokeLen > 1e-12f ? p.strokeDelta / strokeLen : glm::vec3(0.0f);
-        k.r = p.radius;
-        k.s = std::clamp(p.strength, 0.0f, 1.0f) * std::clamp(p.pressure, 0.0f, 1.0f);
-        k.sign = p.invert ? -1.0f : 1.0f;
-        k.focal = p.focal;
-        k.invert = p.invert;
-        k.viewFalloff = p.viewFalloff;
+        ps.k = PlaneKernel::forDab(type, p, nlen > 1e-12f ? sum.normal / nlen : -p.viewDir, sum.center / sum.weight);
+        const PlaneKernel& k = ps.k;
         ps.valid = true;
         if (ps.identity) lastFrame = {p.center, k.areaNormal, k.areaCenter, true};
         const float kexp = std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f));
@@ -386,6 +384,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         ++timings.dabs;
     }
 
+    timings.planeMs += lapMs(stage);
     // 3. Every vertex through its dabs; 4. the undo entries and the moves (displaceAll), once.
     if (curvature_.size() != mesh.vertexCount() || curvatureMesh_ != &mesh) {
         curvature_.assign(mesh.vertexCount(), 0.0f);
@@ -428,10 +427,13 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
                 if (reached) normals[v] = PlaneKernel::carriedNormal(t1, t2, normals[v]);
             }
         }, 2048);
+        timings.offsetMs += lapMs(stage);
         displaceAll(mesh, g.verts, scratch_, false, givenInfluence_.data());
+        timings.applyMs += lapMs(stage);
         timings.kernelMs += lapMs(clock);
         bvh.refitLeaves(mesh, g.leaves);
         timings.bvhMs += lapMs(clock);
+        stage = clock;
         timings.vertices += n;
         addLazyLeaves(bvh, g.leaves);
         lastLazyLeaves_.insert(lastLazyLeaves_.end(), g.leaves.begin(), g.leaves.end());

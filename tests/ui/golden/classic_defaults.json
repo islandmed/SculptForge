@@ -364,6 +364,7 @@
     "preview2027Calm": true,
     "preview2027ShelvesBefore": -1,
     "fastBigBrushes": false,
+    "fastBigBrushesOff": false,
     "perfTrial": {
       "keepStrokesEditable": false,
       "backgroundPreview": false,

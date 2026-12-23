@@ -1,0 +1,47 @@
+# cold
+# Backface culling switched on while dabs wait: each dab keeps the setting it was shown with, so the mesh is the untouched stroke's. An open
+# mesh seen from behind: with culling on a pick there meets nothing, so a waiting dab that took the new setting would be lost.
+# (Environment: CMakeLists.txt, as coarse_preview_midstroke.)
+run ui_look look=classic layout=classic
+run new_plane resolution=256
+interactive_strokes on
+camera 0 60
+wait_idle 60
+click "Standard##brush.standard"
+expect_value accumulate == 1
+expect_value backface_culling == 0
+brush_size 80
+wait_real 1
+wait_idle 60
+aim_keep on
+
+snapshot
+stroke 0.40 0.45 0.60 0.55 0.8 hold
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value coarse_preview_on == 1
+expect_value moved_max > 0
+snapshot
+key ctrl+z
+wait_idle 60
+
+stroke 0.40 0.45 0.60 0.55 0.8 hold
+expect_value coarse_preview_now == 1
+expect_value dabs_waiting > 4
+mid_stroke culling_on
+expect_value backface_culling == 1
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value moved_max == 0
+key ctrl+z
+wait_idle 60
+
+# With culling on, a stroke from behind does meet nothing here: the check above can fail.
+snapshot
+stroke 0.40 0.45 0.60 0.55
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value moved_max == 0
+mid_stroke culling_off

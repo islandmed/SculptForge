@@ -1,6 +1,8 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <csignal>
+#include "core/TraceSpans.h"
+#include "core/BenchLag.h"
 #include "core/MemoryGuard.h"
 #include "core/Units.h"
 #include "app/MacCtrlClick.h"
@@ -102,6 +104,7 @@
 #include <iterator>
 #include <memory>
 #include <thread>
+#include <utility>
 
 namespace sf {
 
@@ -259,7 +262,8 @@ bool App::init(const AppOptions& options) {
                                   | SDL_WINDOW_FULLSCREEN // (the iPad: the whole screen, no status bar)
 #endif
         ;
-    const bool sized = recording || options.benchmark; // proof mode: --size (1920x1080 by default)
+    const bool sized = recording || options.benchmark || std::getenv("SF_MEASURE_EIGHT"); // (measuring: the benchmark's window)
+    // proof mode: --size (1920x1080 by default)
     rememberWindow_ = !sized && !headless && options.demo.empty() && !options.fullscreen;
     const WindowState saved = rememberWindow_ ? loadWindowState() : WindowState{};
     const int winW = sized ? options.width : saved.w, winH = sized ? options.height : saved.h;
@@ -519,10 +523,9 @@ void App::shutdown() {
     closePanelWindows(); // (panels.json keeps them for the next start)
     clearPerfTrial(); // a session that closes normally proves the experimental settings it ran with
     autosavePrefs(true); // a change still waiting for its moment
-    if (doc_.sculptor.strokeActive()) endStroke();
-    if (!drainQueue_.empty()) runDrainQueue(); // (a save asked during the stroke's end still happens)
+    settleStrokes(); // (a save asked during a stroke's end still happens, with the strokes before it)
+    flushBrushEdits(); // (before the solver's join: a dab that never ends stays there until the exit watchdog)
     solver_.reset(); // (its thread uses the renderer)
-    flushBrushEdits();
     if (blenderInitialised_) writeBridgeHeartbeat(blenderExchangeRoot(), true); // the add-on starts a new one
 
     spaceMouseClose();
@@ -904,7 +907,7 @@ int App::runUiTest(int w, int h, int fps) {
         touchTick(); // a finger's press that waited for a second finger long enough goes through
         if (interactiveStrokes_) { // (`interactive_strokes on`: what run() does each frame for a stroke's queued dabs)
             flushGrab();
-            if (drainNextFrame_) {
+            if (drainNextFrame_ || queueLeftBehind()) {
                 drainNextFrame_ = false;
                 runDrainQueue();
             } else if (asyncStroke_) pumpStroke();
@@ -1365,6 +1368,7 @@ int App::run() {
     int phases = 0;
     const auto mark = [&] {
         if ((frameLogMs >= 0.0 || proof_ || perftrace::on()) && phases < 10) phase[phases++] = double(SDL_GetTicksNS()) * 1e-6;
+        if (spans::file()) spans::point("M.mark", spans::now(), double(phases));
     };
     auto seconds = [] { return double(SDL_GetTicksNS()) * 1e-9; };
     // --measure-idle: let start-up settle (first frames, the Library's thumbnails), then count.
@@ -1403,8 +1407,39 @@ int App::run() {
         double releaseMs = 0.0, releaseAt = 0.0;
         uint64_t frames = 0, samples = 0, lagSamples = 0;
         float cx = 0.0f, cy = 0.0f, r = 0.0f;
+        bool eight = false; // SF_MEASURE_EIGHT: Help > Benchmark's path (ProofMode.cpp strokePoint), three times round; the second stroke the other way
+        glm::vec2 at(double a, double turn, double whole) const {
+            if (!eight) return {cx + r * float(std::cos(a + turn)), cy + r * float(std::sin(a + turn))};
+            const double phi = a / whole * 6.0 * 3.14159265358979 + turn;
+            return {cx + r * 1.25f * float(std::sin(phi)), cy + r * 0.75f * float(std::sin(2.0 * phi))};
+        }
         double angle = 0.0; // the pointer's angle round the circle (0 at the press, 4 pi at the end)
+        // Every place the pointer was sent to, when it was due there and how far along its path (px): what a dab on screen trails by.
+        struct Sent { glm::vec2 p; double t, along; };
+        std::vector<Sent> sent;
+        size_t surfaceFrom = 0, previewFrom = 0;
+        std::vector<double> lagMs, lagPath, previewMs, previewPath;
         std::vector<glm::vec2> dabs;
+        // SF_MEASURE_TWO: a second stroke over the first, half a turn on: "now" = pen down in the pass after the first pen-up (the
+        // first is still being solved), "pause" = a second after the first is done. Both must give one mesh of the same dabs.
+        int two = 0;            // 1 now, 2 pause
+        double release1 = 0.0, press2 = 0.0, end1 = 0.0; // the first pen-up, the second press, the first stroke finished (seconds())
+        double gap = 0.0;       // SF_MEASURE_TWO=0.5: "now", but this many seconds after the pen-up
+        bool second = false, waiting = false, stillSolving = false;
+        double idleSince = 0.0, turn = 0.0;
+        // SF_MEASURE_TWO_KEY=alt: the second stroke is a quick half turn with Alt held (it cuts), let go right after the pen-up.
+        // =pen: that half turn drawn by a pen at 0.7 pressure that is lifted at its end.
+        bool alt = false, pen_ = false, keyUpEarly = false;
+        std::vector<std::pair<glm::vec2, double>> pen1, pen2; // both strokes: where the pen was, and when
+        std::vector<double> shown1, shown2;                     // when each dab was first in a picture (the preview's or the surface's)
+        size_t pictures = 0;
+        int rested = 0;                                 // SF_MEASURE_BETWEEN
+        size_t held = 0;                                // the second stroke's dabs in a picture before its replay
+        uint64_t alone = 0;                             // the positions after the first stroke alone (known only with a pause)
+        bool line = false;      // SF_MEASURE_EDGE: from x0 to x1 at cy
+        float x0 = 0.0f, x1 = 0.0f, shrink = 0.0f; // (shrink: the size at the start, falling to 0.4 of it)
+        std::vector<Sculptor::DabProbe> placed;   // each dab: fused or on its own, and when it was done
+        std::vector<std::pair<float, double>> pen; // where the pen was (x) and when (steady clock)
         MeasureView view{};     // the view before the stroke (it starts once this has held still for a second)
         double viewSince = 0.0;
         std::vector<double> frameTimes; // seconds, for the percentiles
@@ -1424,7 +1459,14 @@ int App::run() {
     const char* verifyEnv = std::getenv("SF_MEASURE_VERIFY");
     const bool verify = verifyEnv && *verifyEnv && *verifyEnv != '0';
     const char* snapshotEnv = std::getenv("SF_MEASURE_SNAPSHOT");
+    // SF_MEASURE_BETWEEN=wait: the pen rests after every step until its dabs are placed; =picture: and the view is read back too. The mesh must be
+    // the one of the stroke drawn without a rest: if "wait" differs it is the pace, if only "picture" does it is the picture.
+    static const char* const between = [] {
+        const char* v = std::getenv("SF_MEASURE_BETWEEN");
+        return v && *v ? v : nullptr;
+    }();
     while (running_) {
+        spans::Span betweenFrames("M.betweenFrames"); // (loop top to the frame's first step: the event wait is in it)
         crashlog::beat(); // (CrashLog.h: a loop that stops turning is a hang, and the log says so)
         if (mainWindowHidden_) splashCheckpoint(); // (before the first frame: restoring panel windows and the first frame can be slow too)
         const double t0 = seconds();
@@ -1510,13 +1552,14 @@ int App::run() {
             if (panelsActiveUntil_ > t0) timeout = std::min(timeout, 16); // a hovered panel window's tooltips
             if (double in = 0.0; python_ && python_->timerWake(in)) // a script's timer (sf.ui.timer)
                 timeout = std::clamp(int(in * 1000.0) + 1, 0, timeout);
-            if (SDL_WaitEventTimeout(&e, timeout)) {
+            if (spans::Span sp("M.sleep", timeout); SDL_WaitEventTimeout(&e, timeout)) {
                 onEvent(e);
             } else if (io.WantTextInput) {
                 draw = true; // the caret blinks
             }
             ++wakeUps;
         }
+        betweenFrames.end();
         phases = 0;
         mark();
         while (SDL_PollEvent(&e)) onEvent(e);
@@ -1559,6 +1602,9 @@ int App::run() {
                 return v && *v ? std::clamp(float(std::atof(v)), 0.01f, 0.45f) : 0.25f;
             }();
             sm.r = circle * std::min(c.w, c.h);
+            if (std::getenv("SF_MEASURE_EIGHT")) sm.eight = true, sm.r = 0.26f * std::min(c.w, c.h);
+            if (const char* v = std::getenv("SF_MEASURE_TWO"); v && *v) sm.two = std::string(v) == "now" ? 1 : 2, sm.gap = std::atof(v), sm.two = sm.gap > 0.0 ? 1 : sm.two;
+            if (const char* v = std::getenv("SF_MEASURE_TWO_KEY"); v && *v) (std::string(v) == "pen" ? sm.pen_ : sm.alt) = true;
             sm.started = true;
             sm.start = sm.lastFrame = sm.pressAt = seconds();
             strokeProbe_ = &sm.dabs;
@@ -1568,28 +1614,79 @@ int App::run() {
                 if (BrushType t; brushFromName(b, t)) brush_ = t, doc_.activeBrush = -1;
             if (const char* v = std::getenv("SF_MEASURE_STRENGTH")) // e.g. 0.35: the Intensity (the preview's pull depends on it)
                 strength_ = std::clamp(float(std::atof(v)), 0.0f, 1.0f);
-            if (verify) sm.before = meshStateHash(doc_.mesh);
-            onMouseDown(sm.cx + sm.r, sm.cy, SDL_BUTTON_LEFT);
+            if (verify) sm.before = meshStateHash(doc_.mesh), measureStartPositions_ = doc_.mesh.positions, measureStartNormals_ = doc_.mesh.normals;
+            // SF_MEASURE_EDGE: not the circle but one line over the model's side, with a brush whose reach passes
+            // Sculptor::kAdaptiveMinVertices on the way: "off" from the dense end, "on" from the sparse one, "shrink"
+            // from the dense end with a size that falls all the way (as pen pressure on the size does).
+            if (const char* e = std::getenv("SF_MEASURE_EDGE"); e && *e) {
+                if (!measureEdgePath(sm.cx, sm.cy, sm.x0, sm.x1)) return 1;
+                sm.line = true;
+                if (std::string(e) == "on" || std::string(e) == "onbig") std::swap(sm.x0, sm.x1);
+                if (std::string(e) == "onbig") radiusPx_ *= 1.8f; // (over the limit by any estimate)
+                if (std::string(e).starts_with("on")) { // (from outside: the press needs the model under it, so the line starts at its first pixel)
+                    RayHit under;
+                    for (int i = 0; i < 4000 && !pick(sm.x0, sm.cy, under); ++i) sm.x0 += sm.x1 > sm.x0 ? 0.5f : -0.5f;
+                }
+                if (std::string(e) == "shrink") sm.shrink = radiusPx_ = radiusPx_ * 1.5f;
+            }
+            if (verify) doc_.sculptor.dabProbe = &sm.placed;
+            if (sm.two) sm.pen1.emplace_back(sm.at(0.0, 0.0, 1.0), seconds());
+            onMouseDown(sm.line ? sm.x0 : sm.at(0.0, 0.0, 1.0).x, sm.cy, SDL_BUTTON_LEFT);
             if (drag_ != Drag::Stroke) {
                 std::printf("Stroke: no stroke began (nothing to sculpt under the circle's start)\n");
                 return 1;
             }
+        } else if (sm.moving && between && (!dabQueue_.empty() || solverBusy() || ++sm.rested < 4)) { // (the pen rests till its dabs are in, and 3 passes more)
         } else if (sm.moving) {
+            sm.rested = 0;
             // The pointer follows the clock, but moves at most kMaxPointerStep per pass: the stroke follows the chords
             // between samples, and on a slow frame rate (software GL on a busy machine: 100 ms frames and more) the
             // chords would cut well inside the circle, or one long frame would skip the whole stroke. Above 30 fps
             // the clock alone sets it; below, the stroke takes longer and is checked just as strictly.
             constexpr double kMaxPointerStep = 0.25; // radians (a chord's middle 0.8% of the radius inside the circle)
-            const double clock = std::min(1.0, (seconds() - sm.start) / double(options_.measureStroke)) * 4.0 * 3.14159265358979;
-            const double a = std::min(clock, sm.angle + kMaxPointerStep);
-            const double u = a / (4.0 * 3.14159265358979);
+            static const double kWhole = [] { // SF_MEASURE_TURNS: turns of the circle a stroke (2)
+                const char* v = std::getenv("SF_MEASURE_TURNS");
+                return (v && *v ? std::clamp(std::atof(v), 0.5, 50.0) : 2.0) * 2.0 * 3.14159265358979;
+            }();
+            const double clock = std::min(1.0, (seconds() - sm.start) / double(options_.measureStroke)) * kWhole;
+            // SF_MEASURE_STEP=0.05: that many radians every pass, whatever the clock says: the same pointer path in every run, so the
+            // dabs and the mesh of two runs can be compared (verifyStroke prints both).
+            static const double fixedStep = [] {
+                const char* v = std::getenv("SF_MEASURE_STEP");
+                return v && *v ? std::clamp(std::atof(v), 0.0, 0.25) : 0.0; // (kMaxPointerStep)
+            }();
+            // SF_MEASURE_PACE=1 with it: the same steps, as many a pass as the clock asks for (1 = the stroke's own seconds, 0.1 = ten times
+            // slower). One step a pass alone lets a build with quicker frames move the pen faster, so its lag and its end can't be compared.
+            static const double pace = [] {
+                const char* v = std::getenv("SF_MEASURE_PACE");
+                return v && *v ? std::clamp(std::atof(v), 0.0, 10.0) : 0.0;
+            }();
+            const double paced = std::min(1.0, (seconds() - sm.start) * pace / double(options_.measureStroke)) * kWhole;
+            const bool byClock = fixedStep > 0.0 && pace > 0.0;
+            for (bool more = !byClock || paced >= std::min(kWhole, sm.angle + fixedStep); more && sm.moving;
+                 more = byClock && sm.moving && paced >= std::min(kWhole, sm.angle + fixedStep)) {
+            const double a = fixedStep > 0.0 ? std::min(kWhole, sm.angle + fixedStep) : std::min(clock, sm.angle + kMaxPointerStep);
+            const double u = a / ((sm.alt || sm.pen_) && sm.second ? 3.14159265358979 : kWhole);
             sm.angle = a;
             // SF_MEASURE_RESIZE=1: the brush size changes every frame mid-stroke, as [ and ] would (the solver thread
             // must see each batch's own size: ui_stroke_resize, with verify).
             static const bool resize = std::getenv("SF_MEASURE_RESIZE") != nullptr;
             if (resize) radiusPx_ = std::clamp(options_.measureStrokeRadius > 0.0f ? options_.measureStrokeRadius : 60.0f, 2.0f, 800.0f) *
                                     (1.0f + 0.4f * float(std::sin(u * 40.0)));
-            onMouseMove(sm.cx + sm.r * float(std::cos(a)), sm.cy + sm.r * float(std::sin(a)), 0.0f, 0.0f, false);
+            if (sm.shrink > 0.0f) radiusPx_ = sm.shrink * (1.0f - 0.6f * float(u));
+            if (sm.line) {
+                const float x = sm.x0 + (sm.x1 - sm.x0) * float(u);
+                sm.pen.emplace_back(x, std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
+                onMouseMove(x, sm.cy, 0.0f, 0.0f, false);
+            }
+            if (sm.two) (sm.second ? sm.pen2 : sm.pen1).emplace_back(sm.at(a, sm.turn, kWhole), byClock ? sm.start + a / kWhole * double(options_.measureStroke) / pace : seconds());
+            if (!sm.line) onMouseMove(sm.at(a, sm.turn, kWhole).x, sm.at(a, sm.turn, kWhole).y, 0.0f, 0.0f, sm.pen_ && sm.second);
+            {
+                const glm::vec2 at = sm.line ? glm::vec2(sm.x0 + (sm.x1 - sm.x0) * float(u), sm.cy)
+                                             : sm.at(a, sm.turn, kWhole);
+                const double due = byClock ? sm.start + a / kWhole * double(options_.measureStroke) / pace : seconds();
+                sm.sent.push_back({at, due, sm.sent.empty() ? 0.0 : sm.sent.back().along + double(glm::distance(at, sm.sent.back().p))});
+            }
             ++sm.samples;
             if (u >= 1.0) {
                 sm.releaseAt = seconds();
@@ -1618,9 +1715,38 @@ int App::run() {
                     sm.drainWorstFrame = seconds() - actionAt; // (the shortcut's own time: finishing the stroke here froze the window)
                 }
                 sm.moving = false;
-                sm.releasing = true;
+                (sm.two && !sm.second ? sm.waiting : sm.releasing) = true;
+                if ((sm.alt || sm.pen_) && sm.second) {
+                    sm.keyUpEarly = holdingPointer_; // (the press still waits for the first stroke)
+                    if (sm.alt) SDL_SetModState(SDL_KMOD_NONE);
+                    else penTracker_.touchUp();
+                }
             }
-        } else if (sm.releasing && (doc_.sculptor.strokeActive() || !drainQueue_.empty())) {
+            } // (the steps of this pass)
+        } else if (sm.waiting) { // between the two strokes
+            const bool busy = doc_.sculptor.strokeActive() || strokeDraining() || !drainQueue_.empty();
+            if (busy) sm.idleSince = 0.0;
+            else if (sm.idleSince <= 0.0) sm.idleSince = seconds();
+            if ((sm.two == 1 && seconds() - sm.releaseAt >= sm.gap) || (sm.two == 2 && !busy && seconds() - sm.idleSince >= 1.0)) {
+                sm.stillSolving = busy;
+                sm.release1 = sm.releaseAt, sm.press2 = seconds(), sm.end1 = busy ? 0.0 : sm.idleSince;
+                sm.waiting = false;
+                sm.second = sm.moving = true;
+                sm.turn = 3.14159265358979;
+                sm.angle = 0.0;
+                sm.start = seconds();
+                if (!busy) sm.alone = measurePositionsHash(doc_.mesh.positions);
+                sm.pen2.emplace_back(sm.at(0.0, sm.turn, 1.0), seconds());
+                strokeProbeSecond_ = sm.dabs.size(); // (a held press sets it again when it is replayed)
+                if (sm.alt) SDL_SetModState(SDL_KMOD_LALT);
+                if (sm.pen_) { // as Tablet.cpp takes a pen's touch and its samples
+                    lastInputPen_ = true;
+                    penTracker_.touchDown();
+                    penTracker_.sample(0.7f);
+                }
+                onMouseDown(sm.at(0.0, sm.turn, 1.0).x, sm.cy, SDL_BUTTON_LEFT);
+            }
+        } else if (sm.releasing && (doc_.sculptor.strokeActive() || !drainQueue_.empty() || holdingPointer_)) {
             const double t = seconds(); // (the frames while the stroke drains: from one to the next, the release's own included)
             sm.drainWorstFrame = std::max(sm.drainWorstFrame, t - (sm.drainLast > 0.0 ? sm.drainLast : sm.releaseAt));
             sm.drainLast = t;
@@ -1630,6 +1756,7 @@ int App::run() {
                 const double releaseMs = sm.releaseMs;
                 strokeProbe_ = nullptr;
                 strokeRadiusProbe_ = nullptr;
+                doc_.sculptor.dabProbe = nullptr;
                 std::vector<float> off;
                 for (const glm::vec2& d : sm.dabs) off.push_back(std::abs(std::hypot(d.x - sm.cx, d.y - sm.cy) - sm.r));
                 std::sort(off.begin(), off.end());
@@ -1643,6 +1770,15 @@ int App::run() {
                 std::printf("  frame percentiles: p50 %.1f ms, p95 %.1f ms, p99 %.1f ms\n", framePct(0.5), framePct(0.95), framePct(0.99));
                 const double lagMean = sm.lagSamples ? sm.sumLag / double(sm.lagSamples) : 0.0;
                 const double previewMean = sm.lagSamples ? sm.sumPreviewLag / double(sm.lagSamples) : 0.0;
+                const auto at = [](std::vector<double> v, double q) {
+                    if (v.empty()) return 0.0;
+                    std::sort(v.begin(), v.end());
+                    return v[size_t(double(v.size() - 1) * q)];
+                };
+                std::printf("verify: pen to screen: surface %.0f / %.0f ms, %.0f / %.0f px of path; preview %.0f / %.0f ms, %.0f / %.0f px (median / p99 of %zu frames); "
+                            "stroke %.2f s, pen-up to final %.0f ms\n",
+                            at(sm.lagMs, 0.5), at(sm.lagMs, 0.99), at(sm.lagPath, 0.5), at(sm.lagPath, 0.99), at(sm.previewMs, 0.5), at(sm.previewMs, 0.99),
+                            at(sm.previewPath, 0.5), at(sm.previewPath, 0.99), sm.lagMs.size(), sm.releaseAt - sm.start, releaseDoneMs);
                 std::printf("Stroke (%s%s): %zu dabs from %llu pointer samples in %.1f s, circle radius %.0f px, brush radius %.0f px\n"
                             "  off the circle: median %.1f px, 95%% %.1f px, worst %.1f px\n"
                             "  press %.0f ms (first dab's surface on screen %.0f ms); then frames: %llu, mean %.1f ms, worst %.1f ms\n"
@@ -1689,10 +1825,68 @@ int App::run() {
                                 none ? "nothing" : esc ? "Ctrl+Z then Esc" : save ? "Ctrl+S" : undo ? "Ctrl+Z" : "a click",
                                 sm.drainQueued ? "waited" : "did NOT wait", sm.drainWorstFrame * 1000.0, ok ? "ok" : "FAILED");
                     if (!ok) return 1;
-                } else if (verify && !verifyStroke(sm.before, sm.dabs, sm.radii)) return 1;
+                } else if (sm.two) {
+                    // One line to compare with the other run's; then both strokes are taken back.
+                    uint64_t of = 1469598103934665603ull;
+                    const auto* bytes = reinterpret_cast<const uint8_t*>(sm.dabs.data());
+                    for (size_t i = 0; i < sm.dabs.size() * sizeof(glm::vec2); ++i) of = (of ^ bytes[i]) * 1099511628211ull;
+                    const uint64_t mesh = meshStateHash(doc_.mesh);
+                    const std::vector<glm::vec3> both = doc_.mesh.positions;
+                    runCommand("undo", {});
+                    const bool one = meshStateHash(doc_.mesh) != sm.before;
+                    const uint64_t afterOne = measurePositionsHash(doc_.mesh.positions);
+                    const size_t second = std::min(strokeProbeSecond_, sm.dabs.size());
+                    // Each dab: from the pen there to the picture with it (the preview's or the surface's).
+                    const auto times = [&](int stroke, size_t from, size_t to, const std::vector<std::pair<glm::vec2, double>>& pen, std::vector<double>& seen) {
+                        std::vector<double> late;
+                        seen.resize(std::max(seen.size(), to - from), seconds());
+                        for (size_t i = from, k = 0; i < to && !pen.empty(); ++i) {
+                            while (k + 1 < pen.size() && glm::distance(pen[k + 1].first, sm.dabs[i]) <= glm::distance(pen[k].first, sm.dabs[i])) ++k;
+                            late.push_back((seen[i - from] - pen[k].second) * 1000.0);
+                        }
+                        if (late.empty()) return;
+                        const double first = late.front();
+                        std::printf("two: each dab of stroke %d, ms:", stroke);
+                        for (double ms : late) std::printf(" %.1f", ms);
+                        std::printf("\n");
+                        std::sort(late.begin(), late.end());
+                        std::printf("two: pen to picture of stroke %d: first %.1f ms, median %.1f, p99 %.1f, worst %.1f, %zu dabs\n", stroke, first, late[late.size() / 2],
+                                    late[(late.size() * 99 + 99) / 100 - 1], late.back(), late.size());
+                    };
+                    times(1, 0, second, sm.pen1, sm.shown1);
+                    times(2, second, sm.dabs.size(), sm.pen2, sm.shown2);
+                    if (sm.press2 > 0.0)
+                        std::printf("two: ends: second press %.0f ms after the first pen-up, first stroke %s then; first finished %.0f ms after its pen-up, second %.0f ms after its own\n",
+                                    (sm.press2 - sm.release1) * 1000.0, sm.stillSolving ? "still being solved" : "done", (sm.end1 - sm.release1) * 1000.0, releaseDoneMs);
+                    std::printf("two: %zu dabs of stroke 2 on screen before its replay\n", sm.held);
+                    double out = 0.0, moved = 0.0; // the second stroke along the first one's surface: out = it adds, in = it cuts
+                    for (size_t v = 0; v < both.size() && v < doc_.mesh.positions.size(); ++v) {
+                        const glm::vec3 d = both[v] - doc_.mesh.positions[v];
+                        out += double(glm::dot(d, doc_.mesh.normals[v])), moved += double(glm::length(d));
+                    }
+                    std::printf("two: the second stroke %s (%.0f %% of its move is along the normal)%s\n", moved <= 0.0 ? "did nothing" : out > 0.0 ? "adds" : "cuts", moved > 0.0 ? out / moved * 100.0 : 0.0,
+                                !sm.alt && !sm.pen_ ? "" : sm.keyUpEarly ? "; let go while the press still waited" : "; let go after the first stroke was done");
+                    runCommand("undo", {});
+                    std::printf("two: positions after one undo %016llx, after two %016llx, at the start %016llx, stroke 1 alone %016llx\n", static_cast<unsigned long long>(afterOne),
+                                static_cast<unsigned long long>(measurePositionsHash(doc_.mesh.positions)), static_cast<unsigned long long>(measurePositionsHash(measureStartPositions_)),
+                                static_cast<unsigned long long>(sm.alone));
+                    std::printf("two: mesh %016llx of dabs %016llx, %zu + %zu dabs; pen down again while the first stroke was %s; undo twice %s\n", static_cast<unsigned long long>(mesh),
+                                static_cast<unsigned long long>(of), std::min(strokeProbeSecond_, sm.dabs.size()), sm.dabs.size() - std::min(strokeProbeSecond_, sm.dabs.size()), sm.stillSolving ? "still being solved" : "done", one && doc_.mesh.positions == measureStartPositions_ ? "restores the mesh" : "DIFFERS");
+                    std::fflush(stdout);
+                    return 0;
+                } else if (verify) {
+                    std::vector<double> passed; // when the pen passed each dab (a line only)
+                    for (size_t i = 0, k = 0; sm.line && i < sm.dabs.size() && !sm.pen.empty(); ++i) {
+                        while (k + 1 < sm.pen.size() && std::abs(sm.pen[k].first - sm.x0) < std::abs(sm.dabs[i].x - sm.x0)) ++k;
+                        passed.push_back(sm.pen[k].second);
+                    }
+                    if (between) std::printf("verify: the pen rested after every step, %zu pictures taken\n", sm.pictures);
+                    if (!verifyStroke(sm.before, sm.dabs, sm.radii, sm.placed, passed)) return 1;
+                }
                 // The test (ui_stroke_path, a light sphere): every dab placed, all of them on the circle.
                 const float spacing = dabSpacingPx(radiusPx_, 0.15f);
                 const double expected = 4.0 * 3.14159265358979 * double(sm.r) / double(spacing);
+                if (sm.line) return 0;
                 if (std::getenv("SF_MEASURE_RESIZE")) return 0; // (the spacing changed with the size: verify checked it)
                 const bool enough = double(sm.dabs.size()) >= 0.9 * expected, onCircle = !off.empty() && off.back() < spacing;
                 if (!enough || !onCircle)
@@ -1709,20 +1903,20 @@ int App::run() {
             strokeType_ != StrokeType::DragDot) {
             const double nowS = double(SDL_GetTicksNS()) * 1e-9;
             if (nowS - strokeMovedAt_ > 0.05 && nowS - continuousDabAt_ > 1.0 / 30.0) {
-                dabQueue_.push({lastX_, lastY_, lastStrokePressure_});
+                queueDab({lastX_, lastY_, lastStrokePressure_});
                 continuousDabAt_ = nowS;
             }
         }
         // A stroke whose solver can't keep up: no overlap. The GPU drawing the last frame slows the solver (they share
         // the memory on Apple silicon: Lucy 28M stroke frame p99 31 -> 37 ms); light strokes keep overlapping.
-        if (solverBound_ && (drag_ == Drag::Stroke || solverBusy())) waitLastFrame();
+        if (solverBound_ && (drag_ == Drag::Stroke || solverBusy())) { spans::Span sp("M.waitGpuBefore"); waitLastFrame(); }
         flushGrab(); // Move: the pointer's moves since the last frame, as one
         flushGizmoDrag(); // a Gizmo drag: where the pointer is now
         flushForgeSphereDrag(); // a Forge Sphere drag: the same
-        if (drainNextFrame_) { // (the stroke ended last frame: what waited for it runs now, its own frame)
+        if (drainNextFrame_ || queueLeftBehind()) { // (the stroke ended last frame: what waited for it runs now, its own frame)
             drainNextFrame_ = false;
             runDrainQueue();
-        } else if (asyncStroke_) pumpStroke();
+        } else if (asyncStroke_) { spans::Span sp("M.pumpStroke"); pumpStroke(); }
         else drainStrokeDabs(kStrokeBudgetSeconds);
         mark();
         kelvinCatchUp(); // a long Kelvinlet move, a bounded part per frame (PanelKelvinlet.cpp)
@@ -1856,6 +2050,12 @@ int App::run() {
             renderSettings_.resolutionScale = std::min(renderSettings_.resolutionScale, turbo_ ? std::min(motionResolution(), 0.75f) : motionResolution());
         hardwareProfileDrawStart();
         drawSceneViews(fbW, fbH, samples); // the view, or both panes of a split view (SplitView.cpp)
+        if (between && *between == 'p' && sm.moving && sm.rested == 3) { // a picture of the view after this step's dabs (read, not kept)
+            const Renderer::Viewport v = canvasViewport(fbW, fbH);
+            std::vector<uint8_t> rgba(size_t(v.w > 0 ? v.w : fbW) * size_t(v.h > 0 ? v.h : fbH) * 4);
+            gl::ReadPixels(v.w > 0 ? v.x : 0, v.w > 0 ? v.y : 0, v.w > 0 ? v.w : fbW, v.h > 0 ? v.h : fbH, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+            ++sm.pictures;
+        }
         if (snapshotEnv && *snapshotEnv && (sm.moving || sm.releasing)) {
             // Three points of the stroke, and the end (the frame the last dab reached the screen).
             const double u = sm.moving ? (seconds() - sm.start) / double(options_.measureStroke) : 2.0;
@@ -1918,13 +2118,13 @@ int App::run() {
         if (take_) takeBeforeSwap(fbW, fbH);   // --benchmark-script: the same for a take
         // CPU and GPU overlap: the GPU draws this frame while the CPU builds the next. At most one frame in flight
         // (the input lag doesn't grow): the last frame's GPU work is done before this one is shown.
-        waitLastFrame();
+        { spans::Span sp("M.waitGpuSwap"); waitLastFrame(); }
 #ifdef SF_IOS
         // (iPadOS shows the renderbuffer bound at the swap: SDL's view's own, not a view target's the renderer left bound)
         gl::BindRenderbuffer(GL_RENDERBUFFER, GLuint(SDL_GetNumberProperty(SDL_GetWindowProperties(window_),
                                                                            SDL_PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER, 0)));
 #endif
-        SDL_GL_SwapWindow(window_);
+        { spans::Span sp("M.swap"); SDL_GL_SwapWindow(window_); }
         presentPacing();
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -1960,6 +2160,21 @@ int App::run() {
             if (lastSwap > 0.0) frameSeconds_ = frameSeconds_ * 0.9 + std::min(0.1, frameNow - lastSwap) * 0.1;
             lastSwap = frameNow;
         }
+        if (sm.second && sm.end1 <= 0.0 && !holdingPointer_) sm.end1 = seconds(); // (the held press was let go: the first stroke is done)
+        if (sm.two && sm.started) { // this frame is on screen: the dabs in it, of the stroke that is being solved
+            const bool later = sm.second && !holdingPointer_;
+            std::vector<double>& seen = later ? sm.shown2 : sm.shown1;
+            const size_t solved = sm.dabs.size() - (later ? std::min(strokeProbeSecond_, sm.dabs.size()) : 0);
+            seen.resize(std::max({seen.size(), solved, coarsePreview_.state == 1 ? coarsePreview_.shown : size_t(0)}), seconds());
+            if (sm.second && holdingPointer_) { // the held stroke's dabs, shown before it is replayed (a build that has that counter)
+                const size_t held = [](const auto& p) -> size_t {
+                    if constexpr (requires { p.heldShown; }) return p.heldShown;
+                    else return 0;
+                }(coarsePreview_);
+                sm.shown2.resize(std::max(sm.shown2.size(), held), seconds());
+                sm.held = sm.shown2.size();
+            }
+        }
         if (sm.started && sm.firstSurfaceMs == 0.0 && !sm.dabs.empty()) sm.firstSurfaceMs = (seconds() - sm.pressAt) * 1000.0;
         if (sm.started && !sm.moving && !sm.releasing && sm.pressMs == 0.0) { // the press is on screen: start moving round the circle
             sm.moving = true;
@@ -1972,6 +2187,15 @@ int App::run() {
             sm.frameTimes.push_back(now - sm.lastFrame);
             sm.lastFrame = now;
             ++sm.frames;
+            if (!sm.dabs.empty() && !sm.sent.empty() && sm.moving) { // the same as time and as path, on any path and over a whole lap
+                const auto trail = [&](glm::vec2 at, size_t& from, std::vector<double>& ms, std::vector<double>& path) {
+                    from = dabSampleIndex(sm.sent.size(), from, at.x, at.y, [&](size_t i) { return sm.sent[i].p; });
+                    ms.push_back(std::max(0.0, now - sm.sent[from].t) * 1000.0);
+                    path.push_back(sm.sent.back().along - sm.sent[from].along);
+                };
+                trail(sm.dabs.back(), sm.surfaceFrom, sm.lagMs, sm.lagPath);
+                trail(ghostHeadValid_ ? ghostHead_ : sm.dabs.back(), sm.previewFrom, sm.previewMs, sm.previewPath);
+            }
             if (!sm.dabs.empty()) { // how far round the circle the brush is behind the pointer, on screen now
                 const double pointer = std::fmod(sm.angle, 2.0 * 3.14159265358979); // where the pointer was sent
                 const glm::vec2 d = sm.dabs.back();
@@ -2372,16 +2596,27 @@ void App::windowVisibilityEvent(const SDL_Event& event) {
 }
 #endif
 
-void App::saveForBackground() {
+bool App::saveForBackground() {
     // Android and iPadOS may end a background app without a word: the sculpt and the preferences are saved now, not in
     // the next autosave interval (the restore offer brings the sculpt back at the next start).
     touchReset();
+    bool done = true;
+    if (strokesWaiting() || doc_.sculptor.strokeActive()) { // (tickProject skips an autosave during a stroke: here there may be no next one)
+        const Uint64 start = SDL_GetTicksNS();
+        done = settleStrokes();
+        SDL_Log("To the background: %s for the strokes after %.0f ms", done ? "waited" : "gave up waiting", double(SDL_GetTicksNS() - start) * 1e-6);
+    }
     autosaveTimer_ = std::max(autosaveTimer_, float(std::max(autosaveMinutes_, 1)) * 60.0f);
     autosaveRevision_ = ~uint64_t(0);
     tickProject(0.0f);
     setPerfSessionAsleep(true);
     autosavePrefs(true);
-    markBackgroundSaved(); // (after the autosave: the next start restores it without the crash prompt)
+    // The marker lets the next start restore without a word, so only when the recovery file holds the work as it is now (written just
+    // above: its revision is set). Else the older file there must be asked about: a stroke that never ended, a full disk, autosave off.
+    const bool kept = done && (!doc_.dirty() || autosaveRevision_ != ~uint64_t(0));
+    if (kept) markBackgroundSaved();
+    else if (std::error_code ec; !prefDir_.empty()) std::filesystem::remove(pathFromUtf8(prefDir_ + "background_saved"), ec);
+    return kept;
 }
 
 void App::handleEvent(const SDL_Event& event) {
@@ -2695,9 +2930,9 @@ bool App::pick(float x, float y, RayHit& hit) const {
 
 // The surface under a ray as drawn: with Backface culling on (#68) a back face isn't drawn, so the ray goes on
 // through it to the next face it meets (a brush through the opening of an open mesh works on the far side).
-bool App::frontRaycast(const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) const {
+bool App::frontRaycast(const glm::vec3& origin, const glm::vec3& dir, RayHit& hit, bool culling) const {
     if (!surfaceRaycast(doc_.mesh, doc_.bvh, origin, dir, hit)) return false; // (the micro surface on a micro level)
-    if (!renderSettings_.backfaceCulling) return true;
+    if (!culling) return true;
     glm::vec3 o = origin;
     for (int i = 0; i < 16 && glm::dot(hit.normal, dir) > 0.0f; ++i) {
         const glm::vec3 d = glm::normalize(dir);
@@ -3582,10 +3817,13 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
     actions_.setSequenceWindow(uiPrefs_.twoKeyWindow);
     actions_.setTwoKeyShortcuts(uiPrefs_.twoKeyShortcuts);
     if (key == SDLK_ESCAPE && !drainQueue_.empty()) { // Esc drops the commands waiting for the stroke
+        const bool save = saveQueued();
         drainQueue_.clear();
         heldPointer_.clear();
         holdingPointer_ = false;
-        status_ = "Finishing stroke (queued commands cancelled)";
+        dropHeldShown(heldShow_);
+        if (std::exchange(continueAfterSave_, false)) discardAction_ = nullptr; // (the Save that Open or Quit waited for)
+        status_ = save ? "Not saved: cancelled" : "Finishing stroke (queued commands cancelled)";
         return;
     }
     // A Ctrl+Shift press that has not moved yet (a click that isolates, hides or shows) gives way to a shortcut typed meanwhile:
@@ -3755,9 +3993,16 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
     rollTiler_ = RollTiler();
     rollStroke_ = alphaOptions_.roll && (strokeType_ == StrokeType::Dots || strokeType_ == StrokeType::LazyMouse);
     dabQueue_.clear();
+    queuedViews_.clear();
     dabSeconds_ = prepSeconds_ = 0.0; // measured again: the mesh and the brush may have changed
     // Predictive strokes (AsyncStroke.cpp): the solver thread, the ghost's first estimate (the picked triangle);
     // the stroke's own copies of the recipe and the alpha, which the solver thread reads (DabSettings).
+    if (!takeHeldPreview()) { // (shown while it waited: the preview goes on)
+        dropHeldShown(heldReplay_);
+        endCoarsePreview(); // (a stroke that never reached its end)
+        coarsePreview_ = CoarsePreviewStroke();
+        coarsePreview_.firstNumber = coarsePreview_.lastNumber = dabQueue_.given();
+    }
     asyncStroke_ = asyncStrokeAllowed();
     strokeRecipe_ = asyncStroke_ && recipe ? std::make_shared<const BrushRecipe>(*recipe) : nullptr;
     strokeAlpha_ = nullptr;
@@ -3943,7 +4188,7 @@ void App::strokeTo(float x, float y) {
         firstDabPending_ = false;
         lastStrokePressure_ = strokePressure();
         if (rollStroke_) rollTiler_.begin(lastX_, lastY_, lastStrokePressure_); // (Roll: the strip begins here; its tiles come with the path)
-        else if (asyncStroke_) dabQueue_.push({lastX_, lastY_, lastStrokePressure_, true}); // (the solver thread places it)
+        else if (asyncStroke_) queueDab({lastX_, lastY_, lastStrokePressure_, true}); // (the solver thread places it)
         else dabAt(lastX_, lastY_, lastStrokePressure_, true);
     }
 
@@ -3962,10 +4207,10 @@ void App::strokeTo(float x, float y) {
     strokePath_.addSample(x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, strokeScratch_);
     if (rolling) {
         for (const PathDab& d : strokeScratch_) rollTiler_.mark(d, rollScratch_);
-        for (const PathDab& d : rollScratch_) dabQueue_.push(d);
+        for (const PathDab& d : rollScratch_) queueDab(d);
         rollScratch_.clear();
     } else {
-        for (const PathDab& d : strokeScratch_) dabQueue_.push(d);
+        for (const PathDab& d : strokeScratch_) queueDab(d);
     }
     lastX_ = x;
     lastY_ = y;
@@ -3988,7 +4233,9 @@ void App::strokeTo(float x, float y) {
         }();
         // (the queued work: the tier's stroke_backlog_ms, SF_TIER_STROKE_BACKLOG_MS; more for a large brush)
         const double backlogSeconds = strokeBacklogSecondsFor(radiusPx_, currentTierConfig().budgets.strokeBacklogMs / 1000.0);
-        if (!rolling) // (a thinned tile leaves a gap in the strip: Roll keeps every one)
+        // (a tile left out is a gap in the strip: Roll keeps every one. Shown on the coarse level, every dab is run: one shown and then
+        // left out would sink back when the pen lifts)
+        if (!rolling && !coarsePreviewReady() && !coarsePreview_.kept)
             dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
     } else {
         drainStrokeDabs(0.0); // scripts, UI tests and recordings place every dab at once, as before
@@ -4064,12 +4311,22 @@ void App::drainStrokeDabs(double budgetSeconds) {
 }
 
 void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float rollAngle) {
-    // (tests: SF_DAB_DELAY_MS slows every dab, on the stroke thread too, so a stroke is still draining when the next input comes)
+    // (tests: SF_DAB_DELAY_MS slows every dab, on the stroke thread too, so a stroke is still draining when the next input comes; a UI
+    // test's dab_delay sets it anew)
     static const int delayMs = [] {
         const char* v = std::getenv("SF_DAB_DELAY_MS");
         return v && *v ? std::max(0, std::atoi(v)) : 0;
     }();
-    if (delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+    const int testDelay = testDabDelayMs_.load(std::memory_order_relaxed), delay = testDelay >= 0 ? testDelay : delayMs;
+    if (delay > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+    static const int hangAt = [] { // (tests: SF_DAB_HANG_AT=N, the N-th dab on the stroke thread never ends)
+        const char* v = std::getenv("SF_DAB_HANG_AT");
+        return v && *v ? std::atoi(v) : 0;
+    }();
+    if (static int dabs = 0; hangAt > 0 && dabView_ && ++dabs == hangAt)
+        while (true) std::this_thread::sleep_for(std::chrono::seconds(1));
+    if (dabView_ && testDabHang_.load() > 0 && testDabHang_.fetch_sub(1) == 1)
+        while (testDabHang_.load() == 0) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     // On the solver thread (predictive strokes) the dab sees the view and the brush settings as they were when its
     // batch began (DabSettings), and nothing the main thread changes meanwhile.
     const DabSettings live = dabView_ ? DabSettings() : dabSettings();
@@ -4276,11 +4533,12 @@ void App::endStroke() {
     if (rollTiler_.active()) { // Roll: the last tile, when half a tile or more is left (or the only one: a click)
         rollScratch_.clear();
         rollTiler_.end(lastX_, lastY_, lastStrokePressure_, rollTilePx(radiusPx_), rollScratch_);
-        for (const PathDab& d : rollScratch_) dabQueue_.push(d);
+        for (const PathDab& d : rollScratch_) queueDab(d);
         rollScratch_.clear();
     }
     rollStroke_ = false;
     if (asyncStroke_) solverWait(); // (the dabs in flight; then the solver thread is idle)
+    finishShownDabs();
     doc_.sculptor.microBaseFuse = true; // (big dabs on a micro level's base: these go through together)
     drainStrokeDabs(0.0); // the dabs still waiting belong to this stroke
     doc_.sculptor.microBaseFuse = false;
@@ -4369,8 +4627,10 @@ void App::runCommand(const std::string& name, const Args& args) {
         lastCommandOk_ = false;
         return;
     }
-    if (doc_.sculptor.strokeActive()) endStroke();
-    if (!drainQueue_.empty()) runDrainQueue(); // (what a shortcut queued runs before this, as it was asked first)
+    if (!settleStrokes()) { // (what waited, a stroke or a shortcut, was asked first: a save or an edit never sees a model half done)
+        lastCommandOk_ = false;
+        return;
+    }
     if (drape_) finishDrape(true); // (a running Drape keeps where it got to first: undo, save... see a real step)
     if (name == "garment_drape") garmentDraped(); // (the placement preview would be a collider: it goes first)
     if (name == "save_project" || name == "save_visible_parts") storeProjectSettings(); // (the copy keeps the view's materials too)
@@ -4709,6 +4969,7 @@ void App::syncScene() {
         renderer_.setReferences(all);
     }
     if (solverBusy()) return; // the solver thread is changing the mesh: the GPU keeps what it has (AsyncStroke.cpp)
+    if ((asyncStroke_ && coarsePreview_.state == 1) || heldPreviewStands()) return; // (between two batches of a stroke the preview shows: sent once, at its end)
     updateFloorHeight();
     // Fill layers: Mesh Maps bakes started and landed (live after sculpting), and a painted mask's tiles evaluated.
     updateMeshMaps();
@@ -4898,7 +5159,7 @@ void App::updateTitle() {
     updateDiscordPresence(); // every frame: the switch and Sculpting / Painting / Idle (sends only on a change)
     // "Head.sfproj* — SculptForge 0.11.13": the document first (taskbars and Alt-Tab cut the end off), the version
     // last, so support screenshots show it.
-    std::string title = name + (doc_.dirty() ? "*" : "") + " — SculptForge " + appShownVersion().text();
+    std::string title = name + (unsaved() ? "*" : "") + " — SculptForge " + appShownVersion().text();
     if (const StudioStart& studio = studioMode(); studio.active && !studio.profile.title.empty())
         title += " — " + studio.profile.title; // a studio build's own title
     if (title == windowTitle_) return; // called every frame
@@ -5223,6 +5484,7 @@ void App::drawLayersContents() {
 
 void App::sendToUnreal() {
     if (pendingUnreal_.valid()) return;
+    if (!settleStrokes()) return;
     UnrealExportOptions o;
     o.heightCm = unrealHeightCm_;
     o.lods = lodLevels_;

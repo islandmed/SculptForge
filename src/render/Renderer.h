@@ -12,9 +12,11 @@
 #include "render/BufferUpload.h"
 #include "render/Camera.h"
 #include "render/Clusters.h"
+#include "render/CoarsePreview.h"
 #include "render/GL.h"
 #include "render/Ghost.h"
 #include "render/Occlusion.h"
+#include "render/PreviewWorker.h"
 #include "render/ScreenStroke.h"
 #include "render/StillRender.h"
 
@@ -24,6 +26,8 @@
 #include <future>
 #include <list>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -373,7 +377,22 @@ public:
         uint32_t id = 0;
         void* slot = nullptr; // bindStrokeUpload
         bool ready = false;
-        std::vector<PackedVertex> data;
+        // Every dab up to this number (core/StrokePath.h DabQueue) has been run on the mesh or dropped once this upload is on the GPU: a
+        // point still showing such a dab's preview may take its exact place. Set by whoever hands the solver its batch; an upload
+        // that moved nothing carries it too. 0: no number (all of them).
+        uint64_t lastDab = 0;
+        // The packed vertices (none while `staged`). Not a vector: a dab of a quarter of 14M vertices packs 50 MB, and a vector writes
+        // zeros over all of it, on one thread, before the pack does.
+        std::unique_ptr<PackedVertex[]> data;
+        size_t dataCap = 0; // vertices
+        void reserve(size_t vertices) {
+            if (vertices <= dataCap) return;
+            data.reset(); // (the old one first: not two at once)
+            dataCap = 0;
+            const size_t cap = vertices + vertices / 4;
+            data = std::make_unique_for_overwrite<PackedVertex[]>(cap);
+            dataCap = cap;
+        }
         struct Range {
             uint32_t begin, end; // GPU slots
             size_t offset;       // into data
@@ -381,7 +400,11 @@ public:
         std::vector<Range> ranges;
         std::vector<uint32_t> movedClusters;
         std::vector<ClusterBounds> bounds; // of movedClusters
-        std::vector<uint8_t> blockChanged, blockMoved; // scratch, per block
+        // Scratch, per block of the whole mesh: kept from upload to upload and never cleared; only the entries of the blocks this
+        // upload packs are written, and only those are read.
+        std::vector<uint8_t> blockChanged, blockMoved;
+        std::vector<uint64_t> blockHashes;
+        std::vector<AABB> blockBoxes;
         double packMs = 0.0, boundsMs = 0.0;           // where prepare's time went
         bool regrid = false;                           // every vertex, packed on a new grid
         PositionGrid grid;
@@ -397,7 +420,7 @@ public:
         size_t stagingCap = 0; // vertices
         int stagingIndex = -1;
         bool staged = false;
-        PackedVertex* dst() { return staged ? stagingPtr : data.data(); }
+        PackedVertex* dst() { return staged ? stagingPtr : data.get(); }
     };
     // `curvature` (optional, by vertex): the cavity term of every vertex the mesh marked dirty, already worked
     // out (Sculptor::strokeCurvature).
@@ -446,6 +469,30 @@ public:
     // The triangles a frame may draw before a mesh goes to its coarse levels (render/Clusters.h viewTriangleBudget).
     size_t triangleBudget(const RenderSettings& settings) const;
     size_t coarsePendingClusters() const;
+    // A stroke shown on a coarse level before the solver has run it (render/CoarsePreview.h). From begin to end Part `id` draws at that
+    // level; its mesh is not read or written. False: no levels, or too heavy for the budget: today's path. Main thread, one Part at a time.
+    bool beginStrokePreview(uint32_t id, const RenderSettings& settings);
+    bool strokePreviewActive() const { return coarsePreview_.active(); }
+    void dropCoarseLevels(); // as a new layout does (UI tests: in the middle of a shown stroke)
+    bool strokePreviewStands() { return !previewWorker_.failed() && previewSlot() != nullptr; } // false, and over, once its levels are gone: ask before a pick or a dab
+    // The preview runs on a thread of its own. postStrokePreview: a job for it (a dab, with what to count for it, or anything else in its
+    // place between them), in order. takeStrokePreview, once a frame before the draw: the points ready by then go to the GPU; the dabs they
+    // show are appended. Everything else here waits for the jobs given (strokePreview, strokePreviewReach) or drops them (begin, end).
+    void postStrokePreview(std::function<std::optional<PreviewDab>(CoarsePreview&)> job);
+    struct PreviewTaken {
+        size_t bytes = 0;
+        double packMs = 0.0; // on the preview's thread
+    };
+    PreviewTaken takeStrokePreview(std::vector<PreviewDab>& dabs, double limitSeconds = 0.0); // 0 = all of them
+    void cancelStrokePreview() { previewWorker_.cancel(); } // the dabs not begun stay unshown
+    CoarsePreview& strokePreview() {
+        previewWorker_.wait();
+        return coarsePreview_;
+    }
+    // The levels brought up to date with the last stroke now, not at the next quiet sync: a stroke that follows at once is shown too.
+    void settleCoarse(uint32_t id, const Mesh& mesh);
+    size_t strokePreviewReach(const glm::vec3& center, float radius); // the vertices behind the points in reach
+    void endStrokePreview(float pixel); // the exact surface from here on (`pixel`: a screen pixel in the Part's units, for SF_COARSE_LOG)
     // Dynamic topology patches (tests): the triangles of mesh slot `id`'s uploaded patches whose indices on the GPU
     // (read back) aren't the mesh's triangles now.
     size_t patchErrors(uint32_t id, const Mesh& mesh);
@@ -675,7 +722,7 @@ private:
         GLuint coarseGroupBuf = 0;           // per cell: its face group id (R32UI, attribute 4)
         bool coarseGroupsOn = false;         // the cells' groups are built and uploaded: a coarse level can show group colours
         bool coarseGroupsStale = true;       // to build whole again (a new layout, new levels, or a full upload of the groups)
-        std::unique_ptr<CoarseLevels> coarse;
+        std::shared_ptr<CoarseLevels> coarse; // (shared with a stroke preview running on them: previewHold_)
         std::vector<uint8_t> coarseDirty;
         std::vector<uint32_t> coarsePending; // the dirty clusters, to update
         bool coarseTried = false, coarseEdited = false; // (coarseEdited: this sync marked some)
@@ -756,6 +803,28 @@ private:
     void buildCoarse(MeshSlot& s, const Mesh& mesh);
     void installCoarse(MeshSlot& s, std::unique_ptr<CoarseLevels> levels, double buildMs);
     void uploadCoarsePoints(MeshSlot& s);
+    MeshSlot* previewSlot(); // the slot the stroke preview draws on; ends the preview when its levels are gone
+    CoarsePreview coarsePreview_;
+    const CoarseLevels* previewLevels_ = nullptr;
+    uint32_t previewId_ = 0;
+    std::shared_ptr<const CoarseLevels> previewHold_; // alive while the thread reads them, whatever becomes of the slot
+    PositionGrid previewGrid_; // the grid its points were packed on last (the thread's)
+    std::vector<PreviewDab> previewDone_; // dabs moved, their points not packed yet (the thread's)
+    struct PreviewChunk {
+        PositionGrid grid;
+        std::vector<std::pair<uint32_t, uint32_t>> runs; // of the level's cells
+        std::vector<PackedVertex> vertices;              // the runs' points, one after the other
+        std::vector<PreviewDab> dabs;
+        double packMs = 0.0;
+    };
+    std::mutex previewMutex_; // the two below
+    std::vector<PreviewChunk> previewOut_, previewSpare_; // packed, to be sent in order / sent, their memory to be used again
+    void packStrokePreview(const PositionGrid& grid); // what changed since the last one (on the thread, or here with the thread idle)
+    void closeStrokePreview();
+    PreviewWorker previewWorker_; // (after what its jobs use: gone first)
+    std::vector<glm::vec3> previewLast_; // (SF_COARSE_LOG: the points shown as the stroke ended, held against the exact ones)
+    uint32_t previewLastBase_ = 0;
+    float previewPixel_ = 0.0f;
     void uploadCoarseAttributes(MeshSlot& s); // the cells' colours and mask (with the coarse VAO bound)
     void syncCoarseGroups(MeshSlot& s, const Mesh& mesh); // the cells' face groups, built or edited and sent
     // The ghost (setGhost), drawn on the slot ghostId_.

@@ -1,0 +1,84 @@
+# cold
+# What can end the coarse preview (SF_COARSE_PREVIEW, AsyncStroke.cpp) while dabs still wait: a brush option its points can't follow, and its
+# levels gone. The picture goes over to the solver's; the mesh is the one the stroke leaves anyway, and no dab is lost. (Environment:
+# CMakeLists.txt, as coarse_preview_queued_view.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 60
+click "Standard##brush.standard"
+expect_value accumulate == 1
+brush_size 80
+wait_real 1
+wait_idle 60
+aim_keep on
+
+# The levels gone while dabs wait: the same mesh as the same stroke left alone.
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value coarse_preview_on == 1
+snapshot
+key ctrl+z
+wait_idle 60
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+expect_value coarse_preview_now == 1
+expect_value dabs_waiting > 4
+mid_stroke drop_levels
+wait 0.05
+expect_value coarse_preview_now == 0
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value moved_max == 0
+key ctrl+z
+wait_idle 60
+
+# Accumulate off while dabs wait, the pen not moved after it: every dab was drawn before the switch, so the mesh is the untouched stroke's (the
+# snapshot above), to the bit.
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+expect_value coarse_preview_now == 1
+expect_value dabs_waiting > 4
+mid_stroke accumulate_off
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value moved_max == 0
+key ctrl+z
+mid_stroke accumulate_on
+wait_idle 60
+
+# The pen goes on after the switch: the preview ends (its points can't follow such a dab), and the dabs after it do have the option.
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+mouse_move 0.45 0.65
+mouse_move 0.35 0.60
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+snapshot
+key ctrl+z
+wait_idle 60
+# (the same again without the switch: no difference, so the one below is the option's)
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+mouse_move 0.45 0.65
+mouse_move 0.35 0.60
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value moved_max == 0
+key ctrl+z
+wait_idle 60
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+expect_value coarse_preview_now == 1
+expect_value dabs_waiting > 4
+mid_stroke accumulate_off
+mouse_move 0.45 0.65
+mouse_move 0.35 0.60
+expect_value coarse_preview_now == 0
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value moved_max > 0

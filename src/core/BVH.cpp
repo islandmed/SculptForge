@@ -168,6 +168,88 @@ void BVH::build(const Mesh& mesh) {
         }
     }
     leafBits_.resize(nodes_.size());
+    buildVertexOwners(mesh);
+}
+
+void BVH::dropVertexOwners() {
+    ownValid_ = false;
+    std::vector<uint32_t>().swap(ownerVerts_);
+    std::vector<uint32_t>().swap(leafOrder_);
+    std::vector<uint32_t>().swap(leafPos_);
+    std::vector<uint32_t>().swap(vertBegin_);
+}
+
+void BVH::buildVertexOwners(const Mesh& mesh) {
+    dropVertexOwners();
+    const size_t nv = mesh.vertexCount();
+    if (nodes_.empty() || nv == 0 || triLeaf_.size() != mesh.triangleCount()) return;
+    // The leaves in the order a query lists them: depth first, the right child before the left one.
+    leafPos_.assign(nodes_.size(), 0);
+    std::vector<uint32_t> stack{0};
+    while (!stack.empty()) {
+        const uint32_t ni = stack.back();
+        stack.pop_back();
+        const Node& n = nodes_[ni];
+        leafPos_[ni] = static_cast<uint32_t>(leafOrder_.size());
+        if (n.count > 0) leafOrder_.push_back(ni);
+        else if (n.first != kNoLeaf) {
+            stack.push_back(n.first);
+            stack.push_back(n.first + 1);
+        }
+    }
+    const size_t nl = leafOrder_.size();
+    // A vertex's owner: the first leaf in that order with a triangle holding it (the smallest position: the same
+    // whichever thread gets there first).
+    std::vector<uint32_t> owner(nv, UINT32_MAX);
+    poolFor(nl, [&](size_t b, size_t e) {
+        for (size_t p = b; p < e; ++p) {
+            const Node& n = nodes_[leafOrder_[p]];
+            for (uint32_t i = n.first; i < n.first + n.count; ++i) {
+                const auto& t = mesh.triangles[triIndices_[i]];
+                for (int c = 0; c < 3; ++c) {
+                    AtomicRef<uint32_t> o(owner[t[c]]);
+                    uint32_t cur = o.load(std::memory_order_relaxed);
+                    while (static_cast<uint32_t>(p) < cur && !o.compare_exchange_weak(cur, static_cast<uint32_t>(p), std::memory_order_relaxed)) {}
+                }
+            }
+        }
+    }, 1 << 12);
+    // Each leaf's own vertices, ascending and once each: counted, then written at their place.
+    auto owned = [&](size_t p, std::array<uint32_t, 3 * 64>& buf) {
+        const Node& n = nodes_[leafOrder_[p]];
+        size_t k = 0;
+        for (uint32_t i = n.first; i < n.first + n.count && k + 3 <= buf.size(); ++i) {
+            const auto& t = mesh.triangles[triIndices_[i]];
+            for (int c = 0; c < 3; ++c)
+                if (owner[t[c]] == p) buf[k++] = t[c];
+        }
+        std::sort(buf.begin(), buf.begin() + k);
+        return static_cast<size_t>(std::unique(buf.begin(), buf.begin() + k) - buf.begin());
+    };
+    for (uint32_t ni : leafOrder_)
+        if (nodes_[ni].count > 64) { // (a leaf larger than any build makes: no list, queries read the triangles)
+            dropVertexOwners();
+            return;
+        }
+    std::vector<uint32_t> begin(nl + 1, 0);
+    poolFor(nl, [&](size_t b, size_t e) {
+        std::array<uint32_t, 3 * 64> buf;
+        for (size_t p = b; p < e; ++p) begin[p + 1] = static_cast<uint32_t>(owned(p, buf));
+    }, 1 << 12);
+    for (size_t p = 0; p < nl; ++p) begin[p + 1] += begin[p];
+    ownerVerts_.resize(begin[nl]);
+    poolFor(nl, [&](size_t b, size_t e) {
+        std::array<uint32_t, 3 * 64> buf;
+        for (size_t p = b; p < e; ++p) {
+            const size_t k = owned(p, buf);
+            std::copy(buf.begin(), buf.begin() + k, ownerVerts_.begin() + begin[p]);
+        }
+    }, 1 << 12);
+    vertBegin_.resize(nodes_.size());
+    for (size_t i = 0; i < nodes_.size(); ++i) vertBegin_[i] = begin[leafPos_[i]];
+    ownTriangles_ = mesh.triangleCount();
+    ownVertices_ = nv;
+    ownValid_ = true;
 }
 
 AABB BVH::leafBox(const Mesh& mesh, const Node& n) const {
@@ -377,6 +459,8 @@ void BVH::queryVerticesIn(const Mesh& mesh, const Shape& shape, std::vector<uint
     queryLeaves_.clear();
     if (nodes_.empty()) return;
     if (vertBits_.capacity() < mesh.vertexCount()) vertBits_.resize(mesh.vertexCount());
+    // (only for a shape whose inside test gives a box's contents the box's own answer to the last bit: the sphere)
+    const bool owned = Shape::kBoxAnswersForContents && ownersFit(mesh);
 
     // The units of parallel work: the subtrees the sphere touches, split breadth first until there are enough
     // of them (the same ones for any thread count).
@@ -409,6 +493,18 @@ void BVH::queryVerticesIn(const Mesh& mesh, const Shape& shape, std::vector<uint
             const Node& n = nodes_[ni];
             nodeStack.pop_back();
             if (!shape.touches(n.box) || (n.count == 0 && n.first == kNoLeaf)) continue;
+            if (owned && shape.containsBox(n.box)) {
+                // Everything under this node is inside: its leaves as the walk would list them, and their own vertices
+                // (a vertex another leaf owns is inside that leaf's box too, so that leaf is reached and adds it).
+                uint32_t last = ni; // the walk's last node under ni: down the left children
+                while (nodes_[last].count == 0 && nodes_[last].first != kNoLeaf) last = nodes_[last].first;
+                const uint32_t lb = leafPos_[ni], le = leafPos_[last] + (nodes_[last].count > 0 ? 1 : 0);
+                const uint32_t vb = vertBegin_[ni];
+                const uint32_t ve = le < leafOrder_.size() ? vertBegin_[leafOrder_[le]] : static_cast<uint32_t>(ownerVerts_.size());
+                for (uint32_t i = vb; i < ve; ++i) found.insertLocal(ownerVerts_[i]);
+                leaves.insert(leaves.end(), leafOrder_.begin() + lb, leafOrder_.begin() + le);
+                continue;
+            }
             if (n.count == 0) {
                 nodeStack.push_back(n.first);
                 nodeStack.push_back(n.first + 1);
@@ -468,6 +564,9 @@ namespace {
 struct SphereShape {
     glm::vec3 c;
     float r2;
+    // containsBox(b) true => contains(p) and containsBox(b') true for every point and box inside b, in floats too:
+    // per axis the distance only shrinks, and the rounded sum of squares never grows when its terms shrink.
+    static constexpr bool kBoxAnswersForContents = true;
     bool touches(const AABB& b) const { return sphereBox(b, c, r2); }
     bool containsBox(const AABB& b) const { return boxInSphere(b, c, r2); }
     bool contains(const glm::vec3& p) const { return glm::dot(p - c, p - c) <= r2; }
@@ -476,6 +575,7 @@ struct SphereShape {
 // An infinite cylinder: the points within sqrt(r2) of the line through c along the unit vector a.
 struct CylinderShape {
     glm::vec3 c, a;
+    static constexpr bool kBoxAnswersForContents = false; // (a corner test in floats: not proven for the box's contents)
     float r, r2;
     float h = std::numeric_limits<float>::infinity(); // half length along `a` (infinite: the whole line)
     float dist2(const glm::vec3& p) const {
@@ -503,6 +603,7 @@ struct CylinderShape {
 // A capsule: the points within sqrt(r2) of the segment a..a + ab.
 struct CapsuleShape {
     glm::vec3 a, ab;
+    static constexpr bool kBoxAnswersForContents = false; // (a corner test in floats: not proven for the box's contents)
     float r, r2, len2;
     float dist2(const glm::vec3& p) const {
         const glm::vec3 d = p - a;
@@ -658,6 +759,7 @@ void BVH::refitAncestors(std::span<const uint32_t> leaves) {
 }
 
 void BVH::editLeaf(uint32_t leaf) {
+    if (ownValid_) dropVertexOwners(); // (a triangle may change its vertices or its leaf)
     if (leafCap_.size() < nodes_.size()) { // the first edit: every leaf full
         const size_t from = leafCap_.size();
         leafCap_.resize(nodes_.size());
@@ -673,6 +775,7 @@ void BVH::editLeaf(uint32_t leaf) {
 
 void BVH::insertTriangle(const Mesh& mesh, uint32_t t, uint32_t nearby) {
     ++structure_;
+    if (ownValid_) dropVertexOwners();
     if (nodes_.empty()) {
         nodes_.push_back(Node{AABB{}, kNoLeaf, 0, 0});
         leafBits_.resize(nodes_.size());
@@ -710,6 +813,7 @@ void BVH::insertTriangle(const Mesh& mesh, uint32_t t, uint32_t nearby) {
 
 void BVH::removeTriangle(uint32_t t) {
     ++structure_;
+    if (ownValid_) dropVertexOwners();
     const uint32_t leaf = t < triLeaf_.size() ? triLeaf_[t] : kNoLeaf;
     if (leaf == kNoLeaf) return;
     editLeaf(leaf);
@@ -730,6 +834,7 @@ void BVH::removeTriangle(uint32_t t) {
 
 void BVH::renumberTriangle(uint32_t from, uint32_t to) {
     ++structure_;
+    if (ownValid_) dropVertexOwners();
     const uint32_t leaf = from < triLeaf_.size() ? triLeaf_[from] : kNoLeaf;
     if (leaf == kNoLeaf) return;
     const Node& n = nodes_[leaf];
@@ -742,6 +847,7 @@ void BVH::renumberTriangle(uint32_t from, uint32_t to) {
 
 void BVH::resizeTriangles(size_t count) {
     ++structure_;
+    if (ownValid_) dropVertexOwners();
     triLeaf_.resize(count, kNoLeaf);
 }
 
@@ -753,6 +859,7 @@ void BVH::touchTriangle(uint32_t t) {
 // (appended, so children still follow their parents), each keeping its part of the leaf's room.
 void BVH::splitLeaf(const Mesh& mesh, uint32_t leaf) {
     ++structure_;
+    if (ownValid_) dropVertexOwners();
     const uint32_t first = nodes_[leaf].first, count = nodes_[leaf].count;
     auto centroid = [&](uint32_t t) {
         const glm::uvec3& tri = mesh.triangles[t];
@@ -848,7 +955,8 @@ bool BVH::degraded() const {
 size_t BVH::memoryBytes() const {
     auto bytes = [](const auto& v) { return v.capacity() * sizeof(v[0]); };
     return bytes(nodes_) + bytes(triIndices_) + bytes(triLeaf_) + bytes(leafCap_) + bytes(editedLeaves_) + bytes(leafEdited_) + vertBits_.memoryBytes() + leafBits_.memoryBytes() +
-           bytes(queryLeaves_) + bytes(scratchLeaves_) + bytes(stack_) + bytes(nodeDirty_);
+           bytes(queryLeaves_) + bytes(scratchLeaves_) + bytes(stack_) + bytes(nodeDirty_) + bytes(ownerVerts_) + bytes(leafOrder_) + bytes(leafPos_) +
+           bytes(vertBegin_);
 }
 
 void BVH::refitAll(const Mesh& mesh) {

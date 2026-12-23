@@ -1,0 +1,62 @@
+# cold
+# The brush gets smaller in mid-stroke while the pen goes on: every dab keeps the size it was queued (and shown) with, so a solver far
+# behind leaves, to the bit, the mesh of one that keeps up. Run dab by dab and in groups. (Environment: CMakeLists.txt.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 60
+click "Standard##brush.standard"
+expect_value accumulate == 1
+brush_size 80
+wait_real 1
+wait_idle 60
+aim_keep on
+
+# Fast: the dabs before the change are solved before it comes (in groups, all but the group still filling).
+dab_delay 0
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+wait_real 1
+expect_value coarse_preview_now == 1
+expect_value dabs_waiting < 16
+brush_size 40
+mouse_move 0.45 0.65
+mouse_move 0.35 0.60
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value coarse_preview_on == 1
+snapshot
+key ctrl+z
+wait_idle 60
+
+# Slow: most of them still wait when it comes.
+brush_size 80
+dab_delay 60
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+expect_value coarse_preview_now == 1
+expect_value dabs_waiting >= 16
+brush_size 40
+expect_value dabs_waiting >= 16
+mouse_move 0.45 0.65
+mouse_move 0.35 0.60
+release
+expect_value stroke_draining == 1
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value coarse_preview_on == 1
+expect_value moved_max == 0
+key ctrl+z
+wait_idle 60
+
+# Without the change: another mesh (else the above would prove nothing).
+brush_size 80
+dab_delay 0
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+mouse_move 0.45 0.65
+mouse_move 0.35 0.60
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value moved_max > 0

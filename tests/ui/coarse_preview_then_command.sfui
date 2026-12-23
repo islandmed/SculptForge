@@ -1,0 +1,38 @@
+# cold
+# Fast Big Brushes is off: a stroke with the coarse preview is worked through in groups, the strokes commands make afterwards (scripts, the AI
+# link, curves; they use the same sculptor) are not: the same command leaves, to the bit, the mesh it left before. (Environment: CMakeLists.txt.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=8
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 60
+brush_size 120
+wait_real 1
+wait_idle 60
+
+# (a stroke without the preview first: the brush size a hand stroke had also says how a command's big dabs get their normals)
+click "Clay##brush.clay"
+stroke 0.40 0.45 0.60 0.55 0.8
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value coarse_preview_on == 0
+key ctrl+z
+wait_idle 60
+run stroke points="-0.3,0.2,1 0.3,-0.2,1" brush=Standard radius=1.2 strength=1
+wait_idle 60
+snapshot
+key ctrl+z
+wait_idle 60
+expect_value moved_max > 0
+
+click "Standard##brush.standard"
+stroke 0.40 0.45 0.60 0.55 0.8
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value coarse_preview_on == 1
+key ctrl+z
+wait_idle 60
+run stroke points="-0.3,0.2,1 0.3,-0.2,1" brush=Standard radius=1.2 strength=1
+wait_idle 60
+expect_value moved_max == 0

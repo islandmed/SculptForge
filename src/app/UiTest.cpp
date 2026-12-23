@@ -87,6 +87,7 @@
 //   input_style STYLE        classic, sculptforge (the default), blender or maya, as Preferences > Input sets it
 //   set_left_handed 0|1      the Left-handed layout switch (the sides swap)
 //   set_nav_drag MOVE GESTURE  Preferences > Navigation's drag gesture for orbit, pan or zoom, e.g. set_nav_drag zoom Shift+Middle (none clears)
+//   expect_value file_there:PATH == 0   no such file in the working directory
 //   delete_file PATH         delete a file of the working directory (a test that makes a path go missing, e.g. an added HDRI)
 //   copy SRC DST             copy a file or folder (SRC relative to the script's folder, DST to the working
 //                            directory), e.g. to stage what another program would write (the Blender bridge);
@@ -339,6 +340,12 @@
 //                            alpha_pool_size, alpha_scale_jitter, alpha_position_jitter (the alpha pool and jitter, Alpha palette)
 //   (mesh values are the active Part's)
 //   snapshot                 remember the active mesh's vertices (for the moved* values)
+//   mid_stroke accumulate_on|accumulate_off|culling_on|culling_off|drop_levels   while the button is down: the brush option, Backface
+//                            culling, or the coarse levels thrown away
+//   dab_delay MS             every dab takes this much longer from now on (0: this computer's own speed), in place of SF_DAB_DELAY_MS
+//   dab_hang N|off           the N-th dab from now on the stroke thread hangs; off: it goes on, and none hangs
+//   aim_keep on|off          U V of the pointer steps stay fractions of the model's on-screen bounds as they are now: a stroke raises the
+//                            model, so without it the same U V is another pixel once dabs have been solved
 //   interactive_strokes on|off   strokes as the window runs them: dabs queued and placed per frame, on the stroke thread for big
 //                            meshes (SF_BACKGROUND_DABS=1 forces it; set before the app starts, they are read once); off by default
 //                            (a UI test otherwise places a stroke's dabs at once). Values: stroke_async, stroke_draining, background_dabs
@@ -370,7 +377,7 @@
 //                            list is named in the log; SF_ID_CONFLICTS_LIST=1 lists them all and goes on). tests/ui/sweep_ids.sfui
 //   action ID                run a registry action as its key, shelf tile or the command palette would
 //   dialog_answer PATH|cancel   what the next file or folder dialog answers (none ever opens from a script:
-//                            NativeDialog.h; PATH relative to the script); values dialogs_requested (dialogs and URLs
+//                            NativeDialog.h; PATH relative to the script, $CWD/... = in the run's folder); values dialogs_requested (dialogs and URLs
 //                            asked for so far), dialog_kind (the last: 0 none, 1 open file, 2 save file, 3 open
 //                            folder, 4 message box, 5 URL)
 //   save_name_sheet DIR|off  saves (Save As, exports) ask their name in the sheet a phone or iPad shows (no system picker there),
@@ -496,6 +503,10 @@
 //   recovery_card            the Welcome back card (after a crash) with made-up details and a picture of the view; its buttons touch no files
 //   crashed                  as a start after a crash: the scene is autosaved, a new sphere replaces it and the card is offered
 //   app_background / app_tick / app_finish   the app's own way to the background, autosave tick and quit (UI tests skip them)
+//   app_quit                 the window's X: with changes the question comes up, without it ends the test
+//   app_ask_quit             as the window's close button: asks about unsaved work, then would close (value quitting; the test runs on)
+//   save_then quit|COMMAND   as Save in that question, at once, and what was to follow it
+//   end_stroke_as_panel      as a panel that ends the stroke itself before its work
 //   app_foreground           as the app coming back to the front (a store build's decision point)
 //   restore_autosave         opens the autosave file, to see what it holds
 //   ui_language CODE         the interface language, as Preferences > Interface sets it (es, ja, zh-TW ...)
@@ -2125,10 +2136,16 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "p27_back_w") return double(ImGui::FindWindowByName("##p27.back") && ImGui::FindWindowByName("##p27.back")->WasActive ? ImGui::FindWindowByName("##p27.back")->Size.x : 0.0f);
     if (name == "layout_autosaved") return app_.layoutKey() == app_.layoutSavedKey_ ? 1.0 : 0.0; // ui.json holds the layout in use
+    if (name == "quitting") return quitAsked_ ? 1.0 : 0.0; // (app_ask_quit's action ran: nothing unsaved, or Save or Don't Save answered)
     if (name == "clean_exit_file") { // written by a quit (app_finish): the next start then offers no restore
         std::error_code ec;
         const std::string p = app_.prefDir_ + "clean_exit";
         return !app_.prefDir_.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
+    }
+    if (name.starts_with("file_there:")) { // a file of the working directory
+        std::error_code ec;
+        const std::string p = name.substr(11);
+        return std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
     }
     if (name == "autosave_file" || name == "autosave_prev_file") { // the project autosave in the settings folder (PanelProject.cpp)
         std::error_code ec;
@@ -3390,6 +3407,17 @@ double Demo::query(const std::string& name, bool& known) const {
     // Strokes on the stroke thread (interactive_strokes on; AsyncStroke.cpp): the stroke now running places its dabs there,
     // and the last one is still being placed (draining) or the thread is busy.
     if (name == "stroke_async") return app_.asyncStroke_ ? 1.0 : 0.0;
+    if (name == "coarse_preview_now") return app_.coarsePreview_.state == 1 ? 1.0 : 0.0; // it stands now (coarse_preview_on: it did in this stroke)
+    if (name == "dabs_waiting") return double(app_.dabQueue_.size());
+    if (name == "fused_dabs") return double(app_.doc_.sculptor.fusedDabs); // the last stroke's dabs worked through together with others
+    if (name == "dab_region") return double(app_.doc_.sculptor.lastRegion()); // the vertices its last dab placed on its own reached
+    if (name == "coarse_preview_held_shown") return double(app_.coarsePreview_.heldShown); // of a press that waits for the stroke being solved: its dabs shown
+    if (name == "held_taken_back") return double(app_.heldTakenBack_); // presses shown while they waited that came to something else (since the start)
+    if (name == "pointer_held") return app_.holdingPointer_ ? 1.0 : 0.0; // a press waits
+    if (name == "coarse_preview_on") return app_.coarsePreview_.kept ? 1.0 : 0.0; // the last stroke was shown on the coarse level
+    if (name == "coarse_preview_shown") return double(app_.coarsePreview_.shown); // the last stroke's dabs shown before they were solved
+    if (name == "strokes_waiting") return app_.strokesWaiting() || app_.doc_.sculptor.strokeActive() ? 1.0 : 0.0; // (any stroke not on the mesh yet)
+    if (name == "unsaved") return app_.unsaved() ? 1.0 : 0.0;               // (what the title's star shows; dirty: the document alone)
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;
     if (name == "render_tier") return double(int(currentTierConfig().tier)); // 0 Software, 1 Laptop, 2 Workstation (the render profile)
@@ -3873,10 +3901,10 @@ enum class StepVerb { None,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, AppQuit, AppAskQuit, SaveThen, EndStrokeAsPanel, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
-    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
+    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, MidStroke, AimKeep, DabDelay, DabHang, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, TrackpadZoom, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
@@ -3961,8 +3989,8 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"classic_keys", StepVerb::ClassicKeys},
         {"quick_tour_offers", StepVerb::QuickTourOffers},
         {"recovery_card", StepVerb::RecoveryCard}, {"crashed", StepVerb::Crashed},
-        {"app_background", StepVerb::AppBackground}, {"app_foreground", StepVerb::AppForeground}, {"app_tick", StepVerb::AppTick},
-        {"app_finish", StepVerb::AppFinish}, {"restore_autosave", StepVerb::RestoreAutosave}, {"ui_language", StepVerb::UiLanguage},
+        {"app_background", StepVerb::AppBackground}, {"app_foreground", StepVerb::AppForeground}, {"app_tick", StepVerb::AppTick}, {"app_quit", StepVerb::AppQuit},
+        {"app_finish", StepVerb::AppFinish}, {"app_ask_quit", StepVerb::AppAskQuit}, {"save_then", StepVerb::SaveThen}, {"end_stroke_as_panel", StepVerb::EndStrokeAsPanel}, {"restore_autosave", StepVerb::RestoreAutosave}, {"ui_language", StepVerb::UiLanguage},
         {"key_nav_speed", StepVerb::KeyNavSpeed},
         {"mouse_orbit_speed", StepVerb::MouseOrbitSpeed},
         {"two_key_window", StepVerb::TwoKeyWindow},
@@ -4011,6 +4039,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"sweep_ids", StepVerb::SweepIds},
         {"snapshot", StepVerb::Snapshot},
         {"interactive_strokes", StepVerb::InteractiveStrokes},
+        {"mid_stroke", StepVerb::MidStroke}, {"aim_keep", StepVerb::AimKeep}, {"dab_delay", StepVerb::DabDelay}, {"dab_hang", StepVerb::DabHang},
         {"mark_view", StepVerb::MarkView},
         {"print", StepVerb::Print},
         {"remember", StepVerb::Remember},
@@ -5196,14 +5225,8 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         auto points = std::make_shared<std::vector<ImVec2>>();
         steps_.push_back([this, uv, points](float t) {
             // The model's on-screen bounds, without onModel's walk onto the surface: points may be on the background.
-            const AABB b = app_.doc_.partBounds(app_.doc_.activePart);
-            ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);
-            for (int i = 0; i < 8; ++i) {
-                const ImVec2 p = project(glm::vec3((i & 1) ? b.max.x : b.min.x, (i & 2) ? b.max.y : b.min.y,
-                                                   (i & 4) ? b.max.z : b.min.z));
-                lo = ImVec2(std::min(lo.x, p.x), std::min(lo.y, p.y));
-                hi = ImVec2(std::max(hi.x, p.x), std::max(hi.y, p.y));
-            }
+            ImVec2 lo, hi;
+            modelBox(lo, hi);
             points->clear();
             for (const glm::vec2& q : uv) points->push_back(ImVec2(lo.x + (hi.x - lo.x) * q.x, lo.y + (hi.y - lo.y) * q.y));
             if (t == 0.0f) { // hover the start for a frame first
@@ -5511,8 +5534,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!need(1)) return false;
         std::string path;
         if (w[1] != "cancel") {
-            const std::string name = restOf(lineText_, 1);
+            std::string name = restOf(lineText_, 1);
+            const bool here = name.rfind("$CWD/", 0) == 0; // (the test run's own folder, where `run save_project path=x` writes)
+            if (here) name = name.substr(5);
             auto file = std::filesystem::path(std::u8string(name.begin(), name.end()));
+            if (here) file = std::filesystem::current_path() / file;
             if (file.is_relative()) file = std::filesystem::path(std::u8string(scriptDir_.begin(), scriptDir_.end())) / file;
             const auto u8 = file.lexically_normal().u8string();
             path.assign(u8.begin(), u8.end());
@@ -5929,6 +5955,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::AppBackground:
     case StepVerb::AppTick:
+    case StepVerb::AppQuit:
     case StepVerb::AppFinish: {
         run([this, verb = found->second] {
             app_.projectTest_ = true;
@@ -5941,6 +5968,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
 #endif
             }
             else if (verb == StepVerb::AppTick) app_.tickProject(0.0f);
+            else if (verb == StepVerb::AppQuit) app_.requestQuit();
             else app_.finishProject();
             app_.projectTest_ = false;
         });
@@ -5965,6 +5993,32 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!need(1)) return false;
         run([this, code = w[1]] { app_.setInterfaceLanguage(languageFromCode(code)); });
         wait(0.6f); // (the fonts are built again)
+        break;
+    }
+    case StepVerb::SaveThen: // (Save in the unsaved question, without its frames in between: the stroke is still waiting then)
+        if (!need(1)) return false;
+        run([this, name = w[1]] {
+            quitAsked_ = false;
+            app_.discardAction_ = [this, name] {
+                if (name == "quit") quitAsked_ = true;
+                else app_.runCommand(name, {});
+            };
+            app_.continueAfterSave_ = true;
+            app_.saveProjectTo(app_.doc_.path);
+        });
+        break;
+    case StepVerb::EndStrokeAsPanel: // (what Morph Target > Switch, Quad Remesh and other panels do before their work)
+        run([this] {
+            if (app_.doc_.sculptor.strokeActive()) app_.endStroke();
+        });
+        break;
+    case StepVerb::AppAskQuit: {
+        run([this] {
+            app_.projectTest_ = true;
+            quitAsked_ = false;
+            app_.confirmDiscard([this] { quitAsked_ = true; }); // (App::requestQuit with a note in place of the end: the test goes on)
+            app_.projectTest_ = false;
+        });
         break;
     }
     case StepVerb::RestoreAutosave: {
@@ -6959,6 +7013,39 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             baseNormals_ = app_.doc_.mesh.normals;
             baseTexels_ = hasTexture(app_.doc_.mesh) ? app_.doc_.mesh.texture->pixels : std::vector<uint8_t>{};
             baseMicro_ = app_.doc_.mesh.micro ? app_.doc_.mesh.micro->disp.toVector() : std::vector<int16_t>{};
+        });
+        break;
+    }
+    case StepVerb::DabDelay: { // dab_delay MS: a slow solver, or this computer's own speed again (0)
+        if (!need(1)) return false;
+        run([this, ms = num(1, 0)] { app_.testDabDelayMs_ = std::clamp(int(ms), 0, 1000); });
+        break;
+    }
+    case StepVerb::DabHang: { // dab_hang N|off
+        if (!need(1)) return false;
+        run([this, n = w[1] == "off" ? -1 : std::max(1, int(num(1, 1)))] { app_.testDabHang_ = n; });
+        break;
+    }
+    case StepVerb::AimKeep: { // aim_keep on|off: U V go on meaning the same pixels while strokes change the model's bounds
+        if (!need(1)) return false;
+        run([this, on = w[1] == "on"] {
+            aimKept_ = false;
+            if (on) modelBox(aimLo_, aimHi_);
+            aimKept_ = on;
+        });
+        break;
+    }
+    case StepVerb::MidStroke: { // mid_stroke accumulate_on|accumulate_off|culling_on|culling_off|drop_levels: with the button still down, what no click can do then
+        if (!need(1)) return false;
+        const std::string what = w[1];
+        if (what != "accumulate_on" && what != "accumulate_off" && what != "culling_on" && what != "culling_off" && what != "drop_levels") {
+            error = "'mid_stroke' takes accumulate_on, accumulate_off, culling_on, culling_off or drop_levels";
+            return false;
+        }
+        run([this, what] {
+            if (what == "drop_levels") app_.renderer_.dropCoarseLevels();
+            else if (what == "culling_on" || what == "culling_off") app_.renderSettings_.backfaceCulling = what == "culling_on";
+            else app_.accumulate_ = what == "accumulate_on";
         });
         break;
     }
@@ -8359,7 +8446,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "click", "double_click", "right_click", "hover", "hover_model", "hover_window", "type", "type_here", "key", "key_down",
                 "key_up", "key_repeat", "hold", "stroke", "stroke_synth", "view_drag", "drag_frames", "axis_click", "axis_hover", "axis_drag", "view_figure_click",
                 "click_part", "click_joint", "drag", "button_drag", "drag_landmark", "gizmo_hover", "gizmo_drag", "stroke_popup_item",
-                "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "camera_target", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
+                "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "mid_stroke", "orbit", "camera", "camera_target", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};

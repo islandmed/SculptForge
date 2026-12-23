@@ -1,0 +1,74 @@
+# cold
+# A stroke shown on the coarse level before it is solved (SF_COARSE_PREVIEW, AsyncStroke.cpp): its dabs wait, seconds on a 28M mesh. What
+# the view and the brush do meanwhile (a wheel zoom, ], a smaller window) is for the dabs after them: the mesh is, to the bit, the one the
+# same stroke leaves when nothing was touched. And a brush option the shown points can't follow (Accumulate off) runs as without the
+# preview, never a stroke that shows nothing. (CMakeLists.txt sets SF_COARSE_PREVIEW, its reach, the budget and SF_DAB_DELAY_MS: read once
+# at startup.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 30
+click "Standard##brush.standard"
+expect_value accumulate == 1
+brush_size 80
+wait_real 1
+wait_idle 30
+
+stroke 0.30 0.35 0.65 0.60 0.8
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value coarse_preview_on == 1
+expect_value coarse_preview_shown > 8
+snapshot
+
+# Nothing touched, once more: the same mesh (else what follows would prove nothing).
+key ctrl+z
+wait_idle 30
+stroke 0.30 0.35 0.65 0.60 0.8
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value moved_max == 0
+
+key ctrl+z
+wait_idle 30
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+expect_value stroke_draining == 1
+wheel 0.5 0.5 3
+key ]
+key ]
+window_size 1100 760
+expect_value stroke_draining == 1
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value coarse_preview_shown > 8
+expect_value moved_max == 0
+
+# The same stroke now, with that view and brush: another mesh (so what was changed above does matter).
+# (A window with room for the model: at 2x the small one has the History bar over the stroke's start, and the press brought the undone stroke back.)
+window_size 2200 1520
+wait_idle 30
+key ctrl+z
+wait_idle 30
+remember undo_steps undone
+stroke 0.30 0.35 0.65 0.60 0.8
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value undo_steps == $undone+1
+expect_value moved_max > 0
+
+# Accumulate off: today's path, not a preview that stands and shows nothing.
+window_size 1440 900
+wait_idle 30
+click "Brush##palette.brush"
+click "Accumulate##draw.accumulate"
+expect_value accumulate == 0
+key escape
+wait_idle 30
+stroke 0.40 0.40 0.55 0.55 0.5
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value coarse_preview_on == 0
+expect_value moved > 100

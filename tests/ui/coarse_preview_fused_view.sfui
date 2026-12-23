@@ -1,0 +1,48 @@
+# cold
+# coarse_preview_queued_view with dabs that are really worked through together (over 150,000 vertices in reach, Fast Big Brushes on): what the
+# view and the brush do while the groups wait leaves the same mesh, to the bit. (Environment: CMakeLists.txt.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=8
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 60
+click "Standard##brush.standard"
+expect_value accumulate == 1
+brush_size 480
+wait_real 1
+wait_idle 60
+
+drag_path 0.30 0.35 0.65 0.60 0.35 0.65 0.65 0.35 0.30 0.35 0.60 0.65 0.40 0.70 keep S=1.5
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value coarse_preview_on == 1
+expect_value coarse_preview_shown > 20
+print dab_region
+print fused_dabs
+expect_value fused_dabs > 12
+snapshot
+key ctrl+z
+wait_idle 60
+drag_path 0.30 0.35 0.65 0.60 0.35 0.65 0.65 0.35 0.30 0.35 0.60 0.65 0.40 0.70 keep S=1.5
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value moved_max == 0
+key ctrl+z
+wait_idle 60
+drag_path 0.30 0.35 0.65 0.60 0.35 0.65 0.65 0.35 0.30 0.35 0.60 0.65 0.40 0.70 keep S=1.5
+release
+expect_value dabs_waiting > 8
+wheel 0.5 0.5 3
+key ]
+key ]
+window_size 1100 760
+expect_value stroke_draining == 1
+wait_value stroke_draining == 0 120
+wait_idle 60
+print dab_region
+print fused_dabs
+expect_value fused_dabs > 12
+expect_value moved_max == 0

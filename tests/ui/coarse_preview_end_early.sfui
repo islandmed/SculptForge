@@ -1,0 +1,44 @@
+# cold
+# A stroke whose shown dabs still wait is ended by a command (a save): the mesh is, to the bit, the one it leaves when it is given its time, though
+# the brush size has changed meanwhile. Dab by dab and in groups. (Environment: CMakeLists.txt.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 60
+click "Standard##brush.standard"
+brush_size 80
+wait_real 1
+wait_idle 60
+aim_keep on
+
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value coarse_preview_on == 1
+snapshot
+key ctrl+z
+wait_idle 60
+
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+expect_value dabs_waiting >= 16
+brush_size 30
+run save_project path=sf_ui_end_early.sfproj
+expect_value stroke_draining == 0
+expect_value dabs_waiting == 0
+wait_idle 60
+expect_value moved_max == 0
+# (the uploads held back while the preview stood have come: the picture is that of the mesh)
+expect_value view_stale < 0.05
+
+# The same stroke with the size the brush has now: another mesh (else the above would prove nothing).
+key ctrl+z
+wait_idle 60
+stroke 0.30 0.35 0.65 0.60 0.8 hold
+release
+wait_value stroke_draining == 0 120
+wait_idle 60
+expect_value moved_max > 0
