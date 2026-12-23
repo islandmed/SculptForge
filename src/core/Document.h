@@ -378,17 +378,17 @@ struct Document {
     // Part that was active then (`backId`). While both histories stand where they stood then (`restored`, `back`: their own
     // undo and redo in between comes back to it, new work does not), Redo goes back to `backId` first. undoOnce sets it,
     // redoOnce uses it.
-    struct HistoryMark { // (not the revision: that also counts the undo and redo that bring a history back here)
+    struct StackMark { // (not the revision: that also counts the undo and redo that bring a history back here)
         uint64_t top = 0, redoTop = 0;
         size_t redos = 0;
-        bool operator==(const HistoryMark&) const = default;
+        bool operator==(const StackMark&) const = default;
     };
-    static HistoryMark historyMark(const UndoStack& u) {
+    static StackMark stackMark(const UndoStack& u) {
         return {u.topSeq(), u.redoCount() ? u.redoStep(0)->seq : 0, u.redoCount()};
     }
     struct RedoSwitch {
         uint32_t restoredId = 0, backId = 0;
-        HistoryMark restored, back;
+        StackMark restored, back;
     } redoSwitch;
     // Older ones, when one undo walk brought back several deleted Parts: each is the newest once the one above it is redone.
     std::vector<RedoSwitch> redoSwitchBelow;

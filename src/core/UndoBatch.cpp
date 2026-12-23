@@ -163,13 +163,13 @@ bool undoOnce(Document& doc) {
         // A deleted active Part came back: it is the active Part again, and Redo returns to the neighbour that held the step.
         if (step->wasActive && !step->stashed && step->id != was) {
             if (const int back = doc.partIndex(step->id); back >= 0) {
-                const Document::HistoryMark backMark = Document::historyMark(doc.undo);
+                const Document::StackMark backMark = Document::stackMark(doc.undo);
                 doc.selectPart(back);
                 if (doc.redoSwitch.restoredId) { // (one already waiting: this walk brought back two; it comes second)
                     doc.redoSwitchBelow.push_back(doc.redoSwitch);
                     if (doc.redoSwitchBelow.size() > 64) doc.redoSwitchBelow.erase(doc.redoSwitchBelow.begin());
                 }
-                doc.redoSwitch = {step->id, was, Document::historyMark(doc.undo), backMark};
+                doc.redoSwitch = {step->id, was, Document::stackMark(doc.undo), backMark};
             }
         }
     }
@@ -191,7 +191,7 @@ bool redoOnce(Document& doc) {
         if (ok && !doc.redoSwitchBelow.empty()) { // the next one waiting, when its Part is the active one now
             doc.redoSwitch = doc.redoSwitchBelow.back();
             doc.redoSwitchBelow.pop_back();
-            if (doc.redoSwitch.restoredId == doc.activePartInfo().id) doc.redoSwitch.restored = Document::historyMark(doc.undo);
+            if (doc.redoSwitch.restoredId == doc.activePartInfo().id) doc.redoSwitch.restored = Document::stackMark(doc.undo);
         }
         return ok;
     }
