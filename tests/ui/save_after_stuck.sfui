@@ -9,7 +9,8 @@ expect_value background_dabs == 1
 camera 0 0
 key f
 wait_idle 30
-brush_size 40
+# (80: the dabs still waiting come through as one batch, which must stay under the 3 s also in a 2880 window, where the stroke is twice as long)
+brush_size 80
 run save_project path=after_stuck.sfproj
 expect_value unsaved == 0
 
