@@ -36,7 +36,7 @@ void Document::setMesh(Mesh m, std::string name, BVH* built) {
     mesh.topologyDirty = true;
     if (built) bvh = std::move(*built);
     else bvh.build(mesh);
-    undo.clear();
+    clearHistory();
     activeLayer = -1;
     bvhDirty = false;
     bridgeName.clear();
@@ -131,7 +131,7 @@ void Document::replaceActiveMesh(Mesh m) {
     mesh.topologyDirty = true;
     bvh.build(mesh);
     bvhDirty = false;
-    undo.clear();
+    clearHistory();
     cleanRevision_ = ~uint64_t(0); // unsaved until the next save
     activeLayer = -1;
     modified = true;

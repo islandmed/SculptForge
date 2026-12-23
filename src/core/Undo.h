@@ -273,13 +273,10 @@ public:
 private:
     uint64_t id_, previous_;
 };
-// Bumped whenever a history is cleared (a new scene, an open): marks made before it point at steps that are gone.
-uint64_t undoClearEpoch();
-
 // A place in the whole scene's history (core/UndoBatch.h): for every Part's history (by mesh key) the `seq` of its top
 // applied step (0 = none), plus what the scene looked like then. No copies of the scene: going back is undo.
 struct HistoryMark {
-    uint64_t epoch = 0; // undoClearEpoch() when made
+    uint64_t epoch = 0; // Document::historyEpoch when made
     uint64_t hash = 0;  // sceneHash() when made, of the scope below
     bool everything = false; // HashScope::Everything (a checkpoint) rather than Mesh (a batch)
     std::map<uint32_t, uint64_t> tops;
@@ -330,7 +327,7 @@ public:
     // Both rebuild/refit the BVH as needed.
     bool undo(Mesh& mesh, BVH& bvh);
     bool redo(Mesh& mesh, BVH& bvh);
-    void clear();
+    void clear(); // (a Document's own: Document::clearHistory, so its marks know)
     // Forgets what was undone (and a Sculpt Timeline's side branches). For a change the history does not record (a Parametric slider reshaping the figure):
     // redoing across it would write old positions onto the new shape.
     void dropRedo();

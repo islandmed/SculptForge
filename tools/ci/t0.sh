@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # T0 on GitHub Actions (.github/workflows/t0.yml, docs/testing-flow.md): the same checks as ~/Work/.sf/t0.sh on the PC:
-# check_marks and check_test_hook, then a build and only the tests this branch's changes can break (tools/test/impacted.py, against its
+# check_marks, check_test_hook and check_py39, then a build and only the tests this branch's changes can break (tools/test/impacted.py, against its
 # merge base with origin/main), CPU only (Mesa llvmpipe, SDL offscreen). t0.yml runs it as jobs: one build, N test jobs
 # (the tests split by measured duration, tools/ci/shard.py), one verdict. Each phase is one mode of this script:
 #   tools/ci/t0.sh --warm                 the build only (t0.yml on main: saves the compiler cache every T0 starts from)
@@ -89,6 +89,8 @@ if [ $mode = build ] || [ $mode = warm ]; then
   if [ $mode = build ] && ! python3 -I tools/ci/check_ui_labels.py > "$out/output.txt" 2>&1; then failed=ui_label_guard; finish; fi
   # Every workflow cache save is main-only or allow-listed (tools/ci/check_cache_saves.py): a tag's or one-off branch's cache is dead weight that evicts main's.
   if [ $mode = build ] && ! python3 -I tools/ci/check_cache_saves.py > "$out/output.txt" 2>&1; then failed=cache_save_guard; finish; fi
+  # Every tracked .py of tools/, tests/ ... runs on Python 3.9 (the VFX package jobs' python3; 0.15.0 stage broke on `str | None`): under a second.
+  if [ $mode = build ] && ! python3 -I tools/ci/check_py39.py > "$out/output.txt" 2>&1; then failed=py39; finish; fi
   : > "$out/output.txt"
 
   base=$(git merge-base origin/main HEAD 2>/dev/null || echo origin/main)

@@ -303,7 +303,8 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   `SDL_` and GL driver variables. Script tests that nobody listed in `READS` hash every tracked file. A fingerprint
   that passed on the first try is skipped next time, so a rerun of the full suite runs only what changed. The cache
   is never used on CI, and the nightly run on the PC runs everything without it once.
-- **Flakes**: failed tests run once more. A test that passes on the rerun is logged as `flaky: name passed after retry (<its first failure line>)`
+- **Flakes**: failed tests run once more (of a `sculptforge_tests --nightly` entry only the cases that failed; all of it after a crash;
+  a timeout never). A test that passes on the rerun is logged as `flaky: name passed after retry (<its first failure line>)`
   (the stage summary and `~/Work/.sf/logs/flaky.md` carry that reason), added to
   `tests/flaky.md` (by pc.sh, t0.sh and t1.sh), and doesn't fail the run. A test listed there twice gets the label
   `flaky`, and a failure then never blocks a release. Its owner fixes it or deletes it.
@@ -314,7 +315,8 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   seconds). Over only under load prints `::warning::over budget under load only: test, loaded s, alone s` and adds a row
   (date, test, loaded s, alone s) to `~/Work/.sf/state/budget-warnings.tsv` (`--budget-warnings`,
   `$SF_BUDGET_WARNINGS`; written only where that folder exists) for whoever fixes that flake next. One re-run per test,
-  and more than 8 tests over budget in one run is a real slowdown: none is rerun, all fail. The limit alone is the
+  the furthest over its limit first; once 3 tests are over alone too it is a real slowdown: the rest fail without a
+  rerun. The limit alone is the
   budget itself, so the gate is no looser (0.16.8: one unit case ran 20.9 s against 20 s under load and the 60 min stage reran).
   **On ci.yml the remeasure is its own step.** Each test step gives its verdict first (`--remeasure-later FILE`: pass/fail,
   flake reruns, a `tests: N run, ...` line in the job summary) and lists its over-budget tests; the step "Test budget
@@ -370,6 +372,11 @@ Packages, ci.yml and nightly.yml run `ctest -LE ui` on machines with no GL displ
 (tools/ci/check_ui_labels.py; `--ref <branch>` checks another ref, `--self-test` runs its fixtures) reads the CMake files and names the file:line of each one without it.
 (fix/touch-pin-slider-drag 11-27: its UI tests passed on state only the hook fills, and it did nothing for users; the Alt+click text box
 guard, the hover rings and My Panel's neighbour test had the same fault.)
+
+The CY2026 / CY2027 VFX package jobs run the ctest Python tools on Python 3.9, which branch T0 does not. The T0 check `py39`
+(tools/ci/check_py39.py, under a second, stdlib only; also ctest `py39_syntax`) reads every tracked `.py` for what 3.9 refuses:
+newer syntax, `X | None` in an annotation Python evaluates without `from __future__ import annotations` (a TypeError, not a syntax
+error: 0.15.0 stage), and a short denylist of newer library names (known traps, not a compatibility proof). A file not run by a 3.9 job goes in its EXCLUDED with the reason.
 
 **Slop check** (tools/ci/slop_check.py, T0 `--build`, no build, seconds; `ctest -R slop_check` runs its fixtures). Looks at the branch's
 ADDED lines only and names file:line, the rule and why: a function that grew past 150 lines, a block of 10+ lines already in src/ or

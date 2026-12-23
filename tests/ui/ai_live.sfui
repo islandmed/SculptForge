@@ -6,6 +6,7 @@
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=3
 expect_value ai_link_state == 0
+expect_value ai_link_unknown_files == 0
 click "Preferences##palette.preferences"
 click "AI##preferences.ai"
 expect_text "Let AI tools control this window"
