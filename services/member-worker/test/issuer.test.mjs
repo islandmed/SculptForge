@@ -231,25 +231,129 @@ test("the weekly report: 4th-device attempts per customer, signed requests only"
     assert.deepEqual((await later.json()).over_limit, {});
 });
 
-test("rate limits: one per install per minute, ten per IP per minute, a block after five unknown codes", async () => {
+const formFrom = (code, ip) => post("/v1/apk", new URLSearchParams({ code }).toString(),
+    { Origin: "https://sculptforge.app", "Content-Type": "application/x-www-form-urlencoded", "CF-Connecting-IP": ip });
+const wrongCode = (i) => `AAAAA-AAAAA-AAAAA-AAAAA-AAA${String(i).padStart(3, "0")}`;
+// n wrong codes from `ip` in well under an hour, never more than ten a minute.
+async function guess(env, ip, n, from = 0) {
+    for (let i = from; i < from + n; ++i) {
+        env.clock += 61000;
+        await ask(env, { code: wrongCode(i), install: hexOf(64), ip });
+    }
+}
+
+test("rate limits: one per install per minute; unknown codes ten per address per minute", async () => {
     const env = await setup();
     assert.equal((await ask(env)).status, 200);
     assert.equal((await ask(env)).status, 429);
     env.clock += 61000;
-    let statuses = [];
-    for (let i = 0; i < 12; ++i) statuses.push((await ask(env, { install: String(i % 10).repeat(64), ip: "198.51.100.1" })).status);
-    assert.deepEqual(statuses.slice(10), [429, 429]);
-    assert.ok(statuses.slice(0, 10).every((x) => x === 200 || x === 409));
-    env.clock += 61000;
+    const statuses = [];
+    for (let i = 0; i < 12; ++i) statuses.push((await ask(env, { code: NOBODY, install: hexOf(64), ip: "198.51.100.1" })).status);
+    assert.deepEqual(statuses, [...Array(10).fill(200), 429, 429]); // (200: the signed refusal)
+});
+
+test("more than ten wrong codes in an hour: the address waits 15 minutes, and again after each further one", async () => {
+    const env = await setup();
     const ip = "198.51.100.2";
-    for (let i = 0; i < 6; ++i) {
-        env.clock += 61000;
-        await ask(env, { code: `AAAAA-AAAAA-AAAAA-AAAAA-AAAAA${i}`, install: String(i).repeat(64), ip });
-    }
+    await guess(env, ip, 10);
+    const wrong = (i) => ask(env, { code: wrongCode(i), install: hexOf(64), ip }).then((r) => r.status);
+    env.clock += 61000;
+    assert.equal(await wrong(10), 200); // the 11th is still answered
+    assert.equal(await wrong(11), 429);
+    env.clock += 14 * 60 * 1000;
+    assert.equal(await wrong(12), 429);
+    env.clock += 61000;
+    assert.equal(await wrong(13), 200); // 15 minutes on: a normal answer...
+    assert.equal(await wrong(14), 429); // ...and the wait starts again, the hour's count goes on
     env.clock += 3600 * 1000;
-    assert.equal((await ask(env, { ip, install: "e".repeat(64) })).status, 429); // blocked for a day
+    assert.equal(await wrong(15), 200);
+    assert.equal(await wrong(16), 200); // (a new hour)
+});
+
+for (const [what, block] of [
+    ["with 11 wrong codes", (env, ip) => guess(env, ip, 11)],
+    ["over a hundred requests a day", async (env, ip) => {
+        for (let i = 0; i < 101; ++i) {
+            if (i % 9 === 0) env.clock += 61000;
+            await env.issuer.fetch(post("/v1/token", "{}", { "CF-Connecting-IP": ip }));
+        }
+    }],
+])
+    test(`a member's own code is never held back by its address (${what}): sign-in, sign-out, download`, async () => {
+        const env = await setup({ releases: RELEASES });
+        const ip = "198.51.100.3", [a, b] = ["1".repeat(64), "2".repeat(64)];
+        assert.equal((await ask(env, { install: a })).kind, token.KIND_GRANT);
+        await block(env, ip);
+        const from = { "CF-Connecting-IP": ip };
+        assert.equal((await ask(env, { code: NOBODY, install: hexOf(64), ip })).status, 429); // (the address is held back)
+        assert.equal((await env.issuer.fetch(formFrom(NOBODY, ip))).headers.get("Location"), `${env.APK_PAGE}?e=wait`);
+        assert.equal((await ask(env, { install: b, ip })).kind, token.KIND_GRANT);
+        const id = a.slice(0, 12);
+        const out = await env.issuer.fetch(post("/v1/devices/remove", deviceBody(env, { install: b, route: `remove:${id}`, extra: { remove: id } }), from));
+        assert.equal(out.status, 200);
+        const to = (await env.issuer.fetch(formFrom(CODE, ip))).headers.get("Location");
+        assert.ok(to && !to.includes("?e="), to);
+        // Its own limits stay.
+        assert.equal((await ask(env, { install: b, ip })).status, 200); // (the sign-out let this device ask again at once)
+        assert.equal((await ask(env, { install: b, ip })).status, 429);
+    });
+
+test("the download: only a known code is counted per day, its sixth try is `busy`; a replaced code is an unknown one", async () => {
+    const env = await setup({ releases: RELEASES });
+    const counted = () => [...env.storage.map.keys()].filter((k) => k.startsWith("r:apkCodeDay:"));
+    const where = async (code) => {
+        env.clock += 61000;
+        return (await env.issuer.fetch(form(code))).headers.get("Location");
+    };
+    assert.equal(await where(NOBODY), `${env.APK_PAGE}?e=code`);
+    assert.deepEqual(counted(), []);
+    for (let i = 0; i < 5; ++i) assert.ok(!(await where(CODE)).includes("?e="));
+    assert.equal(await where(CODE), `${env.APK_PAGE}?e=busy`);
+    assert.equal(counted().length, 1);
+    await rotate(env, NEW_CODE);
+    assert.equal(await where(CODE), `${env.APK_PAGE}?e=code`);
+    assert.ok(!(await where(NEW_CODE)).includes("?e="));
+});
+
+test("a good signed request gets through from an address held back; a repeated, stale or badly signed one doesn't", async () => {
+    const env = await setup();
+    const ip = "198.51.100.5", from = { "CF-Connecting-IP": ip };
+    const send = async (path, body) => (await env.issuer.fetch(post(path, await body, from))).status;
+    const codeHash = await sha256Hex(normalizeCode(NEW_CODE));
+    await guess(env, ip, 11);
+    const good = await enrolBody(env, { codeHash, customer: "cus_TestMember02" });
+    assert.equal(await send("/v1/enrol", good), 200);
+    assert.equal(await send("/v1/report", opBody(env, "report")), 200);
+    assert.equal(await send("/v1/enrol", good), 429); // (repeated)
+    assert.equal(await send("/v1/enrol", enrolBody(env, { codeHash, customer: "cus_TestMember02", ts: env.clock / 1000 - 301 })), 429);
+    assert.equal(await send("/v1/enrol", enrolBody(env, { codeHash, customer: "cus_TestMember02", key: env.signing.privateKey })), 429);
+    assert.equal(await send("/v1/enrol", "{}"), 429);
+});
+
+test("bad signed requests count as wrong tries: more than ten in an hour and the address waits", async () => {
+    const env = await setup();
+    const ip = "198.51.100.6", from = { "CF-Connecting-IP": ip };
+    const good = await enrolBody(env, { codeHash: await sha256Hex(normalizeCode(NEW_CODE)), customer: "cus_TestMember02" });
+    const send = async (body) => (await env.issuer.fetch(post("/v1/enrol", body, from))).status;
+    assert.equal(await send(good), 200);
+    for (const [body, status] of [[good, 403], ["{}", 400]])
+        for (let i = 0; i < (status === 403 ? 5 : 6); ++i) {
+            env.clock += 20000;
+            assert.equal(await send(body), status);
+        }
+    assert.equal(await send("{}"), 429);
+});
+
+test("the enrol key's own bound: 200 enrol and rotate a day over all addresses, reports not counted", async () => {
+    const env = await setup(); // (the 1st)
+    const body = async (i) => enrolBody(env, { codeHash: await sha256Hex(`code ${i}`), customer: CUS, op: i % 2 ? "rotate" : "enrol" });
+    for (let i = 2; i <= 201; ++i) {
+        const res = await env.issuer.fetch(post("/v1/enrol", await body(i), { "CF-Connecting-IP": `198.51.100.${i % 50}` }));
+        assert.equal(res.status, i <= 200 ? 200 : 429, `request ${i}`);
+    }
+    assert.equal((await env.issuer.fetch(post("/v1/report", await opBody(env, "report")))).status, 200);
     env.clock += 86400 * 1000;
-    assert.notEqual((await ask(env, { ip, install: "e".repeat(64) })).status, 429); // (unblocked: here the 3-device list)
+    assert.equal((await env.issuer.fetch(post("/v1/enrol", await body(202)))).status, 200);
 });
 
 test("enrol: signed, fresh, one-time; one code per customer, so rotating refuses the old code", async () => {
@@ -360,7 +464,17 @@ test("APK from R2: a 5-minute signed link of ours, then the file; tampered, late
     assert.equal((await get(`/v1/apk/file?e=${e}&s=${s.slice(0, -1)}${s.endsWith("A") ? "B" : "A"}`)).status, 403); // (a changed last character: not "A" again, 1 in 16 links ended in it)
     assert.equal((await get(`/v1/apk/file?e=${e}`)).status, 403);
     assert.equal((await get(`/v1/apk/file?e=${Number(e) + 400}&s=${s}`)).status, 403); // (more than 5 minutes out: never ours)
+    // An address held back for wrong codes still gets the file with a good link, and nothing with a bad one.
+    const there = "198.51.100.4";
+    await guess(env, there, 11);
+    const fresh = (await env.issuer.fetch(formFrom(CODE, there))).headers.get("Location");
+    const from = (path) => env.issuer.fetch(new Request(`https://member.sculptforge.app${path}`, { headers: { "CF-Connecting-IP": there } }));
+    assert.equal((await from(fresh)).status, 200);
+    assert.equal((await from(`${fresh}x`)).status, 429);
+    for (let i = 2; i <= 20; ++i) assert.equal((await from(fresh)).status, 200);
+    assert.equal((await from(fresh)).status, 429); // (the 21st)
     env.clock += 301 * 1000;
+    assert.equal((await from(fresh)).status, 429); // (expired: the address's limits again)
     assert.equal((await get(link)).status, 403); // (expired)
     // An unknown code never gets a link; an empty bucket says so.
     assert.equal((await env.issuer.fetch(form("AAAAA-AAAAA-AAAAA-AAAAA-AAAAAA"))).headers.get("Location"), "https://sculptforge.app/android-members.html?e=code");
@@ -427,7 +541,7 @@ test("a replaced code's refusal looks like an unknown one's, and the download an
         return [res.status, res.headers.get("Location")];
     };
     assert.deepEqual(await download(CODE), await download(NOBODY));
-    env.clock += 2 * 86400 * 1000; // (those failures blocked the address for a day)
+    env.clock += 2 * 86400 * 1000;
     const remove = async (code) => {
         env.clock += 61000;
         const res = await signOut(env, "b".repeat(64), "a".repeat(64), { code });
