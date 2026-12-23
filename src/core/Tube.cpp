@@ -877,10 +877,19 @@ std::vector<TubePoint> tubeResample(const std::vector<TubePoint>& points, size_t
         TubeShape s;
         s.points = pts;
         const std::vector<TubeSample> got = tubeCenterline(s, edge);
+        // Both run the same way, so with many points each old sample looks only near the same fraction of the length
+        // (all pairs took seconds at 2000 points).
+        std::vector<double> run(got.size(), 0.0);
+        for (size_t j = 1; j < got.size(); ++j) run[j] = run[j - 1] + double(glm::distance(got[j - 1].position, got[j].position));
+        const double window = count > 64 ? 0.05 : 1.0;
+        size_t first = 0;
         float worst = 0.0f;
-        for (const TubeSample& a : line) {
+        for (size_t i = 0; i < line.size(); ++i) {
+            const TubeSample& a = line[i];
+            const double f = at[i] / std::max(at.back(), 1e-30);
+            while (first + 2 < got.size() && run[first + 1] < (f - window) * run.back()) ++first;
             float best = std::numeric_limits<float>::infinity();
-            for (size_t j = 0; j + 1 < got.size(); ++j) {
+            for (size_t j = first; j + 1 < got.size() && run[j] <= (f + window) * run.back(); ++j) {
                 const vec3 o = got[j].position, d = got[j + 1].position - o;
                 const float l2 = glm::dot(d, d);
                 const float u = l2 > 0.0f ? std::clamp(glm::dot(a.position - o, d) / l2, 0.0f, 1.0f) : 0.0f;
@@ -890,7 +899,7 @@ std::vector<TubePoint> tubeResample(const std::vector<TubePoint>& points, size_t
         }
         return worst;
     };
-    const float plainDrift = drift(plain);
+    const float plainDrift = custom ? 0.0f : drift(plain); // (a dragged curve always takes the fitted handles)
     if (!custom && plainDrift <= kTubeResampleDrift * float(at.back())) return plain;
     // Each new point's place along the old line (a corner's is where the old line passes it).
     std::vector<size_t> where(count, 0);
@@ -1240,6 +1249,8 @@ bool carveOne(const Mesh& target, const glm::mat4& placement, const TubeShape& s
         for (TubePoint& p : local.points) {
             p.position = glm::vec3(inv * glm::vec4(p.position, 1.0f));
             p.radius *= scale;
+            p.hin = glm::mat3(inv) * p.hin;
+            p.hout = glm::mat3(inv) * p.hout;
         }
         local.up = glm::vec3(inv * glm::vec4(local.up, 0.0f));
         if (glm::length(local.up) > 0.0f) local.up = glm::normalize(local.up);
@@ -1482,8 +1493,10 @@ TubeShape sceneCurve(const Document& doc, int curvePart) {
         for (TubePoint& pt : shape.points) {
             pt.position = vec3(p.transform * glm::vec4(pt.position, 1.0f));
             pt.radius *= k;
+            pt.hin = glm::mat3(p.transform) * pt.hin; // (dragged handles turn and scale with their point)
+            pt.hout = glm::mat3(p.transform) * pt.hout;
         }
-        shape.up = glm::normalize(glm::mat3(p.transform) * shape.up);
+        if (glm::length(shape.up) > 0.0f) shape.up = glm::normalize(glm::mat3(p.transform) * shape.up); // (0: automatic)
     }
     return shape;
 }

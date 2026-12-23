@@ -560,3 +560,11 @@ TEST(curve_push_follows_the_curve_when_a_point_moves) {
     for (size_t v = 0; v < followed.size(); ++v) off = std::max(off, glm::distance(followed[v], fresh.doc.mesh.positions[v]));
     CHECK(off < 0.02f * 0.04f);
 }
+
+// A typed reach far below the curve's own segments: the lookup grid stays coarse, so it returns at once.
+TEST(curve_push_a_tiny_reach_returns_quickly) {
+    Pushed s(makePlane(100, 2.0f), "-0.6,0,0 0,0,0 0.6,0,0", 0.1f);
+    const auto from = std::chrono::steady_clock::now();
+    s.push({{"distance", 0.1}, {"radius", 1e-6}});
+    CHECK(std::chrono::steady_clock::now() - from < std::chrono::seconds(5));
+}

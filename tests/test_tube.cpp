@@ -2939,3 +2939,68 @@ TEST(tube_handles_are_saved_resampled_undone_and_split) {
     for (const TubePoint& q : doc.mesh.tube.points) CHECK(!q.handles);
     CHECK(!reg.execute(doc, "tube_handle", {{"index", 0.0}, {"side", std::string("in")}, {"position", std::string("0,0,0")}}).ok);
 }
+
+// Dragged handles go with their points into another space: a turned and scaled curve Part is followed (tube_repeat) and
+// carved (Tube Subtract) along the line it draws.
+TEST(tube_handles_invariant_repeat_follows_a_turned_scaled_curve) {
+    const glm::mat4 place = glm::scale(glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), vec3(0, 0, 1)), vec3(2.0f));
+    std::vector<vec3> made[2];
+    for (const bool baked : {false, true}) {
+        Document doc;
+        CommandRegistry reg;
+        Mesh bar = makeCube(2, 1.0f);
+        for (vec3& p : bar.positions) p *= vec3(0.6f, 0.2f, 0.2f);
+        bar.recomputeAllNormals();
+        doc.replaceActiveMesh(bar);
+        CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 1,0,0 2,0,0")}, {"radius", 0.05}, {"curve", true}}).ok);
+        doc.selectPart(1);
+        CHECK(reg.execute(doc, "tube_handle", {{"index", 1.0}, {"side", std::string("out")}, {"position", std::string("1.4,0.7,0")}}).ok);
+        if (baked) { // the same line with the placement written into the points
+            for (TubePoint& p : doc.mesh.tube.points) {
+                p.position = vec3(place * glm::vec4(p.position, 1.0f));
+                p.radius *= 2.0f;
+                p.hin = glm::mat3(place) * p.hin, p.hout = glm::mat3(place) * p.hout;
+            }
+            if (glm::length(doc.mesh.tube.up) > 0.0f) doc.mesh.tube.up = glm::normalize(glm::mat3(place) * doc.mesh.tube.up);
+        } else {
+            doc.parts[1].transform = place;
+        }
+        CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}}).ok);
+        made[baked] = doc.partMesh(doc.findPart(doc.parts[0].name + " Repeat")).positions;
+    }
+    CHECK(made[0].size() == made[1].size() && !made[0].empty());
+    size_t off = 0; // (counted, so a NaN position counts too)
+    for (size_t i = 0; i < std::min(made[0].size(), made[1].size()); ++i) off += !(glm::distance(made[0][i], made[1][i]) < 1e-4f);
+    CHECK(off == 0);
+}
+
+TEST(tube_handles_invariant_subtract_on_a_turned_scaled_part) {
+    const glm::mat4 place = glm::scale(glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), vec3(0, 1, 0)), vec3(2.0f));
+    TubeShape drawn; // in the scene: the sphere there has radius 2
+    drawn.points = {{vec3(-3, 2, 0), 0.3f}, {vec3(0, 2, 0), 0.3f}, {vec3(3, 2, 0), 0.3f}};
+    CHECK(tubeSetHandle(drawn.points, 1, true, vec3(1.0f, 0.0f, 0.9f)));
+    TubeShape inPart = drawn;
+    const glm::mat4 inv = glm::inverse(place);
+    for (TubePoint& p : inPart.points) {
+        p.position = vec3(inv * glm::vec4(p.position, 1.0f));
+        p.radius *= 0.5f;
+        p.hin = glm::mat3(inv) * p.hin, p.hout = glm::mat3(inv) * p.hout;
+    }
+    double volume[2];
+    for (const bool local : {false, true}) {
+        Document doc;
+        doc.mesh = makeIcosphere(4, 1.0f);
+        if (!local) doc.parts[size_t(doc.activePart)].transform = place;
+        const CommandResult r = tubeSubtract(doc, local ? inPart : drawn);
+        if (!r.ok) std::printf("  subtract %d: %s\n", int(local), r.message.c_str());
+        CHECK(r.ok);
+        volume[local] = meshVolume(doc.mesh);
+    }
+    CHECK(std::abs(volume[0] - volume[1]) < 1e-3);
+}
+
+TEST(tube_resample_2000_points_keeps_the_shape) {
+    const std::vector<TubePoint> out = tubeResample(wave(), 2000);
+    CHECK(out.size() == 2000);
+    CHECK(curveDeviation(wave(), out) < 0.005f * curveLength(wave()));
+}

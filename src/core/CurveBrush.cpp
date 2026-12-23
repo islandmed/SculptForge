@@ -184,8 +184,16 @@ bool curvePushField(Document& doc, const CurveBrushOptions& o, CurvePushField& o
     if (!any || !(reach > 0.0f)) return error = "Push along curve: the curve never comes near the active Part's surface", false;
     const bool closed = glm::distance(line.front().position, line.back().position) <= 1e-4f * std::max(line.front().radius, 1e-6f);
 
-    // Segments in a grid of the widest reach, so each vertex looks at its neighbourhood only.
-    const float cell = reach;
+    // Segments in a grid of the widest reach, so each vertex looks at its neighbourhood only. Never finer than the
+    // longest segment (or 1/1024 of the line's box): a tiny typed reach would otherwise fill millions of cells along it.
+    float cell = reach;
+    glm::vec3 least(std::numeric_limits<float>::infinity()), most(-std::numeric_limits<float>::infinity());
+    for (size_t i = 0; i + 1 < nodes.size(); ++i)
+        if (nodes[i].on && nodes[i + 1].on) {
+            cell = std::max(cell, glm::distance(nodes[i].p, nodes[i + 1].p));
+            least = glm::min(least, glm::min(nodes[i].p, nodes[i + 1].p)), most = glm::max(most, glm::max(nodes[i].p, nodes[i + 1].p));
+        }
+    if (const glm::vec3 size = most - least; std::isfinite(size.x)) cell = std::max(cell, std::max({size.x, size.y, size.z}) / 1024.0f);
     const auto key = [](int x, int y, int z) {
         return (uint64_t(uint32_t(x) & 0x1fffffu) << 42) | (uint64_t(uint32_t(y) & 0x1fffffu) << 21) | uint64_t(uint32_t(z) & 0x1fffffu);
     };
