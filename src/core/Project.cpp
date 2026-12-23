@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Project.h"
 #include "core/BrushLibrary.h"
+#include "core/LitSphere.h"
 #include "core/FileReplace.h"
 #include "core/LegacyNames.h"
 #include "core/FocusDetail.h"
@@ -1155,6 +1156,10 @@ struct LoadedPart {
     bool visible = true;
     int8_t shownBeforeSolo = -1;
     Shading shading = Shading::Default;
+    // Its own material (Part::litsphere): `ownMaterial` with the Lit Sphere's name ("" = Studio) and, for a custom one the
+    // project carries, its attachment; resolved once the attachments are read (the pass after them in loadProject).
+    bool ownMaterial = false;
+    std::string litsphere, litsphereFile;
     PartGlass glass;
     PartBoolean boolean = PartBoolean::None;
     float booleanBlend = 0.0f;
@@ -1254,6 +1259,15 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
                 folderIndex[size_t(f)] = int(keptFolders.size());
                 keptFolders.push_back(&doc.partFolders[size_t(f)]);
             }
+    // A custom Lit Sphere a saved Part uses travels inside the project (as the scene's does, App::storeProjectSettings):
+    // its PNG, encoded here when the app hasn't already put it in projectFiles (a headless or Python save, Save Visible Parts).
+    std::map<std::string, std::vector<uint8_t>> extraFiles;
+    for (int i : kept)
+        if (const int m = doc.parts[size_t(i)].litsphere; isCustomLitSphere(m) && isLitSphereListed(m)) {
+            const std::string file = litsphereAttachmentName(litsphereName(m));
+            if (std::vector<uint8_t> png; !doc.projectFiles.count(file) && !extraFiles.count(file) && encodeLitSpherePng(m, png))
+                extraFiles[file] = std::move(png);
+        }
     for (int i : kept) {
         const Part& s = doc.parts[size_t(i)];
         const bool active = doc.checkedOut(i);
@@ -1262,6 +1276,12 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         st.set("visible", savedVisible(s));
         if (s.shownBeforeSolo >= 0) st.set("shown_before_solo", s.shownBeforeSolo != 0); // (optional: Solo in progress)
         if (s.shading != Shading::Default) st.set("shading", shadingName(s.shading)); // (no format change: optional)
+        if (s.litsphere != kLitSphereScene) { // its own material (optional, as shading): the name, "" for Studio
+            st.set("litsphere", s.litsphere < 0 ? std::string() : std::string(litsphereName(s.litsphere)));
+            if (const std::string file = litsphereAttachmentName(litsphereName(std::max(s.litsphere, 0)));
+                isCustomLitSphere(s.litsphere) && (doc.projectFiles.count(file) || extraFiles.count(file)))
+                st.set("litsphere_file", file); // (its PNG: an attachment below)
+        }
         if (s.glass.active()) st.set("glass", glassToJson(s.glass)); // (optional, as shading: older versions ignore it)
         if (s.boolean != PartBoolean::None) st.set("boolean", partBooleanName(s.boolean)); // (optional, as shading)
         if (s.booleanBlend > 0.0f) st.set("boolean_blend", double(s.booleanBlend)); // (optional: the fillet radius)
@@ -1413,15 +1433,17 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         manifest.set("splats", std::move(splats));
     }
 
-    if (!doc.projectFiles.empty()) { // (no format change: optional, older readers ignore it)
+    if (!doc.projectFiles.empty() || !extraFiles.empty()) { // (no format change: optional, older readers ignore it)
         Json files = Json::array();
-        for (const auto& [name, bytes] : doc.projectFiles) {
-            if (!validAttachmentName(name)) continue;
+        const auto attach = [&](const std::string& name, const std::vector<uint8_t>& bytes) {
+            if (!validAttachmentName(name)) return;
             Json f = Json::object();
             f.set("name", name);
             f.set("data", w.bytes("attachments/" + name, bytes));
             files.push(std::move(f));
-        }
+        };
+        for (const auto& [name, bytes] : doc.projectFiles) attach(name, bytes);
+        for (const auto& [name, bytes] : extraFiles) attach(name, bytes); // (the Parts' custom Lit Spheres, above)
         manifest.set("attachments", std::move(files));
     }
 
@@ -1566,6 +1588,11 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             s.visible = sj["visible"].asBool(true);
             if (sj["shown_before_solo"].isBool()) s.shownBeforeSolo = sj["shown_before_solo"].asBool(true) ? 1 : 0;
             if (sj["shading"].isString()) parseShading(sj["shading"].asString(), s.shading); // unknown: Default
+            if (sj["litsphere"].isString()) { // its own material; one this machine lacks: the scene's (the pass after the attachments)
+                s.ownMaterial = true;
+                s.litsphere = sj["litsphere"].asString();
+                s.litsphereFile = sj["litsphere_file"].isString() ? legacy::modernize(sj["litsphere_file"].asString()) : std::string();
+            }
             glassFromJson(sj["glass"], s.glass); // (absent or not an object: not glass)
             if (sj["boolean"].isString()) parsePartBoolean(sj["boolean"].asString(), s.boolean); // unknown: None
             s.booleanBlend = cleanBooleanBlend(sj["boolean_blend"].asNumber(0.0)); // (a damaged file may hold inf, NaN, 1e30)
@@ -1886,6 +1913,45 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         if (r.bytes(f["data"], "attachment", n, bytes)) doc.projectFiles[name] = std::move(bytes);
     }
     r.error.clear();
+    // Each Part's own material (Parts load in order: LoadedPart i is doc.parts[i]): a built-in or loaded Lit Sphere by
+    // name; a custom one the project carries by its pixels, added for the session when this machine lacks it (renamed
+    // when another Lit Sphere here has its name); unknown: the scene's material, as if it had none.
+    // Only a PNG is read (saveProject writes nothing else; an EXR allocates w * h * 16 bytes before any size check), each
+    // attachment is decoded once however many Parts name it, and at most kMaxProjectLitSpheres new ones are added per file
+    // (each up to 1024 x 1024 in memory): the rest use the scene's material.
+    constexpr int kMaxProjectLitSpheres = 16;
+    int addedLitSpheres = 0;
+    std::map<std::string, int> fromFile; // attachment name -> the Lit Sphere it gave (kLitSphereScene when none)
+    for (size_t i = 0; i < parts.size() && i < doc.parts.size(); ++i) {
+        if (!parts[i].ownMaterial) continue;
+        const std::string& name = parts[i].litsphere;
+        int index = name.empty() ? -1 : kLitSphereScene;
+        if (!name.empty()) {
+            if (const auto file = doc.projectFiles.find(parts[i].litsphereFile); file != doc.projectFiles.end()) {
+                const auto seen = fromFile.find(file->first);
+                if (seen != fromFile.end()) {
+                    index = seen->second;
+                } else {
+                    CustomLitSphere m;
+                    std::string err;
+                    if (decodeLitSpherePng(file->second, m, err)) {
+                        index = findLitSphereByHash(m.hash);
+                        if (index < 0 && addedLitSpheres < kMaxProjectLitSpheres) {
+                            m.name = name;
+                            for (int n = 2; findLitSphere(m.name) >= 0; ++n) m.name = name + " " + std::to_string(n);
+                            index = addCustomLitSphere(std::move(m));
+                            ++addedLitSpheres;
+                        }
+                        if (index < 0) index = kLitSphereScene;
+                    }
+                    fromFile[file->first] = index;
+                }
+            }
+            if (index == kLitSphereScene)
+                if (const int found = findLitSphere(name); found >= 0 && isLitSphereListed(found)) index = found;
+        }
+        doc.parts[i].litsphere = index;
+    }
     // Reference images: like attachments, one that can't be read is left out rather than failing the file.
     doc.references.clear();
     for (const Json& j : manifest["references"].items()) {

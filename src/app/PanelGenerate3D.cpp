@@ -556,6 +556,7 @@ void App::pollSculptingBase() {
         const int at = doc_.addPart(Mesh(*source), name, false, index + 1);
         doc_.parts[size_t(at)].visible = false;
         doc_.parts[size_t(at)].ai = doc_.parts[size_t(index)].ai;
+        doc_.parts[size_t(at)].litsphere = doc_.parts[size_t(index)].litsphere;
         if (!doc_.parts[size_t(at)].ai.empty()) doc_.parts[size_t(at)].ai.role = AiProvenance::kReference;
         highDetailPart_ = doc_.parts[size_t(at)].id;
         kept = ". The model as generated is kept hidden as \"" + name + "\" for Project Detail";
