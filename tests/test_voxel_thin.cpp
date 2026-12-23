@@ -164,62 +164,48 @@ TEST(voxel_thin_invariant_brick_grid_matches) {
     CHECK(hashOf(bricks) == hashOf(dense));
 }
 
+// A needle added to a remesh result afterwards, as a pull leaves it: under a voxel across at Resolution 100 and made of long
+// stretched triangles, from inside the body along +X (or -X) to (tip, yoff, 0).
+void needle(Mesh& m, float from, float tip, float yoff) {
+    addTube(m, from, tip, 0.012f, 0.0f, yoff, 4);
+    m.quadPartners.resize(m.triangles.size(), Mesh::kNoQuad);
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+}
+float shortOf(const Mesh& m, float tip, float yoff) { // how far the surface ends from the needle's tip
+    float d = 1e9f;
+    for (const glm::vec3& p : m.positions) d = std::min(d, glm::distance(p, glm::vec3(tip, yoff, 0.0f)));
+    return d;
+}
+Mesh remeshedBody() {
+    Mesh base = makeIcosphere(4, 1.0f);
+    addTube(base, 0.7f, 2.0f, 0.3f, 0.2f, 0.0f); // (sets the bounds, so a needle shorter than this leaves the grid as it is)
+    base.rebuildTopology();
+    return voxelRemesh(base, 100, nullptr, {}, false, false, nullptr, true);
+}
+
 // The usual way of working: remesh, pull a new thin spike, remesh again at the same Resolution. The new spike is kept although
 // the rest of the Part is a remesh result; without a new pull, a second remesh with it on is the same as with it off.
 TEST(voxel_thin_invariant_spike_pulled_after_a_remesh) {
-    Mesh base = makeIcosphere(4, 1.0f);
-    addTube(base, 0.7f, 2.0f, 0.3f, 0.2f, 0.0f); // (sets the bounds, so the second remesh uses the same grid)
-    base.rebuildTopology();
-    Mesh result = voxelRemesh(base, 100, nullptr, {}, false, false, nullptr, true);
+    Mesh result = remeshedBody();
     CHECK(result.triangleCount() > 0);
-    auto same = [](const Mesh& a, const Mesh& b) { return hashOf(a) == hashOf(b); };
-    CHECK(same(voxelRemesh(result, 100, nullptr, {}, false, false, nullptr, true), voxelRemesh(result, 100, nullptr, {}, false, false, nullptr, false)));
-    // Pull the point nearest +Y out into a needle: a few vertices move far, so their triangles stretch.
-    size_t top = 0;
-    for (size_t v = 1; v < result.positions.size(); ++v)
-        if (result.positions[v].y > result.positions[top].y) top = v;
-    const glm::vec3 at = result.positions[top];
-    const float reach = 0.06f, height = 0.4f;
-    for (glm::vec3& p : result.positions) {
-        const float q = glm::distance(p, at) / reach;
-        if (q < 1.0f) p.y += height * (1.0f - q) * (1.0f - q);
-    }
-    result.recomputeAllNormals();
-    const Mesh off = voxelRemesh(result, 100, nullptr, {}, false, false, nullptr, false);
-    const Mesh on = voxelRemesh(result, 100, nullptr, {}, false, false, nullptr, true);
-    std::printf("    needle pulled after a remesh: top at %.3f, off %.3f, on %.3f\n", at.y + height, off.bounds().max.y, on.bounds().max.y);
-    CHECK(on.bounds().max.y > off.bounds().max.y + 0.03f);
-    CHECK(on.bounds().max.y > at.y + height - 0.08f);
+    auto run = [](const Mesh& m, bool keepThin) { return voxelRemesh(m, 100, nullptr, {}, false, false, nullptr, keepThin); };
+    CHECK(hashOf(run(result, true)) == hashOf(run(result, false)));
+    needle(result, 0.5f, 1.6f, 0.6f);
+    CHECK(result.quadPartners.size() == result.triangles.size());
+    const float off = shortOf(run(result, false), 1.6f, 0.6f), on = shortOf(run(result, true), 1.6f, 0.6f);
+    std::printf("    needle added after a remesh: ends %.3f from its tip off, %.3f on\n", off, on);
+    CHECK(off > 0.15f);
+    CHECK(on < 0.06f);
 }
 
-// Measured, not asserted (printed for review): spikes pulled from a remesh result, how many a second remesh keeps and what it
-// costs, and whether a kept spike survives a later pull that changes the Part's bounds (and so the grid).
+// Measured, not asserted (printed for review): needles on a remesh result, how many a second remesh keeps and what it costs,
+// and whether a kept one survives a later pull that changes the Part's bounds (and so the grid).
 TEST(voxel_thin_after_remesh_figures) {
-    Mesh base = makeIcosphere(4, 1.0f);
-    addTube(base, 0.7f, 2.0f, 0.3f, 0.2f, 0.0f);
-    base.rebuildTopology();
-    const Mesh result = voxelRemesh(base, 100, nullptr, {}, false, false, nullptr, true);
-    CHECK(result.triangleCount() > 0);
-    auto pull = [](Mesh& m, glm::vec3 dir, float reach, float height) { // the surface point furthest along dir (near x = 0) out into a needle
-        size_t top = 0;
-        float best = -1e9f;
-        for (size_t v = 0; v < m.positions.size(); ++v)
-            if (const float d = glm::dot(m.positions[v], dir); d > best && glm::length(m.positions[v]) < 1.1f) best = d, top = v;
-        const glm::vec3 at = m.positions[top];
-        for (glm::vec3& p : m.positions)
-            if (const float q = glm::distance(p, at) / reach; q < 1.0f) p += dir * (height * (1.0f - q) * (1.0f - q));
-        m.recomputeAllNormals();
-        return at + dir * height;
-    };
-    auto missing = [](const Mesh& m, const glm::vec3& tip) { // how far the surface ends short of the tip
-        float d = 1e9f;
-        for (const glm::vec3& p : m.positions) d = std::min(d, glm::distance(p, tip));
-        return d;
-    };
+    const Mesh result = remeshedBody();
     Mesh spiked = result;
-    const glm::vec3 dirs[] = {{0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}, glm::normalize(glm::vec3(-1, 1, 1)), glm::normalize(glm::vec3(-1, -1, -1))};
-    std::vector<glm::vec3> tips;
-    for (const glm::vec3& d : dirs) tips.push_back(pull(spiked, d, 0.06f, 0.3f));
+    const float offsets[] = {0.75f, 0.55f, 0.4f, -0.4f, -0.55f, -0.75f};
+    for (float y : offsets) needle(spiked, 0.4f, 1.5f, y);
     auto run = [&](const Mesh& m, bool keepThin, double& ms) {
         Mesh out;
         ms = 1e9;
@@ -233,18 +219,18 @@ TEST(voxel_thin_after_remesh_figures) {
     double offMs = 0, onMs = 0;
     const Mesh off = run(spiked, false, offMs), on = run(spiked, true, onMs);
     int keptOff = 0, keptOn = 0;
-    for (const glm::vec3& t : tips) keptOff += missing(off, t) < 0.06f, keptOn += missing(on, t) < 0.06f;
-    std::printf("    spikes on a remesh result: %d of 6 whole with it off (as before this change), %d of 6 on; %.1f ms off, %.1f ms on (%+.1f%%)\n",
+    for (float y : offsets) keptOff += shortOf(off, 1.5f, y) < 0.06f, keptOn += shortOf(on, 1.5f, y) < 0.06f;
+    std::printf("    needles on a remesh result: %d of 6 whole with it off (as before this change), %d of 6 on; %.1f ms off, %.1f ms on (%+.1f%%)\n",
                 keptOff, keptOn, offMs, onMs, 100.0 * (onMs - offMs) / offMs);
-    // (1) spike A kept by a remesh; then B pulled along -X far enough to change the bounds; remesh again.
+    double ms = 0;
     Mesh a = result;
-    const glm::vec3 tipA = pull(a, {0, 1, 0}, 0.06f, 0.3f);
-    a = voxelRemesh(a, 100, nullptr, {}, false, false, nullptr, true);
-    const float before = missing(a, tipA);
-    pull(a, {-1, 0, 0}, 0.1f, 0.8f);
-    const Mesh b = voxelRemesh(a, 100, nullptr, {}, false, false, nullptr, true);
-    std::printf("    spike A: short by %.3f after its remesh, by %.3f after a later pull changed the bounds (cell %.3f)\n", before, missing(b, tipA),
-                3.8f / 100.0f);
+    needle(a, 0.5f, 1.6f, 0.6f);
+    a = run(a, true, ms);
+    const float before = shortOf(a, 1.6f, 0.6f);
+    a.quadPartners.resize(a.triangles.size(), Mesh::kNoQuad);
+    needle(a, -0.5f, -2.2f, 0.0f); // (the longest side grows from 3 to 4.2: another cell size)
+    const Mesh b = run(a, true, ms);
+    std::printf("    needle A: %.3f from its tip after its remesh, %.3f after a later pull changed the bounds\n", before, shortOf(b, 1.6f, 0.6f));
 }
 
 // Anything already thick comes out exactly as without it: a smooth sphere, a cube (sharp edges and corners), a torus.
