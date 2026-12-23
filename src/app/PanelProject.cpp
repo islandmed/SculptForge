@@ -81,13 +81,6 @@ void readBool(const Json& j, const char* key, bool& v) { v = j[key].asBool(v); }
 
 // Save As dialog: a cancelled dialog is reported as an empty path so a pending
 // "save, then quit/open/new" is dropped instead of firing on a later save.
-// "lit spheres/<name>.png" with the characters project attachment names allow.
-std::string litsphereAttachmentName(const std::string& name) {
-    std::string safe;
-    for (unsigned char c : name) safe += std::isalnum(c) || c == ' ' || c == '_' || c == '-' || c >= 0x80 ? char(c) : '_';
-    return "litspheres/" + (safe.empty() ? std::string("LitSphere") : safe) + ".png";
-}
-
 void SDLCALL onProjectChosen(void* userdata, const char* const* files, int) {
     wakeMainLoop(); // a file dialog answered (maybe on another thread): redraw now
     auto* req = static_cast<App::DialogRequest*>(userdata);
@@ -815,6 +808,7 @@ void App::storeProjectSettings() {
         doc_.projectFiles[file] = std::move(png);
         render.set("litsphere_file", file);
     }
+    // (each Part's own custom Lit Sphere, part_material, is embedded by core/Project.cpp's saveProject itself)
     s.set("render", std::move(render));
 
     Json brush = Json::object();
@@ -991,7 +985,7 @@ void App::applyProjectSettings() {
                                                       : doc_.projectFiles.end();
         CustomLitSphere m;
         std::string err;
-        if (file != doc_.projectFiles.end() && decodeLitSphereImage(file->second.data(), file->second.size(), m, err)) {
+        if (file != doc_.projectFiles.end() && decodeLitSpherePng(file->second, m, err)) {
             int index = findLitSphereByHash(m.hash);
             if (index < 0) {
                 m.name = name.empty() ? std::string("Lit Sphere") : name;

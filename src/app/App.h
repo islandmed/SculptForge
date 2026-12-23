@@ -1815,6 +1815,7 @@ private:
     void materialListShown();         // a material list is on screen: rescans when it has just opened
     std::vector<std::string> litsphereSubfolders() const; // sub-folders of litsphereFolder() (one level), sorted
     std::string litsphereLocked(int index) const;         // why Rename / Move can't touch it ("" = they can)
+    bool litsphereInUse(int index) const;                 // the scene's material or a Part's own (part_material)
     bool moveLitSphereFile(int index, const std::string& to, const std::string& group, std::string& error);
     std::map<std::string, std::pair<uintmax_t, int64_t>> litsphereFolderSeen_; // path -> size, time at the last scan
     std::set<std::string> hiddenLitSphereFiles_; // removed Lit Spheres whose file couldn't go to the trash
@@ -2345,6 +2346,10 @@ private:
     std::string leaveFaceGroup(); // the mode off: "Face group brush" if it was on, else ""
     void syncFaceGroupMode();     // leaves the mode when another brush was picked
     void beginFaceGroupStroke(float x, float y, const RayHit& hit);
+    // A press (or a waiting stroke reaching the model) that is not a mask stroke: with the Face group brush on, Shift picks the
+    // group under it and anything else paints one; otherwise a sculpt or paint stroke. One door for the press, the air stroke
+    // and the Part click, so none of them sculpts under the Face group brush.
+    void beginSurfaceStroke(float x, float y, const RayHit& hit, SDL_Keymod mod);
     void pickFaceGroup(uint32_t group);        // paint with this group from now on (Shift+click, C)
     void pickFaceGroupUnderCursor();
     uint32_t faceGroupShown();                 // the group the next stroke paints with (its colour is the brush card's)

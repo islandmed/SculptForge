@@ -75,6 +75,7 @@ struct UiPrefs {
     std::string brushSort = "az", alphaSort = "az", materialSort = "az", librarySort = "az";
     std::vector<std::string> favouriteMaterials; // names of the looks starred in the material lists (their Favourites group)
     std::vector<std::string> importedAlphas; // image files loaded as an alpha (Load image...): listed in the Alpha picker until removed
+    std::vector<std::string> favouriteAlphas; // built-in alphas starred in the picker (their Favourites group)
     std::string brushSet; // the brush set last switched to (#143): its shelf comes back at the next start; "" = none
     bool rightClickQuickMenu = true; // a right click on the canvas (no drag) opens the QuickMenu (#22)
     ModifierBrushes modifierBrushes; // the Shift and Ctrl brushes (Shift+click / Ctrl+click a shelf brush)

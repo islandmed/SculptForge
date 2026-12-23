@@ -587,6 +587,7 @@ void registerScatterCommands(CommandRegistry& reg) {
                  const Mesh& surface = partPlacedMesh(doc, target, scratchTarget);
                  std::string pieceName;
                  const Mesh* piece = nullptr;
+                 int litsphere = kLitSphereScene; // (copies of a Part keep its own material)
                  if (!which.empty()) {
                      const int index = int(argNumber(a, "part", -1));
                      const int source = byIndex ? (index >= 0 && index < doc.partCount() ? index : -1) : partArg(doc, which);
@@ -594,6 +595,7 @@ void registerScatterCommands(CommandRegistry& reg) {
                      if (source == target) return {false, "Scatter: pick another Part than the surface itself"};
                      piece = &partPlacedMesh(doc, source, scratchSource);
                      pieceName = doc.parts[size_t(source)].name;
+                     litsphere = doc.parts[size_t(source)].litsphere;
                  } else {
                      if (!shapePiece(shape, own)) return {false, "Scatter: unknown shape '" + shape + "' (pebble, disc, hex, sphere, cube, cone, cylinder, capsule, torus)"};
                      const AABB b = surface.bounds();
@@ -656,6 +658,7 @@ void registerScatterCommands(CommandRegistry& reg) {
                      tris = joined.triangleCount();
                      made = doc.uniquePartName(base);
                      const int at = doc.addPart(std::move(joined), made, false, target + 1);
+                     doc.parts[size_t(at)].litsphere = litsphere;
                      UndoRecord r; // undo takes the new Part out again
                      r.label = "Scatter";
                      r.part = std::make_shared<PartStep>();
@@ -670,6 +673,7 @@ void registerScatterCommands(CommandRegistry& reg) {
                          const std::string name = doc.uniquePartName(base + " " + std::to_string(c + 1));
                          if (c == 0) made = name;
                          const int at = doc.addPart(std::move(one), name, false, target + 1 + int(c));
+                         doc.parts[size_t(at)].litsphere = litsphere;
                          UndoRecord r;
                          r.label = "Scatter";
                          r.part = std::make_shared<PartStep>();
