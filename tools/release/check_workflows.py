@@ -65,13 +65,17 @@
     TestFlight runs, 12-07); the input in that job's `if:` (testflight) is in the group too, so a run waiting for the environment
     approval holds only the group of the other gated dispatches (12-08: it kept every dispatch of main pending for 2 h).
 
-  - macOS Developer ID (check_mac_sign; docs/releasing.md "macOS signing and notarization"): the MAC_DEVID_* secrets are
-    read only by release.yml's job mac-sign (and the ASC_* ones there only besides ios.yml's testflight job); the job is in
-    `environment: release` on a GitHub runner, takes no job-level env, is limited to non-beta non-dry runs, and every step
-    except the gate step runs only when the gate found the certificate secret (so without it the job does nothing: simulated
-    for a missing secret below), reads a secret only as a step env var of the same name, never prints it, and removes its
-    keychain in an always() step; publish needs mac-sign and swaps the signed .dmg in (verify_staged.py --replace-dmg) before
-    the version-less copies and the checksums, only when mac-sign signed.
+  - macOS Developer ID (check_mac_sign, check_mac_notarize; docs/releasing.md "macOS signing and notarization"): the MAC_DEVID_*
+    secrets are read only by release.yml's job mac-sign (and mac-gate, for their presence); the job is in `environment: release`
+    on a GitHub runner, takes no job-level env, can't write, is limited to non-beta non-dry runs (a maintainer's mac_sign_test dry
+    run excepted), and every step except the gate step runs only when the gate found the certificate secret (so without it the job
+    does nothing: simulated for a missing secret below), reads a secret only as a step env var of the same name, never prints it,
+    and removes its keychain in an always() step. The ASC_* notarization key is read (besides ios.yml's testflight job) only by
+    release.yml's job mac-notarize, in `environment: testflight` on a GitHub runner, which needs mac-sign, never sees the
+    certificate, attests the notarized .dmg (twice, check_attest_retry) and removes the key file in an always() step. publish needs
+    both (and mac-gate) but runs whether or not they succeeded (a failure ships the ad-hoc .dmg, mac-result reports it) and swaps
+    the signed .dmg in (verify_staged.py --replace-dmg, which changes nothing when it refuses) before the version-less copies and
+    the checksums, only when mac-notarize signed.
 
 Plain text parsing (no PyYAML): workflows here keep jobs at two spaces and their keys at four.
 """
@@ -94,9 +98,12 @@ PLAY_JOB = "publish"
 SUMS_JOBS = ("sums", "wheel-sums")  # packages.yml: checksums of attested files, nothing of their own to attest
 ATTEST = re.compile(r"uses:\s*actions/attest-build-provenance@[0-9a-f]{40}\b")
 MAC_JOB = "mac-sign"
+MAC_NOTARIZE_JOB = "mac-notarize"
+MAC_RESULT_JOB = "mac-result"
 MAC_GATE_JOB = "mac-gate"  # the ubuntu job that asks whether the secrets exist, so mac-sign needs no macOS runner when they do not
 MAC_SECRET = re.compile(r"secrets\.(MAC_DEVID_\w+)")
-MAC_SECRETS = {"MAC_DEVID_P12_B64", "MAC_DEVID_P12_PASSWORD", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8"}
+MAC_SECRETS = {"MAC_DEVID_P12_B64", "MAC_DEVID_P12_PASSWORD"}
+NOTARIZE_SECRETS = {"ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8"}
 MAC_GATE = "steps.gate.outputs.on == 'true'"
 PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}(\s+#\s*\S.*)?$")
 
@@ -160,9 +167,14 @@ def check_signing(pk):
         errs.append(f"packages.yml: reads {sorted(names - {'SIGNPATH_API_TOKEN'})} (staging builds see no secret but the SignPath token)")
     on = re.search(r"^on:\s*\n(?:[ \t]+.*\n|\s*\n|#.*\n)*", pk, re.M)
     on = on.group(0) if on else pk.split("\njobs:")[0]
-    if re.search(r"\b(pull_request|pull_request_target|schedule|issue_comment|workflow_run)\b|t0/", on):
-        errs.append("packages.yml: runs on pull requests, t0/** or other triggers than push to main/staging, dispatch and call "
+    if re.search(r"\b(pull_request|pull_request_target|issue_comment|workflow_run)\b|t0/", on):
+        errs.append("packages.yml: runs on pull requests, t0/** or other triggers than push to main/staging, the nightly schedule, dispatch and call "
                     "(SIGNPATH_API_TOKEN must never be reachable there)")
+    # Build once: the release promotes the staging push's run. Without a run per main push, the nightly is the check that packaging works.
+    if not re.search(r"^  push:\s*\n\s+branches:\s*\[[^\]]*\bstaging\b", on, re.M):
+        errs.append("packages.yml: doesn't run on pushes to staging (the release promotes that run)")
+    if not re.search(r"^  schedule:\s*\n\s+- cron:", on, re.M) and not re.search(r"^\s+branches:\s*\[\s*main\b", on, re.M):
+        errs.append("packages.yml: neither a push to main nor a schedule runs it (nothing would notice broken packaging before a release stage)")
     pj = jobs(pk)
     for job, lines in pj.items():
         body = "\n".join(lines)
@@ -451,8 +463,8 @@ def check_ios(files):
                 envblock = re.search(r"^    env:\s*\n((?:      .*\n|\s*\n)*)", "\n".join(lines) + "\n", re.M)
                 if envblock and re.search(r"\$\{\{[^}]*\b(runner|steps|job)\.", envblock.group(1)):
                     errs.append(f"{name}: job {job}'s job-level env reads the runner/steps/job context (not available there: the workflow fails to parse)")
-        # (release.yml's mac-sign job may read the three App Store Connect API key values: notarytool; check_mac_sign limits it)
-        outside = without_job(text, MAC_JOB) if name == "release.yml" else text
+        # (release.yml's mac-notarize job may read the three App Store Connect API key values: notarytool; check_mac_notarize limits it)
+        outside = without_job(text, MAC_NOTARIZE_JOB) if name == "release.yml" else text
         if name != "ios.yml" and IOS_SECRET.search(outside):
             errs.append(f"{name}: reads the iPad's upload secrets (only ios.yml's {IOS_JOB} job may)")
     text = files.get("ios.yml")
@@ -539,6 +551,13 @@ def check_play(files):
     for n, line in enumerate(text.splitlines(), 1):
         if re.search(r"\$\{\{[^}]*\binputs\.", line) and not re.match(r"^\s*(?:-\s+)?(?:if|run-name):|^\s+[A-Z][A-Z0-9_]*:\s*\$\{\{", line):
             errs.append(f"play.yml:{n}: `${{{{ inputs.* }}}}` outside an `if:`, run-name or env value (a typed input would be code in a script)")
+    # (send_all sends every waiting change of the app for review: only a person's typed input may fill it, never the workflow)
+    if any(m != '"$SEND_ALL"' for m in re.findall(r"--send-all[ =]+(\"[^\"]*\"|\S+)", text)) or \
+            any(v.strip() != "${{ inputs.send_all }}" for v in re.findall(r"\bSEND_ALL\s*[:=](.*)", text)):
+        errs.append("play.yml: --send-all may only pass on the typed input (SEND_ALL: ${{ inputs.send_all }}, --send-all \"$SEND_ALL\")")
+    sa = re.search(r"^      send_all:\s*\n((?:        .*\n)+)", text, re.M)
+    if "--send-all" in text and not (sa and re.search(r"^        default: ''\s*$", sa.group(1), re.M)):
+        errs.append("play.yml: the input send_all must exist with default '' (a run holds unless a person types the words)")
     if re.search(r"\bset\s+-\w*x|\bset\s+-o\s+xtrace", text):
         errs.append("play.yml: turns on shell tracing (it would log passwords)")
     pj = jobs(text)
@@ -606,7 +625,9 @@ def check_play_commit(text, name=PLAY_UPLOAD):
     (Play production 15008, 12-06). The default commit (`?{q}`, one call) must carry ERROR_IF_IN_REVIEW and changesNotSentForReview=true
     (nothing goes to review except by the owner's Console click, no conditional) and no code may ask for the cancelling value.
     A draft app answers that pair with HTTP 400, so ONE more commit is allowed (`?{q_unheld}`: ERROR_IF_IN_REVIEW alone), only as
-    `e.commit_unheld()` in mode internal right after guard_draft_app(...); every URL still names ERROR_IF_IN_REVIEW."""
+    `e.commit_unheld()` in mode internal right after require_send_all(a) and guard_draft_app(...); every URL still names ERROR_IF_IN_REVIEW.
+    That commit sends every waiting change of the app for review and the API can't list them (run 50993152543, 12-22: 11 listing and content
+    changes went), so it needs the words a person typed: require_send_all compares them, and the option's default is empty."""
     code = [l for l in text.splitlines() if not l.lstrip().startswith("#")]
     commits = [l for l in code if ":commit" in l and "call(" in l]
     held = [l for l in commits if "?{q}" in l]
@@ -623,6 +644,13 @@ def check_play_commit(text, name=PLAY_UPLOAD):
         calls = [i for i, l in enumerate(code) if re.search(r"\.commit_unheld\(\)", l) and not l.lstrip().startswith("def ")]
         ok = len(calls) == 1 and any(re.search(r"^\s*guard_draft_app\(", l) for l in code[max(0, calls[0] - 4):calls[0]])
         ok = ok and any(re.search(r"^\s*if a\.mode == [\"']internal[\"']:\s*$", l) for l in code[max(0, calls[0] - 6):calls[0]])
+        typed = len(calls) == 1 and any(re.match(r"\s*require_send_all\(a\)\s*$", l) for l in code[max(0, calls[0] - 4):calls[0]])
+        typed = typed and any(re.match(r"def require_send_all\(a\):", l) for l in code)
+        typed = typed and any(re.match(r"\s*if a\.send_all != SEND_ALL:\s*$", l) for l in code)
+        typed = typed and any(re.search(r"add_argument\(\"--send-all\", default=\"\"", l) for l in code)
+        if not typed:
+            errs.append(f"{name}: the commit without the hold needs require_send_all(a) right before it (the typed words, empty by default): "
+                        "it sends every waiting change of the app for review, and the API can't list them")
         if not ok:
             errs.append(f"{name}: the commit without the hold may only run as e.commit_unheld() in `if a.mode == \"internal\":` right after "
                         "guard_draft_app(...) (production never falls back; every other track must be empty first)")
@@ -839,8 +867,8 @@ def check_mac_sign(files):
         errs.append(f"release.yml: job {MAC_JOB} must need verify")
     if not re.search(r"^    needs:.*\b" + MAC_GATE_JOB + r"\b", body, re.M) or "needs.mac-gate.outputs.on == 'true'" not in cond:
         errs.append(f"release.yml: job {MAC_JOB} must need {MAC_GATE_JOB} and run only when `needs.mac-gate.outputs.on == 'true'` (no macOS runner while signing is dormant)")
-    if re.search(r":\s*write\b", re.sub(r"^      (id-token|attestations):\s*write.*$", "", body, flags=re.M)):
-        errs.append(f"release.yml: job {MAC_JOB} may write only id-token and attestations (the attestation)")
+    if re.search(r":\s*write\b", body):
+        errs.append(f"release.yml: job {MAC_JOB} may not write anything (it holds the certificate; the attestation is mac-notarize's)")
     used = set(re.findall(r"secrets\.(\w+)", body))
     if used - MAC_SECRETS - {"GITHUB_TOKEN"}:
         errs.append(f"release.yml: job {MAC_JOB} reads {sorted(used - MAC_SECRETS)} (allowed: {sorted(MAC_SECRETS)})")
@@ -872,26 +900,126 @@ def check_mac_sign(files):
     up = re.findall(r"^\s+name:\s*([\w.${} -]+?)\s*(?:#.*)?$", "\n".join(s for s, _ in steps if "upload-artifact" in s), re.M)
     if not up or any(re.match(r"(linux|flatpak|vfx|macos|windows)", n) for n in up):
         errs.append(f"release.yml: job {MAC_JOB} uploads an artifact that publish's package pattern would take as a package (name it signed-...)")
-    if "attest-build-provenance" not in body:
-        errs.append(f"release.yml: job {MAC_JOB} doesn't attest the signed .dmg (publish checks it)")
-    # publish takes the signed .dmg: needs mac-sign, tolerates it skipped (no secret), swaps before copies and checksums
+    if "attest-build-provenance" in body:
+        errs.append(f"release.yml: job {MAC_JOB} attests (the notarized .dmg is attested by {MAC_NOTARIZE_JOB}, publish checks that)")
+    errs += check_mac_notarize(rj)
+    errs += check_mac_test(rj)
+    # publish takes the signed .dmg: needs mac-sign and mac-notarize, runs whether or not they succeeded (fail open: the ad-hoc
+    # .dmg ships and mac-result says so), swaps before copies and checksums
     pub = rj.get("publish", [])
     pbody = "\n".join(pub)
-    if not re.search(r"^    needs:.*\bmac-sign\b", pbody, re.M) or "needs.mac-sign.result == 'success'" not in pbody \
-            or "needs.mac-sign.result == 'skipped'" not in pbody:
-        errs.append("release.yml: job publish must need mac-sign and run when it succeeded or was skipped (not when it failed)")
-    if not re.search(r"^    needs:.*\bmac-gate\b", pbody, re.M) or "needs.mac-gate.result == 'success'" not in pbody \
-            or "needs.mac-gate.result == 'skipped'" not in pbody:
-        errs.append("release.yml: job publish must need mac-gate and run when it succeeded or was skipped (a failed gate would skip mac-sign and ship the ad-hoc .dmg unnoticed)")
+    for j in (MAC_GATE_JOB, MAC_JOB, MAC_NOTARIZE_JOB, MAC_RESULT_JOB):
+        if not re.search(r"^    needs:.*\b" + j + r"\b", pbody, re.M):
+            errs.append(f"release.yml: job publish must need {j} (it waits for the signing result, whichever it is)")
+    pcond = " ".join(l for l in pub if re.match(r"^    if:", l))
+    if "!cancelled()" not in pcond:
+        errs.append("release.yml: job publish must run with `!cancelled()` (a failed or skipped mac job must not stop the release)")
+    if re.search(r"needs\.(mac-gate|mac-sign|mac-notarize|mac-result)\.result", pcond):
+        errs.append("release.yml: job publish's `if:` must not depend on the mac jobs' results (fail open: signing fails, the ad-hoc .dmg ships)")
     psteps = steps_of(pub)
     idx = {k: i for i, (s, _) in enumerate(psteps) for k, pat in (("swap", "--replace-dmg"), ("copies", "Version-less copies"), ("sums", "sha256sum *")) if pat in s}
     if "swap" not in idx or not idx["swap"] < min(idx.get("copies", 99), idx.get("sums", 99)) or "copies" not in idx or "sums" not in idx:
         errs.append("release.yml: job publish must swap the signed .dmg in (verify_staged.py --replace-dmg) before the version-less copies and the checksums")
     for s, c in psteps:
-        if ("signed-macos-dmg" in s or "--replace-dmg" in s) and c != "needs.mac-sign.outputs.signed == 'true'":
-            errs.append("release.yml: job publish: a step of the signed .dmg swap must have `if: needs.mac-sign.outputs.signed == 'true'` (without the secret nothing changes)")
+        if ("signed-macos-dmg" in s or "--replace-dmg" in s) and c != "needs.mac-notarize.outputs.signed == 'true'":
+            errs.append("release.yml: job publish: a step of the signed .dmg swap must have `if: needs.mac-notarize.outputs.signed == 'true'` (without a notarized .dmg nothing changes)")
+        if "--replace-dmg" in s and not re.search(r"^        continue-on-error:\s*true\b", s, re.M):
+            errs.append("release.yml: job publish: the --replace-dmg step needs `continue-on-error: true` (a refused swap leaves dist untouched: the ad-hoc .dmg ships)")
     if "--replace-dmg" in pbody and "attestations: read" not in pbody:
         errs.append("release.yml: job publish needs `attestations: read` to check the signed .dmg's attestation")
+    return errs
+
+
+def check_mac_test(rj):
+    """The mac_sign_test dispatch signs with our certificate: a dry run only, of a Packages run of this repository's maintainers
+    (checked in locate), whose signed .dmg is kept a day; no mac job takes a test run that is not a dry run."""
+    errs = []
+    loc = "\n".join(rj.get("locate", []))
+    if not re.search(r'MAC_SIGN_TEST:\s*\$\{\{\s*inputs\.mac_sign_test\s*\}\}', loc):
+        errs.append("release.yml: job locate must read `MAC_SIGN_TEST: ${{ inputs.mac_sign_test }}` (it refuses a test that signs what it must not)")
+    if not re.search(r'"\$MAC_SIGN_TEST" = true \]; then\s*\n\s*\[ "\$DRY_RUN" = true \] \|\| \{[^\n]*exit 1', loc):
+        errs.append("release.yml: job locate must refuse mac_sign_test unless dry_run is true (`[ \"$DRY_RUN\" = true ] || { ...; exit 1; }`)")
+    for tok, why in (("compare/$br...$sha", "the commit to sign is on main or staging (the compare API)"), ("packages.yml", "a Packages run"), ("head_repository.full_name", "of this repository (never a fork's head)"),
+                     (".event == \"push\"", "a push"), ("workflow_dispatch", "or a dispatch (never a pull request)"),
+                     ("head_branch == \"main\"", "on main"), ("head_branch == \"staging\"", "or staging"), ('startswith("ci/")', "or ci/**")):
+        if tok not in loc:
+            errs.append(f"release.yml: job locate must check that a mac_sign_test promote_run is {why} ({tok})")
+    for j in (MAC_GATE_JOB, MAC_JOB, MAC_NOTARIZE_JOB):
+        cond = " ".join(l for l in rj.get(j, []) if re.match(r"^    if:", l))
+        rest = cond.replace("(inputs.dry_run != true || inputs.mac_sign_test == true)", "").replace(
+            "(inputs.mac_sign_test == true && inputs.dry_run == true)", "")
+        if "mac_sign_test" in rest:
+            errs.append(f"release.yml: job {j}: `inputs.mac_sign_test` only as `(inputs.dry_run != true || inputs.mac_sign_test == true)` or `(inputs.mac_sign_test == true && inputs.dry_run == true)`: a test is a dry run")
+    sign = "\n".join(rj.get(MAC_JOB, []))
+    if "needs.verify.result == 'success' || inputs.mac_sign_test" in sign:
+        errs.append(f"release.yml: job {MAC_JOB} skips verify only for `(inputs.mac_sign_test == true && inputs.dry_run == true)`")
+    for j in (MAC_JOB, MAC_NOTARIZE_JOB):
+        for s, c in steps_of(rj.get(j, [])):
+            if "mac_sign_test" in (c or "") and "inputs.dry_run == true" not in c:
+                errs.append(f"release.yml: job {j}: a step conditioned on mac_sign_test must also require `inputs.dry_run == true`")
+            if "upload-artifact" in s and not re.search(r"retention-days:\s*\$\{\{\s*inputs\.mac_sign_test == true && 1 \|\| \d+\s*\}\}", s):
+                errs.append(f"release.yml: job {j}: a signed .dmg upload needs `retention-days: ${{{{ inputs.mac_sign_test == true && 1 || N }}}}` (a test run keeps nothing signed for more than a day)")
+    return errs
+
+
+def check_mac_notarize(rj):
+    """release.yml job mac-notarize (environment testflight: the App Store Connect key) and mac-result: see the module docstring."""
+    errs = []
+    if MAC_NOTARIZE_JOB not in rj:
+        return [f"release.yml: job {MAC_NOTARIZE_JOB} is missing (notarizes what {MAC_JOB} signed, in the environment that holds the App Store Connect key)"]
+    lines = rj[MAC_NOTARIZE_JOB]
+    body = "\n".join(lines)
+    j = f"release.yml: job {MAC_NOTARIZE_JOB}"
+    if environment(lines) != "testflight":
+        errs.append(f"{j} isn't in `environment: testflight` (that is where the App Store Connect key is)")
+    if not any(re.match(r"^    runs-on:\s*macos-[\w.-]+\s*$", l) for l in lines):
+        errs.append(f"{j} must run on a GitHub-hosted `runs-on: macos-N` (never SF_RUNNER_MAC / self-hosted: the key)")
+    if re.search(r"^    env:", body, re.M):
+        errs.append(f"{j} has a job-level env (secrets only as step env)")
+    cond = " ".join(l for l in lines if re.match(r"^    if:", l))
+    if "inputs.dry_run != true" not in cond or "!contains(needs.locate.outputs.tag, '-')" not in cond:
+        errs.append(f"{j} must not run for dry runs (a mac_sign_test excepted) and betas")
+    if "startsWith(github.ref, 'refs/tags/')" not in cond:
+        errs.append(f"{j} must run only for a tag ref (`startsWith(github.ref, 'refs/tags/')`)")
+    if not re.search(r"^    needs:.*\b" + MAC_JOB + r"\b", body, re.M) or "needs.mac-sign.outputs.presigned == 'true'" not in cond:
+        errs.append(f"{j} must need {MAC_JOB} and run only when `needs.mac-sign.outputs.presigned == 'true'`")
+    if re.search(r":\s*write\b", re.sub(r"^      (id-token|attestations):\s*write.*$", "", body, flags=re.M)):
+        errs.append(f"{j} may write only id-token and attestations (the attestation)")
+    used = set(re.findall(r"secrets\.(\w+)", body))
+    if used - NOTARIZE_SECRETS - {"GITHUB_TOKEN"}:
+        errs.append(f"{j} reads {sorted(used - NOTARIZE_SECRETS)} (allowed: {sorted(NOTARIZE_SECRETS)})")
+    steps = steps_of(lines)
+    for s, _ in steps:
+        for l in s.splitlines():
+            m = re.search(r"secrets\.(\w+)", l)
+            if not m or m.group(1) == "GITHUB_TOKEN":
+                continue
+            if not re.fullmatch(r"          \w+:\s*\$\{\{\s*secrets\.\w+\s*\}\}", l) or not re.search(r"^        env:\s*$", s, re.M):
+                errs.append(f"{j}: {l.strip()!r}: a secret goes only to a variable of the step's own env: block")
+        if any(re.search(r"(echo|printf|cat)\b.*\$\{?(ASC_KEY_P8|ASC_KEY_ID|ASC_ISSUER_ID)\b", l) and ">" not in l for l in s.splitlines()):
+            errs.append(f"{j} prints a secret")
+        if re.search(r"--(key-id|issuer)\s+\S*\$\{?(ASC_KEY_ID|ASC_ISSUER_ID)", s) and "auth=(" not in s:
+            errs.append(f"{j}: a secret on a command line")
+        if re.search(r"\bset\s+-\w*x|security\s+import|--sign\b", s):
+            errs.append(f"{j}: traces (set -x) or handles the certificate (the certificate stays in {MAC_JOB})")
+    if not [s for s, c in steps if c == "always()" and "AuthKey.p8" in s and "rm -f" in s]:
+        errs.append(f"{j} has no `if: always()` step removing the key file")
+    up = re.findall(r"^\s+name:\s*([\w.${} -]+?)\s*(?:#.*)?$", "\n".join(s for s, _ in steps if "upload-artifact" in s), re.M)
+    if not up or any(re.match(r"(linux|flatpak|vfx|macos|windows)", n) for n in up):
+        errs.append(f"{j} uploads an artifact that publish's package pattern would take as a package (name it signed-...)")
+    if "attest-build-provenance" not in body:
+        errs.append(f"{j} doesn't attest the notarized .dmg (publish checks it)")
+    if not re.search(r"^      signed:\s*\$\{\{\s*steps\.done\.outputs\.signed\s*\}\}\s*$", body, re.M):
+        errs.append(f"{j} must output `signed` from its last step (`done`): publish swaps only then")
+    res = rj.get(MAC_RESULT_JOB)
+    if res is None:
+        errs.append(f"release.yml: job {MAC_RESULT_JOB} is missing (the \"macOS signing\" annotation release.sh reads and wakes input on)")
+    else:
+        rb = "\n".join(res)
+        if not any(re.match(r"^    runs-on:\s*ubuntu-[\w.-]+\s*$", l) for l in res) or "secrets." in rb or re.search(r"^    environment:", rb, re.M):
+            errs.append(f"release.yml: job {MAC_RESULT_JOB} must be an ubuntu job without environment or secrets")
+        if "title=macOS signing::" not in rb:
+            errs.append(f"release.yml: job {MAC_RESULT_JOB} must leave the `title=macOS signing` annotation (release.sh reads it)")
     return errs
 
 
@@ -923,6 +1051,20 @@ def check_attest_retry(files):
                 errs.append(f"{where}: the retry attests other files than the first try (same `with:` needed)")
             if ca and ca not in [x.strip() for x in (cb or "").split("&&")]:
                 errs.append(f"{where}: the retry lost the first try's `if: {ca}`")
+    return errs
+
+
+def check_bsd_wc(files):
+    """macOS's wc pads its number with spaces, so in a job that isn't on ubuntu `[ "$(... | wc -l)" = 1 ]` and `wc -l | grep -qx 1`
+    are never true (0.16.19: the signing job went red on one .dmg): `wc -l | tr -d ' '`, or compare with -eq."""
+    errs = []
+    for name, text in files.items():
+        for job, lines in jobs(text).items():
+            if any(re.match(r"^    runs-on:\s*ubuntu-[\w.-]+\s*(#.*)?$", l) for l in lines):
+                continue
+            for l in lines:
+                if re.search(r"""\bwc\s+-\w+[^|)]*(\)["']?\s*(=|==|!=)\s|\|\s*grep\s+-\w*x)""", l.split(" # ")[0]):
+                    errs.append(f"{name}: job {job}: `{l.strip()[:80]}` compares wc's output as text (macOS pads it with spaces): add | tr -d ' '")
     return errs
 
 
@@ -963,6 +1105,7 @@ def check(files):
     errs += check_mac_sign(files)
     errs += check_mac_smoke(files)
     errs += check_attest_retry(files)
+    errs += check_bsd_wc(files)
     errs += check_ios(files)
     errs += check_play(files)
     errs += check_tag_inputs(files)
@@ -1007,7 +1150,7 @@ def check(files):
     t0 = files.get("t0.yml")
     if t0 is not None:
         on = t0.split("\njobs:")[0]
-        if not re.search(r"^on:\s*\n\s+push:\s*\n\s+branches:\s*\[\s*main,\s*'t0/\*\*'\s*\]\s*$", on, re.M) or re.search(
+        if not re.search(r"^on:\s*\n\s+push:\s*\n\s+branches:\s*\[\s*main,\s*'t0/\*\*'(,\s*'!t0/full/\*\*')?\s*\]\s*(#.*)?$", on, re.M) or re.search(
                 r"\b(tags|pull_request|workflow_dispatch|schedule|workflow_run|issue_comment)\b", on):
             errs.append("t0.yml: must run on pushes to main and t0/** only")
         if "secrets." in t0:
@@ -1143,7 +1286,7 @@ jobs:
 """
 MACJOB = """  mac-gate:
     needs: locate
-    if: ${{ !cancelled() && needs.locate.result == 'success' && startsWith(github.ref, 'refs/tags/') && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
+    if: ${{ !cancelled() && needs.locate.result == 'success' && startsWith(github.ref, 'refs/tags/') && (inputs.dry_run != true || inputs.mac_sign_test == true) && !contains(needs.locate.outputs.tag, '-') }}
     runs-on: ubuntu-24.04
     environment: release
     permissions: {}
@@ -1157,13 +1300,13 @@ MACJOB = """  mac-gate:
         run: echo "on=$HAVE" >> "$GITHUB_OUTPUT"
   mac-sign:
     needs: [locate, build, verify, mac-gate]
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.verify.result == 'success' && needs.mac-gate.outputs.on == 'true' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && (needs.verify.result == 'success' || (inputs.mac_sign_test == true && inputs.dry_run == true)) && needs.mac-gate.outputs.on == 'true' && (inputs.dry_run != true || inputs.mac_sign_test == true) && !contains(needs.locate.outputs.tag, '-') }}
     runs-on: macos-15
     environment: release
     permissions:
       contents: read
-      id-token: write
-      attestations: write
+    outputs:
+      presigned: ${{ steps.done.outputs.presigned }}
     steps:
       - id: gate
         env:
@@ -1178,32 +1321,63 @@ MACJOB = """  mac-gate:
           P12_PASSWORD: ${{ secrets.MAC_DEVID_P12_PASSWORD }}
         run: security import
       - if: steps.gate.outputs.on == 'true'
-        name: notarize
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-presigned-dmg
+          path: signed/*.dmg
+          retention-days: ${{ inputs.mac_sign_test == true && 1 || 3 }}
+      - id: done
+        if: steps.gate.outputs.on == 'true'
+        run: echo "presigned=true" >> "$GITHUB_OUTPUT"
+      - name: Remove the temporary keychain
+        if: always() && steps.gate.outputs.on == 'true'
+        run: security delete-keychain "$KEYCHAIN"
+  mac-notarize:
+    needs: [locate, mac-sign]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.mac-sign.outputs.presigned == 'true' && (inputs.dry_run != true || inputs.mac_sign_test == true) && !contains(needs.locate.outputs.tag, '-') }}
+    runs-on: macos-15
+    environment: testflight
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      signed: ${{ steps.done.outputs.signed }}
+    steps:
+      - name: notarize
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           printf '%s\\n' "$ASC_KEY_P8" > key.p8
           xcrun notarytool submit x.dmg
-      - if: steps.gate.outputs.on == 'true'
-        id: attest
+      - id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         continue-on-error: true
         with:
           subject-path: signed/*.dmg
-      - if: steps.gate.outputs.on == 'true' && steps.attest.outcome == 'failure'
+      - if: steps.attest.outcome == 'failure'
         run: sleep 45
-      - if: steps.gate.outputs.on == 'true' && steps.attest.outcome == 'failure'
+      - if: steps.attest.outcome == 'failure'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: signed/*.dmg
-      - if: steps.gate.outputs.on == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-macos-dmg
           path: signed/*.dmg
-      - name: Remove the temporary keychain
-        if: always() && steps.gate.outputs.on == 'true'
-        run: security delete-keychain "$KEYCHAIN"
+          retention-days: ${{ inputs.mac_sign_test == true && 1 || 14 }}
+      - id: done
+        run: echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Remove the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
+  mac-result:
+    needs: [mac-gate, mac-sign, mac-notarize]
+    if: ${{ !cancelled() && needs.mac-gate.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - run: echo "::notice title=macOS signing::macOS: ad-hoc"
 """
 SMOKEJOBS = """  smoke:
     runs-on: ubuntu-24.04
@@ -1219,21 +1393,40 @@ SMOKEJOBS = """  smoke:
 """
 GOOD_SMOKE = GOOD.replace("  publish:\n    needs: [locate, build, verify, smoke]\n    environment: release\n",
                           SMOKEJOBS + "  publish:\n    needs: [locate, build, verify, smoke, smoke-mac]\n    if: ${{ needs.smoke-mac.result == 'success' }}\n    environment: release\n")
-GOOD_MAC = GOOD.replace("  publish:\n    needs: [locate, build, verify, smoke]\n    environment: release\n    steps:\n", MACJOB + """  publish:
-    needs: [locate, build, verify, smoke, mac-gate, mac-sign]
-    if: ${{ needs.verify.result == 'success' && (needs.mac-gate.result == 'success' || needs.mac-gate.result == 'skipped') && (needs.mac-sign.result == 'success' || needs.mac-sign.result == 'skipped') }}
+LOCATE_MAC = """  locate:
+    steps:
+      - env:
+          MAC_SIGN_TEST: ${{ inputs.mac_sign_test }}
+        run: |
+          if [ "$MAC_SIGN_TEST" = true ]; then
+            [ "$DRY_RUN" = true ] || { echo "::error::mac_sign_test needs dry_run=true"; exit 1; }
+          fi
+          python3 tools/release/staged_run.py --sha "$sha"
+          if [ "$MAC_SIGN_TEST" = true ]; then
+            st=$(gh api "repos/$REPO/compare/$br...$sha" --jq .status)
+          fi
+          if [ "$MAC_SIGN_TEST" = true ]; then
+            ok=$(gh api "repos/$REPO/actions/runs/$run" --jq 'select(.path == ".github/workflows/packages.yml"
+                  and (.event == "push" or .event == "workflow_dispatch") and .head_repository.full_name == "'"$REPO"'"
+                  and (.head_branch == "main" or .head_branch == "staging" or (.head_branch | startswith("ci/")))) | .id')
+          fi
+"""
+GOOD_MAC = GOOD.replace("  locate:\n    steps:\n      - run: python3 tools/release/staged_run.py --sha \"$sha\"\n", LOCATE_MAC).replace("  publish:\n    needs: [locate, build, verify, smoke]\n    environment: release\n    steps:\n", MACJOB + """  publish:
+    needs: [locate, build, verify, smoke, mac-gate, mac-sign, mac-notarize, mac-result]
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
     environment: release
     permissions:
       contents: write
       attestations: read
     steps:
 """).replace("""      - env:
-          UPDATE_SIGNING_KEY""", """      - if: needs.mac-sign.outputs.signed == 'true'
+          UPDATE_SIGNING_KEY""", """      - if: needs.mac-notarize.outputs.signed == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: signed-macos-dmg
       - name: Swap in the signed .dmg
-        if: needs.mac-sign.outputs.signed == 'true'
+        if: needs.mac-notarize.outputs.signed == 'true'
+        continue-on-error: true
         run: python3 tools/release/verify_staged.py dist sums --replace-dmg signed/x.dmg
       - name: Version-less copies
         run: cp a b
@@ -1639,6 +1832,9 @@ def self_test():
         "short sha": ({"release.yml": GOOD.replace("3d3c42e5aac5ba805825da76410c181273ba90b1", "3d3c42e")}, 1),
         "no environment": ({"release.yml": GOOD.replace("    environment: member-release\n", "")}, 1),
         "packages good": ({"release.yml": GOOD, "packages.yml": PACKAGES}, 0),
+        "packages nightly": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]\n", "[staging]\n  schedule:\n    - cron: '1 2 * * *'\n")}, 0),
+        "packages staging only": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]", "[staging]")}, 1),
+        "packages not on staging": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]", "[main]")}, 1),
         "packages unattested": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("attest-build-provenance", "x")}, 1),
         "packages attest unpinned": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("@4d101475d8b20a2381f78447822ac1eab6504dd8", "@v4")}, 1),
         "attest: no retry": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("      - if: steps.attest.outcome == 'failure'\n        run: sleep 45\n      - if: steps.attest.outcome == 'failure'\n        uses: " + ATT + "\n        with:\n          subject-path: |\n            build/*.deb\n            build/*.mcpb\n", "")}, 1),
@@ -1649,7 +1845,12 @@ def self_test():
         "attest: retry attests other files": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("steps.attest.outcome == 'failure'\n        uses: " + ATT + "\n        with:\n          subject-path: |\n            build/*.deb\n", "steps.attest.outcome == 'failure'\n        uses: " + ATT + "\n        with:\n          subject-path: |\n")}, 1),
         "attest: windows retry good": ({"release.yml": GOOD, "packages.yml": SIGNED}, 0),
         "attest: windows first try fails open elsewhere": ({"release.yml": GOOD, "packages.yml": SIGNED.replace("        continue-on-error: true\n", "        continue-on-error: true\n", 1).replace("      - run: Write-Host", "      - continue-on-error: true\n        run: Write-Host")}, 1),
-        "mac: retry lost the gate": ({"release.yml": GOOD_MAC.replace("      - if: steps.gate.outputs.on == 'true' && steps.attest.outcome == 'failure'\n        uses:", "      - if: steps.attest.outcome == 'failure'\n        uses:")}, 1),
+        "mac: retry lost its condition": ({"release.yml": GOOD_MAC.replace("      - if: steps.attest.outcome == 'failure'\n        uses:", "      - uses:")}, 1),
+        **{f"mac: {k}": ({"release.yml": GOOD_MAC.replace("          xcrun notarytool submit x.dmg\n", f"          {v}\n          xcrun notarytool submit x.dmg\n")}, n)
+           for k, v, n in (("wc compared as text", """[ "$(echo "$dmg" | wc -l)" = 1 ] || exit 1""", 1), ("wc piped to grep -x", "ls x | wc -l | grep -qx 1", 1),
+                           ("wc of a file compared", """[ "$(wc -l < x)" != 0 ]""", 1), ("wc trimmed", """[ "$(ls x | wc -l | tr -d ' ')" = 1 ]""", 0),
+                           ("wc compared with -eq", """[ "$(ls x | wc -l)" -eq 1 ]""", 0))},
+        "wc on ubuntu": ({"release.yml": GOOD, "x.yml": "jobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: ls x | wc -l | grep -qx 1\n"}, 0),
         "mac: retry good": ({"release.yml": GOOD_MAC}, 0),
         "packages attests less": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("            build/*.mcpb\n  sums:", "  sums:")}, 1),
         "packages secret": ({"release.yml": GOOD, "packages.yml": PACKAGES + "        env: { K: '${{ secrets.X }}' }\n"}, 1),
@@ -1694,7 +1895,7 @@ def self_test():
         "mac: ASC secret in another job": ({"release.yml": GOOD_MAC.replace("  publish-members:\n", "  publish-members:\n    env:\n      K: ${{ secrets.ASC_KEY_P8 }}\n")}, 1),
         "mac: no gate job": ({"release.yml": GOOD_MAC.replace("  mac-gate:\n", "  mac-gate-x:\n")}, 1),
         "mac: gate runs on a branch": ({"release.yml": GOOD_MAC.replace("needs.locate.result == 'success' && startsWith(github.ref, 'refs/tags/') && ", "needs.locate.result == 'success' && ")}, 1),
-        "mac: sign runs on a branch": ({"release.yml": GOOD_MAC.replace("!cancelled() && startsWith(github.ref, 'refs/tags/') && needs.verify.result", "!cancelled() && needs.verify.result")}, 1),
+        "mac: sign runs on a branch": ({"release.yml": GOOD_MAC.replace("!cancelled() && startsWith(github.ref, 'refs/tags/') && (needs.verify.result", "!cancelled() && (needs.verify.result")}, 1),
         "mac: gate on a macOS runner": ({"release.yml": GOOD_MAC.replace("    runs-on: ubuntu-24.04\n    environment: release\n    permissions: {}\n", "    runs-on: macos-15\n    environment: release\n    permissions: {}\n")}, 1),
         "mac: gate outside the environment": ({"release.yml": GOOD_MAC.replace("    runs-on: ubuntu-24.04\n    environment: release\n    permissions: {}\n", "    runs-on: ubuntu-24.04\n    permissions: {}\n")}, 1),
         "mac: gate can read the repo": ({"release.yml": GOOD_MAC.replace("    environment: release\n    permissions: {}\n", "    environment: release\n    permissions:\n      contents: read\n")}, 1),
@@ -1715,14 +1916,14 @@ def self_test():
         "smoke: macos-smoke tests nothing": ({"release.yml": GOOD_SMOKE, "packages.yml": PK_SMOKE.replace("release_smoke.py", "x.py")}, 1),
         "mac: not in release": ({"release.yml": GOOD_MAC.replace("    runs-on: macos-15\n    environment: release\n", "    runs-on: macos-15\n")}, 1),
         "mac: self-hosted runner": ({"release.yml": GOOD_MAC.replace("runs-on: macos-15", "runs-on: ${{ vars.SF_RUNNER_MAC }}")}, 1),
-        "mac: job env": ({"release.yml": GOOD_MAC.replace("    environment: release\n    permissions:\n      contents: read\n      id-token", "    environment: release\n    env:\n      A: b\n    permissions:\n      contents: read\n      id-token")}, 1),
+        "mac: job env": ({"release.yml": GOOD_MAC.replace("    environment: release\n    permissions:\n      contents: read\n    outputs:\n      presigned", "    environment: release\n    env:\n      A: b\n    permissions:\n      contents: read\n    outputs:\n      presigned")}, 1),
         "mac: runs for betas": ({"release.yml": GOOD_MAC.replace(" && !contains(needs.locate.outputs.tag, '-') }}\n    runs-on: macos", " }}\n    runs-on: macos")}, 1),
-        "mac: runs for dry runs": ({"release.yml": GOOD_MAC.replace(" && inputs.dry_run != true", "")}, 1),
+        "mac: runs for dry runs": ({"release.yml": GOOD_MAC.replace("(inputs.dry_run != true || inputs.mac_sign_test == true)", "inputs.mac_sign_test == true")}, 1),
         "mac: other secret": ({"release.yml": GOOD_MAC.replace("ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}", "ASC_KEY_P8: ${{ secrets.UPDATE_SIGNING_KEY }}")}, 1),
         "mac: can write": ({"release.yml": GOOD_MAC.replace("      contents: read\n      id-token: write", "      contents: write\n      id-token: write")}, 1),
         "mac: absent secret, checkout still runs": ({"release.yml": GOOD_MAC.replace("      - if: steps.gate.outputs.on == 'true'\n        uses: actions/checkout", "      - uses: actions/checkout")}, 1),
         "mac: absent secret, keychain still runs": ({"release.yml": GOOD_MAC.replace("      - if: steps.gate.outputs.on == 'true'\n        name: keychain", "      - name: keychain")}, 1),
-        "mac: step runs on a different gate": ({"release.yml": GOOD_MAC.replace("      - if: steps.gate.outputs.on == 'true'\n        name: notarize", "      - if: steps.gate.outputs.on == 'true' || always()\n        name: notarize")}, 1),
+        "mac: step runs on a different gate": ({"release.yml": GOOD_MAC.replace("      - if: steps.gate.outputs.on == 'true'\n        name: keychain", "      - if: steps.gate.outputs.on == 'true' || always()\n        name: keychain")}, 1),
         "mac: no gate step": ({"release.yml": GOOD_MAC.replace("      - id: gate\n", "      - id: other\n")}, 1),
         "mac: gate reads the value": ({"release.yml": GOOD_MAC.replace("HAVE: ${{ secrets.MAC_DEVID_P12_B64 != '' }}", "HAVE: ${{ secrets.MAC_DEVID_P12_B64 }}")}, 1),
         "mac: gate reads another secret": ({"release.yml": GOOD_MAC.replace("        run: echo \"on=$HAVE\"", "          X: ${{ secrets.ASC_KEY_ID }}\n        run: echo \"on=$HAVE\"")}, 1),
@@ -1732,12 +1933,30 @@ def self_test():
         "mac: keychain kept": ({"release.yml": GOOD_MAC.replace("        if: always() && steps.gate.outputs.on == 'true'\n", "        if: steps.gate.outputs.on == 'true'\n")}, 1),
         "mac: artifact taken as a package": ({"release.yml": GOOD_MAC.replace("name: signed-macos-dmg\n          path: signed", "name: macos-signed\n          path: signed")}, 1),
         "mac: no attestation": ({"release.yml": GOOD_MAC.replace("attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2", "checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1")}, 1),
-        "mac: publish doesn't need it": ({"release.yml": GOOD_MAC.replace("needs: [locate, build, verify, smoke, mac-gate, mac-sign]", "needs: [locate, build, verify, smoke]")}, 1),
-        "mac: publish ignores a failed gate": ({"release.yml": GOOD_MAC.replace(" && (needs.mac-gate.result == 'success' || needs.mac-gate.result == 'skipped')", "")}, 1),
-        "mac: publish doesn't need the gate": ({"release.yml": GOOD_MAC.replace("smoke, mac-gate, mac-sign]", "smoke, mac-sign]")}, 1),
-        "mac: publish stops when it is skipped": ({"release.yml": GOOD_MAC.replace(" || needs.mac-sign.result == 'skipped'", "")}, 1),
-        "mac: swap without the gate": ({"release.yml": GOOD_MAC.replace("      - name: Swap in the signed .dmg\n        if: needs.mac-sign.outputs.signed == 'true'\n", "      - name: Swap in the signed .dmg\n")}, 1),
-        "mac: swap after the checksums": ({"release.yml": GOOD_MAC.replace("      - if: needs.mac-sign.outputs.signed == 'true'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n        with:\n          name: signed-macos-dmg\n      - name: Swap in the signed .dmg\n        if: needs.mac-sign.outputs.signed == 'true'\n        run: python3 tools/release/verify_staged.py dist sums --replace-dmg signed/x.dmg\n", "").replace("      - env:\n          UPDATE_SIGNING_KEY", "      - name: Swap in the signed .dmg\n        if: needs.mac-sign.outputs.signed == 'true'\n        run: python3 tools/release/verify_staged.py dist sums --replace-dmg signed/x.dmg\n      - env:\n          UPDATE_SIGNING_KEY")}, 1),
+        "mac: publish doesn't need it": ({"release.yml": GOOD_MAC.replace("needs: [locate, build, verify, smoke, mac-gate, mac-sign, mac-notarize, mac-result]", "needs: [locate, build, verify, smoke]")}, 1),
+        "mac: publish stops when mac-sign failed": ({"release.yml": GOOD_MAC.replace("!cancelled() && needs.verify.result == 'success' }}", "!cancelled() && needs.verify.result == 'success' && needs.mac-sign.result != 'failure' }}")}, 1),
+        "mac: publish doesn't need the gate": ({"release.yml": GOOD_MAC.replace("smoke, mac-gate, mac-sign, mac-notarize", "smoke, mac-sign, mac-notarize")}, 1),
+        "mac: publish isn't cancelled-proof": ({"release.yml": GOOD_MAC.replace("if: ${{ !cancelled() && needs.verify.result == 'success' }}", "if: ${{ needs.verify.result == 'success' }}")}, 1),
+        "mac: swap can't fall back": ({"release.yml": GOOD_MAC.replace("        continue-on-error: true\n        run: python3", "        run: python3")}, 1),
+        "mac: notarize outside testflight": ({"release.yml": GOOD_MAC.replace("    environment: testflight\n", "    environment: release\n")}, 1),
+        "mac: notarize without mac-sign": ({"release.yml": GOOD_MAC.replace("needs: [locate, mac-sign]", "needs: [locate]")}, 1),
+        "mac: notarize keeps the key": ({"release.yml": GOOD_MAC.replace('        run: rm -f "$RUNNER_TEMP/AuthKey.p8"', "        run: true")}, 1),
+        "mac: notarize on self-hosted": ({"release.yml": GOOD_MAC.replace("    runs-on: macos-15\n    environment: testflight", "    runs-on: ${{ vars.SF_RUNNER_MAC }}\n    environment: testflight")}, 1),
+        "mac: notarize reads the certificate": ({"release.yml": GOOD_MAC.replace("      - name: notarize\n        env:\n          ASC_KEY_P8", "      - name: notarize\n        env:\n          P: ${{ secrets.MAC_DEVID_P12_PASSWORD }}\n          ASC_KEY_P8")}, 1),
+        "mac: sign reads the notarization key": ({"release.yml": GOOD_MAC.replace("          P12_PASSWORD: ${{ secrets.MAC_DEVID_P12_PASSWORD }}", "          P12_PASSWORD: ${{ secrets.MAC_DEVID_P12_PASSWORD }}\n          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}")}, 1),
+        "mac: test signs a side branch": ({"release.yml": GOOD_MAC.replace("compare/$br...$sha", "commits/$sha")}, 1),
+        "mac: test without dry run allowed": ({"release.yml": GOOD_MAC.replace('[ "$DRY_RUN" = true ] || { echo "::error::mac_sign_test needs dry_run=true"; exit 1; }', 'true')}, 1),
+        "mac: test promote_run from a pull request": ({"release.yml": GOOD_MAC.replace('(.event == "push" or .event == "workflow_dispatch")', '.event != "x"')}, 2),
+        "mac: test promote_run from a fork": ({"release.yml": GOOD_MAC.replace(' and .head_repository.full_name == "\'"$REPO"\'"', '')}, 1),
+        "mac: test promote_run from any branch": ({"release.yml": GOOD_MAC.replace('(.head_branch == "main" or .head_branch == "staging" or (.head_branch | startswith("ci/")))', 'true')}, 3),
+        "mac: test skips verify without dry run": ({"release.yml": GOOD_MAC.replace("(inputs.mac_sign_test == true && inputs.dry_run == true)", "inputs.mac_sign_test == true")}, 2),
+        "mac: test step without dry run": ({"release.yml": GOOD_MAC.replace("      - if: steps.gate.outputs.on == 'true'\n        name: keychain", "      - if: steps.gate.outputs.on == 'true' && inputs.mac_sign_test != true\n        name: keychain")}, 1),
+        "mac: presigned kept 3 days after a test": ({"release.yml": GOOD_MAC.replace("retention-days: ${{ inputs.mac_sign_test == true && 1 || 3 }}", "retention-days: 3")}, 1),
+        "mac: signed kept 14 days after a test": ({"release.yml": GOOD_MAC.replace("retention-days: ${{ inputs.mac_sign_test == true && 1 || 14 }}", "retention-days: 14")}, 1),
+        "mac: no result job": ({"release.yml": GOOD_MAC.replace("  mac-result:\n", "  mac-resultx:\n")}, 1),
+        "mac: publish doesn't need the result": ({"release.yml": GOOD_MAC.replace("mac-notarize, mac-result]", "mac-notarize]")}, 1),
+        "mac: swap without the gate": ({"release.yml": GOOD_MAC.replace("      - name: Swap in the signed .dmg\n        if: needs.mac-notarize.outputs.signed == 'true'\n", "      - name: Swap in the signed .dmg\n")}, 1),
+        "mac: swap after the checksums": ({"release.yml": GOOD_MAC.replace("      - if: needs.mac-notarize.outputs.signed == 'true'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n        with:\n          name: signed-macos-dmg\n      - name: Swap in the signed .dmg\n        if: needs.mac-sign.outputs.signed == 'true'\n        run: python3 tools/release/verify_staged.py dist sums --replace-dmg signed/x.dmg\n", "").replace("      - env:\n          UPDATE_SIGNING_KEY", "      - name: Swap in the signed .dmg\n        if: needs.mac-sign.outputs.signed == 'true'\n        run: python3 tools/release/verify_staged.py dist sums --replace-dmg signed/x.dmg\n      - env:\n          UPDATE_SIGNING_KEY")}, 1),
         "mac: publish can't read attestations": ({"release.yml": GOOD_MAC.replace("      attestations: read\n", "")}, 1),
         "android good": ({"release.yml": GOOD, "android.yml": ANDROID}, 0),
         "android no environment": ({"release.yml": GOOD, "android.yml": ANDROID.replace("    environment: android-release\n", "")}, 1),
@@ -1805,6 +2024,8 @@ def self_test():
         "android verify_tag always cancels": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(
             "${{ !inputs.verify_tag && !startsWith(github.ref, 'refs/tags/v') }}", "true")}, 1),
         "t0 good": ({"release.yml": GOOD, "t0.yml": T0}, 0),
+        "t0 without t0/full": ({"release.yml": GOOD, "t0.yml": T0.replace("'t0/**']", "'t0/**', '!t0/full/**'] # why")}, 0),
+        "t0 with another branch": ({"release.yml": GOOD, "t0.yml": T0.replace("'t0/**']", "'t0/**', 'x/**']")}, 1),
         "t0 on all branches": ({"release.yml": GOOD, "t0.yml": T0.replace("[main, 't0/**']", "['**']")}, 1),
         "t0 dispatch": ({"release.yml": GOOD, "t0.yml": T0.replace("permissions:", "  workflow_dispatch:\npermissions:")}, 1),
         "t0 write": ({"release.yml": GOOD, "t0.yml": T0.replace("contents: read", "contents: write")}, 1),
@@ -1989,10 +2210,15 @@ def self_test():
     fallback = ('        def commit_unheld(self):\n'
                 '            q_unheld = "changesInReviewBehavior=ERROR_IF_IN_REVIEW"\n'
                 '            call("POST", f"{self.api}/edits/{self.id}:commit?{q_unheld}", t, b"")\n'
+                'def require_send_all(a):\n'
+                '    if a.send_all != SEND_ALL:\n'
+                '        raise Fail("x")\n'
                 'def guard_draft_app(e, code):\n'
                 '    pass\n'
+                '    p.add_argument("--send-all", default="", help="x")\n'
                 '        except AutoSend:\n'
                 '            if a.mode == "internal":\n'
+                '                require_send_all(a)\n'
                 '                guard_draft_app(e, got)\n'
                 '                e.commit_unheld()\n')
     commit_cases = {
@@ -2005,6 +2231,9 @@ def self_test():
         "commit second call": (commit_good + '        call("POST", f"{a}:commit", t)\n', 1),
         "commit fallback good": (commit_good + fallback, 0),
         "commit fallback no guard": (commit_good + fallback.replace("                guard_draft_app(e, got)\n", ""), 1),
+        "commit fallback nobody typed it": (commit_good + fallback.replace("                require_send_all(a)\n", ""), 1),
+        "commit fallback typed by default": (commit_good + fallback.replace('default=""', "default=SEND_ALL"), 1),
+        "commit fallback words not compared": (commit_good + fallback.replace("if a.send_all != SEND_ALL:", "if False:"), 1),
         "commit fallback in production": (commit_good + fallback.replace('"internal"', '"production"'), 1),
         "commit fallback no mode condition": (commit_good + fallback.replace('            if a.mode == "internal":\n', "            if True:\n"), 1),
         "commit fallback no ERROR_IF_IN_REVIEW": (commit_good + fallback.replace("q_unheld = \"changesInReviewBehavior=ERROR_IF_IN_REVIEW\"", 'q_unheld = "x=1"'), 1),

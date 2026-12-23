@@ -4038,6 +4038,8 @@ private:
     friend void drawAlphaGrid(App&, GridMode);
     friend void drawMaterialGrid(App&, GridMode);
     friend void litsphereMenu(App&, int, const std::function<void()>&);
+    friend std::string materialListGroup(const App&, int);
+    friend void materialFavouriteItem(App&, int);
     friend void drawStrokeGrid(App&, GridMode);
     void initLibraryBrowser();   // end of init(): library folders, thumbnail cache, actions, project thumbnails
     void showStarterMeshes(); // the Library at Tool > Starter meshes (File > New from Starter Mesh, the welcome)
@@ -4208,6 +4210,9 @@ private:
     void makeMainContextCurrent(bool force = false); // after any splash step
     void splashCheckpoint(); // between start-up steps and before the first frame
     void revealMainWindow(); // after the first frame
+    void presentPacing();  // after each swap: Windows waits for the desktop's composition (App.cpp)
+    static int presentInterval(); // the main window's swap interval: 0 with that wait, else 1
+    bool benchSwapOff_ = false; // a benchmark or take with vsync off runs: no pacing wait (presentPacing)
     void drawAxisGizmo();
     std::array<AxisGizmoEnd, 6> axisGizmoLayout() const; // the gizmo's ends on screen now (AxisGizmo.h)
     glm::vec2 axisGizmoCentre() const;                  // the centre of its disc
@@ -4405,8 +4410,16 @@ private:
         Uint8 button;
         bool fromPen;
         Uint64 ns;
+        // What the pointer meant when it happened: the replay runs with these, not with what is held by then.
+        SDL_Keymod keys;
+        uint32_t penButtons;
+        bool penEraser, inputPen, wintabPen;
+        float tiltX, tiltY;
+        PenPressureTracker pen;
     };
     std::vector<HeldPointer> heldPointer_;
+    HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
+    void applyHeld(const HeldPointer& h);
     bool holdingPointer_ = false;
     bool drainNextFrame_ = false; // the stroke ended: the queue runs next frame (a stroke's end and a press are both long)
     static constexpr const char* kHeldPress = "(stroke)";

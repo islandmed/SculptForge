@@ -171,7 +171,10 @@ void App::drawMemberSignin(bool gate) {
         const bool member = signinMember();
         ImGui::TextWrapped("%s", member ? tr("Signed in with your member code. Thank you for being a member!")
                                         : tr("Signed in with your member code."));
-        if (storebilling::ownOffered()) // (a store build that sells the app: who has it already, who still buys it)
+        // A store build that sells the app: who has it already, who still buys it. Nothing to say to someone who owns it by the
+        // store's purchase (bought, or a redeemed code): the window says "You own SculptForge" above, and it needs no yearly membership.
+        const bool bought = storeUnlocked();
+        if (storebilling::ownOffered() && !bought)
             ImGui::TextWrapped("%s", signinOwned() ? tr("Your yearly membership includes this app, also after it ends, unless the "
                                                         "payment is refunded or disputed. Go online at least once every 90 days.")
                                    : (signinToken_.flags & membertoken::kNotOwned)
@@ -188,7 +191,7 @@ void App::drawMemberSignin(bool gate) {
             char day[32] = "";
             if (const std::tm* tm = std::localtime(&end)) std::strftime(day, sizeof day, "%Y-%m-%d", tm);
             ImGui::TextWrapped(tr("Your membership doesn't renew: it ends on %s."), day);
-        } else if (!member && membertoken::ownNoticeDue(signinToken_, now)) {
+        } else if (!member && !bought && membertoken::ownNoticeDue(signinToken_, now)) {
             ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
             ImGui::TextWrapped("%s", tr("Go online once to keep SculptForge unlocked on this device."));
             ImGui::PopStyleColor();
@@ -203,7 +206,7 @@ void App::drawMemberSignin(bool gate) {
     }
     const membertoken::Status own = storebilling::ownOffered() || !storebilling::enabled() ? membertoken::ownStatus(signinToken_, now)
                                                                                            : membertoken::Status::None; // (signinOwned)
-    if (own == membertoken::Status::Expired) { // theirs, but offline for 90 days: one check opens it again, no code to type
+    if (own == membertoken::Status::Expired && !storeUnlocked()) { // theirs, but offline for 90 days: one check opens it again, no code to type
         if (!gate || !storebilling::ownOffered()) // (that screen says it at the top: drawStoreOwnGateText)
             ImGui::TextWrapped("%s", tr("Go online once to unlock SculptForge on this device again."));
         ImGui::BeginDisabled(signinReport_.busy);

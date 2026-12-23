@@ -1091,14 +1091,14 @@ void App::drawPartsContents() {
     if (ImGui::Button(tr("Split groups"), ImVec2(half, 0))) runCommand("part_split_groups");
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
-        ImGui::SetTooltip("%s", tr("One Part per face group"));
+        ImGui::SetTooltip("%s", tr("One Part per face group. This can't be undone."));
     ui::PinControl("Split groups");
     ImGui::SameLine();
     ImGui::BeginDisabled(doc_.mesh.triangleCount() == 0);
     if (ImGui::Button(tr("Split parts"), ImVec2(half, 0))) runCommand("part_split_parts");
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
-        ImGui::SetTooltip("%s", tr("One Part per disconnected piece"));
+        ImGui::SetTooltip("%s", tr("One Part per disconnected piece. This can't be undone."));
     ui::PinControl("Split parts");
     // Split off what is hidden, masked or not masked into a new Part below (one undo step each): "Split" and three
     // short buttons, so the row fits the narrowest tray; Keep original below them copies instead.

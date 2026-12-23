@@ -7,6 +7,7 @@
 #include "core/BrushAlpha.h"
 #include "core/BrushRecipe.h"
 #include "core/EdgeSelect.h"
+#include "core/GnmHeadParams.h"
 #include "core/Json.h"
 #include "core/Mesh.h"
 #include "core/PartArray.h"
@@ -26,6 +27,7 @@
 #include "core/Vdm.h"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -191,10 +193,18 @@ struct ExtractPreview {
 // structure and edit history. UI-independent so it can be driven by tests,
 // scripts or an AI assistant through the command registry.
 struct Document {
+    std::optional<ParametricHead> parametricHead; // the Parametric Head sliders (core/GnmHead.h), saved with the project
     // The active Part's working data (see Part).
     Mesh mesh;
     BVH bvh;
     UndoStack undo;
+    // Which history this is: a new number (never repeated, whatever other Documents do: a file import has a scratch one of its
+    // own) whenever the history is cleared (a new scene, an open), so marks made before it know their steps are gone.
+    uint64_t historyEpoch = nextUndoSeq();
+    void clearHistory() {
+        undo.clear();
+        historyEpoch = nextUndoSeq();
+    }
     std::vector<std::pair<std::string, HistoryMark>> checkpoints; // named places in the history (MCP checkpoint_save)
     Sculptor sculptor;
     std::string path; // empty until saved/loaded
