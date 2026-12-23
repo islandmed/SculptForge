@@ -705,3 +705,37 @@ TEST(insert_conform_keeps_the_model_and_flips_no_face) {
         CHECK(flipped == 0);
     }
 }
+
+TEST(insert_invariant_masked_and_hidden_faces_hold_still) {
+    // Insert on a model with a mask and hidden faces: what was there keeps its place, mask and hiding, and one undo takes the
+    // piece away again.
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 5.0}}).ok);
+    float radius = 0.0f;
+    for (const glm::vec3& p : doc.mesh.positions) radius = std::max(radius, glm::length(p));
+    doc.mesh.mask.assign(doc.mesh.vertexCount(), 0.0f);
+    for (size_t v = 0; v < doc.mesh.vertexCount(); ++v)
+        if (doc.mesh.positions[v].y > 0.0f) doc.mesh.mask[v] = 1.0f;
+    doc.mesh.hidden.assign(doc.mesh.triangleCount(), 0);
+    for (size_t t = 0; t < doc.mesh.triangleCount(); t += 7) doc.mesh.hidden[t] = 1;
+    const std::vector<glm::vec3> positions = doc.mesh.positions;
+    const std::vector<glm::uvec3> triangles = doc.mesh.triangles;
+    const std::vector<float> mask = doc.mesh.mask;
+    const std::vector<uint8_t> hidden = doc.mesh.hidden;
+    const Args at{{"type", std::string("cube")}, {"x", 0.0}, {"y", double(radius)}, {"z", 0.0}, {"nx", 0.0}, {"ny", 1.0},
+                  {"nz", 0.0}, {"size", double(radius) / 3.0}, {"conform", 1.0}, {"symmetry", std::string("x")}};
+    CHECK(reg.execute(doc, "insert_primitive", at).ok);
+    CHECK(doc.mesh.triangleCount() > triangles.size());
+    CHECK(geom::nonFinite(doc.mesh) == 0);
+    CHECK(std::equal(positions.begin(), positions.end(), doc.mesh.positions.begin()));
+    CHECK(std::equal(triangles.begin(), triangles.end(), doc.mesh.triangles.begin()));
+    CHECK(std::equal(mask.begin(), mask.end(), doc.mesh.mask.begin()));
+    CHECK(std::equal(hidden.begin(), hidden.end(), doc.mesh.hidden.begin()));
+    for (size_t t = triangles.size(); t < doc.mesh.triangleCount(); ++t) CHECK(!doc.mesh.triangleHidden(uint32_t(t)));
+    CHECK(reg.execute(doc, "undo", {}).ok);
+    CHECK(doc.mesh.positions == positions);
+    CHECK(doc.mesh.triangles == triangles);
+    CHECK(doc.mesh.mask == mask);
+    CHECK(doc.mesh.hidden == hidden);
+}
