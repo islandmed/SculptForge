@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-23T19:37:01Z",
+ "updated": "2026-12-23T22:37:01Z",
  "note": "Aggregate counts only: by country, referrer domain, campaign tag and platform. No IPs, no per-person data.",
  "visitors": {
   "since_30d": "2026-11-24",
@@ -8,11 +8,11 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 3250
+     "visits": 3254
     },
     {
      "name": "Brazil",
-     "visits": 1082
+     "visits": 1086
     },
     {
      "name": "Japan",
@@ -20,23 +20,23 @@
     },
     {
      "name": "Canada",
-     "visits": 934
+     "visits": 939
     },
     {
      "name": "France",
-     "visits": 911
+     "visits": 920
     },
     {
      "name": "Germany",
-     "visits": 893
+     "visits": 900
     },
     {
      "name": "United Kingdom",
-     "visits": 871
+     "visits": 872
     },
     {
      "name": "Italy",
-     "visits": 772
+     "visits": 774
     },
     {
      "name": "India",
@@ -44,11 +44,11 @@
     },
     {
      "name": "Spain",
-     "visits": 444
+     "visits": 446
     },
     {
      "name": "South Korea",
-     "visits": 414
+     "visits": 415
     },
     {
      "name": "Indonesia",
@@ -60,29 +60,29 @@
     },
     {
      "name": "Australia",
-     "visits": 324
+     "visits": 325
     },
     {
      "name": "Greece",
-     "visits": 285
+     "visits": 286
     }
    ],
    "referrers": [
     {
      "name": "Google",
-     "visits": 4755
+     "visits": 4770
     },
     {
      "name": "youtube.com",
-     "visits": 1242
+     "visits": 1244
     },
     {
      "name": "bing.com",
-     "visits": 566
+     "visits": 568
     },
     {
      "name": "chatgpt.com",
-     "visits": 278
+     "visits": 279
     },
     {
      "name": "duckduckgo.com",
@@ -191,27 +191,27 @@
      "visits": 5
     }
    ],
-   "direct": 3679,
+   "direct": 3693,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 2212
+     "clicks": 2217
     },
     {
      "name": "macOS",
-     "clicks": 342
+     "clicks": 344
     },
     {
      "name": "Releases page",
-     "clicks": 272
+     "clicks": 274
     },
     {
      "name": "Linux",
-     "clicks": 211
+     "clicks": 213
     },
     {
      "name": "Bridge plug-in",
-     "clicks": 140
+     "clicks": 141
     },
     {
      "name": "Other",
@@ -223,7 +223,7 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 9624
+     "visits": 9628
     },
     {
      "name": "Japan",
@@ -231,23 +231,23 @@
     },
     {
      "name": "Brazil",
-     "visits": 3114
+     "visits": 3118
     },
     {
      "name": "Germany",
-     "visits": 2787
+     "visits": 2794
     },
     {
      "name": "Canada",
-     "visits": 2593
+     "visits": 2598
     },
     {
      "name": "United Kingdom",
-     "visits": 2431
+     "visits": 2432
     },
     {
      "name": "France",
-     "visits": 2417
+     "visits": 2426
     },
     {
      "name": "India",
@@ -255,15 +255,15 @@
     },
     {
      "name": "Italy",
-     "visits": 2204
+     "visits": 2206
     },
     {
      "name": "South Korea",
-     "visits": 1659
+     "visits": 1660
     },
     {
      "name": "Spain",
-     "visits": 1654
+     "visits": 1656
     },
     {
      "name": "Indonesia",
@@ -279,21 +279,21 @@
     },
     {
      "name": "Mexico",
-     "visits": 962
+     "visits": 963
     }
    ],
    "referrers": [
     {
      "name": "Google",
-     "visits": 14968
+     "visits": 14983
     },
     {
      "name": "youtube.com",
-     "visits": 9679
+     "visits": 9681
     },
     {
      "name": "bing.com",
-     "visits": 1560
+     "visits": 1562
     },
     {
      "name": "duckduckgo.com",
@@ -301,7 +301,7 @@
     },
     {
      "name": "chatgpt.com",
-     "visits": 542
+     "visits": 543
     },
     {
      "name": "github.com",
@@ -406,27 +406,27 @@
      "visits": 7
     }
    ],
-   "direct": 10589,
+   "direct": 10603,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 7933
+     "clicks": 7938
     },
     {
      "name": "Bridge plug-in",
-     "clicks": 1283
+     "clicks": 1284
     },
     {
      "name": "macOS",
-     "clicks": 1227
+     "clicks": 1229
     },
     {
      "name": "Releases page",
-     "clicks": 846
+     "clicks": 848
     },
     {
      "name": "Linux",
-     "clicks": 826
+     "clicks": 828
     },
     {
      "name": "Other",
