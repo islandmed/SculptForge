@@ -18,6 +18,7 @@
   flake: logged (`flaky: name` lines, appended to --flaky-log), not cached, and does not fail the run. A test in tests/quarantine.txt (owner, date)
   doesn't block until its date, then blocks again until it is fixed or deleted. A test labelled `flaky` that fails twice is
   reported but never fails the run either (it never blocks a release; fix it or delete it).
+* Label `timing` (the strict speed checks, tools/test/timing_gate.py): never cached, never rerun, its output always printed.
 * Budget: a non-nightly test that took longer than --budget seconds (default $SF_TEST_BUDGET or 20; 0 = off) fails
   the run, with the list. Make it wait on events instead of fixed frames, split it, or label it nightly. An
   over-budget ctest entry runs once more alone first (--no-alone: not): only a test over budget alone counts, so a
@@ -132,7 +133,7 @@ def load_tests(build, ctest_args):
         props = {p["name"]: p["value"] for p in t.get("properties", [])}
         tests.append({"name": t["name"], "command": t.get("command", []), "labels": props.get("LABELS", []),
                       "env": props.get("ENVIRONMENT", []), "disabled": bool(props.get("DISABLED")),
-                      "cwd": props.get("WORKING_DIRECTORY", build)})
+                      "cwd": props.get("WORKING_DIRECTORY", build), "timeout": props.get("TIMEOUT")})
     return tests
 
 
@@ -260,6 +261,16 @@ def rerun_args(args):
             keep.append(x)
         i += 1
     return keep
+
+
+RERUN_FLOOR, RERUN_GRACE = 900, 60  # seconds
+
+
+def rerun_limit(names, entry, res, jobs):
+    """Seconds the rerun of these entries may take in all. Per entry twice its first time (at least RERUN_FLOOR: a crash says little
+    about the whole), or its own TIMEOUT if that is less. With `jobs` side by side; over half an hour only if one entry alone may be."""
+    each = [min(max(RERUN_FLOOR, 2 * res[n][1]), entry[n].get("timeout") or float("inf")) for n in names]
+    return min(max(1800, *each), max(*each, sum(each) / max(1, jobs))) + RERUN_GRACE
 
 
 def alone_args(name, args):
@@ -505,7 +516,7 @@ def run_tests(argv=None):
         os.makedirs(a.cache, exist_ok=True)
         env = run_env()
         for t in tests:
-            if t["disabled"]:
+            if t["disabled"] or "timing" in t["labels"]:  # (a speed is measured again every time, never remembered)
                 continue
             fp = prints[t["name"]] = fingerprint(t, root, build, env)
             if os.path.exists(os.path.join(a.cache, fp)):
@@ -534,7 +545,10 @@ def run_tests(argv=None):
             hung = timeouts(os.path.join(tmp, "a.xml"))
             for n, case in hung.items():
                 print(f"TIMEOUT: {n}" + (f" hung in {case}" if case else ""), flush=True)
-            failed = [n for n, (s, _) in res.items() if s == "fail" and n not in hung]
+            failed = [n for n, (s, _) in res.items() if s == "fail" and n not in hung and "timing" not in labels.get(n, [])]
+            for n, text in outputs(os.path.join(tmp, "a.xml")).items():  # a speed check's numbers show on a pass too, and it gets no rerun
+                if "timing" in labels.get(n, []):
+                    print(f"\n{n}:\n{text.strip()}", flush=True)
             flaky, why = [], {}
             if failed:
                 print(f"\nrerunning {len(failed)} failed test(s) once: {' '.join(failed)}", flush=True)
@@ -544,7 +558,11 @@ def run_tests(argv=None):
                 whole = [n for n in failed if n not in cases]
                 again = {}
                 if whole:
-                    ctest(build, names_args(whole, args), os.path.join(tmp, "b.xml"))
+                    # A limit from outside, as ctest's own did not hold: on a Mac without its graphics driver a rerun with TIMEOUT 600 sat
+                    # there for 59 minutes, with only ctest itself left (12-22).
+                    limit = rerun_limit(whole, entry, res, parallel_jobs(args))
+                    if ctest(build, names_args(whole, args), os.path.join(tmp, "b.xml"), time.monotonic() + limit) is None:
+                        report(f"timed out on the rerun after {limit:.0f} s, the first failure stands:{named(whole)}")
                     again = results(os.path.join(tmp, "b.xml"))
                     said = outputs(os.path.join(tmp, "b.xml"))
                 for n, red in cases.items():
@@ -604,7 +622,7 @@ def run_tests(argv=None):
     # Over budget in a parallel run can be the machine's load (0.16.8: one unit case 20.9 s against 20 s under -j10 went
     # red and the whole 60 min stage reran): each such test, a ctest entry or one sculptforge_tests case, runs once more
     # alone on this build. Only a test still over its budget alone counts; over only under load is a warning (+ a row for
-    # whoever fixes the flake). More than MAX_REMEASURE (8) of them is a real slowdown, not load: all fail.
+    # whoever fixes the flake). SLOWDOWN (3) of them over alone too is a real slowdown: the rest fail without a rerun.
     if a.remeasure_later:  # the verdict first; the budget is the --remeasure step's to judge
         write_pending(a.remeasure_later, build, args, a.budget, [(d, n, known.get(n)) for d, n in slow], res)
         flakes = [n for n, (s, _) in res.items() if s == "flaky"]
@@ -777,25 +795,31 @@ def run_only(names, build, args, tests, a, root):
     return 1 if red else 0
 
 
-MAX_REMEASURE = 8
+SLOWDOWN = 3
 
 
-def remeasure(slow, run_alone, known, scale, budget, cap=MAX_REMEASURE):
+def remeasure(slow, run_alone, known, scale, budget, give_up=SLOWDOWN):
     """Over-budget tests [(seconds, name)] -> (still over, [(name, loaded s, alone s)] over budget under load only).
     run_alone(name) -> (status, seconds) runs ONE test once more with nothing else running. The limit alone is the same
-    as in the run (the budget, or 1.5x a known-slow test's seconds): no loosening. More than `cap` tests over budget is
-    a real slowdown, not one test's bad luck: none is rerun, all stay."""
-    if len(slow) > cap:
-        print(f"over budget: {len(slow)} tests (more than {cap}): a slowdown, not load; not rerun alone")
-        return list(slow), []
-    left, warned = list(slow), []
-    for d, n in slow:
+    as in the run (the budget, or 1.5x a known-slow test's seconds): no loosening. The furthest over its limit goes first;
+    once `give_up` tests are over alone too it is a real slowdown: the rest are not rerun and stay. (Until 12-22 more than
+    8 over budget was called a slowdown unmeasured: 12 runs in a day went red with 9 to 30 tests, five shards side by side.)"""
+    def limit_of(n):
+        return 1.5 * known[n] * scale if n in known else budget
+    left, warned, over_alone = list(slow), [], 0
+    order = sorted(slow, key=lambda t: t[0] / limit_of(t[1]), reverse=True)
+    for i, (d, n) in enumerate(order):
+        if over_alone >= give_up:
+            print(f"over budget: {over_alone} tests are over alone too: a slowdown, not load; {len(order) - i} more not rerun alone")
+            break
         s2, d2 = run_alone(n)
-        limit = 1.5 * known[n] * scale if n in known else budget
+        limit = limit_of(n)
         if s2 == "pass" and d2 <= limit:
             left.remove((d, n))
             warned.append((n, d, d2))
             print(f"::warning::over budget under load only: {n} {d:.1f} s in the run, {d2:.1f} s alone (not counted)")
+        elif s2 != "timeout":  # (out of time is "not measured", no proof of a slowdown)
+            over_alone += 1
     return left, warned
 
 
@@ -869,7 +893,7 @@ def self_test():
                 "ui_y | qa | 2026-11-18 |  | no task\nbad line\n")
     assert load_quarantine(f.name) == {"ui_x": ("qa-lean", "2026-11-18", "fix/x", "")}, load_quarantine(f.name)
     os.unlink(f.name)
-    # Over budget under load only: rerun alone, warned, a row written; still over alone fails; more than 3 = all fail.
+    # Over budget under load only: rerun alone, warned, a row written; still over alone fails; 3 over alone = the rest fail unmeasured.
     alone = {"unit_a": ("pass", 3.0), "unit_b": ("pass", 25.0), "ui_c": ("fail", 1.0)}
     ran = []
 
@@ -877,14 +901,24 @@ def self_test():
         ran.append(n)
         return alone[n]
     left, warned = remeasure([(20.9, "unit_a"), (30.0, "unit_b"), (22.0, "ui_c")], fake_alone, {}, 1.0, 20.0)
-    assert left == [(30.0, "unit_b"), (22.0, "ui_c")] and warned == [("unit_a", 20.9, 3.0)] and ran == ["unit_a", "unit_b", "ui_c"], (left, warned)
+    assert left == [(30.0, "unit_b"), (22.0, "ui_c")] and warned == [("unit_a", 20.9, 3.0)] and ran == ["unit_b", "ui_c", "unit_a"], (left, warned, ran)
     left, warned = remeasure([(21, "unit_a")], fake_alone, {"unit_a": 3.0}, 1.0, 20.0)  # known slow: limit 1.5 x 3 s = 4.5 s
     assert left == [] and warned == [("unit_a", 21, 3.0)]
     left, warned = remeasure([(21, "unit_a")], fake_alone, {"unit_a": 1.0}, 1.0, 20.0)  # alone 3.0 s: over 1.5 x 1 s
     assert left == [(21, "unit_a")] and not warned
     ran.clear()
-    nine = [(21.0, f"u{i}") for i in range(9)]
-    assert remeasure(nine, fake_alone, {}, 1.0, 20.0) == (nine, []) and not ran, "9 over budget: a slowdown, none rerun"
+    many = [(21.0 + i, f"u{i}") for i in range(30)]
+    alone.update({n: ("pass", 9.0) for _, n in many})
+    left, warned = remeasure(many, fake_alone, {}, 1.0, 20.0)
+    assert left == [] and len(warned) == 30, "30 over under load only: a busy machine, green"
+    alone["u4"] = ("pass", 20.5)
+    assert remeasure(many, fake_alone, {}, 1.0, 20.0)[0] == [(25.0, "u4")], "one real one among 30 is still red"
+    ran.clear()
+    alone.update({n: ("pass", 25.0) for _, n in many})
+    assert remeasure(many, fake_alone, {}, 1.0, 20.0) == (many, []) and ran == ["u29", "u28", "u27"], "a slowdown: 3 reruns, all red"
+    ran.clear()
+    alone.update({n: ("timeout", 0.0) for _, n in many})
+    assert remeasure(many, fake_alone, {}, 1.0, 20.0) == (many, []) and len(ran) == 30, "out of time is not a slowdown, and stays"
     with tempfile.TemporaryDirectory() as wd:
         tsv = os.path.join(wd, "budget-warnings.tsv")
         note_budget_warnings([("unit_a", 20.9, 3.04)], tsv, today="2026-12-12")  # (a fake clock: the date is given)
@@ -974,6 +1008,7 @@ def self_test():
         assert load_slow_list(os.path.join(d, "slow.txt")) == {"ui_bake": 40.0, "sculptforge_tests: lion": 50.5}
     self_test_two_steps()
     self_test_cases()
+    self_test_rerun_limit()
     assert parallel_jobs(["-j10"]) == 10 and parallel_jobs(["-C", "Release", "-j", "4"]) == 4 and parallel_jobs([]) == 1
     assert rerun_args(["-C", "Release", "-j", "4", "-L", "ui"]) == ["-C", "Release", "-j", "4"]
     assert rerun_args(["-j10", "-CRelease", "-R", "x"]) == ["-j10", "-CRelease"] and rerun_args(["-j"]) == ["-j"]
@@ -1022,6 +1057,19 @@ def self_test_two_steps():
             json.dump(left, open(pending, "w"))
             rc, said = run("--remeasure", pending)
             assert rc == 0 and "remeasure: 0 over budget" in said, (rc, said)
+            # Label timing: a red one is red at once (no rerun that could pass), a pass is never cached and shows its numbers.
+            timed = os.path.join(d, "timed")
+            os.makedirs(timed)
+            again = os.path.join(d, "again").replace("\\", "/")
+            once = f"import os, sys; print('on 80.0 ms'); n = os.path.exists('{again}'); open('{again}', 'w'); sys.exit(0 if n else 1)"
+            open(os.path.join(timed, "CTestTestfile.cmake"), "w").write(f'add_test(gate "{py}" "-c" [==[{once}]==])\n'
+                                                                        'set_tests_properties(gate PROPERTIES LABELS "nightly;timing")\n')
+            args = ("--build", timed, "--cache", os.path.join(d, "cache"), "--", "-L", "^timing$")
+            rc, said = run(*args)
+            assert rc == 1 and "FAILED: gate" in said and "rerunning" not in said and "flaky:" not in said, (rc, said)
+            for _ in range(2):
+                rc, said = run(*args)
+                assert rc == 0 and "on 80.0 ms" in said and "== 1 run, 0 cached" in said, (rc, said)
         finally:
             os.environ.pop("SF_BUDGET_WARNINGS", None)
             os.environ.update({k: v for k, v in saved.items() if v is not None})
@@ -1075,6 +1123,37 @@ sys.exit(1 if red else 0)
             for k in ("BAD", "CRASH", "LOOSE"):
                 os.environ.pop(k, None)
             os.environ.update({k: v for k, v in saved.items() if v is not None})
+
+
+def self_test_rerun_limit():
+    """A rerun that hangs ends at its limit with all it started, and the first failure stands."""
+    import contextlib
+    import io
+    global RERUN_FLOOR, RERUN_GRACE
+    entry = {"shard": {"timeout": None}, "short": {"timeout": 180.0}, "night": {"timeout": 3600.0}}
+    first = {"shard": ("fail", 74.0), "short": ("fail", 2.0), "night": ("fail", 3000.0)}
+    limits = [rerun_limit(n, entry, first, 4) for n in (["shard"], ["short"], ["night"], ["shard", "short"], ["shard"] * 40)]
+    assert limits == [960, 240, 3660, 960, 1860], limits
+    floor, grace = RERUN_FLOOR, RERUN_GRACE
+    saved = {k: os.environ.pop(k, None) for k in ("GITHUB_STEP_SUMMARY", "CI")}
+    with tempfile.TemporaryDirectory() as d:
+        ran, alive, py = (p.replace("\\", "/") for p in (os.path.join(d, "ran"), os.path.join(d, "alive"), sys.executable))
+        body = f"import os, time; again = os.path.exists('{ran}'); open('{ran}', 'w'); again or os._exit(9); time.sleep(8); open('{alive}', 'w')"
+        with open(os.path.join(d, "CTestTestfile.cmake"), "w") as f:
+            f.write(f'add_test(dead_driver "{py}" "-c" [==[{body}]==])\n')
+        said, t0 = io.StringIO(), time.monotonic()
+        try:
+            RERUN_FLOOR, RERUN_GRACE = 2, 0
+            with contextlib.redirect_stdout(said):
+                rc = run_tests(["--build", d, "--budget", "0"])
+        finally:
+            RERUN_FLOOR, RERUN_GRACE = floor, grace
+            os.environ.update({k: v for k, v in saved.items() if v is not None})
+        said = said.getvalue()
+        assert rc == 1 and "timed out on the rerun after 2 s, the first failure stands: (dead_driver)" in said, (rc, said)
+        assert "1 failed" in said and "flaky:" not in said, said
+        time.sleep(max(0.0, 12 - (time.monotonic() - t0)))
+        assert not os.path.exists(alive), "the timed-out rerun's process was left running"
 
 
 def disk_tmp():

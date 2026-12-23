@@ -38,6 +38,8 @@ kept by tree hash and base tree hash in the T0 runner's verdict log: a squash, a
 of the same tree on the same base reuses it (`SF_T0_FRESH=1` runs it again). Known flakes go in
 `tests/quarantine.txt` with an owner, a date and a follow-up task (optionally one case, `[monkey 1064]`: another case of
 the test still blocks, and every quarantined failure names its FAIL lines): they don't block until then, and block again after it.
+The rerun of failed tests has a time limit of its own (`rerun_limit` in `tools/test/run.py`): one that runs out is reported as `timed out on
+the rerun`, and the first failure stands.
 `tools/test/replay_selection.py RESULTS.tsv` (the T0 runner's log of past runs) replays past runs through a selection change before it lands.
 
 ## T0: what can this change break?
@@ -162,12 +164,14 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
   `third_party/`, `.github/`, `android/`, the GL/SDL/window/per-OS files of `src/app` and `src/render/GL.*`, `.mm` files. A diff line adding or
   removing `_WIN32`, `__APPLE__` or `__ANDROID__`, or a change list the compare API can't give (300+ files, an error), is full too.
   Not platform (`tools/ci/platform_filter.py`, `-`/`+` lines of the list; self-test `python3 -I tools/ci/platform_filter.py --self-test`): a `third_party/` licence, notice, readme, `.md`, `.txt` or `.json`
-  file that CMake doesn't name (`install(FILES ...)`, `file(READ ...)`, a folder glob), and a `CMakeLists.txt` diff whose every changed line is `sculptforge_ui_test(`, `add_test(`, `set_tests_properties(` or a `#` comment. The run says why (`::notice::full matrix: ...`).
+  file that CMake doesn't name (`install(FILES ...)`, `file(READ ...)`, a folder glob), and a `CMakeLists.txt` diff whose every changed line is `sculptforge_ui_test(`, `add_test(`, `set_tests_properties(` or a `#` comment; a further line of an `add_test(` / `set_tests_properties(` call counts too when the hunk shows the whole call, nothing in it or above it names a platform, and no `if()` open at that place in the base's `CMakeLists.txt` does. The run says why (`::notice::full matrix: ...`).
 - **Full** = Windows, macOS, ARM64, Linux x86_64, oldest Linux headers, VFX Reference Platform, Blender add-on. `vfxpy` (a PR that changes Python
   under `tests/`, `tools/`, `scripts/`) still runs the VFX legs on its own, as before.
 - **Concurrency**: a newer push cancels a branch's run, never main's: a main run that started finishes (the daily cut and `release.sh wait_run` read it, and a
   release bump reuses its parent's). GitHub keeps one waiting main run and replaces it by the newer sha, so in a burst of merges the first and the newest sha run.
-  The nightly has its own group.
+  The nightly has its own group. A push to main is compared with the last main commit whose run **passed** (`full_reuse.py --last-green`), not with the push
+  before it: that one's run may have been replaced or red, and a docs or site push on top would then be green without a test. A push that only changes
+  the hourly numbers (`website/stats/*.json`) starts no run.
 - **Tree reuse** (`tools/ci/full_reuse.py`, same rule as T0's reuse by code tree): a push to main or the nightly whose commit TREE equals the tree of an
   earlier successful `ci.yml` run whose jobs prove a whole full matrix passed (Windows 4/4, macOS, ARM64 2/2, Linux 2/2, oldest Linux, both VFX
   builds, Blender) runs nothing: the `Changes` job says `full matrix not run again: tree <hash> passed in full in run <id>`. `python3 tools/ci/full_reuse.py --sha <sha>`
@@ -315,7 +319,8 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   seconds). Over only under load prints `::warning::over budget under load only: test, loaded s, alone s` and adds a row
   (date, test, loaded s, alone s) to `~/Work/.sf/state/budget-warnings.tsv` (`--budget-warnings`,
   `$SF_BUDGET_WARNINGS`; written only where that folder exists) for whoever fixes that flake next. One re-run per test,
-  and more than 8 tests over budget in one run is a real slowdown: none is rerun, all fail. The limit alone is the
+  the furthest over its limit first; once 3 tests are over alone too it is a real slowdown: the rest fail without a
+  rerun. The limit alone is the
   budget itself, so the gate is no looser (0.16.8: one unit case ran 20.9 s against 20 s under load and the 60 min stage reran).
   **On ci.yml the remeasure is its own step.** Each test step gives its verdict first (`--remeasure-later FILE`: pass/fail,
   flake reruns, a `tests: N run, ...` line in the job summary) and lists its over-budget tests; the step "Test budget
@@ -371,6 +376,11 @@ Packages, ci.yml and nightly.yml run `ctest -LE ui` on machines with no GL displ
 (tools/ci/check_ui_labels.py; `--ref <branch>` checks another ref, `--self-test` runs its fixtures) reads the CMake files and names the file:line of each one without it.
 (fix/touch-pin-slider-drag 11-27: its UI tests passed on state only the hook fills, and it did nothing for users; the Alt+click text box
 guard, the hover rings and My Panel's neighbour test had the same fault.)
+
+The CY2026 / CY2027 VFX package jobs run the ctest Python tools on Python 3.9, which branch T0 does not. The T0 check `py39`
+(tools/ci/check_py39.py, under a second, stdlib only; also ctest `py39_syntax`) reads every tracked `.py` for what 3.9 refuses:
+newer syntax, `X | None` in an annotation Python evaluates without `from __future__ import annotations` (a TypeError, not a syntax
+error: 0.15.0 stage), and a short denylist of newer library names (known traps, not a compatibility proof). A file not run by a 3.9 job goes in its EXCLUDED with the reason.
 
 **Slop check** (tools/ci/slop_check.py, T0 `--build`, no build, seconds; `ctest -R slop_check` runs its fixtures). Looks at the branch's
 ADDED lines only and names file:line, the rule and why: a function that grew past 150 lines, a block of 10+ lines already in src/ or
@@ -511,6 +521,25 @@ all one colour; the picture goes to `--ui-out` as `FAIL-cell-*.png`. A failing c
   cache, floor-tier stroke benchmarks on the laptop (`SF_HW_SIMULATE=floor`, only at load < 2), and, only on request
   (`SF_NIGHTLY_WIN=1`: it opens a window on that desktop), an idle and calibration check on the Windows desktop
   (`win.sh`). Every other app run is offscreen (`SDL_VIDEO_DRIVER=offscreen`). The summary goes to `~/Work/.sf/nightly/<date>.md`.
+
+## Timing gate
+
+`timing_gate` (tools/test/timing_gate.py, label `timing`) runs the strict speed checks where a time means something: the
+maintainers' PC and a Mac of our own, with nothing beside them. Today: the Smooth fold step on/off, Smooth along the mirror plane, and Quad Remesh of a
+small mesh, each at the limit in its test. `scripts/release.sh --stage` runs it for the exact commit it stages, before anything is
+pushed, also when the full suite of the batch is reused. A hotfix skips it only when `hotfix_eligible.py` answers that its diff may skip the PC
+suite (no engine code); the stage prints that. By hand: `SF_PC_HOST=sfwin SF_NO_CACHE=1 ~/Work/.sf/pc.sh . -L '^timing$'`, on the Mac with
+`SF_NEED=os=macos` in place of `SF_PC_HOST=sfwin`.
+
+- **Red** = over the limit on a quiet machine: final. Fix the slowdown, never the limit. No rerun, no cache.
+- **NOT RUN** = other programs used more than 2 cores (Windows' own counter, so programs outside WSL count too), or the load could
+  not be read. That is no pass: on the PC the stage stops until it has run once. It waits 3 minutes for a quiet machine first, and
+  when the machine gets busy during a pass it waits for quiet and measures again, three passes at most.
+- **The Mac** (tools/release/mac_timing.sh) is there for a slowdown that shows on macOS alone. It runs beside the PC's part of the stage, in
+  a checkout of its own. Red stops the stage. Asleep, busy or not through when the PC is does not, but the stage says NOT RUN for it,
+  once more at its end, never green. Two stages in a row without a run wake the release owner.
+- It is registered only on those machines, so a hosted runner never runs or judges it.
+- A new strict speed check: add its test's name to `TESTS` there.
 
 ## Speculative CI
 

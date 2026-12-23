@@ -73,6 +73,14 @@ public:
     bool peek(const std::string& key, BrushToolSettings& out) const;
     // Save Brush Settings: `key` starts with `s` from now on (call save(path) to write the file).
     void store(const std::string& key, const BrushToolSettings& s);
+    // A picture alpha picked for `key` is kept for next time without Save Brush Settings: only the alpha choice and its
+    // options (Roll, angle, tiling...) go into
+    // the saved entry (the rest stays what was saved, else the shipped values), and it is the brush's own now. A built-in
+    // alpha is kept only to replace a picture alpha that was kept. True when the saved entry changed (then call save(path)).
+    bool storeAlpha(const std::string& key, const BrushToolSettings& live);
+    // Options changed after the pick (Roll switched on later) stay with the kept picture: only while `live` still has that
+    // picture. True when the saved entry changed (then call save(path)).
+    bool storeAlphaOptions(const std::string& key, const BrushToolSettings& live);
     // Reset Brush to Default: forgets `key`'s session and saved values; returns the shipped ones.
     BrushToolSettings reset(const std::string& key);
     // The Vector Displacement brush stamps with DragRect; grab brushes (Move, the Kelvinlet grab / twist / scale,
