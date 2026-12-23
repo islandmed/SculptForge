@@ -308,6 +308,20 @@ TEST(uv_pack_options_defaults) {
     CHECK(o.firstTile == 1001);
 }
 
+TEST(uv_pack_options_explicit_overrides) {
+    Document doc;
+
+    const UvPackOptions o = uvPackOptions(doc, {
+        {"rotate", false},
+        {"equal_density", false},
+        {"resolution", 1024.0}
+    });
+
+    CHECK(!o.rotate);
+    CHECK(!o.equalDensity);
+    CHECK(o.resolution == 1024);
+}
+
 TEST(uv_pack_options_margin_limits) {
     Document doc;
 
