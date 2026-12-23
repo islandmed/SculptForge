@@ -122,7 +122,18 @@ bool carryCurve(Document& doc, int i, int k) {
         bool turns = false;
         for (int c = 0; c < 3; ++c)
             for (int r = 0; r < 3; ++r) turns = turns || std::abs(turn[c][r] / size - (c == r ? 1.0f : 0.0f)) > 1e-5f;
-        if (turns) {
+        // (Rope and braid lay their strands from the line's own frame, not from `up`: how far that frame is from the turned
+        // one goes into the roll, below.)
+        const bool strands = turns && (s.profile == TubeShape::Profile::Rope || s.profile == TubeShape::Profile::Braid);
+        const auto startFrame = [](const TubeShape& shape, vec3& tangent) {
+            const std::vector<TubeSample> line = tubeCenterline(shape, tubeEdgeLength(shape));
+            if (line.empty()) return vec3(0.0f);
+            tangent = line[0].tangent;
+            return tubeFrames(line, vec3(0.0f))[0];
+        };
+        vec3 tangent(0.0f);
+        const vec3 wasFrame = strands ? turn * startFrame(s, tangent) : vec3(0.0f);
+        if (turns && !strands) {
             vec3 up = s.up;
             if (glm::length(up) == 0.0f) { // automatic: the direction it chose where it was turns along
                 const std::vector<TubeSample> line = tubeCenterline(s, tubeEdgeLength(s));
@@ -140,6 +151,10 @@ bool carryCurve(Document& doc, int i, int k) {
         }
         s.edge *= size;
         if (det < 0.0f) s.roll = -s.roll, s.twist = -s.twist, s.spin = -s.spin;
+        if (strands && glm::length(wasFrame) > 0.0f) {
+            const vec3 n = startFrame(s, tangent), b = glm::cross(tangent, n);
+            s.roll += std::atan2(glm::dot(wasFrame, b), glm::dot(wasFrame, n)) * 180.0f / 3.14159265358979f;
+        }
         s.placedLinear = to.linear;
         s.placedOrigin = to.origin;
         Mesh wire = tubeMesh(s);
@@ -239,8 +254,20 @@ CommandResult tubeEditCurve(Document& doc, int i) {
     if (!isKeptCurve(doc, k)) return {false, "Edit curve: the kept curve is gone"};
     UndoBatchScope batch;
     std::string note;
-    bool relinked = false;
+    bool relinked = false, onlyMoved = false;
     if (movedAway(doc, i, k)) {
+        { // Sculpted, or only moved? The old sweep, taken along by the same move, says. (A sweep of the carried curve
+          // can start a rope's thin strands at another corner, which is not sculpting.)
+            const TubeShape& was = doc.partMesh(k).tube;
+            const PartFrame& to = doc.partMesh(i).frame;
+            if (std::abs(glm::determinant(was.placedLinear)) > 1e-12f) {
+                Mesh expect = sweepFrom(was, link, false);
+                const glm::mat3 turn = to.linear * glm::inverse(was.placedLinear);
+                const vec3 shift = to.origin - turn * was.placedOrigin;
+                for (vec3& v : expect.positions) v = turn * v + shift;
+                onlyMoved = sameSurface(doc.partMesh(i), expect);
+            }
+        }
         const int owner = tubeSourceTubeOf(doc, k);
         if (owner != i) { // a moved copy of the tube: it gets a curve of its own, and the first tube keeps this one
             const uint32_t tubeId = doc.parts[size_t(i)].id;
@@ -262,7 +289,7 @@ CommandResult tubeEditCurve(Document& doc, int i) {
     if (!current) {
         Mesh fresh = sweepFrom(doc.partMesh(k).tube, link, false);
         if (fresh.triangleCount() == 0) return {false, "Edit curve: too long or too fine to sweep; fewer points or a thicker radius"};
-        const bool sculpted = doc.partMesh(i).tubeSource.meshHash != builtHash(doc.partMesh(i)) && !sameSurface(doc.partMesh(i), fresh);
+        const bool sculpted = !onlyMoved && doc.partMesh(i).tubeSource.meshHash != builtHash(doc.partMesh(i)) && !sameSurface(doc.partMesh(i), fresh);
         seal(fresh, link, fp);
         fresh.frame = doc.partMesh(i).frame;
         withActive(doc, i, [&] {

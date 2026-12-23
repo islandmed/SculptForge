@@ -358,7 +358,7 @@ TEST(tube_source_invariant_edit_curve_leaves_a_moved_tube_where_it_is) {
         const char* key;
         const char* value;
     };
-    for (const char* profile : {"round", "square"})
+    for (const char* profile : {"round", "square", "rope", "braid"})
         for (const Move move : {Move{"translate", "0.5,2,-1"}, Move{"rotate", "20,35,90"}, Move{"scale", "2,2,2"}}) {
             Document doc;
             CommandRegistry reg;
@@ -374,6 +374,18 @@ TEST(tube_source_invariant_edit_curve_leaves_a_moved_tube_where_it_is) {
             CHECK(reg.execute(doc, "tube_edit_curve", {{"part", std::string("T")}}).ok);
             CHECK(nearPositions(doc.partMesh(doc.findPart("T")), moved, 2e-3f));
             CHECK(glm::distance(doc.mesh.tube.points[0].position, first) > 0.05f); // the curve went along
+            // The curve alone sweeps the shape where it is now: a rope's strands turn with it. (Each strand's round outline
+            // may start at another corner, so every vertex has one close by rather than in the same place.)
+            TubeShape carried = doc.mesh.tube;
+            carried.curve = false;
+            const Mesh again = tubeMesh(carried);
+            float worst = 0.0f;
+            for (const vec3& p : moved.positions) {
+                float best = 1e9f;
+                for (const vec3& q : again.positions) best = std::min(best, glm::distance(p, q));
+                worst = std::max(worst, best);
+            }
+            CHECK(again.positions.size() == moved.positions.size() && worst < 0.25f * carried.points[0].radius); // (strands left unturned are 0.4 of it away)
             // The curve edits the tube where it is now: its far end stays put when the first point is dragged.
             CHECK(reg.execute(doc, "tube_set_point", {{"index", 0.0}, {"radius", doc.mesh.tube.points[0].radius * 1.5f}}).ok);
             const Mesh& after = doc.partMesh(doc.findPart("T"));
@@ -425,6 +437,26 @@ TEST(tube_source_a_moved_copy_leaves_the_first_tubes_curve_alone) {
     CHECK(reg.execute(doc, "tube_edit_curve", {{"part", copyName}}).ok);
     CHECK(glm::distance(doc.mesh.tube.points[0].position, vec3(0, 3, 0)) < 1e-4f);
     CHECK(doc.partMesh(doc.findPart(copyName)).tubeSource.curve != doc.partMesh(doc.findPart("T")).tubeSource.curve);
+}
+
+// Invariant: moving a copy is not sculpting it, whatever its profile; a brush stroke on it is.
+TEST(tube_source_invariant_edit_curve_on_a_turned_copy_warns_only_about_sculpting) {
+    for (const char* profile : {"round", "rope", "braid"})
+        for (const bool sculpt : {false, true}) {
+            Document doc;
+            CommandRegistry reg;
+            addTube(doc, reg, "0,0,0 1,1,0 2,0,0 3,1,0", "T");
+            CHECK(reg.execute(doc, "tube_set", {{"profile", std::string(profile)}}).ok);
+            CHECK(reg.execute(doc, "tube_bake").ok);
+            doc.selectPart(doc.findPart("T"));
+            CHECK(reg.execute(doc, "part_duplicate").ok);
+            const std::string copy = doc.parts[size_t(doc.activePart)].name;
+            CHECK(reg.execute(doc, "transform", {{"rotate", std::string("20,35,90")}, {"masked", false}}).ok);
+            if (sculpt) doc.mesh.positions[0] += vec3(0.2f, 0.0f, 0.0f);
+            const CommandResult r = reg.execute(doc, "tube_edit_curve", {{"part", copy}});
+            CHECK(r.ok);
+            CHECK((r.message.find("sculpting") != std::string::npos) == sculpt);
+        }
 }
 
 // Invariant: a limb anywhere along the drawn line is found, and a line that crosses nothing makes nothing.
