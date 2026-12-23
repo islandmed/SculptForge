@@ -58,6 +58,42 @@ std::string gridNote(const UvPackResult& p, const UvPackOptions& o) {
            " tiles used: the largest island limits the scale; Pack at Density fills more. ";
 }
 
+// uv_unwrap all_parts: each Part whole, into its own UVs, all of it one undo step.
+CommandResult unwrapAllParts(Document& doc, const Args& a) {
+    UvUnwrapOptions o;
+    if (a.contains("method") && !parseUvUnwrapMethod(argString(a, "method"), o.method))
+        return {false, "method must be isometric, conformal, facegroups, planar, unfold or auto"};
+    const std::vector<int> targets = uvPartsToUnwrap(doc, argBool(a, "redo", false));
+    if (targets.empty()) return {false, "Every Part has UVs already (redo=true unwraps them again)"};
+    const uint32_t back = doc.parts[size_t(doc.activePart)].id;
+    const UvUnwrapMethod method = o.method;
+    int done = 0;
+    std::string failed;
+    UndoBatchScope batch(true);
+    for (int i : targets) {
+        doc.selectPart(i);
+        Mesh& m = doc.mesh;
+        o.method = method == UvUnwrapMethod::Unfold && !m.hasUvs() ? UvUnwrapMethod::Isometric : method;
+        o.resolution = resolutionArg(doc, a);
+        o.iterations = std::clamp(int(argNumber(a, "iterations", 10)), 0, 100);
+        o.packing = uvPackOptions(doc, a);
+        o.pack = argBool(a, "pack", o.method != UvUnwrapMethod::Unfold);
+        UvUnwrapResult r;
+        std::string err;
+        if (!uvUnwrap(m, o, r, err)) {
+            failed += "; " + doc.parts[size_t(i)].name + ": " + err;
+            continue;
+        }
+        UvEditStep edit(doc, "Unwrap all Parts", argBool(a, "keep_texture", true));
+        m.uvs = std::move(r.uvs);
+        edit.commit();
+        ++done;
+    }
+    doc.selectPart(doc.partIndex(back));
+    if (done) uvAnchorBatch(doc, batch.id(), "Unwrap all Parts");
+    return {done > 0, "Unwrapped " + std::to_string(done) + (done == 1 ? " Part (" : " Parts (") + uvUnwrapMethodLabel(method) + ")" + failed};
+}
+
 } // namespace
 
 UvPackOptions uvPackOptions(const Document& doc, const Args& a) {
@@ -114,6 +150,29 @@ std::string UvEditStep::commit() {
     return note;
 }
 
+std::vector<int> uvPartsToUnwrap(const Document& doc, bool redo) {
+    std::vector<int> out;
+    std::vector<uint32_t> seen;
+    for (int i = 0; i < doc.partCount(); ++i) {
+        const Mesh& m = doc.partMesh(i);
+        if (m.triangleCount() == 0 || (!redo && m.hasUvs())) continue;
+        if (std::find(seen.begin(), seen.end(), doc.meshKey(i)) != seen.end()) continue;
+        seen.push_back(doc.meshKey(i));
+        out.push_back(i);
+    }
+    return out;
+}
+
+void uvAnchorBatch(Document& doc, uint64_t batch, const std::string& label) {
+    if (doc.undo.canUndo() && doc.undo.undoStep(0)->batch == batch) return;
+    UndoRecord r;
+    r.label = label;
+    r.uv = UvUndo::capture(doc.mesh);
+    r.uv->commit(doc.mesh);
+    UndoBatchScope scope(true);
+    doc.undo.push(std::move(r));
+}
+
 std::string uvInfoText(const Mesh& m, int resolution) {
     if (!m.hasUvs()) {
         const size_t seams = uvSeamCount(m);
@@ -159,8 +218,11 @@ void registerUvCommands(CommandRegistry& reg) {
               {"rotate", T::Bool, "Turn islands to fit better when packing (default true)", false},
               {"density", T::Number, "Pack at exactly this texel density (texels per unit; uses as many tiles as needed)", false},
               {"pack", T::Bool, "Pack the result (default true; false fits each island where its old UVs were)", false},
-              {"keep_texture", T::Bool, "Move a painted texture onto the new UVs (default true)", false}},
+              {"keep_texture", T::Bool, "Move a painted texture onto the new UVs (default true)", false},
+              {"all_parts", T::Bool, "Unwrap every Part without UVs, whole, as one undo step (hidden Parts too)", false},
+              {"redo", T::Bool, "With all_parts: redo the Parts that have UVs too (default false)", false}},
              [](Document& doc, const Args& a) -> CommandResult {
+                 if (argBool(a, "all_parts", false)) return unwrapAllParts(doc, a);
                  Mesh& m = doc.mesh;
                  if (m.triangleCount() == 0) return {false, "There is no mesh to unwrap"};
                  UvUnwrapOptions o;

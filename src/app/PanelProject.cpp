@@ -242,6 +242,8 @@ void App::initProject() {
         quickTourDone_ = prefs["quick_tour_done"].asBool(false);
         uiPrefs_.confirmSubdivide = prefs["confirm_subdivide"].asBool(uiPrefs_.confirmSubdivide); // (Don't ask again)
         uiPrefs_.confirmRemeshLevels = prefs["confirm_remesh_levels"].asBool(uiPrefs_.confirmRemeshLevels);
+        uiPrefs_.confirmPartDelete = prefs["confirm_part_delete"].asBool(uiPrefs_.confirmPartDelete);
+        uiPrefs_.confirmPartMerge = prefs["confirm_part_merge"].asBool(uiPrefs_.confirmPartMerge);
         recentColors_.clear();
         for (const auto& c : prefs["recent_colors"].items()) {
             if (recentColors_.size() >= kRecentColorsMax || !c.isArray()) break;
@@ -447,6 +449,8 @@ void App::saveProjectPrefs() {
     prefs.set("quick_tour_done", quickTourDone_);
     prefs.set("confirm_subdivide", uiPrefs_.confirmSubdivide);
     prefs.set("confirm_remesh_levels", uiPrefs_.confirmRemeshLevels);
+    prefs.set("confirm_part_delete", uiPrefs_.confirmPartDelete);
+    prefs.set("confirm_part_merge", uiPrefs_.confirmPartMerge);
     Json colours = Json::array(); // the left shelf's recent colours, newest first
     for (const glm::vec3& c : recentColors_) colours.push(vec3Json(c));
     prefs.set("recent_colors", std::move(colours));

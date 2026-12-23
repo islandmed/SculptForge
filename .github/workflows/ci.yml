@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['website/stats/*.json'] # the hourly numbers: no run, so they can't take a landing's place in the queue either
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   schedule:
@@ -51,7 +52,7 @@ concurrency:
 # Runners: repository variables SF_RUNNER_LINUX, SF_RUNNER_LINUX_ARM, SF_RUNNER_MAC, SF_RUNNER_WIN name other runners
 # for the build and test jobs (unset: GitHub's standard ones); the jobs that read the repository's change list stay on
 # GitHub's runners. No job here gets a secret.
-# The release packages are built by packages.yml (on pushes to main), the Flatpak check for pull requests is flatpak.yml.
+# The release packages are built by packages.yml (on pushes to staging, nightly on main), the Flatpak check for pull requests is flatpak.yml.
 
 jobs:
   # Site-lane changes (every file on tools/ci/site_lane.txt) skip the build and test jobs on every event, the merge
@@ -103,6 +104,12 @@ jobs:
         run: |
           base=$BASE
           [ "$EVENT" = push ] && base=$BEFORE
+          # Main: everything since the last main commit whose run passed. The push before may be untested (its waiting run was replaced by this
+          # one) or red, and a docs or site push on top of it would pass without a test. No answer: no base, everything runs.
+          if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            base=$(python3 -I tools/ci/full_reuse.py --last-green) || base=""
+            echo "::notice::compared with ${base:-nothing (no passed run found): everything runs}"
+          fi
           code=true
           # A dispatch (the merge queue's staging batch, scripts/merge-queue.sh) is diffed against main.
           [ "$EVENT" = workflow_dispatch ] && base=main
@@ -213,15 +220,11 @@ jobs:
             done
           fi
           # A release bump (scripts/release.sh step bump: only version lines, notes, docs, site; checked line by line by
-          # tools/release/paperwork_only.py) on top of a main commit whose CI passed: that result stands for it.
-          if [ "$code" = true ] && [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ] && [ -f tools/release/paperwork_only.py ] &&
-             python3 tools/release/paperwork_only.py "$BEFORE" "$HEAD"; then
-            id=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$BEFORE&event=push&branch=main&status=success&per_page=5" \
-              --jq '[.workflow_runs[] | select(.head_sha == "'"$BEFORE"'" and .path == ".github/workflows/ci.yml")][0].id // empty')
-            if [ -n "$id" ]; then
-              echo "::notice::only release paperwork since $BEFORE, whose CI passed (run $id): reused"
-              code=false
-            fi
+          # tools/release/paperwork_only.py) on top of a main commit whose CI passed ($base): that result stands for it.
+          if [ "$code" = true ] && [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ] && [ -n "$base" ] && [ -f tools/release/paperwork_only.py ] &&
+             python3 tools/release/paperwork_only.py "$base" "$HEAD"; then
+            echo "::notice::only release paperwork since $base, whose CI passed: reused"
+            code=false
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
       # The stage reuses T0 (tools/ci/t0_reuse.py): when this commit's TREE is the tree of a recent green FULL T0 run (t0.yml, artifact

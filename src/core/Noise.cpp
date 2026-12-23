@@ -91,6 +91,7 @@ std::shared_ptr<const BrushAlpha> loadPatternAlpha(const std::string& name, std:
     } else if (!BrushAlpha::builtin(name, a)) {
         error = "Noise: no built-in alpha named '" + name + "'";
     }
+    BrushAlpha::finishCreature(a, true); // (a built-in still being made: wait for the full one)
     if (error.empty() && a.empty()) // (Round: no pattern to tile, the noise would be flat)
         error = "Noise: the alpha '" + a.name + "' has no pattern to tile: pick a patterned alpha";
     if (!error.empty()) return nullptr;

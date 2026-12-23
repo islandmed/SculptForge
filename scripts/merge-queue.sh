@@ -21,7 +21,7 @@
 #                                           When the commit's TREE is the tree of a green full T0 (t0.yml), staging's CI skips
 #                                           its Linux x86_64 test shards and the output says "T0: reused T0 <run> for tree ...".
 #                                           The release packages (packages.yml) are built on the push to staging,
-#                                           beside CI; main's Packages run reuses them, and a release batch that
+#                                           beside CI (a push to main builds none), and a release batch that
 #                                           carries the bump (scripts/release.sh X.Y.Z --stage) gets the packages
 #                                           the release promotes (only a push's run counts: tools/release/staged_run.py).
 #   scripts/merge-queue.sh staging --hotfix [--with CMD] [REF]   a hotfix (scripts/release.sh X.Y.Z --stage --hotfix): REF is a
@@ -270,6 +270,12 @@ land_staging() { # land_staging [--hotfix] [--with CMD] [REF]
     fi
     t0=$(date +%s)
     say "staging ${sha:0:8} ($(git log -1 --format=%s "$sha" | cut -c1-60)) on main $(git rev-parse --short origin/main)"
+    # release.sh --stage exports before_staging_push: input's go is used up here, after every check that can still stop the push.
+    if declare -F before_staging_push >/dev/null; then
+        before_staging_push "$sha" || die "nothing was pushed: ${sha:0:8} has no go from input, or it could not be written down (above)"
+        # Not for what runs from here on: a suite in --with tests this script, and would ask the real go folder about its made-up commits.
+        unset -f before_staging_push go_use go_unused go_last go_refuse; unset BATCH_GO
+    fi
     git push -q --force origin "$sha:refs/heads/staging"
     git fetch -q origin staging
     # The push itself starts Packages on staging (packages.yml on: push). Not waited for: a red Packages run doesn't

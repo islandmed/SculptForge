@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ai/VideoEncoder.h"
 
+#include "ai/MfLoad.h"
+
 #include "core/FileReplace.h"
 
 #include <atomic>
@@ -73,6 +75,7 @@ std::string VideoEncoder::notFoundMessage(const std::string& what) {
 #if defined(_WIN32)
     m += "Install it (in PowerShell: winget install -e --id Gyan.FFmpeg), or pick an ffmpeg.exe you already have (Export "
          "timelapse shows how), then export again. Or set SCULPTFORGE_FFMPEG to the path of ffmpeg.exe.";
+    if (!mediaFoundationPresent()) m += " An MP4 also works once Windows' Media Feature Pack is added (\"N\" editions).";
 #elif defined(__APPLE__)
     m += "Install it (in Terminal: brew install ffmpeg), or pick an ffmpeg you already have (Export timelapse shows how), "
          "then export again. Or set SCULPTFORGE_FFMPEG to its path.";
