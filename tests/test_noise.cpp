@@ -8,6 +8,7 @@
 #include "GeomInvariants.h"
 #include "TestHarness.h"
 
+#include "core/AlphaCatalog.h"
 #include "core/BrushAlpha.h"
 #include "core/Commands.h"
 #include "core/Json.h"
@@ -447,4 +448,55 @@ TEST(noise_through_uvs_invariant_on_a_dense_sphere) {
     CHECK(bad == 0);
     CHECK(flipped == 0);
     CHECK(nearCut <= away * 1.5f);
+}
+
+// The Noise window's first group: only alphas that repeat on every side, so tiling them draws no grid.
+TEST(noise_seamless_alphas_tile_without_a_grid) {
+    const auto list = noiseSeamlessAlphas();
+    size_t seamless = 0;
+    for (const CatalogAlpha& c : alphaCatalog()) seamless += c.tiling == AlphaTiling::Seamless;
+    CHECK(list.size() == seamless);
+    for (const CatalogAlpha* c : list) CHECK(c->tiling == AlphaTiling::Seamless);
+
+    // Each family's first by name: the step across the seam is no bigger than the steps inside.
+    const char* family = "";
+    for (const CatalogAlpha* c : list) {
+        if (std::string_view(family) == c->family) continue;
+        family = c->family;
+        NoiseSettings s = settings(NoiseType::Alpha);
+        s.alpha = c->name;
+        const NoiseField f(s, AABB{vec3(-1.0f), vec3(1.0f)});
+        CHECK(f.ok());
+        if (!f.ok()) continue;
+        const BrushAlpha& a = *f.alpha();
+        const int n = a.width;
+        auto at = [&](int x, int y) { return double(a.values[size_t(y) * size_t(n) + size_t(x)]); };
+        double rowMax = 1e-9, colMax = 1e-9, rowWrap = 0.0, colWrap = 0.0;
+        for (int k = 0; k < n; ++k) {
+            double r = 0.0, col = 0.0;
+            for (int i = 0; i < n; ++i) r += std::abs(at(i, (k + 1) % n) - at(i, k)), col += std::abs(at((k + 1) % n, i) - at(k, i));
+            if (k + 1 < n) rowMax = std::max(rowMax, r), colMax = std::max(colMax, col);
+            else rowWrap = r, colWrap = col;
+        }
+        CHECK(rowWrap <= 1.15 * rowMax);
+        CHECK(colWrap <= 1.15 * colMax);
+    }
+}
+
+// What the first pick costs the thread that waits for the full alpha (the preview doesn't: it shows the tile).
+TEST(noise_alpha_preview_does_not_wait) {
+    const CatalogAlpha* c = noiseSeamlessAlphas().back();
+    NoiseSettings s = settings(NoiseType::Alpha);
+    s.alpha = c->name;
+    BrushAlpha::setDeferCreature(true);
+    const auto t0 = std::chrono::steady_clock::now();
+    const NoiseField f(s, AABB{vec3(-1.0f), vec3(1.0f)}, nullptr, false);
+    const double tile = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    BrushAlpha::setDeferCreature(false);
+    CHECK(f.ok());
+    BrushAlpha full;
+    const auto t1 = std::chrono::steady_clock::now();
+    CHECK(BrushAlpha::builtin(c->name, full));
+    std::printf("  %s: tile %.1f ms, full %.1f ms more\n", c->name, tile,
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count());
 }

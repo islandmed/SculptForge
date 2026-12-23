@@ -63,20 +63,27 @@ PressurePoints noiseCurveFromText(const std::string& text);
 
 // The commands' noise parameters (type, scale, strength, detail, seed, mask_magnify, symmetric, curve, alpha,
 // through_uvs).
-// The alpha a pattern tiles: a built-in's name or an image file's path. Null + `error` when it can't be used.
-std::shared_ptr<const BrushAlpha> loadPatternAlpha(const std::string& name, std::string& error);
+// The alpha a pattern tiles: a built-in's name or an image file's path. Null + `error` when it can't be used. `wait`
+// false: a built-in still being made comes as its tile (pending), as in NoiseField.
+std::shared_ptr<const BrushAlpha> loadPatternAlpha(const std::string& name, std::string& error, bool wait = true);
 // The alpha at (u, v), repeated both ways (bilinear; v down, as in the image).
 float alphaWrapped(const BrushAlpha& a, float u, float v);
 // Its average value.
 float alphaMean(const BrushAlpha& a);
 std::vector<ParamSpec> noiseParams();
 
+struct CatalogAlpha;
+// The catalogue's alphas that repeat on every side (core/AlphaCatalog.h), family by family: the ones that tile without
+// a grid, so the Noise window lists them first.
+std::vector<const CatalogAlpha*> noiseSeamlessAlphas();
+
 // Settings made ready for one Part: sizes in its units, the alpha loaded.
 class NoiseField {
 public:
     // `bounds`: the Part's. False `ok()` with `error` set when an alpha can't be loaded. `alpha`: the Alpha type's
-    // alpha already loaded (the preview keeps it while the settings change), else it is loaded here.
-    NoiseField(const NoiseSettings& s, const AABB& bounds, std::shared_ptr<const BrushAlpha> alpha = nullptr);
+    // alpha already loaded (the preview keeps it while the settings change), else it is loaded here. `wait` false (the
+    // preview): a built-in still being made comes as its tile (alpha()->pending) rather than holding the caller.
+    NoiseField(const NoiseSettings& s, const AABB& bounds, std::shared_ptr<const BrushAlpha> alpha = nullptr, bool wait = true);
     bool ok() const { return error.empty(); }
     std::string error;
     // Through UVs: reads the Part's UVs (call before the values; false + `error` without UVs).

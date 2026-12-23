@@ -482,7 +482,7 @@ watch it on the model. Nothing changes until **Apply**: the preview is not an un
 | **Bumps** | Soft rolling bumps. |
 | **Ridges** | Sharp creases between soft hollows: wrinkles, veins, cracked earth. |
 | **Cells** | Rounded cells: pebbles, scales, hammered metal (a negative **Strength** turns them into dents). |
-| **Alpha** | An alpha tiled over the surface from three sides, so no side stretches: a built-in pattern, or **The brush's alpha** (load an image as the brush's alpha to use your own). |
+| **Alpha** | An alpha tiled over the surface from three sides, so no side stretches: a built-in pattern, or **The brush's alpha** (load an image as the brush's alpha to use your own). The list starts with the alphas that repeat on every side, by family, with a search box; the older **Stamps** below show their edges as a grid when tiled. |
 
 **Through UVs** (Alpha only, on a Part with UVs) tiles the alpha along the Part's UVs instead of from three sides, so
 the pattern follows your layout. Island borders are joined by the edges they share: near a cut the two sides are

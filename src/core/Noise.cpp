@@ -4,6 +4,7 @@
 // Surface noise (core/Noise.h).
 #include "core/Noise.h"
 
+#include "core/AlphaCatalog.h"
 #include "core/BrushAlpha.h"
 #include "core/Deform.h"
 #include "core/Json.h"
@@ -78,7 +79,7 @@ float alphaMean(const BrushAlpha& a) {
     return a.values.empty() ? 0.5f : float(sum / double(a.values.size()));
 }
 
-std::shared_ptr<const BrushAlpha> loadPatternAlpha(const std::string& name, std::string& error) {
+std::shared_ptr<const BrushAlpha> loadPatternAlpha(const std::string& name, std::string& error, bool wait) {
     BrushAlpha a;
     // (a name can come from a project file: never a network share)
     if (name.rfind("//", 0) == 0 || name.rfind("\\\\", 0) == 0) {
@@ -91,7 +92,7 @@ std::shared_ptr<const BrushAlpha> loadPatternAlpha(const std::string& name, std:
     } else if (!BrushAlpha::builtin(name, a)) {
         error = "Noise: no built-in alpha named '" + name + "'";
     }
-    BrushAlpha::finishCreature(a, true); // (a built-in still being made: wait for the full one)
+    if (wait) BrushAlpha::finishCreature(a, true); // (a built-in still being made: wait for the full one)
     if (error.empty() && a.empty()) // (Round: no pattern to tile, the noise would be flat)
         error = "Noise: the alpha '" + a.name + "' has no pattern to tile: pick a patterned alpha";
     if (!error.empty()) return nullptr;
@@ -250,13 +251,21 @@ std::vector<ParamSpec> noiseParams() {
     };
 }
 
-NoiseField::NoiseField(const NoiseSettings& s, const AABB& bounds, std::shared_ptr<const BrushAlpha> alpha)
+std::vector<const CatalogAlpha*> noiseSeamlessAlphas() {
+    std::vector<const CatalogAlpha*> out;
+    for (const char* family : alphaFamilies())
+        for (const CatalogAlpha& c : alphaCatalog())
+            if (c.tiling == AlphaTiling::Seamless && std::string_view(c.family) == family) out.push_back(&c);
+    return out;
+}
+
+NoiseField::NoiseField(const NoiseSettings& s, const AABB& bounds, std::shared_ptr<const BrushAlpha> alpha, bool wait)
     : settings(s), alpha_(std::move(alpha)) {
     const float diag = std::max(glm::length(bounds.extent()), 1e-6f);
     amplitude = s.strength * 0.01f * diag;
     frequency = s.scale / diag;
     magnify = s.maskMagnify;
-    if (s.type == NoiseType::Alpha && !alpha_) alpha_ = loadPatternAlpha(s.alpha, error);
+    if (s.type == NoiseType::Alpha && !alpha_) alpha_ = loadPatternAlpha(s.alpha, error, wait);
 }
 
 bool NoiseField::bindMesh(const Mesh& m) {

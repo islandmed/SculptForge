@@ -184,7 +184,9 @@ TEST(forgespheres_commands_and_undo) {
     CHECK(reg.execute(doc, "forgesphere_preview").ok && !doc.mesh.forgespherePreview);
 
     // Make Mesh: a new sculptable Part below, the Forge Sphere Part hidden and kept.
+    doc.activePartInfo().litsphere = 3; // (a material of its own: the mesh made from it keeps it, the Forge Sphere Part kept or not)
     CHECK(reg.execute(doc, "forgesphere_make_mesh", {{"resolution", 48.0}}).ok);
+    CHECK(doc.activePartInfo().litsphere == 3);
     CHECK(doc.partCount() == 3 && doc.activePart == 2 && doc.parts[2].name == "Forge Sphere Mesh");
     CHECK(doc.mesh.forgespheres.empty() && watertight(doc.mesh));
     CHECK(!doc.parts[1].visible && doc.partMesh(1).forgespheres.size() == 4);
@@ -192,6 +194,7 @@ TEST(forgespheres_commands_and_undo) {
     // keep=false replaces the Forge Sphere Part.
     doc.selectPart(1);
     CHECK(reg.execute(doc, "forgesphere_make_mesh", {{"resolution", 32.0}, {"keep", false}}).ok);
+    CHECK(doc.activePartInfo().litsphere == 3);
     CHECK(doc.partCount() == 3 && doc.parts[doc.activePart].name == "Forge Sphere Mesh 2");
     for (int i = 0; i < doc.partCount(); ++i) CHECK(doc.partMesh(i).forgespheres.empty());
 }
