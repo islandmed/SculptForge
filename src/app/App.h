@@ -4134,6 +4134,7 @@ public:
     // (Ctrl+L). The preferences, shortcuts and radial menus save themselves (autosavePrefs, #117).
     void saveLayout();
     void savePrefsNow(); // config.store: write them at once
+    void restartBrushSettingsForTest(); // the UI test step `restart_brushes`: brush-settings.json read again, the session's values gone
     void restartPrefsForTest(const std::string& uiJson = {}); // the UI test step `restart`: save, back to the defaults, read ui.json again
     void restoreStandardUi();
     // Revert / Reset run at the top of the next frame (applyPendingLayoutOp, Shell.cpp), never inside the palette that
@@ -4767,6 +4768,8 @@ public:
     bool thumbnailLook(const std::string& key, BrushToolSettings& out) const;
     void applyBrushSettings(const BrushToolSettings& s);
     void saveBrushSettings();  // Brush > Save Brush Settings
+    void keepAlphaOptions();
+    void keepPickedAlpha();    // a picture alpha picked is kept for this brush at once (no Save Brush Settings needed)
     void resetBrushSettings(); // Brush > Reset Brush to Default
     void setShareBrushSize(bool on);
     const BrushSettingsStore& brushSettingsStore() const { return brushSettings_; }
