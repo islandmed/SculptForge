@@ -375,9 +375,8 @@ void App::registerAlphaPoolCommand() {
                                return {false, err};
                            alphaPool_ = (alphaPool_ ? alphaPool_ : std::make_shared<const AlphaPool>())->with(std::move(alpha));
                        } else if (const std::string name = argString(a, "name"); !name.empty()) {
-                           BrushAlpha alpha; // (a Creature Skin one at the pool's size, not its 2048 px)
-                           const bool creature = !BrushAlpha::builtinGroup(name).empty();
-                           if (!(creature ? BrushAlpha::builtinAt(name, AlphaPool::kSide, alpha) : BrushAlpha::builtin(name, alpha)))
+                           BrushAlpha alpha; // (a Creature Skin or catalogue one at the pool's size)
+                           if (!(BrushAlpha::isLarge(name) ? BrushAlpha::builtinAt(name, AlphaPool::kSide, alpha) : BrushAlpha::builtin(name, alpha)))
                                return {false, "Unknown alpha: " + name};
                            alphaPool_ = (alphaPool_ ? alphaPool_ : std::make_shared<const AlphaPool>())->with(std::move(alpha));
                        } else {

@@ -1615,9 +1615,9 @@ double Demo::query(const std::string& name, bool& known) const {
         const BrushAlpha& a = app_.doc_.brushAlpha;
         if (a.empty()) return 0.0;
         if (!a.path.empty()) return -1.0;
-        const auto& all = BrushAlpha::builtins();
+        const auto& all = BrushAlpha::libraryNames();
         for (size_t i = 0; i < all.size(); ++i)
-            if (all[i].name == a.name) return double(i);
+            if (all[i] == a.name) return double(i);
         return -1.0;
     }
     if (name == "alpha_tile_x") return double(app_.doc_.brushAlpha.tileX);

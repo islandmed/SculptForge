@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/BrushAlpha.h"
 
+#include "core/AlphaCatalog.h"
 #include "core/BakeImage.h"
 #include "core/BigImageFormats.h"
 #include "core/MemoryGuard.h"
@@ -16,13 +17,19 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <thread>
+#include <unordered_map>
+#include <utility>
 
 namespace sf {
 
@@ -534,49 +541,214 @@ BrushAlpha makeCreature(const CreatureAlpha& c, int n, int ownThreads = 0) {
     return a;
 }
 
-int creatureIndex(const std::string& key) {
-    size_t n = 0;
-    const CreatureAlpha* all = creatureAlphas(n);
-    for (size_t i = 0; i < n; ++i)
-        if (lookupKey(all[i].name) == key) return int(i);
-    return -1;
+// The families the classic built-ins sit in, beside the catalogue's (by lookupKey).
+const char* classicFamily(const std::string& key) {
+    static const std::pair<const char*, const char*> kFamilies[] = {
+        {"round", "Basics"}, {"square", "Basics"}, {"noise", "Noise"}, {"pores", "Skin"}, {"wrinkles", "Skin"},
+        {"skinfolds", "Skin"}, {"scales", "Scales"}, {"stitches", "Fabric & Leather"}, {"fabricweave", "Fabric & Leather"},
+        {"knit", "Fabric & Leather"}, {"leathergrain", "Fabric & Leather"}, {"rivets", "Hard Surface"},
+        {"bolt", "Hard Surface"}, {"hexplates", "Hard Surface"}, {"dotgrid", "Hard Surface"}, {"stitchstrip", "Roll Tiles"}};
+    for (const auto& [k, family] : kFamilies)
+        if (key == k) return family;
+    return "Nature";
 }
 
-// The full-size one, made once (the first brush that needs it pays about a tenth of a second on the pool).
-std::atomic<bool> gDeferCreature{false};
-std::atomic<uint64_t> gCreatureReady{0}; // one bit per Creature Skin alpha made at full size
+int creatureCount() {
+    size_t n = 0;
+    creatureAlphas(n);
+    return int(n);
+}
 
-struct CreatureStore {
-    size_t count = 0;
-    const CreatureAlpha* all = creatureAlphas(count);
-    std::unique_ptr<std::once_flag[]> once{new std::once_flag[count]};
-    std::unique_ptr<std::shared_ptr<const BrushAlpha>[]> made{new std::shared_ptr<const BrushAlpha>[count]};
+// Every built-in by name, once: Round, Square, Noise, the classic patterns, the Creature Skin set, the catalogue
+// (libraryNames()' order). The lists ask every frame for each name's help and family, so nothing is built there.
+const std::vector<BrushAlpha::Info>& infoTable() {
+    static const std::vector<BrushAlpha::Info> table = [] {
+        std::vector<BrushAlpha::Info> v;
+        auto add = [&v](const char* name, const char* help, const char* family) {
+            v.push_back({name, lower(name), help, family, lower(family), BrushAlpha::searchWords(name)});
+        };
+        add("Round", "The plain round falloff (no alpha).", "Basics");
+        add("Square", "A square stamp with soft edges.", "Basics");
+        add("Noise", "A noisy stamp for rough, organic texture.", "Noise");
+        for (const Generated& g : kGenerated) add(g.name, g.help, classicFamily(lookupKey(g.name)));
+        size_t n = 0;
+        const CreatureAlpha* creature = creatureAlphas(n);
+        for (size_t i = 0; i < n; ++i) add(creature[i].name, creature[i].help, "Creature Skin");
+        for (const CatalogAlpha& c : alphaCatalog()) add(c.name, c.help, c.family);
+        return v;
+    }();
+    return table;
+}
+
+// A name's place in infoTable(), by lookupKey; -1 for any other name.
+int infoIndex(const std::string& key) {
+    static const std::unordered_map<std::string, int> places = [] {
+        std::unordered_map<std::string, int> m;
+        const auto& all = infoTable();
+        for (size_t i = 0; i < all.size(); ++i) m.emplace(lookupKey(all[i].name), int(i));
+        return m;
+    }();
+    const auto it = places.find(key);
+    return it == places.end() ? -1 : it->second;
+}
+
+// The "large" built-ins, made only when a brush needs one: the Creature Skin set, then the catalogue
+// (core/AlphaCatalog.h). One index runs over both; -1 for any other name.
+int largeIndex(const std::string& key) {
+    const int first = int(infoTable().size() - alphaCatalog().size()) - creatureCount();
+    const int i = infoIndex(key);
+    return i < first ? -1 : i - first;
+}
+
+// A catalogue alpha at n x n; `threads` 0: on the shared pool, else on that many threads of its own.
+BrushAlpha makeCatalog(const CatalogAlpha& c, int n, int threads) {
+    BrushAlpha a;
+    a.name = c.name;
+    a.width = a.height = n;
+    a.values.resize(size_t(n) * size_t(n));
+    if (threads == 1) {
+        renderAlphaRows(c, n, 0, n, a.values.data());
+    } else if (threads > 1) {
+        std::vector<std::thread> workers;
+        for (int t = 0; t < threads; ++t)
+            workers.emplace_back([&, t] {
+                for (int y = t * 8; y < n; y += threads * 8) renderAlphaRows(c, n, y, std::min(y + 8, n), a.values.data());
+            });
+        for (std::thread& w : workers) w.join();
+    } else {
+        poolFor(size_t(n), [&](size_t y0, size_t y1) { renderAlphaRows(c, n, int(y0), int(y1), a.values.data()); }, 8);
+    }
+    stretchAlpha(c, a.values);
+    return a;
+}
+
+BrushAlpha makeLarge(int i, int n, int threads) {
+    const int creatures = creatureCount();
+    if (i < creatures) {
+        size_t count = 0;
+        return makeCreature(creatureAlphas(count)[i], n, threads > 1 ? threads : 0);
+    }
+    return makeCatalog(alphaCatalog()[size_t(i - creatures)], n, threads);
+}
+int largeFullSize(int i) { return i < creatureCount() ? kCreatureSize : kCatalogSize; }
+
+std::atomic<bool> gDeferLarge{false};
+std::atomic<int> gFailNextMake{-1}; // tests: the next make throws after this many ms
+
+// The full-size ones, each made once while it is kept: every Creature Skin alpha stays, the catalogue's (4 MB each)
+// only the most recently used kCatalogKept.
+constexpr int kCatalogKept = 16;
+struct LargeStore {
+    std::mutex mutex;
+    std::condition_variable made;
+    struct Slot {
+        std::shared_ptr<const BrushAlpha> alpha;
+        bool making = false;
+        bool failed = false; // the last make threw: not started again by itself
+        uint64_t used = 0;
+    };
+    std::vector<Slot> slots = std::vector<Slot>(size_t(creatureCount()) + alphaCatalog().size());
+    uint64_t clock = 0;
+    bool unsaid = false; // a make failed that the app hasn't told of yet
+
+    bool failed(int i) {
+        std::lock_guard lock(mutex);
+        return slots[size_t(i)].failed;
+    }
+    // Null when it isn't made (nothing is started). `busy`: it is being made right now.
+    std::shared_ptr<const BrushAlpha> ready(int i, bool* busy = nullptr) {
+        std::lock_guard lock(mutex);
+        Slot& s = slots[size_t(i)];
+        if (busy) *busy = s.making;
+        if (s.alpha) s.used = ++clock;
+        return s.alpha;
+    }
+    // Makes it (on `threads` threads, 0: the shared pool), or waits for the thread that is.
+    std::shared_ptr<const BrushAlpha> get(int i, int threads = 0) {
+        std::unique_lock lock(mutex);
+        Slot& s = slots[size_t(i)];
+        made.wait(lock, [&] { return !s.making; });
+        if (!s.alpha) {
+            s.making = true;
+            lock.unlock();
+            std::shared_ptr<const BrushAlpha> alpha;
+            try {
+                if (const int delay = gFailNextMake.exchange(-1); delay >= 0) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+                    throw std::bad_alloc();
+                }
+                alpha = std::make_shared<const BrushAlpha>(makeLarge(i, largeFullSize(i), threads));
+            } catch (...) { // (out of memory: the slot is free again, or every later get() would wait for ever)
+                lock.lock();
+                s.making = false;
+                if (!s.failed) s.failed = unsaid = true;
+                made.notify_all();
+                throw;
+            }
+            lock.lock();
+            s.failed = false;
+            s.alpha = std::move(alpha);
+            s.making = false;
+            made.notify_all();
+        }
+        s.used = ++clock;
+        std::shared_ptr<const BrushAlpha> out = s.alpha;
+        const size_t first = size_t(creatureCount());
+        for (;;) {
+            size_t kept = 0, oldest = 0;
+            for (size_t k = first; k < slots.size(); ++k)
+                if (slots[k].alpha && !slots[k].making) {
+                    ++kept;
+                    if (!oldest || slots[k].used < slots[oldest].used) oldest = k;
+                }
+            if (kept <= size_t(kCatalogKept)) break;
+            slots[oldest].alpha.reset(); // (whoever still holds it keeps it alive)
+        }
+        return out;
+    }
 };
-CreatureStore& creatureStore() {
-    static CreatureStore store;
+LargeStore& largeStore() {
+    static LargeStore store;
     return store;
 }
 
-const BrushAlpha& creatureFull(int i, int ownThreads = 0) {
-    CreatureStore& s = creatureStore();
-    std::call_once(s.once[size_t(i)], [&] {
-        s.made[size_t(i)] = std::make_shared<const BrushAlpha>(makeCreature(s.all[i], kCreatureSize, ownThreads));
-    });
-    gCreatureReady.fetch_or(uint64_t(1) << i); // (after call_once returns: a frame that sees the bit never waits on it)
-    return *s.made[size_t(i)];
-}
-
-// Background prefetches, joined at exit before the store goes (made after it, so destroyed first).
+// Background makes, joined at exit before the store goes (made after it, so destroyed first).
 struct Prefetches {
     std::mutex mutex;
-    std::vector<std::thread> threads;
-    uint64_t started = 0; // one bit per Creature Skin alpha
-    ~Prefetches() {
-        for (std::thread& t : threads)
-            if (t.joinable()) t.join();
+    std::vector<std::pair<int, std::future<void>>> running;
+    void start(int i, bool hint) {
+        std::lock_guard lock(mutex);
+        std::erase_if(running, [](const auto& r) { return r.second.wait_for(std::chrono::seconds(0)) == std::future_status::ready; });
+        if (std::any_of(running.begin(), running.end(), [&](const auto& r) { return r.first == i; })) return;
+        if (hint && running.size() >= 2) return; // a pointer sweeping over the tiles must not start them all
+        const int threads = std::max(2, int(std::thread::hardware_concurrency()) / 2);
+        running.emplace_back(i, std::async(std::launch::async, [i, threads] {
+            try {
+                largeStore().get(i, threads);
+            } catch (const std::exception&) {
+            } // (the store remembers it)
+        }));
     }
 };
+Prefetches& prefetches() {
+    largeStore();
+    static Prefetches p;
+    return p;
+}
 
+// The pickers' small copy of a catalogue alpha, made once each (64 KB, all kept). Thread-safe.
+const BrushAlpha& catalogPreview(int catalog) {
+    static std::mutex mutex;
+    static std::vector<std::unique_ptr<const BrushAlpha>> made(alphaCatalog().size());
+    {
+        std::lock_guard lock(mutex);
+        if (made[size_t(catalog)]) return *made[size_t(catalog)];
+    }
+    auto alpha = std::make_unique<const BrushAlpha>(makeCatalog(alphaCatalog()[size_t(catalog)], kCatalogPreview, 1));
+    std::lock_guard lock(mutex);
+    if (!made[size_t(catalog)]) made[size_t(catalog)] = std::move(alpha);
+    return *made[size_t(catalog)];
+}
 
 // Grey (luminance x alpha) planes from a file, at full precision: 16-bit PNG and OpenEXR (half or float, any
 // compression tinyexr reads) without an 8-bit step; other formats through Image. False with `error` when unreadable.
@@ -762,39 +934,63 @@ const std::vector<BrushAlpha>& BrushAlpha::builtins() {
     return all;
 }
 
+const std::vector<BrushAlpha::Info>& BrushAlpha::library() { return infoTable(); }
+
 std::string BrushAlpha::builtinHelp(const std::string& name) {
     const std::string key = lookupKey(name);
-    if (key == "round" || key == "none" || key.empty()) return "The plain round falloff (no alpha).";
-    if (key == "square") return "A square stamp with soft edges.";
-    if (key == "noise") return "A noisy stamp for rough, organic texture.";
-    for (const Generated& g : kGenerated)
-        if (lookupKey(g.name) == key) return g.help;
-    size_t n = 0;
-    const CreatureAlpha* creature = creatureAlphas(n);
-    if (const int i = creatureIndex(key); i >= 0) return creature[i].help;
-    return {};
+    if (key == "none" || key.empty()) return library().front().help;
+    const int i = infoIndex(key);
+    return i < 0 ? std::string() : library()[size_t(i)].help;
 }
+
+const std::vector<std::string>& BrushAlpha::libraryNames() {
+    static const std::vector<std::string> names = [] {
+        std::vector<std::string> v;
+        for (const Info& i : library()) v.push_back(i.name);
+        return v;
+    }();
+    return names;
+}
+
+const std::vector<std::string>& BrushAlpha::libraryFamilies() {
+    static const std::vector<std::string> families = [] {
+        std::vector<std::string> v;
+        for (const char* f : alphaFamilies()) v.push_back(f);
+        v.push_back("Creature Skin");
+        return v;
+    }();
+    return families;
+}
+
+std::string BrushAlpha::familyOf(const std::string& name) {
+    const std::string key = lookupKey(name);
+    if (key == "none" || key.empty()) return library().front().family;
+    const int i = infoIndex(key);
+    return i < 0 ? std::string() : library()[size_t(i)].family;
+}
+
+bool BrushAlpha::isLarge(const std::string& name) { return largeIndex(lookupKey(name)) >= 0; }
 
 void BrushAlpha::prefetch(const std::string& name) {
-    const int i = creatureIndex(lookupKey(name));
-    if (i < 0) return;
-    creatureStore();
-    static Prefetches pre;
-    std::lock_guard lock(pre.mutex);
-    if (pre.started & (uint64_t(1) << i)) return;
-    pre.started |= uint64_t(1) << i;
-    const int threads = std::max(2, int(std::thread::hardware_concurrency()) / 2);
-    pre.threads.emplace_back([i, threads] { creatureFull(i, threads); });
+    const int i = largeIndex(lookupKey(name));
+    if (i >= 0 && !largeStore().ready(i) && !largeStore().failed(i)) prefetches().start(i, true);
 }
 
-void BrushAlpha::setDeferCreature(bool defer) { gDeferCreature = defer; }
+void BrushAlpha::setDeferCreature(bool defer) { gDeferLarge = defer; }
+
+bool BrushAlpha::takeMakeFailure() {
+    std::lock_guard lock(largeStore().mutex);
+    return std::exchange(largeStore().unsaid, false);
+}
+
+void BrushAlpha::failNextMakeForTest(int afterMs) { gFailNextMake = afterMs; }
 
 std::shared_ptr<const BrushAlpha> BrushAlpha::shared(const BrushAlpha& a) {
-    if (!a.path.empty() || a.width != kCreatureSize || a.tiled()) return nullptr;
-    const int i = creatureIndex(lookupKey(a.name));
-    if (i < 0 || !(gCreatureReady.load() & (uint64_t(1) << i))) return nullptr;
-    const std::shared_ptr<const BrushAlpha>& made = creatureStore().made[size_t(i)];
-    if (made->values.size() != a.values.size()) return nullptr;
+    if (!a.path.empty() || a.width < kCatalogSize || a.tiled()) return nullptr;
+    const int i = largeIndex(lookupKey(a.name));
+    if (i < 0) return nullptr;
+    const std::shared_ptr<const BrushAlpha> made = largeStore().ready(i);
+    if (!made || made->values.size() != a.values.size()) return nullptr;
     for (size_t k = 0; k < 64; ++k) // (a copy of it, not an edited one: a few samples are enough)
         if (made->values[k * a.values.size() / 64] != a.values[k * a.values.size() / 64]) return nullptr;
     return made;
@@ -802,26 +998,38 @@ std::shared_ptr<const BrushAlpha> BrushAlpha::shared(const BrushAlpha& a) {
 
 bool BrushAlpha::finishCreature(BrushAlpha& a, bool wait) {
     if (!a.pending) return false;
-    const int i = creatureIndex(lookupKey(a.name));
-    if (i < 0 || (!wait && !(gCreatureReady.load() & (uint64_t(1) << i)))) return false;
-    const BrushAlpha& full = creatureFull(i);
-    a.width = full.width;
-    a.height = full.height;
-    a.values = full.values; // (Tile and the rest stay as they are)
+    const int i = largeIndex(lookupKey(a.name));
+    if (i < 0) return false;
+    bool busy = false;
+    std::shared_ptr<const BrushAlpha> full = largeStore().ready(i, &busy);
+    if (!full) {
+        if (!wait) {
+            // (dropped again before this brush took it; one that failed waits for the next pick or stroke)
+            if (!busy && !largeStore().failed(i)) prefetches().start(i, false);
+            return false;
+        }
+        try {
+            full = largeStore().get(i);
+        } catch (const std::exception&) {
+            return false; // the tile stays
+        }
+    }
+    a.width = full->width;
+    a.height = full->height;
+    a.values = full->values; // (Tile and the rest stay as they are)
     a.pending = false;
     return true;
 }
 
 std::string BrushAlpha::builtinGroup(const std::string& name) {
-    return creatureIndex(lookupKey(name)) >= 0 ? "Creature Skin" : std::string();
+    return familyOf(name) == "Creature Skin" ? "Creature Skin" : std::string();
 }
 
 std::string BrushAlpha::builtinName(const std::string& name) {
     const std::string key = lookupKey(name);
     if (key == "none" || key.empty()) return "Round";
-    for (const BrushAlpha& a : builtins())
-        if (lookupKey(a.name) == key) return a.name;
-    return {};
+    const int i = infoIndex(key);
+    return i < 0 ? std::string() : library()[size_t(i)].name;
 }
 
 bool BrushAlpha::builtinPreview(const std::string& name, BrushAlpha& out) {
@@ -835,12 +1043,16 @@ bool BrushAlpha::builtinPreview(const std::string& name, BrushAlpha& out) {
             out = a;
             return true;
         }
-    return false;
+    const int i = largeIndex(key);
+    if (i < 0) return false;
+    out = catalogPreview(i - creatureCount()); // (a Creature Skin one is in builtins())
+    return true;
 }
 
 std::string BrushAlpha::builtinNames() {
     std::string out;
     for (const BrushAlpha& a : builtins()) out += (out.empty() ? "" : ", ") + lower(a.name);
+    out += ", and the library's alphas by name (pores medium, dragon scales, zip teeth...)";
     return out;
 }
 
@@ -850,14 +1062,21 @@ bool BrushAlpha::builtin(const std::string& name, BrushAlpha& out) {
         out = round();
         return true;
     }
-    if (const int i = creatureIndex(key); i >= 0) {
-        if (gDeferCreature && !(gCreatureReady.load() & (uint64_t(1) << i))) { // the tile now, the full one soon
-            prefetch(name);
+    if (const int i = largeIndex(key); i >= 0) {
+        std::shared_ptr<const BrushAlpha> full = largeStore().ready(i);
+        if (!full && gDeferLarge) { // the tile now, the full one soon
+            prefetches().start(i, false);
             const bool ok = builtinPreview(name, out);
             out.pending = ok;
             return ok;
         }
-        out = creatureFull(i);
+        try {
+            out = full ? *full : *largeStore().get(i);
+        } catch (const std::exception&) { // the tile, as when deferred
+            const bool ok = builtinPreview(name, out);
+            out.pending = ok;
+            return ok;
+        }
         return true;
     }
     return builtinPreview(name, out);
@@ -872,9 +1091,8 @@ bool BrushAlpha::builtinAt(const std::string& name, int size, BrushAlpha& out) {
             gGenerateSize = kBuiltinSize;
             return true;
         }
-    if (const int i = creatureIndex(key); i >= 0) {
-        size_t n = 0;
-        out = makeCreature(creatureAlphas(n)[i], std::clamp(size, 8, 4096));
+    if (const int i = largeIndex(key); i >= 0) {
+        out = makeLarge(i, std::clamp(size, 8, 4096), 0);
         return true;
     }
     return builtin(name, out); // (Round, Square, Noise: as made)
@@ -1031,7 +1249,8 @@ void registerBrushCommands(CommandRegistry& registry) {
                   "Set the brush alpha (grayscale stamp shaping the falloff of every brush): a built-in "
                   "(round = none, square, noise, pores, cracks, scales, rivets, stitches, fabric weave, bark, rock "
                   "strata, wrinkles, skin folds, hair strands, dot grid, the Creature Skin set: elephant hide, snake scales, "
-                  "pores fine, nose pores open, skin crosshatch...) or a grayscale image file.",
+                  "pores fine, nose pores open, skin crosshatch..., any of the library's by name such as dragon scales, "
+                  "denim, hex tiles, zip teeth) or a grayscale image file.",
                   {{"name", T::String, "Built-in alpha: round, square, noise, pores, cracks, scales, rivets, stitches, "
                                        "fabric_weave, bark, rock_strata, wrinkles, skin_folds, hair_strands or dot_grid.", false},
                    {"path", T::String, "Image file (png, jpg, exr, ...; 16-bit PNG and EXR keep their precision) used as the alpha; overrides name.", false},

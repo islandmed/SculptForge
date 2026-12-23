@@ -4946,6 +4946,7 @@ void App::drawUi() {
     }
     pollAlphaFile();
     BrushAlpha::finishCreature(doc_.brushAlpha, false); // a Creature Skin alpha made in the background since the pick
+    if (BrushAlpha::takeMakeFailure()) toastInViewport(tr("Not enough free memory"), 6.0);
     pollStencilFile();
     pollReferenceFiles();
     syncBrushSettings(); // a brush switch brings back that brush's own settings (#78); before pollVdm's stroke

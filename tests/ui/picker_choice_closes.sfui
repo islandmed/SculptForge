@@ -30,7 +30,7 @@ expect_value picker_open == 0
 touch_tap "##tile.alpha"
 wait_idle 30
 expect_value picker_open == 1
-touch_tap_at 0.5 0.5
+touch_tap_at 0.82 0.5
 wait_idle 30
 expect_value picker_open == 0
 touch_tap "##tile.alpha"
