@@ -1,0 +1,61 @@
+# The iPad window changes size while the app runs (a turn, coming back from the app switcher in a smaller window, a window
+# dragged to another size, the safe area moving to the other side): the shell always fills the CURRENT window, with no gap on
+# the right or the bottom and no stretch (src/app/App.cpp windowTurned, src/app/Shell.cpp).
+window_size 1366 1024
+touch_display 1366 1024 100
+safe_area 0 0 0 0
+run new_sphere subdivisions=3
+wait_idle 5
+expect_value window_w == 1366
+expect_value shell_gap_right <= 12
+expect_value shell_gap_right >= -1
+expect_value shell_gap_bottom <= 12
+expect_value shell_gap_bottom >= -1
+# (the shell keeps a small margin of its own at the edge: up to 12 px; a layout left at the old size is hundreds)
+# the window comes back narrower (not the whole screen)
+window_size 1024 1024
+wait_idle 5
+expect_value window_w == 1024
+expect_value shell_gap_right <= 12
+expect_value shell_gap_right >= -1
+expect_value shell_gap_bottom <= 12
+expect_value shell_gap_bottom >= -1
+shot resume-narrow
+# turned upright
+window_size 1024 1366
+wait_idle 5
+expect_value shell_gap_right <= 12
+expect_value shell_gap_right >= -1
+expect_value shell_gap_bottom <= 12
+expect_value shell_gap_bottom >= -1
+# back to the full landscape window, the safe area now on the other side (landscape left vs right: the home bar and the rounded corner)
+window_size 1366 1024
+safe_area 0 0 20 20
+wait_idle 5
+expect_value window_w == 1366
+expect_value shell_gap_right <= 32
+expect_value shell_gap_right >= -1
+expect_value shell_gap_bottom <= 32
+expect_value shell_gap_bottom >= -1
+safe_area 20 0 0 20
+wait_idle 5
+expect_value shell_gap_right <= 12
+expect_value shell_gap_right >= -1
+expect_value shell_gap_bottom <= 32
+expect_value shell_gap_bottom >= -1
+shot resume-landscape-flipped
+# a Stage Manager window: wide and short, then the whole screen again
+window_size 1180 760
+wait_idle 5
+expect_value window_w == 1180
+expect_value shell_gap_right <= 12
+expect_value shell_gap_right >= -1
+expect_value shell_gap_bottom <= 32
+expect_value shell_gap_bottom >= -1
+window_size 1366 1024
+safe_area off
+wait_idle 5
+expect_value shell_gap_right <= 12
+expect_value shell_gap_right >= -1
+expect_value shell_gap_bottom <= 12
+expect_value shell_gap_bottom >= -1

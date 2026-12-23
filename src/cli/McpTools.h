@@ -18,6 +18,7 @@
 namespace sf {
 
 struct Document;
+class CommandRegistry;
 
 // How to sculpt to fine detail, for both servers' instructions: the stages, the mesh each needs, brush sizes, looking.
 extern const char* const kMcpSculptWorkflow;
@@ -41,6 +42,10 @@ Json viewportImageTool();
 // Headless viewport_image: draws doc's visible Parts (args: size, yaw, elevation, frame "all" | "active" | a Part's
 // name, preset, zoom; always orthographic) and fills `content` with an MCP content array (the PNG as image content, then a line about the view).
 bool renderViewportImage(const Document& doc, const Json& args, Json& content, std::string& error);
+
+// sculptforge-cli's `save_image path=out.png`: the headless viewport_image written to a file, with the same size and view
+// arguments. A registry command of the CLI only (agents have viewport_image itself: McpServer.cpp hides it from them).
+void registerPictureCommand(CommandRegistry& registry);
 
 // The view_closeup tool definition, for tools/list (both servers).
 Json viewCloseupTool();

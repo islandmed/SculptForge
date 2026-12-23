@@ -1,11 +1,11 @@
-# Append > Insert on the model > Mask the inserted piece (a member request): the piece arrives masked, so you sculpt around
-# it without touching it. Off by default; the choice is kept between sessions. One undo takes piece and mask away.
+# Append > Insert on the model > one mask choice (a member request): nothing, the inserted piece (0.15.7's checkbox), or the
+# original model with the piece left free. The choice is kept between sessions; one undo takes piece and mask away.
 run new_sphere subdivisions=4
 key f
 expect_value insert_mask == 0
 expect_value masked == 0
 
-# Default: the piece is not masked.
+# Default: nothing is masked.
 click "Parts/Append"
 hover "Insert on the model"
 click "Cylinder##insert"
@@ -14,7 +14,7 @@ expect_value masked == 0
 key ctrl+z
 key escape
 
-# On: only the new piece is masked.
+# The piece: only the new piece is masked.
 click "Parts/Append"
 hover "Insert on the model"
 shot insert_mask_menu
@@ -25,11 +25,40 @@ hover "Insert on the model"
 click "Cylinder##insert"
 stroke 0.78 0.45 0.9 0.45
 expect_value masked > 20
+expect_value unmasked > 1000
 shot insert_masked
+key ctrl+z
+expect_value masked == 0
+key escape
+
+# The original: the model is masked, the piece is free.
+click "Parts/Append"
+hover "Insert on the model"
+click "Mask the original##insertmaskoriginal"
+expect_value insert_mask == 2
+click "Parts/Append"
+hover "Insert on the model"
+shot insert_mask_original_menu
+click "Cylinder##insert"
+stroke 0.78 0.45 0.9 0.45
+expect_value unmasked > 20
+expect_value unmasked < 1500
+expect_value masked > 1000
+shot insert_original_masked
 key ctrl+z
 expect_value masked == 0
 key escape
 
 # Kept between sessions.
 restart
+expect_value insert_mask == 2
+
+# Back to nothing.
+click "Parts/Append"
+hover "Insert on the model"
+click "Mask nothing##insertmasknone"
+expect_value insert_mask == 0
+
+# A saved 0.15.7 setting (the checkbox on) comes up as the piece choice.
+restart data/prefs/ui_insert_masked_0_15_7.json
 expect_value insert_mask == 1

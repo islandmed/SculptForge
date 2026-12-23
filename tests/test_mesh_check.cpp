@@ -368,3 +368,63 @@ TEST(mesh_check_fix_says_what_is_left) {
           "2 flipped triangles couldn't be turned (a one-sided, twisted piece can't be wound one way everywhere)");
     CHECK(unfixedSummary(MeshReport{}, true).empty());
 }
+
+namespace {
+// A sphere with a patch cut out and a few loose triangles lying about (each its own three points, three open edges).
+Mesh sphereWithLooseTriangles(int loose) {
+    Mesh m = makeIcosphere(3);
+    std::vector<glm::uvec3> kept;
+    for (const glm::uvec3& t : m.triangles) {
+        const glm::vec3 c = (m.positions[t.x] + m.positions[t.y] + m.positions[t.z]) / 3.0f;
+        if (c.z < 0.9f) kept.push_back(t);
+    }
+    m.triangles = kept;
+    for (int i = 0; i < loose; ++i) {
+        const uint32_t base = uint32_t(m.positions.size());
+        const glm::vec3 at(2.0f + 0.5f * float(i), 0.0f, 0.0f);
+        m.positions.push_back(at);
+        m.positions.push_back(at + glm::vec3(0.2f, 0.0f, 0.0f));
+        m.positions.push_back(at + glm::vec3(0.0f, 0.2f, 0.0f));
+        m.triangles.push_back({base, base + 1, base + 2});
+    }
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    return m;
+}
+} // namespace
+
+TEST(close_holes_invariant_never_repeats_a_triangle_so_fix_all_and_fill_holes_settle) {
+    CommandRegistry reg;
+    Document doc = makeDoc(sphereWithLooseTriangles(5));
+    size_t settled = 0, holes = 0;
+    for (int round = 0; round < 3; ++round) {
+        reg.execute(doc, "mesh_fix", {{"issue", std::string("all")}});
+        const CommandResult r = reg.execute(doc, "close_holes", {});
+        CHECK(r.ok);
+        if (round == 0) {
+            CHECK(r.message.find("closed 1 hole") != std::string::npos);
+            CHECK(r.message.find("5 loose triangles left") != std::string::npos);
+        }
+        // The cap over the cut patch is the only thing Fill Holes adds: nothing it makes repeats a triangle.
+        CHECK(issue(doc.mesh, MeshIssue::Duplicate) == 0);
+        if (round == 0) {
+            settled = doc.mesh.triangleCount();
+            holes = issue(doc.mesh, MeshIssue::Holes);
+        } else { // (the later rounds have nothing to add)
+            CHECK(doc.mesh.triangleCount() == settled);
+            CHECK(issue(doc.mesh, MeshIssue::Holes) == holes);
+        }
+    }
+}
+
+TEST(close_holes_only_loose_triangles_says_there_is_nothing_to_cap) {
+    CommandRegistry reg;
+    Document doc = makeDoc(sphereWithLooseTriangles(2));
+    CHECK(reg.execute(doc, "close_holes", {}).ok);
+    const size_t after = doc.mesh.triangleCount();
+    const CommandResult r = reg.execute(doc, "close_holes", {});
+    CHECK(r.ok);
+    CHECK(r.message.find("nothing to cap: 2 loose triangles left") != std::string::npos);
+    CHECK(doc.mesh.triangleCount() == after);
+    CHECK(issue(doc.mesh, MeshIssue::Duplicate) == 0);
+}

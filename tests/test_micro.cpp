@@ -1118,6 +1118,7 @@ TEST(micro_commands) {
     CHECK(reg.execute(doc, "micro_noise", {{"amplitude", 0.002}}).ok);
     CHECK(reg.execute(doc, "micro_info").message.find("Micro level") != std::string::npos);
     // The baked Part is the active one and the source is hidden.
+    doc.activePartInfo().litsphere = 3; // (a material of its own: the baked Part keeps it)
     const CommandResult baked = reg.execute(doc, "micro_bake");
     CHECK(baked.ok);
     CHECK(baked.message.find("Baked Micro ") == 0);
@@ -1126,7 +1127,7 @@ TEST(micro_commands) {
     CHECK(doc.partCount() == 2);
     CHECK(doc.activePart == 1);
     CHECK(doc.parts[0].visible == false);
-    CHECK(doc.parts[1].visible == true);
+    CHECK(doc.parts[1].visible == true && doc.parts[1].litsphere == 3);
     CHECK(doc.mesh.micro == nullptr);
     CHECK(doc.buriedPartNote().empty()); // (the source is hidden)
     doc.parts[0].visible = true;

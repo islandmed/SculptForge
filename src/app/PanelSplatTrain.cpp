@@ -412,7 +412,7 @@ void App::drawSplatTrainOverlay() {
                 sf::dialogs::openFolder(onPicked, pickTag(Pick::Folder), window_, nullptr, false);
             if (ImGui::Button(tr("Guide"))) sf::dialogs::openUrl("https://sculptforge.app/guide/scan-to-splat.html");
             ImGui::SameLine();
-            if (ImGui::Button(tr("Not now"))) s.prompt = false;
+            if (ui::DismissButton(tr("Not now"))) s.prompt = false;
         }
         ImGui::End();
     } else if (s.prompt) {
@@ -473,7 +473,7 @@ void App::drawSplatTrainOverlay() {
                                                                 : s.promptFor == Pick::Brush ? "https://github.com/ArthurBrussee/brush"
                                                                                              : "https://colmap.github.io/install.html");
                 ImGui::SameLine();
-                if (ImGui::Button(tr("Not now"))) s.prompt = false;
+                if (ui::DismissButton(tr("Not now"))) s.prompt = false;
             }
         }
         ImGui::End();

@@ -1,0 +1,3 @@
+• Steadier checks for the Android build (nothing changes on the desktop).
+• Android (Google Play build)
+• Everything in SculptForge 0.16.19: the full list is at sculptforge.app/guide/whats-new.html

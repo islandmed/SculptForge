@@ -42,7 +42,7 @@ def card(v):
             </div>
             <div class="cv-body">
               <p class="cv-caption">{e(v['caption'])}</p>
-              <p class="cv-by">By <a href="{e(v['channel'])}" rel="noopener">{e(v['by'])}</a> <span aria-hidden="true">&middot;</span> <a href="{watch}" rel="noopener">Watch on YouTube</a></p>
+              <p class="cv-by">By <a href="{e(v['channel'])}" rel="noopener" translate="no">{e(v['by'])}</a> <span aria-hidden="true">&middot;</span> <a href="{watch}" rel="noopener">Watch on YouTube</a></p>
               {note(v)}
             </div>
           </article>'''

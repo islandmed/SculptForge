@@ -9,7 +9,7 @@
 //    every 4th one is blurred, so frame selection has something to drop
 //  - colmap  (automatic_reconstructor --workspace_path W --image_path I ...):
 //    writes W/sparse/0/images.txt with the cameras on a circle around (1,2,3),
-//    world up = +Z (as arbitrary as a real reconstruction); FAKE_COLMAP_FAIL=1 fails
+//    world up = +Z (as arbitrary as a real reconstruction); FAKE_COLMAP_FAIL=1 fails; FAKE_COLMAP_QT=1 dies like the Windows download without --use_gpu 0, =2 always
 //  - Brush   (DATASET --total-steps N --export-every K --export-path DIR ...):
 //    checks the dataset, prints Brush's log lines and writes export_<step>.ply
 //    checkpoints of a sphere where the cameras look that gets sharper;
@@ -89,6 +89,25 @@ int fakeFfmpeg(int argc, char** argv) {
 int fakeColmap(int argc, char** argv) {
     std::vector<std::string> pos;
     auto o = options(argc, argv, 2, pos);
+    // One line per call in the workspace: the arguments and the Qt variables it ran with (the job's COLMAP environment).
+    {
+        std::string line;
+        bool cpu = false;
+        for (int i = 2; i < argc; ++i) {
+            line += std::string(argv[i]) + ' ';
+            if (std::string(argv[i]) == "--use_gpu") cpu = true;
+        }
+        const char* plat = std::getenv("QT_QPA_PLATFORM");
+        const char* plug = std::getenv("QT_PLUGIN_PATH");
+        std::ofstream(fs::path(o["workspace_path"]) / "fake-colmap-calls.txt", std::ios::app)
+            << "QT_QPA_PLATFORM=" << (plat ? plat : "-") << " QT_PLUGIN_PATH=" << (plug ? plug : "-") << " :: " << line << "\n";
+        // FAKE_COLMAP_QT=1: the Windows download's Qt cannot make an OpenGL context, so GPU extraction dies; --use_gpu 0 works.
+        if (envInt("FAKE_COLMAP_QT", 0) && (!cpu || envInt("FAKE_COLMAP_QT", 0) == 2)) {
+            std::printf("qt.qpa.plugin: Could not find the Qt platform plugin \"windows\" in \"\"\n"
+                        "This application failed to start because no Qt platform plugin could be initialized.\n");
+            return 3;
+        }
+    }
     if (envInt("FAKE_COLMAP_FAIL", 0)) {
         std::printf("E20261026 Not enough matches\n");
         return 1;

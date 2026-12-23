@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -18,7 +19,7 @@
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#elif defined(__APPLE__)
+#elif (defined(__APPLE__) && !defined(SF_IOS))
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
 #include <mach-o/dyld.h>
@@ -26,8 +27,13 @@
 #endif
 #if defined(__linux__)
 #include <sys/stat.h>
+#endif
+#if !defined(_WIN32)
+#include <csignal>
+#include <sys/types.h>
 #include <unistd.h>
 #endif
+#include <cerrno>
 
 namespace sf::update {
 
@@ -170,7 +176,7 @@ InstallProbe currentInstallProbe() {
     const DWORD n = GetModuleFileNameW(nullptr, buf, DWORD(std::size(buf)));
     if (n > 0 && n < std::size(buf)) p.exePath = pathString(fs::path(std::wstring(buf, n)));
     if (const wchar_t* local = _wgetenv(L"LOCALAPPDATA"); local && *local) p.localAppData = pathString(fs::path(local));
-#elif defined(__APPLE__)
+#elif (defined(__APPLE__) && !defined(SF_IOS))
     p.os = "macos";
     char buf[4096];
     uint32_t size = sizeof buf;
@@ -225,8 +231,7 @@ Install detectInstall(const InstallProbe& probe) {
         if (probe.exePath.rfind("/usr/", 0) == 0 || probe.exePath.rfind("/opt/", 0) == 0) {
             in.kind = InstallKind::PackageManager;
             if (exists("/usr/bin/pacman")) {
-                in.manager = "pacman";
-                in.command = "yay -Syu sculptforge"; // the AUR package (Omarchy's too)
+                in.manager = "pacman"; // the download page, as for the files below
             } else if (exists("/usr/bin/dpkg")) {
                 in.manager = ".deb"; // from the download page: no repository to upgrade from
             } else if (exists("/usr/bin/rpm")) {
@@ -263,7 +268,7 @@ Install detectInstall(const InstallProbe& probe) {
         if (probe.exePath.find("\\WinGet\\Packages\\") != std::string::npos) {
             in.kind = InstallKind::PackageManager;
             in.manager = "winget";
-            in.command = "winget upgrade SculptForge";
+            in.command = "winget upgrade --id SculptForge.SculptForge -e";
         } else if (exists(pathString(root / "Uninstall.exe"))) {
             // (winget's installer-type packages land here too: running the new installer updates the same entry
             // in Installed apps that winget reads, so both stay in step.)
@@ -402,6 +407,38 @@ void downloadUpdate(const std::string& version, const Install& install, const ui
 
 // --- Installing, the first start, rolling back ---
 
+int currentProcessId() {
+#if defined(_WIN32)
+    return int(GetCurrentProcessId());
+#else
+    return int(getpid());
+#endif
+}
+
+int parentProcessId(int pid) {
+#if defined(__linux__)
+    // "<pid> (<comm>) <state> <ppid> ...": the name may hold spaces and brackets, so read from the last ')'.
+    const std::string text = readFile(fsPath("/proc/" + std::to_string(pid) + "/stat"));
+    const size_t close = text.rfind(')');
+    if (close == std::string::npos) return 0;
+    int ppid = 0;
+    char state = 0;
+    return std::sscanf(text.c_str() + close + 1, " %c %d", &state, &ppid) == 2 && ppid > 0 ? ppid : 0;
+#else
+    (void)pid;
+    return 0;
+#endif
+}
+
+bool processAlive(int pid) {
+#if defined(_WIN32)
+    (void)pid;
+    return false;
+#else
+    return pid > 1 && (kill(pid_t(pid), 0) == 0 || errno == EPERM);
+#endif
+}
+
 bool readPending(const std::string& notePath, Pending& p) {
     Json j;
     std::string err;
@@ -412,6 +449,7 @@ bool readPending(const std::string& notePath, Pending& p) {
     p.target = j["target"].isString() ? j["target"].asString() : "";
     p.backup = j["backup"].isString() ? j["backup"].asString() : "";
     p.starts = int(j["starts"].asNumber(0));
+    p.pid = int(j["pid"].asNumber(0));
     return !p.version.empty() && !p.target.empty() && p.backup == p.target + ".old";
 }
 
@@ -422,6 +460,7 @@ bool writePending(const std::string& notePath, const Pending& p) {
     j.set("target", p.target);
     j.set("backup", p.backup);
     j.set("starts", p.starts);
+    if (p.pid > 0) j.set("pid", p.pid);
     const fs::path path = fsPath(notePath), tmp = fsPath(notePath + ".tmp");
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
@@ -462,7 +501,7 @@ bool installAppImage(const Install& install, const Download& d, const std::strin
             return false;
         }
     }
-    Pending p{version, fromVersion, install.target, install.target + ".old", 0};
+    Pending p{version, fromVersion, install.target, install.target + ".old", 0, currentProcessId()};
     if (!writePending(notePath, p)) {
         fs::remove(backup, ec);
         error = "can't write the update note";
@@ -527,6 +566,19 @@ StartCheck checkPendingAtStart(const std::string& notePath, const std::string& r
     }
     writePending(notePath, p);
     return StartCheck::Counting;
+}
+
+HeldLock launchWithLockHeld(const std::string& notePath, const std::string& runningVersion, double maxAgeSeconds, int parentPid,
+                            int grandparentPid, bool (*alive)(int)) {
+    Pending p;
+    if (!readPending(notePath, p) || p.version != runningVersion) return HeldLock::HandOver;
+    const bool oldCopyStartedUs = p.pid > 0 ? (parentPid == p.pid || grandparentPid == p.pid) && alive(p.pid) : parentPid > 1 && alive(parentPid);
+    if (!oldCopyStartedUs) return HeldLock::HandOver;
+    std::error_code ec;
+    const auto written = fs::last_write_time(fsPath(notePath), ec);
+    if (ec) return HeldLock::HandOver;
+    const double age = std::chrono::duration<double>(fs::file_time_type::clock::now() - written).count();
+    return age <= maxAgeSeconds ? HeldLock::StartAndWaitLock : HeldLock::HandOver; // (a clock set back: a negative age counts as fresh)
 }
 
 bool isOldAppImage(const std::string& procDir, const std::string& appImage) {
@@ -605,7 +657,7 @@ bool swapDirectories(const std::string& fresh, const std::string& target, const 
         error = "nothing to swap";
         return false;
     }
-#if defined(__APPLE__)
+#if (defined(__APPLE__) && !defined(SF_IOS))
     // One step: the target path is the old bundle or the new one, never missing or half of either. (A file system
     // without RENAME_SWAP for folders answers an error and the two renames below do it.)
     if (::renamex_np(fresh.c_str(), target.c_str(), RENAME_SWAP) == 0) {
@@ -694,7 +746,7 @@ bool installMacApp(const Install& install, const Download& d, const std::string&
         fail("");
         return true;
     }
-    Pending p{version, fromVersion, install.target, backup, 0};
+    Pending p{version, fromVersion, install.target, backup, 0, currentProcessId()};
     if (!writePending(notePath, p)) return fail("can't write the update note");
     bool targetIsNew = false;
     if (!swapDirectories(fresh, install.target, backup, why, &targetIsNew)) {
@@ -710,7 +762,7 @@ bool installMacApp(const Install& install, const Download& d, const std::string&
     return true;
 }
 
-#if defined(__APPLE__)
+#if (defined(__APPLE__) && !defined(SF_IOS))
 
 namespace {
 

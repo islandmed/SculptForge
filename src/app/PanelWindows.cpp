@@ -8,6 +8,7 @@
 #include "app/App.h"
 
 #include "app/Demo.h"
+#include "app/MacCtrlClick.h"
 #include "app/I18n.h"
 #include "app/ItemNotes.h"
 #include "app/Shell.h"
@@ -81,6 +82,10 @@ std::string App::panelTitle(const std::string& id) const {
 void App::detachPanel(const std::string& id, bool restoring) {
     if (!knownPanel(id) || panelDetached(id)) {
         if (PanelWindow* p = findPanel(id); p && p->window) SDL_RaiseWindow(p->window);
+        return;
+    }
+    if (touchLayout()) { // (a phone or tablet app has one window: the command palette's "in its own window" lands here)
+        status_ = "Separate windows aren't available here";
         return;
     }
     // Never mid-stroke: a new window (and its focus) waits until the stroke or drag ends.
@@ -330,7 +335,10 @@ App::PanelEvent App::panelWindowEvent(const SDL_Event& e) {
     case SDL_EVENT_PEN_UP:
         io.AddMouseSourceEvent(ImGuiMouseSource_Pen);
         io.AddMousePosEvent(e.ptouch.x, e.ptouch.y);
-        io.AddMouseButtonEvent(0, e.type == SDL_EVENT_PEN_DOWN);
+        {
+            const MacCtrlClickGuard leftStaysLeft(e);
+            io.AddMouseButtonEvent(0, e.type == SDL_EVENT_PEN_DOWN);
+        }
         p->pen.note(e.ptouch.x, e.ptouch.y, e.type == SDL_EVENT_PEN_DOWN, SDL_GetTicksNS());
         result = PanelEvent::Main;
         break;
@@ -355,7 +363,10 @@ App::PanelEvent App::panelWindowEvent(const SDL_Event& e) {
     case SDL_EVENT_TEXT_INPUT:
         if ((e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) && e.button.which != SDL_PEN_MOUSEID)
             p->pen.release();
-        ImGui_ImplSDL3_ProcessEvent(&e);
+        {
+            const MacCtrlClickGuard leftStaysLeft(e); // (MacCtrlClick.h)
+            ImGui_ImplSDL3_ProcessEvent(&e);
+        }
         result = PanelEvent::Main;
         break;
     default:

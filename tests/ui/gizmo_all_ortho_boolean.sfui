@@ -1,0 +1,73 @@
+# Transform gizmo, All mode in a scene with Boolean preview Parts (Parts > Boolean > Preview), in the orthographic axis views: the
+# preview is drawn under the gizmo, every axis still has its handle (the one at the viewer on a screen diagonal, the edge-on
+# rings by their end dots), and a drag on each moves or turns the Part. A member: the axes vanish and the arrows lag there too.
+run new_cube
+run part_append type=sphere
+run transform translate=0.5,0.5,0.5
+run part_boolean mode=subtract
+run part_boolean index=0 mode=add
+wait_value boolean_preview > 0 30
+run part_select index=0
+key f
+run gizmo_mode mode=all
+expect_value gizmo_mode == 4
+wait 0.3
+expect_value boolean_preview > 0
+remember center_x cx0
+remember center_y cy0
+
+key numpad1
+wait 0.3
+expect_value camera_ortho == 1
+gizmo_hover move_x
+expect_value gizmo_hover == 1
+gizmo_hover move_y
+expect_value gizmo_hover == 2
+gizmo_hover move_z
+expect_value gizmo_hover == 3
+gizmo_hover scale_z
+expect_value gizmo_hover == 14
+gizmo_hover rotate_x
+expect_value gizmo_hover == 8
+gizmo_hover rotate_y
+expect_value gizmo_hover == 9
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+shot boolean-front
+snapshot
+gizmo_drag move_z 40 40
+expect_value moved > 100
+key ctrl+z
+gizmo_drag rotate_x 0 40
+expect_value moved > 100
+key ctrl+z
+gizmo_drag move_x 60 0
+expect_value moved > 100
+key ctrl+z
+
+key numpad3
+wait 0.3
+gizmo_hover move_x
+expect_value gizmo_hover == 1
+gizmo_hover rotate_y
+expect_value gizmo_hover == 9
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+shot boolean-side
+key numpad7
+wait 0.3
+gizmo_hover move_y
+expect_value gizmo_hover == 2
+gizmo_hover rotate_x
+expect_value gizmo_hover == 8
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+shot boolean-top
+
+# The other Part (the cutter) as the target: the same handles at once.
+run part_select index=1
+wait 0.3
+gizmo_hover move_y
+expect_value gizmo_hover == 2
+gizmo_hover rotate_x
+expect_value gizmo_hover == 8

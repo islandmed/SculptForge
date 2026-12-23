@@ -1,0 +1,99 @@
+# My Panel must not flicker (Member Request, tysoares: "My Panel undocked flickers"): once a layout is shown it holds still. A window
+# whose size or whose items' places differ from one frame to the next (a layout and a size feeding each other) blinks. watch_layout
+# counts the frames My Panel's rects differ from the frame before: a panel at rest has 0 flips and 1 layout.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar
+run new_sphere subdivisions=3
+click "Edit##palette.edit"
+click "My Panel...##edit.mypanel"
+hold shift
+click "My Panel/##totray"
+hold none
+hold alt
+drag_to "Wire##view.wire" "My Panel/##totray" 0 100
+drag_to "Orthographic##view.ortho" "My Panel/##totray" 0 100
+hold none
+click "Parts##tool.part"
+click "Viewport Look##tool.display"
+hold alt
+drag_to "Backface culling##display" "My Panel/##totray" 0 100
+drag_to "Tool/Mask##display" "My Panel/##totray" 0 100
+hold none
+expect_value mypanel_entries == 4
+# Docked, stacked.
+wait 0.5
+watch_layout 1
+expect_value layout_frames > 5
+expect_value layout_flips == 0
+expect_value layout_variants == 1
+click "Settings##mypanel.settings"
+# On its key: a window, fitted to what it holds (stacked).
+key f4
+wait 0.5
+expect_value mypanel_floating == 1
+watch_layout 1
+expect_value layout_flips == 0
+expect_value layout_variants == 1
+shot window_stacked
+key f4
+wait 0.3
+# Free grid, docked and on its key (fitted), then resized by its corner and at rest in its own size.
+click "Free grid##mypanel.set.layout1"
+wait 0.5
+watch_layout 1
+expect_value layout_flips == 0
+# Carrying an entry (Alt held: the cells show, one empty row below) on the docked panel: the layout holds while the drag waits.
+hold alt
+drag_to "My Panel/Wire##view.wire" "My Panel/Wire##view.wire" 130 56 1.0 keep
+watch_layout 1
+expect_value layout_flips == 0
+release
+hold none
+wait 0.3
+key f4
+wait 0.5
+expect_value mypanel_floating == 1
+watch_layout 1
+expect_value layout_flips == 0
+expect_value layout_variants == 1
+shot window_free
+# Alt held over the fitted window: its cells and the extra row show (the window may grow a scrollbar); no flicker.
+hold alt
+wait 0.4
+watch_layout 1
+expect_value layout_flips == 0
+expect_value layout_pingpong == 0
+shot window_free_alt
+hold none
+wait 0.3
+watch_layout 1
+expect_value layout_flips == 0
+mypanel_resize 140 90 1.5 keep
+expect_value layout_pingpong == 0       # (the window grows by its edge: no layout comes back after another)
+watch_layout 0.5            # (the edge held still: nothing moves)
+expect_value layout_flips == 0
+release
+wait 0.3
+expect_value mypanel_size_w > 0
+watch_layout 1
+expect_value layout_flips == 0
+shot window_free_resized
+key f4
+wait 0.3
+# Stacked again, in the size it was left at.
+click "Stacked##mypanel.set.layout0"
+wait 0.3
+key f4
+wait 0.5
+watch_layout 1
+expect_value layout_flips == 0
+key f4
+wait 0.3
+# On its key as a popup.
+click "A popup##mypanel.set.popup1"
+key f4
+wait 0.5
+expect_value mypanel_popup_open == 1
+watch_layout 1
+expect_value layout_flips == 0
+expect_value layout_variants == 1
+shot popup

@@ -53,6 +53,9 @@ the bottom shelf. Drag its top edge to resize it.
   sessions.
 - `help` (or `?`) lists every command; `help remesh` explains one command and its parameters.
 - `clear` empties the log.
+- **Copy text from the log**: click a line, or drag over several, to select them (Shift+click extends; <kbd>Esc</kbd>
+  clears). **Copy selection** (or <kbd>Ctrl</kbd>+<kbd>C</kbd>) puts those lines on the clipboard; **Copy all** puts the
+  whole log there, errors and warnings included, ready to paste into a bug report.
 
 The console buttons (also in **File > Script**):
 
@@ -78,6 +81,33 @@ With an empty search, the palette lists what you used recently. See [The interfa
 
 > **Tip:** Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and point at a button to see the scripting parameters of the
 > command behind it.
+
+### A turntable video or GIF
+
+`turntable_video` turns the visible Parts once round and writes ONE file: an MP4 or a looping GIF by the name, or PNG frames. In
+`sculptforge-cli` it is drawn on the CPU like `save_image`, so it works with no display or GPU; an MP4 needs ffmpeg only where the system has no video encoder of its own (Linux), a GIF always (the
+app's **File > Export > Turntable video...** is the same thing with the viewport's look; see
+[Exporting](exporting.md#turntable-video-and-gif)).
+
+```sh
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.mp4'
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.gif seconds=4 size=480 background=transparent'
+```
+
+| Parameter | What it does |
+|---|---|
+| `path` (required) | The file to write: `.mp4` (H.264) or `.gif`. An existing file is replaced |
+| `seconds` | Length of one turn, 2 to 30 (default 6) |
+| `size` | Pixels on the long side: MP4 480 to 2160 (default 1080), GIF 240 to 960 (default 640) |
+| `fps` | MP4 30 (default) or 60; GIF 25 (default), 20 or 10. Constant: frames are exactly 360 / (seconds x fps) degrees apart |
+| `shape` | `wide` (16:9, default), `square` or `tall` (9:16) |
+| `background` | `dark` (default), `light` or `transparent` (GIF and PNG frames; an MP4 has none) |
+| `ease` | `true` eases in and out; the default is an even speed |
+| `frames_only` | `true` writes PNG frames to a folder named `<name>-frames` instead |
+| `yaw`, `elevation` | `sculptforge-cli`: where the turn starts (0 = the front) and the tilt, -89 to 89 (default 20). The app keeps the view's |
+
+Without ffmpeg the PNG frames are written, the message gives the command that makes the file from them, and
+`sculptforge-cli` exits with a non-zero status (the file asked for was not made). In the app the command runs in the background; add `wait=true` to wait.
 
 ## Commonly used commands
 
@@ -180,6 +210,30 @@ sculptforge-cli -c 'open path=bust.sfproj; paint_from_cavity color="#3a2a20" str
 > **Warning:** Without the quotes, `#3a2a20` would start a comment. In a shell, put the whole script in single
 > quotes so the double quotes reach SculptForge.
 
+### A picture of a model
+
+`save_image` writes a PNG of the visible Parts. It is drawn on the CPU, so it works on a server with no display or
+GPU. It is the picture the headless MCP server's `viewport_image` tool gives an AI agent: a clay-shaded,
+orthographic view with vertex colours (no materials or textures).
+
+```sh
+sculptforge-cli -c 'open path=bust.sfproj; save_image path=bust.png'
+sculptforge-cli -c 'open path=rock.obj; save_image path=rock_side.png preset=right size=1024'
+```
+
+| Parameter | What it does |
+|---|---|
+| `path` (required) | The file to write, ending in `.png`. An existing file is replaced, like an export |
+| `size` | Width and height in pixels, 256 to 1536 (default 768) |
+| `preset` | `front`, `back`, `left`, `right`, `top`, `bottom` or `three_quarter` (the default) |
+| `yaw`, `elevation` | Camera angles in degrees, over the preset: yaw 0 is the front, 90 the model's right side; elevation -89 to 89 |
+| `frame` | What fills the picture: `all` (default), `active`, or a Part's name |
+| `zoom` | Magnification of the framed Parts (default 1) |
+
+Numbers outside their range are brought to the nearest limit. `save_image` is a `sculptforge-cli` command only.
+For the picture the app's viewport draws, use **Save Render** (**Render > Materials**) or `sculptforge --render`
+(below).
+
 ## The SculptForge app on the command line
 
 The desktop app takes a few options too, for renders and start-up scripts:
@@ -198,6 +252,10 @@ The desktop app takes a few options too, for renders and start-up scripts:
 | `--fullscreen` | Start filling the screen (<kbd>F11</kbd> toggles) |
 | `--demo NAME`, `--record out.mp4` | Play a scripted demo, and record it to a video (needs ffmpeg) |
 | `--ui-test FILE.sfui`, `--ui-out DIR` | Run an interface test script (for developers) |
+
+Interface test scripts can stroke the way a hand moves a mouse or pen (`stroke_synth`, with a seed, so a failing
+stroke replays exactly), and repeat a check for many seeds (`sweep`). Contributors: see "Human-like strokes and seed
+sweeps" in the repository's `docs/testing-flow.md`.
 
 A review sheet for a model, eight frames around it:
 
@@ -343,7 +401,11 @@ and `--mcp`; the Claude Desktop bundle is this server too.
 - `batch` runs up to 64 commands as **one undo step**. At the first error everything the batch did is rolled back, so
   the scene is exactly as it was before (the reply says which command failed and why, with each command's result).
   `stop_on_error: false` keeps going and keeps what worked. Each command passes your studio's policy and the audit log
-  as if it were called alone. Files an export wrote stay on disk if the batch is rolled back later.
+  as if it were called alone. Files an export wrote stay on disk if the batch is rolled back later. Changes to the
+  Parts list roll back too: Parts added (a primitive or a model file), renamed, deleted, shown, hidden or put in folders.
+  A few commands can't be undone at all: a new scene, an open, merging or splitting Parts, and edits to splats. A batch
+  that holds one says so and runs nothing; call that command alone, or pass `stop_on_error: false` to run them all
+  without a rollback.
 - `checkpoint_save`, `checkpoint_restore` and `checkpoint_list` name places in the undo history and go back (or
   forward) to them in one go, across Parts too. They cost no memory: a checkpoint is a mark on the history, not a
   copy of the scene. `undo` takes a restore back. A new edit after going back drops the steps ahead, and so the
@@ -467,7 +529,8 @@ machine. The headless server works on its own scene; to see the result, open the
 use live mode, above, to watch it work).
 
 - **viewport_image** gives the agent a picture of the scene (a clay-shaded view of the visible Parts, any angle) to
-  check each step by eye. Every tool call is one undo step, so the agent can take back what went wrong.
+  check each step by eye. Nearly every tool call is one undo step (merging and splitting Parts, Part folders, showing and hiding are the exceptions), so the agent can take back what went wrong. From a
+  script, [`save_image`](#a-picture-of-a-model) writes the same picture to a file.
 - **Recipes**: the server offers ready-made prompts that walk an agent through a whole job. In Claude Desktop and
   other tools that show MCP prompts, pick one from the prompt menu: a creature head from a description, a stylised
   bust from a reference image, a game-ready asset (retopology, UVs, baked maps and LODs for Unreal or Godot),

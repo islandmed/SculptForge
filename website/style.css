@@ -636,6 +636,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0.05em 0.45em; border: 1
 .wn-card:hover { border-color: rgba(242, 140, 60, 0.55); transform: translateY(-2px); }
 .wn-pic { aspect-ratio: 600 / 340; background: #24242b; overflow: hidden; }
 .wn-pic img, .wn-pic video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.wn-pic:empty { display: none; }  /* never an empty picture slot: a card without an image is text-only (older guide pages still carry the empty box) */
 .wn-card-body { display: flex; flex-direction: column; flex: 1; padding: 14px 16px 16px; }
 .guide-article .wn-card h3 { margin: 0 0 0.3em; font-size: 1.02rem; color: #fff; }
 .guide-article .wn-card p { margin: 0 0 0.8em; color: var(--muted); font-size: 0.92rem; line-height: 1.5; }

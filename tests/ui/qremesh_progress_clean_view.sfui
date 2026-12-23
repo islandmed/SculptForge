@@ -7,7 +7,7 @@ run new_sphere subdivisions=7
 key f
 
 # The Tool panel's button, the normal layout: the % in the status bar, changing as it runs.
-click "Geometry##tool.geometry"
+click "Remesh##tool.remesh"
 click "QRemesh/Quad Remesh"
 expect_value qremesh_running == 1
 wait_real 0.3

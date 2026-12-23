@@ -2,8 +2,10 @@
 # DISCORD_ANNOUNCE_WEBHOOK secret; without the secret the job skips. No checkout of untrusted code, no other secrets.
 # Message text comes only from this repository or the release itself (tag, URL), never from issues or pull requests.
 #
-# - A release: "## SculptForge X.Y.Z", the headline (the feed's first highlight) in bold, the other highlights, and masked
-#   [Download] · [What's new] links, with the release card (website/media/release-X.Y.Z.jpg, committed to the site by the
+# - A release: ONE short message, never the full notes. Its text is .github/announcements/release-X.Y.Z.md on the default branch
+#   (release.sh step bump writes it from the launch kit's approved post) and the masked [Download] · [What's new] links;
+#   without that file: "## SculptForge X.Y.Z", the headline (the feed's first highlight) in bold, up to 3 more highlights, the
+#   links. The release card (website/media/release-X.Y.Z.jpg, committed to the site by the
 #   launch kit) as the embed image. The job waits up to CARD_WAIT_MINUTES for the card to be live and posts without it after.
 #   While website/media/TEXT_ONLY.md exists the post is text only: no wait, no request to the card URL, no embed.
 #   The Release workflow publishes with GITHUB_TOKEN, and GitHub sends no `release` event for that, so its
@@ -14,6 +16,10 @@
 #   job waits (up to FEED_WAIT_MINUTES) for the feed to name this version, then posts without highlights if it never does.
 # - Run workflow: posts .github/announcements/<file> (at most 2000 characters), with an optional embed image: a
 #   path under website/ that is already live on sculptforge.app (refused while website/media/TEXT_ONLY.md exists).
+# - Edit a post (run workflow with edit_message_id + text, or + file): PATCHes that message of the channel in place (same
+#   webhook secret, text only, no mentions, no link previews; the text goes through tools/check_marks.py first, as the push
+#   guard does for committed text) instead of deleting and reposting. The webhook URL never
+#   leaves the secret; the inputs reach the script through env.
 name: Discord announcement
 
 on:
@@ -25,8 +31,16 @@ on:
   workflow_dispatch:
     inputs:
       file:
-        description: "Markdown file in .github/announcements/ (e.g. wayland.md)"
-        required: true
+        description: "Markdown file in .github/announcements/ (e.g. wayland.md); with edit_message_id: the new text of that post"
+        required: false
+        type: string
+      edit_message_id:
+        description: "Edit mode: the id of an earlier post of this channel's webhook to replace in place (needs text or file)"
+        required: false
+        type: string
+      text:
+        description: "Edit mode: the new message text (at most 2000 characters; one line from the UI, several via gh workflow run -f)"
+        required: false
         type: string
       image:
         description: "Optional embed image: a path under website/ (e.g. website/media/looks/forge-tokyo-night.png)"
@@ -54,6 +68,8 @@ jobs:
             .github/announcements/
             website/latest.json
             website/media/TEXT_ONLY.md
+            tools/check_marks.py
+            docs/legal/trademarks.md
           sparse-checkout-cone-mode: false
       - name: Post to Discord
         id: post
@@ -61,6 +77,8 @@ jobs:
           WEBHOOK: ${{ secrets.DISCORD_ANNOUNCE_WEBHOOK }}
           EVENT: ${{ github.event_name }}
           FILE: ${{ inputs.file }}
+          EDIT_ID: ${{ inputs.edit_message_id }}
+          EDIT_TEXT: ${{ inputs.text }}
           IMAGE: ${{ inputs.image }}
           REL_TAG: ${{ github.event.release.tag_name }}
           REL_URL: ${{ github.event.release.html_url }}
@@ -111,6 +129,31 @@ jobs:
                   lines.append(f"[Download](<{SITE}>) · [What's new](<{SITE}/guide/whats-new.html#{anchor}>)")
               return "\n".join(lines)
 
+          def short_post(text, links, limit=2000):
+              """The one release message from the approved short text: the text and the links, or '' when there is no usable text
+              (the caller then posts the feed's highlights). Never cut in the middle: a text that does not fit is not used."""
+              text = (text or "").strip()
+              msg = f"{text}\n\n{links}"
+              return msg if text and len(msg) <= limit else ""
+
+          def check_marks_hits(text):
+              """Line numbers of `text` that hold a mark of tools/check_marks.py (what the push guard refuses). Fails closed:
+              without the checker or the list the answer is refusal. Never returns the marks themselves (public logs)."""
+              import importlib.util
+              try:
+                  spec = importlib.util.spec_from_file_location("check_marks", "tools/check_marks.py")
+                  mod = importlib.util.module_from_spec(spec)
+                  spec.loader.exec_module(mod)
+                  return [n for n, _ in mod.marks_in(text, mod.load_marks(pathlib.Path("docs/legal/trademarks.md").read_text(encoding="utf-8")))]
+              except BaseException as e:  # SystemExit too
+                  sys.exit(f"edit: the marks check could not run ({type(e).__name__}); nothing was sent")
+
+          def send(method, url, body):
+              req = urllib.request.Request(url, data=json.dumps(body).encode(), method=method,
+                                           headers={"Content-Type": "application/json", "User-Agent": UA})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return r.status
+
           def card_url(version):
               """The release card's live URL once the site serves it (an image), else None."""
               url = f"{SITE}/media/release-{version}.jpg"
@@ -140,13 +183,29 @@ jobs:
                   print(f"::warning::{SITE}/media/release-{version}.jpg never went live; posting without the card")
               return card
 
+          edit_id = env("EDIT_ID", "").strip() if event == "workflow_dispatch" else ""
           if event == "workflow_dispatch":
               base = pathlib.Path(".github/announcements").resolve()
               name = env("FILE", "").strip().removeprefix(".github/announcements/")
               path = (base / name).resolve()
-              if base not in path.parents or path.suffix != ".md" or not path.is_file():
+              if edit_id and not name:
+                  text = env("EDIT_TEXT", "").strip()
+              elif base not in path.parents or path.suffix != ".md" or not path.is_file():
                   sys.exit(f"file: want a .md file inside .github/announcements/, got {name!r}")
-              text = path.read_text(encoding="utf-8").strip()
+              else:
+                  text = path.read_text(encoding="utf-8").strip()
+              if edit_id:  # edit mode: replace an earlier post in place (flags 4: no link previews; no mentions)
+                  if not re.fullmatch(r"\d{15,25}", edit_id):
+                      sys.exit(f"edit_message_id: want the numeric id of the message, got {edit_id!r}")
+                  if not text or len(text) > 2000:
+                      sys.exit(f"edit: the new text has {len(text)} characters; want 1 to 2000 (text or file)")
+                  hits = check_marks_hits(text)  # text from the dispatch input never passed the push guard: same marks check
+                  if hits:
+                      sys.exit(f"edit: the text names a restricted mark on line(s) {hits} (docs/legal/trademarks.md); "
+                               "nothing was sent. The mark is not repeated here: this log is public.")
+                  status = send("PATCH", hook.split("?")[0].rstrip("/") + "/messages/" + edit_id,
+                                {"content": text, "allowed_mentions": {"parse": []}, "flags": 4})
+                  print(f"edited message {edit_id}: {len(text)} characters, {status}"); sys.exit(0)
               image = env("IMAGE", "").strip()
               if image and text_only():
                   sys.exit(f"image: {image!r} was asked for, but {MARKER} exists: release posts are text only until new art "
@@ -197,11 +256,19 @@ jobs:
                   if time.time() >= deadline:
                       print(f"::warning::website/latest.json never said {version}; posting without highlights"); break
                   time.sleep(60)
-              while True:
+              text = ""
+              if not pre:  # the approved short text, from the default branch fetched above
+                  shown = subprocess.run(["git", "show", f"FETCH_HEAD:.github/announcements/release-{version}.md"],
+                                         capture_output=True, text=True, encoding="utf-8")
+                  text = short_post(shown.stdout if shown.returncode == 0 else "",
+                                    compose(version, label, pre, url, []).split("\n")[-1])
+                  if not text:
+                      print(f"no usable release-{version}.md in .github/announcements/: posting the feed's highlights")
+              while not text:
                   text = compose(version, label, pre, url, highlights)
-                  if len(text) <= 2000 or not highlights:
-                      break
-                  highlights.pop()
+                  if len(text) > 2000 and highlights:
+                      highlights.pop()
+                      text = ""
               if not pre:  # the release card leads the post; the launch kit commits it to the site shortly after the release
                   if card := release_card(version, float(env("CARD_WAIT_MINUTES", "20"))):
                       payload["embeds"] = [{"image": {"url": card}}]
@@ -213,10 +280,7 @@ jobs:
           if len(text) > 2000:
               sys.exit(f"the message has {len(text)} characters; Discord allows 2000")
           payload["content"] = text
-          req = urllib.request.Request(hook, data=json.dumps(payload).encode(),
-                                       headers={"Content-Type": "application/json", "User-Agent": UA})
-          with urllib.request.urlopen(req, timeout=30) as r:
-              print(what, len(text), r.status)
+          print(what, len(text), send("POST", hook, payload))
           if event != "workflow_dispatch":  # a release post: leave its marker (the next step uploads it)
               pathlib.Path("discord-posted.txt").write_text(f"{what}\n")
               with open(os.environ["GITHUB_OUTPUT"], "a") as out:

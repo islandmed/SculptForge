@@ -5,6 +5,7 @@
 // (the scene is byte-identical afterwards: sceneHash), and checkpoints walk the undo history, across Parts too.
 #include "TestHarness.h"
 
+#include "ai/AiCommands.h"
 #include "cli/McpBatch.h"
 #include "cli/McpServer.h"
 #include "core/Commands.h"
@@ -14,6 +15,8 @@
 #include "core/Timeline.h"
 #include "core/UndoBatch.h"
 
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 using namespace sf;
@@ -577,4 +580,399 @@ TEST(mcp_selection_set_hash_is_never_stale) {
     fewer->morphTarget.clear();
     d.mesh.selectionSets = fewer;
     expectRefused(reg, d, "cp", kNotExact);
+}
+
+// #266: part_append, part_rename and part_delete are undo steps, so a batch holding them rolls back and `undo` / `redo` work.
+namespace {
+
+std::string partNames(const Document& d) {
+    std::string s;
+    for (const Part& p : d.parts) s += (s.empty() ? "" : "|") + p.name;
+    return s;
+}
+
+// Three Parts (Sphere, Cube, Cylinder) in a folder each for the second, the first one active.
+Document threeParts(const CommandRegistry& reg) {
+    Document d = sphere(reg);
+    CHECK(!failed(call(reg, d, "part_append", R"({"type":"cube"})")));
+    CHECK(!failed(call(reg, d, "part_append", R"({"type":"cylinder"})")));
+    CHECK(!failed(call(reg, d, "part_folder_new", R"({"folder":"Props","index":1})")));
+    CHECK(!failed(call(reg, d, "part_select", R"({"index":0})")));
+    return d;
+}
+
+} // namespace
+
+TEST(mcp_undo_and_redo_part_rename) {
+    CommandRegistry reg;
+    Document d = threeParts(reg);
+    const std::string names = partNames(d);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "part_rename", R"({"to":"Head"})")));
+    CHECK(d.parts[0].name == "Head");
+    const uint64_t renamed = sceneHash(d, HashScope::Everything);
+    CHECK(renamed != start);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && sceneHash(d, HashScope::Everything) == start);
+    CHECK(!failed(call(reg, d, "redo")));
+    CHECK(d.parts[0].name == "Head" && sceneHash(d, HashScope::Everything) == renamed);
+    // Another Part by name, while the first stays active: the one undo takes it back.
+    CHECK(!failed(call(reg, d, "part_rename", R"({"name":"Cube","to":"Box"})")));
+    CHECK(d.parts[1].name == "Box" && d.activePart == 0);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(d.parts[1].name == "Cube");
+    // A name already in use is made unique, and the undo still restores the old one exactly.
+    CHECK(!failed(call(reg, d, "part_rename", R"({"index":2,"to":"Cube"})")));
+    CHECK(d.parts[2].name == "Cube 2");
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(d.parts[2].name == "Cylinder");
+}
+
+TEST(mcp_undo_and_redo_part_append) {
+    CommandRegistry reg;
+    Document d = threeParts(reg);
+    d.selectPart(1);
+    const std::string names = partNames(d);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "part_append", R"({"type":"torus"})")));
+    CHECK(d.partCount() == 4 && d.activePart == 3);
+    const uint64_t added = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && d.activePart == 1); // the Part that was active is active again
+    CHECK(sceneHash(d, HashScope::Everything) == start);
+    CHECK(!failed(call(reg, d, "redo")));
+    CHECK(d.partCount() == 4 && d.activePart == 3 && sceneHash(d, HashScope::Everything) == added);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && d.partCount() == 3);
+    // Editing the appended Part, then undoing both: the stroke first, then the Part.
+    CHECK(!failed(call(reg, d, "part_append", R"({"type":"sphere","name":"Eye"})")));
+    CHECK(!failed(call(reg, d, "mask_all")));
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(d.partCount() == 4);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && d.activePart == 1);
+}
+
+TEST(mcp_undo_and_redo_part_append_of_a_file_with_several_objects) {
+    CommandRegistry reg;
+    Document d = sphere(reg);
+    const std::string path = (std::filesystem::temp_directory_path() / "sf_266_two_objects.obj").generic_string(); // (forward slashes: a Windows path in JSON needs no escaping)
+    {
+        std::ofstream f(path);
+        f << "o First\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\no Second\nv 0 0 1\nv 1 0 1\nv 0 1 1\nf 4 5 6\n";
+    }
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "part_append", R"({"path":")" + path + R"("})")));
+    CHECK(d.partCount() == 3);
+    const uint64_t added = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "undo"))); // both objects in one step
+    CHECK(d.partCount() == 1 && sceneHash(d, HashScope::Everything) == start);
+    CHECK(!failed(call(reg, d, "redo")));
+    CHECK(d.partCount() == 3 && sceneHash(d, HashScope::Everything) == added);
+    std::filesystem::remove(path);
+}
+
+TEST(mcp_undo_and_redo_part_delete) {
+    CommandRegistry reg;
+    Document d = threeParts(reg);
+    const std::string names = partNames(d);
+    CHECK(!failed(call(reg, d, "stroke", kStroke))); // the Part has history of its own: it comes back with it
+    CHECK(!failed(call(reg, d, "selection_set_store", R"({"name":"keep"})")));
+    d.selectPart(1);
+    const uint32_t id = d.parts[1].id;
+    const uint32_t folder = d.parts[1].folder;
+    CHECK(folder != 0);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "part_delete", R"({"index":1})")));
+    CHECK(d.partCount() == 2 && d.findPart("Cube") < 0);
+    const uint64_t deleted = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && d.parts[1].id == id && d.parts[1].folder == folder);
+    CHECK(sceneHash(d, HashScope::Everything) == start);
+    CHECK(!failed(call(reg, d, "redo")));
+    CHECK(d.partCount() == 2 && sceneHash(d, HashScope::Everything) == deleted);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && sceneHash(d, HashScope::Everything) == start);
+    // The deleted Part's own history and its selection sets are back.
+    d.selectPart(0);
+    CHECK(!failed(call(reg, d, "part_delete", R"({"index":0})")));
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(d.parts[0].name == "Sphere" && d.partCount() == 3);
+    d.selectPart(0);
+    CHECK(text(call(reg, d, "selection_set_list")).find("keep") != std::string::npos);
+    CHECK(!failed(call(reg, d, "undo"))); // its stroke is still a step
+    // The last Part still can't be deleted.
+    Document one = sphere(reg);
+    CHECK(failed(call(reg, one, "part_delete")));
+}
+
+TEST(mcp_batch_with_part_commands_rolls_back_to_the_exact_scene) {
+    CommandRegistry reg;
+    Document d = threeParts(reg);
+    d.selectPart(1);
+    const std::string names = partNames(d);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    const int active = d.activePart;
+    const size_t depth = d.undo.undoCount();
+    // A Boolean chain, as in the report: cutters appended, then a failing step.
+    const Json r = call(reg, d, "batch",
+                        batchOf({{"part_append", R"({"type":"cube","name":"Cutter"})"},
+                                 {"part_append", R"({"type":"sphere"})"},
+                                 {"part_rename", R"({"index":0,"to":"Body"})"},
+                                 {"part_delete", R"({"name":"Cylinder"})"},
+                                 {"stroke", kBadStroke}}));
+    CHECK(failed(r));
+    CHECK(structured(r)["rolled_back"].asBool() && structured(r)["verified"].asBool());
+    CHECK(text(r).find("ROLLBACK INCOMPLETE") == std::string::npos);
+    CHECK(partNames(d) == names && d.activePart == active);
+    CHECK(sceneHash(d, HashScope::Everything) == start);
+    CHECK(d.undo.undoCount() == depth);
+    // The same batch without the failure is one undo step, and one redo.
+    const Json ok = call(reg, d, "batch",
+                         batchOf({{"part_append", R"({"type":"cube","name":"Cutter"})"},
+                                  {"part_append", R"({"type":"sphere"})"},
+                                  {"part_rename", R"({"index":0,"to":"Body"})"},
+                                  {"part_delete", R"({"name":"Cylinder"})"}}));
+    CHECK(!failed(ok));
+    const std::string after = partNames(d);
+    const uint64_t done = sceneHash(d, HashScope::Everything);
+    CHECK(d.partCount() == 4 && d.parts[0].name == "Body" && d.findPart("Cylinder") < 0);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && sceneHash(d, HashScope::Everything) == start);
+    CHECK(!failed(call(reg, d, "redo")));
+    CHECK(partNames(d) == after && sceneHash(d, HashScope::Everything) == done);
+}
+
+TEST(mcp_batch_rolls_back_a_deleted_active_part_and_an_edit_of_it) {
+    CommandRegistry reg;
+    Document d = threeParts(reg);
+    const std::string names = partNames(d);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    const Json r = call(reg, d, "batch",
+                        batchOf({{"stroke", kStroke}, {"part_delete", "{}"}, {"stroke", kStroke}, {"part_rename", R"({"to":"X"})"},
+                                 {"part_select", R"({"index":0})"}, {"stroke", kBadStroke}}));
+    CHECK(failed(r) && structured(r)["verified"].asBool());
+    CHECK(partNames(d) == names && d.activePart == 0);
+    CHECK(sceneHash(d, HashScope::Everything) == start);
+}
+
+TEST(mcp_checkpoint_restore_across_a_part_delete_and_rename) {
+    CommandRegistry reg;
+    Document d = threeParts(reg);
+    const std::string names = partNames(d);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    save(reg, d, "before");
+    CHECK(!failed(call(reg, d, "part_rename", R"({"to":"Head"})")));
+    CHECK(!failed(call(reg, d, "part_delete", R"({"name":"Cube"})")));
+    CHECK(!failed(call(reg, d, "part_append", R"({"type":"cone"})")));
+    CHECK(!failed(call(reg, d, "checkpoint_restore", R"({"name":"before"})")));
+    CHECK(partNames(d) == names && sceneHash(d, HashScope::Everything) == start);
+}
+
+TEST(mcp_a_deleted_part_counts_against_the_undo_budget) {
+    CommandRegistry reg;
+    Document d = sphere(reg);
+    CHECK(!failed(call(reg, d, "part_append", R"({"type":"sphere","segments":6})")));
+    CHECK(!failed(call(reg, d, "subdivide")));
+    const size_t before = d.undo.undoBytes();
+    d.selectPart(1);
+    CHECK(!failed(call(reg, d, "subdivide")));
+    CHECK(!failed(call(reg, d, "subdivide")));
+    CHECK(!failed(call(reg, d, "part_delete", R"({"index":1})")));
+    CHECK(d.undo.undoBytes() > before + d.partMesh(0).triangleCount()); // (the Part's mesh is held by the step)
+}
+
+TEST(mcp_tool_text_does_not_promise_more_than_undo_does) {
+    CommandRegistry reg;
+    Document d;
+    std::string all;
+    Json list;
+    std::string err;
+    CHECK(Json::parse(handleMcpMessage(reg, d, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), list, err));
+    for (const Json& t : list["result"]["tools"].items()) all += t["name"].asString() + ": " + t["description"].asString() + "\n";
+    CHECK(all.find("part_delete: Delete a Part (not undoable)") == std::string::npos);
+    Json init;
+    CHECK(Json::parse(handleMcpMessage(reg, d, R"({"jsonrpc":"2.0","id":2,"method":"initialize","params":{}})"), init, err));
+    const std::string& how = init["result"]["instructions"].asString();
+    CHECK(how.find("nearly every tool call is one undo step") != std::string::npos);
+    CHECK(how.find("; every tool call is one undo step") == std::string::npos);
+}
+
+namespace {
+
+// A folder of its own for a test's files, gone with it. (generic_string: a Windows path in JSON needs no escaping)
+struct TempFolder {
+    std::filesystem::path path;
+    explicit TempFolder(const char* name) : path(std::filesystem::temp_directory_path() / name) {
+        std::filesystem::remove_all(path);
+        std::filesystem::create_directories(path);
+    }
+    ~TempFolder() {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+    }
+    std::string file(const std::string& name) const { return (path / name).generic_string(); }
+};
+
+std::string pathArg(const std::string& path, const char* extra = "") { return R"({"path":")" + path + "\"" + extra + "}"; }
+
+} // namespace
+
+// #266: a file is loaded through a scratch Document, whose own history being cleared must not count as this one's.
+TEST(mcp_batch_rolls_back_a_part_appended_from_a_file_of_every_format) {
+    CommandRegistry reg;
+    const TempFolder folder("sf_266_formats");
+    Document cutter = sphere(reg);
+    CHECK(!failed(call(reg, cutter, "save_obj", pathArg(folder.file("cutter.obj")))));
+    CHECK(!failed(call(reg, cutter, "save_project", pathArg(folder.file("cutter.sfproj")))));
+    CHECK(!failed(call(reg, cutter, "export_glb", pathArg(folder.file("cutter.glb")))));
+    CHECK(!failed(call(reg, cutter, "export_stl", pathArg(folder.file("cutter.stl")))));
+    CHECK(!failed(call(reg, cutter, "export_ply", pathArg(folder.file("cutter.ply")))));
+    CHECK(!failed(call(reg, cutter, "export_fbx", pathArg(folder.file("cutter.fbx")))));
+    CHECK(!failed(call(reg, cutter, "export_usd", pathArg(folder.file("cutter.usda")))));
+    CHECK(!failed(call(reg, cutter, "part_append", R"({"type":"cube"})")));
+    CHECK(!failed(call(reg, cutter, "save_obj", pathArg(folder.file("two.obj"))))); // several objects: a Part each
+    for (const char* name : {"cutter.obj", "cutter.sfproj", "cutter.glb", "cutter.stl", "cutter.ply", "cutter.fbx", "cutter.usda", "two.obj"}) {
+        Document d = threeParts(reg);
+        d.selectPart(1);
+        save(reg, d, "start");
+        const std::string names = partNames(d);
+        const uint64_t start = sceneHash(d, HashScope::Everything);
+        const std::string append = pathArg(folder.file(name), R"(,"keep_winding":true)");
+        const Json r = call(reg, d, "batch",
+                            batchOf({{"part_append", append.c_str()},
+                                     {"part_delete", R"({"name":"Cylinder"})"}, // (what follows the append comes back too)
+                                     {"stroke", kBadStroke}}));
+        const bool good = failed(r) && structured(r)["steps"][0]["ok"].asBool() && structured(r)["steps"][1]["ok"].asBool() &&
+                          structured(r)["rolled_back"].asBool() && partNames(d) == names && d.activePart == 1 &&
+                          sceneHash(d, HashScope::Everything) == start;
+        if (!good) std::printf("  %s: %s\n", name, text(r).c_str());
+        CHECK(good);
+        // The same append outside a batch leaves the checkpoints made before it reachable.
+        CHECK(!failed(call(reg, d, "part_append", append)));
+        CHECK(!failed(call(reg, d, "checkpoint_restore", R"({"name":"start"})")));
+        CHECK(partNames(d) == names && sceneHash(d, HashScope::Everything) == start);
+    }
+}
+
+TEST(mcp_batch_rolls_back_a_boolean_chain_with_cutters_from_files) {
+    CommandRegistry reg;
+    const TempFolder folder("sf_266_chain");
+    Document cutter;
+    CHECK(!failed(call(reg, cutter, "new_sphere", R"({"subdivisions":3})")));
+    CHECK(!failed(call(reg, cutter, "transform", R"({"scale":"0.5","translate":"0.8,0,0"})")));
+    const std::string obj = folder.file("cutter.obj"), stl = folder.file("cutter.stl");
+    CHECK(!failed(call(reg, cutter, "save_obj", pathArg(obj))));
+    CHECK(!failed(call(reg, cutter, "export_stl", pathArg(stl))));
+    Document d = threeParts(reg);
+    const std::string names = partNames(d);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    const std::string fromObj = pathArg(obj, R"(,"name":"Cut A","unit":"m","keep_winding":true)");
+    const std::string fromStl = pathArg(stl, R"(,"name":"Cut B")");
+    const std::initializer_list<std::pair<const char*, const char*>> chain = {
+        {"part_append", fromObj.c_str()},
+        {"boolean_parts", R"({"op":"subtract","a":"Sphere","b":"Cut A"})"},
+        {"part_rename", R"({"to":"Body"})"},
+        {"part_append", fromStl.c_str()},
+        {"boolean_parts", R"({"op":"subtract","a":"Body","b":"Cut B"})"},
+        {"part_delete", R"({"name":"Cut A"})"},
+        {"boolean_parts", R"({"op":"subtract","a":"Body","b":"Not there"})"}};
+    const Json r = call(reg, d, "batch", batchOf(chain));
+    CHECK(failed(r));
+    if (int(structured(r)["failed_index"].asNumber()) != 7 || !structured(r)["rolled_back"].asBool()) std::printf("  %s\n", text(r).c_str());
+    CHECK(int(structured(r)["failed_index"].asNumber()) == 7); // (everything before it did its work)
+    CHECK(structured(r)["rolled_back"].asBool() && structured(r)["verified"].asBool());
+    CHECK(partNames(d) == names && d.partCount() == 3);
+    for (const Part& p : d.parts) CHECK(p.visible); // the Boolean's hidden inputs are shown again
+    CHECK(sceneHash(d, HashScope::Everything) == start);
+}
+
+// A scratch Document (an import, a thumbnail, another scene) must not touch this one's marks; its own new scene must.
+TEST(mcp_checkpoints_survive_another_documents_new_scene) {
+    CommandRegistry reg;
+    Document d = sphere(reg);
+    save(reg, d, "here");
+    CHECK(!failed(call(reg, d, "mask_all")));
+    Document other = sphere(reg);
+    CHECK(!failed(call(reg, other, "new_sphere", R"({"subdivisions":1})")));
+    CHECK(!failed(call(reg, d, "checkpoint_restore", R"({"name":"here"})")));
+    CHECK(!failed(call(reg, d, "new_sphere", R"({"subdivisions":4})")));
+    expectRefused(reg, d, "here", "cleared");
+}
+
+TEST(mcp_batch_says_before_it_runs_that_a_command_cannot_be_undone) {
+    CommandRegistry reg;
+    ai::registerAiCommands(reg, [] { return ai::AiSettings::defaults(ai::AiSettings::Provider::Free); }); // (as sculptforge-cli --mcp)
+    for (const char* name : {"new_sphere", "new_plane", "new_head", "new_starter_mesh", "new_bench_sphere",
+                             "new_parametric_head", "parametric_head_from_landmarks", "open", "open_obj", "open_project",
+                             "bridge_import", "image_to_3d", "text_to_3d", "part_merge_down", "part_merge_visible",
+                             "part_split_groups", "part_split_parts", "mesh_to_splats", "splat_clear"}) {
+        Document d = threeParts(reg);
+        const uint64_t start = sceneHash(d, HashScope::Everything);
+        const Json r = call(reg, d, "batch", batchOf({{"mask_all", "{}"}, {name, "{}"}}));
+        CHECK(failed(r));
+        CHECK(text(r).find(std::string("command 2 (") + name + ")") == 0 && text(r).find("Nothing ran") != std::string::npos);
+        CHECK(text(r).find("stop_on_error=false") != std::string::npos);
+        CHECK(sceneHash(d, HashScope::Everything) == start);
+    }
+    // Asked for without a rollback, it runs.
+    Document d = threeParts(reg);
+    CHECK(!failed(call(reg, d, "batch", batchOf({{"part_merge_down", "{}"}, {"mask_all", "{}"}}, R"(,"stop_on_error":false)"))));
+    CHECK(d.partCount() == 2);
+    // Every command whose own description says it can't be undone, or that it starts a new scene, is refused.
+    for (const Command& c : reg.all()) {
+        const auto says = [&](const char* words) { return c.description.find(words) != std::string::npos; };
+        if (!says("(not undoable)") && c.description.rfind("New scene", 0) != 0 && c.description.rfind("Replace the scene", 0) != 0 &&
+            !says("replacing the scene"))
+            continue;
+        const Json r = call(reg, d, "batch", batchOf({{c.name.c_str(), "{}"}}));
+        if (text(r).find("Nothing ran") == std::string::npos) std::printf("  %s: %s\n", c.name.c_str(), text(r).c_str());
+        CHECK(text(r).find("Nothing ran") != std::string::npos);
+    }
+}
+
+TEST(mcp_batch_looks_into_a_macro_before_it_runs) {
+    CommandRegistry reg;
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "sf_batch_macro";
+    std::filesystem::create_directories(dir);
+    const auto macro = [&](const char* file, const char* body) {
+        std::ofstream(dir / file) << body;
+        return R"({"path":")" + (dir / file).generic_string() + R"("})";
+    };
+    const std::string scene = macro("scene.sfmacro", "mask_all\nnew_sphere subdivisions=2\n");
+    const std::string mask = macro("mask.sfmacro", "mask_all\nmask_invert\n");
+    Document d = threeParts(reg);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    const Json r = call(reg, d, "batch", batchOf({{"mask_all", "{}"}, {"macro_run", scene.c_str()}}));
+    CHECK(failed(r) && text(r).find("Nothing ran") != std::string::npos && text(r).find("runs new_sphere") != std::string::npos);
+    CHECK(sceneHash(d, HashScope::Everything) == start);
+    // A macro of undoable steps runs, and rolls back with the rest.
+    const Json back = call(reg, d, "batch", batchOf({{"macro_run", mask.c_str()}, {"stroke", kBadStroke}}));
+    CHECK(failed(back) && structured(back)["rolled_back"].asBool());
+    CHECK(sceneHash(d, HashScope::Everything) == start);
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}
+
+TEST(mcp_batch_takes_back_parts_and_visibility_that_are_no_undo_steps) {
+    CommandRegistry reg;
+    const std::initializer_list<std::pair<const char*, const char*>> commands = {
+        {"forgesphere_new", "{}"},
+        {"vdm_new_plane", "{}"},
+        {"mannequin_insert", "{}"},
+        {"part_visibility", R"({"index":1,"visible":false})"},
+        {"part_solo", "{}"},
+        {"part_shading", R"({"mode":"flat"})"},
+        {"part_folder_new", R"({"folder":"Kit"})"},
+        {"part_folder_visibility", R"({"folder":"Props","visible":false})"}};
+    for (const auto& [name, args] : commands) {
+        Document d = threeParts(reg);
+        const std::string names = partNames(d);
+        const uint64_t start = sceneHash(d, HashScope::Everything);
+        const Json r = call(reg, d, "batch", batchOf({{"mask_all", "{}"}, {name, args}, {"mask_invert", "{}"}, {"stroke", kBadStroke}}));
+        const bool good = failed(r) && structured(r)["rolled_back"].asBool() && partNames(d) == names && d.activePart == 0 &&
+                          sceneHash(d, HashScope::Everything) == start;
+        if (!good) std::printf("  %s: %s\n", name, text(r).c_str());
+        CHECK(good);
+    }
 }

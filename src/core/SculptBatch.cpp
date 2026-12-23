@@ -30,6 +30,7 @@
 namespace sf {
 
 bool Sculptor::batchable(const Mesh& mesh, BrushType type, const DabParams& p, const Symmetry& sym) const {
+    if (sym.bind) return false; // (each dab's mirror copies differ: no fused run)
     if (!adaptiveDabs || !isPlaneKernelBrush(type) || type == BrushType::Trim || (!p.accumulate && brushAccumulates(type)) || dyntopo.enabled || draft_ || (mesh.micro && !(microBase_ == 1 && microBaseFuse)))
         return false;
     if ((p.alpha && !p.alpha->empty()) || p.stencil.active() || p.frontFacesOnly || p.visibleOnly || p.connectedOnly || p.viewFalloff || p.contactFacing || p.autoMask) return false;
@@ -51,6 +52,42 @@ bool Sculptor::batchable(const Mesh& mesh, BrushType type, const DabParams& p, c
 void Sculptor::endBatch(Mesh& mesh, BVH& bvh) {
     if (!pending_.empty()) flushBatch(mesh, bvh);
     batching_ = false;
+}
+
+const Sculptor::ShellMap& Sculptor::shellsOf(const Mesh& mesh) {
+    ShellMap& m = shells_;
+    const size_t nv = mesh.vertexCount(), nt = mesh.triangles.size();
+    uint64_t sig = 1469598103934665603ull; // (a few triangles' corners: an edit that keeps the counts and the arrays but rewires)
+    for (size_t i = 0, step = std::max<size_t>(1, nt / 61); i < nt; i += step)
+        for (int k = 0; k < 3; ++k) sig = (sig ^ mesh.triangles[i][k]) * 1099511628211ull;
+    if (m.positions == mesh.positions.data() && m.triangles == mesh.triangles.data() && m.vertices == nv && m.triangleCount == nt && m.sig == sig &&
+        m.id.size() == nv)
+        return m;
+    m.positions = mesh.positions.data(), m.triangles = mesh.triangles.data(), m.vertices = nv, m.triangleCount = nt, m.sig = sig;
+    // Union-find over the triangles' corners (a pass of 3 finds a triangle: a second for 28M).
+    std::vector<uint32_t> parent(nv);
+    for (size_t v = 0; v < nv; ++v) parent[v] = uint32_t(v);
+    std::vector<uint8_t> used(nv, 0);
+    const auto find = [&](uint32_t v) {
+        while (parent[v] != v) v = parent[v] = parent[parent[v]];
+        return v;
+    };
+    for (const glm::uvec3& t : mesh.triangles) {
+        used[t.x] = used[t.y] = used[t.z] = 1;
+        const uint32_t a = find(t.x), b = find(t.y), c = find(t.z);
+        parent[b] = a;
+        parent[find(c)] = find(a);
+    }
+    m.id.assign(nv, ~0u);
+    std::vector<uint32_t> label(nv, ~0u);
+    m.count = 0;
+    for (size_t v = 0; v < nv; ++v) {
+        if (!used[v]) continue;
+        uint32_t& l = label[find(uint32_t(v))];
+        if (l == ~0u) l = m.count++;
+        m.id[v] = l;
+    }
+    return m;
 }
 
 namespace {
@@ -206,6 +243,50 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         if (masked.load()) {
             placeOneByOne();
             return;
+        }
+    }
+
+    // Covered by another shell (dropCoveredFront, Sculpt.cpp, for the dab-by-dab path): a vertex facing the camera with a triangle of a
+    // DIFFERENT shell between it and the camera is the inside of the shell the brush crosses. It would tilt the plane, set Clay Slab's
+    // depth and be moved with the rest; the batch takes it out of the group first. Shells are the mesh's connected pieces (shellsOf), so
+    // a model of one shell (a scan, a head: folds cover themselves) is not tested at all, and a few rays say whether the rest is.
+    if (const ShellMap& sh = shellsOf(mesh); sh.count > 1) {
+        constexpr float kLift = 0.03f, kFacing = 0.1f; // (Sculpt.cpp's kVisibleLift, kCoveredFacing)
+        constexpr size_t kProbe = 96;
+        constexpr float kDeepCover = 0.1f; // (of the radius: how far under the other skin a vertex lies before the batch leaves it out)
+        for (Group& g : groups) {
+            if (g.verts.size() < 2) continue;
+            const DabParams& p0 = passes[g.passes.front()].p;
+            const float len = glm::length(p0.viewDir);
+            if (len < 1e-9f) continue;
+            const glm::vec3 parallel = -p0.viewDir / len;
+            const auto coveredByOther = [&](uint32_t v) {
+                glm::vec3 toward = parallel;
+                if (p0.hasEye) {
+                    toward = p0.eye - mesh.positions[v];
+                    const float d = glm::length(toward);
+                    toward = d > 1e-9f ? toward / d : parallel;
+                }
+                if (glm::dot(mesh.normals[v], toward) <= kFacing || sh.id[v] == ~0u) return false;
+                RayHit hit;
+                if (!bvh.raycast(mesh, mesh.positions[v] + toward * (kLift * maxRadius), toward, hit)) return false;
+                const uint32_t other = sh.id[mesh.triangles[hit.triangle].x];
+                // (not a vertex a hair under the other skin: where the shells cross, which of them is on top changes dab by dab as the batch moves
+                // the surface, and this test is made once for the batch; the dab-by-dab path decides it dab by dab)
+                return other != ~0u && other != sh.id[v] && hit.t > kDeepCover * maxRadius;
+            };
+            const size_t stride = std::max<size_t>(1, g.verts.size() / kProbe);
+            bool any = false;
+            for (size_t i = 0; i < g.verts.size() && !any; i += stride) any = coveredByOther(g.verts[i]);
+            if (!any) continue;
+            std::vector<uint8_t> keep(g.verts.size());
+            poolFor(g.verts.size(), [&](size_t b, size_t e) {
+                for (size_t i = b; i < e; ++i) keep[i] = !coveredByOther(g.verts[i]);
+            }, 4096);
+            size_t n = 0;
+            for (size_t i = 0; i < g.verts.size(); ++i)
+                if (keep[i]) g.verts[n++] = g.verts[i];
+            g.verts.resize(n);
         }
     }
 

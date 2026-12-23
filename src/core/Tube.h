@@ -10,7 +10,8 @@
 // line): Resample sets its point count exactly, Fit makes a smooth curve of few points from it, Curve from edges makes
 // one from selected edges of a model, and Tube from curve makes it a tube. A curve is smooth through its points,
 // or `straight` (a polyline: straight spans, sharp corners); the toggle keeps the points, so a polyline drawn point by
-// point becomes a smooth curve and back. A Tube Part keeps its curve in Mesh::tube and its triangles are
+// point becomes a smooth curve and back. A point can also be Sharp on its own (TubePoint::sharp, the tube_corner command): the
+// curve is smooth up to it and leaves it in a new direction, and the tube is mitred there (no pinch, no twist). A Tube Part keeps its curve in Mesh::tube and its triangles are
 // made from it, so the points can be moved and resized until Bake makes it a plain, sculptable mesh. Merged into
 // the active Part instead, the tube is swept with even edge lengths (rings with as many sides as their size
 // needs), which suits dynamic topology. Subtract carves the tube out of the active Part instead; Cut with tube keeps it a Tube Part
@@ -90,6 +91,10 @@ struct TubeSample {
     glm::vec3 position{0.0f};
     float radius = 0.0f;
     glm::vec3 tangent{0.0f, 0.0f, 1.0f};
+    // A sharp point's ring is the mitre of the two spans: its tangent is the bisector and the ring is stretched by `miter`
+    // (1 / cos of half the turn) along `miterDir` (the unit direction in its plane that the turn bends towards); 1: none.
+    float miter = 1.0f;
+    glm::vec3 miterDir{0.0f};
 };
 // The centre line rings are placed on: at most `edge` apart along it and closer where it turns (about 10 degrees
 // between rings), from the first point to the last. A `straight` shape's spans are straight lines (a ring sits on
@@ -100,10 +105,19 @@ std::vector<TubeSample> tubeCenterline(const TubeShape& shape, float edge);
 // twisting (rotation-minimizing frames). The first normal is `up` at right angles to the tangent (0: any).
 std::vector<glm::vec3> tubeFrames(const std::vector<TubeSample>& line, const glm::vec3& up = glm::vec3(0.0f));
 
+// Twist, Spin and Spread for the whole tube, its two ends or each point: the values move over so the tube keeps its look.
+void tubeSetAlong(TubeShape& shape, TubeShape::Along along);
+
 // The tube as a plain mesh (no Mesh::tube): watertight, face groups as above. `uniform`: every edge near the edge
 // length (triangles; rings get as many sides as their radius needs) for dynamic topology; else rings with the
 // same number of sides, in quads. `edge` <= 0: tubeEdgeLength(shape). Empty when the shape is invalid.
 Mesh tubeSweep(const TubeShape& shape, bool uniform = false, float edge = 0.0f, size_t budget = kTubeMaxTriangles);
+// Low-poly quads: the tube as `rings` bands of `segments` quads (rings x segments quads in all, every face a quad), the rings
+// evenly spaced by length with the cross-section, Turn, Twist and taper of the shape, one Face group per band (1..rings; a
+// mirror copy continues after them). Ends open (a closed loop wraps round: a torus), so it is manifold apart from the two end
+// loops, and it moves and sculpts with the gizmo like any mesh. Empty for an invalid shape or a curve.
+constexpr int kTubeQuadRingsMin = 1, kTubeQuadRingsMax = 256, kTubeQuadSegmentsMin = 3, kTubeQuadSegmentsMax = 64;
+Mesh tubeBakeQuads(const TubeShape& shape, int rings, int segments);
 // The mesh a Tube Part shows: tubeSweep in quads, carrying `shape` in Mesh::tube. `maxTriangles` > 0: a coarser
 // sweep when the full one would have more (the live preview while a point is dragged: 60 fps on the floor tier).
 Mesh tubeMesh(const TubeShape& shape, size_t maxTriangles = 0);
@@ -186,7 +200,7 @@ TubeShape tubeFromJson(const Json& json);
 bool parseTubePoints(const std::string& text, float radius, std::vector<TubePoint>& out, std::string& error);
 
 // tube_new (curve=true: a Curve Part), tube_list, tube_set_point, tube_insert_point, tube_add_point, tube_delete_point,
-// tube_set (straight=true: a polyline), tube_snap_points, tube_simplify, tube_resample, tube_fit, tube_from_curve, tube_bake, tube_cut,
+// tube_set (straight=true: a polyline), tube_corner (points sharp or smooth), tube_snap_points, tube_simplify, tube_resample, tube_fit, tube_from_curve, tube_bake (low_poly: quads), tube_cut,
 // tube_repeat, tube_repeat_set, tube_repeat_stop, curve_from_edges.
 void registerTubeCommands(CommandRegistry& registry);
 

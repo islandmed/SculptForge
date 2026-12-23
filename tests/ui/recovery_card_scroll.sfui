@@ -1,0 +1,23 @@
+# cold
+# Phone upright, details open: with the details open the Welcome back card is taller than the screen; a finger drag on its empty space scrolls it
+# (no control is pressed), and the card never leaves the safe area (src/app/PanelRecovery.cpp, src/app/Ui.cpp DragScrollPanels).
+window_size 390 844
+touch_display 390 844 100
+safe_area 0 47 0 34
+run new_sphere subdivisions=3
+wait_idle 5
+recovery_card
+wait_idle 10
+expect_value recovery_card_open == 1
+click "Details##recovery"
+wait_idle 5
+expect_value recovery_card_outside_px == 0
+expect_value panel_drag_scrolls == 0
+drag 0.5 0.62 0.5 0.3 0.3
+expect_value panel_drag_scrolls == 1
+expect_value panel_drag_scroll_y > 20
+expect_value recovery_card_outside_px == 0
+shot recovery-card-scroll
+click "Restore my work##recovery"
+wait_idle 5
+expect_value recovery_card_open == 0

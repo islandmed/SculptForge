@@ -34,8 +34,8 @@ ALLOWED = [
     ("PanelSupportCard.cpp", "\"Get a quote##card.studio\", kStudioPageUrl", "the full card's table: showSupportCard refuses it"),
     ("PanelSupportCard.cpp", "drawMemberKeyField(\"member_card\")", "the small member card: pleaBlocked is always true there"),
     ("WhatsNewPopup.cpp", "openSupportPage(\"whats-new\")", "set only inside the guarded member note"),
-    ("PanelSupportCard.cpp", "nothing is ever paywalled", "the full card (drawSupportCard): showSupportCard refuses it in a store build"),
-    ("PanelSupportCard.cpp", "Nothing in the app is ever paywalled", "the small member card: memberMoment needs pleaBlocked false"),
+    ("PanelSupportCard.cpp", "nothing in the desktop app is ever paywalled", "the full card (drawSupportCard): showSupportCard refuses it in a store build"),
+    ("PanelSupportCard.cpp", "Nothing in the desktop app is ever paywalled", "the small member card: memberMoment needs pleaBlocked false"),
     ("UserGuide.cpp", "app.openSupportPage(\"whats-new\")", "inside the guarded end of What's New, 14 lines up"),
 ]
 

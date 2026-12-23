@@ -1,0 +1,48 @@
+# X-Ray (a reference Part seen through, arkfromgd on 0.16.3): the see-through Part is not the model. A plain left-drag that
+# starts on it turns the view as from the background (a pen too); it never waits for a stroke. Solid, the same drag waits.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4 ; part_rename to=Body
+click "Parts/Append"
+click "Cube"
+run transform translate=3,0,0
+click "Parts/Body"
+expect_value active_part == 0
+expect_value air_strokes == 0
+key f
+camera 0 0
+remember camera_yaw yaw0
+remember edited_parts ep0
+drag_path 2.6 0.5 2.7 0.5
+expect_value camera_yaw == $yaw0
+expect_value edited_parts == $ep0
+
+run xray
+expect_value xray == 1
+wait 0.8
+key f
+camera 0 0
+remember camera_yaw yaw1
+drag_path 2.6 0.5 2.7 0.5
+expect_value camera_yaw != $yaw1
+expect_value edited_parts == $ep0
+expect_value active_part == 0
+
+# The pen too: its tip on the see-through Part turns the view, nothing is sculpted.
+wait 0.8
+key f
+camera 0 0
+remember camera_yaw yaw2
+pen_move 0.58 0.5
+pen_drag 0.57 0.5 0.6 0.5
+expect_value camera_yaw != $yaw2
+expect_value edited_parts == $ep0
+pen_out
+
+# A stroke that starts on the active Part seen through the reference still sculpts it.
+key f
+camera 0 0
+mouse_move 0.5 0.5
+stroke 0.4 0.5 0.6 0.5
+expect_value edited_parts == 2
+key ctrl+z
+run xray

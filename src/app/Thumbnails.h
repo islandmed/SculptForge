@@ -57,6 +57,7 @@ public:
     void regenerateBrush(int brushType, const BrushToolSettings* look = nullptr);
     void regenerateRecipe(const BrushRecipe& recipe, const BrushToolSettings* look = nullptr);
     ImTextureID alpha(const BrushAlpha& alpha);
+    ImTextureID namedAlpha(const std::string& name); // a built-in's tile by name (the catalogue's is drawn on demand)
     ImTextureID vdm(const std::shared_ptr<const VectorDisplacement>& vdm); // one stamp of the map on a plane
     ImTextureID material(int litsphere);     // -1 = Studio
     ImTextureID primitive(int primitive); // Primitive (AssetLibrary.h)
@@ -107,7 +108,9 @@ private:
     std::unordered_set<std::string> builtinLooks_;
     int regenerated_ = 0;
     std::unordered_map<std::string, Entry> entries_;
-    std::deque<std::pair<std::string, Producer>> queue_; // newest first: what is on screen now
+    std::deque<std::pair<std::string, Producer>> queue_; // newest frame first: what is on screen now, top to bottom
+    int queueFrame_ = -1;
+    size_t queueAt_ = 0; // where this frame's next request goes
     struct Job {
         std::string key;
         std::future<Result> result;

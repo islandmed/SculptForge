@@ -4,6 +4,7 @@
 
 #include "core/FigurePose.h"
 #include "core/PaintLayer.h"
+#include "core/PolyOps.h"
 #include "core/Reference.h"
 #include "core/SelectionSets.h"
 #include "core/Splats.h"
@@ -152,22 +153,61 @@ bool undoOnce(Document& doc) {
         const uint32_t was = doc.activePartInfo().id;
         doc.applyPartStep(*step);
         // The active Part went with its own history (not shared with the one active now): its redo is found from here.
-        if (step->stashed && step->id == was && step->stashed->data != doc.parts[size_t(doc.activePart)].data)
-            doc.awayRedo = {step, doc.activePartInfo().id, doc.undo.revision()};
+        if (step->stashed && step->id == was && step->stashed->data != doc.parts[size_t(doc.activePart)].data) {
+            if (doc.awayRedo.step) { // (one already waiting: this walk took two made Parts away; it comes back second)
+                doc.awayRedoBelow.push_back(std::move(doc.awayRedo));
+                if (doc.awayRedoBelow.size() > 64) doc.awayRedoBelow.erase(doc.awayRedoBelow.begin());
+            }
+            doc.awayRedo = {step, doc.activePartInfo().id, Document::stackMark(doc.undo)};
+        }
+        // A deleted active Part came back: it is the active Part again, and Redo returns to the neighbour that held the step.
+        if (step->wasActive && !step->stashed && step->id != was) {
+            if (const int back = doc.partIndex(step->id); back >= 0) {
+                const Document::StackMark backMark = Document::stackMark(doc.undo);
+                doc.selectPart(back);
+                if (doc.redoSwitch.restoredId) { // (one already waiting: this walk brought back two; it comes second)
+                    doc.redoSwitchBelow.push_back(doc.redoSwitch);
+                    if (doc.redoSwitchBelow.size() > 64) doc.redoSwitchBelow.erase(doc.redoSwitchBelow.begin());
+                }
+                doc.redoSwitch = {step->id, was, Document::stackMark(doc.undo), backMark};
+            }
+        }
     }
+    if (r && r->polySel && !r->part) polySelectionRestore(doc, r->polySel->before); // (a Polygon mode op: its selection too)
     if (group) undoGroupOnOtherParts(doc, group, true);
     doc.modified = true;
     return true;
 }
 
+static bool redoPlain(Document& doc);
+
 bool redoOnce(Document& doc) {
     doc.syncBvh();
+    if (doc.redoSwitchValid()) { // the delete's history is in the neighbour: go back to it, then redo
+        const int back = doc.partIndex(doc.redoSwitch.backId);
+        doc.redoSwitch = {};
+        doc.selectPart(back);
+        const bool ok = redoPlain(doc);
+        if (ok && !doc.redoSwitchBelow.empty()) { // the next one waiting, when its Part is the active one now
+            doc.redoSwitch = doc.redoSwitchBelow.back();
+            doc.redoSwitchBelow.pop_back(); // (its marks stand as taken: new work since then keeps it dropped)
+        }
+        return ok;
+    }
+    return redoPlain(doc);
+}
+
+static bool redoPlain(Document& doc) {
     if (doc.awayRedoValid()) { // the made Part comes back first: it is the newest step undo took
         const std::shared_ptr<PartStep> step = std::move(doc.awayRedo.step);
         doc.awayRedo = {};
         if (!doc.applyPartStep(*step)) return false;
         doc.selectPart(doc.partIndex(step->id)); // (as it was when made); the step moves back into its own history
         doc.undo.redo(doc.mesh, doc.bvh);
+        if (!doc.awayRedoBelow.empty()) { // the next one waiting, when this Part's history is where that one left it
+            doc.awayRedo = std::move(doc.awayRedoBelow.back());
+            doc.awayRedoBelow.pop_back();
+        }
         doc.modified = true;
         return true;
     }
@@ -175,6 +215,7 @@ bool redoOnce(Document& doc) {
     UndoRecord* r = doc.undo.lastUndo();
     const uint64_t group = r ? r->group : 0;
     if (r && r->part) doc.applyPartStep(*r->part);
+    if (r && r->polySel && !r->part) polySelectionRestore(doc, r->polySel->after);
     if (group) undoGroupOnOtherParts(doc, group, false);
     doc.modified = true;
     return true;
@@ -182,15 +223,42 @@ bool redoOnce(Document& doc) {
 
 // A step that belongs to a batch is taken with the rest of it, newest (undo) or oldest (redo) first across every Part.
 bool undoStepOrBatch(Document& doc) {
-    const uint64_t batch = doc.undo.canUndo() ? doc.undo.undoStep(0)->batch : 0;
-    KeepActive keep(doc);
-    if (!batch) return undoOnce(doc);
-    followBatch(doc, batch, true);
-    return true;
+    const bool posing = figurePoseActive(doc);
+    bool done = true;
+    {
+        const uint64_t batch = doc.undo.canUndo() ? doc.undo.undoStep(0)->batch : 0;
+        KeepActive keep(doc);
+        if (!batch) {
+            done = undoOnce(doc);
+            keep.id = doc.activePartInfo().id; // (a deleted active Part that came back is the active one: undoOnce chose it)
+        } else followBatch(doc, batch, true);
+    }
+    if (!posing && figurePoseActive(doc)) figurePoseResumed(doc); // (the pose's end undone: back on the Pose Mesh)
+    return done;
 }
 
 bool redoStepOrBatch(Document& doc) {
-    if (doc.awayRedoValid()) return redoOnce(doc); // (the made Part is active again, as KeepActive would undo)
+    if (const int host = figurePoseRedoHost(doc); host >= 0) { // a resumed pose, unchanged: redo ends it again
+        doc.selectPart(host);
+        return redoOnce(doc);
+    }
+    if (doc.awayRedoValid()) { // (the made Part is active again, as KeepActive would undo)
+        if (!redoOnce(doc)) return false;
+        const uint64_t batch = doc.undo.canUndo() ? doc.undo.undoStep(0)->batch : 0; // (the step just redone)
+        for (int guard = 0; batch && guard < 256; ++guard) {
+            {
+                KeepActive keep(doc);
+                followBatch(doc, batch, false); // (the rest of its batch: the Part's later steps, the other Parts it made)
+            }
+            // Another made Part of this batch still away: it comes back next (its step is in that Part's own history).
+            const auto& away = doc.awayRedo;
+            if (!doc.awayRedoValid() || !away.step->stashed->data->undo.canRedo() ||
+                away.step->stashed->data->undo.redoStep(0)->batch != batch)
+                break;
+            if (!redoOnce(doc)) break;
+        }
+        return true;
+    }
     const uint64_t batch = doc.undo.canRedo() ? doc.undo.redoStep(0)->batch : 0;
     KeepActive keep(doc);
     if (!batch) return redoOnce(doc);
@@ -293,7 +361,7 @@ uint64_t sceneHash(const Document& doc, HashScope scope) {
 
 HistoryMark markHistory(const Document& doc, HashScope scope) {
     HistoryMark m;
-    m.epoch = undoClearEpoch();
+    m.epoch = doc.historyEpoch;
     m.everything = scope == HashScope::Everything;
     m.hash = sceneHash(doc, scope);
     m.tops = topsOf(doc);
@@ -302,7 +370,7 @@ HistoryMark markHistory(const Document& doc, HashScope scope) {
 
 HistoryWalk walkToMark(Document& doc, const HistoryMark& mark, uint64_t groupId) {
     HistoryWalk w;
-    if (mark.epoch != undoClearEpoch()) {
+    if (mark.epoch != doc.historyEpoch) {
         w.problem = "the history was cleared since (a new scene, an open or a step that can't be undone)";
         return w;
     }
@@ -347,7 +415,7 @@ HistoryWalk walkToMark(Document& doc, const HistoryMark& mark, uint64_t groupId)
 }
 
 std::string markUnreachable(const Document& doc, const HistoryMark& mark) {
-    if (mark.epoch != undoClearEpoch()) return "the history was cleared since (a new scene, an open or a step that can't be undone)";
+    if (mark.epoch != doc.historyEpoch) return "the history was cleared since (a new scene, an open or a step that can't be undone)";
     for (int i : historyParts(doc)) {
         const uint64_t target = targetOf(mark, doc.meshKey(i));
         if (!doc.partUndo(i).reaches(target))
@@ -393,7 +461,7 @@ HistoryRestore restoreToMark(Document& doc, const HistoryMark& mark, uint64_t gr
 
 HistoryDistance distanceToMark(const Document& doc, const HistoryMark& mark) {
     HistoryDistance d;
-    if (mark.epoch != undoClearEpoch()) return {-1, -1, false};
+    if (mark.epoch != doc.historyEpoch) return {-1, -1, false};
     for (int i : historyParts(doc)) {
         const UndoStack& s = doc.partUndo(i);
         const uint64_t target = targetOf(mark, doc.meshKey(i));

@@ -208,8 +208,8 @@ bool decodeVdmExr(const unsigned char* bytes, size_t size, VectorDisplacement& o
     if (ParseEXRVersionFromMemory(&version, bytes, size) == TINYEXR_SUCCESS &&
         ParseEXRHeaderFromMemory(&header, &version, bytes, size, nullptr) == TINYEXR_SUCCESS) {
         gray = header.num_channels == 1;
-        FreeEXRHeader(&header);
     }
+    FreeEXRHeader(&header); // (a refused header can still hold what it had read)
     out.width = w;
     out.height = h;
     out.vectors.resize(size_t(w) * size_t(h));

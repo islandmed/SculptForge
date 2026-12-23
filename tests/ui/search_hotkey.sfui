@@ -1,0 +1,61 @@
+# Search help's key (Ctrl+Shift+/) and the Command palette's (F3, Ctrl+Shift+P) open on every layout. 0.16.17 (a member, Windows):
+# Ctrl+Shift+/ did nothing and the status said "Nothing visible inside the rectangle" (the Ctrl+Shift hide gesture). A key with the
+# keycode of another layout's character is `key NAME@SCANCODE` (NAME on the physical key SCANCODE); modifiers are held first, as a hand does.
+run new_sphere subdivisions=3
+camera 0 0
+expect_value command_palette_open == 0
+
+# US: Ctrl, Shift, then the slash key, the modifiers still held while Help opens (a hand lets go after).
+hold ctrl+shift
+key /
+wait 0.3
+expect "##helpsearch.help"
+expect_value help_search_focus_help == 1
+hold none
+expect "##helpsearch.help"
+key escape
+expect_not "##helpsearch.help"
+
+# The key that types '?' as its own character (the text event's character, the keycode a layout reports with Shift).
+hold ctrl+shift
+key ?@/
+hold none
+expect "##helpsearch.help"
+key escape
+expect_not "##helpsearch.help"
+
+# (Russian's backslash key and German's 7 type '/' with Shift: the offscreen window has the US keymap, so tests/test_actions.cpp
+# action_search_help_key_on_every_layout covers the characters; here, the keys by where they are.)
+
+# A layout whose slash key types '.' (the input language Ctrl+Shift just switched to): the key by where it is.
+hold ctrl+shift
+key .@/
+hold none
+expect "##helpsearch.help"
+key escape
+expect_not "##helpsearch.help"
+
+# The Command palette: F3, and Ctrl+Shift+P.
+key f3
+expect_value command_palette_open == 1
+key escape
+expect_value command_palette_open == 0
+hold ctrl+shift
+key p
+hold none
+expect_value command_palette_open == 1
+key escape
+expect_value command_palette_open == 0
+
+# A Ctrl+Shift press on the model that has not moved is waiting to become a click; the shortcut typed meanwhile wins and the release
+# after it hides nothing and says nothing about a rectangle.
+hold ctrl+shift
+stroke 0.5 0.5 0.5 0.5 0.1 hold
+expect_value selection_pressed == 1
+key /
+expect "##helpsearch.help"
+expect_value selection_pressed == 0
+release
+hold none
+expect_value hidden == 0
+key escape

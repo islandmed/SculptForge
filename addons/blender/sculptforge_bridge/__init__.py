@@ -21,7 +21,7 @@
 bl_info = {  # legacy add-on install (Blender 4.2+ reads blender_manifest.toml instead)
     "name": "SculptForge Bridge",
     "author": "SculptForge contributors",
-    "version": (1, 2, 1),
+    "version": (1, 3, 1),
     "blender": (4, 2, 0),
     "location": "3D View > Sidebar > SculptForge, Object menu, File > Import / Export",
     "description": "Send meshes and Gaussian splats to SculptForge and back, updating the objects in place",
@@ -30,6 +30,7 @@ bl_info = {  # legacy add-on install (Blender 4.2+ reads blender_manifest.toml i
 }
 
 import contextlib
+import math
 import os
 import tempfile
 import time
@@ -42,6 +43,7 @@ from bpy.props import BoolProperty, CollectionProperty, EnumProperty, StringProp
 
 from . import exchange, classic_keys, splats as splat_io
 
+ADDON_VERSION = ".".join(str(x) for x in bl_info["version"])  # (build_addon.py stamps bl_info with the manifest's)
 APPLIED_KEY = "sculptforge_applied_modifiers"
 MASK = ".sculpt_mask"
 FACE_SETS = ".sculpt_face_set"
@@ -514,14 +516,37 @@ def apply_multires(context, obj, info, folder):
     return n
 
 
-def new_object(context, name, g):
+def _link_object(context, obj):
+    collection = getattr(context, "collection", None) or context.scene.collection
+    collection.objects.link(obj)
+
+
+def new_object(context, name, g, matrix=None):
+    """A new mesh object from a received mesh; with `matrix` the mesh is in the object's own space and it is placed there."""
     me = bpy.data.meshes.new(name)
     loops = set_geometry(me, g.positions, g.faces)
     write_attributes(me, g, loops, np.tile(np.arange(4), (len(g.faces), 1)), np.arange(len(g.faces)), {})
     me.update()
     obj = bpy.data.objects.new(name, me)
-    collection = getattr(context, "collection", None) or context.scene.collection
-    collection.objects.link(obj)
+    _link_object(context, obj)
+    if matrix is not None:
+        obj.matrix_world = matrix
+    return obj
+
+
+def linked_object(context, name, prototype, matrix):
+    """A linked duplicate of `prototype` named `name`: shares its mesh data, placed by `matrix`. An object of that name
+    that is already there (an earlier send) is relinked to the prototype's mesh and moved."""
+    if prototype is None or prototype.type != "MESH":
+        raise ValueError("%s: the object to share a mesh with is not a mesh object" % name)
+    obj = bpy.data.objects.get(name)
+    if obj is None or obj.type != "MESH" or obj.library is not None:
+        obj = bpy.data.objects.new(name, prototype.data)
+        _link_object(context, obj)
+    elif obj.data is not prototype.data:
+        obj.data = prototype.data
+    if matrix is not None:
+        obj.matrix_world = matrix
     return obj
 
 
@@ -660,9 +685,17 @@ def import_splat_ply(context, path, name, matrix=None):
 
 
 def _entry_matrix(entry):
+    """The entry's matrix_world as a mathutils.Matrix, None when it has none. Raises ValueError unless it is 4 rows of 4
+    finite numbers (a bad manifest must not throw in the middle of a receive)."""
     rows = entry.get("matrix_world")
-    if not rows:
+    if rows is None or rows == []:
         return None
+    ok = isinstance(rows, list) and len(rows) == 4
+    for row in rows if ok else []:
+        ok = ok and isinstance(row, list) and len(row) == 4 and all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in row)
+    if not ok:
+        raise ValueError("%s has a bad matrix_world (it must be 4 rows of 4 finite numbers)" % (entry.get("name") or "an object"))
     import mathutils
     return mathutils.Matrix(rows)
 
@@ -794,7 +827,35 @@ def _write_objects(context, objects, folder, prefix, apply):
     return entries
 
 
+_notice_cache = {}  # root -> (time read, notice): the panel draws often, the files change rarely
+
+
+def addon_notice(root, fresh=False):
+    """exchange.addon_notice for this add-on, read again at most every 2 s (always when `fresh`)."""
+    now = time.time()
+    hit = _notice_cache.get(root)
+    if fresh or hit is None or now - hit[0] > 2.0:
+        hit = _notice_cache[root] = (now, exchange.addon_notice(root, ADDON_VERSION))
+    return hit[1]
+
+
+def _with_notice(result, root):
+    """(level, message) with the add-on version notice (exchange.addon_notice) added; a WARNING at least. Also tells
+    SculptForge which add-on is here (addon.json), in case the exchange folder changed since Blender started."""
+    exchange.write_addon_info(root, ADDON_VERSION, bpy.app.version_string)
+    level, message = result
+    notice = addon_notice(root, fresh=True)
+    if not notice:
+        return level, message
+    return ("ERROR" if level == "ERROR" else "WARNING"), message + ". " + notice
+
+
 def send(context):
+    """send_meshes with the add-on version notice."""
+    return _with_notice(send_meshes(context), exchange_root(prefs(context)))
+
+
+def send_meshes(context):
     """Writes the selected meshes for SculptForge and starts it if needed. Returns (level, message)."""
     p = prefs(context)
     root = exchange_root(p)
@@ -821,7 +882,7 @@ def send(context):
         return "ERROR", str(e)
     if not entries and not splat_entries:
         return "ERROR", "The selected meshes have no faces" if objects else "The selected splat object has no splats"
-    exchange.write_manifest(folder, entries, bpy.app.version_string, splat_entries)
+    exchange.write_manifest(folder, entries, bpy.app.version_string, splat_entries, ADDON_VERSION)
     state.sent = True
     count = "%d object%s" % (len(entries), "" if len(entries) == 1 else "s")
     levels = sum(1 for e in entries if "multires" in e)
@@ -861,6 +922,11 @@ def _receive_multires(context, obj, info, folder, notes):
 
 
 def receive(context):
+    """receive_objects with the add-on version notice."""
+    return _with_notice(receive_objects(context), exchange_root())
+
+
+def receive_objects(context):
     """Loads what SculptForge sent into the scene. Returns (level, message)."""
     root = exchange_root()
     folder = exchange.inbox(root)
@@ -874,16 +940,32 @@ def receive(context):
     entries = manifest.get("objects", [])
     splat_entries = manifest.get("splats", [])
     meshes = []
+    instanced = {entry.get("instance_of") for entry in entries if entry.get("instance_of")}
     for entry in entries:
+        if entry.get("instance_of"):  # a linked copy: the prototype's mesh, placed by its own matrix
+            meshes.append((entry.get("name") or "Object", None, None, None, entry))
+            continue
         try:
             meshes.append((entry.get("name") or "Object", exchange.read_bridge(os.path.join(folder, entry["file"])),
-                           os.path.join(folder, entry["shapes"]) if entry.get("shapes") else None, entry.get("multires")))
+                           os.path.join(folder, entry["shapes"]) if entry.get("shapes") else None, entry.get("multires"), entry))
         except (OSError, ValueError) as e:
             return "ERROR", "Cannot read %s from SculptForge: %s" % (entry.get("name", "?"), e)
 
     def target(name):
         obj = bpy.data.objects.get(name)
         return obj if obj is not None and obj.type == "MESH" and obj.library is None else None
+
+    # Check the whole manifest before touching the scene: a bad matrix, or a copy whose prototype is neither in this send
+    # nor a mesh object here, stops the receive with a message instead of failing half way.
+    shared = {n for n, g, _, _, _ in meshes if g is not None}
+    for name, g, _, _, entry in meshes:
+        try:
+            _entry_matrix(entry)
+        except ValueError as e:
+            return "ERROR", "Cannot read SculptForge's send: %s" % e
+        proto = entry.get("instance_of")
+        if g is None and proto not in shared and target(proto) is None:
+            return "ERROR", "The linked copy %s has no mesh object %s to share with" % (name, proto)
 
     imported = []
     skipped = ""
@@ -896,7 +978,7 @@ def receive(context):
             if not meshes and str(e) == NEEDS_53:
                 return "ERROR", "SculptForge sent Gaussian splats. %s (this is Blender %s)" % (NEEDS_53, bpy.app.version_string)
             skipped = "; the splats were skipped: %s" % e
-    counts = {"updated": 0, "rebuilt": 0, "new": 0}
+    counts = {"updated": 0, "rebuilt": 0, "new": 0, "linked": 0}
     state.carried = []
     state.reset = []
     disabled = 0
@@ -904,18 +986,33 @@ def receive(context):
     levels = 0
     levels_note = []
     previous = context.mode
+    placed = {}  # name -> the object made or updated from that entry (the prototypes of linked copies)
     try:
-        with _object_mode(context, [target(n) for n, _, _, _ in meshes]):  # back to the previous mode afterwards
-            for name, g, shapes, multires in meshes:
+        with _object_mode(context, [target(n) for n, _, _, _, _ in meshes]):  # back to the previous mode afterwards
+            for name, g, shapes, multires, entry in meshes:
+                matrix = _entry_matrix(entry)  # SculptForge's placement: the mesh is then in the object's own space
+                if g is None:  # a linked copy
+                    proto = placed.get(entry["instance_of"]) or target(entry["instance_of"])
+                    if proto is None or proto.type != "MESH":
+                        return "ERROR", "The linked copy %s has no mesh object %s to share with" % (name, entry["instance_of"])
+                    placed[name] = linked_object(context, name, proto, matrix)
+                    counts["linked"] += 1
+                    continue
                 obj = target(name)
                 if obj is None:
-                    obj = new_object(context, name, g)
+                    obj = new_object(context, name, g, matrix)
+                    placed[name] = obj
                     counts["new"] += 1
                     if shapes:
                         keys += apply_shapes(obj, shapes)
                     if multires:
                         levels += _receive_multires(context, obj, multires, folder, levels_note)
                     continue
+                if matrix is not None:
+                    if name in instanced:  # its copies share the mesh and are placed by SculptForge's matrices: so is this one
+                        obj.matrix_world = matrix
+                    g.positions = exchange.transform_points(np.array(matrix, dtype=np.float64), g.positions)
+                placed[name] = obj
                 counts[update_object(obj, g)] += 1
                 if shapes:
                     keys += apply_shapes(obj, shapes)
@@ -937,6 +1034,8 @@ def receive(context):
         parts.append("%d with new topology" % counts["rebuilt"])
     if counts["new"]:
         parts.append("%d new" % counts["new"])
+    if counts["linked"]:
+        parts.append("%d linked" % counts["linked"])
     if imported:
         obj, replaced = imported[0]
         parts.append("Gaussian splats %s" % ("updated" if replaced else "new"))
@@ -984,7 +1083,7 @@ def _poll_inbox():
             return 1.0
         level, state.message = receive(bpy.context)
         print("SculptForge:", state.message)
-        if level == "INFO":
+        if level in {"INFO", "WARNING"}:
             try:
                 bpy.ops.ed.undo_push(message="Receive from SculptForge")
             except RuntimeError:
@@ -1140,12 +1239,21 @@ class SCULPTFORGE_PT_panel(bpy.types.Panel):
             layout.prop(p, "modifiers", text="Modifiers")
             layout.prop(p, "auto_receive")
             layout.prop(p, "carry_uv_seams", text="Carry seams and UV maps")
-        running = exchange.sculptforge_running(exchange_root(p))
+        root = exchange_root(p)
+        running = exchange.sculptforge_running(root)
+        notice = addon_notice(root)
+        if notice:
+            box = layout.box()
+            box.alert = True
+            box.label(text="Update this add-on", icon="ERROR")
+            for line in _wrap(notice, 36):
+                box.label(text=line)
         layout.label(text="SculptForge is running" if running else "SculptForge is not running",
                      icon="CHECKMARK" if running else "INFO")
-        if state.message:
+        message = state.message.replace(". " + notice, "") if notice else state.message  # (the box above says it)
+        if message:
             box = layout.box()
-            for line in _wrap(state.message, 36):
+            for line in _wrap(message, 36):
                 box.label(text=line)
 
 
@@ -1200,6 +1308,13 @@ class SculptForgePreferences(bpy.types.AddonPreferences):
 
     def draw(self, context):
         layout = self.layout
+        notice = addon_notice(exchange_root(self))
+        if notice:
+            box = layout.box()
+            box.alert = True
+            for k, line in enumerate(_wrap(notice, 90)):
+                box.label(text=line, icon="ERROR" if k == 0 else "NONE")
+        layout.label(text="Add-on version %s, Blender %s" % (ADDON_VERSION, bpy.app.version_string))
         layout.prop(self, "sculptforge_path")
         found = exchange.find_sculptforge(exchange_root(self), self.sculptforge_path)
         layout.label(text="Found: " + found if found else "SculptForge not found: set its path above", icon="FILE_TICK" if found else "ERROR")
@@ -1268,8 +1383,11 @@ def register():
     bpy.types.TOPBAR_MT_file_export.append(_export_splats_menu)
     bpy.types.TOPBAR_MT_file_import.append(_import_menu)
     # What SculptForge sent before Blender started is not loaded by itself (Receive loads it).
-    folder = exchange.inbox(exchange_root())
+    root = exchange_root()
+    folder = exchange.inbox(root)
     state.seen = exchange.revision(folder)
+    if os.path.isdir(root):  # (SculptForge or an earlier send made it: say which add-on is here)
+        exchange.write_addon_info(root, ADDON_VERSION, bpy.app.version_string)
     if not bpy.app.timers.is_registered(_poll_inbox):
         bpy.app.timers.register(_poll_inbox, first_interval=1.0, persistent=True)
 

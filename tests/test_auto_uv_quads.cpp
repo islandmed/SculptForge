@@ -81,18 +81,21 @@ Mesh lumpy(Mesh m) {
 } // namespace
 
 TEST(auto_uv_keeps_quad_sphere_quads_whole) {
-    // 82 cells a side: the unwrap cut 218 of its 40344 quads along their diagonals (OBJ round trip: 40126 quads).
+    // 40 cells a side (9600 quads, about a quarter of the 82-cell sphere of the first version: that one cut 218 of its
+    // 40344 quads along their diagonals and took 21 s on the PC under load; the unwrap's cost grows faster than its size).
     AutoUvResult plain, r;
     std::string error;
-    Mesh sphere = makeQuadSphere(82, 2.0f);
+    Mesh sphere = makeQuadSphere(40, 2.0f);
     const size_t pairs = sphere.quadCount();
-    CHECK(pairs > 40000);
+    CHECK(pairs > 9000);
     // Without the pairs the unwrap is xatlas' own, as before (and cuts some quads).
     CHECK(computeAutoUv(sphere.positions, sphere.triangles, 1024, plain, error));
     CHECK(plain.splitQuads == 0);
     Mesh before = sphere;
     before.uvs = plain.uvs;
-    std::printf("  quad sphere: %zu quads, plain xatlas keeps %zu whole, %d islands\n", pairs, quadsWithOneUvPerCorner(before), plain.charts);
+    const size_t plainWhole = quadsWithOneUvPerCorner(before);
+    std::printf("  quad sphere: %zu quads, plain xatlas keeps %zu whole, %d islands\n", pairs, plainWhole, plain.charts);
+    CHECK(plainWhole < pairs); // (the control: plain xatlas cuts a few, 2 at 40 cells, so the pairs below fix something)
 
     const Mesh m = unwrapped(sphere, r);
     const size_t whole = quadsWithOneUvPerCorner(m), written = objQuads(m);

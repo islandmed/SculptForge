@@ -92,7 +92,7 @@ void auditLive(const std::string& client, const std::string& name, const Args& a
 
 // Commands that start a new scene (Document::setMesh: the edit history is cleared).
 bool replacesScene(const std::string& name) {
-    static const char* const kNames[] = {"new_sphere", "new_plane", "new_head", "new_starter_mesh", "new_bench_sphere",
+    static const char* const kNames[] = {"new_sphere", "new_plane", "new_head", "new_starter_mesh", "new_parametric_head", "new_bench_sphere",
                                          "open", "open_obj", "open_project", "calibrate", "bridge_import", "bridge_receive",
                                          "blender_receive", "maya_receive", "max_receive"};
     for (const char* n : kNames)
@@ -448,9 +448,10 @@ void App::pollAiLink() {
                 break;
             }
             s.session->policy.projectDir = macroProjectDir();
+            s.session->policy.placePaths(name, step.call.args); // (one full path for the question, the log and the command)
             link::AiDecision d = s.session->policy.classify(mcpIsLiveTool(name) ? nullptr : cmd, name, step.call.args);
             // A new scene clears the history: unsaved work couldn't be undone back.
-            if (d.verdict == link::AiVerdict::Allow && doc_.dirty() && replacesScene(name))
+            if (d.verdict == link::AiVerdict::Allow && unsaved() && replacesScene(name))
                 d = link::confirmBecause(link::kAskReplacesScene);
             const link::AiSessionClass* cls = link::sessionClassOf(d);
             bool keptScene = false;
@@ -466,11 +467,17 @@ void App::pollAiLink() {
                 s.send(link::AiLinkSession::resultReply(step.call.id, false, d.reason));
             } else if (d.verdict == link::AiVerdict::Confirm) {
                 // The dialog and the status line in the interface language; the tool only ever gets English.
-                std::string shown = d.format ? tr(d.format) : d.reason;
-                if (const size_t at = shown.find("%s"); d.format && at != std::string::npos) shown.replace(at, 2, d.subject);
+                if (d.format != link::kAskReplacesScene && unsaved() && replacesScene(name)) link::alsoConfirm(d, link::kAskReplacesScene);
+                auto line = [](const link::AiDecision& r) {
+                    std::string t = r.format ? tr(r.format) : r.reason;
+                    if (const size_t at = t.find("%s"); r.format && at != std::string::npos) t.replace(at, 2, r.subject);
+                    return t;
+                };
+                std::string shown = line(d);
+                for (const link::AiDecision& r : d.more) shown += "\n" + line(r);
                 s.confirm = AiLinkState::Pending{std::move(step.call), shown, cls ? cls->id : ""};
                 s.focusDialog = true;
-                status_ = std::string(tr("Your AI tool asks: ")) + shown;
+                status_ = std::string(tr("Your AI tool asks: ")) + line(d);
             } else {
                 aiLinkExecute(step.call);
                 if (keptScene) {
@@ -848,6 +855,8 @@ void App::drawAiLink() {
     if (std::exchange(s.focusDialog, false)) ImGui::SetNextWindowFocus();
     bool open = true;
     bool allow = false, allowSession = false;
+    bool sendTarget = false;
+    ai::SendTarget target;
     if (ImGui::Begin(tr("Allow this AI step?###ailinkconfirm"), nullptr, dialog)) {
         ImGui::PushTextWrapPos(kDialogWrap * sc);
         ImGui::TextWrapped(tr("%s wants to run:"), s.session->client().c_str());
@@ -857,9 +866,29 @@ void App::drawAiLink() {
         if (!args.empty()) ImGui::TextWrapped("%s", args.c_str());
         if (fontMono_) ImGui::PopFont();
         ImGui::TextColored(theme::danger, "%s", s.confirm->reason.c_str());
+        // An AI service on someone else's computer: where it goes and who pays, and this Allow is the service's own
+        // first-use Allow too (remembered, Preferences > AI revokes it), so the step isn't refused after the yes.
+        sendTarget = ai::commandTarget(s.confirm->call.name, s.confirm->call.args, aiSettings_, target) && !target.local &&
+                     policy::aiProviderAllowed(target.policyId);
+        if (sendTarget) {
+            ImGui::TextDisabled("%s", tr("To"));
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s (%s)", target.host.c_str(), target.label.c_str());
+            ImGui::TextDisabled("%s", tr("Pays"));
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s", sendPayerText(target).c_str());
+            if (!ai::sendRemembered(aiSettings_, target.id) && !ai::policyPreAllowed(target)) {
+                char once[200];
+                std::snprintf(once, sizeof once, tr("Allow also lets Generate 3D and later AI steps send to %s (Preferences > AI can revoke it)."),
+                              target.label.c_str());
+                ImGui::TextDisabled("%s", once);
+            }
+        }
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
-        const char* labels[] = {tr("Allow once##ailink"), tr("Deny##ailinkconfirm")};
+        const bool generate = s.confirm->call.name == "image_to_3d" || s.confirm->call.name == "text_to_3d";
+        const char* labels[] = {tr(!sendTarget ? "Allow once##ailink" : generate ? "Allow and generate##ailink" : "Allow and send##ailink"),
+                                tr("Deny##ailinkconfirm")};
         const ImVec2 size(dialogButtonWidth(labels, sc), 0);
         allow = ImGui::Button(labels[0], size);
         ImGui::SameLine();
@@ -879,11 +908,11 @@ void App::drawAiLink() {
         allow = true;
     }
     if (allow) {
+        if (sendTarget && !ai::sendRemembered(aiSettings_, target.id)) rememberSend(target.id, true);
         AiLinkState::Pending p = std::move(*s.confirm);
         s.confirm.reset();
-        // The user said yes to this file: later steps may use it without asking again (as if picked).
-        for (const char* key : {"path", "file", "folder", "out"})
-            if (const std::string f = argString(p.call.args, key); !f.empty()) aiLinkPicked(f);
+        // The user said yes to this file: later steps on this link may read it without asking again. A folder is asked about each time.
+        for (const std::string& f : link::AiLinkPolicy::singleFiles(p.call.name, p.call.args)) s.session->policy.addApproved(f);
         aiLinkExecute(p.call);
     } else if (!open) {
         auditLive(s.session->client(), s.confirm->call.name, s.confirm->call.args, false, "Declined by the user");

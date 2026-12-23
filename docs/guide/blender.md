@@ -28,8 +28,11 @@ Start SculptForge once after installing it: it records where it is installed, so
 you. If the add-on still can't find it (for example an AppImage you keep somewhere unusual), set its path in the
 add-on's preferences (**Edit > Preferences > Add-ons > SculptForge Bridge**).
 
-The add-on's own version (1.2.1 now) is on its entry in **Edit > Preferences > Get Extensions**
-(**Add-ons** in the classic install); if it still says 1.2.0 or older, install the zip again.
+The add-on's own version (1.3.1 now) is on its entry in **Edit > Preferences > Get Extensions**
+(**Add-ons** in the classic install) and at the top of its preferences. Install the zip from the same SculptForge
+release you run: when the add-on is older than the one SculptForge comes with, both say so (SculptForge in
+**File > Blender** and after a send, Blender in the SculptForge panel), because an older add-on can put moved Parts and
+linked copies at the origin.
 
 > **Tip:** Older Blender versions or a classic add-on install: `sculptforge_bridge-<version>-legacy.zip` installs
 > through **Edit > Preferences > Add-ons > Install from Disk**. The add-on needs Blender 4.2 or newer either way.

@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # scripts/release.sh release_apk (ctest release_apk): Android APKs (arm64-v8a + x86_64 from the android.yml run of the tagged
-# commit) go onto a beta's release on the PRIVATE Insiders repository only, and for a stable release onto BOTH its public release
-# and its members' release there (owner 11-27: free for everyone, members first). Each target is counted afterwards (both APKs +
+# commit) are published only when SF_APK_PUBLISH=1 (default off: Android ships through Google Play only, owner 12-05); then they go
+# onto the PRIVATE Insiders repository's release only, for a beta and for a stable release alike (the public release never gets an APK). The target is counted afterwards (both APKs +
 # SHA256SUMS-android.txt, else loud). A missing or failed run (after one rerun), a missing artifact or a failing upload is a
 # loud warning plus a marker (release.sh exits 1 at its end) and never stops the train; already uploaded: left alone.
 # Stand-in gh and git repository in a sandbox.
@@ -94,13 +94,41 @@ red() { echo "$*" >&2; }
 resume() { echo "scripts/release.sh 9.9.9 --from $1 --yes"; }
 gh_watch() { return 0; }
 # shellcheck disable=SC1090
-eval "$(sed -n '/^apk_missing()/,/^}/p;/^apk_lacks()/,/^}/p;/^apk_have_signer()/,/^}/p;/^apk_run_why()/,/^}/p;/^apk_manifest_why()/,/^}/p;/^apk_redispatch_verify()/,/^}/p;/^apk_verify_by_run()/,/^}/p;/^release_apk()/,/^}/p' "$ROOT/scripts/release.sh")" # not source <(...): macOS bash 3.2 cannot
+eval "$(sed -n '/^apk_missing()/,/^}/p;/^apk_lacks()/,/^}/p;/^apk_have_signer()/,/^}/p;/^apk_run_why()/,/^}/p;/^apk_manifest_why()/,/^}/p;/^apk_redispatch_verify()/,/^}/p;/^apk_verify_by_run()/,/^}/p;/^apk_publish_r2()/,/^}/p;/^release_apk()/,/^}/p' "$ROOT/scripts/release.sh")" # not source <(...): macOS bash 3.2 cannot
+# curl stand-in for R2 (apk_publish_r2): reads the -K config like curl would (user/url/header lines), logs ARGV only to $CURL_LOG and the
+# config to $CURL_CFG (so a test can prove the secret is in the config file and nowhere else), keeps "objects" in $S/r2.
+cat > "$S/bin/curl" <<'SH'
+#!/bin/sh
+echo "$*" >> "$CURL_LOG"
+cfg=; put=; head=; out=; mv=; ms=; cs=; prev=
+for a in "$@"; do
+  case "$prev" in -K) cfg=$a ;; -T) put=$a ;; -o) out=$a ;; -H) case "$a" in x-amz-meta-version:*) mv=${a#x-amz-meta-version: } ;; x-amz-meta-sha256:*) ms=${a#x-amz-meta-sha256: } ;; x-amz-checksum-sha256:*) cs=${a#x-amz-checksum-sha256: } ;; esac ;; esac
+  [ "$a" = -I ] && head=1
+  prev=$a
+done
+[ -z "$cfg" ] || cat "$cfg" >> "$CURL_CFG"
+url=$(sed -n 's/^url = "\(.*\)"$/\1/p' "$cfg"); key=$(echo "$url" | sed 's|^https://[^/]*/||' | tr / _)
+[ -z "$CURL_FAIL" ] || exit 22
+if [ -n "$put" ]; then # (R2 refuses a body whose x-amz-checksum-sha256 is not its own)
+  [ "$cs" = "$(python3 -c 'import sys,hashlib,base64;print(base64.b64encode(hashlib.sha256(open(sys.argv[1],"rb").read()).digest()).decode())' "$put")" ] || exit 22
+  mkdir -p "$S_R2"; echo "$ms" > "$S_R2/$key.sum"; cp "$put" "$S_R2/$key"; echo "$mv" > "$S_R2/$key.ver"; echo "$url" >> "$S_R2/puts"; exit 0; fi
+if [ -n "$head" ]; then
+  [ -e "$S_R2/$key" ] || exit 22
+  { echo "HTTP/2 200"; echo "Content-Length: ${CURL_LEN:-$(wc -c < "$S_R2/$key" | tr -d ' ')}"; echo "x-amz-meta-version: ${CURL_VER:-$(cat "$S_R2/$key.ver")}"; echo "x-amz-meta-sha256: ${CURL_SUM:-$(cat "$S_R2/$key.sum")}"; } > "$out"
+fi
+SH
+chmod +x "$S/bin/curl"
+export CURL_LOG=$S/curl.log CURL_CFG=$S/curl.cfg S_R2=$S/r2
+SECRET=r2secretVALUEdoNOTleak0123456789abcdef
+R2ENV=$S/r2.env
+printf 'R2_ACCOUNT_ID=0123456789abcdef0123456789abcdef\nR2_ACCESS_KEY_ID=AKIDtest123\nR2_SECRET_ACCESS_KEY=%s\n' "$SECRET" > "$R2ENV"; chmod 600 "$R2ENV"
+export SF_R2_ENV=$R2ENV
 APKS='SculptForge-9.9.9-android-arm64-v8a-debug.apk
 SculptForge-9.9.9-android-x86_64-debug.apk
 SHA256SUMS-android.txt'
 reset() {
-    rm -rf "$work/apk" "$work/apk-missing" "$S/rerun" "$S/rerun.log" "$S/gh.log" "$S/uploads" "$S/created" "$S/herdr.log" "$S/dispatched" "$S/vdispatch" "$S/rel"
-    mkdir -p "$S/rel"; : > "$S/gh.log"
+    rm -rf "$work/apk" "$work/apk-missing" "$S/rerun" "$S/rerun.log" "$S/gh.log" "$S/uploads" "$S/created" "$S/herdr.log" "$S/dispatched" "$S/vdispatch" "$S/rel" "$S/r2" "$S/curl.log" "$S/curl.cfg"
+    mkdir -p "$S/rel"; : > "$S/gh.log"; export CURL_FAIL= CURL_LEN= CURL_VER= CURL_SUM= SF_R2_ENV=$R2ENV
     printf 'SHA256SUMS.txt\nSculptForge-9.9.9-linux.tar.gz\n' > "$work/assets"
     export GH_RUN=4242 GH_CONC=success GH_NODL= GH_UPFAIL= GH_UPSHORT= GH_IREL= GH_CREATEFAIL= GH_RUN_AFTER= GH_NODISPATCH= GH_WAITING= GH_BADKEY=
     export GH_VNEW= GH_MAN= GH_VROW= GH_VNODL= GH_CERT= GH_PATH= GH_EVENT= GH_HEADSHA= GH_BRANCH= GH_VPATH= GH_VEVENT= GH_VBRANCH= GH_APKBYTES=; unset GH_SIGNJOB GH_VJOB; export GH_SIGNJOB GH_VJOB # (unset = the stand-in's default "success"; exported so a bare assignment reaches it)
@@ -110,6 +138,14 @@ beta() { V=9.9.9-beta.3 T=v9.9.9-beta.3 PRE=beta.3 RELEASE_REPO=pri/insiders; }
 has() { grep -qx "$2" "$S/rel/$1" 2>/dev/null; }
 complete() { has "$1" SculptForge-9.9.9-android-arm64-v8a-debug.apk && has "$1" SculptForge-9.9.9-android-x86_64-debug.apk && has "$1" SHA256SUMS-android.txt; }
 
+# 0. the switch is OFF unless SF_APK_PUBLISH=1: no gh call at all, no marker, no post, success (owner 12-05: Android is Google Play only)
+reset; stable; out=$(SF_APK_PUBLISH= release_apk 2>&1) || fail "off: failed: $out"
+[ ! -s "$S/gh.log" ] && [ ! -e "$S/uploads" ] && [ ! -e "$S/created" ] && [ ! -s "$work/apk-missing" ] || fail "off: gh was called or something was uploaded/marked: $(cat "$S/gh.log")"
+grep -q 'skipped' <<<"$out" || fail "off: no line saying so: $out"
+reset; beta; out=$(SF_APK_PUBLISH=0 release_apk 2>&1) || fail "off (beta): $out"
+[ ! -s "$S/gh.log" ] || fail "off (beta): gh was called"
+# (everything below runs with the switch on)
+export SF_APK_PUBLISH=1
 # 1. the beta: both APKs and their sums, to the private repository only
 reset; out=$(release_apk 2>&1) || fail "failed: $out"
 [ -s "$S/uploads" ] || fail "nothing uploaded: $out"
@@ -123,37 +159,37 @@ grep -q 'SculptForge-9.9.9-android-arm64-v8a-debug.apk$' "$work/apk/SHA256SUMS-a
 # 2. a beta that publishes to the public repository: nothing, no gh call at all
 reset; RELEASE_REPO=pub/app; release_apk >/dev/null || fail "failed for the public repository"; beta
 [ ! -s "$S/gh.log" ] || fail "gh called for a beta on the public repository"
-# 2b. a stable release (free for everyone, members first): the APKs and sums land on the public release AND on its own release on
-# the Insiders repository (made when missing), and sfmonitor is asked to post in #members
+# 2b. a stable release (Android is members-only from 0.15.7, owner 12-05): the APKs and sums land on its own release on the Insiders
+# repository (made when missing) and NEVER on the public release, and sfmonitor is asked to post in #members with the insiders link
 reset; stable; out=$(release_apk 2>&1) || fail "failed for a stable release: $out"
 grep -q -- '-R pri/insiders --title SculptForge 9.9.9 for Android (members)' "$S/created" || fail "no members' release made: $(cat "$S/created" 2>/dev/null)"
-complete pub_app && complete pri_insiders || fail "stable: public: $(cat "$S/rel/pub_app" 2>/dev/null) | insiders: $(cat "$S/rel/pri_insiders" 2>/dev/null)"
+complete pri_insiders || fail "stable: insiders: $(cat "$S/rel/pri_insiders" 2>/dev/null)"
+[ ! -e "$S/rel/pub_app" ] && ! grep -q 'pub/app' "$S/uploads" || fail "stable: an APK went to the public release: $(cat "$S/uploads")"
 [ ! -s "$work/apk-missing" ] || fail "stable: marker after a clean upload: $(cat "$work/apk-missing")"
 for _ in $(seq 1 100); do grep -q 'sfmonitor post in #members' "$S/herdr.log" 2>/dev/null && break; sleep 0.1; done # (the post is a background job of the command substitution: wait cannot see it)
-grep -q 'sfmonitor post in #members' "$S/herdr.log" || fail "no #members post asked: $(cat "$S/herdr.log" 2>/dev/null)"
-# 2b'. SF_SKIP_APK=1 (no sideload APK from 0.15.7): nothing is looked up, made or uploaded anywhere, and no #members post
+grep -q 'sfmonitor post in #members: SculptForge 9.9.9 for Android is up for members: https://github.com/pri/insiders/releases/tag/v9.9.9-beta.3; arm64-v8a for phones and tablets$' "$S/herdr.log" || fail "no #members post with the insiders link: $(cat "$S/herdr.log" 2>/dev/null)"
+if grep -q 'free for everyone\|pub/app' "$S/herdr.log"; then fail "the #members post names the public release: $(cat "$S/herdr.log")"; fi
+if grep -qiE 'sha-?256|[0-9a-f]{64}' "$S/herdr.log"; then fail "the #members post carries a checksum (input 12-21: it stays in SHA256SUMS-android.txt): $(cat "$S/herdr.log")"; fi
+# 2b'. SF_SKIP_APK=1 (the merger's 0.15.7 switch) forces it off even with SF_APK_PUBLISH=1: nothing is looked up, made or uploaded anywhere, no #members post
 reset; stable; out=$(SF_SKIP_APK=1 release_apk 2>&1) || fail "SF_SKIP_APK failed: $out"
 [ ! -s "$S/gh.log" ] && [ ! -e "$S/uploads" ] && [ ! -e "$S/created" ] || fail "SF_SKIP_APK still called gh: $(cat "$S/gh.log" 2>/dev/null)"
 sleep 0.5; [ ! -s "$S/herdr.log" ] || fail "SF_SKIP_APK asked for a post: $(cat "$S/herdr.log")"
-grep -q 'skipped (SF_SKIP_APK' <<<"$out" || fail "SF_SKIP_APK: no skip line: $out"
-# 2c. both releases have the APKs already: left alone (no run lookup, no upload, no post); only one has them: the other gets them
-reset; stable; GH_IREL=1; printf '%s\n' "$APKS" | tee "$S/rel/pub_app" > "$S/rel/pri_insiders"
-out=$(release_apk 2>&1) || fail "failed: $out"
-[ ! -e "$S/created" ] && [ ! -e "$S/uploads" ] && ! grep -q 'run list' "$S/gh.log" || fail "stable: re-made or re-uploaded though both have them"
+grep -q 'skipped' <<<"$out" || fail "SF_SKIP_APK: no skip line: $out"
+# 2c. the members' release has the APKs already: left alone (no run lookup, no upload, no post)
 reset; stable; GH_IREL=1; printf '%s\n' "$APKS" > "$S/rel/pri_insiders"
 out=$(release_apk 2>&1) || fail "failed: $out"
-grep -q -- '-R pub/app' "$S/uploads" && ! grep -q -- '-R pri/insiders' "$S/uploads" && complete pub_app || fail "only the public release should have been filled: $(cat "$S/uploads" 2>/dev/null)"
-# 2d. creating the members' release fails: loud, marked; the public release still gets its APKs
+[ ! -e "$S/created" ] && [ ! -e "$S/uploads" ] && ! grep -q 'run list' "$S/gh.log" || fail "stable: re-made or re-uploaded though it has them"
+# 2d. creating the members' release fails: loud, marked, and the public release still gets nothing
 reset; stable; GH_CREATEFAIL=1; out=$(release_apk 2>&1) || fail "a failed create failed the release: $out"
 grep -q WARNING <<<"$out" && [ -s "$work/apk-missing" ] || fail "stable create failure: $out"
-complete pub_app || fail "public release not filled after a members' create failure"
-# 2e. the upload to the public release fails: the members' release is still filled, the count names the public release, loud
-reset; stable; GH_UPFAIL=pub_app; out=$(release_apk 2>&1) || fail "failed when the public upload failed: $out"
-complete pri_insiders && ! complete pub_app || fail "public upload failure: wrong state: $(cat "$S/rel/pub_app" 2>/dev/null)"
-grep -q 'WARNING.*pub/app' <<<"$out" && grep -q 'pub/app' "$work/apk-missing" || fail "no loud warning for the public release: $out"
-# 2f. the count: an upload that worked but left a release short (no SHA256SUMS-android.txt on it) is caught by name
+[ ! -e "$S/rel/pub_app" ] || fail "public release filled after a members' create failure"
+# 2e. the upload to the members' release fails: loud, marked, the count names it; still nothing on the public release
+reset; stable; GH_UPFAIL=pri_insiders; out=$(release_apk 2>&1) || fail "failed when the members' upload failed: $out"
+! complete pri_insiders && [ ! -e "$S/rel/pub_app" ] || fail "members' upload failure: wrong state"
+grep -q 'WARNING.*pri/insiders' <<<"$out" && grep -q 'pri/insiders' "$work/apk-missing" || fail "no loud warning for the members' release: $out"
+# 2f. the count: an upload that worked but left the release short (no SHA256SUMS-android.txt on it) is caught by name
 reset; stable; GH_UPSHORT=1; out=$(release_apk 2>&1) || fail "failed with a short release: $out"
-grep -q 'pub/app is missing SHA256SUMS-android.txt' <<<"$out" && grep -q 'pri/insiders is missing SHA256SUMS-android.txt' <<<"$out" || fail "count did not name the short releases: $out"
+grep -q 'pri/insiders is missing SHA256SUMS-android.txt' <<<"$out" || fail "count did not name the short release: $out"
 [ -s "$work/apk-missing" ] || fail "short release: no marker"
 beta
 
@@ -340,6 +376,53 @@ beta
 unset -f apk_have_signer
 eval "$(sed -n '/^apk_have_signer()/,/^}/p' "$ROOT/scripts/release.sh")"
 
+# 10. SF_APK_PUBLISH: the verified arm64 members' APK also goes to the member service's R2 bucket (stable only; SF_SKIP_APK wins)
+R2KEY=0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/sculptforge-member-apk/android/SculptForge-android-arm64-v8a.apk
+r2_clean() { # no secret in argv, output or the release log; the config file is gone
+    ! grep -rqF "$SECRET" "$S/curl.log" "$S/gh.log" 2>/dev/null && ! grep -qF "$SECRET" <<<"$1" && [ -z "$(ls "$work" | grep '^r2')" ]
+}
+# 10a. switch off (the default): curl is never called
+reset; stable; out=$(SF_APK_PUBLISH=0 release_apk 2>&1) || fail "10a: $out"
+[ ! -e "$S/curl.log" ] || [ ! -s "$S/curl.log" ] || fail "10a: curl called with SF_APK_PUBLISH=0: $(cat "$S/curl.log")"
+# 10b. on: one PUT of the arm64 APK to the right key with the version header, read back, the secret only in the config file
+reset; stable; export SF_APK_PUBLISH=1; out=$(release_apk 2>&1) || fail "10b: $out"; 
+[ "$(wc -l < "$S/r2/puts")" = 1 ] && grep -qx "https://$R2KEY" "$S/r2/puts" || fail "10b: puts: $(cat "$S/r2/puts" 2>/dev/null)"
+grep -q -- '-H x-amz-meta-version: 9.9.9 ' "$S/curl.log" || fail "10b: no version header: $(cat "$S/curl.log")"
+grep -q -- '-T .*android-arm64-v8a-debug.apk' "$S/curl.log" || fail "10b: not the arm64 APK: $(cat "$S/curl.log")"
+want=$(sha256sum "$(find "$work/apk" -name '*arm64-v8a*.apk' | head -1)" | cut -d' ' -f1)
+[ "$(cat "$S/r2/sculptforge-member-apk_android_SculptForge-android-arm64-v8a.apk.sum")" = "$want" ] || fail "10b: no x-amz-meta-sha256 of the APK"
+grep -q -- "-H x-amz-checksum-sha256: $(python3 -c 'import sys,base64;print(base64.b64encode(bytes.fromhex(sys.argv[1])).decode())' "$want") " "$S/curl.log" || fail "10b: no x-amz-checksum-sha256: $(cat "$S/curl.log")"
+grep -q -- ' -I ' "$S/curl.log" || fail "10b: no HEAD after the PUT"
+grep -qF "$SECRET" "$S/curl.cfg" && grep -q 'aws:amz:auto:s3' "$S/curl.cfg" || fail "10b: the config file lacks the key or the signing scheme"
+r2_clean "$out" || fail "10b: the secret leaked or a temp file is left: $out"
+grep -q 'the members. APK is in R2' <<<"$out" && [ ! -s "$work/apk-missing" ] || fail "10b: not clean: $out $(cat "$work/apk-missing" 2>/dev/null)"
+[ "$(ls "$S/r2" | grep -v '\.ver$\|\.sum$\|^puts$')" = sculptforge-member-apk_android_SculptForge-android-arm64-v8a.apk ] || fail "10b: object names: $(ls "$S/r2")"
+cmp -s "$S/r2/sculptforge-member-apk_android_SculptForge-android-arm64-v8a.apk" "$(find "$work/apk" -name '*arm64-v8a*.apk' | head -1)" || fail "10b: the object is not the APK"
+[ "$(cat "$S/r2/sculptforge-member-apk_android_SculptForge-android-arm64-v8a.apk.ver")" = 9.9.9 ] || fail "10b: version metadata"
+# 10c. SF_SKIP_APK wins over it; a beta never publishes to the members' bucket
+reset; stable; export SF_APK_PUBLISH=1; out=$(SF_SKIP_APK=1 release_apk 2>&1) || fail "10c: $out"
+[ ! -s "$S/curl.log" ] || fail "10c: SF_SKIP_APK still called curl"
+reset; beta; export SF_APK_PUBLISH=1; out=$(release_apk 2>&1) || fail "10c beta: $out"
+[ ! -s "$S/curl.log" ] || fail "10c: a beta called curl"
+# 10d. the credentials file is missing: a loud warning + marker, the GitHub uploads are done, the train goes on
+reset; stable; export SF_APK_PUBLISH=1 SF_R2_ENV=$S/none.env; out=$(release_apk 2>&1) || fail "10d stopped: $out"
+grep -q 'WARNING' <<<"$out" && grep -q 'r2-member-apk\|none.env' "$work/apk-missing" || fail "10d: no warning or marker: $out"
+complete pri_insiders || fail "10d: the GitHub release was held back"
+[ ! -s "$S/curl.log" ] || fail "10d: curl called without credentials"
+# 10e. a failed PUT: the same
+reset; stable; export SF_APK_PUBLISH=1 CURL_FAIL=1; out=$(release_apk 2>&1) || fail "10e stopped: $out"
+grep -q 'WARNING' <<<"$out" && grep -q 'PUT failed' "$work/apk-missing" || fail "10e: no warning or marker: $out"
+r2_clean "$out" || fail "10e: the secret leaked or a temp file is left"
+# 10f. the object reads back wrong (size, then version): the same
+for bad in "CURL_LEN=1" "CURL_VER=0.0.1" "CURL_SUM=$(printf '%064d' 0)"; do
+    reset; stable; export SF_APK_PUBLISH=1 "$bad"; out=$(release_apk 2>&1) || fail "10f $bad stopped: $out"
+    grep -q 'reads back as' "$work/apk-missing" || fail "10f $bad: no marker: $out"
+done
+# 10g. a credentials file that is not what we expect (an account id with a slash) never reaches curl
+reset; stable; export SF_APK_PUBLISH=1; printf 'R2_ACCOUNT_ID=x/../y\nR2_ACCESS_KEY_ID=a\nR2_SECRET_ACCESS_KEY=b\n' > "$S/bad.env"; chmod 600 "$S/bad.env"
+out=$(SF_R2_ENV=$S/bad.env release_apk 2>&1) || fail "10g stopped: $out"
+[ ! -s "$S/curl.log" ] && [ -s "$work/apk-missing" ] || fail "10g: curl called or no marker"
+reset; beta # (back to the beta state the next sections expect)
 # 8. release_ready (just before release_apk): a beta's files carry the base version's names, which the desktop install
 #    scripts' check would refuse; a beta skips that check (0.12.13-beta.1 stopped there), a stable release still runs it.
 die() { echo "DIE: $*"; return 1; }

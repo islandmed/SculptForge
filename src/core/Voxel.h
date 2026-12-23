@@ -17,6 +17,8 @@
 
 namespace sf {
 
+class TriangleBVH;
+
 struct VoxelGrid {
     glm::ivec3 dims{0};
     glm::vec3 origin{0.0f}; // world position of sample (0,0,0)
@@ -73,7 +75,8 @@ void rasterizeMeshShell(const Mesh& mesh, VoxelGrid& grid);
 
 // Voxel Remesh resolutions (voxels across the longest side). Up to kVoxelDenseMax the grid is dense; above it only
 // bricks near the surface are stored (VoxelSparse.cpp), so memory goes with the surface area, not the volume.
-constexpr int kVoxelResolutionMin = 32, kVoxelDenseMax = 512, kVoxelResolutionMax = 4096;
+constexpr int kVoxelResolutionMin = 4, kVoxelDenseMax = 512, kVoxelResolutionMax = 4096;
+constexpr int kVoxelEverydayMin = 32; // (the slider's linear stretch starts here; 4-31 is its own coarse stretch)
 constexpr int kVoxelResolutionDefault = 200; // (the panel's and the remesh command's)
 // A remeshed surface in the app, per triangle (as MemoryGuard counts a mesh: arrays, adjacency, BVH, GPU, undo).
 constexpr double kVoxelResultBytesPerTriangle = 150.0;
@@ -82,8 +85,8 @@ constexpr double kVoxelResultBytesPerTriangle = 150.0;
 // result is denser than it was; a denser Part keeps the nearest-vertex copy, which needs no tree).
 constexpr double kVoxelPaintBvhBytesPerTriangle = 80.0;
 
-// The Resolution slider's travel (0..1): two thirds for 32-512, a sixth for 528-2048 (steps of 16), a sixth for
-// 2112-4096 (steps of 64), so the everyday range keeps its precision.
+// The Resolution slider's travel (0..1): the first 10% for 4-31 (log), 52% for 32-512 (linear, the everyday range), the last 38% for
+// 528-4096 (log, steps of 16 up to 2048 and 64 above).
 int voxelResolutionFromSlider(float t);
 float voxelSliderFromResolution(int resolution);
 
@@ -114,7 +117,7 @@ void setVoxelKeepLatticeVertices(bool on);
 // `keepGroups` (Keep Face Groups): each new quad takes the face group of the original surface nearest its centre
 // (transferFaceGroups below), so the groups come through with crisp borders.
 // Parallel and narrow-band throughout: well under a second at the default resolution; run it off the UI thread.
-// Resolutions 32-4096; a remesh that won't fit in the free memory gives an empty result and `error` says what it needs
+// Resolutions 4-4096; a remesh that won't fit in the free memory gives an empty result and `error` says what it needs
 // and which Resolution would fit. `allowSwap`: the person agreed to one that is past the free memory but within RAM +
 // swap (core/MemoryGuard.h, MemoryTier::NeedsSwap); past that it still refuses. Running out of memory midway
 // (bad_alloc) is caught: an empty result, `error` says so, the source is never touched.
@@ -124,6 +127,9 @@ void setVoxelKeepLatticeVertices(bool on);
 struct VoxelRemeshNotes {
     int creaseResolution = 0;
     size_t creaseTriangles = 0;
+    // Loose pieces of the Part no wider than two voxels that have no surface left within 1.5 voxels in the result (a coarse
+    // Resolution, up to 128: a speck, a tiny floating ball or a fine hair). voxelRemeshNote says so, with the Resolution to raise.
+    size_t lostPieces = 0;
 };
 Mesh voxelRemesh(const Mesh& mesh, int resolution, std::string* error = nullptr,
                  const std::function<bool(float)>& progress = {}, bool allowSwap = false, bool keepGroups = false,
@@ -136,13 +142,19 @@ std::string voxelRemeshNote(const VoxelRemeshNotes& notes);
 // from Mesh::quadPartners, else a triangle) takes the group of the source triangle nearest its centre, then isolated
 // polygons whose edge neighbours all agree on another group take that one (no salt and pepper along a border; a border
 // stays a hard line, one group per polygon). Nothing happens when `source` has no face groups. Safe to call from a
-// worker thread (read-only on `source`).
-void transferFaceGroups(const Mesh& source, Mesh& dst);
+// worker thread (read-only on `source`). `bvh` (optional): a tree over `source` the caller already has (transferHidden's too).
+void transferFaceGroups(const Mesh& source, Mesh& dst, const TriangleBVH* bvh = nullptr);
 
 // Mask and vertex paint onto a rebuilt surface (what Voxel Remesh does): the mask from the nearest old vertex; the paint
 // interpolated (transferSmoothColors) when the new surface has more triangles than the old one, else from the nearest old
 // vertex, which needs no tree (a source that dense is sampled finely enough, and its tree would cost 80 bytes a triangle).
 void transferRemeshPaint(const Mesh& source, Mesh& dst);
+
+// Hidden faces onto a rebuilt surface (every remesh: Voxel, Quad, after each stroke): each polygon of `dst` (a quad pair,
+// else a triangle) is hidden when the source triangle nearest its centre is, so a Hide Outside stays hidden after a
+// remesh (#244). Nothing happens when `source` hides nothing. Safe on a worker thread (read-only on `source`). `bvh`
+// (optional): a tree over `source` the caller already has.
+void transferHidden(const Mesh& source, Mesh& dst, const TriangleBVH* bvh = nullptr);
 // Whether transferRemeshPaint interpolates, for a result of `resultTriangles`.
 bool remeshInterpolatesPaint(const Mesh& source, size_t resultTriangles);
 

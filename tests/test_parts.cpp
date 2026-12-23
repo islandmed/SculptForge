@@ -9,8 +9,11 @@
 #include "core/Commands.h"
 #include "core/FaceGroups.h"
 #include "core/Multires.h"
+#include "core/LitSphere.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
+#include "core/UndoBatch.h"
+#include "core/QRemesh.h"
 #include "core/VertexPaint.h"
 #include "core/Parts.h"
 #include "io/ObjIO.h"
@@ -20,6 +23,7 @@
 
 #include <cmath>
 #include <filesystem>
+#include <map>
 #include <set>
 
 using namespace sf;
@@ -100,6 +104,258 @@ TEST(part_document_basics) {
     CHECK(reg.execute(doc, "part_append").ok);
     CHECK(reg.execute(doc, "new_plane", {{"resolution", 4.0}}).ok);
     CHECK(doc.partCount() == 1 && doc.activePartInfo().name == "Plane");
+}
+
+// The eye's Alt+click is Solo on that Part (the active one stays), and a drag down the eye column sets a run at once.
+TEST(part_eye_solo_by_index_and_run_set) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (const char* n : {"B", "C", "D"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+        doc.activePartInfo().name = n;
+    }
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("A")}}).ok);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 3.0}, {"visible", false}}).ok); // D hidden before
+    // Alt+click C's eye: only C; A stays the active Part. Again: what was shown before comes back (D stays hidden).
+    CHECK(reg.execute(doc, "part_solo", {{"index", 2.0}}).ok);
+    CHECK(doc.activePart == 0);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(reg.execute(doc, "part_solo", {{"index", 1.0}}).ok); // another eye while soloed: the memory stays
+    CHECK(!doc.parts[0].visible && doc.parts[1].visible && !doc.parts[2].visible);
+    CHECK(reg.execute(doc, "part_solo", {{"index", 1.0}}).ok);
+    CHECK(doc.parts[0].visible && doc.parts[1].visible && doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(!reg.execute(doc, "part_solo", {{"index", 9.0}}).ok);
+
+    // A drag over rows 0..2 hides them in one command; one undo brings them back.
+    CHECK(reg.execute(doc, "part_visibility_set", {{"indices", std::string("0,1,2")}, {"visible", false}}).ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && !doc.parts[2].visible);
+    CHECK(reg.execute(doc, "part_visibility_set", {{"indices", std::string("3,2")}, {"visible", true}}).ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && doc.parts[2].visible && doc.parts[3].visible);
+    // Undo takes the whole run back at once, redo does it again.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && !doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.parts[0].visible && doc.parts[1].visible && doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && !doc.parts[2].visible);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.parts[2].visible && doc.parts[3].visible);
+    CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("1,7")}, {"visible", true}}).ok);
+    CHECK(!doc.parts[1].visible); // a bad index changes nothing
+    CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("")}, {"visible", true}}).ok);
+}
+
+// Every way to show or hide Parts is one undo step: the eye, Alt+click, Solo, Unhide all and the run set (also by command).
+TEST(part_visibility_changes_are_single_undo_steps) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (const char* n : {"B", "C", "D"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+        doc.activePartInfo().name = n;
+    }
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("A")}}).ok);
+    auto shown = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.visible ? '1' : '0';
+        return s;
+    };
+    auto memory = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += char('0' + p.shownBeforeSolo + 1);
+        return s;
+    };
+    CHECK(shown() == "1111" && memory() == "0000");
+
+    // One eye click: hide, undo, redo.
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 2.0}}).ok);
+    CHECK(shown() == "1101");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "1111");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(shown() == "1101");
+
+    // Alt+click on B's eye (Solo by index), and again: each is one step, and Solo's memory goes with it.
+    CHECK(reg.execute(doc, "part_solo", {{"index", 1.0}}).ok);
+    CHECK(shown() == "0100" && memory() == "2212");
+    CHECK(reg.execute(doc, "part_solo", {{"index", 1.0}}).ok);
+    CHECK(shown() == "1101" && memory() == "0000");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "0100" && memory() == "2212");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "1101" && memory() == "0000");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(shown() == "1101" && memory() == "0000");
+
+    // The Solo button (the active Part) and Unhide all.
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(shown() == "1000");
+    CHECK(reg.execute(doc, "part_show_all").ok);
+    CHECK(shown() == "1111" && memory() == "0000");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "1000" && memory() == "2212");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "1101" && memory() == "0000");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(shown() == "1111");
+
+    // A command that changes nothing is no step: Unhide all with everything shown leaves the history alone.
+    const std::string label = doc.undo.undoLabel();
+    CHECK(reg.execute(doc, "part_show_all").ok);
+    CHECK(doc.undo.undoLabel() == label);
+
+    // A Part named twice in a run counts once (undo gives it back as it was); `opposite` flips others in the same step.
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 1.0}, {"visible", false}}).ok);
+    CHECK(shown() == "1011");
+    CHECK(reg.execute(doc, "part_visibility_set", {{"indices", std::string("1,1,2")}, {"visible", true}}).ok);
+    CHECK(shown() == "1111");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "1011");
+    CHECK(reg.execute(doc, "part_visibility_set",
+                      {{"indices", std::string("0,3,3")}, {"visible", true}, {"opposite", std::string("0,1,2")}}).ok);
+    CHECK(shown() == "1001"); // 0 is in both lists: the first wins
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "1011");
+    CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("0")}, {"visible", true}, {"opposite", std::string("9")}}).ok);
+    CHECK(shown() == "1011");
+}
+
+// Undo of deleting the active Part makes it the active Part again; Redo deletes it and the neighbour is active as before.
+TEST(part_delete_undo_restores_the_active_part) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (const char* n : {"B", "C"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+        doc.activePartInfo().name = n;
+    }
+    auto active = [&] { return doc.activePartInfo().name; };
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("B")}}).ok);
+    CHECK(reg.execute(doc, "part_delete").ok); // the active one
+    CHECK(doc.partCount() == 2 && active() == "C");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partCount() == 3 && active() == "B");
+    CHECK(doc.canRedo());
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 2 && active() == "C");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(active() == "B");
+
+    // Deleting a Part that is not the active one leaves the active Part alone, in both directions.
+    CHECK(reg.execute(doc, "part_delete", {{"name", std::string("A")}}).ok);
+    CHECK(active() == "B");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partCount() == 3 && active() == "B");
+
+    // Two deletes in a row (B active, then C active): undo twice brings both back, redo twice takes both away again.
+    CHECK(reg.execute(doc, "part_delete").ok);
+    CHECK(active() == "C");
+    CHECK(reg.execute(doc, "part_delete").ok);
+    CHECK(doc.partCount() == 1 && active() == "A");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partCount() == 2 && active() == "C");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partCount() == 3 && active() == "B");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 2 && active() == "C");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 1 && active() == "A");
+    CHECK(!doc.canRedo());
+
+    // After new work on the restored Part, Redo no longer deletes it.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(active() == "B" && doc.partCount() == 3);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 1.0}, {"visible", false}}).ok);
+    CHECK(!doc.canRedo());
+    CHECK(!reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 3 && active() == "B");
+}
+
+// A step on the Part before its delete (artist-qa: move, delete, undo, undo, redo, redo): Redo still deletes it again.
+TEST(part_redo_deletes_again_after_an_earlier_step) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (const char* n : {"B", "C"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+        doc.activePartInfo().name = n;
+    }
+    auto active = [&] { return doc.activePartInfo().name; };
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("B")}}).ok);
+    CHECK(reg.execute(doc, "transform", {{"translate", std::string("0,1,0")}}).ok);
+    CHECK(reg.execute(doc, "part_delete").ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 3 && active() == "B");
+    CHECK(doc.canRedo());
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 2 && active() == "C");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(active() == "B" && doc.partCount() == 3);
+    // The move undone and then replaced by new work (also undone again): Redo does the new work, never the old delete.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "transform", {{"translate", std::string("1,0,0")}}).ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 3 && active() == "B");
+    CHECK(!doc.canRedo());
+}
+
+// The same for a made Part (Claude-driven session): append, then undo and redo past an earlier step, and Redo still brings it back.
+TEST(part_redo_brings_back_an_appended_part_after_an_earlier_step) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    CHECK(reg.execute(doc, "transform", {{"translate", std::string("0,1,0")}}).ok);
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partCount() == 1);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.canRedo());
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 2 && doc.activePart == 1);
+    CHECK(!doc.canRedo());
+
+    // New work in between drops it.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "transform", {{"translate", std::string("1,0,0")}}).ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(!doc.canRedo());
+    CHECK(doc.partCount() == 1);
+}
+
+// An older delete that new work has dropped stays dropped once a newer one is redone (Claude-driven session: Redo took the
+// Part away again and the work was lost).
+TEST(part_redo_keeps_a_dropped_delete_dropped) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (const char* n : {"B", "C"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+        doc.activePartInfo().name = n;
+    }
+    auto active = [&] { return doc.activePartInfo().name; };
+    CHECK(reg.execute(doc, "part_delete").ok); // C
+    CHECK(reg.execute(doc, "part_delete").ok); // B
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(active() == "B");
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 0.0}, {"visible", false}}).ok); // new work: B's delete is dropped
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(active() == "C" && doc.partCount() == 3);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 2 && active() == "B");
+    CHECK(reg.execute(doc, "redo").ok); // the new work, not the dropped delete
+    CHECK(doc.partCount() == 2 && active() == "B" && !doc.parts[0].visible);
+    CHECK(!doc.canRedo());
 }
 
 // Solo remembers what was shown when it began and puts exactly that back (a hidden Part stays hidden).
@@ -226,6 +482,7 @@ TEST(part_split_keeps_look) { // Split Groups / Split Parts: every piece keeps t
     CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
     CHECK(reg.execute(doc, "part_glass", {{"preset", std::string("diamond")}}).ok);
     doc.activePartInfo().shading = Shading::Flat;
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("studio")}}).ok); // (its own Lit Sphere: Studio, -1)
     const float ior = doc.activePartInfo().glass.ior;
     CHECK(doc.activePartInfo().glass.active());
     CHECK(reg.execute(doc, "part_split_groups").ok);
@@ -233,8 +490,9 @@ TEST(part_split_keeps_look) { // Split Groups / Split Parts: every piece keeps t
     CHECK(!doc.parts[0].glass.active() && doc.parts[0].shading == Shading::Default); // (the Part beside it is untouched)
     for (int i = 1; i < doc.partCount(); ++i) {
         CHECK(doc.parts[size_t(i)].glass.active() && doc.parts[size_t(i)].glass.ior == ior);
-        CHECK(doc.parts[size_t(i)].shading == Shading::Flat);
+        CHECK(doc.parts[size_t(i)].shading == Shading::Flat && doc.parts[size_t(i)].litsphere == -1);
     }
+    CHECK(doc.parts[0].litsphere == kLitSphereScene);
     // Split Parts: two cube sides merged into one glass Part come apart as two glass pieces.
     CHECK(reg.execute(doc, "part_select", {{"index", 1.0}}).ok);
     CHECK(reg.execute(doc, "part_merge_down").ok);
@@ -242,6 +500,156 @@ TEST(part_split_keeps_look) { // Split Groups / Split Parts: every piece keeps t
     CHECK(reg.execute(doc, "part_split_parts").ok);
     CHECK(doc.partCount() == 7);
     CHECK(doc.parts[1].glass.active() && doc.parts[2].glass.active() && doc.parts[1].shading == Shading::Flat);
+    CHECK(doc.parts[1].litsphere == -1 && doc.parts[2].litsphere == -1);
+}
+
+TEST(part_material_follows_into_new_parts) { // artist-qa 12-23: Make Boolean Mesh made a clay Part from a red wax base
+    CommandRegistry reg;
+    auto material = [&](Document& d, int i, const char* name) {
+        CHECK(reg.execute(d, "part_material", {{"material", std::string(name)}, {"index", double(i)}}).ok);
+        return d.parts[size_t(i)].litsphere;
+    };
+    auto pair = [&](Document& d) { // Part 0 in Red Wax, Part 1 in Chrome, overlapping
+        CHECK(reg.execute(d, "new_sphere", {{"subdivisions", 3.0}}).ok);
+        CHECK(reg.execute(d, "part_append", {{"type", std::string("cube")}, {"at_origin", true}, {"size", 0.3}}).ok);
+        for (glm::vec3& p : d.mesh.positions) p.x += 1.0f;
+        d.mesh.recomputeAllNormals();
+        d.bvhDirty = true;
+        return std::pair<int, int>{material(d, 0, "Red Wax"), material(d, 1, "Chrome")};
+    };
+    { // Make Boolean Mesh: the base's (the first Part that takes part), also after undo and redo, save and reopen
+        Document d;
+        const auto [red, chrome] = pair(d);
+        CHECK(red >= 0 && chrome >= 0 && red != chrome);
+        CHECK(reg.execute(d, "part_boolean", {{"index", 0.0}, {"mode", std::string("add")}}).ok);
+        CHECK(reg.execute(d, "part_boolean", {{"index", 1.0}, {"mode", std::string("subtract")}}).ok);
+        CHECK(reg.execute(d, "make_boolean_mesh").ok);
+        CHECK(d.partCount() == 3 && d.activePart == 2 && d.activePartInfo().litsphere == red);
+        CHECK(reg.execute(d, "undo").ok && d.partCount() == 2);
+        CHECK(reg.execute(d, "redo").ok && d.partCount() == 3 && d.parts[2].litsphere == red);
+        const std::string path = sf::test::tempPath("sf_part_material_follows.sfproj");
+        std::string err;
+        CHECK(saveProject(path, d, err));
+        Document back;
+        CHECK(loadProject(path, back, err) && back.partCount() == 3 && back.parts[2].litsphere == red);
+        // Its Parts appended to another scene, all of them, keep their own too.
+        Document other;
+        CHECK(reg.execute(other, "new_sphere", {{"subdivisions", 2.0}}).ok);
+        CHECK(reg.execute(other, "part_append", {{"path", path}}).ok);
+        CHECK(other.partCount() == 4 && other.parts[0].litsphere == kLitSphereScene);
+        CHECK(other.parts[1].litsphere == red && other.parts[2].litsphere == chrome && other.parts[3].litsphere == red);
+        std::filesystem::remove(path);
+    }
+    { // boolean_parts: a's, whichever stands first in the list
+        Document d;
+        const auto [red, chrome] = pair(d);
+        CHECK(reg.execute(d, "boolean_parts", {{"op", std::string("union")}, {"a", std::string("1")}, {"b", std::string("0")}}).ok);
+        CHECK(d.activePartInfo().litsphere == chrome && red != chrome);
+    }
+    { // Merge visible: the active Part's, as Merge Down; the first shown one's when the active Part is hidden
+        Document d;
+        const auto [red, chrome] = pair(d);
+        const CommandResult merged = reg.execute(d, "part_merge_visible");
+        CHECK(merged.ok && merged.message.find("Cube's material, Chrome") != std::string::npos); // (says which one won)
+        CHECK(d.partCount() == 1 && d.activePartInfo().litsphere == chrome && red != chrome);
+        Document down;
+        pair(down);
+        CHECK(reg.execute(down, "part_select", {{"index", 0.0}}).ok);
+        const CommandResult one = reg.execute(down, "part_merge_down");
+        CHECK(one.ok && one.message.find("Sphere's material, Red Wax") != std::string::npos && down.parts[0].litsphere == red);
+        Document same; // (nothing to say when they wear the same one)
+        pair(same);
+        CHECK(reg.execute(same, "part_material", {{"material", std::string("Chrome")}, {"all", true}}).ok);
+        CHECK(reg.execute(same, "part_merge_visible").message.find("material") == std::string::npos);
+    }
+    { // Quad Remesh's kept original
+        Document d;
+        const auto [red, chrome] = pair(d);
+        applyQRemesh(d, Mesh(d.mesh), true, QRemeshStats());
+        CHECK(d.partCount() == 3 && d.activePartInfo().litsphere == chrome && d.parts[2].litsphere == chrome && red != chrome);
+    }
+    { // Extract and its preview; Scatter of a Part; Apply Array
+        Document d;
+        const auto [red, chrome] = pair(d);
+        CHECK(reg.execute(d, "mask_all").ok && reg.execute(d, "extract").ok);
+        CHECK(d.partCount() == 3 && d.parts[2].litsphere == chrome);
+        CHECK(reg.execute(d, "extract_accept").ok && d.parts[2].litsphere == chrome);
+        CHECK(reg.execute(d, "part_select", {{"index", 0.0}}).ok);
+        CHECK(reg.execute(d, "scatter", {{"part", 1.0}, {"count", 3.0}}).ok && d.parts[1].litsphere == chrome);
+        CHECK(reg.execute(d, "scatter", {{"shape", std::string("pebble")}, {"count", 3.0}}).ok);
+        CHECK(d.parts[1].litsphere == kLitSphereScene); // (a built-in shape is a new thing: the scene's)
+        CHECK(reg.execute(d, "part_array", {{"index", 0.0}, {"rule", std::string("radial")}, {"count", 3.0}}).ok);
+        CHECK(reg.execute(d, "part_array_apply", {{"index", 0.0}}).ok);
+        CHECK(d.parts[1].litsphere == red && d.parts[2].litsphere == red);
+    }
+}
+
+// The promise of a Part's own material: it is only a look. On a dense curved mesh a Boolean cut and a Repeat along a curve come
+// out with the same bits with and without it, and the cut stays a cut: closed, and nothing outside the base.
+TEST(part_material_invariant_never_changes_the_made_shape) {
+    CommandRegistry reg;
+    auto cut = [&](bool own) {
+        Document d;
+        CHECK(reg.execute(d, "new_sphere", {{"subdivisions", 6.0}}).ok); // (about 80k triangles)
+        CHECK(reg.execute(d, "part_append", {{"type", std::string("sphere")}, {"at_origin", true}, {"size", 0.4}}).ok);
+        for (glm::vec3& p : d.mesh.positions) p.x += 0.9f;
+        d.mesh.recomputeAllNormals();
+        d.bvhDirty = true;
+        if (own) d.parts[0].litsphere = 3, d.parts[1].litsphere = -1;
+        CHECK(reg.execute(d, "part_boolean", {{"index", 0.0}, {"mode", std::string("add")}}).ok);
+        CHECK(reg.execute(d, "part_boolean", {{"index", 1.0}, {"mode", std::string("subtract")}}).ok);
+        CHECK(reg.execute(d, "make_boolean_mesh").ok);
+        CHECK(d.activePartInfo().litsphere == (own ? 3 : kLitSphereScene));
+        return std::pair<std::vector<glm::vec3>, std::vector<glm::uvec3>>{d.mesh.positions, d.mesh.triangles};
+    };
+    const auto plain = cut(false), own = cut(true);
+    CHECK(plain.first.size() > 30000 && plain == own);
+    float most = 0.0f;
+    for (const glm::vec3& p : own.first) most = std::max(most, glm::length(p));
+    CHECK(most <= 1.0f + 1e-5f); // (cut only: no vertex outside the unit sphere it was cut from)
+    std::map<std::pair<uint32_t, uint32_t>, int> edges; // every edge once each way: closed
+    for (const glm::uvec3& t : own.second)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = t[k], b = t[(k + 1) % 3];
+            edges[{std::min(a, b), std::max(a, b)}] += a < b ? 1 : -1;
+        }
+    CHECK(std::all_of(edges.begin(), edges.end(), [](const auto& e) { return e.second == 0; }));
+    auto repeat = [&](bool wears) {
+        Document d;
+        CHECK(reg.execute(d, "new_sphere", {{"subdivisions", 4.0}}).ok);
+        if (wears) d.parts[0].litsphere = 3;
+        CHECK(reg.execute(d, "tube_new", {{"points", std::string("0,0,0 4,2,0 9,0,0")}, {"radius", 0.05}, {"curve", true}, {"name", std::string("Path")}}).ok);
+        d.selectPart(1);
+        CHECK(reg.execute(d, "tube_repeat", {{"part", 0.0}}).ok);
+        const int at = d.findPart(d.parts[0].name + " Repeat");
+        CHECK(at > 0 && d.parts[size_t(at)].litsphere == (wears ? 3 : kLitSphereScene));
+        return d.partMesh(at).positions;
+    };
+    CHECK(repeat(false) == repeat(true));
+}
+
+TEST(part_material_is_one_undo_step) { // QA 12-20: Ctrl+Z after setting a Part's material undid the action before it
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    CHECK(reg.execute(doc, "mask_all").ok); // (the step before: a Ctrl+Z must not take this one)
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("studio")}}).ok);
+    CHECK(doc.activePartInfo().litsphere == -1);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.activePartInfo().litsphere == kLitSphereScene && doc.mesh.hasMask());
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.activePartInfo().litsphere == -1);
+    CHECK(reg.execute(doc, "undo").ok);
+    // The same material again changes nothing and adds no step.
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("scene")}}).ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.undo.undoLabel() == "Append Part"); // that undo took the mask, not a material step
+    // Every Part at once is one step too.
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("studio")}, {"all", true}}).ok);
+    CHECK(doc.parts[0].litsphere == -1 && doc.parts[1].litsphere == -1);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.parts[0].litsphere == kLitSphereScene && doc.parts[1].litsphere == kLitSphereScene);
 }
 
 TEST(part_duplicate_numbered) { // Discord ask: "Head.01, Head.02", never "copy copy"
@@ -345,6 +753,41 @@ TEST(part_folders) {
     for (const Part& s : doc.parts) CHECK(s.folder == 0);
     // A new scene has no folders.
     CHECK(reg.execute(doc, "new_sphere").ok && doc.partFolders.empty());
+}
+
+TEST(part_reorder_drag) {
+    // Drag-reorder: a Part lands above or below another and joins its folder; one undo step, redo puts it back.
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_rename", {{"to", std::string("A")}}).ok);
+    for (const char* name : {"B", "C", "D"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("sphere")}}).ok);
+        CHECK(reg.execute(doc, "part_rename", {{"to", std::string(name)}}).ok);
+    }
+    auto order = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.name;
+        return s;
+    };
+    CHECK(order() == "ABCD" && doc.activePartInfo().name == "D");
+    CHECK(reg.execute(doc, "part_reorder", {{"index", 2.0}, {"target", 0.0}}).ok); // C above A
+    CHECK(order() == "CABD" && doc.activePartInfo().name == "D");
+    CHECK(reg.execute(doc, "part_reorder", {{"index", 0.0}, {"target", 3.0}, {"below", true}}).ok); // C below D
+    CHECK(order() == "ABDC");
+    CHECK(!reg.execute(doc, "part_reorder", {{"index", 3.0}, {"target", 2.0}, {"below", true}}).ok); // already there
+    CHECK(!reg.execute(doc, "part_reorder", {{"index", 0.0}, {"target", 9.0}}).ok);
+    CHECK(reg.execute(doc, "undo").ok && order() == "CABD");
+    CHECK(reg.execute(doc, "redo").ok && order() == "ABDC");
+    CHECK(doc.activePartInfo().name == "D");
+    // Into a folder: dropped beside a member it joins; undo takes it out again.
+    CHECK(reg.execute(doc, "part_folder_new", {{"folder", std::string("F")}}).ok); // D
+    CHECK(reg.execute(doc, "part_reorder", {{"name", std::string("A")}, {"target", 2.0}, {"below", true}}).ok);
+    CHECK(order() == "BDAC" && doc.parts[2].folder == doc.partFolders[0].id && doc.parts[3].folder == 0);
+    CHECK(reg.execute(doc, "part_reorder", {{"name", std::string("D")}, {"target", 3.0}}).ok); // beside C: out of F
+    CHECK(doc.parts[doc.findPart("D")].folder == 0);
+    CHECK(reg.execute(doc, "undo").ok && doc.parts[doc.findPart("D")].folder == doc.partFolders[0].id);
+    CHECK(reg.execute(doc, "undo").ok && order() == "ABDC" && doc.parts[doc.findPart("A")].folder == 0);
 }
 
 TEST(part_split_by_selection) {
@@ -583,4 +1026,200 @@ TEST(part_enclosing_finds_the_head_around_a_point) {
     doc.addPart(makePlane(8, 20.0f), "Floor");                         // an open sheet wraps nothing
     doc.syncBvh();
     CHECK(partEnclosing(doc, glm::vec3(0.0f, 0.0f, 6.0f), 1) == -1);
+}
+
+// Duplicate Part for several Parts at once and for a whole folder (member requests: blocking out characters and
+// assemblies): the copies sit right below their sources, keep everything the one-Part copy keeps and survive a save and
+// load.
+TEST(part_duplicate_several_and_folder) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_rename", {{"to", std::string("Head")}}).ok);
+    for (const char* name : {"EyeL", "EyeR", "Hat"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("sphere")}, {"name", std::string(name)}}).ok);
+    }
+    CHECK(doc.partCount() == 4);
+    CHECK(reg.execute(doc, "part_folder_new", {{"folder", std::string("Eyes")}, {"index", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_set_folder", {{"folder", std::string("Eyes")}, {"index", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_shading", {{"index", 1.0}, {"mode", std::string("flat")}}).ok);
+    auto order = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.name + ",";
+        return s;
+    };
+    CHECK(order() == "Head,EyeL,EyeR,Hat,");
+
+    // Several selected Parts at once: each copy right below its source, the last copy active.
+    CHECK(reg.execute(doc, "part_duplicate", {{"indices", std::string("0,3")}}).ok);
+    CHECK(order() == "Head,Head.01,EyeL,EyeR,Hat,Hat.01,");
+    CHECK(doc.activePartInfo().name == "Hat.01");
+    CHECK(!reg.execute(doc, "part_duplicate", {{"indices", std::string("0,9")}}).ok && doc.partCount() == 6);
+    CHECK(reg.execute(doc, "part_delete", {{"name", std::string("Head.01")}}).ok);
+    CHECK(reg.execute(doc, "part_delete", {{"name", std::string("Hat.01")}}).ok);
+    CHECK(order() == "Head,EyeL,EyeR,Hat,");
+
+    // A folder: its Parts in a new folder named after it, kept in order, below the original's; the original is untouched.
+    const uint32_t eyes = doc.partFolders[0].id;
+    CHECK(reg.execute(doc, "part_duplicate", {{"folder", std::string("Eyes")}}).ok);
+    CHECK(doc.partFolders.size() == 2 && doc.partFolders[1].name == "Eyes 2");
+    CHECK(order() == "Head,EyeL,EyeR,EyeL.01,EyeR.01,Hat,");
+    const uint32_t eyes2 = doc.partFolders[1].id;
+    CHECK(doc.parts[1].folder == eyes && doc.parts[2].folder == eyes);
+    CHECK(doc.parts[3].folder == eyes2 && doc.parts[4].folder == eyes2 && doc.parts[5].folder == 0);
+    CHECK(doc.parts[3].shading == Shading::Flat); // what the one-Part copy keeps
+    CHECK(doc.parts[3].data != doc.parts[1].data); // independent meshes, not links
+    CHECK(!reg.execute(doc, "part_duplicate", {{"folder", std::string("Nothing")}}).ok);
+
+    // Save and load keep the copies and their folder.
+    const std::string path = (std::filesystem::temp_directory_path() / "sf_part_duplicate_folder.sfproj").string();
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    CHECK(back.partCount() == 6 && back.partFolders.size() == 2);
+    CHECK(back.parts[3].name == "EyeL.01" && back.parts[3].folder == back.partFolders[1].id);
+    std::filesystem::remove(path);
+}
+
+// Duplicate Part, several Parts and a folder are each ONE undo step (redo too): undo leaves the scene exactly as it was
+// (Part count, ids, names, order, folders, the active Part); redo brings every copy back.
+TEST(part_duplicate_is_one_undo_step) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_rename", {{"to", std::string("Head")}}).ok);
+    for (const char* name : {"EyeL", "EyeR", "Hat"})
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("sphere")}, {"name", std::string(name)}}).ok);
+    CHECK(reg.execute(doc, "part_folder_new", {{"folder", std::string("Eyes")}, {"index", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_set_folder", {{"folder", std::string("Eyes")}, {"index", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    // (Part id:name:folder in list order, the folders, the active Part's id: what "exactly as before" means)
+    auto scene = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += std::to_string(p.id) + ":" + p.name + ":" + std::to_string(p.folder) + ",";
+        s += "|";
+        for (const PartFolder& f : doc.partFolders) s += std::to_string(f.id) + ":" + f.name + ",";
+        return s + "|" + std::to_string(doc.activePartInfo().id);
+    };
+    const std::string start = scene();
+
+    struct Case {
+        const char* what;
+        Args args;
+        size_t parts;
+    };
+    const Case cases[] = {{"one Part", {{"index", 3.0}}, 5},
+                          {"three Parts", {{"indices", std::string("0,2,3")}}, 7},
+                          {"a folder", {{"folder", std::string("Eyes")}}, 6}};
+    for (const Case& c : cases) {
+        CHECK(reg.execute(doc, "part_duplicate", c.args).ok);
+        CHECK(doc.parts.size() == c.parts);
+        const std::string made = scene();
+        CHECK(made != start);
+        CHECK(reg.execute(doc, "undo").ok); // one Ctrl+Z
+        CHECK(scene() == start);
+        CHECK(reg.execute(doc, "redo").ok);
+        CHECK(scene() == made);
+        CHECK(reg.execute(doc, "undo").ok);
+        CHECK(scene() == start);
+    }
+
+    // The steps stack: duplicate twice, undo twice (redo brings back the newest undone one).
+    CHECK(reg.execute(doc, "part_duplicate", {{"index", 0.0}}).ok);
+    const std::string one = scene();
+    CHECK(reg.execute(doc, "part_duplicate", {{"folder", std::string("Eyes")}}).ok);
+    const std::string two = scene();
+    CHECK(reg.execute(doc, "undo").ok && scene() == one);
+    CHECK(reg.execute(doc, "undo").ok && scene() == start);
+    CHECK(reg.execute(doc, "redo").ok && scene() == one);
+}
+
+// wacom (#members, beta.1): two mirrored cubes split off a sphere, Merge Down, then a Linked Duplicate of the merged Part:
+// the scene must hold exactly the triangles it had (no extra piece), whatever the Part order and symmetry.
+TEST(part_merge_down_then_linked_duplicate_adds_nothing) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    const AABB sphereBox = doc.partBounds(0);
+    CHECK(reg.execute(doc, "insert_primitive", {{"type", std::string("cube")}, {"x", double(sphereBox.max.x)}, {"y", 0.0}, {"z", 0.0},
+                                                {"nx", 1.0}, {"ny", 0.0}, {"nz", 0.0}, {"size", 0.4}, {"symmetry", std::string("x")},
+                                                {"mask_original", true}}).ok);
+    CHECK(reg.execute(doc, "part_split_unmasked").ok);
+    CHECK(doc.partCount() == 2);
+    CHECK(reg.execute(doc, "part_select", {{"index", 1.0}}).ok); // (the new Part: both cubes)
+    CHECK(reg.execute(doc, "part_split_parts").ok);
+    const int n = doc.partCount();
+    CHECK(n == 3);
+    size_t total = 0;
+    for (int i = 0; i < n; ++i) total += doc.partMesh(i).triangleCount();
+    // Merge the two cubes (the pieces are the last two Parts).
+    CHECK(reg.execute(doc, "part_select", {{"index", double(n - 2)}}).ok);
+    CHECK(reg.execute(doc, "part_merge_down").ok);
+    CHECK(doc.partCount() == n - 1);
+    size_t after = 0;
+    for (int i = 0; i < doc.partCount(); ++i) after += doc.partMesh(i).triangleCount();
+    CHECK(after == total);
+    const AABB mergedBox = doc.partBounds(doc.activePart);
+    CHECK(reg.execute(doc, "part_duplicate_linked", {{"offset", std::string("5,0,0")}}).ok);
+    CHECK(doc.partCount() == n);
+    CHECK(doc.linkCount(doc.activePart) == 2);
+    const AABB linkBox = doc.partBounds(doc.activePart);
+    CHECK(std::abs((linkBox.max.x - linkBox.min.x) - (mergedBox.max.x - mergedBox.min.x)) < 1e-4f);
+    CHECK(std::abs((linkBox.min.x - mergedBox.min.x) - 5.0f) < 1e-4f);
+    CHECK(doc.partMesh(doc.activePart).triangleCount() == doc.partMesh(doc.activePart - 1).triangleCount());
+}
+
+// Redo lost the new Part when the step before it was on another Part: edit, make a Part, undo twice, redo twice.
+TEST(part_redo_after_an_edit_brings_the_made_part_back) {
+    struct Step {
+        const char* name;
+        Args args;
+    };
+    const Args red{{"color", std::string("#ff0000")}};
+    const std::string file = (std::filesystem::temp_directory_path() / "sf_redo_part_from_file.obj").string();
+    std::string err;
+    CHECK(saveObj(file, makeCube(2, 1.0f), err));
+    const Args stroke{{"points", std::string("0,0,1 0.3,0,1")}, {"brush", std::string("Standard")}, {"radius", 0.4}};
+    const std::vector<std::pair<const char*, std::vector<Step>>> ways = {
+        {"stroke, append", {{"stroke", stroke}, {"part_append", {}}}},
+        {"fill, Part from a file", {{"paint_fill", red}, {"part_append", {{"path", file}}}}},
+        {"fill, append", {{"paint_fill", red}, {"part_append", {{"type", std::string("cube")}}}}},
+        {"fill, duplicate", {{"paint_fill", red}, {"part_duplicate", {}}}},
+        {"fill, linked copy", {{"paint_fill", red}, {"part_duplicate_linked", {}}}},
+        {"fill, mirror copy", {{"paint_fill", red}, {"part_mirror_copy", {}}}},
+        {"fill, split masked", {{"paint_fill", red}, {"mask_by_facing", {{"x", 1.0}, {"y", 0.0}, {"z", 0.0}}}, {"part_split_masked", {}}}},
+        {"three deep", {{"paint_fill", red}, {"mask_all", {}}, {"mask_clear", {}}, {"part_append", {{"type", std::string("cube")}}}}},
+        {"two made Parts", {{"paint_fill", red}, {"part_append", {{"type", std::string("cube")}}}, {"part_append", {}}}},
+        {"edit between", {{"part_append", {{"type", std::string("cube")}}}, {"paint_fill", red}, {"part_duplicate", {}}}},
+    };
+    for (const auto& [name, steps] : ways) {
+        Document doc;
+        CommandRegistry reg;
+        doc.setMesh(makeCube(8, 2.0f), "A");
+        for (const Step& s : steps) {
+            const CommandResult r = reg.execute(doc, s.name, s.args);
+            if (!r.ok) std::printf("  %s: %s: %s\n", name, s.name, r.message.c_str());
+            CHECK(r.ok);
+        }
+        const uint64_t made = sceneHash(doc, HashScope::Everything);
+        const int parts = doc.partCount();
+        for (int round = 0; round < 2; ++round) { // (the same again: redo leaves a history that undoes)
+            for (size_t i = 0; i < steps.size(); ++i) CHECK(reg.execute(doc, "undo").ok);
+            CHECK(doc.partCount() == 1);
+            for (size_t i = 0; i < steps.size(); ++i) reg.execute(doc, "redo");
+            if (doc.partCount() != parts || sceneHash(doc, HashScope::Everything) != made)
+                std::printf("  %s (round %d): %d Parts after redo, %d before\n", name, round, doc.partCount(), parts);
+            CHECK(doc.partCount() == parts);
+            CHECK(sceneHash(doc, HashScope::Everything) == made);
+        }
+        // New work after the two undos drops the redo: the made Part must not come back over it.
+        CHECK(reg.execute(doc, "undo").ok);
+        CHECK(reg.execute(doc, "undo").ok);
+        const int before = doc.partCount();
+        CHECK(reg.execute(doc, "paint_fill", {{"color", std::string("#00ff00")}}).ok);
+        reg.execute(doc, "redo");
+        CHECK(doc.partCount() == before);
+    }
+    std::filesystem::remove(file);
 }

@@ -74,7 +74,7 @@ expect_value welcome_open == 0
 
 # es-MX: starts in Spanish with the bar, in Spanish and English.
 first_run_language os=es-MX
-wait 0.3
+wait 0.7   # (a beat after the note before it: FirstLoad.h)
 expect_value language_bar_open == 1
 expect_text "SculptForge está en Español."
 expect_text "SculptForge is in Español."
@@ -92,7 +92,7 @@ expect "Preferences##palette.preferences"
 
 # fr-CA is French, de-AT German: the bar in that language and in English.
 first_run_language os=fr-CA
-wait 0.3
+wait 0.7   # (a beat after the note before it: FirstLoad.h)
 expect_value language_bar_open == 1
 expect_text "SculptForge est en Français."
 expect_text "SculptForge is in Français."
@@ -100,7 +100,7 @@ shot first-run-language-bar-fr
 click "Compris##languagebar"
 expect_value language_bar_open == 0
 first_run_language os=de-AT
-wait 0.3
+wait 0.7   # (a beat after the note before it: FirstLoad.h)
 expect_value language_bar_open == 1
 expect_text "SculptForge ist auf Deutsch."
 expect_text "SculptForge is in Deutsch."
@@ -109,7 +109,7 @@ click "Verstanden##languagebar"
 expect_value language_bar_open == 0
 # it-IT and pt-PT: Italian, and Brazilian Portuguese for every Portuguese computer; the bar in that language and in English.
 first_run_language os=it-IT
-wait 0.3
+wait 0.7   # (a beat after the note before it: FirstLoad.h)
 expect_value language_bar_open == 1
 expect_text "SculptForge è in Italiano."
 expect_text "SculptForge is in Italiano."
@@ -117,7 +117,7 @@ shot first-run-language-bar-it
 click "Ho capito##languagebar"
 expect_value language_bar_open == 0
 first_run_language os=pt-PT
-wait 0.3
+wait 0.7   # (a beat after the note before it: FirstLoad.h)
 expect_value language_bar_open == 1
 expect_text "O SculptForge está em Português (Brasil)."
 expect_text "SculptForge is in Português (Brasil)."
@@ -131,7 +131,7 @@ key escape
 
 # ru-RU and ko-KR: Russian and Korean; the bar in that language and in English.
 first_run_language os=ru-RU
-wait 0.3
+wait 0.7   # (a beat after the note before it: FirstLoad.h)
 expect_value language_bar_open == 1
 expect_text "Язык SculptForge: Русский."
 expect_text "SculptForge is in Русский."
@@ -139,7 +139,7 @@ shot first-run-language-bar-ru
 click "Понятно##languagebar"
 expect_value language_bar_open == 0
 first_run_language os=ko-KR
-wait 0.3
+wait 0.7   # (a beat after the note before it: FirstLoad.h)
 expect_value language_bar_open == 1
 expect_text "SculptForge 언어: 한국어."
 expect_text "SculptForge is in 한국어."
@@ -153,19 +153,19 @@ key escape
 
 # zh-HK is Traditional, zh-SG Simplified; the bar goes when the language is changed another way.
 first_run_language os=zh-HK
-wait 0.3
+wait 0.7   # (a beat after the note before it: FirstLoad.h)
 expect_value language_bar_open == 1
 expect_text "SculptForge 的介面語言是 繁體中文。"
 shot first-run-language-bar-zh-tw
 first_run_language os=zh-SG
-wait 0.3
+wait 0.7   # (a beat after the note before it: FirstLoad.h)
 expect_text "SculptForge 的界面语言是 简体中文。"
 shot first-run-language-bar-zh-cn
 click "知道了##languagebar"
 expect_value language_bar_open == 0
 # ja-JP is Japanese: the bar in Japanese and in English.
 first_run_language os=ja-JP
-wait 0.3
+wait 0.7   # (a beat after the note before it: FirstLoad.h)
 expect_value language_bar_open == 1
 expect_text "SculptForgeは日本語で表示されています。"
 expect_text "SculptForge is in 日本語."
@@ -177,7 +177,7 @@ click "English##language.en"
 expect "Preferences##palette.preferences"
 key escape
 first_run_language os=zh-SG
-wait 0.3
+wait 0.7   # (a beat after the note before it: FirstLoad.h)
 click "偏好设置##palette.preferences"
 click "English##language.en"
 expect "Preferences##palette.preferences"

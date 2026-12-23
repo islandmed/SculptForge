@@ -1,0 +1,22 @@
+# Store build, the one-time app unlock (core/StoreMembership.h kUnlockProduct; tests/flows/ipad.tsv). Billing builds only (CMakeLists.txt:
+# SCULPTFORGE_STORE_BILLING; the desktop stand-in store, app/StoreBilling.cpp: SF_STORE_FAKE_* switches, a placeholder price).
+# No entitlement: the trial and "Own it" lead, the membership follows as optional, each price the store's, and a labeled
+# Restore purchases button; nothing opens until one is picked.
+env SF_STORE_FAKE_GATE 1
+run new_sphere subdivisions=3
+wait 1.2
+expect_value store_gate == 1
+expect_value store_unlocked == 0
+expect_value store_member == 0
+expect_value store_trial == 0
+expect_text Sculpt on this device: try the whole app first, or own it with one payment.
+expect_text Try free for 7 days
+expect_text Own it, US$12.34
+expect_text One payment, no subscription. The app is yours to keep.
+expect_no_text a month
+expect_no_text a year
+expect_no_text subscription is
+expect_text Restore purchases
+expect_no_text lifetime
+expect_no_text sculptforge.app
+shot unlock-gate

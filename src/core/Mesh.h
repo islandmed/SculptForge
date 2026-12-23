@@ -25,6 +25,7 @@ struct SubdivTopology;
 struct ImplicitAdjacency;
 struct MicroMesh;
 struct SelectionSetList;
+struct SkinRig;
 
 // The vertices or triangles around a vertex (Mesh::neighbors, Mesh::vertexTriangles), in ascending order: a view
 // of the mesh's adjacency lists or, where the mesh's adjacency is implicit, the list itself. Use it like a span
@@ -95,7 +96,11 @@ struct ForgeSphere {
 struct TubePoint {
     glm::vec3 position{0.0f};
     float radius = 0.1f;
+    bool sharp = false; // a corner: the curve ends at this point on each side and the tube is mitred there (else smooth through it)
+    // This point's own Twist, Spin and Spread, used when the tube's Spiral goes along "each point" (spread below 0: the tube's).
+    float twist = 0.0f, spin = 0.0f, spread = -1.0f;
 };
+constexpr int kTubeMaxSubdiv = 3;
 struct TubeShape {
     std::vector<TubePoint> points;
     bool flatCaps = false; // flat ends instead of round
@@ -114,6 +119,12 @@ struct TubeShape {
     float spin = 0.0f;   // degrees it turns per average radius of length (on top of roll and twist)
     int strands = 3;     // Rope/Braid: how many strands (1..8; a rope of one strand is a spring)
     float spread = 0.5f; // Rope/Braid: strand spacing (0.5: touching); Sleeve: wall thickness (half of it, as a fraction of the radius)
+    // Where Twist, Spin and Spread take their values: one for the whole tube (Twist is then the total turn at the far
+    // end), one at the start and one at the end, or each point's own; in between they blend along the length.
+    enum class Along : uint8_t { Whole, Ends, Points };
+    Along along = Along::Whole;
+    float twistEnd = 0.0f, spinEnd = 0.0f, spreadEnd = 0.5f; // Ends: the far end's (twist, spin, spread are the start's)
+    int subdiv = 0;      // the sweep's edges halved this many times (0..kTubeMaxSubdiv): a denser tube before Bake
     bool curve = false;  // a Curve Part: only the guide line (a thin wire) is swept until Tube from curve clears this
     bool straight = false; // a polyline: straight spans between the points, sharp corners (else a smooth curve through them)
     bool empty() const { return points.empty(); }
@@ -305,6 +316,10 @@ public:
     // Part, not to one subdivision level: stepping levels keeps them. Null = none.
     std::shared_ptr<const SelectionSetList> selectionSets;
 
+    // Skeleton and skin weights (core/Skeleton.h): a Part imported with a rig, posed by turning its joints. Immutable and
+    // shared like the sets (a pose makes a new one; undo steps swap it, UndoRecord::skin). Null = none.
+    std::shared_ptr<const SkinRig> skin;
+
     // Where the Part is, in its own terms: a frame that whole-Part transforms (the Gizmo, `transform`, unmasked) and Mirror
     // keep up to date, so what follows the Part (Local symmetry's planes, a triplanar projection) follows it. Undo steps swap
     // it (UndoRecord::frame); projects save it (the optional Part field "frame").
@@ -316,6 +331,9 @@ public:
     // Must be called after the triangle list or vertex count changes. A mesh that is the current level of its
     // subdivision stack, made by Divide, gets implicit adjacency (implicitAdjacency).
     void rebuildTopology();
+    // Frees the vertex adjacency (and the normal-update scratch) of a mesh put away for a while (Figure Pose's
+    // Pose Mesh in an undo step): rebuildTopology() must run before the mesh is used again.
+    void releaseTopology();
     void recomputeAllNormals();
     // Recompute normals of the faces around `verts` and of every vertex they touch. With `curvature` (indexed
     // by vertex), also each of those vertices' curvatureAt, from the same triangles (a brush stroke hands it to
@@ -447,7 +465,8 @@ void taubinSmooth(Mesh& m, int iterations);
 // hold per-vertex deltas indexed like m.positions and become sculpt layers.
 // Optional attributes of `m` are carried over (vertex ones from the first
 // vertex of each welded group, triangle/corner ones per kept triangle).
-Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers = {});
+// `kept` (optional) gets, per welded vertex, the input vertex it was made from (the first of those merged into it).
+Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers = {}, std::vector<uint32_t>* kept = nullptr);
 
 // Carries the quad pairs of `src` over to `dst`, built from some of its triangles: `newIndex[t]` is the index of
 // src triangle t in dst (Mesh::kNoQuad = dropped). Pairs that lost a half are dropped; call before
