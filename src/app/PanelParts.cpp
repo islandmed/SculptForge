@@ -637,15 +637,15 @@ void App::drawPartsContents() {
             const bool eyeHovered = ImGui::IsItemHovered();
             eyeRows.push_back({i, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y});
             if (ImGui::IsItemActivated() && partEyeFrom_ < 0) { // pressed: a click, or the start of a drag down / up the column
-                partEyeFrom_ = i, partEyeTarget_ = !s.visible, partEyeLongPressed_ = false, partEyeMoved_ = false, partEyeAlt_ = (keyMods() & SDL_KMOD_ALT) != 0;
+                partEyeFrom_ = i, partEyeTarget_ = !s.visible, partEyeLongPressed_ = false, partEyeMoved_ = false, partEyeAlt_ = (keyMods() & (SDL_KMOD_ALT | SDL_KMOD_SHIFT)) != 0;
                 partEyeSet_.assign(1, i);
             }
             const bool dragging = partEyeFrom_ >= 0 && partEyeSet_.size() > 1;
             const bool inDrag = dragging && std::find(partEyeSet_.begin(), partEyeSet_.end(), i) != partEyeSet_.end();
             const bool shownNow = inDrag ? partEyeTarget_ : s.visible; // the drag's preview
             if (eyeHovered && !dragging)
-                ImGui::SetTooltip(tr(s.visible ? "Hide %s\nAlt+click: show only this Part. Drag down or up to hide or show several."
-                                               : "Show %s\nAlt+click: show only this Part. Drag down or up to hide or show several."),
+                ImGui::SetTooltip(tr(s.visible ? "Hide %s\nAlt+click or Shift+click: show only this Part. Drag down or up to hide or show several."
+                                               : "Show %s\nAlt+click or Shift+click: show only this Part. Drag down or up to hide or show several."),
                                   s.name.c_str());
             const ImU32 eyeCol = ImGui::GetColorU32(inDrag      ? style.Colors[ImGuiCol_Text] // (the eye's shape says what the drag sets)
                                                     : eyeHovered ? style.Colors[ImGuiCol_ButtonHovered]
@@ -666,7 +666,7 @@ void App::drawPartsContents() {
         runCommand("part_select", {{"index", double(selectIndex)}});
         partSelected("Parts list");
     }
-    if (partEyeFrom_ >= 0) { // the eye column: click, Alt+click (show only), drag (set a run), rest (finger / pen menu)
+    if (partEyeFrom_ >= 0) { // the eye column: click, Alt+click or Shift+click (show only), drag (set a run), rest (finger / pen menu)
         const ImGuiIO& io = ImGui::GetIO();
         const auto rowOf = [&](int part) {
             for (size_t k = 0; k < eyeRows.size(); ++k)

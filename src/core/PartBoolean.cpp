@@ -305,7 +305,12 @@ std::vector<BooleanOperand> booleanOperands(const Document& doc, bool light) {
             for (const TubePoint& p : own.tube.points) rmin = std::min(rmin, p.radius);
             const glm::mat3 lin(doc.parts[size_t(i)].transform);
             // (a Sleeve's wall is the thinnest thing in it: Tube.cpp, `wall`)
-            const float wall = own.tube.profile == TubeShape::Profile::Sleeve ? std::clamp(0.5f * own.tube.spread, 0.03f, 0.9f) : 1.0f;
+            float thinnest = own.tube.spread; // (the Spiral can give the ends or each point their own)
+            if (own.tube.along == TubeShape::Along::Ends) thinnest = std::min(thinnest, own.tube.spreadEnd);
+            if (own.tube.along == TubeShape::Along::Points)
+                for (const TubePoint& p : own.tube.points)
+                    if (p.spread >= 0.0f) thinnest = std::min(thinnest, p.spread);
+            const float wall = own.tube.profile == TubeShape::Profile::Sleeve ? std::clamp(0.5f * thinnest, 0.03f, 0.9f) : 1.0f;
             o.tubeFeature = rmin * wall * std::cbrt(std::max(std::abs(glm::determinant(lin)), 1e-12f));
         }
         uint32_t top = 0;

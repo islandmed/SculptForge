@@ -140,7 +140,7 @@ for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1
   those tests fit 20 min (the job's 26 less setup and iwyu): the build job runs the tests itself, and `iwyu_lite` too when a C++ file changed
   (`SF_T0_INLINE_S`, `SF_T0_INLINE_TOTAL_S`).
   No test matrix, no artifact upload, no verdict job: the build job writes `t0-result` (output `final`). **One job per push.**
-- a larger set: **at most 3** test runners (`SF_T0_MAX_SHARDS`), then the verdict job. `[t0 full]` in the subject and `t0/release/**` keep 8 and never run inline.
+- a larger set: **at most 3** test runners (`SF_T0_MAX_SHARDS`), then the verdict job. Every test (`[t0 full]` in the subject, or a diff that picks them all) and `t0/release/**` get 8 and never run inline.
 - a notes-only diff, or a run that ends red in the build job (marks, guards, configure, build): the build job's own verdict, also final.
 - `iwyu_lite` runs when a `src/` or `tests/` C++ file (`.cpp`, `.cc`, `.h`, `.hpp`) changed: the build uses the precompiled standard headers,
   which hide a missing standard `#include` in a `.cpp` (the 0.13.11 `std::memcmp` break), and the oldest-Linux job runs only on the full
