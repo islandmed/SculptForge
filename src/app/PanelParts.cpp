@@ -473,6 +473,7 @@ void App::drawPartsContents() {
                     char linked[96] = "";
                     if (links > 1) std::snprintf(linked, sizeof linked, tr("\nLinked: %d Parts share this mesh"), links);
                     std::string more = linked;
+                    more += std::string("\n") + tr(doc_.partMesh(i).hasUvs() ? "Has UVs" : "No UVs");
                     if (!s.ai.empty()) { // the AI provenance tag (core/AiProvenance.h): model, host, date, pass
                         char ai[256];
                         std::snprintf(ai, sizeof ai, tr("AI: %s"), ui::AiProvenanceText(s.ai).c_str());
@@ -552,6 +553,14 @@ void App::drawPartsContents() {
                 else
                     dl->AddCircle(ImVec2(thumbAt.x + thumb * 0.5f, thumbAt.y + thumb * 0.5f), thumb * 0.28f,
                                   ImGui::GetColorU32(style.Colors[ImGuiCol_TextDisabled]), 0, 1.0f * scale);
+                // A Part with UVs: "UV" on the picture's top corner (it costs the name no width; the row's tooltip says it too).
+                if (doc_.partMesh(i).hasUvs()) {
+                    const float fs = ImGui::GetFontSize() * 0.7f;
+                    const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, 1e9f, 0.0f, "UV");
+                    const ImVec2 b0(thumbAt.x - 1.0f * scale, thumbAt.y - 1.0f * scale);
+                    dl->AddRectFilled(b0, ImVec2(b0.x + ts.x + 4.0f * scale, b0.y + ts.y), IM_COL32(18, 18, 20, 225), theme::rounding(3.0f * scale));
+                    dl->AddText(ImGui::GetFont(), fs, ImVec2(b0.x + 2.0f * scale, b0.y), IM_COL32(226, 226, 232, 255), "UV");
+                }
                 // Linked copies (#94): a chain and the count on the thumbnail's corner, so a Part's name keeps the whole name
                 // column (the badge used to sit at the name's end and print over it: member report, "Sphere 2 link" + badge).
                 if (const int links = doc_.linkCount(i); links > 1) {
@@ -1994,7 +2003,7 @@ void App::drawPartFolderRow(int fi, float rowH, ImVec2 cellPad, PartFolderAction
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(t.c_str()).x);
         ImGui::TextDisabled("%s", t.c_str());
     }
-    ImGui::TableSetColumnIndex(4);
+    ImGui::TableSetColumnIndex(5);
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + textDy);
     const ImVec2 eyePos = ImGui::GetCursorScreenPos();
     const ImVec2 eyeSize(ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight());

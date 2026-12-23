@@ -5088,6 +5088,13 @@ constexpr Entry kGerman[] = {
     {"Stretch", "Dehnung"},
     {"Texel Density", "Texeldichte"},
     {"Trim Sheet", "Trim-Sheet"},
+    {"Has UVs", "Hat UVs"},
+    {"No UVs", "Keine UVs"},
+    {"Redo Parts with UVs", "Teile mit UVs neu machen"},
+    {"Unwrap all Parts", "Alle Teile abwickeln"},
+    {"Unwrap all Parts (%d)", "Alle Teile abwickeln (%d)"},
+    {"Unwrap all Parts also unwraps the Parts that have UVs already.", "Alle Teile abwickeln wickelt auch die Teile ab, die schon UVs haben."},
+    {"Unwrap every Part that has no UVs, hidden ones too, with the chosen method (Redo Parts with UVs: every Part). One undo step. Runs in the background (Cancel under the view stops it, and no UVs change).", "Wickelt jedes Teil ohne UVs ab, auch ausgeblendete, mit der gewählten Methode (Teile mit UVs neu machen: alle). Ein Rückgängig-Schritt. Läuft im Hintergrund (Abbrechen unter der Ansicht stoppt es, und keine UVs ändern sich)."},
     {"Unwrap Selected", "Ausgewählte abwickeln"},
     // --- Brush palette (tools/i18n/coverage.py) ---
     {"Filter brushes", "Pinsel filtern"},

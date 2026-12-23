@@ -4407,6 +4407,13 @@ constexpr Entry kKorean[] = {
     {"Stretch", "스트레치"},
     {"Texel Density", "텍셀 밀도"},
     {"Trim Sheet", "트림 시트"},
+    {"Has UVs", "UV 있음"},
+    {"No UVs", "UV 없음"},
+    {"Redo Parts with UVs", "UV가 있는 파트도 다시 하기"},
+    {"Unwrap all Parts", "모든 파트 언랩"},
+    {"Unwrap all Parts (%d)", "모든 파트 언랩 (%d)"},
+    {"Unwrap all Parts also unwraps the Parts that have UVs already.", "'모든 파트 언랩'이 UV가 이미 있는 파트도 언랩합니다."},
+    {"Unwrap every Part that has no UVs, hidden ones too, with the chosen method (Redo Parts with UVs: every Part). One undo step. Runs in the background (Cancel under the view stops it, and no UVs change).", "UV가 없는 모든 파트를 숨긴 파트까지 선택한 방식으로 언랩합니다('UV가 있는 파트도 다시 하기': 모든 파트). 실행 취소 한 번으로 되돌립니다. 백그라운드에서 실행됩니다(뷰 아래 '취소'로 멈추면 UV는 바뀌지 않습니다)."},
     {"Unwrap Selected", "선택 항목 언랩"},
     // --- Brush palette (tools/i18n/coverage.py) ---
     {"Filter brushes", "브러시 필터"},

@@ -5181,6 +5181,13 @@ constexpr Entry kFrench[] = {
     {"Stretch", "Étirement"},
     {"Texel Density", "Densité de texels"},
     {"Trim Sheet", "Trim Sheet"},
+    {"Has UVs", "Avec UV"},
+    {"No UVs", "Sans UV"},
+    {"Redo Parts with UVs", "Refaire les Pièces avec UV"},
+    {"Unwrap all Parts", "Déplier toutes les Pièces"},
+    {"Unwrap all Parts (%d)", "Déplier toutes les Pièces (%d)"},
+    {"Unwrap all Parts also unwraps the Parts that have UVs already.", "Déplier toutes les Pièces déplie aussi celles qui ont déjà des UV."},
+    {"Unwrap every Part that has no UVs, hidden ones too, with the chosen method (Redo Parts with UVs: every Part). One undo step. Runs in the background (Cancel under the view stops it, and no UVs change).", "Déplie chaque Pièce sans UV, même masquée, avec la méthode choisie (Refaire les Pièces avec UV : toutes). Une seule annulation. S'exécute en arrière-plan (Annuler, sous la vue, l'arrête et aucune UV ne change)."},
     {"Unwrap Selected", "Déplier la sélection"},
     // --- Brush palette (tools/i18n/coverage.py) ---
     {"Filter brushes", "Filtrer les pinceaux"},

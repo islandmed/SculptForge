@@ -4216,6 +4216,13 @@ constexpr Entry kTraditionalChinese[] = {
     {"Stretch", "拉伸"},
     {"Texel Density", "紋素密度"},
     {"Trim Sheet", "裝飾貼圖"},
+    {"Has UVs", "有 UV"},
+    {"No UVs", "無 UV"},
+    {"Redo Parts with UVs", "重做已有 UV 的部件"},
+    {"Unwrap all Parts", "展開所有部件"},
+    {"Unwrap all Parts (%d)", "展開所有部件 (%d)"},
+    {"Unwrap all Parts also unwraps the Parts that have UVs already.", "「展開所有部件」也會展開已有 UV 的部件。"},
+    {"Unwrap every Part that has no UVs, hidden ones too, with the chosen method (Redo Parts with UVs: every Part). One undo step. Runs in the background (Cancel under the view stops it, and no UVs change).", "用所選方法展開每個沒有 UV 的部件，包括隱藏的部件（勾選「重做已有 UV 的部件」則為全部）。一步即可復原。在背景執行（按視圖下方的「取消」可停止，UV 不會改變）。"},
     {"Unwrap Selected", "展開所選"},
     // --- Brush palette (tools/i18n/coverage.py) ---
     {"Filter brushes", "篩選筆刷"},

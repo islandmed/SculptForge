@@ -4991,6 +4991,13 @@ constexpr Entry kRussian[] = {
     {"Stretch", "Растяжение"},
     {"Texel Density", "Плотность текселей"},
     {"Trim Sheet", "Trim Sheet"},
+    {"Has UVs", "Есть UV"},
+    {"No UVs", "Нет UV"},
+    {"Redo Parts with UVs", "Переделать Части с UV"},
+    {"Unwrap all Parts", "Развернуть все Части"},
+    {"Unwrap all Parts (%d)", "Развернуть все Части (%d)"},
+    {"Unwrap all Parts also unwraps the Parts that have UVs already.", "«Развернуть все Части» разворачивает и те Части, у которых уже есть UV."},
+    {"Unwrap every Part that has no UVs, hidden ones too, with the chosen method (Redo Parts with UVs: every Part). One undo step. Runs in the background (Cancel under the view stops it, and no UVs change).", "Разворачивает каждую Часть без UV, включая скрытые, выбранным методом («Переделать Части с UV»: все). Один шаг отмены. Работает в фоне («Отмена» под видом останавливает, и UV не меняются)."},
     {"Unwrap Selected", "Развернуть выбранное"},
     // --- Brush palette (tools/i18n/coverage.py) ---
     {"Filter brushes", "Фильтр кистей"},
