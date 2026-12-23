@@ -2,3 +2,4 @@ xatlas.h, xatlas.cpp, LICENSE from https://github.com/jpcy/xatlas commit f700c77
 Local changes (marked "SculptForge:" in xatlas.cpp): planar regions must also be coplanar with their first face
 (neighbour-only tests chained whole dense, smooth meshes into one folded "planar" chart), and a chart without
 boundary vertices no longer crashes BoundingBox2D::compute.
+Also SetTickFunc: cancel points and stage progress inside the long loops (ProgressFunc is not called within them).

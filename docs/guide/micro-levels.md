@@ -95,7 +95,7 @@ small areas until a frame fits the budget (2 million on a laptop profile, 8 mill
 
 | Command | What it does |
 |---|---|
-| `micro_divide level=4` or `micro_divide triangles=300` | Add a micro level (by level, or about this many million micro triangles) |
+| `micro_divide level=4` or `micro_divide triangles=300` | Add a micro level (by level, or about this many million micro triangles; 100000 or more is read as a plain count, so `triangles=300000000` is the same as `300`) |
 | `micro_delete` | Remove it (undoable) |
 | `micro_info` | Level, micro triangles, memory, displacement range |
 | `micro_bake level=4 replace=false` | Bake down to a mesh |

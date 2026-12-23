@@ -210,7 +210,9 @@ void registerTextureCommands(CommandRegistry& reg) {
              {{"resolution", T::Number, "Texture size the islands are packed for (padding in texels). Default: the "
                                         "texture's size, or 2048.", false},
               {"keep_texture", T::Bool, "Move a painted texture onto the new UVs. Default true; false leaves the "
-                                        "texels where they are (they no longer line up).", false}},
+                                        "texels where they are (they no longer line up).", false},
+              {"time_limit", T::Number, "Give up after this many seconds (a very noisy scan can take hours). Default 600; "
+                                        "0 = no limit.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  if (doc.mesh.triangleCount() == 0) return {false, "There is no mesh to unwrap"};
                  AutoUvResult result;
@@ -218,7 +220,9 @@ void registerTextureCommands(CommandRegistry& reg) {
                  const int res = a.contains("resolution") ? int(argNumber(a, "resolution", kDefaultTextureSize))
                                  : doc.mesh.texture                ? std::max(doc.mesh.texture->width, doc.mesh.texture->height)
                                                                    : kDefaultTextureSize;
-                 if (!computeAutoUv(doc.mesh.positions, doc.mesh.triangles, res, result, err, {}, autoUvQuadMates(doc.mesh))) return {false, err};
+                 if (!computeAutoUv(doc.mesh.positions, doc.mesh.triangles, res, result, err, {}, autoUvQuadMates(doc.mesh),
+                                    argNumber(a, "time_limit", autoUvTimeLimit), nullptr, true))
+                     return {false, err};
                  Mesh m = doc.mesh;
                  const std::string note = setUvsKeepingTexture(m, std::move(result.uvs), argBool(a, "keep_texture", true));
                  doc.replaceMeshUndoable(std::move(m), "Auto UV");
