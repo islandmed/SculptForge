@@ -22,7 +22,7 @@ wait 0.2
 expect_value popups_open == 1
 expect_value mypanel_menus == 1
 shot menu
-click "Remove from My Panel"
+click "Remove Orthographic from My Panel"
 wait 0.2
 expect_value mypanel_entries == 1
 expect_value mypanel_at@action:view.wire == 0

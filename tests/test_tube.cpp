@@ -1151,11 +1151,12 @@ TEST(tube_repeat_part_along_curve) {
     doc.selectPart(1);
     const size_t parts = doc.parts.size();
     // End to end: 3 / 0.6 = 5 copies, each centred at (k + 0.5) * 0.6 along the curve.
+    doc.parts[0].litsphere = 3; // (a material of its own: the copies keep it)
     CommandResult r = reg.execute(doc, "tube_repeat", {{"part", doc.parts[0].name}});
     CHECK(r.ok);
     CHECK(doc.parts.size() == parts + 1 && doc.activePart == 1);
     const int madeAt = doc.findPart(doc.parts[0].name + " Repeat");
-    CHECK(madeAt > 0);
+    CHECK(madeAt > 0 && doc.parts[size_t(madeAt)].litsphere == 3);
     const Mesh& made = doc.partMesh(madeAt);
     CHECK(made.triangleCount() == 5 * barTriangles);
     vec3 lo(1e9f), hi(-1e9f);
