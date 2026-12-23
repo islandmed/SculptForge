@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Welcome back card stays unanswered until it is answered: the real app, a settings folder of its own.
 
-  check_recovery_card.py APP DIR answer|answered|held|copies|background|stuck   DIR: emptied, then used; each part fits the test time budget
+  check_recovery_card.py APP DIR answer|answered|held|copies|background|closed|stroke|stuck   DIR: emptied, then used; each part fits the test time budget
 
 Each case starts from a crash's autosave. Quit requests and kills go to the app as a person would run it; the card is
 answered (or dismissed and worked past) by UI test runs on the same folder, which end like a kill: they write no clean_exit
@@ -35,6 +35,7 @@ held, marker = data / "autosave.unanswered.sfproj", data / "clean_exit"
 
 CARD = 'expect "Restore my work##recovery"\n'
 NO_CARD = 'expect_not "Restore my work##recovery"\n'
+ASKS = 'expect_no_text Save changes to\n'
 # Past the card without an answer, work, and an autosave right away (what Reset Layout does first).
 WORK = ("close_popups\nwait 0.3\nrun new_sphere subdivisions=2\nwait_idle 5\nrun subdivide\nwait_idle 5\n"
         "expect_value dirty == 1\naction config.reset_layout\nclick \"Replace my layout##reset_confirm\"\nwait_idle 5\n")
@@ -249,23 +250,65 @@ if group == "background":
     if (data / "background_saved").is_file():
         sys.exit(f"{case}: the background_saved marker outlived the return")
     ui("returned-next", CARD)
-if group == "stuck":
-    # The way to the background gave up on a stroke that never ends: the older recovery file is not restored without a word.
-    case = "to the background with a stroke that never ends"
+
+    case = "closed by the system with nothing unsaved"
     print(f"-- {case}")
     shutil.rmtree(base, ignore_errors=True)
     data.mkdir(parents=True)
-    ui("older", "run new_sphere subdivisions=3\nwait_idle 5\nrun subdivide\nwait_idle 5\nexpect_value dirty == 1\napp_background\nwait 0.3\n")
-    if not autosave.is_file() or not (data / "background_saved").is_file():
-        sys.exit(f"{case}: no older recovery file to begin with")
-    older = sha(autosave)
-    env.update(SF_BACKGROUND_DABS="1", SF_DAB_HANG_AT="3", SF_SETTLE_LIMIT_S="1")
-    ui("hangs", NO_CARD + "wait_idle 10\nexpect_value triangles == 5120\ninteractive_strokes on\nstroke 0.40 0.45 0.60 0.55 0.5 hold\n"
-                "wait 0.2\nrelease\nexpect_value stroke_draining == 1\napp_background\nwait 0.3\n")
-    if (data / "background_saved").is_file():
-        sys.exit(f"{case}: background_saved says the work is in the recovery file, and the stroke is not")
-    if sha(autosave) != older:
-        sys.exit(f"{case}: the older recovery file was touched")
-    ui("hangs-next", CARD)
+    ui("clean", f"run new_sphere subdivisions=3\nwait_idle 5\nrun save_project path={(root / 'clean.sfproj').as_posix()}\nwait_idle 5\n"
+                "expect_value dirty == 0\napp_background\nwait 0.3\napp_destroyed\n" + ASKS)
+    if not marker.is_file() or autosave.is_file():
+        sys.exit(f"{case}: not a clean end: {sorted(f.name for f in data.iterdir())}")
+    ui("clean-next", NO_CARD + "expect_value dirty == 0\n")
+if group == "closed":
+    # Android closes the window itself (Back, a window's X, swiped away): no question nobody can see, the work is kept.
+    for title, before in (("after the pause", "app_background\nwait 0.3\n"), ("with no pause first", ""),
+                          ("autosave off", "autosave_minutes 0\napp_background\nwait 0.3\nexpect_value autosave_file == 0\n")):
+        case = f"closed by the system with unsaved work, {title}"
+        print(f"-- {case}")
+        shutil.rmtree(base, ignore_errors=True)
+        data.mkdir(parents=True)
+        ui("closed", "run new_sphere subdivisions=3\nwait_idle 5\nrun subdivide\nwait_idle 5\nexpect_value dirty == 1\n"
+                     + before + "app_destroyed\n" + ASKS)
+        if not autosave.is_file() or not (data / "background_saved").is_file():
+            sys.exit(f"{case}: the work was not kept: {sorted(f.name for f in data.iterdir())}")
+        ui("closed-next", NO_CARD + "wait_idle 10\nexpect_value triangles == 5120\nexpect_value dirty == 1\n")
+if group == "stroke":
+    # A model's first stroke, still being placed (the stroke thread slowed down), is unsaved work too: the next start has it.
+    env.update(SF_BACKGROUND_DABS="1", SF_DAB_DELAY_MS="40", SF_STROKE_BACKLOG="0")
+    for title, leave in (("closed with no pause first", ""), ("closed after the pause", "app_background\nwait 0.3\n")):
+        case = f"a first stroke still being placed, {title}"
+        print(f"-- {case}")
+        shutil.rmtree(base, ignore_errors=True)
+        data.mkdir(parents=True)
+        plain = (root / "plain.sfproj").as_posix()
+        ui("stroke", f"run new_sphere subdivisions=6\ninteractive_strokes on\nwait_idle 5\nrun save_project path={plain}\n"
+                     "expect_value dirty == 0\nstroke 0.40 0.45 0.60 0.55 0.5 hold\nwait 0.2\nrelease\n"
+                     "expect_value stroke_draining == 1\n" + leave + "app_destroyed\n" + ASKS)
+        if not autosave.is_file() or not (data / "background_saved").is_file():
+            sys.exit(f"{case}: the stroke was not kept: {sorted(f.name for f in data.iterdir())}")
+        ui("stroke-next", NO_CARD + f"wait_idle 10\nexpect_value dirty == 1\nsnapshot\nrun open_project path={plain}\nwait_idle 10\n"
+                                    "expect_value moved > 100\n")
+if group == "stuck":
+    # The app gives up on a stroke that never ends: the older recovery file is not restored without a word.
+    for title, leave in (("to the background", "app_background\nwait 0.3\n"), ("closed by the system", "app_destroyed\n")):
+        case = f"a stroke that never ends, {title}"
+        print(f"-- {case}")
+        for name in ("SF_BACKGROUND_DABS", "SF_DAB_HANG_AT", "SF_SETTLE_LIMIT_S"):
+            env.pop(name, None)
+        shutil.rmtree(base, ignore_errors=True)
+        data.mkdir(parents=True)
+        ui("older", "run new_sphere subdivisions=3\nwait_idle 5\nrun subdivide\nwait_idle 5\nexpect_value dirty == 1\napp_background\nwait 0.3\n")
+        if not autosave.is_file() or not (data / "background_saved").is_file():
+            sys.exit(f"{case}: no older recovery file to begin with")
+        older = sha(autosave)
+        env.update(SF_BACKGROUND_DABS="1", SF_DAB_HANG_AT="1", SF_SETTLE_LIMIT_S="1")
+        ui("hangs", NO_CARD + "wait_idle 10\nexpect_value triangles == 5120\ninteractive_strokes on\nstroke 0.40 0.45 0.60 0.55 0.5 hold\n"
+                    "wait 0.2\nrelease\nexpect_value stroke_draining == 1\n" + leave)
+        if (data / "background_saved").is_file() or marker.is_file():
+            sys.exit(f"{case}: a marker says all is saved, and the stroke is not: {sorted(f.name for f in data.iterdir())}")
+        if sha(autosave) != older:
+            sys.exit(f"{case}: the older recovery file was touched")
+        ui("hangs-next", CARD)
 
 print("ok")
