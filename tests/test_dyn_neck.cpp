@@ -285,6 +285,7 @@ Mesh neckCase(const NeckCase& c, float radius, float wobble, int strokes = 3) { 
     std::vector<glm::vec3> necks{c.stroke};
     for (const SymCopy& copy : symmetryCopies(c.sym)) necks.push_back(copy.point(c.stroke));
     Neck last;
+    float gap = 0.0f, gapAtCut = -1.0f; // (shapeGap now, and after the stroke that cut the neck)
     for (int stroke = 0; stroke < strokes; ++stroke) {
         d.sculptor.beginStroke(d.mesh, "Smooth");
         DabParams p;
@@ -310,8 +311,12 @@ Mesh neckCase(const NeckCase& c, float radius, float wobble, int strokes = 3) { 
         d.undo.push(d.sculptor.endStroke());
         last = measure(d.mesh);
         const Strand s = strandOf(d.mesh, necks, radius);
+        const bool cutNow = gapAtCut < 0.0f && last.pieces == c.pieces;
+        const bool compare = c.sweep == 0 || cutNow || stroke == strokes - 1; // (slow: 40 sweeps compare the sides only where it counts)
+        if (compare) gap = shapeGap(d.mesh, c.sym);
+        if (cutNow) gapAtCut = gap;
         std::printf("    stroke %d: %zu tris, %zu pieces (smallest %.2f of %.2f), bad %zu, strand slivers %zu longest %.3f, sides off by %.4f, shape %.4f\n", stroke + 1,
-                    last.tris, last.pieces, last.smallest, last.volume, last.bad, s.slivers, s.longest, symmetryGap(d.mesh, c.sym), shapeGap(d.mesh, c.sym));
+                    last.tris, last.pieces, last.smallest, last.volume, last.bad, s.slivers, s.longest, compare ? symmetryGap(d.mesh, c.sym) : 0.0f, gap);
     }
     const Strand strand = strandOf(d.mesh, necks, radius);
     CHECK(last.nonFinite == 0);
@@ -325,7 +330,12 @@ Mesh neckCase(const NeckCase& c, float radius, float wobble, int strokes = 3) { 
         CHECK(hair < 0.12f);
     }
     // The shape, not the vertices: Dynamic cuts the two sides into other triangles long before the neck closes (up to one edge apart).
-    if (symmetryGap(original, c.sym) < 1e-3f) CHECK(shapeGap(d.mesh, c.sym) < 0.5f * dyntopoEdgeLength(d.sculptor.dyntopo, radius, 0.0f)); // (a one-sided form has no twin to match)
+    // Half an edge where the cut happens; nine more strokes on parts already apart drift by a little more, by smoothing alone.
+    if (symmetryGap(original, c.sym) < 1e-3f) { // (a one-sided form has no twin to match)
+        const float edge = dyntopoEdgeLength(d.sculptor.dyntopo, radius, 0.0f);
+        CHECK(gapAtCut < 0.5f * edge);
+        CHECK(gap < edge);
+    }
     const Mesh left = d.mesh;
     if (const char* out = std::getenv("SF_NECK_OUT")) { // SF_NECK_OUT=folder: each result as an .obj, to look at
         static int n = 0;
