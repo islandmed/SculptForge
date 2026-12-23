@@ -119,8 +119,7 @@ TEST(tube_source_sculpting_ends_the_follow_and_edit_curve_sweeps_it_again) {
     CHECK(reg.execute(doc, "tube_bake").ok);
     int t = doc.findPart("T");
     doc.selectPart(t);
-    doc.mesh.positions[3].x += 0.07f; // a sculpt
-    doc.mesh.topologyDirty = true;
+    CHECK(reg.execute(doc, "stroke", {{"points", std::string("0,0,0.1")}, {"radius", 0.15}, {"strength", 0.3}}).ok); // a sculpt
     CHECK(tubeSourceRefresh(doc) == 0 && !doc.partMesh(t).tubeSource.follow);
     // The curve changes: the sculpted tube is the user's now, it stays.
     const int k = keptCurveOf(doc, t);
@@ -570,6 +569,31 @@ TEST(tube_source_invariant_an_idle_refresh_does_not_read_the_mesh) {
     CHECK_EQ(tubeSourceRefresh(doc), 0);
     CHECK(!doc.mesh.tubeSource.follow);
     CHECK(doc.mesh.positions == edited);
+}
+
+// Invariant: a sculpt, a paint stroke, a mask and a face-group change each end the following.
+TEST(tube_source_invariant_every_hand_edit_ends_the_follow) {
+    struct Edit {
+        const char* name;
+        Args args;
+    };
+    const Edit edits[] = {
+        {"stroke", {{"points", std::string("0,0,0.1")}, {"radius", 0.15}}},
+        {"stroke", {{"points", std::string("0,0,0.1")}, {"radius", 0.15}, {"brush", std::string("Paint")}}},
+        {"mask_all", {}},
+        {"facegroup_by_connectivity", {}},
+    };
+    for (const Edit& e : edits) {
+        Document doc;
+        CommandRegistry reg;
+        doc.paintColor = vec3(1.0f, 0.0f, 0.0f);
+        addTube(doc, reg, "0,0,0 1,1,0 2,0,0", "T");
+        CHECK(reg.execute(doc, "tube_bake").ok);
+        doc.selectPart(doc.findPart("T"));
+        CHECK(doc.mesh.tubeSource.follow);
+        CHECK(reg.execute(doc, e.name, e.args).ok);
+        CHECK(!doc.partMesh(doc.findPart("T")).tubeSource.follow);
+    }
 }
 
 // Invariant: a limb anywhere along the drawn line is found, and a line that crosses nothing makes nothing.

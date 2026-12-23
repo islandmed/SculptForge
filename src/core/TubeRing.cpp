@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <limits>
 #include <unordered_map>
 
@@ -111,7 +112,7 @@ TubeSection tubeSectionLoop(const Document& doc, int part, const vec3& planePoin
     size_t open = 0;
     for (uint32_t s0 = 0; s0 < segs.size(); ++s0) {
         if (used[s0]) continue;
-        std::vector<uint32_t> chain{segs[s0].first, segs[s0].second};
+        std::deque<uint32_t> chain{segs[s0].first, segs[s0].second}; // (grows at both ends)
         used[s0] = 1;
         // Forward from the end, then (when it did not close) backward from the start.
         bool closed = false;
@@ -125,7 +126,7 @@ TubeSection tubeSectionLoop(const Document& doc, int part, const vec3& planePoin
                 used[found] = 1;
                 const uint32_t other = segs[found].first == tip ? segs[found].second : segs[found].first;
                 if (pass == 0) chain.push_back(other);
-                else chain.insert(chain.begin(), other);
+                else chain.push_front(other);
                 if (chain.front() == chain.back()) {
                     closed = true;
                     break;
@@ -134,7 +135,7 @@ TubeSection tubeSectionLoop(const Document& doc, int part, const vec3& planePoin
         }
         if (closed && chain.size() > 3) {
             chain.pop_back();
-            loops.push_back(std::move(chain));
+            loops.emplace_back(chain.begin(), chain.end());
         } else {
             ++open;
         }
