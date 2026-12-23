@@ -105,10 +105,19 @@ std::vector<TubeSample> tubeCenterline(const TubeShape& shape, float edge);
 // twisting (rotation-minimizing frames). The first normal is `up` at right angles to the tangent (0: any).
 std::vector<glm::vec3> tubeFrames(const std::vector<TubeSample>& line, const glm::vec3& up = glm::vec3(0.0f));
 
+// Twist, Spin and Spread for the whole tube, its two ends or each point: the values move over so the tube keeps its look.
+void tubeSetAlong(TubeShape& shape, TubeShape::Along along);
+
 // The tube as a plain mesh (no Mesh::tube): watertight, face groups as above. `uniform`: every edge near the edge
 // length (triangles; rings get as many sides as their radius needs) for dynamic topology; else rings with the
 // same number of sides, in quads. `edge` <= 0: tubeEdgeLength(shape). Empty when the shape is invalid.
 Mesh tubeSweep(const TubeShape& shape, bool uniform = false, float edge = 0.0f, size_t budget = kTubeMaxTriangles);
+// Low-poly quads: the tube as `rings` bands of `segments` quads (rings x segments quads in all, every face a quad), the rings
+// evenly spaced by length with the cross-section, Turn, Twist and taper of the shape, one Face group per band (1..rings; a
+// mirror copy continues after them). Ends open (a closed loop wraps round: a torus), so it is manifold apart from the two end
+// loops, and it moves and sculpts with the gizmo like any mesh. Empty for an invalid shape or a curve.
+constexpr int kTubeQuadRingsMin = 1, kTubeQuadRingsMax = 256, kTubeQuadSegmentsMin = 3, kTubeQuadSegmentsMax = 64;
+Mesh tubeBakeQuads(const TubeShape& shape, int rings, int segments);
 // The mesh a Tube Part shows: tubeSweep in quads, carrying `shape` in Mesh::tube. `maxTriangles` > 0: a coarser
 // sweep when the full one would have more (the live preview while a point is dragged: 60 fps on the floor tier).
 Mesh tubeMesh(const TubeShape& shape, size_t maxTriangles = 0);
@@ -191,7 +200,7 @@ TubeShape tubeFromJson(const Json& json);
 bool parseTubePoints(const std::string& text, float radius, std::vector<TubePoint>& out, std::string& error);
 
 // tube_new (curve=true: a Curve Part), tube_list, tube_set_point, tube_insert_point, tube_add_point, tube_delete_point,
-// tube_set (straight=true: a polyline), tube_corner (points sharp or smooth), tube_snap_points, tube_simplify, tube_resample, tube_fit, tube_from_curve, tube_bake, tube_cut,
+// tube_set (straight=true: a polyline), tube_corner (points sharp or smooth), tube_snap_points, tube_simplify, tube_resample, tube_fit, tube_from_curve, tube_bake (low_poly: quads), tube_cut,
 // tube_repeat, tube_repeat_set, tube_repeat_stop, curve_from_edges.
 void registerTubeCommands(CommandRegistry& registry);
 

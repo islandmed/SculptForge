@@ -14,6 +14,7 @@
 #include "core/Skeleton.h"
 #include "core/Sculpt.h"
 
+#include <algorithm>
 #include <cmath>
 #include <chrono>
 #include <cstdio>
@@ -285,26 +286,27 @@ TEST(skeleton_bind_symmetry_dab_timing) {
     CHECK(bm != nullptr);
     d.sculptor.setBindMirror(bm);
     const std::vector<uint32_t> arm = armVertices(d.mesh, 2);
-    double ms[2] = {0, 0};
+    double ms[2] = {1e30, 1e30}; // the best of five rounds, the two modes in turns: a stall on a shared machine hits one round, not the result
     const int dabs = 120;
-    for (int mode = 0; mode < 2; ++mode) { // 0: world plane (bind off), 1: follows the bind pose
-        Symmetry sym = xSym();
-        sym.bind = mode == 1;
-        CHECK(d.sculptor.beginStroke(d.mesh, "dabs"));
-        const auto t0 = std::chrono::steady_clock::now();
-        for (int i = 0; i < dabs; ++i) {
-            const uint32_t v = arm[(size_t(i) * 97) % arm.size()];
-            DabParams p;
-            p.center = d.mesh.positions[v];
-            p.viewDir = -glm::normalize(d.mesh.normals[v]);
-            p.radius = 0.04f;
-            p.strength = 0.2f;
-            d.sculptor.dab(d.mesh, d.bvh, BrushType::Inflate, p, sym);
+    for (int round = 0; round < 5; ++round)
+        for (int mode = 0; mode < 2; ++mode) { // 0: world plane (bind off), 1: follows the bind pose
+            Symmetry sym = xSym();
+            sym.bind = mode == 1;
+            CHECK(d.sculptor.beginStroke(d.mesh, "dabs"));
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int i = 0; i < dabs; ++i) {
+                const uint32_t v = arm[(size_t(i) * 97) % arm.size()];
+                DabParams p;
+                p.center = d.mesh.positions[v];
+                p.viewDir = -glm::normalize(d.mesh.normals[v]);
+                p.radius = 0.04f;
+                p.strength = 0.2f;
+                d.sculptor.dab(d.mesh, d.bvh, BrushType::Inflate, p, sym);
+            }
+            ms[mode] = std::min(ms[mode], std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / dabs);
+            d.undo.push(d.sculptor.endStroke());
+            d.undo.undo(d.mesh, d.bvh); // (every round starts on the same mesh)
         }
-        ms[mode] = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / dabs;
-        d.undo.push(d.sculptor.endStroke());
-        d.undo.undo(d.mesh, d.bvh);
-    }
     const uint32_t v = arm[arm.size() / 3];
     std::vector<SymCopy> copies;
     const std::vector<SymCopy> plain = symmetryCopies(xSym());
