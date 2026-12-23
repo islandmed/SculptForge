@@ -206,6 +206,13 @@ struct Document {
     Mesh mesh;
     BVH bvh;
     UndoStack undo;
+    // Which history this is: a new number (never repeated, whatever other Documents do: a file import has a scratch one of its
+    // own) whenever the history is cleared (a new scene, an open), so marks made before it know their steps are gone.
+    uint64_t historyEpoch = nextUndoSeq();
+    void clearHistory() {
+        undo.clear();
+        historyEpoch = nextUndoSeq();
+    }
     std::vector<std::pair<std::string, HistoryMark>> checkpoints; // named places in the history (MCP checkpoint_save)
     Sculptor sculptor;
     std::string path; // empty until saved/loaded

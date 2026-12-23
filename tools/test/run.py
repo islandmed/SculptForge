@@ -538,11 +538,18 @@ def run_tests(argv=None):
             flaky, why = [], {}
             if failed:
                 print(f"\nrerunning {len(failed)} failed test(s) once: {' '.join(failed)}", flush=True)
-                ctest(build, names_args(failed, args), os.path.join(tmp, "b.xml"))
-                again = results(os.path.join(tmp, "b.xml"))
-                said = outputs(os.path.join(tmp, "b.xml"))
-                gpu_lost = [n for n in failed if again.get(n, ("fail",))[0] != "pass" and GPU_LOST.search(said.get(n, ""))]
                 first = outputs(os.path.join(tmp, "a.xml"))
+                entry = {t["name"]: t for t in tests}
+                cases = {n: c for n in failed if (c := failed_cases(entry[n], first.get(n, "")))}
+                whole = [n for n in failed if n not in cases]
+                again = {}
+                if whole:
+                    ctest(build, names_args(whole, args), os.path.join(tmp, "b.xml"))
+                    again = results(os.path.join(tmp, "b.xml"))
+                    said = outputs(os.path.join(tmp, "b.xml"))
+                for n, red in cases.items():
+                    again[n], said[n] = rerun_cases(entry[n], red)
+                gpu_lost = [n for n in failed if again.get(n, ("fail",))[0] != "pass" and GPU_LOST.search(said.get(n, ""))]
                 for n in failed:
                     if again.get(n, ("fail",))[0] == "pass":
                         res[n] = ("pass", again[n][1])
@@ -597,7 +604,7 @@ def run_tests(argv=None):
     # Over budget in a parallel run can be the machine's load (0.16.8: one unit case 20.9 s against 20 s under -j10 went
     # red and the whole 60 min stage reran): each such test, a ctest entry or one sculptforge_tests case, runs once more
     # alone on this build. Only a test still over its budget alone counts; over only under load is a warning (+ a row for
-    # whoever fixes the flake). More than MAX_REMEASURE (8) of them is a real slowdown, not load: all fail.
+    # whoever fixes the flake). SLOWDOWN (3) of them over alone too is a real slowdown: the rest fail without a rerun.
     if a.remeasure_later:  # the verdict first; the budget is the --remeasure step's to judge
         write_pending(a.remeasure_later, build, args, a.budget, [(d, n, known.get(n)) for d, n in slow], res)
         flakes = [n for n, (s, _) in res.items() if s == "flaky"]
@@ -622,6 +629,35 @@ def run_tests(argv=None):
         print(f"GPU lost: {len(gpu_lost)} test(s) failed twice with the graphics device gone ({' '.join(gpu_lost[:8])}): "
               "the machine, not the code; run them again (ctest --rerun-failed)")
     return 1 if real or slow else 4 if gpu_lost else 0
+
+
+CASES_RAN = re.compile(r"^(\d+) tests, \d+ checks, \d+ failures\s*$", re.M)
+CASE_ENDED = re.compile(r"^\[( OK |FAIL)\] (\S+) \(\d+ ms\)\s*$", re.M)
+
+
+def failed_cases(t, out):
+    """The TEST cases that failed in a `sculptforge_tests --nightly ...` entry that ran to its end. A rerun repeats only those, not
+    minutes of cases that passed (12-22: one red case repeated all of nightly_voxel). Otherwise []: the whole entry. That is after a
+    crash, and when there are not as many result lines as cases that ran: one hidden behind unfinished output may be a second red case."""
+    ran, ended = CASES_RAN.search(out), CASE_ENDED.findall(out)
+    if "--nightly" not in t["command"] or not ran or len(ended) != int(ran[1]):
+        return []
+    return list(dict.fromkeys(name for how, name in ended if how == "FAIL"))
+
+
+def rerun_cases(t, cases, limit=900):
+    """((status, seconds), output) of these cases once more, in the entry's own program and environment. A pass needs each of them
+    reported OK and the program's own exit 0."""
+    env = dict(os.environ)
+    env.update(kv.split("=", 1) for kv in (t["env"] if isinstance(t["env"], list) else []) if "=" in kv)
+    cmd = [*t["command"][:t["command"].index("--nightly") + 1], *cases]
+    print("+ " + " ".join(cmd), flush=True)
+    t0 = time.monotonic()
+    r = bounded(cmd, t0 + limit, cwd=t["cwd"], env=env, capture_output=True, text=True, errors="replace")
+    out = "" if r is None else r.stdout + r.stderr
+    print(out[-20000:] if r is not None else f"timed out after {limit} s", flush=True)
+    ok = r is not None and r.returncode == 0 and all(re.search(rf"^\[ OK \] {re.escape(c)} \(", out, re.M) for c in cases)
+    return ("pass" if ok else "fail", time.monotonic() - t0), out
 
 
 def alone_runner(build, args, tests, tmp, deadline=None):
@@ -741,25 +777,31 @@ def run_only(names, build, args, tests, a, root):
     return 1 if red else 0
 
 
-MAX_REMEASURE = 8
+SLOWDOWN = 3
 
 
-def remeasure(slow, run_alone, known, scale, budget, cap=MAX_REMEASURE):
+def remeasure(slow, run_alone, known, scale, budget, give_up=SLOWDOWN):
     """Over-budget tests [(seconds, name)] -> (still over, [(name, loaded s, alone s)] over budget under load only).
     run_alone(name) -> (status, seconds) runs ONE test once more with nothing else running. The limit alone is the same
-    as in the run (the budget, or 1.5x a known-slow test's seconds): no loosening. More than `cap` tests over budget is
-    a real slowdown, not one test's bad luck: none is rerun, all stay."""
-    if len(slow) > cap:
-        print(f"over budget: {len(slow)} tests (more than {cap}): a slowdown, not load; not rerun alone")
-        return list(slow), []
-    left, warned = list(slow), []
-    for d, n in slow:
+    as in the run (the budget, or 1.5x a known-slow test's seconds): no loosening. The furthest over its limit goes first;
+    once `give_up` tests are over alone too it is a real slowdown: the rest are not rerun and stay. (Until 12-22 more than
+    8 over budget was called a slowdown unmeasured: 12 runs in a day went red with 9 to 30 tests, five shards side by side.)"""
+    def limit_of(n):
+        return 1.5 * known[n] * scale if n in known else budget
+    left, warned, over_alone = list(slow), [], 0
+    order = sorted(slow, key=lambda t: t[0] / limit_of(t[1]), reverse=True)
+    for i, (d, n) in enumerate(order):
+        if over_alone >= give_up:
+            print(f"over budget: {over_alone} tests are over alone too: a slowdown, not load; {len(order) - i} more not rerun alone")
+            break
         s2, d2 = run_alone(n)
-        limit = 1.5 * known[n] * scale if n in known else budget
+        limit = limit_of(n)
         if s2 == "pass" and d2 <= limit:
             left.remove((d, n))
             warned.append((n, d, d2))
             print(f"::warning::over budget under load only: {n} {d:.1f} s in the run, {d2:.1f} s alone (not counted)")
+        elif s2 != "timeout":  # (out of time is "not measured", no proof of a slowdown)
+            over_alone += 1
     return left, warned
 
 
@@ -833,7 +875,7 @@ def self_test():
                 "ui_y | qa | 2026-11-18 |  | no task\nbad line\n")
     assert load_quarantine(f.name) == {"ui_x": ("qa-lean", "2026-11-18", "fix/x", "")}, load_quarantine(f.name)
     os.unlink(f.name)
-    # Over budget under load only: rerun alone, warned, a row written; still over alone fails; more than 3 = all fail.
+    # Over budget under load only: rerun alone, warned, a row written; still over alone fails; 3 over alone = the rest fail unmeasured.
     alone = {"unit_a": ("pass", 3.0), "unit_b": ("pass", 25.0), "ui_c": ("fail", 1.0)}
     ran = []
 
@@ -841,14 +883,24 @@ def self_test():
         ran.append(n)
         return alone[n]
     left, warned = remeasure([(20.9, "unit_a"), (30.0, "unit_b"), (22.0, "ui_c")], fake_alone, {}, 1.0, 20.0)
-    assert left == [(30.0, "unit_b"), (22.0, "ui_c")] and warned == [("unit_a", 20.9, 3.0)] and ran == ["unit_a", "unit_b", "ui_c"], (left, warned)
+    assert left == [(30.0, "unit_b"), (22.0, "ui_c")] and warned == [("unit_a", 20.9, 3.0)] and ran == ["unit_b", "ui_c", "unit_a"], (left, warned, ran)
     left, warned = remeasure([(21, "unit_a")], fake_alone, {"unit_a": 3.0}, 1.0, 20.0)  # known slow: limit 1.5 x 3 s = 4.5 s
     assert left == [] and warned == [("unit_a", 21, 3.0)]
     left, warned = remeasure([(21, "unit_a")], fake_alone, {"unit_a": 1.0}, 1.0, 20.0)  # alone 3.0 s: over 1.5 x 1 s
     assert left == [(21, "unit_a")] and not warned
     ran.clear()
-    nine = [(21.0, f"u{i}") for i in range(9)]
-    assert remeasure(nine, fake_alone, {}, 1.0, 20.0) == (nine, []) and not ran, "9 over budget: a slowdown, none rerun"
+    many = [(21.0 + i, f"u{i}") for i in range(30)]
+    alone.update({n: ("pass", 9.0) for _, n in many})
+    left, warned = remeasure(many, fake_alone, {}, 1.0, 20.0)
+    assert left == [] and len(warned) == 30, "30 over under load only: a busy machine, green"
+    alone["u4"] = ("pass", 20.5)
+    assert remeasure(many, fake_alone, {}, 1.0, 20.0)[0] == [(25.0, "u4")], "one real one among 30 is still red"
+    ran.clear()
+    alone.update({n: ("pass", 25.0) for _, n in many})
+    assert remeasure(many, fake_alone, {}, 1.0, 20.0) == (many, []) and ran == ["u29", "u28", "u27"], "a slowdown: 3 reruns, all red"
+    ran.clear()
+    alone.update({n: ("timeout", 0.0) for _, n in many})
+    assert remeasure(many, fake_alone, {}, 1.0, 20.0) == (many, []) and len(ran) == 30, "out of time is not a slowdown, and stays"
     with tempfile.TemporaryDirectory() as wd:
         tsv = os.path.join(wd, "budget-warnings.tsv")
         note_budget_warnings([("unit_a", 20.9, 3.04)], tsv, today="2026-12-12")  # (a fake clock: the date is given)
@@ -937,6 +989,7 @@ def self_test():
         open(os.path.join(d, "slow.txt"), "w").write("# x\nui_bake 40 smaller mesh\nsculptforge_tests: lion 50.5 nightly\n")
         assert load_slow_list(os.path.join(d, "slow.txt")) == {"ui_bake": 40.0, "sculptforge_tests: lion": 50.5}
     self_test_two_steps()
+    self_test_cases()
     assert parallel_jobs(["-j10"]) == 10 and parallel_jobs(["-C", "Release", "-j", "4"]) == 4 and parallel_jobs([]) == 1
     assert rerun_args(["-C", "Release", "-j", "4", "-L", "ui"]) == ["-C", "Release", "-j", "4"]
     assert rerun_args(["-j10", "-CRelease", "-R", "x"]) == ["-j10", "-CRelease"] and rerun_args(["-j"]) == ["-j"]
@@ -987,6 +1040,56 @@ def self_test_two_steps():
             assert rc == 0 and "remeasure: 0 over budget" in said, (rc, said)
         finally:
             os.environ.pop("SF_BUDGET_WARNINGS", None)
+            os.environ.update({k: v for k, v in saved.items() if v is not None})
+
+
+def self_test_cases():
+    """A red nightly entry repeats only its failed case; one that fails again stays red; a crash, or a result line that
+    can't be read, repeats the whole entry."""
+    import contextlib
+    import io
+    with tempfile.TemporaryDirectory() as d:
+        prog, log = (os.path.join(d, f).replace("\\", "/") for f in ("prog.py", "log"))
+        # Stands in for sculptforge_tests: cases a and b, b fails in the first BAD runs; notes what each run was asked for.
+        with open(prog, "w") as f:
+            f.write(f"""import os, sys
+want = sys.argv[2:]
+with open({log!r}, "a") as f:
+    f.write(" ".join(want) + "\\n")
+runs, red = len(open({log!r}).readlines()), 0
+for c in ("case_a", "case_b"):
+    if any(w in c for w in want):
+        loose = os.environ.get("LOOSE") == "1"  # case_a is red once, and case_b's result follows output without a line end
+        bad = runs <= int(os.environ["BAD"]) if c == "case_b" else loose and runs == 1
+        if bad and os.environ.get("CRASH"):
+            os._exit(9)
+        red += bad
+        print(("50 %..." if loose and c == "case_b" else "") + ("[FAIL] " if bad else "[ OK ] ") + c + " (5 ms)")
+print(f"\\n2 tests, 2 checks, {{red}} failures")
+sys.exit(1 if red else 0)
+""")
+        py = sys.executable.replace("\\", "/")
+        with open(os.path.join(d, "CTestTestfile.cmake"), "w") as f:
+            f.write(f'add_test(sculptforge_tests_nightly_x "{py}" "{prog}" "--nightly" "case")\n'
+                    'set_tests_properties(sculptforge_tests_nightly_x PROPERTIES LABELS "nightly_area")\n')
+        saved = {k: os.environ.pop(k, None) for k in ("GITHUB_STEP_SUMMARY", "CI", "BAD", "CRASH", "LOOSE")}
+        try:
+            for bad, crash, loose, code, asked in (("1", "", "", 0, ["case", "case_b"]), ("9", "", "", 1, ["case", "case_b"]),
+                                                   ("1", "1", "", 0, ["case", "case"]),
+                                                   ("9", "", "1", 1, ["case", "case"])):  # two red, one of them hard to read: it stays red
+                os.environ.update(BAD=bad, CRASH=crash, LOOSE=loose)
+                if os.path.exists(log):
+                    os.unlink(log)
+                said = io.StringIO()
+                with contextlib.redirect_stdout(said):
+                    rc = run_tests(["--build", d, "--budget", "0"])
+                with open(log) as f:
+                    got = f.read().splitlines()
+                assert (rc, got) == (code, asked), (bad, crash, rc, got, said.getvalue())
+                assert ("flaky: sculptforge_tests_nightly_x" in said.getvalue()) == (code == 0), said.getvalue()
+        finally:
+            for k in ("BAD", "CRASH", "LOOSE"):
+                os.environ.pop(k, None)
             os.environ.update({k: v for k, v in saved.items() if v is not None})
 
 

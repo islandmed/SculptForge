@@ -13,9 +13,12 @@
 #include "cli/McpTools.h"
 #include "core/Commands.h"
 #include "core/Json.h"
+#include "link/AiFiles.h"
 #include "link/AiLink.h"
 #include "link/AiLinkSession.h"
 
+#include <array>
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -56,7 +59,7 @@ std::string scratchDir(const char* name) {
     std::error_code ec;
     std::filesystem::remove_all(d, ec);
     std::filesystem::create_directories(d, ec);
-    return d;
+    return std::filesystem::canonical(d).generic_string();
 }
 
 } // namespace
@@ -187,6 +190,261 @@ TEST(ai_link_policy) {
     CHECK(out.reason.find("%s") == std::string::npos);
     CHECK(out.reason.find("outside the project folder") != std::string::npos);
     CHECK(out.subject.find("a.glb") != std::string::npos);
+}
+
+namespace {
+bool samePath(const std::string& a, const std::string& b) {
+    return std::filesystem::path(a).lexically_normal() == std::filesystem::path(b).lexically_normal();
+}
+std::string placedPath(const AiLinkPolicy& p, const std::string& name, const char* key, const std::string& value) {
+    Args a = {{key, value}};
+    p.placePaths(name, a);
+    return std::get<std::string>(a.at(key));
+}
+} // namespace
+
+// A file name without a folder means the project folder, wherever the app was started.
+TEST(ai_link_paths_follow_the_project) {
+    const std::string project = scratchDir("sf_ai_link_place");
+    AiLinkPolicy p;
+    p.projectDir = project;
+    for (const char* name : {"export_glb", "open", "part_append", "save_render"}) CHECK(samePath(placedPath(p, name, "path", "a.glb"), project + "/a.glb"));
+    CHECK(samePath(placedPath(p, "export_glb", "path", "sub/../b.glb"), project + "/b.glb"));
+    CHECK(samePath(placedPath(p, "bake", "out", "maps"), project + "/maps"));
+    CHECK(samePath(placedPath(p, "export_maps", "folder", "maps"), project + "/maps"));
+    CHECK(samePath(placedPath(p, "export_maps", "preset", "mine.json"), project + "/mine.json"));
+    CHECK(samePath(placedPath(p, "noise_apply", "alpha", "skin.png"), project + "/skin.png"));
+    CHECK(samePath(placedPath(p, "insert_set_items", "set", "bolts/set.obj"), project + "/bolts/set.obj"));
+    for (const char* name : {"capture_vdm", "vdm_capture"}) CHECK(samePath(placedPath(p, name, "exr", "ear.exr"), project + "/ear.exr"));
+    CHECK(placedPath(p, "export_glb", "path", "") == ""); // the command's own default
+    CHECK(samePath(placedPath(p, "export_glb", "path", project + "/a.glb"), project + "/a.glb"));
+    // The extension the command adds is part of the path.
+    CHECK(samePath(placedPath(p, "save_project", "path", "lion"), project + "/lion.sfproj"));
+    CHECK(samePath(placedPath(p, "save_visible_parts", "path", "lion.obj"), project + "/lion.obj.sfproj"));
+    // Names stay names: presets, alphas, insert sets, Part folders, a library folder, another Part.
+    CHECK(placedPath(p, "export_maps", "preset", "unreal") == "unreal");
+    CHECK(placedPath(p, "noise_apply", "alpha", "Noise") == "Noise");
+    CHECK(placedPath(p, "insert_set_items", "set", "builtin:creature-bones") == "builtin:creature-bones");
+    for (const char* name : {"part_folder_new", "part_set_folder", "part_duplicate", "move_litsphere"}) CHECK(placedPath(p, name, "folder", "Mane") == "Mane");
+    CHECK(placedPath(p, "measure", "compare", "Head") == "Head");
+    // bake without a folder: the project's, or the current one, spelled out.
+    Args bake, bakeNone;
+    p.placePaths("bake", bake);
+    CHECK(samePath(std::get<std::string>(bake.at("out")), project));
+    AiLinkPolicy none;
+    none.placePaths("bake", bakeNone);
+    CHECK(std::filesystem::path(std::get<std::string>(bakeNone.at("out"))).is_absolute());
+    CHECK(samePath(placedPath(none, "export_glb", "path", "a.glb"), (std::filesystem::current_path() / "a.glb").string()));
+}
+
+// What asks: files elsewhere, files that are there already, a folder that isn't empty, and text the table doesn't know.
+const char* const kNotPlain[] = {"run.bat::$DATA", "a1.obj::$DATA", "x.glb:y", "x.glb.", "x.glb ", "x.glb. .", "LONGNA~1.GLB", "con", "NUL",
+                                 "nul.glb", "Aux.tar.gz", "prn .txt", "COM0", "com9.obj", "LPT1", "com\xC2\xB9", "lpt\xC2\xB3.glb", "conin$",
+                                 "CONOUT$", "a*.glb", "a?.glb", "a\"b.glb", "a<b.glb", "a>b.glb", "a|b.glb", "a\tb.glb"};
+const char* const kPlain[] = {"x.glb", "a~b.obj", "v1.2.obj", "my lion.obj", "l\xC3\xB6we.obj", ".hidden", "console.obj", "com10.obj", "common",
+                              "lpt", "nullify.glb", "a~.obj", "x..y.glb"};
+
+TEST(ai_link_plain_file_names) {
+    for (const char* n : kNotPlain) {
+        const std::string name = n;
+        for (const std::string& path : {name, "C:/p/" + name, "C:\\p\\" + name, "/home/" + name, name + "/x.glb", "C:" + name, "../" + name}) {
+            if (plainFileNames(path)) std::printf("  plain: %s\n", path.c_str());
+            CHECK(!plainFileNames(path));
+        }
+        CHECK(!plainFileNames("C:/p/" + name, {"C:/p", "c:\\P\\"}));
+        CHECK(plainFileNames("C:/p/" + name + "/x.glb", {"c:\\P\\" + name})); // (the folder itself is known)
+        CHECK(!plainFileNames("C:/p/" + name + "2/" + name, {"C:/p/" + name}));
+    }
+    for (const char* n : kPlain) {
+        const std::string name = n;
+        for (const std::string& path : {name, "C:/p/" + name, "C:\\p\\" + name, "/home/" + name, name + "/x.glb", "C:" + name, "./../" + name}) {
+            if (!plainFileNames(path)) std::printf("  not plain: %s\n", path.c_str());
+            CHECK(plainFileNames(path));
+        }
+    }
+    CHECK(plainFileNames("C:/"));
+    CHECK(plainFileNames(".."));
+    CHECK(!plainFileNames("/C:/x.glb")); // (a drive only stands first)
+    CHECK(!plainFileNames("\\\\?\\C:\\x.glb"));
+    CHECK(!plainFileNames("C:/Users/LONGNA~1/p/x.glb"));
+    CHECK(plainFileNames("C:/Users/LONGNA~1/p/x.glb", {"C:/Users/LONGNA~1/p"}));
+    CHECK(!plainFileNames("C:/Users/LONGNA~1/p2/x.glb", {"C:/Users/LONGNA~1/p"}));
+    // Text that is perhaps no file name.
+    for (const char* t : {"run.bat::$DATA", "x:y", "con", "Com1.obj"}) CHECK(!plainText(t));
+    for (const char* t : {"16:9", "0.5:1", "{\"chin\":[0,0.4]}", "a=b:c", "Mood: calm", "soft clay", "0.1,0,2 0.3,0,2", "Smile v2.", "x"}) CHECK(plainText(t));
+}
+
+TEST(ai_link_file_questions) {
+    CommandRegistry reg;
+    const std::string project = scratchDir("sf_ai_link_files"), elsewhere = scratchDir("sf_ai_link_files_2");
+    auto touch = [](const std::string& f) { std::ofstream(f) << "x"; };
+    AiLinkPolicy p;
+    p.projectDir = project;
+    const Command any{"any", "", {}, {}}; // (the app's own commands are not in this registry)
+    auto decide = [&](const std::string& name, Args a) {
+        p.placePaths(name, a);
+        const Command* c = reg.find(name);
+        return p.classify(c ? c : &any, name, a);
+    };
+    auto asks = [&](const std::string& name, const Args& a) {
+        const AiDecision d = decide(name, a);
+        CHECK(d.verdict != AiVerdict::Confirm || sessionClassOf(d) == nullptr); // "Allow for this session" never covers a file
+        return d.verdict == AiVerdict::Confirm;
+    };
+    for (const char* f : {"/p.json", "/t.png", "/set.obj", "/v.exr", "/a.glb"}) touch(elsewhere + f);
+    for (const auto& [name, key, file] : std::vector<std::array<const char*, 3>>{{"export_maps", "preset", "/p.json"},
+                                                                               {"noise_apply", "alpha", "/t.png"},
+                                                                               {"mask_by_noise", "alpha", "/t.png"},
+                                                                               {"insert_set_items", "set", "/set.obj"},
+                                                                               {"insert_mesh", "set", "/set.obj"},
+                                                                               {"capture_vdm", "exr", "/v.exr"},
+                                                                               {"capture_vdm", "exr", "/new.exr"},
+                                                                               {"vdm_capture", "exr", "/new.exr"},
+                                                                               {"part_append", "path", "/a.glb"},
+                                                                               {"turntable_video", "path", "/new.gif"},
+                                                                               {"still_render", "folder", "/new"}}) {
+        CHECK(asks(name, {{key, elsewhere + file}}));
+        CHECK(asks(name, {{key, "../sf_ai_link_files_2" + std::string(file)}}));
+    }
+    // New files in the project need no question; with what they write beside them there, they do.
+    const std::vector<std::array<const char*, 4>> kWriters = {{"save_obj", "path", "/a1.obj", "/a1.mtl"},
+                                                              {"save_obj", "path", "/a 2.obj", "/a_2_color.png"},
+                                                              {"subdiv_export", "path", "/a3.obj", "/a3.mtl"},
+                                                              {"export_fbx", "path", "/a4.fbx", "/a4_color.png"},
+                                                              {"export_usd", "path", "/a5.usda", "/a5_Head_color.png"},
+                                                              {"export_lods", "path", "/a6.glb", "/a6_LOD1.glb"},
+                                                              {"garment_export", "path", "/a7.svg", "/a7-A1.svg"},
+                                                              {"save_project", "path", "/a8", "/a8.sfproj"},
+                                                              {"save_project", "path", "/a9.sfproj", "/a9.sfhist"},
+                                                              {"save_visible_parts", "path", "/a10", "/a10.sfproj"},
+                                                              {"timeline_save", "path", "/a11.sfproj", "/a11.sfhist"},
+                                                              {"turntable_video", "path", "/a12.gif", "/a12.gif"},
+                                                              {"render_bridge", "path", "/a13.png", "/a13.png"},
+                                                              {"capture_vdm", "exr", "/a14.exr", "/a14.exr"},
+                                                              {"lighting_preset", "path", "/a15", "/a15.json"},
+                                                              {"some_new_command", "path", "/a16.bin", "/a16.bin"},
+                                                              {"export_maps", "folder", "/m1", "/m1/x.png"},
+                                                              {"bake", "out", "/m2", "/m2/x.png"},
+                                                              {"export_unreal", "folder", "/m3", "/m3/x.fbx"},
+                                                              {"still_render", "folder", "/m4", "/m4/turntable_000.png"}};
+    for (const auto& [name, key, target, there] : kWriters) {
+        CHECK(!asks(name, {{key, project + target}}));
+        std::filesystem::create_directories(std::filesystem::path(project + there).parent_path());
+        touch(project + there);
+        CHECK(asks(name, {{key, project + target}}));
+    }
+    touch(project + "/r.sfmaterial");
+    CHECK(asks("material_recipe", {{"action", std::string("save")}, {"path", project + "/r.sfmaterial"}}));
+    CHECK(!asks("material_recipe", {{"path", project + "/r.sfmaterial"}})); // (apply reads it)
+    CHECK(asks("save_obj", {}));                                            // over the open file
+    CHECK(asks("bake", {}));                                                // into the project folder, which isn't empty
+    // Text the table doesn't know, when it looks like a path.
+    for (const char* t : {"/etc/x", "a/b", "a\\b", "~/x", "..", "C:x"}) CHECK(asks("some_new_command", {{"thing", std::string(t)}}));
+    CHECK(!asks("some_new_command", {{"thing", std::string("soft clay")}}));
+    CHECK(asks("bake", {{"out", project + "/m9"}, {"name", std::string("../x")}}));
+    // Another machine's share, a device path: always a question.
+    for (const char* t : {"//server/share/a.obj", "\\\\server\\share\\a.obj", "\\??\\C:\\a.obj"}) {
+        AiLinkPolicy q;
+        CHECK(q.classify(reg.find("open"), "open", {{"path", std::string(t)}}).verdict == AiVerdict::Confirm);
+    }
+    CHECK(asks("timeline_save", {}));
+    // One question names every file, whatever else it asks about.
+    auto lines = [&](const std::string& name, const Args& a) {
+        const AiDecision d = decide(name, a);
+        std::string all = d.reason;
+        for (const AiDecision& m : d.more) all += "\n" + m.reason;
+        return all;
+    };
+    auto has = [](const std::string& all, const std::string& part) { return all.find(part) != std::string::npos; };
+    const std::string both = lines("export_maps", {{"folder", project + "/m1"}, {"preset", elsewhere + "/p.json"}});
+    CHECK(has(both, "Overwrites") && has(both, "/m1") && has(both, "Reads") && has(both, "/p.json"));
+    const std::string net = lines("image_to_3d", {{"path", elsewhere + "/t.png"}, {"workflow", elsewhere + "/p.json"}});
+    CHECK(has(net, "Connects to the network") && has(net, "/t.png") && has(net, "/p.json"));
+    const std::string train = lines("splat_train", {{"source", elsewhere + "/a.glb"}});
+    CHECK(has(train, "Runs outside programs") && has(train, "/a.glb"));
+    CHECK(has(lines("macro_run", {{"path", elsewhere + "/x.sfmacro"}}), "/x.sfmacro"));
+    touch(elsewhere + "/n.mtl");
+    const std::string obj = lines("save_obj", {{"path", elsewhere + "/n.obj"}});
+    CHECK(has(obj, "/n.obj") && has(obj, "/n.mtl"));
+    AiDecision scene = confirmBecause(kAskReplacesScene);
+    CHECK(sessionClassOf(scene) != nullptr);
+    alsoConfirm(scene, "Overwrites %s", project + "/a1.obj");
+    CHECK(sessionClassOf(scene) == nullptr); // (a file is in it)
+    // A yes covers that one file, never a folder or what is in it.
+    CHECK(AiLinkPolicy::singleFiles("bake", {{"out", project}}).empty());
+    CHECK(AiLinkPolicy::singleFiles("insert_set_items", {{"set", elsewhere}}).empty());
+    for (const std::string& f : AiLinkPolicy::singleFiles("export_maps", {{"folder", elsewhere}, {"preset", elsewhere + "/p.json"}})) p.addApproved(f);
+    CHECK(!asks("export_maps", {{"folder", project + "/m8"}, {"preset", elsewhere + "/p.json"}}));
+    CHECK(asks("export_maps", {{"folder", elsewhere}}));
+    CHECK(asks("noise_apply", {{"alpha", elsewhere + "/t.png"}}));
+    p.addApproved(elsewhere + "/later"); // (a file by that name; a folder made there later is not covered)
+    std::filesystem::create_directories(elsewhere + "/later");
+    CHECK(asks("noise_apply", {{"alpha", elsewhere + "/later/t.png"}}));
+#if !defined(_WIN32)
+    // A link in the project counts as the place it leads to, however many slashes the path starts with.
+    std::filesystem::create_directory_symlink(elsewhere, project + "/link");
+    for (const char* slashes : {"", "/", "//"}) {
+        CHECK(asks("part_append", {{"path", slashes + project + "/link/set.obj"}}));
+        CHECK(asks("export_glb", {{"path", slashes + project + "/link/new.glb"}}));
+        CHECK(!asks("export_glb", {{"path", slashes + project + "/fresh.glb"}}));
+    }
+#endif
+#if defined(_WIN32)
+    // Names Windows reads as something else: asked about as they stand, new or there already, and a yes is not kept.
+    touch(project + "/a1.obj");
+    touch(project + "/x.glb");
+    for (const char* n : kNotPlain) {
+        const std::string file = project + "/" + n;
+        for (const std::string& path : {file, std::string(n)}) {
+            if (!asks("export_glb", {{"path", path}}) || !asks("part_append", {{"path", path}})) std::printf("  no question: %s\n", path.c_str());
+            CHECK(asks("export_glb", {{"path", path}}));
+            CHECK(asks("part_append", {{"path", path}}));
+        }
+        CHECK(asks("export_maps", {{"folder", file}}));
+        CHECK(asks("some_new_command", {{"path", file}}));
+        p.addApproved(file);
+        CHECK(asks("part_append", {{"path", file}}));
+    }
+    for (const char* n : {"b.obj", "a~b.obj", "v1.2.obj", "my lion.obj", "l\xC3\xB6we.obj", "console.obj"}) {
+        CHECK(!asks("export_glb", {{"path", project + "/" + n}}));
+        CHECK(!asks("part_append", {{"path", std::string(n)}}));
+    }
+    CHECK(asks("noise_apply", {{"alpha", std::string("skin:y")}}));
+    CHECK(asks("some_new_command", {{"thing", std::string("run.bat::$DATA")}}));
+    CHECK(!asks("some_new_command", {{"thing", std::string("16:9")}}));
+    CHECK(!asks("insert_set_items", {{"set", std::string("builtin:creature-bones")}}));
+    // The drive alone means the project folder; a leading slash, the drive's top folder.
+    const std::string drive = std::filesystem::path(project).root_name().string();
+    CHECK(samePath(placedPath(p, "export_glb", "path", drive + "c.glb"), project + "/c.glb"));
+    CHECK(!asks("export_glb", {{"path", drive + "c.glb"}}));
+    CHECK(asks("part_append", {{"path", elsewhere.substr(drive.size()) + "/set.obj"}}));
+    CHECK(asks("export_glb", {{"path", "\\\\?\\" + std::filesystem::path(project + "/new.glb").make_preferred().string()}}));
+    // The project folder in capitals is the same folder.
+    std::string capitals = project;
+    for (char& c : capitals) c = char(std::toupper(static_cast<unsigned char>(c)));
+    CHECK(!asks("export_glb", {{"path", capitals + "/new.glb"}}));
+    // A junction in the project counts as the place it leads to.
+    const std::string junction = std::filesystem::path(project + "/junction").make_preferred().string();
+    CHECK(std::system(("mklink /J \"" + junction + "\" \"" + std::filesystem::path(elsewhere).make_preferred().string() + "\" >nul").c_str()) == 0);
+    CHECK(asks("part_append", {{"path", junction + "\\set.obj"}}));
+    CHECK(asks("export_glb", {{"path", junction + "\\new.glb"}}));
+    std::filesystem::remove(junction);
+    // A project folder with such a name of its own: files in it need no question.
+    AiLinkPolicy shortName;
+    shortName.projectDir = project + "/LONGNA~1";
+    std::filesystem::create_directories(shortName.projectDir);
+    for (const char* n : {"/x.glb", "/x.glb:y"}) {
+        const AiDecision d = shortName.classify(reg.find("export_glb"), "export_glb", {{"path", shortName.projectDir + n}});
+        CHECK((d.verdict == AiVerdict::Confirm) == (std::string(n) != "/x.glb"));
+    }
+#endif
+    for (const char* f : {"/run.bat.", "/run.bat ", "/run.sh. ."}) CHECK(asks("export_glb", {{"path", project + f}}));
+    // A file the user picked stays without a question once its path is written out.
+    p.addPicked(elsewhere + "/a.glb");
+    CHECK(!asks("part_append", {{"path", elsewhere + "/a.glb"}}));
+    // Every text parameter that speaks of a file is in the table (the app's own commands: tests/ui/ai_live.sfui).
+    for (const std::string& u : unknownFileParams(reg)) std::printf("not in link/AiFiles.cpp: %s\n", u.c_str());
+    CHECK(unknownFileParams(reg).empty());
 }
 
 // Reconnect (owner-approved narrow form): a 128-bit secret issued at approval, one try, before its deadline, constant-

@@ -7,6 +7,7 @@
 // track, the duration of the frames) without ffmpeg; SF_VIDEO_ENCODER=ffmpeg and a platform without one use ffmpeg.
 #include "TestHarness.h"
 
+#include "ai/MfLoad.h"
 #include "ai/OsVideoEncoder.h"
 #include "ai/VideoEncoder.h"
 
@@ -141,6 +142,37 @@ TEST(os_video_mp4_without_ffmpeg_where_the_os_has_an_encoder) {
     fs::remove_all(dir, ec);
     setEnvVar("SCULPTFORGE_FFMPEG", "");
 }
+
+#if defined(_WIN32)
+// Windows N without the Media Feature Pack (forced): no Media Foundation call, the ffmpeg way, and a line that says what helps.
+TEST(os_video_without_media_foundation_takes_the_ffmpeg_way) {
+    setEnvVar("SCULPTFORGE_FFMPEG", (fs::temp_directory_path() / "no-such-dir" / "ffmpeg").string());
+    setEnvVar("SF_VIDEO_ENCODER", "");
+    setMediaFoundationMissingForTest(true);
+    CHECK(!mediaFoundationPresent());
+    CHECK(!osVideoEncoderAvailable());
+    VideoEncoderSpec spec;
+    spec.output = (fs::temp_directory_path() / "sf-no-media-foundation.mp4").string();
+    spec.width = 320;
+    spec.height = 240;
+    spec.fps = 30;
+    spec.what = "timelapse";
+    spec.osEncoder = true;
+    std::vector<std::string> logged;
+    spec.log = [&](const std::string& m) { logged.push_back(m); };
+    VideoEncoder enc;
+    std::string error;
+    CHECK(!enc.start(spec, error));
+    CHECK(error.find("needs ffmpeg") != std::string::npos);
+    CHECK(error.find("Media Feature Pack") != std::string::npos);
+    CHECK(logged.size() == 2); // (ffmpeg was tried, and there is none either: said once, as the error)
+    CHECK(!logged.empty() && logged[0].find("trying ffmpeg") != std::string::npos);
+    CHECK(!logged.empty() && logged.back() == error);
+    setMediaFoundationMissingForTest(false);
+    CHECK(mediaFoundationPresent()); // (the runner is not an N edition)
+    setEnvVar("SCULPTFORGE_FFMPEG", "");
+}
+#endif
 
 TEST(os_video_sf_video_encoder_ffmpeg_turns_the_os_encoder_off) {
     setEnvVar("SF_VIDEO_ENCODER", "ffmpeg");

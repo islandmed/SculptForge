@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.22:</strong> more than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them (<a href="https://sculptforge.app/guide/vertex-paint.html#materials-lit-spheres">how it works</a>)
+  <strong>New in 0.16.23:</strong> Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target (<a href="https://sculptforge.app/guide/geometry.html#voxel-remesh">how it works</a>)
 </p>
 
 <p align="center">

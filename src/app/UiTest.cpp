@@ -393,7 +393,7 @@
 //                            resume secret the window sent (kept across close, as the attach process keeps it)
 //   ai_client expect TEXT [S]   wait until a reply holding TEXT has come (default 10 s)
 //   ai_client close          disconnect
-//   values: ai_link_state (0 off, 1 listening, 2 waiting for approval, 3 connected, 4 asking), ai_client_lines,
+//   values: ai_link_unknown_files, ai_link_state (0 off, 1 listening, 2 waiting for approval, 3 connected, 4 asking), ai_client_lines,
 //                            undo_ai (1: the next undo step is labelled "AI: ..."), ai_session_allowed (the kinds
 //                            of step allowed for this link)
 //                            (tools/guide/update_shortcuts.py puts it into docs/guide/shortcuts.md)
@@ -599,6 +599,7 @@
 #include "core/Timeline.h"
 #include "io/BridgeProtocol.h"
 #include "io/ObjIO.h"
+#include "link/AiFiles.h"
 #include "link/AiLink.h"
 #include "link/HttpServer.h"
 
@@ -1872,6 +1873,11 @@ double Demo::query(const std::string& name, bool& known) const {
                 else seen.push_back(c);
             }
         return conflicts;
+    }
+    if (name == "ai_link_unknown_files") { // (link/AiFiles.h)
+        const std::vector<std::string> unknown = link::unknownFileParams(app_.commands_);
+        for (const std::string& u : unknown) std::fprintf(stderr, "not in link/AiFiles.cpp: %s\n", u.c_str());
+        return double(unknown.size());
     }
     if (name == "ai_link_state") return double(app_.aiLinkStateValue()); // live mode (PanelAiLink.cpp)
     if (name == "ai_session_allowed") return double(app_.aiLinkSessionAllowedCount());
