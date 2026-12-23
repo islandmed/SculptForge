@@ -3061,6 +3061,40 @@ private:
 	Array<uint32_t> m_vertexToSourceVertexMap; // Map face vertices to vertices of the source mesh.
 };
 
+// SculptForge: cancel points and progress inside the long loops (ProgressFunc is only called between stages, which on
+// a noisy scan is never). Each atlas has one TickState; the threads working for it find it through s_tickState.
+struct TickState
+{
+	TickFunc func = nullptr;
+	void *userData = nullptr;
+	std::atomic<bool> aborted { false };
+};
+
+static thread_local TickState *s_tickState = nullptr;
+
+// True once the work should stop: the loop that asked leaves by its normal way out, and what it built is discarded.
+static bool tick(TickStage::Enum stage, uint32_t done = 0, uint32_t total = 0)
+{
+	TickState *t = s_tickState;
+	if (!t || !t->func)
+		return false;
+	if (t->aborted.load(std::memory_order_relaxed))
+		return true;
+	if (t->func(stage, done, total, t->userData))
+		return false;
+	t->aborted = true;
+	return true;
+}
+
+static bool aborted() { return s_tickState && s_tickState->aborted.load(std::memory_order_relaxed); }
+
+struct TickScope
+{
+	TickScope(TickState *state) : previous(s_tickState) { s_tickState = state; }
+	~TickScope() { s_tickState = previous; }
+	TickState *previous;
+};
+
 struct Progress
 {
 	Progress(ProgressCategory category, ProgressFunc func, void *userData, uint32_t maxValue) : cancel(false), m_category(category), m_func(func), m_userData(userData), m_value(0), m_maxValue(maxValue), m_percent(0)
@@ -3092,6 +3126,8 @@ struct Progress
 	}
 
 	std::atomic<bool> cancel;
+	uint32_t value() const { return m_value; } // SculptForge
+	uint32_t maxValue() const { return m_maxValue; }
 
 private:
 	void update()
@@ -3138,6 +3174,8 @@ struct Task
 class TaskScheduler
 {
 public:
+	TickState tickState; // SculptForge
+
 	TaskScheduler() : m_shutdown(false)
 	{
 		m_threadIndex = 0;
@@ -3279,6 +3317,7 @@ private:
 	static void workerThread(TaskScheduler *scheduler, Worker *worker, uint32_t threadIndex)
 	{
 		m_threadIndex = threadIndex;
+		s_tickState = &scheduler->tickState; // SculptForge
 		std::unique_lock<std::mutex> lock(worker->mutex);
 		for (;;) {
 			worker->cv.wait(lock, [=]{ return worker->wakeup.load(); });
@@ -3315,6 +3354,8 @@ thread_local uint32_t TaskScheduler::m_threadIndex;
 class TaskScheduler
 {
 public:
+	TickState tickState; // SculptForge
+
 	~TaskScheduler()
 	{
 		for (uint32_t i = 0; i < m_groups.size(); i++)
@@ -4413,6 +4454,8 @@ static uint32_t nlSolveSystem_PRE_CG(NLMatrix M, NLMatrix P, double* b, double* 
 	rh = ddot(N, r, h);
 	curr_err = ddot(N, r, r);
 	while (curr_err > err && its < max_iter) {
+		if ((its & 63) == 0 && tick(TickStage::Flattening)) // SculptForge
+			break;
 		nlMultMatrixVector(M, d, Ad);
 		alpha = rh / ddot(N, d, Ad);
 		daxpy(N, -alpha, d, x);
@@ -5339,6 +5382,8 @@ struct ClusteredCharts
 	{
 		const uint32_t chartCount = m_charts.size();
 		for (uint32_t i = 0; i < chartCount; i++) {
+			if (!m_charts[i])
+				continue; // SculptForge: a cancelled merge leaves empty slots
 			m_charts[i]->~Chart();
 			XA_FREE(m_charts[i]);
 		}
@@ -5358,6 +5403,8 @@ struct ClusteredCharts
 		}
 		const uint32_t chartCount = m_charts.size();
 		for (uint32_t i = 0; i < chartCount; i++) {
+			if (!m_charts[i])
+				continue; // SculptForge: a cancelled merge leaves empty slots
 			m_charts[i]->~Chart();
 			XA_FREE(m_charts[i]);
 		}
@@ -5369,6 +5416,8 @@ struct ClusteredCharts
 			return;
 		// Create initial charts greedely.
 		placeSeeds(m_data.options.maxCost * 0.5f);
+		if (aborted())
+			return;
 		if (m_data.options.maxIterations == 0) {
 			XA_DEBUG_ASSERT(m_facesLeft == 0);
 			return;
@@ -5378,11 +5427,15 @@ struct ClusteredCharts
 		// Restart process growing charts in parallel.
 		uint32_t iteration = 0;
 		for (;;) {
+			if (aborted())
+				return;
 			growCharts(m_data.options.maxCost);
 			// When charts cannot grow more: fill holes, merge charts, relocate seeds and start new iteration.
 			fillHoles(m_data.options.maxCost * 0.5f);
 #if XA_MERGE_CHARTS
 			mergeCharts();
+			if (aborted())
+				return; // SculptForge
 #endif
 			if (++iteration == m_data.options.maxIterations)
 				break;
@@ -5391,7 +5444,7 @@ struct ClusteredCharts
 			resetCharts();
 		}
 		// Make sure no holes are left!
-		XA_DEBUG_ASSERT(m_facesLeft == 0);
+		XA_DEBUG_ASSERT(m_facesLeft == 0 || aborted());
 	}
 
 private:
@@ -5421,7 +5474,7 @@ private:
 		// @@ How can we give preference to faces far from sharp features as in the LSCM paper?
 		//   - those points can be found using a simple flood filling algorithm.
 		//   - how do we weight the probabilities?
-		while (m_facesLeft > 0)
+		while (m_facesLeft > 0 && !tick(TickStage::Cutting, m_data.mesh->faceCount() - m_facesLeft, m_data.mesh->faceCount()))
 			createChart(threshold);
 		m_placingSeeds = false;
 		XA_PROFILE_END(clusteredChartsPlaceSeeds)
@@ -5432,7 +5485,7 @@ private:
 	{
 		XA_PROFILE_START(clusteredChartsGrow)
 		for (;;) {
-			if (m_facesLeft == 0)
+			if (m_facesLeft == 0 || tick(TickStage::Growing, m_data.mesh->faceCount() - m_facesLeft, m_data.mesh->faceCount()))
 				break;
 			// Get the single best candidate out of the chart best candidates.
 			uint32_t bestFace = UINT32_MAX, bestChart = UINT32_MAX;
@@ -5513,6 +5566,8 @@ private:
 		bool anySeedChanged = false;
 		const uint32_t chartCount = m_charts.size();
 		for (uint32_t i = 0; i < chartCount; i++) {
+			if (tick(TickStage::Growing, i, chartCount))
+				break;
 			if (relocateSeed(m_charts[i])) {
 				anySeedChanged = true;
 			}
@@ -5524,7 +5579,7 @@ private:
 	void fillHoles(float threshold)
 	{
 		XA_PROFILE_START(clusteredChartsFillHoles)
-		while (m_facesLeft > 0)
+		while (m_facesLeft > 0 && !tick(TickStage::Growing, m_data.mesh->faceCount() - m_facesLeft, m_data.mesh->faceCount()))
 			createChart(threshold);
 		XA_PROFILE_END(clusteredChartsFillHoles)
 	}
@@ -5535,12 +5590,15 @@ private:
 		XA_PROFILE_START(clusteredChartsMerge)
 		const uint32_t chartCount = m_charts.size();
 		// Merge charts progressively until there's none left to merge.
+		uint32_t merges = 0; // SculptForge: for the tick
 		for (;;) {
 			bool merged = false;
 			for (int c = chartCount - 1; c >= 0; c--) {
 				Chart *chart = m_charts[c];
 				if (chart == nullptr)
 					continue;
+				if (tick(TickStage::Merging, merges, chartCount))
+					return; // (the empty slots stay: the destructor frees what is there)
 				float externalBoundaryLength = 0.0f;
 				m_sharedBoundaryLengths.resize(chartCount);
 				m_sharedBoundaryLengths.zeroOutMemory();
@@ -5614,10 +5672,13 @@ private:
 			}
 			if (!merged)
 				break;
+			merges++;
 		}
 		// Remove deleted charts.
 		for (int c = 0; c < int32_t(m_charts.size()); /*do not increment if removed*/) {
 			if (m_charts[c] == nullptr) {
+				if (tick(TickStage::Merging, merges, chartCount))
+					return;
 				m_charts.removeAt(c);
 				// Update m_faceCharts.
 				const uint32_t faceCount = m_faceCharts.size();
@@ -7441,6 +7502,8 @@ static void runCreateAndParameterizeChartTask(void *groupUserData, void *taskUse
 	XA_PROFILE_START(createChartMeshAndParameterizeThread)
 	auto groupArgs = (CreateAndParameterizeChartTaskGroupArgs *)groupUserData;
 	auto args = (CreateAndParameterizeChartTaskArgs *)taskUserData;
+	if (tick(TickStage::Flattening)) // SculptForge (args->chart stays null)
+		return;
 	XA_PROFILE_START(createChartMesh)
 	args->chart = XA_NEW_ARGS(MemTag::Default, Chart, *args->basis, args->chartGeneratorType, args->faces, args->mesh, args->chartGroupId, args->chartId);
 	XA_PROFILE_END(createChartMesh)
@@ -7466,6 +7529,8 @@ static void runCreateAndParameterizeChartTask(void *groupUserData, void *taskUse
 	uint32_t subChartIndex = 0;
 #endif
 	for (;;) {
+		if (tick(TickStage::Flattening))
+			break;
 		XA_PROFILE_START(parameterizeChartsPiecewise)
 		const bool facesRemaining = pp.computeChart();
 		XA_PROFILE_END(parameterizeChartsPiecewise)
@@ -7505,6 +7570,7 @@ static void runCreateAndParameterizeChartTask(void *groupUserData, void *taskUse
 	XA_PROFILE_END(createChartMeshAndParameterizeThread)
 	// Update progress.
 	groupArgs->progress->increment(args->faces.length);
+	tick(TickStage::Flattening, groupArgs->progress->value(), groupArgs->progress->maxValue()); // SculptForge
 }
 
 // Set of charts corresponding to mesh faces in the same face group.
@@ -7560,6 +7626,8 @@ public:
 		atlas.reset(mesh, options);
 		atlas.compute();
 		XA_PROFILE_END(buildAtlas)
+		if (aborted())
+			progress->cancel = true; // SculptForge
 		// Update progress.
 		progress->increment(faceCount());
 #if XA_DEBUG_EXPORT_OBJ_CHARTS
@@ -7636,6 +7704,25 @@ public:
 		}
 		taskScheduler->wait(&taskGroup);
 		XA_PROFILE_END(createChartMeshAndParameterizeReal)
+		if (aborted()) { // SculptForge: free what the tasks made and keep no charts
+			progress->cancel = true;
+			for (uint32_t i = 0; i < chartCount; i++) {
+				Chart *chart = taskArgs[i].chart;
+				if (chart) {
+					chart->~Chart();
+					XA_FREE(chart);
+				}
+#if XA_RECOMPUTE_CHARTS
+				for (uint32_t j = 0; j < taskArgs[i].charts.size(); j++) {
+					taskArgs[i].charts[j]->~Chart();
+					XA_FREE(taskArgs[i].charts[j]);
+				}
+#endif
+			}
+			m_charts.clear();
+			taskArgs.runDtors();
+			return;
+		}
 #if XA_RECOMPUTE_CHARTS
 		// Count charts. Skip invalid ones and include new ones added by recomputing.
 		uint32_t newChartCount = 0;
@@ -7972,7 +8059,7 @@ public:
 		}
 		taskScheduler->wait(&taskGroup);
 		XA_PROFILE_END(computeChartsReal)
-		if (progress.cancel)
+		if (progress.cancel || aborted())
 			return false;
 		m_chartsComputed = true;
 		return true;
@@ -8436,6 +8523,8 @@ struct Atlas
 		atlasSizes.push_back(Vector2i(0, 0));
 		int progress = 0;
 		for (uint32_t i = 0; i < chartCount; i++) {
+			if (tick(TickStage::Packing, i, chartCount))
+				return false; // SculptForge
 			uint32_t c = ranks[chartCount - i - 1]; // largest chart first
 			Chart *chart = m_charts[c];
 			// @@ Add special cases for dot and line charts. @@ Lightmap rasterizer also needs to handle these special cases.
@@ -8540,6 +8629,8 @@ struct Atlas
 				XA_PROFILE_START(packChartsFindLocation)
 				const bool foundLocation = findChartLocation(options, chartStartPositions[currentAtlas], m_bitImages[currentAtlas], chartImageToPack, chartImageToPackRotated, atlasSizes[currentAtlas].x, atlasSizes[currentAtlas].y, &best_x, &best_y, &best_cw, &best_ch, &best_r, maxResolution);
 				XA_PROFILE_END(packChartsFindLocation)
+				if (aborted())
+					return false; // SculptForge: no place found is not a full atlas then
 				XA_DEBUG_ASSERT(!(firstChartInBitImage && !foundLocation)); // Chart doesn't fit in an empty, newly allocated bitImage. Shouldn't happen, since charts are resized if they are too big to fit in the atlas.
 				if (maxResolution == 0) {
 					XA_DEBUG_ASSERT(foundLocation); // The atlas isn't limited to a fixed resolution, a chart location should be found on the first attempt.
@@ -8690,6 +8781,8 @@ private:
 			for (int y = startPosition.y; y <= h + stepSize; y += stepSize) {
 				if (maxResolution > 0 && y > (int)maxResolution - ch)
 					break;
+				if (tick(TickStage::Packing))
+					return false; // SculptForge
 				for (int x = (y == startPosition.y ? startPosition.x : 0); x <= w + stepSize; x += stepSize) {
 					if (maxResolution > 0 && x > (int)maxResolution - cw)
 						break;
@@ -9380,6 +9473,7 @@ void ComputeCharts(Atlas *atlas, ChartOptions options)
 		return;
 	}
 	Context *ctx = (Context *)atlas;
+	internal::TickScope tickScope(&ctx->taskScheduler->tickState); // SculptForge
 	AddMeshJoin(atlas);
 	if (ctx->meshes.isEmpty() && ctx->uvMeshInstances.isEmpty()) {
 		XA_PRINT_WARNING("ComputeCharts: No meshes. Call AddMesh or AddUvMesh first.\n");
@@ -9570,6 +9664,7 @@ void PackCharts(Atlas *atlas, PackOptions packOptions)
 		return;
 	}
 	Context *ctx = (Context *)atlas;
+	internal::TickScope tickScope(&ctx->taskScheduler->tickState); // SculptForge
 	if (ctx->meshes.isEmpty() && ctx->uvMeshInstances.isEmpty()) {
 		XA_PRINT_WARNING("PackCharts: No meshes. Call AddMesh or AddUvMesh first.\n");
 		return;
@@ -9895,7 +9990,19 @@ void Generate(Atlas *atlas, ChartOptions chartOptions, PackOptions packOptions)
 		return;
 	}
 	ComputeCharts(atlas, chartOptions);
+	if (ctx->taskScheduler->tickState.aborted)
+		return; // SculptForge: nothing to pack
 	PackCharts(atlas, packOptions);
+}
+
+void SetTickFunc(Atlas *atlas, TickFunc tickFunc, void *tickUserData)
+{
+	if (!atlas)
+		return;
+	internal::TickState &t = ((Context *)atlas)->taskScheduler->tickState;
+	t.func = tickFunc;
+	t.userData = tickUserData;
+	t.aborted = false;
 }
 
 void SetProgressCallback(Atlas *atlas, ProgressFunc progressFunc, void *progressUserData)

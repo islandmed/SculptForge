@@ -24,6 +24,17 @@ namespace {
 
 constexpr Entry kGerman[] = {
     // --- Palettes (the palette bar) and their sub-palettes ---
+    {"Reading the mesh", "Netz wird gelesen"},
+    {"Cutting into islands", "Wird in Inseln geschnitten"},
+    {"Growing islands", "Inseln wachsen"},
+    {"Merging islands", "Inseln werden verbunden"},
+    {"Flattening islands", "Inseln werden abgeflacht"},
+    {"Packing islands", "Inseln werden gepackt"},
+    {"Keeping quads whole", "Quads bleiben ganz"},
+    {"Decimate a copy", "Kopie dezimieren"},
+    {"Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.", "Dupliziert diese Part und reduziert die Kopie auf 150.000 Dreiecke. Das Original bleibt."},
+    {"Run without time limit", "Ohne Zeitlimit ausführen"},
+    {"Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it.", "Auto UV wurde angehalten: Dieses Netz ist dafür in dieser Größe zu detailliert. Nichts ist verloren, Netz und UVs sind wie zuvor. Als Nächstes: eine Kopie dezimieren, abwickeln und die Details darauf backen."},
     {"Alpha", "Alpha"},
     {"Brush", "Pinsel"},
     {"Color", "Farbe"},

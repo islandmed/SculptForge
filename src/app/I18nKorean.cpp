@@ -24,6 +24,17 @@ namespace {
 
 constexpr Entry kKorean[] = {
     // --- Palettes (the palette bar) and their sub-palettes ---
+    {"Reading the mesh", "메시 읽는 중"},
+    {"Cutting into islands", "아일랜드로 자르는 중"},
+    {"Growing islands", "아일랜드 확장 중"},
+    {"Merging islands", "아일랜드 병합 중"},
+    {"Flattening islands", "아일랜드 펴는 중"},
+    {"Packing islands", "아일랜드 배치 중"},
+    {"Keeping quads whole", "쿼드 유지 중"},
+    {"Decimate a copy", "복사본 줄이기"},
+    {"Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.", "이 Part를 복제하고 복사본을 150,000 삼각형으로 줄입니다. 원본은 그대로 남습니다."},
+    {"Run without time limit", "시간 제한 없이 실행"},
+    {"Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it.", "Auto UV를 중지했습니다. 이 크기에서는 메시가 너무 세밀합니다. 변경된 것은 없으며 메시와 UV는 그대로입니다. 다음으로 복사본을 줄여 언랩한 뒤 디테일을 베이크하세요."},
     {"Search looks",
      "룩 검색"},
     {"Add to favourites",

@@ -25,6 +25,17 @@ namespace {
 
 
 constexpr Entry kJapanese[] = {
+    {"Reading the mesh", "メッシュを読み込み中"},
+    {"Cutting into islands", "アイランドに分割中"},
+    {"Growing islands", "アイランドを拡張中"},
+    {"Merging islands", "アイランドを結合中"},
+    {"Flattening islands", "アイランドを展開中"},
+    {"Packing islands", "アイランドを配置中"},
+    {"Keeping quads whole", "四角形を保持中"},
+    {"Decimate a copy", "コピーを削減"},
+    {"Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.", "このPartを複製し、コピーを150,000三角形に削減します。元のPartは残ります。"},
+    {"Run without time limit", "時間制限なしで実行"},
+    {"Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it.", "Auto UVを停止しました。このメッシュはこのサイズでは細かすぎます。何も失われていません。メッシュとUVは元のままです。次にコピーを削減して展開し、ディテールをベイクしてください。"},
     {"Search looks",
      "ルックを検索"},
     {"Add to favourites",

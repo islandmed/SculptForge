@@ -24,6 +24,17 @@ namespace {
 
 constexpr Entry kTraditionalChinese[] = {
     // --- Palettes (the palette bar) and their sub-palettes ---
+    {"Reading the mesh", "正在讀取網格"},
+    {"Cutting into islands", "正在切分為 UV 島"},
+    {"Growing islands", "正在擴展 UV 島"},
+    {"Merging islands", "正在合併 UV 島"},
+    {"Flattening islands", "正在攤平 UV 島"},
+    {"Packing islands", "正在排列 UV 島"},
+    {"Keeping quads whole", "正在保持四邊面完整"},
+    {"Decimate a copy", "減面一個副本"},
+    {"Duplicates this Part and reduces the copy to 150,000 triangles. The original stays.", "複製此 Part 並將副本減至 150,000 個三角形。原件保留。"},
+    {"Run without time limit", "不限時間執行"},
+    {"Auto UV stopped: this mesh is too detailed for it at this size. Nothing was lost, the mesh and its UVs are as before. Next: decimate a copy, unwrap that, and bake the detail onto it.", "Auto UV 已停止：此網格在這個尺寸下細節過多。沒有遺失任何內容，網格和 UV 保持原樣。下一步：對副本減面後展開，再把細節烘焙到上面。"},
     {"Search looks",
      "搜尋外觀"},
     {"Add to favourites",
