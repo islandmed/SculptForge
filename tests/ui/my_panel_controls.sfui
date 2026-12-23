@@ -86,7 +86,7 @@ expect_value "mypanel_at@control:draw/Size" == 0
 expect_value "mypanel_at@control:tool.display/Backface culling" == 1
 # Right-click removes; so does a drag out of the panel.
 right_click "My Panel/Mask##display"
-click "Remove from My Panel"
+click "Remove Mask from My Panel"
 expect_value mypanel_entries == 5
 expect_value "mypanel_at@control:tool.display/view.mask" == -1
 hold alt

@@ -120,6 +120,8 @@ std::string ManagedByText();
 // list) a column or a right-edge button placed with SameLine(x) landed past the panel's edge.
 void SameLineAt(float cursorPosX);
 // Ctrl-hover help for the last item.
+// "Remove Create cube from My Panel" / "... from shelf": the right-click entry that names the item it removes.
+std::string RemoveFromLabel(const std::string& name, bool panel);
 void HelpText(const char* title, const char* shortcut, const char* description, const char* path = nullptr);
 void HelpAction(App& app, const char* actionId);
 // Help search's Show me: the control drawn for ACTIONID (any button, menu row or segment that calls HelpAction) is

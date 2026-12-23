@@ -282,11 +282,6 @@ void pickerTitle(const char* icon, const char* title, const char* hint) {
     }
 }
 
-const BrushAlpha& builtinAlpha(int i) {
-    const auto& all = BrushAlpha::builtins(); // Round, Square, Noise and the generated patterns (#43)
-    return all[size_t(std::clamp(i, 0, int(all.size()) - 1))];
-}
-
 char paletteFilter[64] = ""; // the brush palette's filter field
 
 } // namespace
@@ -1082,7 +1077,6 @@ void drawAlphaGrid(App& app, GridMode mode) {
     ImGui::InputTextWithHint("##alphafilter", tr(ICON_LC_SEARCH "  Filter alphas"), filter, sizeof filter);
     ImGui::SameLine();
     SortMenu("alphasort", app.uiPrefs_.alphaSort);
-    const int columns = columnsFor(tile, mode);
 
     // Every alpha in one list: the built-ins, the loaded image, the library's Alphas folder and the packs'.
     struct Entry {
@@ -1091,15 +1085,19 @@ void drawAlphaGrid(App& app, GridMode mode) {
         int builtin = -1;
         int imported = -1; // place in UiPrefs::importedAlphas
     };
-    std::vector<Entry> entries;
-    for (int i = 0; i < int(BrushAlpha::builtins().size()); ++i) {
-        const std::string& name = builtinAlpha(i).name;
-        const std::string group = BrushAlpha::builtinGroup(name); // (the Creature Skin set sorts as its own pack)
-        entries.push_back({Entry::Kind::Builtin, name, BrushAlpha::builtinHelp(name), "", group, group.empty() ? "Built-in" : group, i});
-    }
+    // The built-ins' rows are made once (hundreds of them, drawn every frame); the others are this frame's.
+    const std::vector<BrushAlpha::Info>& builtins = BrushAlpha::library(); // the classics, then the catalogue
+    static const std::vector<Entry> fixed = [] {
+        std::vector<Entry> v;
+        const auto& all = BrushAlpha::library();
+        for (int i = 0; i < int(all.size()); ++i)
+            v.push_back({Entry::Kind::Builtin, all[size_t(i)].name, all[size_t(i)].help, "", "", all[size_t(i)].family, i});
+        return v;
+    }();
+    std::vector<Entry> own;
     const bool custom = !current.empty() && !current.path.empty();
     if (custom)
-        entries.push_back({Entry::Kind::Current, current.name, "The loaded image alpha (white = full effect).",
+        own.push_back({Entry::Kind::Current, current.name, "The loaded image alpha (white = full effect).",
                            current.path, "", "Images"});
     if (!app.library_.user.empty()) {
         const std::string dir = app.library_.user + "/Alphas";
@@ -1108,67 +1106,133 @@ void drawAlphaGrid(App& app, GridMode mode) {
             }))
             for (const auto& e : *list)
                 if (e.kind == AssetKind::AlphaFile && !(custom && lower(e.name) == lower(current.name)))
-                    entries.push_back({Entry::Kind::File, e.name, "Image in your library's Alphas folder.", e.path, "",
+                    own.push_back({Entry::Kind::File, e.name, "Image in your library's Alphas folder.", e.path, "",
                                        "Images"});
     }
     for (const PackContentItem& it : app.packAlphas()) // tagged with the pack's name
-        entries.push_back({Entry::Kind::Pack, it.label(), "From the pack " + it.packName + ".", it.file, it.packName,
+        own.push_back({Entry::Kind::Pack, it.label(), "From the pack " + it.packName + ".", it.file, it.packName,
                            it.packName});
     // Images loaded with Load image... stay here after another alpha is picked, until removed (UiPrefs::importedAlphas).
     for (int n = 0; n < int(app.uiPrefs_.importedAlphas.size()); ++n) {
         const std::string& path = app.uiPrefs_.importedAlphas[size_t(n)];
         if (custom && path == current.path) continue; // (the loaded one is listed above)
-        const bool listed = std::any_of(entries.begin(), entries.end(), [&](const Entry& e) { return e.path == path; });
+        const bool listed = std::any_of(own.begin(), own.end(), [&](const Entry& e) { return e.path == path; });
         const std::filesystem::path file(std::u8string(path.begin(), path.end()));
         std::error_code ec;
         if (listed || !std::filesystem::exists(file, ec)) continue;
         const std::u8string stem = file.stem().u8string();
-        entries.push_back({Entry::Kind::Imported, std::string(stem.begin(), stem.end()), "An image you loaded as an alpha (right-click to remove it from the list).",
+        own.push_back({Entry::Kind::Imported, std::string(stem.begin(), stem.end()), "An image you loaded as an alpha (right-click to remove it from the list).",
                            path, "", "Images", -1, n});
     }
 
+    std::vector<const Entry*> entries;
+    entries.reserve(fixed.size() + own.size());
+    for (const Entry& e : fixed) entries.push_back(&e);
+    for (const Entry& e : own) entries.push_back(&e);
+
+    // One list under family headings (Favourites first), the order chosen inside each. Round, Square and Noise stay on top.
+    // The filter finds a name or a whole family.
     const std::string f = lower(filter);
+    auto& favourites = app.uiPrefs_.favouriteAlphas;
+    const auto favourite = [&](const Entry& e) {
+        return e.kind == Entry::Kind::Builtin && std::find(favourites.begin(), favourites.end(), e.name) != favourites.end();
+    };
+    const ListSort sort = listSortFromId(app.uiPrefs_.alphaSort);
+    const std::vector<std::string>& families = BrushAlpha::libraryFamilies();
+    constexpr int kClassic = 3; // builtins 0..2
     std::vector<ListSortKey> keys;
     std::vector<size_t> kept;
+    std::vector<std::pair<int, std::string>> rank; // per kept entry: its group's place and heading ("" = none)
     for (size_t i = 0; i < entries.size(); ++i) {
+        const Entry& e = *entries[i];
+        const bool builtin = e.kind == Entry::Kind::Builtin, classic = builtin && e.builtin < kClassic;
         // (the plain round tip is also found by "no alpha", the way people look for it)
-        if (!f.empty() && lower(entries[i].name).find(f) == std::string::npos &&
-            !(entries[i].builtin == 0 && (lower(tr("No alpha")).find(f) != std::string::npos || lower("No alpha").find(f) != std::string::npos)))
+        const BrushAlpha::Info* info = builtin ? &builtins[size_t(e.builtin)] : nullptr;
+        if (!f.empty() && (info ? info->lowerName : lower(e.name)).find(f) == std::string::npos &&
+            !(info && (info->lowerFamily.find(f) != std::string::npos || info->words.find(f) != std::string::npos ||
+                       lower(tr(e.group.c_str())).find(f) != std::string::npos)) &&
+            !(e.builtin == 0 && (lower(tr("No alpha")).find(f) != std::string::npos || lower("No alpha").find(f) != std::string::npos)))
             continue;
+        ListSortKey k{e.name, "", recentRank(s.recentAlphas, info ? info->lowerName : lower(e.name))};
+        // (under Recent the plain round tip still comes first of the three)
+        if (classic && k.recent >= 0) ++k.recent;
+        if (classic && e.builtin == 0) k.recent = 0;
+        std::pair<int, std::string> group;
+        if (classic)
+            group = {0, ""}, k.name = std::string(1, char('\1' + e.builtin));
+        else if (favourite(e))
+            group = {1, "Favourites"};
+        else if (sort == ListSort::Recent && k.recent >= 0)
+            group = {2, "Recent"};
+        else if (builtin)
+            group = {3 + int(std::find(families.begin(), families.end(), e.group) - families.begin()), e.group};
+        else
+            group = {100 + (e.group == "Images" ? 0 : 1), e.group};
         kept.push_back(i);
-        // Round is "no alpha": it stays first in every order (the pack order puts it with the built-ins).
-        const Entry& e = entries[i];
-        ListSortKey k{e.name, e.kind == Entry::Kind::Builtin ? e.pack : "\x01" + e.group,
-                      recentRank(s.recentAlphas, lower(e.name))};
-        if (e.builtin == 0) k.name = std::string(1, '\0');
-        keys.push_back(std::move(k));
+        keys.push_back(k);
+        rank.push_back(std::move(group));
     }
-    const ListSort sort = listSortFromId(app.uiPrefs_.alphaSort);
-    std::vector<size_t> order;
-    for (size_t k : listSortOrder(keys, sort)) order.push_back(kept[k]);
-    if (sort == ListSort::Recent) { // Round first, then the recent ones
-        const auto round = std::find_if(order.begin(), order.end(), [&](size_t i) { return entries[i].builtin == 0; });
-        if (round != order.end()) std::rotate(order.begin(), round, round + 1);
+    std::vector<size_t> ranked = listSortOrder(keys, sort == ListSort::Recent ? ListSort::Recent : ListSort::AZ);
+    std::stable_sort(ranked.begin(), ranked.end(), [&](size_t a, size_t b) {
+        if (rank[a].first != rank[b].first) return rank[a].first < rank[b].first;
+        return rank[a].second != rank[b].second && naturalLess(rank[a].second, rank[b].second);
+    });
+
+    const auto loadRow = [&] {
+        ImGui::Dummy(ImVec2(0, 2));
+        if (ImGui::Button(tr(ICON_LC_FOLDER_OPEN "  Load image..."), ImVec2(mode == GridMode::Popup ? 0.0f : -1.0f, 0))) {
+            sf::dialogs::openFile(App::onAlphaChosen, &app, app.window_, kAlphaFilters, 2, nullptr, false);
+            if (mode == GridMode::Popup) closePicker(); // the file chooser takes over; the picker must not sit behind it
+        }
+        ui::HelpText("Load image", nullptr, "Use any grayscale image as the alpha: white = full effect, black = none.",
+                     "Alpha");
+        if (mode == GridMode::Popup) ImGui::SameLine();
+        ImGui::Checkbox(tr("Invert loaded image"), &app.alphaInvert_);
+        ui::HelpText("Invert loaded image", nullptr, "Load image alphas as their negative (black = full effect).", "Alpha");
+    };
+    // In the popup the tiles scroll by themselves, so the filter above them and Load image below stay in view with
+    // hundreds of alphas. The palette scrolls with its panel: Load image sits above its tiles.
+    const bool popup = mode == GridMode::Popup;
+    if (popup) {
+        const float listW = 6.0f * (tile + 6.0f) + ImGui::GetStyle().ScrollbarSize;
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, ImGui::GetMainViewport()->Size.y * 0.62f));
+        ImGui::BeginChild("##alphatiles", ImVec2(listW, 0.0f), ImGuiChildFlags_AutoResizeY);
+    } else {
+        loadRow();
     }
+    const int columns = columnsFor(tile, mode);
 
     int column = 0;
-    std::string group = "\x02";
-    if (sort != ListSort::Pack) sectionHeader("Alphas");
-    for (size_t i : order) {
-        const Entry& e = entries[i];
-        if (sort == ListSort::Pack && e.group != group) {
-            group = e.group;
-            sectionHeader(group.c_str());
+    std::string heading;
+    const std::string currentName = lower(current.name);
+    for (size_t k : ranked) {
+        const size_t i = kept[k];
+        const Entry& e = *entries[i];
+        if (rank[k].second != heading) {
+            heading = rank[k].second;
+            sectionHeader(heading.c_str());
             column = 0;
         }
         tileGrid(column, columns);
         bool on = false;
         ImTextureID tex = ImTextureID(0);
         const char* glyph = ICON_LC_IMAGE;
+        // (an imported alpha's id is its place in the list, not its path: stable for a script, unique per frame)
+        const std::string id = e.name + "##alpha" + std::to_string(int(e.kind)) +
+                               (e.kind == Entry::Kind::Imported ? std::to_string(e.imported) : e.path);
+        // A tile out of sight is only its button (and its name for the log, its pin): a few hundred alphas are drawn,
+        // and ask for their picture, as they are scrolled to.
+        const ImVec2 cell(tile, tile + ImGui::GetFontSize() + 4.0f); // (AssetTile's size with a one-line label)
+        if (!ImGui::IsRectVisible(cell)) {
+            ImGui::InvisibleButton(id.c_str(), cell);
+            ImGui::LogText(" %s", e.name.c_str());
+            ui::HelpText(e.name.c_str(), nullptr, e.help.c_str(), "Alpha");
+            continue;
+        }
         switch (e.kind) {
         case Entry::Kind::Builtin:
-            on = (current.path.empty() && lower(current.name) == lower(e.name)) || (e.builtin == 0 && current.empty());
-            tex = app.thumbs_.alpha(builtinAlpha(e.builtin));
+            on = (current.path.empty() && currentName == builtins[size_t(e.builtin)].lowerName) || (e.builtin == 0 && current.empty());
+            tex = app.thumbs_.namedAlpha(e.name);
             glyph = ICON_LC_CIRCLE_DASHED;
             break;
         case Entry::Kind::Current:
@@ -1176,11 +1240,10 @@ void drawAlphaGrid(App& app, GridMode mode) {
             tex = app.thumbs_.alpha(current);
             glyph = ICON_LC_CIRCLE_DASHED;
             break;
-        default: tex = app.thumbs_.file(e.path); break;
+        default:
+            tex = app.thumbs_.file(e.path);
+            break;
         }
-        // (an imported alpha's id is its place in the list, not its path: stable for a script, unique per frame)
-        const std::string id = e.name + "##alpha" + std::to_string(int(e.kind)) +
-                               (e.kind == Entry::Kind::Imported ? std::to_string(e.imported) : e.path);
         const bool plain = e.kind == Entry::Kind::Builtin && e.builtin == 0; // Round = no alpha
         if (AssetTile(id.c_str(), tex, glyph, plain ? std::string(tr("No alpha")) : e.name, tile, on)) {
             if (e.kind == Entry::Kind::Builtin) app.runCommand("brush_set_alpha", {{"name", e.name}});
@@ -1193,6 +1256,13 @@ void drawAlphaGrid(App& app, GridMode mode) {
         ui::HelpText(e.name.c_str(), nullptr, e.help.c_str(), "Alpha");
         if (ImGui::BeginPopupContextItem(("##alphapoolmenu" + id).c_str())) { // the alpha pool (core/AlphaOptions.h)
             ImGui::TextDisabled("%s", e.name.c_str());
+            if (e.kind == Entry::Kind::Builtin && e.builtin >= kClassic) { // (the three classics are always on top)
+                if (favourite(e)) {
+                    if (ImGui::MenuItem(tr("Remove from favourites")))
+                        app.uiPrefs_.favouriteAlphas.erase(std::remove(favourites.begin(), favourites.end(), e.name), favourites.end());
+                } else if (ImGui::MenuItem(tr("Add to favourites")))
+                    favourites.push_back(e.name);
+            }
             if (ImGui::MenuItem(tr("Add to alpha pool")))
                 app.runCommand("brush_alpha_pool", e.kind == Entry::Kind::Builtin ? Args{{"name", e.name}}
                                                                                    : Args{{"path", e.path}});
@@ -1204,17 +1274,9 @@ void drawAlphaGrid(App& app, GridMode mode) {
             ImGui::EndPopup();
         }
     }
-    if (order.empty()) ImGui::TextDisabled(tr("No alpha matches \"%s\""), filter);
-    ImGui::Dummy(ImVec2(0, 2));
-    if (ImGui::Button(tr(ICON_LC_FOLDER_OPEN "  Load image..."), ImVec2(mode == GridMode::Popup ? 0.0f : -1.0f, 0))) {
-        sf::dialogs::openFile(App::onAlphaChosen, &app, app.window_, kAlphaFilters, 2, nullptr, false);
-        if (mode == GridMode::Popup) closePicker(); // the file chooser takes over; the picker must not sit behind it
-    }
-    ui::HelpText("Load image", nullptr, "Use any grayscale image as the alpha: white = full effect, black = none.",
-                 "Alpha");
-    if (mode == GridMode::Popup) ImGui::SameLine();
-    ImGui::Checkbox(tr("Invert loaded image"), &app.alphaInvert_);
-    ui::HelpText("Invert loaded image", nullptr, "Load image alphas as their negative (black = full effect).", "Alpha");
+    if (ranked.empty()) ImGui::TextDisabled(tr("No alpha matches \"%s\""), filter);
+    if (popup) ImGui::EndChild();
+    if (mode == GridMode::Popup) loadRow();
     AssetTileHoverGlow();
 }
 

@@ -1617,9 +1617,9 @@ double Demo::query(const std::string& name, bool& known) const {
         const BrushAlpha& a = app_.doc_.brushAlpha;
         if (a.empty()) return 0.0;
         if (!a.path.empty()) return -1.0;
-        const auto& all = BrushAlpha::builtins();
+        const auto& all = BrushAlpha::libraryNames();
         for (size_t i = 0; i < all.size(); ++i)
-            if (all[i].name == a.name) return double(i);
+            if (all[i] == a.name) return double(i);
         return -1.0;
     }
     if (name == "alpha_tile_x") return double(app_.doc_.brushAlpha.tileX);
@@ -2138,6 +2138,11 @@ double Demo::query(const std::string& name, bool& known) const {
         return !app_.prefDir_.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
     }
     if (name == "console_open") return app_.layout_.consoleOpen ? 1.0 : 0.0;
+    if (name == "console_selected") { // selected log rows
+        const std::string text = app_.console_.logText(true);
+        return double(std::count(text.begin(), text.end(), '\n'));
+    }
+    if (name == "confirm_session_off") return double(app_.confirmSessionOff_.size()); // commands whose pop-up is off until quit
     // Python scripting (app/Python.h): python_loads counts host loads (opening files must leave it 0).
     if (name == "python_loads") return app_.python_ ? app_.python_->loads() : 0.0;
     if (name == "python_loaded") return app_.python_ && app_.python_->loaded() ? 1.0 : 0.0;
