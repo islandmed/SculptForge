@@ -9,6 +9,6 @@ added: **Through UVs** in the Noise window (Alpha type) tiles the alpha along th
 member_request: true
 queue: 1583090332437053500
 testers:
-  - A Part with UVs: Tool > Reshape > Noise > Make Noise, Alpha, Scales, Through UVs, then Apply. No line along the UV seams.
+  - A Part with UVs: Tool > Reshape > Noise > Make Noise, Alpha, a picture of yours that tiles, Through UVs, then Apply. No line along the UV seams.
   - With a texture: Tool > Paint Layers > + Fill Layer, Add mask effect > Pattern. No line along the UV seams.
 ---
