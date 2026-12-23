@@ -1,0 +1,490 @@
+# The Face group brush's Shift+click (and C) pick a group every time, with the mouse and the pen, and a press that begins beside
+# the model (Lock camera on) never sculpts under the brush (a member: "the key combo to switch between groups sometimes fails").
+# 50 picks in a row, alternating the two groups, mouse and pen, with a paint stroke between some of them. Generated: the same lines
+# 50 times (tests/ui has no loop). Each pick must land the first time and add no undo step and no new group.
+run new_sphere subdivisions=5
+orbit 40 -20
+key f
+zoom 0.56
+camera 0 0
+action brush.facegroup
+brush_size 40
+stroke 0.3 0.3 0.7 0.3
+stroke 0.3 0.7 0.7 0.7
+expect_value groups == 3
+expect_value facegroup_current == 2
+remember undo_steps steps0
+
+# pick 1: group 1
+hold shift
+stroke 0.5 0.3 0.5 0.3
+hold none
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 2: group 2
+hold shift
+pen_press 0.5 0.7 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 3: group 1
+hover_model 0.5 0.3
+key c
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 4: group 2
+hold shift
+stroke 0.5 0.7 0.5 0.7
+hold none
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 5: group 1
+hold shift
+pen_press 0.5 0.3 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+stroke 0.4 0.3 0.6 0.3
+expect_value groups == 3
+remember undo_steps steps0
+expect_value undo_steps == $steps0
+# pick 6: group 2
+hover_model 0.5 0.7
+key c
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 7: group 1
+hold shift
+stroke 0.5 0.3 0.5 0.3
+hold none
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 8: group 2
+hold shift
+pen_press 0.5 0.7 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 9: group 1
+hover_model 0.5 0.3
+key c
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 10: group 2
+hold shift
+stroke 0.5 0.7 0.5 0.7
+hold none
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+stroke 0.4 0.7 0.6 0.7
+expect_value groups == 3
+remember undo_steps steps0
+expect_value undo_steps == $steps0
+# pick 11: group 1
+hold shift
+pen_press 0.5 0.3 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 12: group 2
+hover_model 0.5 0.7
+key c
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 13: group 1
+hold shift
+stroke 0.5 0.3 0.5 0.3
+hold none
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 14: group 2
+hold shift
+pen_press 0.5 0.7 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 15: group 1
+hover_model 0.5 0.3
+key c
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+stroke 0.4 0.3 0.6 0.3
+expect_value groups == 3
+remember undo_steps steps0
+expect_value undo_steps == $steps0
+# pick 16: group 2
+hold shift
+stroke 0.5 0.7 0.5 0.7
+hold none
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 17: group 1
+hold shift
+pen_press 0.5 0.3 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 18: group 2
+hover_model 0.5 0.7
+key c
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 19: group 1
+hold shift
+stroke 0.5 0.3 0.5 0.3
+hold none
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 20: group 2
+hold shift
+pen_press 0.5 0.7 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+stroke 0.4 0.7 0.6 0.7
+expect_value groups == 3
+remember undo_steps steps0
+expect_value undo_steps == $steps0
+# pick 21: group 1
+hover_model 0.5 0.3
+key c
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 22: group 2
+hold shift
+stroke 0.5 0.7 0.5 0.7
+hold none
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 23: group 1
+hold shift
+pen_press 0.5 0.3 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 24: group 2
+hover_model 0.5 0.7
+key c
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 25: group 1
+hold shift
+stroke 0.5 0.3 0.5 0.3
+hold none
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+stroke 0.4 0.3 0.6 0.3
+expect_value groups == 3
+remember undo_steps steps0
+expect_value undo_steps == $steps0
+# pick 26: group 2
+hold shift
+pen_press 0.5 0.7 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 27: group 1
+hover_model 0.5 0.3
+key c
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 28: group 2
+hold shift
+stroke 0.5 0.7 0.5 0.7
+hold none
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 29: group 1
+hold shift
+pen_press 0.5 0.3 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 30: group 2
+hover_model 0.5 0.7
+key c
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+stroke 0.4 0.7 0.6 0.7
+expect_value groups == 3
+remember undo_steps steps0
+expect_value undo_steps == $steps0
+# pick 31: group 1
+hold shift
+stroke 0.5 0.3 0.5 0.3
+hold none
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 32: group 2
+hold shift
+pen_press 0.5 0.7 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 33: group 1
+hover_model 0.5 0.3
+key c
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 34: group 2
+hold shift
+stroke 0.5 0.7 0.5 0.7
+hold none
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 35: group 1
+hold shift
+pen_press 0.5 0.3 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+stroke 0.4 0.3 0.6 0.3
+expect_value groups == 3
+remember undo_steps steps0
+expect_value undo_steps == $steps0
+# pick 36: group 2
+hover_model 0.5 0.7
+key c
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 37: group 1
+hold shift
+stroke 0.5 0.3 0.5 0.3
+hold none
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 38: group 2
+hold shift
+pen_press 0.5 0.7 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 39: group 1
+hover_model 0.5 0.3
+key c
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 40: group 2
+hold shift
+stroke 0.5 0.7 0.5 0.7
+hold none
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+stroke 0.4 0.7 0.6 0.7
+expect_value groups == 3
+remember undo_steps steps0
+expect_value undo_steps == $steps0
+# pick 41: group 1
+hold shift
+pen_press 0.5 0.3 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 42: group 2
+hover_model 0.5 0.7
+key c
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 43: group 1
+hold shift
+stroke 0.5 0.3 0.5 0.3
+hold none
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 44: group 2
+hold shift
+pen_press 0.5 0.7 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 45: group 1
+hover_model 0.5 0.3
+key c
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+stroke 0.4 0.3 0.6 0.3
+expect_value groups == 3
+remember undo_steps steps0
+expect_value undo_steps == $steps0
+# pick 46: group 2
+hold shift
+stroke 0.5 0.7 0.5 0.7
+hold none
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 47: group 1
+hold shift
+pen_press 0.5 0.3 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 48: group 2
+hover_model 0.5 0.7
+key c
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 49: group 1
+hold shift
+stroke 0.5 0.3 0.5 0.3
+hold none
+expect_value facegroup_current == 1
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+# pick 50: group 2
+hold shift
+pen_press 0.5 0.7 0.6
+pen_lift
+hold none
+pen_out
+expect_value facegroup_current == 2
+expect_value facegroup_new_per_stroke == 0
+expect_value groups == 3
+expect_value undo_steps == $steps0
+stroke 0.4 0.7 0.6 0.7
+expect_value groups == 3
+remember undo_steps steps0
+expect_value undo_steps == $steps0
+
+key shift+l
+expect_value air_strokes == 1
+remember undo_steps steps1
+hold shift
+drag_path -0.3 0.3 0.5 0.3
+hold none
+expect_value facegroup_current != 2
+expect_value undo_steps == $steps1
+action facegroup.new_each_stroke
+drag_path -0.3 0.7 0.5 0.7
+expect_value groups == 4
+key ctrl+z
+expect_value groups == 3
+

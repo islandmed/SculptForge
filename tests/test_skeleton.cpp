@@ -361,9 +361,10 @@ TEST(skeleton_apply_as_part_and_remove) {
     Document d = loadDoc(kMinimal);
     CHECK(run(d, "skeleton_pose", {{"joint", std::string("Elbow")}, {"rotate", std::string("0,0,90")}}).ok);
     const std::vector<glm::vec3> posed = d.mesh.positions;
+    d.activePartInfo().litsphere = 3; // (a material of its own: the copy keeps it)
     CHECK(run(d, "skeleton_apply").ok);
     CHECK(d.partCount() == 2);
-    CHECK(d.parts[1].name == "Arm posed");
+    CHECK(d.parts[1].name == "Arm posed" && d.parts[1].litsphere == 3);
     CHECK(!d.partMesh(1).skin);
     CHECK(sameBits(d.partMesh(1).positions, posed));
     CHECK(d.mesh.skin); // the source keeps its pose

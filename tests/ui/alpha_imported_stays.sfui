@@ -52,3 +52,7 @@ wait 0.2
 expect_text No alpha matches
 expect_not "Grit##alpha40"
 shot removed
+# (the filter is kept while the app runs, and a warm test server runs other scripts next: leave it empty)
+click "##alphafilter"
+key ctrl+a
+key backspace
