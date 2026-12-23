@@ -142,7 +142,7 @@ choose_file append data/import_print.stl
 wait 0.3
 run transform scale=1.3
 wait 0.2
-remember solo camera_distance
+remember camera_distance solo
 run undo
 expect_value camera_distance == $solo
 run redo
@@ -150,7 +150,7 @@ expect_value camera_distance == $solo
 expect_value parts == 2
 click "Show sphere##importfit"
 wait 0.3
-remember both camera_distance
+remember camera_distance both
 run transform scale=1.3
 run undo
 expect_value camera_distance == $both
@@ -160,7 +160,7 @@ expect_value camera_distance == $both
 # Nor with the undo of deleting it.
 run part_delete
 wait 0.2
-remember gone camera_distance
+remember camera_distance gone
 run undo
 expect_value parts == 2
 expect_value camera_distance == $gone
