@@ -1283,7 +1283,7 @@ step_ci() {
         [ -n "$cid" ] || die "no successful full CI run on staging for ${sha:0:8}" "stage it (that is what runs it): $(MODE_FLAG=" --stage --hotfix" resume stage)"
         ok "CI: staging's full run $cid passed for ${sha:0:8}"
     elif [ -n "$ONBRANCH" ]; then
-        green=$(branch_ci "$sha") || die "no green full matrix for ${sha:0:8} (nor for a commit it differs from only by release paperwork)" "push the tested commit's branch and run it: gh workflow run ci.yml -R $REPO --ref <branch> -f full=true"
+        green=$(branch_ci "$sha") || die "no green full matrix for ${sha:0:8} (nor for a commit it differs from only by release paperwork)" "run the tested commit through t0-ci.sh (its push asks the private check), push its branch, then: gh workflow run ci.yml -R $REPO --ref <branch> -f full=true"
         ok "CI: the full matrix passed on ${green%% *} (${green#* })"
     elif green=$(ci_reused "$sha"); then
         ok "CI: ${sha:0:8} only adds release paperwork to ${green%% *}, whose CI run ${green##* } passed (tools/release/paperwork_only.py): reused"
@@ -1325,7 +1325,8 @@ step_tag() {
         bumped || die "beta/$V does not say $V" "$(resume bump)"
         branch_ci "$sha" >/dev/null || die "no green full matrix for ${sha:0:8}" "$(resume ci)"
         local pt=${SF_PRIVATE_TREE:-$HOME/Work/.sf/private-tree.sh} why
-        [ ! -x "$pt" ] || why=$("$pt" . "$sha" "beta/$V" 2>&1) || die "the private check refuses ${sha:0:8}: $why" "nothing private goes into a public tag (cto)"
+        [ -x "$pt" ] || die "$pt is missing or not executable: a branch's whole history can't be tagged unchecked" "restore it (cto)"
+        why=$("$pt" . "$sha" "beta/$V" 2>&1) || die "the private check refuses ${sha:0:8}: $why" "nothing private goes into a public tag (cto)"
     elif [ $MODE = promote ]; then # the tag goes on exactly the staged commit, which main is
         git fetch -q origin main
         [ "$sha" = "$(git rev-parse origin/main)" ] || die "HEAD ${sha:0:8} is not origin/main $(git rev-parse --short origin/main)" "git switch main && git merge --ff-only origin/main; if main moved past the staged commit, stage again: $(stage_fix)"

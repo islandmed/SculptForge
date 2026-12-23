@@ -444,7 +444,7 @@ scripts/release.sh 0.17.0-beta.1 --on-branch --yes                           # b
   stable release otherwise). The bump is committed there and pushed only as part of the tag. Main is never pushed, no lock or `hold-main` is taken.
 - Steps **ci** and **tag** want a green full matrix (tools/ci/full_reuse.py) on exactly this tree, or on a commit before it that differs only by
   release paperwork. There are no staged packages: release.yml builds them from the tag (about 40 minutes), smoke-tests and publishes as above.
-- Input's go (`batch-go/0.17.0-beta.1`) is asked for as for every tag, and `~/Work/.sf/private-tree.sh`, where it exists, must pass the commit.
+- Input's go (`batch-go/0.17.0-beta.1`) is asked for as for every tag, and `~/Work/.sf/private-tree.sh` must exist and pass the commit (the tag publishes the branch's whole history).
 - To keep the preview for the next stable release, its branch lands on main the normal way; the beta's bump commit never does.
 
 **Promoting** is the normal stable release of `0.11.0`. Its bump clears `SCULPTFORGE_PRERELEASE`, so it is a new commit

@@ -432,8 +432,13 @@ grep -q "full matrix passed on ${tested:0:8}" "$S/out.log" || fail "branch ci: $
 beta --only tag && fail "a branch beta was tagged without input's go"
 grep -q 'no go for 9.1.0-beta.1' "$S/out.log" || fail "no go: $(cat "$S/out.log")"
 echo 'input: the beta' > "$go/9.1.0-beta.1"
-printf '#!/bin/sh\necho "PRIVATE: $3"; exit 7\n' > "$S/bin/private"; chmod +x "$S/bin/private"
-SF_PRIVATE_TREE=$S/bin/private beta --only tag && fail "private code was tagged"
+export SF_PRIVATE_TREE=$S/bin/private
+beta --only tag && fail "tagged without the private check"
+grep -q 'missing or not executable' "$S/out.log" || fail "no private check: $(cat "$S/out.log")"
+printf '#!/bin/sh\necho "PRIVATE: $3"; exit 7\n' > "$SF_PRIVATE_TREE"
+beta --only tag && fail "tagged with a private check that can't run"
+chmod +x "$SF_PRIVATE_TREE"
+beta --only tag && fail "private code was tagged"
 grep -q 'the private check refuses' "$S/out.log" || fail "private: $(cat "$S/out.log")"
 bumped=$(git rev-parse HEAD)
 echo "more code" >> packaging/preview-code.txt && git commit -q -am "code nobody tested"
@@ -441,6 +446,7 @@ for step in ci tag; do beta --only $step && fail "$step took code after the test
 grep -q 'no green full matrix' "$S/out.log" || fail "untested code: $(cat "$S/out.log")"
 git reset -q --hard "$bumped"
 [ -s "$go/9.1.0-beta.1" ] || fail "a refused tag used input's go up"
+printf '#!/bin/sh\nexit 0\n' > "$SF_PRIVATE_TREE"
 beta --only tag || fail "branch tag: $(cat "$S/out.log")"
 [ "$(git -C "$S/origin.git" rev-parse 'v9.1.0-beta.1^{commit}')" = "$bumped" ] && grep -q "^tagged: $bumped " "$go/used/9.1.0-beta.1" || fail "the tag is not the bumped commit"
 [ "$(git -C "$S/origin.git" rev-parse main)" = "$(cat "$S/main-before")" ] || fail "a branch beta moved main"
