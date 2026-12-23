@@ -3706,11 +3706,15 @@ Demo::Reach Demo::reachItem(int line, const std::string& label, ImVec2& to, floa
         else probe.stuck = 0;
         probe.lastY = to.y;
         if (probe.stuck < 6 && probe.notches < 600) {
-            mouseMotion((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
+            // The panel's middle; when that moves nothing, a list there with a scroll of its own has the wheel (the material
+            // grid): off it, towards the panel's edge on the item's side, then the other one, as a person would.
+            const bool below = to.y >= clip.w;
+            const float at = probe.stuck < 2 ? 0.5f : (probe.stuck < 4) == below ? 0.92f : 0.08f;
+            mouseMotion((clip.x + clip.z) * 0.5f, clip.y + (clip.w - clip.y) * at);
             SDL_Event e{};
             e.type = SDL_EVENT_MOUSE_WHEEL;
             e.wheel.windowID = SDL_GetWindowID(app_.window_);
-            e.wheel.y = to.y >= clip.w ? -1.0f : 1.0f;
+            e.wheel.y = below ? -1.0f : 1.0f;
             e.wheel.mouse_x = mouse_.x;
             e.wheel.mouse_y = mouse_.y;
             app_.handleEvent(e);
