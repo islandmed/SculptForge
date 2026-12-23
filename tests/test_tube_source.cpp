@@ -525,6 +525,34 @@ TEST(tube_source_invariant_the_tube_follows_end_values_and_subdivide) {
     }
 }
 
+// Invariant: dragged handles are part of the kept curve: the tube follows them, and they turn and scale with it.
+TEST(tube_source_invariant_the_tube_follows_dragged_handles_also_when_turned) {
+    Document doc;
+    CommandRegistry reg;
+    addTube(doc, reg, "0,0,0 1,1,0 2,0,0 3,1,0", "T");
+    CHECK(reg.execute(doc, "tube_bake").ok);
+    const std::vector<vec3> was = doc.mesh.positions;
+    CHECK(reg.execute(doc, "tube_edit_curve", {{"part", std::string("T")}}).ok);
+    CHECK(reg.execute(doc, "tube_handle", {{"index", 1.0}, {"side", std::string("out")}, {"position", std::string("1.8,1.9,0.4")}}).ok);
+    CHECK(doc.partMesh(doc.findPart("T")).positions != was);
+    CHECK(reg.execute(doc, "tube_edit_curve_done").ok);
+    CHECK(reg.execute(doc, "transform", {{"rotate", std::string("20,35,90")}, {"scale", std::string("2,2,2")}, {"masked", false}}).ok);
+    const Mesh moved = doc.mesh;
+    const CommandResult r = reg.execute(doc, "tube_edit_curve", {{"part", std::string("T")}});
+    CHECK(r.ok && r.message.find("sculpting") == std::string::npos);
+    TubeShape carried = doc.mesh.tube;
+    CHECK(carried.points[1].handles);
+    carried.curve = false;
+    const Mesh again = tubeMesh(carried);
+    float worst = 0.0f;
+    for (const vec3& p : moved.positions) {
+        float best = 1e9f;
+        for (const vec3& q : again.positions) best = std::min(best, glm::distance(p, q));
+        worst = std::max(worst, best);
+    }
+    CHECK(worst < 0.5f * carried.points[0].radius);
+}
+
 // Invariant: a limb anywhere along the drawn line is found, and a line that crosses nothing makes nothing.
 TEST(tube_ring_invariant_the_whole_line_is_tested) {
     const float length = 600.0f;

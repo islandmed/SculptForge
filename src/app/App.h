@@ -44,6 +44,7 @@
 #include "core/GnmHead.h"
 #include "core/BrushSettings.h"
 #include "core/Commands.h"
+#include "core/CurveBrush.h"
 #include "core/ViewFigure.h"
 #include "core/CommandParse.h"
 #include "core/Image.h"
@@ -2479,6 +2480,13 @@ private:
     // `sharp`: 1 sharp, 0 smooth, -1 toggle (all sharp when any is smooth). One undo step (tube_corner).
     void tubeSetCorner(const std::vector<int>& points, int sharp);
     bool tubeSelectionSharp() const; // every selected inner point is a corner
+    // The Bezier handles shown on the selected points of a smooth curve: where each one's end is, and the drag's hit test.
+    struct TubeHandle {
+        int point;
+        int side; // 0 in, 1 out
+        glm::vec3 end;
+    };
+    std::vector<TubeHandle> tubeShownHandles() const;
     // The right-click menu on a point of the active tube: armed by a right press on it, opened if it was a click.
     struct TubeMenu {
         bool armed = false, open = false;
@@ -2610,11 +2618,26 @@ private:
     struct BridgeEdit { uint32_t part = 0; float rows = 0.0f, thickness = 0.0f; };
     BridgeEdit tubeBridgeEdit_;      // a bridge strip's sliders while held (one undo step when let go)
     uint32_t curveBrushPart_ = 0;   // Brush along curve: the Curve Part to follow (its id; 0 = the newest curve)
+    float curvePushWidth_ = kCurvePushWidth; // Push along curve's own, on the same slider
     float curveBrushWidth_ = 1.0f;  // ... the dab as wide as this many times the curve's thickness
     float curveBrushSpacing_ = 0.0f; // ... dabs this many dab radii apart (below kCurveBrushSpacingMin: the brush's own)
     bool curveBrushFit_ = false;    // ... a whole number of stamps over the curve
     bool curveBrushFollow_ = false, curveBrushInvert_ = false; // ... pressure from the thickness; carve
     void drawCurveBrushControls(float full);
+    // Push along curve (core/CurveBrush.h): while the mode is on, a drag on the model moves the surface along the whole
+    // curve, live; letting go applies it (curve_push, one undo step).
+    bool curvePushMode_ = false, curvePushScreen_ = false;
+    float curvePushTaper_ = 0.0f;
+    struct CurvePush {
+        CurveBrushOptions options;
+        CurvePushField field;
+        std::vector<glm::vec3> base; // the field's vertices as they were
+        glm::vec3 at{0.0f};          // the press on the surface (world)
+    } curvePush_;
+    int curveBrushPicked() const; // the curve Brush and Push follow (the chosen one, else the newest), or -1
+    bool curvePushDown(float x, float y);
+    void curvePushDragTo(float x, float y);
+    void curvePushRestore();
     // Hide curve after apply: a curve whose stroke is still on the surface isn't drawn in close-ups (thicker than a
     // hairline on screen), where it would cover the stroke; while it is active its dots and line still show.
     bool curveHideAfterApply_ = true;
@@ -2664,11 +2687,13 @@ private:
         std::vector<TubePoint> samples;
         std::vector<ImVec4> screen; // x, y, radius in pixels (the trail drawn while the pen moves)
         int point = -1;             // editing: the point dragged
+        int handle = -1;            // ... or one of its Bezier handles (0 towards the point before, 1 the next; -1: the point)
         bool resize = false;
         bool select = false;        // Shift held: let go without moving toggles the point's selection
         bool placing = false;       // Points style: a click adds a point where the button is let go
         bool lasso = false;         // Ctrl+Shift+drag: a loop that selects the points inside it
         bool ring = false;          // Shift+drag (or Ring on): a line across the model; a plane through it and the view slices the model into a closed curve
+        bool pushing = false;       // Push along curve: the drag sets how far
         std::vector<ImVec2> path;   // ... its outline on screen
         TubeShape start, preview; // the curve when the drag began, and now
         Mesh before;

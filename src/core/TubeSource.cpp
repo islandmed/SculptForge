@@ -57,7 +57,7 @@ uint64_t shapeHash(const Document& doc, int curvePart) {
     Hasher h;
     h.add(doc.parts[size_t(curvePart)].id);
     h.add(t.points.size());
-    for (const TubePoint& p : t.points) h.add(p.position), h.add(p.radius), h.add(p.sharp), h.add(p.twist), h.add(p.spin), h.add(p.spread);
+    for (const TubePoint& p : t.points) h.add(p.position), h.add(p.radius), h.add(p.sharp), h.add(p.twist), h.add(p.spin), h.add(p.spread), h.add(p.handles), h.add(p.hin), h.add(p.hout);
     h.add(t.flatCaps), h.add(t.mirrorX), h.add(t.edge), h.add(int(t.profile)), h.add(t.thickness), h.add(t.corner), h.add(t.starPoints);
     h.add(t.roll), h.add(t.up), h.add(t.taperStart), h.add(t.taperEnd), h.add(t.twist), h.add(t.spin), h.add(t.strands), h.add(t.spread);
     h.add(t.straight), h.add(int(t.along)), h.add(t.twistEnd), h.add(t.spinEnd), h.add(t.spreadEnd), h.add(t.subdiv);
@@ -147,6 +147,7 @@ bool carryCurve(Document& doc, int i, int k) {
         }
         for (TubePoint& p : s.points) {
             p.position = turn * p.position + shift;
+            p.hin = turn * p.hin, p.hout = turn * p.hout;
             p.radius *= size;
         }
         s.edge *= size;
@@ -199,7 +200,7 @@ uint32_t tubeKeepCurve(Document& doc, TubeShape shape, const std::string& name, 
             const bool same = old.points.size() == shape.points.size() &&
                               std::equal(old.points.begin(), old.points.end(), shape.points.begin(), [](const TubePoint& a, const TubePoint& b) {
                                   return a.position == b.position && a.radius == b.radius && a.sharp == b.sharp && a.twist == b.twist && a.spin == b.spin &&
-                                         a.spread == b.spread;
+                                         a.spread == b.spread && a.handles == b.handles && a.hin == b.hin && a.hout == b.hout;
                               }) &&
                               old.flatCaps == shape.flatCaps && old.mirrorX == shape.mirrorX && old.edge == shape.edge && old.profile == shape.profile &&
                               old.thickness == shape.thickness && old.corner == shape.corner && old.starPoints == shape.starPoints && old.roll == shape.roll &&

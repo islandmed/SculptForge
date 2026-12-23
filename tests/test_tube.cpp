@@ -2804,6 +2804,207 @@ TEST(nightly_tube_repeat_drag_bench) {
                 copies, first, times[times.size() / 2], times.back());
 }
 
+// Bezier handles and the shape-keeping Resample (tube_handle, tube_resample).
+namespace {
+
+float lineDistance(const std::vector<TubeSample>& line, const vec3& p) {
+    float best = 1e30f;
+    for (size_t j = 0; j + 1 < line.size(); ++j) {
+        const vec3 o = line[j].position, d = line[j + 1].position - o;
+        const float l2 = glm::dot(d, d);
+        const float u = l2 > 0.0f ? std::clamp(glm::dot(p - o, d) / l2, 0.0f, 1.0f) : 0.0f;
+        best = std::min(best, glm::distance(p, o + u * d));
+    }
+    return best;
+}
+
+// The largest distance between two curves, both ways.
+float curveDeviation(const std::vector<TubePoint>& a, const std::vector<TubePoint>& b, bool straight = false) {
+    TubeShape x, y;
+    x.points = a, y.points = b;
+    x.straight = y.straight = straight;
+    const std::vector<TubeSample> la = tubeCenterline(x, 0.005f), lb = tubeCenterline(y, 0.005f);
+    float worst = 0.0f;
+    for (const TubeSample& s : la) worst = std::max(worst, lineDistance(lb, s.position));
+    for (const TubeSample& s : lb) worst = std::max(worst, lineDistance(la, s.position));
+    return worst;
+}
+
+float curveLength(const std::vector<TubePoint>& p) {
+    TubeShape s;
+    s.points = p;
+    const std::vector<TubeSample> line = tubeCenterline(s, 0.005f);
+    float len = 0.0f;
+    for (size_t i = 1; i < line.size(); ++i) len += glm::distance(line[i - 1].position, line[i].position);
+    return len;
+}
+
+std::vector<TubePoint> wave() {
+    return {{vec3(0, 0, 0), 0.05f}, {vec3(1, 0.8f, 0), 0.05f}, {vec3(2, -0.6f, 0.3f), 0.05f}, {vec3(3, 0.5f, 0), 0.05f}, {vec3(4, 0, 0), 0.05f}};
+}
+
+} // namespace
+
+TEST(tube_handles_auto_ones_are_the_smooth_curve_itself) {
+    const std::vector<TubePoint> p = wave();
+    std::vector<TubePoint> dragged = p;
+    // Every handle written out as it already is: the curve may not move.
+    for (size_t i = 0; i < p.size(); ++i) {
+        CHECK(tubeHandles(p, int(i), dragged[i].hin, dragged[i].hout));
+        dragged[i].handles = true;
+    }
+    CHECK(curveDeviation(p, dragged) < 1e-3f);
+}
+
+TEST(tube_handles_dragging_one_bends_the_curve_and_keeps_the_other_in_line) {
+    std::vector<TubePoint> p = wave();
+    CHECK(tubeSetHandle(p, 2, true, vec3(0, 0.6f, 0)));
+    vec3 in, out;
+    CHECK(tubeHandles(p, 2, in, out));
+    CHECK(glm::distance(out, vec3(0, 0.6f, 0)) < 1e-6f);
+    CHECK(glm::length(glm::normalize(in) + glm::normalize(out)) < 1e-5f); // in line
+    TubeShape s;
+    s.points = p;
+    const std::vector<TubeSample> line = tubeCenterline(s, 0.005f);
+    for (const TubePoint& q : p) CHECK(lineDistance(line, q.position) < 1e-3f); // still through the points
+    CHECK(curveDeviation(p, wave()) > 0.05f);
+    // Only the two spans beside it changed: the first point's span is as before.
+    CHECK(lineDistance(line, vec3(0.0f)) < 1e-4f);
+    // A Sharp point's handles are independent.
+    std::vector<TubePoint> c = wave();
+    c[2].sharp = true;
+    vec3 before, unused;
+    CHECK(tubeHandles(c, 2, before, unused));
+    CHECK(tubeSetHandle(c, 2, true, vec3(0, 0.6f, 0)));
+    CHECK(tubeHandles(c, 2, in, out));
+    CHECK(glm::distance(in, before) < 1e-5f);
+    // Ends of an open curve have one handle.
+    CHECK(!tubeSetHandle(p, 0, false, vec3(1, 0, 0)));
+    CHECK(!tubeSetHandle(p, int(p.size()) - 1, true, vec3(1, 0, 0)));
+    tubeAutoHandles(p, {2});
+    CHECK(curveDeviation(p, wave()) < 1e-6f);
+}
+
+TEST(tube_handles_closed_loop_join_stays_smooth) {
+    std::vector<TubePoint> p{{vec3(1, 0, 0), 0.05f}, {vec3(0, 1, 0), 0.05f}, {vec3(-1, 0, 0), 0.05f}, {vec3(0, -1, 0), 0.05f}, {vec3(1, 0, 0), 0.05f}};
+    CHECK(tubeSetHandle(p, 0, true, vec3(0.3f, 0.5f, 0)));
+    vec3 in, out;
+    CHECK(tubeHandles(p, int(p.size()) - 1, in, out));
+    CHECK(glm::distance(out, vec3(0.3f, 0.5f, 0)) < 1e-6f);
+    CHECK(glm::length(glm::normalize(in) + glm::normalize(out)) < 1e-5f);
+}
+
+TEST(tube_resample_keeps_the_shape) {
+    std::vector<TubePoint> dragged = wave();
+    CHECK(tubeSetHandle(dragged, 1, true, vec3(0.9f, 0.4f, 0)));
+    CHECK(tubeSetHandle(dragged, 3, true, vec3(0.2f, -0.9f, 0)));
+    for (const std::vector<TubePoint>& src : {wave(), dragged}) {
+        const float len = curveLength(src);
+        for (const size_t n : {8u, 12u, 24u, 100u}) {
+            const std::vector<TubePoint> out = tubeResample(src, n);
+            CHECK(out.size() == n);
+            const float dev = curveDeviation(src, out);
+            std::printf("  resample %zu points: deviation %.5f (length %.3f)\n", n, dev, len);
+            CHECK(dev < (n < 12 ? 0.02f : 0.005f) * len);
+            // evenly spaced along the old line
+            const float step = len / float(n - 1);
+            for (size_t i = 1; i < out.size(); ++i) CHECK(glm::distance(out[i - 1].position, out[i].position) <= step * 1.02f);
+        }
+    }
+    // A polyline stays a polyline: no handles.
+    for (const TubePoint& q : tubeResample(wave(), 20, true)) CHECK(!q.handles);
+}
+
+TEST(tube_handles_are_saved_resampled_undone_and_split) {
+    Document doc;
+    doc.setMesh(makeIcosphere(3), "Sphere");
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,2 1,0.8,2 2,-0.6,2 3,0,2")}, {"curve", true}}).ok);
+    for (int i = 0; i < doc.partCount(); ++i)
+        if (!doc.partMesh(i).tube.empty()) doc.selectPart(i);
+    const std::vector<TubePoint> smooth = doc.mesh.tube.points;
+    CHECK(reg.execute(doc, "tube_handle", {{"index", 1.0}, {"side", std::string("out")}, {"position", std::string("1.2,1.6,2")}}).ok);
+    const std::vector<TubePoint> bent = doc.mesh.tube.points;
+    CHECK(bent[1].handles && curveDeviation(smooth, bent) > 0.05f);
+    // save / load
+    const TubeShape loaded = tubeFromJson(tubeToJson(doc.mesh.tube));
+    CHECK(loaded.points.size() == bent.size() && loaded.points[1].handles);
+    CHECK(glm::distance(loaded.points[1].hout, bent[1].hout) < 1e-5f);
+    // insert: the line stays where it is
+    CHECK(reg.execute(doc, "tube_insert_point", {{"index", 1.0}}).ok);
+    CHECK(curveDeviation(bent, doc.mesh.tube.points) < 2e-3f);
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.tube.points.size() == bent.size() && doc.mesh.tube.points[1].handles);
+    // auto
+    CHECK(reg.execute(doc, "tube_handle", {{"auto", true}}).ok);
+    for (const TubePoint& q : doc.mesh.tube.points) CHECK(!q.handles);
+    CHECK(!reg.execute(doc, "tube_handle", {{"index", 0.0}, {"side", std::string("in")}, {"position", std::string("0,0,0")}}).ok);
+}
+
+// Dragged handles go with their points into another space: a turned and scaled curve Part is followed (tube_repeat) and
+// carved (Tube Subtract) along the line it draws.
+TEST(tube_handles_invariant_repeat_follows_a_turned_scaled_curve) {
+    const glm::mat4 place = glm::scale(glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), vec3(0, 0, 1)), vec3(2.0f));
+    std::vector<vec3> made[2];
+    for (const bool baked : {false, true}) {
+        Document doc;
+        CommandRegistry reg;
+        Mesh bar = makeCube(2, 1.0f);
+        for (vec3& p : bar.positions) p *= vec3(0.6f, 0.2f, 0.2f);
+        bar.recomputeAllNormals();
+        doc.replaceActiveMesh(bar);
+        CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 1,0,0 2,0,0")}, {"radius", 0.05}, {"curve", true}}).ok);
+        doc.selectPart(1);
+        CHECK(reg.execute(doc, "tube_handle", {{"index", 1.0}, {"side", std::string("out")}, {"position", std::string("1.4,0.7,0")}}).ok);
+        if (baked) { // the same line with the placement written into the points
+            for (TubePoint& p : doc.mesh.tube.points) {
+                p.position = vec3(place * glm::vec4(p.position, 1.0f));
+                p.radius *= 2.0f;
+                p.hin = glm::mat3(place) * p.hin, p.hout = glm::mat3(place) * p.hout;
+            }
+            if (glm::length(doc.mesh.tube.up) > 0.0f) doc.mesh.tube.up = glm::normalize(glm::mat3(place) * doc.mesh.tube.up);
+        } else {
+            doc.parts[1].transform = place;
+        }
+        CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}}).ok);
+        made[baked] = doc.partMesh(doc.findPart(doc.parts[0].name + " Repeat")).positions;
+    }
+    CHECK(made[0].size() == made[1].size() && !made[0].empty());
+    size_t off = 0; // (counted, so a NaN position counts too)
+    for (size_t i = 0; i < std::min(made[0].size(), made[1].size()); ++i) off += !(glm::distance(made[0][i], made[1][i]) < 1e-4f);
+    CHECK(off == 0);
+}
+
+TEST(tube_handles_invariant_subtract_on_a_turned_scaled_part) {
+    const glm::mat4 place = glm::scale(glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), vec3(0, 1, 0)), vec3(2.0f));
+    TubeShape drawn; // in the scene: the sphere there has radius 2
+    drawn.points = {{vec3(-3, 2, 0), 0.3f}, {vec3(0, 2, 0), 0.3f}, {vec3(3, 2, 0), 0.3f}};
+    CHECK(tubeSetHandle(drawn.points, 1, true, vec3(1.0f, 0.0f, 0.9f)));
+    TubeShape inPart = drawn;
+    const glm::mat4 inv = glm::inverse(place);
+    for (TubePoint& p : inPart.points) {
+        p.position = vec3(inv * glm::vec4(p.position, 1.0f));
+        p.radius *= 0.5f;
+        p.hin = glm::mat3(inv) * p.hin, p.hout = glm::mat3(inv) * p.hout;
+    }
+    double volume[2];
+    for (const bool local : {false, true}) {
+        Document doc;
+        doc.mesh = makeIcosphere(4, 1.0f);
+        if (!local) doc.parts[size_t(doc.activePart)].transform = place;
+        const CommandResult r = tubeSubtract(doc, local ? inPart : drawn);
+        if (!r.ok) std::printf("  subtract %d: %s\n", int(local), r.message.c_str());
+        CHECK(r.ok);
+        volume[local] = meshVolume(doc.mesh);
+    }
+    CHECK(std::abs(volume[0] - volume[1]) < 1e-3);
+}
+
+TEST(tube_resample_2000_points_keeps_the_shape) {
+    const std::vector<TubePoint> out = tubeResample(wave(), 2000);
+    CHECK(out.size() == 2000);
+    CHECK(curveDeviation(wave(), out) < 0.005f * curveLength(wave()));
+}
+
 // ---- Thickness Set, Repeat Rotate X/Y/Z, low-poly quad bake (members' asks, Discord thread 1580087529435168869) ----
 
 TEST(tube_set_point_radius_sets_an_absolute_radius_for_several_points) {
