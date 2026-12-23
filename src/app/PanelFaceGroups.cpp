@@ -308,9 +308,9 @@ void App::drawVisibilitySection() {
     ui::ActionButton(*this, "visibility.grow_groups", ImVec2(half, 0), ui::Look::IconLabel);
     ImGui::SameLine();
     ui::ActionButton(*this, "visibility.shrink_groups", ImVec2(half, 0), ui::Look::IconLabel);
-    ui::ActionButton(*this, "visibility.hide_loop", ImVec2(half, 0), ui::Look::IconLabel);
-    ImGui::SameLine();
-    ui::ActionButton(*this, "visibility.show_loop", ImVec2(half, 0), ui::Look::IconLabel);
+    const float row = ImGui::GetContentRegionAvail().x; // one a row: at half width the longer languages left only the icon
+    ui::ActionButton(*this, "visibility.hide_loop", ImVec2(row, 0), ui::Look::IconLabel);
+    ui::ActionButton(*this, "visibility.show_loop", ImVec2(row, 0), ui::Look::IconLabel);
     ImGui::BeginDisabled(!doc_.mesh.hasHidden());
     ui::ActionButton(*this, "visibility.show_all", ImVec2(half, 0));
     ImGui::EndDisabled();
