@@ -36,3 +36,18 @@ shot import-touch-1366x1024
 touch_tap "Keep real size##importfit"
 wait 0.3
 expect_value import_offer == 0
+
+# A phone upright.
+window_size 390 844
+wait 0.5
+run new_sphere subdivisions=4
+choose_file append data/import_print.stl
+wait 1
+expect_value import_offer == 1
+shot import-touch-390x844
+touch_tap "Keep real size##importfit"
+wait 0.3
+expect_value import_offer == 0
+touch_tap "Close##importfit"
+wait 0.3
+expect_value import_put_away == 0
