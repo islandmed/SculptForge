@@ -531,7 +531,7 @@ TEST(noise_through_uvs_one_long_cut_among_fine_ones) {
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     std::printf("  20,000 short cuts and one long one: %.3f s\n", seconds);
     CHECK(bridge.ok());
-    CHECK(seconds < 2.0);
+    CHECK(seconds < timeLimit(1.0));
 
     const auto pattern = [](const glm::vec2& q) { return 0.5f + 0.5f * std::sin(40.0f * q.x) * std::cos(31.0f * q.y); };
     float across = 0.0f, raw = 0.0f;
