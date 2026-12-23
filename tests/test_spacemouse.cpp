@@ -311,6 +311,31 @@ TEST(spacemouse_full_push_held_still_keeps_moving) {
     }
 }
 
+// Older models report the slide and the twist apart: a slide that was let go without a report stays gone when the cap is twisted.
+TEST(spacemouse_twist_does_not_bring_back_a_slide_that_was_let_go) {
+    Replay r;
+    r.frames(axes(0.6f, 0, 0, 0, 0, 0), kSpaceMouseReportTimeout + 0.1f);
+    CHECK(r.watch.latched());
+    for (int i = 0; i < 60; ++i) {
+        const SpaceMouseMotion m = r.frame(axes(0.6f, 0, 0, 0, 0, 0.3f + 0.002f * float(i % 5)));
+        CHECK(m.panX == 0.0f);
+        CHECK(m.spin != 0.0f);
+    }
+    CHECK(r.frame(axes(0.5f, 0, 0, 0, 0, 0.3f)).panX > 0.0f); // the slide reports again: it counts again
+}
+
+// One long hitch (a remesh) while the hand holds the cap: the same values before and after it are no release. Frames that stay
+// slow still find one.
+TEST(spacemouse_one_long_frame_is_no_release) {
+    const std::array<float, kSmAxes> hold = axes(0.5f, 0, 0, 0, 0, 0);
+    SpaceMouseReportWatch w;
+    w.update(hold, 1.0f / 60.0f, true);
+    CHECK(w.update(hold, 2.0f, true) == hold);
+    CHECK(!w.latched());
+    for (int i = 0; i < 4; ++i) w.update(hold, 0.5f, true);
+    CHECK(w.latched());
+}
+
 TEST(spacemouse_split_report_ids) {
     // Older models send the move on report 1 and the turn on report 2. SDL merges them into one axis set; the
     // reports arrive at different moments. One report's axes unchanged while the other's keep changing is a live cap.

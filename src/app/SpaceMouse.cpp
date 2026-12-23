@@ -170,6 +170,7 @@ void App::updateSpaceMouse(float dt) {
     // while idle wakes on the axis event: the cap has only just left the centre).
     spaceMouseQuiet_ = std::min(spaceMouseQuiet_ + std::max(dt, 0.0f), 1e9f);
     spaceMouseReadNs_ = SDL_GetTicksNS();
+    const float sinceLast = dt; // (the let-go watch wants the real time, also for the frames below)
     if (!spaceMouseMoving_) dt = std::min(dt, 1.0f / 60.0f);
     spaceMouseMoving_ = spaceMousePushed_ = false;
     if (!spaceMouse_) {
@@ -189,7 +190,7 @@ void App::updateSpaceMouse(float dt) {
     const std::array<float, kSmAxes> raw = readAxes(spaceMouse_);
     for (float v : raw) spaceMouseReported_ = spaceMouseReported_ || v != 0.0f;
     // What the device last said, unless it has said nothing at all for so long that the cap must have been let go.
-    spaceMouseAxes_ = spaceMouseWatch_.update(raw, dt, s.releaseTimeout);
+    spaceMouseAxes_ = spaceMouseWatch_.update(raw, sinceLast, s.releaseTimeout);
     if (spaceMouseStirred(spaceMouseAxes_, s)) spaceMouseQuiet_ = 0.0f;
     const SpaceMouseMotion m = spaceMouseMotion(spaceMouseAxes_, dt, s);
     spaceMousePushed_ = m.any();

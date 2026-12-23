@@ -113,18 +113,28 @@ bool atItsStop(const std::array<float, kSmAxes>& axes) {
 
 std::array<float, kSmAxes> SpaceMouseReportWatch::update(const std::array<float, kSmAxes>& axes, float dt, bool timeoutOn) {
     if (axes != last_) {
+        for (int i = 0; i < kSmAxes; ++i)
+            if (axes[i] != last_[i]) gone_[i] = false; // (this axis reports again; one that was let go and stands still stays let go)
         last_ = axes;
         still_ = 0.0f;
     } else if (dt > 0.0f && std::isfinite(dt)) {
-        still_ = std::min(still_ + dt, 1e6f);
+        still_ = std::min(still_ + std::min(dt, kSpaceMouseStillStep), 1e6f);
     }
-    latched_ = timeoutOn && still_ > kSpaceMouseReportTimeout && !atItsStop(axes) && axes != std::array<float, kSmAxes>{};
-    return latched_ ? std::array<float, kSmAxes>{} : axes;
+    if (!timeoutOn) gone_ = {};
+    else if (still_ > kSpaceMouseReportTimeout && !atItsStop(peek(axes, true)))
+        for (int i = 0; i < kSmAxes; ++i) gone_[i] = axes[i] != 0.0f;
+    return peek(axes, timeoutOn);
 }
 
 std::array<float, kSmAxes> SpaceMouseReportWatch::peek(const std::array<float, kSmAxes>& axes, bool timeoutOn) const {
-    if (timeoutOn && axes == last_ && still_ > kSpaceMouseReportTimeout && !atItsStop(axes)) return {};
-    return axes;
+    std::array<float, kSmAxes> out = axes;
+    for (int i = 0; i < kSmAxes; ++i)
+        if (timeoutOn && gone_[i] && axes[i] == last_[i]) out[i] = 0.0f;
+    return out;
+}
+
+bool SpaceMouseReportWatch::latched() const {
+    return std::any_of(gone_.begin(), gone_.end(), [](bool g) { return g; });
 }
 
 float spaceMouseDeadZone(float value, float deadZone) {
