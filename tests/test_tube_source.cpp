@@ -571,7 +571,7 @@ TEST(tube_source_invariant_an_idle_refresh_does_not_read_the_mesh) {
     CHECK(doc.mesh.positions == edited);
 }
 
-// Invariant: a sculpt, a paint stroke, a mask and a face-group change each end the following.
+// Invariant: a sculpt, paint, a mask and a face-group change each end the following.
 TEST(tube_source_invariant_every_hand_edit_ends_the_follow) {
     struct Edit {
         const char* name;
@@ -579,7 +579,7 @@ TEST(tube_source_invariant_every_hand_edit_ends_the_follow) {
     };
     const Edit edits[] = {
         {"stroke", {{"points", std::string("0,0,0.1")}, {"radius", 0.15}}},
-        {"stroke", {{"points", std::string("0,0,0.1")}, {"radius", 0.15}, {"brush", std::string("Paint")}}},
+        {"paint_fill", {}}, // (paint: its own history step, like a paint stroke)
         {"mask_all", {}},
         {"facegroup_by_connectivity", {}},
     };
