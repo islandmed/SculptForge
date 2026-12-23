@@ -4,3 +4,4 @@
 # A real failure is never retried away silently: run.py's one rerun is logged in tests/flaky.md, and the entry stays there.
 # A last field (match) narrows it to one case: every FAIL line must hold it, so another seed of the same test blocks.
 # name                     | owner   | until      | task                      | why | match
+os_video_encoder_mac       | half-runs | 2026-12-29 | fix/mac-encoder-dead-driver | crashes on a hosted Mac whose virtual graphics driver is gone (12-22, twice); goes once the test can tell that from a broken encoder

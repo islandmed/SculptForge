@@ -4687,6 +4687,10 @@ constexpr Entry kRussian[] = {
      "rolling the cap does nothing.",
      "Модель остается вертикальной: вращение поворачивает ее вокруг глобальной вертикальной оси, "
      "наклон направляет взгляд выше или ниже, а крен колпачка ничего не делает."},
+    {"Stop when the cap stops reporting",
+     "Останавливать, когда колпачок перестаёт сообщать"},
+    {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
+     "Некоторые старые модели никогда не сообщают, что колпачок отпущен, и вид продолжал бы двигаться с последней скоростью. Вкл.: колпачок, который совсем не менялся треть секунды, считается отпущенным. Выкл.: последнее сообщение действует всегда."},
     {"Hold during strokes", "Блокировать во время мазков"},
     {"While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so a hand "
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",

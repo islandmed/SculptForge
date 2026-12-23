@@ -4871,6 +4871,10 @@ constexpr Entry kFrench[] = {
      "rolling the cap does nothing.",
      "Le modèle reste vertical: le tourner le fait pivoter autour de l'axe vertical du monde, "
      "l'incliner permet de regarder au-dessus ou en dessous, et faire rouler le capuchon ne fait rien."},
+    {"Stop when the cap stops reporting",
+     "Arrêter quand le capuchon ne signale plus rien"},
+    {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
+     "Certains anciens modèles ne signalent jamais que le capuchon a été relâché : la vue continuerait à dériver à la dernière vitesse. Activé : un capuchon qui n'a pas changé du tout pendant un tiers de seconde est considéré comme relâché. Désactivé : le dernier signal reste toujours valable."},
     {"Hold during strokes", "Bloquer pendant les traits"},
     {"While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so a hand "
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",

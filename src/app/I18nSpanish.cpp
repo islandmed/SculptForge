@@ -4379,6 +4379,10 @@ constexpr Entry kSpanish[] = {
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",
      "Mientras esculpes, pintas o enmascaras, el SpaceMouse no toca la vista y sus botones no hacen nada, así una "
      "mano apoyada en el capuchón nunca mueve el modelo bajo el lápiz. Desactivado: la vista gira en mitad del trazo."},
+    {"Stop when the cap stops reporting",
+     "Parar cuando el capuchón deja de informar"},
+    {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
+     "Algunos modelos antiguos nunca informan de que se soltó el capuchón, así que la vista seguiría moviéndose a la última velocidad. Activado: un capuchón que no ha cambiado en absoluto durante un tercio de segundo cuenta como soltado. Desactivado: se confía siempre en el último informe."},
     {"Only the direction you push the most moves the view: a twist doesn't also pan a little.",
      "Solo mueve la vista la dirección en la que más empujas: un giro no desplaza también un poco."},
     {"Move the view the other way for this push or turn of the cap.",
