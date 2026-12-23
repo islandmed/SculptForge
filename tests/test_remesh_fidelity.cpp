@@ -280,7 +280,7 @@ TEST(remesh_invariant_carries_attributes) {
         m.facegroups[t] = c.z > 0.0f ? 2u : 1u;
     }
     std::string err;
-    const Mesh r = voxelRemesh(m, 100, &err);
+    const Mesh r = voxelRemesh(m, 100, &err, {}, false, true); // Keep Face Groups
     CHECK_MSG(r.triangleCount() > 0, err);
     CHECK(r.facegroups.size() == r.triangles.size());
     CHECK(r.mask.size() == r.positions.size() && r.colors.size() == r.positions.size());

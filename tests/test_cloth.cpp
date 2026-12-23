@@ -4,6 +4,7 @@
 // Cloth solver (core/Cloth.h): edge lengths kept under gravity, energy, contact with a collider, rest, seams,
 // determinism across thread counts, presets, bad setups.
 #include "TestHarness.h"
+#include "GeomInvariants.h"
 
 #include "core/Cloth.h"
 #include "core/Commands.h"
@@ -19,6 +20,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
+#include <map>
+#include <string>
 #include <vector>
 
 using namespace sf;
@@ -89,6 +93,121 @@ TEST(cloth_hanging_sheet_keeps_its_length) {
     const glm::vec3 farCorner = sim.positions()[size_t(res) * (res + 1) + res];
     CHECK(farCorner.y < -0.8f);              // hanging nearly straight down
     for (int i = 0; i <= res; ++i) CHECK(sim.positions()[i] == s.positions[i]); // held edge never moved
+}
+
+namespace {
+
+// A 1 m sheet held along one edge, hung for 240 frames: it hangs below y = 0 in the XY plane, its face toward +-Z.
+void hangSheet(ClothSim& sim, ClothSetup& s, int res) {
+    s = sheet(res, 1.0f, 0.0f);
+    s.pin.assign(s.positions.size(), 0.0f);
+    for (int i = 0; i <= res; ++i) s.pin[i] = 1.0f; // (row j = 0)
+    CHECK(sim.init(s, fabricPreset(FabricPreset::Cotton)));
+    for (int f = 0; f < 240; ++f) sim.step();
+}
+
+// The worst stretch over all edges, |l - rest| / rest where l > rest (compression buckles into folds by design and
+// is not a failure).
+float tensionStrain(const ClothSim& sim) {
+    float worst = 0.0f;
+    for (const ClothSim::Edge& e : sim.stretchEdges())
+        if (e.rest > 1e-9f) worst = std::max(worst, (glm::length(sim.positions()[e.a] - sim.positions()[e.b]) - e.rest) / e.rest);
+    return worst;
+}
+
+// The mean position of the free (last) row.
+glm::vec3 bottomRowMean(const ClothSim& sim, int res) {
+    glm::vec3 m(0.0f);
+    for (int i = 0; i <= res; ++i) m += sim.positions()[size_t(res) * (res + 1) + i];
+    return m / float(res + 1);
+}
+
+} // namespace
+
+TEST(cloth_wind_blows_the_face_and_streams_the_edge) {
+    // The hung sheet faces +-Z. A 6 m/s wind on its face swings it straight out and up toward where the wind blows
+    // (a sail), and settles there with its edges within a few percent of rest (folds compress freely). The same wind
+    // along the held edge (edge-on, +X) finds no face at first, but a sheet edge-on to wind is unstable (a flag, a
+    // curtain with the wind along its rod): it turns, catches the wind and streams along it, flapping, so it is
+    // carried along the wind (never against it) and keeps some stretch while it flaps. The held edge never moves.
+    const int res = 20;
+    glm::vec3 blown[2];
+    for (int k = 0; k < 2; ++k) {
+        ClothSim sim;
+        ClothSetup s;
+        hangSheet(sim, s, res);
+        const glm::vec3 before = bottomRowMean(sim, res);
+        ClothSettings set;
+        set.wind = k == 0 ? glm::vec3(0.0f, 0.0f, 6.0f) : glm::vec3(6.0f, 0.0f, 0.0f);
+        sim.setSettings(set);
+        float worstStretch = 0.0f, lateStretch = 0.0f;
+        for (int f = 0; f < 300; ++f) {
+            sim.step();
+            worstStretch = std::max(worstStretch, tensionStrain(sim));
+            if (f >= 240) lateStretch = std::max(lateStretch, tensionStrain(sim));
+        }
+        blown[k] = bottomRowMean(sim, res) - before;
+        std::printf("  wind %s: the free edge moved (%.3f, %.3f, %.3f), worst stretch %.4f (last 60 frames %.4f), max speed %.3f m/s\n",
+                    k == 0 ? "on the face" : "edge-on", blown[k].x, blown[k].y, blown[k].z, worstStretch, lateStretch, sim.maxSpeed());
+        CHECK(lateStretch < (k == 0 ? 0.06f : 0.2f)); // (the snap as the wind takes hold is over; the flapping sheet keeps some)
+        for (int i = 0; i <= res; ++i) CHECK(sim.positions()[i] == s.positions[i]);
+    }
+    CHECK(blown[0].z > 0.5f);            // swung out well past 30 degrees
+    CHECK(blown[0].y > 0.2f);            // and so risen
+    CHECK(std::abs(blown[0].x) < 0.05f); // straight along the wind
+    CHECK(blown[1].x > 0.1f);            // edge-on: streams along the wind
+    CHECK(blown[1].y > 0.0f);            // lifted, not dropped
+}
+
+TEST(cloth_wind_gusts_keep_moving_and_repeat) {
+    // Gusts: the sheet keeps moving (it never rests, so Drape runs until Keep), with the same positions on every run
+    // and thread count (the gust field is a function of place and time, nothing random; self-collision on, as the
+    // panel runs windy drapes). A steady wind holds the
+    // sheet in a blown pose; its folds may keep fluttering (a flag in a steady wind does), but slowly next to the
+    // wind, so Drape ends it at its frame cap with the pose.
+    const int res = 16;
+    std::vector<glm::vec3> runs[3];
+    for (int k = 0; k < 3; ++k) {
+        ThreadPool::shared().setSerial(k == 1);
+        ClothSim sim;
+        ClothSetup s;
+        hangSheet(sim, s, res);
+        ClothSettings set;
+        set.wind = glm::vec3(0.0f, 0.0f, 4.0f);
+        set.turbulence = 0.6f;
+        set.selfDistance = 0.5f / float(res);
+        sim.setSettings(set);
+        float slowest = 1e9f;
+        for (int f = 0; f < 300; ++f) {
+            sim.step();
+            if (f >= 240) slowest = std::min(slowest, sim.maxSpeed());
+        }
+        ThreadPool::shared().setSerial(false);
+        std::printf("  gusts run %d: %s, slowest of the last 60 frames %.3f m/s\n", k, sim.atRest() ? "at rest" : "moving", slowest);
+        CHECK(!sim.atRest());
+        CHECK(slowest > 0.02f);
+        runs[k] = sim.positions();
+    }
+    CHECK(runs[0] == runs[1]);
+    CHECK(runs[0] == runs[2]);
+    ClothSim sim;
+    ClothSetup s;
+    hangSheet(sim, s, res);
+    ClothSettings set;
+    set.wind = glm::vec3(0.0f, 0.0f, 4.0f);
+    sim.setSettings(set);
+    int frames = 0;
+    float fastestLate = 0.0f;
+    while (frames < 900 && sim.step()) {
+        ++frames;
+        if (frames > 600) fastestLate = std::max(fastestLate, sim.maxSpeed());
+    }
+    const glm::vec3 free = bottomRowMean(sim, res);
+    std::printf("  steady wind: %s after %d frames, free edge at (%.3f, %.3f, %.3f), fastest frame after 600: %.3f m/s\n",
+                sim.atRest() ? "at rest" : "moving", frames, free.x, free.y, free.z, fastestLate);
+    CHECK(free.z > 0.3f);
+    CHECK(free.y > -0.9f);
+    CHECK(fastestLate < 4.0f); // (under the wind's own speed: flutter, not flight)
 }
 
 TEST(cloth_drapes_over_a_sphere_and_rests) {
@@ -569,6 +688,134 @@ TEST(cloth_brush_mask_holds) {
     CHECK(freeMoved);
 }
 
+namespace {
+
+// A Cloth drag on a unit icosphere along the arc `from` -> `to` (dabs 0.015 apart), brush radius 0.15; `prep` may change
+// the document first (a mask, an uneven mesh).
+Document clothArc(glm::vec3 from, glm::vec3 to, Symmetry sym, const std::function<void(Document&)>& prep = {}) {
+    Document d = makeDoc(makeIcosphere(6, 1.0f));
+    if (prep) prep(d);
+    d.sculptor.beginStroke(d.mesh, "Cloth");
+    glm::vec3 prev = glm::normalize(from);
+    for (int i = 0; i < 24; ++i) {
+        const glm::vec3 c = glm::normalize(glm::mix(from, to, float(i) / 23.0f));
+        DabParams p;
+        p.center = c;
+        p.viewDir = -c;
+        p.radius = 0.15f;
+        p.strength = 0.5f;
+        p.strokeDelta = i == 0 ? glm::vec3(0.0f) : c - prev;
+        prev = c;
+        d.sculptor.dab(d.mesh, d.bvh, BrushType::Cloth, p, sym);
+    }
+    d.undo.push(d.sculptor.endStroke());
+    return d;
+}
+
+bool allFinite(const Mesh& m) {
+    for (const glm::vec3& q : m.positions)
+        if (!std::isfinite(q.x) || !std::isfinite(q.y) || !std::isfinite(q.z)) return false;
+    return true;
+}
+
+} // namespace
+
+TEST(cloth_brush_symmetry_off_checksum) {
+    // With no symmetry a Cloth stroke runs exactly as before the symmetry averaging existed (no partner map, no
+    // averaging, no speck pass). The positions' hash is printed; SF_CLOTH_SUM_EXPECT=<hash> (from a run of the base
+    // build, same machine) must match it bit for bit.
+    const Document d = clothArc(glm::vec3(0.2f, 0.0f, 0.98f), glm::vec3(0.55f, 0.0f, 0.83f), Symmetry{false, false, false});
+    uint64_t h = 1469598103934665603ull;
+    for (const glm::vec3& q : d.mesh.positions)
+        for (int k = 0; k < 3; ++k) {
+            uint32_t bits;
+            std::memcpy(&bits, &q[k], 4);
+            h = (h ^ bits) * 1099511628211ull;
+        }
+    char text[32];
+    std::snprintf(text, sizeof text, "%016llx", static_cast<unsigned long long>(h));
+    std::printf("  cloth stroke, symmetry off: position hash %s\n", text);
+    if (const char* expect = std::getenv("SF_CLOTH_SUM_EXPECT")) CHECK(std::string(expect) == text);
+}
+
+TEST(cloth_brush_symmetry_partner_edge_cases) {
+    // The partner map: a vertex on the mirror plane is its own partner (averaged with its mirror image: it stays on the
+    // plane), mirror and radial copies together run, a masked half never moves nor pulls its free partners, and a mesh
+    // that is not symmetric (no partners) just runs as before. None of them crashes or produces a NaN.
+    const float edge = geom::meanEdge(makeIcosphere(6, 1.0f));
+    const std::vector<uint32_t> map = geom::mirrorMapX(makeIcosphere(6, 1.0f));
+
+    // On the plane: a stroke across x = 0.
+    {
+        const Document d = clothArc(glm::vec3(-0.15f, 0.2f, 0.97f), glm::vec3(0.3f, 0.2f, 0.93f), Symmetry{true, false, false});
+        const Mesh ref = makeIcosphere(6, 1.0f);
+        float offPlane = 0.0f;
+        for (uint32_t v = 0; v < ref.vertexCount(); ++v)
+            if (std::abs(ref.positions[v].x) < 1e-6f) offPlane = std::max(offPlane, std::abs(d.mesh.positions[v].x));
+        const float sym = geom::symmetryError(d.mesh, map);
+        std::printf("  plane: vertices on x = 0 end %.2g off it; mirror error %.2g (%.3f edges)\n", offPlane, sym, sym / edge);
+        CHECK(allFinite(d.mesh));
+        CHECK(offPlane < 1e-5f);
+        CHECK(sym < 1e-4f);
+    }
+    // X and Y mirrors together (four copies).
+    {
+        Symmetry sym{true, true, false};
+        const Document d = clothArc(glm::vec3(0.4f, 0.3f, 0.86f), glm::vec3(0.55f, 0.35f, 0.75f), sym);
+        const float err = geom::symmetryError(d.mesh, map);
+        std::printf("  X + Y: mirror error %.2g (%.3f edges)\n", err, err / edge);
+        CHECK(allFinite(d.mesh));
+        CHECK(err < 1e-4f);
+    }
+    // Radial copies (4 around Y), with and without the X mirror.
+    for (int mirror = 0; mirror < 2; ++mirror) {
+        Symmetry sym{mirror != 0, false, false};
+        sym.radialEnabled = true, sym.radial = 4, sym.radialAxis = 1;
+        const Document d = clothArc(glm::vec3(0.4f, 0.3f, 0.86f), glm::vec3(0.55f, 0.35f, 0.75f), sym);
+        const Mesh ref = makeIcosphere(6, 1.0f);
+        float moved = 0.0f;
+        for (uint32_t v = 0; v < ref.vertexCount(); ++v) moved = std::max(moved, glm::distance(d.mesh.positions[v], ref.positions[v]));
+        std::printf("  radial 4%s: moved %.4f\n", mirror ? " + X" : "", moved);
+        CHECK(allFinite(d.mesh));
+        CHECK(moved > 0.1f * edge);
+    }
+    // A masked half: the copy on the masked side asks for nothing, and nothing there moves.
+    {
+        std::vector<glm::vec3> before;
+        const Document d = clothArc(glm::vec3(0.3f, 0.3f, 0.9f), glm::vec3(0.5f, 0.3f, 0.8f), Symmetry{true, false, false}, [&](Document& x) {
+            x.mesh.ensureMask();
+            for (uint32_t v = 0; v < x.mesh.vertexCount(); ++v) x.mesh.mask[v] = x.mesh.positions[v].x < 0.0f ? 1.0f : 0.0f;
+            before = x.mesh.positions;
+        });
+        bool maskedMoved = false, freeMoved = false;
+        for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) {
+            if (d.mesh.mask[v] >= 1.0f && d.mesh.positions[v] != before[v]) maskedMoved = true;
+            if (d.mesh.mask[v] <= 0.0f && d.mesh.positions[v] != before[v]) freeMoved = true;
+        }
+        std::printf("  masked half: masked moved %d, free moved %d\n", int(maskedMoved), int(freeMoved));
+        CHECK(allFinite(d.mesh));
+        CHECK(!maskedMoved);
+        CHECK(freeMoved);
+    }
+    // A mesh that is not symmetric: one side roughened by a third of an edge, so most vertices have no partner.
+    {
+        const Document d = clothArc(glm::vec3(0.3f, 0.3f, 0.9f), glm::vec3(0.5f, 0.3f, 0.8f), Symmetry{true, false, false}, [&](Document& x) {
+            for (uint32_t v = 0; v < x.mesh.vertexCount(); ++v)
+                if (x.mesh.positions[v].x > 0.0f) {
+                    const float h = float((v * 2654435761u) % 1000u) / 1000.0f - 0.5f;
+                    x.mesh.positions[v] += x.mesh.normals[v] * (0.66f * edge * h);
+                }
+            x.bvh.build(x.mesh);
+        });
+        float moved = 0.0f;
+        const Mesh ref = makeIcosphere(6, 1.0f);
+        for (uint32_t v = 0; v < ref.vertexCount(); ++v) moved = std::max(moved, glm::distance(d.mesh.positions[v], ref.positions[v]));
+        std::printf("  uneven mesh: moved %.4f\n", moved);
+        CHECK(allFinite(d.mesh));
+        CHECK(moved > 0.1f * edge);
+    }
+}
+
 TEST(cloth_brush_settle_drapes_down_and_collides) {
     // Settle over a ball: the sheet sags under gravity but stays outside the collider Part.
     Document d = makeDoc(makePlane(60, 1.0f));
@@ -826,6 +1073,72 @@ TEST(cloth_drape_command_rests_on_the_other_parts) {
     CHECK(d.mesh.positions == before);
 }
 
+TEST(cloth_drape_command_wind_blows_the_sheet_downwind) {
+    // A 3 m/s wind toward +X (heading 90): the sheet ends up downwind of where it fell without one, and never inside
+    // the ball. No wind, heading or gusts given: as before.
+    Document d = drapeDoc();
+    const std::vector<glm::vec3> before = d.mesh.positions;
+    CHECK(runCommand(d, "cloth_drape", {{"fabric", std::string("cotton")}, {"frames", 240.0}}).ok);
+    glm::vec3 still(0.0f);
+    for (const glm::vec3& q : d.mesh.positions) still += q;
+    still /= float(d.mesh.positions.size());
+    d.undo.undo(d.mesh, d.bvh);
+    CHECK(d.mesh.positions == before);
+    const CommandResult r = runCommand(d, "cloth_drape", {{"fabric", std::string("cotton")}, {"frames", 240.0}, {"wind", 3.0},
+                                                          {"heading", 90.0}, {"gusts", 0.3}});
+    std::printf("  %s\n", r.message.c_str());
+    CHECK(r.ok);
+    glm::vec3 windy(0.0f);
+    float closest = 1e9f;
+    for (const glm::vec3& q : d.mesh.positions) windy += q, closest = std::min(closest, glm::length(q));
+    windy /= float(d.mesh.positions.size());
+    std::printf("  mean without wind (%.3f, %.3f, %.3f), with (%.3f, %.3f, %.3f), closest to the ball's centre %.3f\n", still.x,
+                still.y, still.z, windy.x, windy.y, windy.z, closest);
+    CHECK(windy.x > still.x + 0.1f);
+    CHECK(std::abs(windy.z - still.z) < 0.1f);
+    CHECK(closest > 0.297f);
+}
+
+TEST(cloth_drape_wind_invariants) {
+    // What wind promises on a dense curved scene (the sheet over the ball, a masked strip along one edge as pins, the
+    // wind blowing the sheet over the ball): pinned vertices never move, bit for bit; no vertex ends inside the ball;
+    // every position stays finite; and at a wind that makes flags fly (8 m/s, steady) no edge stretches beyond a few
+    // percent once it has settled. The first three also at the panel's hardest wind, 20 m/s with full gusts.
+    for (const float wind : {8.0f, 20.0f}) {
+        Document d = drapeDoc();
+        d.mesh.ensureMask();
+        std::vector<uint32_t> pinned;
+        for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) {
+            const bool pin = d.mesh.positions[v].z < -0.4f; // (a strip along the -Z edge, off the ball)
+            d.mesh.mask[v] = pin ? 1.0f : 0.0f;
+            if (pin) pinned.push_back(v);
+        }
+        const std::vector<glm::vec3> before = d.mesh.positions;
+        std::vector<std::pair<uint32_t, uint32_t>> edges;
+        std::vector<float> rest;
+        for (const glm::uvec3& t : d.mesh.triangles)
+            for (int k = 0; k < 3; ++k) {
+                const uint32_t a = t[k], b = t[(k + 1) % 3];
+                if (a < b) edges.push_back({a, b}), rest.push_back(glm::length(before[a] - before[b]));
+            }
+        const CommandResult r = runCommand(d, "cloth_drape", {{"fabric", std::string("cotton")}, {"frames", 300.0}, {"wind", double(wind)},
+                                                              {"heading", 180.0}, {"gusts", wind > 8.0f ? 1.0 : 0.0}});
+        CHECK(r.ok);
+        CHECK(allFinite(d.mesh));
+        size_t movedPins = 0;
+        for (const uint32_t v : pinned) movedPins += d.mesh.positions[v] != before[v] ? 1 : 0;
+        float closest = 1e9f, stretch = 0.0f;
+        for (const glm::vec3& q : d.mesh.positions) closest = std::min(closest, glm::length(q));
+        for (size_t e = 0; e < edges.size(); ++e)
+            stretch = std::max(stretch, (glm::length(d.mesh.positions[edges[e].first] - d.mesh.positions[edges[e].second]) - rest[e]) / rest[e]);
+        std::printf("  wind %.0f m/s: %s; pinned vertices moved %zu of %zu, closest to the ball's centre %.3f, worst edge stretch %.3f\n",
+                    wind, r.message.c_str(), movedPins, pinned.size(), closest, stretch);
+        CHECK(movedPins == 0);
+        CHECK(closest > 0.297f);
+        if (wind <= 8.0f) CHECK(stretch < 0.08f);
+    }
+}
+
 TEST(cloth_drape_scale_is_real_size) {
     // The same scene modelled twice as big drapes the same with scale=2 (units per metre).
     Document a = drapeDoc(1.0f), b = drapeDoc(2.0f);
@@ -859,7 +1172,8 @@ TEST(cloth_drape_collides_where_a_moved_part_is_shown) {
 TEST(cloth_ab_strokes_on_icospheres) {
     // Stroke timings per mode: icospheres of subdivision 6, 8 and 9
     // (41K, 655K, 2.6M vertices, radius 1), seen from the front, one 24-dab stroke along +x (x 0.2 -> 0.545), brush
-    // radius 0.15, per mode: the stroke's time, ms per dab and the undo's time. SF_CLOTH_AB=1 (SF_CLOTH_AB_SUBS=6,8).
+    // radius 0.15, per mode: the stroke's time, ms per dab and the undo's time. SF_CLOTH_AB=1 (SF_CLOTH_AB_SUBS=6,8;
+    // SF_CLOTH_AB_SYM=1: X symmetry on; SF_CLOTH_AB_DRAG=1: only the Drag row).
     const char* on = std::getenv("SF_CLOTH_AB");
     if (!on) return;
     const char* subsEnv = std::getenv("SF_CLOTH_AB_SUBS");
@@ -872,7 +1186,7 @@ TEST(cloth_ab_strokes_on_icospheres) {
     auto ms = [](clock::time_point a, clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
     for (int sub : subs) {
         Document d = makeDoc(makeIcosphere(sub, 1.0f));
-        for (int variant = 0; variant < 7; ++variant) {
+        for (int variant = 0; variant < (std::getenv("SF_CLOTH_AB_DRAG") ? 1 : 7); ++variant) {
             // (the six modes, then Drag without self-collision)
             const ClothBrushMode mode = variant < 6 ? modes[variant] : ClothBrushMode::Drag;
             d.sculptor.cloth.mode = mode;
@@ -881,6 +1195,7 @@ TEST(cloth_ab_strokes_on_icospheres) {
             const auto t0 = clock::now();
             d.sculptor.beginStroke(d.mesh, "Cloth");
             double worst = 0.0;
+            std::vector<double> dabMs;
             for (int i = 0; i < 24; ++i) {
                 const float x = 0.2f + 0.015f * float(i);
                 DabParams p;
@@ -890,9 +1205,11 @@ TEST(cloth_ab_strokes_on_icospheres) {
                 p.strength = 0.5f;
                 p.strokeDelta = i == 0 ? glm::vec3(0.0f) : glm::vec3(0.015f, 0.0f, 0.0f);
                 const auto a = clock::now();
-                d.sculptor.dab(d.mesh, d.bvh, BrushType::Cloth, p, Symmetry{false, false, false});
-                worst = std::max(worst, ms(a, clock::now()));
+                d.sculptor.dab(d.mesh, d.bvh, BrushType::Cloth, p, Symmetry{std::getenv("SF_CLOTH_AB_SYM") != nullptr, false, false});
+                dabMs.push_back(ms(a, clock::now()));
+                worst = std::max(worst, dabMs.back());
             }
+            std::sort(dabMs.begin(), dabMs.end());
             d.undo.push(d.sculptor.endStroke());
             const double stroke = ms(t0, clock::now());
             float out = 0.0f;
@@ -901,9 +1218,9 @@ TEST(cloth_ab_strokes_on_icospheres) {
             d.undo.undo(d.mesh, d.bvh);
             const double undo = ms(u, clock::now());
             const SculptTimings& t = d.sculptor.timings;
-            std::printf("AB sub %d verts %u mode %s stroke_ms %.1f ms_per_dab %.2f slowest_dab_ms %.2f region %zu "
+            std::printf("AB sub %d verts %u mode %s stroke_ms %.1f ms_per_dab %.2f p50_dab_ms %.2f slowest_dab_ms %.2f region %zu "
                         "moved_out %.4f undo_ms %.1f | per dab: build %.2f solve %.2f other kernel %.2f writeback %.2f\n",
-                        sub, d.mesh.vertexCount(), variant < 6 ? clothModeName(mode) : "drag-noself", stroke, stroke / 24.0, worst,
+                        sub, d.mesh.vertexCount(), variant < 6 ? clothModeName(mode) : "drag-noself", stroke, stroke / 24.0, dabMs[dabMs.size() / 2], worst,
                         d.sculptor.clothRegion(), out, undo, t.clothBuildMs / 24.0, t.clothSolveMs / 24.0,
                         (t.kernelMs - t.clothSolveMs) / 24.0, t.normalsMs / 24.0);
         }
@@ -947,6 +1264,20 @@ TEST(cloth_bench_drape_and_brush_on_a_dense_body) {
     const double total = ms(t0, t2) / 1000.0;
     std::printf("  bench drape: colliders %.0f ms, %d frames (rested %d), total %.2f s, frame p50 %.1f ms, slowest %.1f ms\n",
                 ms(t0, t1), r.frames, int(r.rested), total, frames[frames.size() / 2], frames.back());
+    // The same drape in a gusty wind (normals every substep, the wind field every frame): the cost of wind per frame.
+    for (int windy = 0; windy < 2; ++windy) {
+        frames.clear();
+        DrapeOptions o = opt;
+        o.maxFrames = 300;
+        o.settings.wind = glm::vec3(0.0f, 0.0f, 5.0f);
+        o.settings.turbulence = windy ? 0.5f : 0.0f;
+        o.settings.selfDistance = 0.5f / 140.0f; // (as drapeSettings sets it in wind: half the sheet's edge)
+        last = clock::now();
+        const DrapeResult w = drapeToRest(s, colliders, fabricPreset(FabricPreset::Cotton), o);
+        std::sort(frames.begin(), frames.end());
+        std::printf("  bench drape wind 5 m/s%s: %d frames, frame p50 %.1f ms, slowest %.1f ms\n", windy ? " gusts 50%" : "",
+                    w.frames, frames[frames.size() / 2], frames.back());
+    }
     // The Cloth brush on the dense body: a 40-dab drag, 5 cm radius.
     Document d = makeDoc(Mesh(body));
     std::vector<double> dabs;
@@ -1106,4 +1437,272 @@ TEST(cloth_sleeve_started_in_a_bent_arm_leaves_it_outward) {
     }
     CHECK(worstInside == 0);
     CHECK(worstStretch < 2.0f); // (split across the forearm: x3)
+}
+
+namespace {
+
+// Where the folds run, in degrees from +Z toward +X, for a square grid sheet of `res` cells (vertex j * (res + 1) + i at
+// column i = X, row j = Z): the height field blurred over `blur` cells (the tooth-size ripples of one cell are no fold), its
+// structure tensor, and the direction the height changes least. A fold of any shape gives its own line.
+float gridRidgeAngle(const std::vector<glm::vec3>& x, int res, int blur = 3) {
+    const int n = res + 1;
+    std::vector<float> h(size_t(n) * size_t(n)), g(h.size());
+    for (size_t i = 0; i < h.size(); ++i) h[i] = x[i].y;
+    for (int j = 0; j < n; ++j)
+        for (int i = 0; i < n; ++i) {
+            float sum = 0.0f;
+            int count = 0;
+            for (int dj = -blur; dj <= blur; ++dj)
+                for (int di = -blur; di <= blur; ++di) {
+                    const int jj = j + dj, ii = i + di;
+                    if (jj < 0 || ii < 0 || jj >= n || ii >= n) continue;
+                    sum += h[size_t(jj * n + ii)], ++count;
+                }
+            g[size_t(j * n + i)] = sum / float(count);
+        }
+    double gxx = 0.0, gxz = 0.0, gzz = 0.0;
+    for (int j = 2 * blur; j + 2 * blur < n; ++j) // (away from the border, where the blur is lopsided)
+        for (int i = 2 * blur; i + 2 * blur < n; ++i) {
+            const float gx = g[size_t(j * n + i + 1)] - g[size_t(j * n + i - 1)], gz = g[size_t((j + 1) * n + i)] - g[size_t((j - 1) * n + i)];
+            gxx += double(gx) * gx, gxz += double(gx) * gz, gzz += double(gz) * gz;
+        }
+    const double major = 0.5 * std::atan2(2.0 * gxz, gxx - gzz); // the direction the height changes most, from +X toward +Z
+    double ridge = -major * 180.0 / 3.14159265358979;
+    while (ridge > 90.0) ridge -= 180.0;
+    while (ridge <= -90.0) ridge += 180.0;
+    return float(ridge);
+}
+
+// A flat cloth fixture (gravity off), optionally squeezed between two pinned sides: where the fold runs, in degrees
+// from +Z toward +X (the principal axis of the 4% of the vertices furthest from the sheet's plane), and the height
+// range through `range`.
+float foldRidgeAngle(const ClothFolds* folds, float squeeze, float* range = nullptr) {
+    const int res = 40;
+    const float size = 1.0f;
+    ClothSetup s = sheet(res, size, 0.0f);
+    s.rest = s.positions;
+    for (size_t i = 0; i < s.positions.size(); ++i) // (a deterministic hair of height so a fold has a side to choose)
+        s.positions[i].y += 2e-4f * std::sin(37.0f * s.positions[i].x + 23.0f * s.positions[i].z);
+    if (folds) s.folds = *folds;
+    ClothSettings settings;
+    settings.gravity = glm::vec3(0.0f);
+    settings.restFrames = 1 << 30;
+    ClothSim sim;
+    CHECK(sim.init(s, fabricPreset(FabricPreset::Silk), settings));
+    if (squeeze > 0.0f)
+        for (size_t i = 0; i < s.positions.size(); ++i) {
+            const float x = s.positions[i].x;
+            if (std::abs(std::abs(x) - 0.5f * size) < 1e-4f)
+                sim.pinTo(uint32_t(i), 1.0f, glm::vec3(x * (1.0f - squeeze), s.positions[i].y, s.positions[i].z));
+        }
+    for (int f = 0; f < 240; ++f) sim.step();
+    const auto& x = sim.positions();
+    float lo = 1e9f, hi = -1e9f;
+    for (const glm::vec3& p : x) lo = std::min(lo, p.y), hi = std::max(hi, p.y);
+    if (range) *range = hi - lo;
+    return gridRidgeAngle(x, res);
+}
+
+// The angle between two fold directions (lines, so 180 apart is the same), degrees.
+float lineAngleBetween(float a, float b) {
+    float d = std::fmod(std::abs(a - b), 180.0f);
+    return d > 90.0f ? 180.0f - d : d;
+}
+
+// A straight guide through the middle of the sheet, `degrees` from +Z toward +X.
+ClothFolds tiltedGuide(float degrees, float strength, float width) {
+    ClothFolds folds;
+    const float a = degrees * 3.14159265f / 180.0f;
+    const glm::vec3 dir(std::sin(a), 0.0f, std::cos(a));
+    std::vector<glm::vec3> line;
+    for (int k = -30; k <= 30; ++k) line.push_back(dir * (0.02f * float(k)));
+    folds.lines.push_back(line);
+    folds.strength = strength;
+    folds.width = width;
+    return folds;
+}
+
+} // namespace
+
+// Fold guides: a flat sheet with a guide curve folds along it, whatever the curve's direction; without one it stays flat.
+TEST(cloth_fold_guide_steers_the_folds) {
+    float flat = 1.0f;
+    foldRidgeAngle(nullptr, 0.0f, &flat);
+    CHECK(flat < 1e-3f);
+    for (float angle : {0.0f, 25.0f, -40.0f, 70.0f}) {
+        float range = 0.0f;
+        const ClothFolds guide = tiltedGuide(angle, 1.0f, 0.08f);
+        const float ridge = foldRidgeAngle(&guide, 0.0f, &range);
+        std::printf("  fold guide %.0f deg: the fold runs %.1f deg, %.0f mm high\n", double(angle), double(ridge), double(range) * 1000.0);
+        CHECK(range > 0.02f);
+        CHECK(lineAngleBetween(ridge, angle) < 10.0f);
+    }
+}
+
+// Squeezed between two pinned sides the sheet buckles across the squeeze, in folds that wander (the free sheet is chaotic:
+// printed, not checked); a guide at 30 degrees pulls the fold onto itself.
+TEST(cloth_fold_guide_pulls_a_squeezed_sheet_onto_it) {
+    for (float squeeze : {0.04f, 0.08f}) {
+        float rangeFree = 0.0f, rangeGuided = 0.0f;
+        const float free = foldRidgeAngle(nullptr, squeeze, &rangeFree);
+        const ClothFolds guide = tiltedGuide(30.0f, 1.0f, 0.08f);
+        const float guided = foldRidgeAngle(&guide, squeeze, &rangeGuided);
+        std::printf("  squeezed %.0f%%: folds run %.1f deg free, %.1f deg with a guide at 30\n", double(squeeze) * 100.0, double(free),
+                    double(guided));
+        CHECK(lineAngleBetween(guided, 30.0f) < 15.0f);
+    }
+}
+
+// Strength: 0 is no guide at all (the same sheet, bit for bit), a lighter guide folds less.
+TEST(cloth_fold_guide_strength) {
+    float none = 0.0f, off = 0.0f, light = 0.0f, full = 0.0f;
+    foldRidgeAngle(nullptr, 0.04f, &none);
+    const ClothFolds zero = tiltedGuide(30.0f, 0.0f, 0.08f), half = tiltedGuide(30.0f, 0.3f, 0.08f), all = tiltedGuide(30.0f, 1.0f, 0.08f);
+    foldRidgeAngle(&zero, 0.04f, &off);
+    CHECK(off == none);
+    foldRidgeAngle(&half, 0.0f, &light);
+    foldRidgeAngle(&all, 0.0f, &full);
+    std::printf("  fold height: strength 0.3 %.0f mm, strength 1 %.0f mm\n", double(light) * 1000.0, double(full) * 1000.0);
+    CHECK(light > 0.002f && light < 0.7f * full);
+    // A guide far from the sheet does nothing.
+    ClothFolds away = tiltedGuide(30.0f, 1.0f, 0.08f);
+    for (auto& line : away.lines)
+        for (glm::vec3& p : line) p += glm::vec3(5.0f, 0.0f, 0.0f);
+    float far = 1.0f;
+    foldRidgeAngle(&away, 0.0f, &far);
+    CHECK(far < 1e-3f);
+}
+
+// The Cloth brush: a drag across a flat sheet buckles it across the drag (folds along Z); with a Fold guide at 40 degrees
+// across the stroke's end the folds there run along the guide.
+TEST(cloth_brush_fold_guide_steers_the_drag) {
+    float ridge[2] = {0.0f, 0.0f}, lift[2] = {0.0f, 0.0f}, rough[2] = {0.0f, 0.0f};
+    for (int guided = 0; guided < 2; ++guided) {
+        Document d = makeDoc(makePlane(100, 2.0f));
+        if (guided) {
+            d.sculptor.clothFolds = tiltedGuide(40.0f, 1.0f, 0.2f);
+            for (auto& line : d.sculptor.clothFolds.lines)
+                for (glm::vec3& p : line) p *= 3.0f, p += glm::vec3(0.1f, 0.0f, 0.0f);
+        }
+        clothDrag(d, 0.2f, 20, 0.02f);
+        for (const glm::vec3& q : d.mesh.positions) lift[guided] = std::max(lift[guided], std::abs(q.y));
+        ridge[guided] = gridRidgeAngle(d.mesh.positions, 100);
+        rough[guided] = roughness(d.mesh, makePlane(100, 2.0f).positions).p99;
+    }
+    std::printf("  cloth brush drag: roughness p99 %.5f free, %.5f guided (lift %.4f)\n", double(rough[0]), double(rough[1]), double(lift[1]));
+    std::printf("  cloth brush drag: folds run %.1f deg (%.0f mm) free, %.1f deg (%.0f mm) with a guide at 40\n", double(ridge[0]),
+                double(lift[0]) * 1000.0, double(ridge[1]), double(lift[1]) * 1000.0);
+    CHECK(lineAngleBetween(ridge[1], 40.0f) < 15.0f);
+    CHECK(lift[1] > 0.5f * lift[0]); // (the guide steers the folds, it doesn't flatten them)
+    CHECK(rough[1] < 2.0f * rough[0]); // (a smooth ridge, not a row of teeth one cell wide)
+}
+
+// Drape takes the active Part's Fold guides in metres (scale divides them), and only while the strength is above 0.
+TEST(cloth_drape_takes_the_parts_fold_guides) {
+    CommandRegistry reg;
+    Document doc;
+    reg.execute(doc, "new_plane", {{"size", 2.0}});
+    CHECK(reg.execute(doc, "fold_guide", {{"points", std::string("-0.6,0,-0.5 0,0,0 0.6,0,0.5")}}).ok);
+    CHECK(foldGuideCount(doc.qremeshGuides) == 1);
+    DrapeRequest q;
+    q.scale = 2.0f;
+    q.foldStrength = 0.8f;
+    q.foldWidth = 0.05f;
+    DrapeScene scene;
+    std::string err;
+    CHECK(drapeScene(doc, q, scene, err));
+    CHECK(scene.setup.folds.active() && scene.setup.folds.lines.size() == 1);
+    CHECK(std::abs(scene.setup.folds.strength - 0.8f) < 1e-6f);
+    const float diag = glm::length(doc.mesh.bounds().extent());
+    CHECK(std::abs(scene.setup.folds.width - 0.05f * diag / 2.0f) < 1e-5f);
+    const auto& line = scene.setup.folds.lines[0];
+    CHECK(std::abs(line.front().x * 2.0f - doc.qremeshGuides[0].points.front().x) < 1e-5f);
+    q.foldStrength = 0.0f; // (the panel's 0: the curves are ignored)
+    CHECK(drapeScene(doc, q, scene, err) && !scene.setup.folds.active());
+    reg.execute(doc, "fold_guides_clear");
+    q.foldStrength = 0.8f;
+    CHECK(drapeScene(doc, q, scene, err) && !scene.setup.folds.active());
+}
+
+// Fold guide invariants: with a guide the solver keeps its promises (nothing non-finite, pinned particles never move,
+// no edge stretches: the folds buckle, they don't pull), and the result is the same on any thread count.
+TEST(cloth_fold_guide_invariants) {
+    const ClothFolds guide = tiltedGuide(30.0f, 1.0f, 0.1f);
+    auto run = [&](bool serial) {
+        ClothSetup s = sheet(40, 1.0f, 0.0f);
+        s.folds = guide;
+        s.pin.assign(s.positions.size(), 0.0f);
+        for (size_t i = 0; i < s.positions.size(); ++i)
+            if (std::abs(s.positions[i].x + 0.5f) < 1e-4f) s.pin[i] = 1.0f; // one side held
+        ClothSettings settings;
+        settings.gravity = glm::vec3(0.0f);
+        settings.restFrames = 1 << 30;
+        ClothSim sim;
+        CHECK(sim.init(s, fabricPreset(FabricPreset::Cotton), settings));
+        ThreadPool::shared().setSerial(serial);
+        for (int f = 0; f < 120; ++f) sim.step();
+        ThreadPool::shared().setSerial(false);
+        for (size_t i = 0; i < s.positions.size(); ++i) {
+            const glm::vec3& p = sim.positions()[i];
+            CHECK(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z));
+            if (s.pin[i] >= 1.0f) CHECK(p == s.positions[i]);
+        }
+        float longest = 0.0f; // (stretch only: the folds may compress an edge a little, that is what a fold is; a hard pull stretches a few percent)
+        for (const ClothSim::Edge& e : sim.stretchEdges())
+            longest = std::max(longest, glm::distance(sim.positions()[e.a], sim.positions()[e.b]) / e.rest - 1.0f);
+        CHECK(longest < 0.06f);
+        return sim.positions();
+    };
+    const std::vector<glm::vec3> parallel = run(false), serial = run(true);
+    CHECK(parallel.size() == serial.size() && std::memcmp(parallel.data(), serial.data(), serial.size() * sizeof(glm::vec3)) == 0);
+}
+
+// The strongest guide in every shape stays stable: Fold strength 100, a narrow and a wide band, guides at 0 / 30 / 90 degrees
+// under a drag across them: the sheet stays within a few times its size (a runaway pull threw it 24 m away), nothing is
+// non-finite, and the surface is no rougher than a few times the free drag's.
+TEST(cloth_brush_fold_guide_strongest_stays_stable) {
+    Document free = makeDoc(makePlane(100, 2.0f));
+    const std::vector<glm::vec3> before = free.mesh.positions;
+    clothDrag(free, 0.2f, 20, 0.02f);
+    const float freeRough = roughness(free.mesh, before).p99;
+    for (float angle : {0.0f, 30.0f, 90.0f})
+        for (float width : {0.05f, 0.22f}) {
+            Document d = makeDoc(makePlane(100, 2.0f));
+            d.sculptor.clothFolds = tiltedGuide(angle, 1.0f, width);
+            for (auto& line : d.sculptor.clothFolds.lines)
+                for (glm::vec3& p : line) p *= 3.0f;
+            clothDrag(d, 0.2f, 20, 0.02f);
+            float farthest = 0.0f;
+            bool finite = true;
+            for (const glm::vec3& p : d.mesh.positions) {
+                finite = finite && std::isfinite(p.x + p.y + p.z);
+                farthest = std::max(farthest, glm::length(p));
+            }
+            const float rough = roughness(d.mesh, before).p99;
+            std::printf("  strongest guide %.0f deg, width %.2f: farthest %.2f m, roughness p99 %.5f (free %.5f)\n", double(angle),
+                        double(width), double(farthest), double(rough), double(freeRough));
+            CHECK(finite);
+            CHECK(farthest < 3.0f); // (the plane is 2 m across: its corners are 1.41 m out)
+            CHECK(rough < 3.0f * freeRough + 0.001f);
+        }
+}
+
+// Fold guide setup scales: a guide of 2000 segments across a 180k-triangle sheet is looked up through a grid, not by every hinge
+// against every segment (that took seconds).
+TEST(cloth_fold_guide_invariant_setup_is_fast_on_a_dense_sheet) {
+    ClothSetup s = sheet(300, 2.0f, 0.0f);
+    std::vector<glm::vec3> line;
+    for (int k = 0; k <= 2000; ++k) { // a zigzag across the whole sheet
+        const float t = float(k) / 2000.0f;
+        line.push_back(glm::vec3(-0.95f + 1.9f * t, 0.0f, 0.9f * std::sin(40.0f * t)));
+    }
+    s.folds.lines.push_back(line);
+    s.folds.strength = 1.0f;
+    s.folds.width = 0.05f;
+    ClothSim sim;
+    const auto t0 = std::chrono::steady_clock::now();
+    CHECK(sim.init(s, fabricPreset(FabricPreset::Cotton)));
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("  fold guide setup: %zu triangles, 2000 segments: %.2f s\n", s.triangles.size(), seconds);
+    CHECK(seconds < timeLimit(2.0));
 }

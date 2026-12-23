@@ -3,6 +3,7 @@
 run ui_look look=classic layout=classic        # (Preferences on the palette bar, as tablet.sfui)
 run new_sphere subdivisions=4
 snapshot
+finger_nav off
 palm_guard off
 click "Preferences##palette.preferences"
 click "Tablet##preferences.tablet"

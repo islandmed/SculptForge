@@ -1,0 +1,12 @@
+# The launch appeal never shows to a member: the member preference (verified before, or "I'm already a member" from
+# 0.11.0) is enough on its own, at every launch.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+launch_appeal start supporter starts=3
+wait 0.3
+expect_value launch_appeal_queued == 0
+expect_value launch_appeal_open == 0
+launch_appeal new_launch start starts=4
+wait 0.3
+expect_value launch_appeal_open == 0
+expect_value support_requests == 0

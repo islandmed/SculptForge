@@ -26,6 +26,7 @@
 #pragma once
 
 #include "core/BVH.h"
+#include "core/BigImage.h"
 #include "core/Commands.h"
 #include "core/Image.h"
 #include "core/Mesh.h"
@@ -50,8 +51,24 @@ struct FillLayer; // (core/LayerStack.h)
 constexpr int kTextureTile = 64;       // undo tile size (texels)
 constexpr int kTextureGutter = 4;      // texels of padding painted around UV islands
 constexpr int kDefaultTextureSize = 2048;
-// 1K, 2K, 4K or 8K.
+constexpr int kMaxTextureSize = 16384;   // 16K: opt-in (textureSizeProblem)
+constexpr int kLargeTextureSize = 16384; // sizes from here on need the memory and the GPU for them
+// 1K, 2K, 4K, 8K or 16K.
 bool validTextureSize(int size);
+// GL_MAX_TEXTURE_SIZE of this machine's graphics (App::applyHardwareProfile sets it). 0 = unknown (no window:
+// sculptforge-cli, tests), which also leaves the video memory check out (it reads the profile's vramBudgetMB).
+void setTextureHardware(int glMaxTextureSize);
+// RAM of the colour data of a texture: `copies` full RGBA8 images (Base or pixels, the composite, each layer).
+uint64_t textureColourBytes(int size, int copies);
+// 16K is opt-in: empty when a texture of `size` with `layers` paint layers can be made and shown here, else why not,
+// worded for the user ("16K textures need about 6 GB of video memory ..."). Sizes up to 8K are always fine.
+std::string textureSizeProblem(int size, int layers = 2);
+// What the size choice says about a big size (empty below 16K): what it is for and what it needs, e.g. "16K is for
+// detail: small and medium brushes stay smooth, big brushes slow down (needs about 8 GB of free memory and 6 GB of
+// video memory)." (English, like the refusals above.)
+std::string textureSizeNote(int size, int layers = 2);
+// Shown once, the first time a stroke on a 16K texture costs over ~100 ms a dab (zoomed out the brush covers many more texels).
+std::string textureSlowHint();
 
 // A fresh TextureLayer::id.
 uint32_t newTextureLayerId();
@@ -87,6 +104,10 @@ struct PaintTexture {
     // Material channels (core/TextureChannels.h): Roughness, Metallic, Normal, Height, AO, Emissive, Opacity.
     ChannelPlanes channels;
     float heightNormalStrength = 4.0f; // how steep the Height channel's normal is (heightNormalAt)
+    // The Part's vertex colours multiply the texture's colour where both are shown (and in glTF). A texture baked from
+    // the vertex paint (texture_from_vertexpaint) then darkens twice: with this on, the vertex colours are left out
+    // wherever the Part has a texture. Off = as it always was. Saved in the project.
+    bool ignoreVertexColor = false;
     // Solo channel view (syncChannelView): what the renderer uploads instead of `pixels` while viewChannel is
     // not BaseColor. A cache: not saved or undone.
     std::vector<uint8_t> viewPixels;
@@ -200,6 +221,9 @@ glm::vec3 sampleTextureAt(const Mesh& mesh, uint32_t triangle, const glm::vec3& 
 // end() moves the undo tiles into the stroke's record. Within a stroke each texel keeps its coverage
 // (repeated dabs build up as vertex paint does) and is computed from its colour before the stroke, so 8-bit
 // storage never stalls on small strengths.
+struct SmoothTopo;  // (Texture.cpp)
+struct SmoothWindow; // (Texture.cpp)
+
 class TexturePainter {
 public:
     // False (and nothing starts) when the mesh doesn't paint into a texture or the target layer is locked/hidden.
@@ -214,6 +238,17 @@ public:
     // The same with a material: every channel the brush has and the texture enables gets its value (BaseColor
     // only when `material.channels` has it), with the same falloff, coverage and undo.
     size_t dab(Mesh& mesh, const BVH& bvh, const DabParams& p, const BrushMaterial& material, Symmetry sym);
+    // Smooth (Shift with the Paint brush): blends the texels under the brush toward the average of their neighbours
+    // by falloff x strength x pressure x (1 - mask), with symmetry, on the active layer (its coverage smooths too).
+    // Every channel the stroke was begun with smooths: Base Color and the material channels (Roughness, Metallic,
+    // Normal, Height, ...), so a stroke painted with several channels softens in all of them. "Neighbours" are the
+    // UV-island texels within the mesh's mean triangle edge in texels, so a stroke smears as far as the same stroke
+    // does on vertex colours, and across UV seams (a texel next to an island's border averages the texels of the
+    // surface that continues on the other side, found through the mesh; a Normal there is turned into this island's
+    // tangent frame first, and renormalised after the blend). Each dab reads the texels as the last one left them,
+    // so a drag keeps smoothing.
+    // Never the shape. Needs begin(mesh, channels). Returns texels changed.
+    size_t smoothDab(Mesh& mesh, const BVH& bvh, const DabParams& p, Symmetry sym);
     // Ends the stroke: the touched tiles become `record.textureTiles` (nothing when no texel changed).
     void end(UndoRecord& record);
 
@@ -232,6 +267,9 @@ private:
         std::vector<float> coverage;   // stroke coverage per texel
         std::vector<uint32_t> stamp;   // last dab that wrote the texel
         std::array<ChannelTile, kChannelCount> channels; // [c] valid when the stroke paints channel c
+        std::vector<uint32_t> pendingTexel; // smoothDab: the texels (in tile) the dab computed, written once all are
+        std::vector<uint32_t> pendingRgba;  // and their new values (RGBA bytes; unused when the stroke leaves Base Color alone)
+        std::array<std::vector<uint8_t>, kChannelCount> pendingChannel; // [c]: the same texels' new material values (texelBytes each)
     };
     // The images material channel c paints into (the target layer's or Base), null when the stroke doesn't paint c.
     TileImage* channelTarget(PaintTexture& tex, int c) const;
@@ -251,10 +289,11 @@ private:
     // the BVH leaves (no per-triangle work), then paints every texel of those tiles from its cached triangle and
     // barycentrics (PaintTexture::texelMaps), tiles in parallel. Costs the texels reached, not the triangles.
     struct DabContext;
-    bool useTilePath(const Mesh& mesh, PaintTexture& tex) const;
-    template <class Paint> // paint(tile record, texel in tile, x, y, coverage)
+    bool useTilePath(const Mesh& mesh, PaintTexture& tex, bool force = false) const;
+    template <class Paint> // paint(tile record, texel in tile, x, y, coverage, this dab's weight)
     size_t dabTiles(const DabContext& ctx, const Paint& paint, bool composite,
-                    std::vector<std::pair<glm::ivec2, glm::ivec2>>& rects);
+                    std::vector<std::pair<glm::ivec2, glm::ivec2>>& rects,
+                    const std::function<void(const std::vector<uint32_t>&)>* prepare = nullptr); // (called with the tiles the dab reaches, before any texel)
     std::vector<uint32_t> touched_;     // tiles a dab reaches
     std::vector<uint8_t> touchedFlag_;  // per tile
     // The tile's stroke record, made on first touch (thread-safe).
@@ -273,6 +312,11 @@ private:
     std::unique_ptr<std::atomic<Tile*>[]> tilePtr_; // the same tiles, for lock-free lookups from the band threads
     std::mutex tileMutex_;                          // guards making a tile
     uint32_t dab_ = 0;
+    int smoothRadius_ = 0;                        // smoothDab: the largest blur radius in texels (0: not worked out yet this stroke)
+    std::array<std::vector<std::vector<float>>, kChannelCount> smoothBlur_; // smoothDab: [channel][tile], the box-blurred sums of the dab (colour x alpha, alpha, count)
+    uint64_t smoothKey_ = 0;                      // smoothDab: what the cached tile windows were built for (the radii)
+    std::vector<uint8_t> smoothIslandK_;          // smoothDab: the blur's radius in texels per UV island (the same 3D reach on every chart)
+    std::shared_ptr<const SmoothTopo> smoothTopo_; // smoothDab: the UV islands and the triangles around each vertex (cached by UV layout)
     std::vector<uint32_t> tris_;
     std::vector<DabTri> dabTris_;
     std::vector<std::vector<uint32_t>> bandTris_; // per 16-row band: indices into dabTris_, in serial order
@@ -290,6 +334,9 @@ void bakeTexels(const Mesh& mesh, PaintTexture& tex, const BakeFn& fn, bool skip
 // Blends `color` into the target layer of every texel with the weight interpolated from `vertexWeight`
 // (per vertex 0..1). Returns the number of texels changed.
 size_t textureFill(Mesh& mesh, const glm::vec3& color, const std::vector<float>& vertexWeight);
+// The same with the brush material (paint_material): the colour when `fillColour`, and every material channel in
+// `material.channels` that the texture has turned on, each blended with the same weight into the target layer.
+size_t textureFill(Mesh& mesh, const BrushMaterial& material, bool fillColour, const std::vector<float>& vertexWeight);
 // Like textureFill with a colour per texel: `shade(t)` (rgb, and a weight in a) of the vertex value `t`
 // interpolated over the texel, times the interpolated `vertexWeight` (Line Gradient).
 size_t textureFillBy(Mesh& mesh, const std::vector<float>& t, const std::vector<float>& vertexWeight,
@@ -302,6 +349,15 @@ void textureToVertexPaint(Mesh& mesh);
 Image textureImage(const PaintTexture& tex);
 // Replaces the Base (or the only) layer with `image` resized to the texture (nearest), as sRGB.
 bool loadTextureImage(PaintTexture& tex, const Image& image, std::string& error);
+// The composite as a PNG, streamed row by row (no second copy of the image, 16K fits); `progress` 0..1, returning false
+// cancels (error "Cancelled", the partial file is removed).
+bool saveTexturePng(const PaintTexture& tex, const std::string& path, std::string& error, const BigProgress& progress = {});
+// Loads an image file as the texture (like loadTextureImage, sized to the image): a PNG is decoded row by row straight
+// into the texture (up to kMaxTextureSize a side), other formats through Image::load.
+bool loadTextureFile(PaintTexture& tex, const std::string& path, std::string& error, const BigProgress& progress = {});
+// The composite / a layer as PNG bytes (project files) and back, streamed the same way. `rgba` rows are bottom-up.
+bool encodeTexturePng(int width, int height, const std::vector<uint8_t>& rgba, std::vector<uint8_t>& png, std::string& error);
+bool decodeTexturePng(const uint8_t* png, size_t size, int width, int height, std::vector<uint8_t>& rgba, std::string& error);
 
 // --- Texture layer stack (as the vertex paint paint_layer_* functions) ---
 int addTextureLayer(PaintTexture& tex, std::string name, int above = -2);

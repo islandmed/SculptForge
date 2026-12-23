@@ -4,6 +4,7 @@
 
 #include "core/BrushLibrary.h"
 #include "core/Json.h"
+#include "io/BlenderMultires.h"
 #include "io/BridgeProtocol.h"
 #include "io/BridgeIO.h"
 #include "io/PlyIO.h"
@@ -146,6 +147,11 @@ glm::dmat4 blenderMatrixToSculptForge(const glm::dmat4& m) {
     return a * m * glm::transpose(a);
 }
 
+glm::dmat4 sculptForgeMatrixToBlender(const glm::mat4& m) {
+    const glm::dmat4 a = axesBlenderToSf();
+    return glm::transpose(a) * glm::dmat4(m) * a;
+}
+
 glm::mat4 splatPlacementFromBlender(const glm::dmat4& m) {
     glm::dmat4 t = axesBlenderToSf() * m;
     glm::dmat3 r(t);
@@ -178,7 +184,7 @@ bool parseBridgeManifest(const std::string& text, BridgeManifest& out, std::stri
         error = "Not a SculptForge bridge manifest";
         return false;
     }
-    if (j["version"].asNumber(1) > 1) {
+    if (j["version"].asNumber(1) > 2) {
         error = "The bridge manifest is from a newer add-on or SculptForge (version " +
                 std::to_string(int(j["version"].asNumber())) + "); update the older one";
         return false;
@@ -206,6 +212,7 @@ bool parseBridgeManifest(const std::string& text, BridgeManifest& out, std::stri
     m.revision = int64_t(j["revision"].asNumber(0));
     m.sender = j["sender"].asString();
     m.senderVersion = j["sender_version"].asString();
+    m.addonVersion = j["addon_version"].asString();
     for (const Json& o : j["objects"].items()) {
         BridgeObject b;
         b.name = o["name"].asString();
@@ -214,10 +221,21 @@ bool parseBridgeManifest(const std::string& text, BridgeManifest& out, std::stri
             error = "Bridge manifest names a bad file: \"" + b.file + "\"";
             return false;
         }
+        b.instanceOf = o["instance_of"].asString();
         b.shapes = o["shapes"].asString();
         if (!b.shapes.empty() && !plainFileName(b.shapes)) {
             error = "Bridge manifest names a bad file: \"" + b.shapes + "\"";
             return false;
+        }
+        const Json& mr = o["multires"];
+        if (mr.isObject()) {
+            b.levels = int(mr["levels"].asNumber(0));
+            b.levelsTop = mr["top"].asString();
+            b.levelsPure = mr["pure"].asString();
+            if (b.levels < 0 || b.levels > 16 || (b.levels > 0 && (!plainFileName(b.levelsTop) || !plainFileName(b.levelsPure)))) {
+                error = "Bridge manifest has a bad multires entry for \"" + b.name + "\"";
+                return false;
+            }
         }
         if (!parseMatrix(o, b.name, b.hasMatrix, b.matrix, error)) return false;
         m.objects.push_back(std::move(b));
@@ -248,10 +266,13 @@ static std::string matrixRows(const glm::dmat4& m) {
 }
 
 std::string writeBridgeManifest(const BridgeManifest& m) {
-    std::string s = "{\n  \"format\": \"sculptforge-bridge\",\n  \"version\": 1,\n";
+    const bool placed = std::any_of(m.objects.begin(), m.objects.end(),
+                                    [](const BridgeObject& o) { return o.hasMatrix || !o.instanceOf.empty(); });
+    std::string s = "{\n  \"format\": \"sculptforge-bridge\",\n  \"version\": " + std::string(placed ? "2" : "1") + ",\n";
     s += "  \"revision\": " + std::to_string(m.revision) + ",\n";
     s += "  \"sender\": " + jsonQuote(m.sender) + ",\n";
     s += "  \"sender_version\": " + jsonQuote(m.senderVersion) + ",\n";
+    if (!m.addonVersion.empty()) s += "  \"addon_version\": " + jsonQuote(m.addonVersion) + ",\n";
     s += "  \"time\": " + number(nowSeconds()) + ",\n";
     s += "  \"objects\": [";
     for (size_t i = 0; i < m.objects.size(); ++i) {
@@ -259,6 +280,10 @@ std::string writeBridgeManifest(const BridgeManifest& m) {
         s += i ? ",\n    {" : "\n    {";
         s += "\"name\": " + jsonQuote(o.name) + ", \"file\": " + jsonQuote(o.file);
         if (!o.shapes.empty()) s += ", \"shapes\": " + jsonQuote(o.shapes);
+        if (o.levels > 0)
+            s += ", \"multires\": {\"levels\": " + std::to_string(o.levels) + ", \"top\": " + jsonQuote(o.levelsTop) +
+                 ", \"pure\": " + jsonQuote(o.levelsPure) + "}";
+        if (!o.instanceOf.empty()) s += ", \"instance_of\": " + jsonQuote(o.instanceOf);
         if (o.hasMatrix) s += ", \"matrix_world\": " + matrixRows(o.matrix);
         s += "}";
     }
@@ -371,6 +396,19 @@ bool readBridgeShapes(const std::string& path, uint32_t& vertexCount, std::vecto
     return ok;
 }
 
+void setLayersFromShapes(Mesh& mesh, const std::vector<BridgeShape>& shapes, const glm::dmat3& linear) {
+    mesh.layers.clear();
+    mesh.base = mesh.positions;
+    for (const BridgeShape& shape : shapes) {
+        SculptLayer layer{shape.name, std::vector<glm::vec3>(mesh.positions.size(), glm::vec3(0.0f)), shape.weight};
+        for (size_t k = 0; k < shape.index.size() && k < shape.offset.size(); ++k)
+            layer.delta[shape.index[k]] = glm::vec3(linear * blenderToSculptForge(glm::dvec3(shape.offset[k])));
+        mesh.layers.push_back(std::move(layer));
+    }
+    if (mesh.layers.empty()) mesh.base.clear();
+    mesh.evaluateAll();
+}
+
 bool blenderReceive(const std::string& root, std::vector<MeshObject>& out, BridgeManifest* manifest,
                     std::string& message, SplatCloud* splats, bool* splatsFound) {
     if (splatsFound) *splatsFound = false;
@@ -422,6 +460,34 @@ bool blenderReceive(const std::string& root, std::vector<MeshObject>& out, Bridg
             for (glm::vec3& p : obj.mesh.positions) p = glm::vec3(t * glm::dvec4(glm::dvec3(p), 1.0));
             obj.mesh.recomputeAllNormals();
         }
+        if (!b.shapes.empty()) {
+            // Blender's shape keys: each becomes a sculpt layer (offsets from the Basis, in the object's space like the
+            // positions, so the matrix's linear part and the axes apply to them), at the key's value.
+            uint32_t count = 0;
+            std::vector<BridgeShape> shapes;
+            std::string serr;
+            if (!readBridgeShapes(pathUtf8(utf8Path(inbox) / utf8Path(b.shapes)), count, shapes, serr))
+                warnings += "; " + obj.name + ": shape keys skipped (" + serr + ")";
+            else if (count != obj.mesh.vertexCount())
+                warnings += "; " + obj.name + ": shape keys skipped (they are for " + std::to_string(count) + " vertices)";
+            else
+                setLayersFromShapes(obj.mesh, shapes, b.hasMatrix ? glm::dmat3(blenderMatrixToSculptForge(b.matrix)) : glm::dmat3(1.0));
+        }
+        if (b.levels > 0) {
+            // Divide levels from a Multires modifier: the Bridge above is its base, these are its top level and the same
+            // without displacement. Without a pairing the object arrives as the base alone.
+            Mesh top, pure;
+            std::string lerr;
+            bool ok = loadBridge(pathUtf8(utf8Path(inbox) / utf8Path(b.levelsTop)), top, lerr) &&
+                      loadBridge(pathUtf8(utf8Path(inbox) / utf8Path(b.levelsPure)), pure, lerr);
+            if (ok && b.hasMatrix) {
+                const glm::dmat4 t = blenderMatrixToSculptForge(b.matrix);
+                for (Mesh* level : {&top, &pure})
+                    for (glm::vec3& p : level->positions) p = glm::vec3(t * glm::dvec4(glm::dvec3(p), 1.0));
+            }
+            if (ok) ok = blenderMultiresToMesh(obj.mesh, top, pure, b.levels, lerr);
+            if (!ok) warnings += "; " + obj.name + ": Multires levels skipped (" + lerr + ")";
+        }
         objects.push_back(std::move(obj));
     }
     size_t triangles = 0;
@@ -434,6 +500,7 @@ bool blenderReceive(const std::string& root, std::vector<MeshObject>& out, Bridg
         if (!cloud.empty()) message += ", " + std::to_string(cloud.size()) + " Gaussian splats";
         message += ")" + warnings;
     }
+    if (const std::string notice = blenderAddonNotice(root); !notice.empty()) message += ". " + notice;
     if (!cloud.empty()) {
         if (splats) *splats = std::move(cloud);
         if (splatsFound) *splatsFound = true;
@@ -469,6 +536,7 @@ bool blenderSend(const std::vector<MeshObjectRef>& objects, const std::string& r
 #endif
     const std::string prefix = "r" + std::to_string(m.revision) + "_";
     std::vector<std::string> names;
+    std::string notes;
     for (size_t k = 0; k < objects.size(); ++k) {
         // Blender's names for duplicates: Name, Name.001, Name.002...
         const std::string wanted = objects[k].name.empty() ? "Object" : objects[k].name;
@@ -483,13 +551,44 @@ bool blenderSend(const std::vector<MeshObjectRef>& objects, const std::string& r
         std::snprintf(file, sizeof file, "%03zu%s", k, bridgefile::kExt);
         BridgeObject b;
         b.name = name;
+        const MeshObjectRef& ref = objects[k];
+        if (ref.transform != glm::mat4(1.0f)) {
+            b.hasMatrix = true; // the mesh goes in its own space, this places it
+            b.matrix = sculptForgeMatrixToBlender(ref.transform);
+        }
+        if (ref.instanceOf >= 0 && size_t(ref.instanceOf) < k) {
+            // A linked copy: the first one's file and mesh, its own place (Blender makes it share the mesh data).
+            size_t first = size_t(ref.instanceOf);
+            while (!m.objects[first].instanceOf.empty() && objects[first].instanceOf >= 0 && size_t(objects[first].instanceOf) < first)
+                first = size_t(objects[first].instanceOf);
+            b.file = m.objects[first].file;
+            b.instanceOf = names[first];
+            b.hasMatrix = true;
+            b.matrix = sculptForgeMatrixToBlender(ref.transform);
+            m.objects.push_back(std::move(b));
+            continue;
+        }
         b.file = prefix + file;
         BridgeWriteOptions o;
         o.quads = objects[k].mesh->hasQuads(); // only kept quads: triangles of n-gons must stay triangles
         std::string err;
         const Mesh& sent = *objects[k].mesh;
         bool ok;
-        if (sent.layers.empty()) {
+        BlenderMultires multires;
+        std::string why;
+        if (blenderMultiresFromMesh(sent, multires, why)) {
+            // Divide levels: the base is the object, the top level and its smooth twin ride along for the Multires modifier.
+            const std::string stem = prefix + std::string(file, std::strlen(file) - 4);
+            b.levels = multires.levels;
+            b.levelsTop = stem + ".top" + bridgefile::kExt;
+            b.levelsPure = stem + ".pure" + bridgefile::kExt;
+            BridgeWriteOptions oq;
+            oq.quads = true;
+            o.quads = multires.base.hasQuads();
+            ok = saveBridge(pathUtf8(outbox / utf8Path(b.file)), multires.base, name, err, o) &&
+                 saveBridge(pathUtf8(outbox / utf8Path(b.levelsTop)), multires.top, name, err, oq) &&
+                 saveBridge(pathUtf8(outbox / utf8Path(b.levelsPure)), multires.pure, name, err, oq);
+        } else if (sent.layers.empty()) {
             ok = saveBridge(pathUtf8(outbox / utf8Path(b.file)), sent, name, err, o);
         } else {
             // Sculpt layers go as shape keys: the Bridge holds the base shape, the shapes file the offsets.
@@ -505,6 +604,7 @@ bool blenderSend(const std::vector<MeshObjectRef>& objects, const std::string& r
             message = "Cannot send \"" + name + "\" to Blender: " + err;
             return false;
         }
+        if (!why.empty()) notes += "; " + name + ": Divide levels not sent as Multires (" + why + ")";
         m.objects.push_back(std::move(b));
     }
     if (sendSplats) {
@@ -535,7 +635,8 @@ bool blenderSend(const std::vector<MeshObjectRef>& objects, const std::string& r
     }
     message = "Sent " + std::to_string(objects.size()) + (objects.size() == 1 ? " object" : " objects") +
               (sendSplats ? " and " + std::to_string(splats->size()) + " Gaussian splats" : std::string()) +
-              " to Blender: press Receive in Blender's SculptForge panel if it doesn't update by itself";
+              " to Blender: press Receive in Blender's SculptForge panel if it doesn't update by itself" + notes;
+    if (const std::string notice = blenderAddonNotice(root); !notice.empty()) message += ". " + notice;
     if (sentNames) *sentNames = std::move(names);
     if (revision) *revision = m.revision;
     return true;
@@ -556,13 +657,65 @@ int64_t bridgeRevision(const std::string& folder) {
 
 void writeBridgeAppInfo(const std::string& root, const std::string& executable, const std::string& version) {
     if (root.empty() || executable.empty()) return;
-    const std::string text = "{\n  \"path\": " + jsonQuote(executable) + ",\n  \"version\": " + jsonQuote(version) + "\n}\n";
+    const std::string text = "{\n  \"path\": " + jsonQuote(executable) + ",\n  \"version\": " + jsonQuote(version) +
+                             ",\n  \"addon_version\": " + jsonQuote(kBlenderAddonVersion) + "\n}\n";
     const fs::path p = utf8Path(root) / "app.json";
     std::string old;
     if (readFile(p, old) && old == text) return;
     std::error_code ec;
     fs::create_directories(utf8Path(root), ec);
     writeAtomically(p, text);
+}
+
+namespace {
+// (1, 3, 1) for "1.3.1"; empty when it is not a version.
+std::vector<int> versionParts(const std::string& text) {
+    std::vector<int> out;
+    std::string part;
+    for (const char c : text + ".") {
+        if (c == '.' || c == '-') {
+            if (part.empty()) return {};
+            out.push_back(std::atoi(part.c_str()));
+            part.clear();
+            if (c == '-') break;
+        } else if (c >= '0' && c <= '9' && part.size() < 6) {
+            part += c;
+        } else {
+            return {};
+        }
+    }
+    return out;
+}
+} // namespace
+
+std::string blenderAddonNotice(const std::string& root) {
+    if (root.empty()) return {};
+    std::string have;
+    std::string text;
+    if (readFile(utf8Path(root) / "addon.json", text)) {
+        Json j;
+        std::string err;
+        if (Json::parse(text, j, err) && j.isObject()) have = j["version"].asString();
+        if (versionParts(have).empty()) return {}; // unreadable: say nothing rather than something wrong
+    } else {
+        // No addon.json: an add-on before 1.3.1, if one has ever sent something (else nobody uses the bridge here).
+        BridgeManifest m;
+        std::string err;
+        if (!readBridgeManifest(bridgeManifestPath(blenderInbox(root)), m, err)) return {};
+        have = m.addonVersion;
+    }
+    std::vector<int> want = versionParts(kBlenderAddonVersion);
+    std::vector<int> got = versionParts(have);
+    if (!got.empty()) { // 1.3 == 1.3.0
+        const size_t n = std::max(want.size(), got.size());
+        want.resize(n, 0);
+        got.resize(n, 0);
+    }
+    if (!got.empty() && !(got < want)) return {};
+    return "Blender's SculptForge add-on is " + (got.empty() ? std::string("older than 1.3.1") : have) +
+           "; this SculptForge comes with " + kBlenderAddonVersion +
+           ". Install sculptforge_bridge.zip from this release in Blender (Edit > Preferences > Get Extensions > "
+           "Install from Disk), or moved and linked Parts may arrive at the origin";
 }
 
 void writeBridgeHeartbeat(const std::string& root, bool remove) {

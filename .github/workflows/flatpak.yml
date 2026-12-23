@@ -11,7 +11,7 @@ name: Flatpak
 #     src/io/BlenderBridge.*, src/app/PanelBlender.cpp; settings isolation for UI tests: src/app/main.cpp) and the
 #     SpaceMouse reading /dev/input (src/app/SpaceMouse.cpp), with the three UI tests run in the sandbox;
 #   - this workflow.
-# On main, the Packages workflow (packages.yml) builds and tests both Flatpaks on every push that changes the app,
+# On main, the Packages workflow (packages.yml) builds and tests both Flatpaks every night,
 # and the release promotes those; this workflow is the check for pull requests, and can be run by hand.
 
 on:
@@ -44,8 +44,8 @@ jobs:
     name: Flatpak x86_64
     runs-on: ${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}
     steps:
-      - uses: actions/checkout@v7
-      - run: sudo ./packaging/linux/apt-retry.sh update && sudo ./packaging/linux/apt-retry.sh install -y flatpak flatpak-builder xvfb
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo ./packaging/linux/apt-retry.sh update && sudo ./packaging/linux/apt-retry.sh install -y --no-install-recommends flatpak flatpak-builder elfutils xvfb
       - name: Build the bundle
         run: packaging/flatpak/build.sh dist
       - name: Install it and run UI tests inside the sandbox (Xvfb, Mesa from the runtime)

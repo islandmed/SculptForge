@@ -3,6 +3,7 @@
 #include "core/Bake.h"
 
 #include "core/BakeImage.h"
+#include "core/MemoryGuard.h"
 #include "core/MeshMaps.h"
 #include "core/Micro.h"
 #include "core/Multires.h"
@@ -304,8 +305,8 @@ bool bakeMaps(const Mesh& low, const std::vector<const Mesh*>& sources, const Ba
         error = "The low-poly Part has no normals";
         return false;
     }
-    if (st.size < 64 || st.size > 8192) {
-        error = "Map size must be between 64 and 8192";
+    if (st.size < 64 || st.size > 16384) {
+        error = "Map size must be between 64 and 16384";
         return false;
     }
     if (!st.maps) {
@@ -418,6 +419,7 @@ bool bakeMaps(const Mesh& low, const std::vector<const Mesh*>& sources, const Ba
     const float front = std::max(st.front, 0.0f) * diag, rear = std::max(st.rear, 0.0f) * diag;
     out.front = front;
     out.rear = rear;
+    out.autoDistance = st.autoDistance;
     if (front + rear <= 0.0f) {
         error = "Front and rear distances are both zero";
         return false;
@@ -487,6 +489,9 @@ bool bakeMaps(const Mesh& low, const std::vector<const Mesh*>& sources, const Ba
     std::atomic<size_t> next{0}, done{0}, island{0}, missed{0};
     std::atomic<bool> cancel{false};
     std::mutex rangeMutex;
+    struct MissSample { glm::vec3 p, n; };
+    constexpr size_t kMissKeep = 2048; // per worker: a random sample of the missed texels
+    std::vector<MissSample> missSamples;
     float dMin = std::numeric_limits<float>::max(), dMax = std::numeric_limits<float>::lowest();
     const int aoPerSample = std::max(1, (st.aoRays + S * S - 1) / (S * S));
     const int thickPerSample = std::max(1, (st.thicknessRays + S * S - 1) / (S * S));
@@ -494,12 +499,14 @@ bool bakeMaps(const Mesh& low, const std::vector<const Mesh*>& sources, const Ba
     runWorkers(threads, [&](int worker) {
         struct Acc {
             glm::vec3 ts{0}, os{0}, color{0}, lowN{0}, pos{0}, id{0};
+            glm::vec3 lastP{0}, lastN{0, 1, 0}; // the last low-poly sample (where a missed texel looks again)
             float disp = 0, ao = 0, cav = 0, curv = 0, thick = 0;
             uint16_t hits = 0, samples = 0;
         };
         std::vector<Acc> acc(size_t(kTile) * kTile);
         float localMin = std::numeric_limits<float>::max(), localMax = std::numeric_limits<float>::lowest();
         size_t localIsland = 0, localMissed = 0;
+        std::vector<MissSample> localMiss;
         for (;;) {
             if (cancel.load(std::memory_order_relaxed)) break;
             const size_t wi = next.fetch_add(1);
@@ -536,6 +543,8 @@ bool bakeMaps(const Mesh& low, const std::vector<const Mesh*>& sources, const Ba
                         glm::vec3 p, n;
                         lowPoint(t, b, p, n);
                         a.lowN += n;
+                        a.lastP = p;
+                        a.lastN = n;
                         RayHitInfo h;
                         if (!bvh.nearest(p + n * front, -n, 0.0f, front + rear, front, h)) continue;
                         a.hits = uint16_t(std::min(a.hits + 1, 65535));
@@ -651,6 +660,10 @@ bool bakeMaps(const Mesh& low, const std::vector<const Mesh*>& sources, const Ba
                     ++localIsland;
                     if (!a.hits) {
                         ++localMissed;
+                        // Reservoir sample of the misses (slot chosen by a hash of the texel).
+                        if (localMiss.size() < kMissKeep) localMiss.push_back({a.lastP, a.lastN});
+                        else if (const size_t k = hash32(uint32_t(i) * 2654435761u + uint32_t(localMissed)) % localMissed; k < kMissKeep)
+                            localMiss[k] = {a.lastP, a.lastN};
                         if (wantNormal) out.normal[i * 3] = out.normal[i * 3 + 1] = 128, out.normal[i * 3 + 2] = 255;
                         if (wantObject) { // the low-poly's own normal
                             const glm::vec3 on = safeNormalize(a.lowN, glm::vec3(0, 1, 0));
@@ -689,6 +702,7 @@ bool bakeMaps(const Mesh& low, const std::vector<const Mesh*>& sources, const Ba
         island += localIsland;
         missed += localMissed;
         std::lock_guard lock(rangeMutex);
+        missSamples.insert(missSamples.end(), localMiss.begin(), localMiss.end());
         dMin = std::min(dMin, localMin);
         dMax = std::max(dMax, localMax);
     });
@@ -701,6 +715,45 @@ bool bakeMaps(const Mesh& low, const std::vector<const Mesh*>& sources, const Ba
     }
     out.islandTexels = island;
     out.missedTexels = missed;
+    if (out.missRatio() >= BakeResult::kMissWarn && !missSamples.empty()) {
+        // Where would a longer range have found the high-poly for the missed texels? Long rays both ways from a
+        // sample of them (up to a fifth of the model's size; a bake that far reaches other parts of the model).
+        const float reach = diag * 0.2f;
+        std::vector<float> needOut, needIn; // how far outside / inside the low-poly the hit lies
+        std::vector<char> found(missSamples.size(), 0);
+        std::vector<float> dist(missSamples.size(), 0.0f);
+        std::atomic<size_t> idx{0};
+        runWorkers(threads, [&](int) {
+            for (;;) {
+                const size_t i = idx.fetch_add(1);
+                if (i >= missSamples.size()) break;
+                RayHitInfo h;
+                if (!bvh.nearest(missSamples[i].p + missSamples[i].n * reach, -missSamples[i].n, 0.0f, 2.0f * reach, reach, h)) continue;
+                found[i] = 1;
+                dist[i] = reach - h.t; // > 0: outside the low-poly
+            }
+        });
+        size_t resolved = 0;
+        for (size_t i = 0; i < found.size(); ++i) {
+            if (!found[i]) continue;
+            ++resolved;
+            (dist[i] >= 0 ? needOut : needIn).push_back(std::abs(dist[i]));
+        }
+        // Only a distance problem when most of the misses have a surface in reach.
+        if (resolved * 2 >= missSamples.size()) {
+            auto cover = [&](std::vector<float>& v, float used) { // the 99.5th percentile + 20%, never below the range used
+                if (v.empty()) return used;
+                std::sort(v.begin(), v.end());
+                const float q = v[std::min(v.size() - 1, size_t(float(v.size()) * 0.995f))];
+                return std::min(reach, std::max(used, q * 1.2f));
+            };
+            const float f = cover(needOut, front), r = cover(needIn, rear);
+            if (f > front * 1.01f || r > rear * 1.01f) {
+                out.suggestFront = f;
+                out.suggestRear = r;
+            }
+        }
+    }
     if (wantDisp && dMin <= dMax) {
         out.displacementMin = dMin;
         out.displacementMax = dMax;
@@ -915,32 +968,62 @@ std::vector<uint16_t> displacement16(const BakeResult& r) {
     return px;
 }
 
+namespace {
+// One output row (top-down, `oy`) of an 8-bit map as RGBA.
+void bakeMapRow(const BakeResult& r, BakeMap map, int oy, uint8_t* out) {
+    const std::vector<uint8_t>* rgb = map == BakeMap::Normal ? &r.normal : map == BakeMap::ObjectNormal ? &r.objectNormal
+                                    : map == BakeMap::Color ? &r.color : map == BakeMap::Id ? &r.id : nullptr;
+    const std::vector<uint8_t>* grey = map == BakeMap::AmbientOcclusion ? &r.ao : map == BakeMap::Cavity ? &r.cavity
+                                     : map == BakeMap::Curvature ? &r.curvature : map == BakeMap::Thickness ? &r.thickness : nullptr;
+    const float k = r.displacementScale > 0.0f ? 0.5f / r.displacementScale : 0.0f;
+    const int y = r.height - 1 - oy;
+    for (int x = 0; x < r.width; ++x) {
+        const size_t i = size_t(y) * size_t(r.width) + size_t(x);
+        uint8_t* p = out + size_t(x) * 4;
+        p[3] = 255;
+        if (rgb) {
+            p[0] = (*rgb)[i * 3], p[1] = (*rgb)[i * 3 + 1], p[2] = (*rgb)[i * 3 + 2];
+        } else if (grey) {
+            p[0] = p[1] = p[2] = (*grey)[i];
+        } else if (map == BakeMap::Position) {
+            for (int c = 0; c < 3; ++c) p[c] = uint8_t(r.position[i * 3 + size_t(c)] >> 8);
+        } else {
+            p[0] = p[1] = p[2] = unorm8(0.5f + r.displacement[i] * k);
+        }
+    }
+}
+
+// Bytes a bake of `maps` holds per texel while it runs: the planes, the coverage and the padding's ring.
+uint64_t bakeBytesPerTexel(uint32_t maps) {
+    static const int kPlane[kBakeMapCount] = {3, 3, 4, 1, 1, 3, 1, 1, 6, 3};  // BakeMap order
+    uint64_t n = 2;
+    for (int i = 0; i < kBakeMapCount; ++i)
+        if (maps & bakeBit(BakeMap(i))) n += uint64_t(kPlane[i]);
+    return n;
+}
+} // namespace
+
 Image bakeMapImage(const BakeResult& r, BakeMap map) {
     Image img;
     if (!r.has(map) || r.width <= 0) return img;
     img.width = r.width;
     img.height = r.height;
     img.rgba.assign(size_t(r.width) * size_t(r.height) * 4, 255);
-    const std::vector<uint8_t>* rgb = map == BakeMap::Normal ? &r.normal : map == BakeMap::ObjectNormal ? &r.objectNormal
-                                    : map == BakeMap::Color ? &r.color : map == BakeMap::Id ? &r.id : nullptr;
-    const std::vector<uint8_t>* grey = map == BakeMap::AmbientOcclusion ? &r.ao : map == BakeMap::Cavity ? &r.cavity
-                                     : map == BakeMap::Curvature ? &r.curvature : map == BakeMap::Thickness ? &r.thickness : nullptr;
-    const float k = r.displacementScale > 0.0f ? 0.5f / r.displacementScale : 0.0f;
-    for (int y = 0; y < r.height; ++y)
-        for (int x = 0; x < r.width; ++x) {
-            const size_t i = size_t(y) * size_t(r.width) + size_t(x);
-            uint8_t* p = &img.rgba[(size_t(r.height - 1 - y) * size_t(r.width) + size_t(x)) * 4];
-            if (rgb) {
-                p[0] = (*rgb)[i * 3], p[1] = (*rgb)[i * 3 + 1], p[2] = (*rgb)[i * 3 + 2];
-            } else if (grey) {
-                p[0] = p[1] = p[2] = (*grey)[i];
-            } else if (map == BakeMap::Position) {
-                for (int c = 0; c < 3; ++c) p[c] = uint8_t(r.position[i * 3 + size_t(c)] >> 8);
-            } else {
-                p[0] = p[1] = p[2] = unorm8(0.5f + r.displacement[i] * k);
-            }
-        }
+    for (int oy = 0; oy < r.height; ++oy) bakeMapRow(r, map, oy, &img.rgba[size_t(oy) * size_t(r.width) * 4]);
     return img;
+}
+
+std::string bakeSizeProblem(int size, uint32_t maps) {
+    if (size <= 8192) return {};
+    const uint64_t need = uint64_t(size) * uint64_t(size) * bakeBytesPerTexel(maps ? maps : bakeBit(BakeMap::Normal));
+    const uint64_t withRoom = need + need / 8 + (uint64_t(2) << 30);
+    const uint64_t freeBytes = availableMemoryBytes();
+    if (freeBytes > 0 && freeBytes < withRoom) {
+        const auto gb = [](uint64_t b) { return std::to_string((b + (uint64_t(1) << 29)) >> 30); };
+        return std::to_string(size / 1024) + "K bakes of these maps need about " + gb(withRoom) + " GB of free memory (" +
+               gb(freeBytes) + " GB free now)";
+    }
+    return {};
 }
 
 std::string bakeFileName(const std::string& base, BakeMap map, const char* ext, int udim) {
@@ -949,41 +1032,66 @@ std::string bakeFileName(const std::string& base, BakeMap map, const char* ext, 
 }
 
 bool saveBakeMaps(const BakeResult& r, const std::string& folder, const std::string& base, bool exr,
-                  std::vector<std::string>& written, std::string& error) {
+                  std::vector<std::string>& written, std::string& error, const BigProgress& progress) {
     written.clear();
     std::error_code ec;
     const std::filesystem::path dir = fsPath(folder.empty() ? std::string(".") : folder);
     std::filesystem::create_directories(dir, ec);
+    int mapsLeft = 0;
+    for (int i = 0; i < kBakeMapCount; ++i) mapsLeft += r.has(BakeMap(i)) ? 1 : 0;
+    int done = 0;
+    // Every file is written a row at a time (a 16K map is never copied whole) and the progress covers all of them.
+    auto rowProgress = [&](int oy) {
+        return !progress || (oy & 63) != 0 || progress((float(done) + float(oy) / float(std::max(r.height, 1))) / float(std::max(mapsLeft, 1)));
+    };
+    const auto cancelled = [&](std::string& e) { e = "Cancelled"; return false; };
+    const size_t W = size_t(r.width);
     for (int i = 0; i < kBakeMapCount; ++i) {
         const BakeMap m = BakeMap(i);
         if (!r.has(m)) continue;
         const std::string path = utf8(dir / fsPath(bakeFileName(base, m, ".png", r.udim)));
+        BigPngWriter png;
         if (m == BakeMap::Position) { // 16-bit RGB, top-down
-            std::vector<uint16_t> px(r.position.size());
-            for (int y = 0; y < r.height; ++y)
-                std::memcpy(&px[size_t(r.height - 1 - y) * size_t(r.width) * 3], &r.position[size_t(y) * size_t(r.width) * 3],
-                            size_t(r.width) * 3 * sizeof(uint16_t));
-            if (!savePng16(path, r.width, r.height, 3, px, error)) return false;
-            written.push_back(path);
-            continue;
-        }
-        if (m == BakeMap::Displacement) {
-            if (!savePng16(path, r.width, r.height, 1, displacement16(r), error)) return false;
-            written.push_back(path);
-            if (exr) {
-                std::vector<float> f(r.displacement.size());
-                for (int y = 0; y < r.height; ++y)
-                    std::memcpy(&f[size_t(r.height - 1 - y) * size_t(r.width)], &r.displacement[size_t(y) * size_t(r.width)],
-                                size_t(r.width) * sizeof(float));
-                const std::string exrPath = utf8(dir / fsPath(bakeFileName(base, m, ".exr", r.udim)));
-                if (!saveExr(exrPath, r.width, r.height, 1, f, error)) return false;
-                written.push_back(exrPath);
+            if (!png.open(path, r.width, r.height, 3, 16, error)) return false;
+            for (int oy = 0; oy < r.height; ++oy) {
+                if (!png.writeRow(&r.position[size_t(r.height - 1 - oy) * W * 3], error)) return false;
+                if (!rowProgress(oy)) return png.abort(), cancelled(error);
             }
-            continue;
+        } else if (m == BakeMap::Displacement) { // 16-bit grey, 32768 = 0
+            if (!png.open(path, r.width, r.height, 1, 16, error)) return false;
+            const float k = r.displacementScale > 0.0f ? 0.5f / r.displacementScale : 0.0f;
+            std::vector<uint16_t> row(W);
+            for (int oy = 0; oy < r.height; ++oy) {
+                const float* src = &r.displacement[size_t(r.height - 1 - oy) * W];
+                for (size_t x = 0; x < W; ++x) row[x] = uint16_t(std::lround(std::clamp(0.5f + src[x] * k, 0.0f, 1.0f) * 65535.0f));
+                if (!png.writeRow(row.data(), error)) return false;
+                if (!rowProgress(oy)) return png.abort(), cancelled(error);
+            }
+        } else {
+            if (!png.open(path, r.width, r.height, 4, 8, error)) return false;
+            std::vector<uint8_t> row(W * 4);
+            for (int oy = 0; oy < r.height; ++oy) {
+                bakeMapRow(r, m, oy, row.data());
+                if (!png.writeRow(row.data(), error)) return false;
+                if (!rowProgress(oy)) return png.abort(), cancelled(error);
+            }
         }
-        if (!bakeMapImage(r, m).savePng(path, error)) return false;
+        if (!png.finish(error)) return false;
         written.push_back(path);
+        if (m == BakeMap::Displacement && exr) {
+            const std::string exrPath = utf8(dir / fsPath(bakeFileName(base, m, ".exr", r.udim)));
+            ExrRowWriter ew;
+            if (!ew.open(exrPath, r.width, r.height, 1, error)) return false;
+            for (int oy = 0; oy < r.height; ++oy) {
+                if (!ew.writeRow(&r.displacement[size_t(r.height - 1 - oy) * W], error)) return false;
+                if (!rowProgress(oy)) return ew.abort(), cancelled(error);
+            }
+            if (!ew.finish(error)) return false;
+            written.push_back(exrPath);
+        }
+        ++done;
     }
+    if (progress) progress(1.0f);
     return true;
 }
 
@@ -1002,9 +1110,15 @@ std::string bakeSummary(const BakeResult& r) {
     if (r.has(BakeMap::Displacement))
         s << "; displacement " << r.displacementMin << " to " << r.displacementMax << ", PNG mid-grey = 0, white = +"
           << r.displacementScale << ", black = -" << r.displacementScale;
-    if (r.missRatio() >= 0.0005f) {
+    if (r.missRatio() >= BakeResult::kMissWarn) {
         s.precision(1);
-        s << "; " << 100.0f * r.missRatio() << "% of texels found no surface (raise Front / Rear)";
+        s << "; WARNING " << 100.0f * r.missRatio() << "% of texels found no surface (the search distance is too short)";
+        if (r.hasSuggestion() && r.diagonal > 0.0f) {
+            s.precision(3);
+            s << ": bake again with front=" << r.suggestFront / r.diagonal << " rear=" << r.suggestRear / r.diagonal;
+        } else {
+            s << " (raise Front / Rear)";
+        }
     }
     return s.str();
 }
@@ -1071,7 +1185,7 @@ void registerBakeCommands(CommandRegistry& reg) {
                                     "(the active Part's top level onto its lowest) or micro (its micro level onto its base).", false},
               {"maps", T::String, "Comma list: normal, object_normal (world_normal), displacement, ao, cavity, color, curvature, "
                                   "thickness, position, id, or all. Default normal.", false},
-              {"size", T::Number, "Map size in texels: 512, 1024, 2048 (default), 4096 or 8192 (1k...8k also work).", false},
+              {"size", T::Number, "Map size in texels: 512, 1024, 2048 (default), 4096, 8192 or 16384 (1k...16k also work; 16k needs the memory for it).", false},
               {"out", T::String, "Output folder (default: the project's folder, or the current folder).", false},
               {"name", T::String, "File name prefix (default: the active Part's name).", false},
               {"front", T::String, "Ray start in front of the low-poly, as a fraction of its size (e.g. 0.02), or auto (default).", false},
@@ -1102,8 +1216,9 @@ void registerBakeCommands(CommandRegistry& reg) {
                      } catch (...) {
                          n = 0;
                      }
-                     if (n != 256 && n != 512 && n != 1024 && n != 2048 && n != 4096 && n != 8192)
-                         return {false, "size must be 256, 512, 1024, 2048, 4096 or 8192"};
+                     if (n != 256 && n != 512 && n != 1024 && n != 2048 && n != 4096 && n != 8192 && n != 16384)
+                         return {false, "size must be 256, 512, 1024, 2048, 4096, 8192 or 16384"};
+                     if (const std::string why = bakeSizeProblem(n, st.maps); !why.empty()) return {false, why};
                      st.size = n;
                  }
                  auto distance = [&](const char* key, float& value) -> bool {

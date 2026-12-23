@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: '41 7 * * *' # the nightly full matrix on main's tip (the default branch: a schedule runs there only)
   workflow_dispatch:
     inputs:
       full:
@@ -15,18 +17,32 @@ on:
 permissions:
   contents: read
 
-# A newer push cancels a branch's run, but never main's: a commit's finished run on main is what the next commits reuse
-# (a release bump right after a merge reused nothing when the bump cancelled its parent's run, 0.10.10).
+# Two tiers (docs/testing-flow.md "Fast tier and full matrix", cto 12-19). A pull request push runs the FAST tier: Linux x86_64
+# and the trademark gate, nothing else (T0, t0.yml, is the per-push verdict: one job). The FULL matrix (Windows, macOS, ARM64,
+# the oldest Linux headers, VFX Reference Platform, Blender add-on) runs on a push to main (the rolling run), the nightly schedule,
+# a dispatch, a pull request labelled `full-ci`, and automatically on a pull request whose diff touches platform paths
+# (tools/ci/platform_paths.txt: CMakeLists.txt, cmake/, packaging/, third_party/, .github/, the window/GL/SDL files, any
+# _WIN32/__APPLE__/__ANDROID__ line). A tree some earlier run already passed in full is not run again (tools/ci/full_reuse.py).
+# Concurrency: a newer push cancels a branch's run, never main's (cto and merge-0106 12-19: every main run that started finishes its
+# full matrix, because the daily cut and scripts/release.sh wait_run read it; a commit's finished run is also what a release bump reuses).
+# The group still keeps only ONE waiting main run (GitHub replaces a waiting run by the newer one), so a burst of merges runs the first
+# and the newest sha, not every one. The nightly has a group of its own, so a push never cancels it.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Compiler cache (ccache). Every job compiles through ccache and starts from the newest cache of the same job; ccache
 # hashes the compiler and the preprocessed source with every flag, so a hit is the object file that compiler would
-# produce, and anything changed compiles fresh. Caches are saved only by push and workflow_dispatch runs (main, or a
-# maintainer's own branch): pull_request runs, forks included, only restore them (actions/cache/restore), so nothing a
-# pull request builds can end up in another run. GitHub scopes caches by branch as well: a branch reads its own and
-# main's, never another branch's. Release packages (packages.yml) restore main's caches and never save from a tag.
+# produce, and anything changed compiles fresh. Caches are saved only by push and workflow_dispatch runs:
+# pull_request runs, forks included, only restore them (actions/cache/restore), so nothing a pull request builds can
+# end up in another run. GitHub scopes caches by branch as well: a branch reads its own and main's, never another
+# branch's. Release packages (packages.yml) restore main's caches and never save from a tag.
+# The repository's 10 GB is shared and the least recently used entry goes first, so only main and staging (the refs
+# that run again and again) save: what a t0/ or feature branch saves no other branch can read, and it pushed main's
+# entries out within hours (12-14). Exception: the Windows compiler cache is saved by every dispatch, because a job
+# starting from main's older one took 53 of its 60 minutes. Linux x86_64 starts from T0's ccache-t0-linux (t0.yml saves it on
+# every push to main), so it has a warm cache on a branch without saving one there. It builds with Ninja as T0 does:
+# the compile lines must match, or ccache misses (from the same T0 cache: Ninja 99.9% hits, Unix Makefiles 60%).
 # Keys are ccache-ci-<job>.<commit>: the dot keeps one job's prefix from matching another's (one key may start with another's).
 # The suite runs as parallel ctest entries (sculptforge_tests is split into shards, CMakeLists.txt), every test as before.
 # Free runners in parallel: the slowest test sets are split over several standard runners (matrix shard K of N runs
@@ -35,7 +51,7 @@ concurrency:
 # Runners: repository variables SF_RUNNER_LINUX, SF_RUNNER_LINUX_ARM, SF_RUNNER_MAC, SF_RUNNER_WIN name other runners
 # for the build and test jobs (unset: GitHub's standard ones); the jobs that read the repository's change list stay on
 # GitHub's runners. No job here gets a secret.
-# The release packages are built by packages.yml (on pushes to main), the Flatpak check for pull requests is flatpak.yml.
+# The release packages are built by packages.yml (on pushes to staging, nightly on main), the Flatpak check for pull requests is flatpak.yml.
 
 jobs:
   # Site-lane changes (every file on tools/ci/site_lane.txt) skip the build and test jobs on every event, the merge
@@ -52,12 +68,29 @@ jobs:
       contents: read
       actions: read # the staging run this commit may reuse
     outputs:
-      code: ${{ steps.diff.outputs.code }}
+      code: ${{ steps.reuse.outputs.reused != '' && 'false' || steps.diff.outputs.code }} # (a tree that passed in full already: nothing builds)
       full: ${{ steps.diff.outputs.full }}
+      wide: ${{ steps.diff.outputs.wide }}
+      reused: ${{ steps.reuse.outputs.reused }}
+      vfxpy: ${{ steps.diff.outputs.vfxpy }}
+      matrix: ${{ steps.t0.outputs.matrix || steps.diff.outputs.matrix }}
+      t0_run: ${{ steps.t0.outputs.t0_run }}
+    env:
+      # The build matrix, as JSON (it is filtered by tools/ci/t0_reuse.py below, so it is data here, not a `strategy` literal).
+      MATRIX: >-
+        [{"name":"Linux x86_64","key":"linux-x86_64","shard":1,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux x86_64","key":"linux-x86_64","shard":2,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":1,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":2,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"macOS","key":"macos","shard":1,"shards":1,"os":"${{ vars.SF_RUNNER_MAC || 'macos-15' }}"},
+        {"name":"Windows","key":"windows","shard":1,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":2,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":3,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":4,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"}]
     steps:
-      - uses: actions/checkout@v7
-        if: github.event_name == 'push'
-        with: { fetch-depth: 20 } # the pushed range, for the paperwork check below
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        with: { fetch-depth: 20 } # the pushed range, for the paperwork check below; a dispatch: the commit's tree, for the T0 reuse below
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,9 +99,8 @@ jobs:
           BEFORE: ${{ github.event.before }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          FULL: ${{ github.ref == 'refs/heads/main' || inputs.full == true || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          FULL: ${{ github.ref == 'refs/heads/main' || github.event_name == 'schedule' || inputs.full == true || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: |
-          echo "full=$FULL" | tee -a "$GITHUB_OUTPUT"
           base=$BASE
           [ "$EVENT" = push ] && base=$BEFORE
           code=true
@@ -101,6 +133,70 @@ jobs:
               done <<< "$files"
             fi
           fi
+          # The VFX legs run the Python tests on 3.9 (rockylinux:9): a branch that changes Python under tests/, tools/ or scripts/ runs
+          # them too, not only main and staging (a 3.10+ call in a test passed branch CI, then failed the stage).
+          vfxpy=false
+          grep -qE '^(tests|tools|scripts)/.*\.py$' <<< "${files:-}" && vfxpy=true
+          echo "vfxpy=$vfxpy" | tee -a "$GITHUB_OUTPUT"
+          # The tier (see the top of this file). Only a pull request can still be the fast tier; everything else is the full matrix.
+          # A platform path (tools/ci/platform_paths.txt, read from the base, never from the change: a pull request can't narrow it
+          # for its own run) or a platform macro line in the diff makes a pull request full too. A change list the compare API
+          # couldn't give (300+ files, or an error) is the widest case: full.
+          if [ "$EVENT" = pull_request ] && [ "$FULL" != true ]; then
+            plat=$(gh api "repos/$REPO/contents/tools/ci/platform_paths.txt?ref=$BASE" -H 'Accept: application/vnd.github.raw' 2>/dev/null | grep -v -e '^#' -e '^[[:space:]]*$') || plat=""
+            [ -n "$plat" ] || plat='^(CMakeLists\.txt|cmake/|packaging/|third_party/|\.github/)' # (a base from before the list)
+            plat_in=$(grep -v -e '^[-+]' <<< "$plat") # (the '-' and '+' lines are read by platform_filter.py below; an old base has none)
+            # A '-' line of the list skips licence, notice, readme, text and json files of third_party unless CMake names them, and a
+            # CMakeLists.txt diff that only registers tests or comments is skipped too: tools/ci/platform_filter.py (read from the base like
+            # the list; no copy there yet, or any error of it: every match counts, as before).
+            plat_left=$(grep -E -f <(echo "$plat_in") <<< "${files:-}" | head -50) || plat_left=""
+            if [ -n "$plat_left" ] &&
+               gh api "repos/$REPO/contents/tools/ci/platform_filter.py?ref=$BASE" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/platform_filter.py" 2>/dev/null &&
+               printf '%s\n' "$plat" > "$RUNNER_TEMP/plat.txt" && printf '%s\n' "$files" > "$RUNNER_TEMP/files.txt"; then
+              fargs=("$RUNNER_TEMP/plat.txt" "$RUNNER_TEMP/files.txt")
+              # CMake's own text at the base: the top CMakeLists.txt, then every other CMakeLists.txt and *.cmake of the tree (one tree call,
+              # recursive; a third_party/<lib>/CMakeLists.txt names its own data files), each after a '@@@ <path>' line. A truncated tree or
+              # any failed fetch: no text, so every skipped path counts (fail closed).
+              if cm=$(gh api "repos/$REPO/git/trees/$BASE?recursive=1" --jq 'if .truncated then error("truncated") else .tree[] | select(.type == "blob") | .path | select(test("(^|/)CMakeLists\\.txt$|\\.cmake$")) end' 2>/dev/null) &&
+                 gh api "repos/$REPO/contents/CMakeLists.txt?ref=$BASE" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/cmake.txt" 2>/dev/null; then
+                for c in $(grep -vx 'CMakeLists.txt' <<< "$cm"); do
+                  { echo "@@@ $c"; gh api "repos/$REPO/contents/$c?ref=$BASE" -H 'Accept: application/vnd.github.raw'; } >> "$RUNNER_TEMP/cmake.txt" 2>/dev/null || { rm -f "$RUNNER_TEMP/cmake.txt"; break; }
+                done
+                if [ -f "$RUNNER_TEMP/cmake.txt" ]; then fargs+=(--cmake-text "$RUNNER_TEMP/cmake.txt"); fi
+              fi
+              if gh api "repos/$REPO/compare/$base...$HEAD" --jq '.files[] | select(.filename == "CMakeLists.txt") | .patch // empty' > "$RUNNER_TEMP/cmake.patch" 2>/dev/null &&
+                 [ -s "$RUNNER_TEMP/cmake.patch" ]; then fargs+=(--cmake-patch "$RUNNER_TEMP/cmake.patch"); fi
+              fl=$(python3 -I "$RUNNER_TEMP/platform_filter.py" "${fargs[@]}" 2>/dev/null) && rc=0 || rc=$?
+              # Trust exit 0 or 1 only when the run printed its completion marker (#filter-ok, last line): a crash, a syntax error or a
+              # kill exits 2 or leaves no marker, and then the unfiltered list stands (fail closed; reviewer-be 12-20).
+              if { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } && [ "$(tail -n 1 <<< "$fl")" = '#filter-ok' ]; then
+                fl=$(grep -vx '#filter-ok' <<< "$fl") || fl=""
+                if [ "$rc" = 1 ] && [ -z "$fl" ]; then
+                  echo "::notice::platform paths skipped (tools/ci/platform_paths.txt '-' lines, CMakeLists.txt test lines): $(head -3 <<< "$plat_left" | paste -sd' ')"; plat_left=""
+                elif [ "$rc" = 0 ] && [ -n "$fl" ]; then plat_left="$fl"; fi
+              else
+                echo "::warning::platform_filter.py failed (exit $rc, no completion marker): every platform-path match counts"
+              fi
+            fi
+            if [ -z "${files:-}" ]; then
+              echo "::notice::full matrix: the change list is unknown or has 300+ files"; FULL=true
+            elif [ -n "$plat_left" ]; then
+              echo "::notice::full matrix: the diff touches platform paths (tools/ci/platform_paths.txt): $(head -3 <<< "$plat_left" | paste -sd' ')"; FULL=true
+            elif [ "$(gh api "repos/$REPO/compare/$base...$HEAD" --jq '[.files[] | select((.filename | test("\\.(c|cc|cpp|cxx|h|hh|hpp|m|mm)$")) and (.patch == null))] | length')" != 0 ]; then
+              echo "::notice::full matrix: a C/C++ file has no patch in the compare API (too large to read), so its macro lines are unknown"; FULL=true
+            elif gh api "repos/$REPO/compare/$base...$HEAD" --jq '.files[].patch // empty' | grep -qE '^[+-]([^+-]|$).*(_WIN32|__APPLE__|__ANDROID__)'; then
+              echo "::notice::full matrix: the diff adds or removes a _WIN32 / __APPLE__ / __ANDROID__ line"; FULL=true
+            fi
+          fi
+          echo "full=$FULL" | tee -a "$GITHUB_OUTPUT"
+          # wide: the whole build matrix and the oldest-Linux job (a dispatch, as before, always; a pull request only when full)
+          WIDE=$FULL; [ "$EVENT" = workflow_dispatch ] && WIDE=true
+          echo "wide=$WIDE" | tee -a "$GITHUB_OUTPUT"
+          if [ "$WIDE" = true ]; then
+            printf 'matrix={"include":%s}\n' "$(jq -c . <<< "$MATRIX")" | tee -a "$GITHUB_OUTPUT" # (the whole matrix; the step below may drop jobs)
+          else
+            printf 'matrix={"include":%s}\n' "$(jq -c 'map(select(.key == "linux-x86_64"))' <<< "$MATRIX")" | tee -a "$GITHUB_OUTPUT" # (the fast tier)
+          fi
           # T2 (docs/testing-flow.md): main only ever fast-forwards to a commit the merge queue tested on the branch
           # staging (scripts/merge-queue.sh staging). When this exact commit already passed a full run of this workflow
           # there (dispatched, full=true: its VFX Reference Platform jobs ran and passed), main's run reuses it.
@@ -128,7 +224,26 @@ jobs:
             fi
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
-
+      # The stage reuses T0 (tools/ci/t0_reuse.py): when this commit's TREE is the tree of a recent green FULL T0 run (t0.yml, artifact
+      # t0-result), its Linux x86_64 test shards ran there already, on the same build: those jobs are left out of the matrix and the
+      # notice says so ("reused T0 <run> for tree <hash>: shards ... skipped", printed by merge-queue.sh). Only a full dispatch
+      # (the merge queue's staging batch): never a push or a pull request. A tree one byte different runs everything. Everything T0
+      # does not cover (ARM64, macOS, Windows, VFX, Blender, sanitizers, oldest Linux, packaging) always runs.
+      - id: t0
+        if: github.event_name == 'workflow_dispatch' && inputs.full == true && steps.diff.outputs.code == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -I tools/ci/t0_reuse.py
+      # The full matrix on a tree an earlier run passed in full (tools/ci/full_reuse.py): the rolling run on main and the nightly only,
+      # never a pull request or a dispatch. Same rule as T0's tree reuse: identical tree hash; the jobs of that run prove it was full.
+      - id: reuse
+        if: steps.diff.outputs.code == 'true' && steps.diff.outputs.full == 'true' && (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD: ${{ github.sha }}
+        run: python3 -I tools/ci/full_reuse.py
 
   # Trademark gate (docs/legal/trademarks.md): every tracked file and path, on every push and pull request, docs-only
   # ones too. Seconds; no build.
@@ -136,7 +251,7 @@ jobs:
     name: Trademarks
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 tools/check_marks.py --self-test && python3 tools/check_marks.py
       - run: python3 tools/check_public_email.py --self-test && python3 tools/check_public_email.py
       # On screen too: images and video frames, read from tools/marks_media_cache.json; a file the cache doesn't have
@@ -151,19 +266,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
+    # 60 for the build and the tests (the slowest shard took ~27 until 12-01, 46.5 at 21bf1478: retros row; a hung test stops
+    # here, not after GitHub's 6 hours) + 15 for the budget remeasure's own step (tools/release/check_workflows.py).
+    timeout-minutes: 75
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { name: Linux x86_64, key: linux-x86_64, shard: 1, shards: 2, os: "${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}" }
-          - { name: Linux x86_64, key: linux-x86_64, shard: 2, shards: 2, os: "${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}" }
-          - { name: Linux ARM64, key: linux-arm64, shard: 1, shards: 2, os: "${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}" }
-          - { name: Linux ARM64, key: linux-arm64, shard: 2, shards: 2, os: "${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}" }
-          - { name: macOS, key: macos, shard: 1, shards: 1, os: "${{ vars.SF_RUNNER_MAC || 'macos-15' }}" }
-          - { name: Windows, key: windows, shard: 1, shards: 4, os: "${{ vars.SF_RUNNER_WIN || 'windows-2022' }}" }
-          - { name: Windows, key: windows, shard: 2, shards: 4, os: "${{ vars.SF_RUNNER_WIN || 'windows-2022' }}" }
-          - { name: Windows, key: windows, shard: 3, shards: 4, os: "${{ vars.SF_RUNNER_WIN || 'windows-2022' }}" }
-          - { name: Windows, key: windows, shard: 4, shards: 4, os: "${{ vars.SF_RUNNER_WIN || 'windows-2022' }}" }
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
@@ -172,14 +280,14 @@ jobs:
       SF_TEST_BUDGET: 150 # seconds per test (tools/test/run.py); software OpenGL is several times slower than the PC's GPU
       SF_DEPS_CACHE: .deps # downloads: cmake/Fetch.cmake, tools/ci/fetch.sh
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Downloads (cmake/Fetch.cmake's archives and pinned tools, kept by hash by tools/ci/fetch.sh)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .deps
           key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/ci.yml') }}
           restore-keys: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         id: py
         with:
           python-version: '3.13'
@@ -187,7 +295,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo ./packaging/linux/install-build-deps.sh
-          sudo ./packaging/linux/apt-retry.sh install -y --no-install-recommends ccache xvfb libgl1-mesa-dri mold # mold: faster links (docs/build-speed.md)
+          sudo ./packaging/linux/apt-retry.sh install -y --no-install-recommends ccache ninja-build xvfb libgl1-mesa-dri mold # mold: faster links (docs/build-speed.md)
       - name: ccache (macOS; the release binary, pinned by hash)
         if: runner.os == 'macOS'
         run: |
@@ -200,28 +308,31 @@ jobs:
         run: |
           tools/ci/fetch.sh https://github.com/ccache/ccache/releases/download/v4.14.2/ccache-4.14.2-windows-x86_64.zip 6993ce645e53192cec592ee23186200b574ac4c59097ecde8d9cfd681b47ae84
           tools/ci/fetch.sh https://github.com/pal1000/mesa-dist-win/releases/download/26.2.4/mesa3d-26.2.4-release-msvc.7z 351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695
-      - name: ccache (Windows; unpacked, standing in for cl.exe)
+      - name: ccache (Windows; unpacked, the compiler launcher of the clang-cl build)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $zip = '.deps\6993ce645e53192cec592ee23186200b574ac4c59097ecde8d9cfd681b47ae84-ccache-4.14.2-windows-x86_64.zip'
           Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
-          $dir = "$env:RUNNER_TEMP\ccache-4.14.2-windows-x86_64"
-          "$dir" >> $env:GITHUB_PATH
-          # MSBuild runs "cl.exe" from CLToolPath (see Configure): ccache under that name, in a folder of its own, which
-          # runs the real cl.exe from the PATH MSBuild sets up.
-          $cl = "$env:RUNNER_TEMP\ccache-as-cl"
-          New-Item -ItemType Directory $cl | Out-Null
-          Copy-Item "$dir\ccache.exe" "$cl\cl.exe"
-          "SF_CCACHE_CL=$($cl -replace '\\', '/')" >> $env:GITHUB_ENV
+          "$env:RUNNER_TEMP\ccache-4.14.2-windows-x86_64" >> $env:GITHUB_PATH
+      - name: Compiler (Windows; clang-cl, the version Packages builds and measures with)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $v = & "C:\Program Files\LLVM\bin\clang-cl.exe" --version | Select-Object -First 1
+          Write-Host $v
+          if ($v -notmatch 'clang version 20\.1\.8') { throw "expected clang-cl 20.1.8 (as in packages.yml), got: $v" }
       - name: Compiler cache (restore)
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-ci-${{ matrix.key }}.${{ github.sha }}
-          restore-keys: ccache-ci-${{ matrix.key }}.
-      - name: NumPy for the Python API test
-        run: python -m pip install numpy
+          # (this ref's caches are searched first, then main's; an empty line is ignored)
+          restore-keys: |
+            ${{ matrix.key == 'linux-x86_64' && 'ccache-t0-linux.' || '' }}
+            ccache-ci-${{ matrix.key }}.
+      - name: NumPy and pytest for the Python API tests
+        run: python -m pip install numpy pytest
       # The configured build folder (CMake's cache with every compiler and library check, the fetched dependency
       # sources, the generated project), right after configure and before any compiling: a hit skips the minute or
       # more of checks (93 s on Windows). Exact key only: the runner image (compiler), Python and every CMake file, so
@@ -232,36 +343,45 @@ jobs:
         run: echo "id=${ImageOS:-$RUNNER_OS}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
       - name: Configure cache (restore)
         id: cmake-cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
-          key: cmake-ci-${{ matrix.key }}~${{ steps.image.outputs.id }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'packaging/linux/install-build-deps.sh') }}
+          key: cmake-ci-${{ matrix.key }}${{ runner.os == 'Windows' && '-clangcl' || '' }}${{ matrix.key == 'linux-x86_64' && '-ninja' || '' }}~${{ steps.image.outputs.id }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'packaging/linux/install-build-deps.sh') }}
       - name: Configure
         if: runner.os != 'Windows'
         run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF
+          cmake -S . -B build ${{ matrix.key == 'linux-x86_64' && '-G Ninja' || '' }} -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DSCULPTFORGE_BUILD_PYTHON=ON -DPython_EXECUTABLE="${{ env.pythonLocation }}/bin/python3"
-      - name: Configure (Visual Studio generator, as the release builds; ccache as cl.exe, one compiler per file)
+      - name: Configure (Windows; clang-cl with the MSVC STL and linker, Ninja Multi-Config, as the release builds)
         if: runner.os == 'Windows'
-        run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF
-          -DCMAKE_VS_GLOBALS="CLToolExe=cl.exe;CLToolPath=${{ env.SF_CCACHE_CL }};TrackFileAccess=false;UseMultiToolTask=true;EnforceProcessCountAcrossBuilds=true"
-          -DSCULPTFORGE_BUILD_PYTHON=ON -DPython_EXECUTABLE="${{ env.pythonLocation }}/python.exe"
-      - name: Configure cache (save; a miss, not from pull requests; one shard saves)
-        if: steps.cmake-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.shard == 1
-        uses: actions/cache/save@v5
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cmake -S . -B build -G "Ninja Multi-Config" -DCMAKE_C_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe" -DCMAKE_CXX_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DSCULPTFORGE_USE_SYSTEM_SDL=OFF -DSCULPTFORGE_BUILD_PYTHON=ON -DPython_EXECUTABLE="${{ env.pythonLocation }}\python.exe"
+      - name: Configure cache (save; a miss, main and staging only; one shard saves)
+        if: steps.cmake-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging') && matrix.shard == 1
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
           key: ${{ steps.cmake-cache.outputs.cache-primary-key }}
       - name: Build
+        if: runner.os != 'Windows'
         run: |
           ccache -z
           cmake --build build --config Release --parallel 4
           ccache -s -v
-      - name: Compiler cache (save; not from pull requests; one shard saves)
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.shard == 1
-        uses: actions/cache/save@v5
+      - name: Build (Windows; the compiler's environment from vcvars64)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          ccache -z
+          cmake --build build --config Release --parallel 4 || exit /b 1
+          ccache -s -v
+      - name: Compiler cache (save; main and staging, Windows on any dispatch; one shard saves)
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || matrix.key == 'windows') && matrix.shard == 1
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-ci-${{ matrix.key }}.${{ github.sha }}
@@ -269,15 +389,30 @@ jobs:
       # last tests of one group finish. tools/test/run.py (docs/testing-flow.md): leaves out label nightly, reruns a
       # failed test once (a pass on the rerun is reported as flaky and doesn't fail the job), and fails a test slower
       # than SF_TEST_BUDGET seconds: 20 on the PC's GPU, scaled here for software OpenGL on 4-core runners.
+      # Each test step gives its verdict (pass/fail, flake reruns) and lists the over-budget tests (--remeasure-later);
+      # the budget is judged by the remeasure step below.
       - name: Test (C++, Python API, UI tests with Xvfb + Mesa)
+        id: test_linux
         if: runner.os == 'Linux'
         run: |
           xvfb-run -a -s "-screen 0 1920x1080x24" env LIBGL_ALWAYS_SOFTWARE=1 \
-            python3 tools/test/run.py --build build --junit build/ctest.xml -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
-      - name: Test (C++ and Python API; UI tests need a display)
+            python3 tools/test/run.py --build build --junit build/ctest.xml --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+      - name: Test (C++ and Python API; the UI tests below)
+        id: test_macos
         if: runner.os == 'macOS'
-        run: python3 tools/test/run.py --build build --junit build/ctest.xml -- -C Release -LE ui -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+        run: python3 tools/test/run.py --build build --junit build/ctest.xml --remeasure-later build/remeasure.json -- -C Release -LE ui -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+      # The UI tests that matter most on a Mac: start-up, the update banner and one-click update, menus, the stubbed file
+      # dialogs, Retina-size windows and UI scales. The runner is a VM without a GPU of its own; the app draws with SDL's
+      # Cocoa driver and Apple Software Renderer (OpenGL 4.1, on the CPU) in the runner's logged-in session (11-29: correct at 1600 to 5120 px,
+      # no Mesa needed). Left out: ui_render_matrix until mac-focus-link lands (Focus Detail shaders fail Apple's link: empty cells).
+      - name: UI tests (macOS subset, Cocoa + Apple Software Renderer)
+        id: test_macos_ui
+        if: runner.os == 'macOS'
+        run: >
+          python3 tools/test/run.py --build build --junit build/ctest-ui.xml --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 3
+          -R '^ui_(startup_splash|first_run_modal_order|update_check|self_update|self_update_mac|prefs_updates_1440|prefs_updates_2880|menu_stable|menu_click_through|right_click_menu|no_native_dialogs|ui_scale|ui_scale_900|ui_scale_prefs_1440|ui_scale_prefs_2880|hidpi_5k)$'
       - name: Test (C++, Python API, UI tests with Mesa llvmpipe)
+        id: test_windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -285,19 +420,42 @@ jobs:
           # ccache above, tools/ci/fetch.sh).
           7z e .deps\351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695-mesa3d-26.2.4-release-msvc.7z x64/opengl32.dll x64/libgallium_wgl.dll -obuild/Release -y | Out-Null
           $env:GALLIUM_DRIVER = 'llvmpipe'
-          python tools/test/run.py --build build --junit build/ctest.xml -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+          python tools/test/run.py --build build --junit build/ctest.xml --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # The budget's second look, with its own time: each over-budget test of the steps above, alone. Red as
+      # "remeasure: N over budget" or "remeasure ran out of time: not measured", never silently green. (The name starts
+      # with "Test": scripts/release.sh reruns a red test step's job once.)
+      - name: Test budget remeasure (over-budget tests, each alone)
+        if: ${{ !cancelled() && (steps.test_linux.outcome != 'skipped' || steps.test_macos.outcome != 'skipped' || steps.test_windows.outcome != 'skipped') }}
+        timeout-minutes: 15
+        shell: bash
+        env:
+          UI_TESTS: ${{ steps.test_macos_ui.outcome }}
+        run: |
+          lists=(build/remeasure.json)
+          if [ "$UI_TESTS" != skipped ]; then lists+=(build/remeasure-ui.json); fi
+          wrap=()
+          if [ "$RUNNER_OS" = Linux ]; then wrap=(xvfb-run -a -s "-screen 0 1920x1080x24"); fi
+          "${wrap[@]}" python tools/test/run.py --remeasure "${lists[@]}" --time-limit 840
       - name: Slowest tests (job summary; tells which test to split when a shard is the long pole)
         if: always()
         run: python tools/ci/slowest_tests.py build/ctest.xml | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
       - name: UI test screenshots
         if: always() && runner.os != 'macOS'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-shots-${{ matrix.key }}-${{ matrix.shard }}
           path: build/ui-shots
           if-no-files-found: ignore
+      - name: UI test screenshots (macOS, kept 14 days)
+        if: always() && runner.os == 'macOS'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-shots-macos
+          path: build/ui-shots
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The Blender add-on inside Blender itself (the bpy wheel is Blender as a Python module), against
   # sculptforge-cli: the oldest supported Blender (4.2 LTS, Python 3.11), the newest, and the one before splats.
@@ -320,21 +478,21 @@ jobs:
       CCACHE_DEPEND: 'true'
       SF_DEPS_CACHE: .deps
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Downloads (cmake/Fetch.cmake's archives and pinned tools, kept by hash by tools/ci/fetch.sh)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .deps
           key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/ci.yml') }}
           restore-keys: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
       - run: |
           sudo ./packaging/linux/install-build-deps.sh
           sudo ./packaging/linux/apt-retry.sh install -y --no-install-recommends ccache
       - name: Compiler cache (restore)
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-ci-blender-${{ matrix.bpy }}.${{ github.sha }}
@@ -348,9 +506,9 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build --target sculptforge-cli --parallel 4
           ccache -s -v
-      - name: Compiler cache (save; not from pull requests)
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        uses: actions/cache/save@v5
+      - name: Compiler cache (save; main and staging only)
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-ci-blender-${{ matrix.bpy }}.${{ github.sha }}
@@ -366,9 +524,12 @@ jobs:
   vfx-platform:
     name: VFX Reference Platform ${{ matrix.cy }} build (${{ matrix.image }})
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.code == 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.vfxpy == 'true')
     runs-on: ${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}
-    container: ${{ matrix.image }}
+    container:
+      image: ${{ matrix.image }}
+      # 11-17: rockylinux:9 was republished without PATH in its config; a step's GITHUB_PATH then left PATH without /usr/bin ("sh" not found).
+      env: { PATH: "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" }
     strategy:
       fail-fast: false
       matrix:
@@ -377,10 +538,10 @@ jobs:
           - { cy: CY2027, image: 'rockylinux:9', glibc: '2.34' }
     steps:
       - run: dnf -y install git tar gzip zstd # zstd: actions/cache compresses with it (gzip is several times slower)
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: ./packaging/linux/install-build-deps.sh
       - name: Downloads (cmake/Fetch.cmake's archives and pinned tools, kept by hash by tools/ci/fetch.sh)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .deps
           key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/ci.yml') }}
@@ -397,7 +558,7 @@ jobs:
           echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
           echo "CCACHE_DEPEND=true" >> "$GITHUB_ENV"
       - name: Compiler cache (restore)
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-ci-${{ matrix.cy }}.${{ github.sha }}
@@ -411,7 +572,7 @@ jobs:
           f=$(tools/ci/fetch.sh "https://github.com/astral-sh/python-build-standalone/releases/download/20251014/cpython-3.13.9%2B20251014-$(uname -m)-unknown-linux-gnu-install_only_stripped.tar.gz" $sum)
           tar xzf "$f" -C /opt # /opt/python
           /opt/python/bin/python3.13 -m venv /opt/py313
-          /opt/py313/bin/python -m pip install --retries 8 --timeout 60 numpy
+          /opt/py313/bin/python -m pip install --retries 8 --timeout 60 numpy pytest
           echo "PYTHON313=/opt/py313/bin/python" >> "$GITHUB_ENV"
       - name: Build with GCC 14
         run: |
@@ -423,9 +584,9 @@ jobs:
           ccache -z
           cmake --build build --parallel 4
           ccache -s -v
-      - name: Compiler cache (save; not from pull requests)
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        uses: actions/cache/save@v5
+      - name: Compiler cache (save; main and staging only)
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-ci-${{ matrix.cy }}.${{ github.sha }}
@@ -433,26 +594,29 @@ jobs:
         run: ctest --test-dir build --output-on-failure -LE 'ui|nightly' -j 4
       - name: Check binary compatibility (glibc <= ${{ matrix.glibc }})
         run: |
-          for f in build/sculptforge build/sculptforge-cli build/sculptforge*.so; do
+          for f in build/sculptforge build/sculptforge-cli build/python-package/sculptforge/_core*.so; do
             max=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
             echo "$f needs $max"
             [ "$(printf '%s\n' "GLIBC_${{ matrix.glibc }}" "$max" | sort -V | tail -1)" = "GLIBC_${{ matrix.glibc }}" ]
           done
 
   # The oldest Linux headers the packages build against (the .deb/AppImage job runs on Ubuntu 22.04: wayland 1.20,
-  # older than 24.04's 1.22 and EL8/9's 1.21), on every code change, not just full runs: SDL 3.4.18 named a
-  # wayland 1.24 enum and broke the 24.04 builds unseen (11-07). Builds only the fetched SDL, a few minutes.
+  # older than 24.04's 1.22 and EL8/9's 1.21), on every full-matrix run (main, the nightly, platform paths, `full-ci`): SDL 3.4.18 named a
+  # wayland 1.24 enum and broke the 24.04 builds unseen (11-07). Builds only the fetched SDL, a few minutes. Also every
+  # src/ and tests/ .cpp, syntax-checked without the precompiled headers (tools/ci/iwyu_lite.py): 22.04's ccache is older
+  # than 4.8, so the packages build there without the PCH, and a missing standard #include (0.13.11: std::memcmp in
+  # tests/test_texture.cpp) compiled everywhere else and failed only at the stage.
   oldest-linux:
-    name: Oldest Linux headers (Ubuntu 22.04, SDL)
+    name: Oldest Linux headers (Ubuntu 22.04, SDL, no PCH)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.wide == 'true' # (the full matrix; a pull request's fast tier skips it)
     runs-on: ${{ vars.SF_RUNNER_LINUX_OLD || 'ubuntu-22.04' }}
     env:
       SF_DEPS_CACHE: .deps
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Downloads (cmake/Fetch.cmake's archives, kept by hash)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .deps
           key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/ci.yml') }}
@@ -461,10 +625,12 @@ jobs:
       - name: Configure and build SDL3 (Wayland and X11 on, as the packages)
         run: |
           pkg-config --modversion wayland-client
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF -DSCULPTFORGE_BUILD_TESTS=OFF \
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF \
             -DSCULPTFORGE_MOLD=OFF -DSDL_WAYLAND=ON -DSDL_X11=ON
           cmake --build build --target SDL3-static -j4
           find build -name SDL_waylandevents.c.o | grep -q . # Wayland really built, not quietly left out
+      - name: Every source without the precompiled headers (the packages' compiler and standard library)
+        run: python3 tools/ci/iwyu_lite.py --build build -j 4 --all
 
   # The checks branch protection requires, by name. Each passes when the build and test jobs passed or were skipped
   # (a website-only change); a failure anywhere fails them all, and the run shows which job failed.
@@ -486,6 +652,8 @@ jobs:
     steps:
       - env:
           RESULTS: ${{ needs.changes.result }} ${{ needs.marks.result }} ${{ needs.build.result }} ${{ needs.oldest-linux.result }} ${{ needs.blender-addon.result }} ${{ needs.vfx-platform.result }}
+          T0_RUN: ${{ needs.changes.outputs.t0_run }}
         run: |
           echo "changes, marks, build, oldest-linux, blender-addon, vfx-platform: $RESULTS"
+          [ -z "$T0_RUN" ] || echo "Linux x86_64's test shards: the full green T0 run $T0_RUN on this tree (tools/ci/t0_reuse.py), not run again here"
           for r in $RESULTS; do case $r in success|skipped) ;; *) exit 1 ;; esac; done

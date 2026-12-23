@@ -1,0 +1,16 @@
+# A small phone held sideways: after "Later" the way back to the autosave is on screen without scrolling (artist-qa 12-13).
+# Billing builds only (CMakeLists.txt: SCULPTFORGE_STORE_BILLING; the desktop stand-in store).
+run new_sphere subdivisions=3
+touch_display 1600 720 200 fresh
+ui_scale auto
+env SF_STORE_FAKE_GATE 1
+wait 1.0
+crashed
+expect_value recovery_card_open == 1
+touch_tap "Later##recovery"
+wait 0.5
+expect_value recovery_card_open == 0
+shot gate-after-later
+touch_tap "Your last autosave##store.recover"
+wait 0.6
+expect_value recovery_card_open == 1

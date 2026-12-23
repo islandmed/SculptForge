@@ -1,0 +1,42 @@
+# Ionselat (#bug-reports): a project saved on Smooth, reopened, then another brush picked kept Smooth's Size, Falloff and
+# cursor (a brush not used yet took the live values, which were Smooth's). A brush not used yet takes the last other
+# brush's values, never Smooth's; Smooth keeps its own.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+key f
+click "Standard##brush.standard"
+expect_value draw_size == 60
+expect_value focal_shift == 0
+remember draw_size std
+
+# Smooth with a big Size and a hard Falloff, saved in a project.
+click "Smooth##brush.smooth"
+key ]
+key ]
+key ]
+key ]
+key o
+key minus
+key 6
+key 0
+key enter
+expect_value focal_shift == -60
+remember draw_size smooth
+expect_value draw_size > $std
+run save_project path=sf_ui_smooth_settings.sfproj
+run new_sphere subdivisions=3
+run open path=sf_ui_smooth_settings.sfproj
+expect_value brush_type == 2
+expect_value focal_shift == -60
+
+# Clay, not used yet: Standard's values, not Smooth's.
+click "Clay##brush.clay"
+wait 0.1
+expect_value draw_size == $std
+expect_value focal_shift == 0
+
+# Smooth still has its own.
+click "Smooth##brush.smooth"
+wait 0.1
+expect_value draw_size == $smooth
+expect_value focal_shift == -60

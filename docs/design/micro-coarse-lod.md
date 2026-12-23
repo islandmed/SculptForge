@@ -68,5 +68,9 @@ drawn vs the floor's 2M budget; png_diff against the flag off where the base edg
   wherever two levels met, and a scan's clusters (64-triangle chunks in the file's triangle order) are ragged strips,
   so the seams are everywhere: one level keeps the surface closed with no balance pass or border rule. Distance-adaptive
   levels come back with compact clusters (n2stroke's layout) and item 4's border fallback.
+- Thin shells (a cell holding both faces) cap a cluster's levels. Those clusters drew in full beside coarse ones, which
+  brought the seams back (dark cracks while orbiting a suit after a Quad Remesh, 0.16.11 to 0.16.15): a frame now
+  picks only a level every visible cluster has, else draws the Part in full (or its motion proxy while the view moves).
+  Two-sided cells (a mixed cell split by its normals' side) would give thin shells their levels back.
 - Edits: clusters a stroke moved draw in full until the first frame without new edits, which recomputes their levels
   and every cell point within a cell of the edit (cells for vertices pushed where none were are added).

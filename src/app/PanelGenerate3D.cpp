@@ -11,6 +11,7 @@
 #include "app/I18n.h"
 #include "app/Ui.h"
 #include "ai/ImageTo3DService.h"
+#include "ai/Secrets.h"
 #include "ai/SpaceHealth.h"
 #include "ai/Tripo.h"
 #include "app/NativeDialog.h"
@@ -19,7 +20,10 @@
 #include "core/MeshPreview.h"
 #include "render/GL.h"
 
+#include <IconsLucide.h>
+
 #include <algorithm>
+#include <cstring>
 #include <cstdio>
 #include <filesystem>
 #include <thread>
@@ -65,6 +69,80 @@ void removeDownload(const ai::GeneratorResult& r) {
 }
 
 } // namespace
+
+void App::saveGenerateSettings() {
+    if (aiSettingsPath_.empty() || uiConfigDeterministic_) return;
+    // Only Generate 3D's own choices, over the file as it is: another panel's unsaved edits stay unsaved.
+    ai::AiSettings saved = ai::AiSettings::load(aiSettingsPath_);
+    saved.generatorService = aiSettings_.generatorService;
+    saved.falModel = aiSettings_.falModel;
+    saved.hfModel = aiSettings_.hfModel;
+    saved.hfModelChosen = aiSettings_.hfModelChosen;
+    saved.tripoModel = aiSettings_.tripoModel;
+    saved.hyper3dTier = aiSettings_.hyper3dTier;
+    saved.generatorCommand = aiSettings_.generatorCommand;
+    saved.comfyUrl = aiSettings_.comfyUrl;
+    saved.comfyImageWorkflow = aiSettings_.comfyImageWorkflow;
+    saved.comfyTextWorkflow = aiSettings_.comfyTextWorkflow;
+    saved.comfyMaxImageSide = aiSettings_.comfyMaxImageSide;
+    std::string err;
+    if (!saved.save(aiSettingsPath_, err)) status_ = "Couldn't save the Generate 3D settings: " + err;
+}
+
+void App::drawGenerateKey(const char* label, char* buf, size_t size, std::string& applied, const char* account,
+                          const std::string& resolved, const char* envVar, const char* keyUrl, bool optional) {
+    const size_t before = std::strlen(buf);
+    const bool edited = ImGui::InputTextWithHint(label, tr("Paste your key"), buf, size, ImGuiInputTextFlags_Password);
+    // Applied on a paste (a whole key arrives at once), on Enter or on leaving the field: no Save step.
+    const bool pasted = edited && std::strlen(buf) >= before + 8;
+    const bool escaped = ImGui::IsKeyPressed(ImGuiKey_Escape, false); // (Escape puts the field back: nothing to apply)
+    if ((pasted || (ImGui::IsItemDeactivatedAfterEdit() && !escaped)) && applied != buf) {
+        applied = buf;
+        if (!uiConfigDeterministic_) {
+            if (applied.empty()) std::thread([account = std::string(account)] { ai::secrets::put(account, ""); }).detach();
+            else storeAiKeys();
+        }
+        status_ = applied.empty() ? "Key removed" : "Key saved";
+        generatorError_.clear(); // ("Add your ... key" is answered)
+    }
+    // Escape (or a click away without an edit) leaves the field as it was: back to the key that applies.
+    if (!ImGui::IsItemActive() && applied != buf) std::snprintf(buf, size, "%s", applied.c_str());
+    const std::string key = buf[0] ? std::string(buf) : resolved;
+    if (buf[0] && applied != buf) {
+        ImGui::TextDisabled("%s", tr("Press Enter to save the key"));
+    } else if (!key.empty()) {
+        const bool fromEnv = !buf[0] && applied.empty() && ai::secrets::cached(account).empty() && envVar && std::getenv(envVar);
+        char line[160];
+        if (fromEnv) std::snprintf(line, sizeof line, tr("Using %s from the environment"), envVar);
+        else std::snprintf(line, sizeof line, tr("Key saved (...%s)"), key.substr(key.size() - std::min<size_t>(4, key.size())).c_str());
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.8f, 0.5f, 1));
+        ImGui::TextUnformatted((std::string(ICON_LC_CHECK " ") + line).c_str());
+        ImGui::PopStyleColor();
+        if (!fromEnv) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton((std::string(tr("Remove key")) + "##" + account).c_str())) {
+                buf[0] = '\0';
+                applied.clear();
+                if (!uiConfigDeterministic_)
+                    std::thread([account = std::string(account)] { ai::secrets::put(account, ""); }).detach();
+                else ai::secrets::put(account, ""); // (tests: no keychain, the cache only)
+                status_ = "Key removed";
+            }
+        }
+    } else {
+        const char* note = tr(optional ? "Optional: raises the free daily allowance." : "No key yet.");
+        const char* get = tr(optional ? "Get a free token" : "Get a key");
+        ImGui::TextDisabled("%s", note);
+        // Beside the note when both fit, else on its own line (never cut at the panel's edge).
+        const ImGuiStyle& st = ImGui::GetStyle();
+        if (ImGui::GetItemRectMax().x + st.ItemSpacing.x + ImGui::CalcTextSize(get).x + 2 * st.FramePadding.x <=
+            ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x)
+            ImGui::SameLine();
+        if (ImGui::SmallButton((std::string(tr(optional ? "Get a free token" : "Get a key")) + "##" + account).c_str()))
+            sf::dialogs::openUrl(keyUrl);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", keyUrl);
+    }
+}
 
 int App::candidateCountForService() const {
     const std::string& svc = aiSettings_.generatorService;
@@ -159,16 +237,17 @@ void App::startGenerator() {
     if (const std::string key = textOffKey(); !key.empty() && textOffPresets_.count(key)) return; // greyed in the panel
     if (pendingGenerator_.valid() || pendingBase_.valid()) return;
     if (textMode_ ? textPrompt_[0] == '\0' : refImagePath_.empty()) return;
-    aiSettings_.generatorCommand = generatorCommand_;
-    aiSettings_.falKey = falKey_;
+    aiSettings_.generatorCommand = generatorCommand_; // (the keys are applied by their fields: drawGenerateKey)
     aiSettings_.falModel = falModel_;
-    aiSettings_.meshyKey = meshyKey_;
-    aiSettings_.hyper3dKey = hyper3dKey_;
-    aiSettings_.tripoKey = tripoKey_;
-    aiSettings_.hfToken = hfToken_;
     aiSettings_.comfyUrl = comfyUrl_;
-    if (!ai::generateKeyMissing(aiSettings_) &&
-        !askToSend(ai::generateTarget(aiSettings_, textMode_), SendPanel::Generate3D, [this] { startGenerator(); }))
+    saveGenerateSettings();
+    if (ai::generateKeyMissing(aiSettings_)) { // nothing to send with: say where the key goes (the field is right above)
+        const ai::SendTarget t = ai::generateTarget(aiSettings_, textMode_);
+        generatorError_ = "Add your " + t.label + " API key: paste it into API key above (Get a key opens the page)";
+        status_ = "Add your " + t.label + " API key in Generate 3D";
+        return;
+    }
+    if (!askToSend(ai::generateTarget(aiSettings_, textMode_), SendPanel::Generate3D, [this] { startGenerator(); }))
         return; // the first-use notice (PanelAiConsent.cpp): nothing sent before Allow
     // With no workflow chosen, ComfyUI runs the bundled one the panel shows (not saved, so updates reach it).
     ai::AiSettings settings = aiSettings_;
@@ -199,13 +278,15 @@ void App::startGenerator() {
     candidatesDone_ = std::make_shared<std::atomic<int>>(0);
     auto promise = std::make_shared<std::promise<std::vector<GeneratedCandidate>>>();
     pendingGenerator_ = promise->get_future();
-    std::thread([promise, settings, in = refImagePath_, text = textMode_ ? std::string(textPrompt_) : std::string(), stem,
-                 progress = candidateProgress_, done = candidatesDone_, dropBackdrop = removeBackground_] {
+    const AiProvenance provenance = ai::generateProvenance(settings, textMode_); // (the same for every candidate of this run)
+    httpWorkers_.start([promise, settings, in = refImagePath_, text = textMode_ ? std::string(textPrompt_) : std::string(), stem,
+                        progress = candidateProgress_, done = candidatesDone_, dropBackdrop = removeBackground_, provenance] {
         const int n = int(progress.size());
         std::vector<GeneratedCandidate> out(static_cast<size_t>(n));
         // One candidate: generated, opened into one piece, its flat background dropped, pictured.
         auto make = [&](int i) {
             GeneratedCandidate& c = out[size_t(i)];
+            c.ai = provenance;
             ai::GenerationProgress* p = progress[size_t(i)].get();
             const std::string s = n == 1 ? stem : stem + "_" + letter(i);
             c.result = text.empty() ? ai::generate3D(settings, in, s, p) : ai::generate3DFromText(settings, text, s, p);
@@ -243,7 +324,7 @@ void App::startGenerator() {
                     silhouetteDifference(out[size_t(i)].silhouette, out[size_t(j)].silhouette) < kSameOutline)
                     out[size_t(i)].sameAs = j;
         promise->set_value(std::move(out));
-    }).detach();
+    });
 }
 
 CommandResult App::startGenerateCommand(const std::string& name, const Args& args) {
@@ -385,6 +466,9 @@ void App::pickCandidate(int index) {
     } else {
         doc_.addPart(placed(*c.mesh), "Generated");
     }
+    const bool reference = generatedResult_ == int(GeneratedResult::Reference);
+    doc_.activePartInfo().ai = c.ai; // the provenance tag (core/AiProvenance.h); the role follows the Result choice
+    doc_.activePartInfo().ai.role = reference ? AiProvenance::kReference : AiProvenance::kGenerated;
     generatedPart_ = doc_.activePartInfo().id;
     highDetailPart_ = 0;
     scrollGenerateTo_ = 2;
@@ -395,6 +479,7 @@ void App::pickCandidate(int index) {
             if (i == index || !candidates_[size_t(i)].mesh) continue;
             const int at = doc_.addPart(placed(*candidates_[size_t(i)].mesh), "Option " + letter(i), false);
             doc_.parts[size_t(at)].visible = false;
+            doc_.parts[size_t(at)].ai = candidates_[size_t(i)].ai;
             ++kept;
         }
     const bool several = candidates_.size() > 1;
@@ -404,9 +489,16 @@ void App::pickCandidate(int index) {
     frameView(sceneBounds());
     status_ = (several ? "Picked " + letter(index) + ": " : std::string("Generated model: ")) + "Part " + name + " (" +
               std::to_string(tris) + " tris, as generated)" + backdrop +
-              (kept ? ", the others kept as hidden Parts" : std::string()) +
-              ". Next: Use as sculpting base (Generate 3D) for a clean, even mesh";
+              (kept ? ", the others kept as hidden Parts" : std::string());
     updateTitle();
+    // The one choice (Result): a sculpting base is made at once, one click from form to topology; a reference stays as it is.
+    if (reference) {
+        status_ += ". Kept at full fidelity as a reference: sculpt on a base of your own and Project Detail from it";
+        return;
+    }
+    const std::string picked = status_;
+    useAsSculptingBase();
+    status_ = picked + ". " + (pendingBase_.valid() ? generatorProgress_->status() : status_);
 }
 
 void App::useAsSculptingBase() {
@@ -463,10 +555,13 @@ void App::pollSculptingBase() {
         const std::string name = doc_.uniquePartName("Reference"); // short: the Parts list shows about 9 letters
         const int at = doc_.addPart(Mesh(*source), name, false, index + 1);
         doc_.parts[size_t(at)].visible = false;
+        doc_.parts[size_t(at)].ai = doc_.parts[size_t(index)].ai;
+        if (!doc_.parts[size_t(at)].ai.empty()) doc_.parts[size_t(at)].ai.role = AiProvenance::kReference;
         highDetailPart_ = doc_.parts[size_t(at)].id;
         kept = ". The model as generated is kept hidden as \"" + name + "\" for Project Detail";
     }
     doc_.replaceMeshUndoable(std::move(*b.result), "Sculpting base");
+    if (Part& base = doc_.parts[size_t(index)]; !base.ai.empty()) base.ai.role = AiProvenance::kSculptingBase; // (the tag's pass)
     const std::string notice = doc_.takeNotice();
     status_ = "Sculpting base ready: " + generatedRemeshNote(b.stats, mode) + kept + (notice.empty() ? "" : ". " + notice);
     lastCommandOk_ = true;
@@ -538,42 +633,86 @@ void App::drawGeneratedCandidates() {
     if (pick >= 0) pickCandidate(pick);
 }
 
-void App::drawSculptingBase() {
+void App::drawResultOptions() {
     auto hint = [](const char* text) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TextWrapped("%s", text);
         ImGui::PopStyleColor();
     };
-    ImGui::SeparatorText(tr("Sculpting base"));
-    if (scrollGenerateTo_ == 2) { // picked: the next step is here
-        ImGui::SetScrollHereY(0.0f);
-        scrollGenerateTo_ = 0;
+    ImGui::TextUnformatted(tr("The model you pick becomes:"));
+    // The one choice (areas/ai.md #2): a sculpting base of moderate density in clean quads, or the model at full fidelity.
+    const bool quads = generatedRemesh_ != int(GeneratedRemesh::Voxel);
+    ImGui::RadioButton(tr("Sculpting base##result"), &generatedResult_, int(GeneratedResult::SculptingBase));
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
+        char tip[320];
+        std::snprintf(tip, sizeof tip,
+                      tr(quads ? "Voxel Remesh, then Quad Remesh: about %d quads with one subdivision level, ready to divide "
+                                 "and sculpt. The model as generated stays hidden as a Reference for Project Detail."
+                               : "Voxel Remesh: one even, watertight surface of about %d triangles. The model as generated "
+                                 "stays hidden as a Reference for Project Detail."),
+                      quads ? generatedQuadTarget(remeshResolution_) : 2 * generatedQuadTarget(remeshResolution_));
+        ImGui::SetTooltip("%s", tip);
     }
-    hint(tr("The AI gives the form; SculptForge gives the topology. Use as sculpting base rebuilds the picked model as a "
-            "clean, even mesh to sculpt on."));
-    bool quads = generatedRemesh_ != int(GeneratedRemesh::Voxel);
-    if (ImGui::Checkbox(tr("Then Quad Remesh"), &quads)) generatedRemesh_ = int(quads ? GeneratedRemesh::Quad : GeneratedRemesh::Voxel);
+    ImGui::SameLine();
+    ImGui::RadioButton(tr("Reference##result"), &generatedResult_, int(GeneratedResult::Reference));
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-        ImGui::SetTooltip("%s", tr("Voxel Remesh first makes one even, watertight surface. Quad Remesh then turns it into "
-                                   "clean quads with one subdivision level holding the detail, ready to divide and "
-                                   "sculpt. Off: the even triangle surface."));
-    ImGui::SetNextItemWidth(-ImGui::CalcTextSize(tr("Resolution")).x - ImGui::GetStyle().ItemInnerSpacing.x);
-    ImGui::SliderInt(tr("Resolution"), &remeshResolution_, 96, 400);
-    if (quads) {
+        ImGui::SetTooltip("%s", tr("The model exactly as the service made it, every triangle. Sculpt on a base of your "
+                                   "own and Project Detail from it, or export it as it is."));
+    const bool base = generatedResult_ == int(GeneratedResult::SculptingBase);
+    if (base && quads) {
         char text[160];
         std::snprintf(text, sizeof text, tr("About %d quads, then 1 subdivision level"), generatedQuadTarget(remeshResolution_));
         hint(text);
+    } else if (!base) {
+        hint(tr("High fidelity, exactly as generated"));
     }
-    ImGui::Checkbox(tr("Keep a high-detail copy (hidden)"), &keepHighDetail_);
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-        ImGui::SetTooltip("%s", tr("For experts: the model as generated stays as a hidden Part right below the sculpting "
-                                   "base. Divide the base, then Project Detail from it to bring fine detail back."));
+    if (base && ImGui::TreeNodeEx(tr("Advanced##sculpting_base"), 0)) { // (closed: the defaults are the promise above)
+        bool q = quads;
+        if (ImGui::Checkbox(tr("Then Quad Remesh"), &q)) generatedRemesh_ = int(q ? GeneratedRemesh::Quad : GeneratedRemesh::Voxel);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Voxel Remesh first makes one even, watertight surface. Quad Remesh then turns it into "
+                                       "clean quads with one subdivision level holding the detail, ready to divide and "
+                                       "sculpt. Off: the even triangle surface."));
+        ImGui::SetNextItemWidth(-ImGui::CalcTextSize(tr("Resolution")).x - ImGui::GetStyle().ItemInnerSpacing.x);
+        ImGui::SliderInt(tr("Resolution"), &remeshResolution_, 96, 400);
+        ImGui::Checkbox(tr("Keep a high-detail copy (hidden)"), &keepHighDetail_);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("For experts: the model as generated stays as a hidden Part right below the sculpting "
+                                       "base. Divide the base, then Project Detail from it to bring fine detail back."));
+        ImGui::TreePop();
+    }
+}
+
+void App::drawSculptingBase() {
+    // Only once there is a picked model: what it became, and the steps after (the choice itself is under Options).
     const int part = doc_.partIndex(generatedPart_);
-    ImGui::BeginDisabled(part < 0 || pendingBase_.valid() || pendingGenerator_.valid());
-    if (ImGui::Button(tr("Use as sculpting base"), ImVec2(-1, 0))) useAsSculptingBase();
-    ImGui::EndDisabled();
-    if (part < 0 && !pendingGenerator_.valid())
-        hint(tr("Generate a model and pick one first."));
+    if (part < 0 && !pendingBase_.valid()) return;
+    auto hint = [](const char* text) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", text);
+        ImGui::PopStyleColor();
+    };
+    ImGui::SeparatorText(tr("Result"));
+    if (scrollGenerateTo_ == 2) { // picked: what happens next is here
+        ImGui::SetScrollHereY(0.0f);
+        scrollGenerateTo_ = 0;
+    }
+    const bool base = generatedResult_ == int(GeneratedResult::SculptingBase);
+    if (base) { // the pick is remeshed at once; the button does it again (after Undo, or a pick made as a reference)
+        ImGui::BeginDisabled(part < 0 || pendingBase_.valid() || pendingGenerator_.valid());
+        if (ImGui::Button(tr("Use as sculpting base"), ImVec2(-1, 0))) useAsSculptingBase();
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Rebuilds the picked model as a sculpting base. A pick does this on its own; the button "
+                                       "does it again, after Undo or for a model picked as a reference."));
+    } else {
+        hint(tr("Kept exactly as generated (Ctrl+Z removes it)."));
+    }
+    if (part >= 0 && !doc_.parts[size_t(part)].ai.empty()) { // the tag the Part carries (Parts list tooltip, project, exports)
+        char line[256];
+        std::snprintf(line, sizeof line, tr("AI: %s"), ui::AiProvenanceText(doc_.parts[size_t(part)].ai).c_str());
+        hint(line);
+    }
     if (const int ref = doc_.partIndex(highDetailPart_); ref >= 0 && part >= 0 && !pendingBase_.valid()) {
         if (ImGui::Button(tr("Project Detail from the high-detail copy"), ImVec2(-1, 0))) {
             if (part != doc_.activePart) doc_.selectPart(part);

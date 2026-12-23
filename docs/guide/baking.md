@@ -7,6 +7,8 @@
 > - **Tool > Bake** makes every map in one go, in the background.
 > - The normal map shows on the low-poly right away, to compare with the sculpt.
 > - A Part with levels can bake its own top level onto itself.
+> - **Holes or spots in the map?** The search distance was too short: use the distance the warning suggests and
+>   bake again.
 
 Game engines and renderers want light meshes. Baking captures the detail of your high-poly sculpt as images
 laid over the UVs of a low-poly version: a **normal map** makes the low-poly shade as if it had every crease and
@@ -97,9 +99,9 @@ Use it as the displacement strength in your renderer (with a midlevel of 0.5). W
 | Setting | What it does |
 |---|---|
 | **Source** | The high-poly: one Part, or every visible Part except the active one. Hidden faces of the source are ignored |
-| **Size** | 1K, 2K (default), 4K or 8K square |
+| **Size** | 1K, 2K (default), 4K, 8K or 16K square (16K needs several GB of free memory: it is greyed out, with the reason, where it does not fit; the files are written row by row, with Cancel) |
 | **AA** | Anti-aliasing: 1 to 4 means 1, 4, 9 or 16 rays per texel, averaged. 2 (the default) gives clean edges |
-| **Auto distance** | Measure how far the high-poly lies in front of and behind the low-poly, and cast rays just that far. After a bake, **Front** and **Rear** show what it measured |
+| **Auto distance** | Measure how far the high-poly lies in front of and behind the low-poly, and cast rays just that far. After a bake, **Front** and **Rear** show what it measured, and the line under the Bake button repeats it |
 | **Front** / **Rear** | With Auto off: how far in front of the low-poly rays start, and how far behind it they look, as a percentage of the model's size (its bounding-box diagonal). Other bakers call these the max frontal and rear distances |
 | **Padding** | Texels around each UV island filled with the island's edge colours, so seams don't show once an engine mipmaps the map. 8 suits 2K; use 16 for 4K and 8K |
 | **OpenGL / DirectX** | The normal map's green channel convention (see above) |
@@ -114,8 +116,11 @@ along its smoothed normal, from **Front** outside the surface to **Rear** inside
 high-poly hit nearest to the low-poly. The normal, distance, occlusion and colour found there go into the maps.
 Rays follow the smoothed normals, so hard edges of the low-poly don't leave gaps.
 
-- **Missing detail** ("x% of texels found no surface" in red under the Bake button): rays didn't reach the
-  high-poly. Turn off Auto distance and raise **Front** and **Rear**.
+- **Holes or spots in the map** ("12% of the map found no surface: raise the search distance to Front 3.1%, Rear
+  1.2%" in red under the Bake button): rays stopped short of the high-poly, so those texels stayed empty. Click
+  **Bake Again with Suggested Distance**, which turns Auto distance off and sets **Front** and **Rear** to the
+  distances that reach the surface for the missed texels. The `bake` command prints the same warning with
+  `front=` and `rear=` values to pass back in.
 - **Detail from the wrong place** (for example the inside of an ear showing on its back): the rays reach too
   far. Lower **Rear** (or **Front**), or bake the parts from separate Parts with **Source**.
 - The bake works on copies, so you can keep sculpting meanwhile. If the low-poly's triangles or UVs change
@@ -138,7 +143,7 @@ on the same computer; for one on another computer, import the PNG by hand. See
 
 | Command | What it does |
 |---|---|
-| `bake` | Bake onto the active Part and write the maps. Options: `source=all`, a Part name, `subdivision` or `micro`, `maps=normal,object_normal,displacement,ao,cavity,color,curvature,thickness,position,id` (or `all`), `udim=true`, `thickness_rays=24`, `thickness_distance=0.1`, `curvature_radius=0.02`, `id=facegroups` or `parts`, `size=2048` (512 to 8192, or `1k`...`8k`), `out=folder`, `name=prefix`, `front=0.02` and `rear=0.02` (fractions of the model's size, or `auto`), `samples=2`, `padding=8`, `ao_rays=48`, `ao_distance=0.05`, `green=opengl` or `directx`, `displacement_scale=` (world units at white), `exr=true` |
+| `bake` | Bake onto the active Part and write the maps. Options: `source=all`, a Part name, `subdivision` or `micro`, `maps=normal,object_normal,displacement,ao,cavity,color,curvature,thickness,position,id` (or `all`), `udim=true`, `thickness_rays=24`, `thickness_distance=0.1`, `curvature_radius=0.02`, `id=facegroups` or `parts`, `size=2048` (256 to 16384, or `1k`...`16k`; 16K only where the free memory fits), `out=folder`, `name=prefix`, `front=0.02` and `rear=0.02` (fractions of the model's size, or `auto`), `samples=2`, `padding=8`, `ao_rays=48`, `ao_distance=0.05`, `green=opengl` or `directx`, `displacement_scale=` (world units at white), `exr=true` |
 
 For example, from the console or `sculptforge-cli`:
 

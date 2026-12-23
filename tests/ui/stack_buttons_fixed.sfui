@@ -1,0 +1,88 @@
+# Tool > Reshape > Stack (_wacom on Discord): Repeat, Remove, Apply Selected, Apply and Reset slid down as the step list grew,
+# out from under the pen. They stay where they are now, the list scrolls below them. Both layouts (the SculptForge one with
+# the Tool tray, then Classic with its palette bar); CMake runs it at 1440 and 2880 px wide (narrow/ is the 1024 px one).
+run new_sphere subdivisions=3
+click "Reshape##tool.deformation"
+expect "##deform_stack_add"
+expect_text No steps yet
+remember item_y:Stack/Repeat repeat_y
+remember item_x:Stack/Repeat repeat_x
+remember item_y:Stack/Remove remove_y
+remember "item_y:Stack/Apply Selected" selected_y
+remember item_y:Stack/Apply apply_y
+remember item_y:Stack/Reset reset_y
+shot stack-empty
+# Eight steps (a mix: some with Direction and Soft, some without, so the settings below change height).
+click "##deform_stack_add"
+click "Stack/Bend##deform_add_Bend"
+click "##deform_stack_add"
+click "Stack/Round##deform_add_Round"
+expect_value item_y:Stack/Repeat == $repeat_y
+click "##deform_stack_add"
+click "Stack/Twist##deform_add_Twist"
+click "##deform_stack_add"
+click "Stack/Taper##deform_add_Taper"
+click "##deform_stack_add"
+click "Stack/Smooth##deform_add_Smooth"
+click "##deform_stack_add"
+click "Stack/Shear##deform_add_Shear"
+click "##deform_stack_add"
+click "Stack/Balloon##deform_add_Balloon"
+click "##deform_stack_add"
+click "Stack/Flatten##deform_add_Flatten"
+expect_status "Deform stack (8 steps)"
+expect_value item_y:Stack/Repeat == $repeat_y
+expect_value item_x:Stack/Repeat == $repeat_x
+expect_value item_y:Stack/Remove == $remove_y
+expect_value "item_y:Stack/Apply Selected" == $selected_y
+expect_value item_y:Stack/Apply == $apply_y
+expect_value item_y:Stack/Reset == $reset_y
+shot stack-eight
+# Tapping a visible step selects it without scrolling the list (the step stays under the pen).
+remember "item_y:Stack/Taper 40 Y" taper_y
+click "Stack/Taper 40 Y"
+expect_value "item_y:Stack/Taper 40 Y" == $taper_y
+remember "item_y:Stack/Smooth 50" smooth_y
+click "Stack/Smooth 50"
+expect_value "item_y:Stack/Smooth 50" == $smooth_y
+expect_value item_y:Stack/Repeat == $repeat_y
+# Repeat and Remove work from the same spot, and the buttons still don't move.
+click "Stack/Repeat"
+expect_status "Deform stack (9 steps)"
+click "Stack/Remove"
+expect_status "Deform stack (8 steps)"
+expect_value item_y:Stack/Repeat == $repeat_y
+click "Stack/Reset"
+expect_text No steps yet
+expect_value item_y:Stack/Apply == $apply_y
+click "Reshape##tool.deformation"
+
+# Classic: the palette bar's Tool drop-down (the same buttons, the same spot).
+run ui_look look=classic layout=classic
+click "Tool##palette.tool"
+click "Reshape##tool.deformation"
+expect_text No steps yet
+remember item_y:Stack/Repeat c_repeat_y
+remember item_y:Stack/Apply c_apply_y
+shot classic-empty
+click "##deform_stack_add"
+click "Stack/Bend##deform_add_Bend"
+click "##deform_stack_add"
+click "Stack/Round##deform_add_Round"
+click "##deform_stack_add"
+click "Stack/Twist##deform_add_Twist"
+click "##deform_stack_add"
+click "Stack/Taper##deform_add_Taper"
+click "##deform_stack_add"
+click "Stack/Smooth##deform_add_Smooth"
+click "##deform_stack_add"
+click "Stack/Shear##deform_add_Shear"
+click "##deform_stack_add"
+click "Stack/Balloon##deform_add_Balloon"
+click "##deform_stack_add"
+click "Stack/Flatten##deform_add_Flatten"
+expect_status "Deform stack (8 steps)"
+expect_value item_y:Stack/Repeat == $c_repeat_y
+expect_value item_y:Stack/Apply == $c_apply_y
+shot classic-eight
+click "Stack/Reset"

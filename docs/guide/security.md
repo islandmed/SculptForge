@@ -22,7 +22,7 @@ and installs no services, drivers or background processes.
 |---|---|
 | Telemetry, analytics, crash upload | **None.** Crash logs stay on the computer. |
 | Listening ports | **None by default**, and never for AI tools or sign-in. Two features listen while the artist uses them: phone capture (on the local network, so the phone can reach it) and the Unreal link. With the network off by policy, they may use only this computer unless `network.localNetwork` allows the studio network. The Blender and Maya bridges exchange files. The Maya Live link, when the artist turns it on (with a warning each time; off at every start), listens on a per-user socket or pipe on this computer only, never a port; `"maya": {"link": "never"}` forbids it. |
-| Outbound connections | Only what the artist uses: the daily update check (a small file from the website, or your own feed), the community brush gallery, and the AI service the artist chose. With `"network": {"enabled": false}` in the policy, a single gate refuses everything except the addresses you list, before anything is sent, and follows no redirects. |
+| Outbound connections | Only what the artist uses: the daily update check (a small file from the website, or your own feed; on Android it is the only request), the community brush gallery, and the AI service the artist chose. With `"network": {"enabled": false}` in the policy, a single gate refuses everything except the addresses you list, before anything is sent, and follows no redirects. |
 | AI features | Optional, and lockable off by policy. Only the request goes to the chosen service: a brush description, or the picture or text given to Generate 3D. Sculpts are never uploaded or used for training. Providers and addresses can be limited to your own gateway or local models. |
 
 ## AI tools (MCP)
@@ -33,6 +33,14 @@ process; nothing listens on a port. Each command an AI tool runs is checked agai
 
 AI tools can't install, remove or switch packs. Controlling an open SculptForge window can be forbidden outright
 (`"mcp": {"live": "never"}`), and MCP can be turned off entirely.
+
+## Scripts and plugins
+
+**Python scripts** are trusted local code, like any program the artist runs: they can read and write files and reach
+the network. Python is off until the artist turns it on (**Edit > Preferences > Scripts**), can be locked off with
+`"python": {"scripts": "never"}`, opens no port, and runs only when the artist runs a script: no file, pack, macro or AI
+tool can start one. **Plugins** (`.sfplugin`) are the sandboxed way to share tools: WebAssembly with no access to
+files, the network, the clock or other programs. See [Python scripting](python.md).
 
 ## Data at rest
 

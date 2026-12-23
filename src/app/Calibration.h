@@ -71,6 +71,8 @@ private:
     bool loaded_ = false, ok_ = false;
 };
 
+// SF_HW_SIMULATE=floor: the floor tier's 4 threads for the shared pool (true), before anything uses it; else false.
+bool applyFloorThreadCount();
 // Sets the shared thread pool's size from the cached profile (call before any brush work; core/ThreadPool.h).
 void applyCachedThreadCount();
 // Before SDL_Init: the graphics card chosen in Preferences > Performance (Auto = the fastest discrete one), through the

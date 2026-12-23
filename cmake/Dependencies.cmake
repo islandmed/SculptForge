@@ -20,7 +20,7 @@ endif()
 # Linux needs 3.4.18 or later: before 3.4 a Wayland pen was a new pen each time it came into range and its eraser
 # end drew as the tip (3.4.18); an older system SDL is replaced by the pinned one.
 set(SF_SDL3_MIN 3.2)
-if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Android)$") # (Android: 3.4's pen and touch fixes too)
+if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Android|iOS)$") # (Android and iPad: 3.4's pen and touch fixes too; iPad: Apple Pencil hover)
   set(SF_SDL3_MIN 3.4.18)
   set(SF_PIN_SDL3 ${SF_PIN_SDL3_linux})
 endif()
@@ -45,11 +45,19 @@ else()
     set(SDL_STATIC ON CACHE BOOL "" FORCE)
   endif()
   set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+  if(SF_IOS) # (iPad: no camera, no game controllers over Bluetooth: neither is used, and each needs a privacy prompt text)
+    set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
+    set(SDL_HIDAPI OFF CACHE BOOL "" FORCE)
+  endif()
   set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
   # SDL 3.4 needs the XTest headers for X11 unless told not to; nothing here uses XTest, and the build machines
   # (CI, the PC's Linux builds) don't all have libxtst-dev.
   set(SDL_X11_XTEST OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(SDL3)
+  if(APPLE AND EXISTS "${sdl3_SOURCE_DIR}/src/video/cocoa/SDL_cocoapen.m") # (a tablet driver's mouse clicks: #275)
+    include(${CMAKE_CURRENT_LIST_DIR}/SdlCocoaPen.cmake)
+    sf_patch_sdl_cocoa_pen("${sdl3_SOURCE_DIR}/src/video/cocoa/SDL_cocoapen.m")
+  endif()
   # SDL 3.4.18's SDL_waylandevents.c names WL_KEYBOARD_KEY_STATE_REPEATED, which wayland-client's headers have only
   # from 1.24 (Ubuntu 22.04/24.04, EL8/9: 1.20-1.22). Which copy of wayland-client-protocol.h a file sees (the
   # system's or SDL's generated one) depends on include order, so the file itself says: without the enum's
@@ -202,11 +210,142 @@ sf_imgui_patch("            // Words that cannot possibly fit within an entire l
 file(WRITE ${CMAKE_BINARY_DIR}/imgui_hooked/imgui_draw.cpp.new "${SF_IMGUI_DRAW}")
 configure_file(${CMAKE_BINARY_DIR}/imgui_hooked/imgui_draw.cpp.new ${CMAKE_BINARY_DIR}/imgui_hooked/imgui_draw.cpp COPYONLY)
 
+# imgui_widgets.cpp is built from a copy too: a slider takes a double-click to type an exact value, as ImGui's drag
+# numbers already do (Ctrl+click stays; typed values clamp as before, only with ImGuiSliderFlags_AlwaysClamp). The first click of the
+# double-click moved the value to where it landed; that one is put back first, so Esc leaves the value as it was.
+file(READ ${imgui_SOURCE_DIR}/imgui_widgets.cpp SF_IMGUI_WIDGETS)
+function(sf_imgui_widgets_patch from to)
+  string(FIND "${SF_IMGUI_WIDGETS}" "${from}" at)
+  if(at EQUAL -1)
+    message(FATAL_ERROR "imgui_widgets.cpp changed; update its patches in cmake/Dependencies.cmake:\n${from}")
+  endif()
+  string(REPLACE "${from}" "${to}" patched "${SF_IMGUI_WIDGETS}")
+  set(SF_IMGUI_WIDGETS "${patched}" PARENT_SCOPE)
+endfunction()
+# Two small callbacks of ours are always on in the patched ImGui (src/app/ItemNotes.h): a user gets hover and focus rings and My Panel's
+# neighbour test without the test hook, which is off outside recordings and tests (it builds a string per item and rewrites the ID
+# stack of every window). ItemAdd calls g_SfItemAdd with the item's rect; every ITEM_INFO of imgui_widgets.cpp calls g_SfItemLabel
+# with the label. Both are null until the app installs them (ui::InstallItemNotes): one pointer test per item.
+sf_imgui_widgets_patch("#include \"imgui_internal.h\"\n"
+"#include \"imgui_internal.h\"
+// SculptForge (cmake/Dependencies.cmake): every item's label goes to the always-on item notes (src/app/ItemNotes.h), then to the test hook.
+extern void (*g_SfItemLabel)(ImGuiID, const char*);
+#undef IMGUI_TEST_ENGINE_ITEM_INFO
+#ifdef IMGUI_ENABLE_TEST_ENGINE
+#define IMGUI_TEST_ENGINE_ITEM_INFO(_ID,_LABEL,_FLAGS)      do { if (g_SfItemLabel) g_SfItemLabel(_ID, _LABEL); if (g.TestEngineHookItems) ImGuiTestEngineHook_ItemInfo(&g, _ID, _LABEL, _FLAGS); } while (0)
+#else
+#define IMGUI_TEST_ENGINE_ITEM_INFO(_ID,_LABEL,_FLAGS)      do { if (g_SfItemLabel) g_SfItemLabel(_ID, _LABEL); } while (0)
+#endif
+// A slider or drag box asks the app (src/app/ValueReset.h) just before it reads its value: a right click on it offers Reset to default,
+// and a reset the app chose is written into p_data here (the hook returns true: the value changed).
+extern bool (*g_SfValueItem)(ImGuiID, int, void*, const void*, const void*, bool);
+")
+sf_imgui_widgets_patch("    const bool value_changed = SliderBehavior(frame_bb, id, data_type, p_data, p_min, p_max, format, flags, &grab_bb);
+"
+"    const bool sf_reset = g_SfValueItem && g_SfValueItem(id, data_type, p_data, p_min, p_max, hovered); // (SculptForge: Reset to default)
+    bool value_changed = SliderBehavior(frame_bb, id, data_type, p_data, p_min, p_max, format, flags, &grab_bb);
+    value_changed |= sf_reset;
+")
+sf_imgui_widgets_patch("    const bool value_changed = DragBehavior(id, data_type, p_data, v_speed, p_min, p_max, format, flags);
+"
+"    const bool sf_reset = g_SfValueItem && g_SfValueItem(id, data_type, p_data, p_min, p_max, hovered); // (SculptForge: Reset to default)
+    bool value_changed = DragBehavior(id, data_type, p_data, v_speed, p_min, p_max, format, flags);
+    value_changed |= sf_reset;
+")
+sf_imgui_widgets_patch("        // Tabbing or CTRL+click on Slider turns it into an input box
+        const bool clicked = hovered && IsMouseClicked(0, ImGuiInputFlags_None, id);
+        const bool make_active = (clicked || g.NavActivateId == id);
+        if (make_active && clicked)
+            SetKeyOwner(ImGuiKey_MouseLeft, id);
+        if (make_active && temp_input_allowed)
+            if ((clicked && g.IO.KeyCtrl) || (g.NavActivateId == id && (g.NavActivateFlags & ImGuiActivateFlags_PreferInput)))
+                temp_input_is_active = true;
+"
+"        // Tabbing, CTRL+click or double-click on Slider turns it into an input box (SculptForge: the double-click)
+        static ImGuiID sf_click_id = 0;
+        static ImU64 sf_click_value = 0;
+        const bool clicked = hovered && IsMouseClicked(0, ImGuiInputFlags_None, id);
+        const bool double_clicked = clicked && g.IO.MouseClickedCount[0] == 2 && sf_click_id == id;
+        const bool make_active = (clicked || g.NavActivateId == id);
+        if (make_active && clicked)
+            SetKeyOwner(ImGuiKey_MouseLeft, id);
+        if (clicked && !double_clicked)
+        {
+            sf_click_id = id;
+            memcpy(&sf_click_value, p_data, DataTypeGetInfo(data_type)->Size);
+        }
+        if (double_clicked && temp_input_allowed)
+            memcpy(p_data, &sf_click_value, DataTypeGetInfo(data_type)->Size);
+        if (make_active && temp_input_allowed)
+            if ((clicked && g.IO.KeyCtrl) || double_clicked || (g.NavActivateId == id && (g.NavActivateFlags & ImGuiActivateFlags_PreferInput)))
+                temp_input_is_active = true;
+")
+# A text field takes the focus read-only (a slider's typed number while Alt or a finger held it: ui::BeginPaletteItems, SliderInside): ImGui
+# keeps no text for it (TextA stays empty, its data pointer null). Drawn writable the next frame while still active, it compared and edited
+# that null text (gh#184: the app closed on the Size slider; Alt+click on a text box, 11-26). Such a field is closed instead, and a field that
+# lost the focus without text applies none: the compare only decides whether a typed text is applied.
+sf_imgui_widgets_patch("    if (state != NULL)
+        state->TextSrc = is_readonly ? buf : state->TextA.Data;
+"
+"    if (state != NULL)
+    {
+        if (!is_readonly && state->TextA.Data == NULL && g.ActiveId == id)
+            ClearActiveID(); // (SculptForge: gh#184)
+        state->TextSrc = (is_readonly || state->TextA.Data == NULL) ? buf : state->TextA.Data;
+    }
+")
+sf_imgui_widgets_patch("IsItemDeactivatedAfterEdit() && !is_readonly && strcmp(g.InputTextDeactivatedState.TextA.Data, buf) != 0)"
+"IsItemDeactivatedAfterEdit() && !is_readonly && g.InputTextDeactivatedState.TextA.Data && strcmp(g.InputTextDeactivatedState.TextA.Data, buf) != 0) // (SculptForge: gh#184)")
+# A slider, a drag box and a text box keep ImGuiItemStatusFlags_Inputable on the item (ImGui only hands it to the test hook, which is
+# off in a normal run): the touch long press must not start on a control that takes its value from a drag (src/app/Ui.cpp ItemIsValueBox).
+sf_imgui_widgets_patch("    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags | (temp_input_allowed ? ImGuiItemStatusFlags_Inputable : 0));"
+"    if (temp_input_allowed) g.LastItemData.StatusFlags |= ImGuiItemStatusFlags_Inputable; // (SculptForge)
+    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags);")
+sf_imgui_widgets_patch("    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags | ImGuiItemStatusFlags_Inputable);"
+"    g.LastItemData.StatusFlags |= ImGuiItemStatusFlags_Inputable; // (SculptForge)
+    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags);")
+file(WRITE ${CMAKE_BINARY_DIR}/imgui_hooked/imgui_widgets.cpp.new "${SF_IMGUI_WIDGETS}")
+configure_file(${CMAKE_BINARY_DIR}/imgui_hooked/imgui_widgets.cpp.new ${CMAKE_BINARY_DIR}/imgui_hooked/imgui_widgets.cpp COPYONLY)
+
+# imgui.cpp is built from a copy too: ItemAdd tells the item notes where each item is (see above). The hook's own call stays as it is.
+file(READ ${imgui_SOURCE_DIR}/imgui.cpp SF_IMGUI_CORE)
+function(sf_imgui_core_patch from to)
+  string(FIND "${SF_IMGUI_CORE}" "${from}" at)
+  if(at EQUAL -1)
+    message(FATAL_ERROR "imgui.cpp changed; update its patches in cmake/Dependencies.cmake:\n${from}")
+  endif()
+  string(REPLACE "${from}" "${to}" patched "${SF_IMGUI_CORE}")
+  set(SF_IMGUI_CORE "${patched}" PARENT_SCOPE)
+endfunction()
+sf_imgui_core_patch("bool ImGui::ItemAdd(const ImRect& bb, ImGuiID id, const ImRect* nav_bb_arg, ImGuiItemFlags extra_flags)
+{"
+"// SculptForge (cmake/Dependencies.cmake): the always-on item notes (src/app/ItemNotes.h); null until the app installs them.
+void (*g_SfItemAdd)(ImGuiContext*, ImGuiID, const ImRect&) = NULL;
+void (*g_SfItemLabel)(ImGuiID, const char*) = NULL;
+bool (*g_SfValueItem)(ImGuiID, int, void*, const void*, const void*, bool) = NULL;
+
+bool ImGui::ItemAdd(const ImRect& bb, ImGuiID id, const ImRect* nav_bb_arg, ImGuiItemFlags extra_flags)
+{")
+sf_imgui_core_patch("#ifdef IMGUI_ENABLE_TEST_ENGINE
+    if (id != 0)
+        IMGUI_TEST_ENGINE_ITEM_ADD(id, g.LastItemData.NavRect, &g.LastItemData);
+#endif
+"
+"    if (id != 0 && g_SfItemAdd)
+        g_SfItemAdd(&g, id, g.LastItemData.NavRect); // (SculptForge)
+#ifdef IMGUI_ENABLE_TEST_ENGINE
+    if (id != 0)
+        IMGUI_TEST_ENGINE_ITEM_ADD(id, g.LastItemData.NavRect, &g.LastItemData);
+#endif
+")
+file(WRITE ${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp.new "${SF_IMGUI_CORE}")
+configure_file(${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp.new ${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp COPYONLY)
+
 add_library(imgui STATIC
-  ${imgui_SOURCE_DIR}/imgui.cpp
+  ${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp
   ${CMAKE_BINARY_DIR}/imgui_hooked/imgui_draw.cpp
   ${imgui_SOURCE_DIR}/imgui_tables.cpp
-  ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+  ${CMAKE_BINARY_DIR}/imgui_hooked/imgui_widgets.cpp
   ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
   ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
 target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
@@ -217,7 +356,9 @@ target_compile_definitions(imgui PUBLIC IMGUI_USE_WCHAR32)
 target_link_libraries(imgui PUBLIC SDL3::SDL3 ${CMAKE_DL_LIBS})
 if(SCULPTFORGE_GLES)
   target_compile_definitions(imgui PUBLIC IMGUI_IMPL_OPENGL_ES3) # (on a desktop: its GLES headers and libGLESv2)
-  if(NOT ANDROID)
+  if(SF_IOS)
+    target_link_libraries(imgui PUBLIC "-framework OpenGLES")
+  elseif(NOT ANDROID)
     find_library(SF_GLESV2 GLESv2 REQUIRED)
     target_link_libraries(imgui PUBLIC ${SF_GLESV2})
   endif()

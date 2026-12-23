@@ -181,6 +181,25 @@ TEST(dab_queue_under_the_limit_is_untouched) {
     CHECK(one.thin(1) == 0 && one.size() == 1);
 }
 
+TEST(stroke_backlog_invariant_large_brushes_keep_their_queue) {
+    // The promise of the 25 ms queue (HardwareTier strokeBacklogMs) over every dab cost (0.05-300 ms) and brush size
+    // (1-2000 px): a brush of 240 px or more keeps exactly the queue it had at 50 ms (its dabs are not thinned harder),
+    // a larger brush never keeps fewer waiting dabs than a smaller one at the same cost, and no brush keeps fewer than
+    // the slow-dab floor (one dab, or kStrokeBacklogMinDabs where dabs are quick).
+    const double tier = 0.025, floorSeconds = 0.15;
+    for (double dab = 0.00005; dab <= 0.3; dab *= 1.25) {
+        size_t previous = 0;
+        for (float radius = 1.0f; radius <= 2000.0f; radius *= 1.1f) {
+            const size_t limit = strokeBacklogLimit(dab, -1, strokeBacklogSecondsFor(radius, tier), 4, floorSeconds);
+            const size_t floor = strokeBacklogLimit(dab, -1, 0.0, 4, floorSeconds);
+            CHECK(limit >= floor && limit >= 1);
+            CHECK(limit >= previous);
+            if (radius >= 240.0f) CHECK(limit == strokeBacklogLimit(dab, -1, 0.05, 4, floorSeconds));
+            previous = limit;
+        }
+    }
+}
+
 TEST(stroke_backlog_keeps_a_heavy_brush_near_the_pointer) {
     // About 50 ms of dabs may wait: a 45 ms dab on a 21M-triangle mesh keeps the floor of 4 (0.9.6 kept 24, a
     // second behind the pointer), a cheap dab keeps hundreds so a fast small brush keeps its spacing.
@@ -196,6 +215,20 @@ TEST(stroke_backlog_keeps_a_heavy_brush_near_the_pointer) {
     CHECK(strokeBacklogLimit(0.0001, -1, 0.05, 4, 0.15) == 500);
     CHECK(strokeBacklogLimit(0.0, -1, 0.05, 4, 0.15) == 4);
     CHECK(strokeBacklogLimit(0.2, -1, 0.05, 4, 0.15) == 1);    // slower still: one
+    // The floor tier's 25 ms (HardwareTier strokeBacklogMs): half the work waits, but a large brush keeps the dabs it had
+    // at 50 ms (its time floor of 1-4 decides, not the budget), and a cheap dab still keeps hundreds.
+    for (double dab : {0.012, 0.02, 0.04, 0.07, 0.2})
+        CHECK(strokeBacklogLimit(dab, -1, 0.025, 4, 0.15) == strokeBacklogLimit(dab, -1, 0.05, 4, 0.15));
+    CHECK(strokeBacklogLimit(0.0001, -1, 0.025, 4, 0.15) == 250);
+    CHECK(strokeBacklogLimit(0.003, -1, 0.025, 4, 0.15) == 8);  // a 25 px dab on a 112M scan: 8 waiting, as SF_STROKE_BACKLOG=8
+    CHECK(strokeBacklogLimit(0.003, -1, 0.05, 4, 0.15) == 16);
+    // A large brush keeps the queue it had at 50 ms: twice the tier's work from 240 px, the tier's own up to 120 px.
+    CHECK(strokeBacklogSecondsFor(25.0f, 0.025) == 0.025);
+    CHECK(strokeBacklogSecondsFor(120.0f, 0.025) == 0.025);
+    CHECK(std::abs(strokeBacklogSecondsFor(180.0f, 0.025) - 0.0375) < 1e-9);
+    CHECK(strokeBacklogSecondsFor(240.0f, 0.025) == 0.05);
+    CHECK(strokeBacklogSecondsFor(600.0f, 0.025) == 0.05);
+    CHECK(strokeBacklogLimit(0.006, -1, strokeBacklogSecondsFor(240.0f, 0.025), 4, 0.15) == strokeBacklogLimit(0.006, -1, 0.05, 4, 0.15));
     // Thinned to the limit, the newest dab stays.
     DabQueue q;
     for (int i = 0; i < 30; ++i) q.push(PathDab{float(i), 0.0f, 1.0f});

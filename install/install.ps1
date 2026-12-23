@@ -21,8 +21,9 @@ function Get-Asset([string]$name) {
   Write-Host "SculptForge: downloading $name"
   $file = Join-Path $tmp $name
   Invoke-WebRequest "$url/$name" -OutFile $file -UseBasicParsing
-  $sums = Invoke-WebRequest "$url/SHA256SUMS.txt" -UseBasicParsing
-  $line = ($sums.Content -split "`n") | Where-Object { $_ -match " $([regex]::Escape($name))\s*$" } | Select-Object -First 1
+  $sums = Join-Path $tmp 'SHA256SUMS.txt' # (to a file: GitHub sends it as binary, and .Content is then bytes, not text)
+  Invoke-WebRequest "$url/SHA256SUMS.txt" -OutFile $sums -UseBasicParsing
+  $line = (Get-Content $sums) | Where-Object { $_ -match " $([regex]::Escape($name))\s*$" } | Select-Object -First 1
   if (-not $line) { throw "SculptForge: $name is not in SHA256SUMS.txt" }
   $want = ($line -split ' ')[0].ToUpper()
   if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $want) { throw "SculptForge: $name checksum mismatch, not installing" }
@@ -35,6 +36,8 @@ if ($Portable) {
   if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
   Expand-Archive $zip -DestinationPath $tmp -Force
   Move-Item (Join-Path $tmp "SculptForge-$v-windows-x86_64") $dest
+  # This is an install, not a stick: settings stay per-user, as with the installer (portable.txt would move them into the folder).
+  Remove-Item -LiteralPath (Join-Path $dest 'bin\portable.txt') -Force -ErrorAction SilentlyContinue
   $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut(
     (Join-Path ([Environment]::GetFolderPath('Programs')) 'SculptForge.lnk'))
   $shortcut.TargetPath = Join-Path $dest 'bin\sculptforge.exe'

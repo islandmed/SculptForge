@@ -12,6 +12,7 @@
 #include "app/NativeDialog.h"
 #include "app/Demo.h"
 #include "app/Ui.h"
+#include "app/TextureSizeCombo.h"
 
 #include "core/Bake.h"
 #include "core/Micro.h"
@@ -32,8 +33,8 @@ namespace sf {
 namespace {
 
 constexpr const char* kPath = "Tool > Bake";
-constexpr int kSizes[] = {1024, 2048, 4096, 8192};
-constexpr const char* kSizeLabels[] = {"1K", "2K", "4K", "8K"};
+constexpr const int* kSizes = ui::kTextureSizes; // 1K, 2K, 4K, 8K, 16K (opt-in)
+constexpr int kLastSize = ui::kTextureSizeCount - 1;
 
 std::string utf8(const std::filesystem::path& p) {
     const std::u8string s = p.u8string();
@@ -219,6 +220,16 @@ void App::registerBakeUiActions() {
         "UVs, in the background. Maps are saved as PNGs (displacement also as a 32-bit EXR, position as a 16-bit PNG) "
         "in the output folder, one set per UDIM tile when the UVs use them, and the normal map shows on the model.",
         "bake");
+    add("bake.again_suggested", "Bake Again with Suggested Distance", [this] {
+            const BakeResult& r = *bake_->result;
+            bake_->settings.autoDistance = false;
+            bake_->frontPct = std::clamp(100.0f * r.suggestFront / r.diagonal, 0.1f, 20.0f);
+            bake_->rearPct = std::clamp(100.0f * r.suggestRear / r.diagonal, 0.1f, 20.0f);
+            startBake();
+        },
+        nullptr, [this] { return !bake_->job && bake_->result && bake_->result->hasSuggestion() && bake_->result->diagonal > 0.0f; },
+        "Some texels of the last bake found no surface because the search distance was too short. Turn Auto distance "
+        "off, set Front and Rear to the distances that reach the high-poly for them, and bake again.");
     add("bake.cancel", "Cancel Bake", [this] {
             if (bake_->job) bake_->job->cancel->store(true);
         },
@@ -274,7 +285,7 @@ void App::startBake() {
     }
     if (doc_.sculptor.strokeActive()) endStroke();
     BakeSettings st = b.settings;
-    st.size = kSizes[std::clamp(b.sizeChoice, 0, 3)];
+    st.size = kSizes[std::clamp(b.sizeChoice, 0, kLastSize)];
     st.front = b.frontPct / 100.0f;
     st.rear = b.rearPct / 100.0f;
     st.aoDistance = b.aoDistancePct / 100.0f;
@@ -319,7 +330,7 @@ void App::startBake() {
         });
         for (size_t i = 0; ok && i < results.size(); ++i) {
             std::vector<std::string> written;
-            ok = saveBakeMaps(results[i], folder, name, exr, written, *error);
+            ok = saveBakeMaps(results[i], folder, name, exr, written, *error, [&](float) { return !cancel->load(); }); // (Cancel works while the files are written too)
             files->insert(files->end(), written.begin(), written.end());
         }
         if (ok) {
@@ -451,7 +462,7 @@ void App::drawBakeContents() {
 
     // Size and anti-aliasing.
     ImGui::SetNextItemWidth(half);
-    ImGui::Combo("##bakesize", &b.sizeChoice, kSizeLabels, 4);
+    ui::TextureSizeCombo("##bakesize", &b.sizeChoice, [this, &b](int size) { return bakeSizeProblem(size, b.settings.maps); });
     ui::HelpText("Map size", nullptr,
                  "Width and height of the maps: 1K, 2K (the default), 4K or 8K. Bake time and memory grow with the area "
                  "(an 8K bake holds about 200 MB per map while it runs).",
@@ -548,10 +559,19 @@ void App::drawBakeContents() {
         ImGui::TextDisabled(tr("%dx%d in %.1f s from %zu tris"), r.width, r.height, r.seconds, r.sourceTriangles);
         if (r.has(BakeMap::Displacement))
             ImGui::TextDisabled(tr("Displacement: mid-grey = 0, white = +%.4g"), double(r.displacementScale));
-        if (r.missRatio() >= 0.0005f) {
+        if (r.autoDistance && r.diagonal > 0.0f)
+            ImGui::TextDisabled(tr("Auto distance: Front %.1f%%, Rear %.1f%%"), double(100.0f * r.front / r.diagonal),
+                                double(100.0f * r.rear / r.diagonal));
+        if (r.missRatio() >= BakeResult::kMissWarn) {
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(ui::color::danger));
-            ImGui::TextWrapped(tr("%.1f%% of texels found no surface: raise Front / Rear"), double(100.0f * r.missRatio()));
+            if (r.hasSuggestion() && r.diagonal > 0.0f)
+                ImGui::TextWrapped(tr("%.1f%% of the map found no surface: raise the search distance to Front %.1f%%, Rear %.1f%%"),
+                                   double(100.0f * r.missRatio()), double(100.0f * r.suggestFront / r.diagonal),
+                                   double(100.0f * r.suggestRear / r.diagonal));
+            else
+                ImGui::TextWrapped(tr("%.1f%% of texels found no surface: raise Front / Rear"), double(100.0f * r.missRatio()));
             ImGui::PopStyleColor();
+            if (r.hasSuggestion()) ui::ActionButton(*this, "bake.again_suggested", ImVec2(-1, 0));
         }
         ImGui::Checkbox(tr("Preview Normal Map"), &b.preview);
         ui::HelpAction(*this, "bake.preview");

@@ -19,14 +19,20 @@
 //   their neighbours) within a per-frame budget of grid points (the rest follows on the next frames).
 // - A level that streams from a detail file (Focus Detail) keeps a small record per tile and full grids only for
 //   the tiles drawn finer than its coarse level (render/MicroFocus.h).
+// - Adaptive Detail tiles (core/MicroTiles.h) draw through per-slot delta pages added to the surface at every level
+//   (render/MicroTilePages.h).
 // GL 3.3 core: texture buffers, instancing, no tessellation or compute shaders (macOS stops at GL 4.1).
 #pragma once
 
 #include "core/Micro.h"
+#include "render/BufferUpload.h"
+#include "render/TexelStore.h"
 #include "render/Clusters.h"
 #include "render/MicroFocus.h"
+#include "render/MicroTilePages.h"
 #include "render/GL.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -49,20 +55,58 @@ public:
     size_t gpuBytes() const;
     bool closed() const { return closed_; }
     // Grid points whose shading still waits for a frame (budget), for tests and the benchmark.
-    size_t pendingShading() const { return pendingCount_ + staleCount_; }
+    // Tests: count this sync's dirty and shaded base triangles by the side of the mesh (x >= 0, x < 0) they sit on.
+    size_t sideDirty(int side) const { return sideDirty_[side]; }
+    size_t sideShaded(int side) const { return sideShaded_[side]; }
+    size_t pendingShading() const { return pendingCount_ + staleCount_ + (sweepEnd_ - sweepNext_); }
+    // Base triangles whose coarse shading waits for a frame's budget (MicroFocus: a stroke's changed tiles, a few frames' work).
+    size_t pendingCoarse() const { return focus_ ? focus_->pendingCoarse() : 0; }
+    // Strokes' range widens shown a frame late (sync), for tests.
+    size_t widenDeferrals() const { return widenDeferrals_; }
+    // Pages (full grid and shading) of full tiles that wait for a frame's budget to be shaded (MicroFocus: pores come in with them).
+    size_t pendingPages() const { return focus_ ? focus_->pendingPages() : 0; }
     // Grid points of shading recomputed per sync at most (0 = no limit).
     size_t shadeBudget = size_t(3) << 20;
+    // While a stroke runs: this sync's changed patches are shaded whatever the budget (#184: a frame's dab changed
+    // 20-35K patches at Micro 3, the budget took ~7K, and the stroke showed only once released). High and Extreme tiers
+    // (TierConfig::strokeShadeKeepPace).
+    bool keepPace = false;
     // The view moves (set by the Renderer before sync: Fast Navigation's proxy frames): shading gets a time cap.
     bool viewMoving = false;
+    bool cameraMoving = false; // the camera moved since the last frame (set by the Renderer before sync)
     // The last draw: the level used by each visible cluster (-1 = culled), and the target it settled on.
     float lastTargetPx = 0.0f;
+    // Levels a cluster may draw ABOVE the stored one (TierBudgets::microDrawAbove; 0 = the stored level caps the draw,
+    // as before 0.13.5): the vertex shader evaluates the Phong base at the finer point and the height linear between
+    // the stored grid points (an exact integer sum, so both sides of a shared edge agree to the bit), so a close-up
+    // past the stored resolution shows a smooth surface instead of the stored facets. Never past kMaxDrawLevel (the
+    // patch index buffers are 16-bit), and the triangle budget still rules.
+    int drawAbove = 0;
+    // Flat shading shows the stored grid itself: nothing above level_ (11-17 artist-qa: neighbouring clusters drawn one
+    // level apart above the stored grid read as a seam in flat shading, ~10 px facets next to the stored ones with a
+    // dark column between; smooth shading, which interpolates the stored normals, never showed it). Set per draw.
+    bool flatShading = false;
+    static constexpr int kMaxDrawLevel = 8;
+    int maxDrawLevel() const { return flatShading ? level_ : tilePageLevel(); }
+    // Adaptive Detail tiles' page level: the finest level smooth shading draws (flat shading's coarser draws read the same
+    // pages, so switching shading keeps them).
+    int tilePageLevel() const { return std::min(level_ + std::max(drawAbove, 0), kMaxDrawLevel); }
     // Focus Detail's per-tile GPU levels (null for a level in memory), for tests and the benchmark.
     const MicroFocus* focus() const { return focus_.get(); }
     MicroFocus* focus() { return focus_.get(); }
+    // Adaptive Detail tiles' delta pages (null for a Focus Detail level), for tests and the benchmark.
+    const MicroTilePages* tilePages() const { return tilePages_.get(); }
+    // The tile pages want one more frame (MicroTilePages::wantsFrame).
+    bool tilePagesWantFrame() const { return tilePages_ && tilePages_->wantsFrame(); }
+    // Tile pages to draw: the plain program's TILES variant (without pages the draw is the program without tiles).
+    bool wide() const { return wide_; } // the tables are 2D textures (the programs are built with WIDE)
+    bool tilePagesOn() const { return tilePages_ && tilePages_->pages() > 0; }
 
 private:
     friend class MicroFocus;
+    friend class MicroTilePages;
     void buildLayout(const Mesh& mesh);
+    void uploadTris(const Mesh& mesh);
     void uploadBase(const Mesh& mesh);
     void updateClusterBounds(const Mesh& mesh, const std::vector<uint32_t>& clusters);
     // The same after only displacement changed (the base didn't move): the clusters' displacement range only.
@@ -71,12 +115,15 @@ private:
     void uploadDispTiles(const Mesh& mesh, std::vector<uint32_t>& slots, bool all);
     void shadePending(const Mesh& mesh, bool all);
     size_t shadeSeeds(const Mesh& mesh, std::span<const uint32_t> seeds, std::vector<uint32_t>* outer);
+    void sweepShading(const Mesh& mesh, bool viewMoving);
 
     uint64_t serial_ = 0;
     uint32_t baseTriangles_ = 0, baseVertices_ = 0;
     int level_ = 0;
     uint32_t n_ = 1, samples_ = 3;
     float step_ = 0.0f;
+    bool rescaleDeferred_ = false; // a stroke's range widen waits one frame (sync)
+    size_t widenDeferrals_ = 0;
     bool closed_ = false;
     std::vector<uint32_t> order_;   // slot -> base triangle
     std::vector<uint32_t> slotOf_;  // base triangle -> slot
@@ -93,7 +140,9 @@ private:
     };
     std::vector<Chunk> chunks_;
     uint32_t chunkSlots_ = 0;
-    GLuint triData_ = 0, triTex_ = 0, baseData_ = 0, baseTex_ = 0, levelData_ = 0, levelTex_ = 0;
+    // The per-slot and per-vertex tables the shader indexes: buffer textures, or 2D ones past the GPU's buffer-texture limit (wide_).
+    TexelStore triStore_, baseStore_, levelStore_;
+    bool wide_ = false;
     struct Patch {
         GLuint vao = 0, vbo = 0, ibo = 0;
         GLsizei indices = 0;
@@ -111,19 +160,29 @@ private:
     std::vector<uint32_t> outer_;
     double shadeNsPerPoint_ = 0.0;  // what shading a grid point (and sending it) took lately (TierConfig::strokeShadeMs)
     size_t pendingCount_ = 0;
+    uint32_t shadeCursor_ = 0;      // where the next over-budget pick starts in pending_ (shadePending: fair across syncs)
+    size_t sideDirty_[2] = {}, sideShaded_[2] = {};
+    bool countSides = false;
+    void countBySide(const Mesh& mesh, std::span<const uint32_t> tris, size_t (&counts)[2]) const;
+    // Without Focus Detail, after a range widen (MicroMesh::rescaled: the heights re-sent, the shading kept, a step's
+    // rounding off): every patch's shading again, base triangles sweepNext_ .. sweepEnd_ still to go, within the rest
+    // budget once nothing else waits and no stroke runs (MicroFocus's sweep, for Windows and macOS).
+    uint32_t sweepNext_ = 0, sweepEnd_ = 0;
     std::vector<uint32_t> scratch_, written_, stageIndex_;
     std::vector<uint8_t> clusterSeen_;
     std::vector<uint64_t> slotBits_, baseBits_;
     std::vector<std::vector<std::pair<uint32_t, uint32_t>>> baseRuns_; // per block of moved vertices: [first, end) runs
     std::vector<uint8_t> staging_;
+    BufferUpload upload_; // partial updates of the buffers above, as GPU copies (render/BufferUpload.h)
     std::vector<uint32_t> levels_;
     std::vector<int8_t> want_;
     struct Uniforms {
         GLuint program = 0;
-        GLint slotBase = -1, chunkSlot = -1, level = -1, n = -1, samples = -1, clusterShift = -1, step = -1, unrolled = -1,
-              corners = -1;
+        GLint slotBase = -1, chunkSlot = -1, level = -1, stored = -1, n = -1, samples = -1, clusterShift = -1, step = -1,
+              unrolled = -1, corners = -1;
     } u_;
     std::unique_ptr<MicroFocus> focus_;
+    std::unique_ptr<MicroTilePages> tilePages_;
 };
 
 // The micro mesh shader's vertex stage (with the mesh fragment shader under MICRO).

@@ -1,6 +1,6 @@
 # Two keys in a row (Requested by Artizmo on Discord): Preferences > Hotkeys has a button beside each key that takes
 # two different keys one after the other ("F7 then F8"); the first key still works alone if it is bound; a sequence
-# someone else holds asks first; the same key twice is refused.
+# someone else holds asks first; the same key with other modifiers is refused (the same key twice is double_tap.sfui).
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=3
 expect_value wireframe == 0
@@ -16,8 +16,8 @@ click "##hkseq.view.wireframe"
 shot sequence_waiting_first
 key f7
 shot sequence_waiting_second
-# The same key twice is refused and the box keeps waiting for a different one.
-key f7
+# The same key with other modifiers is refused and the box keeps waiting for another key.
+key shift+f7
 expect_value shortcut_conflict_open == 0
 key f8
 expect_value shortcut_conflict_open == 0

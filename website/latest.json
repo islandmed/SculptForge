@@ -1,15 +1,14 @@
 {
-  "version": "0.13.0",
+  "version": "0.16.22",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Shadows and ambient occlusion in the PBR view: the key light casts shadows and creases darken, so form reads at a glance",
-    "Say what you want in the F3 search: type clay 40, mirror x or hide all but head and Enter does it",
-    "Start from an image, then make it yours: Recommended 3D models with their prices, and Tripo with your own key"
+    "More than 50 new materials, and a saved Parametric Head reopens with its sliders where you left them",
+    "The new materials: skin tones, metals, wax, jade, ceramics, toon and ink looks, with search, families and favourites"
   ],
   "support": {
     "founding": {
-      "taken": 10,
+      "taken": 29,
       "limit": 100
     }
   }

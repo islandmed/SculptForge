@@ -33,7 +33,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 UA = "SculptForgeJobs/1.0 (+https://sculptforge.app/jobs.html)"
-MAX_AGE = 90  # days (a role also leaves when it leaves its feed)
+MAX_AGE = 30  # days (a role also leaves when it leaves its feed)
+NEW_DAYS = 7  # a role is "new" for this many days after we first see it
 TIMEOUT = 30
 
 FEEDS = {
@@ -402,8 +403,9 @@ def run(state_dir, site, today=None, fetch=http_get, has_mark=None):
     state = json.loads(sp.read_text()) if sp.exists() else {}
     sources, first_seen = state.get("sources", {}), state.get("first_seen", {})
     studios = load_studios()
-    cutoff = (dt.date.fromisoformat(today) - dt.timedelta(days=MAX_AGE)).isoformat()
-    roles, cov = [], {"sources": len(studios), "dead": [], "blocked": [], "marks_dropped": 0, "matched": 0}
+    today_d = dt.date.fromisoformat(today)
+    cutoff = (today_d - dt.timedelta(days=MAX_AGE)).isoformat()
+    roles, new_today, cov = [], set(), {"sources": len(studios), "dead": [], "blocked": [], "marks_dropped": 0, "matched": 0}
     for s in studios:
         src = sources.setdefault(s["key"], {})
         url = FEEDS[s["ats"]].format(slug=urllib.parse.quote(s["slug"]))
@@ -426,6 +428,8 @@ def run(state_dir, site, today=None, fetch=http_get, has_mark=None):
             cov["matched"] += 1
             rid = f"{s['key']}:{r['id']}"
             seen = first_seen.setdefault(rid, today)
+            if seen == today:
+                new_today.add(rid)
             posted = min(r.get("posted") or seen, today)
             if posted < cutoff:
                 continue
@@ -447,7 +451,7 @@ def run(state_dir, site, today=None, fetch=http_get, has_mark=None):
                 "id": rid, "title": r["title"], "studio": s["name"], "location": r["location"][:120],
                 "regions": regions_of(r["location"], r["countries"], s["region"]), "remote": remote,
                 "posted": posted, "url": r["url"], "sector": sector, "role": rt,
-                "contract": bool(r["contract"] or CONTRACT.search(r["title"])), "new": seen == today,
+                "contract": bool(r["contract"] or CONTRACT.search(r["title"])), "new": (today_d - dt.date.fromisoformat(seen)).days < NEW_DAYS,
             })
     # Forget roles gone from every feed (their first-seen date too) so state.json doesn't grow forever.
     live = {f"{k}:{r['id']}" for k, v in sources.items() for r in v.get("roles") or []}
@@ -459,7 +463,7 @@ def run(state_dir, site, today=None, fetch=http_get, has_mark=None):
            "studios": len(studios), "roles": roles}
     sp.write_text(json.dumps({"sources": sources, "first_seen": first_seen}, ensure_ascii=False, sort_keys=True))
     (state_dir / "jobs.json").write_text(json.dumps(out, ensure_ascii=False, indent=0))
-    (state_dir / "new.md").write_text(digest(roles, today), encoding="utf-8")
+    (state_dir / "new.md").write_text(digest([r for r in roles if r["id"] in new_today], today), encoding="utf-8")
     (state_dir / "coverage.md").write_text(coverage(studios, roles, cov, today), encoding="utf-8")
     if site:
         Path(site, "jobs.json").write_text(json.dumps(out, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
@@ -468,8 +472,8 @@ def run(state_dir, site, today=None, fetch=http_get, has_mark=None):
 
 
 def digest(roles, today):
-    """New roles today, for the #jobs Discord post (~/Work/.sf/jobs/post-digest.sh)."""
-    new = [r for r in roles if r["new"]]
+    """Roles first seen today (the page's "new" lasts a week), for ~/Work/.sf/jobs/post-digest.sh."""
+    new = roles
     if not new:
         return ""
     lines = [f"**New sculpting & 3D roles, {today}** ({len(new)}): <https://sculptforge.app/jobs.html>"]
@@ -523,11 +527,12 @@ def render(site, has_mark=None):
             continue
         where = r["location"] or ", ".join(r["regions"])
         remote = ' <span class="tag">Remote</span>' if r["remote"] else ""
+        badge = '<span class="tag tag-new">New</span>' if r["new"] else ""
         rows.append(
             f'          <li class="job" data-regions="{e("|".join(r["regions"]))}" data-sector="{e(r["sector"])}" '
-            f'data-role="{e(r["role"])}" data-remote="{int(r["remote"])}" data-contract="{int(r["contract"])}">'
+            f'data-role="{e(r["role"])}" data-remote="{int(r["remote"])}" data-contract="{int(r["contract"])}" data-new="{int(r["new"])}">'
             f'<a href="{e(r["url"])}" rel="noopener nofollow" target="_blank">'
-            f'<span class="job-title">{e(r["title"])}</span>'
+            f'<span class="job-title">{e(r["title"])}{badge}</span>'
             f'<span class="job-studio">{e(r["studio"])}</span>'
             f'<span class="job-where">{e(where)}{remote}</span>'
             f'<time datetime="{e(r["posted"])}">{e(r["posted"])}</time></a></li>')
@@ -541,6 +546,8 @@ def render(site, has_mark=None):
     blocks = {
         "rows": "\n" + "\n".join(rows or ['          <li class="job-empty">No open roles right now.</li>']) + "\n",
         "count": str(len(data["roles"])),
+        "new": str(sum(bool(r["new"]) for r in data["roles"])),
+        "newdays": str(NEW_DAYS),
         "studios": str(data["studios"]),
         "updated": e(data["generated"]),
         "maxage": str(data["max_age_days"]),
@@ -680,6 +687,7 @@ def self_test():
     assert _date(1747304130972) == "2025-05-15" and _date("Fri, 30 Oct 2026 13:13:07 +0100") == "2026-10-30"
     assert _date("2026-11-03 17:18:23 UTC") == "2026-11-03"
     # A full run on canned feeds: one dead feed keeps its last roles, old and marked roles drop.
+    import shutil
     import tempfile
     feeds = {"greenhouse": json.dumps({"jobs": [
         {"id": 1, "title": "Senior Character Artist", "location": {"name": "Montréal, Quebec, Canada"},
@@ -706,13 +714,26 @@ def self_test():
             assert ' disabled>Jewelry (0)</option>' in page and "<!-- jobs:updated -->2026-11-07<" in page
             assert [r["title"] for r in out["roles"]] == ["Senior Character Artist"] * 2, out["roles"]
             assert cov["marks_dropped"] == 2 and out["roles"][0]["regions"] == ["North America"]
+            assert all(r["new"] for r in out["roles"]) and ' data-new="1"><a' in page and 'tag-new">New<' in page
+            assert "<!-- jobs:new -->2<" in page and "<!-- jobs:maxage -->30<" in page
+            assert "Senior Character Artist" in Path(d, "state", "new.md").read_text(encoding="utf-8")
             def broken(url):
                 if "/b/" in url:
                     raise OSError("down")
                 return feeds["greenhouse"]
             out, cov = run(Path(d, "state"), None, "2026-11-08", broken, mark)
             assert len(out["roles"]) == 2 and cov["dead"] and cov["dead"][0]["last_ok"] == "2026-11-07"
-            assert not any(r["new"] for r in out["roles"])
+            assert all(r["new"] for r in out["roles"])  # first seen yesterday: still new for a week
+            assert Path(d, "state", "new.md").read_text(encoding="utf-8") == ""  # the digest is today's first sightings only
+            out, cov = run(Path(d, "state"), Path(d, "site"), "2026-11-13", broken, mark)  # day 6: still new
+            assert all(r["new"] for r in out["roles"])
+            out, cov = run(Path(d, "state"), Path(d, "site"), "2026-11-14", broken, mark)  # day 7: not new, still listed
+            assert len(out["roles"]) == 2 and not any(r["new"] for r in out["roles"])
+            page = Path(d, "site", "jobs.html").read_text(encoding="utf-8")
+            assert "<!-- jobs:new -->0<" in page and ' data-new="1"><a' not in page and 'tag-new">New<' not in page
+            shutil.copytree(Path(d, "state"), Path(d, "state30"))
+            out, cov = run(Path(d, "state30"), None, "2026-12-02", broken, mark)  # posted 2026-11-01: past 30 days, gone
+            assert out["roles"] == [] and MAX_AGE == 30
             # The publish job's check: a clean run passes; a javascript: link, an extra file or a bad type fails.
             validate(Path(d, "state"))
             def refused(edit):

@@ -1,0 +1,15 @@
+# Face Groups > By normals follows the surface: a smooth sphere stays ONE group at 45 degrees (it used to break into
+# stripes and patches), while a cube still gives six.
+run new_sphere subdivisions=5
+click "Face Groups"
+click "By normals"
+expect_value groups == 1
+shot smooth_sphere_one_group
+run facegroup_clear
+run facegroup_auto_by_normals angle=20
+expect_value groups == 1
+run new_sphere subdivisions=1
+run part_append type=cube
+run facegroup_auto_by_normals angle=45
+expect_value groups > 1
+shot cube_keeps_its_sides

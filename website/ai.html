@@ -2,7 +2,37 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- i18n-head:start -->
+  <link rel="alternate" hreflang="en" href="https://sculptforge.app/ai.html">
+  <link rel="alternate" hreflang="de" href="https://sculptforge.app/de/ai.html">
+  <link rel="alternate" hreflang="es" href="https://sculptforge.app/es/ai.html">
+  <link rel="alternate" hreflang="fr" href="https://sculptforge.app/fr/ai.html">
+  <link rel="alternate" hreflang="it" href="https://sculptforge.app/it/ai.html">
+  <link rel="alternate" hreflang="pt-BR" href="https://sculptforge.app/pt-BR/ai.html">
+  <link rel="alternate" hreflang="ja" href="https://sculptforge.app/ja/ai.html">
+  <link rel="alternate" hreflang="ko" href="https://sculptforge.app/ko/ai.html">
+  <link rel="alternate" hreflang="ru" href="https://sculptforge.app/ru/ai.html">
+  <link rel="alternate" hreflang="zh-Hans" href="https://sculptforge.app/zh-Hans/ai.html">
+  <link rel="alternate" hreflang="zh-Hant" href="https://sculptforge.app/zh-Hant/ai.html">
+  <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/ai.html">
+  <link rel="stylesheet" href="i18n.css?v=3">
+  <script>
+  (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
+  window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
+  d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
+  d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
+  try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
+  if(h.dataset.root)return;
+  var pick=localStorage.getItem("sf-lang"),n=navigator.languages||[navigator.language],i,c,p;
+  for(i=0;!pick&&i<n.length;i++){c=String(n[i]).toLowerCase();p=c.split("-")[0];
+  if(p==="zh")pick=c.indexOf("hans")<0&&/hant|-tw|-hk|-mo/.test(c)?"zh-Hant":"zh-Hans";else if(p==="pt")pick="pt-BR";else if(p==="en"||L.indexOf(p)>=0)pick=p}
+  if(L.indexOf(pick)<0)return;
+  sessionStorage.setItem("sf-ref",d.referrer);location.replace(pick+"/ai.html"+location.search+location.hash)}catch(x){}})();
+  </script>
+  <!-- i18n-head:end -->
   <title>AI tools in SculptForge</title>
   <meta name="description" content="SculptForge's optional AI tools: live mode, where your own AI tool blocks out a starting point in your open window after you approve, Brush Lab, Generate 3D, local models and studio controls. No servers, no account, no telemetry.">
   <meta name="theme-color" content="#111114">
@@ -13,17 +43,18 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="AI tools in SculptForge">
   <meta property="og:description" content="Optional AI tools in SculptForge: live mode, Brush Lab, Generate 3D, local models and studio controls.">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:url" content="https://sculptforge.app/ai.html">
   <link rel="canonical" href="https://sculptforge.app/ai.html">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=5">
+  <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="style.css?v=40">
-  <script src="motion.js?v=15" defer></script>
+  <link rel="stylesheet" href="style.css?v=47">
+  <script src="motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+  <style>.page-head .section-lede + .section-lede { margin-top: -24px; } @media (min-width: 900px) { #your-own-ai .grid { grid-template-columns: repeat(3, 1fr); } }</style>
 </head>
 <body>
   <div class="scroll-progress" aria-hidden="true"></div>
@@ -35,11 +66,15 @@
         <a href="index.html#demos">Demos</a>
         <a href="brushes.html">Brushes</a>
         <a href="guide/index.html">Guide</a>
+        <a href="tutorials.html">Tutorials</a>
         <a href="studios.html">For studios</a>
         <a href="why.html">About</a>
+        <a href="community.html">Get involved</a>
+        <a href="labs/index.html">Labs</a>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=nav" rel="noopener">Shop</a>
         <span class="nav-social"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></span>
-        <a class="nav-support" href="support.html">Support</a>
+        <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="Language" aria-label="Language: English"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">English</span><span class="lang-code">EN</span></summary><ul><li><a href="ai.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a></li><li><a href="de/ai.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="es/ai.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="fr/ai.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="it/ai.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="pt-BR/ai.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="ja/ai.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="ko/ai.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="ru/ai.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="zh-Hans/ai.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li><li><a href="zh-Hant/ai.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
+        <!-- i18n-switch:end --><a class="nav-support" href="support.html">Support</a>
         <a class="nav-dl" href="index.html#download">Download</a>
         <button class="nav-toggle" type="button" aria-controls="site-menu" aria-expanded="false" aria-label="Menu"><span></span><span></span><span></span></button>
       </nav>
@@ -52,9 +87,45 @@
         <p class="eyebrow">Optional</p>
         <h1>AI tools in SculptForge</h1>
         <p class="section-lede">SculptForge is a sculpting app first, and every AI feature is an extra. They run only
-          when you use them, talk directly to the service you pick, and can be turned off in Preferences &gt; AI.
-          SculptForge has no servers, no account and no telemetry, and your art is never uploaded or used for
+          when you use them, talk directly to the service you pick, and can be turned off in Preferences &gt; AI.</p>
+        <p class="section-lede">SculptForge has no servers, no account and no telemetry, and your art is never uploaded or used for
           training by SculptForge.</p>
+      </div>
+    </section>
+
+    <section id="your-own-ai" class="section alt">
+      <div class="wrap">
+        <h2>Use your own AI today</h2>
+        <p class="section-lede">On Windows, macOS and Linux, open <strong>Help &gt; Connect an AI tool</strong> in SculptForge,
+          pick your tool and copy the command it shows. SculptForge asks you before the AI touches your window.</p>
+        <div class="grid">
+          <article class="card">
+            <h3>Claude</h3>
+            <p>Claude Desktop or Claude Code, signed in with your Claude plan.</p>
+          </article>
+          <article class="card">
+            <h3>ChatGPT</h3>
+            <p>Through Codex CLI, signed in with a paid ChatGPT plan. The ChatGPT app itself can&rsquo;t connect.</p>
+          </article>
+          <article class="card">
+            <h3>Google</h3>
+            <p>Through Antigravity CLI, signed in with your Google account. <strong>A free account works.</strong></p>
+          </article>
+          <article class="card">
+            <h3>Grok</h3>
+            <p>Through Grok Build, signed in with your xAI account or with an xAI API key. The Grok app can&rsquo;t connect.</p>
+          </article>
+          <article class="card">
+            <h3>API keys</h3>
+            <p>Your own scripts can drive SculptForge with a Claude, OpenAI, Gemini or xAI API key. The provider bills the use.</p>
+          </article>
+          <article class="card">
+            <h3>Free, with no key</h3>
+            <p>Brush Lab&rsquo;s free open model, or Ollama and LM Studio on your own computer, for designing brushes.
+              Hugging Face for Generate 3D, with a daily limit.</p>
+          </article>
+        </div>
+        <p style="margin-top: 22px"><a class="btn" href="guide/scripting.html#i-have-a-subscription">Set up your AI &rarr;</a></p>
       </div>
     </section>
 
@@ -134,14 +205,17 @@
       </div>
       <div class="links">
         <a href="performance/">Performance</a>
+        <a href="labs/index.html">Labs</a>
         <a href="guide/index.html">User guide</a>
         <a href="benchmarks/">Benchmarks: 15M and 33M</a>
         <a href="https://github.com/islandmed/SculptForge">Source code</a>
         <a href="https://discord.gg/gWrYkEmQhH">Community Discord</a>
+        <a href="community.html">Get involved</a>
         <a href="support.html">Membership</a>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=footer" rel="noopener">Shop</a>
         <a href="supporters.html">Members</a>
         <a href="terms.html">Terms</a>
+        <a href="privacy.html">Privacy</a>
         <a href="jobs.html">Jobs</a>
         <a href="ai.html">AI tools</a>
         <a href="https://github.com/islandmed/SculptForge/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a>
@@ -150,9 +224,11 @@
         <a href="https://github.com/islandmed/SculptForge/blob/main/CODE_OF_CONDUCT.md">Code of conduct</a>
         <div class="social" role="group" aria-label="Follow SculptForge"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></div>
       </div>
-      <p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners. Unreal and Unreal Engine are trademarks of Epic
+      <!-- i18n-footer:start --><nav class="lang-row" aria-label="Language" translate="no"><a href="ai.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a><a href="de/ai.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="es/ai.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="fr/ai.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="it/ai.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="pt-BR/ai.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="ja/ai.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="ko/ai.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="ru/ai.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="zh-Hans/ai.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="zh-Hant/ai.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
+      <!-- i18n-footer:end --><p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners. Unreal and Unreal Engine are trademarks of Epic
         Games, Inc. glTF is a trademark of the Khronos Group Inc. All other
-        trademarks belong to their owners. The site uses the Inter typeface (SIL Open Font License), self-hosted,
+        trademarks belong to their owners.</p>
+      <p class="fine trademarks">The site uses the Inter typeface (SIL Open Font License), self-hosted,
         and no cookies. Visits and download clicks are counted anonymously with
         <a href="https://www.goatcounter.com/">GoatCounter</a> (no cookies, no personal data).</p>
     </div>

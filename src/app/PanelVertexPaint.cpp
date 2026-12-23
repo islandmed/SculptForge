@@ -5,12 +5,20 @@
 // picker and swatches, fills, and the viewport Lit Sphere material picker.
 #include "app/App.h"
 #include "app/AssetLibrary.h"
+#include "app/ItemInfo.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
+#include "app/Palettes.h"
 
+#include "core/Json.h"
 #include "core/LitSphere.h"
+#include "core/MaterialRecipe.h"
+#include "core/Utf8Path.h"
 #include "core/VertexPaint.h"
 #include "core/Trash.h"
+#include "core/Parts.h"
+#include "core/Texture.h"
+#include "core/TextureChannels.h"
 
 #include <glm/gtc/type_ptr.hpp>
 
@@ -18,7 +26,9 @@
 
 #include <cfloat>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
+#include <map>
 
 namespace sf {
 
@@ -267,6 +277,12 @@ void App::registerPaintUiCommands() {
                        const std::string dest = u8string(from.parent_path() / u8path(to + u8string(from.extension())));
                        if (!moveLitSphereFile(index, dest, c->group, err) || !renameCustomLitSphere(index, to, err))
                            return {false, err};
+                       auto& fav = uiPrefs_.favouriteMaterials; // the star goes by name
+                       if (std::find(fav.begin(), fav.end(), old) != fav.end()) {
+                           std::replace(fav.begin(), fav.end(), old, std::string(litsphereName(index)));
+                           std::string prefsErr;
+                           saveUiPrefs(prefsErr);
+                       }
                        return {true, "Renamed " + old + " to " + to};
                    }});
     commands_.add({"move_litsphere",
@@ -300,8 +316,13 @@ void App::registerPaintUiCommands() {
                    "environment, exposure and a tone map). Only changes what the view shows.",
                    {{"mode", ParamSpec::Type::String, "lit_sphere or pbr (default: unchanged).", false},
                     {"environment", ParamSpec::Type::String,
-                     "studio, photo_studio, small_studio, outdoor_sky, or a file name from SCULPTFORGE_HDRI_PATH.", false},
+                     "studio, photo_studio, small_studio, outdoor_sky, a file name from SCULPTFORGE_HDRI_PATH or an HDRI "
+                     "added with add_hdri.", false},
                     {"rotation", ParamSpec::Type::Number, "Environment rotation in degrees about the up axis.", false},
+                    {"fixed", ParamSpec::Type::String,
+                     "What the environment is fixed to: world (the default: its highlights and background stay where they "
+                     "are while the camera orbits) or view (they stay still on screen while the model turns, as the "
+                     "Lit Sphere does; added lights always follow the view). The rotation works in both.", false},
                     {"exposure", ParamSpec::Type::Number, "Exposure in stops (-6 to 6; default 0).", false},
                     {"tone_map", ParamSpec::Type::String, "aces (default), agx, reinhard or none.", false},
                     {"background", ParamSpec::Type::Bool, "Show the environment behind the model.", false},
@@ -325,11 +346,18 @@ void App::registerPaintUiCommands() {
                                for (const EnvironmentInfo& i : environments()) names += (names.empty() ? "" : ", ") + i.id;
                                return {false, "Unknown environment (" + names + ")"};
                            }
+                           if (std::string why; !environmentUsable(e, why))
+                               return {false, environments()[size_t(e)].label + " can't be used: " + why};
                            v.environment = e;
                        }
                        if (a.contains("tone_map") && !parseToneMap(argString(a, "tone_map"), v.toneMap))
                            return {false, "tone_map must be aces, agx, reinhard or none"};
                        v.environmentRotation = float(std::fmod(argNumber(a, "rotation", v.environmentRotation), 360.0));
+                       if (a.contains("fixed")) {
+                           const std::string f = argString(a, "fixed");
+                           if (f != "world" && f != "view") return {false, "fixed must be world or view"};
+                           v.environmentFixedToView = f == "view";
+                       }
                        v.exposure = std::clamp(float(argNumber(a, "exposure", v.exposure)), -6.0f, 6.0f);
                        v.environmentBackground = argBool(a, "background", v.environmentBackground);
                        v.backgroundBlur = std::clamp(float(argNumber(a, "blur", v.backgroundBlur)), 0.0f, 1.0f);
@@ -343,6 +371,43 @@ void App::registerPaintUiCommands() {
                                      environments()[size_t(v.environment)].label.c_str(), double(v.exposure),
                                      toneMapLabel(v.toneMap), v.environmentBackground ? ", background on" : "");
                        return {true, buf};
+                   }});
+    // Add HDRI...: a .hdr / .exr file of the user's own, listed by its path (never copied) and remembered.
+    commands_.add({"add_hdri",
+                   "Add an HDR environment image (.hdr or .exr) to the PBR view's Environment list and use it. The file is "
+                   "listed by its path, not copied, and remembered; it goes through the same reader as the files of "
+                   "SCULPTFORGE_HDRI_PATH, with a size limit of 8192 x 4096. Only changes what the view shows.",
+                   {{"path", ParamSpec::Type::String, "The .hdr or .exr file.", true}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       std::string err;
+                       const std::string file = argString(a, "path");
+                       const int e = addEnvironmentFile(file, err);
+                       if (e < 0) {
+                           hdriNote_ = err; // (the panel shows it wrapped, without the path the status line repeats)
+                           if (err.size() > file.size() + 2 && err.compare(err.size() - file.size() - 2, std::string::npos, ": " + file) == 0)
+                               hdriNote_.resize(err.size() - file.size() - 2);
+                           return {false, hdriNote_};
+                       }
+                       hdriNote_.clear();
+                       renderSettings_.environment = e;
+                       saveHdriPrefs();
+                       return {true, "Added HDRI: " + environments()[size_t(e)].label};
+                   }});
+    commands_.add({"remove_hdri",
+                   "Remove an HDRI added with add_hdri from the Environment list (the file itself is not touched). The view "
+                   "goes back to Studio when it was showing it.",
+                   {{"environment", ParamSpec::Type::String, "The added HDRI's name (default: the one in use).", false}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       const int e = a.contains("environment") ? findEnvironment(argString(a, "environment"))
+                                                               : renderSettings_.environment;
+                       if (e < 0 || e >= environmentCount() || !environments()[size_t(e)].user)
+                           return {false, "That is not an HDRI you added"};
+                       const std::string name = environments()[size_t(e)].label;
+                       removeEnvironment(e);
+                       int& cur = renderSettings_.environment;
+                       cur = cur == e ? 0 : (cur > e ? cur - 1 : cur);
+                       saveHdriPrefs();
+                       return {true, "Removed HDRI: " + name};
                    }});
     // The view's background (#21). Also the preference for new sessions.
     commands_.add({"set_background",
@@ -420,8 +485,15 @@ const BrushRecipe* App::strokeRecipe() const {
 
 void App::paintAt(const DabParams& dab) {
     DabParams p = dab;
+    if (strokeColourSmooth_) { // Smooth's own Intensity (dabAt put it in p.strength); the shape stays where it is
+        if (texturePainter_.active()) texturePainter_.smoothDab(doc_.mesh, doc_.bvh, p, symmetry_);
+        else if (!paintsTexture(doc_.mesh)) paintSmoothDab(doc_.sculptor, doc_.mesh, doc_.bvh, p, symmetry_);
+        return;
+    }
     p.strength = rgbIntensity_ * dabStrengthScale_; // paint has its own strength (Colour intensity)
     if (strokeSculpt_) p.invert = false; // Rgb while sculpting lays colour on Sub too (#186); only the Paint brush erases on Alt
+    if (paintBlend_ == kBrushBlendErase) p.invert = p.invert || !strokeSculpt_; // the Erase blend is Alt held (Paint brush only)
+    else p.paintBlend = BlendMode(paintBlend_);
     if (texturePainter_.active()) { // the brush material: colour plus the material channels it paints
         BrushMaterial m = doc_.paintMaterial;
         m.color = doc_.paintColor;
@@ -432,10 +504,28 @@ void App::paintAt(const DabParams& dab) {
 
 void App::beginPaintStroke() {
     paintSnapshot_.reset();
-    if (strokePaint_) rememberPaintColor(doc_.paintColor); // (the left shelf's recent colours)
+    if (strokePaint_ && !strokeColourSmooth_) rememberPaintColor(doc_.paintColor); // (the left shelf's recent colours)
     const Mesh& m = doc_.mesh;
+    if (swatchMemo_.active) { // a plain colour picked after a material swatch: the swatch's metal and roughness go
+        const BrushMaterial& now = doc_.paintMaterial;
+        const BrushMaterial& was = swatchMemo_.applied;
+        const bool untouched = now.channels == was.channels && now.roughness == was.roughness && now.metallic == was.metallic;
+        if (untouched && doc_.paintColor != swatchMemo_.color) {
+            doc_.paintMaterial.channels = swatchMemo_.before.channels;
+            doc_.paintMaterial.roughness = swatchMemo_.before.roughness;
+            doc_.paintMaterial.metallic = swatchMemo_.before.metallic;
+            swatchMemo_.active = false;
+        } else if (!untouched) {
+            swatchMemo_.active = false; // edited by hand since: the values are the artist's
+        }
+    }
     if (strokePaint_ && paintsTexture(m)) { // texture painting: tiles go into the stroke's undo step
-        if (!texturePainter_.begin(doc_.mesh, doc_.paintMaterial.channels)) {
+        // Alt on the Base erases every channel (texture_channels, no metal left under the white), not just the brush's.
+        // Shift smooths every channel the brush paints, not only the colour.
+        const bool eraseAll = strokeInvert_ && !strokeSculpt_ && !strokeColourSmooth_ && (doc_.paintMaterial.channels & 1u) &&
+                              m.texture->layers.empty();
+        const uint32_t channels = eraseAll ? ~0u : doc_.paintMaterial.channels;
+        if (!texturePainter_.begin(doc_.mesh, channels)) {
             const PaintTexture& t = *m.texture;
             if (!(doc_.paintMaterial.channels & enabledChannelMask(t)))
                 status_ = "The brush paints no channel this texture has (Color > Material)";
@@ -463,34 +553,128 @@ void App::finishPaintStroke(UndoRecord& record) {
     record.paint = std::move(paintSnapshot_);
 }
 
-void App::pickColorUnderCursor() {
+// C: the colour under the pointer, from the nearest visible Part (not only the active one): its texture or vertex paint, or
+// for a Part without either the colour the view shows it in (the base colour). Every miss says so in the status bar.
+bool App::pickColorUnderCursor(bool live) {
+    if (faceGroupMode_) { // the Face group brush: C picks the group under the cursor
+        pickFaceGroupUnderCursor();
+        return true;
+    }
     doc_.syncBvh();
-    RayHit hit;
-    if (!pick(mouseX_, mouseY_, hit)) return;
-    if (paintsTexture(doc_.mesh)) {
-        doc_.paintColor = sampleTextureAt(doc_.mesh, hit.triangle, hit.position);
-        if (hasMaterialChannels(*doc_.mesh.texture)) {
-            // C picks every channel: the brush material becomes the texture's material under the cursor, and the
-            // brush then paints all of the texture's channels.
-            BrushMaterial picked = doc_.paintMaterial;
-            sampleMaterialAt(doc_.mesh, hit.triangle, hit.position, picked);
-            doc_.paintMaterial = picked;
-            doc_.paintMaterial.color = doc_.paintColor;
-            char buf[160];
-            std::snprintf(buf, sizeof buf, "Picked the material: %s, roughness %.2f, metallic %.2f (every channel)",
-                          colorToHex(doc_.paintColor).c_str(), double(picked.roughness), double(picked.metallic));
-            status_ = buf;
-            return;
-        }
-        status_ = "Paint colour " + colorToHex(doc_.paintColor) + " (from the texture)";
+    if (!canvasRect().contains(mouseX_, mouseY_)) {
+        if (!live) toastInViewport("Nothing to pick: point at a Part in the 3D view, then press C");
+        return false;
+    }
+    const PartColorPick pick = pickPartColor(
+        doc_, [this](float px, float py, glm::vec3& o, glm::vec3& d) { canvasRay(px, py, o, d); }, mouseX_, mouseY_,
+        renderSettings_.baseColor);
+    if (pick.part < 0) {
+        if (!live) toastInViewport(pick.message);
+        return false;
+    }
+    const Mesh& mesh = doc_.partMesh(pick.part);
+    doc_.paintColor = pick.colour;
+    if (pick.from == PartColorPick::From::Texture && hasMaterialChannels(*mesh.texture)) {
+        // C picks every channel: the brush material becomes the texture's material under the cursor, and the
+        // brush then paints all of the texture's channels.
+        BrushMaterial picked = doc_.paintMaterial;
+        sampleMaterialAt(mesh, pick.hit.triangle, pick.hit.position, picked);
+        doc_.paintMaterial = picked;
+        doc_.paintMaterial.color = doc_.paintColor;
+        if (live) return true;
+        char buf[160];
+        std::snprintf(buf, sizeof buf, "Picked the material: %s, roughness %.2f, metallic %.2f (every channel)",
+                      colorToHex(doc_.paintColor).c_str(), double(picked.roughness), double(picked.metallic));
+        status_ = buf;
+        return true;
+    }
+    if (live) return true;
+    const char* from = pick.from == PartColorPick::From::Texture ? " (from the texture)"
+                       : pick.from == PartColorPick::From::Base  ? " (the Part's colour: it has no paint)"
+                                                                  : "";
+    status_ = "Paint colour " + colorToHex(doc_.paintColor) + from + (pick.part != doc_.activePart ? ", from " + doc_.parts[size_t(pick.part)].name : "");
+    return true;
+}
+
+// The Eyedropper button (Color shelf, under Fill): arms the pick so the next press on the canvas takes the colour there. A
+// button, not a key, so a finger or pen (no hover, no C key) can pick; the brush in use is never changed, so after the
+// pick the next stroke is the same brush again.
+void App::setEyedropper(bool on) {
+    eyedropperArmed_ = on;
+    if (!on) eyedropperCancel();
+    if (on) toastInViewport("Eyedropper: press the model and drag: the colour shows live, let go to take it. Tap the button again to cancel");
+}
+
+// The press: the colour under the finger shows at once (the swatch and a loupe above it) and follows the drag; a press that
+// misses keeps the Eyedropper armed. The Face group brush picks a group, which has no live preview: that one takes it at once.
+void App::eyedropperPress(float x, float y) {
+    mouseX_ = x;
+    mouseY_ = y;
+    if (faceGroupMode_) {
+        eyedropperArmed_ = !pickColorUnderCursor();
         return;
     }
-    if (!doc_.mesh.hasColors()) {
-        status_ = "The mesh has no vertex paint to pick from";
+    eyedropperPrevColor_ = doc_.paintColor;
+    eyedropperPrevMaterial_ = doc_.paintMaterial;
+    drag_ = Drag::Eyedropper;
+    eyedropperLive_ = pickColorUnderCursor(true);
+}
+
+void App::eyedropperMove() {
+    eyedropperLive_ = pickColorUnderCursor(true);
+    if (!eyedropperLive_) { // off the model: the colour it had before shows again
+        doc_.paintColor = eyedropperPrevColor_;
+        doc_.paintMaterial = eyedropperPrevMaterial_;
+    }
+}
+
+// Let go on a Part takes its colour (the Eyedropper lets go too); let go off the model puts the old colour back and keeps it
+// armed to try again.
+void App::eyedropperRelease() {
+    eyedropperLive_ = false;
+    if (pickColorUnderCursor(true)) {
+        eyedropperArmed_ = false;
+        pickColorUnderCursor(); // (the status line and the note say what it took)
+        toastInViewport("Picked " + colorToHex(doc_.paintColor) + ": the paint colour (swatch on the left)", 2.5);
         return;
     }
-    doc_.paintColor = sampleColor(doc_.mesh, hit.triangle, hit.position);
-    status_ = "Paint colour " + colorToHex(doc_.paintColor);
+    doc_.paintColor = eyedropperPrevColor_;
+    doc_.paintMaterial = eyedropperPrevMaterial_;
+    toastInViewport("Nothing to pick there: press a Part (the Eyedropper is still on)");
+}
+
+// Esc, or the button tapped again, mid-drag or armed: the colour from before the press is the paint colour again.
+void App::eyedropperCancel() {
+    if (drag_ == Drag::Eyedropper) {
+        doc_.paintColor = eyedropperPrevColor_;
+        doc_.paintMaterial = eyedropperPrevMaterial_;
+        drag_ = Drag::None;
+    }
+    eyedropperLive_ = false;
+}
+
+// The loupe: a big disc of the colour being taken with its hex, above the finger (a finger would cover it), flipped below near
+// the top. Only while the press-drag is on.
+void App::drawEyedropperLoupe() {
+    if (drag_ != Drag::Eyedropper) return;
+    const float s = uiScale_;
+    const CanvasRect canvas = canvasRect();
+    const float r = 30.0f * s;
+    ImVec2 c(std::clamp(mouseX_, canvas.x + r, canvas.x + canvas.w - r), mouseY_ - 70.0f * s);
+    if (c.y < canvas.y + r + 24.0f * s) c.y = mouseY_ + 70.0f * s;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const glm::vec3 shown = linearToSrgb(doc_.paintColor);
+    const ImU32 fill = ImGui::ColorConvertFloat4ToU32(ImVec4(shown.x, shown.y, shown.z, 1.0f));
+    dl->AddLine(ImVec2(mouseX_, mouseY_), c, IM_COL32(255, 255, 255, 200), 2.0f * s);
+    dl->AddCircleFilled(ImVec2(mouseX_, mouseY_), 5.0f * s, IM_COL32(255, 255, 255, 230));
+    dl->AddCircleFilled(c, r, eyedropperLive_ ? fill : IM_COL32(60, 60, 60, 200), 40);
+    dl->AddCircle(c, r + 1.5f * s, IM_COL32(0, 0, 0, 220), 40, 3.0f * s);
+    dl->AddCircle(c, r, IM_COL32(255, 255, 255, 240), 40, 2.0f * s);
+    const std::string label = eyedropperLive_ ? colorToHex(doc_.paintColor) : std::string("-");
+    const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+    const ImVec2 tp(c.x - ts.x * 0.5f, c.y + r + 6.0f * s);
+    dl->AddRectFilled(ImVec2(tp.x - 5.0f * s, tp.y - 2.0f * s), ImVec2(tp.x + ts.x + 5.0f * s, tp.y + ts.y + 2.0f * s), IM_COL32(0, 0, 0, 200), 4.0f * s);
+    dl->AddText(tp, IM_COL32(255, 255, 255, 255), label.c_str());
 }
 
 // Color palette: the Paint brush (Rgb / Raise), the colour, swatches and fills.
@@ -502,6 +686,7 @@ void App::drawPalette_Color() {
     if (painting) ImGui::PopStyleColor();
     ui::HelpAction(*this, "draw.paint");
     ImGui::Checkbox(tr("RGB while sculpting"), &paintRgb_);
+    ui::PinControl("RGB while sculpting");
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Sculpt brushes also paint the colour"));
 
     // The picker edits display (sRGB) values; the mesh stores linear colour.
@@ -511,6 +696,8 @@ void App::drawPalette_Color() {
                             ImGuiColorEditFlags_PickerHueWheel | ImGuiColorEditFlags_NoSidePreview |
                                 ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_DisplayHex))
         doc_.paintColor = srgbToLinear(srgb);
+    ui::MarkDragWidget(); // (its wheel and square are dragged: a touch or pen press there is never a long press)
+    ui::PinControl("Paint colour");
     static const glm::vec3 kSwatches[] = {{1.0f, 1.0f, 1.0f},   {0.1f, 0.1f, 0.1f},   {0.85f, 0.12f, 0.1f},
                                           {0.95f, 0.5f, 0.12f}, {0.95f, 0.85f, 0.2f}, {0.2f, 0.65f, 0.25f},
                                           {0.15f, 0.35f, 0.85f}, {0.5f, 0.25f, 0.7f}, {0.87f, 0.66f, 0.55f},
@@ -526,6 +713,12 @@ void App::drawPalette_Color() {
         if (i % 5 != 4) ImGui::SameLine();
     }
     ImGui::TextDisabled("%s", tr(paintsTexture(doc_.mesh) && hasMaterialChannels(*doc_.mesh.texture) ? "C over the model picks its material" : "C over the model picks its colour"));
+    // Layers: the Part's paint (or texture) layer stack in a compact list, above the PBR channels. Added after 0.14.2: in the
+    // Classic layout only with Show newer menu rows. Open or closed it is remembered (the section's own state).
+    if (newerMenuRows() && subpalette("color.layers", "Layers")) {
+        tray::Section section;
+        drawColorLayersCompact(); // PanelPaintLayers.cpp
+    }
     drawBrushMaterialContents(); // per-channel brush values when the texture has material channels (PanelPbr.cpp)
     {
         const Mesh& m = doc_.mesh;
@@ -535,7 +728,9 @@ void App::drawPalette_Color() {
             ImGui::AlignTextToFramePadding();
             ImGui::TextDisabled("%s", tr("Paint into"));
             ImGui::SameLine();
+            ImGui::PushID("paint_into_vertex"); // (the panels share a tray: one ID scope each)
             ui::Segmented(*this, {"draw.paint_vertex", "draw.paint_texture"});
+            ImGui::PopID();
         } else {
             // No texture yet: one click starts texture painting (Auto UV first when there are no UVs).
             ui::ActionButton(*this, "draw.new_texture", ImVec2(-1, 0));
@@ -555,13 +750,18 @@ void App::drawPalette_Color() {
     const std::string hex = colorToHex(doc_.paintColor);
     if (ImGui::Button(tr("Fill"), ImVec2(half, 0))) runCommand("paint_fill", {{"color", hex}});
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Fill the unmasked area (the whole mesh if nothing is masked)"));
+    ui::PinControl("Fill");
     ImGui::SameLine();
     ImGui::BeginDisabled(!doc_.mesh.hasMask());
     if (ImGui::Button(tr("Fill masked"), ImVec2(half, 0)))
         runCommand("paint_fill", {{"color", hex}, {"area", std::string("masked")}});
+    ui::PinControl("Fill masked");
     ImGui::EndDisabled();
+    ui::ActionButton(*this, "color.eyedropper", ImVec2(-1, 0), ui::Look::IconLabel); // under Fill (the shelf's has the same)
+    ui::HelpAction(*this, "color.eyedropper");
     if (ImGui::Button(tr("Cavity"), ImVec2(half, 0))) runCommand("paint_from_cavity");
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Darken creases and cavities (respects the mask)"));
+    ui::PinControl("Cavity");
     ImGui::SameLine();
     ImGui::BeginDisabled(!doc_.mesh.hasColors() && !paintsTexture(doc_.mesh));
     if (ImGui::Button(tr("Clear"), ImVec2(half, 0))) runCommand("paint_clear");
@@ -569,6 +769,7 @@ void App::drawPalette_Color() {
     ui::HelpText("Clear", nullptr, "Remove all vertex paint from the Part, paint layers included (undoable).", "Color");
     drawLineGradientControls(); // LineGradient.cpp
     ImGui::Checkbox(tr("Show vertex paint"), &renderSettings_.showVertexPaint);
+    ui::PinControl("Show vertex paint");
     ImGui::Checkbox(tr("Colour tints the material"), &renderSettings_.colorTintsMaterial);
     ui::HelpText("Colour tints the material", nullptr,
                  "On a Part with no vertex paint, the colour above tints its Lit Sphere material, so you can try a "
@@ -579,6 +780,7 @@ void App::drawPalette_Color() {
         ImGui::SameLine();
         ImGui::Checkbox(tr("Texture##show"), &renderSettings_.showTexture);
         ui::HelpAction(*this, "view.texture");
+        if (renderSettings_.showTexture) perTriangleNote();
     }
 }
 
@@ -599,7 +801,45 @@ void App::drawPalette_Material() {
     drawLightControls(); // PanelView.cpp
     ImGui::Spacing();
     drawSaveRenderControls();
+    drawStillRenderSection(); // PanelStillRender.cpp
 }
+
+namespace {
+// What the panel knows about an entry's file: missing, or can't be read (an EXR with a compression we don't read, too big,
+// not an HDR image), with the reason. A file on a disconnected drive can make a stat wait, so each entry is asked at most
+// four times a second, not once a frame.
+struct HdriState {
+    bool missing = false;
+    std::string problem; // "" when the file can be used (or is missing)
+};
+const HdriState& hdriState(int index) {
+    struct Entry {
+        double at = -1.0;
+        HdriState state;
+    };
+    static std::map<std::string, Entry> cache;
+    static uint32_t revision = 0;
+    static const HdriState none;
+    if (revision != environmentsRevision()) {
+        revision = environmentsRevision();
+        cache.clear();
+    }
+    const auto& envs = environments();
+    if (index < 0 || index >= int(envs.size()) || envs[size_t(index)].path.empty()) return none;
+    Entry& e = cache[envs[size_t(index)].path];
+    const double now = ImGui::GetTime();
+    if (e.at < 0.0 || now - e.at > 0.25 || now < e.at) {
+        e.state.missing = environmentFileMissing(index);
+        e.state.problem.clear();
+        if (!e.state.missing) {
+            std::string why;
+            if (!environmentUsable(index, why)) e.state.problem = why;
+        }
+        e.at = now;
+    }
+    return e.state;
+}
+} // namespace
 
 // Material > Viewport Shading: Lit Sphere or PBR, and the PBR view's environment. Every change runs
 // viewport_shading, so scripts and the console see the same thing.
@@ -614,23 +854,75 @@ void App::drawViewportShadingControls() {
                  "reads exactly as stored. Works with vertex paint, texture paint and PBR; the mask and wireframe still "
                  "draw. Saved with the project.",
                  "Material > Viewport Shading");
+    drawLightingPresetControls(); // PanelLighting.cpp
     if (!renderSettings_.pbr()) return;
     RenderSettings& v = renderSettings_;
     const auto& envs = environments();
     const int current = std::clamp(v.environment, 0, int(envs.size()) - 1);
+    const HdriState& currentState = hdriState(current);
+    const bool currentMissing = currentState.missing;
     ImGui::SetNextItemWidth(-1);
     if (ImGui::BeginCombo("##environment", envs[size_t(current)].label.c_str())) {
         for (int i = 0; i < int(envs.size()); ++i) {
-            if (ImGui::Selectable(envs[size_t(i)].label.c_str(), i == current))
+            const HdriState& state = hdriState(i);
+            const bool missing = state.missing, unusable = missing || !state.problem.empty();
+            if (unusable) ImGui::BeginDisabled();
+            const std::string label = missing ? envs[size_t(i)].label + " (" + tr("missing") + ")"
+                                              : unusable ? envs[size_t(i)].label + " (" + tr("can't be used") + ")" : envs[size_t(i)].label;
+            const bool added = envs[size_t(i)].user;
+            if (ImGui::Selectable((label + "##env" + std::to_string(i)).c_str(), i == current,
+                                  added ? ImGuiSelectableFlags_AllowOverlap : ImGuiSelectableFlags_None)) {
+                hdriNote_.clear();
                 runCommand("viewport_shading", {{"environment", envs[size_t(i)].id}});
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", envs[size_t(i)].credit.c_str());
+            }
+            if (unusable) ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(unusable ? ImGuiHoveredFlags_AllowWhenDisabled : ImGuiHoveredFlags_None))
+                ImGui::SetTooltip("%s", state.problem.empty() ? envs[size_t(i)].credit.c_str() : state.problem.c_str());
+            if (added) { // an added entry can be taken out of the list from here, current or not (a missing one can't be picked)
+                ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
+                if (ImGui::SmallButton(("x##hdrirm_" + envs[size_t(i)].id).c_str())) {
+                    runCommand("remove_hdri", {{"environment", envs[size_t(i)].id}});
+                    hdriNote_.clear();
+                    ImGui::CloseCurrentPopup();
+                    break; // (the list changed)
+                }
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Remove from list"));
+            }
         }
+        ImGui::Separator();
+        if (ImGui::Selectable((std::string(tr("Add HDRI...")) + "##addhdri").c_str())) addHdriDialog();
         ImGui::EndCombo();
     }
     ui::HelpText("Environment", nullptr,
                  "The light around the model: Studio (generated), Photo Studio, Small Studio and Outdoor Sky. HDR "
-                 "files (.hdr, .exr) in the folders of SCULPTFORGE_HDRI_PATH are listed after them.",
+                 "files (.hdr, .exr) in the folders of SCULPTFORGE_HDRI_PATH are listed after them, then the files you "
+                 "added with Add HDRI... at the end of the list.",
                  "Material > Viewport Shading");
+    if (const std::string why = !currentState.problem.empty() ? currentState.problem
+                                : currentMissing             ? std::string()
+                                                             : renderer_.environmentError(current);
+        !why.empty()) {
+        ImGui::PushTextWrapPos(0.0f); // (a file that is there but can't be read: say why; the view shows Studio meanwhile)
+        ImGui::TextDisabled("%s: %s", tr("This HDRI can't be used"), why.c_str());
+        ImGui::PopTextWrapPos();
+    }
+    if (currentMissing) { // (the view shows Studio meanwhile: the renderer's fallback for a file it can't read)
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("%s", tr("This HDRI's file is missing. Put it back where it was, or remove it from the list."));
+        ImGui::PopTextWrapPos();
+    }
+    if (!hdriNote_.empty()) { // why the last Add HDRI... was refused (the status line is too short for it)
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("%s: %s", tr("Couldn't add this file"), hdriNote_.c_str());
+        ImGui::PopTextWrapPos();
+    }
+    if (envs[size_t(current)].user &&
+        ImGui::SmallButton((std::string(tr("Remove from list")) + "##removehdri").c_str()))
+        runCommand("remove_hdri", {});
+    if (envs[size_t(current)].user)
+        ui::HelpText("Remove from list", nullptr,
+                     "Takes the HDRI you added out of the Environment list. The file itself is not touched.",
+                     "Material > Viewport Shading");
     // Sliders change the view live and run the command once when let go (one console line per change).
     auto slider = [&](const char* label, const char* key, float* value, float lo, float hi, const char* fmt, const char* help) {
         ImGui::SetNextItemWidth(-1);
@@ -642,6 +934,21 @@ void App::drawViewportShadingControls() {
            "Brightness of the light in stops: +1 doubles it.");
     slider("##Rotation", "rotation", &v.environmentRotation, -180.0f, 180.0f, tr("Rotation %.0f deg"),
            "Turns the environment about the up axis, moving the highlights.");
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo("##envfixed", (std::string(tr("Environment")) + ": " +
+                                         tr(v.environmentFixedToView ? "Follows the view" : "Fixed in the world")).c_str())) {
+        if (ImGui::Selectable((std::string(tr("Fixed in the world")) + "##envfixed_world").c_str(), !v.environmentFixedToView))
+            runCommand("viewport_shading", {{"fixed", std::string("world")}});
+        if (ImGui::Selectable((std::string(tr("Follows the view")) + "##envfollow_view").c_str(), v.environmentFixedToView))
+            runCommand("viewport_shading", {{"fixed", std::string("view")}});
+        ImGui::EndCombo();
+    }
+    ui::HelpText("Environment fixed to", nullptr,
+                 "Fixed in the world: the environment's highlights and background stay where they are while you orbit, "
+                 "so they move on screen. Follows the view: they stay still on screen while the model turns, as the Lit "
+                 "Sphere view does. The lights you add always follow the view. The Rotation slider works either way. "
+                 "Saved with the project.",
+                 "Material > Viewport Shading");
     ImGui::SetNextItemWidth(-1);
     if (ImGui::BeginCombo("##tonemap", (std::string(tr("Tone map")) + ": " + toneMapLabel(v.toneMap)).c_str())) {
         for (int i = 0; i < kToneMapCount; ++i)
@@ -675,6 +982,109 @@ void App::drawShadingControls() {
     ui::Segmented(*this, {"material.smooth", "material.flat"});
     ImGui::TextDisabled("%s", tr("This Part"));
     ui::Segmented(*this, {"part.shading_default", "part.shading_smooth", "part.shading_flat"});
+    // Glass (core/PartGlass.h). Classic keeps its menus as they were: the rows come with "Show newer menu rows", or while
+    // the Part is already glass (a file, a project or a command made it).
+    Part& part = doc_.activePartInfo();
+    if (!newerMenuRows() && !part.glass.active()) return;
+    ImGui::TextDisabled("%s", tr("Glass"));
+    ui::Segmented(*this, {"part.glass_off", "part.glass_water", "part.glass_glass", "part.glass_diamond"});
+    // Material Recipes with a "material" (core/MaterialRecipe.h, version 2): Clear Glass, Water, Diamond, Frosted Glass.
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo("##glass_recipe", tr("Glass recipe"))) {
+        for (const MaterialRecipe& r : builtinMaterialRecipes()) {
+            if (!r.hasMaterial) continue;
+            if (ImGui::Selectable((r.name + "##glass_recipe").c_str())) runCommand("material_recipe", {{"name", r.id}});
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", r.description.c_str());
+        }
+        ImGui::EndCombo();
+    }
+    ui::HelpText("Glass recipe", nullptr,
+                 "Lay a ready-made look on the Part: Clear Glass, Water, Diamond or Frosted Glass (a Material Recipe with a "
+                 "material; your own .sfmaterial files with one apply through Tool > Paint Layers or material_recipe). Undoable.",
+                 "Material > This Part");
+    if (!part.glass.active()) return;
+    // Live while dragging (the view follows), one undoable command when let go. (The Transmission slider stops at 0.02:
+    // at 0 the Part would stop being glass mid-drag and these rows would go; Off is the way back to opaque.)
+    static PartGlass start;
+    static bool tintEditing = false;
+    PartGlass g = part.glass;
+    auto commit = [&](bool withTint) {
+        const PartGlass end = part.glass;
+        part.glass = start;
+        Args a{{"transmission", double(end.transmission)}, {"ior", double(end.ior)}, {"depth", double(end.depth)}, {"roughness", double(end.roughness)}};
+        if (withTint) { // (only when the tint was edited: a hex colour is 8 bits a channel, the slider edits shouldn't round it)
+            char hex[16];
+            const glm::vec3 s = glm::clamp(linearToSrgb(end.tint), 0.0f, 1.0f) * 255.0f + 0.5f;
+            std::snprintf(hex, sizeof hex, "#%02x%02x%02x", int(s.x), int(s.y), int(s.z));
+            a["tint"] = std::string(hex);
+        }
+        runCommand("part_glass", a);
+    };
+    auto live = [&](const char* what, const char* help) {
+        if (ImGui::IsItemActivated()) start = part.glass;
+        if (ImGui::IsItemEdited()) part.glass = clampedGlass(g);
+        if (ImGui::IsItemDeactivatedAfterEdit()) commit(false);
+        ui::HelpText(what, nullptr, help, "Material > This Part");
+    };
+    ImGui::SetNextItemWidth(-1);
+    ImGui::SliderFloat("##glass_transmission", &g.transmission, 0.02f, 1.0f, tr("Transmission %.2f"));
+    live("Transmission", "How see-through the Part is: 1 is clear, less lets its own surface show through.");
+    ImGui::SetNextItemWidth(-1);
+    ImGui::SliderFloat("##glass_ior", &g.ior, kGlassIorMin, kGlassIorMax, tr("Index %.2f"));
+    live("Index",
+         "The index of refraction: water 1.33, glass 1.5, diamond 2.42. A higher index bends the scene behind the Part more "
+         "and mirrors the environment more strongly at the edges. Only what is on screen can show through bent.");
+    ImGui::SetNextItemWidth(-1);
+    ImGui::SliderFloat("##glass_roughness", &g.roughness, 0.0f, 1.0f, tr("Roughness %.2f"));
+    live("Roughness", "How frosted the glass is: 0 shows the scene behind sharp, higher blurs it and softens the reflections (Frosted Glass is 0.4).");
+    ImGui::SetNextItemWidth(-1);
+    ImGui::SliderFloat("##glass_depth", &g.depth, kGlassDepthMin, kGlassDepthMax, tr("Depth %.2f"), ImGuiSliderFlags_Logarithmic);
+    live("Depth",
+         "How much glass gives the full tint, in quarter-sizes of the Part: thicker parts are tinted deeper, thin ones stay clear.");
+    // The colour picker is a pop-up: its edits come as changes, and the command runs once the mouse is let go.
+    glm::vec3 tint = linearToSrgb(glm::clamp(g.tint, 0.0f, 1.0f));
+    if (ImGui::ColorEdit3(tr("Tint"), &tint.x, ImGuiColorEditFlags_NoInputs)) {
+        if (!tintEditing) start = part.glass, tintEditing = true;
+        g.tint = srgbToLinear(glm::clamp(tint, 0.0f, 1.0f));
+        part.glass = clampedGlass(g);
+    } else if (tintEditing && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        tintEditing = false;
+        commit(true);
+    }
+    ui::HelpText("Tint", nullptr, "The colour the glass takes on at full depth. White is clear.", "Material > This Part");
+    if (renderer_.glassDrawn() && !renderer_.glassThickness())
+        ImGui::TextWrapped("%s", tr("This graphics chip can't tint glass by its thickness: it is drawn clear."));
+}
+
+} // namespace sf
+
+namespace sf {
+
+// <prefs>/hdri.json: {"files": ["/path/sky.hdr", ...]}. Read strictly (a small file, strings of path length, 64 entries);
+// a path whose file is gone stays listed and greys out. Never in ui.json: a shared layout must not name files to open.
+void App::loadHdriPrefs() {
+    if (uiConfigDeterministic_ || configDir_.empty()) return;
+    std::ifstream f(pathFromUtf8(configDir_ + "hdri.json"), std::ios::binary);
+    if (!f) return;
+    std::string text(std::istreambuf_iterator<char>(f), {});
+    Json j;
+    std::string err;
+    if (text.size() > 65536 || !Json::parse(text, j, err) || !j.isObject() || !j["files"].isArray()) return;
+    std::vector<std::string> paths;
+    const Json& files = j["files"];
+    for (size_t i = 0; i < files.size() && paths.size() < size_t(kMaxUserEnvironments); ++i)
+        if (files[i].isString() && files[i].asString().size() < 4096) paths.push_back(files[i].asString());
+    setUserEnvironmentPaths(paths);
+}
+
+void App::saveHdriPrefs() const {
+    if (uiConfigDeterministic_ || configDir_.empty()) return;
+    Json files = Json::array();
+    for (const std::string& p : userEnvironmentPaths()) files.push(p);
+    Json j = Json::object();
+    j.set("files", files);
+    std::ofstream f(pathFromUtf8(configDir_ + "hdri.json"), std::ios::binary | std::ios::trunc);
+    f << j.dump(true) << "\n";
 }
 
 } // namespace sf

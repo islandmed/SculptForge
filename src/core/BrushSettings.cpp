@@ -1,6 +1,8 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/BrushSettings.h"
+#include "core/FileReplace.h"
+#include "core/LegacyNames.h"
 #include "core/Precision.h"
 #include "core/Sculpt.h"
 
@@ -32,8 +34,10 @@ void BrushToolSettings::clamp() {
     rgbIntensity = std::clamp(rgbIntensity, 0.0f, 1.0f);
     sprayScatter = std::clamp(sprayScatter, 0.0f, 4.0f);
     lazyRadius = std::clamp(lazyRadius, 0.0f, 400.0f);
+    if (paintBlend >= kBrushBlendCount) paintBlend = 0;
     if (int(stroke) < 0 || stroke >= StrokeType::Count) stroke = StrokeType::Dots;
     alphaOptions.clamp();
+    autoMask.clamp();
 }
 
 Json BrushToolSettings::toJson() const {
@@ -42,24 +46,30 @@ Json BrushToolSettings::toJson() const {
     j.set("z_intensity", double(strength));
     j.set("focal_shift", double(focal));
     j.set("rgb_intensity", double(rgbIntensity));
+    if (paintBlend != 0) j.set("paint_blend", brushBlendId(paintBlend)); // (only when set: other files stay as they were)
     j.set("stroke", kStrokeIds[int(stroke)]);
     j.set("spray_scatter", double(sprayScatter));
     j.set("lazy_radius", double(lazyRadius));
     j.set("alpha", alphaName);
     if (!alphaPath.empty()) j.set("alpha_path", alphaPath);
     if (alphaInvert) j.set("alpha_invert", true);
+    if (!inheritedAlpha.empty()) j.set("alpha_inherited", inheritedAlpha); // (only when set: other entries stay as they were)
     const AlphaOptions& a = alphaOptions;
     j.set("alpha_follow_stroke", a.followStroke); // (always: the VDM brush's default is on)
     if (a.angle != 0.0f) j.set("alpha_angle", double(a.angle));
     if (a.jitter != 0.0f) j.set("alpha_angle_jitter", double(a.jitter));
     if (a.scaleJitter != 0.0f) j.set("alpha_scale_jitter", double(a.scaleJitter));
     if (a.positionJitter != 0.0f) j.set("alpha_position_jitter", double(a.positionJitter));
+    if (a.roll) j.set("alpha_roll", true); // (only when on: other brushes' entries stay as they were)
+    if (a.rollWidth) j.set("alpha_roll_width", true);
     if (a.tileX != 1 || a.tileY != 1) {
         j.set("alpha_tile_x", a.tileX);
         j.set("alpha_tile_y", a.tileY);
     }
     j.set("pen_pressure_size", penPressureId(pressureSize)); // (always written: a missing one is the brush's default)
     j.set("pen_pressure_strength", penPressureId(pressureStrength));
+    if (autoMask.any()) j.set("auto_mask", autoMask.toJson()); // (only when on: other brushes' entries stay as they were)
+    if (!accumulate) j.set("accumulate", false); // (on is the default: files stay as they were)
     return j;
 }
 
@@ -69,6 +79,7 @@ void BrushToolSettings::applyJson(const Json& j) {
     readFloat(j, "z_intensity", strength);
     readFloat(j, "focal_shift", focal);
     readFloat(j, "rgb_intensity", rgbIntensity);
+    if (j["paint_blend"].isString() && !parseBrushBlend(j["paint_blend"].asString(), paintBlend)) paintBlend = 0;
     readFloat(j, "spray_scatter", sprayScatter);
     readFloat(j, "lazy_radius", lazyRadius);
     for (int i = 0; i < int(StrokeType::Count); ++i)
@@ -78,16 +89,21 @@ void BrushToolSettings::applyJson(const Json& j) {
         alphaPath = j["alpha_path"].isString() ? j["alpha_path"].asString() : std::string();
         alphaInvert = j["alpha_invert"].asBool(false);
     }
+    if (j["alpha_inherited"].isString()) inheritedAlpha = j["alpha_inherited"].asString();
     AlphaOptions& a = alphaOptions;
     a.followStroke = j["alpha_follow_stroke"].asBool(a.followStroke);
     readFloat(j, "alpha_angle", a.angle);
     readFloat(j, "alpha_angle_jitter", a.jitter);
     readFloat(j, "alpha_scale_jitter", a.scaleJitter);
     readFloat(j, "alpha_position_jitter", a.positionJitter);
+    a.roll = j["alpha_roll"].asBool(a.roll);
+    a.rollWidth = j["alpha_roll_width"].asBool(a.rollWidth);
     a.tileX = int(j["alpha_tile_x"].asNumber(a.tileX));
     a.tileY = int(j["alpha_tile_y"].asNumber(a.tileY));
     pressureSize = penPressureFromId(j["pen_pressure_size"].asString(), pressureSize);
     pressureStrength = penPressureFromId(j["pen_pressure_strength"].asString(), pressureStrength);
+    if (j.has("auto_mask")) autoMask.applyJson(j["auto_mask"]);
+    accumulate = j["accumulate"].asBool(accumulate);
     clamp();
 }
 
@@ -97,14 +113,30 @@ std::string brushSettingsKey(const std::string& builtinName, const std::string& 
 
 BrushToolSettings BrushSettingsStore::switchBrush(const std::string& from, const std::string& to,
                                                   const BrushToolSettings& current) {
+    const bool fromSmooth = from == brushSettingsKey(brushName(BrushType::Smooth));
     if (!from.empty()) session_[from] = current;
+    if (!from.empty() && !fromSmooth) lastSolid_ = current, hasLastSolid_ = true;
     BrushToolSettings next = current; // a brush not used yet: the current values, nothing jumps
+    // ...but not Smooth's: its Size, Falloff, stroke and alpha are for smoothing (a project saved on Smooth, or a session
+    // that began there, has no other brush's values to go back to: Clay picked next kept Smooth's cursor and tip).
+    if (fromSmooth && !known(to)) {
+        next = hasLastSolid_ ? lastSolid_ : BrushToolSettings();
+        if (!hasLastSolid_) { // (Intensity and Colour intensity are the live ones: Smooth has its own Intensity)
+            next.strength = current.strength;
+            next.rgbIntensity = current.rgbIntensity;
+        }
+    }
     if (auto it = session_.find(to); it != session_.end()) next = it->second;
     else if (auto s = saved_.find(to); s != saved_.end()) next = s->second;
     else {
         const BrushToolSettings own = shipped(to); // ...except pen pressure, the brush's own (a grab brush's Size off)
         next.pressureSize = own.pressureSize;
         next.pressureStrength = own.pressureStrength;
+        next.autoMask = own.autoMask; // (none: the last brush's auto-masking is its own)
+        next.accumulate = own.accumulate; // (a brush's own: one brush's Accumulate off is not another's)
+        next.alphaOptions.roll = own.alphaOptions.roll; // (Roll is a brush's own: it changes the whole stroke, so it never follows to the next)
+        next.alphaOptions.rollWidth = own.alphaOptions.rollWidth;
+        next.paintBlend = own.paintBlend; // (a blend mode belongs to the brush it was set on: Multiply never follows to the next)
         if (to == brushSettingsKey(brushName(BrushType::Vdm))) next.alphaOptions = own.alphaOptions; // (turns with the drag)
     }
     if (shareSizeIntensity) {
@@ -119,6 +151,14 @@ bool BrushSettingsStore::savedFor(const std::string& key, BrushToolSettings& out
     if (it == saved_.end()) return false;
     out = it->second;
     return true;
+}
+
+bool BrushSettingsStore::peek(const std::string& key, BrushToolSettings& out) const {
+    if (const auto it = session_.find(key); it != session_.end()) {
+        out = it->second;
+        return true;
+    }
+    return savedFor(key, out);
 }
 
 void BrushSettingsStore::store(const std::string& key, const BrushToolSettings& s) {
@@ -139,7 +179,7 @@ BrushToolSettings BrushSettingsStore::shipped(const std::string& key) {
         s.alphaOptions.followStroke = true; // ...turned by the drag, as before the VDM's own Angle options (#136)
     }
     for (BrushType t : {BrushType::Move, BrushType::KelvinGrab, BrushType::KelvinTwist, BrushType::KelvinScale,
-                        BrushType::SnakeHook, BrushType::KelvinSnake})
+                        BrushType::Tendril, BrushType::KelvinSnake})
         if (key == brushSettingsKey(brushName(t))) s.pressureSize = PenPressure::Off;
     return s;
 }
@@ -161,9 +201,10 @@ void BrushSettingsStore::applyJson(const Json& j) {
     if (!brushes.isObject()) return;
     for (const auto& [key, value] : brushes.members()) {
         if (!value.isObject()) continue;
-        BrushToolSettings s = shipped(key); // (files before 0.11.1 have no pen pressure: the brush's default)
+        const std::string stored = key.rfind("builtin:", 0) == 0 ? legacy::modernize(key) : key; // (a built-in brush's old name)
+        BrushToolSettings s = shipped(stored); // (files before 0.11.1 have no pen pressure: the brush's default)
         s.applyJson(value);
-        saved_[key] = s;
+        saved_[stored] = s;
     }
 }
 
@@ -178,12 +219,7 @@ bool BrushSettingsStore::save(const std::string& path, std::string& error) const
             return false;
         }
     }
-    std::filesystem::rename(utf8Path(tmp), utf8Path(path), ec);
-    if (ec) {
-        error = "Cannot write " + path + ": " + ec.message();
-        return false;
-    }
-    return true;
+    return replaceFile(utf8Path(tmp), utf8Path(path), error);
 }
 
 bool BrushSettingsStore::load(const std::string& path, std::string& error) {

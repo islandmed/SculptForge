@@ -14,9 +14,10 @@ expect_text Send to Hugging Face (Tencent)?
 expect_text tencent-hunyuan3d-2-1.hf.space
 expect_text this image (framed, up to 1024 px)
 expect_text Free: Hugging Face's shared GPUs
-expect "Allow##send"
+expect "Allow and generate##send"
 expect "Cancel##send"
 expect "Set up local##send"                      # (UI tests never look for a local server)
+expect_text Asked once for Hugging Face (Tencent)
 expect_value generate_candidates == 0
 expect_value http_requests == 0
 shot consent-generate
@@ -27,7 +28,7 @@ expect_status Nothing was sent
 expect_value http_requests == 0
 
 click "Generate 3D/Generate 3D model"
-click "Allow##send"
+click "Allow and generate##send"
 click OK                                         # the one-time Hunyuan3D licence notice (after Allow, never before)
 wait_value generate_candidates == 3 30
 expect_value http_requests == 0
@@ -50,6 +51,7 @@ shot consent-prefs
 click "Revoke"
 expect_status will ask again before anything is sent
 expect_no_text Revoke
+expect "Allow##prefs.send"                       # each service can be allowed here too, before any Generate
 key escape
 
 click "Generate 3D/Generate 3D model"
@@ -74,13 +76,13 @@ click "Español##language.es"
 key escape
 type "Laboratorio de pinceles/##prompt" bark of an old oak tree
 click "Laboratorio de pinceles/Create"
-expect "Permitir##send"
+expect "Permitir y crear##send"
 expect "Cancelar##send"
 expect_text ¿Enviar a Pollinations.ai?
 shot consent-brush-es
 ui_scale 200
 wait 0.2
-expect "Permitir##send"
+expect "Permitir y crear##send"
 shot consent-brush-es-200
 ui_scale 100
 click "Cancelar##send"
@@ -95,10 +97,10 @@ key escape
 ui_scale 200
 wait 0.2
 click "Generate 3D/Generate 3D model"
-expect "Allow##send"
+expect "Allow and generate##send"
 expect "Set up local##send"
 shot consent-generate-200
-click "Allow##send"                              # (the Hunyuan3D licence note was shown once already)
+click "Allow and generate##send"                              # (the Hunyuan3D licence note was shown once already)
 wait_value generate_candidates == 3 30
 click "Generate 3D/Discard all##candidates"
 ui_scale 100                                     # (opened at 100%: at 1440 x 900 the 200% list runs past the screen)

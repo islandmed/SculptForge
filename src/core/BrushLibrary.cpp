@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/BrushLibrary.h"
 
+#include "core/DataDir.h"
+#include "core/FileReplace.h"
+
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/LegacyNames.h"
@@ -195,14 +198,7 @@ bool writeBrushFile(const std::string& path, const BrushRecipe& recipe, bool gal
         }
     }
     backupBrushFile(path); // the file being replaced, one generation back
-    std::error_code ec;
-    fs::rename(tmp, target, ec);
-    if (ec) {
-        error = "Cannot write " + path + ": " + ec.message();
-        fs::remove(tmp, ec);
-        return false;
-    }
-    return true;
+    return replaceFile(tmp, target, error);
 }
 
 // Where a new brush called `name` goes in the user library: its safe file name,
@@ -314,16 +310,8 @@ BrushLibraryPaths& brushLibraryPaths() {
 }
 
 std::string appDataDir() {
-    // Matches SDL_GetPrefPath("SculptForge", "SculptForge"), which the app uses for its settings.
-#if defined(_WIN32)
-    const std::string base = env("APPDATA");
-    return base.empty() ? "" : base + "\\SculptForge\\SculptForge";
-#elif defined(__APPLE__)
-    return env("HOME") + "/Library/Application Support/SculptForge/SculptForge";
-#else
-    const std::string xdg = env("XDG_DATA_HOME");
-    return (xdg.empty() ? env("HOME") + "/.local/share" : xdg) + "/SculptForge/SculptForge";
-#endif
+    const DataLocation& loc = dataLocation(); // (a portable copy's data/ folder, else the per-user one)
+    return loc.portable ? loc.dir : perUserDataDir();
 }
 
 std::vector<std::string> splitSearchPath(const std::string& value) {

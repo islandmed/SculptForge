@@ -77,5 +77,7 @@ std::string friendlyGradioError(const std::string& raw);
 // A failure of the Space itself (down, asleep, not answering, connection lost), where another Space may still work;
 // not a quota, a missing token or the artist's own cancel.
 bool gradioSpaceUnavailable(const std::string& error);
+// The Space wants a GPU slot longer than a free account may have (friendlyGradioError's "needs Hugging Face PRO" text).
+bool gradioNeedsPro(const std::string& error);
 
 } // namespace sf::ai

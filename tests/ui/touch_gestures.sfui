@@ -1,0 +1,110 @@
+# Touch screen gestures over the 3D view (Android touch gestures, member request 11-30): a two-finger tap undoes,
+# three fingers redo, four fill the screen; three fingers dragging up and down set the brush Size, left and right the
+# Intensity. Each has its own setting (off on a desktop touch screen); none gets in the way of two-finger navigation.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+snapshot
+key f
+camera 0 0
+
+# One stroke to undo.
+touch_stroke 0.3 0.45 0.7 0.55
+expect_value moved_out > 0
+remember undo_steps u1
+
+# Off by default on a desktop: the taps do nothing.
+touch_multi 2 0.5 0.5
+touch_multi 3 0.5 0.5
+touch_multi 4 0.5 0.5
+expect_value undo_steps == $u1
+expect_value touch_taps_2 == 0
+expect_value touch_taps_3 == 0
+expect_value touch_taps_4 == 0
+
+# Turn the five gestures on (Preferences > Input).
+click "Preferences##palette.preferences"
+click "Input##preferences.input"
+click "Two-finger tap undoes##input.touch_tap_undo"
+click "Three-finger tap redoes##input.touch_tap_redo"
+click "Four-finger tap toggles fullscreen##input.touch_tap_fullscreen"
+click "Three fingers up/down: Size##input.touch_drag_size"
+click "Three fingers left/right: Intensity##input.touch_drag_intensity"
+click "Preferences##palette.preferences"
+mouse_move 0.5 0.5
+wait 0.2
+key f
+camera 0 0
+remember camera_distance d0
+remember camera_pan p0
+
+# Two fingers tap: undo (the view doesn't move). Three: redo. Four: fullscreen (counted; the window mode isn't checked).
+touch_multi 2 0.5 0.5
+expect_value touch_taps_2 == 1
+expect_value undo_steps < $u1
+expect_value can_redo == 1
+expect_value camera_distance == $d0
+expect_value camera_pan == $p0
+touch_multi 3 0.5 0.5
+expect_value touch_taps_3 == 1
+expect_value undo_steps == $u1
+expect_value can_redo == 0
+touch_multi 4 0.5 0.5
+expect_value touch_taps_4 == 1
+touch_multi 4 0.5 0.5
+expect_value touch_taps_4 == 2
+expect_value undo_steps == $u1
+expect_value touch_fingers == 0
+
+# A tap that stays longer than a tap is a rest, and five fingers are a hand: nothing runs.
+touch_multi 2 0.5 0.5 0 0 0.6
+touch_multi 5 0.5 0.5
+expect_value touch_taps_2 == 1
+expect_value undo_steps == $u1
+
+# Two fingers that slide (a pan) are not a tap: they navigate, nothing is undone.
+touch_multi 2 0.5 0.5 120 0
+expect_value touch_taps_2 == 1
+expect_value undo_steps == $u1
+expect_value camera_pan > $p0
+
+# Three fingers up: the brush grows; down: it shrinks. The view doesn't move, nothing is undone.
+key f
+camera 0 0
+remember camera_pan p1
+remember draw_size_exact s0
+touch_multi 3 0.5 0.5 0 -100
+expect_value draw_size_exact > $s0*1.2
+remember draw_size_exact s1
+touch_multi 3 0.5 0.5 0 -100
+touch_multi 3 0.5 0.5 0 100
+expect_value draw_size_exact < $s1*1.1
+expect_value camera_pan == $p1
+expect_value undo_steps == $u1
+expect_value touch_taps_3 == 1
+
+# Three fingers right: stronger; left: weaker. A slightly slanted drag changes only the one it is mostly along.
+remember z_intensity i0
+remember draw_size_exact s2
+touch_multi 3 0.5 0.5 90 -20
+expect_value z_intensity > $i0
+expect_value draw_size_exact == $s2
+remember z_intensity i1
+touch_multi 3 0.5 0.5 -90 20
+expect_value z_intensity < $i1
+expect_value camera_pan == $p1
+
+# Each gesture has its own setting: Size off, and the up drag leaves it alone.
+click "Preferences##palette.preferences"
+click "Three fingers up/down: Size##input.touch_drag_size"
+expect_value touch_drag_size == 0
+click "Two-finger tap undoes##input.touch_tap_undo"
+click "Preferences##palette.preferences"
+mouse_move 0.5 0.5
+wait 0.2
+remember draw_size_exact s3
+touch_multi 3 0.5 0.5 0 -100
+expect_value draw_size_exact == $s3
+touch_multi 2 0.5 0.5
+expect_value touch_taps_2 == 1
+expect_value undo_steps == $u1
+shot touch_gestures_after

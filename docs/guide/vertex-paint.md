@@ -36,19 +36,35 @@ paint layers with blend modes, and the Lit Sphere materials that change how the 
 While the Paint brush is active:
 
 - <kbd>Alt</kbd> paints back towards white.
-- <kbd>Shift</kbd> still smooths the shape.
+- Hold <kbd>Shift</kbd> to smooth the colour: each stroke blends the colours under the brush toward their neighbours'
+  (noise, hard edges and speckles melt away). It uses Smooth's own Intensity, and respects the mask, symmetry and the
+  active paint layer. The shape is never touched.
 - The surface isn't changed.
 
 Press <kbd>P</kbd> again, or click **Sculpt** on the top shelf, to go back to sculpting.
 
+### Blend mode
+
+**Blend** in **Sculpt > Draw & Tablet** sets how the brush's colour mixes with the colour already
+there. **Normal** lays the colour as it always did. **Multiply** and **Darken** darken, **Screen**, **Add** and
+**Lighten** lighten, **Overlay** and **Soft Light** add contrast, **Subtract** and **Difference** take away, and
+**Erase** paints back to white (on a paint layer it removes the layer's coverage, like <kbd>Alt</kbd>). The maths is the
+[paint layers'](#paint-layers), so a stroke in Multiply leaves what a Multiply layer of that colour would. On a paint layer the
+mode works against the colour the layer already holds; where the layer is still empty the colour goes down as it is.
+
+Each brush keeps its own Blend mode, with its size and intensity, and Save Brush Settings stores it; a brush you
+haven't set starts on Normal. It works the same on a Part painted into a [texture](texture-painting.md). Scripts and
+the MCP tools set it with `brush_paint_blend`.
+
 ## Paint while sculpting
 
 Turn on **Rgb** on the top shelf (or **RGB while sculpting** in the **Paint** menu). Every sculpt brush then also
-paints the current colour along its stroke, Add and Sub (<kbd>Alt</kbd>) alike. The Smooth brush and <kbd>Shift</kbd>-smoothing never paint.
+paints the current colour along its stroke, Add and Sub (<kbd>Alt</kbd>) alike. The Smooth brush and <kbd>Shift</kbd>-smoothing
+never paint; with a sculpt brush <kbd>Shift</kbd> smooths the shape, and with the Paint brush it smooths the colour.
 
 ## Choose a colour
 
-- The **left shelf** has a colour picker (a square plus a hue strip), two swatches and a **Fill** button. Clicking
+- The **left shelf** has a colour picker (a square plus a hue strip), two swatches, a **Fill** button and an **Eyedropper** button. Clicking
   the second swatch swaps it with the main colour.
 - Under the two swatches, the **recent colours** are the last eight you painted with or filled with, newest first.
   Click one to paint with it again. They are kept when you restart.
@@ -56,6 +72,10 @@ paints the current colour along its stroke, Add and Sub (<kbd>Alt</kbd>) alike. 
   orange, yellow, green, blue, purple, skin and brown) and the fill buttons.
 - Press <kbd>C</kbd> with the cursor over the model to pick the colour under it (the mesh needs vertex paint for this,
   or a texture while painting into the texture).
+- The **Eyedropper** button, right under **Fill** (on the left shelf and in the **Paint** menu), does the same
+  with a tap: press it, then tap or click the model. It takes the colour there as the paint colour and lets go, and
+  your brush stays as it was. It works with a finger or pen (no hover and no <kbd>C</kbd> key needed) and with the mouse.
+  <kbd>Esc</kbd> cancels it; a tap beside the model keeps it ready.
 
 ## Fill, cavity paint and clear
 
@@ -95,7 +115,8 @@ one. With it on, <kbd>Ctrl</kbd> still masks and
 
 A [Stencil](sculpting.md#stencil) (**Sculpt > Alpha > Stencil**) paints too: load a photo or a pattern, place it over
 the model, and paint over it with the Paint brush. Where it covers the model the brush lays the image's colours (with
-your Colour intensity, falloff and mask); everywhere else it paints nothing.
+your Colour intensity, falloff and mask); off the image it paints your paint colour as if there were no Stencil (set
+**Outside the image** to **Block** and it paints nothing there).
 
 Turn off **Paint its colours** to paint the paint colour through the image's brightness instead (a grayscale pattern
 as a mask). Turn the model or move the stencil and paint again to cover a whole model.
@@ -165,6 +186,16 @@ Hold <kbd>Ctrl</kbd> over any control for its description. Every action is undoa
 > Merging a Multiply, Overlay or other blended layer onto a partly transparent layer can't always match, so the
 > result takes the lower layer's blend mode, as in Photoshop.
 
+### The Layers list in the Paint menu
+
+**Paint > Layers** (above the material channels) shows the same stack as Tool > Paint Layers as a compact list, so you can
+choose a layer, hide it and change how it blends without leaving the palette you paint in. Each row has the layer's name
+(shortened to fit the tray), its blend mode and opacity, and an eye; a Fill layer's row also carries an **M**, because it is
+the one kind of layer with a mask. Click a row to paint on that layer; the **Blend** menu and **Opacity** slider under the list
+edit the selected layer, and **New layer** adds one above it. It is the one stack: the same data, order and undo, and the layer
+you select here is the layer selected in Tool > Paint Layers. Click the **Layers** header to open or close the list; the
+palette remembers which. In the Classic layout (where the palette is called **Color**) the list is off until **Show newer menu rows** is on.
+
 ### Paint layers and sculpt layers
 
 They are separate stacks. **Tool > Layers** holds sculpt layers: shape changes exported as blend shapes.
@@ -185,20 +216,32 @@ once.
 
 ## Materials (Lit Spheres)
 
-The materials are material capture (lit sphere) images: each one is a picture of a lit sphere that shades the whole
-model. They change only how the model is shaded in the viewport. They aren't exported and don't change vertex paint.
+SculptForge ships about 60 looks, grouped by family: **Clay & sculpt**, **Skin** (nine tones, from pale to deep, plus
+a wet look), **Wax, gel & jade**, **Ceramic & plastic**, **Metals**, **Toon & ink**, **Reading aids** and **Stylised**.
+Each is a picture of a lit sphere that shades the whole model. SculptForge draws every one itself from a small set of
+numbers (colour, softness, shine, rim light, metal reflection, thin-film colour, toon bands), so they are sharp at any
+size. They change only how the model is shaded in the viewport. They aren't exported and don't change vertex paint.
+
+A few to start with:
 
 | Material | Look |
 |---|---|
 | Soft Clay | The default: a matte warm light grey with a clear light and shadow side and a soft rim |
 | Sculpt | Made for sculpting: neutral warm clay under a strong key light from the upper left, a crisp highlight and deep cavity shading, so small strokes and undulations stay readable |
-| Red Wax | Glossy deep red wax, the classic sculpting look |
-| Clay | Matte grey-brown clay |
-| Skin | Warm, soft skin tones |
-| Chrome | Mirror-like metal, good for checking surface flow |
-| White | Neutral off-white for judging forms |
-| Bronze | Polished bronze |
+| Form Reader | Hard planes, a cool fill and deep creases: the best look for judging form and reading stroke edges |
+| Skin and the skin tones | Warm skin with a soft light falloff; Wet Skin adds a shine |
+| Red Wax, Candle, Jade | Waxy, glossy and glassy looks that let the light sink in |
+| Chrome, Gold, Copper, Old Bronze, Satin Steel | Metals with their own reflections, good for checking surface flow |
+| 3-Tone Toon, Ink Toon | Flat bands of colour with crisp edges |
+| Normals | The surface direction as colour |
 | Studio | Softer clay shading with studio lighting (the default in earlier versions). Its colour is **Base colour** in **Render > Materials** |
+
+The eight looks of earlier versions (Sculpt, Red Wax, Clay, Skin, Chrome, White, Bronze, Soft Clay) are unchanged, so
+projects keep their look. They stay together at the top of the list with Studio, before the families.
+
+Find a look fast: type in **Search looks** at the top of the material list (it matches the name and the family), or
+right-click a look (or hold a finger or the pen on it) and choose **Add to favourites**: favourites collect under their own **Favourites** heading at the
+top of the Material picker and the Library's Material tab, and are kept with your preferences.
 
 To choose one:
 
@@ -231,7 +274,7 @@ with the sphere filling it (a non-square image is cropped to its centre; big one
 - **Render > Materials > Load Lit Sphere...** picks an image. It joins the material list under its file name, the view uses
   it, and a copy goes into the **Lit Spheres** folder of your library (**Documents/SculptForge/Lit Spheres**, or the
   folder set in **Edit > Preferences > Library**), so it is there next time.
-- Or put images into that **Lit Spheres** folder yourself: they show up the next time you open the material picker,
+- Or put images into that **Lit Spheres** folder yourself (a whole folder of images you have the rights to works the same way: copy it in and each sub-folder becomes a heading): they show up the next time you open the material picker,
   **Render > Materials** or the Library's Material tab, no restart needed. Studios can share a read-only folder by
   listing it in the `SCULPTFORGE_LITSPHERE_PATH` environment variable (separated by `:`, `;` on Windows); those load
   when SculptForge starts.

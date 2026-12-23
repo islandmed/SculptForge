@@ -12,6 +12,7 @@
 // commands, read files or change other settings are refused when the take loads, and shots and expectations are
 // skipped (Demo::loadTake).
 #include "app/App.h"
+#include "core/BuildStamp.h"
 #include "app/BenchVideo.h"
 #include "app/Demo.h"
 #include "app/Theme.h"
@@ -25,10 +26,6 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
-
-#ifndef SF_GIT_COMMIT
-#define SF_GIT_COMMIT "unknown"
-#endif
 
 namespace sf {
 
@@ -167,7 +164,7 @@ void App::takeBeforeSwap(int fbW, int fbH) {
     if (t.video) { // the frame about to be shown, HUD included
         const int w = fbW & ~1, h = fbH & ~1;
         if (!t.writer.running() && !t.writer.start(t.videoPath, w, h)) {
-            t.error = "The video couldn't be recorded (ffmpeg missing?)";
+            t.error = t.writer.error();
             t.video = false;
         }
         t.writer.grab(now, w, h);
@@ -215,7 +212,7 @@ void App::takeBeforeSwap(int fbW, int fbH) {
     t.stage = Stage::Done;
     strokeProbe_ = nullptr;
     if (!t.vsync) SDL_GL_SetSwapInterval(1);
-    if (t.writer.running() && !t.writer.finish()) t.error += (t.error.empty() ? "" : "; ") + std::string("the video couldn't be written");
+    if (t.writer.running() && !t.writer.finish()) t.error += (t.error.empty() ? "" : "; ") + std::string("the video couldn't be written: ") + t.writer.error();
     {
         std::ofstream csv(std::filesystem::path(std::u8string(t.csvPath.begin(), t.csvPath.end())));
         csv << "frame,t_s,frame_ms,stroking,lag_ms,lag_px\n";
@@ -259,11 +256,11 @@ void App::drawTakeHud() {
     if (t.stage == TakeState::Stage::Done) return;
     // As proof mode's (burned into the video: it is part of the frame).
     const float sc = uiScale_;
-    const CanvasRect c = canvasRect();
+    const CanvasRect c = wholeCanvasRect();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* font = ImGui::GetFont();
     const float bigSize = ImGui::GetFontSize() * 1.35f, smallSize = ImGui::GetFontSize() * 1.05f;
-    const std::string brand = std::string("SculptForge ") + SCULPTFORGE_VERSION + " (" + SF_GIT_COMMIT + ")  -  benchmark take";
+    const std::string brand = std::string("SculptForge ") + SCULPTFORGE_VERSION + " (" + commitOrUnknown() + ")  -  benchmark take";
     const char* lines[] = {brand.c_str(), t.hud[0].c_str(), t.hud[1].c_str(), t.hud[2].c_str()};
     float w = 0, h = 0;
     for (int i = 0; i < 4; ++i) {

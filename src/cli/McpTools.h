@@ -18,6 +18,7 @@
 namespace sf {
 
 struct Document;
+class CommandRegistry;
 
 // How to sculpt to fine detail, for both servers' instructions: the stages, the mesh each needs, brush sizes, looking.
 extern const char* const kMcpSculptWorkflow;
@@ -27,11 +28,24 @@ Json mcpPromptList();
 // prompts/get: fills `result` ({description, messages}) or `error` (unknown recipe, a required argument missing).
 bool mcpPromptGet(const std::string& name, const Json& args, Json& result, std::string& error);
 
+// Live mode's window tools (viewport_image, view_set, view_turntable, view_closeup, stroke_screen, and the window command
+// viewport_shading), for tools/list: the app
+// serves them once paired, and `--attach` lists the same ones before.
+Json mcpLiveTools();
+bool mcpIsLiveTool(const std::string& name);
+// A command only the window has (viewport_shading) that mcpLiveTools() lists as well, for the list before pairing.
+// The window runs it as any command; mcpIsLiveTool is false for it.
+bool mcpIsWindowCommand(const std::string& name);
+
 // The viewport_image tool definition ({name, description, inputSchema}), for tools/list.
 Json viewportImageTool();
 // Headless viewport_image: draws doc's visible Parts (args: size, yaw, elevation, frame "all" | "active" | a Part's
 // name, preset, zoom; always orthographic) and fills `content` with an MCP content array (the PNG as image content, then a line about the view).
 bool renderViewportImage(const Document& doc, const Json& args, Json& content, std::string& error);
+
+// sculptforge-cli's `save_image path=out.png`: the headless viewport_image written to a file, with the same size and view
+// arguments. A registry command of the CLI only (agents have viewport_image itself: McpServer.cpp hides it from them).
+void registerPictureCommand(CommandRegistry& registry);
 
 // The view_closeup tool definition, for tools/list (both servers).
 Json viewCloseupTool();

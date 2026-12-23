@@ -79,6 +79,33 @@ With an empty search, the palette lists what you used recently. See [The interfa
 > **Tip:** Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and point at a button to see the scripting parameters of the
 > command behind it.
 
+### A turntable video or GIF
+
+`turntable_video` turns the visible Parts once round and writes ONE file: an MP4 or a looping GIF by the name, or PNG frames. In
+`sculptforge-cli` it is drawn on the CPU like `save_image`, so it works with no display or GPU; an MP4 needs ffmpeg only where the system has no video encoder of its own (Linux), a GIF always (the
+app's **File > Export > Turntable video...** is the same thing with the viewport's look; see
+[Exporting](exporting.md#turntable-video-and-gif)).
+
+```sh
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.mp4'
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.gif seconds=4 size=480 background=transparent'
+```
+
+| Parameter | What it does |
+|---|---|
+| `path` (required) | The file to write: `.mp4` (H.264) or `.gif`. An existing file is replaced |
+| `seconds` | Length of one turn, 2 to 30 (default 6) |
+| `size` | Pixels on the long side: MP4 480 to 2160 (default 1080), GIF 240 to 960 (default 640) |
+| `fps` | MP4 30 (default) or 60; GIF 25 (default), 20 or 10. Constant: frames are exactly 360 / (seconds x fps) degrees apart |
+| `shape` | `wide` (16:9, default), `square` or `tall` (9:16) |
+| `background` | `dark` (default), `light` or `transparent` (GIF and PNG frames; an MP4 has none) |
+| `ease` | `true` eases in and out; the default is an even speed |
+| `frames_only` | `true` writes PNG frames to a folder named `<name>-frames` instead |
+| `yaw`, `elevation` | `sculptforge-cli`: where the turn starts (0 = the front) and the tilt, -89 to 89 (default 20). The app keeps the view's |
+
+Without ffmpeg the PNG frames are written, the message gives the command that makes the file from them, and
+`sculptforge-cli` exits with a non-zero status (the file asked for was not made). In the app the command runs in the background; add `wait=true` to wait.
+
 ## Commonly used commands
 
 `sculptforge-cli --list` (or `help` in the console) prints every command with all its parameters. These are
@@ -86,7 +113,7 @@ the ones you will use most:
 
 | Area | Command | Key parameters |
 |---|---|---|
-| Scene | `new_sphere` | `subdivisions` (0 to 8, default 6) |
+| Scene | `new_sphere` | `subdivisions` (0 to 8, default 6); `quad=true` makes a quad sphere instead of the triangle icosphere |
 | Scene | `new_plane` | `resolution` (cells per side, default 128) |
 | Files | `open` | `path`: models, projects, splats, Bridge files |
 | Files | `save_project` | `path` (default: the current project) |
@@ -116,9 +143,9 @@ the ones you will use most:
 | Vertex Paint | `paint_from_cavity` | `color`, `strength`, `smoothing` |
 | AI | `image_to_3d` | `path` (required), `service`, `model`, `remesh`, `resolution` |
 | AI | `text_to_3d` | `prompt` (required), `service`, `model` |
-| Export | `export_glb`, `export_usd`, `export_stl`, `export_ply` | `path` (required); `export_stl` also `height_mm`, `scale`, `z_up` |
-| Export | `export_fbx` | `path` (required), `lods`, `ratio`, `scale` |
-| Export | `export_lods` | `path` (required), `levels`, `ratio` |
+| Export | `export_glb`, `export_usd`, `export_stl`, `export_ply` | `path` (required), `only_active`; `export_stl` also `height_mm`, `scale`, `z_up` |
+| Export | `export_fbx` | `path` (required), `lods`, `ratio`, `scale`, `only_active` |
+| Export | `export_lods` | `path` (required), `levels`, `ratio`, `only_active` |
 | Unreal | `unreal_send` | `destination`, `height_cm`, `lods`, `network` |
 | Splats | `splat_to_mesh` (Make sculptable) | `detail`, `preset`, `color`, `crop`, `face_guides`, `stage` |
 | Splats | `face_guides` | `landmarks`, `front`, `up`, `target` |
@@ -180,6 +207,30 @@ sculptforge-cli -c 'open path=bust.sfproj; paint_from_cavity color="#3a2a20" str
 > **Warning:** Without the quotes, `#3a2a20` would start a comment. In a shell, put the whole script in single
 > quotes so the double quotes reach SculptForge.
 
+### A picture of a model
+
+`save_image` writes a PNG of the visible Parts. It is drawn on the CPU, so it works on a server with no display or
+GPU. It is the picture the headless MCP server's `viewport_image` tool gives an AI agent: a clay-shaded,
+orthographic view with vertex colours (no materials or textures).
+
+```sh
+sculptforge-cli -c 'open path=bust.sfproj; save_image path=bust.png'
+sculptforge-cli -c 'open path=rock.obj; save_image path=rock_side.png preset=right size=1024'
+```
+
+| Parameter | What it does |
+|---|---|
+| `path` (required) | The file to write, ending in `.png`. An existing file is replaced, like an export |
+| `size` | Width and height in pixels, 256 to 1536 (default 768) |
+| `preset` | `front`, `back`, `left`, `right`, `top`, `bottom` or `three_quarter` (the default) |
+| `yaw`, `elevation` | Camera angles in degrees, over the preset: yaw 0 is the front, 90 the model's right side; elevation -89 to 89 |
+| `frame` | What fills the picture: `all` (default), `active`, or a Part's name |
+| `zoom` | Magnification of the framed Parts (default 1) |
+
+Numbers outside their range are brought to the nearest limit. `save_image` is a `sculptforge-cli` command only.
+For the picture the app's viewport draws, use **Save Render** (**Render > Materials**) or `sculptforge --render`
+(below).
+
 ## The SculptForge app on the command line
 
 The desktop app takes a few options too, for renders and start-up scripts:
@@ -199,6 +250,10 @@ The desktop app takes a few options too, for renders and start-up scripts:
 | `--demo NAME`, `--record out.mp4` | Play a scripted demo, and record it to a video (needs ffmpeg) |
 | `--ui-test FILE.sfui`, `--ui-out DIR` | Run an interface test script (for developers) |
 
+Interface test scripts can stroke the way a hand moves a mouse or pen (`stroke_synth`, with a seed, so a failing
+stroke replays exactly), and repeat a check for many seeds (`sweep`). Contributors: see "Human-like strokes and seed
+sweeps" in the repository's `docs/testing-flow.md`.
+
 A review sheet for a model, eight frames around it:
 
 ```sh
@@ -210,9 +265,10 @@ under a virtual display such as Xvfb (`xvfb-run sculptforge ...`).
 
 ## Python
 
-SculptForge has a Python module, `sculptforge`, with the same commands plus NumPy access to the mesh. It is
-included in the VFX Reference Platform builds and the Rez package (see [For studios](studios.md)); when
-building from source, configure CMake with `-DSCULPTFORGE_BUILD_PYTHON=ON`.
+SculptForge has a Python module, `sculptforge`, with the same commands plus NumPy access to the mesh. Install the wheel
+from the release page (see [The Python package](python-package.md); PyPI coming); it is also included in the VFX
+Reference Platform builds and the Rez package (see [For studios](studios.md)), and when building from source,
+configure CMake with `-DSCULPTFORGE_BUILD_PYTHON=ON`.
 
 ```python
 import sculptforge as sf
@@ -247,6 +303,9 @@ print([c["name"] for c in sf.commands()])            # every command with its pa
 
 Failures raise `sculptforge.CommandError`. Long operations release the GIL, so you can run them on worker
 threads.
+
+The same module runs inside the app, against the open scene, from the console and from script files: see
+[Python scripting](python.md).
 
 ## AI agents (MCP)
 
@@ -296,6 +355,15 @@ window writes it out for you. Where `sculptforge-cli` is on your system: [Where 
   deleting library files, running a macro or script, and anything that uses the network (Generate 3D, AI Brush, the
   brush gallery). Deny and it is told not to retry. Installing or switching packs and the AI switch itself are
   never offered.
+- **Allow for this session**: for sculpt and edit steps only (today: starting a new scene over unsaved changes), the
+  dialog also offers this, so that kind of step stops asking until the AI tool disconnects. Before such a step replaces
+  your scene, SculptForge keeps a copy of it: **File > Recover AI-replaced scene** opens the latest one (the last 3 are
+  kept in the settings folder). It covers three such steps per connection; the fourth asks again, so your own scene is always among the kept copies. The badge lists what you allowed, each with **Revoke**. Exports, deleting, files outside the project, overwrites, saving over the project,
+  scripts, plugins and the network always ask. Nothing is saved: it ends when the AI tool disconnects or you quit.
+- **Reconnect**: if the link drops while both sides keep running, the same AI tool comes back on its next step
+  within 10 minutes, without the dialog (the status line says **AI tool reconnected**, and the audit log notes it).
+  It gets one try. **Disconnect**, turning the switch off, a new approval or quitting SculptForge ends that, and a
+  restarted AI tool always asks for approval again.
 - It sees the viewport; what it sees goes to that tool's AI service. `viewport_image` returns the viewport as you
   see it, `view_turntable` the model from 4 to 8 sides in one picture, `view_set` turns and frames your camera, and
   `stroke_screen` draws a brush stroke in screen space. With `blockout` (a Forge Sphere armature in one call),
@@ -324,6 +392,46 @@ talks to it over standard input and output.
 
 Nothing listens on the network, and nothing is installed into the AI tool. The setups below use the name `sculptforge`
 and `--mcp`; the Claude Desktop bundle is this server too.
+
+**All or nothing, and ways back.** Besides the commands, the headless server has tools for sequences:
+
+- `batch` runs up to 64 commands as **one undo step**. At the first error everything the batch did is rolled back, so
+  the scene is exactly as it was before (the reply says which command failed and why, with each command's result).
+  `stop_on_error: false` keeps going and keeps what worked. Each command passes your studio's policy and the audit log
+  as if it were called alone. Files an export wrote stay on disk if the batch is rolled back later. Adding, renaming and
+  deleting a Part are undo steps, so they roll back too. The few Part commands that are not (merging and splitting
+  Parts, Part folders, showing and hiding, the list order) don't: if one ran and a later command fails, the reply says
+  ROLLBACK INCOMPLETE and what is left.
+- `checkpoint_save`, `checkpoint_restore` and `checkpoint_list` name places in the undo history and go back (or
+  forward) to them in one go, across Parts too. They cost no memory: a checkpoint is a mark on the history, not a
+  copy of the scene. `undo` takes a restore back. A new edit after going back drops the steps ahead, and so the
+  checkpoints there; a new scene or an open clears them all. `checkpoint_restore` then says why it can't.
+
+### Numbers an agent can read
+
+The headless server answers in two forms. Every tool result still has its text line, and also a `structuredContent`
+object (every tool lists its `outputSchema` in `tools/list`), so an agent never has to parse a sentence:
+
+| Field | What it is |
+|---|---|
+| `ok`, `message`, `ms` | whether the call worked, the text line, how long it took in milliseconds |
+| `triangles`, `vertices`, `bounds` | the active Part, the same numbers `mesh_info` prints (`bounds` has `min` and `max`) |
+| `parts`, `activePart` | how many Parts the scene holds, and the active one (`index`, `name`) |
+| `undoDepth`, `canRedo` | undo steps the active Part's history holds, and whether redo has one to bring back |
+| `scene` | totals over every visible Part, with their combined bounds |
+
+The scene is also a set of read-only **resources** (`resources/list`, `resources/read`), JSON that costs no tool call
+and no undo step:
+
+| URI | What it holds |
+|---|---|
+| `sculptforge://scene` | the summary above, plus the file name and whether there are unsaved changes |
+| `sculptforge://parts` | every Part: name, triangles, vertices, visibility, subdivision levels |
+| `sculptforge://part/{index}` | one Part in detail: size and bounds, each subdivision level's triangles, the micro level (grid, triangles, memory), the material (vertex colour, paint layers, texture and its channels), UVs, mask, face groups and sculpt layers |
+| `sculptforge://history` | the last undo steps of the active Part, newest first (`?limit=50`, up to 200) |
+
+Resources follow the same studio rules as tools: when the policy doesn't let AI tools read ("info"), the numbers and
+resources are left out, and every read goes into the audit log.
 
 ### I have a subscription
 
@@ -417,7 +525,8 @@ machine. The headless server works on its own scene; to see the result, open the
 use live mode, above, to watch it work).
 
 - **viewport_image** gives the agent a picture of the scene (a clay-shaded view of the visible Parts, any angle) to
-  check each step by eye. Every tool call is one undo step, so the agent can take back what went wrong.
+  check each step by eye. Nearly every tool call is one undo step (merging and splitting Parts, Part folders, showing and hiding are the exceptions), so the agent can take back what went wrong. From a
+  script, [`save_image`](#a-picture-of-a-model) writes the same picture to a file.
 - **Recipes**: the server offers ready-made prompts that walk an agent through a whole job. In Claude Desktop and
   other tools that show MCP prompts, pick one from the prompt menu: a creature head from a description, a stylised
   bust from a reference image, a game-ready asset (retopology, UVs, baked maps and LODs for Unreal or Godot),
@@ -460,7 +569,7 @@ asyncio.run(main())
 ```
 
 For plain function calling with any model API, `sculptforge-cli --schema` prints every tool as JSON
-(`name`, `description`, `input_schema`: the Claude API takes it as it is). APIs limit how many tools one request
+(`name`, `description`, `input_schema`: the Claude API takes it as it is), the same tools as the MCP server lists. APIs limit how many tools one request
 may carry, so pick the ones the job needs. This helper turns them into function definitions and runs each call in
 one SculptForge session (through `--mcp`, so the scene is kept between calls):
 

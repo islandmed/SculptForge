@@ -28,6 +28,12 @@ struct AlphaOptions {
     float scaleJitter = 0.0f;    // percent, 0..90: each dab is this much bigger or smaller at most
     float positionJitter = 0.0f; // percent of the dab's radius, 0..100: each dab moves this far at most
     int tileX = 1, tileY = 1; // 1..8
+    // Roll (core/RollStroke.h): the alpha is laid along the stroke like a wheel or tape, one tile per alpha length, its top
+    // along the path, so a seam, zip or tread comes out as one strip. Follow stroke direction, Angle jitter, Scale and
+    // Position jitter, the pool and Falloff do not apply to it (Angle still turns the pattern). rollWidth: pen pressure
+    // narrows the strip (its length stays one tile).
+    bool roll = false;
+    bool rollWidth = false;
 
     bool operator==(const AlphaOptions&) const = default;
     void clamp();
@@ -103,7 +109,8 @@ private:
 // Drag Stamp, takes one. Immutable once made, so a stroke keeps the pool it began with while the artist edits the next.
 class AlphaPool {
 public:
-    static constexpr size_t kMax = 32; // 512 px floats each: about 1 MB apiece
+    static constexpr size_t kMax = 32; // kSide px floats each: about 1 MB apiece
+    static constexpr int kSide = 512;
     size_t size() const { return items_.size(); }
     bool empty() const { return items_.empty(); }
     const std::shared_ptr<const BrushAlpha>& at(size_t i) const { return items_[i]; }
@@ -112,7 +119,7 @@ public:
     bool contains(const std::string& key) const; // by image path, or the built-in's name
     // A copy with `a` added (its path, else its name, is the key; adding one already in is a no-op).
     std::shared_ptr<const AlphaPool> with(BrushAlpha a) const;
-    // The image files of `dir` (png, jpg, ...; not its sub-folders) A-Z, up to kMax, loaded as alphas. Files that do not
+    // The image files of `dir` (png, jpg, exr, ...; not its sub-folders) A-Z, up to kMax, loaded as alphas. Files that do not
     // load are skipped; `error` says why when none loaded. Null when the folder gives nothing.
     static std::shared_ptr<const AlphaPool> fromFolder(const std::string& dir, std::string& error);
 

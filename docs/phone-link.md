@@ -121,6 +121,9 @@ The phone retries network failures with backoff (2 s doubling to 30 s, 12 tries)
 has. Captures then run, by kind: `splat_train source=<video or folder>` (owned by the splat feature), the Image to 3D
 window (generating at once, a window option), and `open` (splat `.ply`/`.splat`) or `part_append` (mesh `.ply`).
 A missing command is reported in the status bar.
+A scan video is cut into JPEG frames by the phone page before it is sent (5 a second, at most 240, longest side 1600 px,
+the same limits the desktop uses with ffmpeg), so the desktop needs no ffmpeg for it; the page sends the video itself
+when the phone's browser can't decode or seek it. Same endpoints: a splat capture of many JPEGs is a photo folder.
 
 ## Face feed
 

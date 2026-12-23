@@ -110,4 +110,193 @@ for answer, ok in ((Resp(200, "image/jpeg"), True), (Resp(200, "text/html"), Fal
         fail(f"card_url for {answer!r}: {got!r}")
 if u.seen[0] != ("https://sculptforge.app/media/release-0.12.8.jpg", "HEAD"):
     fail(f"card_url asked {u.seen[0]!r}")
+# 11-16: 0.13.5 went out twice (a rerun after a post). A release post leaves a discord-posted-<tag> marker, and a run
+# that finds one for its tag exits before waiting or posting.
+src = script()
+look, wait = src.find("discord-posted-{tag}"), src.find("FEED_WAIT_MINUTES")
+if look < 0 or wait < 0 or look > wait:
+    fail("the release path doesn't look for a discord-posted-<tag> marker before waiting on the feed")
+if "already posted" not in src or 'out.write(f"posted={what}' not in src:
+    fail("a found marker must say 'already posted' and a post must write the posted output")
+if "  actions: read" not in YML:
+    fail("the workflow needs actions: read to list the markers")
+step = YML[YML.find("- name: Mark the release as posted"):]
+if not step.startswith("- name: Mark the release as posted") or "steps.post.outputs.posted != ''" not in step \
+        or "actions/upload-artifact@" not in step or "name: discord-posted-${{ steps.post.outputs.posted }}" not in step:
+    fail("no pinned upload of the discord-posted-<tag> marker after a post")
+# 11-27: text only while website/media/TEXT_ONLY.md exists (owner 11-24: no generated cards public until new art is approved).
+# Under the marker the release path never asks for the card (no request, no wait); without it, it asks as before.
+import os
+import shutil
+import tempfile
+
+if "website/media/TEXT_ONLY.md" not in YML.split("sparse-checkout:")[1].split("sparse-checkout-cone-mode")[0]:
+    fail("the job's sparse checkout lacks website/media/TEXT_ONLY.md")
+if "membership-v2" in YML:
+    fail("the file input's example names a deleted file")
+if "if image and text_only():" not in src or src.find("if image and text_only():") > src.find("re.fullmatch(r\"website/"):
+    fail("the manual path must refuse an image under the marker before using it")
+if not (ROOT / "website" / "media" / "TEXT_ONLY.md").is_file():
+    fail("website/media/TEXT_ONLY.md is missing")
+ru = Urllib()
+ru.answer = Resp(200, "image/jpeg")
+rg = load(["card_url", "text_only", "release_card"], urllib=type("m", (), {"request": ru}), pathlib=pathlib,
+          time=__import__("time"), MARKER="website/media/TEXT_ONLY.md")
+here = os.getcwd()
+with tempfile.TemporaryDirectory() as d:
+    os.chdir(d)
+    try:
+        os.makedirs("website/media")
+        pathlib.Path("website/media/TEXT_ONLY.md").write_text("x\n")
+        before = len(Urllib.seen)  # .seen is shared by every Urllib
+        if rg["release_card"]("0.14.4", 20) is not None or len(Urllib.seen) != before:
+            fail(f"under the marker the card was asked for: {Urllib.seen[before:]!r}")
+        os.remove("website/media/TEXT_ONLY.md")
+        if rg["release_card"]("0.14.4", 20) != "https://sculptforge.app/media/release-0.14.4.jpg":
+            fail("without the marker the live card is not used")
+    finally:
+        os.chdir(here)
+
+# 12-21: a release is ONE short message (the approved text, or the feed's highlights) that links to the notes and never lists them
+# (0.16.19 went out as four messages). The whole script runs here against a local stand-in for Discord: a fake webhook that
+# only records what it gets (nothing reaches a real channel), a fake GitHub API (no earlier post), and a local git "origin" with
+# the real CHANGELOG.md at tag v0.16.15.
+import http.server
+import json
+import subprocess
+import threading
+
+CHANGELOG = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+FEED = {"version": "0.16.15", "highlights": ["Silhouette view and saved camera angles", "Morph Switch button"]}
+
+
+class Echo(http.server.BaseHTTPRequestHandler):
+    seen = []
+
+    def _do(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path.startswith("/repos/"):  # the GitHub API: no discord-posted marker yet
+            out = {"artifacts": []}
+        else:
+            Echo.seen.append((self.command, self.path, json.loads(body or b"{}")))
+            out = {"id": "1"}
+        data = json.dumps(out).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_GET = do_POST = do_PATCH = _do
+
+    def log_message(self, *a):
+        pass
+
+
+server = http.server.HTTPServer(("127.0.0.1", 0), Echo)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+BASE = f"http://127.0.0.1:{server.server_port}"
+TOKEN = "SECRET-TOKEN-xyz"
+
+
+def git(cwd, *args):
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                    "-c", "tag.gpgsign=false", *args], cwd=cwd, check=True, capture_output=True)
+
+
+def run_script(tmp, event, short=None, extra=None):
+    """Run the workflow's script in a throw-away clone whose origin has the real CHANGELOG and the feed at tag v0.16.15, and
+    `short` as the release's approved text (None: no such file)."""
+    src, work = tmp / "origin", tmp / "work"
+    for d in (src, work):
+        d.mkdir(exist_ok=True)
+    (src / "website").mkdir(exist_ok=True)
+    (src / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
+    note = src / ".github" / "announcements" / "release-0.16.15.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    if note.exists():
+        note.unlink()
+    if short is not None:
+        note.write_text(short, encoding="utf-8")
+    (src / "website" / "latest.json").write_text(json.dumps(FEED), encoding="utf-8")
+    if not (src / ".git").exists():
+        git(src, "init", "-q", "-b", "main")
+    git(src, "add", "-A")
+    git(src, "commit", "-q", "-m", "release", "--allow-empty")
+    git(src, "tag", "-f", "v0.16.15")
+    if not (work / ".git").exists():
+        subprocess.run(["git", "clone", "-q", src.as_uri(), str(work)], check=True, capture_output=True)
+    (work / "website" / "media").mkdir(parents=True, exist_ok=True)
+    (work / "website" / "media" / "TEXT_ONLY.md").write_text("x\n", encoding="utf-8")  # text only: no card request
+    for rel in ("tools/check_marks.py", "docs/legal/trademarks.md"):  # the workflow's sparse checkout has them
+        (work / rel).parent.mkdir(parents=True, exist_ok=True)
+        (work / rel).write_text((ROOT / rel).read_text(encoding="utf-8"), encoding="utf-8")
+    (work / ".github" / "announcements").mkdir(parents=True, exist_ok=True)
+    (work / ".github" / "announcements" / "note.md").write_text("A note.\n", encoding="utf-8")
+    (tmp / "script.py").write_text(script(), encoding="utf-8")
+    out = tmp / "gh_output"
+    env = {**os.environ, "WEBHOOK": f"{BASE}/api/webhooks/123/{TOKEN}", "EVENT": event, "API_URL": BASE, "GH_TOKEN": "x",
+           "REPO": "o/r", "BRANCH": "main", "REL_TAG": "v0.16.15", "REL_URL": "https://example.com/r", "REL_PRERELEASE": "false",
+           "FEED_WAIT_MINUTES": "0", "CARD_WAIT_MINUTES": "0", "GITHUB_OUTPUT": str(out), **(extra or {})}
+    Echo.seen.clear()
+    r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(tmp / "script.py")], cwd=work, env=env, capture_output=True,
+                       text=True, encoding="utf-8")
+    return r, list(Echo.seen), out
+
+
+d = tempfile.mkdtemp()
+try:  # (not TemporaryDirectory(ignore_cleanup_errors=): that is Python 3.10+, CY2027 runs 3.9; git's read-only files on Windows)
+    tmp = pathlib.Path(d)
+    LINKS = "[Download](<https://sculptforge.app>) · [What's new](<https://sculptforge.app/guide/whats-new.html#version-01615>)"
+    SHORT = "SculptForge 0.16.15 is out: silhouette view, and a **Morph** switch.\n\nThanks to Hameron for the idea."
+    HIGH = f"## SculptForge 0.16.15\n**Silhouette view and saved camera angles.**\n• Morph Switch button\n{LINKS}"
+    # the approved text as it is; without it, with an empty one or one too long for a message: the highlights. Always one message.
+    for short, want in ((SHORT + "\n", f"{SHORT}\n\n{LINKS}"), (None, HIGH), (" \n", HIGH), ("x" * 1990, HIGH)):
+        r, seen, out = run_script(tmp, "release", short)
+        if r.returncode or TOKEN in r.stdout + r.stderr:
+            fail(f"release run: rc={r.returncode} {r.stdout[-400:]} {r.stderr[-800:]}")
+        if [(m, p) for m, p, _ in seen] != [("POST", f"/api/webhooks/123/{TOKEN}")]:
+            fail(f"a release is one message, got {[(m, p) for m, p, _ in seen]}")
+        b = seen[0][2]
+        if b["content"] != want or b.get("flags") != 4 or b["allowed_mentions"] != {"parse": []}:
+            fail(f"release post (previews off, no mentions): {b}")
+        if "posted=v0.16.15" not in out.read_text():
+            fail("a posted release leaves its marker output")
+    if any(w in script() for w in ("CHANGELOG", "**Fixed**")):
+        fail("the poster reads the changelog again: a release post links to the notes, it never lists them")
+
+    # edit mode: a PATCH of that message (same secret, no username/avatar, no previews), no new post, the token never printed
+    out.unlink()
+    r, seen, out = run_script(tmp, "workflow_dispatch", extra={"EDIT_ID": "1234567890123456789", "EDIT_TEXT": "Fixed text.", "FILE": ""})
+    if r.returncode or TOKEN in r.stdout + r.stderr or len(seen) != 1 or seen[0][0] != "PATCH" \
+            or seen[0][1] != f"/api/webhooks/123/{TOKEN}/messages/1234567890123456789" \
+            or seen[0][2] != {"content": "Fixed text.", "allowed_mentions": {"parse": []}, "flags": 4}:
+        fail(f"edit mode: rc={r.returncode} {seen} {r.stderr[-400:]}")
+    if "posted=" in out.read_text() if out.exists() else False:
+        fail("an edit leaves no post marker")
+    for extra in ({"EDIT_ID": "abc", "EDIT_TEXT": "x"}, {"EDIT_ID": "1234567890123456789", "EDIT_TEXT": ""},
+                  {"EDIT_ID": "1234567890123456789", "EDIT_TEXT": "x" * 2001}):
+        r, seen, _ = run_script(tmp, "workflow_dispatch", extra={**extra, "FILE": ""})
+        if r.returncode == 0 or seen:
+            fail(f"a bad edit went out: {extra['EDIT_ID']!r} {len(extra['EDIT_TEXT'])} {seen}")
+    # edit text goes through check_marks: a restricted mark is refused (and not echoed into the log), a clean text goes through
+    block = (ROOT / "docs/legal/trademarks.md").read_text(encoding="utf-8").split("<!-- marks:begin -->")[1].split("<!-- marks:end -->")[0]
+    word = next(l.strip() for l in block.splitlines() if re.fullmatch(r"[A-Za-z]{6,}", l.strip()))  # built here: no mark in this file
+    r, seen, _ = run_script(tmp, "workflow_dispatch", extra={"EDIT_ID": "1234567890123456789", "EDIT_TEXT": f"Now with {word} inside.", "FILE": ""})
+    if r.returncode == 0 or seen or word.lower() in (r.stdout + r.stderr).lower() or "restricted mark" not in r.stderr + r.stdout:
+        fail(f"a marked edit text: rc={r.returncode} sent={seen} (and the mark must not be echoed)")
+    r, seen, _ = run_script(tmp, "workflow_dispatch", extra={"EDIT_ID": "1234567890123456789", "EDIT_TEXT": "Silhouette view is out.", "FILE": ""})
+    if r.returncode or [m for m, _, _ in seen] != ["PATCH"]:
+        fail(f"a clean edit text was refused: {r.stdout[-200:]} {r.stderr[-300:]}")
+    # edit from a file in .github/announcements/, and the ordinary file post still works
+    r, seen, _ = run_script(tmp, "workflow_dispatch", extra={"EDIT_ID": "1234567890123456789", "FILE": "note.md"})
+    if r.returncode or [m for m, _, _ in seen] != ["PATCH"] or seen[0][2]["content"] != "A note.":
+        fail(f"edit from file: {seen} {r.stderr[-300:]}")
+    r, seen, _ = run_script(tmp, "workflow_dispatch", extra={"FILE": "note.md"})
+    if r.returncode or [m for m, _, _ in seen] != ["POST"] or seen[0][2]["content"] != "A note.":
+        fail(f"file post: {seen} {r.stderr[-300:]}")
+
+finally:
+    shutil.rmtree(d, ignore_errors=True)
+
 print("discord_announce ok")

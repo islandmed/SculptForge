@@ -26,6 +26,17 @@ key ctrl+z
 expect_value parts == 2
 expect_value visible_parts == 2
 wait_value boolean_preview > 0 30
+expect_value can_redo == 1
+# Redo brings the made Part back: active again, the sources hidden, the preview gone.
+key ctrl+shift+z
+expect_value parts == 3
+expect_value active_part == 2
+expect_value visible_parts == 1
+expect_value boolean_preview == 0
+key ctrl+z
+expect_value parts == 2
+expect_value visible_parts == 2
+wait_value boolean_preview > 0 30
 # Preview off: the Parts show as they are.
 click "Preview##boolean"
 expect_value boolean_preview == 0
