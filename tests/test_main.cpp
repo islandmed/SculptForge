@@ -120,6 +120,12 @@ bool inShard(const char* name, int shard, int shards) {
     return shardHash(name) % std::uint32_t(shards) == std::uint32_t(shard);
 }
 
+// The command line's names: a test runs when one of the filters is in its name (no filter: all) and no --skip is.
+bool wantedBy(const char* name, const std::vector<const char*>& filters, const std::vector<const char*>& skips) {
+    const auto in = [name](const char* s) { return std::strstr(name, s) != nullptr; };
+    return (filters.empty() || std::any_of(filters.begin(), filters.end(), in)) && std::none_of(skips.begin(), skips.end(), in);
+}
+
 } // namespace sf::test
 
 int main(int argc, char** argv) {
@@ -127,7 +133,7 @@ int main(int argc, char** argv) {
     sf::keychain::useMemoryForTests(true); // no test reads or writes the user's keychain (AI keys, sign-ins)
     int shard = 0, shards = 1;
     bool nightly = false;
-    std::vector<const char*> filters;
+    std::vector<const char*> filters, skips;
     std::string areas = std::getenv("SF_TEST_AREA") ? std::getenv("SF_TEST_AREA") : "";
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--shard") == 0 && i + 1 < argc) {
@@ -137,6 +143,8 @@ int main(int argc, char** argv) {
             }
         } else if (std::strcmp(argv[i], "--nightly") == 0) {
             nightly = true;
+        } else if (std::strcmp(argv[i], "--skip") == 0 && i + 1 < argc) { // tests with this in their name stay out
+            skips.push_back(argv[++i]);
         } else if (std::strcmp(argv[i], "--area") == 0 && i + 1 < argc) {
             areas = argv[++i];
         } else if (std::strcmp(argv[i], "--list-areas") == 0) {
@@ -153,9 +161,7 @@ int main(int argc, char** argv) {
         const auto& t = registry()[index];
         if (!inShard(t.name, shard, shards)) continue;
         if ((std::strncmp(t.name, "nightly_", 8) == 0) != nightly) continue;
-        bool wanted = filters.empty();
-        for (const char* f : filters) wanted = wanted || std::strstr(t.name, f) != nullptr;
-        if (!wanted) continue;
+        if (!wantedBy(t.name, filters, skips)) continue;
         if (!areas.empty()) {
             const std::string a = areaOfFile(t.file);
             if (!a.empty() && ("," + areas + ",").find("," + a + ",") == std::string::npos) continue;

@@ -33,6 +33,7 @@ Each link below downloads the newest version, and on this website the saved file
 | System | Download | How to install |
 |---|---|---|
 | Windows 10/11 (x64) | [Installer (.exe)](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe) | Run the installer (adds a Start menu shortcut) |
+| Windows with winget | `winget install SculptForge.SculptForge` | Updates with `winget upgrade` |
 | Windows, portable | [Portable .zip](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-portable.zip) | Unzip anywhere and run `bin\sculptforge.exe` |
 | macOS 11+ (Apple Silicon and Intel) | [SculptForge.dmg](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg) | Open the disk image and drag SculptForge to Applications |
 | macOS with [Homebrew](https://brew.sh) | `brew install --cask islandmed/tap/sculptforge` | Updates with `brew upgrade` |
@@ -102,7 +103,7 @@ Where SculptForge is in a package manager today, so it updates with the rest of 
 | Package manager | Status | Command |
 |---|---|---|
 | Homebrew (macOS) | **Available** | `brew install --cask islandmed/tap/sculptforge`, then `brew upgrade` |
-| winget (Windows) | **Submitted, in review** at winget-pkgs; not installable yet | Use the installer or the one-command install meanwhile |
+| winget (Windows) | **Available**; a new version arrives a day or two after its release | `winget install SculptForge.SculptForge`, then `winget upgrade SculptForge.SculptForge` |
 | AUR (Arch Linux) | **Ready, not published yet** | Until then: `makepkg -si` in `packaging/arch` |
 | Omarchy | **Submitted, in review** at omarchy-pkgs | As for Arch meanwhile |
 | apt (Debian, Ubuntu) and dnf (Fedora, RHEL) repositories | **Not yet; being built** ([#149](https://github.com/islandmed/SculptForge/issues/149)) | Install the `.deb` or `.rpm` file; SculptForge tells you when a new version is out |

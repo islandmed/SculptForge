@@ -57,10 +57,10 @@ uint64_t shapeHash(const Document& doc, int curvePart) {
     Hasher h;
     h.add(doc.parts[size_t(curvePart)].id);
     h.add(t.points.size());
-    for (const TubePoint& p : t.points) h.add(p.position), h.add(p.radius), h.add(p.sharp);
+    for (const TubePoint& p : t.points) h.add(p.position), h.add(p.radius), h.add(p.sharp), h.add(p.twist), h.add(p.spin), h.add(p.spread);
     h.add(t.flatCaps), h.add(t.mirrorX), h.add(t.edge), h.add(int(t.profile)), h.add(t.thickness), h.add(t.corner), h.add(t.starPoints);
     h.add(t.roll), h.add(t.up), h.add(t.taperStart), h.add(t.taperEnd), h.add(t.twist), h.add(t.spin), h.add(t.strands), h.add(t.spread);
-    h.add(t.straight);
+    h.add(t.straight), h.add(int(t.along)), h.add(t.twistEnd), h.add(t.spinEnd), h.add(t.spreadEnd), h.add(t.subdiv);
     h.add(doc.parts[size_t(curvePart)].transform);
     return h.h;
 }
@@ -150,7 +150,10 @@ bool carryCurve(Document& doc, int i, int k) {
             p.radius *= size;
         }
         s.edge *= size;
-        if (det < 0.0f) s.roll = -s.roll, s.twist = -s.twist, s.spin = -s.spin;
+        if (det < 0.0f) {
+            s.roll = -s.roll, s.twist = -s.twist, s.spin = -s.spin, s.twistEnd = -s.twistEnd, s.spinEnd = -s.spinEnd;
+            for (TubePoint& p : s.points) p.twist = -p.twist, p.spin = -p.spin;
+        }
         if (strands && glm::length(wasFrame) > 0.0f) {
             const vec3 n = startFrame(s, tangent), b = glm::cross(tangent, n);
             s.roll += std::atan2(glm::dot(wasFrame, b), glm::dot(wasFrame, n)) * 180.0f / 3.14159265358979f;
@@ -195,12 +198,14 @@ uint32_t tubeKeepCurve(Document& doc, TubeShape shape, const std::string& name, 
             const TubeShape& old = doc.partMesh(k).tube;
             const bool same = old.points.size() == shape.points.size() &&
                               std::equal(old.points.begin(), old.points.end(), shape.points.begin(), [](const TubePoint& a, const TubePoint& b) {
-                                  return a.position == b.position && a.radius == b.radius && a.sharp == b.sharp;
+                                  return a.position == b.position && a.radius == b.radius && a.sharp == b.sharp && a.twist == b.twist && a.spin == b.spin &&
+                                         a.spread == b.spread;
                               }) &&
                               old.flatCaps == shape.flatCaps && old.mirrorX == shape.mirrorX && old.edge == shape.edge && old.profile == shape.profile &&
                               old.thickness == shape.thickness && old.corner == shape.corner && old.starPoints == shape.starPoints && old.roll == shape.roll &&
                               old.up == shape.up && old.taperStart == shape.taperStart && old.taperEnd == shape.taperEnd && old.twist == shape.twist &&
-                              old.spin == shape.spin && old.strands == shape.strands && old.spread == shape.spread && old.straight == shape.straight &&
+                              old.spin == shape.spin && old.along == shape.along && old.twistEnd == shape.twistEnd && old.spinEnd == shape.spinEnd &&
+                              old.spreadEnd == shape.spreadEnd && old.subdiv == shape.subdiv && old.strands == shape.strands && old.spread == shape.spread && old.straight == shape.straight &&
                               old.placedLinear == shape.placedLinear && old.placedOrigin == shape.placedOrigin;
             if (same) return existing;
             Mesh m = tubeMesh(shape);

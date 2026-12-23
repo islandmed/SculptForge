@@ -28,7 +28,7 @@ hiding, reordering, merging, combining with Booleans and splitting Parts, and ho
 
 The list is in **Tool > Parts**, which is open in the right tray by default.
 
-Each row shows a small picture of the Part, its name, its triangle count, its [Boolean](#booleans), its shading and an eye. The pictures are drawn from
+Each row shows a small picture of the Part, its name, its triangle count, its [Boolean](#booleans), its shading and an eye. A **UV** badge on the picture marks a Part that has [UVs](uv-editor.md); pointing at a row says **Has UVs** or **No UVs**. The pictures are drawn from
 the model the viewport already has on the graphics card, so they cost almost nothing even on very dense Parts,
 and they catch up a moment after you stop changing a Part (not during a stroke).
 
@@ -220,8 +220,8 @@ You can also add files as Parts from elsewhere:
 ## Show, hide and solo
 
 - The eye on each row shows or hides that Part.
-- <kbd>Alt</kbd>+click an eye to show only that Part (same as **Solo**, from the eye); <kbd>Alt</kbd>+click it
-  again to bring the others back. The eye's tooltip says so.
+- <kbd>Alt</kbd>+click or <kbd>Shift</kbd>+click an eye to show only that Part (same as **Solo**, from the eye);
+  click it again the same way to bring the others back. The eye's tooltip says so.
 - Press on an eye and drag down or up the eye column: every row you pass is set to the same state (show or hide,
   whatever the first one becomes). Letting go is one undo step. Drag back and the rows you leave stay as they were.
 - On a touch screen or with a pen, rest on an eye for half a second: a small menu offers **Show only this** and
@@ -237,6 +237,10 @@ You can also add files as Parts from elsewhere:
   brushes, masks and picking work on the visible front surface as always, and it is saved with the project. A
   reference image behind the model stays visible while you sculpt. **View > Render > X-Ray** and the Quick Menu have the same slider.
 - **Unhide all** shows every Part.
+
+Every one of these (an eye click, <kbd>Alt</kbd>+click, a drag down the eye column, **Solo**, **Unhide all**) is one
+undo step: <kbd>Ctrl</kbd>+<kbd>Z</kbd> puts the eyes back as they were, and **Solo**'s memory of what was shown with
+them. The same goes for the commands below.
 
 Hidden Parts aren't drawn, can't be selected with <kbd>Alt</kbd>+click, and are left out of exports.
 
@@ -657,8 +661,9 @@ used.
 | `part_array count=8 rule=radial` / `part_array_apply` / `part_array_remove` | An [array](linked-duplicates.md#arrays) of live copies (radial, linear, grid, spiral) / make them Parts (`merge=true`: one mesh) / take it away |
 | `part_delete name=Helmet` | Delete a Part |
 | `part_rename to=Body` | Rename a Part |
-| `part_visibility visible=false` | Show or hide (toggles when `visible` is left out) |
-| `part_solo` / `part_show_all` | Solo the active Part / show every Part |
+| `part_visibility visible=false` | Show or hide (toggles when `visible` is left out); one undo step |
+| `part_visibility_set indices=2,3,4 visible=false` | Show or hide several Parts at once; one undo step |
+| `part_solo` / `part_show_all` | Solo the active Part (`index=` or `name=` for another one) / show every Part; one undo step each |
 | `part_move direction=up` | Move a Part up or down the list |
 | `part_folder_new folder=Eyes` | Make a folder holding a Part (`empty=true`: an empty one) |
 | `part_set_folder name=EyeL folder=Eyes` | Put a Part into a folder (`folder=` empty: out of its folder) |

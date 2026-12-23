@@ -509,6 +509,22 @@ TEST(tube_source_invariant_edit_curve_on_a_turned_and_scaled_rope_keeps_its_stra
     }
 }
 
+// Invariant: every Shape setting of the kept curve reaches the tube, the end values and Subdivide too.
+TEST(tube_source_invariant_the_tube_follows_end_values_and_subdivide) {
+    const std::vector<Args> edits = {{{"along", std::string("ends")}, {"twist_end", 180.0}}, {{"subdiv", 1.0}}};
+    for (const Args& edit : edits) {
+        Document doc;
+        CommandRegistry reg;
+        addTube(doc, reg, "0,0,0 1,1,0 2,0,0 3,1,0", "T");
+        CHECK(reg.execute(doc, "tube_set", {{"profile", std::string("square")}}).ok);
+        CHECK(reg.execute(doc, "tube_bake").ok);
+        const std::vector<vec3> was = doc.mesh.positions;
+        CHECK(reg.execute(doc, "tube_edit_curve", {{"part", std::string("T")}}).ok);
+        CHECK(reg.execute(doc, "tube_set", edit).ok);
+        CHECK(doc.partMesh(doc.findPart("T")).positions != was);
+    }
+}
+
 // Invariant: a limb anywhere along the drawn line is found, and a line that crosses nothing makes nothing.
 TEST(tube_ring_invariant_the_whole_line_is_tested) {
     const float length = 600.0f;
