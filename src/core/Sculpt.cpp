@@ -3871,35 +3871,97 @@ namespace {
 
 // Move Surface: WHAT a grab takes. A vertex goes along when the surface reaches it without a long way round, from the
 // point pressed or from the point straight behind it (the back of a finger or an ear: left behind, it came through the
-// front). The other lip, or a finger beside, is only reached the long way and stays. Both in brush radii.
-constexpr float kGateRegion = 2.0f, kGateNear = 0.75f, kGateFar = 1.25f;
+// front). The other lip, or a finger beside, is only reached the long way and stays. "Long" is the way round against the
+// straight distance (so a big brush does not reach over to the next finger), after kGateSlack brush radii of creases and
+// wrinkles: the whole share up to kGateNear times the straight distance, none from kGateFar times.
+constexpr float kGateSlack = 0.15f, kGateNear = 1.3f, kGateFar = 1.7f;
+
+// The gate's flood from `seed` (on triangle `start`): edge paths, no further than can still matter to `targets` (the
+// vertices within `radius` of `c`), and no longer once each has its whole share. Pen-down waits for it, so it keeps its
+// distances in buckets instead of a heap. Raises best[i] to what targets[i] gets from this side.
+void gateFlood(const Mesh& mesh, const glm::vec3& seed, const glm::uvec3& start, const glm::vec3& c, float radius,
+               const std::vector<uint32_t>& targets, ConnectedScratch& sc, std::vector<float>& best) {
+    const size_t n = mesh.vertexCount();
+    if (sc.stamp.size() < n) sc.stamp.resize(n, 0);
+    if (sc.dist.size() < n) sc.dist.resize(n, 0.0f);
+    if (sc.epoch >= 0xfffffff0u) std::fill(sc.stamp.begin(), sc.stamp.end(), 0u), sc.epoch = 0;
+    const uint32_t wanted = ++sc.epoch, got = ++sc.epoch, passed = ++sc.epoch; // (a target, unreached / reached; any other)
+    size_t left = 0; // targets not yet at their whole share
+    for (size_t i = 0; i < targets.size(); ++i)
+        if (best[i] < 1.0f) sc.stamp[targets[i]] = wanted, ++left;
+    const float cap = (kGateFar * (glm::distance(seed, c) + radius) + kGateSlack * radius) * kSurfaceEdgeBias;
+    const float edge = std::max({glm::distance(mesh.positions[start.x], mesh.positions[start.y]),
+                                 glm::distance(mesh.positions[start.y], mesh.positions[start.z]), 1e-6f});
+    const float width = std::max(edge, cap / 4096.0f);
+    static thread_local std::vector<std::vector<uint32_t>> buckets;
+    const size_t count = size_t(cap / width) + 2;
+    if (buckets.size() < count) buckets.resize(count);
+    for (size_t b = 0; b < count; ++b) buckets[b].clear();
+    const auto reach = [&](uint32_t v, float d) {
+        const bool seen = sc.stamp[v] == got || sc.stamp[v] == passed;
+        if (!(d <= cap) || (seen && !(d < sc.dist[v]))) return; // (also NaN)
+        if (mesh.hasHidden() && mesh.vertexHidden(v)) return; // (hidden surface connects nothing)
+        if (d + std::max(0.0f, glm::distance(mesh.positions[v], c) - radius) > cap) return; // (no way back in time)
+        const bool target = sc.stamp[v] == wanted || sc.stamp[v] == got;
+        if (target) {
+            const float full = (kGateNear * glm::distance(mesh.positions[v], seed) + kGateSlack * radius) * kSurfaceEdgeBias;
+            if (d <= full && !(seen && sc.dist[v] <= full)) --left;
+        }
+        sc.stamp[v] = target ? got : passed;
+        sc.dist[v] = d;
+        buckets[size_t(d / width)].push_back(v);
+    };
+    for (int k = 0; k < 3; ++k) reach(start[k], glm::distance(mesh.positions[start[k]], seed));
+    size_t budget = 64 * n + 1024;
+    for (size_t b = 0; b < count && left && budget; ++b)
+        for (size_t h = 0; h < buckets[b].size() && left && budget; ++h, --budget) { // (grows while it is read)
+            const uint32_t u = buckets[b][h];
+            if (size_t(sc.dist[u] / width) != b) continue; // (since reached a shorter way)
+            for (uint32_t w : mesh.neighbors(u)) reach(w, sc.dist[u] + glm::distance(mesh.positions[u], mesh.positions[w]));
+        }
+    for (size_t i = 0; i < targets.size(); ++i) {
+        const uint32_t v = targets[i];
+        if (sc.stamp[v] != got) continue;
+        const float straight = glm::distance(mesh.positions[v], seed);
+        const float over = std::max(0.0f, sc.dist[v] / kSurfaceEdgeBias - kGateSlack * radius);
+        const float t = std::clamp((over / std::max(straight, 1e-12f) - kGateNear) / (kGateFar - kGateNear), 0.0f, 1.0f);
+        best[i] = std::max(best[i], 1.0f - t * t * (3.0f - 2.0f * t));
+    }
+}
 
 // `verts`: the vertices taken (ascending), `share`: each one's part of the pull (1, easing to 0 where the way round grows long).
 void moveSurfaceRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& c, const glm::vec3& view, float radius,
                        ConnectedScratch& scratch, std::vector<uint32_t>& verts, std::vector<float>& share) {
-    std::vector<uint32_t> all, reached;
-    brushRegion(mesh, bvh, c, view, kGateRegion * radius, false, false, all, scratch);
-    std::vector<float> along, best(all.size(), 0.0f);
-    const auto flood = [&](const glm::vec3& seed) {
-        reached = all;
-        keepWithinSurface(mesh, seed, (1.0f + kGateFar) * radius, reached, scratch, along);
-        for (size_t i = 0, k = 0; i < all.size() && k < reached.size(); ++i) {
-            if (all[i] != reached[k]) continue;
-            const float round = std::max(0.0f, along[k++] - glm::distance(mesh.positions[all[i]], seed)) / radius;
-            const float t = std::clamp((round - kGateNear) / (kGateFar - kGateNear), 0.0f, 1.0f);
-            best[i] = std::max(best[i], 1.0f - t * t * (3.0f - 2.0f * t));
-        }
-    };
-    flood(c);
-    glm::vec3 normal(0.0f);
-    float nearest = std::numeric_limits<float>::max();
-    for (uint32_t v : all)
-        if (const float d = glm::distance(mesh.positions[v], c); d < nearest) nearest = d, normal = mesh.normals[v];
-    RayHit behind; // (the ray starts just under the surface, so it does not find the face pressed)
-    if (glm::length(normal) > 0.0f && bvh.raycast(mesh, c - glm::normalize(normal) * (0.01f * radius), -glm::normalize(normal), behind) &&
-        behind.t < radius)
-        flood(behind.position);
+    std::vector<uint32_t> all;
+    brushRegion(mesh, bvh, c, view, radius, false, false, all, scratch);
+    std::vector<float> best(all.size(), 0.0f);
     verts.clear(), share.clear();
+    if (all.empty()) return;
+    // The triangle pressed: the closest of those round the vertices about as near as the nearest one (the nearest vertex
+    // alone could lie on the other lip of a slit narrower than an edge).
+    uint32_t nearest = all[0];
+    float near = std::numeric_limits<float>::max();
+    for (uint32_t v : all)
+        if (const float d = glm::distance(mesh.positions[v], c); d < near) near = d, nearest = v;
+    float edge = 0.0f;
+    for (uint32_t w : mesh.neighbors(nearest)) edge = std::max(edge, glm::distance(mesh.positions[nearest], mesh.positions[w]));
+    glm::uvec3 start(nearest);
+    float closest = std::numeric_limits<float>::max();
+    for (uint32_t v : all) {
+        if (glm::distance(mesh.positions[v], c) > near + edge) continue;
+        for (uint32_t t : mesh.vertexTriangles(v)) {
+            const glm::uvec3& tri = mesh.triangles[t];
+            glm::vec3 b;
+            const float d = glm::distance(closestPointOnTriangle(c, mesh.positions[tri.x], mesh.positions[tri.y], mesh.positions[tri.z], b), c);
+            if (d < closest) closest = d, start = tri;
+        }
+    }
+    gateFlood(mesh, c, start, c, radius, all, scratch, best);
+    const glm::vec3 normal = mesh.normals[nearest];
+    RayHit behind; // (the ray starts just under the surface, so it does not find the face pressed)
+    if (std::any_of(best.begin(), best.end(), [](float b) { return b < 1.0f; }) && glm::length(normal) > 0.0f &&
+        bvh.raycast(mesh, c - glm::normalize(normal) * (0.01f * radius), -glm::normalize(normal), behind) && behind.t < radius)
+        gateFlood(mesh, behind.position, mesh.triangles[behind.triangle], c, radius, all, scratch, best);
     for (size_t i = 0; i < all.size(); ++i)
         if (best[i] > 0.0f) verts.push_back(all[i]), share.push_back(best[i]);
 }

@@ -79,9 +79,10 @@ Notes on particular brushes:
 | A soft, springy pull that keeps volume | **KelvinGrab** |
 | Draw out a horn or a tentacle | **Tendril** |
 
-**Move Surface** takes only what the surface connects to the point you press, without a long way round, so it does not
-jump a gap, however narrow. The back of a thin part, a finger or an ear, goes along. How far each point moves is the same
-as with **Move**. **Move Group** reads the face group under the cursor as the stroke starts. On a Part with no face groups it moves
+**Move Surface** takes only what the surface connects to the point you press without a long way round: it compares the
+way along the surface with the straight distance, so the other lip or the next finger stays. A shallow gap, one not much
+deeper than it is wide, has no long way round and both sides move. The back of a thin part, a finger or an ear, goes
+along. How far each point moves is the same as with **Move**. **Move Group** reads the face group under the cursor as the stroke starts. On a Part with no face groups it moves
 like **Move** and says so. Both need no setting up and work with symmetry, the mask and pen pressure; holding
 <kbd>Alt</kbd> as the stroke starts pulls along the surface's own direction, as with **Move**.
 

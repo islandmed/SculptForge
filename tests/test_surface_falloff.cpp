@@ -602,3 +602,44 @@ TEST(move_surface_takes_a_finger_whole) {
     CHECK(most > 0.0f);
     CHECK(apart < 0.05f * most);
 }
+
+// Two fingers on a palm, pressed high on one with a brush wide enough to cover both: invariant: the way round (down to
+// the palm and up again) stays long however big the brush is, so the other finger's upper part does not move at all.
+// (A limit counted in brush radii let a big brush reach over.)
+TEST(move_surface_leaves_the_next_finger_to_a_big_brush) {
+    Mesh hand;
+    const auto add = [&](const glm::vec3& size, const glm::vec3& at) {
+        const Mesh part = makeIcosphere(5);
+        const uint32_t base = uint32_t(hand.positions.size());
+        for (const glm::vec3& v : part.positions) hand.positions.push_back(v * size + at);
+        for (const glm::uvec3& t : part.triangles) hand.triangles.push_back(t + glm::uvec3(base));
+    };
+    add({0.12f, 0.8f, 0.12f}, {-0.16f, 0.4f, 0.0f});
+    add({0.12f, 0.8f, 0.12f}, {0.16f, 0.4f, 0.0f});
+    add({0.4f, 0.25f, 0.15f}, {0.0f, -0.4f, 0.0f});
+    hand.recomputeAllNormals();
+    std::string err;
+    hand = voxelRemesh(hand, 128, &err);
+    CHECK(hand.vertexCount() > 1000);
+    hand.recomputeAllNormals();
+    const auto other = [&](BrushType type) { // how far the other finger's upper part went
+        geom::Fixture f;
+        f.mesh = hand;
+        f.bvh.build(f.mesh);
+        Document d = geom::docFrom(f);
+        const std::vector<glm::vec3> before = d.mesh.positions;
+        DabParams p;
+        p.center = glm::vec3(-0.16f, 0.6f, 0.12f), p.viewDir = glm::vec3(0.0f, 0.0f, -1.0f), p.radius = 0.6f, p.strength = 0.5f;
+        AutoMask storage;
+        moveTraits(type, p, storage);
+        CHECK(d.sculptor.beginStroke(d.mesh, brushName(type)));
+        d.sculptor.beginGrab(d.mesh, d.bvh, p, Symmetry{false, false, false});
+        d.sculptor.grab(d.mesh, d.bvh, glm::vec3(-0.1f, 0.0f, 0.0f));
+        float most = 0.0f;
+        for (size_t i = 0; i < before.size(); ++i)
+            if (before[i].x > 0.02f && before[i].y > 0.3f) most = std::max(most, glm::distance(before[i], d.mesh.positions[i]));
+        return most;
+    };
+    CHECK(other(BrushType::Move) > 0.01f); // (the fixture really is one Move reaches across)
+    CHECK(other(BrushType::MoveSurface) == 0.0f);
+}
