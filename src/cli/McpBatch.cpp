@@ -55,45 +55,6 @@ std::string whyMacroNoRollback(const CommandRegistry& registry, const Json& argu
     return {};
 }
 
-// What the Parts list looked like before the batch, for the changes in it that are not undo steps: Parts added by a
-// command that records none (extract, forgesphere_new...), what is shown, the shading and the folders.
-struct PartListState {
-    struct Entry {
-        uint32_t id;
-        bool visible;
-        int8_t shownBeforeSolo;
-        Shading shading;
-        uint32_t folder;
-    };
-    std::vector<Entry> parts;
-    std::vector<PartFolder> folders;
-
-    explicit PartListState(const Document& doc) : folders(doc.partFolders) {
-        for (const Part& p : doc.parts) parts.push_back({p.id, p.visible, p.shownBeforeSolo, p.shading, p.folder});
-    }
-    bool had(uint32_t id) const {
-        return std::any_of(parts.begin(), parts.end(), [&](const Entry& e) { return e.id == id; });
-    }
-    // Takes away the Parts that were not there. Their own steps are undone by then.
-    bool removeAdded(Document& doc) const {
-        bool any = false;
-        for (int i = doc.partCount() - 1; i >= 0; --i)
-            if (doc.partCount() > 1 && !had(doc.parts[size_t(i)].id)) any = doc.removePart(i) || any;
-        return any;
-    }
-    void restore(Document& doc) const {
-        doc.partFolders = folders;
-        for (const Entry& e : parts)
-            if (const int i = doc.partIndex(e.id); i >= 0) {
-                Part& p = doc.parts[size_t(i)];
-                p.visible = e.visible;
-                p.shownBeforeSolo = e.shownBeforeSolo;
-                p.shading = e.shading;
-                p.folder = e.folder;
-            }
-    }
-};
-
 Json prop(const char* type, const char* description) {
     Json p = Json::object();
     p.set("type", type);
@@ -304,9 +265,13 @@ HistoryToolReply restoreCheckpoint(Document& doc, const Json& arguments) {
     r.structured.set("steps_undone", w.undone);
     r.structured.set("steps_redone", w.redone);
     if (same) {
-        r.text = w.undone + w.redone == 0 ? "Already at checkpoint '" + name + "'"
-                                          : "Restored checkpoint '" + name + "': " + plural(size_t(w.undone), "step", "steps") +
-                                                " undone, " + std::to_string(w.redone) + " redone. undo takes it back";
+        r.structured.set("parts_list_restored", w.list);
+        const bool steps = w.undone + w.redone > 0;
+        if (!steps && !w.list) r.text = "Already at checkpoint '" + name + "'";
+        else r.text = "Restored checkpoint '" + name + "': " + plural(size_t(w.undone), "step", "steps") + " undone, " +
+                      std::to_string(w.redone) + " redone." + (steps ? " undo takes the steps back." : "") +
+                      (w.list ? " Shading, folders and order of the Parts are back to the checkpoint too; undo does not bring "
+                                "those changes back." : "");
     } else {
         r.text = std::string("Could not restore checkpoint '") + name + "': " +
                  (w.offHistory ? "the scene could not be restored exactly" : "checkpoint no longer in undo history") + " (" +
@@ -397,7 +362,8 @@ Json historyToolList() {
         auto [props, required] = nameOnly("The checkpoint to go back (or forward) to.");
         tools.push(tool("checkpoint_restore",
                         "Put the scene back to a checkpoint by undoing (or redoing) the steps in between, in one go; undo takes "
-                        "the restore back. Steps undone stay redoable until the next edit. Fails, saying why, if the history "
+                        "those steps back. Shading, folders and order of the Parts go back too, but undo doesn't "
+                        "bring their changes back. Steps undone stay redoable until the next edit. Fails, saying why, if the history "
                         "was cleared since or the checkpoint's steps were dropped to save memory.",
                         props, required));
     }
