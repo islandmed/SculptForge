@@ -2371,6 +2371,38 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
     QuadMesh qm;
     std::vector<uint8_t> seam;
     size_t trisDone = 0;
+    // Small pieces with a map of their own are solved side by side, one thread each (a few hundred buttons cost 36 s one after
+    // another at 1M quads), in rounds with the bar and Cancel between them; the loop below takes their results in order. Inside a
+    // pool job the solver's own loops run inline in the same blocks, so each result is the one a solve alone gives.
+    constexpr float kLayeredBarShare = 0.85f; // of a piece's bar, for a layout that is checked after
+    struct Solved {
+        qr::FieldPieceResult fr;
+        bool ok = false, done = false;
+    };
+    std::vector<Solved> solved(parts.size());
+    const auto solveSmallFrom = [&](size_t first, float barFrom, float barTo) {
+        std::vector<size_t> small;
+        for (size_t j = first; j < parts.size(); ++j)
+            if (ownMap[j]) small.push_back(j);
+        if (small.size() < 2) return true;
+        std::atomic<bool> stop{false};
+        const size_t round = size_t(std::max(ThreadPool::shared().threads(), 1)) * 4;
+        for (size_t b = 0; b < small.size(); b += round) {
+            const size_t e = std::min(small.size(), b + round);
+            ThreadPool::shared().run(e - b, [&](size_t k) {
+                Solved& slot = solved[small[b + k]];
+                bool cancelled = false;
+                slot.ok = qr::remeshPieceV2(parts[small[b + k]], axis, budget[small[b + k]], opt, diag, guides,
+                                            [&](float) { return !stop.load(std::memory_order_relaxed); }, slot.fr, cancelled);
+                slot.done = !cancelled;
+            });
+            if (!report(barFrom + (barTo - barFrom) * float(e) / float(small.size()))) {
+                stop.store(true);
+                return false;
+            }
+        }
+        return true;
+    };
     for (size_t i = 0; i < parts.size(); ++i) {
         const float f0 = 0.03f + 0.9f * float(trisDone) / float(std::max<size_t>(totalTris, 1));
         const float f1 = 0.03f + 0.9f * float(trisDone + parts[i].T.size()) / float(std::max<size_t>(totalTris, 1));
@@ -2386,8 +2418,17 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             }
             passLast = f;
             shown = std::max(shown, passLo + (passHi - passLo) * std::clamp(f, 0.0f, 1.0f));
-            return report(f0 + (f1 - f0) * shown);
+            return report(std::max(lastReported, f0 + (f1 - f0) * shown)); // (small pieces solved ahead moved the bar past f0)
         };
+        if (ownMap[i] && !solved[i].done && opt.method == QRemeshMethod::V2) {
+            size_t smallTris = 0;
+            for (size_t j = i; j < parts.size(); ++j)
+                if (ownMap[j]) smallTris += parts[j].T.size();
+            if (!solveSmallFrom(i, f0, f0 + 0.9f * float(smallTris) / float(std::max<size_t>(totalTris, 1)))) {
+                error = "Quad Remesh cancelled";
+                return false;
+            }
+        }
         PieceResult r;
         double want = budget[i];
         bool doneByV2 = false;
@@ -2402,7 +2443,10 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             qr::PieceCheck check;
             bool cancelled = false;
             const bool checked = opt.layoutQuads == 0;
-            const bool ok = qr::remeshPieceLayered(parts[i], axis, want, opt, diag, guides, pieceReport, fr, cancelled, checked ? &check : nullptr);
+            // (a checked layout may be refused and the legacy method run after it: it keeps a share of the piece's bar to move in,
+            // else the bar stood at the piece's end for as long as that took: 47 s on a 1M head)
+            const std::function<bool(float)> layeredReport = [&](float f) { return pieceReport(checked ? kLayeredBarShare * f : f); };
+            const bool ok = qr::remeshPieceLayered(parts[i], axis, want, opt, diag, guides, layeredReport, fr, cancelled, checked ? &check : nullptr);
             if (cancelled) {
                 error = "Quad Remesh cancelled";
                 return false;
@@ -2427,9 +2471,13 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             qr::FieldPieceResult fr;
             bool cancelled = false;
             // (a refused layout: one map tears at this size, its three tries are skipped for the legacy method)
-            const bool ok = (opt.layoutQuads > 0 && !ownMap[i]) || !refused.mesh.quads.empty()
-                                ? false
-                                : qr::remeshPieceV2(parts[i], axis, want, opt, diag, guides, pieceReport, fr, cancelled);
+            bool ok = false;
+            if (solved[i].done) { // (a small piece, solved beside the others above)
+                ok = solved[i].ok;
+                fr = std::move(solved[i].fr);
+            } else if (!((opt.layoutQuads > 0 && !ownMap[i]) || !refused.mesh.quads.empty())) {
+                ok = qr::remeshPieceV2(parts[i], axis, want, opt, diag, guides, pieceReport, fr, cancelled);
+            }
             if (cancelled) {
                 error = "Quad Remesh cancelled";
                 return false;
