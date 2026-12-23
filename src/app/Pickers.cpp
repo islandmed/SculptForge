@@ -732,6 +732,17 @@ ImTextureID PickerUi::thumbnail(App& app, const BrushItem& item) {
     return ImTextureID(0);
 }
 
+// A list that was just opened (a picker, a palette bar drop-down) takes typing into its search box, not into the
+// shortcuts. Called right before the box. `opened` is false on touch, where it would raise the screen keyboard, and
+// for a list docked in a tray, where nothing was opened.
+static void focusListSearch(bool opened) {
+    if (opened && ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+}
+
+// Right after that box: Esc was pressed in it. The box takes that press for itself, so a drop-down closes itself
+// here (one Esc, as before); the pickers close on the key anyway.
+static bool searchEscaped() { return ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false); }
+
 void drawBrushGrid(App& app, GridMode mode) {
     State& s = st();
     const bool popup = mode == GridMode::Popup;
@@ -739,9 +750,12 @@ void drawBrushGrid(App& app, GridMode mode) {
     const std::vector<BrushItem> items = PickerUi::brushItems(app, true);
 
     if (!popup) {
+        const bool dropdown = app.dropdown_ == "brush";
+        focusListSearch(dropdown && !app.touchLayout());
         ImGui::SetNextItemWidth(-SortMenuWidth());
         ImGui::InputTextWithHint("##brushfilter", tr(ICON_LC_SEARCH "  Filter brushes"), paletteFilter,
                                  sizeof paletteFilter);
+        if (dropdown && searchEscaped()) app.dropdown_.clear(), ImGui::CloseCurrentPopup();
         ImGui::SameLine();
         SortMenu("brushsort", app.uiPrefs_.brushSort);
     }
@@ -1079,17 +1093,11 @@ void drawAlphaGrid(App& app, GridMode mode) {
     const float tile = pickerTilePx(app.uiScale_);
     const BrushAlpha& current = app.doc_.brushAlpha;
     static char filter[64] = "";
-    // Opened as a list (the picker, the palette bar's drop-down): typing goes to the search, not to the shortcuts.
-    // Not on touch, where it would raise the screen keyboard; not docked in a tray, where nothing was opened.
-    if ((mode == GridMode::Popup || app.dropdown_ == "alpha") && ImGui::IsWindowAppearing() && !app.touchLayout())
-        ImGui::SetKeyboardFocusHere();
+    const bool dropdown = app.dropdown_ == "alpha";
+    focusListSearch((mode == GridMode::Popup || dropdown) && !app.touchLayout());
     ImGui::SetNextItemWidth(mode == GridMode::Popup ? 200.0f * app.uiScale_ : -SortMenuWidth());
     ImGui::InputTextWithHint("##alphafilter", tr(ICON_LC_SEARCH "  Filter alphas"), filter, sizeof filter);
-    // One Esc still closes the list: the focused search box would otherwise take the first one for itself.
-    if (ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && app.dropdown_ == "alpha") {
-        app.dropdown_.clear();
-        ImGui::CloseCurrentPopup();
-    }
+    if (dropdown && searchEscaped()) app.dropdown_.clear(), ImGui::CloseCurrentPopup();
     ImGui::SameLine();
     SortMenu("alphasort", app.uiPrefs_.alphaSort);
 
@@ -1486,8 +1494,11 @@ void drawMaterialGrid(App& app, GridMode mode) {
     const int active = PickerUi::shownMaterial(app);
     static char filter[64] = "";
     if (ImGui::IsWindowAppearing()) filter[0] = '\0'; // a search left over from last time would hide the list
+    const bool dropdown = app.dropdown_ == "material";
+    focusListSearch((popup || dropdown) && !app.touchLayout());
     ImGui::SetNextItemWidth(popup ? 200.0f * app.uiScale_ : -SortMenuWidth());
     ImGui::InputTextWithHint("##matfilter", tr(ICON_LC_SEARCH "  Search looks"), filter, sizeof filter);
+    if (dropdown && searchEscaped()) app.dropdown_.clear(), ImGui::CloseCurrentPopup();
     ImGui::SameLine();
     SortMenu("materialsort", app.uiPrefs_.materialSort, false);
     const std::string f = helpsearch::lowerUtf8(filter);
