@@ -15,6 +15,8 @@ expect_text needs your own AI provider
 expect_not "Write a script for me...##wizard.open"
 shot wizard_no_provider
 click "Set up a provider##wizard"
+wait 0.5
+shot wizard_set_up_provider # the Provider menu in view, not the top of the AI section
 click "##provider"
 click "Ollama (this computer)"
 key escape

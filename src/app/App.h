@@ -1102,6 +1102,7 @@ private:
     std::shared_ptr<struct ScriptWizardUi> wizard_;
     std::string scriptStub_; // UI tests (script_stub): the reply, instead of any provider
     float scriptStubSeconds_ = 0; // (and it answers after this long)
+    double revealAiProvider_ = -10.0; // ImGui time: the wizard asked for Preferences > AI > Provider
     bool scriptWizardOffered();
     void openScriptWizard();
     void drawScriptWizardEntry();

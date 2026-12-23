@@ -424,11 +424,28 @@ std::string systemPrompt(bool compact) {
         "- Short and readable, with a comment or two.\n\n"
         "Answer with one or two plain sentences saying what the script does, then the whole script in one ```python block. "
         "When asked for a change, send the whole script again.\n\n"
+        "Example (Y is up; a new sphere has radius 1; x,y,z values are text):\n"
+        "import sculptforge as sf  # always the first line\n"
+        "doc = sf.document()\n"
+        "sf.run('part_append', type='sphere', size=0.7, at_origin=True, name='Head')  # a new Part, now the active one\n"
+        "sf.run('transform', translate='0,1.5,0')  # moves the active Part\n"
+        "sf.run('paint_fill', color='#ff8800')\n"
+        "part_append's size is relative to the largest Part. new_sphere and new_plane replace the whole scene: only when "
+        "asked to start over.\n\n"
         "Commands:\n";
+    // A local model's context is small (Ollama's default is 4096 tokens, reply included): the modelling commands only.
+    static const std::set<std::string> kLocal = {
+        "new_sphere", "new_plane", "part_append", "part_list", "part_select", "part_duplicate", "part_delete", "part_rename",
+        "part_visibility", "part_mirror_copy", "part_merge_visible", "part_array", "boolean_parts", "transform",
+        "center_on_origin", "drop_to_floor", "remesh", "subdivide", "decimate", "close_holes", "mirror_and_weld", "solidify",
+        "extract", "deform_smooth", "deform_balloon", "deform_bend", "deform_twist", "deform_taper", "deform_scale",
+        "deform_flatten", "noise_apply", "mask_clear", "mask_all", "mask_invert", "mask_blur", "mask_by_facing",
+        "mask_by_noise", "show_all", "paint_fill", "paint_gradient", "paint_clear", "mesh_info"};
     const CommandRegistry builtin; // never the app's: no plugin's or user's names
     for (const Command& c : builtin.all()) {
         if (c.name.rfind("ui_", 0) == 0 || c.name.rfind("plugin_", 0) == 0 || c.name.rfind("pack_", 0) == 0 || c.name == "ai_features")
             continue;
+        if (compact && !kLocal.count(c.name)) continue;
         p += c.name + "(";
         for (size_t i = 0; i < c.params.size(); ++i) p += (i ? ", " : "") + c.params[i].name;
         p += ")";
@@ -455,7 +472,10 @@ std::string requestBody(const AiSettings& s, const std::vector<ChatMessage>& his
         sys.set("content", system);
         messages.push(sys);
     }
-    for (const ChatMessage& m : history) {
+    // Local: the last exchange and the new words (the script on show travels with a change anyway).
+    const size_t from = preset && preset->local && history.size() > 3 ? history.size() - 3 : 0;
+    for (size_t i = from; i < history.size(); ++i) {
+        const ChatMessage& m = history[i];
         Json msg = Json::object();
         msg.set("role", m.role == ChatMessage::Role::User ? "user" : "assistant");
         msg.set("content", m.text);
@@ -503,6 +523,12 @@ Reply splitReply(const std::string& full) {
         return r;
     }
     r.code = visible(text.substr(first + 1, end - first), &r.hadHidden);
+    // A small model often leaves the two setup lines out: they are added where the artist reads them.
+    const bool usesDoc = r.code.find("doc.") != std::string::npos && r.code.find("doc =") == std::string::npos &&
+                         r.code.find("doc=") == std::string::npos;
+    if (usesDoc) r.code = "doc = sf.document()\n" + r.code;
+    if ((usesDoc || r.code.find("sf.") != std::string::npos) && r.code.find("import sculptforge") == std::string::npos)
+        r.code = "import sculptforge as sf\n" + r.code;
     const size_t after = text.find('\n', end + 1);
     std::string words = trimmed(text.substr(0, fence));
     if (after != std::string::npos) words += "\n" + trimmed(text.substr(after));
@@ -553,7 +579,9 @@ Reply request(const AiSettings& s, const std::vector<ChatMessage>& history) {
     HttpResponse http;
     {
         const NoRedirects direct; // the key and the words go to the address shown, nowhere else
-        http = httpPostJson(requestUrl(s), requestHeaders(s), body, 180);
+        // A model on a CPU can take minutes to write one script; the window has a Cancel.
+        const ProviderPreset* preset = findProviderPreset(providerId(s));
+        http = httpPostJson(requestUrl(s), requestHeaders(s), body, preset && preset->local ? 600 : 180);
     }
     if (!http.error.empty()) r.error = "Couldn't reach the AI provider: " + http.error;
     else r = parseReply(s, http.status, http.body);

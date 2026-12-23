@@ -250,7 +250,34 @@ TEST(script_wizard_prompt_holds_the_words_and_nothing_else) {
     // The system prompt takes no scene and no registry from outside: the same for any history.
     CHECK(wiz::systemPrompt(true) == wiz::systemPrompt(true));
     CHECK(wiz::systemPrompt(true).size() < wiz::systemPrompt(false).size());
-    CHECK(wiz::systemPrompt(true).size() < 24000); // a small local model's context
+    // Ollama's default context is 4096 tokens (about 4 characters each), and the reply has to fit in it too.
+    CHECK(wiz::systemPrompt(true).size() < 8000);
+    for (const char* name : {"\nnew_sphere(", "\npart_append(", "\ntransform(", "\npaint_fill("})
+        CHECK(wiz::systemPrompt(true).find(name) != std::string::npos);
+}
+
+TEST(script_wizard_adds_the_setup_lines_a_model_left_out) {
+    CHECK(wiz::splitReply("```python\nsf.run('remesh')\n```").code == "import sculptforge as sf\nsf.run('remesh')\n");
+    CHECK(wiz::splitReply("```python\ndoc.active_part = 0\n```").code ==
+          "import sculptforge as sf\ndoc = sf.document()\ndoc.active_part = 0\n");
+    const std::string whole = "import sculptforge as sf\ndoc = sf.document()\nprint(doc.parts)\n";
+    CHECK(wiz::splitReply("```python\n" + whole + "```").code == whole);
+    CHECK(wiz::splitReply("```python\nprint(1)\n```").code == "print(1)\n");
+}
+
+TEST(script_wizard_a_local_model_gets_the_last_exchange_only) {
+    std::vector<ai::ChatMessage> history = {{ai::ChatMessage::Role::User, "first words", ""},
+                                            {ai::ChatMessage::Role::Assistant, "first answer", ""},
+                                            {ai::ChatMessage::Role::User, "second words", ""},
+                                            {ai::ChatMessage::Role::Assistant, "second answer", ""},
+                                            {ai::ChatMessage::Role::User, "third words", ""}};
+    const std::string local = wiz::requestBody(ollama(), history);
+    CHECK(local.find("first words") == std::string::npos && local.find("first answer") == std::string::npos);
+    CHECK(local.find("second words") != std::string::npos && local.find("second answer") != std::string::npos);
+    CHECK(local.find("third words") != std::string::npos);
+    ai::AiSettings cloud = ai::withPreset(ai::AiSettings{}, "openai");
+    cloud.model = "some-model";
+    CHECK(wiz::requestBody(cloud, history).find("first words") != std::string::npos);
 }
 
 TEST(script_wizard_needs_the_artists_own_provider) {

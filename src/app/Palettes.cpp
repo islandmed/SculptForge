@@ -1232,6 +1232,8 @@ void App::drawPalette_Preferences() {
         drawAiPrefs(); // the switch (PanelAi.cpp)
         if (ai::aiAvailable()) drawAiStudioPrefs(); // what the studio's policy manages, the studio sign-in, the audit log (PanelAi.cpp)
         if (ai::aiEnabled()) {
+            // "Set up a provider" (the script wizard): here, not at the section's header far above.
+            if (ImGui::GetTime() - revealAiProvider_ < 0.3) ImGui::SetScrollHereY(0.1f);
             ImGui::SeparatorText(tr("Provider"));
             drawAiSettings(); // the brush provider: presets, endpoint, key (keychain)
             ImGui::Spacing();

@@ -105,7 +105,7 @@ void App::drawScriptWizardEntry() {
                      "Describe it in plain words; your AI provider writes a Python script that you read, then run.", "File > Script");
     } else {
         dim(tr("\"Write a script for me\" needs your own AI provider (a key, or a model on this computer)."));
-        if (ImGui::Button(tr("Set up a provider##wizard"), ImVec2(-1, 0))) openPreferencesSection("preferences.ai");
+        if (ImGui::Button(tr("Set up a provider##wizard"), ImVec2(-1, 0))) openPreferencesSection("preferences.ai"), revealAiProvider_ = ImGui::GetTime();
     }
 }
 
@@ -164,7 +164,7 @@ void App::drawScriptWizard() {
     }
     if (!wiz::providerReady(aiSettings_)) {
         dim(tr("\"Write a script for me\" needs your own AI provider (a key, or a model on this computer)."));
-        if (ImGui::Button(tr("Set up a provider##wizard.window"), ImVec2(-1, 0))) openPreferencesSection("preferences.ai");
+        if (ImGui::Button(tr("Set up a provider##wizard.window"), ImVec2(-1, 0))) openPreferencesSection("preferences.ai"), revealAiProvider_ = ImGui::GetTime();
         ImGui::End();
         return;
     }
@@ -249,7 +249,10 @@ void App::drawScriptWizard() {
             if (ui::AccentButton(tr("Run##wizard"), ImVec2(-1, 0)) && w.gate.press(code, warned, py.wizardAcked())) run = code;
         } else {
             ImGui::TextWrapped("%s", tr("This runs code on your computer."));
-            for (const wiz::Warning& warning : w.found) ImGui::BulletText("%s", warningText(warning).c_str());
+            for (const wiz::Warning& warning : w.found) {
+                ImGui::Bullet();
+                ImGui::TextWrapped("%s", warningText(warning).c_str()); // (BulletText doesn't wrap)
+            }
             const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
             if (ui::AccentButton(tr("Yes, run it##wizard"), ImVec2(half, 0)) && w.gate.confirm(code)) {
                 run = w.gate.pending;

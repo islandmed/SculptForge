@@ -36,13 +36,15 @@ It needs your own provider in **Edit > Preferences > AI > Provider**: a key, or 
 Studio), which works offline. The free provider isn't used for scripts. The window names the server it sends to; a server
 on someone else's computer asks before the first request. Only your words, the model's earlier replies, SculptForge's
 own script reference and, when you ask for a change, the script shown (if you edited it) are sent: nothing is read from
-your files, mesh or scene. A small local model needs a context of
-about 8,000 tokens or more.
+your files, mesh or scene. A local model gets a shorter command list and only your last exchange, so it fits a 4,096
+token context; if it answers that the request is too long, give it a bigger one (Ollama: `OLLAMA_CONTEXT_LENGTH`).
 
 **Nothing runs on its own.** Read the script (you can edit it), then press **Run** and confirm, or **Save to Scripts**
 under a new name. The model's description is its own words, not a check. SculptForge lists what it notices a script
 reaching for (files, the network, other programs); it can miss things, so no list doesn't mean the script is harmless. A
 script with warnings asks every time you run it. Desktop only.
+
+A changed script is the whole script again: if you already ran the first one, undo that before you run the new one.
 
 **Cancel** stops waiting for an answer. **Ask for a change** replaces the script shown; **Back to the previous script**
 brings it back, your edits included, also after **Start over**.
