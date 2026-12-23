@@ -395,8 +395,50 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             if (passes[j].valid) ks.push_back(&passes[j].k);
         const float kexp = ks.empty() ? 1.0f : std::exp2(2.0f * std::clamp(ks.front()->focal, -1.0f, 1.0f)); // (one brush)
         if (ks.empty()) continue;
+        // Four vertices at once through the group's dabs, each with the bits of the loop below (PlaneKernel::carry4): the brushes
+        // and settings wide4() names, every dab of the group.
+        bool wide = wideKernel;
+        for (const PlaneKernel* k : ks) wide = wide && k->wide4();
+        std::atomic<size_t> tookWide{0};
+#ifdef SF_KERNEL_WIDE4
+        std::vector<PlaneKernel::Wide> ws;
+        if (wide)
+            for (const PlaneKernel* k : ks) ws.push_back(k->wide());
+#endif
         poolFor(n, [&](size_t b, size_t e) {
-            for (size_t i = b; i < e; ++i) {
+            size_t i = b;
+#ifdef SF_KERNEL_WIDE4
+            if (wide) {
+                for (; i + 4 <= e; i += 4) {
+                    const glm::vec3* xs[4];
+                    const glm::vec3* ns[4];
+                    for (size_t j = 0; j < 4; ++j) xs[j] = &pos[g.verts[i + j]], ns[j] = &normals[g.verts[i + j]];
+                    const PlaneKernel::V4 X0 = PlaneKernel::load4(xs), N = PlaneKernel::load4(ns);
+                    PlaneKernel::V4 X = X0, t1, t2, D;
+                    PlaneKernel::tangents4(N, t1, t2);
+                    PlaneKernel::I4 reached = {0, 0, 0, 0};
+                    for (const PlaneKernel::Wide& w : ws) {
+                        const PlaneKernel::I4 outside = PlaneKernel::carry4(w, X, t1, t2, D);
+                        X = PlaneKernel::pick4(outside, X, PlaneKernel::V4{X.x + D.x, X.y + D.y, X.z + D.z});
+                        reached |= ~outside;
+                    }
+                    const PlaneKernel::V4 nn = PlaneKernel::normal4(t1, t2, N);
+                    for (size_t j = 0; j < 4; ++j) {
+                        const uint32_t v = g.verts[i + j];
+                        scratch_[i + j] = glm::vec3(X.x[j], X.y[j], X.z[j]) - *xs[j];
+                        givenInfluence_[i + j] = reached[j] ? 1.0f : 0.0f;
+                        if (!reached[j]) continue;
+                        if (curvatureStamp_[v] != stamp) {
+                            curvatureStamp_[v] = stamp;
+                            curvature_[v] = kKeepCurvature;
+                        }
+                        normals[v] = glm::vec3(nn.x[j], nn.y[j], nn.z[j]);
+                    }
+                }
+                tookWide.fetch_add(i - b, std::memory_order_relaxed);
+            }
+#endif
+            for (; i < e; ++i) {
                 const uint32_t v = g.verts[i];
                 const glm::vec3 x0 = pos[v];
                 glm::vec3 x = x0, t1, t2;
@@ -420,6 +462,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
                 if (reached) normals[v] = PlaneKernel::carriedNormal(t1, t2, normals[v]);
             }
         }, 2048);
+        wideVertices += tookWide.load();
         timings.offsetMs += lapMs(stage);
         displaceAll(mesh, g.verts, scratch_, false, givenInfluence_.data());
         timings.applyMs += lapMs(stage);
