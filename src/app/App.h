@@ -1294,6 +1294,7 @@ private:
     bool maskSelectMouseDown(float x, float y, SDL_Keymod mod); // true if it took the click
     void maskSelectMouseUp();
     bool ctrlAlone() const;           // the Ctrl key itself (Blender keys turn it into the invert), without Alt or Shift
+    bool maskCtrlPress_ = false;      // ctrlAlone() at the press of a mask shape: Ctrl is often let go before the button
     void noteMaskCleared(bool wasMasked);
     bool blenderMaskMouseDown(float x, float y);
     void maskClickRelease(); // Ctrl+click on the model without dragging: blur the mask (Ctrl+Alt: sharpen)

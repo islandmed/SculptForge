@@ -183,6 +183,7 @@ void App::noteMaskCleared(bool wasMasked) {
 // that covers nothing clears the mask, and Ctrl+click inverts. (With nothing masked it zooms, as before.)
 bool App::blenderMaskMouseDown(float x, float y) {
     if (!blenderStyle() || !ctrlAlone() || previewLod_ >= 0 || !anyMasked(doc_.mesh)) return false;
+    maskCtrlPress_ = true;
     if (maskShape_ != SelectShape::Pen) {
         beginSelection(x, y, SelectTarget::Mask, maskShape_);
     } else {
@@ -200,13 +201,15 @@ bool App::maskSelectMouseDown(float x, float y, SDL_Keymod mod) {
     if (!ctrl || (mod & SDL_KMOD_SHIFT) || maskShape_ == SelectShape::Pen || previewLod_ >= 0) return false;
     // Ctrl+drag a gizmo handle copies (gizmoMouseDown), whichever stroke mode is picked: the handle comes before the shape.
     if (gizmoActive() && gizmoHandleAt(x, y) != GizmoHandle::None) return false;
+    maskCtrlPress_ = ctrlAlone();
     beginSelection(x, y, SelectTarget::Mask, maskShape_);
     return true;
 }
 
 void App::maskSelectMouseUp() {
     // Blender keys turn Ctrl into Alt (invert): a Ctrl shape unmasks only with the Mask brush, as its Ctrl stroke does.
-    const bool alt = blenderStyle() && ctrlAlone() ? maskBrushActive() : (inputMods() & SDL_KMOD_ALT) != 0;
+    const bool blenderCtrl = blenderStyle() && maskCtrlPress_;
+    const bool alt = blenderCtrl ? maskBrushActive() : (inputMods() & SDL_KMOD_ALT) != 0;
     if (!selectMoved_) {
         // A click on the background inverts the mask, as with MaskPen; on the model it blurs the mask (Alt:
         // sharpens it), as with MaskPen and whichever mask brush is picked (#51).
@@ -221,7 +224,9 @@ void App::maskSelectMouseUp() {
         return;
     }
     const bool wasMasked = anyMasked(doc_.mesh);
-    runSelection("mask_rect", "mask_lasso", maskShapeArgs(alt));
+    Args args = maskShapeArgs(alt);
+    if (blenderCtrl) args["clear_outside"] = true; // (also when it unmasks: a shape that covers nothing clears)
+    runSelection("mask_rect", "mask_lasso", std::move(args));
     noteMaskCleared(wasMasked);
 }
 

@@ -61,6 +61,24 @@ wait 0.3
 expect_value masked < $all
 expect_value masked > 0
 key ctrl+z
+# The same with Ctrl let go before the button: it still unmasks, and a shape over nothing still clears.
+action mask.rect
+hold ctrl
+drag_path -0.18 0.2 0.5 0.5 keep
+hold none
+release
+wait 0.3
+expect_value masked < $all
+expect_value masked > 0
+key ctrl+z
+hold ctrl
+drag_path -0.18 0.2 -0.06 0.35 keep
+hold none
+release
+wait 0.3
+expect_value masked == 0
+key ctrl+z
+action mask.pen
 key m
 # Without it, Ctrl+click beside the model inverts, as the background gestures say.
 hold ctrl
