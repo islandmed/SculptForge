@@ -52,8 +52,8 @@ struct PlaneKernel {
         const float nlen = glm::length(areaNormal);
         areaNormal = nlen > 1e-12f ? areaNormal / nlen : -viewDir;
     }
-    // The kernel of one dab with that frame: strength x pressure, the sign, the stroke's direction. The dab-by-dab path, the fused
-    // batches and anything that shows a dab before it is solved make theirs here, so they are one formula.
+    // The kernel of one dab with that frame: strength x pressure, the sign, the stroke's direction. The dab-by-dab path and the fused
+    // batches make theirs here, so they are one formula.
     static PlaneKernel forDab(BrushType type, const DabParams& p, const glm::vec3& areaNormal, const glm::vec3& areaCenter) {
         PlaneKernel k;
         k.type = type;
