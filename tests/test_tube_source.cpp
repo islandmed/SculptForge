@@ -559,14 +559,14 @@ TEST(tube_source_invariant_an_idle_refresh_does_not_read_the_mesh) {
     CommandRegistry reg;
     addTube(doc, reg, "0,0,0 1,1,0 2,0,0", "T");
     CHECK(reg.execute(doc, "tube_bake").ok);
-    CHECK_EQ(tubeSourceRefresh(doc), 0);
+    CHECK(tubeSourceRefresh(doc) == 0);
     doc.mesh.positions[0] += vec3(0.0f, 0.2f, 0.0f); // (no history step: an idle frame does not look)
     const std::vector<vec3> edited = doc.mesh.positions;
-    CHECK_EQ(tubeSourceRefresh(doc), 0);
+    CHECK(tubeSourceRefresh(doc) == 0);
     CHECK(doc.mesh.tubeSource.follow);
     const int curve = doc.partIndex(doc.mesh.tubeSource.curve);
     doc.partMesh(curve).tube.points[1].position.y += 0.5f; // (the curve changed: looked at before any sweep)
-    CHECK_EQ(tubeSourceRefresh(doc), 0);
+    CHECK(tubeSourceRefresh(doc) == 0);
     CHECK(!doc.mesh.tubeSource.follow);
     CHECK(doc.mesh.positions == edited);
 }
