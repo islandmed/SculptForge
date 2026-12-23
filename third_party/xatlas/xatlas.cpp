@@ -5434,6 +5434,8 @@ struct ClusteredCharts
 			fillHoles(m_data.options.maxCost * 0.5f);
 #if XA_MERGE_CHARTS
 			mergeCharts();
+			if (aborted())
+				return; // SculptForge
 #endif
 			if (++iteration == m_data.options.maxIterations)
 				break;

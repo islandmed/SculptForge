@@ -48,6 +48,25 @@ TEST(auto_uv_reports_stages_and_never_goes_back) {
     }
 }
 
+// Loose pieces are unwrapped side by side, each at its own stage: what is shown still only moves forward.
+TEST(auto_uv_stages_of_loose_pieces_never_go_back) {
+    Mesh m = roughSphere();
+    const Mesh small = makeIcosphere(3, 0.5f);
+    const uint32_t base = uint32_t(m.positions.size());
+    for (const glm::vec3& p : small.positions) m.positions.push_back(p + glm::vec3(3.0f, 0.0f, 0.0f));
+    for (const glm::uvec3& t : small.triangles) m.triangles.push_back(t + glm::uvec3(base));
+    std::atomic<AutoUvStage> stage{AutoUvStage::Reading};
+    AutoUvStage last = AutoUvStage::Reading;
+    AutoUvResult r;
+    std::string error;
+    CHECK(computeAutoUv(m.positions, m.triangles, 1024, r, error, [&](float) {
+        CHECK(stage.load() >= last);
+        last = stage.load();
+        return true;
+    }, {}, kAutoUvTimeLimit, &stage));
+    CHECK(last == AutoUvStage::Packing);
+}
+
 TEST(auto_uv_cancels_in_every_stage) {
     const Mesh m = roughSphere();
     for (AutoUvStage at : {AutoUvStage::Reading, AutoUvStage::Cutting, AutoUvStage::Growing, AutoUvStage::Merging,

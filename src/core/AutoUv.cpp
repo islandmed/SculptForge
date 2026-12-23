@@ -28,28 +28,30 @@ public:
     using Clock = std::chrono::steady_clock;
 
     Watch(const AutoUvProgress& progress, double timeLimit, std::atomic<AutoUvStage>* stageOut)
-        : progress_(progress), control_(currentOpControl()), limit_(timeLimit), start_(Clock::now()), out_(stageOut) {}
+        : progress_(progress), control_(currentOpControl()), limit_(timeLimit >= 0.0 ? timeLimit : kAutoUvTimeLimit), start_(Clock::now()), out_(stageOut) {}
 
     // True to go on. `done` of `total` is how far `stage` is (total 0: not known).
     bool check(AutoUvStage stage, uint32_t done = 0, uint32_t total = 0) {
         if (stopped_.load(std::memory_order_relaxed)) return false;
         const double now = std::chrono::duration<double>(Clock::now() - start_).count();
         const bool late = limit_ > 0.0 && now > limit_;
-        // (a new stage is told at once; else ten times a second is plenty)
-        if (!late && int(stage) == stage_.load(std::memory_order_relaxed) && now < next_.load(std::memory_order_relaxed)) return true;
+        // (a new stage is told at once; else ten times a second is plenty. Loose pieces are unwrapped side by side and
+        // keeping quads whole packs again, so an earlier stage can ask after a later one: the stage shown never goes back)
+        if (!late && int(stage) <= stage_.load(std::memory_order_relaxed) && now < next_.load(std::memory_order_relaxed)) return true;
         const std::lock_guard lock(mutex_);
         if (stopped_) return false;
-        stage_ = int(stage);
+        stage_ = std::max(stage_.load(), int(stage));
+        const AutoUvStage shown = AutoUvStage(stage_.load());
         next_ = now + 0.1;
         // Rough share of the time each stage takes.
         static constexpr float kFrom[] = {0.0f, 0.02f, 0.45f, 0.6f, 0.65f, 0.85f, 0.95f, 1.0f};
         const float part = total > 0 ? std::clamp(float(done) / float(total), 0.0f, 1.0f) : 0.0f;
         fraction_ = std::max(fraction_, kFrom[int(stage)] + part * (kFrom[int(stage) + 1] - kFrom[int(stage)]));
-        if (out_) out_->store(stage);
+        if (out_) out_->store(shown);
         bool go = !progress_ || progress_(fraction_);
         if (control_) {
             const OpControlScope scope(control_); // (this may be a worker thread)
-            opProgress(0.95f * fraction_, std::string("Auto UV: ") + autoUvStageName(stage));
+            opProgress(0.95f * fraction_, std::string("Auto UV: ") + autoUvStageName(shown));
             if (opCancelled()) go = false;
         }
         if (go && late) timedOut_ = true, go = false;
@@ -417,10 +419,10 @@ bool computeAutoUv(const std::vector<glm::vec3>& meshPositions, const std::vecto
     }
     std::vector<glm::vec3> scaledPositions;
     const std::vector<glm::vec3>& positions = xatlasPositions(meshPositions, scaledPositions);
+    Watch watch(progress, timeLimit, stage); // (before the atlas, which points at it: destroyed after it)
     std::unique_ptr<xatlas::Atlas, void (*)(xatlas::Atlas*)> atlas(xatlas::Create(), xatlas::Destroy);
     const bool quads = quadMates.size() == triangles.size() &&
                        std::any_of(quadMates.begin(), quadMates.end(), [](uint32_t u) { return u != kNoMate; });
-    Watch watch(progress, timeLimit, stage);
     if (!watch.check(AutoUvStage::Reading)) return watch.fail(out, error);
     attach(atlas.get(), watch);
     xatlas::MeshDecl decl;
