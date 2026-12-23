@@ -209,8 +209,10 @@ void fusedGroupsMatchExact(int dabs, int batch, std::initializer_list<BrushType>
 }
 
 // One dab of a group beside the model, at its outline: its sphere holds a dozen vertices where the group's other dabs hold
-// hundreds of thousands. Dab by dab it moves those few; in the group it has to as well. (The group's sample had one vertex in
-// 40 or so: such a dab found none of them in its sphere and was left out, or took its plane from one or two.)
+// hundreds of thousands. What this shows: a tiny dab in a group breaks nothing (the group's other dabs come out as dab by
+// dab, and the tiny one's few vertices too). It does NOT show that the tiny dab gets its own plane right: its vertices sit
+// at the rim of its sphere, where the falloff is nearly nothing, and barely move either way. (That needs a thin tip inside
+// the sphere, on a group above the sample's cap.)
 void fusedGroupWithADabAtTheOutline(std::initializer_list<BrushType> types) {
     const Mesh model = roughHead();
     const int dabs = 17, batch = 8, outline = 5; // (the 6th dab: inside the first group, dabs before and after it)
@@ -267,7 +269,7 @@ void fusedGroupWithADabAtTheOutline(std::initializer_list<BrushType> types) {
 
 } // namespace
 
-TEST(adaptive_dabs_fused_group_with_a_dab_at_the_outline_matches_exact) { fusedGroupWithADabAtTheOutline({BrushType::Standard, BrushType::Clay}); }
+TEST(adaptive_dabs_fused_group_with_a_tiny_dab_at_the_outline_breaks_nothing) { fusedGroupWithADabAtTheOutline({BrushType::Standard, BrushType::Clay}); }
 TEST(adaptive_dabs_fused_groups_of_8_match_exact_on_a_rough_model) { fusedGroupsMatchExact(17, 8, {BrushType::Standard, BrushType::Clay}); }
 TEST(adaptive_dabs_fused_groups_of_16_match_exact_on_a_rough_model) { fusedGroupsMatchExact(33, 16, {BrushType::Standard, BrushType::Clay}); }
 TEST(nightly_adaptive_dabs_fused_groups_of_32_and_64_match_exact_on_a_rough_model) {
