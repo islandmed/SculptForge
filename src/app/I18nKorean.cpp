@@ -4125,7 +4125,7 @@ constexpr Entry kKorean[] = {
     {"Stop when the cap stops reporting",
      "캡이 보고를 멈추면 정지"},
     {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
-     "일부 구형 모델은 캡을 놓았다는 신호를 보내지 않아 뷰가 마지막 속도로 계속 움직입니다. 켜기: 3분의 1초 동안 전혀 변하지 않은 캡은 놓은 것으로 봅니다. 끄기: 마지막 보고를 계속 믿습니다."},
+     "일부 구형 모델은 캡을 놓았다는 신호를 보내지 않아 뷰가 마지막 속도로 계속 움직입니다. 켜기: 3분의 1초 동안 전혀 변하지 않은 캡은 놓은 것으로 봅니다. 끄기: 마지막 보고를 계속 사용합니다."},
     {"Hold during strokes", "스트로크 중 고정"},
     {"While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so a hand "
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",
