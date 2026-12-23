@@ -565,7 +565,8 @@ attestations, and **publish** re-checks them and adds them to `dist/`, so they a
 
 release.yml job **pypi** runs after the GitHub Release, for stable tags only, while the repository variable
 `PYPI_PUBLISH` is `true`: it re-checks the wheels against the recorded checksums and attestations
-(verify_staged.py), uploads to TestPyPI, installs from there in a clean venv and runs a sphere, then uploads to PyPI.
+(verify_staged.py), uploads to TestPyPI, installs from there in a clean venv and runs a sphere, removes TestPyPI's `*.publish.attestation` files
+(the upload action refuses to start beside them), then uploads to PyPI.
 Trusted Publishing: no token anywhere; the job is in the GitHub Environment `pypi` (deployment: tags `v*` only) and
 reads no secret (check_workflows.py). Versions are the app's; a version on PyPI can never be replaced, only yanked
 (pypi.org > project > Manage > Releases): fix forward in the next point release.
