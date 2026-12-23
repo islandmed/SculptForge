@@ -84,7 +84,7 @@ TEST(kernel_four_at_once_invariant_the_bits_of_one_by_one) {
 
 // The same for a group of waiting dabs solved in one pass (Fast Big Brushes): every vertex goes through all the group's dabs,
 // four vertices at once or one by one, to the same bits. 17 dabs in groups of 8: the first alone, two full groups.
-TEST(kernel_four_at_once_in_a_group_has_the_bits_of_one_by_one) {
+TEST(kernel_four_at_once_in_a_group_invariant_the_bits_of_one_by_one) {
     const Mesh head = makeBenchHead(3'000'000);
     for (BrushType type : {BrushType::Standard, BrushType::Clay})
         for (bool invert : {false, true}) {
