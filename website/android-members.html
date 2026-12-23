@@ -61,6 +61,7 @@
     (function () { // the sign-in service sends you back here with ?e= when it can't hand out the download
       var why = { code: "That member code isn't active. Check it against your welcome mail; a code that was replaced stops working.",
                   busy: "Too many tries from this connection, or this code was used for 5 downloads today. Try again tomorrow, or reply to your welcome mail and we'll help.",
+                  wait: "Too many wrong codes from this connection. Wait 15 minutes, then copy the code from your welcome mail. Still stuck? Reply to that mail and we'll help.",
                   none: "The Android download isn't ready yet. Try again later.",
                   down: "The membership check isn't answering right now. Try again in a few minutes." };
       var e = new URLSearchParams(location.search).get("e"), p = document.getElementById("why");
