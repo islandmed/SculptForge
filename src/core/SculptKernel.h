@@ -249,6 +249,13 @@ struct PlaneKernel {
     }
     static F4 dot4(const V4& a, const V4& b) { return a.x * b.x + a.y * b.y + a.z * b.z; } // (as glm: (x + y) + z)
     static V4 cross4(const V4& a, const V4& b) { return {a.y * b.z - b.y * a.z, a.z * b.x - b.z * a.x, a.x * b.y - b.x * a.y}; } // (as glm)
+    static bool all4Set(I4 m) { // every one of the four is true (all bits set)
+#if defined(__SSE2__)
+        return _mm_movemask_ps((__m128)m) == 15;
+#else
+        return vminvq_u32((uint32x4_t)m) != 0;
+#endif
+    }
     static V4 pick4(I4 m, const V4& a, const V4& b) { return {m ? a.x : b.x, m ? a.y : b.y, m ? a.z : b.z}; }
     // One dab's constants for the four-at-once pass, made once a dab (a group puts every vertex through all its dabs).
     struct Wide {
@@ -293,6 +300,10 @@ struct PlaneKernel {
         const V4 o{X.x - w.C.x, X.y - w.C.y, X.z - w.C.z};
         const F4 dist2 = dot4(o, o);
         const I4 outside = dist2 >= w.r2;
+        if (all4Set(outside)) { // (as the one-by-one loop, which leaves a dab here: most of a group's dabs do not reach a given vertex)
+            D = {zero, zero, zero};
+            return outside;
+        }
         const F4 dist = root4(dist2);
         const F4 t = one - dist / w.r;
         const F4 g = t; // (focal == 0)

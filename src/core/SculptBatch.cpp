@@ -419,6 +419,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
                     PlaneKernel::I4 reached = {0, 0, 0, 0};
                     for (const PlaneKernel::Wide& w : ws) {
                         const PlaneKernel::I4 outside = PlaneKernel::carry4(w, X, t1, t2, D);
+                        if (PlaneKernel::all4Set(outside)) continue; // (none of the four is in this dab)
                         X = PlaneKernel::pick4(outside, X, PlaneKernel::V4{X.x + D.x, X.y + D.y, X.z + D.z});
                         reached |= ~outside;
                     }
