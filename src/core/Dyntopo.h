@@ -146,6 +146,9 @@ public:
     std::span<const uint32_t> recordedVertices() const { return recordedNow_; }
     // The stroke changed the mesh's topology (or recorded it).
     bool active() const { return mesh_ != nullptr; }
+    // The ends that cuts made on this surface are kept from stroke to stroke; another surface (a Part, a file) starts with none.
+    void forgetCutEnds() { cutEnds_.clear(); }
+    size_t cutEnds() const { return cutEnds_.size(); }
     // Keeps vertex slot v's stroke-start state in the stroke's undo record (the brush calls it before moving or
     // painting a vertex while the stroke remeshes; no-op when it is recorded already or nothing is remeshed).
     void recordStrokeStart(uint32_t v) {
@@ -365,8 +368,11 @@ private:
     std::vector<VertexHit> hits_;
     std::vector<uint32_t> freeV_, freeT_;
     std::vector<uint32_t> changedV_, changedT_, regionTris_, slivers_;
-    std::vector<glm::vec3> cutEnds_; // where the ends lie that cutNecks made, kept from stroke to stroke (followCutEnds)
-    const Mesh* cutEndsMesh_ = nullptr;
+    struct CutEnd {
+        glm::vec3 at;
+        uint32_t vertex;
+    };
+    std::vector<CutEnd> cutEnds_; // where the ends lie that cutNecks made, kept from stroke to stroke (followCutEnds)
     std::vector<uint32_t> mirrorTris_; // the triangles under the brush's mirror images (queryRegion)
     std::vector<uint8_t> changedVFlag_;
     std::vector<Edge> heap_;

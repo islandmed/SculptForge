@@ -459,6 +459,40 @@ TEST(dyn_neck_invariant_an_end_worn_down_after_the_cut_leaves_no_hair) {
             }
 }
 
+// The ends of a cut are remembered from stroke to stroke, on that surface only: another Part or another mesh starts with none.
+TEST(dyn_neck_invariant_cut_ends_are_kept_for_their_part_only) {
+    const auto cut = [](Document& d) {
+        for (int stroke = 0; stroke < 3; ++stroke) {
+            d.sculptor.beginStroke(d.mesh, "Smooth");
+            DabParams p;
+            p.viewDir = glm::vec3(0, 0, -1);
+            p.radius = 1.5f, p.strength = 1.0f, p.pressure = 1.0f;
+            for (int i = 0; i < 60; ++i) {
+                p.center = glm::vec3(0.0f, 0.15f * std::sin(0.35f * float(i)), 0.0f);
+                d.sculptor.dab(d.mesh, d.bvh, BrushType::Smooth, p, Symmetry{});
+            }
+            d.undo.push(d.sculptor.endStroke());
+        }
+        CHECK(measure(d.mesh).pieces == 2);
+        return d.sculptor.dynamicTopology().cutEnds();
+    };
+    Document d = makeDoc(cylinders({kMiddle}));
+    d.sculptor.dyntopo.enabled = true;
+    d.sculptor.dyntopo.detail = 0.74f;
+    CHECK(d.sculptor.dynamicTopology().cutEnds() == 0);
+    CHECK(cut(d) > 0);
+    d.addPart(cylinders({kMiddle}), "other");
+    CHECK(d.sculptor.dynamicTopology().cutEnds() == 0);
+    CHECK(cut(d) > 0);
+    d.selectPart(0);
+    CHECK(d.sculptor.dynamicTopology().cutEnds() == 0);
+    d.selectPart(1);
+    d.replaceActiveMesh(cylinders({kMiddle}));
+    CHECK(cut(d) > 0);
+    d.setMesh(cylinders({kMiddle}));
+    CHECK(d.sculptor.dynamicTopology().cutEnds() == 0);
+}
+
 // Detail somebody sculpted is no leftover: a claw (it tapers to its point) or a finger (as thick all along) thinner than an edge, touched
 // by Smooth with a big brush, is the same with the cut and without it, and one light tap leaves it whole.
 TEST(dyn_neck_invariant_a_thin_claw_and_a_thin_finger_stay_whole) {

@@ -6,6 +6,7 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -908,6 +909,11 @@ void DynamicTopology::compact() {
     for (size_t i = nv; i < before; ++i) m.removeLastVertexSlot();
     deadV_.resize(nv);
     freeV_.clear();
+    if (cutEnds_.empty()) return;
+    std::unordered_map<uint32_t, CutEnd*> ends; // (one end a vertex: followCutEnds)
+    for (CutEnd& e : cutEnds_) ends[e.vertex] = &e;
+    for (const auto& [from, to] : moved_)
+        if (const auto e = ends.find(from); e != ends.end()) e->second->vertex = to;
 }
 
 // ---------------------------------------------------------------------------
@@ -2106,32 +2112,66 @@ static bool longTriangle(const Mesh& m, uint32_t t) {
     return glm::length(glm::cross(a, b)) < 0.06f * longest2;
 }
 
-// The vertices the ends of earlier cuts are at now. They are known by place (numbers change with every stroke): the nearest vertex, within an
-// edge. One that is no longer there under the brush (Undo, another tool) is forgotten.
+// The vertices the ends of earlier cuts are at now. An end is known by its vertex (compact keeps the number up to date); where that one is
+// gone, it is the nearest one, within an edge of where it was. One that is no longer there under the brush (Undo, another
+// tool) is forgotten.
 std::unordered_set<uint32_t> DynamicTopology::followCutEnds() {
     std::unordered_set<uint32_t> at;
-    if (cutEndsMesh_ != mesh_) cutEnds_.clear();
-    cutEndsMesh_ = mesh_;
     if (cutEnds_.empty()) return at;
     const Mesh& m = *mesh_;
     auto under = [&](const glm::vec3& q) {
         if (glm::distance(q, center_) < radius_) return true;
         return std::any_of(mirrorSigns_.begin(), mirrorSigns_.end(), [&](const auto& s) { return glm::distance(q, s.point(center_)) < radius_; });
     };
-    std::vector<glm::vec3> kept, here;
-    for (const glm::vec3& q : cutEnds_) (under(q) ? here : kept).push_back(q);
-    if (here.empty()) return at;
-    std::vector<std::pair<float, uint32_t>> best(here.size(), {target_, kNone}); // (distance, vertex)
-    for (const std::vector<uint32_t>* tris : {&regionTris_, &mirrorTris_})
-        for (uint32_t t : *tris) {
-            if (t >= m.triangleCount() || deadT_[t]) continue;
-            for (int c = 0; c < 3; ++c) {
-                const uint32_t v = m.triangles[t][c];
-                for (size_t i = 0; i < here.size(); ++i) best[i] = std::min(best[i], {glm::distance(here[i], m.positions[v]), v});
+    std::vector<CutEnd> kept, lost;
+    for (const CutEnd& e : cutEnds_) {
+        if (!under(e.at)) kept.push_back(e);
+        else if (e.vertex < m.vertexCount() && !deadV_[e.vertex] && glm::distance(m.positions[e.vertex], e.at) < target_) {
+            if (at.insert(e.vertex).second) kept.push_back({m.positions[e.vertex], e.vertex});
+        } else if (std::none_of(lost.begin(), lost.end(), [&](const CutEnd& o) { return glm::distance(o.at, e.at) < 0.5f * target_; }))
+            lost.push_back(e); // (several of one end, closer than half an edge: one is enough)
+    }
+    if (!lost.empty()) {
+        // Cells of two edges; an end lies in each cell it reaches (at most 8), so a vertex looks into its own only. `marks`: which cells
+        // hold any, so that nearly every vertex is passed over at once.
+        glm::vec3 lo = lost[0].at, hi = lo;
+        for (const CutEnd& e : lost) lo = glm::min(lo, e.at), hi = glm::max(hi, e.at);
+        lo -= target_, hi += target_;
+        const float cells = 0.5f / target_;
+        auto key = [&](const glm::vec3& q) {
+            const glm::uvec3 c((q - lo) * cells);
+            return c.x * 73856093u ^ c.y * 19349663u ^ c.z * 83492791u;
+        };
+        std::array<uint8_t, 4096> marks{};
+        std::unordered_map<uint32_t, std::vector<uint32_t>> grid;
+        for (uint32_t i = 0; i < lost.size(); ++i)
+            for (int k = 0; k < 8; ++k) {
+                const glm::vec3 corner(k & 1 ? 1.0f : -1.0f, k & 2 ? 1.0f : -1.0f, k & 4 ? 1.0f : -1.0f);
+                const uint32_t cell = key(glm::max(lost[i].at + corner * target_, lo));
+                std::vector<uint32_t>& in = grid[cell];
+                if (in.empty() || in.back() != i) in.push_back(i);
+                marks[cell & 4095u] = 1;
             }
-        }
-    for (const auto& [d, v] : best)
-        if (v != kNone && at.insert(v).second) kept.push_back(m.positions[v]);
+        std::vector<std::pair<float, uint32_t>> best(lost.size(), {target_, kNone}); // (distance, vertex)
+        std::vector<uint8_t> looked(m.vertexCount(), 0);
+        for (const std::vector<uint32_t>* tris : {&regionTris_, &mirrorTris_})
+            for (uint32_t t : *tris) {
+                if (t >= m.triangleCount() || deadT_[t]) continue;
+                for (int c = 0; c < 3; ++c) {
+                    const uint32_t v = m.triangles[t][c];
+                    if (looked[v]) continue;
+                    looked[v] = 1;
+                    const glm::vec3 q = m.positions[v];
+                    if (q.x < lo.x || q.y < lo.y || q.z < lo.z || q.x > hi.x || q.y > hi.y || q.z > hi.z) continue;
+                    const uint32_t cell = key(q);
+                    if (!marks[cell & 4095u]) continue;
+                    if (const auto in = grid.find(cell); in != grid.end())
+                        for (uint32_t i : in->second) best[i] = std::min(best[i], {glm::distance(lost[i].at, q), v});
+                }
+            }
+        for (const auto& [d, v] : best)
+            if (v != kNone && at.insert(v).second) kept.push_back({m.positions[v], v});
+    }
     cutEnds_ = std::move(kept);
     return at;
 }
@@ -2637,7 +2677,11 @@ void DynamicTopology::cutNecks() {
         cut(*going);
     }
     // Hairs with a free end, on what earlier cuts left.
+    const auto t0 = std::chrono::steady_clock::now();
     const std::unordered_set<uint32_t> ends = followCutEnds();
+    if (trace() && !cutEnds_.empty())
+        std::printf("[neck] %zu of %zu cut ends followed in %.4f ms (%zu + %zu triangles)\n", ends.size(), cutEnds_.size(),
+                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(), regionTris_.size(), mirrorTris_.size());
     std::vector<uint32_t> work;
     for (const std::vector<uint32_t>* tris : {&regionTris_, &mirrorTris_})
         for (uint32_t t : *tris)
@@ -2669,7 +2713,7 @@ void DynamicTopology::cutNecks() {
     caps.erase(std::unique(caps.begin(), caps.end()), caps.end());
     caps.erase(std::remove_if(caps.begin(), caps.end(), [&](uint32_t v) { return deadV_[v] != 0; }), caps.end()); // (gone with a later cut)
     if (!caps.empty()) settleCaps(caps);
-    for (uint32_t v : caps) cutEnds_.push_back(m.positions[v]);
+    for (uint32_t v : caps) cutEnds_.push_back({m.positions[v], v});
     if (cutEnds_.size() > 256) cutEnds_.erase(cutEnds_.begin(), cutEnds_.end() - 256); // (the latest)
     for (size_t k = 0; k < mirrorSigns_.size(); ++k)
         for (uint32_t v : middles) {
