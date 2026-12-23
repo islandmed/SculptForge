@@ -25,6 +25,9 @@ namespace {
 std::vector<glm::vec3>* g_record = nullptr; // (diagnosis: the exact run's centres, replayed)
 const std::vector<glm::vec3>* g_replay = nullptr;
 bool g_pressure = false; // the pen's pressure on the size: the first dab full, the rest 0.62 to 0.85 of it, dab by dab
+int g_outline = -1;      // this dab is placed at g_outlineCentre (beside the model, its sphere holding a few vertices) instead
+glm::vec3 g_outlineCentre{0.0f};
+float pressureRadius(float radius, int i) { return i > 0 ? radius * (0.62f + 0.23f * float((i * 7) % 11) / 10.0f) : radius; }
 
 struct StrokeResult {
     Mesh mesh;
@@ -66,10 +69,14 @@ StrokeResult strokeOn(const Mesh& head, BrushType type, float radius, bool adapt
             p.center = hit.position;
             p.pickNormal = glm::normalize(hit.normal);
         }
+        if (i == g_outline) {
+            p.center = g_outlineCentre;
+            p.pickNormal = glm::vec3(0.0f);
+        }
         if (g_record) g_record->push_back(p.center);
         if (g_replay) p.center = (*g_replay)[size_t(i)];
         p.viewDir = p.pickDir = glm::vec3(0, 0, -1);
-        p.radius = g_pressure && i > 0 ? radius * (0.62f + 0.23f * float((i * 7) % 11) / 10.0f) : radius;
+        p.radius = g_pressure ? pressureRadius(radius, i) : radius;
         p.strength = strength;
         p.strokeDelta = glm::vec3(0.15f * radius, 0, 0);
         if (alpha) p.alpha = &stamp;
@@ -172,13 +179,17 @@ void fusedBatchesMatchExact(int dabs, bool bothSizes, size_t first, size_t count
 // its sphere, their normals nearly cancelling in the area normal), with the pen's pressure on the size, so the group's dabs are
 // smaller than the stroke's first. The same picks for both strokes (the exact one's, replayed), so only the fused pass differs.
 // (A group took its sample's density from the stroke's first dab: the smaller dabs' planes turned by 20 degrees.)
-void fusedGroupsMatchExact(int dabs, int batch, std::initializer_list<BrushType> types) {
+Mesh roughHead() {
     Mesh model = makeBenchHead(3'000'000);
     for (size_t v = 0; v < model.vertexCount(); ++v) { // roughness of a scan, about a hundredth of the brush
         const glm::vec3 x = model.positions[v] * 90.0f;
         model.positions[v] += model.normals[v] * (0.006f * std::sin(x.x + 1.7f * std::sin(x.y)) * std::cos(x.z + 1.3f * std::sin(x.x)));
     }
     model.recomputeAllNormals();
+    return model;
+}
+void fusedGroupsMatchExact(int dabs, int batch, std::initializer_list<BrushType> types) {
+    const Mesh model = roughHead();
     for (const BrushType type : types) {
         std::vector<glm::vec3> centres;
         g_pressure = true;
@@ -197,8 +208,66 @@ void fusedGroupsMatchExact(int dabs, int batch, std::initializer_list<BrushType>
     }
 }
 
+// One dab of a group beside the model, at its outline: its sphere holds a dozen vertices where the group's other dabs hold
+// hundreds of thousands. Dab by dab it moves those few; in the group it has to as well. (The group's sample had one vertex in
+// 40 or so: such a dab found none of them in its sphere and was left out, or took its plane from one or two.)
+void fusedGroupWithADabAtTheOutline(std::initializer_list<BrushType> types) {
+    const Mesh model = roughHead();
+    const int dabs = 17, batch = 8, outline = 5; // (the 6th dab: inside the first group, dabs before and after it)
+    const float radius = 1.2f, r = pressureRadius(radius, outline);
+    size_t top = 0;
+    for (size_t v = 0; v < model.vertexCount(); ++v)
+        if (model.positions[v].y > model.positions[top].y) top = v;
+    const glm::vec3 apex = model.positions[top];
+    const auto inside = [&](float up, std::vector<uint32_t>* which = nullptr) {
+        const glm::vec3 c = apex + glm::vec3(0.0f, up, 0.0f);
+        size_t n = 0;
+        for (size_t v = 0; v < model.vertexCount(); ++v) {
+            if (glm::length(model.positions[v] - c) > r) continue;
+            ++n;
+            if (which) which->push_back(uint32_t(v));
+        }
+        return n;
+    };
+    float lo = 0.0f, hi = r; // the sphere's centre this far above the model's top: at lo it holds more than 12 vertices, at hi 12 or fewer
+    for (int i = 0; i < 40; ++i) {
+        const float mid = 0.5f * (lo + hi);
+        (inside(mid) > 12 ? lo : hi) = mid;
+    }
+    std::vector<uint32_t> few;
+    inside(hi, &few);
+    CHECK(few.size() >= 2 && few.size() <= 12);
+    for (const BrushType type : types) {
+        g_pressure = true;
+        g_outline = outline;
+        g_outlineCentre = apex + glm::vec3(0.0f, hi, 0.0f);
+        std::vector<glm::vec3> centres;
+        g_record = &centres;
+        const StrokeResult exact = strokeOn(model, type, radius, false, dabs);
+        g_record = nullptr;
+        g_replay = &centres;
+        const StrokeResult fused = strokeOn(model, type, radius, true, dabs, false, false, 0.3f, batch);
+        g_replay = nullptr;
+        g_outline = -1;
+        g_pressure = false;
+        const Difference d = compare(model, exact.mesh, fused.mesh);
+        float movedThere = 0.0f, offThere = 0.0f; // the outline dab's own vertices
+        for (const uint32_t v : few) {
+            movedThere = std::max(movedThere, glm::length(exact.mesh.positions[v] - model.positions[v]));
+            offThere = std::max(offThere, glm::length(exact.mesh.positions[v] - fused.mesh.positions[v]));
+        }
+        std::printf("  %-12s a dab at the outline (%zu vertices): they moved %.4g, fused within %.2g of it; the stroke moved %.4f, within %.2g (%.2f%%)\n",
+                    brushName(type), few.size(), double(movedThere), double(offThere), double(d.moved), double(d.position),
+                    100.0 * double(d.position / std::max(d.moved, 1e-9f)));
+        CHECK(d.moved > 1e-3f);
+        CHECK(d.position <= 0.025f * d.moved);
+        CHECK(offThere <= 0.025f * d.moved);
+    }
+}
+
 } // namespace
 
+TEST(adaptive_dabs_fused_group_with_a_dab_at_the_outline_matches_exact) { fusedGroupWithADabAtTheOutline({BrushType::Standard, BrushType::Clay}); }
 TEST(adaptive_dabs_fused_groups_of_8_match_exact_on_a_rough_model) { fusedGroupsMatchExact(17, 8, {BrushType::Standard, BrushType::Clay}); }
 TEST(adaptive_dabs_fused_groups_of_16_match_exact_on_a_rough_model) { fusedGroupsMatchExact(33, 16, {BrushType::Standard, BrushType::Clay}); }
 TEST(nightly_adaptive_dabs_fused_groups_of_32_and_64_match_exact_on_a_rough_model) {
