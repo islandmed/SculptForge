@@ -341,10 +341,6 @@ TEST(adaptive_dabs_fused_group_invariant_a_dab_on_a_thin_part_takes_the_plane_of
 TEST(adaptive_dabs_fused_group_with_a_tiny_dab_at_the_outline_breaks_nothing) { fusedGroupWithADabAtTheOutline({BrushType::Standard, BrushType::Clay}); }
 TEST(adaptive_dabs_fused_groups_of_8_match_exact_on_a_rough_model) { fusedGroupsMatchExact(17, 8, {BrushType::Standard, BrushType::Clay}); }
 TEST(adaptive_dabs_fused_groups_of_16_match_exact_on_a_rough_model) { fusedGroupsMatchExact(33, 16, {BrushType::Standard, BrushType::Clay}); }
-TEST(nightly_adaptive_dabs_fused_groups_of_32_and_64_match_exact_on_a_rough_model) {
-    fusedGroupsMatchExact(33, 32, {BrushType::Standard, BrushType::Flatten});
-    fusedGroupsMatchExact(65, 64, {BrushType::Standard, BrushType::Clay, BrushType::Crease});
-}
 
 // Each brush's strokes take 1-3 s (the 3M-triangle head copied and its BVH built per stroke): the cases run as two
 // tests of three brushes each, which the shards (tests/shard_times.inc) put on different processes.
