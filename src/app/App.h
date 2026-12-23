@@ -2142,6 +2142,7 @@ private:
     SDL_Keycode flyChordKey_ = SDLK_UNKNOWN;        // the key that started it, for hold-to-fly
     unsigned flyKeys_ = 0;                          // the held W A S D Q E, as bits (physical keys: any layout)
     bool autoRemeshDue_ = false;                    // a stroke stretched the surface: remesh once nothing waits
+    uint32_t autoRemeshPart_ = 0;                   // the Part (id) that stroke was on: never another one
     size_t lastStrokeStretched_ = 0;                // the last stroke's stretched edges (UI tests: stroke_stretched)
     std::set<std::pair<uint32_t, int>> remeshSkipNoted_; // (Part id, reason) already told why a remesh was skipped
     struct VoxelRemeshJob {
