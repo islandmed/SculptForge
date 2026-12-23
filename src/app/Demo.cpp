@@ -487,6 +487,8 @@ void Demo::modelBox(ImVec2& lo, ImVec2& hi) const {
 ImVec2 Demo::onModel(float u, float v) const {
     ImVec2 lo, hi;
     modelBox(lo, hi);
+    if (penBoxFrozen_) lo = penBoxLo_, hi = penBoxHi_;
+    else penBoxLo_ = lo, penBoxHi_ = hi;
     ImVec2 p(lo.x + (hi.x - lo.x) * u, lo.y + (hi.y - lo.y) * v);
     const ImVec2 centre((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
     for (int i = 0; i < 20; ++i) { // walk towards the centre until the ray hits the sculpt

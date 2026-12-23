@@ -195,6 +195,10 @@ private:
     ImVec2 aimLo_{0, 0}, aimHi_{0, 0};
     // A point on the model, given as a fraction of its on-screen bounds (nudged until it hits the surface).
     ImVec2 onModel(float u, float v) const;
+    // While a scripted pen is pressed (pen_press .. pen_lift): the model's screen box at the press, so pen_sample u v stays
+    // where it was put on screen as the edit changes the Part (a clip that shrinks it made the samples chase it).
+    mutable bool penBoxFrozen_ = false;
+    mutable ImVec2 penBoxLo_{0, 0}, penBoxHi_{0, 0};
 
     App& app_;
     std::vector<Step> steps_;
