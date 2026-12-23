@@ -35,6 +35,7 @@ struct PathDab {
     // long, never thinned out of the queue.
     bool roll = false;
     float rollAngle = 0.0f;
+    bool keep = false; // of a stroke that waited and replays at once: never thinned out of the queue
 };
 
 class StrokePath {
@@ -174,7 +175,11 @@ inline double strokeBacklogSecondsFor(float radiusPx, double tierSeconds) {
 // Dabs waiting to be placed.
 class DabQueue {
 public:
-    void push(const PathDab& d) { q_.push_back(d); }
+    void push(const PathDab& d) {
+        q_.push_back(d);
+        if (keeping_) q_.back().keep = true;
+    }
+    void keep(bool on) { keeping_ = on; } // the dabs pushed from now are marked to stay (App::replayHeldPointer)
     bool empty() const { return q_.empty(); }
     size_t size() const { return q_.size(); }
     void clear() { q_.clear(); }
@@ -190,10 +195,12 @@ public:
     size_t thin(size_t limit) {
         if (limit == 0) return 0;
         size_t dropped = 0;
-        while (q_.size() > limit) {
+        const auto thinnable = [this] { return size_t(std::count_if(q_.begin(), q_.end(), [](const PathDab& d) { return !d.keep; })); };
+        while (thinnable() > limit) { // (the limit counts the live dabs: kept ones neither count nor go)
             std::deque<PathDab> kept;
+            size_t live = 0;
             for (size_t i = 0; i < q_.size(); ++i)
-                if (i % 2 == 1 || i + 1 == q_.size()) kept.push_back(q_[i]);
+                if (q_[i].keep || live++ % 2 == 1 || i + 1 == q_.size()) kept.push_back(q_[i]);
             dropped += q_.size() - kept.size();
             if (kept.size() >= q_.size()) break; // (a queue of one)
             q_.swap(kept);
@@ -203,6 +210,7 @@ public:
 
 private:
     std::deque<PathDab> q_;
+    bool keeping_ = false;
 };
 
 } // namespace sf

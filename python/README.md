@@ -5,7 +5,8 @@ Python package: build procedural assets, batch-process models, and test and auto
 functions instead of shell scripts.
 
 ```sh
-pip install sculptforge     # once it is on PyPI; until then see the guide: https://sculptforge.app/guide/python-package.html
+# the wheel for your Python and system from https://github.com/islandmed/SculptForge/releases/latest
+pip install ./sculptforge-X.Y.Z-cp313-cp313-win_amd64.whl     # more: https://sculptforge.app/guide/python-package.html
 ```
 
 ```python

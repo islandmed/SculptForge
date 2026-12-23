@@ -695,8 +695,8 @@ constexpr Entry kGerman[] = {
     {"Remove the Pose Mesh and show the Parts again; nothing changes.", "Das Pose Mesh entfernen und die Teile wieder anzeigen; nichts ändert sich."},
     {"Split parts", "Teile trennen"},
     {"Split groups", "Gruppen trennen"},
-    {"One Part per disconnected piece", "Ein Teil pro getrenntem Stück"},
-    {"One Part per face group", "Ein Teil pro Flächengruppe"},
+    {"One Part per disconnected piece. This can't be undone.", "Ein Teil pro getrenntem Stück. Das lässt sich nicht rückgängig machen."},
+    {"One Part per face group. This can't be undone.", "Ein Teil pro Flächengruppe. Das lässt sich nicht rückgängig machen."},
     {"Alt+click a Part to select it", "Alt+Klick auf ein Teil, um es auszuwählen"},
     {"Arrows outside", "Pfeile außen"},
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
@@ -4769,6 +4769,10 @@ constexpr Entry kGerman[] = {
      "rolling the cap does nothing.",
      "Das Modell bleibt aufrecht: Drehen dreht es um die Aufwärtsachse der Welt, Neigen blickt "
      "darüber oder darunter und das Rollen der Kappe bewirkt nichts."},
+    {"Stop when the cap stops reporting",
+     "Anhalten, wenn die Kappe nichts mehr meldet"},
+    {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
+     "Manche älteren Modelle melden nie, dass die Kappe losgelassen wurde; die Ansicht würde mit der letzten Geschwindigkeit weiterdriften. Ein: Eine Kappe, die sich eine Drittelsekunde lang gar nicht geändert hat, gilt als losgelassen. Aus: Die letzte Meldung gilt für immer."},
     {"Hold during strokes", "Während Strichen anhalten"},
     {"While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so a hand "
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",

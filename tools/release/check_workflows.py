@@ -26,6 +26,8 @@
   - build once by key: packages.yml filters its pushes by `paths:` (tools/release/build_inputs.txt is the one list of
     build inputs; a filter skipped 0.11.14's staging push), or has no job reuse picking the earlier run with
     tools/release/staged_run.py --before-run (only older runs, so two runs never wait for each other).
+  - a job publishes twice to PyPI/TestPyPI from one folder without removing the first upload's *.publish.attestation
+    files (check_second_publish),
   - integrations.yml (the Blender/Maya lanes) runs on anything but tag pushes, has an unpinned `uses:` or shell
     tracing, reads a secret other than UPDATE_SIGNING_KEY (in `environment: release`, by a job that can't write), or
     publishes without re-checking SHA256SUMS.txt.sig against the app's key (openssl pkeyutl -verify).
@@ -1068,6 +1070,32 @@ def check_bsd_wc(files):
     return errs
 
 
+PYPI_ACTION = re.compile(r"^\s+(?:- )?uses:\s*pypa/gh-action-pypi-publish@", re.M)
+
+
+def check_second_publish(files):
+    """gh-action-pypi-publish leaves *.publish.attestation beside the wheels and stops when it finds them (0.16.23: TestPyPI green, PyPI
+    red). So between two publish steps of a job on the same packages-dir, a step runs `rm -f DIR/*.publish.attestation`, under no
+    condition or the second publish step's own, and never with continue-on-error."""
+    errs = []
+    for name, text in files.items():
+        for job, lines in jobs(text).items():
+            clean, seen = {}, set()
+            for s, cond in steps_of(lines):
+                if PYPI_ACTION.search(s):
+                    m = re.search(r"^ {10}packages-dir:\s*(\S+)", s, re.M)
+                    d = (m.group(1).strip("'\"") if m else "dist").rstrip("/")
+                    if d in seen and not (d in clean and clean[d] in (None, cond)):
+                        errs.append(f"{name}: job {job}: a second PyPI publish step on {d}/ without `rm -f {d}/*.publish.attestation` "
+                                    "before it (check_second_publish)")
+                    seen.add(d)
+                    clean.pop(d, None)
+                elif not re.search(r"^ {8}continue-on-error:\s*(?!false\b)", s, re.M):
+                    for d in re.findall(r"^(?: {8}run: *| {10,})rm -f (\S+)/\*\.publish\.attestation *$", s, re.M):
+                        clean[d] = cond
+    return errs
+
+
 def check(files):
     """files: {name: text}. Returns the list of problems."""
     errs = []
@@ -1106,6 +1134,7 @@ def check(files):
     errs += check_mac_smoke(files)
     errs += check_attest_retry(files)
     errs += check_bsd_wc(files)
+    errs += check_second_publish(files)
     errs += check_ios(files)
     errs += check_play(files)
     errs += check_tag_inputs(files)
@@ -2242,7 +2271,26 @@ def self_test():
         "commit cancelling": (commit_good + '        q = "changesInReviewBehavior=CANCEL_IN_REVIEW_AND_SUBMIT"\n', 1),
         "commit cancelling in a comment": (commit_good + '        # CANCEL_IN_REVIEW_AND_SUBMIT\n', 0),
     }
+    pub = lambda d="dist", c="x": f"      - name: P\n        if: {c}\n        uses: pypa/gh-action-pypi-publish@{A40} # v1\n        with:\n          packages-dir: {d}\n"
+    rm = lambda d="dist", c="x", more="": f"      - name: R\n        if: {c}\n{more}        run: rm -f {d}/*.publish.attestation\n"
+    pw = lambda *s: {"release.yml": "jobs:\n  pypi:\n    steps:\n" + "".join(s)}
+    publish_cases = {
+        "publish once": (pw(pub()), 0),
+        "publish twice, cleaned": (pw(pub(), rm(), pub()), 0),
+        "publish twice, cleaned without a condition": (pw(pub(), rm().replace("        if: x\n", ""), pub()), 0),
+        "publish twice, cleaned in a script": (pw(pub(), rm().replace("run: rm", "run: |\n          ls dist\n          rm"), pub()), 0),
+        "publish twice, two folders": (pw(pub(), pub("other")), 0),
+        "publish twice, not cleaned": (pw(pub(), pub()), 1),
+        "publish twice, default folder": (pw(pub(), pub().replace("          packages-dir: dist\n", "          skip-existing: true\n")), 1),
+        "publish twice, cleaned too early": (pw(rm(), pub(), pub()), 1),
+        "publish twice, another folder cleaned": (pw(pub(), rm("other"), pub()), 1),
+        "publish twice, cleaned under another condition": (pw(pub(), rm(c="y"), pub()), 1),
+        "publish twice, cleaning may fail": (pw(pub(), rm(more="        continue-on-error: true\n"), pub()), 1),
+        "publish twice, cleaning commented out": (pw(pub(), rm().replace("run: rm", "run: echo # rm"), pub()), 1),
+        "publish three times, cleaned once": (pw(pub(), rm(), pub(), pub()), 1),
+    }
     bad = [f"{k}: {check_play_commit(t)}" for k, (t, n) in commit_cases.items() if bool(check_play_commit(t)) != bool(n)]
+    bad += [f"{k}: {check_second_publish(f)}" for k, (f, n) in publish_cases.items() if bool(check_second_publish(f)) != bool(n)]
     bad += [f"{k}: {check_play_docs(t)}" for k, (t, n) in doc_cases.items() if bool(check_play_docs(t)) != bool(n)]
     bad += [f"{k}: {check_allowlist(f, a)}" for k, (f, a, e, w) in allow_cases.items()
            if tuple(map(bool, map(len, check_allowlist(f, a)))) != (bool(e), bool(w))]

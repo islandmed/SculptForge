@@ -717,8 +717,8 @@ constexpr Entry kRussian[] = {
     {"Remove the Pose Mesh and show the Parts again; nothing changes.", "Удалить Pose Mesh и снова показать Части; без изменений."},
     {"Split parts", "Разделить части"},
     {"Split groups", "Разделить группы"},
-    {"One Part per disconnected piece", "По одной Части на каждый отдельный элемент"},
-    {"One Part per face group", "По одной Части на каждую группу граней"},
+    {"One Part per disconnected piece. This can't be undone.", "По одной Части на каждый отдельный элемент. Это нельзя отменить."},
+    {"One Part per face group. This can't be undone.", "По одной Части на каждую группу граней. Это нельзя отменить."},
     {"Alt+click a Part to select it", "Alt+клик по Части для выбора"},
     {"Arrows outside", "Стрелки снаружи"},
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
@@ -4679,6 +4679,10 @@ constexpr Entry kRussian[] = {
      "rolling the cap does nothing.",
      "Модель остается вертикальной: вращение поворачивает ее вокруг глобальной вертикальной оси, "
      "наклон направляет взгляд выше или ниже, а крен колпачка ничего не делает."},
+    {"Stop when the cap stops reporting",
+     "Останавливать, когда колпачок перестаёт сообщать"},
+    {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
+     "Некоторые старые модели никогда не сообщают, что колпачок отпущен, и вид продолжал бы двигаться с последней скоростью. Вкл.: колпачок, который совсем не менялся треть секунды, считается отпущенным. Выкл.: последнее сообщение действует всегда."},
     {"Hold during strokes", "Блокировать во время мазков"},
     {"While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so a hand "
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",

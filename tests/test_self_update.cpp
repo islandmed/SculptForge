@@ -346,7 +346,7 @@ TEST(self_update_detects_installs) {
     p.flatpakId.clear(), p.appImage.clear(), p.exePath = "/usr/bin/sculptforge";
     present = {"/usr/bin/pacman"};
     in = detectInstall(p);
-    CHECK(in.kind == InstallKind::PackageManager && in.manager == "pacman" && !in.command.empty());
+    CHECK(in.kind == InstallKind::PackageManager && in.manager == "pacman" && in.command.empty()); // the download page, as a .deb
     present = {"/usr/bin/dpkg"};
     in = detectInstall(p);
     CHECK(in.kind == InstallKind::PackageManager && in.command.empty()); // a downloaded .deb: download the next
@@ -388,6 +388,64 @@ TEST(self_update_detects_installs) {
     p.home = "/Users/u";
     present = {"/opt/homebrew/Caskroom/sculptforge"};
     CHECK(detectInstall(p).command == "brew upgrade --cask sculptforge" && !selfUpdates(detectInstall(p).kind));
+}
+
+// The commands the banner may show. A new one gets a line here.
+const char* const kUpdateCommands[] = {
+    "flatpak update org.sculptforge.SculptForge",
+    "flatpak update ", // (as written in the source: the app id follows)
+    "brew upgrade --cask sculptforge",
+    "winget upgrade --id SculptForge.SculptForge -e",
+};
+
+TEST(self_update_shows_only_listed_commands) {
+    const auto listed = [](const std::string& command) {
+        return std::find(std::begin(kUpdateCommands), std::end(kUpdateCommands), command) != std::end(kUpdateCommands);
+    };
+    // Every kind of install detectInstall knows, on each system.
+    const char* const exes[] = {"/usr/bin/sculptforge", "/opt/sculptforge/bin/sculptforge", "/app/bin/sculptforge",
+                                "/app/extra/sculptforge/bin/sculptforge", "/home/u/build/sculptforge",
+                                "/Applications/SculptForge.app/Contents/MacOS/sculptforge",
+                                "C:\\Program Files\\SculptForge\\bin\\sculptforge.exe",
+                                "C:\\Users\\u\\AppData\\Local\\Microsoft\\WinGet\\Packages\\SculptForge\\bin\\sculptforge.exe"};
+    const char* const files[] = {"", "/usr/bin/pacman", "/usr/bin/dpkg", "/usr/bin/rpm", "/.flatpak-info",
+                                 "/opt/homebrew/Caskroom/sculptforge", "/usr/local/Caskroom/sculptforge"};
+    int commands = 0;
+    for (const char* os : {"linux", "macos", "windows"})
+        for (const char* exe : exes)
+            for (const char* file : files) {
+                InstallProbe p;
+                p.os = os, p.arch = "x86_64", p.exePath = exe, p.home = "/Users/u";
+                p.exists = [&](const std::string& f) { return f == file; };
+                const Install in = detectInstall(p);
+                if (in.manager == "pacman" || in.manager == ".deb" || in.manager == ".rpm") {
+                    CHECK(in.command.empty());
+                }
+                if (in.command.empty()) continue;
+                ++commands;
+                if (!listed(in.command)) std::printf("  %s, %s, %s: %s\n", os, exe, file, in.command.c_str());
+                CHECK(listed(in.command));
+            }
+    CHECK(commands >= 3);
+#ifndef SF_IOS // (the simulator has no source tree)
+    // And as written, for the kinds this system can't probe: every command set in the detection and in the banner's test kinds.
+    const std::string data = SF_TEST_DATA_DIR;
+    const std::string root = data.substr(0, data.rfind("tests"));
+    int written = 0;
+    for (const char* file : {"src/core/SelfUpdate.cpp", "src/app/PanelUpdate.cpp"}) {
+        const std::string s = readAll(root + file);
+        CHECK(!s.empty());
+        const std::string set = ".command = \"";
+        for (size_t at = s.find(set); at != std::string::npos; at = s.find(set, at + 1)) {
+            const size_t from = at + set.size();
+            const std::string command = s.substr(from, s.find('"', from) - from);
+            ++written;
+            if (!listed(command)) std::printf("  %s: %s\n", file, command.c_str());
+            CHECK(listed(command));
+        }
+    }
+    CHECK(written >= 3);
+#endif
 }
 
 TEST(self_update_downloads_and_installs) {

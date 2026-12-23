@@ -673,6 +673,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the signed sculptforge-cli.exe does not start" }
       - name: Package
         run: cd build && cpack -C Release -G "NSIS;ZIP"
+      - name: Static DLL imports of the built programs (Windows N has no Media Foundation)
+        run: python tools/ci/check_pe_imports.py build/Release/sculptforge.exe build/Release/sculptforge-cli.exe
       - name: Product name and version in the installer
         shell: pwsh
         run: ./tools/ci/check_pe_metadata.ps1 -Path (Get-ChildItem build\SculptForge-*-windows-*.exe).FullName

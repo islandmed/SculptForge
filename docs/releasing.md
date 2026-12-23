@@ -25,7 +25,7 @@ the gates, what each step does, and how to recover.
    one line `input: <why>`). A go is good for one staged commit: right before the push to staging it moves to `batch-go/used/X.Y.Z` with a
    `staged: <sha> <date>` line. The commit staged last can be staged again (a runner died) and is the only one the tag accepts;
    any other commit (a fix, a revert, one more branch) needs a new go. Without a stage (`--only bump --staged`, a beta) the tag uses the go up
-   (`tagged: <sha>`). Input withdraws a go by deleting the file, there or in `used/`. The stage also runs the What's New, guide and release tests on the PC before it pushes anything. The release command afterwards finds the versions already set, reuses CI and
+   (`tagged: <sha>`). Input withdraws a go by deleting the file, there or in `used/`. The stage also runs the What's New, guide and release tests and the strict speed checks (docs/testing-flow.md "Timing gate") on the PC before it pushes anything. The release command afterwards finds the versions already set, reuses CI and
    promotes those packages: tag to published is verification and the smoke tests, about 5 minutes.
 2. **Version and words**:
    - written by people, on main before the release: one note fragment per branch, `changes/<branch>.md`
@@ -565,7 +565,8 @@ attestations, and **publish** re-checks them and adds them to `dist/`, so they a
 
 release.yml job **pypi** runs after the GitHub Release, for stable tags only, while the repository variable
 `PYPI_PUBLISH` is `true`: it re-checks the wheels against the recorded checksums and attestations
-(verify_staged.py), uploads to TestPyPI, installs from there in a clean venv and runs a sphere, then uploads to PyPI.
+(verify_staged.py), uploads to TestPyPI, installs from there in a clean venv and runs a sphere, removes TestPyPI's `*.publish.attestation` files
+(the upload action refuses to start beside them), then uploads to PyPI.
 Trusted Publishing: no token anywhere; the job is in the GitHub Environment `pypi` (deployment: tags `v*` only) and
 reads no secret (check_workflows.py). Versions are the app's; a version on PyPI can never be replaced, only yanked
 (pypi.org > project > Manage > Releases): fix forward in the next point release.

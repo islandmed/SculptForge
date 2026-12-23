@@ -37,8 +37,10 @@ jobs:
           tag=$(git tag -l 'v[0-9]*' --sort=-v:refname | grep -v -- - | head -1)
           # A tag can sit on the tested code commit while the guide's pages were rebuilt just after it: when the
           # guide's sources haven't changed since the tag, main's built guide is that release's guide.
-          if git diff --quiet "$tag" HEAD -- docs/guide tools/guide; then
-            echo "Guide from main (its sources match $tag)"
+          # A file named in docs/guide/ERRATA.txt (a correction after the release) also means main's: it is always built as
+          # the tag's guide plus those files (build_site.py, checked by CI), so nothing unreleased goes out with it.
+          if git diff --quiet "$tag" HEAD -- docs/guide tools/guide || grep -q '^[[:space:]]*[^#[:space:]]' docs/guide/ERRATA.txt; then
+            echo "Guide from main (its sources match $tag, or ERRATA.txt names corrections)"
           else
             echo "Guide from $tag"
             rm -rf website/guide
@@ -185,8 +187,10 @@ jobs:
           tag=$(git tag -l 'v[0-9]*' --sort=-v:refname | grep -v -- - | head -1)
           # A tag can sit on the tested code commit while the guide's pages were rebuilt just after it: when the
           # guide's sources haven't changed since the tag, main's built guide is that release's guide.
-          if git diff --quiet "$tag" HEAD -- docs/guide tools/guide; then
-            echo "Guide from main (its sources match $tag)"
+          # A file named in docs/guide/ERRATA.txt (a correction after the release) also means main's: it is always built as
+          # the tag's guide plus those files (build_site.py, checked by CI), so nothing unreleased goes out with it.
+          if git diff --quiet "$tag" HEAD -- docs/guide tools/guide || grep -q '^[[:space:]]*[^#[:space:]]' docs/guide/ERRATA.txt; then
+            echo "Guide from main (its sources match $tag, or ERRATA.txt names corrections)"
           else
             echo "Guide from $tag"
             rm -rf website/guide
