@@ -199,6 +199,7 @@ vec3 laplacian(const Mesh& m, const std::vector<vec3>& P, uint32_t v) {
 vec3 meanValueLaplacian(const Mesh& m, const std::vector<vec3>& P, uint32_t v) {
     vec3 sum(0.0f);
     float weight = 0.0f;
+    vec3 n(0.0f); // the vertex normal, its faces weighted by area
     const vec3 p = P[v];
     for (uint32_t t : m.vertexTriangles(v)) {
         const glm::uvec3& f = m.triangles[t];
@@ -210,12 +211,35 @@ vec3 meanValueLaplacian(const Mesh& m, const std::vector<vec3>& P, uint32_t v) {
         // tan of half the corner's angle, in the form that keeps its digits: sin / (1 + cos) for a sharp corner,
         // (1 - cos) / sin for a blunt one. The thin triangles this is for have corners near 0 and near 180 degrees, and
         // sqrt((1 - cos) / (1 + cos)) or a clamped cosine moved a flat vertex lying almost on an edge of its ring sideways.
-        const float lengths = le * lg, d = glm::dot(e, g), area = glm::length(glm::cross(e, g));
+        const vec3 face = glm::cross(e, g);
+        n += face;
+        const float lengths = le * lg, d = glm::dot(e, g), area = glm::length(face);
         const float half = d >= 0.0f ? area / (lengths + d) : (lengths - d) / std::max(area, 1e-6f * lengths);
         sum += e * (half / le) + g * (half / lg);
         weight += half / le + half / lg;
     }
-    return weight > 0.0f ? sum / weight : vec3(0.0f);
+    const vec3 mv = weight > 0.0f ? sum / weight : vec3(0.0f);
+    // Those weights go with 1 / edge length, so a short edge holds its vertex: the uneven triangles of a decimated mesh stay
+    // uneven, and noise on them stays to the end of the slider. Evening them out along the surface, as the plain average
+    // does, lets the passes take the noise out. Only where the faces round the vertex are close to one plane: at a sharp
+    // edge the plain average pulls the rim in, so the vertex keeps the weighted step there. Out of the surface the step
+    // is the weighted one everywhere.
+    const float len = glm::length(n);
+    if (!(len > 1e-30f)) return mv;
+    n /= len;
+    float flattest = 1.0f; // cosine of the face that leans furthest from the vertex normal
+    for (uint32_t t : m.vertexTriangles(v)) {
+        const glm::uvec3& f = m.triangles[t];
+        const vec3 c = glm::cross(P[f.y] - P[f.x], P[f.z] - P[f.x]);
+        const float l = glm::length(c);
+        if (l > 1e-30f) flattest = std::min(flattest, glm::dot(c, n) / l);
+    }
+    constexpr float kSharp = 0.82f, kGentle = 0.94f; // 35 and 20 degrees from the vertex normal
+    // (and nothing where the faces are exactly in one plane: a vertex inside a flat area stays where it is)
+    const float blend = glm::smoothstep(kSharp, kGentle, flattest) * glm::smoothstep(1e-6f, 1e-4f, 1.0f - flattest);
+    if (!(blend > 0.0f)) return mv;
+    const vec3 along = laplacian(m, P, v) - mv;
+    return mv + (along - n * glm::dot(n, along)) * blend;
 }
 
 // One Jacobi step: Q[v] = P[v] + k[v] * step(v) for the vertices that may move.

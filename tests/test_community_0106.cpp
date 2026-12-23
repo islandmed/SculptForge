@@ -372,25 +372,45 @@ TEST(deform_smooth_invariant_dense_uneven_sphere_only_cuts_and_keeps_volume) {
     CHECK(lostPlain > 0.0f && lostTaubin < 0.5f * lostPlain);
 }
 
-// The other half of the promise: real noise on a decimated, uneven mesh still smooths away (short edges weigh more here, and
-// must not stall the pass).
+// The other half of the promise: real noise on a decimated, uneven mesh still smooths away. A lumpy head-like ball (nose,
+// ears, a mouth crease, noise) cut to 15 % of its triangles; the noise is measured over the back of it.
 TEST(deform_smooth_invariant_noise_on_a_decimated_mesh_still_goes) {
-    Mesh m = makeIcosphere(6);
-    for (vec3& p : m.positions) p *= 1.0f + 0.01f * std::sin(30.0f * p.x) * std::sin(30.0f * p.y) * std::sin(30.0f * p.z);
-    m = decimate(m, m.triangles.size() / 3);
-    const auto roughness = [](const std::vector<vec3>& P) { // RMS of the radius about its mean
+    Mesh m = makeIcosphere(7);
+    for (vec3& p : m.positions) {
+        const vec3 d = glm::normalize(p);
+        const auto lump = [&](vec3 at, float wide) {
+            const vec3 o = d - glm::normalize(at);
+            return std::exp(-glm::dot(o, o) / (wide * wide));
+        };
+        float r = 1.0f + 0.25f * lump({0.0f, 0.0f, 1.0f}, 0.18f) + 0.2f * lump({1.0f, 0.0f, 0.0f}, 0.12f) +
+                  0.2f * lump({-1.0f, 0.0f, 0.0f}, 0.12f) - 0.08f * std::exp(-std::pow((d.y + 0.35f) / 0.04f, 2.0f)) * std::max(d.z, 0.0f);
+        r *= 1.0f + 0.006f * std::sin(37.0f * p.x + 1.0f) * std::sin(31.0f * p.y) * std::sin(43.0f * p.z + 2.0f);
+        p = d * r;
+    }
+    m.rebuildTopology();
+    m = decimate(m, m.triangles.size() * 15 / 100);
+    const auto roughness = [](const std::vector<vec3>& P) { // RMS of the radius about its mean, away from the features
         double mean = 0.0, sq = 0.0;
-        for (const vec3& p : P) mean += glm::length(p);
-        mean /= double(P.size());
-        for (const vec3& p : P) sq += (glm::length(p) - mean) * (glm::length(p) - mean);
-        return std::sqrt(sq / double(P.size()));
+        size_t n = 0;
+        for (const vec3& p : P)
+            if (p.z < -0.2f && std::abs(p.x) < 0.7f) mean += glm::length(p), ++n;
+        mean /= double(n);
+        for (const vec3& p : P)
+            if (p.z < -0.2f && std::abs(p.x) < 0.7f) sq += (glm::length(p) - mean) * (glm::length(p) - mean);
+        return std::sqrt(sq / double(n));
     };
     const double was = roughness(m.positions);
     DeformOptions o;
-    o.amount = 100.0f;
-    const double left = roughness(deformPositions(m, DeformOp::Smooth, o)) / was;
-    std::printf("  decimated noisy sphere: %zu triangles, noise left after Smooth 100: %.2f\n", m.triangles.size(), left);
-    CHECK(left < 0.35);
+    const auto left = [&](float amount) {
+        o.amount = amount;
+        const double l = roughness(deformPositions(m, DeformOp::Smooth, o)) / was;
+        std::printf("  decimated noisy head: %zu triangles, noise left after Smooth %.0f: %.2f\n", m.triangles.size(), amount, l);
+        return l;
+    };
+    // A light Smooth is where a step that leaves the uneven triangles as they are falls behind (0.80 here; 0.72 with them
+    // evened out along the surface; the plain average 0.71).
+    CHECK(left(10.0f) < 0.76);
+    CHECK(left(100.0f) < 0.35);
 }
 
 TEST(deform_relax_evens_spacing_keeps_shape) {
