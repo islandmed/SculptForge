@@ -2452,7 +2452,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     # (any widen splits over two frames here, whatever this computer's speed; tests/ui/micro_widen_live_stroke.sfui)
     set_tests_properties(ui_micro_widen_live_stroke PROPERTIES ENVIRONMENT "SF_WIDEN_SPLIT_MS=0")
     # (the remark under the Quad Remesh button after every good remesh: tests/ui/qremesh_lost_tip_note.sfui)
-    set_tests_properties(ui_qremesh_lost_tip_note PROPERTIES ENVIRONMENT "SF_QR_SHOW_LOST_TIP_NOTE=1")
+    sculptforge_ui_test(qremesh_lost_tip_note_1440 qremesh_lost_tip_note --size 1440x900)
+    sculptforge_ui_test(qremesh_lost_tip_note_2880 qremesh_lost_tip_note --size 2880x1800)
+    set_tests_properties(ui_qremesh_lost_tip_note ui_qremesh_lost_tip_note_1440 ui_qremesh_lost_tip_note_2880 PROPERTIES
+                         ENVIRONMENT "SF_QR_SHOW_LOST_TIP_NOTE=1")
     # Every way to save, 1 to 5 strokes waiting: the file is the window. (40 ms a dab and none dropped: with 20 ms the
     # stroke was sometimes done on a slow runner before the script looked whether it was still draining.)
     foreach(way command ctrl_s button save_as visible export background)
