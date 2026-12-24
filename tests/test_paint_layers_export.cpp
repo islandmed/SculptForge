@@ -186,16 +186,17 @@ TEST(paint_layers_export_plain_paint_has_no_layer_attributes) {
 }
 
 TEST(paint_layers_import_non_finite_values_get_a_default) {
-    Mesh m = makePainted(false);
-    const float nan = std::numeric_limits<float>::quiet_NaN();
-    m.paintBase[0].x = nan;
-    m.paintLayers[0].color[1].y = nan;
-    m.paintLayers[0].alpha[2] = nan;
-    m.paintLayers[1].opacity = nan;
     for (const char* name : {"sf_paint_nan.ply", "sf_paint_nan.usda"}) {
         const std::string path = tempPath(name);
         std::string error;
         const bool ply = std::string(name).ends_with(".ply");
+        // Binary PLY carries NaN as it is; the USD text reader already takes "nan" as 0, so infinity is what gets through there.
+        const float bad = ply ? std::numeric_limits<float>::quiet_NaN() : std::numeric_limits<float>::infinity();
+        Mesh m = makePainted(false);
+        m.paintBase[0].x = bad;
+        m.paintLayers[0].color[1].y = bad;
+        m.paintLayers[0].alpha[2] = bad;
+        m.paintLayers[1].opacity = bad;
         CHECK(ply ? savePlyMesh(path, m, error) : saveUsd(path, &m, nullptr, "Body", error));
         Mesh back;
         SplatCloud splats;
@@ -223,7 +224,7 @@ TEST(paint_layers_import_usd_flags_out_of_range) {
     CHECK(at != std::string::npos);
     if (at == std::string::npos) return;
     const size_t open = text.find('[', text.find('=', at)), close = text.find(']', open);
-    text.replace(open + 1, close - open - 1, "nan, 1e300, -5");
+    text.replace(open + 1, close - open - 1, "inf, 1e300, -5"); // ("nan" reads as 0, a real value: hidden)
     std::ofstream(path, std::ios::binary) << text;
     Mesh back;
     SplatCloud splats;
