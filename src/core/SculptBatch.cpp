@@ -162,6 +162,50 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             passes.push_back(ps);
             maxRadius = std::max(maxRadius, d.p.radius);
         }
+    // Where the pick's ray meets the surface that the dabs before `before` left, and the normal there. The picked point goes where they move
+    // it (with its normal, from the last dab's plane), and back onto the ray through the tangent plane there. The one place that carries a
+    // pick: for a dab's centre, for the picks that go on into the next part when a batch is cut, and for the guess below.
+    const auto carriedPick = [&](const DabParams& p, const Group& g, size_t before) {
+        const glm::vec3 c0 = p.center;
+        glm::vec3 c = c0, n = p.pickNormal;
+        bool moved = false;
+        for (size_t i : g.passes) { // (in the dabs' order)
+            if (passes[i].dab >= before) break;
+            if (!passes[i].valid) continue;
+            const PlaneKernel& k = passes[i].k;
+            if (glm::length(n) == 0.0f) n = k.areaNormal;
+            if (!k.reaches(c)) continue;
+            glm::vec3 d;
+            n = k.offsetAndNormal(c, n, std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f)), d);
+            c += d;
+            moved = true;
+        }
+        if (moved) {
+            const glm::vec3 ray = glm::length(p.pickDir) > 0.0f ? glm::normalize(p.pickDir) : glm::normalize(p.viewDir);
+            const float across = glm::dot(ray, n);
+            if (std::abs(across) > 0.2f) c = c0 + ray * (glm::dot(c - c0, n) / across);
+        }
+        return std::pair{c, n};
+    };
+    // A guess at where the carry will take each centre, before a vertex is read, so that the vertices are collected there too: the picks go
+    // through the batch's own dabs with kernels made from the picks alone (the pick's normal for the area's, the pick for its centre). It is
+    // no bound: the check after the real carry stands behind it, and where it falls short (rough ground, an outline) the batch is worked out
+    // a second time. It takes this batch's dabs and nothing of the batches before.
+    std::vector<glm::vec3> guessed;
+    if (batchGuess && batchTriesMost > 0) {
+        guessed.reserve(passes.size());
+        for (Pass& ps : passes) {
+            const auto [at, normal] = carriedPick(ps.p, groups[ps.group], ps.dab);
+            guessed.push_back(at);
+            DabParams q = ps.p;
+            q.center = at;
+            const float toward = glm::length(q.viewDir);
+            const glm::vec3 up = glm::length(normal) > 0.0f ? normal : toward > 0.0f ? -q.viewDir / toward : glm::vec3(0.0f, 0.0f, 1.0f);
+            ps.k = PlaneKernel::forDab(type, q, up, at);
+            ps.valid = true;
+        }
+        for (Pass& ps : passes) ps.valid = false; // (the real ones are still to come)
+    }
     // What a vertex outside a dab's sphere could be moved into it by the dabs before it (near the rim, where
     // their falloff is all but 0): a twentieth of the radius.
     const float margin = 0.05f * maxRadius + wider;
@@ -181,6 +225,15 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             const glm::vec3 d = passes[j].p.center - a;
             const float t = len2 > 0.0f ? std::clamp(glm::dot(d, ab) / len2, 0.0f, 1.0f) : 0.0f;
             reach = std::max(reach, glm::length(d - ab * t) + passes[j].p.radius);
+        }
+        if (!guessed.empty()) { // (only where it leaves what is collected anyway: elsewhere the batch is what it was, to the bit)
+            float need = 0.0f;
+            for (size_t j : g.passes) {
+                const glm::vec3 d = guessed[j] - a;
+                const float t = len2 > 0.0f ? std::clamp(glm::dot(d, ab) / len2, 0.0f, 1.0f) : 0.0f;
+                need = std::max(need, glm::length(d - ab * t) + passes[j].p.radius);
+            }
+            if (need > reach + margin) reach = need;
         }
         caps[gi] = {a, b, reach + margin};
         g.center = (a + b) * 0.5f;
@@ -366,31 +419,6 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             g.sampleNrm[i] = normals[g.sample[i]];
         }
     }
-    // Where the pick's ray meets the surface that the dabs before `before` left, and the normal there. The picked point goes where they move
-    // it (with its normal, from the last dab's plane), and back onto the ray through the tangent plane there. The one place that carries a
-    // pick: for a dab's centre, and for the picks that go on into the next part when a batch is cut.
-    const auto carriedPick = [&](const DabParams& p, const Group& g, size_t before) {
-        const glm::vec3 c0 = p.center;
-        glm::vec3 c = c0, n = p.pickNormal;
-        bool moved = false;
-        for (size_t i : g.passes) { // (in the dabs' order)
-            if (passes[i].dab >= before) break;
-            if (!passes[i].valid) continue;
-            const PlaneKernel& k = passes[i].k;
-            if (glm::length(n) == 0.0f) n = k.areaNormal;
-            if (!k.reaches(c)) continue;
-            glm::vec3 d;
-            n = k.offsetAndNormal(c, n, std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f)), d);
-            c += d;
-            moved = true;
-        }
-        if (moved) {
-            const glm::vec3 ray = glm::length(p.pickDir) > 0.0f ? glm::normalize(p.pickDir) : glm::normalize(p.viewDir);
-            const float across = glm::dot(ray, n);
-            if (std::abs(across) > 0.2f) c = c0 + ray * (glm::dot(c - c0, n) / across);
-        }
-        return std::pair{c, n};
-    };
     constexpr size_t kBlock = 32768; // (few jobs: waking a 12-thread pool costs more than these do)
     std::vector<Frame> parts;
     for (size_t j = 0; j < passes.size(); ++j) {

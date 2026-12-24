@@ -517,6 +517,7 @@ public:
     // A batch whose dabs were carried past the vertices it collected is worked out again with a wider reach, and cut when its last try still
     // falls short (SculptBatch.cpp). Counted for this stroke. (Tests: 0 tries = not looked at, 1 = cut at once.)
     int batchTriesMost = 3;
+    bool batchGuess = true; // ... after a guess at the reach from its own dabs (off: every carried batch is worked out twice)
     size_t batchRetries = 0, batchCuts = 0;
     // (Tests) Each dab's centre as its fused group took it: {as picked, after the group's earlier dabs moved it}, in dab order.
     std::vector<std::pair<glm::vec3, glm::vec3>>* groupCentres = nullptr;

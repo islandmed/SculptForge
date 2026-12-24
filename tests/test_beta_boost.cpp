@@ -485,8 +485,8 @@ TEST(adaptive_dabs_timing) {
 // raise. 161 dabs 0.02 radii apart on a ball, from its front to where it leans 52 degrees away, in groups of 16: the centres are carried by
 // up to the brush's radius, and the vertices a carried dab reached outside the collected ones stayed put. The same dabs, where the batch
 // carried them, placed one by one by a second Sculptor say where every vertex belongs. (So it shows that no vertex is left out, not that the
-// centres are where dab by dab would put them: both sides take the batch's.) Both cures are forced: the wider try (3 tries, as
-// shipped) and the cut (1 try).
+// centres are where dab by dab would put them: both sides take the batch's.) Both cures are forced: the wider try (3 tries, no
+// guess at the reach) and the cut (1 try); and the guess makes the second try rare.
 TEST(fused_batch_moves_every_vertex_its_carried_dabs_reach) {
     const float radius = 0.55f, px = radius / 240.0f;
     const auto ball = [](Document& d) {
@@ -495,13 +495,13 @@ TEST(fused_batch_moves_every_vertex_its_carried_dabs_reach) {
     };
     for (const bool mirrored : {false, true})
         for (const float strength : {0.2f, 0.5f})
-            for (const int tries : {0, 3, 1}) {
+            for (const auto& [tries, guess] : {std::pair{0, false}, std::pair{3, false}, std::pair{1, false}, std::pair{3, true}}) {
                 Document s, one;
                 ball(s), ball(one);
                 Symmetry sym;
                 sym.x = mirrored, sym.y = sym.z = false;
                 s.sculptor.adaptiveDabs = true, one.sculptor.adaptiveDabs = false;
-                s.sculptor.batchTriesMost = tries;
+                s.sculptor.batchTriesMost = tries, s.sculptor.batchGuess = guess;
                 s.sculptor.beginStroke(s.mesh, "Standard"), one.sculptor.beginStroke(one.mesh, "Standard");
                 float carried = 0.0f;
                 double ms = 0.0;
@@ -544,10 +544,11 @@ TEST(fused_batch_moves_every_vertex_its_carried_dabs_reach) {
                 }
                 std::printf("  strength %.1f%s, %s: carried up to %.0f px, off by up to %.2f px of a 240 px brush, %zu vertices by more than 0.25; worked out "
                             "again %zu, cut %zu; of 10 batches once %zu, twice %zu, more %zu; %.2f ms a dab\n",
-                            double(strength), mirrored ? ", X symmetry" : "", tries == 0 ? "not looked at" : tries == 1 ? "cut at once" : "as shipped",
+                            double(strength), mirrored ? ", X symmetry" : "", tries == 0 ? "not looked at" : tries == 1 ? "cut at once" : guess ? "AS SHIPPED, with the guess" : "no guess",
                             double(carried), double(worst), off, s.sculptor.batchRetries, s.sculptor.batchCuts, took[1], took[2], took[3], ms / 161.0);
                 if (tries == 0) CHECK(worst > 1.0f); // (the fault, as it was)
-                if (tries == 3) CHECK(s.sculptor.batchRetries > 0);
+                if (tries == 3 && !guess) CHECK(s.sculptor.batchRetries > 0);
+                if (guess) CHECK(s.sculptor.batchRetries <= 1); // (right nine times in ten)
                 if (tries == 1) CHECK(s.sculptor.batchCuts > 0);
                 if (tries > 0) CHECK(worst < (strength < 0.3f ? 0.25f : 3.0f)); // (what the sampled planes leave)
                 s.undo.push(s.sculptor.endStroke()), one.undo.push(one.sculptor.endStroke());
