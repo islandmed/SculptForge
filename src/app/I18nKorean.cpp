@@ -1536,7 +1536,7 @@ constexpr Entry kKorean[] = {
     {"Clear Recent", "최근 항목 지우기"},
     {"Autosave (min)", "자동 저장 (분)"},
     {"Opening %s", "%s 여는 중"},
-    {"This can take a minute. If your system says the app is not responding, choose Wait.", "1분 정도 걸릴 수 있습니다. 앱이 응답하지 않는다고 표시되면 ‘대기’를 선택하세요."},
+    {"This can take a minute. If your system says the app is not responding, choose Wait.", "1분 정도 걸릴 수 있습니다. 앱이 응답하지 않는다고 표시되면 '대기'를 선택하세요."},
     {"Save changes to %s before continuing?", "계속하기 전에 %s의 변경 사항을 저장하시겠습니까?"},
     {"Your changes will be lost if you don't save them.", "저장하지 않으면 변경 사항이 손실됩니다."},
     {"Not saved yet: still finishing your strokes", "아직 저장되지 않음: 스트로크를 마무리하는 중입니다"},
