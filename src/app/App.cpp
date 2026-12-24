@@ -3566,10 +3566,11 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         status_ = "Insert cancelled";
         return;
     }
-    if (key == SDLK_ESCAPE && (!insertType_.empty() || tubeDraw_ || edgesMode_ || facePlacing_ || loopPick_ != LoopPick::Off)) { // Append > Insert
-        const bool tube = tubeDraw_, insert = !insertType_.empty(), edges = edgesMode_, loop = loopPick_ != LoopPick::Off; // (#34), Draw Tube, Edges mode,
+    if (key == SDLK_ESCAPE &&
+        (!insertType_.empty() || tubeDraw_ || curvePushMode_ || edgesMode_ || facePlacing_ || loopPick_ != LoopPick::Off)) { // Append > Insert
+        const bool push = curvePushMode_, tube = tubeDraw_, insert = !insertType_.empty(), edges = edgesMode_, loop = loopPick_ != LoopPick::Off; // (#34), Draw Tube, Edges mode,
         leaveDrawModes();                                                            // Place Landmarks off
-        status_ = tube ? "Tube: Draw Tube off" : insert ? "Insert off" : edges ? "Edges mode off" : loop ? "Edge loop pick off" : "Place Landmarks off";
+        status_ = tube ? "Tube: Draw Tube off" : push ? "Push along curve off" : insert ? "Insert off" : edges ? "Edges mode off" : loop ? "Edge loop pick off" : "Place Landmarks off";
         return;
     }
     if (key == SDLK_ESCAPE && forgesphereActive() && forgesphereReturnPart_ >= 0 && drag_ == Drag::None && !zsMenu_.open) {
@@ -4336,6 +4337,9 @@ void App::endStroke() {
 
 void App::runCommand(const std::string& name, const Args& args) {
     dropPanelPreview(); // (Make panel's preview hides the region's faces on the Part: a command sees it as it is)
+    // A Push along curve drag holds vertex indices of the Part and shows a preview on it: a command (a key, the AI link)
+    // that lands mid-drag drops the drag first, so it never remeshes, switches or saves under it.
+    if (tubeDrag_.pushing) tubeCancel();
     if (interactiveCommand_ > 0 && macros_.runDepth == 0 && commandSource_.empty() && (strokeDraining() || !drainQueue_.empty())) {
         drainQueue_.emplace_back(name, args);
         status_ = drainStatus();

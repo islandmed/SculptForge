@@ -462,3 +462,109 @@ TEST(curve_brush_fit_puts_a_whole_number_of_stamps_over_the_curve) {
     CHECK(two > four);
     CHECK(four >= 1.0);
 }
+
+// Push along curve (curve_push): the surface along the whole line moves as one piece.
+namespace {
+
+struct Pushed {
+    Document doc;
+    CommandRegistry reg;
+    int curve = -1;
+    std::vector<vec3> before;
+    Pushed(Mesh m, const std::string& points, float radius, bool mirror = false) {
+        curveBrushForget();
+        doc.setMesh(std::move(m), "Sculpt");
+        curve = addCurve(doc, reg, points, radius, mirror);
+        before = doc.mesh.positions;
+    }
+    CommandResult push(Args a) {
+        a["curve"] = double(curve);
+        return reg.execute(doc, "curve_push", a);
+    }
+};
+
+} // namespace
+
+TEST(curve_push_moves_a_straight_line_on_a_plane_evenly) {
+    Pushed s(makePlane(400, 2.0f), "-0.6,0,0 -0.2,0,0 0.2,0,0 0.6,0,0", 0.1f);
+    CHECK(s.push({{"distance", 0.1}, {"width", 2.0}}).ok);
+    int line = 0;
+    float worst = 0.0f, spread = 0.0f;
+    for (size_t v = 0; v < s.before.size(); ++v) {
+        const vec3 p = s.before[v];
+        const float moved = s.doc.mesh.positions[v].y - p.y;
+        if (std::abs(p.x) <= 0.55f && std::abs(p.z) < 1e-4f) ++line, worst = std::max(worst, std::abs(moved - 0.1f));
+        if (std::abs(p.x) <= 0.35f) { // the same cross-section everywhere along the line
+            const float x = std::abs(p.z) / 0.2f, want = x < 1.0f ? 0.1f * (1 - x * x) * (1 - x * x) : 0.0f;
+            spread = std::max(spread, std::abs(moved - want));
+        }
+    }
+    std::printf("  push: %d vertices on the line, worst %.6f, cross-section off by %.6f\n", line, worst, spread);
+    CHECK(line > 100 && worst < 0.002f && spread < 0.002f);
+    // one undo step
+    CHECK(s.doc.undo.undo(s.doc.mesh, s.doc.bvh));
+    CHECK(s.doc.mesh.positions == s.before);
+}
+
+TEST(curve_push_taper_ends_and_mask_hold) {
+    Pushed s(makePlane(200, 2.0f), "-0.6,0,0 0,0,0 0.6,0,0", 0.1f);
+    s.doc.mesh.mask.assign(s.doc.mesh.vertexCount(), 0.0f);
+    for (size_t v = 0; v < s.before.size(); ++v)
+        if (s.before[v].x > 0.2f) s.doc.mesh.mask[v] = 1.0f;
+    CHECK(s.push({{"distance", -0.1}, {"width", 2.0}, {"taper", 1.0}}).ok);
+    float end = 0.0f, middle = 0.0f;
+    for (size_t v = 0; v < s.before.size(); ++v) {
+        const vec3 p = s.before[v];
+        const float moved = s.before[v].y - s.doc.mesh.positions[v].y;
+        CHECK(p.x <= 0.2f || moved == 0.0f);
+        if (p.x < -0.57f) end = std::max(end, moved);
+        if (std::abs(p.x) < 0.02f) middle = std::max(middle, moved);
+    }
+    CHECK(middle > 0.095f && end < 0.05f * middle);
+}
+
+TEST(curve_push_invariant_dense_sphere_clean_edge_and_mirror) {
+    Pushed s(makeIcosphere(7), arcOnSphere(0.1f), 0.04f, true);
+    const std::vector<vec3> normals = s.doc.mesh.normals;
+    const std::vector<uint32_t> mirror = geom::mirrorMapX(s.doc.mesh);
+    CHECK(s.push({{"distance", 0.03}, {"width", 3.0}}).ok);
+    const float edge = geom::meanEdge(s.doc.mesh);
+    CHECK(geom::maxRise(s.before, s.doc.mesh, normals) > 0.025f);
+    CHECK(geom::maxSink(s.before, s.doc.mesh, normals) < 0.001f);
+    CHECK(geom::nonFinite(s.doc.mesh) == 0 && geom::flippedFaces(s.before, s.doc.mesh) == 0);
+    const std::vector<vec3> centres = lineOf(s.doc, s.curve, 0.02f);
+    std::vector<vec3> both = centres;
+    for (const vec3& c : centres) both.push_back({-c.x, c.y, c.z});
+    const geom::EdgeReport e = geom::edgeOutliers(s.doc.mesh, s.before, both, 0.12f, edge);
+    std::printf("  push edge ring: %d vertices, worst %.3f, spikes %d, mirror %.7f\n", e.ring, e.worst, e.spikes, geom::symmetryError(s.doc.mesh, mirror));
+    CHECK(e.spikes == 0);
+    CHECK(geom::symmetryError(s.doc.mesh, mirror) < 2e-4f);
+}
+
+TEST(curve_push_follows_the_curve_when_a_point_moves) {
+    const std::string pts = arcOnSphere(0.1f);
+    Pushed s(makeIcosphere(6), pts, 0.05f);
+    CHECK(s.push({{"distance", 0.04}, {"width", 2.0}}).ok);
+    s.doc.selectPart(s.curve);
+    CHECK(s.reg.execute(s.doc, "tube_set_point", {{"index", 3.0}, {"position", std::string("0,0.45,0.89")}}).ok);
+    std::string message;
+    CHECK(curveBrushReapply(s.doc, s.curve, true, message));
+    const std::vector<vec3> followed = s.doc.partMesh(0).positions;
+    // A fresh push along the new curve.
+    Pushed fresh(makeIcosphere(6), pts, 0.05f);
+    fresh.doc.selectPart(fresh.curve);
+    CHECK(fresh.reg.execute(fresh.doc, "tube_set_point", {{"index", 3.0}, {"position", std::string("0,0.45,0.89")}}).ok);
+    fresh.doc.selectPart(0);
+    CHECK(fresh.push({{"distance", 0.04}, {"width", 2.0}}).ok);
+    float off = 0.0f;
+    for (size_t v = 0; v < followed.size(); ++v) off = std::max(off, glm::distance(followed[v], fresh.doc.mesh.positions[v]));
+    CHECK(off < 0.02f * 0.04f);
+}
+
+// A typed reach far below the curve's own segments: the lookup grid stays coarse, so it returns at once.
+TEST(curve_push_a_tiny_reach_returns_quickly) {
+    Pushed s(makePlane(100, 2.0f), "-0.6,0,0 0,0,0 0.6,0,0", 0.1f);
+    const auto from = std::chrono::steady_clock::now();
+    s.push({{"distance", 0.1}, {"radius", 1e-6}});
+    CHECK(std::chrono::steady_clock::now() - from < std::chrono::seconds(5));
+}
