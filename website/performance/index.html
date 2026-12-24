@@ -195,20 +195,6 @@
     </details>
   </section>
 
-  <section class="card item" id="fused-batches">
-    <span class="badge progress">Experimental, off by default</span>
-    <h2>Big dabs applied together, capped by time</h2>
-    <p>When a frame falls behind a fast stroke, the dabs waiting for it are applied together in one pass instead of one
-      by one. It's in Preferences &gt; Performance as Fast Big Brushes.</p>
-    <details><summary>How it works</summary>
-      <p>Very big dabs take their plane from an even sample of the vertices under them, and the waiting dabs are fused
-        into one pass, so normals, the picking structure and the copy to the graphics card are updated once a frame
-        instead of once a dab. Since 0.11.2 each batch is capped by time, so no single frame waits too long.</p>
-      <p>It stays off by default because in our measurements it's faster on some machines and scenes and slower on
-        others. It turns on by default only when it wins on the low-end tier first.</p>
-    </details>
-  </section>
-
   <section class="card item" id="first-frame">
     <span class="badge progress">In progress</span>
     <h2>Big scans open faster</h2>
