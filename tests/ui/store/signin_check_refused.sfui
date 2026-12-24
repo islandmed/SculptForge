@@ -1,0 +1,27 @@
+# A regular check refused for this device (403: as a rule its key no longer matches; it may also be a proxy's): the reason says
+# to check again, and if it stays, to get a new code; Check again and Replace code are both there.
+# Billing and sign-in builds only (CMakeLists.txt; tools/ci/store_t0.sh; the desktop stand-ins: fixed tokens, no real code or service).
+env SF_STORE_FAKE_GATE 1
+env SF_SIGNIN_FAKE grant
+store_clock 2
+run new_sphere subdivisions=3
+wait 1.2
+type "##signin.code" 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1
+click "Sign in##signin.send"
+wait 1.5
+expect_value store_member == 1
+expect_value store_gate == 1
+expect_text The membership service hasn't said yet whether your membership includes this app.
+expect_text With any other membership, try it free or own it with one payment.
+expect_no_text wait before you buy
+expect_no_text Check again
+env SF_SIGNIN_FAKE refused
+store_clock 2.1
+store_resume
+wait 0.6
+expect_value store_member == 1
+expect_text The membership service didn't accept this device with your code.
+expect_text If it stays like this, reply to your welcome mail for a new code
+expect_text Check again (
+expect "Replace code##signin.replace"
+shot signin-check-refused

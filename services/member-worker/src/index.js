@@ -391,14 +391,20 @@ export class Issuer {
         const rec = await this.ctx.storage.get(key);
         if (this.env.KEEPER !== "1") return { owns: rec ? null : undefined };
         const seen = await yearlyPayments(this.env, customer, this.fetchImpl, this.env.YEARLY_TIMEOUT_MS);
+        // (Counted apart: Stripe refused the key (yearly_denied), or the answer couldn't be read: a timeout, another error, an
+        // empty or bad YEARLY_PRICES, a history cut short (yearly_unread). Either way the member's app says it hasn't been told yet.)
         if (seen === "denied") await this.count("yearly_denied");
+        else if (!seen) await this.count("yearly_unread");
         if (!seen || seen === "denied") return { owns: null };
         const good = seen.pays.filter((p) => p.good).sort((a, b) => a.at - b.at || (a.pay < b.pay ? -1 : 1));
         if (good.length) {
             if (write && !good.some((p) => p.pay === rec?.pay)) await this.ctx.storage.put(key, { pay: good[0].pay, at: good[0].at });
             return { owns: true };
         }
-        if (!seen.complete) return { owns: null };
+        if (!seen.complete) {
+            await this.count("yearly_unread");
+            return { owns: null };
+        }
         if (rec && write) await this.ctx.storage.delete(key);
         return { owns: false, less: seen.pays.some((p) => p.less) };
     }
@@ -581,10 +587,11 @@ export class Issuer {
         const since = new Date(this.now() - 7 * 86400 * 1000).toISOString().slice(0, 10);
         const report = { since, over_limit: await this.tally("o:", since), sign_outs: await this.tally("s:", since) };
         // (KEEPER on, but the Stripe key may not read invoices: only when it happened)
-        let denied = 0;
+        let denied = 0, unread = 0;
         for (const [k, v] of await this.ctx.storage.list({ prefix: "m:" }))
-            if (Number(k.slice(2)) * 3600 >= this.nowS() - 7 * 86400) denied += v.yearly_denied || 0;
+            if (Number(k.slice(2)) * 3600 >= this.nowS() - 7 * 86400) denied += v.yearly_denied || 0, unread += v.yearly_unread || 0;
         if (denied) report.yearly_denied = denied;
+        if (unread) report.yearly_unread = unread;
         return text(200, JSON.stringify(report), { "Content-Type": "application/json" });
     }
 

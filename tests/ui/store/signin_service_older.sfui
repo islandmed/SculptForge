@@ -1,5 +1,5 @@
 # Store build with member sign-in that sells the app (SCULPTFORGE_STORE_OWN): a service that can't say whether a membership includes
-# the app gets "can't tell yet", never "not included"; the answer of one that can puts the text right by itself.
+# the app gets "hasn't said yet", never "not included"; the answer of one that can puts the text right by itself.
 # Billing and sign-in builds only (CMakeLists.txt; tools/ci/store_t0.sh; the desktop stand-ins).
 env SF_STORE_FAKE_GATE 1
 env SF_SIGNIN_FAKE grant
@@ -10,7 +10,8 @@ click "Sign in##signin.send"
 wait 1.5
 expect_value store_member == 1
 expect_value store_gate == 1
-expect_text The membership service can't tell yet whether your membership includes this app. The app asks again by itself when you're online. With a yearly membership, wait before you buy it.
+expect_text The membership service hasn't said yet whether your membership includes this app.
+expect_no_text wait before you buy
 expect_text Try free for 7 days
 shot signin-service-older
 env SF_SIGNIN_FAKE grant_not_owned
@@ -19,4 +20,4 @@ store_resume
 wait 1.5
 expect_value store_member == 1
 expect_value store_gate == 1
-expect_text A yearly membership paid at its full price includes this app. With any other membership, try it free or own it with one payment.
+expect_text Your membership doesn't include this app: only a yearly membership paid at its full price does.
