@@ -22,7 +22,7 @@
 #include <thread>
 #include <vector>
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(SF_IOS)
 #include <spawn.h>
 #include <sys/wait.h>
 extern char** environ;
@@ -226,7 +226,7 @@ std::string lastRevealed() {
 }
 
 bool canShowInFolder() {
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(SF_IOS)
     return false;
 #else
     return true;
@@ -249,7 +249,7 @@ bool showInFolder(const std::string& path) {
     if (ec) return false;
     const std::u8string u8 = abs.u8string();
     const std::string full(u8.begin(), u8.end());
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(SF_IOS)
     const std::vector<std::string> argv = opener::macRevealArgv(full);
     std::vector<char*> a;
     for (const std::string& s : argv) a.push_back(const_cast<char*>(s.c_str()));
@@ -269,7 +269,12 @@ bool showInFolder(const std::string& path) {
     std::wstring wide(size_t(n), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, params.c_str(), -1, wide.data(), n);
     // explorer.exe gets the path as its parameter (no cmd.exe, no shell string); it selects the file in its folder.
-    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", L"explorer.exe", wide.c_str(), nullptr, SW_SHOWNORMAL)) > 32;
+    // By its full path: a bare name is looked for in the working folder first, and that can be a downloaded project's.
+    wchar_t windows[MAX_PATH];
+    const UINT len = GetWindowsDirectoryW(windows, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) return false;
+    const std::wstring explorer = std::wstring(windows, len) + L"\\explorer.exe";
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", explorer.c_str(), wide.c_str(), nullptr, SW_SHOWNORMAL)) > 32;
 #else
     const std::u8string dir = abs.parent_path().u8string();
     return openUrl(opener::fileUrlOf(std::string(dir.begin(), dir.end())).c_str());

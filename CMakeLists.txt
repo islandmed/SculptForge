@@ -1518,8 +1518,7 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_executable(sf_fuzz_parsers tests/fuzz/fuzz_parsers.cpp)
   target_link_libraries(sf_fuzz_parsers PRIVATE sculptforge_core sculptforge_appshared sculptforge_ai) # (appshared: the Bench file reader)
   target_include_directories(sf_fuzz_parsers PRIVATE third_party/tinyexr)
-  if(SCULPTFORGE_BUILD_APP) # UI scripts: env SCULPTFORGE_FFMPEG $FAKE_FFMPEG (UiTest.cpp)
-    set_source_files_properties(src/app/UiTest.cpp PROPERTIES COMPILE_DEFINITIONS "SF_FAKE_FFMPEG=\"$<TARGET_FILE:sf_fake_ffmpeg>\"")
+  if(SCULPTFORGE_BUILD_APP) # (its UI tests find it as ${SF_FAKE_FFMPEG}, from their ENVIRONMENT)
     add_dependencies(sculptforge sf_fake_ffmpeg)
   endif()
   # Remesh timings per path and stage at the UI defaults (tests/tools/remesh_bench.cpp).
@@ -2443,6 +2442,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(turntable_no_ffmpeg_phone_ru turntable_no_ffmpeg_phone_ru --size 1080x2340)
     sculptforge_ui_test(timelapse_done_notice_1440 timelapse_done_notice --size 1440x900) # Save to, Change..., the notice that stays
     sculptforge_ui_test(timelapse_done_notice_2880 timelapse_done_notice --size 2880x1800)
+    set_tests_properties(ui_timelapse_done_notice_1440 ui_timelapse_done_notice_2880 PROPERTIES ENVIRONMENT "SF_FAKE_FFMPEG=$<TARGET_FILE:sf_fake_ffmpeg>")
     sculptforge_ui_test(keep_strokes_editable_checkbox_1440 keep_strokes_editable_checkbox --size 1440x900)
     sculptforge_ui_test(keep_strokes_editable_checkbox_2880 keep_strokes_editable_checkbox --size 2880x1800)
     sculptforge_ui_test(undo_no_replay_lod_1440 undo_no_replay_lod --size 1440x900) # gh#184: the view after undo + a stroke
