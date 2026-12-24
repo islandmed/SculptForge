@@ -301,14 +301,14 @@ bool TriangleBVH::raycast(const glm::vec3& origin, const glm::vec3& dir, float m
     const auto& order = bvh_.order();
     const RaySlabs slabs(origin, dir);
     const float dirLength = glm::length(dir);
-    float bestT = maxT;
+    float bestT = maxT, reach = RaySlabs::farther(maxT); // (reach: how far boxes are looked at)
     bool found = false;
     uint32_t stack[64];
     int sp = 0;
     stack[sp++] = 0;
     while (sp > 0) {
         const FlatBVH::Node& n = nodes[stack[--sp]];
-        if (!slabs.meets(n.box.min, n.box.max, bestT)) continue;
+        if (!slabs.meets(n.box.min, n.box.max, reach)) continue;
         if (n.count > 0) {
             const RayRounding off(origin, dirLength, n.box.min, n.box.max);
             for (uint32_t i = n.first; i < n.first + n.count; ++i) {
@@ -320,7 +320,7 @@ bool TriangleBVH::raycast(const glm::vec3& origin, const glm::vec3& dir, float m
                 const float tt = at.t, u = at.u, v = at.v;
                 if (tt < 0.0f || tt > bestT || (tt == bestT && found && t > hit.prim)) continue; // (a tie: the lowest)
                 if (facing && !facesAlong(facing, a, positions_[tri.y], positions_[tri.z])) continue; // (on to the next hit)
-                bestT = tt;
+                bestT = tt, reach = RaySlabs::farther(tt);
                 found = true;
                 hit.prim = t;
                 hit.bary = {1 - u - v, u, v};
@@ -328,8 +328,8 @@ bool TriangleBVH::raycast(const glm::vec3& origin, const glm::vec3& dir, float m
             }
             continue;
         }
-        const float tl = slabs.enters(nodes[n.first].box.min, nodes[n.first].box.max, bestT);
-        const float tr = slabs.enters(nodes[n.first + 1].box.min, nodes[n.first + 1].box.max, bestT);
+        const float tl = slabs.enters(nodes[n.first].box.min, nodes[n.first].box.max, reach);
+        const float tr = slabs.enters(nodes[n.first + 1].box.min, nodes[n.first + 1].box.max, reach);
         if (sp + 2 > 64) continue;
         if (tl >= 0.0f && tr >= 0.0f) {
             if (tl < tr) {

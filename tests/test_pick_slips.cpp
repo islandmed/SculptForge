@@ -10,6 +10,7 @@
 #include "core/Mesh.h"
 #include "core/Primitives.h"
 #include "core/RayBvh.h"
+#include "core/RayTriangle.h"
 #include "core/SurfaceQuery.h"
 
 #include <algorithm>
@@ -17,6 +18,7 @@
 #include <cstdio>
 #include <limits>
 #include <random>
+#include <utility>
 #include <vector>
 
 using namespace sf;
@@ -145,15 +147,14 @@ TEST(pick_slips_one_face_neither_lost_nor_met_beside) {
     CHECK(worst < 0.05); // (an eighth of an edge)
 }
 
-// Where floats can tell, the pick is the one it was, to the bit. A few beside those are worked out in doubles too (the bound is one for a whole leaf): at most
-// one in a thousand of the clear ones, and each of them comes nearer to the exact distance.
+// Where floats can tell, the pick is the one it was, to the bit.
 TEST(pick_slips_clear_picks_keep_their_bits) {
     const Mesh ball = makeIcosphere(4, 1.0f);
     BVH tree;
     tree.build(ball);
     std::mt19937 dice(8);
     std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
-    int met = 0, same = 0, clear = 0, clearSame = 0, nearer = 0;
+    int met = 0, same = 0, clear = 0, clearSame = 0;
     for (int r = 0; r < 20000; ++r) {
         const glm::vec3 eye(0.3f, 0.2f, 4.0f), dir = glm::normalize(glm::vec3(unit(dice), unit(dice), 0.0f) * 0.99f - eye);
         float best = std::numeric_limits<float>::max(), t;
@@ -173,13 +174,11 @@ TEST(pick_slips_clear_picks_keep_their_bits) {
         const glm::dvec3 a(ball.positions[f.x]), e1 = glm::dvec3(ball.positions[f.y]) - a, e2 = glm::dvec3(ball.positions[f.z]) - a, n = glm::cross(e1, e2), x = glm::dvec3(eye) + glm::dvec3(dir) * double(best) - a;
         const double nn = glm::dot(n, n), u = glm::dot(glm::cross(x, e2), n) / nn, v = glm::dot(glm::cross(e1, x), n) / nn;
         if (std::min({u, v, 1.0 - u - v}) < 0.001 || std::abs(glm::dot(glm::normalize(n), glm::dvec3(dir))) < 0.05) continue;
-        const double exact = glm::dot(a - glm::dvec3(eye), n) / glm::dot(glm::dvec3(dir), n);
-        ++clear, clearSame += equal, nearer += !equal && now && std::abs(double(hit.t) - exact) < std::abs(double(best) - exact);
+        ++clear, clearSame += equal;
     }
-    std::printf("SLIPS picks on a ball: %d met, %d to the bit as before; of the %d away from an edge and not seen from the side %d, %d nearer to the exact distance\n", met, same, clear, clearSame, nearer);
+    std::printf("SLIPS picks on a ball: %d met, %d to the bit as before; of the %d away from an edge and not seen from the side %d\n", met, same, clear, clearSame);
     CHECK(clear > 10000);
-    CHECK(clearSame + nearer == clear);
-    CHECK(nearer * 1000 <= clear);
+    CHECK(clearSame == clear);
     CHECK(same * 1000 > met * 995);
 }
 
@@ -315,4 +314,63 @@ TEST(pick_slips_along_the_side_of_a_box) {
                 }
     std::printf("SLIPS along a box's side: %d rays straight at a cube's and a plate's corners: not met %d (brushes), %d (surface queries), %d (baker), of these inside the outline %d, %d, %d\n", asked, lost[0], lost[1], lost[2], inner[0], inner[1], inner[2]);
     for (const int l : lost) CHECK(l == 0);
+}
+
+// The same surface in trees of another build (its faces in another order, so other neighbours in every leaf): the same pick, to the bit. On a flat plate looked at
+// square on, two faces beside an edge are met at one distance: the lower number, whichever leaf comes first.
+TEST(pick_slips_the_tree_does_not_matter) {
+    std::mt19937 dice(5);
+    std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+    Mesh plate;
+    for (int y = 0; y <= 16; ++y)
+        for (int x = 0; x <= 16; ++x) plate.positions.push_back(glm::vec3(0.37f * float(x), 0.37f * float(y), 0.1f));
+    for (uint32_t y = 0; y < 16; ++y)
+        for (uint32_t x = 0; x < 16; ++x) {
+            const uint32_t a = y * 17 + x;
+            plate.triangles.push_back({a, a + 1, a + 18}), plate.triangles.push_back({a, a + 18, a + 17});
+        }
+    const Mesh ball = makeIcosphere(4, 1.0f);
+    int asked = 0, otherPlace = 0, otherFace = 0;
+    for (const Mesh* from : {&static_cast<const Mesh&>(plate), &ball}) {
+        std::vector<std::pair<glm::vec3, glm::vec3>> rays;
+        if (from == &plate) {
+            for (const glm::uvec3& t : plate.triangles)
+                for (int k = 0; k < 3; ++k) // (corners and places along the edges)
+                    for (const float s : {0.0f, 0.3f, 0.5f}) rays.push_back({glm::mix(plate.positions[t[k]], plate.positions[t[(k + 1) % 3]], s) + glm::vec3(0.0f, 0.0f, 7.3f), glm::vec3(0.0f, 0.0f, -1.0f)});
+        } else {
+            for (int i = 0; i < 4000; ++i) {
+                const glm::vec3 eye(0.3f, 0.2f, 40.0f);
+                rays.push_back({eye, glm::normalize(glm::vec3(unit(dice), unit(dice), 0.0f) - eye)});
+            }
+        }
+        std::vector<float> first;
+        std::vector<uint32_t> order(from->triangles.size());
+        for (size_t i = 0; i < order.size(); ++i) order[i] = uint32_t(i);
+        for (int build = 0; build < 6; ++build) {
+            Mesh m;
+            m.positions = from->positions;
+            for (const uint32_t i : order) m.triangles.push_back(from->triangles[i]);
+            m.rebuildTopology();
+            BVH tree;
+            tree.build(m);
+            for (size_t r = 0; r < rays.size(); ++r) {
+                RayHit hit;
+                const bool met = tree.raycast(m, rays[r].first, rays[r].second, hit);
+                // Of the faces met at this very distance, the lowest number (by asking each alone).
+                if (met && from == &plate)
+                    for (uint32_t i = 0; i < hit.triangle; ++i) {
+                        const glm::uvec3& t = m.triangles[i];
+                        RayTriangleHit at;
+                        otherFace += rayTriangle(rays[r].first, rays[r].second, m.positions[t.x], m.positions[t.y], m.positions[t.z], at) && at.t == hit.t;
+                    }
+                const float t = met ? hit.t : -1.0f;
+                if (build == 0) first.push_back(t);
+                ++asked, otherPlace += first[r] != t;
+            }
+            std::shuffle(order.begin(), order.end(), dice);
+        }
+    }
+    std::printf("SLIPS other trees of one surface: %d picks, %d at another distance, %d not the lowest number\n", asked, otherPlace, otherFace);
+    CHECK(otherPlace == 0);
+    CHECK(otherFace == 0);
 }

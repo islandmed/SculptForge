@@ -180,7 +180,7 @@ bool BVH::raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& di
     const bool skipHidden = mesh.hasHidden();
     const RaySlabs slabs(origin, dir);
     const float dirLength = glm::length(dir);
-    float best = std::numeric_limits<float>::max();
+    float best = std::numeric_limits<float>::max(), reach = best; // (reach: how far boxes are looked at)
     uint32_t bestTri = 0;
     bool found = false;
 
@@ -192,7 +192,7 @@ bool BVH::raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& di
     while (!stack.empty()) {
         const Node& n = nodes_[stack.back()];
         stack.pop_back();
-        if (!slabs.meets(n.box.min, n.box.max, best)) continue;
+        if (!slabs.meets(n.box.min, n.box.max, reach)) continue;
         if (n.count > 0) {
             const RayRounding off(origin, dirLength, n.box.min, n.box.max);
             for (uint32_t i = n.first; i < n.first + n.count; ++i) {
@@ -202,7 +202,7 @@ bool BVH::raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& di
                 RayTriangleHit at;
                 if (rayTriangle(origin, dir, off, mesh.positions[t.x], mesh.positions[t.y], mesh.positions[t.z], at) && at.t > 0.0f &&
                     (at.t < best || (at.t == best && triIndices_[i] < bestTri))) { // (two faces at one distance, a shared edge: the lower number)
-                    best = at.t;
+                    best = at.t, reach = RaySlabs::farther(best);
                     bestTri = triIndices_[i];
                     found = true;
                 }

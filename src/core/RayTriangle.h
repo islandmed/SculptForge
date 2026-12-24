@@ -11,6 +11,7 @@
 #include <glm/glm.hpp>
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <limits>
 
@@ -38,8 +39,8 @@ struct RayRounding {
 
 enum class RayAnswer { Beside, Met, Unsure };
 
-// The floats alone: e1 = b - a, e2 = c - a. Unsure: ask rayTriangleExact with the corners.
-inline RayAnswer rayTriangleFloats(const glm::vec3& origin, const glm::vec3& dir, const RayRounding& off, const glm::vec3& a, const glm::vec3& e1, const glm::vec3& e2, RayTriangleHit& hit) {
+inline RayAnswer rayTriangleFloats(const glm::vec3& origin, const glm::vec3& dir, const RayRounding& off, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, RayTriangleHit& hit) {
+    const glm::vec3 e1 = b - a, e2 = c - a;
     const glm::vec3 p = glm::cross(dir, e2), s = origin - a;
     const float det = glm::dot(e1, p), us = glm::dot(s, p);
     const float size = std::abs(det), un = det < 0.0f ? -us : us; // (un / size = u)
@@ -56,12 +57,15 @@ inline RayAnswer rayTriangleFloats(const glm::vec3& origin, const glm::vec3& dir
     }
     return RayAnswer::Unsure;
 }
-inline bool rayTriangle(const glm::vec3& origin, const glm::vec3& dir, const RayRounding& off, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, RayTriangleHit& hit) {
-    const RayAnswer floats = rayTriangleFloats(origin, dir, off, a, b - a, c - a, hit);
+inline bool rayTriangle(const glm::vec3& origin, const glm::vec3& dir, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, RayTriangleHit& hit) {
+    const RayAnswer floats = rayTriangleFloats(origin, dir, RayRounding(origin, glm::length(dir), glm::min(a, glm::min(b, c)), glm::max(a, glm::max(b, c))), a, b, c, hit);
     return floats == RayAnswer::Unsure ? rayTriangleExact(origin, dir, a, b, c, hit) : floats == RayAnswer::Met;
 }
-inline bool rayTriangle(const glm::vec3& origin, const glm::vec3& dir, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, RayTriangleHit& hit) {
-    return rayTriangle(origin, dir, RayRounding(origin, glm::length(dir), glm::min(a, glm::min(b, c)), glm::max(a, glm::max(b, c))), a, b, c, hit);
+// For the faces of a leaf, `off` from its box: that only sieves. What it leaves open the face's own bound decides, no wider in any part: so the answer, to the
+// bit, is the ray's and the face's alone, whatever else lies in the leaf.
+inline bool rayTriangle(const glm::vec3& origin, const glm::vec3& dir, const RayRounding& off, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, RayTriangleHit& hit) {
+    const RayAnswer floats = rayTriangleFloats(origin, dir, off, a, b, c, hit);
+    return floats == RayAnswer::Unsure ? rayTriangle(origin, dir, a, b, c, hit) : floats == RayAnswer::Met;
 }
 
 // The same ray against boxes. The crossings round too: the far one is taken a hair farther, so that a box touched at its very corner is not passed over.
@@ -83,8 +87,11 @@ struct RaySlabs {
             }
         }
     }
+    // The same hair on the end of a search, for `to` and `tMax` below: a box that begins just at the best face so far may hold another at the same distance.
+    static float farther(float t) { return t * (1.0f + 5.0f * 0x1p-23f); }
     // Where the ray enters and leaves the box within [from, to], from >= 0: enter > leave where it passes by.
     void cross(const glm::vec3& min, const glm::vec3& max, float from, float to, float& enter, float& leave) const {
+        assert(from >= 0.0f);
         const glm::vec3 in(back.x ? max.x : min.x, back.y ? max.y : min.y, back.z ? max.z : min.z), out(back.x ? min.x : max.x, back.y ? min.y : max.y, back.z ? min.z : max.z);
         const glm::vec3 lo = (in - nearOrigin) * nearInv, hi = (out - farOrigin) * farInv;
         enter = std::max(std::max(lo.x, lo.y), std::max(lo.z, from));
