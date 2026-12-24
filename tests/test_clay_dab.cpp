@@ -91,7 +91,69 @@ StrokeCheck checkStroke(Document d, float radius) {
     return out;
 }
 
+// The surface a straight Clay stroke of a big brush (dabs 0.15 of the radius apart) leaves along its middle: how high it
+// stands, and how much its slope wobbles from dab to dab (rms about a running mean one spacing wide). `moving` off gives
+// every dab no motion, so each is placed whole, as all were before a moving dab became two halves.
+struct Ridge {
+    float height = 0.0f, ripple = 0.0f;
+};
+Ridge clayRidge(Document d, bool curved, bool moving) {
+    const float radius = 0.5f, arc = 0.15f * radius;
+    auto surfaceAt = [&](float a, RayHit& hit) { // a: distance along the stroke from the top
+        const glm::vec3 up = curved ? glm::vec3(std::sin(a), std::cos(a), 0.0f) : glm::vec3(0, 1, 0);
+        const glm::vec3 from = curved ? up * 3.0f : glm::vec3(a, 2.0f, 0.0f);
+        return d.bvh.raycast(d.mesh, from, -up, hit);
+    };
+    d.sculptor.beginStroke(d.mesh, "Clay");
+    for (int i = -10; i <= 10; ++i) {
+        const float a = float(i) * arc;
+        RayHit hit;
+        if (!surfaceAt(a, hit)) continue;
+        DabParams p;
+        p.center = hit.position;
+        p.viewDir = curved ? -glm::vec3(std::sin(a), std::cos(a), 0.0f) : glm::vec3(0, -1, 0);
+        p.radius = radius;
+        p.strength = 0.6f;
+        if (moving && i > -10) p.strokeDelta = (curved ? glm::vec3(std::cos(a), -std::sin(a), 0.0f) : glm::vec3(1, 0, 0)) * arc;
+        d.sculptor.dab(d.mesh, d.bvh, BrushType::Clay, p, kNone);
+    }
+    d.undo.push(d.sculptor.endStroke());
+    constexpr int kPerDab = 6, kSamples = 8 * kPerDab; // (the middle eight spacings)
+    std::vector<float> h;
+    for (int i = -kSamples / 2 - kPerDab; i <= kSamples / 2 + kPerDab; ++i) {
+        RayHit hit;
+        if (!surfaceAt(float(i) * arc / float(kPerDab), hit)) return {};
+        h.push_back(curved ? glm::length(hit.position) - 1.0f : hit.position.y);
+    }
+    Ridge out;
+    float squares = 0.0f;
+    int n = 0;
+    for (size_t i = kPerDab; i + kPerDab < h.size(); ++i, ++n) {
+        out.height += h[i];
+        float mean = 0.0f; // (of the slope, over one spacing)
+        for (int k = -kPerDab / 2; k < kPerDab / 2; ++k) mean += h[size_t(int(i) + k + 1)] - h[size_t(int(i) + k)];
+        const float wobble = 0.5f * (h[i + 1] - h[i - 1]) - mean / float(kPerDab);
+        squares += wobble * wobble;
+    }
+    out.height /= float(n);
+    out.ripple = std::sqrt(squares / float(n));
+    return out;
+}
+
 } // namespace
+
+TEST(clay_stroke_invariant_a_moving_dab_in_two_halves_ripples_less_and_builds_as_high) {
+    for (const bool curved : {false, true}) {
+        const auto doc = [&] { return curved ? makeDoc(makeIcosphere(7, 1.0f)) : makeDoc(makePlane(256, 4.0f)); };
+        const Ridge whole = clayRidge(doc(), curved, false), halves = clayRidge(doc(), curved, true);
+        std::printf("  %s: whole dabs height %.5f ripple %.6f, halves height %.5f ripple %.6f\n", curved ? "sphere" : "plane",
+                    double(whole.height), double(whole.ripple), double(halves.height), double(halves.ripple));
+        CHECK(whole.height > 0.0f);
+        CHECK(halves.ripple < 0.6f * whole.ripple);
+        CHECK(halves.height > 0.9f * whole.height);
+        CHECK(halves.height < 1.1f * whole.height);
+    }
+}
 
 TEST(clay_stroke_invariant_no_ring_walls_across_overlapping_dabs) {
     // A dense unit sphere under a brush half its size: every dab of the stroke lifts a mound, not a ring.

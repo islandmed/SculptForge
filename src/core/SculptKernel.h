@@ -31,7 +31,7 @@ struct PlaneKernel {
     BrushType type = BrushType::Standard;
     glm::vec3 center{0.0f}, viewDir{0.0f, 0.0f, -1.0f};
     glm::vec3 areaNormal{0.0f, 0.0f, 1.0f}, areaCenter{0.0f}, strokeDir{0.0f};
-    float r = 0.1f, s = 0.5f, sign = 1.0f, focal = 0.0f;
+    float r = 0.1f, s = 0.5f, sign = 1.0f, focal = 0.0f, pull = 1.0f; // (pull: Clay's, DabParams::planePull)
     bool invert = false, viewFalloff = false;
 
     static glm::vec3 flat(const glm::vec3& v, const glm::vec3& n) { return v - n * glm::dot(v, n); } // onto the plane
@@ -67,7 +67,7 @@ struct PlaneKernel {
             float k;
             const glm::vec3 planePoint = clayPlane(k);
             const float h = glm::dot(x - planePoint, areaNormal);
-            if (sign * h < 0.0f) d = -areaNormal * (h * f * clayPull(s) * k);
+            if (sign * h < 0.0f) d = -areaNormal * (h * f * clayPull(s) * k * pull);
             break;
         }
         case BrushType::Crease: {
@@ -146,7 +146,7 @@ struct PlaneKernel {
                 const glm::vec3 planePoint = clayPlane(k);
                 const float h = glm::dot(x - planePoint, areaNormal);
                 if (!(sign * h < 0.0f)) return glm::vec3(0.0f);
-                return -areaNormal * (clayPull(s) * k * (f * glm::dot(areaNormal, tv) + h * gf));
+                return -areaNormal * (clayPull(s) * k * pull * (f * glm::dot(areaNormal, tv) + h * gf));
             }
             case BrushType::Crease: {
                 const glm::vec3 q = flat(center - x, areaNormal);

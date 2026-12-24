@@ -1606,6 +1606,23 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         flushDraft(mesh, bvh);
         draft_ = false;
     }
+    // Clay pulls the middle of each dab all the way onto a plane that stands above what the dabs before it left, so a
+    // stroke had a step per dab: ripples along it, worst on a curved form and where two big strokes cross. A dab that
+    // moved is placed as two, half the way back and here, each with half the pull: the same height in smaller steps.
+    // Not for what stamps a pattern or places one dab for itself (an alpha, a Stencil, Accumulate off), nor a jump
+    // (more than half the radius), micro levels or dynamic topology.
+    if (const float moved = glm::length(p.strokeDelta);
+        type == BrushType::Clay && p.planePull >= 1.0f && moved > 0.0f && moved <= 0.5f * p.radius && p.accumulate && !mesh.micro &&
+        !dyntopo.enabled && !(p.alpha && !p.alpha->empty()) && !p.stencil.active()) {
+        DabParams half = p;
+        half.planePull = 0.5f;
+        half.strokeDelta = 0.5f * p.strokeDelta;
+        half.center = p.center - half.strokeDelta;
+        dab(mesh, bvh, type, half, sym);
+        half.center = p.center;
+        dab(mesh, bvh, type, half, sym);
+        return;
+    }
     if (type == BrushType::Cloth) { // ClothBrush.cpp (no remeshing: the simulation keeps its own topology)
         dabCloth(mesh, bvh, p, sym);
         return;
@@ -2123,6 +2140,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     plane.sign = sign;
     plane.focal = p.focal;
     plane.invert = p.invert;
+    plane.pull = p.planePull;
     plane.viewFalloff = p.viewFalloff;
 
     // The stroke's start positions (16 bytes a vertex) are kept from the first dab that reaches a vertex far below its plane: an

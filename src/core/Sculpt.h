@@ -148,6 +148,8 @@ struct DabParams {
     // The brush's auto-masking (core/AutoMask.h; null: none). Each vertex's weight multiplies its falloff, as Contact
     // facing's does; the sculpt and recipe brushes and Move take it (not micro levels). The caller keeps it alive.
     const AutoMask* autoMask = nullptr;
+    // Clay: the share of its plane's pull this dab takes (0.5 for each half of a moving dab, Sculptor::dab).
+    float planePull = 1.0f;
 };
 
 // Local symmetry's centre for a Part: the middle of its bounding box (in parallel).

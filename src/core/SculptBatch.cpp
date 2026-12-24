@@ -418,6 +418,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         k.sign = p.invert ? -1.0f : 1.0f;
         k.focal = p.focal;
         k.invert = p.invert;
+        k.pull = p.planePull;
         k.viewFalloff = p.viewFalloff;
         ps.valid = true;
         if (ps.identity) lastFrame = {p.center, k.areaNormal, k.areaCenter, true};
