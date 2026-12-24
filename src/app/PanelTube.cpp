@@ -189,13 +189,7 @@ void App::registerTubeUiActions() {
     const auto profile = [this](TubeShape::Profile p) {
         return [this, p] {
             tubeLook_.profile = p;
-            // A braid is two strands to begin with; a rope or a count set by hand is kept.
-            const bool braidTwo = p == TubeShape::Profile::Braid && (tubeActive() ? doc_.mesh.tube.strands : tubeLook_.strands) == 3;
-            if (braidTwo) tubeLook_.strands = 2;
-            if (tubeActive()) {
-                if (braidTwo) runCommand("tube_set", {{"profile", std::string(tubeProfileName(p))}, {"strands", 2.0}});
-                else runCommand("tube_set", {{"profile", std::string(tubeProfileName(p))}});
-            }
+            if (tubeActive()) runCommand("tube_set", {{"profile", std::string(tubeProfileName(p))}});
         };
     };
     const auto isProfile = [this](TubeShape::Profile p) {
@@ -218,7 +212,7 @@ void App::registerTubeUiActions() {
         "Spin turn them (for new tubes, and the active Tube Part).",
         "tube_set");
     add("tube.profile_braid", "Braid", profile(TubeShape::Profile::Braid), nullptr, isProfile(TubeShape::Profile::Braid),
-        "Round strands twisted over and under each other, two by default: braided cord, plaits, hair (for new tubes, "
+        "A flat plait, strands crossing over and under each other, three by default: braided cord, braids, hair (for new tubes, "
         "and the active Tube Part). Spread sets how tight the weave is: 0 packs the strands together, 1 opens it up.",
         "tube_set");
     add("tube.profile_sleeve", "Sleeve", profile(TubeShape::Profile::Sleeve), nullptr, isProfile(TubeShape::Profile::Sleeve),
@@ -1357,7 +1351,7 @@ void App::drawTubeShapeControls(float full) {
                 tubeStrandsEdit_ = -1.0f;
             }
             ui::HelpText("Strands", nullptr,
-                         "How many strands the rope or braid has (a braid starts with two). One round strand is a spring; Spread opens it up.", kTubePath);
+                         "How many strands the rope or braid has (a braid starts with three). One round strand is a spring; Spread opens it up.", kTubePath);
         }
     };
     drawTubeSpiral(full, shown, active, slider, preview, endPreview, strandsRow);

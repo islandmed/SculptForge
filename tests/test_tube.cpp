@@ -981,7 +981,7 @@ bool insideStrand(const Mesh& m, const std::vector<uint32_t>& triangles, const v
 
 } // namespace
 
-// A braid's strands: round, two by default in the panel, winding round the centre line; Spread opens and closes the weave.
+// A braid saved before the plait (plait off) keeps its look: round strands winding round the centre line.
 TEST(tube_braid_invariant_round_strands_follow_spread) {
     const float R = 0.25f, L = 4.0f, pi = 3.14159265f;
     float lastOrbit = -1.0f, lastPitch = -1.0f;
@@ -996,6 +996,7 @@ TEST(tube_braid_invariant_round_strands_follow_spread) {
             if (spread == 0.0f) CHECK(lay.orbit * std::sin(pi / float(count)) / lay.radius < 1.2f && lay.orbit * std::sin(pi / float(count)) >= lay.radius); // neighbours all but touch
             TubeShape br = line(L, R);
             br.profile = TubeShape::Profile::Braid;
+            br.plait = false;
             br.strands = count;
             br.spread = spread;
             const Mesh m = tubeSweep(br);
@@ -1041,6 +1042,86 @@ TEST(tube_braid_invariant_strands_pass_over_and_under) {
             CHECK(inside == 0);
         }
     }
+}
+
+// Invariant: a plait alternates. Along every strand, at each meeting with another strand, it passes over, then under,
+// then over; strands never cut into each other; and Spread moves them apart without changing their size.
+TEST(tube_braid_invariant_a_plait_goes_over_and_under_in_turn) {
+    const float pi = 3.14159265f, R = 0.25f;
+    for (int n = 2; n <= 8; ++n) {
+        const float radius = plaitLayout(n, 0.0f, R).radius;
+        CHECK(std::abs(plaitLayout(n, 0.0f, R).orbit + radius - R) < 1e-6f); // Spread 0: as wide as the tube
+        float width = 0.0f;
+        for (const float spread : {0.0f, 0.5f, 1.0f}) {
+            const BraidLayout lay = plaitLayout(n, spread, R);
+            CHECK(lay.radius == radius && lay.orbit > width);
+            width = lay.orbit;
+            const int steps = 180; // per pitch
+            const auto at = [&](int strand, int i) {
+                const float turns = (float(i) + 0.5f) / float(steps);
+                const glm::vec2 q = plaitPoint(n, 2.0f * pi * (turns + float(strand) / float(n)));
+                return vec3(turns * lay.pitch, q.x * lay.orbit, q.y * kPlaitLift * lay.radius);
+            };
+            for (int a = 0; a < n; ++a) {
+                float closest = 1e9f;
+                int meetings = 0, wrong = 0, lastSide = 0;
+                for (int i = 0; i < 2 * steps; ++i) {
+                    for (int b = 0; b < n; ++b) {
+                        if (b == a) continue;
+                        const vec3 p = at(a, i);
+                        for (int k = i - steps / 2; k <= i + steps / 2; ++k) closest = std::min(closest, glm::distance(p, at(b, k)));
+                        const vec3 q = at(b, i), pn = at(a, i + 1), qn = at(b, i + 1);
+                        if ((p.y - q.y) * (pn.y - qn.y) >= 0.0f) continue; // (they swap sides between i and i + 1)
+                        const int side = p.z + pn.z > q.z + qn.z ? 1 : -1;
+                        CHECK(std::abs(p.z - q.z) > 1.9f * lay.radius);
+                        if (side == lastSide) ++wrong;
+                        lastSide = side;
+                        ++meetings;
+                    }
+                }
+                CHECK(meetings >= 2 * (n - 1) && wrong == 0);
+                CHECK(closest > 1.9f * lay.radius);
+            }
+        }
+    }
+}
+
+// Invariant: a plait is a flat band (wide across the view it was drawn in, shallow towards it), and Spread widens the band only.
+TEST(tube_braid_invariant_a_plait_is_a_flat_band_that_spread_widens) {
+    float wide[2], deep[2];
+    for (int k = 0; k < 2; ++k) {
+        TubeShape br = line(4.0f, 0.25f);
+        br.profile = TubeShape::Profile::Braid;
+        br.spread = float(k);
+        const Mesh m = tubeSweep(br);
+        CHECK(watertight(m) && oriented(m) && components(m) == 3);
+        wide[k] = deep[k] = 0.0f;
+        for (const vec3& p : m.positions) wide[k] = std::max(wide[k], std::abs(p.y)), deep[k] = std::max(deep[k], std::abs(p.z));
+        CHECK(deep[k] < 0.8f * wide[k]);
+    }
+    CHECK(wide[1] > 1.5f * wide[0]);
+    CHECK(std::abs(deep[1] - deep[0]) < 0.02f * 0.25f);
+}
+
+// Invariant: a braid saved before the plait loads and rebuilds as it was; a braid chosen now is a plait and stays one.
+TEST(tube_braid_invariant_old_projects_keep_their_braid) {
+    TubeShape br = line(2.0f, 0.2f);
+    br.profile = TubeShape::Profile::Braid;
+    CHECK(tubeToJson(br)["plait"].asBool(false) && tubeFromJson(tubeToJson(br)).plait);
+    br.plait = false;
+    const Json saved = tubeToJson(br);
+    CHECK(!saved.has("plait"));
+    const TubeShape old = tubeFromJson(saved);
+    CHECK(!old.plait && tubeSweep(old).positions == tubeSweep(br).positions);
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 1,0,0 2,0,0")}, {"radius", 0.1}, {"profile", std::string("braid")}}).ok);
+    doc.selectPart(1);
+    CHECK(doc.mesh.tube.plait && doc.mesh.tube.strands == 3);
+    doc.mesh.tube.plait = false; // (as an old project opens)
+    CHECK(reg.execute(doc, "tube_set", {{"spread", 0.2}}).ok && !doc.mesh.tube.plait);
+    CHECK(reg.execute(doc, "tube_set", {{"profile", std::string("rope")}}).ok);
+    CHECK(reg.execute(doc, "tube_set", {{"profile", std::string("braid")}}).ok && doc.mesh.tube.plait);
 }
 
 TEST(tube_braid_invariant_bend_twist_taper_closed_and_finite) {
@@ -3248,10 +3329,10 @@ TEST(tube_spiral_invariant_spread_from_start_to_end_opens_the_strands_and_saves)
         doc.selectPart(1);
         CHECK(reg.execute(doc, "tube_set", {{"along", std::string("ends")}, {"spread", 0.1}, {"spread_end", 0.9}}).ok);
         CHECK(watertight(doc.mesh) && oriented(doc.mesh));
-        // Strands packed at the start are thicker than strands spread apart at the end: the outline stays inside the radius.
+        // A rope stays inside the radius; a plait's band is that wide at Spread 0 and widens as its strands move apart.
         float outer = 0.0f;
         for (const vec3& p : doc.mesh.positions) outer = std::max(outer, std::hypot(p.y, p.z));
-        CHECK(outer < 0.101f);
+        CHECK(outer < (std::string(profile) == "rope" ? 0.101f : 0.18f));
         const TubeShape back = tubeFromJson(tubeToJson(doc.mesh.tube));
         CHECK(back.along == TubeShape::Along::Ends && back.spreadEnd == doc.mesh.tube.spreadEnd && back.spread == doc.mesh.tube.spread);
     }

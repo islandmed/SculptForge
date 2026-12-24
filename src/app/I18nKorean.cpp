@@ -5996,8 +5996,8 @@ constexpr Entry kKorean[] = {
      "파트 길이를 기준으로 복사본이 떨어진 간격입니다. 1은 끝과 끝이 맞닿는 거리이며, 그보다 작으면 사슬 고리처럼 겹칩니다."},
     {"How many degrees each copy is turned about the curve more than the one before: positive is clockwise looking along the curve, negative the other way. 90 makes chain links alternate.",
      "각 복사본이 이전 복사본보다 곡선을 따라 더 회전하는 각도입니다. 양수는 곡선을 따라 바라볼 때 시계 방향, 음수는 반대 방향입니다. 90이면 사슬 고리가 번갈아 놓입니다."},
-    {"How many strands the rope or braid has (a braid starts with two). One round strand is a spring; Spread opens it up.",
-     "로프나 브레이드의 가닥 수입니다(브레이드는 2가닥으로 시작). 둥근 한 가닥은 스프링이 되며, Spread로 이를 벌릴 수 있습니다."},
+    {"How many strands the rope or braid has (a braid starts with three). One round strand is a spring; Spread opens it up.",
+     "로프나 브레이드의 가닥 수입니다(브레이드는 3가닥으로 시작). 둥근 한 가닥은 스프링이 되며, Spread로 이를 벌릴 수 있습니다."},
     {"Part to repeat",
      "반복할 파트"},
     {"Pick a Part...",
@@ -6088,9 +6088,8 @@ constexpr Entry kKorean[] = {
      "로프: 가닥 사이의 간격(0.5: 맞닿음). 브레이드: 짜임이 느슨한 정도(0: 가닥이 밀착됨, 1: 떨어짐, 긴 회전). 슬리브: 벽의 두께."},
     {"Sleeve",
      "슬리브"},
-    {"Round strands twisted over and under each other, two by default: braided cord, plaits, hair (for new tubes, and the active Tube Part). Spread sets how tight the weave is: 0 packs the strands together, 1 opens it up.",
-     "기본적으로 두 개의 둥근 가닥이 위아래로 꼬여 있는 형태: 꼰 끈, 땋은 머리, 머리카락(새 튜브 및 활성 Tube 파트용). Spread는 짜임의 촘촘한 정도를 "
-     "설정합니다. 0은 가닥을 밀착시키고, 1은 벌립니다."},
+    {"A flat plait, strands crossing over and under each other, three by default: braided cord, braids, hair (for new tubes, and the active Tube Part). Spread sets how tight the weave is: 0 packs the strands together, 1 opens it up.",
+     "가닥이 서로 위아래로 엇갈리는 납작한 땋기이며 기본은 세 가닥입니다: 땋은 끈, 땋은 머리, 머리카락 (새 튜브와 활성 튜브 파트에 적용). 벌림은 땋임의 조임을 정합니다: 0은 가닥을 밀착하고 1은 느슨하게 벌립니다."},
     {"Three strands wound round the curve: rope, cable, twine. Spread sets how far apart the strands are, Twist and Spin turn them (for new tubes, and the active Tube Part).",
      "커브 주위로 세 가닥이 감긴 형태: 로프, 케이블, 꼬인 끈. Spread는 가닥 사이의 간격을 설정하고, Twist와 Spin은 가닥을 회전시킵니다(새 튜브 및 활성 "
      "Tube 파트용)."},

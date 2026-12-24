@@ -506,21 +506,22 @@ struct Builder {
         Profile prof = shape.profile;
         if (line.size() < 2 && (prof == Profile::Rope || prof == Profile::Braid || prof == Profile::Sleeve)) prof = Profile::Round;
         if (prof == Profile::Braid) {
-            // Round strands twisted round the centre line, over and under each other like a double helix; Spread sets how
-            // loose (orbit and pitch grow, strands part) or tight (touching, a solid rope). Refine the line first: a turn
-            // needs a dozen rings or more.
+            // A plait (plaitPoint). Braids saved before it are round strands twisted round the centre line like a double
+            // helix (braidLayout). Refine the line first: a turn, or a pass over and under, needs rings of its own.
+            const bool plait = shape.plait;
             const int count = std::clamp(shape.strands, 2, kTubeMaxStrands);
             float widest = 0.0f;
             for (const TubePoint& p : shape.points) widest = std::max(widest, p.radius);
             // Spread can differ along the tube: the layout is taken per sample, and the phase adds up along it.
             std::vector<BraidLayout> lays;
             lays.reserve(line.size());
-            for (size_t i = 0; i < line.size(); ++i) lays.push_back(braidLayout(count, spiral.spread[i], std::max(widest, 1e-12f)));
-            auto rateAt = [&](size_t i) { return 2.0f * kPi / lays[i].pitch * hand; }; // phase per unit length
+            for (size_t i = 0; i < line.size(); ++i) lays.push_back((plait ? plaitLayout : braidLayout)(count, spiral.spread[i], std::max(widest, 1e-12f)));
+            auto rateAt = [&](size_t i) { return 2.0f * kPi / lays[i].pitch * (plait ? 1.0f : hand); }; // phase per unit length
+            const float phaseStep = plait ? kPi / (6.0f * float(count)) : kPi / 12.0f;
             auto stepsAt = [&](size_t i) {
                 return i == 0 ? 1
                               : std::clamp(int(std::ceil(std::max(std::abs(rateAt(i)), std::abs(rateAt(i - 1))) * (along[i] - along[i - 1]) /
-                                                         (coarsen * kPi / 12.0f))),
+                                                         (coarsen * phaseStep))),
                                            1, 64);
             };
             size_t fineCount = 0;
@@ -555,7 +556,9 @@ struct Builder {
                     fineRadius.push_back(i > 0 ? glm::mix(lays[j].radius, lays[i].radius, f) : lays[i].radius);
                 }
             }
-            const std::vector<vec3> normals = tubeFrames(fine, vec3(0.0f));
+            vec3 up = plait ? shape.up : vec3(0.0f); // (a plait lies flat towards the view it was drawn in, as a ribbon does)
+            if (plait && glm::length(up) == 0.0f) up = std::abs(line[0].tangent.z) < 0.9f ? vec3(0, 0, 1) : vec3(0, 1, 0);
+            const std::vector<vec3> normals = tubeFrames(fine, up);
             // The thin strands keep a round outline: about 12 sides each however much of the tube's radius they take.
             const float thinnest = *std::min_element(fineRadius.begin(), fineRadius.end());
             const float strandEdge = edge * thinnest / std::max(widest, 1e-12f) * (16.0f / 12.0f);
@@ -566,7 +569,13 @@ struct Builder {
                     const float k = std::min(s.radius / std::max(widest, 1e-12f), 1.0f); // the layout scales with a tapered radius
                     const vec3 n = normals[i], b = glm::cross(s.tangent, n);
                     const float phase = 2.0f * kPi * float(strand) / float(count) + finePhase[i] + fineAngle[i] * kPi / 180.0f;
-                    sub[i] = {s.position + k * fineOrbit[i] * (std::cos(phase) * n + std::sin(phase) * b), k * fineRadius[i], s.tangent};
+                    vec3 offset = fineOrbit[i] * (std::cos(phase) * n + std::sin(phase) * b);
+                    if (plait) { // the band's width along b, over and under along n; Turn and Twist turn both
+                        const glm::vec2 q = plaitPoint(count, 2.0f * kPi * float(strand) / float(count) + finePhase[i]);
+                        const float c = std::cos(fineAngle[i] * kPi / 180.0f), sn = std::sin(fineAngle[i] * kPi / 180.0f);
+                        offset = hand * q.x * fineOrbit[i] * (c * b - sn * n) + q.y * kPlaitLift * fineRadius[i] * (c * n + sn * b);
+                    }
+                    sub[i] = {s.position + k * offset, k * fineRadius[i], s.tangent};
                 }
                 for (size_t i = 0; i < sub.size(); ++i) {
                     const vec3 d = sub[std::min(i + 1, sub.size() - 1)].position - sub[i ? i - 1 : 0].position;
@@ -728,6 +737,35 @@ std::string num(double v) {
 }
 
 } // namespace
+
+BraidLayout plaitLayout(int count, float spread, float radius) {
+    const int n = std::clamp(count, 2, kTubeMaxStrands);
+    const float wide = 1.0f + std::clamp(spread, 0.0f, 1.0f);
+    BraidLayout out;
+    out.radius = radius / (1.0f + 0.85f * float(n)); // Spread 0: the band is as wide as the tube
+    out.orbit = 0.85f * float(n) * out.radius * wide;
+    out.pitch = 4.8f * float(n) * out.radius * wide; // (with kPlaitLift: 2..8 strands stay clear of each other)
+    return out;
+}
+
+glm::vec2 plaitPoint(int count, float phase) {
+    const int n = std::clamp(count, 2, kTubeMaxStrands);
+    // Strands meet (same place across the band) at the phases pi / 2 + d pi / n: there they sit one over, one under,
+    // in turn along every strand; between two meetings the height eases from one to the other.
+    float u = std::fmod((phase - 0.5f * kPi) * float(n) / kPi, float(2 * n));
+    if (u < 0.0f) u += float(2 * n);
+    const auto height = [n](int d) {
+        const int k = ((d % (2 * n)) + 2 * n) % (2 * n);
+        if (k % n == 0) return 0.0f; // (an edge of the band: nothing to pass there)
+        return (k % 2 != 0) == (k < n) ? 1.0f : -1.0f;
+    };
+    int d0 = int(std::floor(u)), d1 = d0 + 1;
+    if (height(d0) == 0.0f) --d0;
+    if (height(d1) == 0.0f) ++d1;
+    const float t = (u - float(d0)) / float(d1 - d0);
+    const float y = glm::mix(height(d0), height(d1), 0.5f - 0.5f * std::cos(kPi * t));
+    return {std::asin(0.9f * std::sin(phase)) / std::asin(0.9f), y};
+}
 
 BraidLayout braidLayout(int count, float spread, float radius) {
     const int n = std::clamp(count, 2, kTubeMaxStrands);
@@ -2223,6 +2261,7 @@ Json tubeToJson(const TubeShape& s) {
     if (s.spin != 0.0f) out.set("spin", double(s.spin));
     if (s.spread != 0.5f) out.set("spread", double(s.spread));
     if (s.strands != 3) out.set("strands", double(s.strands));
+    if (s.plait && s.profile == TubeShape::Profile::Braid) out.set("plait", true); // (absent on a braid: saved before the plait)
     if (s.subdiv > 0) out.set("subdiv", double(s.subdiv));
     if (s.along == TubeShape::Along::Ends) {
         out.set("along", std::string("ends"));
@@ -2292,6 +2331,7 @@ TubeShape tubeFromJson(const Json& json) {
     s.spin = float(json["spin"].asNumber(0.0));
     s.spread = float(json["spread"].asNumber(0.5));
     s.strands = int(json["strands"].asNumber(3.0));
+    s.plait = json["plait"].asBool(false);
     s.subdiv = int(std::clamp(json["subdiv"].asNumber(0.0), 0.0, double(kTubeMaxSubdiv)));
     if (const Json& along = json["along"]; along.isString()) {
         if (along.asString() == "ends") s.along = TubeShape::Along::Ends;
@@ -2385,8 +2425,10 @@ void carrySpiral(const std::vector<TubePoint>& was, TubeShape& s) {
 
 std::string applyOptions(TubeShape& s, const Args& a) {
     if (a.contains("caps")) s.flatCaps = argString(a, "caps") == "flat";
+    const TubeShape::Profile was = s.profile;
     if (a.contains("profile") && !parseTubeProfile(argString(a, "profile"), s.profile))
         return "profile must be round, square, triangle, ribbon, rope, braid, sleeve or star";
+    if (s.profile == TubeShape::Profile::Braid && was != s.profile) s.plait = true; // (a braid chosen now is a plait)
     if (a.contains("thickness")) s.thickness = float(argNumber(a, "thickness", 0.25));
     if (a.contains("corner")) s.corner = float(argNumber(a, "corner", 0.0));
     if (a.contains("star_points")) s.starPoints = int(std::lround(argNumber(a, "star_points", 5.0)));

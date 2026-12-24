@@ -6972,8 +6972,8 @@ constexpr Entry kFrench[] = {
      "chevaucher comme des maillons de chaîne."},
     {"How many degrees each copy is turned about the curve more than the one before: positive is clockwise looking along the curve, negative the other way. 90 makes chain links alternate.",
      "De combien de degrés chaque copie pivote autour de la courbe par rapport à la précédente: positif = sens horaire en regardant le long de la courbe, négatif = sens inverse. 90 alterne les maillons d'une chaîne."},
-    {"How many strands the rope or braid has (a braid starts with two). One round strand is a spring; Spread opens it up.",
-     "Nombre de brins du cordage ou de la tresse (une tresse commence à deux). Un brin rond forme un "
+    {"How many strands the rope or braid has (a braid starts with three). One round strand is a spring; Spread opens it up.",
+     "Nombre de brins du cordage ou de la tresse (une tresse commence à trois). Un brin rond forme un "
      "ressort; Écartement l'ouvre."},
     {"Part to repeat",
      "Pièce à répéter"},
@@ -7067,10 +7067,8 @@ constexpr Entry kFrench[] = {
      "les uns contre les autres, 1: espacés, longues torsades). Manchon: épaisseur de la paroi."},
     {"Sleeve",
      "Manchon"},
-    {"Round strands twisted over and under each other, two by default: braided cord, plaits, hair (for new tubes, and the active Tube Part). Spread sets how tight the weave is: 0 packs the strands together, 1 opens it up.",
-     "Brins ronds entrelacés les uns au-dessus et en dessous des autres, deux par défaut: cordon "
-     "tressé, nattes, cheveux (pour les nouveaux tubes et la Pièce Tube active). Écartement définit "
-     "le serrage du tressage: 0 serre les brins ensemble, 1 l'ouvre."},
+    {"A flat plait, strands crossing over and under each other, three by default: braided cord, braids, hair (for new tubes, and the active Tube Part). Spread sets how tight the weave is: 0 packs the strands together, 1 opens it up.",
+     "Une tresse plate, les brins se croisant par-dessus et par-dessous, trois par défaut : cordon tressé, nattes, cheveux (pour les nouveaux tubes et la partie Tube active). Écartement règle le serrage de la tresse : 0 serre les brins, 1 l'ouvre."},
     {"Three strands wound round the curve: rope, cable, twine. Spread sets how far apart the strands are, Twist and Spin turn them (for new tubes, and the active Tube Part).",
      "Trois brins enroulés autour de la courbe: corde, câble, ficelle. Écartement définit "
      "l'espacement des brins, Torsion et Rotation les font pivoter (pour les nouveaux tubes et la "

@@ -6862,8 +6862,8 @@ constexpr Entry kGerman[] = {
      "überlappt sie wie Kettenglieder."},
     {"How many degrees each copy is turned about the curve more than the one before: positive is clockwise looking along the curve, negative the other way. 90 makes chain links alternate.",
      "Um wie viele Grad jede Kopie gegenüber der vorherigen um die Kurve gedreht ist: positiv ist im Uhrzeigersinn entlang der Kurve gesehen, negativ andersherum. 90 lässt Kettenglieder abwechseln."},
-    {"How many strands the rope or braid has (a braid starts with two). One round strand is a spring; Spread opens it up.",
-     "Wie viele Stränge das Seil oder Geflecht hat (ein Geflecht beginnt mit zwei). Ein runder Strang "
+    {"How many strands the rope or braid has (a braid starts with three). One round strand is a spring; Spread opens it up.",
+     "Wie viele Stränge das Seil oder Geflecht hat (ein Geflecht beginnt mit drei). Ein runder Strang "
      "ist eine Feder; Spreizung öffnet ihn."},
     {"Part to repeat",
      "Zu wiederholendes Teil"},
@@ -6958,10 +6958,8 @@ constexpr Entry kGerman[] = {
      "Wand ist."},
     {"Sleeve",
      "Hülse"},
-    {"Round strands twisted over and under each other, two by default: braided cord, plaits, hair (for new tubes, and the active Tube Part). Spread sets how tight the weave is: 0 packs the strands together, 1 opens it up.",
-     "Runde Stränge, die über- und untereinander verflochten sind, standardmäßig zwei: geflochtene "
-     "Kordel, Zöpfe, Haare (für neue Röhren und das aktive Röhrenteil). Spreizung bestimmt, wie dicht "
-     "das Geflecht ist: 0 packt die Stränge zusammen, 1 öffnet es."},
+    {"A flat plait, strands crossing over and under each other, three by default: braided cord, braids, hair (for new tubes, and the active Tube Part). Spread sets how tight the weave is: 0 packs the strands together, 1 opens it up.",
+     "Ein flacher Zopf, die Stränge kreuzen sich abwechselnd oben und unten, standardmäßig drei: geflochtene Kordel, Zöpfe, Haare (für neue Röhren und das aktive Röhren-Teil). Spreizung bestimmt, wie fest geflochten wird: 0 packt die Stränge zusammen, 1 öffnet den Zopf."},
     {"Three strands wound round the curve: rope, cable, twine. Spread sets how far apart the strands are, Twist and Spin turn them (for new tubes, and the active Tube Part).",
      "Drei um die Kurve gewickelte Stränge: Seil, Kabel, Schnur. Spreizung bestimmt den Abstand der "
      "Stränge, Twist und Spin drehen sie (für neue Röhren und das aktive Röhrenteil)."},

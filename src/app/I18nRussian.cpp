@@ -6715,8 +6715,8 @@ constexpr Entry kRussian[] = {
      "в звеньях цепи."},
     {"How many degrees each copy is turned about the curve more than the one before: positive is clockwise looking along the curve, negative the other way. 90 makes chain links alternate.",
      "На сколько градусов каждая копия повёрнута вокруг кривой больше предыдущей: положительное значение: по часовой стрелке, если смотреть вдоль кривой, отрицательное: в обратную сторону. 90 чередует звенья цепи."},
-    {"How many strands the rope or braid has (a braid starts with two). One round strand is a spring; Spread opens it up.",
-     "Количество прядей в канате или косе (коса начинается с двух). Одна круглая прядь образует "
+    {"How many strands the rope or braid has (a braid starts with three). One round strand is a spring; Spread opens it up.",
+     "Количество прядей в канате или косе (коса начинается с трёх). Одна круглая прядь образует "
      "пружину; Spread раздвигает ее."},
     {"Part to repeat",
      "Повторяемая Часть"},
@@ -6810,10 +6810,8 @@ constexpr Entry kRussian[] = {
      "сжатые пряди, 1: расставленные, длинные витки). Sleeve: толщина стенки."},
     {"Sleeve",
      "Рукав"},
-    {"Round strands twisted over and under each other, two by default: braided cord, plaits, hair (for new tubes, and the active Tube Part). Spread sets how tight the weave is: 0 packs the strands together, 1 opens it up.",
-     "Круглые пряди, переплетенные друг с другом (по умолчанию две): плетеный шнур, косички, волосы "
-     "(для новых трубок и активной Части Tube). Spread задает плотность плетения: 0 плотно сжимает "
-     "пряди, 1 раздвигает их."},
+    {"A flat plait, strands crossing over and under each other, three by default: braided cord, braids, hair (for new tubes, and the active Tube Part). Spread sets how tight the weave is: 0 packs the strands together, 1 opens it up.",
+     "Плоская коса, пряди проходят друг над и под другом, по умолчанию три: плетёный шнур, косы, волосы (для новых трубок и активной части-трубки). «Разброс» задаёт плотность плетения: 0 прижимает пряди, 1 раскрывает косу."},
     {"Three strands wound round the curve: rope, cable, twine. Spread sets how far apart the strands are, Twist and Spin turn them (for new tubes, and the active Tube Part).",
      "Три пряди, закрученные вокруг кривой: веревка, кабель, шпагат. Spread задает расстояние между "
      "прядями, Twist и Spin вращают их (для новых трубок и активной Части Tube)."},

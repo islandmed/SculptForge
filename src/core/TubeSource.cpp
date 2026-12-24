@@ -59,7 +59,7 @@ uint64_t shapeHash(const Document& doc, int curvePart) {
     h.add(t.points.size());
     for (const TubePoint& p : t.points) h.add(p.position), h.add(p.radius), h.add(p.sharp), h.add(p.twist), h.add(p.spin), h.add(p.spread), h.add(p.handles), h.add(p.hin), h.add(p.hout);
     h.add(t.flatCaps), h.add(t.mirrorX), h.add(t.edge), h.add(int(t.profile)), h.add(t.thickness), h.add(t.corner), h.add(t.starPoints);
-    h.add(t.roll), h.add(t.up), h.add(t.taperStart), h.add(t.taperEnd), h.add(t.twist), h.add(t.spin), h.add(t.strands), h.add(t.spread);
+    h.add(t.roll), h.add(t.up), h.add(t.taperStart), h.add(t.taperEnd), h.add(t.twist), h.add(t.spin), h.add(t.strands), h.add(t.spread), h.add(t.plait);
     h.add(t.straight), h.add(int(t.along)), h.add(t.twistEnd), h.add(t.spinEnd), h.add(t.spreadEnd), h.add(t.subdiv);
     h.add(doc.parts[size_t(curvePart)].transform);
     return h.h;
@@ -130,9 +130,9 @@ bool carryCurve(Document& doc, int i, int k) {
         bool turns = false;
         for (int c = 0; c < 3; ++c)
             for (int r = 0; r < 3; ++r) turns = turns || std::abs(turn[c][r] / size - (c == r ? 1.0f : 0.0f)) > 1e-5f;
-        // (Rope and braid lay their strands from the line's own frame, not from `up`: how far that frame is from the turned
-        // one goes into the roll, below.)
-        const bool strands = turns && (s.profile == TubeShape::Profile::Rope || s.profile == TubeShape::Profile::Braid);
+        // (Rope and the older round braid lay their strands from the line's own frame, not from `up`: how far that frame is
+        // from the turned one goes into the roll, below. A plait goes by `up`, like a ribbon.)
+        const bool strands = turns && (s.profile == TubeShape::Profile::Rope || (s.profile == TubeShape::Profile::Braid && !s.plait));
         const auto startFrame = [](const TubeShape& shape, vec3& tangent) {
             const std::vector<TubeSample> line = tubeCenterline(shape, tubeEdgeLength(shape));
             if (line.empty()) return vec3(0.0f);
@@ -214,7 +214,7 @@ uint32_t tubeKeepCurve(Document& doc, TubeShape shape, const std::string& name, 
                               old.thickness == shape.thickness && old.corner == shape.corner && old.starPoints == shape.starPoints && old.roll == shape.roll &&
                               old.up == shape.up && old.taperStart == shape.taperStart && old.taperEnd == shape.taperEnd && old.twist == shape.twist &&
                               old.spin == shape.spin && old.along == shape.along && old.twistEnd == shape.twistEnd && old.spinEnd == shape.spinEnd &&
-                              old.spreadEnd == shape.spreadEnd && old.subdiv == shape.subdiv && old.strands == shape.strands && old.spread == shape.spread && old.straight == shape.straight &&
+                              old.spreadEnd == shape.spreadEnd && old.subdiv == shape.subdiv && old.strands == shape.strands && old.plait == shape.plait && old.spread == shape.spread && old.straight == shape.straight &&
                               old.placedLinear == shape.placedLinear && old.placedOrigin == shape.placedOrigin;
             if (same) return existing;
             Mesh m = tubeMesh(shape);

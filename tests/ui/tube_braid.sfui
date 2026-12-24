@@ -1,4 +1,4 @@
-# Tube Braid (Tool > Tube, PanelTube.cpp; requested by Artizmo on Discord): round strands twisted over and under each other,
+# Tube Braid (Tool > Tube, PanelTube.cpp; requested by Artizmo on Discord): a flat plait, strands crossing over and under,
 # Spread loose to tight on the same curve; the sliders read Turn, Twist, Spin, Strands, Spread, as in 0.12.10.
 # The shots feed the guide's Tube chapter.
 run ui_look look=classic layout=classic
@@ -12,7 +12,7 @@ wait 0.3
 click "Tube/Braid"
 click "Tube/Tube from curve"
 expect_value tube_profile == 5
-expect_value tube_strands == 2                 # a braid starts with two round strands
+expect_value tube_strands == 3                 # a braid starts with three strands
 expect_value open_edges == 0
 expect "Tube/##tuberoll"                       # Turn is still there
 expect_value tube_slider_order == 1            # Turn, Twist, Spin, Strands, Spread, top to bottom

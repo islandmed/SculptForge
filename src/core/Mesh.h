@@ -122,6 +122,7 @@ struct TubeShape {
     float twist = 0.0f;  // degrees the cross-section turns from the start to the end (on top of roll)
     float spin = 0.0f;   // degrees it turns per average radius of length (on top of roll and twist)
     int strands = 3;     // Rope/Braid: how many strands (1..8; a rope of one strand is a spring)
+    bool plait = true;   // Braid: a flat plait. False: the round wound strands of older saved braids, which keep their look
     float spread = 0.5f; // Rope/Braid: strand spacing (0.5: touching); Sleeve: wall thickness (half of it, as a fraction of the radius)
     // Where Twist, Spin and Spread take their values: one for the whole tube (Twist is then the total turn at the far
     // end), one at the start and one at the end, or each point's own; in between they blend along the length.

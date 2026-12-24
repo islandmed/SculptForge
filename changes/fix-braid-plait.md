@@ -1,0 +1,1 @@
+- **Braid is now a real plait** (Tool > Tube): the strands cross through the middle, over and under in turn, in a flat band, instead of winding round each other like a rope. Three strands to begin with; Spread moves them apart without changing their thickness. Braids saved in older projects keep their look until you pick Braid again. Requested by Artizmo on Discord.

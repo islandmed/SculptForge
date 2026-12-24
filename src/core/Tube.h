@@ -94,7 +94,16 @@ CommandResult curveFromEdges(Document& doc, float radius, bool straight, const s
 struct BraidLayout {
     float radius = 0.0f, orbit = 0.0f, pitch = 0.0f;
 };
-BraidLayout braidLayout(int count, float spread, float radius);
+BraidLayout braidLayout(int count, float spread, float radius); // braids saved before the plait (TubeShape::plait off)
+
+// A Braid tube's plait: a flat band in which every strand zigzags from edge to edge and passes over and under the others in
+// turn. `orbit` is half the band's width between the outer strands' centres, a strand rises `kPlaitLift` radii over or under
+// the middle, and one `pitch` of length takes it across and back. Spread moves the strands apart; their radius stays.
+constexpr float kPlaitLift = 1.3f;
+BraidLayout plaitLayout(int count, float spread, float radius);
+// Where a strand is at phase `phase` (radians, 2 pi a pitch; strand k of n is 2 pi k / n ahead): x across the band, y over
+// (+) or under (-) it, both -1..1.
+glm::vec2 plaitPoint(int count, float phase);
 
 // "round", "square", "triangle", "ribbon", "rope", "braid", "sleeve", "star".
 const char* tubeProfileName(TubeShape::Profile p);
