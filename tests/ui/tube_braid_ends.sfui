@@ -4,6 +4,7 @@ run ui_look look=classic layout=classic
 wait 0.3
 click "Tube##tool.tube"
 run part_visibility index=0 visible=false
+action view.ortho                              # true shapes: no near end drawn bigger
 run tube_new points=0,0,0|0,0,1.0 radius=0.12 profile=braid
 run part_select index=1
 camera 0 0
@@ -15,7 +16,6 @@ run part_visibility index=1 visible=false
 run tube_new points=0,0,0|0,0,1.11 radius=0.12 profile=braid
 run part_select index=2
 camera 0 0
-key f
 wait 0.3
 expect_value tube_strands == 3
 shot braid-end-b
@@ -23,7 +23,6 @@ run part_visibility index=2 visible=false
 run tube_new points=0,0,0|0,0,1.22 radius=0.12 profile=braid
 run part_select index=3
 camera 0 0
-key f
 wait 0.3
 expect_value tube_strands == 3
 shot braid-end-c
@@ -31,7 +30,6 @@ run part_visibility index=3 visible=false
 run tube_new points=0,0,0|0,0,1.33 radius=0.12 profile=braid
 run part_select index=4
 camera 0 0
-key f
 wait 0.3
 expect_value tube_strands == 3
 shot braid-end-d

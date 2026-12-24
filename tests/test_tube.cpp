@@ -1143,7 +1143,7 @@ TEST(tube_braid_invariant_old_projects_keep_their_braid) {
     CommandRegistry reg;
     CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 1,0,0 2,0,0")}, {"radius", 0.1}, {"profile", std::string("braid")}}).ok);
     doc.selectPart(1);
-    CHECK(doc.mesh.tube.plait && doc.mesh.tube.strands == 3);
+    CHECK(doc.mesh.tube.plait && doc.mesh.tube.strands == 3 && doc.mesh.tube.spread == 0.0f); // (starts packed)
     TubeShape was = doc.mesh.tube; // (as an old project opens: the old mesh with its shape)
     was.plait = false;
     doc.mesh = tubeMesh(was);

@@ -2437,7 +2437,8 @@ std::string applyOptions(TubeShape& s, const Args& a) {
     const TubeShape::Profile was = s.profile;
     if (a.contains("profile") && !parseTubeProfile(argString(a, "profile"), s.profile))
         return "profile must be round, square, triangle, ribbon, rope, braid, sleeve or star";
-    if (s.profile == TubeShape::Profile::Braid && was != s.profile) s.plait = true; // (a braid chosen now is a plait)
+    if (s.profile == TubeShape::Profile::Braid && was != s.profile) s.plait = true, s.spread = 0.0f; // (chosen now: a packed plait)
+    else if (was == TubeShape::Profile::Braid && s.profile != was && s.spread == 0.0f) s.spread = 0.5f;
     if (a.contains("thickness")) s.thickness = float(argNumber(a, "thickness", 0.25));
     if (a.contains("corner")) s.corner = float(argNumber(a, "corner", 0.0));
     if (a.contains("star_points")) s.starPoints = int(std::lround(argNumber(a, "star_points", 5.0)));

@@ -188,6 +188,10 @@ void App::registerTubeUiActions() {
         "Flat ends (for new tubes, and the active Tube Part).", "tube_set");
     const auto profile = [this](TubeShape::Profile p) {
         return [this, p] {
+            if (p != tubeLook_.profile) { // (as tube_set does: a braid starts packed, and leaving it undoes that)
+                if (p == TubeShape::Profile::Braid) tubeLook_.spread = 0.0f;
+                else if (tubeLook_.profile == TubeShape::Profile::Braid && tubeLook_.spread == 0.0f) tubeLook_.spread = 0.5f;
+            }
             tubeLook_.profile = p;
             if (tubeActive()) runCommand("tube_set", {{"profile", std::string(tubeProfileName(p))}});
         };
