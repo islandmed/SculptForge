@@ -63,6 +63,7 @@ wait 0.3
 shot braid-two-top
 run tube_set strands=3
 run part_select index=0
+run part_visibility index=0 visible=false
 wait 0.3
 shot braid-clean-top
 camera 0 0
