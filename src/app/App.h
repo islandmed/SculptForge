@@ -472,6 +472,7 @@ private:
     float noteTextScale_ = 1.0f;                // the current note's own text boost
     float noteFit_ = 1.0f, noteMaxH_ = 0.0f;    // a note taller than its room shrinks its text until it fits (endNote)
     std::string noteFitFor_;
+    float noteBottom_ = 0.0f; // the next note stays above this y (0: down to the room's own bottom)
     int drawPhoneSheet(const PhoneSheet& sheet); // PanelPhoneSheet.cpp: kPhoneSheetNone, kPhoneSheetClose or the footer button pressed
     bool touchLayout() const;       // fingers are the pointer: Android, iPad, or a UI test faking a touch screen (touch_display): dismiss controls get 44 px hit areas (ui::DismissHit)
     bool touchSizeControls() const; // fingers (Android, or touch_display in a test): the welcome's size row and View > Interface size
@@ -978,7 +979,7 @@ private:
     bool memberVerifying_ = false;              // the card's sign-in runs (shown in the card)
     bool updatedThisStart_ = false;             // this start runs a newer version than the last (the update moment)
     std::string challengeTitle_;                // the monthly challenge whose results came (latest.json)
-    // Show SculptForge on Discord (PanelIntegrations.cpp, core/DiscordPresence.h): off by default, project.json.
+    // Show SculptForge on Discord (PanelIntegrations.cpp, core/DiscordPresence.h): start state: discord::enabledAtStart; project.json.
     struct DiscordPresencePrefs {
         bool enabled = false;
         // Up to 0.14.0 the status could carry the file name or a typed challenge theme; both options are gone (only the
@@ -3074,7 +3075,7 @@ private:
     void drawFileMenuProjectItems();
     void rememberRecent(const std::string& path);
     void saveProjectPrefs();
-    void applyInstallerUpdateChoice(); // bin/installer.json: the installer's update-check box (PanelProject.cpp)
+    InstallerChoice applyInstallerChoices(); // bin/installer.json: the installer's two boxes (PanelProject.cpp)
     std::string prefDir_;
     std::vector<std::string> recentFiles_;
     std::function<void()> discardAction_;
@@ -3423,6 +3424,34 @@ public:
     // The part of the canvas no band covers (the open Library, the Sculpt Timeline strip), as fractions of the
     // canvas from its top left (x0, y0, x1, y1): what framing fits the model into.
     glm::vec4 freeCanvasArea() const;
+    // A model added from a file is always seen (PanelImportFit.cpp): the ways in a person uses call this, not part_append.
+    struct ImportFit {
+        std::vector<uint32_t> added, hidden; // Part ids: what came in, what stepped aside
+        std::string name;
+        float newSide = 0.0f, oldSide = 0.0f, oldMaxX = 0.0f;
+        glm::vec3 oldCentre{0.0f};
+        bool sphere = false, offer = false; // the start sphere stepped aside; Scale to fit is on offer
+    };
+    ImportFit importFit_;
+    struct ImportView { // the view follows undo / redo of such an import: never left inside a sphere that came back
+        std::vector<uint32_t> added;
+        Camera before;
+        uint64_t batch = 0, scaled = 0; // the undo steps of the import, and of its Scale to fit
+        bool solo = false; // the view was framed on the new Part alone
+    };
+    std::vector<ImportView> importViews_; // oldest first
+    std::vector<std::pair<uint32_t, bool>> importAway_; // Parts an import put away, and whether each was hidden last frame
+    // Around undo / redo: importStep() names the batch about to move, followImportUndo() moves the view if it was an import's.
+    uint64_t importStep(bool redo) const;
+    void followImportUndo(bool redo, uint64_t step);
+    AABB partsBounds(const std::vector<uint32_t>& ids) const;
+    uint32_t startSphereId_ = 0;       // the sphere new_sphere made, and its history then: untouched while both hold
+    uint64_t startSphereRevision_ = 0;
+    bool startSphereUntouched() const;
+    void appendModelFile(const std::string& path, Args args = {});
+    void showImportHidden();
+    void scaleImportToFit();
+    void drawImportFit(const CanvasRect& canvas);
     void frameView(const AABB& box, bool tight = false); // camera_.frame into freeCanvasArea()
     // F: the sphere round what is shown (hidden Parts and hidden triangles left out: Solo, Isolate, hide by mask or lasso) of
     // Part `part`, or of the whole scene with part < 0, fitted into freeCanvasArea() with a 7% border (tight: half of it).

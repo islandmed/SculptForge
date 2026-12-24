@@ -3373,11 +3373,8 @@ constexpr Entry kFrench[] = {
     {"Show SculptForge on Discord", "Afficher SculptForge sur Discord"},
     {"Your Discord profile shows SculptForge, its icon, the time since you started it and one word for what you're "
      "doing: Sculpting, Painting or Idle. Sent only to the Discord app on this computer, which shows it to your "
-     "friends. Needs the Discord app running. Off by default.",
-     "Votre profil Discord affiche SculptForge, son icône, le temps écoulé depuis son lancement et un "
-     "mot pour indiquer votre activité: Sculpture, Peinture ou Inactif. Envoyé uniquement à "
-     "l'application Discord de cet ordinateur, qui l'affiche à vos amis. Nécessite que l'application "
-     "Discord soit en cours d'exécution. Désactivé par défaut."},
+     "friends. Needs the Discord app running. New installs on macOS and Linux start with it on; the Windows installer asks.",
+     "Votre profil Discord affiche SculptForge, son icône, le temps écoulé depuis son lancement et un mot pour indiquer votre activité: Sculpture, Peinture ou Inactif. Envoyé uniquement à l'application Discord de cet ordinateur, qui l'affiche à vos amis. Nécessite que l'application Discord soit en cours d'exécution. Activé sur les nouvelles installations macOS et Linux ; l'installateur Windows pose la question."},
     {"Shown on your Discord profile: SculptForge, its icon, the time since you started it, and Sculpting, Painting "
      "or Idle (nothing done for five minutes). Sent only to the Discord app on this computer. Nothing else: no "
      "file names, folders, Part names, user name or model details.",
@@ -10036,6 +10033,14 @@ constexpr Entry kFrench[] = {
      "La poussée s'atténue progressivement jusqu'à zéro vers les deux extrémités de la courbe."},
     {"Then drag on the model: the surface along the whole curve moves as one piece, up to pull out, down to push in. Width sets how far it reaches. One undo step, and Stroke follows curve covers it too.",
      "Faites ensuite glisser sur le modèle : la surface le long de toute la courbe se déplace d'un seul bloc, vers le haut pour tirer vers l'extérieur, vers le bas pour enfoncer. Largeur définit sa portée. Une seule étape d'annulation, et Le trait suit la courbe le prend aussi en charge."},
+    {"%s is %s across, the start sphere is %s.", "%s mesure %s, la sphère de départ %s."},
+    {"%s is %s across, your sculpt is %s.", "%s mesure %s, votre sculpture %s."},
+    {"The start sphere is hidden.", "La sphère de départ est masquée."},
+    {"Only the new Part is shown.", "Seule la nouvelle Pièce est affichée."},
+    {"Scale to fit", "Ajuster à la taille"},
+    {"Keep real size", "Garder la taille réelle"},
+    {"Show sphere", "Afficher la sphère"},
+    {"Show all Parts", "Afficher toutes les Pièces"},
     {"Remove %s from My Panel", "Retirer %s de Mon Panneau"},
     {"Don't ask again until I quit", "Ne plus demander jusqu'à la fermeture"},
     {"Ask before deleting Parts", "Demander avant de supprimer des pièces"},

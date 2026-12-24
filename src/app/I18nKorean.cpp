@@ -2960,9 +2960,8 @@ constexpr Entry kKorean[] = {
     {"Show SculptForge on Discord", "Discord에 SculptForge 표시"},
     {"Your Discord profile shows SculptForge, its icon, the time since you started it and one word for what you're "
      "doing: Sculpting, Painting or Idle. Sent only to the Discord app on this computer, which shows it to your "
-     "friends. Needs the Discord app running. Off by default.",
-     "사용자의 Discord 프로필에 SculptForge, 아이콘, 실행 후 경과 시간, 그리고 현재 작업(Sculpting, Painting 또는 Idle)을 한 단어로 "
-     "표시합니다. 이 컴퓨터의 Discord 앱에만 전송되어 친구들에게 표시됩니다. Discord 앱이 실행 중이어야 합니다. 기본적으로 꺼져 있습니다."},
+     "friends. Needs the Discord app running. New installs on macOS and Linux start with it on; the Windows installer asks.",
+     "사용자의 Discord 프로필에 SculptForge, 아이콘, 실행 후 경과 시간, 그리고 현재 작업(Sculpting, Painting 또는 Idle)을 한 단어로 표시합니다. 이 컴퓨터의 Discord 앱에만 전송되어 친구들에게 표시됩니다. Discord 앱이 실행 중이어야 합니다. macOS와 Linux에 새로 설치하면 켜진 상태로 시작하며, Windows 설치 프로그램은 물어봅니다."},
     {"Shown on your Discord profile: SculptForge, its icon, the time since you started it, and Sculpting, Painting "
      "or Idle (nothing done for five minutes). Sent only to the Discord app on this computer. Nothing else: no "
      "file names, folders, Part names, user name or model details.",
@@ -8941,6 +8940,14 @@ constexpr Entry kKorean[] = {
      "밀기 효과가 커브 양끝으로 갈수록 부드럽게 0으로 줄어듭니다."},
     {"Then drag on the model: the surface along the whole curve moves as one piece, up to pull out, down to push in. Width sets how far it reaches. One undo step, and Stroke follows curve covers it too.",
      "그런 다음 모델 위를 드래그하면 커브 전체를 따라 표면이 하나로 움직이며, 위로 당겨 나오고 아래로 밀려 들어갑니다. '너비'는 영향 범위를 설정합니다. 하나의 실행 취소 단계로 처리되며, '스트로크가 커브를 따름'에도 함께 적용됩니다."},
+    {"%s is %s across, the start sphere is %s.", "%s의 크기는 %s, 시작 구는 %s입니다."},
+    {"%s is %s across, your sculpt is %s.", "%s의 크기는 %s, 작업 중인 조각은 %s입니다."},
+    {"The start sphere is hidden.", "시작 구를 숨겼습니다."},
+    {"Only the new Part is shown.", "새 파트만 표시 중입니다."},
+    {"Scale to fit", "크기 맞추기"},
+    {"Keep real size", "실제 크기 유지"},
+    {"Show sphere", "구 표시"},
+    {"Show all Parts", "모든 파트 표시"},
     {"Remove %s from My Panel", "내 패널에서 %s 제거"},
     {"Don't ask again until I quit", "종료할 때까지 다시 묻지 않기"},
     {"Ask before deleting Parts", "파트 삭제 전에 확인"},

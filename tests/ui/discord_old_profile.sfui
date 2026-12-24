@@ -1,0 +1,6 @@
+# prefs: {"last_seen_version": "0.10.0"}
+# Saved settings from before the Discord switch existed (the line above seeds them): an existing install is not a new
+# one, so Show SculptForge on Discord stays off (on is for new installs only, core/DiscordPresence.h). A saved "off"
+# is covered by discord_options_note.sfui.
+expect_value discord_presence == 0
+expect_value discord_connects == 0

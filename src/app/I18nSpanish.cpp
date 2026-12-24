@@ -3027,10 +3027,8 @@ constexpr Entry kSpanish[] = {
     {"Show SculptForge on Discord", "Mostrar SculptForge en Discord"},
     {"Your Discord profile shows SculptForge, its icon, the time since you started it and one word for what you're "
      "doing: Sculpting, Painting or Idle. Sent only to the Discord app on this computer, which shows it to your "
-     "friends. Needs the Discord app running. Off by default.",
-     "Tu perfil de Discord muestra SculptForge, su icono, el tiempo desde que lo iniciaste y una palabra para lo "
-     "que estás haciendo: Sculpting, Painting o Idle. Se envía solo a la aplicación de Discord de este equipo, que "
-     "lo muestra a tus amigos. Necesita la aplicación de Discord abierta. Desactivado por defecto."},
+     "friends. Needs the Discord app running. New installs on macOS and Linux start with it on; the Windows installer asks.",
+     "Tu perfil de Discord muestra SculptForge, su icono, el tiempo desde que lo iniciaste y una palabra para lo que estás haciendo: Sculpting, Painting o Idle. Se envía solo a la aplicación de Discord de este equipo, que lo muestra a tus amigos. Necesita la aplicación de Discord abierta. Las instalaciones nuevas en macOS y Linux empiezan con esto activado; el instalador de Windows lo pregunta."},
     {"Shown on your Discord profile: SculptForge, its icon, the time since you started it, and Sculpting, Painting "
      "or Idle (nothing done for five minutes). Sent only to the Discord app on this computer. Nothing else: no "
      "file names, folders, Part names, user name or model details.",
@@ -9097,6 +9095,14 @@ constexpr Entry kSpanish[] = {
      "El empuje se atenúa gradualmente hasta desaparecer hacia ambos extremos de la curva."},
     {"Then drag on the model: the surface along the whole curve moves as one piece, up to pull out, down to push in. Width sets how far it reaches. One undo step, and Stroke follows curve covers it too.",
      "Luego arrastra sobre el modelo: la superficie a lo largo de toda la curva se mueve como una sola pieza, hacia arriba para tirar hacia afuera y hacia abajo para empujar hacia adentro. Ancho define hasta dónde alcanza. Es un solo paso de deshacer, y El trazo sigue la curva también lo cubre."},
+    {"%s is %s across, the start sphere is %s.", "%s mide %s, la esfera inicial %s."},
+    {"%s is %s across, your sculpt is %s.", "%s mide %s, tu escultura %s."},
+    {"The start sphere is hidden.", "La esfera inicial está oculta."},
+    {"Only the new Part is shown.", "Solo se muestra la Pieza nueva."},
+    {"Scale to fit", "Ajustar al tamaño"},
+    {"Keep real size", "Mantener tamaño real"},
+    {"Show sphere", "Mostrar esfera"},
+    {"Show all Parts", "Mostrar todas las Piezas"},
     {"Remove %s from My Panel", "Quitar %s de Mi panel"},
     {"Don't ask again until I quit", "No volver a preguntar hasta salir"},
     {"Ask before deleting Parts", "Preguntar antes de eliminar piezas"},

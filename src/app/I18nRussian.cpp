@@ -3290,11 +3290,8 @@ constexpr Entry kRussian[] = {
     {"Show SculptForge on Discord", "Показывать SculptForge в Discord"},
     {"Your Discord profile shows SculptForge, its icon, the time since you started it and one word for what you're "
      "doing: Sculpting, Painting or Idle. Sent only to the Discord app on this computer, which shows it to your "
-     "friends. Needs the Discord app running. Off by default.",
-     "В вашем профиле Discord отображаются SculptForge, значок приложения, время с момента запуска и "
-     "статус действия одним словом: Sculpting, Painting или Idle. Данные передаются только приложению "
-     "Discord на этом компьютере, которое показывает их друзьям. Требуется запущенное приложение "
-     "Discord. По умолчанию отключено."},
+     "friends. Needs the Discord app running. New installs on macOS and Linux start with it on; the Windows installer asks.",
+     "В вашем профиле Discord отображаются SculptForge, значок приложения, время с момента запуска и статус действия одним словом: Sculpting, Painting или Idle. Данные передаются только приложению Discord на этом компьютере, которое показывает их друзьям. Требуется запущенное приложение Discord. В новых установках на macOS и Linux включено; установщик Windows спрашивает."},
     {"Shown on your Discord profile: SculptForge, its icon, the time since you started it, and Sculpting, Painting "
      "or Idle (nothing done for five minutes). Sent only to the Discord app on this computer. Nothing else: no "
      "file names, folders, Part names, user name or model details.",
@@ -9790,6 +9787,14 @@ constexpr Entry kRussian[] = {
      "Сдвиг плавно сходит на нет к обоим концам кривой."},
     {"Then drag on the model: the surface along the whole curve moves as one piece, up to pull out, down to push in. Width sets how far it reaches. One undo step, and Stroke follows curve covers it too.",
      "Затем тяните по модели: поверхность вдоль всей кривой движется целиком; вверх вытягивает наружу, вниз вдавливает внутрь. «Ширина» задаёт радиус воздействия. Один шаг отмены, и «Штрих следует за кривой» тоже это поддерживает."},
+    {"%s is %s across, the start sphere is %s.", "Размер %s: %s, начальной сферы: %s."},
+    {"%s is %s across, your sculpt is %s.", "Размер %s: %s, вашей скульптуры: %s."},
+    {"The start sphere is hidden.", "Начальная сфера скрыта."},
+    {"Only the new Part is shown.", "Показана только новая часть."},
+    {"Scale to fit", "Подогнать размер"},
+    {"Keep real size", "Оставить реальный размер"},
+    {"Show sphere", "Показать сферу"},
+    {"Show all Parts", "Показать все части"},
     {"Remove %s from My Panel", "Убрать «%s» из «Моя панель»"},
     {"Don't ask again until I quit", "Больше не спрашивать до выхода"},
     {"Ask before deleting Parts", "Спрашивать перед удалением частей"},
