@@ -333,6 +333,8 @@ test_mesh_preview           mesh
 test_ink                    sculpt
 test_carve_pinch            sculpt
 test_brush_accumulate       sculpt
+test_mirror_far_mask        sculpt
+test_far_mask               sculpt
 test_micro                  mesh
 test_micro_history          sculpt
 test_micro_mask_grab        mesh
