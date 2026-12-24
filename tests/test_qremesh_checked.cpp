@@ -13,9 +13,12 @@
 #include "core/QRemesh.h"
 #include "core/QRemeshInternal.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace sf;
@@ -195,8 +198,9 @@ TEST(qremesh_checked_invariant_a_small_hole_in_both_results_of_an_open_model_is_
         CHECK(ok);
         if (ok) {
             CHECK(newRemeshHoleEdges(cup, out) == size_t(0));
-            // The hole is gone; the rim has no gap of its own, or the gap is named (which of the two hangs on the last digit
-            // of the arithmetic: one rim on Linux, two thin gaps along it on Windows).
+            // Promised: the punched hole is capped (above and below), and along the model's own opening there is one rim, or the
+            // remark: never more rims without a word. (Which of the two hangs on the last digit of the arithmetic: one rim on
+            // Linux, two thin gaps along it on Windows.)
             CHECK(boundaryLoops(out).size() == ownLoops || st.keptNick > 0);
             CHECK(st.newHolesClosed > 0);
         }
@@ -230,6 +234,62 @@ TEST(qremesh_checked_invariant_a_nick_in_the_open_rim_is_handed_over_and_named) 
         CHECK(nickedRimEdges(cup, out) == st.keptNick);
         CHECK(boundaryLoops(out).size() == boundaryLoops(cup).size());
         CHECK(nickedRimEdges(cup, cup) == size_t(0));
+    }
+}
+
+// The same through the whole remesh, on every system: both results lose one quad that touches the rim with a single corner.
+// And the open model turned a little, the way Windows made such a gap by itself: one rim, or the remark.
+TEST(qremesh_checked_invariant_a_gap_along_the_open_rim_is_named) {
+    const Mesh cup = openAtTheTop(makeIcosphere(6), 0.6f);
+    QRemeshOptions o;
+    o.targetQuads = 52000;
+    const Damage damage([](qr::QuadMesh& m) {
+        std::map<std::pair<uint32_t, uint32_t>, int> uses;
+        const auto edge = [](uint32_t a, uint32_t b) { return std::make_pair(std::min(a, b), std::max(a, b)); };
+        for (const glm::uvec4& q : m.quads)
+            for (int k = 0; k < 4; ++k) ++uses[edge(q[k], q[(k + 1) % 4])];
+        for (const glm::uvec3& t : m.tris)
+            for (int k = 0; k < 3; ++k) ++uses[edge(t[k], t[(k + 1) % 3])];
+        std::vector<uint8_t> onRim(m.P.size(), 0);
+        for (const auto& [e, n] : uses)
+            if (n == 1) onRim[e.first] = onRim[e.second] = 1;
+        for (size_t i = 0; i < m.quads.size(); ++i) {
+            const glm::uvec4 q = m.quads[i];
+            if (onRim[q.x] + onRim[q.y] + onRim[q.z] + onRim[q.w] != 1) continue;
+            m.quads.erase(m.quads.begin() + std::ptrdiff_t(i));
+            break;
+        }
+    });
+    Mesh out;
+    std::string error;
+    QRemeshStats st;
+    const bool ok = qremesh(cup, o, out, error, {}, &st);
+    std::printf("  gap at the rim: %s, %zu rims, %zu edges named %s\n", ok ? "handed over" : "REFUSED", ok ? boundaryLoops(out).size() : size_t(0),
+                st.keptNick, error.c_str());
+    CHECK(ok);
+    CHECK(st.keptNick >= size_t(4));
+    if (ok) CHECK(boundaryLoops(out).size() > boundaryLoops(cup).size());
+}
+
+TEST(qremesh_checked_invariant_a_turned_open_model_has_one_rim_or_the_remark) {
+    Mesh cup = openAtTheTop(makeIcosphere(6), 0.6f);
+    const float c = std::cos(0.0063f), s = std::sin(0.0063f);
+    for (glm::vec3& p : cup.positions) p = {c * p.x + s * p.z, p.y, c * p.z - s * p.x};
+    cup.recomputeAllNormals();
+    QRemeshOptions o;
+    o.targetQuads = 52000;
+    const Damage damage(punchLowestQuad); // (as in the run that showed it; the hole itself is capped)
+    Mesh out;
+    std::string error;
+    QRemeshStats st;
+    const bool ok = qremesh(cup, o, out, error, {}, &st);
+    std::printf("  turned: %s, %zu rims, %zu edges named, %zu capped %s\n", ok ? "handed over" : "REFUSED", ok ? boundaryLoops(out).size() : size_t(0),
+                st.keptNick, st.newHolesClosed, error.c_str());
+    CHECK(ok);
+    if (ok) {
+        CHECK(newRemeshHoleEdges(cup, out) == size_t(0));
+        CHECK(st.newHolesClosed > 0);
+        CHECK(boundaryLoops(out).size() == boundaryLoops(cup).size() || st.keptNick > 0);
     }
 }
 
