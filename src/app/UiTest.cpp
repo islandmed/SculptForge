@@ -2730,6 +2730,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "brush_looks") return double(app_.thumbs_.looksRequested()); // alpha looks the brush thumbnails were asked for (#208)
     if (name == "brush_builtin_looks") return double(app_.thumbs_.builtinLooksRequested()); // (built-in brushes that show an alpha)
     if (name == "thumbnails_regenerated") return double(app_.thumbs_.regenerated());
+    if (name == "thumbnail_threads") return double(app_.thumbs_.runningThreads());
     if (name == "active_part") return double(doc.activePart);
     if (name == "parts_scroll_y") return std::floor(double(app_.partsScrollY_) + 0.5); // the Parts list's scroll (px)
     if (name == "extract_preview") return doc.extractPreviewCurrent() ? 1.0 : 0.0;
@@ -6230,13 +6231,30 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             value.replace(at, end - at + 1, inserted);
             at += inserted.size(); // never re-scan what was just inserted
         }
-        run([this, name = w[1], text = value] {
+        // setenv can move the whole environment, and a background thread in getenv at that moment crashes (CI, 12-24:
+        // a thumbnail thread). So the step waits until no background work runs; the main thread then starts none
+        // before the variable is set. Thumbnail threads are joined within the step: they are busy in most scripts'
+        // first frames, and waiting frames for them there changes what later steps see (ui_coarse_lod_groups).
+        steps_.push_back([this, line, name = w[1], text = value](float t) {
+            // (the stroke solver is not in backgroundBusy; other shared-pool work runs only inside a caller we wait for)
+            if (app_.backgroundBusy(false) || app_.solverBusy()) {
+                SDL_Delay(10); // real work runs in real time
+                if (t <= 120.0f) return false;
+                fail(line, "env " + name + ": not set, background work is still running after 120 s");
+                return true;
+            }
+            for (const Uint64 from = SDL_GetTicks(); app_.thumbs_.runningThreads() > 0; SDL_Delay(2))
+                if (SDL_GetTicks() - from > 120000) {
+                    fail(line, "env " + name + ": not set, a thumbnail thread is still running after 120 s");
+                    return true;
+                }
             const std::string value = expandLibrary(text);
 #if defined(_WIN32)
             _putenv_s(name.c_str(), value.c_str());
 #else
             setenv(name.c_str(), value.c_str(), 1);
 #endif
+            return true;
         });
         break;
     }

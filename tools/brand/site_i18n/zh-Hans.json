@@ -1826,5 +1826,11 @@
  "We gave Claude 3D Builds a try.": "我们试了试 Claude 3D Builds。",
  "We gave Claude 3D Builds a try. <1>It still needs your magic.</1>": "我们试了试 Claude 3D Builds。<1>还差你的魔法。</1>",
  "One line got us table legs. 380 words got us balloon thighs, and scales in patches.": "一句话，得到桌子腿。380 个词，得到气球般的大腿和一块一块的鳞片。",
- "This is the part that makes it yours.": "这一步让它真正成为你的作品。"
+ "This is the part that makes it yours.": "这一步让它真正成为你的作品。",
+ "249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites": "新增 249 个 Alpha，按类别整理：皮肤、鳞片、皮革、树皮、铆钉、装饰纹样等。可搜索，也可收藏常用的 Alpha",
+ "249 new alphas, A material per Part, Unwrap all Parts <1>new in {v}</1>": "新增 249 个 Alpha，每个部件各用一种材质，展开所有部件 <1>{v} 新增</1>",
+ "249 new alphas": "新增 249 个 Alpha",
+ "A material per Part": "每个部件各用一种材质",
+ "Unwrap all Parts": "展开所有部件",
+ "Tubes that spiral": "螺旋管"
 }
