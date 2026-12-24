@@ -26,14 +26,17 @@ using namespace sf;
 namespace {
 
 // The first face the ray meets in doubles, of those near it (each box grown by far more than any rounding). Negative: none.
-double firstInDoubles(const BVH& tree, const Mesh& m, const std::vector<float>& pad, const glm::vec3& eye, const glm::vec3& dir) {
+double firstInDoubles(const BVH& tree, const Mesh& m, const std::vector<float>& pad, const glm::vec3& eye, const glm::vec3& dir, uint32_t* face = nullptr) {
     std::vector<uint32_t> near;
     tree.rayTrianglesPadded(m, eye, dir, pad, 1e-5f * glm::length(eye), near);
     double best = -1.0;
     for (const uint32_t i : near) {
         const glm::dvec3 a(m.positions[m.triangles[i].x]), e1 = glm::dvec3(m.positions[m.triangles[i].y]) - a, e2 = glm::dvec3(m.positions[m.triangles[i].z]) - a, d(dir), p = glm::cross(d, e2), s = glm::dvec3(eye) - a, q = glm::cross(s, e1);
         const double det = glm::dot(e1, p), u = glm::dot(s, p) / det, v = glm::dot(d, q) / det, t = glm::dot(e2, q) / det;
-        if (det != 0.0 && u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.0 && (best < 0.0 || t < best)) best = t;
+        if (det != 0.0 && u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.0 && (best < 0.0 || t < best)) {
+            best = t;
+            if (face) *face = i;
+        }
     }
     return best;
 }
@@ -147,39 +150,56 @@ TEST(pick_slips_one_face_neither_lost_nor_met_beside) {
     CHECK(worst < 0.05); // (an eighth of an edge)
 }
 
-// Where floats can tell, the pick is the one it was, to the bit.
+// Where floats can tell, the pick is the one it was, to the bit; and where it isn't, it's the nearer to the truth of the two.
 TEST(pick_slips_clear_picks_keep_their_bits) {
     const Mesh ball = makeIcosphere(4, 1.0f);
     BVH tree;
     tree.build(ball);
-    std::mt19937 dice(8);
-    std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
-    int met = 0, same = 0, clear = 0, clearSame = 0;
-    for (int r = 0; r < 20000; ++r) {
-        const glm::vec3 eye(0.3f, 0.2f, 4.0f), dir = glm::normalize(glm::vec3(unit(dice), unit(dice), 0.0f) * 0.99f - eye);
-        float best = std::numeric_limits<float>::max(), t;
-        size_t which = 0;
-        for (size_t i = 0; i < ball.triangles.size(); ++i) {
-            const glm::uvec3& f = ball.triangles[i];
-            if (plainFloats(eye, dir, ball.positions[f.x], ball.positions[f.y], ball.positions[f.z], t) && t < best) best = t, which = i;
+    const std::vector<float> pad(tree.nodeCount(), 0.0f);
+    const glm::vec3 eye(0.3f, 0.2f, 4.0f);
+    int met = 0, same = 0, clear = 0, clearSame = 0, worse = 0, through = 0, throughCured = 0;
+    std::vector<uint32_t> near;
+    for (int k = 0; k < 40; ++k) { // (20 seeds, each with its two numbers in both orders)
+        std::mt19937 dice(k / 2);
+        std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+        for (int r = 0; r < 20000; ++r) {
+            const float one = unit(dice), two = unit(dice); // (one after the other: as arguments of one call each compiler takes them in its own order)
+            const glm::vec3 dir = glm::normalize((k % 2 ? glm::vec3(two, one, 0.0f) : glm::vec3(one, two, 0.0f)) * 0.99f - eye);
+            float best = std::numeric_limits<float>::max(), t;
+            size_t which = 0;
+            tree.rayTrianglesPadded(ball, eye, dir, pad, 1e-4f, near); // (every face the ray comes near, by far more than any rounding)
+            for (const uint32_t i : near) {
+                const glm::uvec3& f = ball.triangles[i];
+                if (plainFloats(eye, dir, ball.positions[f.x], ball.positions[f.y], ball.positions[f.z], t) && t < best) best = t, which = i;
+            }
+            RayHit hit;
+            const bool now = tree.raycast(ball, eye, dir, hit), before = best < std::numeric_limits<float>::max();
+            if (!now && !before) continue;
+            ++met;
+            const bool equal = now && before && hit.t == best;
+            same += equal;
+            uint32_t first = 0;
+            const double right = firstInDoubles(tree, ball, pad, eye, dir, &first);
+            const auto off = [&](bool meets, float at) { return meets && right >= 0.0 ? std::abs(double(at) - right) : meets == (right >= 0.0) ? 0.0 : 1e9; };
+            worse += off(now, hit.t) > off(before, best);
+            if (right < 0.0) continue; // (past the outline)
+            if (off(before, best) > 0.01) ++through, throughCured += now && hit.triangle == first; // (as it was, it went through the first face)
+            const glm::uvec3& f = ball.triangles[first];
+            const glm::dvec3 a(ball.positions[f.x]), e1 = glm::dvec3(ball.positions[f.y]) - a, e2 = glm::dvec3(ball.positions[f.z]) - a, n = glm::cross(e1, e2), x = glm::dvec3(eye) + glm::dvec3(dir) * right - a;
+            const double nn = glm::dot(n, n), u = glm::dot(glm::cross(x, e2), n) / nn, v = glm::dot(glm::cross(e1, x), n) / nn, slant = std::abs(glm::dot(glm::normalize(n), glm::dvec3(dir)));
+            // The more slanted a face lies to the ray, the wider the rounding on it: so the room to its edges is measured as the ray sees it. (Floats
+            // can't tell up to 0.00035 here, on 5 million rays.)
+            if (std::min({u, v, 1.0 - u - v}) * slant < 0.001 || slant < 0.05) continue;
+            ++clear, clearSame += equal && which == first && hit.triangle == first;
         }
-        RayHit hit;
-        const bool now = tree.raycast(ball, eye, dir, hit), before = best < std::numeric_limits<float>::max();
-        if (!now && !before) continue;
-        ++met;
-        const bool equal = now && before && hit.t == best;
-        same += equal;
-        if (!before) continue;
-        const glm::uvec3& f = ball.triangles[which];
-        const glm::dvec3 a(ball.positions[f.x]), e1 = glm::dvec3(ball.positions[f.y]) - a, e2 = glm::dvec3(ball.positions[f.z]) - a, n = glm::cross(e1, e2), x = glm::dvec3(eye) + glm::dvec3(dir) * double(best) - a;
-        const double nn = glm::dot(n, n), u = glm::dot(glm::cross(x, e2), n) / nn, v = glm::dot(glm::cross(e1, x), n) / nn;
-        if (std::min({u, v, 1.0 - u - v}) < 0.001 || std::abs(glm::dot(glm::normalize(n), glm::dvec3(dir))) < 0.05) continue;
-        ++clear, clearSame += equal;
     }
-    std::printf("SLIPS picks on a ball: %d met, %d to the bit as before; of the %d away from an edge and not seen from the side %d\n", met, same, clear, clearSame);
-    CHECK(clear > 10000);
+    std::printf("SLIPS picks on a ball: %d met, %d to the bit as before; of the %d away from an edge and not seen from the side %d; %d farther from doubles than before; before, %d went through the first face, %d of these meet it now\n", met, same, clear, clearSame, worse,
+                through, throughCured);
+    CHECK(clear > 40 * 16000);
     CHECK(clearSame == clear);
-    CHECK(same * 1000 > met * 995);
+    CHECK(worse == 0);
+    CHECK(throughCured == through);
+    CHECK(double(same) > 0.995 * met);
 }
 
 // The faces round one ray of a dense scan, to the bit, seen from 3535 units away. The first is met well inside (doubles: u 0.0842, v 0.6722), and floats
