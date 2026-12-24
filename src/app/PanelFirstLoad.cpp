@@ -80,7 +80,8 @@ bool App::beginNote(const char* name, FirstLoadNote which, float logicalW, ImGui
     (void)which;
     const bool touch = touchLayout();
     const float s = uiScale_;
-    const CanvasRect room = noteRoom();
+    CanvasRect room = noteRoom();
+    if (noteBottom_ > room.y + 80.0f * s) room.h = std::min(room.h, noteBottom_ - room.y);
     const ImVec2 view = ImGui::GetIO().DisplaySize;
     const float margin = (touch ? 16.0f : 12.0f) * s;
     if (noteFitFor_ != name) { // (another note: the fit starts again)

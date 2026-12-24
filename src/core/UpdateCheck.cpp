@@ -198,6 +198,7 @@ InstallerChoice parseInstallerChoice(const std::string& json) {
     if (!Json::parse(json, j, err) || !j.isObject() || !j["check_updates"].isBool()) return c;
     c.present = true;
     c.checkUpdates = j["check_updates"].asBool(true);
+    c.discordPresence = j["discord_presence"].asBool(false);
     return c;
 }
 
