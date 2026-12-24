@@ -2756,9 +2756,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"Show SculptForge on Discord", "在 Discord 上顯示 SculptForge"},
     {"Your Discord profile shows SculptForge, its icon, the time since you started it and one word for what you're "
      "doing: Sculpting, Painting or Idle. Sent only to the Discord app on this computer, which shows it to your "
-     "friends. Needs the Discord app running. Off by default.",
-     "您的 Discord 個人資料會顯示 SculptForge、其圖示、啟動後的經過時間，以及代表當前操作的一個詞: Sculpting、Painting 或 Idle。僅傳送至此電腦上的 Discord "
-     "應用程式並向好友顯示。需要 Discord 應用程式保持執行。預設關閉。"},
+     "friends. Needs the Discord app running. New installs on macOS and Linux start with it on; the Windows installer asks.",
+     "您的 Discord 個人資料會顯示 SculptForge、其圖示、啟動後的經過時間，以及代表當前操作的一個詞: Sculpting、Painting 或 Idle。僅傳送至此電腦上的 Discord 應用程式並向好友顯示。需要 Discord 應用程式保持執行。在 macOS 和 Linux 上全新安裝時預設開啟；Windows 安裝程式會詢問。"},
     {"Shown on your Discord profile: SculptForge, its icon, the time since you started it, and Sculpting, Painting "
      "or Idle (nothing done for five minutes). Sent only to the Discord app on this computer. Nothing else: no "
      "file names, folders, Part names, user name or model details.",
@@ -8603,6 +8602,14 @@ constexpr Entry kTraditionalChinese[] = {
      "推移效果會向曲線兩端漸弱至零。"},
     {"Then drag on the model: the surface along the whole curve moves as one piece, up to pull out, down to push in. Width sets how far it reaches. One undo step, and Stroke follows curve covers it too.",
      "接著在模型上拖曳：整條曲線沿線的表面會作為整體移動，向上拉出，向下壓入。「寬度」決定影響範圍。這屬於單一復原步驟，「筆劃跟隨曲線」也適用此操作。"},
+    {"%s is %s across, the start sphere is %s.", "%s 大小為 %s，初始球體為 %s。"},
+    {"%s is %s across, your sculpt is %s.", "%s 大小為 %s，你的雕塑為 %s。"},
+    {"The start sphere is hidden.", "初始球體已隱藏。"},
+    {"Only the new Part is shown.", "僅顯示新部件。"},
+    {"Scale to fit", "縮放到合適大小"},
+    {"Keep real size", "保持實際大小"},
+    {"Show sphere", "顯示球體"},
+    {"Show all Parts", "顯示所有部件"},
     {"Remove %s from My Panel", "從「我的面板」中移除%s"},
     {"Don't ask again until I quit", "結束前不再詢問"},
     {"Ask before deleting Parts", "刪除部件前先詢問"},

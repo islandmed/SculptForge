@@ -3631,9 +3631,8 @@ constexpr Entry kJapanese[] = {
      "DiscordにSculptForgeを表示"},
     {"Your Discord profile shows SculptForge, its icon, the time since you started it and one word for what you're "
      "doing: Sculpting, Painting or Idle. Sent only to the Discord app on this computer, which shows it to your "
-     "friends. Needs the Discord app running. Off by default.",
-     "Discordのプロフィールに表示される内容: SculptForge、アイコン、起動からの経過時間、現在の作業を表す1単語(Sculpting、Painting または "
-     "Idle)。このコンピューター上のDiscordアプリにのみ送信され、フレンドに表示されます。Discordアプリの起動が必要です。デフォルトではオフです。"},
+     "friends. Needs the Discord app running. New installs on macOS and Linux start with it on; the Windows installer asks.",
+     "Discordのプロフィールに表示される内容: SculptForge、アイコン、起動からの経過時間、現在の作業を表す1単語(Sculpting、Painting または Idle)。このコンピューター上のDiscordアプリにのみ送信され、フレンドに表示されます。Discordアプリの起動が必要です。macOSとLinuxの新規インストールではオンで始まります。Windowsではインストーラーが確認します。"},
     {"Shown on your Discord profile: SculptForge, its icon, the time since you started it, and Sculpting, Painting "
      "or Idle (nothing done for five minutes). Sent only to the Discord app on this computer. Nothing else: no "
      "file names, folders, Part names, user name or model details.",
@@ -9816,6 +9815,14 @@ constexpr Entry kJapanese[] = {
      "押し出しはカーブの両端に向かって滑らかにゼロへ減衰します。"},
     {"Then drag on the model: the surface along the whole curve moves as one piece, up to pull out, down to push in. Width sets how far it reaches. One undo step, and Stroke follows curve covers it too.",
      "次にモデル上をドラッグします。カーブ全体のサーフェスが一体として動き、上で引き出し、下で押し込みます。「幅」で影響範囲を設定します。1回の元に戻す操作として扱われ、「ストロークをカーブに沿わせる」にも対応します。"},
+    {"%s is %s across, the start sphere is %s.", "%s の大きさは %s、開始時の球は %s です。"},
+    {"%s is %s across, your sculpt is %s.", "%s の大きさは %s、作業中のモデルは %s です。"},
+    {"The start sphere is hidden.", "開始時の球は非表示です。"},
+    {"Only the new Part is shown.", "新しいパーツだけを表示しています。"},
+    {"Scale to fit", "大きさを合わせる"},
+    {"Keep real size", "実寸のままにする"},
+    {"Show sphere", "球を表示"},
+    {"Show all Parts", "すべてのパーツを表示"},
     {"Remove %s from My Panel", "「マイパネル」から%sを外す"},
     {"Don't ask again until I quit", "終了するまで再確認しない"},
     {"Ask before deleting Parts", "パーツの削除の前に確認する"},

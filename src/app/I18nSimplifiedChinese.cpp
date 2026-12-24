@@ -2755,9 +2755,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Show SculptForge on Discord", "在 Discord 上显示 SculptForge"},
     {"Your Discord profile shows SculptForge, its icon, the time since you started it and one word for what you're "
      "doing: Sculpting, Painting or Idle. Sent only to the Discord app on this computer, which shows it to your "
-     "friends. Needs the Discord app running. Off by default.",
-     "您的 Discord 个人资料会显示 SculptForge、其图标、启动后的经过时间，以及代表当前操作的一个词: Sculpting、Painting 或 Idle。仅发送至此计算机上的 Discord "
-     "应用并向好友展示。需要 Discord 应用保持运行。默认关闭。"},
+     "friends. Needs the Discord app running. New installs on macOS and Linux start with it on; the Windows installer asks.",
+     "您的 Discord 个人资料会显示 SculptForge、其图标、启动后的经过时间，以及代表当前操作的一个词: Sculpting、Painting 或 Idle。仅发送至此计算机上的 Discord 应用并向好友展示。需要 Discord 应用保持运行。在 macOS 和 Linux 上全新安装时默认开启；Windows 安装程序会询问。"},
     {"Shown on your Discord profile: SculptForge, its icon, the time since you started it, and Sculpting, Painting "
      "or Idle (nothing done for five minutes). Sent only to the Discord app on this computer. Nothing else: no "
      "file names, folders, Part names, user name or model details.",
@@ -8604,6 +8603,14 @@ constexpr Entry kSimplifiedChinese[] = {
      "推移效果会朝曲线两端渐弱至零。"},
     {"Then drag on the model: the surface along the whole curve moves as one piece, up to pull out, down to push in. Width sets how far it reaches. One undo step, and Stroke follows curve covers it too.",
      "然后在模型上拖动：整条曲线沿线的表面会作为整体移动，向上拉出，向下压入。“宽度”决定影响范围。这计为一步撤销，“笔触跟随曲线”也同样支持。"},
+    {"%s is %s across, the start sphere is %s.", "%s 大小为 %s，初始球体为 %s。"},
+    {"%s is %s across, your sculpt is %s.", "%s 大小为 %s，你的雕塑为 %s。"},
+    {"The start sphere is hidden.", "初始球体已隐藏。"},
+    {"Only the new Part is shown.", "仅显示新部件。"},
+    {"Scale to fit", "缩放到合适大小"},
+    {"Keep real size", "保持实际大小"},
+    {"Show sphere", "显示球体"},
+    {"Show all Parts", "显示所有部件"},
     {"Remove %s from My Panel", "从“我的面板”中移除%s"},
     {"Don't ask again until I quit", "退出前不再询问"},
     {"Ask before deleting Parts", "删除部件前先询问"},
