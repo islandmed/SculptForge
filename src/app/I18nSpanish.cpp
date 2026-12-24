@@ -2944,12 +2944,8 @@ constexpr Entry kSpanish[] = {
     {"The base colour the Fill layer lays down.", "El color base que pone la capa de relleno."},
     {"Paint on the model with this layer active (Alt erases)", "Pinta en el modelo con esta capa activa (Alt borra)"},
     {"Add mask effect", "Añadir efecto de máscara"},
-    {"Add an effect to the bottom of the mask stack. Generators read the Mesh Maps: Edge Wear (convex edges), Dirt "
-     "(crevices), Gradient, Thickness (thin parts), Light Direction (surfaces facing up). Noise is in 3D, so it has "
-     "no UV seams. Paint lets you paint the mask with the Paint brush.",
-     "Añade un efecto al fondo de la pila de máscara. Los generadores leen los Mesh Maps: Edge Wear (bordes "
-     "convexos), Dirt (grietas), Gradient, Thickness (partes finas), Light Direction (superficies hacia arriba). "
-     "Noise es 3D, así que no tiene costuras UV. Paint te deja pintar la máscara con el pincel Paint."},
+    {"Add an effect to the bottom of the mask stack. Generators read the Mesh Maps: Edge Wear (convex edges), Dirt (crevices), Gradient, Thickness (thin parts), Light Direction (surfaces facing up). Noise is in 3D, so it has no UV seams. Pattern tiles an alpha along the UVs and joins the island borders. Paint lets you paint the mask with the Paint brush.",
+     "Añade un efecto al fondo de la pila de máscara. Los generadores leen los Mesh Maps: Edge Wear (bordes convexos), Dirt (grietas), Gradient, Thickness (partes finas), Light Direction (superficies hacia arriba). Noise es 3D, así que no tiene costuras UV. Patrón repite un alpha a lo largo de las UV y une los bordes de las islas. Paint te deja pintar la máscara con el pincel Paint."},
     // --- PanelForgeSpheres.cpp (tools/i18n/coverage.py) ---
     {"Add a Forge Sphere Part: one root sphere to block out a body, creature or plant from. Click a sphere to grow "
      "limbs from it, drag them into place and proportion, check the skin with Preview (A), then Make Mesh.",
@@ -7684,6 +7680,14 @@ constexpr Entry kSpanish[] = {
      "Capas de ruido más fino encima (cada una el doble de fina y la mitad de fuerte)."},
     {"Make Noise",
      "Crear ruido"},
+    {"Pattern alpha",
+     "Alpha del patrón"},
+    {"The alpha tiled along the UVs: a built-in pattern, or the brush's alpha (load an image as the brush's alpha to use your own).",
+     "El alpha repetido a lo largo de las UV: un patrón incluido o el alpha del pincel (carga una imagen como alpha del pincel para usar la tuya)."},
+    {"Through UVs",
+     "Por las UV"},
+    {"Tiles the alpha along the Part's UVs instead of from three sides, and joins the island borders so no seam shows. Needs UVs (Tool > UV > Unwrap).",
+     "Repite el alpha a lo largo de las UV de la parte en lugar de desde tres lados, y une los bordes de las islas para que no se vea ninguna costura. Necesita UV (Tool > UV > Unwrap)."},
     {"Mask Magnify",
      "Amplificar máscara"},
     {"Mask by noise",

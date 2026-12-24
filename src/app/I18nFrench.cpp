@@ -3274,13 +3274,8 @@ constexpr Entry kFrench[] = {
     {"The base colour the Fill layer lays down.", "Couleur de base appliquée par le calque de remplissage."},
     {"Paint on the model with this layer active (Alt erases)", "Peindre sur le modèle avec ce calque actif (Alt efface)"},
     {"Add mask effect", "Ajouter un effet de masque"},
-    {"Add an effect to the bottom of the mask stack. Generators read the Mesh Maps: Edge Wear (convex edges), Dirt "
-     "(crevices), Gradient, Thickness (thin parts), Light Direction (surfaces facing up). Noise is in 3D, so it has "
-     "no UV seams. Paint lets you paint the mask with the Paint brush.",
-     "Ajoutez un effet au bas de la pile de masques. Les générateurs lisent les Mesh Maps: Usure des "
-     "arêtes (arêtes convexes), Saleté (crevasses), Dégradé, Épaisseur (parties fines), Direction de "
-     "la lumière (surfaces orientées vers le haut). Le bruit est en 3D, il n'a donc pas de raccords "
-     "d'UV. Peinture vous permet de peindre le masque avec le pinceau Peinture."},
+    {"Add an effect to the bottom of the mask stack. Generators read the Mesh Maps: Edge Wear (convex edges), Dirt (crevices), Gradient, Thickness (thin parts), Light Direction (surfaces facing up). Noise is in 3D, so it has no UV seams. Pattern tiles an alpha along the UVs and joins the island borders. Paint lets you paint the mask with the Paint brush.",
+     "Ajoutez un effet au bas de la pile de masques. Les générateurs lisent les Mesh Maps: Usure des arêtes (arêtes convexes), Saleté (crevasses), Dégradé, Épaisseur (parties fines), Direction de la lumière (surfaces orientées vers le haut). Le bruit est en 3D, il n'a donc pas de raccords d'UV. Motif répète un alpha le long des UV et raccorde les bords des îlots. Peinture vous permet de peindre le masque avec le pinceau Peinture."},
     // --- PanelForgeSpheres.cpp (tools/i18n/coverage.py) ---
     {"Add a Forge Sphere Part: one root sphere to block out a body, creature or plant from. Click a sphere to grow "
      "limbs from it, drag them into place and proportion, check the skin with Preview (A), then Make Mesh.",
@@ -8637,6 +8632,14 @@ constexpr Entry kFrench[] = {
      "Couches de bruit plus fin par-dessus (chacune deux fois plus fine et deux fois moins forte)."},
     {"Make Noise",
      "Créer du bruit"},
+    {"Pattern alpha",
+     "Alpha du motif"},
+    {"The alpha tiled along the UVs: a built-in pattern, or the brush's alpha (load an image as the brush's alpha to use your own).",
+     "L'alpha répété le long des UV : un motif intégré ou l'alpha de la brosse (chargez une image comme alpha de la brosse pour utiliser la vôtre)."},
+    {"Through UVs",
+     "Selon les UV"},
+    {"Tiles the alpha along the Part's UVs instead of from three sides, and joins the island borders so no seam shows. Needs UVs (Tool > UV > Unwrap).",
+     "Répète l'alpha le long des UV de la partie au lieu de trois côtés, et raccorde les bords des îlots pour qu'aucune couture ne se voie. Nécessite des UV (Tool > UV > Unwrap)."},
     {"Mask Magnify",
      "Amplifier masque"},
     {"Mask by noise",
