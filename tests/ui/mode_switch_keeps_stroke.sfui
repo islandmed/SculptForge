@@ -1,0 +1,115 @@
+# cold
+# A mode switched on while a second stroke still waits to be laid (held_press_view.sfui): both strokes land, as drawn, and
+# the mode is on. Polygon mode lost the waiting one (its press was replayed as a click that selects), and so did the others
+# here that take the drags. Then what goes through the command queue: nothing is lost either.
+# (The stroke thread is slowed: SF_BACKGROUND_DABS=1, SF_DAB_DELAY_MS, SF_STROKE_BACKLOG=0.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+expect_value background_dabs == 1
+camera 0 0
+key f
+wait_idle 30
+brush_size 40
+wait 0.3
+
+# the strokes as they must be
+stroke 0.30 0.30 0.60 0.32 0.3
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+remember moved_max ref
+snapshot
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+
+# Polygon mode
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2
+expect_value stroke_draining == 1
+action polygon.mode
+expect_value poly_mode == 1
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value poly_mode == 1
+expect_value moved_max < $ref*0.02
+action polygon.mode
+expect_value poly_mode == 0
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+
+# Move (the Gizmo)
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2
+expect_value stroke_draining == 1
+action tool.move
+expect_value gizmo_mode == 1
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value gizmo_mode == 1
+expect_value moved_max < $ref*0.02
+action tool.move
+expect_value gizmo_mode == 0
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+
+# Edges mode
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2
+expect_value stroke_draining == 1
+action geometry.edges_mode
+expect_value edges_mode == 1
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value edges_mode == 1
+expect_value moved_max < $ref*0.02
+action geometry.edges_mode
+expect_value edges_mode == 0
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+
+# Quad Remesh Guides
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2
+expect_value stroke_draining == 1
+action brush.qremesh_guides
+expect_value guides_mode == 1
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value guides_mode == 1
+expect_value moved_max < $ref*0.02
+action brush.qremesh_guides
+expect_value guides_mode == 0
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+
+# Another level: the command waits for both strokes
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2
+run subdivide
+expect_value undo_steps == 3
