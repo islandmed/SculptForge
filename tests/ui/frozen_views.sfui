@@ -1,0 +1,47 @@
+# View > Frozen views: stamp the current view as a flat picture down the canvas edge, turn, stamp more, Clear all. The
+# stack is capped (four, the oldest goes), pictures only (a bounded texture memory), never saved with the project, and
+# the model keeps taking strokes under and beside them.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=5
+key f
+click "Render##palette.render"
+expect "Stamp view##view.stamp"
+expect "Clear all##view.stamp_clear"
+expect_text "Freeze this view as a picture"
+expect_value stamp_count == 0
+hold ctrl
+hover "Stamp view##view.stamp"
+expect_help "no extra mesh memory"
+hold none
+
+# One stamp, then turn and stamp again: both stay, the view is the user's.
+click "Stamp view##view.stamp"
+expect_value stamp_count == 1
+expect_value stamp_gpu_kb > 0
+click "Render##palette.render"   # (closed: the orbit drag starts mid-canvas, under the palette)
+orbit 120 0
+click "Render##palette.render"
+click "Stamp view##view.stamp"
+expect_value stamp_count == 2
+expect_text "2 of 4 frozen"
+shot stamps
+
+# Capped: the fifth and sixth replace the oldest, the picture memory stops growing, and the stack stays on the canvas.
+click "Stamp view##view.stamp"
+click "Stamp view##view.stamp"
+remember stamp_gpu_kb kb
+click "Stamp view##view.stamp"
+click "Stamp view##view.stamp"
+expect_value stamp_count == 4
+expect_value stamp_gpu_kb == $kb
+expect_value stamp_bottom < 1000
+
+# A stroke on the model still sculpts it.
+snapshot
+stroke 0.3 0.5 0.6 0.5
+expect_value moved > 0
+
+# Clear all (the stroke closed the palette).
+click "Render##palette.render"
+click "Clear all##view.stamp_clear"
+expect_value stamp_count == 0

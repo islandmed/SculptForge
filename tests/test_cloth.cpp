@@ -1704,5 +1704,5 @@ TEST(cloth_fold_guide_invariant_setup_is_fast_on_a_dense_sheet) {
     CHECK(sim.init(s, fabricPreset(FabricPreset::Cotton)));
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     std::printf("  fold guide setup: %zu triangles, 2000 segments: %.2f s\n", s.triangles.size(), seconds);
-    CHECK(seconds < 2.0);
+    CHECK(seconds < timeLimit(2.0));
 }

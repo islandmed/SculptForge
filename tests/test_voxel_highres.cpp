@@ -81,18 +81,20 @@ TEST(voxel_remesh_bricks_match_dense) {
 }
 
 TEST(voxel_resolution_slider_travel) {
-    CHECK(voxelResolutionFromSlider(0.0f) == 32);
-    CHECK(voxelResolutionFromSlider(2.0f / 3.0f) == 512);
-    CHECK(voxelResolutionFromSlider(5.0f / 6.0f) == 2048);
+    CHECK(voxelResolutionFromSlider(0.0f) == 4);
+    CHECK(voxelResolutionFromSlider(0.10f) == 32);
+    CHECK(voxelResolutionFromSlider(0.62f) == 512);
+    CHECK(voxelResolutionFromSlider(0.62f + 0.38f / 3.0f) == 1024); // an octave is a third of the top stretch
+    CHECK(voxelResolutionFromSlider(0.62f + 0.38f * 2.0f / 3.0f) == 2048);
     CHECK(voxelResolutionFromSlider(1.0f) == 4096);
-    CHECK(voxelResolutionFromSlider(0.5f) == 392); // three quarters of the everyday range at half the travel's 2/3
+    CHECK(voxelResolutionFromSlider(0.36f) == 272); // the middle of the everyday stretch
     int last = 0;
     for (int i = 0; i <= 1000; ++i) {
         const int r = voxelResolutionFromSlider(float(i) / 1000.0f);
         CHECK(r >= last);
         last = r;
     }
-    for (int r : {32, 200, 512, 528, 1024, 2048, 2112, 3008, 4096})
+    for (int r : {4, 5, 8, 12, 16, 24, 31, 32, 200, 512, 528, 1024, 2048, 2112, 3008, 4096})
         CHECK(voxelResolutionFromSlider(voxelSliderFromResolution(r)) == r);
     CHECK(voxelResolutionFromSlider(voxelSliderFromResolution(513)) % 16 == 0);
 }

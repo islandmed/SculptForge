@@ -25,8 +25,9 @@ The number next to **Show face groups** is how many face groups are visible righ
 A mesh without face groups is one group. Face Groups come from:
 
 - the grouping buttons below;
-- OBJ files: each `g` group becomes a face group (SculptForge also writes face groups as
-  `g` groups when it exports OBJ);
+- OBJ files: each `g` group becomes a face group, and so does each `usemtl` material zone (a face that has
+  its own `g` keeps that group; a file with a single material adds no group). SculptForge writes face groups as
+  `g` groups when it exports OBJ;
 - Bridge files and SculptForge projects, which keep face groups.
 
 ## Create face groups
@@ -36,7 +37,7 @@ groups. So you can isolate one part and regroup just that part.
 
 | Control | What it does | Command |
 |---|---|---|
-| **By normals** | A new group wherever the surface turns more than the angle next to it (1 to 90 degrees, default 30). Each flat side of a box becomes its own group. | `facegroup_auto_by_normals` |
+| **By normals** | A new group wherever the surface folds more than the angle between two neighbouring faces (1 to 90 degrees, default 30). Each flat side of a box becomes its own group; a smooth, curved surface such as a sphere or a rounded body stays one group however far it bends, and only a crease sharper than the angle starts a new one. | `facegroup_auto_by_normals` |
 | **By pieces** | One group per disconnected piece, such as separate eyes or buttons in one mesh. | `facegroup_by_connectivity` |
 | **From mask** | Masked triangles move into a new group. A quad goes in or out as a whole (by the average mask of its four corners), so the border never cuts a quad along its diagonal; the mesh itself is never changed. | `facegroup_from_mask` |
 | **Group by UVs** | One group per UV island: triangles that touch without a UV seam between them share a group. Needs UVs (**Tool > Texture Image > Auto UV** or an imported model's). | `facegroup_uv` |
@@ -44,6 +45,25 @@ groups. So you can isolate one part and regroup just that part.
 | **Clear groups** | Remove all face groups; the whole Part becomes one group again. | `facegroup_clear` |
 
 Each button is one undo step.
+
+<kbd>Ctrl</kbd>+<kbd>W</kbd> is **From mask** and clears the mask. Press it again (nothing masked, nothing else done
+since) and the group it just made gets **another colour**, so you can press until it stands out from its neighbours;
+each press is one undo step. Script: `facegroup_reroll group=N`.
+
+### Smooth group borders
+
+A border cut by **From mask**, **By normals** or the brush follows the mesh's triangles, so it can look jagged.
+**Smooth group borders** (the button under the grouping buttons in **Tool > Face Groups**, also in **Tool > Reshape**)
+relaxes every border into a clean curve in one click:
+
+- **Strength** (1 to 100) is how far each pass moves a border point toward the middle of its two border neighbours;
+  **Iterations** (1 to 100) is how many passes. A low Strength with many Iterations is gentle; a high one with few is quick.
+- The border points slide **along the surface**, so the shape and size of the model stay (it doesn't shrink). Points where
+  three groups meet, points inside a group and open edges stay where they are.
+- The mask holds what it covers (partly masked points move partly), hidden faces stay, and points on a mirror plane of an
+  **X**, **Y** or **Z** symmetry stay on it. One undo step.
+- It is the brush's **Smooth face group borders only** option (**Sculpt > Brush**) applied to every border at once. Script:
+  `smooth_group_borders strength=50 iterations=10` (add `masked=false` to ignore the mask, `symmetry=x` for a mirror plane).
 
 ### Group a region you painted
 
@@ -99,8 +119,7 @@ picks **Select Rectangle**, **Select Lasso** or **Select Circle**. With **Select
 closes back to where you started; drag around a part as if you were drawing round it with a pen. The drag can
 start on the model or on the background.
 
-Both shapes work in screen space: a triangle counts as inside when its centre falls inside the shape as you see
-it, including triangles on the far side of the model. A lasso that crosses itself leaves out the areas it
+All shapes work in screen space. With **Faces: Touching** (the default, under the shape buttons) a face counts as inside when any part of it is under the shape as you see it, so a small rectangle on one big low-poly face still takes that face; with **Centre inside** only a face whose centre is under the shape does (on a dense mesh the two look alike). The two triangles of a quad are judged together, so the border never cuts a quad along its diagonal. Both reach triangles on the far side of the model. A lasso that crosses itself leaves out the areas it
 encloses twice. You can press or release <kbd>Alt</kbd> while dragging; what counts is whether it is held when
 you let go.
 
@@ -118,6 +137,9 @@ Open **Tool > Visibility**:
 | Control | What it does | Command |
 |---|---|---|
 | **Select Rectangle** / **Select Lasso** / **Select Circle** | The shape <kbd>Ctrl</kbd>+<kbd>Shift</kbd> + drag draws: a rectangle, a free-hand lasso or a circle (sent as a lasso). | `hide_rect` / `hide_lasso` |
+| **Grow visible** / **Shrink visible** | Walk the shown part's outline one ring of faces at a time, whatever the face groups say: **Grow visible** (<kbd>Ctrl</kbd>+<kbd>]</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>) shows the hidden faces that touch what is shown, **Shrink visible** (<kbd>Ctrl</kbd>+<kbd>[</kbd>) hides the outermost ring of what is shown (refused when that would hide everything). Press again to keep walking: a cap shown on a cylinder grows down the wall ring by ring, then onto the sphere below. With symmetry on, the mirrored side follows, so both sides keep the same ring. Only the active Part's faces change, and each press is one undo step. Available when something is hidden. | `grow_visible` / `shrink_visible` |
+| **Hide edge loop** / **Show edge loop** | Take one loop of faces at a time, anywhere on the model. Point at an edge and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>: the loop of quads running through that edge is hidden. To bring one back, point at an edge on the hidden part's border and press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>. With a mouse, pen or finger: click the button, then click or tap edges (the loop is tinted under the pointer); click the button again or press <kbd>Esc</kbd> to stop. A loop ends where it meets triangles or an open border. With symmetry on, the mirrored loop goes too. Each is one undo step. | `hide_edge_loop` / `show_edge_loop` |
+| **Grow by groups** / **Shrink by groups** | Step through the neighbouring face groups: isolate a group, then **Grow by groups** shows every whole group that touches what is shown, one ring a press; **Shrink by groups** hides the shown groups that touch the hidden part, taking back what Grow added (refused when that would hide everything). Each press is one undo step. Available when something is hidden. | `facegroup_grow_visible` / `facegroup_shrink_visible` |
 | **Show all** | Show every hidden part again. Available when something is hidden. | `show_all` |
 | **Invert visible** | Hide what is visible and show what is hidden. | `invert_visibility` |
 | **Remove Hidden** | Permanently remove the hidden triangles from the mesh. Undoable. Also <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> (SculptForge key style) and a button in the right-click [Quick Menu](sculpting.md#the-quick-menu). | `delete_hidden` |
@@ -163,9 +185,9 @@ Group the model, then click **Split groups** in **Tool > Parts**: each face grou
 | `facegroup_auto_by_normals` | `angle` (1-180 degrees, default 30) |
 | `facegroup_by_connectivity`, `facegroup_uv`, `facegroup_from_mask`, `facegroup_merge_visible`, `facegroup_clear` | |
 | `isolate_facegroup`, `hide_facegroup` | `group` (required): the face group id |
-| `show_all`, `invert_visibility`, `delete_hidden` | |
-| `hide_rect` | `x0 y0 x1 y1` (-1 to 1, y up), `inside`, optional `view_proj` matrix; without a view the rectangle spans the mesh seen from the front |
-| `hide_lasso` | `points` (required): the outline as `"x0 y0 x1 y1 ..."`, at least 3 points in the same -1 to 1 space; `inside`, `view_proj` as for `hide_rect` |
+| `show_all`, `invert_visibility`, `delete_hidden`, `facegroup_grow_visible`, `facegroup_shrink_visible` | |
+| `hide_rect` | `x0 y0 x1 y1` (-1 to 1, y up), `inside`, `touching` (default true; false = centre inside only), optional `view_proj` matrix; without a view the rectangle spans the mesh seen from the front |
+| `hide_lasso` | `points` (required): the outline as `"x0 y0 x1 y1 ..."`, at least 3 points in the same -1 to 1 space; `inside`, `touching`, `view_proj` as for `hide_rect` |
 
 When you isolate or hide a group in the viewport, the console (<kbd>`</kbd>) shows the command with the group's
 id, for example `isolate_facegroup group=3`, which you can reuse in scripts.

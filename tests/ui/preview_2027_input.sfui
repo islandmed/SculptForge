@@ -1,0 +1,60 @@
+# cold
+# The 2027 preview's panels and the 3D view they float over (src/app/Ui2027.cpp), at 1280x720:
+# 1. the press that closes a flyout lands on the flyout's scrim, not on the model: no stroke (no undo step), the flyout closes;
+# 2. the shelf keeps clear of the view-axis widget: a click on one of its dots still turns the view, open or folded.
+window_size 1280 720
+run new_sphere subdivisions=3
+ui_scale 100
+menu_size 0
+wait_idle 10
+run ui_2027 on=true calm=false light=false
+wait_idle 20
+expect_value p27_clear == 1
+
+# Control: with no flyout open a drag on the model is a stroke (one undo step).
+remember undo_steps u0
+drag_path 0.4 0.5 0.6 0.5
+wait_idle 5
+expect_value undo_steps == $u0+1
+
+# A click on the model with a flyout open closes the flyout and makes no stroke.
+click "##shelf2027.carve"
+wait_idle 5
+expect_value p27_flyout == 1
+remember undo_steps u1
+drag_path 0.85 0.4 0.85 0.4
+wait_idle 5
+expect_value p27_flyout == -1
+expect_value undo_steps == $u1
+# So does a drag that starts on the model.
+click "##shelf2027.carve"
+wait_idle 5
+expect_value p27_flyout == 1
+drag_path 0.7 0.55 0.9 0.55
+wait_idle 5
+expect_value p27_flyout == -1
+expect_value undo_steps == $u1
+# The next press on the model is a stroke again.
+drag_path 0.7 0.6 0.9 0.6
+wait_idle 5
+expect_value undo_steps == $u1+1
+
+# The axis widget and the shelf do not overlap, and the widget works with the shelf open.
+action view.front
+wait_idle 10
+expect_value p27_clear == 1
+axis_click +x
+wait_idle 10
+expect_value camera_yaw == 90
+shot 30_axis_open
+# ... and with the shelf folded (the pill keeps clear too).
+click "##shelf2027.hide"
+wait_idle 5
+expect_value p27_clear == 1
+action view.front
+wait_idle 10
+axis_click +x
+wait_idle 10
+expect_value camera_yaw == 90
+expect_value p27_shelf_w < 200
+shot 31_axis_folded

@@ -1,9 +1,12 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Project.h"
+#include "core/BrushLibrary.h"
+#include "core/LitSphere.h"
 #include "core/FileReplace.h"
 #include "core/LegacyNames.h"
 #include "core/FocusDetail.h"
+#include "core/GnmHead.h"
 #include "core/Micro.h"
 #include "core/Timeline.h"
 
@@ -12,10 +15,14 @@
 #include "core/LayerStack.h"
 #include "core/LayerStackIO.h"
 #include "core/SelectionSets.h"
+#include "core/Skeleton.h"
+
+#include <glm/gtc/type_ptr.hpp>
 #include "core/Texture.h"
 #include "core/ThreadPool.h"
 #include "core/FigurePose.h"
 #include "core/ForgeSpheres.h"
+#include "core/CurveBridge.h"
 #include "core/Tube.h"
 #include "io/Zip.h"
 #include "core/Utf8Path.h"
@@ -25,6 +32,7 @@
 #include <bit>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -63,7 +71,7 @@ ProjectThumbnailProvider& thumbnailProvider() {
 // Document::projectSettings (camera, render, brush, symmetry, ...).
 const char* const kCoreKeys[] = {"format", "version", "app_version", "mesh", "layers", "active_layer",
                                  "parts", "active_part", "part_folders", "brushes", "active_brush", "splats", "attachments",
-                                 "references", "unitless_scale", "unitless_format"};
+                                 "references", "unitless_scale", "unitless_format", "parametric_head"};
 
 std::filesystem::path fsPath(const std::string& p) { return std::filesystem::path(std::u8string(p.begin(), p.end())); }
 std::string utf8(const std::filesystem::path& p) {
@@ -80,6 +88,15 @@ bool validAttachmentName(const std::string& name) {
     return std::all_of(name.begin(), name.end(), [](unsigned char c) {
         return std::isalnum(c) || c == ' ' || c == '.' || c == '_' || c == '-' || c == '/' || c >= 0x80;
     });
+}
+
+// "NAME (project)" for a project's copy of a brush of the artist's (n = 1; "(project 2)"... when that name is taken), cut at
+// 64 bytes like every brush name, never in the middle of a UTF-8 letter, and the suffix always whole.
+std::string projectCopyName(const std::string& name, int n) {
+    const std::string suffix = n <= 1 ? " (project)" : " (project " + std::to_string(n) + ")";
+    size_t keep = std::min(name.size(), size_t(64) - suffix.size());
+    while (keep > 0 && keep < name.size() && (static_cast<unsigned char>(name[keep]) & 0xC0) == 0x80) --keep;
+    return name.substr(0, keep) + suffix;
 }
 
 bool isCoreKey(const std::string& key) {
@@ -348,6 +365,41 @@ glm::mat4 matrixFromJson(const Json& a) {
     return m;
 }
 
+// A Mirror Copy's plane is taken only if it is a true reflection: every entry finite and sane, the bottom row 0 0 0 1, the upper
+// 3x3 orthonormal with determinant -1 (a damaged or hand-edited file must not feed NaN, a singular or a non-mirroring matrix into
+// both Parts' transforms every frame). Otherwise the copy stays a plain linked copy, as a bad frame is dropped below.
+bool validMirrorPlane(const glm::mat4& m) {
+    constexpr float kTol = 1.0e-3f;
+    for (int c = 0; c < 4; ++c)
+        for (int r = 0; r < 4; ++r)
+            if (!std::isfinite(m[c][r]) || std::abs(m[c][r]) > 1.0e9f) return false;
+    if (std::abs(m[0][3]) > kTol || std::abs(m[1][3]) > kTol || std::abs(m[2][3]) > kTol || std::abs(m[3][3] - 1.0f) > kTol) return false;
+    const glm::mat3 r(m);
+    const glm::mat3 g = glm::transpose(r) * r;
+    for (int c = 0; c < 3; ++c)
+        for (int k = 0; k < 3; ++k)
+            if (std::abs(g[c][k] - (c == k ? 1.0f : 0.0f)) > kTol) return false;
+    return std::abs(glm::determinant(r) + 1.0f) <= kTol;
+}
+
+// A Mirror Copy moved apart keeps its own transform: it must still be a reflection that is a similarity (columns finite, at right
+// angles, one length above 0, determinant < 0, the bottom row 0 0 0 1). Anything else and the copy goes back to the mirrored place.
+bool validApartTransform(const glm::mat4& m) {
+    constexpr float kTol = 1.0e-3f;
+    for (int c = 0; c < 4; ++c)
+        for (int r = 0; r < 4; ++r)
+            if (!std::isfinite(m[c][r]) || std::abs(m[c][r]) > 1.0e9f) return false;
+    if (std::abs(m[0][3]) > kTol || std::abs(m[1][3]) > kTol || std::abs(m[2][3]) > kTol || std::abs(m[3][3] - 1.0f) > kTol) return false;
+    const glm::mat3 r(m);
+    const float scale = glm::length(r[0]);
+    if (!(scale > 1.0e-6f)) return false;
+    const glm::mat3 g = glm::transpose(r) * r;
+    for (int c = 0; c < 3; ++c)
+        for (int k = 0; k < 3; ++k)
+            if (std::abs(g[c][k] / (scale * scale) - (c == k ? 1.0f : 0.0f)) > kTol) return false;
+    return glm::determinant(r) < 0.0f;
+}
+
 // A Part's frame (Mesh::frame): `{"axes": [9 numbers, the columns one after another], "origin": [3], "scale": s}`. Optional in the
 // file, written only when not the identity. The reader takes a frame only if every part of it is sane: axes finite, orthonormal
 // and right-handed, origin finite, scale finite and above 0; anything else (a missing or short array, a non-number, a skewed matrix)
@@ -586,14 +638,9 @@ bool readPaintLayers(Reader& r, const Json& pj, Mesh& m, std::string& error) {
 // Texture painting (core/Texture.h) is the Part key "texture" (format 3): the size, where paint goes,
 // and every layer as a PNG blob (top row = v 1, as image files are). Without layers "base" is the texture.
 Json pngBlob(Writer& w, const std::string& file, int width, int height, const std::vector<uint8_t>& rgba) {
-    Image img;
-    img.width = width;
-    img.height = height;
-    img.rgba.resize(rgba.size());
-    const size_t row = size_t(width) * 4;
-    for (int y = 0; y < height; ++y) std::memcpy(&img.rgba[size_t(height - 1 - y) * row], &rgba[size_t(y) * row], row);
     std::vector<uint8_t> png;
-    img.encodePng(png);
+    std::string why;
+    if (!encodeTexturePng(width, height, rgba, png, why)) png.clear(); // (an inconsistent texture writes an empty blob; the reader reports it)
     Json d = w.bytes(file, png);
     d.set("encoding", "png");
     return d;
@@ -604,17 +651,13 @@ bool readPngBlob(Reader& r, const Json& desc, const char* what, int width, int h
     const size_t n = countOf(desc["count"]);
     std::vector<uint8_t> png;
     const bool ok = n != size_t(-1) && n < (size_t(1) << 31) && r.bytes(desc, what, n, png);
-    Image img;
     std::string why;
-    if (!ok || !Image::decode(png.data(), n, img, why) || img.width != width || img.height != height) {
+    if (!ok || !decodeTexturePng(png.data(), n, width, height, rgba, why)) {
         error = r.error.empty() ? std::string("Project ") + what + " is not a " + std::to_string(width) + "x" +
                                       std::to_string(height) + " image" + (why.empty() ? "" : " (" + why + ")")
                                 : r.error;
         return false;
     }
-    rgba.resize(img.rgba.size());
-    const size_t row = size_t(width) * 4;
-    for (int y = 0; y < height; ++y) std::memcpy(&rgba[size_t(y) * row], &img.rgba[size_t(height - 1 - y) * row], row);
     return true;
 }
 
@@ -624,6 +667,7 @@ Json writeTexture(Writer& w, const std::string& prefix, const Mesh& m) {
     out.set("width", t.width);
     out.set("height", t.height);
     out.set("paint_to_texture", m.paintToTexture);
+    if (t.ignoreVertexColor) out.set("ignore_vertex_color", true); // (optional: older versions ignore it)
     out.set("active", t.activeLayer);
     out.set("base", pngBlob(w, prefix + "texture/base.png", t.width, t.height, t.layers.empty() ? t.pixels : t.base));
     Json layers = Json::array();
@@ -704,6 +748,7 @@ bool readTexture(Reader& r, const Json& tj, Mesh& m, std::string& error) {
         return false;
     }
     tex->markAllDirty();
+    tex->ignoreVertexColor = tj["ignore_vertex_color"].asBool(false);
     m.texture = std::move(tex);
     m.paintToTexture = tj["paint_to_texture"].asBool(true);
     return true;
@@ -886,18 +931,28 @@ bool readSubdiv(Reader& r, const Json& sj, Mesh& m, std::string& error, bool wor
 // each set one packed u8 blob under parts/i/sets/. Optional, so no format version bump: older readers ignore it.
 constexpr int kSelectionSetsVersion = 1;
 
-Json writeSelectionSets(Writer& w, const std::string& prefix, const SelectionSetList& list) {
+// Only sets that fit the mesh are written (a set sized for another topology is dead weight: tens of MB on a
+// decimated mesh); the ones left out are logged, and a project with none writes no `selection_sets` at all.
+Json writeSelectionSets(Writer& w, const std::string& prefix, const Mesh& mesh, const SelectionSetList& list) {
     Json j = Json::object();
     j.set("version", kSelectionSetsVersion);
-    if (!list.morphTarget.empty()) j.set("morph_target", list.morphTarget);
     Json sets = Json::array();
+    std::string morph;
+    size_t left = 0;
     for (size_t k = 0; k < list.sets.size(); ++k) {
+        if (!selectionSetFits(mesh, *list.sets[k])) {
+            ++left;
+            continue;
+        }
+        if (list.sets[k]->name == list.morphTarget) morph = list.morphTarget;
         Json one = selectionSetSummary(*list.sets[k]);
         std::vector<uint8_t> packed = packSelectionSet(*list.sets[k]);
         const size_t n = packed.size();
-        one.set("data", w.add(prefix + "sets/" + std::to_string(k) + ".bin", Scalar::U8, 1, n, std::move(packed)));
+        one.set("data", w.add(prefix + "sets/" + std::to_string(sets.size()) + ".bin", Scalar::U8, 1, n, std::move(packed)));
         sets.push(std::move(one));
     }
+    if (left) std::fprintf(stderr, "project: %zu selection set(s) not saved: they don't fit the mesh (%s)\n", left, prefix.c_str());
+    if (!morph.empty()) j.set("morph_target", morph);
     j.set("sets", std::move(sets));
     return j;
 }
@@ -930,6 +985,154 @@ void readSelectionSets(Reader& r, const Json& j, Mesh& m, std::string& skipped) 
     if (!list->sets.empty()) m.selectionSets = std::move(list);
 }
 
+// Skeleton and Pose (core/Skeleton.h): `skeleton` = {"version", "name", "joints": [{name, path, parent, bind, rest}],
+// "pose": [[w, x, y, z]...], "influence_joints" (u32 x 4 per vertex), "influence_weights" (f32 x 4), and while posed
+// "rest_base" / "rest_deltas" (the bind shape) with "posed_hash"}. Optional: older readers ignore it.
+constexpr int kSkeletonVersion = 1;
+
+// A joint matrix as matrixJson wrote it: 16 finite numbers within 1e7, invertible; false otherwise.
+bool jointMatrixFromJson(const Json& j, glm::mat4& m) {
+    if (!j.isArray() || j.size() != 16) return false;
+    for (size_t k = 0; k < 16; ++k) {
+        const double v = j[k].asNumber(std::nan(""));
+        if (!std::isfinite(v) || std::abs(v) > 1e7) return false;
+        glm::value_ptr(m)[k] = float(v);
+    }
+    return std::abs(glm::determinant(m)) > 1e-12f;
+}
+
+Json writeSkeleton(Writer& w, const std::string& prefix, const Mesh& m) {
+    const SkinRig& rig = *m.skin;
+    const Skeleton& s = *rig.skeleton;
+    Json j = Json::object();
+    j.set("version", kSkeletonVersion);
+    j.set("name", s.name);
+    if (s.figure) {
+        char id[24];
+        std::snprintf(id, sizeof id, "%016llx", static_cast<unsigned long long>(s.figure));
+        j.set("figure", std::string(id));
+    }
+    Json joints = Json::array();
+    for (const SkelJoint& k : s.joints) {
+        Json one = Json::object();
+        one.set("name", k.name);
+        one.set("path", k.path);
+        one.set("parent", k.parent);
+        one.set("bind", matrixJson(k.bind));
+        one.set("rest", matrixJson(k.rest));
+        joints.push(std::move(one));
+    }
+    j.set("joints", std::move(joints));
+    Json pose = Json::array();
+    for (const glm::quat& q : rig.pose) {
+        Json c = Json::array();
+        for (float v : {q.w, q.x, q.y, q.z}) c.push(double(v));
+        pose.push(std::move(c));
+    }
+    j.set("pose", std::move(pose));
+    const size_t n = rig.vertexCount();
+    std::vector<uint32_t> idx(n * 4);
+    for (size_t v = 0; v < n; ++v)
+        for (int k = 0; k < 4; ++k) idx[v * 4 + size_t(k)] = rig.weights->joints[v][k];
+    j.set("influence_joints", w.add(prefix + "skin_joints.bin", Scalar::U32, 4, n, littleEndian(idx.data(), idx.size())));
+    j.set("influence_weights", w.floats(prefix + "skin_weights.bin", n ? &rig.weights->weights[0].x : nullptr, n, 4));
+    if (rig.rest && !rig.atBind()) {
+        j.set("rest_base", w.vec3s(prefix + "skin_rest.bin", rig.rest->base));
+        Json deltas = Json::array();
+        for (size_t l = 0; l < rig.rest->deltas.size(); ++l)
+            deltas.push(w.vec3s(prefix + "skin_rest_layer" + std::to_string(l) + ".bin", rig.rest->deltas[l]));
+        j.set("rest_deltas", std::move(deltas));
+        char hash[24];
+        std::snprintf(hash, sizeof hash, "%016llx", static_cast<unsigned long long>(rig.posedHash));
+        j.set("posed_hash", std::string(hash));
+    }
+    return j;
+}
+
+// A skeleton that doesn't hold up (damaged, or for another mesh) is left out and named in Reader::skipped.
+void readSkeleton(Reader& r, const Json& j, Mesh& m) {
+    if (!j.isObject()) return;
+    auto skip = [&](const char* why) {
+        r.skipped += (r.skipped.empty() ? "" : ", ") + std::string("skeleton (") + why + ")";
+    };
+    const Json& joints = j["joints"];
+    const size_t n = joints.isArray() ? joints.size() : 0;
+    if (n == 0 || n > kMaxJoints) return skip("joint count");
+    auto skel = std::make_shared<Skeleton>();
+    skel->name = j["name"].asString().substr(0, kMaxJointNameBytes);
+    skel->figure = std::strtoull(j["figure"].asString().c_str(), nullptr, 16);
+    for (size_t k = 0; k < n; ++k) {
+        const Json& one = joints[k];
+        SkelJoint joint;
+        joint.name = one["name"].asString();
+        joint.path = one["path"].asString();
+        const double parent = one["parent"].asNumber(-2);
+        if (joint.name.size() > kMaxJointNameBytes || joint.path.size() > kMaxJointNameBytes * 4 || !(parent >= -1 && parent < double(k)) ||
+            parent != std::floor(parent) || !jointMatrixFromJson(one["bind"], joint.bind) || !jointMatrixFromJson(one["rest"], joint.rest))
+            return skip("joints");
+        joint.parent = int(parent);
+        skel->joints.push_back(std::move(joint));
+    }
+    skel->finalize();
+    for (const glm::mat4& m : skel->inverseBind)
+        for (int c = 0; c < 4; ++c)
+            if (!std::isfinite(m[c].x + m[c].y + m[c].z + m[c].w)) return skip("joints");
+    auto rig = std::make_shared<SkinRig>();
+    rig->skeleton = skel;
+    rig->pose.assign(n, glm::quat(1, 0, 0, 0));
+    const Json& pose = j["pose"];
+    if (!pose.isArray() || pose.size() != n) return skip("pose");
+    for (size_t k = 0; k < n; ++k) {
+        if (!pose[k].isArray() || pose[k].size() != 4) return skip("pose");
+        float c[4];
+        for (size_t i = 0; i < 4; ++i) c[i] = float(pose[k][i].asNumber(std::nan("")));
+        const glm::quat q{c[0], c[1], c[2], c[3]};
+        if (!std::isfinite(c[0] + c[1] + c[2] + c[3]) || glm::length(q) < 0.5f || glm::length(q) > 2.0f) return skip("pose");
+        rig->pose[k] = q == glm::quat(1, 0, 0, 0) ? q : glm::normalize(q);
+    }
+    const size_t verts = m.vertexCount();
+    auto weights = std::make_shared<SkinWeights>();
+    std::vector<uint32_t> idx(verts * 4);
+    weights->weights.resize(verts);
+    const std::string saved = r.error;
+    const bool read = r.fits(j["influence_joints"], Scalar::U32, 4, verts) && r.fits(j["influence_weights"], Scalar::F32, 4, verts) &&
+                      r.uints(j["influence_joints"], "skin joints", verts, 4, idx.data()) &&
+                      r.floats(j["influence_weights"], "skin weights", verts, 4, verts ? &weights->weights[0].x : nullptr);
+    r.error = saved;
+    if (!read) return skip("weights");
+    weights->joints.resize(verts);
+    for (size_t v = 0; v < verts; ++v) {
+        glm::vec4& w = weights->weights[v];
+        float sum = 0.0f;
+        for (int k = 0; k < 4; ++k) {
+            if (idx[v * 4 + size_t(k)] >= n) return skip("weights");
+            weights->joints[v][k] = uint16_t(idx[v * 4 + size_t(k)]);
+            if (!std::isfinite(w[k]) || w[k] < 0.0f) w[k] = 0.0f;
+            sum += w[k];
+        }
+        if (sum > 0.0f && std::isfinite(sum)) w /= sum;
+        else w = glm::vec4(1, 0, 0, 0);
+    }
+    rig->weights = std::move(weights);
+    if (j.has("rest_base")) {
+        auto rest = std::make_shared<SkinRest>();
+        const Json& deltas = j["rest_deltas"];
+        bool ok = deltas.isArray() && deltas.size() == m.layers.size() && r.fits(j["rest_base"], Scalar::F32, 3, verts) &&
+                  r.vec3s(j["rest_base"], "skin rest", verts, rest->base);
+        for (size_t l = 0; ok && l < m.layers.size(); ++l) {
+            rest->deltas.emplace_back();
+            ok = r.fits(deltas[l], Scalar::F32, 3, verts) && r.vec3s(deltas[l], "skin rest layer", verts, rest->deltas.back());
+        }
+        r.error = saved;
+        const unsigned long long hash = std::strtoull(j["posed_hash"].asString().c_str(), nullptr, 16);
+        if (ok) {
+            rig->rest = std::move(rest);
+            rig->posedHash = uint64_t(hash);
+        } // (else the next pose takes the mesh back to the bind pose itself)
+    }
+    m.skin = std::move(rig);
+}
+
 // A Part read from a project, before it joins the document.
 struct LoadedPart {
     std::string name, bridgeName;
@@ -937,11 +1140,19 @@ struct LoadedPart {
     bool visible = true;
     int8_t shownBeforeSolo = -1;
     Shading shading = Shading::Default;
+    // Its own material (Part::litsphere): `ownMaterial` with the Lit Sphere's name ("" = Studio) and, for a custom one the
+    // project carries, its attachment; resolved once the attachments are read (the pass after them in loadProject).
+    bool ownMaterial = false;
+    std::string litsphere, litsphereFile;
     PartGlass glass;
     PartBoolean boolean = PartBoolean::None;
+    float booleanBlend = 0.0f;
     int folder = -1; // index into the manifest's part_folders (#96)
     int activeLayer = -1;
     int link = -1;              // a linked copy of this earlier Part (#94): no mesh of its own
+    int mirrorOf = -1;          // a Mirror Copy of this Part (any Part, by manifest index; optional key mirror)
+    glm::mat4 mirror{1.0f};     // Part::mirror
+    bool mirrorFollow = true;   // Part::MirrorData::follow (optional key mirror.follow; absent or not a boolean = follows)
     glm::mat4 transform{1.0f};  // Part::transform
     ArraySpec array;            // Part::array (optional key array)
     std::optional<PrimitiveSpec> primitive; // a primitive from Append whose settings still apply (core/PrimitiveKit.h)
@@ -978,6 +1189,10 @@ bool isProjectPath(const std::string& path) {
 }
 
 bool saveProject(const std::string& path, const Document& doc, std::string& error, bool autosave, bool visibleOnly) {
+    if (doc.sculptor.strokeActive()) { // (the net under the app's settleStrokes: never a half stroke in a file)
+        error = "Not saved: finish the stroke first";
+        return false;
+    }
     if (!autosave) { // Save As into a folder that doesn't exist yet: make it (the detail file and the project go in it)
         std::error_code ec;
         const std::filesystem::path folder = fsPath(path).parent_path();
@@ -1032,6 +1247,15 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
                 folderIndex[size_t(f)] = int(keptFolders.size());
                 keptFolders.push_back(&doc.partFolders[size_t(f)]);
             }
+    // A custom Lit Sphere a saved Part uses travels inside the project (as the scene's does, App::storeProjectSettings):
+    // its PNG, encoded here when the app hasn't already put it in projectFiles (a headless or Python save, Save Visible Parts).
+    std::map<std::string, std::vector<uint8_t>> extraFiles;
+    for (int i : kept)
+        if (const int m = doc.parts[size_t(i)].litsphere; isCustomLitSphere(m) && isLitSphereListed(m)) {
+            const std::string file = litsphereAttachmentName(litsphereName(m));
+            if (std::vector<uint8_t> png; !doc.projectFiles.count(file) && !extraFiles.count(file) && encodeLitSpherePng(m, png))
+                extraFiles[file] = std::move(png);
+        }
     for (int i : kept) {
         const Part& s = doc.parts[size_t(i)];
         const bool active = doc.checkedOut(i);
@@ -1040,8 +1264,15 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         st.set("visible", savedVisible(s));
         if (s.shownBeforeSolo >= 0) st.set("shown_before_solo", s.shownBeforeSolo != 0); // (optional: Solo in progress)
         if (s.shading != Shading::Default) st.set("shading", shadingName(s.shading)); // (no format change: optional)
+        if (s.litsphere != kLitSphereScene) { // its own material (optional, as shading): the name, "" for Studio
+            st.set("litsphere", s.litsphere < 0 ? std::string() : std::string(litsphereName(s.litsphere)));
+            if (const std::string file = litsphereAttachmentName(litsphereName(std::max(s.litsphere, 0)));
+                isCustomLitSphere(s.litsphere) && (doc.projectFiles.count(file) || extraFiles.count(file)))
+                st.set("litsphere_file", file); // (its PNG: an attachment below)
+        }
         if (s.glass.active()) st.set("glass", glassToJson(s.glass)); // (optional, as shading: older versions ignore it)
         if (s.boolean != PartBoolean::None) st.set("boolean", partBooleanName(s.boolean)); // (optional, as shading)
+        if (s.booleanBlend > 0.0f) st.set("boolean_blend", double(s.booleanBlend)); // (optional: the fillet radius)
         if (!s.ai.empty()) st.set("ai_provenance", aiProvenanceToJson(s.ai)); // (optional, as shading; core/AiProvenance.h)
         if (const int f = doc.partFolderIndex(s.folder); f >= 0) st.set("folder", folderIndex[size_t(f)]); // (#96: optional, as shading)
         if (s.moved()) {
@@ -1056,6 +1287,15 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         if (link >= 0) {
             st.set("link", link);
             version.need(8);
+            if (s.mirrorOf) { // a Mirror Copy: the Part it mirrors (saved, else it is just a moved copy) and the plane
+                if (const int src = doc.partIndex(s.mirrorOf); src >= 0 && newIndex[size_t(src)] >= 0) {
+                    Json mj = Json::object();
+                    mj.set("of", newIndex[size_t(src)]);
+                    mj.set("matrix", matrixJson(s.mirrorPlane()));
+                    if (s.mirrorData && !s.mirrorData->follow) mj.set("follow", false); // (Move apart; absent = follows, as older files)
+                    st.set("mirror", std::move(mj)); // (optional: older versions load a plain linked copy where it stands)
+                }
+            }
             parts.push(std::move(st));
             continue;
         }
@@ -1113,14 +1353,30 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         if (!bridgeName.empty()) st.set("bridge_name", bridgeName);
         const std::vector<QRemeshGuide>& guides = active ? doc.qremeshGuides : s.data->qremeshGuides;
         if (!guides.empty()) st.set("qremesh_guides", qremeshGuidesToJson(guides)); // (no format change: optional)
-        if (const Mesh& m = doc.partMesh(i); m.selectionSets && !m.selectionSets->sets.empty())
-            st.set("selection_sets", writeSelectionSets(w, "parts/" + std::to_string(i) + "/", *m.selectionSets));
+        if (const Mesh& m = doc.partMesh(i); m.selectionSets && !m.selectionSets->sets.empty()) {
+            Json sets = writeSelectionSets(w, "parts/" + std::to_string(i) + "/", m, *m.selectionSets);
+            if (sets["sets"].size()) st.set("selection_sets", std::move(sets));
+        }
+        if (const Mesh& m = doc.partMesh(i); skinFits(m)) // a skeleton and its pose (core/Skeleton.h); optional
+            st.set("skeleton", writeSkeleton(w, "parts/" + std::to_string(i) + "/", m));
         if (const Mesh& m = doc.partMesh(i); !m.forgespheres.empty()) { // a Forge Sphere Part (core/Forge Spheres.h); optional
             st.set("forgespheres", forgespheresToJson(m.forgespheres));
+            if (Json names = forgesphereNamesToJson(m.forgespheres); names.isArray()) st.set("forgesphere_names", std::move(names));
             if (m.forgespherePreview) st.set("forgesphere_preview", true);
         }
         if (const Mesh& m = doc.partMesh(i); !m.tube.empty()) st.set("tube", tubeToJson(m.tube)); // a Tube Part (core/Tube.h); optional
+        if (const Mesh& m = doc.partMesh(i); m.bridge.active()) st.set("curve_bridge", bridgeToJson(m.bridge, doc)); // a bridge strip (core/CurveBridge.h); optional
         if (const Mesh& m = doc.partMesh(i); !m.frame.identity()) st.set("frame", frameJson(m.frame)); // optional: where the Part is (axes, origin, scale)
+        if (const Mesh& m = doc.partMesh(i); m.frozen && m.frozen->top) { // Freeze Levels' kept top level (core/Multires.h); optional
+            Json fj = Json::object();
+            fj.set("levels", double(m.frozen->levels));
+            fj.set("smooth", m.frozen->smooth);
+            if (!m.frozen->frame.identity()) fj.set("frame", frameJson(m.frozen->frame));
+            writeMesh(w, "parts/" + std::to_string(i) + "/frozen/", *m.frozen->top, fj);
+            if (m.frozen->reference)
+                fj.set("reference", w.vec3s("parts/" + std::to_string(i) + "/frozen/reference.bin", *m.frozen->reference));
+            st.set("frozen_levels", std::move(fj));
+        }
         parts.push(std::move(st));
     }
     manifest.set("parts", std::move(parts));
@@ -1164,15 +1420,17 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         manifest.set("splats", std::move(splats));
     }
 
-    if (!doc.projectFiles.empty()) { // (no format change: optional, older readers ignore it)
+    if (!doc.projectFiles.empty() || !extraFiles.empty()) { // (no format change: optional, older readers ignore it)
         Json files = Json::array();
-        for (const auto& [name, bytes] : doc.projectFiles) {
-            if (!validAttachmentName(name)) continue;
+        const auto attach = [&](const std::string& name, const std::vector<uint8_t>& bytes) {
+            if (!validAttachmentName(name)) return;
             Json f = Json::object();
             f.set("name", name);
             f.set("data", w.bytes("attachments/" + name, bytes));
             files.push(std::move(f));
-        }
+        };
+        for (const auto& [name, bytes] : doc.projectFiles) attach(name, bytes);
+        for (const auto& [name, bytes] : extraFiles) attach(name, bytes); // (the Parts' custom Lit Spheres, above)
         manifest.set("attachments", std::move(files));
     }
 
@@ -1191,6 +1449,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
     if (doc.projectSettings.isObject())
         for (const auto& [key, value] : doc.projectSettings.members())
             if (!isCoreKey(key)) manifest.set(key, value);
+    if (!visibleOnly) writeGnmHeadSliders(doc, manifest); // optional: older readers keep it as a setting
     // The unit-less file the scene came from (Document::unitlessScale). Optional: older readers ignore it.
     if (doc.unitlessScale > 0.0) {
         manifest.set("unitless_scale", doc.unitlessScale);
@@ -1209,9 +1468,20 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
     }
 
     // Write next to the target and rename, so a failed save never destroys the previous file.
-    const std::string tmp = path + ".tmp";
-    if (!writeStoredZip(tmp, w.entries, 64, error)) return false;
-    return replaceFile(fsPath(tmp), fsPath(path), error);
+    // An autosave's working file is its own, in the settings folder; a project's takes a free name (core/FileReplace.h).
+    const std::string tmp = autosave ? path + ".tmp" : pathToUtf8(freeTemp(fsPath(path)));
+    if (tmp.empty()) {
+        error = "Not saved: Cannot write " + path + ".tmp";
+        return false;
+    }
+    bool ours = false;
+    if (!writeStoredZip(tmp, w.entries, 64, error, false, &ours)) { // the old file is untouched; half a new one would only keep the disk full
+        std::error_code ignored;
+        if (ours) std::filesystem::remove(fsPath(tmp), ignored); // (never a file of that name we couldn't even open)
+        error = error.ends_with(kDiskFull) ? std::string("Not saved: ") + kDiskFull : "Not saved: " + error;
+        return false;
+    }
+    return autosave ? replaceFileOrKeepOld(fsPath(tmp), fsPath(path), error) : replaceFileOrKeepBoth(fsPath(tmp), fsPath(path), error);
 }
 
 namespace {
@@ -1243,6 +1513,26 @@ bool detailFileOf(const std::string& project, const std::string& name, std::file
 
 void setProjectAutosaveFolder(const std::string& folder) { autosaveFolder() = folder; }
 
+bool isRecoveryCopy(const std::string& path) {
+    if (autosaveFolder().empty() || path.empty()) return false;
+    auto lower = [](const std::filesystem::path& p) {
+        auto s = p.u8string();
+        for (auto& c : s)
+            if (c >= u8'A' && c <= u8'Z') c = char8_t(c - u8'A' + u8'a');
+        return s;
+    };
+    std::error_code ec;
+    const std::filesystem::path folder = fsPath(autosaveFolder()), file = fsPath(path);
+    for (const char* name : {"autosave.sfproj", "autosave.prev.sfproj", "autosave.unanswered.sfproj", "ai-replaced.sfproj",
+                             "ai-replaced.1.sfproj", "ai-replaced.2.sfproj"}) {
+        if (std::filesystem::equivalent(file, folder / name, ec)) return true; // (there now: any spelling of it, or a link)
+        if (lower(file.filename()) == lower(name) &&
+            std::filesystem::equivalent(std::filesystem::absolute(file, ec).parent_path(), folder, ec))
+            return true; // (not written yet)
+    }
+    return false;
+}
+
 bool loadProject(const std::string& path, Document& doc, std::string& error) {
     Reader r;
     if (!r.open(path, error)) return false;
@@ -1273,6 +1563,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     // Parts: version 1 has one mesh at the top level, version 2 a "parts" list.
     std::deque<LoadedPart> parts; // (stable addresses: BVH threads use them)
     std::string skippedSets;            // selection sets that couldn't be read
+    size_t staleSets = 0;               // selection sets sized for another mesh than the Part's (dropped)
     int activePart = 0;
     if (version < 2) {
         LoadedPart& s = parts.emplace_back();
@@ -1295,8 +1586,14 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             s.visible = sj["visible"].asBool(true);
             if (sj["shown_before_solo"].isBool()) s.shownBeforeSolo = sj["shown_before_solo"].asBool(true) ? 1 : 0;
             if (sj["shading"].isString()) parseShading(sj["shading"].asString(), s.shading); // unknown: Default
+            if (sj["litsphere"].isString()) { // its own material; one this machine lacks: the scene's (the pass after the attachments)
+                s.ownMaterial = true;
+                s.litsphere = sj["litsphere"].asString();
+                s.litsphereFile = sj["litsphere_file"].isString() ? legacy::modernize(sj["litsphere_file"].asString()) : std::string();
+            }
             glassFromJson(sj["glass"], s.glass); // (absent or not an object: not glass)
             if (sj["boolean"].isString()) parsePartBoolean(sj["boolean"].asString(), s.boolean); // unknown: None
+            s.booleanBlend = cleanBooleanBlend(sj["boolean_blend"].asNumber(0.0)); // (a damaged file may hold inf, NaN, 1e30)
             s.folder = int(sj["folder"].asNumber(-1));
             s.bridgeName = sj["bridge_name"].asString();
             s.qremeshGuides = qremeshGuidesFromJson(sj["qremesh_guides"]);
@@ -1311,20 +1608,52 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
                     return false;
                 }
                 s.link = int(l);
+                if (const Json& mj = sj["mirror"]; mj.isObject() && mj["of"].isNumber() && mj["matrix"].isArray()) {
+                    const double of = mj["of"].asNumber(-1);
+                    if (of >= 0 && of < double(kMaxProjectParts) && of != double(parts.size() - 1)) { // (checked against the Part count after the loop)
+                        if (const glm::mat4 plane = matrixFromJson(mj["matrix"]); validMirrorPlane(plane)) {
+                            s.mirrorOf = int(of);
+                            s.mirror = plane;
+                            if (mj["follow"].isBool()) s.mirrorFollow = mj["follow"].asBool(true);
+                        }
+                    }
+                }
                 continue;
             }
             if (!readMesh(r, sj["mesh"], sj["layers"], s.mesh, error, false, false)) return false;
             s.mesh.forgespheres = forgespheresFromJson(sj["forgespheres"]);
+            forgesphereNamesFromJson(s.mesh.forgespheres, sj["forgesphere_names"]);
             s.mesh.forgespherePreview = !s.mesh.forgespheres.empty() && sj["forgesphere_preview"].asBool(false);
             s.mesh.tube = tubeFromJson(sj["tube"]);
+            s.mesh.bridge = bridgeFromJson(sj["curve_bridge"]);
             readSelectionSets(r, sj["selection_sets"], s.mesh, skippedSets);
+            readSkeleton(r, sj["skeleton"], s.mesh);
             // The BVH builds (on the pool) while the levels and topology load (off it), then the normals.
             s.startBvh();
             r.parallelReads = !s.bvhBuilder.joinable();
             if (!readPaintLayers(r, sj["paint_layers"], s.mesh, error)) return false;
             if (!readTexture(r, sj["texture"], s.mesh, error)) return false;
             if (!readSubdiv(r, sj["subdiv"], s.mesh, error, version < 5)) return false;
+            staleSets += dropStaleSelectionSets(s.mesh); // (an older file kept sets from before a Decimate or remesh)
             s.mesh.frame = frameFromJson(sj["frame"]);
+            if (const Json& fj = sj["frozen_levels"]; fj.isObject()) {
+                auto fr = std::make_shared<FrozenLevels>();
+                auto top = std::make_shared<Mesh>();
+                if (!readMesh(r, fj["mesh"], fj["layers"], *top, error, true)) return false;
+                if (fj.has("reference")) {
+                    auto reference = std::make_shared<std::vector<glm::vec3>>();
+                    if (!r.vec3s(fj["reference"], "frozen reference", top->vertexCount(), *reference)) {
+                        error = r.error;
+                        return false;
+                    }
+                    fr->reference = std::move(reference);
+                }
+                fr->top = std::move(top);
+                fr->levels = std::clamp(int(fj["levels"].asNumber(2)), 2, 64);
+                fr->smooth = fj["smooth"].asBool(true);
+                fr->frame = frameFromJson(fj["frame"]);
+                s.mesh.frozen = std::move(fr);
+            }
             s.mesh.rebuildTopology();
             s.finishBvh();
             r.parallelReads = true;
@@ -1432,6 +1761,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     doc.parts[0].shading = parts[0].shading;
     doc.parts[0].glass = parts[0].glass;
     doc.parts[0].boolean = parts[0].boolean;
+    doc.parts[0].booleanBlend = parts[0].booleanBlend;
     doc.parts[0].transform = parts[0].transform;
     doc.parts[0].array = parts[0].array;
     if (parts[0].primitive) setPrimitiveSpec(*doc.parts[0].data, *parts[0].primitive, doc.undo.revision());
@@ -1444,6 +1774,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             doc.parts[size_t(at)].shading = parts[i].shading;
             doc.parts[size_t(at)].glass = parts[i].glass;
             doc.parts[size_t(at)].boolean = parts[i].boolean;
+            doc.parts[size_t(at)].booleanBlend = parts[i].booleanBlend;
             doc.parts[size_t(at)].ai = parts[i].ai;
             doc.parts[size_t(at)].array = parts[i].array;
             continue;
@@ -1456,6 +1787,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         s.shading = parts[i].shading;
         s.glass = parts[i].glass;
         s.boolean = parts[i].boolean;
+        s.booleanBlend = parts[i].booleanBlend;
         s.transform = parts[i].transform;
         s.array = parts[i].array;
         s.ai = parts[i].ai;
@@ -1464,6 +1796,37 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         s.data->qremeshGuides = std::move(parts[i].qremeshGuides);
         if (parts[i].primitive) setPrimitiveSpec(*s.data, *parts[i].primitive, s.data->undo.revision());
     }
+    // Mirror Copies: each names the Part it mirrors by list position (a Part that isn't there makes it a moved linked copy).
+    // A crafted cycle (A mirrors B, B mirrors A, or longer) would trade transforms every frame: every link on a cycle is dropped.
+    std::vector<char> onCycle(parts.size(), 0);
+    for (size_t i = 0; i < parts.size(); ++i) {
+        size_t at = i;
+        for (size_t step = 0; step <= parts.size(); ++step) {
+            const int next = parts[at].mirrorOf;
+            if (next < 0 || size_t(next) >= parts.size()) break;
+            at = size_t(next);
+            if (at == i) {
+                onCycle[i] = 1;
+                break;
+            }
+        }
+    }
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (!onCycle[i] && parts[i].mirrorOf >= 0 && size_t(parts[i].mirrorOf) < doc.parts.size() && size_t(parts[i].mirrorOf) != i) {
+            Part& c = doc.parts[i];
+            const Part& src = doc.parts[size_t(parts[i].mirrorOf)];
+            c.mirrorOf = src.id;
+            c.mirrorData = std::make_unique<Part::MirrorData>();
+            c.mirrorData->plane = parts[i].mirror;
+            c.mirrorData->sourceSeen = src.transform;
+            c.mirrorData->selfSeen = c.transform;
+            if (!parts[i].mirrorFollow) { // Move apart: kept only when the copy's own place is sane, else it is back at the mirrored place
+                if (validApartTransform(c.transform)) c.mirrorData->follow = false;
+                else c.transform = c.mirrorData->plane * src.transform;
+                c.mirrorData->selfSeen = c.transform;
+            }
+        }
+    doc.syncMirrors(); // (lets go of one whose Part doesn't share its mesh)
     // Folders (#96): a Part pointing at a folder that isn't there is simply outside any folder.
     if (const Json& folders = manifest["part_folders"]; folders.isArray() && folders.size() <= kMaxProjectParts) {
         std::vector<uint32_t> ids;
@@ -1475,6 +1838,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             if (parts[i].folder >= 0 && parts[i].folder < int(ids.size())) doc.parts[i].folder = ids[size_t(parts[i].folder)];
     }
     doc.selectPart(activePart);
+    bridgeResolveIds(doc); // (bridge strips name their curves by list position in the file)
     if (const double scale = manifest["unitless_scale"].asNumber(0.0); scale > 0.0 && std::isfinite(scale)) {
         doc.unitlessScale = scale;
         const std::string& format = manifest["unitless_format"].asString();
@@ -1484,7 +1848,10 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     doc.splatsChanged();
     if (!skippedSets.empty())
         doc.notice += (doc.notice.empty() ? "" : "; ") + std::string("Selection sets left out (unreadable): ") + skippedSets;
+    if (staleSets) doc.notice += (doc.notice.empty() ? "" : "; ") + staleSelectionSetsNote(staleSets, false);
     if (!r.skipped.empty()) doc.notice += (doc.notice.empty() ? "" : "; ") + std::string("Left out (unreadable): ") + r.skipped;
+    int differingBrushes = 0;
+    std::string firstDiffering, firstCopy;
     for (const auto& b : manifest["brushes"].items()) {
         if (!b.isObject()) continue;
         // Brushes the library already has, unchanged, stay library brushes; the rest are the project's own.
@@ -1494,9 +1861,36 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             return have.name == recipe.name && have.toJson().dump() == json;
         });
         if (known) continue;
+        // The artist's own library brush of that name wins: a project saved before they tuned it must not put its older
+        // copy over it (the next slider touch would write that copy over the library file). The project's copy stays,
+        // next to it, as "NAME (project)"; the library brush is the one active after the open.
+        const bool shadowsOwn = std::any_of(doc.brushes.begin(), doc.brushes.end(), [&](const BrushRecipe& have) {
+            return have.name == recipe.name && isUserLibraryBrush(have);
+        });
+        if (shadowsOwn) {
+            const std::string ownName = recipe.name;
+            // A name of the artist's own is never taken over (they may have saved a copy under it); one of an earlier open
+            // of this project is updated, or left alone when identical (opening the same project twice adds nothing).
+            bool present = false;
+            for (int n = 1; n < 100 && !present; ++n) {
+                recipe.name = projectCopyName(ownName, n);
+                const auto it = std::find_if(doc.brushes.begin(), doc.brushes.end(), [&](const BrushRecipe& have) { return have.name == recipe.name; });
+                if (it == doc.brushes.end()) break;
+                if (isUserLibraryBrush(*it)) continue;
+                present = it->toJson().dump() == recipe.toJson().dump();
+                break;
+            }
+            if (present) continue;
+            ++differingBrushes;
+            if (differingBrushes == 1) { firstDiffering = ownName; firstCopy = recipe.name; }
+        }
         recipe.origin.source = BrushSource::Project;
         doc.addBrush(std::move(recipe));
     }
+    if (differingBrushes > 0)
+        doc.notice += (doc.notice.empty() ? "" : "; ") +
+                      (differingBrushes == 1 ? "This project's copy of the brush '" + firstDiffering + "' differs from yours: yours is kept and stays active, the project's is '" + firstCopy + "'"
+                                             : "This project's copies of " + std::to_string(differingBrushes) + " brushes differ from yours: yours are kept and stay active, the project's are named 'NAME (project)'");
     doc.activeBrush = -1;
     const std::string& activeBrush = manifest["active_brush"].asString();
     for (size_t i = 0; i < doc.brushes.size() && !activeBrush.empty(); ++i)
@@ -1515,6 +1909,45 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         if (r.bytes(f["data"], "attachment", n, bytes)) doc.projectFiles[name] = std::move(bytes);
     }
     r.error.clear();
+    // Each Part's own material (Parts load in order: LoadedPart i is doc.parts[i]): a built-in or loaded Lit Sphere by
+    // name; a custom one the project carries by its pixels, added for the session when this machine lacks it (renamed
+    // when another Lit Sphere here has its name); unknown: the scene's material, as if it had none.
+    // Only a PNG is read (saveProject writes nothing else; an EXR allocates w * h * 16 bytes before any size check), each
+    // attachment is decoded once however many Parts name it, and at most kMaxProjectLitSpheres new ones are added per file
+    // (each up to 1024 x 1024 in memory): the rest use the scene's material.
+    constexpr int kMaxProjectLitSpheres = 16;
+    int addedLitSpheres = 0;
+    std::map<std::string, int> fromFile; // attachment name -> the Lit Sphere it gave (kLitSphereScene when none)
+    for (size_t i = 0; i < parts.size() && i < doc.parts.size(); ++i) {
+        if (!parts[i].ownMaterial) continue;
+        const std::string& name = parts[i].litsphere;
+        int index = name.empty() ? -1 : kLitSphereScene;
+        if (!name.empty()) {
+            if (const auto file = doc.projectFiles.find(parts[i].litsphereFile); file != doc.projectFiles.end()) {
+                const auto seen = fromFile.find(file->first);
+                if (seen != fromFile.end()) {
+                    index = seen->second;
+                } else {
+                    CustomLitSphere m;
+                    std::string err;
+                    if (decodeLitSpherePng(file->second, m, err)) {
+                        index = findLitSphereByHash(m.hash);
+                        if (index < 0 && addedLitSpheres < kMaxProjectLitSpheres) {
+                            m.name = name;
+                            for (int n = 2; findLitSphere(m.name) >= 0; ++n) m.name = name + " " + std::to_string(n);
+                            index = addCustomLitSphere(std::move(m));
+                            ++addedLitSpheres;
+                        }
+                        if (index < 0) index = kLitSphereScene;
+                    }
+                    fromFile[file->first] = index;
+                }
+            }
+            if (index == kLitSphereScene)
+                if (const int found = findLitSphere(name); found >= 0 && isLitSphereListed(found)) index = found;
+        }
+        doc.parts[i].litsphere = index;
+    }
     // Reference images: like attachments, one that can't be read is left out rather than failing the file.
     doc.references.clear();
     for (const Json& j : manifest["references"].items()) {
@@ -1526,6 +1959,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         r.error.clear();
         if (ReferenceImage ref; referenceFromJson(j, embedded ? &bytes : nullptr, ref)) doc.references.push_back(std::move(ref));
     }
+    readGnmHeadSliders(doc, manifest);
     doc.path = path;
     doc.markClean();
     return true;
@@ -1577,9 +2011,19 @@ CommandResult openProjectCommand(Document& doc, const std::string& path) {
     if (layers) msg += ", " + std::to_string(layers) + " layers";
     if (!doc.splats.empty()) msg += ", " + std::to_string(doc.splats.size()) + " splats";
     if (histories > 0) msg += ", with its history";
+    if (isRecoveryCopy(path)) { // still unsaved work: Save asks for a name, the recovery copy stays as it is
+        doc.path.clear();
+        doc.modified = true;
+    }
     return {true, msg + ")"};
 }
 
+
+namespace {
+std::string recoveryCopyRefusal(const std::string& path) {
+    return fileNameUtf8(path) + " is one of SculptForge's recovery copies: save under another name";
+}
+} // namespace
 
 void registerProjectCommands(CommandRegistry& registry) {
     using T = ParamSpec::Type;
@@ -1593,6 +2037,7 @@ void registerProjectCommands(CommandRegistry& registry) {
                       // Any other extension too: "head.obj" must not overwrite an OBJ with a ZIP
                       // that open, isProjectPath and Ctrl+S would not recognise.
                       if (!isProjectPath(path)) path += kProjectExtension;
+                      if (isRecoveryCopy(path)) return {false, recoveryCopyRefusal(path)};
                       std::string err;
                       subdivCommit(doc.mesh); // fold pending edits into the levels, so they're written once
                       if (!saveProject(path, doc, err)) return {false, err};
@@ -1611,6 +2056,7 @@ void registerProjectCommands(CommandRegistry& registry) {
                       std::string path = argString(a, "path");
                       if (path.empty()) return {false, "No path given"};
                       if (!isProjectPath(path)) path += kProjectExtension;
+                      if (isRecoveryCopy(path)) return {false, recoveryCopyRefusal(path)};
                       std::string err;
                       subdivCommit(doc.mesh);
                       if (!saveProject(path, doc, err, false, /*visibleOnly*/ true)) return {false, err};

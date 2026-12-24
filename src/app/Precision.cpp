@@ -85,9 +85,10 @@ const LengthUnit& App::lengthUnit() const {
     return u ? *u : millimetres();
 }
 
-std::string App::drawSizeLabel() const {
+std::string App::drawSizeLabel(bool world) const {
     std::string s = radiusPx_ < 10.0f ? "Size %.1f px" : "Size %.0f px";
-    if (cursorWorldPerPx_ > 0.0f) s += "  " + sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit());
+    if (p27_.barShortSize) return radiusPx_ < 10.0f ? "%.1f px" : "%.0f px";
+    if (world && showBrushMm() && cursorWorldPerPx_ > 0.0f) s += ", " + sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit());
     return s;
 }
 
@@ -95,12 +96,13 @@ std::string App::drawSizeStatus() const {
     char buf[96];
     std::snprintf(buf, sizeof buf, radiusPx_ < 10.0f ? "Size %.1f px" : "Size %.0f px", double(radiusPx_));
     std::string s = buf;
-    if (cursorWorldPerPx_ > 0.0f) s += " (" + sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit()) + ")";
+    if (showBrushMm() && cursorWorldPerPx_ > 0.0f) s += " (" + sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit()) + ")";
     return s;
 }
 
-void App::drawSizeSlider(const char* id, const char* helpPath, const char* help) {
-    ui::SliderInside(id, &radiusPx_, kMinDrawSizePx, kMaxDrawSizePx, drawSizeLabel().c_str(),
+void App::drawSizeSlider(const char* id, const char* helpPath, const char* help, bool world) {
+    ui::MenuToggleFor(&radiusPx_, "Show brush size in mm", &uiPrefs_.showBrushMm); // (right-click: the preference, ValueReset.h)
+    ui::SliderInside(id, &radiusPx_, kMinDrawSizePx, kMaxDrawSizePx, drawSizeLabel(world).c_str(),
                     ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp); // (a typed number stays in 0.5-800)
     if (ImGui::IsItemActivated()) { // where the ring shows: the surface point last under the cursor, if still in view
         const CanvasRect c = canvasRect();
@@ -114,6 +116,16 @@ void App::drawSizeSlider(const char* id, const char* helpPath, const char* help)
         sizeSliderRingUntil_ = ImGui::GetTime() + 0.5;
     }
     ui::HelpTextKey(*this, "Size", "ui.size_popup", help, helpPath);
+    if (cursorWorldPerPx_ > 0.0f && !ImGui::GetIO().KeyCtrl && !ImGui::IsItemActive() &&
+        ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay)) { // what the mm is (also when the shelf is too tight to print it)
+        char px[32];
+        std::snprintf(px, sizeof px, radiusPx_ < 10.0f ? "%.1f px" : "%.0f px", double(radiusPx_));
+        char tip[320];
+        std::snprintf(tip, sizeof tip, tr("%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom)."),
+                      px, sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit()).c_str());
+        const std::string chord = actions().shortcutText("ui.size_popup");
+        ui::TooltipReplace((chord.empty() ? std::string(tr("Size")) : std::string(tr("Size")) + " (" + chord + ")") + "\n" + tip);
+    }
 }
 
 void App::drawFalloffPreviewRing(ImDrawList* dl, ImVec2 c, float radius, float alpha) {
@@ -169,7 +181,9 @@ void App::drawPrecisionCursor(ImDrawList* dl, ImVec2 c, float r, ImU32 col) {
         sizeReadoutUntil_ = ImGui::GetTime() + 1.5;
     }
     if (drag_ == Drag::SizeScrub || worldSize_ || ImGui::GetTime() < sizeReadoutUntil_) {
-        const std::string text = drawSizeStatus().substr(10); // without "Size "
+        const std::string status = drawSizeStatus();
+        const size_t paren = status.find(" ("); // the mm after the pixels, when shown; else the pixels alone
+        const std::string text = paren != std::string::npos ? status.substr(paren) : status.substr(5); // (without "Size ")
         const ImVec2 at(c.x + std::max(r, 6.0f * s) + 6.0f * s, c.y - ImGui::GetFontSize() * 0.5f);
         dl->AddText(ImVec2(at.x + 1, at.y + 1), IM_COL32(0, 0, 0, 160), text.c_str());
         dl->AddText(at, IM_COL32(240, 240, 240, 230), text.c_str());
@@ -247,19 +261,10 @@ void App::loadBrushCurves() {
     for (const auto& [key, value] : j.members()) brushCurves_[key] = PressurePoints::fromJson(value);
 }
 
-void App::drawPressureCurveEditor(const char* id, float width) {
+void App::drawCurveGraph(PressurePoints& curve, float width, float h, int& dragPoint, bool& changed, bool& done) {
     const float s = uiScale_;
-    PressurePoints& curve = brushCurve();
-    const float h = std::round(width * 0.62f);
-    ImGui::PushID(id);
-    ImGui::TextDisabled("%s", (std::string("Pressure curve: ") + (activeRecipe() ? activeRecipe()->name : brushName(brush_))).c_str());
     const ImVec2 g0 = ImGui::GetCursorScreenPos(), g1(g0.x + width, g0.y + h);
     ImGui::InvisibleButton("##curve", ImVec2(width, h));
-    ui::HelpText("Brush pressure curve", nullptr,
-                 "How pen pressure (left to right) becomes this brush's pressure (bottom to top), after the tablet's "
-                 "curve. Each brush keeps its own. Drag a point; double-click the curve to add one (up to 5); "
-                 "right-click a point to remove it.",
-                 "Brush");
     const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
     auto toScreen = [&](glm::vec2 p) { return ImVec2(g0.x + p.x * width, g1.y - p.y * h); };
     auto fromScreen = [&](ImVec2 m) {
@@ -273,17 +278,16 @@ void App::drawPressureCurveEditor(const char* id, float width) {
         const float d = std::hypot(q.x - mouse.x, q.y - mouse.y);
         if (d < best) best = d, near = i;
     }
-    bool changed = false, done = false;
-    if (ImGui::IsItemActivated()) curveDragPoint_ = near;
-    if (active && curveDragPoint_ >= 0 && curveDragPoint_ < curve.count) {
+    if (ImGui::IsItemActivated()) dragPoint = near;
+    if (active && dragPoint >= 0 && dragPoint < curve.count) {
         glm::vec2 p = fromScreen(mouse);
-        if (curveDragPoint_ == 0) p.x = 0.0f; // the ends keep their x
-        if (curveDragPoint_ == curve.count - 1) p.x = 1.0f;
-        curve.points[size_t(curveDragPoint_)] = p;
+        if (dragPoint == 0) p.x = 0.0f; // the ends keep their x
+        if (dragPoint == curve.count - 1) p.x = 1.0f;
+        curve.points[size_t(dragPoint)] = p;
         changed = true;
     }
-    if (ImGui::IsItemDeactivated() && curveDragPoint_ >= 0) {
-        curveDragPoint_ = -1;
+    if (ImGui::IsItemDeactivated() && dragPoint >= 0) {
+        dragPoint = -1;
         curve.sort();
         done = true;
     }
@@ -308,9 +312,23 @@ void App::drawPressureCurveEditor(const char* id, float width) {
     }
     dl->AddPolyline(pts, 65, ui::color::accent, 0, 2.0f * s);
     for (int i = 0; i < curve.count; ++i)
-        dl->AddCircleFilled(toScreen(curve.points[size_t(i)]), (i == near || i == curveDragPoint_ ? 5.0f : 4.0f) * s,
+        dl->AddCircleFilled(toScreen(curve.points[size_t(i)]), (i == near || i == dragPoint ? 5.0f : 4.0f) * s,
                             IM_COL32(255, 255, 255, 230));
     dl->AddRect(g0, g1, ui::color::border, 3.0f * s);
+}
+
+void App::drawPressureCurveEditor(const char* id, float width) {
+    PressurePoints& curve = brushCurve();
+    const float h = std::round(width * 0.62f);
+    ImGui::PushID(id);
+    ImGui::TextDisabled("%s", (std::string("Pressure curve: ") + (activeRecipe() ? activeRecipe()->name : brushName(brush_))).c_str());
+    bool changed = false, done = false;
+    drawCurveGraph(curve, width, h, curveDragPoint_, changed, done);
+    ui::HelpText("Brush pressure curve", nullptr,
+                 "How pen pressure (left to right) becomes this brush's pressure (bottom to top), after the tablet's "
+                 "curve. Each brush keeps its own. Drag a point; double-click the curve to add one (up to 5); "
+                 "right-click a point to remove it.",
+                 "Brush");
 
     const auto& presets = PressurePoints::presets();
     const float bw = (width - 3.0f * ImGui::GetStyle().ItemSpacing.x) / 4.0f;

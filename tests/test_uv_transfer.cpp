@@ -287,3 +287,200 @@ TEST(quad_remesh_keeps_a_short_seam_that_ends_inside_an_island) {
     CHECK(doc.mesh.quadCount() > 100);
     checkSlit(doc.mesh, std::sqrt(4.0f * 3.14159f / float(doc.mesh.quadCount() ? doc.mesh.quadCount() : 1)));
 }
+
+namespace {
+
+// GH #246 (0.15.2 retest): the member's model, a bevelled cube of 15 x 15 quads a side (3 big cells across the flat
+// part, 6 fine rings in each bevel), UV-unwrapped with seams: the flat top is a cap island of its own (its border, 12
+// edges, is the "top seam"), and a slit of 3 edges runs down the +Y side's flat part along the grid line x = 0.64, big
+// triangles on its left and thin slivers of the bevel on its right, both ends free inside the island (the surface goes on
+// round them, so the sides stay one island). The UV map splits along the slit, the gap largest in the middle.
+constexpr float kHalfBox = 0.8f, kBevel = 0.16f, kLine = kHalfBox - kBevel; // 0.64: flat part |c| <= kLine
+float boxLine(int k) { // the k-th grid line (0..15) of one axis: 6 fine rings, 3 big cells, 6 fine rings
+    if (k <= 6) return -kHalfBox + float(k) * kBevel / 6.0f;
+    if (k <= 9) return -kLine + float(k - 6) * (2.0f * kLine / 3.0f);
+    return kLine + float(k - 9) * kBevel / 6.0f;
+}
+float boxIndexOf(float c) { return std::round((c + kHalfBox) / (2.0f * kHalfBox / 15.0f)); }
+
+struct SlitBox {
+    Mesh mesh;
+    std::vector<glm::vec3> grid; // per vertex: its place on the unrounded box
+    std::vector<uint32_t> chain; // the slit's vertices, bottom to top
+    float length = 0.0f;         // of the chain
+};
+
+bool onChainGrid(const glm::vec3& q) { return std::abs(q.x - kLine) < 1e-4f && std::abs(q.y - kHalfBox) < 1e-4f && std::abs(q.z) <= kLine + 1e-4f; }
+bool inCap(const glm::vec3& q) { return std::abs(q.z - kHalfBox) < 1e-4f && std::abs(q.x) <= kLine + 1e-4f && std::abs(q.y) <= kLine + 1e-4f; }
+
+glm::vec2 boxUv(const glm::vec3& p, const glm::vec3& q, bool right, bool cap, bool second) {
+    if (cap) return glm::vec2(p.x, p.y) * 0.2f + glm::vec2(1.5f, 0.5f);
+    const float theta = std::acos(std::clamp(-p.z / glm::length(p), -1.0f, 1.0f));
+    const glm::vec2 dir = glm::length(glm::vec2(p.x, p.y)) > 1e-6f ? glm::normalize(glm::vec2(p.x, p.y)) : glm::vec2(0.0f);
+    glm::vec2 uv = dir * (0.15f * theta) + glm::vec2(0.5f);
+    if (second) uv = glm::vec2(uv.y, uv.x * 0.8f + 0.1f * std::sin(6.0f * uv.y));
+    if (right) { // the right lip moves by the gap: biggest mid-slit, to nothing at both ends, fading out to the right
+        const float along = std::sin(3.14159265f * std::clamp((p.z + kLine) / (2.0f * kLine), 0.0f, 1.0f));
+        const float across = std::max(0.0f, 1.0f - (p.x - kLine) / 0.5f);
+        const float up = std::clamp((q.y - 0.3f) / 0.3f, 0.0f, 1.0f);
+        uv.x += 0.12f * along * across * up;
+    }
+    return uv;
+}
+
+SlitBox slitBox(bool second, bool marked) {
+    SlitBox b;
+    b.mesh = makeCube(15, 2.0f * kHalfBox);
+    Mesh& m = b.mesh;
+    b.grid = m.positions;
+    for (size_t v = 0; v < m.positions.size(); ++v) {
+        glm::vec3 q = m.positions[v];
+        for (int a = 0; a < 3; ++a) q[a] = boxLine(int(boxIndexOf(q[a])));
+        b.grid[v] = q;
+        const glm::vec3 inner = glm::clamp(q, glm::vec3(-kLine), glm::vec3(kLine));
+        m.positions[v] = inner + kBevel * glm::normalize(q - inner);
+    }
+    const size_t tn = m.triangleCount();
+    m.uvs.resize(tn * 3);
+    for (uint32_t t = 0; t < tn; ++t) {
+        const glm::uvec3 tv = m.triangles[t];
+        const bool cap = inCap(b.grid[tv.x]) && inCap(b.grid[tv.y]) && inCap(b.grid[tv.z]);
+        const float xmax = std::max({b.grid[tv.x].x, b.grid[tv.y].x, b.grid[tv.z].x});
+        const bool right = xmax > kLine + 1e-4f; // (every triangle of the slit's right lip has a vertex right of x = 0.64)
+        for (int c = 0; c < 3; ++c) m.uvs[size_t(t) * 3 + size_t(c)] = boxUv(m.positions[tv[c]], b.grid[tv[c]], right, cap, second);
+    }
+    if (marked) { // (Blender sends its seam marks along with the UVs: the UV borders)
+        m.uvFlags.assign(tn * 3, 0);
+        const UvTopology topo = buildUvTopology(m);
+        for (uint32_t c = 0; c < tn * 3; ++c)
+            if (topo.border[c] && topo.twin[c] != kNoCorner) m.uvFlags[c] |= kUvSeam;
+    }
+    for (uint32_t v = 0; v < m.positions.size(); ++v)
+        if (onChainGrid(b.grid[v])) b.chain.push_back(v);
+    std::sort(b.chain.begin(), b.chain.end(), [&](uint32_t x, uint32_t y) { return b.grid[x].z < b.grid[y].z; });
+    for (size_t i = 1; i < b.chain.size(); ++i) b.length += glm::length(m.positions[b.chain[i]] - m.positions[b.chain[i - 1]]);
+    return b;
+}
+
+float distToSegment(const glm::vec3& p, const glm::vec3& a, const glm::vec3& b) {
+    const glm::vec3 d = b - a;
+    const float l2 = glm::dot(d, d);
+    const float t = l2 > 0.0f ? std::clamp(glm::dot(p - a, d) / l2, 0.0f, 1.0f) : 0.0f;
+    return glm::length(p - (a + t * d));
+}
+
+struct SlitCarry {
+    size_t seamEdges = 0, stray = 0, branchVerts = 0, spurs = 0;
+    float covered = 0.0f; // of the source chain's length, within reach of a carried seam edge
+};
+// What the carried slit looks like on `target` (faces about `edge` long): seam edges (UV splits and marked ones, no quad's
+// diagonal) near the slit vs elsewhere (the cap's border is the other seam), how much of the slit's length they cover,
+// and the shape of the chain: a vertex with 3 or more seam edges is a branch; a chain end that is not the slit's own two
+// ends (within 2.5 edges) is a spur.
+SlitCarry measureSlit(const SlitBox& src, const Mesh& target, float edge) {
+    SlitCarry r;
+    const UvTopology topo = buildUvTopology(target);
+    const std::vector<uint32_t> twin = cornerTwins(target);
+    std::vector<std::pair<glm::vec3, glm::vec3>> segs; // carried seam edges that are near the slit
+    std::vector<uint32_t> seamDegree(target.positions.size(), 0);
+    const glm::vec3 low = src.mesh.positions[src.chain.front()], high = src.mesh.positions[src.chain.back()];
+    const auto nearChain = [&](const glm::vec3& p, float tol) {
+        for (size_t i = 1; i < src.chain.size(); ++i)
+            if (distToSegment(p, src.mesh.positions[src.chain[i - 1]], src.mesh.positions[src.chain[i]]) <= tol) return true;
+        return false;
+    };
+    const auto flagged = [&](uint32_t c) { return target.uvFlags.size() == target.triangleCount() * 3 && (target.uvFlags[c] & kUvSeam); };
+    for (uint32_t c = 0; c < topo.border.size(); ++c) {
+        const uint32_t d = twin[c];
+        if (d == kNoCorner || d < c) continue;
+        const uint32_t u = target.quadPartnerAt(c / 3);
+        if (u != Mesh::kNoQuad && u == d / 3) continue;
+        if (!topo.border[c] && !flagged(c) && !flagged(d)) continue;
+        const uint32_t va = target.triangles[c / 3][c % 3], vb = target.triangles[cornerNext(c) / 3][cornerNext(c) % 3];
+        const glm::vec3 a = target.positions[va], b = target.positions[vb], mid = (a + b) * 0.5f;
+        // the cap's border: on the top plane, at the flat part's edge (x or y = +-0.64)
+        const float rim = std::abs(std::max(std::abs(mid.x), std::abs(mid.y)) - kLine);
+        if (mid.z > kHalfBox - 0.03f && rim < 0.75f * edge) continue;
+        ++seamDegree[va], ++seamDegree[vb];
+        if (nearChain(mid, 1.0f * edge)) segs.push_back({a, b});
+        else ++r.stray;
+    }
+    r.seamEdges = segs.size();
+    float covered = 0.0f;
+    for (size_t i = 1; i < src.chain.size(); ++i) {
+        const glm::vec3 a = src.mesh.positions[src.chain[i - 1]], b = src.mesh.positions[src.chain[i]];
+        const int steps = std::max(1, int(std::ceil(glm::length(b - a) / (0.25f * edge))));
+        for (int s = 0; s < steps; ++s) {
+            const glm::vec3 p = a + (b - a) * ((float(s) + 0.5f) / float(steps));
+            for (const auto& sg : segs)
+                if (distToSegment(p, sg.first, sg.second) <= 0.75f * edge) {
+                    covered += glm::length(b - a) / float(steps);
+                    break;
+                }
+        }
+    }
+    r.covered = covered / std::max(src.length, 1e-6f);
+    for (uint32_t v = 0; v < seamDegree.size(); ++v) {
+        const glm::vec3 p = target.positions[v];
+        if (seamDegree[v] >= 3) ++r.branchVerts;
+        if (seamDegree[v] == 1 && glm::length(p - low) > 2.5f * edge && glm::length(p - high) > 2.5f * edge) ++r.spurs;
+    }
+    return r;
+}
+
+void checkSlitCarried(const SlitBox& src, const Mesh& target, float edge, const char* what, bool second) {
+    const SlitCarry r = measureSlit(src, target, edge);
+    std::printf("  %s: slit %.2f long, new edge %.3f; carried seam edges %zu cover %.1f%%, stray %zu, branch vertices %zu, spurs %zu\n", what,
+                src.length, edge, r.seamEdges, 100.0f * r.covered, r.stray, r.branchVerts, r.spurs);
+    CHECK(r.covered >= 0.95f);
+    CHECK(r.stray == 0);
+    CHECK(r.branchVerts == 0);
+    CHECK(r.spurs == 0);
+    // Along the middle of the slit (the gap is 0.07 or more) every corner next to it has the UV of its own lip (the face's
+    // side) as the UV map gives it, give or take the way a corner beyond the slit is held on the edge: never a gap off.
+    float worst = 0.0f;
+    for (uint32_t t = 0; t < target.triangleCount(); ++t) {
+        const glm::uvec3 tv = target.triangles[t];
+        const glm::vec3 mid = (target.positions[tv.x] + target.positions[tv.y] + target.positions[tv.z]) / 3.0f;
+        for (int c = 0; c < 3; ++c) {
+            const glm::vec3 p = target.positions[tv[c]];
+            if (p.y < kHalfBox - 0.002f || std::abs(p.z) > 0.38f || std::abs(p.x - kLine) > 3.0f * edge) continue;
+            const glm::vec2 uv = target.uvs[size_t(t) * 3 + size_t(c)];
+            const glm::vec3 q(p.x, kHalfBox, p.z);
+            float err = glm::length(uv - boxUv(p, q, mid.x > kLine, false, second));
+            if (std::abs(mid.x - kLine) < 0.2f * edge) err = std::min(err, glm::length(uv - boxUv(p, q, mid.x <= kLine, false, second))); // (a face on the slit's line: either lip)
+            worst = std::max(worst, err);
+        }
+    }
+    std::printf("    UV next to the slit: worst %.4f (a corner on the wrong lip is off by the gap, 0.07 or more here)\n", worst);
+    CHECK(worst < 0.035f);
+}
+
+} // namespace
+
+TEST(quad_remesh_carries_the_whole_slit_of_a_bevelled_cube) {
+    struct Run {
+        bool second, marked;
+        double target;
+        const char* symmetry;
+    };
+    // The member's settings (5000 faces, plain or marked seams, a second UV map) and other sizes and the mirrored remesh.
+    const Run runs[] = {{false, false, 5000, ""}, {true, false, 5000, ""}, {false, true, 5000, ""}, {true, true, 5000, ""},
+                        {false, false, 1500, ""}, {false, false, 12000, ""}, {true, true, 5000, "x"}, {false, false, 5000, "z"}};
+    for (const Run& run : runs) {
+        const SlitBox src = slitBox(run.second, run.marked);
+        CHECK(buildUvTopology(src.mesh).islandCount == 2); // the cap and the rest (the slit does not split the rest)
+        Document doc = makeDoc(src.mesh);
+        CommandRegistry reg;
+        Args args = {{"target", run.target}, {"adaptive", 0.5}};
+        if (*run.symmetry) args["symmetry"] = std::string(run.symmetry);
+        const CommandResult r = reg.execute(doc, "qremesh", args);
+        CHECK(r.ok);
+        CHECK(r.message.find("UV map kept") != std::string::npos);
+        const float edge = std::sqrt(6.0f * 1.6f * 1.6f / float(std::max<size_t>(doc.mesh.quadCount(), 1)));
+        char what[96];
+        std::snprintf(what, sizeof what, "%.0f faces%s%s%s%s", run.target, run.second ? ", second map" : "", run.marked ? ", marked" : "",
+                      *run.symmetry ? ", symmetry " : "", run.symmetry);
+        checkSlitCarried(src, doc.mesh, edge, what, run.second);
+    }
+}

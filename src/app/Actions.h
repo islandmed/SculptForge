@@ -46,7 +46,12 @@ bool parseChord(std::string_view text, Chord& out);
 // An action may have several chords, separated by " / " ("Ctrl+Shift+Z / Ctrl+Y").
 std::vector<Chord> parseChords(std::string_view text);
 std::string chordText(const Chord& chord); // canonical spelling, e.g. "Ctrl+Shift+Z"
+// A shortcut as shown in menus and tooltips on the user's keyboard layout: the keys to press, e.g. "Ctrl+/" is "Ctrl+Shift+\" on a layout
+// that types '/' with Shift on its backslash key. Sequences and alternatives are shown piece by piece; anything it cannot place stays as written.
+std::string chordDisplay(std::string_view shortcut);
 Chord chordFromEvent(SDL_Keycode key, SDL_Keymod mods);
+// The character a punctuation key has on a US keyboard, from its scancode (SDLK_UNKNOWN for any other key): where the key is, whatever the layout.
+SDL_Keycode usKeyForScancode(SDL_Scancode scancode);
 bool isModifierKey(SDL_Keycode key);
 // The individual keys of a chord, for drawing keycaps: "Ctrl+Shift+Z" -> {"Ctrl", "Shift", "Z"}.
 std::vector<std::string> chordKeys(std::string_view chord);
@@ -127,7 +132,12 @@ public:
     void setAloneHook(std::function<void(SDL_Keycode, bool)> hook) { aloneHook_ = std::move(hook); }
     bool isSequenceStartKey(SDL_Keycode key, SDL_Keymod mods) const { return isSequenceStart(chordFromEvent(key, mods)); }
     // True if pressing CHORD alone waits for a second key first (it begins or ends a two-key shortcut): the Hotkeys list says so.
-    bool waitsForSequence(const Chord& chord) const { return isSequenceStart(chord) || isSequenceEnd(chord); }
+    // (With Two-key shortcuts off nothing waits: every key with an action of its own runs at once.)
+    bool waitsForSequence(const Chord& chord) const { return twoKey_ && (isSequenceStart(chord) || isSequenceEnd(chord)); }
+    // Preferences > Input > Two-key shortcuts (and the action that flips it). Off: a key with an action of its own runs the
+    // moment it is pressed and never waits for a partner; two-key shortcuts then work only on keys with no action of their own.
+    void setTwoKeyShortcuts(bool on) { twoKey_ = on; }
+    bool twoKeyShortcuts() const { return twoKey_; }
     // Once a frame, DT seconds: runs a first key that waited its kKeySequenceSeconds out. The registry counts time
     // from these (no wall clock: scripted tests and the app step it the same way).
     void tick(float dt);
@@ -166,6 +176,16 @@ public:
     const Action* actionForChord(const Chord& chord) const;
     // The action a key press runs, as handleKey finds it (an unbound Shift or Alt chord falls back to the plain key).
     const Action* actionForKey(SDL_Keycode key, SDL_Keymod mods) const;
+    // Shortcuts are written by the character they type ("Ctrl+Shift+/"), but SDL's keycode is the key's own character on the user's
+    // layout: Ctrl+Shift on the key that types '/' with Shift (a Russian layout's backslash key, a German 7) arrives as '\' (or '7'), so
+    // the chord never matched (beta.1, Help > Search help). When the keycode has no action, the character the key types with these
+    // modifiers (`typed`: SDL_GetKeyFromScancode with the event's mods) is tried next, then the same character without the Shift the
+    // layout needed to type it (Ctrl+/ on a layout where '/' is a Shift character). Last, `physical` (usKeyForScancode of the key's
+    // scancode: the character the key has on a US keyboard) is tried the same way, so a shortcut also works by where the key is: the
+    // input language switched by Ctrl+Shift, or a key that types a letter of the layout's own. `unshifted` (the key's character without Shift) comes between: a key that types '/' and '\\' with Shift (Canadian Multilingual Standard)
+    // is Ctrl+Shift+/ whichever of the two the system reports. Returns the action and the key and mods it matched.
+    const Action* actionForTypedKey(SDL_Keycode key, SDL_Keycode typed, SDL_Keymod mods, SDL_Keycode* keyOut, SDL_Keymod* modsOut,
+                                    SDL_Keycode physical = SDLK_UNKNOWN, SDL_Keycode unshifted = SDLK_UNKNOWN) const;
     // Every command becomes "cmd.<name>". Commands with required parameters are listed too: `prefill`
     // is called for them (the console opens with the name typed), `run` for the others. Commands that
     // another action already runs (Action::command) are skipped by the command palette, not here.
@@ -198,6 +218,7 @@ private:
     } pending_;
     double clock_ = 0.0;
     float window_ = kKeySequenceSeconds;
+    bool twoKey_ = true;
     std::function<void(SDL_Keycode, bool)> aloneHook_;
 };
 

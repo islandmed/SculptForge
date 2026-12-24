@@ -1,0 +1,43 @@
+# The Eyedropper with a finger (run at 1180x820 and 2360x1640, an iPad) (owner 12-12: "doesn't visibly change the colour"). Arm it from the shelf,
+# then PRESS the model and DRAG: the paint colour (the swatch) follows the finger live and letting go on a Part takes it; letting
+# go off the model puts the old colour back and the Eyedropper stays on; a plain tap picks too. Esc cancels.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+key f
+zoom 0.56
+camera 0 0
+run paint_fill color=c81e1e area=all
+run set_color color=1e3cc8
+expect_value paint_r == 30
+expect "Eyedropper##color.eyedropper"
+finger_nav on
+
+# A drag that starts beside the model and ends on it: red, the Eyedropper lets go.
+touch_tap "Eyedropper##color.eyedropper"
+expect_value eyedropper_armed == 1
+touch_drag_at 0.30 0.20 0.50 0.50
+expect_value paint_r == 200
+expect_value eyedropper_armed == 0
+expect_value eyedropper_dragging == 0
+expect_value paint_mode == 0
+expect_value stroking == 0
+
+# A drag that ends off the model: the old colour is back (the swatch shows it) and the Eyedropper is still on.
+run set_color color=1e3cc8
+touch_tap "Eyedropper##color.eyedropper"
+touch_drag_at 0.50 0.50 0.97 0.10
+expect_value paint_r == 30
+expect_value eyedropper_armed == 1
+expect_value eyedropper_dragging == 0
+
+# Tapping the button again turns it off with the colour as it was.
+touch_tap "Eyedropper##color.eyedropper"
+expect_value eyedropper_armed == 0
+expect_value paint_r == 30
+
+# A plain tap on the model takes the colour too.
+touch_tap "Eyedropper##color.eyedropper"
+touch_tap_at 0.50 0.50
+expect_value paint_r == 200
+expect_value eyedropper_armed == 0
+shot eyedropper_touch_ipad

@@ -2,6 +2,9 @@
 # placeholder tiles), a picture a card names must load (the guide's files are compiled into the app: a missing one fails
 # here), the button label reads on the orange (4.5:1, WCAG AA) in every look, and nothing runs past the window's edge
 # or the footer's links into Close. Newest release as shipped, then 0.13.8 (pictures) and a span of versions (4 cards a row).
+# The one test of this release's own cards: every other UI test gets 0.12.0's (main.cpp). So no check here may depend on where
+# a card's text falls (no luma or colour at a fixed point).
+env SF_WHATS_NEW_VERSION current
 run new_sphere subdivisions=3
 action help.whats_new
 wait 0.8
@@ -61,7 +64,9 @@ wait 0.4
 # stays inside the window (his phone video cut the screen's right side off: it was not the app).
 env SF_WHATS_NEW_VERSION 0.15.0
 env SF_WHATS_NEW_SINCE 0.14.4
-member_card appeal starts=2
+# (`member_card none starts=N` sets the start count only: `appeal` also queues the appeal card, which opens at the first idle frame and
+# would then be this version's ask instead of What's New's line: a race with background work. At a real start What's New opens first.)
+member_card none starts=2
 action help.whats_new
 wait 0.6
 expect_value whats_new_cards >= 6

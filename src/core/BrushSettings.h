@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/AlphaOptions.h"
+#include "core/AutoMask.h"
 #include "core/Json.h"
 #include "core/PaintLayer.h"
 #include "core/PenPressure.h"
@@ -33,9 +34,17 @@ struct BrushToolSettings {
     std::string alphaPath;
     bool alphaInvert = false;
     AlphaOptions alphaOptions; // Follow stroke direction, Angle, Angle jitter, Tile (#76)
+    // The alpha (alphaIdentity()) this brush took over from the brush before it the first time it was used, "nothing
+    // jumps". It still strokes with it, but it is not the brush's own: its thumbnail stays the plain clay ball until the
+    // brush gets an alpha of its own (a different one). Empty = none was taken over.
+    std::string inheritedAlpha;
+    std::string alphaIdentity() const { return alphaName + "|" + alphaPath + (alphaInvert ? "|inv" : ""); }
+    bool alphaIsInherited() const { return !inheritedAlpha.empty() && inheritedAlpha == alphaIdentity(); }
     // Pen pressure > Size / Strength for this brush (#122): Use global (Preferences > Tablet), On or Off.
     PenPressure pressureSize = PenPressure::Global;
     PenPressure pressureStrength = PenPressure::Global;
+    // Sculpt > Brush > Auto-masking (core/AutoMask.h): the brush's own; a brush not used yet starts with none.
+    AutoMask autoMask;
     // Accumulate: on (the default) a stroke piles up where it crosses itself; off, a vertex moves at most as far as one dab
     // moves it within a stroke (DabParams::accumulate). Only the brushes that build on the surface have it (brushAccumulates).
     bool accumulate = true;
@@ -64,6 +73,14 @@ public:
     bool peek(const std::string& key, BrushToolSettings& out) const;
     // Save Brush Settings: `key` starts with `s` from now on (call save(path) to write the file).
     void store(const std::string& key, const BrushToolSettings& s);
+    // A picture alpha picked for `key` is kept for next time without Save Brush Settings: only the alpha choice and its
+    // options (Roll, angle, tiling...) go into
+    // the saved entry (the rest stays what was saved, else the shipped values), and it is the brush's own now. A built-in
+    // alpha is kept only to replace a picture alpha that was kept. True when the saved entry changed (then call save(path)).
+    bool storeAlpha(const std::string& key, const BrushToolSettings& live);
+    // Options changed after the pick (Roll switched on later) stay with the kept picture: only while `live` still has that
+    // picture. True when the saved entry changed (then call save(path)).
+    bool storeAlphaOptions(const std::string& key, const BrushToolSettings& live);
     // Reset Brush to Default: forgets `key`'s session and saved values; returns the shipped ones.
     BrushToolSettings reset(const std::string& key);
     // The Vector Displacement brush stamps with DragRect; grab brushes (Move, the Kelvinlet grab / twist / scale,

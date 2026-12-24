@@ -1,0 +1,17 @@
+# cold
+# The first start's interface card ignored by somebody who has already sculpted: when its time runs out they keep the interface they are
+# working in (Classic), and it is not asked again (1440x900).
+env SF_FIRST_MOVES 1
+env SF_START_PICK 1
+env SF_START_PICK_SECONDS 3
+wait 0.6
+expect_value start_pick == 1
+stroke 0.35 0.5 0.65 0.5 0.5
+wait 5
+expect_value start_pick == 0
+expect_value start_look == 0
+expect_value preview2027 == 0
+restart
+wait 0.6
+expect_value start_look == 0
+expect_value start_pick == 0

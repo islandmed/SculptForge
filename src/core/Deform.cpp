@@ -5,11 +5,14 @@
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/PathStroke.h"
+#include "core/Sculpt.h"
+#include "core/SurfaceQuery.h"
 #include "core/ThreadPool.h"
 
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -189,6 +192,159 @@ vec3 laplacian(const Mesh& m, const std::vector<vec3>& P, uint32_t v) {
     return avg / float(ring.size()) - P[v];
 }
 
+// How much of the plain average's step along the surface a vertex takes, from the cosine of the face round it that leans
+// furthest from its normal: all of it where the faces are within 20 degrees of one plane, none from 35 degrees on (a sharp
+// edge), and none where they are exactly in one plane (a vertex inside a flat area stays where it is).
+float alongBlend(float flattest) {
+    constexpr float kSharp = 0.82f, kGentle = 0.94f;
+    return glm::smoothstep(kSharp, kGentle, flattest) * glm::smoothstep(1e-6f, 1e-4f, 1.0f - flattest);
+}
+
+// Toward the neighbours' mean value coordinates (Floater 2003), for Smooth on triangles. The plain average above lets a
+// far neighbour pull as hard as a near one, so on the long thin triangles Decimate leaves on flat areas one light Smooth
+// tore a sharp rim (1 mm on an 80 mm print). These weights leave a vertex inside a flat area where it is, however uneven
+// its triangles. A mesh with quads keeps the plain average: its triangles' diagonals are not edges, and its spacing is even.
+vec3 meanValueLaplacian(const Mesh& m, const std::vector<vec3>& P, uint32_t v) {
+    vec3 sum(0.0f);
+    float weight = 0.0f;
+    vec3 n(0.0f); // the vertex normal, its faces weighted by area
+    const vec3 p = P[v];
+    for (uint32_t t : m.vertexTriangles(v)) {
+        const glm::uvec3& f = m.triangles[t];
+        const uint32_t a = f.x == v ? f.y : f.y == v ? f.z : f.x;
+        const uint32_t b = f.x == v ? f.z : f.y == v ? f.x : f.y;
+        const vec3 e = P[a] - p, g = P[b] - p;
+        const float le = glm::length(e), lg = glm::length(g);
+        if (!(le > 1e-20f) || !(lg > 1e-20f)) continue; // on top of a neighbour: no direction to weigh
+        // tan of half the corner's angle, in the form that keeps its digits: sin / (1 + cos) for a sharp corner,
+        // (1 - cos) / sin for a blunt one. The thin triangles this is for have corners near 0 and near 180 degrees, and
+        // sqrt((1 - cos) / (1 + cos)) or a clamped cosine moved a flat vertex lying almost on an edge of its ring sideways.
+        const vec3 face = glm::cross(e, g);
+        n += face;
+        const float lengths = le * lg, d = glm::dot(e, g), area = glm::length(face);
+        const float half = d >= 0.0f ? area / (lengths + d) : (lengths - d) / std::max(area, 1e-6f * lengths);
+        sum += e * (half / le) + g * (half / lg);
+        weight += half / le + half / lg;
+    }
+    const vec3 mv = weight > 0.0f ? sum / weight : vec3(0.0f);
+    // Those weights go with 1 / edge length, so a short edge holds its vertex: the uneven triangles of a decimated mesh stay
+    // uneven, and noise on them stays to the end of the slider. Evening them out along the surface, as the plain average
+    // does, lets the passes take the noise out. Only where the faces round the vertex are close to one plane: at a sharp
+    // edge the plain average pulls the rim in, so the vertex keeps the weighted step there. Out of the surface the step
+    // is the weighted one everywhere.
+    const float len = glm::length(n);
+    if (!(len > 1e-30f)) return mv;
+    n /= len;
+    float flattest = 1.0f; // cosine of the face that leans furthest from the vertex normal
+    for (uint32_t t : m.vertexTriangles(v)) {
+        const glm::uvec3& f = m.triangles[t];
+        const vec3 c = glm::cross(P[f.y] - P[f.x], P[f.z] - P[f.x]);
+        const float l = glm::length(c);
+        if (l > 1e-30f) flattest = std::min(flattest, glm::dot(c, n) / l);
+    }
+    const float blend = alongBlend(flattest);
+    if (!(blend > 0.0f)) return mv;
+    const vec3 along = laplacian(m, P, v) - mv;
+    return mv + (along - n * glm::dot(n, along)) * blend;
+}
+
+// The same step for many passes over one mesh: each vertex's neighbours once, in the order they lie round it. A pass then
+// reads only the ring and its positions, as the plain average does, and measures every edge once (the walk over the
+// triangles above looks each triangle up and measures every edge twice: four times the plain average's time on a million
+// triangles, and the Deform panel runs Smooth again at every move of its slider).
+struct SmoothFans {
+    static constexpr uint32_t kMost = 16; // neighbours kept on the stack in a pass; a vertex with more takes the walk above
+    std::vector<uint32_t> first; // per vertex: where its ring starts in `ring` (first[v + 1]: where it ends)
+    std::vector<uint32_t> ring;  // counter-clockwise seen from outside, as the faces wind; empty for a vertex that takes the walk
+
+    SmoothFans() = default;
+    SmoothFans(const Mesh& m, const std::vector<float>& k) {
+        const size_t count = m.vertexCount();
+        first.assign(count + 1, 0);
+        for (size_t v = 0; v < count; ++v) {
+            const uint32_t n = k[v] > 0.0f ? m.vertexTriangles(uint32_t(v)).size() : 0;
+            first[v + 1] = first[v] + (n >= 3 && n <= kMost ? n : 0);
+        }
+        ring.resize(first[count]);
+        std::vector<uint8_t> walk(count, 0);
+        poolFor(count, [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                const uint32_t v = uint32_t(i), n = first[i + 1] - first[i];
+                if (n == 0) continue;
+                // Each triangle (v, a, b) says: b comes after a. A closed fan is one loop through all of them.
+                uint32_t from[kMost], to[kMost], at = 0;
+                for (uint32_t t : m.vertexTriangles(v)) {
+                    const glm::uvec3& f = m.triangles[t];
+                    from[at] = f.x == v ? f.y : f.y == v ? f.z : f.x;
+                    to[at++] = f.x == v ? f.z : f.y == v ? f.x : f.y;
+                }
+                uint32_t* out = ring.data() + first[i];
+                uint32_t now = from[0];
+                bool closed = true;
+                for (uint32_t step = 0; step < n && closed; ++step) {
+                    out[step] = now;
+                    uint32_t j = 0;
+                    while (j < n && from[j] != now) ++j;
+                    closed = j < n && (to[j] == from[0]) == (step + 1 == n); // (back at the start exactly at the end)
+                    if (closed) now = to[j];
+                }
+                if (!closed) walk[i] = 1; // (two fans touching in a point, faces wound against each other)
+            }
+        }, kGrain);
+        for (size_t v = 0; v < count; ++v) // (seldom: their rings stay in the list, unused)
+            if (walk[v]) taken_.push_back(uint32_t(v));
+        std::sort(taken_.begin(), taken_.end());
+    }
+    bool has(uint32_t v) const {
+        return first[v + 1] > first[v] && (taken_.empty() || !std::binary_search(taken_.begin(), taken_.end(), v));
+    }
+
+    vec3 toward(const std::vector<vec3>& P, uint32_t v) const {
+        const uint32_t* r = ring.data() + first[v];
+        const uint32_t n = first[v + 1] - first[v];
+        const vec3 p = P[v];
+        vec3 e[kMost];
+        float len[kMost], inv[kMost]; // an edge's length and 1 / length; 0 for a neighbour on top of the vertex (no direction to weigh)
+        vec3 plain(0.0f);
+        for (uint32_t i = 0; i < n; ++i) {
+            e[i] = P[r[i]] - p;
+            plain += e[i];
+            len[i] = glm::length(e[i]);
+            inv[i] = len[i] > 1e-20f ? 1.0f / len[i] : 0.0f;
+        }
+        vec3 sum(0.0f), normal(0.0f), faces[kMost];
+        float weight = 0.0f, areas[kMost];
+        for (uint32_t i = 0; i < n; ++i) {
+            const uint32_t j = i + 1 < n ? i + 1 : 0;
+            areas[i] = 0.0f;
+            if (inv[i] == 0.0f || inv[j] == 0.0f) continue;
+            const vec3 face = glm::cross(e[i], e[j]);
+            normal += face;
+            // (tan of half the corner's angle, as in meanValueLaplacian)
+            const float lengths = len[i] * len[j], d = glm::dot(e[i], e[j]), area = glm::length(face);
+            const float half = d >= 0.0f ? area / (lengths + d) : (lengths - d) / std::max(area, 1e-6f * lengths);
+            sum += e[i] * (half * inv[i]) + e[j] * (half * inv[j]);
+            weight += half * inv[i] + half * inv[j];
+            faces[i] = face;
+            areas[i] = area;
+        }
+        const vec3 mv = weight > 0.0f ? sum / weight : vec3(0.0f);
+        const float size = glm::length(normal);
+        if (!(size > 1e-30f)) return mv;
+        normal /= size;
+        float flattest = 1.0f; // cosine of the face that leans furthest from the vertex normal
+        for (uint32_t i = 0; i < n; ++i)
+            if (areas[i] > 1e-30f) flattest = std::min(flattest, glm::dot(faces[i], normal) / areas[i]);
+        const float blend = alongBlend(flattest);
+        if (!(blend > 0.0f)) return mv;
+        const vec3 along = plain / float(n) - mv;
+        return mv + (along - normal * glm::dot(normal, along)) * blend;
+    }
+
+private:
+    std::vector<uint32_t> taken_;
+};
+
 // One Jacobi step: Q[v] = P[v] + k[v] * step(v) for the vertices that may move.
 template <class F>
 void step(const std::vector<float>& k, std::vector<vec3>& P, std::vector<vec3>& Q, F&& delta) {
@@ -222,9 +378,14 @@ void surfaceOp(const Mesh& m, std::vector<vec3>& P, DeformOp op, const DeformOpt
         const float lambda = 0.5f * each;
         // Taubin: mu from lambda and the pass-band frequency 0.1 (1/lambda + 1/mu = 0.1), a little stronger back.
         const float mu = 1.0f / (0.1f - 1.0f / std::max(lambda, 1e-3f));
+        const bool quads = m.hasQuads();
+        const SmoothFans fans = quads ? SmoothFans() : SmoothFans(m, k);
+        const auto toward = [&](uint32_t v) {
+            return quads ? laplacian(m, P, v) : fans.has(v) ? fans.toward(P, v) : meanValueLaplacian(m, P, v);
+        };
         for (int i = 0; i < count; ++i) {
-            step(k, P, Q, [&](uint32_t v) { return laplacian(m, P, v) * lambda; });
-            if (o.keepVolume) step(k, P, Q, [&](uint32_t v) { return laplacian(m, P, v) * mu; });
+            step(k, P, Q, [&](uint32_t v) { return toward(v) * lambda; });
+            if (o.keepVolume) step(k, P, Q, [&](uint32_t v) { return toward(v) * mu; });
         }
         break;
     }
@@ -626,6 +787,115 @@ size_t deformActivePart(Document& doc, const std::vector<DeformStep>& steps, std
     return commitPositions(doc, deformStackPositions(doc.mesh, steps), label, masked, error);
 }
 
+std::vector<glm::vec3> smoothGroupBordersPositions(const Mesh& m, const GroupBorderOptions& o) {
+    std::vector<vec3> P = m.positions;
+    if (m.vertexCount() == 0 || m.triangleCount() == 0 || !m.hasFaceGroups()) return P;
+    // The border topology never changes while the vertices slide: find the movable ones (exactly two border neighbours,
+    // the brush's own rule) once.
+    const std::vector<float> k = freedom(m, o.useMask);
+    struct Mover {
+        uint32_t v, a, b;
+    };
+    std::vector<std::vector<Mover>> found((m.vertexCount() + 8191) / 8192);
+    poolFor(found.size(), [&](size_t cb, size_t ce) {
+        for (size_t c = cb; c < ce; ++c) {
+            const uint32_t end = uint32_t(std::min<size_t>(m.vertexCount(), (c + 1) * 8192));
+            for (uint32_t v = uint32_t(c * 8192); v < end; ++v) {
+                if (k[v] <= 0.0f) continue;
+                const IndexRing tris = m.vertexTriangles(v);
+                bool mixed = false;
+                for (uint32_t t : tris) mixed |= m.facegroupAt(t) != m.facegroupAt(tris[0]);
+                uint32_t nb[3];
+                if (mixed && groupBorderNeighbours(m, v, nb) == 2) found[c].push_back({v, nb[0], nb[1]});
+            }
+        }
+    }, 1);
+    std::vector<Mover> movers;
+    for (const auto& f : found) movers.insert(movers.end(), f.begin(), f.end());
+    if (movers.empty()) return P;
+
+    TriangleBVH surface; // the surface as it was: the border slides along it
+    surface.build(m);
+    const float diagonal = glm::length(m.bounds().extent());
+    const float onPlane = 1e-4f * std::max(diagonal, 1e-12f);
+    const float t = std::clamp(o.strength, 0.0f, 100.0f) * 0.005f; // 100 = half way to the midpoint: stable on a chain
+    std::vector<vec3> next(movers.size());
+    for (int it = 0; it < std::clamp(o.iterations, 1, 200); ++it) {
+        poolFor(movers.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                const Mover& mv = movers[i];
+                vec3 n(0.0f);
+                for (uint32_t tri : m.vertexTriangles(mv.v)) {
+                    const glm::uvec3& f = m.triangles[tri];
+                    n += glm::cross(P[f.y] - P[f.x], P[f.z] - P[f.x]);
+                }
+                const float nl = glm::length(n);
+                vec3 d = 0.5f * (P[mv.a] + P[mv.b]) - P[mv.v];
+                if (nl > 1e-30f) d -= n / nl * glm::dot(n / nl, d); // along the surface only
+                d *= t * k[mv.v];
+                vec3 q = P[mv.v] + d;
+                const float reach = 2.0f * glm::length(d) + 1e-6f * diagonal;
+                SurfaceHit hit;
+                if (glm::length(d) > 0.0f && surface.closestPoint(q, reach, hit)) q = hit.position; // back onto the surface
+                for (int a = 0; a < 3; ++a) // a vertex on a mirror plane stays on it
+                    if ((o.symmetryAxes & (1 << a)) && std::abs(m.positions[mv.v][a]) < onPlane) q[a] = m.positions[mv.v][a];
+                next[i] = q;
+            }
+        }, kGrain);
+        // No triangle may turn (45 degrees) or shrink to a fifth against the surface as it was: a vertex whose move does that takes
+        // half the step, then a quarter, and so on, and stays after four tries. Neighbours sliding toward each other can undo
+        // each other's check, so look again with the new steps in place.
+        std::vector<vec3> trial = P;
+        std::vector<float> scale(movers.size(), 1.0f);
+        std::vector<vec3> full(next);
+        for (size_t i = 0; i < movers.size(); ++i) trial[movers[i].v] = next[i];
+        for (int round = 0; round < 8; ++round) {
+            std::atomic<int> changed{0};
+            std::vector<uint8_t> bad(movers.size(), 0);
+            poolFor(movers.size(), [&](size_t b, size_t e) {
+                for (size_t i = b; i < e; ++i) {
+                    if (scale[i] == 0.0f) continue;
+                    for (uint32_t tri : m.vertexTriangles(movers[i].v)) {
+                        const glm::uvec3& f = m.triangles[tri];
+                        const vec3 was = glm::cross(m.positions[f.y] - m.positions[f.x], m.positions[f.z] - m.positions[f.x]);
+                        const vec3 now = glm::cross(trial[f.y] - trial[f.x], trial[f.z] - trial[f.x]);
+                        // (the face turns at most 45 degrees and keeps a fifth of its area: also holds a point back where the surface
+                        // creases sharply, a nostril, a lip; catches NaN)
+                        const float lw = glm::length(was), ln = glm::length(now);
+                        if (!(glm::dot(was, now) > 0.7f * lw * ln && ln > 0.2f * lw)) bad[i] = 1;
+                    }
+                    if (bad[i]) changed.fetch_add(1, std::memory_order_relaxed);
+                }
+            }, kGrain);
+            if (changed == 0) break;
+            for (size_t i = 0; i < movers.size(); ++i) {
+                if (!bad[i]) continue;
+                scale[i] = scale[i] > 0.1f ? scale[i] * 0.5f : 0.0f; // 1, 1/2, 1/4, 1/8, then 0
+                if (scale[i] < 0.1f) scale[i] = 0.0f;
+                trial[movers[i].v] = P[movers[i].v] + (full[i] - P[movers[i].v]) * scale[i];
+            }
+        }
+        P.swap(trial); // (Jacobi: all read the old positions)
+    }
+    return P;
+}
+
+size_t smoothGroupBordersActivePart(Document& doc, const GroupBorderOptions& o, std::string& error) {
+    const char* name = "Smooth Group Borders";
+    if (!canDeform(doc, name, error)) return 0;
+    if (!doc.mesh.hasFaceGroups()) {
+        error = std::string(name) + ": the active Part has no face groups (Tool > Face Groups makes some)";
+        return 0;
+    }
+    doc.syncBvh();
+    const std::vector<vec3> P = smoothGroupBordersPositions(doc.mesh, o);
+    if (P == doc.mesh.positions) {
+        error = std::string(name) + ": no face group borders to smooth (or they are all masked)";
+        return 0;
+    }
+    return commitPositions(doc, P, name, o.useMask, error);
+}
+
 size_t resizeActivePart(Document& doc, const glm::vec3& size, bool useMask, std::string& error) {
     if (!canDeform(doc, "Size", error)) return 0;
     const Mesh& m = doc.mesh;
@@ -744,6 +1014,29 @@ void registerDeformCommands(CommandRegistry& reg) {
                                        std::to_string(moved) + " vertices"};
                  }});
     }
+    reg.add({"smooth_group_borders",
+             "Smooth Face Group Borders: relax every face group border of the active Part into a clean curve in one go. "
+             "Border vertices slide along the surface (the mesh keeps its shape and doesn't shrink); junctions, inner "
+             "vertices and open borders stay. Mask-aware (partly masked vertices move partly), hidden faces stay; one undo step.",
+             {{"strength", T::Number, "Percent, 0 to 100 (default 50): how far each iteration moves.", false},
+              {"iterations", T::Number, "How many passes, 1 to 200 (default 10).", false},
+              {"masked", T::Bool, "Masked parts stay (default true; false ignores the mask).", false},
+              {"symmetry", T::String, "Mirror planes through the origin the border keeps its points on: any of x, y, z (default none).", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 GroupBorderOptions o;
+                 o.strength = float(std::clamp(argNumber(a, "strength", 50.0), 0.0, 100.0));
+                 o.iterations = int(std::clamp(argNumber(a, "iterations", 10.0), 1.0, 200.0));
+                 o.useMask = argBool(a, "masked", true);
+                 for (char ch : argString(a, "symmetry", "")) {
+                     const int k = std::tolower(static_cast<unsigned char>(ch)) - 'x';
+                     if (k >= 0 && k <= 2) o.symmetryAxes |= uint8_t(1 << k);
+                 }
+                 if (o.strength == 0.0f) return {true, "Smooth Group Borders: strength 0, nothing to do"};
+                 std::string err;
+                 const size_t moved = smoothGroupBordersActivePart(doc, o, err);
+                 if (moved == 0) return {false, err};
+                 return {true, "Smooth Group Borders: moved " + std::to_string(moved) + " vertices"};
+             }});
     reg.add({"deform_size",
              "Resize the active Part to exact dimensions in scene units about its bounds centre (x, y, z; an axis "
              "left out keeps its size; uniform=N scales evenly so the largest side is N). Mask-aware; one undo step.",

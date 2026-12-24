@@ -1,0 +1,106 @@
+# A click a driver sends beside a hovering pen does not close or confirm an open pop-up (a member on a Wacom, macOS: "S opens the
+# brush window but it vanishes when the pen passes over it"); the pen's own tap still does, even a quick one that is over
+# within a frame. Mouse clicks with the pen away work as always (popup_click_outside.sfui).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+key f
+camera 0 0
+brush_size 60
+
+# The long-press Add to menu (a 1 s pen hold, opens as the tip lifts), the pen hovering on: it stays open; a pen tap picks.
+click "Viewport Look##tool.display"
+click "Geometry##tool.geometry"
+expect "Tool/Subdivide (removes levels)##geometry.subdivide"
+hover "Tool/Subdivide (removes levels)##geometry.subdivide" # (scrolls it into view: a pen hold does not)
+pen_hold "Tool/Subdivide (removes levels)##geometry.subdivide"
+expect_value touch_pin_menu == 1
+pen_move 0.7 0.5 0.2
+wait 0.3
+expect_value touch_pin_menu == 1
+pen_move 0.71 0.5 0.1
+click_here
+wait 0.2
+expect_value touch_pin_menu == 1
+pen_tap "Add to the right shelf"
+expect_value touch_pin_menu == 0
+pen_out
+
+# The S slider, the pen hovering: a mouse button down and up at the pen's place (outside the slider) leaves it open.
+pen_enter 0.5 0.5
+key s
+expect_value size_popup_open == 1
+pen_move 0.75 0.75 0.1
+click_here
+expect_value size_popup_open == 1
+pen_move 0.7 0.8 0.1
+click_here
+expect_value size_popup_open == 1
+# A quick pen tap on the slider's knob is a press and release (it closes on release, as before).
+pen_tap "##cursorvalue" enter
+expect_value size_popup_open == 0
+
+# A pen tap on another control cancels it, even a tap that is over within one frame.
+key s
+expect_value size_popup_open == 1
+pen_move 0.6 0.6 0.1
+pen_tap "Wire" enter
+expect_value size_popup_open == 0
+
+# The Quick Menu: a stray click beside the hovering pen leaves it open; Esc closes it.
+pen_move 0.5 0.5 0.1
+key space
+expect_value quickmenu_open == 1
+pen_move 0.8 0.8 0.1
+click_here
+expect_value quickmenu_open == 1
+key escape
+expect_value quickmenu_open == 0
+pen_out
+
+# The log is a file testers are asked to send: nothing typed goes into it. In a pop-up's text field no key is named (not
+# even a shortcut letter); elsewhere only the pop-ups' own keys are.
+popup_log on
+click "##tile.alpha"
+wait_idle 30
+expect_value picker_open == 1
+click "##alphafilter"
+key q
+key z
+key s
+type_here qzj
+expect_popup_log key down (typing)
+expect_no_popup_log key down Q
+expect_no_popup_log key down Z
+expect_no_popup_log key down S
+expect_no_popup_log key up Q
+expect_no_popup_log qzj
+key escape
+key escape
+expect_value picker_open == 0
+pen_enter 0.5 0.5
+key s
+expect_value size_popup_open == 1
+key q
+expect_popup_log key up S
+expect_popup_log key down other key
+expect_no_popup_log key down Q
+key escape
+expect_value size_popup_open == 0
+pen_out
+popup_log off
+
+# A radial menu on the right button, opened by a driver's right press beside the hovering pen: the flick's release still
+# counts (that press was never dropped, so neither is its release) and the slot runs.
+radial_import data/radial/right_button.json
+pen_enter 0.5 0.5
+pen_move 0.5 0.5 0.1
+mouse_move 0.5 0.5
+click_here right down
+# (the flick is measured from the pie's centre, which is kept on the canvas: left of the middle here)
+pen_move 0.25 0.5 0.1
+mouse_move 0.25 0.5
+pen_move 0.25 0.5 0.1
+click_here right up
+expect_value radial_open == 0
+expect_value brush_type == 7
+pen_out

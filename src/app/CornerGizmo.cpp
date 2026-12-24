@@ -83,6 +83,7 @@ int App::orientationWidgetHover(float x, float y) const {
 }
 
 void App::drawCornerGizmo() {
+    if (axisGizmoRect().w <= 0.0f) return; // (no room: a very narrow phone)
     if (!orientationWidgetOn()) {
         drawAxisGizmo();
         return;
@@ -167,6 +168,7 @@ void App::drawOrientationWidget(ImDrawList* dl, glm::vec2 c, float discR, bool l
 }
 
 bool App::cornerGizmoMouseDown(float x, float y) {
+    if (axisGizmoRect().w <= 0.0f) return false; // (not drawn: the press belongs to the view)
     // The orientation widget takes a plain press anywhere on its disc: a click (release without moving) on a dot turns
     // to that side, a double-click frames, a drag past the slop orbits (navWidgetMove). Alt / Ctrl / Shift presses keep
     // their meaning (pan, mask, roll...). Without the widget, the axes (axisGizmoMouseDown).

@@ -42,10 +42,19 @@ glm::vec3 onPlane(const glm::vec3& v, const glm::vec3& n) { return v - n * glm::
 glm::vec3 ghostMove(const GhostStroke& g, glm::vec3 x, const glm::vec3& n) {
     const float sign = g.invert ? -1.0f : 1.0f;
     if (g.kind == GhostKind::Move) { // Sculptor::grab: every mirror's weight from the grab's start position
+        // Where the mirrors' reaches overlap each takes f^4 / sum(f^4) of its pull (Sculptor::beginGrab), so the point under the
+        // brush follows the drag 1:1 and not by the sum of the copies.
         const glm::vec3 start = x;
-        for (const GhostDab& d : g.dabs) {
+        const auto falloff = [&](const GhostDab& d) {
             const float dist = glm::length(start - d.center);
-            if (dist < d.radius) x += d.normal * (ghostFalloff(dist, d.radius, g.focal) * d.strength);
+            return dist < d.radius ? ghostFalloff(dist, d.radius, g.focal) : 0.0f;
+        };
+        float sum4 = 0.0f;
+        for (const GhostDab& d : g.dabs) sum4 += std::pow(falloff(d), 4.0f);
+        sum4 = std::max(sum4, 1e-30f); // (a falloff so small its fourth power underflows: 0 / 0 was NaN; the shader's guard)
+        for (const GhostDab& d : g.dabs) {
+            const float f = falloff(d);
+            if (f > 0.0f) x += d.normal * (f * d.strength * (std::pow(f, 4.0f) / sum4));
         }
         return x;
     }

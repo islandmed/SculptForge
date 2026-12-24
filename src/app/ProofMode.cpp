@@ -971,6 +971,13 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     std::fprintf(stderr, "bench alpha: %s\n", ab);
                 benchStampFootprint_ = std::getenv("SF_BENCH_STAMP") != nullptr; // every dab as a stamp's (dabAt)
             }
+            // SF_BENCH_AUTOMASK=backface,cavity,topological: those auto-mask kinds on (Strength 100) for the stroke phases
+            // (core/AutoMask.h; bench.sh quick with SHA_ENV).
+            if (const char* am = std::getenv("SF_BENCH_AUTOMASK"); am && *am) {
+                const std::string kinds = am;
+                for (int k = 0; k < AutoMask::Count; ++k)
+                    if (kinds.find(autoMaskId(AutoMask::Kind(k))) != std::string::npos) autoMask_.channel[k] = {true, 1.0f, 1.0f};
+            }
             strokeProbe_ = &p.dabs;
             strokeHitProbe_ = &p.dabHits;
             onMouseDown(q.x, q.y, SDL_BUTTON_LEFT);
@@ -1033,7 +1040,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         }
         if (p.sizeIndex == 0 && p.results.empty()) {
             if (libraryBrowser_.open()) libraryBrowser_.toggle(); // the canvas clear (it opens at start-up)
-            if (!p.vsync) SDL_GL_SetSwapInterval(0);
+            if (!p.vsync) SDL_GL_SetSwapInterval(0), benchSwapOff_ = true;
             p.gpu = std::string(reinterpret_cast<const char*>(gl::GetString(GL_RENDERER))) + ", OpenGL " +
                     reinterpret_cast<const char*>(gl::GetString(GL_VERSION));
             p.hardware = describeHardware();
@@ -1330,7 +1337,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         break;
     }
     case Stage::Finish: {
-        if (!p.vsync) SDL_GL_SetSwapInterval(1);
+        if (!p.vsync) SDL_GL_SetSwapInterval(App::presentInterval()), benchSwapOff_ = false;
         if (p.writer.running()) {
             if (!p.writer.finish()) p.error += (p.error.empty() ? "" : "; ") + std::string("the video couldn't be written: ") + p.writer.error();
         }

@@ -5,6 +5,7 @@
 // assistant.
 #include "core/Commands.h"
 #include "core/FocusDetail.h"
+#include "core/MemoryGuard.h"
 #include "core/Micro.h"
 #include "core/MicroHistory.h"
 #include "core/Multires.h"
@@ -45,8 +46,9 @@ std::string summary(const Mesh& m) {
     return buf;
 }
 
-// An undo step holding every grid tile (whole-surface edits such as micro_noise).
-std::unique_ptr<MicroUndo> captureAll(const Mesh& m) {
+} // namespace
+
+std::unique_ptr<MicroUndo> microCaptureAll(const Mesh& m) {
     if (m.micro->focus) m.micro->focus->ensureAllFull(*m.micro, true); // (streamed: the full tiles are what's kept)
     const MicroMesh& mm = *m.micro;
     auto u = std::make_unique<MicroUndo>();
@@ -57,8 +59,6 @@ std::unique_ptr<MicroUndo> captureAll(const Mesh& m) {
     u->disp = mm.disp;
     return u;
 }
-
-} // namespace
 
 bool microDivideUndoable(Document& doc, int level, std::string& message) {
     std::shared_ptr<MicroMesh> before = doc.mesh.micro;
@@ -106,14 +106,10 @@ void registerMicroCommands(CommandRegistry& reg) {
              "triangles of the one below. The standard, clay, smooth, inflate, flatten, trim, layer, pinch / crease "
              "and mask brushes work on it; it bakes down to a mesh or to displacement maps. It has no cancel point: once started it runs to the end.",
              {{"level", T::Number, "Micro levels above the base: 1-7 (each 4x; 4 = 256 micro triangles per triangle).", false},
-              {"triangles", T::Number, "Instead of level: about this many micro triangles, in millions (e.g. 300).", false}},
+              {"triangles", T::Number, "Instead of level: about this many micro triangles, in millions (e.g. 300). 100000 or more is read as a plain count.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
-                 int level = int(argNumber(a, "level", 0));
-                 if (a.contains("triangles"))
-                     level = microLevelFor(doc.mesh, size_t(std::max(1.0, argNumber(a, "triangles", 100)) * 1e6));
-                 if (level <= 0) level = microLevelFor(doc.mesh, size_t(100e6));
                  std::string msg;
-                 const bool ok = microDivideUndoable(doc, level, msg);
+                 const bool ok = microDivideUndoable(doc, microDivideLevel(doc.mesh, a), msg);
                  return {ok, msg};
              }});
 
@@ -161,6 +157,7 @@ void registerMicroCommands(CommandRegistry& reg) {
                  const int at = doc.addPart(std::move(baked), name, false, doc.activePart + 1);
                  doc.parts[size_t(at)].transform = doc.activePartInfo().transform; // (a linked copy's place)
                  doc.parts[size_t(at)].folder = doc.activePartInfo().folder;
+                 doc.parts[size_t(at)].litsphere = doc.activePartInfo().litsphere;
                  auto step = std::make_shared<PartStep>();
                  step->id = doc.parts[size_t(at)].id;
                  step->at = at;
@@ -217,7 +214,7 @@ void registerMicroCommands(CommandRegistry& reg) {
                  const float freq = float(argNumber(a, "scale", 120)) / std::max(diag, 1e-6f);
                  UndoRecord r;
                  r.label = "Micro noise";
-                 r.micro = captureAll(doc.mesh);
+                 r.micro = microCaptureAll(doc.mesh);
                  microNoise(doc.mesh, amp, freq, uint32_t(argNumber(a, "seed", 1)));
                  doc.undo.push(std::move(r));
                  return {true, "Added surface noise to " + millions(double(microTriangleCount(doc.mesh))) + " micro triangles"};

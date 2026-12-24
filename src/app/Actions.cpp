@@ -188,6 +188,45 @@ Chord chordFromEvent(SDL_Keycode key, SDL_Keymod mods) {
     return c;
 }
 
+std::string chordDisplay(std::string_view shortcut) {
+    std::string out;
+    size_t start = 0;
+    while (start <= shortcut.size()) { // alternatives: " / "
+        size_t end = shortcut.find(" / ", start);
+        if (end == std::string_view::npos) end = shortcut.size();
+        std::string_view alt = shortcut.substr(start, end - start);
+        std::string shown;
+        for (size_t pos = 0;;) { // a sequence: " then "
+            size_t at = alt.find(kThen, pos);
+            const std::string_view step = alt.substr(pos, at == std::string_view::npos ? std::string_view::npos : at - pos);
+            Chord c;
+            std::string text(step);
+            if (parseChord(step, c) && c.key > 32 && c.key < 127 && !std::isalnum(int(c.key))) {
+                SDL_Keymod needs = SDL_KMOD_NONE;
+                const SDL_Scancode sc = SDL_GetScancodeFromKey(c.key, &needs);
+                if (sc != SDL_SCANCODE_UNKNOWN) {
+                    const SDL_Keycode cap = SDL_GetKeyFromScancode(sc, SDL_KMOD_NONE, false); // what the key reads without Shift
+                    if (cap > 32 && cap < 127 && cap != c.key) {
+                        Chord shownChord = c;
+                        shownChord.key = cap;
+                        if (needs & SDL_KMOD_SHIFT) shownChord.shift = true;
+                        text = chordText(shownChord);
+                    }
+                }
+            }
+            shown += text;
+            if (at == std::string_view::npos) break;
+            shown += kThen;
+            pos = at + kThen.size();
+        }
+        if (!out.empty()) out += " / ";
+        out += shown;
+        if (end >= shortcut.size()) break;
+        start = end + 3;
+    }
+    return out;
+}
+
 std::vector<std::string> chordKeys(std::string_view chord) {
     std::vector<std::string> keys;
     Chord c;
@@ -338,6 +377,58 @@ const Action* ActionRegistry::actionForKey(SDL_Keycode key, SDL_Keymod mods) con
     return a;
 }
 
+SDL_Keycode usKeyForScancode(SDL_Scancode sc) {
+    switch (sc) { // the punctuation keys' characters on a US keyboard (the layout the shortcut names are written for)
+    case SDL_SCANCODE_GRAVE: return '`';
+    case SDL_SCANCODE_MINUS: return '-';
+    case SDL_SCANCODE_EQUALS: return '=';
+    case SDL_SCANCODE_LEFTBRACKET: return '[';
+    case SDL_SCANCODE_RIGHTBRACKET: return ']';
+    case SDL_SCANCODE_BACKSLASH: return '\\';
+    case SDL_SCANCODE_SEMICOLON: return ';';
+    case SDL_SCANCODE_APOSTROPHE: return '\'';
+    case SDL_SCANCODE_COMMA: return ',';
+    case SDL_SCANCODE_PERIOD: return '.';
+    case SDL_SCANCODE_SLASH: return '/';
+    default: return SDLK_UNKNOWN;
+    }
+}
+
+const Action* ActionRegistry::actionForTypedKey(SDL_Keycode key, SDL_Keycode typed, SDL_Keymod mods, SDL_Keycode* keyOut,
+                                                SDL_Keymod* modsOut, SDL_Keycode physical, SDL_Keycode unshifted) const {
+    if (const Action* a = actionForKey(key, mods)) {
+        if (keyOut) *keyOut = key;
+        if (modsOut) *modsOut = mods;
+        return a;
+    }
+    // Only punctuation: letters and digits are the keycode's own (and a Latin-letter fallback is SDL's job).
+    auto punctuation = [](SDL_Keycode k) { return k > 32 && k < 127 && !std::isalnum(int(k)); };
+    const SDL_Keymod noShift = SDL_Keymod(mods & ~SDL_KMOD_SHIFT);
+    std::vector<SDL_Keymod> tries{mods};
+    if (noShift != mods) tries.push_back(noShift);
+    std::vector<SDL_Keycode> candidates;
+    if (typed != key && punctuation(typed)) candidates.push_back(typed); // the character the key types with these modifiers
+    // The key's own character without Shift: a layout that types '/' on the key whose Shift level is '\\' (Canadian Multilingual Standard's
+    // top-left key) reports the shifted '\\' on some systems, while the shortcut's Ctrl+Shift+/ means that key held with Shift.
+    // Only for chords with Ctrl, Alt or Cmd held: a plain key (German u-umlaut, the Nordic a-ring, a Cyrillic letter over '[') keeps its own meaning.
+    const bool chord = (mods & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) != 0;
+    if (chord && unshifted != key && unshifted != typed && punctuation(unshifted)) candidates.push_back(unshifted);
+    // The physical key last: a layout switched under the fingers (Windows' Ctrl+Shift swaps the input language) or one whose key types
+    // a letter of its own there ('.' or a Cyrillic letter on the key that is '/' on a US keyboard) still means the key's US character.
+    // Never for a key that types a Latin letter or digit: an AZERTY 'a' is not the 'q' under it.
+    const bool latin = key < 128 && std::isalnum(int(key));
+    if (chord && !latin && physical != key && physical != typed && punctuation(physical)) candidates.push_back(physical);
+    for (const SDL_Keycode c : candidates)
+        for (const SDL_Keymod m : tries) {
+            if (const Action* a = actionForKey(c, m)) {
+                if (keyOut) *keyOut = c;
+                if (modsOut) *modsOut = m;
+                return a;
+            }
+        }
+    return nullptr;
+}
+
 int brushSizeStep(const Action* a) {
     if (!a) return 0;
     if (a->id == "brush.size_down" || a->id == "brush.size_down_fine") return -1;
@@ -405,9 +496,14 @@ bool ActionRegistry::handleKey(SDL_Keycode key, SDL_Keymod mods, bool repeat) {
         }
         flushPending(); // not the second key (or too late): the first key alone, then this key as usual
     }
-    if (isSequenceStart(chord) || isSequenceEnd(chord)) { // (the ending key waits for a key that begins it, pressed with it)
-        const Action* alone = actionForKey(key, mods);
-        pending_ = {true, chord, true, clock_ + double(window_), alone && alone->run ? alone->id : std::string()};
+    // A key waits for its partner (either one first, so the ending key waits too) only when that costs nothing or is
+    // wanted: a key with no action of its own (waiting delays nothing), or one that is part of a two-key shortcut
+    // while Two-key shortcuts is on. With the switch off, every key with an action of its own runs at once; a key no
+    // two-key shortcut uses never waits.
+    const Action* alone = actionForKey(key, mods);
+    const bool hasAlone = alone && alone->run;
+    if (hasAlone ? (twoKey_ && (isSequenceStart(chord) || isSequenceEnd(chord))) : (isSequenceStart(chord) || isSequenceEnd(chord))) {
+        pending_ = {true, chord, true, clock_ + double(window_), hasAlone ? alone->id : std::string()};
         return true;
     }
     return runAction(actionForKey(key, mods));

@@ -10,14 +10,17 @@
 // line): Resample sets its point count exactly, Fit makes a smooth curve of few points from it, Curve from edges makes
 // one from selected edges of a model, and Tube from curve makes it a tube. A curve is smooth through its points,
 // or `straight` (a polyline: straight spans, sharp corners); the toggle keeps the points, so a polyline drawn point by
-// point becomes a smooth curve and back. A Tube Part keeps its curve in Mesh::tube and its triangles are
+// point becomes a smooth curve and back. A point can also be Sharp on its own (TubePoint::sharp, the tube_corner command): the
+// curve is smooth up to it and leaves it in a new direction, and the tube is mitred there (no pinch, no twist). A Tube Part keeps its curve in Mesh::tube and its triangles are
 // made from it, so the points can be moved and resized until Bake makes it a plain, sculptable mesh. Merged into
 // the active Part instead, the tube is swept with even edge lengths (rings with as many sides as their size
-// needs), which suits dynamic topology. Subtract carves the tube out of the active Part instead. Every change is one undo step.
+// needs), which suits dynamic topology. Subtract carves the tube out of the active Part instead; Cut with tube keeps it a Tube Part
+// that is a Boolean Subtract cutter of another Part, so editing its points edits the cut. Every change is one undo step.
 #pragma once
 
 #include "core/Json.h"
 #include "core/Mesh.h"
+#include "core/RepeatLink.h"
 
 #include <string>
 #include <vector>
@@ -55,8 +58,22 @@ std::vector<TubePoint> tubeFromStroke(const std::vector<TubePoint>& samples, flo
 // (at least 2), or earlier when the next would change it by more than `tolerance` radii (0 = no limit).
 std::vector<TubePoint> tubeSimplify(const std::vector<TubePoint>& points, float keep, float tolerance = 0.0f);
 
+// The Bezier handles point `i` of the smooth curve through `points` has, as offsets from it: the dragged ones, else the
+// curve's own (the span to the next point is the cubic with control points p + out and q + q's in). Zero past an open
+// curve's ends. False when `i` is no point.
+bool tubeHandles(const std::vector<TubePoint>& points, int i, glm::vec3& in, glm::vec3& out);
+// Drags one handle of point `i` to the offset `to` (`outSide`: the handle towards the next point). The point's handles
+// become its own; the opposite one turns to stay in line (keeping its length) unless the point is Sharp. A closed
+// curve's join is one point in two places (the first and the last): both follow. False when `i` has no such handle.
+bool tubeSetHandle(std::vector<TubePoint>& points, int i, bool outSide, const glm::vec3& to);
+// Gives the points `indices` the curve's own tangents again (both places of a closed curve's join).
+void tubeAutoHandles(std::vector<TubePoint>& points, const std::vector<int>& indices);
+
 // Exactly `count` (2..kTubeMaxPoints) points evenly spaced along the curve through `points` (smooth, or `straight`
 // spans), radii blended between them; the first and last stay as they were. Empty for fewer than two distinct points.
+// A smooth curve keeps its shape: when the points' own tangents would stray from it by more than kTubeResampleDrift of its
+// length (or it had dragged handles), the new points get handles along the old curve.
+constexpr float kTubeResampleDrift = 0.002f;
 std::vector<TubePoint> tubeResample(const std::vector<TubePoint>& points, size_t count, bool straight = false);
 
 // Fit: the fewest of `points` whose smooth curve stays within `tolerance` (scene units) of the line through all of
@@ -88,6 +105,10 @@ struct TubeSample {
     glm::vec3 position{0.0f};
     float radius = 0.0f;
     glm::vec3 tangent{0.0f, 0.0f, 1.0f};
+    // A sharp point's ring is the mitre of the two spans: its tangent is the bisector and the ring is stretched by `miter`
+    // (1 / cos of half the turn) along `miterDir` (the unit direction in its plane that the turn bends towards); 1: none.
+    float miter = 1.0f;
+    glm::vec3 miterDir{0.0f};
 };
 // The centre line rings are placed on: at most `edge` apart along it and closer where it turns (about 10 degrees
 // between rings), from the first point to the last. A `straight` shape's spans are straight lines (a ring sits on
@@ -98,10 +119,19 @@ std::vector<TubeSample> tubeCenterline(const TubeShape& shape, float edge);
 // twisting (rotation-minimizing frames). The first normal is `up` at right angles to the tangent (0: any).
 std::vector<glm::vec3> tubeFrames(const std::vector<TubeSample>& line, const glm::vec3& up = glm::vec3(0.0f));
 
+// Twist, Spin and Spread for the whole tube, its two ends or each point: the values move over so the tube keeps its look.
+void tubeSetAlong(TubeShape& shape, TubeShape::Along along);
+
 // The tube as a plain mesh (no Mesh::tube): watertight, face groups as above. `uniform`: every edge near the edge
 // length (triangles; rings get as many sides as their radius needs) for dynamic topology; else rings with the
 // same number of sides, in quads. `edge` <= 0: tubeEdgeLength(shape). Empty when the shape is invalid.
 Mesh tubeSweep(const TubeShape& shape, bool uniform = false, float edge = 0.0f, size_t budget = kTubeMaxTriangles);
+// Low-poly quads: the tube as `rings` bands of `segments` quads (rings x segments quads in all, every face a quad), the rings
+// evenly spaced by length with the cross-section, Turn, Twist and taper of the shape, one Face group per band (1..rings; a
+// mirror copy continues after them). Ends open (a closed loop wraps round: a torus), so it is manifold apart from the two end
+// loops, and it moves and sculpts with the gizmo like any mesh. Empty for an invalid shape or a curve.
+constexpr int kTubeQuadRingsMin = 1, kTubeQuadRingsMax = 256, kTubeQuadSegmentsMin = 3, kTubeQuadSegmentsMax = 64;
+Mesh tubeBakeQuads(const TubeShape& shape, int rings, int segments);
 // The mesh a Tube Part shows: tubeSweep in quads, carrying `shape` in Mesh::tube. `maxTriangles` > 0: a coarser
 // sweep when the full one would have more (the live preview while a point is dragged: 60 fps on the floor tier).
 Mesh tubeMesh(const TubeShape& shape, size_t maxTriangles = 0);
@@ -131,6 +161,11 @@ constexpr size_t kTubeSubtractMaxTriangles = 600000;
 constexpr size_t kTubeCarvePreviewTriangles = 100000;
 bool tubeCarveMesh(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error);
 CommandResult tubeSubtract(Document& doc, const TubeShape& shape, int* edited = nullptr);
+// Cut with tube: the active Tube Part becomes a Boolean Subtract cutter (core/PartBoolean.h) of the Part `target` (-1: the shown Part the tube reaches most). The target takes part as the base (Add) unless it already has a Boolean, the
+// tube goes right below it in the list, and from then on the view shows the target with the tube carved out, following every edit of
+// the tube's points, radii, profile or place (the tube stays a Tube Part; Make Boolean Mesh keeps the result). Not an undo step
+// (a Part's Boolean isn't one). Refused for a curve and a tube that isn't closed.
+CommandResult tubeCut(Document& doc, int target = -1);
 // True when `mesh` is still the tube its Mesh::tube sweeps (not moved, sculpted or otherwise changed since): a
 // tube is only re-swept from its points then, so nothing done to it afterwards is lost silently.
 bool tubeMatchesMesh(const Mesh& mesh);
@@ -144,13 +179,32 @@ bool tubeClosestSurface(Document& doc, const glm::vec3& p, float maxDistance, gl
 // below it (0: on it, as a curve lies; 0.5: half sunk, as a drawn tube lies). One undo step. `moved`: how many moved.
 CommandResult tubeSnapPoints(Document& doc, const std::vector<int>& indices, float sink, int* moved = nullptr);
 
+// The closest point to `world` on the visible surface of the Parts but those in `skip` (indices), in the scene, with the
+// surface normal there; false when there is none within `maxDistance` (<= 0: any distance). tubeClosestSurface is this for
+// the active Part's point, skipping the active Part. `boxes`: every Part's bounds (by index), when many points are looked up
+// on a big Part (its bounds take a pass over every vertex).
+bool surfaceClosestWorld(const Document& doc, const glm::vec3& world, float maxDistance, const std::vector<int>& skip, glm::vec3& atWorld, glm::vec3& normalWorld,
+                         const std::vector<AABB>* boxes = nullptr);
+
 // Repeats the Part `source` along the active Tube or Curve Part's curve as a new Part (one undo step): its longest side
-// lies along the curve, each copy turned `turn` degrees more than the one before about the curve (90: chain links).
+// lies along the curve, each copy turned `spec.turn` degrees more than the one before about the curve (90: chain links).
 // `spacing`: how far apart the copies' centres are, in lengths of the piece (1: end to end, 0.8: overlapping like
-// chain links); adjusted a little so the copies fill the whole curve. `scale`: the size of the copies.
+// chain links); adjusted a little so the copies fill the whole curve. `scale`: the size of the copies, `endScale` the size
+// at the end of the curve (a taper), `followRadius` sizes them with the curve's point radii too; `twist` turns them in over
+// the whole curve; `surface` (0..1) leans the piece's thinnest side towards the surface normal under each copy, so stitches
+// lie flat and rivets stand up (the Part's own place and curve tangent keep the rest). `live`: the new Part keeps a link
+// (Part::repeat) and tubeRepeatRefresh lays it again whenever the curve, the piece or the surface changes.
 constexpr float kRepeatSpacingMin = 0.1f, kRepeatSpacingMax = 4.0f;
 constexpr size_t kRepeatMaxCopies = 5000, kRepeatMaxTriangles = 4000000;
+CommandResult tubeRepeat(Document& doc, int source, const RepeatSpec& spec, bool live, int* made = nullptr);
 CommandResult tubeRepeat(Document& doc, int source, float spacing, float turn, float scale, int* made = nullptr);
+// Lays again every Part whose link's inputs changed since it was laid (cheap when none did: a hash of the curve, the piece and
+// the settings). A Part sculpted or edited since loses its link (`message` says so). Not an undo step: the copies are
+// derived from the curve (undo the curve and they follow). Returns how many were laid.
+int tubeRepeatRefresh(Document& doc, std::string* message = nullptr);
+// New settings for the Repeat Part `part` (an index), laid again at once; Stop ends the link and keeps the copies.
+CommandResult tubeRepeatSet(Document& doc, int part, const RepeatSpec& spec);
+CommandResult tubeRepeatStop(Document& doc, int part);
 
 // "x,y,z,radius" per point, a flat array, plus the options; FromJson gives an empty shape for a bad one.
 Json tubeToJson(const TubeShape& shape);
@@ -160,8 +214,8 @@ TubeShape tubeFromJson(const Json& json);
 bool parseTubePoints(const std::string& text, float radius, std::vector<TubePoint>& out, std::string& error);
 
 // tube_new (curve=true: a Curve Part), tube_list, tube_set_point, tube_insert_point, tube_add_point, tube_delete_point,
-// tube_set (straight=true: a polyline), tube_snap_points, tube_simplify, tube_resample, tube_fit, tube_from_curve, tube_bake,
-// tube_repeat, curve_from_edges.
+// tube_set (straight=true: a polyline), tube_corner (points sharp or smooth), tube_snap_points, tube_simplify, tube_resample, tube_fit, tube_from_curve, tube_bake (low_poly: quads), tube_cut,
+// tube_repeat, tube_repeat_set, tube_repeat_stop, curve_from_edges.
 void registerTubeCommands(CommandRegistry& registry);
 
 } // namespace sf

@@ -1,0 +1,31 @@
+# cold
+# Back to my layout puts the Benches back too: a Bench switched or used inside the 2027 preview (calm layout: left rail and brush row
+# folded) keeps neither the folds nor the other Bench's arrangement afterwards, and the Bench that was active before is active again.
+run new_head
+ui_scale 100
+wait_idle 10
+run bench name=paint
+run bench name=sculpt
+wait_idle 10
+expect_value shelves_hidden == 0
+expect_value bench_active_index == 0
+run ui_2027 on=true light=false
+wait_idle 30
+expect_value shelves_hidden == 10
+run bench name=paint
+wait_idle 10
+run bench name=topology
+wait_idle 10
+expect_value shelves_hidden == 10
+run bench name=paint
+wait_idle 10
+expect_value paint_mode == 1
+run ui_2027 on=false
+wait_idle 30
+expect_value preview2027 == 0
+expect_value bench_active_index == 0
+expect_value paint_mode == 0
+expect_value shelves_hidden == 0
+run bench name=paint
+wait_idle 10
+expect_value shelves_hidden == 0

@@ -1,0 +1,78 @@
+# cold
+# The first-run cards on a phone (owner 12-07, input: "membership card, What's New and the appeal card must fit the screen with their
+# dismiss controls reachable"). touch_display fakes the touch layout; at 390x844, 360x780 and 844x390 each card is a sheet (PhoneSheet.h):
+# every control it files (ui::DismissHit, NoteDismiss...) is whole inside the window and at least 44 px, one finger tap on its
+# dismiss button puts it away. CMake runs this at those three sizes. CMake sets SF_HW_PROFILE_IN_TESTS=1, SF_NO_CALIBRATION=1 and
+# SF_HW_SIMULATE=high: the tier card shows at once.
+run ui_look look=classic layout=classic
+touch_display 390 844 100
+run new_sphere subdivisions=3
+wait 0.5
+
+# 1. "Tuned for your machine".
+expect_value tier_card == 1
+expect_value dismiss_min_px >= 44
+expect_value dismiss_outside_px == 0
+shot tier-card
+touch_tap "Got it"
+wait 0.3
+expect_value tier_card == 0
+
+# 2. The membership card: the X, the buttons, Not now.
+support_card first_run
+wait 0.8
+expect_value support_card_open == 1
+expect_value dismiss_controls >= 4
+expect_value dismiss_min_px >= 44
+expect_value dismiss_outside_px == 0
+shot membership
+touch_tap "Not now##card.later"
+wait 0.5
+expect_value support_card_open == 0
+
+# 3. What's New: the X, the footer's Close.
+action help.whats_new
+wait 0.8
+expect_value whats_new_open == 1
+expect_value dismiss_controls >= 2
+expect_value dismiss_min_px >= 44
+expect_value dismiss_outside_px == 0
+shot whats-new
+touch_tap "Close##whats_new"
+wait 0.5
+expect_value whats_new_open == 0
+
+# 4. The launch appeal: the X and the two buttons, Maybe later.
+launch_appeal start starts=3
+wait_value launch_appeal_open == 1 20
+wait 0.5
+expect_value dismiss_controls >= 3
+expect_value dismiss_min_px >= 44
+expect_value dismiss_outside_px == 0
+shot launch-appeal
+touch_tap "Maybe later##launch_appeal.later"
+wait 0.5
+expect_value launch_appeal_open == 0
+
+# 5. The small appeal card at the bottom: Become a member and Not now.
+member_card appeal starts=2
+wait_idle
+wait 0.4
+expect_value appeal_open == 1
+expect_value dismiss_min_px >= 44
+expect_value dismiss_outside_px == 0
+shot appeal-card
+touch_tap "Not now##appeal.not_now"
+wait 0.3
+expect_value appeal_open == 0
+
+# 6. The welcome window's X.
+key f3
+type "##Command palette" "welcome"
+key enter
+wait_idle 10
+expect_value welcome_open == 1
+expect_value dismiss_min_px >= 44
+shot welcome
+touch_tap_welcome_x -16 12
+expect_value welcome_open == 0

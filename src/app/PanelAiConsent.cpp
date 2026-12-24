@@ -14,6 +14,7 @@
 
 #include <cstdio>
 #include <thread>
+#include <utility>
 
 namespace sf {
 
@@ -41,12 +42,19 @@ void hint(const char* text) {
 
 } // namespace
 
+std::string App::sendPayerText(const ai::SendTarget& t) {
+    if (t.price.empty()) return tr(t.payer.c_str());
+    char line[200];
+    std::snprintf(line, sizeof line, tr("You: %s a generation (list price), billed to your %s key"), t.price.c_str(), t.label.c_str());
+    return line;
+}
+
 bool App::askToSend(const ai::SendTarget& target, SendPanel panel, std::function<void()> retry) {
     std::string why;
     // Allowed, or a studio's "no" (the request itself says so, nothing is sent): go on.
     if (ai::checkSendAllowed(aiSettings_, target, why) || why.rfind(ai::kSendNotAllowed, 0) != 0) return true;
     const bool fresh = !sendNotice_ || sendNotice_->target.id != target.id || sendNotice_->panel != panel;
-    sendNotice_ = SendNotice{target, panel, std::move(retry)};
+    sendNotice_ = SendNotice{target, panel, std::move(retry), fresh ? 3 : sendNotice_->scrollFrames};
     if (fresh && !localProbe_.valid()) { // is there a model on this computer to offer instead?
         localFound_.clear();
         localProbed_ = uiConfigDeterministic_; // (UI tests: never probe, whatever runs on the test machine)
@@ -82,6 +90,7 @@ void App::drawSendNotice(SendPanel panel) {
     }
     if (!sendNotice_ || sendNotice_->panel != panel) return;
     const ai::SendTarget& t = sendNotice_->target;
+    bool scrollTo = false;
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_Border, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
     if (ImGui::BeginChild("##send.notice", ImVec2(-1, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
@@ -98,19 +107,20 @@ void App::drawSendNotice(SendPanel panel) {
             };
             row("What", tr(t.what.c_str()));
             row("To", t.host);
-            row("Pays", tr(t.payer.c_str()));
+            row("Pays", sendPayerText(t));
             ImGui::EndTable();
         }
-        hint(tr("Your sculpt stays on this computer. Asked once per service; Preferences > AI can revoke it."));
-        const float w = (ImGui::GetContentRegionAvail().x - 2 * ImGui::GetStyle().ItemSpacing.x) / 3.0f;
+        // The one yes: full width, first. It is remembered for this service (Preferences > AI revokes it) and goes on at once.
+        const float w = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2.0f;
         bool close = false;
         std::function<void()> retry;
-        if (ImGui::Button(tr("Allow##send"), ImVec2(w, 0))) {
+        if (ui::AccentButton(tr(panel == SendPanel::Generate3D ? "Allow and generate##send" : "Allow and create##send"),
+                              ImVec2(-1, 0))) {
             rememberSend(t.id, true);
             retry = sendNotice_->retry;
             close = true;
+            status_ = t.label + " allowed (Preferences > AI to revoke)";
         }
-        ImGui::SameLine();
         const bool found = !localFound_.empty();
         ImGui::BeginDisabled(!localProbed_);
         if (ImGui::Button(found ? tr("Use local instead##send") : tr("Set up local##send"), ImVec2(w, 0))) {
@@ -149,11 +159,16 @@ void App::drawSendNotice(SendPanel panel) {
             close = true;
             status_ = "Nothing was sent";
         }
+        char once[160];
+        std::snprintf(once, sizeof once, tr("Asked once for %s. Preferences > AI can revoke it."), t.label.c_str());
+        hint(once);
+        scrollTo = sendNotice_ && sendNotice_->scrollFrames > 0 && sendNotice_->scrollFrames--;
         if (close) sendNotice_.reset();
         if (retry) retry();
     }
     ImGui::EndChild();
     ImGui::PopStyleColor();
+    if (scrollTo) ImGui::SetScrollHereY(1.0f); // (the panel, not the notice: its buttons come into view)
 }
 
 void App::drawAiSendPrefs() {
@@ -181,7 +196,12 @@ void App::drawAiSendPrefs() {
         if (remembered && ImGui::SmallButton(tr("Revoke"))) {
             rememberSend(t.id, false);
             status_ = t.label + " will ask again before anything is sent";
+        } else if (!remembered && !forbidden && !ai::policyPreAllowed(t) && ImGui::SmallButton(tr("Allow##prefs.send"))) {
+            rememberSend(t.id, true);
+            status_ = t.label + " allowed: Generate 3D and AI tools send to it without asking";
         }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) && !t.host.empty())
+            ImGui::SetTooltip(tr("Sends to %s. %s"), t.host.c_str(), sendPayerText(t).c_str());
         ImGui::PopID();
     }
     ImGui::EndTable();

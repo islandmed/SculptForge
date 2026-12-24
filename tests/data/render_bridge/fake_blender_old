@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+# SculptForge - open source digital sculpting
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The same stand-in, saying it is Blender 3.4.1 (older than the 3.6 floor): the version check refuses it."""
+import os
+import runpy
+import sys
+
+runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_blender"), init_globals={"FAKE_VERSION": "3.4.1"},
+               run_name="__main__")

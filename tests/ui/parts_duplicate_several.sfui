@@ -1,0 +1,43 @@
+# Duplicate Part for several Parts and for a folder: Ctrl+click Parts in the list to tick them, Duplicate copies them all
+# with the active one, each right below its source; a folder's right-click menu copies the folder and its Parts.
+run new_sphere subdivisions=3 ; part_rename to=Head
+run part_append type=sphere ; part_rename to=EyeL
+run part_append type=sphere ; part_rename to=EyeR
+run part_append type=cube ; part_rename to=Hat
+expect_value parts == 4
+
+# Head is active after the click; Ctrl+click EyeR and Hat tick them: three copies.
+click "Parts/Head"
+hold ctrl
+click "Parts/EyeR"
+click "Parts/Hat"
+hold none
+expect_value active_part == 0
+click "Parts/Duplicate"
+expect_value parts == 7
+expect "Parts/Head.01"
+expect "Parts/EyeR.01"
+expect "Parts/Hat.01"
+expect_not "Parts/EyeL.01"
+expect_status Duplicated 3 Parts
+shot several-duplicated
+
+# A plain click puts the ticks away: one Part again.
+click "Parts/EyeL"
+click "Parts/Duplicate"
+expect_value parts == 8
+expect "Parts/EyeL.01"
+expect_status Duplicated as EyeL.01
+
+# A folder: its Parts, in a new folder named after it.
+click "Parts/EyeL"
+click "Parts/###part_folder_new"
+type "Parts/##rename folder" Eyes
+key enter
+expect "Parts/Eyes##folder"
+right_click "Parts/Eyes##folder"
+click "Duplicate folder"
+expect_value parts == 9
+expect "Parts/Eyes 2##folder"
+expect "Parts/EyeL.02"
+shot folder-duplicated

@@ -1,0 +1,31 @@
+# The scale balls' modifiers with the pen (artist-qa 12-19): Ctrl+pen-drag on the Y ball clips the top as the mouse does (the
+# plane follows the press-relative drag), and an undo puts it back. Pen points are on the model's box as it was at the press.
+# (Default window size only: the ball's place on the model's box depends on the window.)
+run new_sphere subdivisions=5
+key f
+wait 0.8
+key e
+wait 0.2
+pen_hover 0.5 0.4057 0.15
+wait 0.1
+expect_value gizmo_hover == 13
+hold ctrl
+pen_press 0.5 0.4057 0.5
+pen_sample 0.5 0.4107 0.5
+pen_sample 0.5 0.4157 0.5
+pen_sample 0.5 0.4207 0.5
+pen_sample 0.5 0.4257 0.5
+pen_sample 0.5 0.4307 0.5
+pen_sample 0.5 0.4357 0.5
+pen_sample 0.5 0.4407 0.5
+pen_sample 0.5 0.4457 0.5
+pen_lift
+pen_out
+hold none
+wait_idle 10
+expect_status Gizmo Clip
+expect_value part_max_y < 0.9
+expect_value part_max_y > 0.1
+expect_value part_min_y < -0.999
+key ctrl+z
+expect_value part_max_y > 0.999

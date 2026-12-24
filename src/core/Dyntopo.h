@@ -104,6 +104,7 @@ struct TopologyUndo {
 
 struct DyntopoStats {
     size_t splits = 0, collapses = 0, flips = 0;
+    size_t necksCut = 0;  // tiny rings (a neck thinned to nothing) cut out and capped by cutNecks
     size_t dissolved = 0; // vertices merged away by dissolvePass (hair-thin strands; 0 on any mesh without needles)
     size_t collapseTries = 0; // collapse candidates looked at (most can fail: features, link condition)
     size_t maxRegion = 0, maxOps = 0; // the most triangles one remesh looked at, and the most operations it did
@@ -130,6 +131,9 @@ public:
     // stay bit for bit), so detail finer than the target is never coarsened and nothing is moved: only the stretched part of
     // the surface under the brush changes.
     bool refineOnly = false;
+    // Refine only: edges shorter than this are collapsed as well (0: none but a squashed sliver's). Tendril's refine pass sets it
+    // (Sculptor::refineTendril), so the material its tip squeezes is coarsened back where the pull bunched it, and nowhere else.
+    float refineCollapse = 0.0f;
     // Remeshes within `radius` of `center` and of its symmetric copies (`mirrors` as Sculptor::copies makes them:
     // mirror images and radial turns, the identity first) towards edges of `edgeLength`. Returns false when
     // nothing changed.
@@ -174,7 +178,15 @@ public:
     static constexpr float kFoldDot = 0.2f;
     // Most triangles around one vertex that a split or a collapse may make (a regular surface has 6): past it, the operation waits.
     static constexpr size_t kMaxValence = 16;
-    // Test-only hook: the names of guards to run without (split, needle, edge, valence), so a test
+    // Most triangles a collapse may join at one vertex: twice that, so two mid-valence neighbours (11 or 12 each) can merge into 18-20
+    // where a knot of them comes apart. Still a few dozen, not the thousands #244's hub walked every dab (head trajectories: max fan 15).
+    static constexpr size_t kMaxCollapseValence = 2 * kMaxValence;
+    // Sharp edges are kept: no curved midpoint at or beside one. A sharp edge is where a face is more than 40
+    // degrees off the vertex normal (a box edge is 45, an icosahedron's vertex 37). Off for Tendril: it pulls a thin round horn,
+    // whose few sides look like sharp edges and must be curved round.
+    bool keepSharp = true;
+    static constexpr float kSharpCos = 0.766f;
+    // Test-only hook: the names of guards to run without (split, needle, edge, valence, crease), so a test
     // can measure each one's effect on its own (tests/test_dyn_fold_needle.cpp reads SF_DYN_GUARDS_OFF into it). Empty in the app.
     static void disableGuardsForTests(std::string names);
     static bool guardOff(const char* name);
@@ -226,9 +238,12 @@ private:
     void ring(uint32_t v, std::vector<uint32_t>& out) const;
     bool locked(uint32_t v) const;
     bool planeVertex(uint32_t v) const;
+    // Every face around v (slivers aside) is within acos(cosine) of `normal`.
+    bool facesWithin(uint32_t v, const glm::vec3& normal, float cosine) const;
     bool featureEdge(uint32_t a, uint32_t b) const;
     int featureEdges(uint32_t v, uint32_t* other) const;
     bool boundaryVertex(uint32_t v) const;
+    int fanValence(uint32_t v, bool* boundary) const; // ring(v)'s size without building it (-1: a fan past 32 triangles)
     float len2(uint32_t a, uint32_t b) const;
     bool inside(uint32_t a, uint32_t b, bool mirrored = false) const;
     // An edge to remesh: under the brush, or under a mirror image of it with no image on the brush's side (an
@@ -239,6 +254,11 @@ private:
     uint32_t mirrorOf(size_t mirror, uint32_t v) const;
     void setMirror(size_t mirror, uint32_t v, uint32_t w);
     void matchMirrors(const std::vector<uint32_t>& verts);
+    static uint64_t gridKey(const glm::ivec3& cell);
+    size_t gridSlot(uint64_t key) const;
+    uint32_t nearestListed(const glm::vec3& p) const;
+    uint32_t resolveMirror(size_t mirror, uint32_t v) const;
+    void forgetMirror(size_t mirror, uint32_t v);
     void orbit(uint32_t a, uint32_t b, std::vector<std::pair<uint32_t, uint32_t>>& out) const;
     bool orbitSharesTriangle(const std::vector<std::pair<uint32_t, uint32_t>>& edges) const;
     // Operations.
@@ -252,6 +272,7 @@ private:
     // Smooth only (dissolveNeedles): a vertex all of whose triangles are needles (a hair-thin strand) is merged onto a
     // neighbour, a strand at a time from its end, until nothing of it is left.
     void dissolvePass();
+    void cutNecks(); // (dissolvePass's first step: a neck thinned to nothing is cut and both ends are capped)
     bool needleTriangle(uint32_t t) const;
     void collapse(uint32_t keep, uint32_t drop, const glm::vec3& p);
     void flipPass();
@@ -281,7 +302,14 @@ private:
     std::vector<MirrorMap> mirrorMaps_;
     uint32_t mirrorStamp_ = 0;
     std::vector<uint64_t> gridKeys_; // matchMirrors' search grid
+    std::vector<uint32_t> lockStamp_; // flipPass: locked() per vertex, (epoch << 1) | locked
+    uint32_t lockEpoch_ = 0;
+    std::vector<uint32_t> matchSlot_; // matchMirrors: each listed vertex's place in its list (valid for the listed ones only)
     std::vector<uint32_t> gridHead_, gridNext_;
+    std::vector<glm::vec3> gridPos_; // matchMirrors: the listed vertices' positions, in list order
+    float gridCell_ = 1.0f;
+    size_t listed_ = 0;                  // matchMirrors: how many vertices it listed
+    std::vector<uint8_t> lazyMirror_;    // per mirror: pairs worked out on first use (resolveMirror)
     std::vector<uint32_t> seen_, regionVerts_; // gatherRegion: vertices listed this remesh (seen_ == mirrorStamp_)
     std::vector<float> capDist_;
     bool cut_ = false; // the current remesh's region was cut (limitRegion)

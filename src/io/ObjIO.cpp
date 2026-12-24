@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -47,7 +48,7 @@ struct ObjObject {
     std::vector<uint32_t> quads;           // first triangle of each quad face (the second one follows it)
     std::vector<glm::vec2> uvs;            // per triangle corner (when any face has `vt` indices)
     bool hasUvs = false;
-    std::vector<std::string> groupNames;   // `g` names in order of first use ("" = before any `g`)
+    std::vector<std::string> groupNames;   // group keys in order of first use ("" = no `g`, no `usemtl`; "\x01name" = a `usemtl` zone)
     std::map<std::string, uint32_t> groupIndex;
     std::string pendingGroup;  // the last `g`, registered by its first face (unused names don't count)
     uint32_t currentGroup = ~0u;
@@ -89,6 +90,8 @@ bool parseObj(const std::string& path, bool splitObjects, std::vector<MeshObject
     const char* end = p + data.size();
     size_t lineNo = 0;
 
+    std::string material; // the last `usemtl` (it carries across `o` objects, as in OBJ)
+    // A face's group: its `g` when it has one (that wins), else its `usemtl` material zone, else the unnamed group.
     auto groupFor = [](ObjObject& o, const std::string& name) {
         auto [it, inserted] = o.groupIndex.try_emplace(name, uint32_t(o.groupNames.size()));
         if (inserted) o.groupNames.push_back(name);
@@ -175,7 +178,8 @@ bool parseObj(const std::string& path, bool splitObjects, std::vector<MeshObject
                 polyUv.push_back(uv);
             }
             ObjObject& o = objects.back();
-            if (poly.size() >= 3 && o.currentGroup == ~0u) groupFor(o, o.pendingGroup);
+            if (poly.size() >= 3 && o.currentGroup == ~0u)
+                groupFor(o, !o.pendingGroup.empty() || material.empty() ? o.pendingGroup : "\x01" + material);
             if (poly.size() == 4) o.quads.push_back(uint32_t(o.triangles.size())); // n-gons are fanned unpaired
             const bool faceUvs = poly.size() >= 3 && std::all_of(polyUv.begin(), polyUv.end(), [](int64_t i) { return i >= 0; });
             if (faceUvs && !o.hasUvs) {
@@ -190,6 +194,10 @@ bool parseObj(const std::string& path, bool splitObjects, std::vector<MeshObject
             }
         } else if (isStatement(s, 'g')) {
             objects.back().pendingGroup = statementName(s);
+            objects.back().currentGroup = ~0u;
+        } else if (std::strncmp(s, "usemtl", 6) == 0 && (s[6] == ' ' || s[6] == '\t')) {
+            // A material zone: faces without a `g` of their own become a face group named by it.
+            material = statementName(s + 5);
             objects.back().currentGroup = ~0u;
         } else if (isStatement(s, 'o') && splitObjects) {
             // A new object; an `o` before any faces just names the current one.
