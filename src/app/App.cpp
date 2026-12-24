@@ -4110,6 +4110,8 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     }();
     if (static int dabs = 0; hangAt > 0 && dabView_ && ++dabs == hangAt)
         while (true) std::this_thread::sleep_for(std::chrono::seconds(1));
+    if (dabView_ && testDabHang_.load() > 0 && testDabHang_.fetch_sub(1) == 1)
+        while (testDabHang_.load() == 0) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     // On the solver thread (predictive strokes) the dab sees the view and the brush settings as they were when its
     // batch began (DabSettings), and nothing the main thread changes meanwhile.
     const DabSettings live = dabView_ ? DabSettings() : dabSettings();

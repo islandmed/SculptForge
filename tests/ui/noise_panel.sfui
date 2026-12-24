@@ -59,6 +59,17 @@ shot noise-seamless
 click "Noise/##noise_alpha"
 shot noise-alpha-list
 key escape
+# Through UVs: off without UVs; on an unwrapped Part the same alpha tiles along them and Apply is one step.
+run uv_auto
+wait_value auto_uv_running == 0 120
+click "Noise/Through UVs##noise_uvs"
+wait_value noise_preview == 1 30
+shot noise-through-uvs
+click "Noise/Apply##noise_apply"
+expect_status "Noise moved"
+key ctrl+z
+click "Noise/Preview##noise_preview"
+wait_value noise_preview == 1 30
 # Closing the window drops the preview.
 click "Noise/Make Noise...##noise_open"
 wait_value noise_preview == 0 5
