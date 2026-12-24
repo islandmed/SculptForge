@@ -94,7 +94,9 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
         if (st.keptLoose) what = std::to_string(st.keptLoose) + " loose " + (st.keptLoose == 1 ? "piece" : "pieces");
         if (st.keptOpen)
             what += (what.empty() ? "" : ", ") + std::to_string(st.keptOpen) + " open " + (st.keptOpen == 1 ? "edge" : "edges") + " the model does not have";
-        sym += "; the result is torn in places (" + what + "): try another Target, or Voxel Remesh first";
+        sym += "; the result is torn in places (" + what + "): ";
+        sym += st.lowMemory ? "little memory was free, try a lower Target, or close other apps for a better result"
+                            : "try another Target, or Voxel Remesh first";
     }
     if (st.keptNick) sym += "; the open edge of the result has a small nick: look along the rim, or undo to compare";
     if (st.keptFar) sym += "; a thin part of the sculpt (a tip or a strand) may be missing from the result: undo to compare";
