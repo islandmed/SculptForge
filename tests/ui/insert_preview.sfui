@@ -10,6 +10,7 @@ click "Parts/Append"
 hover "Insert on the model"
 shot insert_preview_menu
 click "Cylinder##insert"
+click "Insert/###This Part"
 
 # Hovering the model: the ghost is up, the Part is as it was.
 mouse_move 0.5 0.5

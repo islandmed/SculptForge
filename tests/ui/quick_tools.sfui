@@ -66,6 +66,7 @@ remember triangles base
 click "Parts/Append"
 hover "Insert on the model"
 click "Cone##insert"
+click "Insert/###This Part"
 stroke 0.8 0.45 0.86 0.45
 expect_status 2 cones (mirrored)
 expect_value triangles > $base

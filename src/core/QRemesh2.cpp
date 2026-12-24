@@ -1284,6 +1284,9 @@ bool remeshPieceV2(const WorkMesh& piece, int axis, double wantQuads, const QRem
         if (!ok && out.why == "proxy overgrown") return false; // (finer densities only grow it more: the legacy method)
         if (ok && quadsManifold(out.mesh.P.size(), out.mesh.quads, out.mesh.tris)) return true;
         if (ok) out.why = "not manifold";
+        // The proxy is capped, so above some hundred thousand quads a finer density has nothing finer to work on: the two
+        // further tries never mended one (2M head with Symmetry, 850k: ~150 of 183 s went there before the legacy method).
+        if (ok && wantQuads > double(kQRemeshOneTryFrom)) break;
     }
     return false;
 }
