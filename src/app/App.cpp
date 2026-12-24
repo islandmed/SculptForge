@@ -455,7 +455,14 @@ bool App::init(const AppOptions& options) {
     runCommand("new_sphere");
     timer.step("new sphere");
     splashCheckpoint();
-    if (!options.openPath.empty()) openPath(options.openPath);
+    if (!options.openPath.empty()) {
+        // (a run that goes on to work with the model, by a script or a measurement, has it loaded before that starts)
+        const bool person = options.script.empty() && options.demo.empty() && options.uiTest.empty() && !options.benchmark &&
+                            options.benchmarkScript.empty() && options.timelapsePath.empty() && options.renderPath.empty() &&
+                            options.measureStroke <= 0.0f && options.measureIdle <= 0.0f && !options.measureKeyNav;
+        if (person) openPathShown(options.openPath);
+        else openPath(options.openPath);
+    }
     if (!options.script.empty()) {
         std::vector<ScriptStatement> statements;
         std::string err;
@@ -938,6 +945,7 @@ int App::runUiTest(int w, int h, int fps) {
         ImGui::LogFinish();
         if (video) demo_->drawOverlay(); // the pointer (and the script's fades), as a demo recording draws them
         ImGui::Render();
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_; // (nothing is swapped here: the rendered frame counts)
         whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
@@ -1180,6 +1188,7 @@ int App::runRecording() {
         liftFieldOverKeyboard(); // (a floating window's field under the on-screen keyboard: SoftKeyboard.h)
         demo_->drawOverlay();
         ImGui::Render();
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_; // (nothing is swapped here: the rendered frame counts)
         whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
@@ -1926,6 +1935,7 @@ int App::run() {
                                                                            SDL_PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER, 0)));
 #endif
         SDL_GL_SwapWindow(window_);
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_;
         presentPacing();
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -4585,6 +4595,37 @@ void App::openFileDialog() {
                            nullptr, false);
 }
 
+void App::openPathShown(const std::string& path) {
+    std::string ext = extensionUtf8(path);
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    static constexpr const char* kModels[] = {".obj", ".ply", ".stl", ".glb", ".gltf", ".fbx", ".usd", ".usda", ".usdz", ".sfproj", ".sculptforge"};
+    const bool model = std::any_of(std::begin(kModels), std::end(kModels), [&](const char* e) { return ext == e; });
+    if (model && !heavyOpen_.empty()) { // one waits for its card: this one comes after it, however small
+        openAfter_.push_back(path);
+        return;
+    }
+    // (150 MB of OBJ reads in a second or two; desktops offer to end a window after about five. SF_HEAVY_OPEN_MB: tests)
+    const char* env = std::getenv("SF_HEAVY_OPEN_MB");
+    const uintmax_t heavy = uintmax_t(env ? std::max(0, std::atoi(env)) : 150) * 1000000u;
+    std::error_code ec;
+    const uintmax_t bytes = model ? std::filesystem::file_size(std::filesystem::path(std::u8string(path.begin(), path.end())), ec) : 0;
+    if (!model || ec || bytes < heavy) {
+        openPath(path);
+        return;
+    }
+    heavyOpen_ = path;
+    char size[32];
+    if (bytes >= 1000000000u) std::snprintf(size, sizeof size, " (%.1f GB)", double(bytes) / 1e9);
+    else if (bytes >= 1000000u) std::snprintf(size, sizeof size, " (%.0f MB)", double(bytes) / 1e6);
+    else std::snprintf(size, sizeof size, " (%.0f KB)", double(bytes) / 1e3);
+    const std::u8string file = std::filesystem::path(std::u8string(path.begin(), path.end())).filename().u8string();
+    heavyOpenName_ = std::string(file.begin(), file.end()) + size;
+    heavyOpenFrames_ = 0;
+    heavyOpenDrawn_ = false;
+    heavyOpenSince_ = SDL_GetTicks();
+    redrawIn(0.0);
+}
+
 // Opens models, brushes or reference images based on the file type.
 void App::openPath(const std::string& path) {
     std::string ext = extensionUtf8(path);
@@ -4686,7 +4727,31 @@ void App::updateFloorHeight() {
     renderSettings_.floorHeight = lowest == std::numeric_limits<float>::max() ? 0.0f : lowest; // (no Part: the origin)
 }
 
+// The very large model openPathShown noted: loaded once its card has been on screen (drawProjectPopups draws it; the frame
+// loops count it once it is out). Then the models asked for meanwhile, in order.
+void App::loadHeavyOpen() {
+    if (!heavyOpen_.empty()) { // its card is on screen (two presented frames: drawProjectPopups and the swap below): load
+        const char* hold = std::getenv("SF_HEAVY_OPEN_FRAMES"); // (tests: the card stays long enough to be looked at)
+        const char* limit = std::getenv("SF_HEAVY_OPEN_MS");
+        // (or 5 s after it was asked for, whatever was presented: a minimized window or a hidden card must not hold the file back)
+        if (heavyOpenFrames_ >= (hold && *hold ? std::atoi(hold) : 2) ||
+            SDL_GetTicks() - heavyOpenSince_ > uint64_t(limit && *limit ? std::atoi(limit) : 5000)) {
+            heavyOpenPresented_ = heavyOpenFrames_;
+            gl::Finish(); // (the card's frame is drawn, not only queued, before the thread stops answering)
+            const std::string path = std::exchange(heavyOpen_, {});
+            openPath(path);
+            while (heavyOpen_.empty() && !openAfter_.empty()) { // (a large one among them gets its own card)
+                const std::string next = openAfter_.front();
+                openAfter_.erase(openAfter_.begin());
+                openPathShown(next);
+            }
+        }
+        redrawIn(0.0);
+    }
+}
+
 void App::processPendingFiles() {
+    loadHeavyOpen();
     pollPackDialogs(); // Install Pack, New Pack's save and a macro's "?" files (PanelPacks.cpp)
     std::vector<PendingFile> files;
     {
@@ -4700,7 +4765,7 @@ void App::processPendingFiles() {
             lastExportFolder_.assign(folder.begin(), folder.end()); // baked maps go beside exports (PanelBake.cpp)
         }
         switch (f.action) {
-        case FileAction::OpenObj: openPath(f.path); break;
+        case FileAction::OpenObj: openPathShown(f.path); break;
         case FileAction::OpenImage: openPath(f.path); break;
         case FileAction::SaveObj: runCommand("save_obj", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
         case FileAction::ExportGlb: runCommand("export_glb", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;

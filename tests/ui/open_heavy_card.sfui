@@ -1,0 +1,70 @@
+# cold
+# A very large model is named on screen before the load holds the window (App::openPathShown; CMakeLists.txt makes this small one
+# "very large" and keeps the card up long enough to look at).
+run new_sphere subdivisions=4
+drop data/artcraft/models/crate.obj
+expect_value heavy_open == 1
+wait_value heavy_open == 1 1
+expect_text "Opening crate.obj ("
+shot opening
+wait_value heavy_open == 0 20
+wait_idle 30
+expect_status Opened crate.obj
+# the card was on the window, frame after frame, before the load began (40 here: CMakeLists.txt)
+expect_value heavy_open_presented == 40
+shot opened
+# and as the app does it, with nothing held: two presented frames, then the load
+env SF_HEAVY_OPEN_FRAMES 2
+run new_plane
+drop data/artcraft/models/crate.obj
+wait_value heavy_open == 0 20
+wait_idle 30
+expect_status Opened crate.obj
+expect_value heavy_open_presented == 2
+# two asked for at once: neither is lost, and a small one does not jump the large one before it (the last asked for is the one left open)
+env SF_HEAVY_OPEN_FRAMES 10
+run new_plane
+drop data/artcraft/models/crate.obj
+env SF_HEAVY_OPEN_MB 1000
+drop data/artcraft/models/lid_off.obj
+expect_value heavy_open == 1
+expect_text "Opening crate.obj ("
+wait_value heavy_open == 0 20
+wait_idle 30
+expect_status Opened lid_off.obj
+expect_value heavy_open_presented == 10
+# and two large ones: a card each, in order
+env SF_HEAVY_OPEN_MB 0
+run new_plane
+drop data/artcraft/models/crate.obj
+drop data/artcraft/models/lid_off.obj
+expect_text "Opening crate.obj ("
+wait_value heavy_open_waiting == 0 20
+expect_text "Opening lid_off.obj ("
+wait_value heavy_open == 0 20
+wait_idle 30
+expect_status Opened lid_off.obj
+# counted once and then not drawn again: the load still begins, by the time limit
+env SF_HEAVY_OPEN_FRAMES 40
+env SF_HEAVY_OPEN_ONCE 1
+env SF_HEAVY_OPEN_MS 1000
+run new_plane
+drop data/artcraft/models/crate.obj
+wait_value heavy_open == 0 30
+wait_idle 30
+expect_status Opened crate.obj
+expect_value heavy_open_presented == 1
+# after a crash the Welcome back card is up: the large model's card does not push it away
+env SF_HEAVY_OPEN_ONCE 0
+env SF_HEAVY_OPEN_FRAMES 10
+env SF_HEAVY_OPEN_MS 600000
+run new_plane
+recovery_card
+wait_idle 10
+expect_value recovery_card_open == 1
+drop data/artcraft/models/crate.obj
+expect_text "Opening crate.obj ("
+shot over-welcome-back
+wait_value heavy_open == 0 30
+wait_idle 30
+expect_value recovery_card_open == 1
