@@ -235,6 +235,35 @@ TEST(part_solo_exit_stays_after_a_mirror_copy) {
     for (const Part& p : doc.parts) CHECK(p.visible);
 }
 
+// Exit brings back only what Solo hid; a Part hidden by hand, before Solo or with its eye after, stays hidden and calls
+// up no Solo label.
+TEST(part_solo_exit_and_hand_hidden_parts) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (int i = 0; i < 3; ++i) CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    auto shown = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.visible ? '1' : '0';
+        return s;
+    };
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 3.0}}).ok); // D hidden before Solo
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(shown() == "1000");
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(shown() == "1110");
+    // Solo A, show B and C by the eye, later hide C: no Solo label, and nothing brings C back.
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 3.0}}).ok);
+    CHECK(shown() == "1111");
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 2.0}}).ok);
+    CHECK(!doc.soloHides());
+    CHECK(shown() == "1101");
+}
+
 TEST(part_solo_follows_the_part_picked) {
     Document doc;
     CommandRegistry reg;

@@ -1377,7 +1377,10 @@ void registerPartCommands(CommandRegistry& reg) {
                  if (i < 0) return notFound(a);
                  Part& s = doc.parts[size_t(i)];
                  const bool show = argBool(a, "visible", !s.visible);
-                 doc.editVisibility(show ? "Show Part" : "Hide Part", [&] { doc.parts[size_t(i)].visible = show; });
+                 doc.editVisibility(show ? "Show Part" : "Hide Part", [&] {
+                     doc.parts[size_t(i)].visible = show;
+                     doc.parts[size_t(i)].shownBeforeSolo = -1; // a hand edit ends Solo's memory
+                 });
                  doc.modified = true;
                  return {true, s.name + (s.visible ? " shown" : " hidden")};
              }});
@@ -1552,6 +1555,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  for (Part& s : doc.parts)
                      if (s.folder == folder.id) {
                          s.visible = show;
+                         s.shownBeforeSolo = -1; // (as the eyes: a hand edit ends Solo's memory)
                          ++n;
                      }
                  if (n == 0) return {false, folder.name + " has no Parts"};
