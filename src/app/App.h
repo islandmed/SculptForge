@@ -3375,6 +3375,8 @@ private:
     bool openPartConfirm_ = false;
     // Split by face groups needs more than one group; counted only when the active mesh changes.
     uint64_t splitGroupsKey_ = ~uint64_t(0);
+    uint64_t splitGroupsKeyNow() const; // (the key of the active mesh's face groups as they are: PanelParts.cpp)
+    uint64_t groupsScanned_ = 0;        // face groups read to answer 'more than one group?' since the start (--ui-test groups_scanned)
     bool splitGroupsPossible_ = false;
     bool splitKeepOriginal_ = false; // Split Hidden / Masked / Unmasked copy instead of move (keep=true)
     // Primitive settings (core/PrimitiveKit.h): the sliders edit this copy of the active primitive's spec, taken again
@@ -4234,8 +4236,10 @@ public:
     struct SizeBounds {
         uint64_t key = ~uint64_t(0);
         AABB part, visible;
+        uint64_t visibleKey = ~uint64_t(0); // `visible` is of this key (worked out only once asked for)
     } sizeBounds_;
-    const SizeBounds& sizeBounds();
+    const SizeBounds& sizeBounds();       // its `part`; for `visible` ask visibleSizeBounds()
+    const AABB& visibleSizeBounds();
     int sizeWalks_ = 0; // boxes measured for it so far (--ui-test size_walks)
     const CommandRegistry& commands() const { return commands_; }
     ImFont* helpTitleFont() const { return fontHelpTitle_ ? fontHelpTitle_ : ImGui::GetFont(); }

@@ -150,6 +150,10 @@ int App::pickPartNear(float x, float y, RayHit* out) {
                       kPartPickTolerance, doc_.activePart, out);
 }
 
+uint64_t App::splitGroupsKeyNow() const {
+    return (uint64_t(doc_.activePartInfo().id) << 40) ^ (doc_.undo.revision() * 0x9E3779B97F4A7C15ull) ^ uint64_t(doc_.mesh.triangleCount());
+}
+
 void App::partClickMove(float x, float y) {
     if (!partClickIsDrag(x - partClickX_, y - partClickY_)) return;
     // A drag, not a click: what an Alt+drag from here does on the active Part
@@ -1085,13 +1089,14 @@ void App::drawPartsContents() {
     if (doc_.mesh.skin) drawSkeletonControls(half);
 
     // More than one face group? Counted only when the active mesh changes.
-    const uint64_t key = (uint64_t(doc_.activePartInfo().id) << 40) ^ (doc_.undo.revision() * 0x9E3779B97F4A7C15ull) ^
-                         uint64_t(doc_.mesh.triangleCount());
+    const uint64_t key = splitGroupsKeyNow();
     if (key != splitGroupsKey_) {
         splitGroupsKey_ = key;
         const auto& g = doc_.mesh.facegroups;
-        splitGroupsPossible_ = g.size() == doc_.mesh.triangleCount() &&
-                               std::any_of(g.begin(), g.end(), [&](uint32_t id) { return id != g.front(); });
+        const auto other = g.size() == doc_.mesh.triangleCount() ? std::find_if(g.begin(), g.end(), [&](uint32_t id) { return id != g.front(); }) : g.end();
+        splitGroupsPossible_ = other != g.end();
+        // (a Part of one group is read to its end)
+        if (g.size() == doc_.mesh.triangleCount()) groupsScanned_ += uint64_t(other - g.begin()) + (other != g.end() ? 1 : 0);
     }
     ImGui::BeginDisabled(!splitGroupsPossible_);
     if (ImGui::Button(tr("Split groups"), ImVec2(half, 0))) runCommand("part_split_groups");
