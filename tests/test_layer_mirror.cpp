@@ -157,7 +157,7 @@ TEST(layer_mirror_leaves_the_rest_alone) {
     hows[2].sym = Symmetry{true, true, false};
     hows[3].sym = Symmetry{false, false, false}, hows[3].sym.radial = 6;
     hows[4] = hows[1], hows[4].viewFalloff = true; // (copiesOverlap says yes to it: no vertex is in both, so each moves as before)
-    for (const BrushType t : {BrushType::Standard, BrushType::Clay, BrushType::ClayBlock, BrushType::Crease, BrushType::Smooth}) hows.emplace_back(), hows.back().type = t;
+    for (const BrushType t : {BrushType::Standard, BrushType::Clay, BrushType::ClayBlock, BrushType::Crease, BrushType::SharpCrease, BrushType::Pinch, BrushType::Flatten, BrushType::Trim, BrushType::Inflate, BrushType::Nudge, BrushType::Smooth}) hows.emplace_back(), hows.back().type = t;
     for (How h : hows) {
         const Result now = after(head, h);
         h.together = false;
