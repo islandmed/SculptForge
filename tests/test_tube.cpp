@@ -1056,9 +1056,9 @@ TEST(tube_braid_invariant_a_plait_goes_over_and_under_in_turn) {
             const BraidLayout lay = plaitLayout(n, spread, R);
             CHECK(lay.radius == radius && lay.orbit > width);
             width = lay.orbit;
-            const int steps = 181; // per pitch (odd and prime: no meeting falls exactly on a sample)
+            const int steps = 181; // per pitch
             const auto at = [&](int strand, int i) {
-                const float turns = (float(i) + 0.5f) / float(steps);
+                const float turns = (float(i) + 0.37f) / float(steps); // (off the half: a meeting at half a pitch would tie)
                 const glm::vec2 q = plaitPoint(n, 2.0f * pi * (turns + float(strand) / float(n)));
                 return vec3(turns * lay.pitch, q.x * lay.orbit, q.y * kPlaitLift * lay.radius);
             };
