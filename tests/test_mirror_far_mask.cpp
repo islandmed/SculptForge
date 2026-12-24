@@ -285,6 +285,7 @@ TEST(mirror_mask_under_one_copy_sizes) {
     const auto key = [](const glm::vec3& v, float sign) { return std::make_tuple(std::lround(double(sign * v.x) * 1e5), std::lround(double(v.y) * 1e5), std::lround(double(v.z) * 1e5)); };
     for (size_t v = 0; v < p0.size(); ++v) at[key(p0[v], 1.0f)] = uint32_t(v);
     for (const BrushType type : {BrushType::Standard, BrushType::Flatten}) {
+        Result lays[3][2]; // ([way][0 masked under the pen's copy, 1 under the other])
         double percent[3] = {}, control[3] = {}; // (control: the same with the pen 0.0001 radii aside: below it nothing can be told)
         size_t pairs = 0;
         for (int way = 0; way < 3; ++way) { // (0 as before, 1 now, 2 the judge)
@@ -306,10 +307,35 @@ TEST(mirror_mask_under_one_copy_sizes) {
                 for (size_t v = 0; v < p0.size(); ++v) o = std::max(o, glm::distance(aside.at[v], here.at[v]));
                 control[way] = std::max(control[way], double(100.0f * o / largest));
             }
+            lays[way][0] = pen, lays[way][1] = other;
         }
         std::printf("FAR MASK SIDES %s: masked under the pen's copy against under the other, %% of the largest move: as before %.3f (control %.3f), now %.3f (%.3f), the judge %.3f (%.3f), %zu pairs\n", brushName(type), percent[0], control[0], percent[1],
                     control[1], percent[2], control[2], pairs);
         CHECK(pairs > p0.size() / 2);
+        // Each side against the judge's lay of the same side: everywhere, and in the strip along the mask's edge. Now never farther from it than before.
+        RayHit hit;
+        CHECK(head.bvh.raycast(head.mesh, glm::vec3(0.25f * kRadius, -0.01f, 5.0f), glm::vec3(0.0f, 0.0f, -1.0f), hit));
+        for (int s = 0; s < 2; ++s) {
+            const glm::vec3 free(s ? hit.position.x : -hit.position.x, hit.position.y, hit.position.z); // (the copy with nothing masked)
+            float largest = 0.0f, off[2][2] = {};
+            size_t strip = 0;
+            for (size_t v = 0; v < p0.size(); ++v) {
+                largest = std::max(largest, glm::distance(lays[2][s].at[v], p0[v]));
+                const bool edge = std::abs(glm::distance(p0[v], free) - 1.1f * kRadius) < 0.1f * kRadius && (p0[v].x > 0.0f) == (s == 0);
+                strip += edge;
+                for (int way = 0; way < 2; ++way) {
+                    const float o = glm::distance(lays[way][s].at[v], lays[2][s].at[v]);
+                    off[way][0] = std::max(off[way][0], o);
+                    if (edge) off[way][1] = std::max(off[way][1], o);
+                }
+            }
+            const double k = 100.0 / double(largest);
+            std::printf("FAR MASK SIDES %s, %s: off the judge's lay, before %.3f %%, now %.3f; in the strip at the mask's edge (%zu vertices) before %.3f, now %.3f; the judge's control %.3f\n", brushName(type),
+                        name(s ? Held::OtherCopyOnly : Held::PenCopyOnly), k * double(off[0][0]), k * double(off[1][0]), strip, k * double(off[0][1]), k * double(off[1][1]), control[2]);
+            CHECK(strip > 100);
+            CHECK(off[1][0] <= off[0][0] + float(control[2] / k));
+            CHECK(off[1][1] <= off[0][1] + float(control[2] / k));
+        }
     }
 }
 
