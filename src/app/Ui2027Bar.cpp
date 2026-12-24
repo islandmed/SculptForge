@@ -514,9 +514,9 @@ void App::drawBar2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                     drawPrimitiveIcon(dl, ImVec2(a.x + (brushTile - icon) * 0.5f, a.y + 8.0f * s), icon, type, theme::u32(theme::text));
                     const std::string name = insertShapeLabel(type);
                     ImFont* lf = fontSmall_ ? fontSmall_ : ImGui::GetFont();
-                    const ImVec2 ts = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, tr(name.c_str()));
+                    const ImVec2 ts = lf->CalcTextSizeA(lf->LegacySize, FLT_MAX, 0.0f, tr(name.c_str()));
                     dl->PushClipRect(ImVec2(a.x + 2.0f * s, a.y), ImVec2(b.x - 2.0f * s, b.y), true);
-                    dl->AddText(lf, lf->FontSize, ImVec2(a.x + std::max(2.0f * s, (brushTile - ts.x) * 0.5f), b.y - lf->FontSize - 3.0f * s),
+                    dl->AddText(lf, lf->LegacySize, ImVec2(a.x + std::max(2.0f * s, (brushTile - ts.x) * 0.5f), b.y - lf->LegacySize - 3.0f * s),
                                 theme::u32(theme::text), tr(name.c_str()));
                     dl->PopClipRect();
                 }
