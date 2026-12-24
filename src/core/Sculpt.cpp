@@ -3877,6 +3877,7 @@ namespace {
 // Towards the brush's edge both come down (by kEdgeNear, kEdgeFar), where Move itself pulls little: the foot of the next
 // finger, near the web, is close by the surface and still not the finger pressed.
 constexpr float kGateSlack = 0.15f, kGateNear = 1.3f, kGateFar = 1.7f, kEdgeNear = 0.2f, kEdgeFar = 0.35f;
+constexpr float kSmoothWay = 1.02f; // (edge paths over kSurfaceEdgeBias against the straight distance, on an even smooth mesh)
 
 // 0 near the press, 1 towards the brush's edge.
 float edgeness(const glm::vec3& v, const glm::vec3& c, float radius) {
@@ -3928,13 +3929,26 @@ void gateFlood(const Mesh& mesh, const glm::vec3& seed, const glm::uvec3& start,
             if (size_t(sc.dist[u] / width) != b) continue; // (since reached a shorter way)
             for (uint32_t w : mesh.neighbors(u)) reach(w, sc.dist[u] + glm::distance(mesh.positions[u], mesh.positions[w]));
         }
+    // Pores and bumps make every way longer by about the same factor: measured round the press (where nothing is far
+    // round), the limits loosen by it. A smooth surface measures about 1.
+    std::vector<float> ratios;
+    for (const uint32_t v : targets) {
+        const float straight = glm::distance(mesh.positions[v], seed);
+        if (sc.stamp[v] == got && straight > 0.15f * radius && straight < 0.45f * radius)
+            ratios.push_back(sc.dist[v] / kSurfaceEdgeBias / straight);
+    }
+    float rough = 1.0f;
+    if (!ratios.empty()) {
+        std::nth_element(ratios.begin(), ratios.begin() + ratios.size() / 2, ratios.end());
+        rough = std::clamp(ratios[ratios.size() / 2] / kSmoothWay, 1.0f, 1.6f);
+    }
     for (size_t i = 0; i < targets.size(); ++i) {
         const uint32_t v = targets[i];
         if (sc.stamp[v] != got) continue;
         const float straight = glm::distance(mesh.positions[v], seed);
         const float over = std::max(0.0f, sc.dist[v] / kSurfaceEdgeBias - kGateSlack * radius);
         const float e = edgeness(mesh.positions[v], c, radius);
-        const float from = kGateNear - kEdgeNear * e, to = kGateFar - kEdgeFar * e;
+        const float from = (kGateNear - kEdgeNear * e) * rough, to = (kGateFar - kEdgeFar * e) * rough;
         const float t = std::clamp((over / std::max(straight, 1e-12f) - from) / (to - from), 0.0f, 1.0f);
         best[i] = std::max(best[i], 1.0f - t * t * (3.0f - 2.0f * t));
     }
