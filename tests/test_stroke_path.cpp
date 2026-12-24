@@ -4,11 +4,17 @@
 // StrokePath / DabQueue (core/StrokePath.h): the stroke that keeps its path when a dab costs more than a frame.
 #include "TestHarness.h"
 
+#include "core/Document.h"
+#include "core/Primitives.h"
 #include "core/StrokePath.h"
+#include "render/Camera.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <deque>
+#include <utility>
 #include <vector>
 
 using namespace sf;
@@ -190,6 +196,80 @@ TEST(dab_queue_invariant_a_replayed_stroke_keeps_its_whole_path) {
     CHECK(kept == 50);
     CHECK(live > 0 && live <= 4);
     CHECK(near(last, 99.0f));
+}
+
+TEST(dab_queue_invariant_a_dab_keeps_its_number_when_others_are_dropped) {
+    DabQueue q;
+    for (int i = 0; i < 40; ++i) q.push({float(i), 0.0f, 1.0f});
+    CHECK(q.given() == 40 && q.taken() == 0);
+    CHECK(q.thin(8) > 0);
+    CHECK(q.taken() == q.items().front().number - 1); // (the dropped ones count as taken)
+    while (!q.empty()) {
+        const PathDab d = q.pop();
+        CHECK(d.number == uint64_t(d.x) + 1); // its own, not its place in the queue
+    }
+    CHECK(q.taken() == 40);
+    q.push({0.0f, 0.0f, 1.0f});
+    q.clear();
+    q.push({0.0f, 0.0f, 1.0f});
+    CHECK(q.items().front().number == 42); // the next stroke's are never the last one's again
+}
+
+// What a heavy model's stroke hangs on (App::queueDab, queuedView): its dabs are placed long after they were drawn, and the view may have
+// turned and zoomed by then. Placed by their numbers, each with the view it was drawn in, they leave the mesh they leave when each is placed as it
+// is drawn, bit for bit; all of them placed in the newest view, they don't.
+TEST(dab_queue_invariant_dabs_placed_late_land_where_they_were_drawn) {
+    const float w = 1200.0f, h = 900.0f;
+    const Mesh ball = makeIcosphere(7); // 164k vertices, radius 1
+    Camera drawnIn;
+    drawnIn.aspect = w / h;
+    Camera turned = drawnIn;
+    turned.orbit(120.0f, 40.0f);
+    turned.zoom(2.0f);
+    CHECK(!(turned == drawnIn));
+    const int dabs = 24;
+    const auto cameraAt = [&](int i) -> const Camera& { return i < dabs / 2 ? drawnIn : turned; };
+    const auto pointAt = [&](int i) { return PathDab{420.0f + 14.0f * float(i), 400.0f + 4.0f * float(i), 1.0f}; };
+    const auto start = [&](Document& d) {
+        d.setMesh(ball);
+        d.syncBvh();
+        d.sculptor.beginStroke(d.mesh, "Standard");
+    };
+    const auto place = [&](Document& d, const PathDab& at, const Camera& cam) {
+        glm::vec3 from, dir;
+        cam.screenRay(at.x, at.y, w, h, from, dir);
+        RayHit hit;
+        const bool met = d.bvh.raycast(d.mesh, from, dir, hit);
+        CHECK(met);
+        if (!met) return;
+        DabParams p;
+        p.center = hit.position;
+        p.viewDir = cam.forward();
+        p.radius = 40.0f * cam.worldPerPixel(hit.position, h);
+        p.strength = 0.5f;
+        d.sculptor.dab(d.mesh, d.bvh, BrushType::Standard, p, Symmetry{});
+    };
+    Document asDrawn, late, newest;
+    start(asDrawn), start(late), start(newest);
+    DabQueue q;
+    std::deque<std::pair<uint64_t, Camera>> views; // (from this dab on)
+    for (int i = 0; i < dabs; ++i) {
+        place(asDrawn, pointAt(i), cameraAt(i));
+        q.push(pointAt(i));
+        if (views.empty() || !(views.back().second == cameraAt(i))) views.emplace_back(q.given(), cameraAt(i));
+    }
+    CHECK(views.size() == 2);
+    while (!q.empty()) {
+        const PathDab d = q.pop();
+        place(late, d, d.number >= views[1].first ? views[1].second : views[0].second);
+        place(newest, d, views[1].second);
+    }
+    const auto same = [&](const Mesh& a, const Mesh& b) {
+        return a.positions.size() == b.positions.size() && std::memcmp(a.positions.data(), b.positions.data(), a.positions.size() * sizeof(glm::vec3)) == 0;
+    };
+    CHECK(!same(asDrawn.mesh, ball));
+    CHECK(same(asDrawn.mesh, late.mesh));
+    CHECK(!same(asDrawn.mesh, newest.mesh)); // (the test can tell)
 }
 
 TEST(dab_queue_under_the_limit_is_untouched) {

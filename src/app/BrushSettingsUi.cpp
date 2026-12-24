@@ -144,6 +144,29 @@ void App::applyBrushSettings(const BrushToolSettings& in) {
     doc_.brushAlpha = std::move(a);
 }
 
+App::PressBrush App::brushNow() const {
+    return {brush_, doc_.activeBrush, paintMode_, paintRgb_, invertToggle_, maskBrush_.on, faceGroupMode_, brushSettingsKey_, liveBrushSettings(), doc_.brushAlpha, doc_.brushVdm};
+}
+
+bool App::brushIs(const PressBrush& b) const {
+    return b.brush == brush_ && b.custom == doc_.activeBrush && b.paint == paintMode_ && b.rgb == paintRgb_ && b.lower == invertToggle_ && b.mask == maskBrush_.on &&
+           b.faceGroup == faceGroupMode_ && b.key == brushSettingsKey_ && b.vdm == doc_.brushVdm && b.settings == liveBrushSettings();
+}
+
+void App::useBrush(const PressBrush& b) {
+    brush_ = b.brush;
+    doc_.activeBrush = b.custom;
+    paintMode_ = b.paint;
+    paintRgb_ = b.rgb;
+    invertToggle_ = b.lower;
+    maskBrush_.on = b.mask;
+    faceGroupMode_ = b.faceGroup;
+    brushSettingsKey_ = b.key;
+    doc_.brushVdm = b.vdm;
+    doc_.brushAlpha = b.alpha; // (before the settings: they load an alpha from its file only when another one is on)
+    applyBrushSettings(b.settings);
+}
+
 void App::initBrushSettings() {
     const bool recording = !options_.recordPath.empty() && options_.uiTest.empty(); // demo videos
     brushSettingsOn_ = !recording && !options_.benchmark && options_.timelapsePath.empty() &&
@@ -163,7 +186,15 @@ void App::initBrushSettings() {
 }
 
 void App::syncBrushSettings() {
-    if (drag_ != Drag::None || doc_.sculptor.strokeActive()) return;
+    if (drag_ != Drag::None) return;
+    if (brushAfterHeld_) { // (unless yet another one was picked during that stroke)
+        const PressBrush after = std::move(*brushAfterHeld_);
+        brushAfterHeld_.reset();
+        if (currentBrushKey() == brushSettingsKey_) useBrush(after);
+    }
+    // (a released stroke's waiting dabs have their own settings, queueDab: the next press already gets the brush picked now. An elastic
+    // move's rest and a stamp's last placing read the live ones: these wait)
+    if (doc_.sculptor.strokeActive() && (!strokeDraining() || kelvinStrokeBrush() || stampPlaced_)) return;
     syncAlphaTile();
     const std::string key = currentBrushKey();
     if (key == brushSettingsKey_) return;
