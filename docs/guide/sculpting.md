@@ -82,7 +82,7 @@ press instead: an open edge or flap swings sideways, and a smooth patch twists.
 
 ### Rigid Carry
 
-**Rigid Carry** moves what is under the brush as one piece: a nose, an ear or a button keeps its shape and size.
+**Rigid Carry** moves what is under the brush as one piece: a nose, an ear or a button keeps its shape and size. Everything inside the ring comes along; for a nose without the lip, make the ring smaller.
 **Solid core** is the share of the brush that stays rigid; the soft band round it keeps it joined. A long drag
 widens the band, a little past the ring and into the core, so it doesn't fold. **Turn with drag** also turns the piece a little (up to 45 degrees) the way the drag sweeps.
 
