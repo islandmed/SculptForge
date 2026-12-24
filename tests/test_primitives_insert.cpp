@@ -7,6 +7,7 @@
 #include "core/Document.h"
 #include "core/Json.h"
 #include "core/Parts.h"
+#include "GeomInvariants.h"
 #include "core/Primitives.h"
 #include "io/GltfIO.h"
 #include "io/ObjIO.h"
@@ -540,4 +541,229 @@ TEST(insert_preview_places_the_piece_the_release_inserts) {
         CHECK(reg.execute(doc, "undo", {}).ok);
         CHECK(doc.mesh.triangleCount() == trisBefore);
     }
+}
+
+TEST(insert_as_new_part_is_its_own_part_and_one_undo_step) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    const size_t before = doc.mesh.triangleCount();
+    const Args at{{"type", std::string("cylinder")}, {"x", 1.0}, {"y", 0.0}, {"z", 0.0}, {"nx", 1.0}, {"ny", 0.0},
+                  {"nz", 0.0}, {"size", 0.4}, {"symmetry", std::string("x")}, {"new_part", true}};
+    const CommandResult r = reg.execute(doc, "insert_primitive", at);
+    CHECK(r.ok);
+    CHECK(doc.partCount() == 2); // both ears are one new Part
+    CHECK(doc.activePart == 1);  // and it is the active one
+    CHECK(doc.partMesh(0).triangleCount() == before);
+    // The pivot choices: the point pressed, the centre of the piece, and its foot along the normal (centre - half height).
+    CHECK(r.placedCentre.has_value());
+    CHECK(glm::length(r.placedPoint - glm::vec3(1, 0, 0)) < 1e-6f);
+    CHECK(glm::length(*r.placedCentre - glm::vec3(1, 0, 0)) < 1e-4f);
+    CHECK(glm::length(r.placedBase - glm::vec3(0.8f, 0, 0)) < 1e-4f);
+    CHECK(glm::length(r.placedFrame[1] - glm::vec3(1, 0, 0)) < 1e-5f); // its up is the normal
+    // Mirror exact: every vertex has its twin.
+    float worst = 0.0f;
+    for (const glm::vec3& p : doc.mesh.positions) {
+        float best = 1e9f;
+        for (const glm::vec3& q : doc.mesh.positions) best = std::min(best, glm::length(q - glm::vec3(-p.x, p.y, p.z)));
+        worst = std::max(worst, best);
+    }
+    CHECK(worst < 1e-4f);
+    CHECK(reg.execute(doc, "undo", {}).ok);
+    CHECK(doc.partCount() == 1);
+    CHECK(doc.mesh.triangleCount() == before);
+}
+
+TEST(part_append_dropped_on_a_point_stands_there_mirrored) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    const glm::vec3 point = glm::normalize(glm::vec3(1.0f, 1.0f, 0.0f)), n = point;
+    const Args drop{{"type", std::string("cube")}, {"x", double(point.x)}, {"y", double(point.y)}, {"z", double(point.z)},
+                    {"nx", double(n.x)}, {"ny", double(n.y)}, {"nz", double(n.z)}, {"symmetry", std::string("x")}};
+    const CommandResult r = reg.execute(doc, "part_append", drop);
+    CHECK(r.ok);
+    CHECK(doc.partCount() == 2);
+    CHECK(glm::length(r.placedBase - point) < 1e-5f);
+    // Nothing of either cube dips under the surface plane at its drop point; its foot touches it.
+    const glm::vec3 mn(-n.x, n.y, n.z), mp(-point.x, point.y, point.z);
+    float low = 1e9f, lowMirror = 1e9f;
+    for (const glm::vec3& v : doc.mesh.positions) {
+        if (v.x > 0.0f) low = std::min(low, glm::dot(v - point, n));
+        else lowMirror = std::min(lowMirror, glm::dot(v - mp, mn));
+    }
+    CHECK(std::abs(low) < 1e-4f);
+    CHECK(std::abs(lowMirror) < 1e-4f);
+    CHECK(reg.execute(doc, "undo", {}).ok);
+    CHECK(doc.partCount() == 1);
+
+    // On the mirror plane it isn't doubled, and a plain append still goes beside the model.
+    const Args top{{"type", std::string("cube")}, {"x", 0.0}, {"y", 1.0}, {"z", 0.0}, {"symmetry", std::string("x")}};
+    CHECK(reg.execute(doc, "part_append", top).ok);
+    const size_t one = doc.mesh.triangleCount();
+    CHECK(reg.execute(doc, "undo", {}).ok);
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    CHECK(doc.mesh.triangleCount() == one);
+    CHECK(doc.mesh.bounds().min.x > 0.9f);
+}
+
+// Insert's Conform and Sink depth, on a dense sphere of radius 5 times the piece.
+TEST(insert_conform_and_sink_hold_their_promises) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 6.0}}).ok);
+    float radius = 0.0f;
+    for (const glm::vec3& p : doc.mesh.positions) radius = std::max(radius, glm::length(p));
+    const float size = radius / 5.0f;
+    const Args at{{"x", 0.0}, {"y", double(radius)}, {"z", 0.0}, {"nx", 0.0}, {"ny", 1.0}, {"nz", 0.0}, {"size", double(size)}};
+    auto piece = [&](Args extra) {
+        Args a = at;
+        for (const auto& [k, v] : extra) a[k] = v;
+        Mesh m;
+        std::string error;
+        CHECK(makeInsertPrimitive("cylinder", size, m, error));
+        std::vector<Mesh> out;
+        bool radial = false;
+        CHECK(placeInsertPieces(doc, std::move(m), a, out, radial, error));
+        return out.front();
+    };
+    // Conform 0 and the default sink: exactly the rigid insert.
+    const Mesh rigid = piece({}), same = piece({{"conform", 0.0}, {"sink", -0.5}});
+    CHECK(rigid.positions == same.positions);
+    // Sink 0 rests it on the surface; -0.5 leaves half under.
+    CHECK(std::abs(piece({{"sink", 0.0}}).bounds().min.y - radius) < size * 0.01f);
+    CHECK(std::abs(rigid.bounds().min.y - (radius - size * 0.5f)) < size * 0.02f);
+    // Conform 1, resting: the base vertices lie on the sphere, the top keeps its height over it.
+    const Mesh flat = piece({{"sink", 0.0}}), bent = piece({{"sink", 0.0}, {"conform", 1.0}});
+    float low = 1e9f, high = -1e9f;
+    for (const glm::vec3& p : flat.positions) low = std::min(low, p.y), high = std::max(high, p.y);
+    float worstBase = 0.0f, worstTop = 0.0f;
+    for (size_t i = 0; i < flat.positions.size(); ++i) {
+        const float h = glm::length(bent.positions[i]) - radius;
+        if (flat.positions[i].y < low + 1e-5f) worstBase = std::max(worstBase, std::abs(h));
+        if (flat.positions[i].y > high - 1e-5f) worstTop = std::max(worstTop, std::abs(h - (high - low)));
+    }
+    CHECK(worstBase < size * 0.005f);
+    CHECK(worstTop < (high - low) * 0.02f);
+}
+
+// A command that moves the Part's points leaves its raycast tree for later: a conformed insert right after it (as over
+// MCP) still lands on the new surface.
+TEST(insert_conform_sees_the_shape_a_command_just_made) {
+    // A sphere with a layer that carries it one radius along X, switched on by command.
+    const auto run = [](double conform, bool synced) {
+        Document doc;
+        CommandRegistry reg;
+        CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 5.0}}).ok);
+        float radius = 0.0f;
+        for (const glm::vec3& p : doc.mesh.positions) radius = std::max(radius, glm::length(p));
+        const int layer = doc.mesh.addLayer("Shift");
+        for (glm::vec3& d : doc.mesh.layers[size_t(layer)].delta) d = glm::vec3(radius, 0.0f, 0.0f);
+        doc.mesh.layers[size_t(layer)].weight = 0.0f;
+        doc.syncBvh(); // (the tree of the sphere where it is now)
+        CHECK(reg.execute(doc, "layer_set_weight", {{"index", double(layer)}, {"weight", 1.0}}).ok);
+        if (synced) doc.syncBvh();
+        const size_t before = doc.mesh.positions.size();
+        CHECK(reg.execute(doc, "insert_primitive",
+                          {{"type", std::string("cube")}, {"x", double(radius)}, {"y", double(radius)}, {"z", 0.0}, {"nx", 0.0},
+                           {"ny", 1.0}, {"nz", 0.0}, {"size", double(radius / 3.0f)}, {"sink", 0.0}, {"conform", conform}})
+                  .ok);
+        return std::vector<glm::vec3>(doc.mesh.positions.begin() + std::ptrdiff_t(before), doc.mesh.positions.end());
+    };
+    const std::vector<glm::vec3> bent = run(1.0, false);
+    CHECK(bent == run(1.0, true));
+    CHECK(bent != run(0.0, false)); // (it did bend to the model)
+}
+
+// Symmetry mirrors a conformed piece exactly.
+TEST(insert_conformed_twin_is_an_exact_mirror) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 6.0}}).ok);
+    float radius = 0.0f;
+    for (const glm::vec3& p : doc.mesh.positions) radius = std::max(radius, glm::length(p));
+    const glm::vec3 at = glm::normalize(glm::vec3(0.6f, 0.5f, 0.6f)) * radius, n = glm::normalize(at);
+    const Args a{{"type", std::string("cylinder")}, {"x", double(at.x)}, {"y", double(at.y)}, {"z", double(at.z)},
+                 {"nx", double(n.x)}, {"ny", double(n.y)}, {"nz", double(n.z)}, {"size", double(radius / 5.0f)},
+                 {"conform", 1.0}, {"sink", 0.0}, {"symmetry", std::string("x")}};
+    const size_t before = doc.mesh.positions.size();
+    CHECK(reg.execute(doc, "insert_primitive", a).ok);
+    const auto& p = doc.mesh.positions;
+    CHECK(p.size() > before && (p.size() - before) % 2 == 0);
+    for (size_t i = before; i < p.size(); ++i) {
+        float nearest = 1e9f;
+        for (size_t k = before; k < p.size(); ++k)
+            nearest = std::min(nearest, glm::length(p[k] - glm::vec3(-p[i].x, p[i].y, p[i].z)));
+        CHECK(nearest < radius * 2e-4f);
+    }
+}
+
+// Conform on a coarse and on a dense model: the model itself is untouched, and no face of the piece flips or breaks.
+TEST(insert_conform_keeps_the_model_and_flips_no_face) {
+    for (const double subdivisions : {3.0, 7.0}) {
+        Document doc;
+        CommandRegistry reg;
+        CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", subdivisions}}).ok);
+        float radius = 0.0f;
+        for (const glm::vec3& p : doc.mesh.positions) radius = std::max(radius, glm::length(p));
+        const std::vector<glm::vec3> before = doc.mesh.positions;
+        const float size = radius / 3.0f;
+        Args a{{"x", 0.0}, {"y", double(radius)}, {"z", 0.0}, {"nx", 0.0}, {"ny", 1.0}, {"nz", 0.0},
+               {"size", double(size)}, {"sink", 0.0}};
+        auto piece = [&](double conform) {
+            a["conform"] = conform;
+            Mesh m;
+            std::string error;
+            CHECK(makeInsertPrimitive("cube", size, m, error));
+            std::vector<Mesh> out;
+            bool radial = false;
+            CHECK(placeInsertPieces(doc, std::move(m), a, out, radial, error));
+            return out.front();
+        };
+        const Mesh rigid = piece(0.0), bent = piece(1.0);
+        CHECK(doc.mesh.positions == before);
+        CHECK(geom::nonFinite(bent) == 0);
+        CHECK(bent.triangles == rigid.triangles);
+        const auto face = [](const Mesh& m, const glm::uvec3& t) {
+            return glm::cross(m.positions[t.y] - m.positions[t.x], m.positions[t.z] - m.positions[t.x]);
+        };
+        int flipped = 0;
+        for (const glm::uvec3& t : bent.triangles)
+            if (glm::dot(face(bent, t), face(rigid, t)) <= 0.0f) ++flipped;
+        CHECK(flipped == 0);
+    }
+}
+
+TEST(insert_invariant_masked_and_hidden_faces_hold_still) {
+    // Insert on a model with a mask and hidden faces: what was there keeps its place, mask and hiding, and one undo takes the
+    // piece away again.
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 5.0}}).ok);
+    float radius = 0.0f;
+    for (const glm::vec3& p : doc.mesh.positions) radius = std::max(radius, glm::length(p));
+    doc.mesh.mask.assign(doc.mesh.vertexCount(), 0.0f);
+    for (size_t v = 0; v < doc.mesh.vertexCount(); ++v)
+        if (doc.mesh.positions[v].y > 0.0f) doc.mesh.mask[v] = 1.0f;
+    doc.mesh.hidden.assign(doc.mesh.triangleCount(), 0);
+    for (size_t t = 0; t < doc.mesh.triangleCount(); t += 7) doc.mesh.hidden[t] = 1;
+    const std::vector<glm::vec3> positions = doc.mesh.positions;
+    const std::vector<glm::uvec3> triangles = doc.mesh.triangles;
+    const std::vector<float> mask = doc.mesh.mask;
+    const std::vector<uint8_t> hidden = doc.mesh.hidden;
+    const Args at{{"type", std::string("cube")}, {"x", 0.0}, {"y", double(radius)}, {"z", 0.0}, {"nx", 0.0}, {"ny", 1.0},
+                  {"nz", 0.0}, {"size", double(radius) / 3.0}, {"conform", 1.0}, {"symmetry", std::string("x")}};
+    CHECK(reg.execute(doc, "insert_primitive", at).ok);
+    CHECK(doc.mesh.triangleCount() > triangles.size());
+    CHECK(geom::nonFinite(doc.mesh) == 0);
+    CHECK(std::equal(positions.begin(), positions.end(), doc.mesh.positions.begin()));
+    CHECK(std::equal(triangles.begin(), triangles.end(), doc.mesh.triangles.begin()));
+    CHECK(std::equal(mask.begin(), mask.end(), doc.mesh.mask.begin()));
+    CHECK(std::equal(hidden.begin(), hidden.end(), doc.mesh.hidden.begin()));
+    for (size_t t = triangles.size(); t < doc.mesh.triangleCount(); ++t) CHECK(!doc.mesh.triangleHidden(uint32_t(t)));
+    CHECK(reg.execute(doc, "undo", {}).ok);
+    CHECK(doc.mesh.positions == positions);
+    CHECK(doc.mesh.triangles == triangles);
+    CHECK(doc.mesh.mask == mask);
+    CHECK(doc.mesh.hidden == hidden);
 }

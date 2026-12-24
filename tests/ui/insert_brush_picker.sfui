@@ -23,6 +23,7 @@ shot insert_picker_kitbash
 click "Sphere"
 expect_value insert_mode == 1
 expect_status Insert Sphere: drag on the model to place it. Esc or a brush stops.
+click "Insert/###This Part"
 stroke 0.8 0.45 0.86 0.45
 expect_value triangles > $base
 key ctrl+z

@@ -1,0 +1,31 @@
+# Quad Remesh: a result that was handed over with a thin part lost says so under the Quad Remesh button (the status line is
+# cut short and gone with the next action). The remark belongs to that result: it goes with Undo, at the next remesh and
+# when another Part is picked. This test runs with SF_QR_SHOW_LOST_TIP_NOTE=1 (CMakeLists.txt), which shows the remark
+# after every good remesh; tests/test_qremesh_checked.cpp loses a real tip.
+run new_sphere subdivisions=5
+click "Remesh##tool.remesh"
+expect_value qremesh_note == 0
+double_click "QRemesh/##qtarget"
+type_here 3000
+key enter
+click "QRemesh/Quad Remesh"
+wait_idle 120
+expect_value quad_percent == 100
+expect_value qremesh_note == 2
+expect_text "Undo to compare"
+shot qremesh_lost_tip_note
+
+# Undo: the sculpt is back, the remark is about a result that is no longer there.
+key ctrl+z
+wait_idle 30
+expect_value qremesh_note == 0
+expect_no_text "Undo to compare"
+
+# Again, then another Part: not its remark.
+click "QRemesh/Quad Remesh"
+wait_idle 120
+expect_value qremesh_note == 2
+run part_duplicate
+wait_idle 30
+expect_value qremesh_note == 0
+expect_no_text "Undo to compare"
