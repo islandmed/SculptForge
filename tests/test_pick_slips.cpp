@@ -214,6 +214,39 @@ TEST(pick_slips_the_ray_that_went_through_a_scan) {
     CHECK(tree.raycast(all, eye, dir, hit) && hit.triangle == 0 && std::abs(hit.t - 3535.2209f) < 0.01f);
 }
 
+// The same at a face seen 2.5 degrees from the side, farther in from its edge's end (exactly: u 0.2497, v 0.0336), with the three beside it and all others the ray meets.
+TEST(pick_slips_a_second_ray_that_went_through_a_scan) {
+    const glm::vec3 eye(-0x1.9c10aap+10f, -0x1.6d2528p+11f, 0x1.4d9b6p+9f), dir(0x1.38b83p-1f, 0x1.954388p-1f, 0x1.5241fep-6f);
+    const glm::vec3 corners[7][3] = {
+        {{0x1.5efee4p+8f, -0x1.4a2e68p+8f, 0x1.6f248ep+9f}, {0x1.5ff63ep+8f, -0x1.493a0cp+8f, 0x1.70260ep+9f}, {0x1.5f21aep+8f, -0x1.4a0ebep+8f, 0x1.6f56ccp+9f}},
+        {{0x1.5e1fap+8f, -0x1.4b1c1cp+8f, 0x1.6edab2p+9f}, {0x1.5ee53ep+8f, -0x1.4a4a6cp+8f, 0x1.6f1bf6p+9f}, {0x1.5f3cp+8f, -0x1.4a0f34p+8f, 0x1.6fe64cp+9f}},
+        {{0x1.5f21aep+8f, -0x1.4a0ebep+8f, 0x1.6f56ccp+9f}, {0x1.5fa508p+8f, -0x1.49993ap+8f, 0x1.700a1p+9f}, {0x1.5f3cp+8f, -0x1.4a0f34p+8f, 0x1.6fe64cp+9f}},
+        {{0x1.5efee4p+8f, -0x1.4a2e68p+8f, 0x1.6f248ep+9f}, {0x1.5fa784p+8f, -0x1.4976e4p+8f, 0x1.6f5c56p+9f}, {0x1.5ff63ep+8f, -0x1.493a0cp+8f, 0x1.70260ep+9f}},
+        {{0x1.6d3faap+8f, -0x1.381744p+8f, 0x1.707bf2p+9f}, {0x1.6c5e2p+8f, -0x1.38e614p+8f, 0x1.6f8a6cp+9f}, {0x1.6cbbbcp+8f, -0x1.388746p+8f, 0x1.6fdd4ep+9f}},
+        {{0x1.d2285cp+8f, -0x1.6b6af8p+7f, 0x1.719f56p+9f}, {0x1.cf9158p+8f, -0x1.6eb6ep+7f, 0x1.712666p+9f}, {0x1.cfdc08p+8f, -0x1.6f96ep+7f, 0x1.7134c6p+9f}},
+        {{0x1.055bc6p+9f, -0x1.ac72c4p+6f, 0x1.7240e2p+9f}, {0x1.05a6f8p+9f, -0x1.ad7304p+6f, 0x1.726122p+9f}, {0x1.061deep+9f, -0x1.a9505p+6f, 0x1.71ec4ep+9f}}
+    };
+    const bool met[7] = {true, false, false, false, true, true, true};
+    Mesh all;
+    for (int i = 0; i < 7; ++i) {
+        const uint32_t v = uint32_t(all.positions.size());
+        for (const glm::vec3& c : corners[i]) all.positions.push_back(c);
+        all.triangles.push_back(glm::uvec3(v, v + 1, v + 2));
+        Mesh one;
+        one.positions = {corners[i][0], corners[i][1], corners[i][2]}, one.triangles = {glm::uvec3(0, 1, 2)};
+        one.rebuildTopology();
+        BVH tree;
+        tree.build(one);
+        RayHit hit;
+        CHECK(tree.raycast(one, eye, dir, hit) == met[i]);
+    }
+    all.rebuildTopology();
+    BVH tree;
+    tree.build(all);
+    RayHit hit;
+    CHECK(tree.raycast(all, eye, dir, hit) && hit.triangle == 0 && std::abs(hit.t - 3273.6846f) < 0.01f);
+}
+
 // Rays exactly on corners and edges of a grid, straight down: doubles hit zero there, and zero is inside.
 TEST(pick_slips_straight_at_a_grid) {
     Mesh m;
