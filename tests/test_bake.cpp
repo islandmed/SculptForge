@@ -346,6 +346,43 @@ TEST(bake_short_distance_warns_and_suggests) {
     CHECK(bakeSummary(again).find("WARNING") == std::string::npos);
 }
 
+// The suggested distance belongs to the model: the same to the bit however many threads bake and however they share
+// the tiles, and baking again with it leaves no hole.
+TEST(bake_suggested_distance_is_the_same_with_any_threads) {
+    const Mesh high = highPoly(5);
+    const Mesh low = lowPoly();
+    BakeSettings st;
+    st.size = 256;
+    st.samples = 1;
+    st.maps = bakeBit(BakeMap::Normal);
+    st.autoDistance = false;
+    st.front = st.rear = 0.0005f;
+    std::string err;
+    BakeResult first;
+    int different = 0;
+    for (int run = 0; run < 20; ++run)
+        for (int threads : {1, 4, 0}) {
+            st.threads = threads;
+            BakeResult r;
+            CHECK(bakeMaps(low, {&high}, st, r, err));
+            CHECK(r.hasSuggestion());
+            if (run == 0 && threads == 1) first = r;
+            if (r.suggestFront == first.suggestFront && r.suggestRear == first.suggestRear) continue;
+            if (++different <= 3)
+                std::printf("  run %d, threads %d: front %.9g rear %.9g, first %.9g %.9g\n", run, threads, double(r.suggestFront),
+                            double(r.suggestRear), double(first.suggestFront), double(first.suggestRear));
+        }
+    std::printf("  %zu texels missed, %d of 60 suggestions differ\n", first.missedTexels, different);
+    CHECK(first.missedTexels > 8192); // more than the sample keeps, so the choice matters
+    CHECK(different == 0);
+    st.front = first.suggestFront / first.diagonal;
+    st.rear = first.suggestRear / first.diagonal;
+    BakeResult again;
+    CHECK(bakeMaps(low, {&high}, st, again, err));
+    std::printf("  again: %zu texels missed\n", again.missedTexels);
+    CHECK(again.missedTexels == 0);
+}
+
 // The automatic distance leaves (almost) no holes on different pairs of meshes.
 TEST(bake_auto_distance_leaves_no_holes) {
     const Mesh high = highPoly(6);

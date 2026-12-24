@@ -489,8 +489,14 @@ bool bakeMaps(const Mesh& low, const std::vector<const Mesh*>& sources, const Ba
     std::atomic<size_t> next{0}, done{0}, island{0}, missed{0};
     std::atomic<bool> cancel{false};
     std::mutex rangeMutex;
-    struct MissSample { glm::vec3 p, n; };
-    constexpr size_t kMissKeep = 2048; // per worker: a random sample of the missed texels
+    // A random sample of the missed texels: those with the smallest hashes of their index. Which texels are in it
+    // depends on the model alone, not on how the workers shared the tiles (the hash is one to one, so no ties).
+    struct MissSample {
+        uint32_t key;
+        glm::vec3 p, n;
+        bool operator<(const MissSample& o) const { return key < o.key; }
+    };
+    constexpr size_t kMissKeep = 8192;
     std::vector<MissSample> missSamples;
     float dMin = std::numeric_limits<float>::max(), dMax = std::numeric_limits<float>::lowest();
     const int aoPerSample = std::max(1, (st.aoRays + S * S - 1) / (S * S));
@@ -506,7 +512,7 @@ bool bakeMaps(const Mesh& low, const std::vector<const Mesh*>& sources, const Ba
         std::vector<Acc> acc(size_t(kTile) * kTile);
         float localMin = std::numeric_limits<float>::max(), localMax = std::numeric_limits<float>::lowest();
         size_t localIsland = 0, localMissed = 0;
-        std::vector<MissSample> localMiss;
+        std::vector<MissSample> localMiss; // a heap, the largest key first
         for (;;) {
             if (cancel.load(std::memory_order_relaxed)) break;
             const size_t wi = next.fetch_add(1);
@@ -660,10 +666,15 @@ bool bakeMaps(const Mesh& low, const std::vector<const Mesh*>& sources, const Ba
                     ++localIsland;
                     if (!a.hits) {
                         ++localMissed;
-                        // Reservoir sample of the misses (slot chosen by a hash of the texel).
-                        if (localMiss.size() < kMissKeep) localMiss.push_back({a.lastP, a.lastN});
-                        else if (const size_t k = hash32(uint32_t(i) * 2654435761u + uint32_t(localMissed)) % localMissed; k < kMissKeep)
-                            localMiss[k] = {a.lastP, a.lastN};
+                        const uint32_t key = hash32(uint32_t(i) * 2654435761u);
+                        if (localMiss.size() == kMissKeep && key < localMiss.front().key) {
+                            std::pop_heap(localMiss.begin(), localMiss.end());
+                            localMiss.pop_back();
+                        }
+                        if (localMiss.size() < kMissKeep) {
+                            localMiss.push_back({key, a.lastP, a.lastN});
+                            std::push_heap(localMiss.begin(), localMiss.end());
+                        }
                         if (wantNormal) out.normal[i * 3] = out.normal[i * 3 + 1] = 128, out.normal[i * 3 + 2] = 255;
                         if (wantObject) { // the low-poly's own normal
                             const glm::vec3 on = safeNormalize(a.lowN, glm::vec3(0, 1, 0));
@@ -715,6 +726,8 @@ bool bakeMaps(const Mesh& low, const std::vector<const Mesh*>& sources, const Ba
     }
     out.islandTexels = island;
     out.missedTexels = missed;
+    std::sort(missSamples.begin(), missSamples.end());
+    if (missSamples.size() > kMissKeep) missSamples.erase(missSamples.begin() + ptrdiff_t(kMissKeep), missSamples.end());
     if (out.missRatio() >= BakeResult::kMissWarn && !missSamples.empty()) {
         // Where would a longer range have found the high-poly for the missed texels? Long rays both ways from a
         // sample of them (up to a fifth of the model's size; a bake that far reaches other parts of the model).
