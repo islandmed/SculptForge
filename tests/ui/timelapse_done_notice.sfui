@@ -53,3 +53,8 @@ expect_clipboard_path tl_done_a.mp4
 key escape
 wait 0.3
 expect_not "Copy path"
+# A second export does not write over the first: the row offers the next free name
+click "##timelapse"
+wait 0.3
+expect_text "tl_done_a-2.mp4"
+click "Close"

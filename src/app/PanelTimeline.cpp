@@ -108,6 +108,8 @@ struct TimelineUiState {
     int timelapseRes = 0; // 0 = 1080p, 1 = 4K
     float timelapseSeconds = 20.0f;
     char timelapsePath[1024] = "";
+    std::string timelapseName; // the name the next export starts from (the default, or Change...'s), and the project
+    std::string timelapseFor;  // it was made for: another project gets its own
     std::string timelapseDir; // the last folder a timelapse was saved to (timeline.json); the default name goes there
     std::mutex dialogMutex;   // Change... answers from the dialog's thread
     std::string dialogAnswer;
@@ -740,21 +742,29 @@ void App::drawTimelineUi() {
             std::filesystem::path p = fsPathOf(chosen);
             if (p.extension().empty()) p += ".mp4";
             std::snprintf(s.timelapsePath, sizeof s.timelapsePath, "%s", utf8Of(p).c_str());
+            s.timelapseName = s.timelapsePath; // exactly that file (the save dialog asked about replacing it)
             s.timelapseDir = utf8Of(p.parent_path());
             savePrefs(s, configDir_, uiConfigDeterministic_);
         }
     }
     if (s.timelapseDialog) {
-        if (!s.timelapsePath[0]) {
+        std::error_code ec;
+        if (s.timelapseName.empty() || s.timelapseFor != doc_.path) {
             std::filesystem::path p;
             if (!doc_.path.empty()) p = fsPathOf(doc_.path).replace_extension().string() + "-timelapse.mp4";
             else if (const char* v = SDL_GetUserFolder(SDL_FOLDER_VIDEOS)) p = fsPathOf(v) / "sculptforge-timelapse.mp4";
             else p = "sculptforge-timelapse.mp4";
-            std::error_code ec;
             if (!s.timelapseDir.empty() && std::filesystem::is_directory(fsPathOf(s.timelapseDir), ec))
                 p = fsPathOf(s.timelapseDir) / p.filename(); // the last folder chosen, the default name
-            std::snprintf(s.timelapsePath, sizeof s.timelapsePath, "%s", utf8Of(p).c_str());
+            s.timelapseName = utf8Of(p);
+            s.timelapseFor = doc_.path;
         }
+        // Export never writes over an earlier video unasked: a name that is taken gets -2, -3, ...
+        const std::filesystem::path name = fsPathOf(s.timelapseName);
+        std::filesystem::path free = name;
+        for (int n = 2; std::filesystem::exists(free, ec); ++n)
+            free = name.parent_path() / fsPathOf(utf8Of(name.stem()) + "-" + std::to_string(n) + utf8Of(name.extension()));
+        std::snprintf(s.timelapsePath, sizeof s.timelapsePath, "%s", utf8Of(free).c_str());
         ImGui::OpenPopup("###timelapse.export");
         s.timelapseDialog = false;
     }
