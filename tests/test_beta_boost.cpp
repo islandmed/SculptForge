@@ -504,6 +504,7 @@ TEST(fused_batch_moves_every_vertex_its_carried_dabs_reach) {
                 s.sculptor.beginStroke(s.mesh, "Standard"), one.sculptor.beginStroke(one.mesh, "Standard");
                 float carried = 0.0f;
                 double ms = 0.0;
+                size_t took[4] = {}, retriesBefore = 0; // (batches worked out once, twice, three times)
                 for (int first = 0, n = 1; first < 161; first += n) {
                     n = first > 0 ? 16 : 1; // (a stroke's first dab is placed as it comes)
                     std::vector<DabParams> dabs;
@@ -525,6 +526,7 @@ TEST(fused_batch_moves_every_vertex_its_carried_dabs_reach) {
                     if (n > 1) s.sculptor.endBatch(s.mesh, s.bvh);
                     ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
                     s.sculptor.groupCentres = nullptr;
+                    if (n > 1) ++took[std::min<size_t>(3, 1 + s.sculptor.batchRetries - retriesBefore)], retriesBefore = s.sculptor.batchRetries;
                     if (n > 1) CHECK(centres.size() == dabs.size()); // (every dab went the fused way, once)
                     for (size_t i = 0; i < dabs.size(); ++i) {
                         DabParams p = dabs[i];
@@ -540,9 +542,9 @@ TEST(fused_batch_moves_every_vertex_its_carried_dabs_reach) {
                     worst = std::max(worst, d), off += d > 0.25f;
                 }
                 std::printf("  strength %.1f%s, %s: carried up to %.0f px, off by up to %.2f px of a 240 px brush, %zu vertices by more than 0.25; worked out "
-                            "again %zu, cut %zu; %.2f ms a dab\n",
+                            "again %zu, cut %zu; of 10 batches once %zu, twice %zu, more %zu; %.2f ms a dab\n",
                             double(strength), mirrored ? ", X symmetry" : "", tries == 0 ? "not looked at" : tries == 1 ? "cut at once" : "as shipped",
-                            double(carried), double(worst), off, s.sculptor.batchRetries, s.sculptor.batchCuts, ms / 161.0);
+                            double(carried), double(worst), off, s.sculptor.batchRetries, s.sculptor.batchCuts, took[1], took[2], took[3], ms / 161.0);
                 if (tries == 0) CHECK(worst > 1.0f); // (the fault, as it was)
                 if (tries == 3) CHECK(s.sculptor.batchRetries > 0);
                 if (tries == 1) CHECK(s.sculptor.batchCuts > 0);

@@ -124,7 +124,12 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
     const auto placeOneByOne = [&] {
         const bool was = batching_;
         batching_ = false;
+        // (dab() starts the list of the last batch's leaves anew. After a cut the parts before this one are in it: without them those leaves
+        // would go on counting as this batch's own, and their exact normals would wait for the stroke's end instead of catchUpBehind.)
+        std::vector<uint32_t> before;
+        if (part) before = lastLazyLeaves_;
         for (const PendingDab& d : dabs) dab(mesh, bvh, d.type, d.p, d.sym);
+        lastLazyLeaves_.insert(lastLazyLeaves_.end(), before.begin(), before.end());
         batching_ = was;
     };
     if (dabs.empty() || (dabs.size() < 2 && !part)) { // (nothing to fuse)
@@ -445,7 +450,9 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
     // Did it collect enough? The vertices were collected round the centres as PICKED, and the centres have moved since, by the dabs before
     // them (dense strong dabs on a surface that leans away: by the brush's own radius). A dab whose sphere now leaves the capsule misses
     // vertices, which stayed put while their neighbours rose, and its plane missed them too. Nothing of the batch is in the mesh yet: it
-    // is worked out again with the reach it needed. The wider set gives slightly other planes, so that is looked at again; after the last
+    // is worked out again with the reach it needed. (Asked for is the bare sphere: a dab carried right to the edge has used up the twentieth
+    // kept for vertices the earlier dabs push in, which is let be: the falloff there is all but 0. The wider reach is not kept for the next
+    // batch: what a batch gives must not depend on the ones before it.) The wider set gives slightly other planes, so that is looked at again; after the last
     // try the batch is cut before the first dab that still sticks out (all its copies with it), so it always ends. All of it happens
     // in here: whoever waits for the batch gets all its dabs, and which dabs make a batch does not change.
     if (batchTriesMost > 0) {
