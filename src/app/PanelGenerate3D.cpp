@@ -557,7 +557,7 @@ void App::pollSculptingBase() {
         doc_.parts[size_t(at)].visible = false;
         doc_.parts[size_t(at)].ai = doc_.parts[size_t(index)].ai;
         doc_.parts[size_t(at)].litsphere = doc_.parts[size_t(index)].litsphere;
-        doc_.parts[size_t(at)].materialSet = doc_.parts[size_t(index)].materialSet;
+        doc_.parts[size_t(at)].setMaterialSet(doc_.parts[size_t(index)].materialSet());
         if (!doc_.parts[size_t(at)].ai.empty()) doc_.parts[size_t(at)].ai.role = AiProvenance::kReference;
         highDetailPart_ = doc_.parts[size_t(at)].id;
         kept = ". The model as generated is kept hidden as \"" + name + "\" for Project Detail";

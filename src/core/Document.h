@@ -108,7 +108,14 @@ struct Part {
     // Where the mesh is in the scene: world = transform * mesh position. Identity unless the Part is a linked copy
     // moved on its own (or was one: Make Unique keeps it). A similarity (rotation, translation, uniform scale).
     glm::mat4 transform{1.0f};
-    PartMaterialSet materialSet; // the material set it wears (core/MaterialSet.h); none by default
+    // The material set it wears (core/MaterialSet.h). Out of line, as mirrorData: most Parts wear none, and a Part stays small.
+    std::unique_ptr<PartMaterialSet> worn;
+    const PartMaterialSet& materialSet() const { static const PartMaterialSet none; return worn ? *worn : none; }
+    PartMaterialSet& editMaterialSet() { if (!worn) worn = std::make_unique<PartMaterialSet>(); return *worn; }
+    void setMaterialSet(const PartMaterialSet& s) {
+        // (never freed once made: a panel may hold materialSet() across the command that takes the set off)
+        if (worn || !(s == PartMaterialSet())) editMaterialSet() = s;
+    }
     // Mirror copy (Document::mirrorCopy): this linked copy stands as the mirror image of Part `mirrorOf` (its id; 0 = not a
     // mirror copy) across a world plane: transform = mirror * (that Part's transform), kept in step both ways (moving either
     // moves the other mirrored; Document::syncMirrors). The reflection has determinant -1: the only Parts whose transform is

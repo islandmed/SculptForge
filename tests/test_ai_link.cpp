@@ -442,6 +442,10 @@ TEST(ai_link_file_questions) {
     // A file the user picked stays without a question once its path is written out.
     p.addPicked(elsewhere + "/a.glb");
     CHECK(!asks("part_append", {{"path", elsewhere + "/a.glb"}}));
+    // material_set import reads; a list "a;b" names several files, so it is asked about even when the first is in the project.
+    CHECK(asks("material_set", {{"action", std::string("import")}, {"path", elsewhere + "/set"}}));
+    CHECK(!asks("material_set", {{"action", std::string("import")}, {"path", project + "/set"}}));
+    CHECK(asks("material_set", {{"action", std::string("import")}, {"path", project + "/a.png;" + elsewhere + "/b.png"}}));
     // Every text parameter that speaks of a file is in the table (the app's own commands: tests/ui/ai_live.sfui).
     for (const std::string& u : unknownFileParams(reg)) std::printf("not in link/AiFiles.cpp: %s\n", u.c_str());
     CHECK(unknownFileParams(reg).empty());

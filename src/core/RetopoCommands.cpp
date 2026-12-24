@@ -51,14 +51,14 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
         const std::string originalName = doc.activePartInfo().name + " Original";
         const auto transform = doc.activePartInfo().transform;
         const int litsphere = doc.activePartInfo().litsphere;
-        const PartMaterialSet materialSet = doc.activePartInfo().materialSet;
+        const PartMaterialSet materialSet = doc.activePartInfo().materialSet();
         const int at = doc.activePart + 1;
         doc.addPart(doc.mesh, originalName, false, at);
         doc.parts[size_t(at)].visible = false;
         doc.parts[size_t(at)].data->qremeshGuides = doc.qremeshGuides; // to remesh it again with them
         doc.parts[size_t(at)].transform = transform;
         doc.parts[size_t(at)].litsphere = litsphere;
-        doc.parts[size_t(at)].materialSet = materialSet;
+        doc.parts[size_t(at)].setMaterialSet(materialSet);
     }
     doc.replaceMeshUndoable(std::move(result), "Quad Remesh");
     const size_t faces = st.quads + st.triangles;

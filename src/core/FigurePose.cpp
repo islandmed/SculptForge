@@ -273,11 +273,11 @@ FigurePoseResult figurePoseBegin(Document& doc, size_t triangles) {
     // One mesh for every source: their own material when they all wear the same one, else the scene's.
     int litsphere = doc.parts[size_t(src.front())].litsphere;
     for (const int i : src) if (doc.parts[size_t(i)].litsphere != litsphere) litsphere = kLitSphereScene;
-    PartMaterialSet materialSet = doc.parts[size_t(src.front())].materialSet;
-    for (const int i : src) if (!(doc.parts[size_t(i)].materialSet == materialSet)) materialSet = PartMaterialSet();
+    PartMaterialSet materialSet = doc.parts[size_t(src.front())].materialSet();
+    for (const int i : src) if (!(doc.parts[size_t(i)].materialSet() == materialSet)) materialSet = PartMaterialSet();
     const int at = doc.addPart(std::move(pose), doc.uniquePartName("Pose Mesh"), true);
     doc.parts[size_t(at)].litsphere = litsphere;
-    doc.parts[size_t(at)].materialSet = materialSet;
+    doc.parts[size_t(at)].setMaterialSet(materialSet);
     st->poseMesh = doc.parts[size_t(at)].id;
     doc.undo.byteBudget = std::numeric_limits<size_t>::max(); // the pose is this history: never drop a step
     for (FigurePoseSource& s : st->sources)

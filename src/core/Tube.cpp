@@ -1956,14 +1956,14 @@ CommandResult tubeRepeat(Document& doc, int source, const RepeatSpec& spec, bool
     if (!r.error.empty()) return {false, r.error};
     const std::string srcName = doc.parts[size_t(source)].name;
     const int litsphere = doc.parts[size_t(source)].litsphere; // (copies of a Part keep its own material)
-    const PartMaterialSet materialSet = doc.parts[size_t(source)].materialSet;
+    const PartMaterialSet materialSet = doc.parts[size_t(source)].materialSet();
     const std::string name = doc.uniquePartName(srcName + " Repeat");
     const size_t tris = r.mesh.triangleCount();
     const size_t copies = r.copies;
     const uint64_t madeHash = hashMesh(1469598103934665603ull, r.mesh);
     const int at = doc.addPart(std::move(r.mesh), name, false, doc.activePart + 1);
     doc.parts[size_t(at)].litsphere = litsphere;
-    doc.parts[size_t(at)].materialSet = materialSet;
+    doc.parts[size_t(at)].setMaterialSet(materialSet);
     if (live) {
         RepeatLink& link = doc.parts[size_t(at)].repeat;
         link.curve = doc.parts[size_t(curvePart)].id;

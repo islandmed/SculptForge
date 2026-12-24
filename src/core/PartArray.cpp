@@ -289,7 +289,7 @@ bool applyPartArray(Document& doc, int i, bool merge, std::string& message) {
         p.visible = from.visible;
         p.shading = from.shading;
         p.litsphere = from.litsphere;
-        p.materialSet = from.materialSet;
+        p.setMaterialSet(from.materialSet());
         p.boolean = from.boolean;
         p.folder = from.folder;
         p.ai = from.ai;

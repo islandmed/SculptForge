@@ -597,7 +597,7 @@ void registerScatterCommands(CommandRegistry& reg) {
                      piece = &partPlacedMesh(doc, source, scratchSource);
                      pieceName = doc.parts[size_t(source)].name;
                      litsphere = doc.parts[size_t(source)].litsphere;
-                     materialSet = doc.parts[size_t(source)].materialSet;
+                     materialSet = doc.parts[size_t(source)].materialSet();
                  } else {
                      if (!shapePiece(shape, own)) return {false, "Scatter: unknown shape '" + shape + "' (pebble, disc, hex, sphere, cube, cone, cylinder, capsule, torus)"};
                      const AABB b = surface.bounds();
@@ -661,7 +661,7 @@ void registerScatterCommands(CommandRegistry& reg) {
                      made = doc.uniquePartName(base);
                      const int at = doc.addPart(std::move(joined), made, false, target + 1);
                      doc.parts[size_t(at)].litsphere = litsphere;
-                     doc.parts[size_t(at)].materialSet = materialSet;
+                     doc.parts[size_t(at)].setMaterialSet(materialSet);
                      UndoRecord r; // undo takes the new Part out again
                      r.label = "Scatter";
                      r.part = std::make_shared<PartStep>();
@@ -677,7 +677,7 @@ void registerScatterCommands(CommandRegistry& reg) {
                          if (c == 0) made = name;
                          const int at = doc.addPart(std::move(one), name, false, target + 1 + int(c));
                          doc.parts[size_t(at)].litsphere = litsphere;
-                         doc.parts[size_t(at)].materialSet = materialSet;
+                         doc.parts[size_t(at)].setMaterialSet(materialSet);
                          UndoRecord r;
                          r.label = "Scatter";
                          r.part = std::make_shared<PartStep>();

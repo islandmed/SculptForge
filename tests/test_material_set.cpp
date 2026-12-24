@@ -247,13 +247,13 @@ TEST(material_set_library_planes_apply_undo_and_project) {
     std::string msg;
     CHECK(applyMaterialSet(doc, -1, "test_set", nullptr, msg));
     const Part& p = doc.activePartInfo();
-    CHECK(p.materialSet.id == "test_set" && near(p.materialSet.tileScale, 0.5f, 1e-6f) && near(p.materialSet.blendSharpness, 6.0f, 1e-6f));
+    CHECK(p.materialSet().id == "test_set" && near(p.materialSet().tileScale, 0.5f, 1e-6f) && near(p.materialSet().blendSharpness, 6.0f, 1e-6f));
     CHECK(setMaterialSetParams(doc, -1, {2.0f, 45.0f, 3.0f}, msg));
-    CHECK(near(p.materialSet.tileScale, 2.0f, 1e-6f) && near(p.materialSet.rotation, 45.0f, 1e-6f));
-    CHECK(undoStepOrBatch(doc) && near(p.materialSet.tileScale, 0.5f, 1e-6f));
-    CHECK(undoStepOrBatch(doc) && p.materialSet.empty());
-    CHECK(redoStepOrBatch(doc) && p.materialSet.id == "test_set");
-    CHECK(redoStepOrBatch(doc) && near(p.materialSet.rotation, 45.0f, 1e-6f));
+    CHECK(near(p.materialSet().tileScale, 2.0f, 1e-6f) && near(p.materialSet().rotation, 45.0f, 1e-6f));
+    CHECK(undoStepOrBatch(doc) && near(p.materialSet().tileScale, 0.5f, 1e-6f));
+    CHECK(undoStepOrBatch(doc) && p.materialSet().empty());
+    CHECK(redoStepOrBatch(doc) && p.materialSet().id == "test_set");
+    CHECK(redoStepOrBatch(doc) && near(p.materialSet().rotation, 45.0f, 1e-6f));
     CHECK(!applyMaterialSet(doc, -1, "missing", nullptr, msg));
     CHECK(!setMaterialSetParams(doc, 7, {1, 0, 4}, msg));
     // Saved with the project, read back; a Part without one saves no key.
@@ -261,21 +261,21 @@ TEST(material_set_library_planes_apply_undo_and_project) {
     CHECK(saveProject(proj, doc, err));
     Document back;
     CHECK(loadProject(proj, back, err));
-    CHECK(back.activePartInfo().materialSet == p.materialSet);
+    CHECK(back.activePartInfo().materialSet() == p.materialSet());
     fs::remove(proj);
     // A duplicate (part_duplicate) and a linked duplicate wear the same set. (Adding Parts moves doc.parts: `p` is not used
     // after this point.)
     {
         CommandRegistry reg;
         const CommandResult dup = reg.execute(doc, "part_duplicate");
-        CHECK(dup.ok && doc.partCount() == 2 && doc.activePartInfo().materialSet == doc.parts[0].materialSet);
+        CHECK(dup.ok && doc.partCount() == 2 && doc.activePartInfo().materialSet() == doc.parts[0].materialSet());
         const int link = doc.linkedDuplicate(0, glm::vec3(1, 0, 0));
-        CHECK(link >= 0 && doc.parts[size_t(link)].materialSet == doc.parts[0].materialSet);
+        CHECK(link >= 0 && doc.parts[size_t(link)].materialSet() == doc.parts[0].materialSet());
         doc.selectPart(0);
         while (doc.partCount() > 1) doc.removePart(doc.partCount() - 1);
     }
     // Taking it off, and removing the set from the library.
-    CHECK(applyMaterialSet(doc, -1, "", nullptr, msg) && doc.activePartInfo().materialSet.empty());
+    CHECK(applyMaterialSet(doc, -1, "", nullptr, msg) && doc.activePartInfo().materialSet().empty());
     CHECK(removeMaterialSet("test_set", err));
     CHECK(findMaterialSet("test_set") == nullptr && materialSetCacheBytes() == 0);
     CHECK(!fs::exists(lib.lib + "/test_set"));
@@ -417,11 +417,11 @@ TEST(material_set_bake_round_trip) {
     CHECK(!bakeMaterialSet(doc, -1, msg)); // (no set yet)
     CHECK(applyMaterialSet(doc, -1, "bake_set", nullptr, msg));
     Part& part = doc.activePartInfo();
-    const PartMaterialSet worn = part.materialSet;
+    const PartMaterialSet worn = part.materialSet();
     const size_t stepsBefore = doc.undo.undoCount();
     CHECK(bakeMaterialSet(doc, -1, msg));
     std::printf("  %s\n", msg.c_str());
-    CHECK(part.materialSet.empty());
+    CHECK(part.materialSet().empty());
     CHECK(doc.undo.undoCount() == stepsBefore + 1);
     PaintTexture& t = *doc.mesh.texture;
     CHECK(t.layers.size() == 1 && t.layers[0].fill && t.layers[0].fill->projection && t.layers[0].fill->projection->setId == "bake_set");
@@ -462,8 +462,8 @@ TEST(material_set_bake_round_trip) {
     CHECK(maxRough < 0.03f);
     CHECK(maxNormalDeg < 4.0f);
     // Undo brings the set back and takes the layer away; redo the other way.
-    CHECK(undoStepOrBatch(doc) && part.materialSet == worn && doc.mesh.texture->layers.empty());
-    CHECK(redoStepOrBatch(doc) && part.materialSet.empty() && doc.mesh.texture->layers.size() == 1);
+    CHECK(undoStepOrBatch(doc) && part.materialSet() == worn && doc.mesh.texture->layers.empty());
+    CHECK(redoStepOrBatch(doc) && part.materialSet().empty() && doc.mesh.texture->layers.size() == 1);
 }
 
 TEST(material_set_frame_follows_the_part_invariant) {
@@ -516,9 +516,9 @@ TEST(material_set_follows_into_new_parts) { // as the Part's own Lit Sphere does
         for (glm::vec3& p : d.mesh.positions) p.x += 1.0f;
         d.mesh.recomputeAllNormals();
         d.bvhDirty = true;
-        d.parts[0].materialSet = {"clay", 0.5f, 30.0f, 8.0f};
-        d.parts[1].materialSet = {"bronze", 2.0f, 0.0f, 4.0f};
-        return std::pair<PartMaterialSet, PartMaterialSet>{d.parts[0].materialSet, d.parts[1].materialSet};
+        d.parts[0].setMaterialSet({"clay", 0.5f, 30.0f, 8.0f});
+        d.parts[1].setMaterialSet({"bronze", 2.0f, 0.0f, 4.0f});
+        return std::pair<PartMaterialSet, PartMaterialSet>{d.parts[0].materialSet(), d.parts[1].materialSet()};
     };
     { // Make Boolean Mesh (the base's), then save, reopen and append to another scene
         Document d;
@@ -526,44 +526,44 @@ TEST(material_set_follows_into_new_parts) { // as the Part's own Lit Sphere does
         CHECK(reg.execute(d, "part_boolean", {{"index", 0.0}, {"mode", std::string("add")}}).ok);
         CHECK(reg.execute(d, "part_boolean", {{"index", 1.0}, {"mode", std::string("subtract")}}).ok);
         CHECK(reg.execute(d, "make_boolean_mesh").ok);
-        CHECK(d.partCount() == 3 && d.activePartInfo().materialSet == clay);
+        CHECK(d.partCount() == 3 && d.activePartInfo().materialSet() == clay);
         CHECK(reg.execute(d, "undo").ok && d.partCount() == 2);
-        CHECK(reg.execute(d, "redo").ok && d.partCount() == 3 && d.parts[2].materialSet == clay);
+        CHECK(reg.execute(d, "redo").ok && d.partCount() == 3 && d.parts[2].materialSet() == clay);
         const std::string path = sf::test::tempPath("sf_material_set_follows.sfproj");
         std::string err;
         CHECK(saveProject(path, d, err));
         Document other;
         CHECK(reg.execute(other, "new_sphere", {{"subdivisions", 2.0}}).ok);
         CHECK(reg.execute(other, "part_append", {{"path", path}}).ok);
-        CHECK(other.partCount() == 4 && other.parts[0].materialSet.empty());
-        CHECK(other.parts[1].materialSet == clay && other.parts[2].materialSet == bronze && other.parts[3].materialSet == clay);
+        CHECK(other.partCount() == 4 && other.parts[0].materialSet().empty());
+        CHECK(other.parts[1].materialSet() == clay && other.parts[2].materialSet() == bronze && other.parts[3].materialSet() == clay);
         std::filesystem::remove(path);
     }
     { // Merge visible: the active Part's
         Document d;
         const auto [clay, bronze] = pair(d);
         CHECK(reg.execute(d, "part_merge_visible").ok);
-        CHECK(d.partCount() == 1 && d.activePartInfo().materialSet == bronze);
+        CHECK(d.partCount() == 1 && d.activePartInfo().materialSet() == bronze);
     }
     { // Quad Remesh's kept original
         Document d;
         const auto [clay, bronze] = pair(d);
         applyQRemesh(d, Mesh(d.mesh), true, QRemeshStats());
-        CHECK(d.partCount() == 3 && d.activePartInfo().materialSet == bronze && d.parts[2].materialSet == bronze);
+        CHECK(d.partCount() == 3 && d.activePartInfo().materialSet() == bronze && d.parts[2].materialSet() == bronze);
     }
     { // Duplicate, Split, Extract, Scatter of a Part, Apply Array
         Document d;
         const auto [clay, bronze] = pair(d);
-        CHECK(reg.execute(d, "part_duplicate").ok && d.partCount() == 3 && d.activePartInfo().materialSet == bronze);
+        CHECK(reg.execute(d, "part_duplicate").ok && d.partCount() == 3 && d.activePartInfo().materialSet() == bronze);
         CHECK(reg.execute(d, "undo").ok && d.partCount() == 2);
         CHECK(reg.execute(d, "part_select", {{"index", 1.0}}).ok);
         CHECK(reg.execute(d, "mask_all").ok && reg.execute(d, "extract").ok);
-        CHECK(d.partCount() == 3 && d.parts[2].materialSet == bronze);
+        CHECK(d.partCount() == 3 && d.parts[2].materialSet() == bronze);
         CHECK(reg.execute(d, "extract_accept").ok);
         CHECK(reg.execute(d, "part_select", {{"index", 0.0}}).ok);
-        CHECK(reg.execute(d, "scatter", {{"part", 1.0}, {"count", 3.0}}).ok && d.parts[1].materialSet == bronze);
+        CHECK(reg.execute(d, "scatter", {{"part", 1.0}, {"count", 3.0}}).ok && d.parts[1].materialSet() == bronze);
         CHECK(reg.execute(d, "part_array", {{"index", 0.0}, {"rule", std::string("radial")}, {"count", 3.0}}).ok);
         CHECK(reg.execute(d, "part_array_apply", {{"index", 0.0}}).ok);
-        CHECK(d.parts[1].materialSet == clay && d.parts[2].materialSet == clay);
+        CHECK(d.parts[1].materialSet() == clay && d.parts[2].materialSet() == clay);
     }
 }

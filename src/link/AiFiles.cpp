@@ -127,6 +127,7 @@ AiFileUse aiFileUse(const std::string& command, const std::string& param, const 
         "brush_code.code", "text_to_3d.prompt", "unreal_send.destination", "brush_ai.prompt",
         // A new name; the library checks it as a file name.
         "rename_litsphere.to",
+        "material_set.name", "material_set.normal_green",
         // An id from a list: anything else is refused, no file is opened by it.
         "viewport_shading.environment",
         // These commands always ask (the network, a macro).
@@ -134,6 +135,8 @@ AiFileUse aiFileUse(const std::string& command, const std::string& param, const 
     if (kText.count(command + "." + param)) return U::None;
 
     if (command == "material_recipe" && param == "path") return text(args, "action") == "save" ? U::Write : U::Read;
+    // import: a folder or one file is read; a list "a;b" names several, which a one-path check can't judge: always asked about.
+    if (command == "material_set" && param == "path") return text(args, "path").find(';') == std::string::npos ? U::Read : U::Unknown;
     if (command == "lighting_preset" && param == "path") return text(args, "action") == "import" ? U::Read : U::Write;
     if ((command == "capture_vdm" || command == "vdm_capture") && param == "exr") return U::Write;
     if (command == "export_maps" && param == "preset") return U::Read;

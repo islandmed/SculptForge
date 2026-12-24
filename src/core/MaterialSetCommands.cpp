@@ -123,8 +123,8 @@ void registerMaterialSetCommands(CommandRegistry& reg) {
                      TriplanarParams params;
                      const Part& p = doc.parts[size_t(part)];
                      if (action == "set") {
-                         if (p.materialSet.empty()) return {false, p.name + " wears no material set"};
-                         params = {p.materialSet.tileScale, p.materialSet.rotation, p.materialSet.blendSharpness};
+                         if (p.materialSet().empty()) return {false, p.name + " wears no material set"};
+                         params = {p.materialSet().tileScale, p.materialSet().rotation, p.materialSet().blendSharpness};
                      } else {
                          const MaterialSet* m = findMaterialSet(argString(a, "name"));
                          if (!m) return {false, "Unknown material set '" + argString(a, "name") + "' (material_set action=list)"};

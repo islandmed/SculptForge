@@ -696,7 +696,7 @@ void registerSkeletonCommands(CommandRegistry& reg) {
                  const int at = doc.addPart(std::move(copy), doc.uniquePartName(wanted), false, doc.activePart + 1);
                  doc.parts[size_t(at)].transform = place;
                  doc.parts[size_t(at)].litsphere = doc.activePartInfo().litsphere;
-                 doc.parts[size_t(at)].materialSet = doc.activePartInfo().materialSet;
+                 doc.parts[size_t(at)].setMaterialSet(doc.activePartInfo().materialSet());
                  UndoRecord r;
                  r.label = "Apply pose";
                  r.part = std::make_shared<PartStep>();

@@ -294,14 +294,14 @@ double Demo::queryRender(const std::string& name, bool& known) const {
     if (name == "material_sets_gpu") return app_.renderer_.materialSetsOnGpu();
     if (name == "material_sets") return double(materialSets().size());
     if (name == "material_set_worn") { // the active Part's set: its place in the list + 1 (0 = none)
-        const std::string& id = app_.doc_.activePartInfo().materialSet.id;
+        const std::string& id = app_.doc_.activePartInfo().materialSet().id;
         const auto& sets = materialSets();
         for (size_t i = 0; i < sets.size(); ++i)
             if (sets[i].id == id) return double(i + 1);
         return 0.0;
     }
-    if (name == "material_set_tile") return double(app_.doc_.activePartInfo().materialSet.tileScale);
-    if (name == "material_set_rotation") return double(app_.doc_.activePartInfo().materialSet.rotation);
+    if (name == "material_set_tile") return double(app_.doc_.activePartInfo().materialSet().tileScale);
+    if (name == "material_set_rotation") return double(app_.doc_.activePartInfo().materialSet().rotation);
     if (name == "material_set_part_size") { // the active Part's mesh bounds diagonal: what the default pattern size scales by
         const AABB b = app_.doc_.partMesh(app_.doc_.activePart).bounds();
         return b.valid() ? double(glm::length(b.max - b.min)) : 0.0;
@@ -388,12 +388,12 @@ bool Demo::parseMatsetCheck(int line, const std::vector<std::string>& w, std::st
         if (t == 0.0f) return false;
         App& app = app_;
         const Part& part = app.doc_.activePartInfo();
-        if (part.materialSet.empty()) {
+        if (part.materialSet().empty()) {
             fail(line, "matset_check: the active Part wears no material set");
             return true;
         }
         std::string err;
-        const std::shared_ptr<const MaterialSetPlanes> planes = materialSetPlanes(part.materialSet.id, err);
+        const std::shared_ptr<const MaterialSetPlanes> planes = materialSetPlanes(part.materialSet().id, err);
         if (!planes) {
             fail(line, "matset_check: " + err);
             return true;
@@ -435,7 +435,7 @@ bool Demo::parseMatsetCheck(int line, const std::vector<std::string>& w, std::st
         // triangle's corners (what the vertex shader interpolates), sf::sampleTriplanar's colour through the shader's finish().
         Mesh& mesh = app.doc_.mesh;
         app.doc_.syncBvh();
-        const TriplanarParams params{part.materialSet.tileScale, part.materialSet.rotation, part.materialSet.blendSharpness};
+        const TriplanarParams params{part.materialSet().tileScale, part.materialSet().rotation, part.materialSet().blendSharpness};
         std::vector<glm::vec3> hitN(size_t(size) * size_t(size), glm::vec3(0.0f));
         std::vector<glm::vec3> ref(size_t(size) * size_t(size), glm::vec3(-1.0f));
         const bool smooth = mesh.normals.size() == mesh.vertexCount();

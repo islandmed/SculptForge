@@ -699,7 +699,7 @@ void registerPanelStripsCommands(CommandRegistry& reg) {
                  const glm::mat4 place = from.transform;
                  const Shading shading = from.shading;
                  const int litsphere = from.litsphere;
-                 const PartMaterialSet materialSet = from.materialSet;
+                 const PartMaterialSet materialSet = from.materialSet();
                  const uint32_t folder = from.folder;
                  const bool visible = from.visible;
                  const int at = doc.addPart(std::move(r.mesh), "Panel", false, doc.activePart + 1);
@@ -707,7 +707,7 @@ void registerPanelStripsCommands(CommandRegistry& reg) {
                  added.transform = place;
                  added.shading = shading;
                  added.litsphere = litsphere;
-                 added.materialSet = materialSet;
+                 added.setMaterialSet(materialSet);
                  added.folder = folder;
                  added.visible = visible;
                  auto step = std::make_shared<PartStep>();

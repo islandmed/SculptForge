@@ -138,7 +138,7 @@ bool bakeMaterialSet(Document& doc, int part, std::string& message) {
     }
     Mesh& m = doc.mesh;
     Part& p = doc.activePartInfo();
-    if (p.materialSet.empty()) {
+    if (p.materialSet().empty()) {
         message = p.name + " wears no material set";
         return false;
     }
@@ -146,9 +146,9 @@ bool bakeMaterialSet(Document& doc, int part, std::string& message) {
         message = "The Part has no texture: Tool > Texture Image > New Texture (UVs first)";
         return false;
     }
-    const MaterialSet* set = findMaterialSet(p.materialSet.id);
+    const MaterialSet* set = findMaterialSet(p.materialSet().id);
     if (!set) {
-        message = "The material set '" + p.materialSet.id + "' is not in the library";
+        message = "The material set '" + p.materialSet().id + "' is not in the library";
         return false;
     }
     std::string err;
@@ -173,9 +173,9 @@ bool bakeMaterialSet(Document& doc, int part, std::string& message) {
     auto proj = std::make_shared<FillProjection>();
     proj->kind = uint8_t(ProjectionKind::Triplanar);
     proj->setId = set->id;
-    proj->tileScale = p.materialSet.tileScale;
-    proj->rotation = p.materialSet.rotation;
-    proj->blendSharpness = p.materialSet.blendSharpness;
+    proj->tileScale = p.materialSet().tileScale;
+    proj->rotation = p.materialSet().rotation;
+    proj->blendSharpness = p.materialSet().blendSharpness;
     proj->frame = m.frame; // (the Part's frame at bake time: a later move leaves the baked texture as it was)
     f->projection = proj;
     for (int c = 1; c < kChannelCount; ++c)
@@ -195,8 +195,8 @@ bool bakeMaterialSet(Document& doc, int part, std::string& message) {
     r.part = std::make_shared<PartStep>();
     r.part->id = p.id;
     r.part->isMaterialSet = true;
-    r.part->materialSet = p.materialSet;
-    p.materialSet = PartMaterialSet();
+    r.part->materialSet = p.materialSet();
+    p.setMaterialSet(PartMaterialSet());
     doc.undo.push(std::move(r));
     doc.modified = true;
     message = "Baked " + set->name + " into " + p.name + "'s texture as a Fill layer" + note;
@@ -210,14 +210,14 @@ bool bakeMaterialSet(Document& doc, int part, std::string& message) {
 namespace {
 bool pushMaterialStep(Document& doc, int part, const PartMaterialSet& next, const std::string& label) {
     Part& p = doc.parts[size_t(part)];
-    if (p.materialSet == next) return false;
+    if (p.materialSet() == next) return false;
     UndoRecord r;
     r.label = label;
     r.part = std::make_shared<PartStep>();
     r.part->id = p.id;
     r.part->isMaterialSet = true;
-    r.part->materialSet = p.materialSet;
-    p.materialSet = next;
+    r.part->materialSet = p.materialSet();
+    p.setMaterialSet(next);
     doc.partUndo(part).push(std::move(r));
     doc.modified = true;
     return true;
@@ -232,7 +232,7 @@ bool applyMaterialSet(Document& doc, int part, const std::string& id, const Trip
     }
     Part& p = doc.parts[size_t(part)];
     if (id.empty()) {
-        if (p.materialSet.empty()) {
+        if (p.materialSet().empty()) {
             message = p.name + " wears no material set";
             return true;
         }
@@ -263,11 +263,11 @@ bool setMaterialSetParams(Document& doc, int part, const TriplanarParams& params
         return false;
     }
     Part& p = doc.parts[size_t(part)];
-    if (p.materialSet.empty()) {
+    if (p.materialSet().empty()) {
         message = p.name + " wears no material set";
         return false;
     }
-    PartMaterialSet next = p.materialSet;
+    PartMaterialSet next = p.materialSet();
     next.tileScale = std::clamp(params.tileScale, 0.001f, 1000.0f);
     next.rotation = std::clamp(params.rotation, -360.0f, 360.0f);
     next.blendSharpness = std::clamp(params.blendSharpness, 1.0f, 16.0f);

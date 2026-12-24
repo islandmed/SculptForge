@@ -257,7 +257,9 @@ bool Document::applyPartStep(PartStep& step) {
     if (step.isMaterialSet) {
         const int i = partIndex(step.id);
         if (i < 0) return false;
-        std::swap(parts[size_t(i)].materialSet, step.materialSet);
+        const PartMaterialSet was = parts[size_t(i)].materialSet();
+        parts[size_t(i)].setMaterialSet(step.materialSet);
+        step.materialSet = was;
         modified = true;
         return true;
     }
@@ -679,7 +681,7 @@ void Document::copyPartLook(int to, int from) {
     d.visible = f.visible;
     d.shading = f.shading;
     d.litsphere = f.litsphere;
-    d.materialSet = f.materialSet;
+    d.setMaterialSet(f.materialSet());
     d.glass = f.glass;
     d.boolean = f.boolean;
     d.booleanBlend = f.booleanBlend;

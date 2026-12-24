@@ -4821,14 +4821,14 @@ void App::syncScene() {
         scene.back().litsphere = s.litsphere; // its own material (part_material), or the view's (kLitSphereScene)
         scene.back().model = gizmoDrawnTransform(i);
         scene.back().pbr = renderSettings_.pbr();
-        if (renderSettings_.pbr() && !s.materialSet.empty()) { // the material set it wears (core/MaterialSet.h), decoded once and cached
+        if (renderSettings_.pbr() && !s.materialSet().empty()) { // the material set it wears (core/MaterialSet.h), decoded once and cached
             std::string err;
-            scene.back().materialPlanes = materialSetPlanes(s.materialSet.id, err);
-            scene.back().materialParams = {s.materialSet.tileScale, s.materialSet.rotation, s.materialSet.blendSharpness};
+            scene.back().materialPlanes = materialSetPlanes(s.materialSet().id, err);
+            scene.back().materialParams = {s.materialSet().tileScale, s.materialSet().rotation, s.materialSet().blendSharpness};
             scene.back().materialFrame = mesh->frame;
-            if (!scene.back().materialPlanes && materialSetWarned_ != s.materialSet.id) {
-                status_ = "Material set " + s.materialSet.id + " on " + s.name + ": " + err;
-                materialSetWarned_ = s.materialSet.id;
+            if (!scene.back().materialPlanes && materialSetWarned_ != s.materialSet().id) {
+                status_ = "Material set " + s.materialSet().id + " on " + s.name + ": " + err;
+                materialSetWarned_ = s.materialSet().id;
             }
         }
         scene.back().glass = s.glass;

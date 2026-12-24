@@ -64,12 +64,12 @@ CommandResult addMergedPart(Document& doc, Mesh out, size_t count, const std::ve
     const uint32_t returnTo = doc.activePartInfo().id;
     const uint32_t folder = doc.parts[size_t(last)].folder;
     const int litsphere = doc.parts[size_t(sources.front())].litsphere; // (the Part being smoothed keeps its own material)
-    const PartMaterialSet materialSet = doc.parts[size_t(sources.front())].materialSet;
+    const PartMaterialSet materialSet = doc.parts[size_t(sources.front())].materialSet();
     const size_t triangles = out.triangleCount();
     const int at = doc.addPart(std::move(out), doc.uniquePartName(name), false, last + 1);
     doc.parts[size_t(at)].folder = folder;
     doc.parts[size_t(at)].litsphere = litsphere;
-    doc.parts[size_t(at)].materialSet = materialSet;
+    doc.parts[size_t(at)].setMaterialSet(materialSet);
     auto step = std::make_shared<PartStep>();
     step->id = doc.parts[size_t(at)].id;
     step->at = at;

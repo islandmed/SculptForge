@@ -173,7 +173,7 @@ void App::drawMaterialSetLibrary() {
     const float s = uiScale_;
     const auto& sets = materialSets();
     Part& active = doc_.activePartInfo();
-    const PartMaterialSet& worn = active.materialSet;
+    const PartMaterialSet& worn = active.materialSet();
 
     // Search, and Import set... at the end of the line.
     const float importW = ui::ButtonWidth(tr("Import set...##matset.import"));
@@ -291,7 +291,7 @@ void App::drawMaterialSetLibrary() {
     auto slider = [&](const char* id, float* field, float lo, float hi, const char* fmt, ImGuiSliderFlags flags) {
         ImGui::SetNextItemWidth(-1);
         float v = *field;
-        const PartMaterialSet start = active.materialSet;
+        const PartMaterialSet start = active.materialSet();
         if (ui::SliderInside(id, &v, lo, hi, fmt, flags)) *field = v;
         if (ImGui::IsItemActivated()) {
             ui.editing = true;
@@ -300,7 +300,7 @@ void App::drawMaterialSetLibrary() {
         anyActive = anyActive || ImGui::IsItemActive();
         released = released || ImGui::IsItemDeactivated();
     };
-    PartMaterialSet& live = active.materialSet;
+    PartMaterialSet& live = active.editMaterialSet();
     slider("##matsettile", &live.tileScale, 0.1f, 100.0f, tr("Pattern size %.2f"), ImGuiSliderFlags_Logarithmic);
     ui::HelpText("Pattern size", nullptr, "How far one repeat of the images spans, in scene units. Smaller: finer detail.", kPath);
     slider("##matsetrot", &live.rotation, -180.0f, 180.0f, tr("Rotation %.0f"), 0);

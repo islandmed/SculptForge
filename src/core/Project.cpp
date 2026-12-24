@@ -1296,12 +1296,12 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
             st.set("transform", matrixJson(s.transform));
             version.need(8);
         }
-        if (!s.materialSet.empty()) { // (optional, as shading: core/MaterialSet.h; older versions show the Part without it)
+        if (!s.materialSet().empty()) { // (optional, as shading: core/MaterialSet.h; older versions show the Part without it)
             Json ms = Json::object();
-            ms.set("id", s.materialSet.id);
-            ms.set("tile_scale", double(s.materialSet.tileScale));
-            ms.set("rotation", double(s.materialSet.rotation));
-            ms.set("blend_sharpness", double(s.materialSet.blendSharpness));
+            ms.set("id", s.materialSet().id);
+            ms.set("tile_scale", double(s.materialSet().tileScale));
+            ms.set("rotation", double(s.materialSet().rotation));
+            ms.set("blend_sharpness", double(s.materialSet().blendSharpness));
             st.set("material_set", std::move(ms));
         }
         if (s.array.rule != ArrayRule::None) st.set("array", arraySpecJson(s.array)); // (optional, as shading; core/PartArray.h)
@@ -1800,7 +1800,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     doc.parts[0].boolean = parts[0].boolean;
     doc.parts[0].booleanBlend = parts[0].booleanBlend;
     doc.parts[0].transform = parts[0].transform;
-    doc.parts[0].materialSet = parts[0].materialSet;
+    doc.parts[0].setMaterialSet(parts[0].materialSet);
     doc.parts[0].array = parts[0].array;
     if (parts[0].primitive) setPrimitiveSpec(*doc.parts[0].data, *parts[0].primitive, doc.undo.revision());
     doc.parts[0].ai = parts[0].ai;
@@ -1812,7 +1812,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             doc.parts[size_t(at)].shading = parts[i].shading;
             doc.parts[size_t(at)].glass = parts[i].glass;
             doc.parts[size_t(at)].boolean = parts[i].boolean;
-            doc.parts[size_t(at)].materialSet = parts[i].materialSet;
+            doc.parts[size_t(at)].setMaterialSet(parts[i].materialSet);
             doc.parts[size_t(at)].booleanBlend = parts[i].booleanBlend;
             doc.parts[size_t(at)].ai = parts[i].ai;
             doc.parts[size_t(at)].array = parts[i].array;
@@ -1828,7 +1828,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         s.boolean = parts[i].boolean;
         s.booleanBlend = parts[i].booleanBlend;
         s.transform = parts[i].transform;
-        s.materialSet = parts[i].materialSet;
+        s.setMaterialSet(parts[i].materialSet);
         s.array = parts[i].array;
         s.ai = parts[i].ai;
         s.data->activeLayer = validLayer(parts[i].activeLayer, s.data->mesh);
