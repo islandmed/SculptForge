@@ -114,6 +114,7 @@
 #include <chrono>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <future>
 #include <initializer_list>
@@ -635,6 +636,7 @@ private:
         Stencil stencil; // (a copy: its image is shared and never changes, so the solver thread can read it)
         const VectorDisplacement* vdm = nullptr;
         std::shared_ptr<const VectorDisplacement> vdmOwner; // (keeps the VDM alive for the batch)
+        bool operator==(const DabSettings&) const = default;
     };
     DabSettings dabSettings() const; // the live values (AsyncStroke.cpp)
     std::shared_ptr<const BrushAlpha> strokeAlpha_;   // this stroke's alpha and recipe (predictive strokes)
@@ -651,6 +653,17 @@ private:
         mutable glm::vec3 lastHit{0.0f};
         mutable bool lastHitSeen = false;
     };
+    // What a dab was queued with. On a heavy mesh the solver thread places it later, after pen up too: a wheel zoom, a turn of the view, [ or ],
+    // a slider or a resize in between is for the dabs after it.
+    struct QueuedView {
+        Camera camera;
+        CanvasRect canvas;
+        DabSettings settings;
+        bool operator==(const QueuedView&) const = default;
+    };
+    void queueDab(const PathDab& d); // dabQueue_.push, with the view it is queued with
+    std::shared_ptr<const QueuedView> queuedView(uint64_t number) const;
+    std::deque<std::pair<uint64_t, std::shared_ptr<const QueuedView>>> queuedViews_; // from this dab on; a new one only where something changed
     std::unique_ptr<StrokeSolver> solver_;
     const DabView* dabView_ = nullptr; // set while the solver thread places dabs (dabAt reads it)
     bool asyncStroke_ = false;         // this stroke's dabs go to the solver thread
@@ -4550,7 +4563,16 @@ private:
         bool penEraser, inputPen, wintabPen;
         float tiltX, tiltY;
         PenPressureTracker pen;
+        // The view and the brush it was drawn with. (Commands wait behind the press, drainQueue_; the wheel, the view and the sliders don't.)
+        struct Drawn {
+            Camera camera;
+            float radiusPx, worldRadius, worldSyncedPx;
+            bool worldSize;
+            float strength, smoothStrength, focal;
+            Symmetry symmetry;
+        } drawn;
     };
+    void applyDrawn(const HeldPointer::Drawn& d);
     std::vector<HeldPointer> heldPointer_;
     HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
     void applyHeld(const HeldPointer& h);

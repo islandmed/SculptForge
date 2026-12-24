@@ -1,0 +1,154 @@
+# cold
+# A press that comes while the last stroke is still being placed waits, and is replayed once that one is done. The view and the brush size may
+# change by then (stroke_end_view.sfui has the stroke before it): both strokes must land where, and as large as, they were drawn.
+# (The stroke thread is slowed, as for async_stroke_press_waits: SF_BACKGROUND_DABS=1, SF_DAB_DELAY_MS, SF_STROKE_BACKLOG=0.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+expect_value background_dabs == 1
+camera 0 0
+key f
+wait_idle 30
+brush_size 40
+wait 0.3
+expect_value undo_steps == 0
+remember camera_distance distance
+snapshot
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value moved > 100
+print moved_max
+remember moved_max ref
+remember moved ref_moved
+snapshot # (from here on: the strokes as they must be)
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+expect_value moved == $ref_moved # (undo gives the model back)
+
+# control: nothing touched, the same strokes give the same model
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+print moved
+print moved_max
+shot control
+expect_value moved_max == 0
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+expect_value moved == $ref_moved # (undo gives the model back)
+
+# size
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+brush_size 120
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+print moved
+print moved_max
+shot size
+expect_value moved_max < $ref*0.02
+expect_value draw_size == 120
+brush_size 40
+wait 0.3
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+expect_value moved == $ref_moved # (undo gives the model back)
+
+# wheel
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+wheel 0.5 0.5 3
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+print moved
+print moved_max
+shot wheel
+expect_value moved_max < $ref*0.02
+expect_value camera_distance < $distance
+key f
+wait_idle 30
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+expect_value moved == $ref_moved # (undo gives the model back)
+
+# (F brings the view back only nearly: the turn gets a reference of its own, from the view it starts in)
+snapshot
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value moved > 100
+print moved_max
+remember moved_max ref
+remember moved ref_moved
+snapshot # (from here on: the strokes as they must be)
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+expect_value moved == $ref_moved # (undo gives the model back)
+
+# turn
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+camera 30 10
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+print moved
+print moved_max
+shot turn
+expect_value moved_max < $ref*0.02
+expect_value camera_yaw > 29
+camera 0 0
+key f
+wait_idle 30
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+expect_value moved == $ref_moved # (undo gives the model back)
+
+# A press that turns the view waits too, and the view stays turned.
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+orbit 120 0
+wait_value undo_steps == 1 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+print camera_yaw
+expect_value camera_yaw != 0

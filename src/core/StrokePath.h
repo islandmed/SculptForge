@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <vector>
 
@@ -35,6 +36,9 @@ struct PathDab {
     // long, never thinned out of the queue.
     bool roll = false;
     float rollAngle = 0.0f;
+    // DabQueue::push gives it: 1, 2, 3 ... over the app's whole run, never again from the start, so what comes in late for one stroke is
+    // never taken for the next one's. Symmetry copies of a dab are the one dab. 0: never queued.
+    uint64_t number = 0;
     bool keep = false; // of a stroke that waited and replays at once: never thinned out of the queue
 };
 
@@ -177,8 +181,13 @@ class DabQueue {
 public:
     void push(const PathDab& d) {
         q_.push_back(d);
+        q_.back().number = ++given_;
         if (keeping_) q_.back().keep = true;
     }
+    // Every dab up to this number has been taken out to be run, or dropped (thin, clear): those waiting are all after it. The last number
+    // given out when none waits. (Whoever pops them runs them: passed only once that is done.)
+    uint64_t taken() const { return q_.empty() ? given_ : q_.front().number - 1; }
+    uint64_t given() const { return given_; }
     void keep(bool on) { keeping_ = on; } // the dabs pushed from now are marked to stay (App::replayHeldPointer)
     bool empty() const { return q_.empty(); }
     size_t size() const { return q_.size(); }
@@ -210,6 +219,7 @@ public:
 
 private:
     std::deque<PathDab> q_;
+    uint64_t given_ = 0;
     bool keeping_ = false;
 };
 
