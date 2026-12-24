@@ -1,5 +1,6 @@
 ---
 whats_new: **Timelapse**: the export dialog shows where the video will be saved (**Change...** picks another folder, and the last one is remembered), and when it is done a notice stays on screen with the path, **Show in Finder / Explorer / Files** and **Copy path**.
+tour: none (the export dialog and its notice; no tour slide shows them)
 fixed: **Timelapse export**: the saved path showed only in the progress box and the status line, so it was gone once the render finished. A notice now stays until you close it (x or Esc) with the full path, Show in Finder / Explorer / Files (the folder opens with the file selected on macOS and Windows; the folder on Linux) and Copy path; the message is in the status history too. Reported by Fenix.
 changed: **Export timelapse**: the File text box is a **Save to** row (folder and file name, shortened in the middle, the full path in the tooltip) with a **Change...** button that opens the save dialog; the last folder chosen is remembered. The default name and place are unchanged until you pick one.
 testers:
