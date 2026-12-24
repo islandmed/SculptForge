@@ -171,16 +171,6 @@
     </details>
   </section>
 
-  <section class="card item" id="fused-batches">
-    <span class="badge progress">Expérimental, désactivé par défaut</span>
-    <h2>Grandes empreintes appliquées ensemble, plafonnées par le temps</h2>
-    <p>Lorsqu'une image prend du retard sur un trait rapide, les empreintes en attente sont appliquées ensemble en une seule passe au lieu d'une par une. L'option se trouve dans Préférences &gt; Performances sous le nom Grands pinceaux rapides.</p>
-    <details><summary>Comment ça fonctionne</summary>
-      <p>Les très grandes empreintes déterminent leur plan à partir d'un échantillon régulier des sommets situés dessous, et les empreintes en attente sont fusionnées en une seule passe : les normales, la structure de sélection et la copie vers la carte graphique sont ainsi mises à jour une fois par image au lieu d'une fois par empreinte. Depuis 0.11.2, chaque lot est plafonné par le temps afin qu'aucune image n'attende trop longtemps.</p>
-      <p>L'option reste désactivée par défaut car, d'après nos mesures, elle est plus rapide sur certaines machines et scènes mais plus lente sur d'autres. Elle ne sera activée par défaut qu'une fois gagnante d'abord sur le palier bas de gamme.</p>
-    </details>
-  </section>
-
   <section class="card item" id="first-frame">
     <span class="badge progress">En cours</span>
     <h2>Les gros scans s'ouvrent plus vite</h2>

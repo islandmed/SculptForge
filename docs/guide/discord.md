@@ -4,20 +4,24 @@
 
 > **In short:**
 > - Shows **SculptForge**, your time in it and one word, **Sculpting**, **Painting** or **Idle**, on your Discord profile.
-> - It is off until you switch it on.
+> - New installs on macOS and Linux start with it on; the Windows installer asks. Turn it off in
+>   **Edit > Preferences > Integrations**.
 > - Nothing else is sent: no file names, folders, Part names, user name or model details.
 
 Let your Discord friends see that you're sculpting. Discord's profile and member list then show **SculptForge**,
-its icon, how long you've been at it and one word for what you're doing. It's off until you switch it on.
+its icon, how long you've been at it and one word for what you're doing. New installs on macOS and Linux start with it on. On Windows the installer asks
+(ticked by default); installs without that page (silent, winget, Scoop, the portable zip) start with it off. If you
+already had SculptForge, your setting stays as it was, and a studio's setup leaves it off.
+On a shared Windows PC, the installer's choice applies to everyone who has no saved setting yet.
 
-## Switch it on
+## Switch it on or off
 
 1. Open **Edit > Preferences > Integrations**.
 2. Check **Show SculptForge on Discord**.
 3. Keep the Discord desktop app running on the same computer. Your status appears within a few seconds.
 
-Uncheck **Show SculptForge on Discord** and your status is cleared at once. Quitting SculptForge clears it too, and
-so does a crash. If you quit and restart Discord, your status comes back within a minute.
+To turn it off, uncheck **Show SculptForge on Discord**: your status is cleared at once. Quitting SculptForge clears
+it too, and so does a crash. If you quit and restart Discord, your status comes back within a minute.
 
 ## What is sent, and where
 

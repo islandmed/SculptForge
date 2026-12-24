@@ -859,6 +859,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelParamHead.cpp
     src/app/PanelTube.cpp
     src/app/InsertPreview.cpp
+    src/app/PanelInsert.cpp
     src/app/PanelSkeleton.cpp
     src/app/PanelScatter.cpp
     src/app/PanelSplatTrain.cpp
@@ -879,6 +880,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelProject.cpp
     src/app/PanelRecovery.cpp
     src/app/PanelUpdate.cpp
+    src/app/PanelImportFit.cpp
     src/app/PanelParts.cpp
     src/app/PrimitiveIcons.cpp
     src/app/BooleanPreview.cpp
@@ -2017,6 +2019,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     endfunction()
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mode_matrix\\.sfui$") # (four shards, below)
+    if(WIN32) # a new Windows install starts with Discord off unless the installer's box said otherwise: its own script
+      list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/discord_presence\\.sfui$")
+    else()
+      list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/discord_presence_windows\\.sfui$")
+    endif()
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_phone_(pixel10|nav_insets)\\.sfui$") # (a phone window of its own size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/bench_texture_16k_(2k|8k|16k)\\.sfui$") # (opt-in benches, next)
     foreach(size 2k 8k 16k) # frame times of a stroke on a 2K / 16K texture: labels ui + bench + nightly: GL, so T0, CI, Packages and the nightly never run them
@@ -2082,7 +2089,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/symmetry_origin_hint\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(parts_list_no_jump|symmetry_line)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_mask_classic\\.sfui$") # (only at 1440 and 2880, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_pivot(_classic)?\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_(pivot(_classic)?|brushes)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mask_shape_visible_only\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tool_export_button\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_leave_undo\\.sfui$") # (only at 1440 and 2880, below)
@@ -2259,10 +2266,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(symmetry_origin_hint_2880 symmetry_origin_hint --size 2880x1800)
     sculptforge_ui_test(insert_mask_classic_1440 insert_mask_classic --size 1440x900) # Insert's mask choice in the Classic setup
     sculptforge_ui_test(insert_mask_classic_2880 insert_mask_classic --size 2880x1800)
-    sculptforge_ui_test(insert_pivot_1440 insert_pivot --size 1440x900) # Append > Pivot on the inserted piece
+    sculptforge_ui_test(insert_pivot_1440 insert_pivot --size 1440x900) # the Insert bar's Pivot choice
     sculptforge_ui_test(insert_pivot_2880 insert_pivot --size 2880x1800)
     sculptforge_ui_test(insert_pivot_classic_1440 insert_pivot_classic --size 1440x900)
     sculptforge_ui_test(insert_pivot_classic_2880 insert_pivot_classic --size 2880x1800)
+    sculptforge_ui_test(insert_brushes_1440 insert_brushes --size 1440x900) # primitives as brushes, the Insert bar, the Library drop
+    sculptforge_ui_test(insert_brushes_2880 insert_brushes --size 2880x1800)
+    sculptforge_ui_test(insert_touch_ipad insert_touch --size 2388x1668) # a finger on the iPad: the Insert bar leaves Brush free
     sculptforge_ui_test(mask_shape_visible_only_1440 mask_shape_visible_only --size 1440x900)
     sculptforge_ui_test(mask_shape_visible_only_2880 mask_shape_visible_only --size 2880x1800)
     sculptforge_ui_test(alt_background_nav_1440 alt_background_nav --size 1440x900)
@@ -2476,6 +2486,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(ui_save_stuck_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_HANG_AT=1;SF_SETTLE_LIMIT_S=1")
     # (150 ms a dab: a save that waits a tenth of a second never sees a batch end; 3 s a batch is this test's limit, far above any batch of its stroke)
     set_tests_properties(ui_save_after_stuck PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=150;SF_STROKE_BACKLOG=0;SF_SETTLE_LIMIT_S=3")
+    set_tests_properties(ui_open_heavy_card PROPERTIES ENVIRONMENT "SF_HEAVY_OPEN_MB=0;SF_HEAVY_OPEN_FRAMES=40;SF_HEAVY_OPEN_MS=600000")
     set_tests_properties(ui_undo_first_stroke PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES

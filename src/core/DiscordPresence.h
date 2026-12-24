@@ -1,7 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Show SculptForge on Discord (Preferences > Integrations, off by default): a minimal in-house client of Discord's
+// Show SculptForge on Discord (Preferences > Integrations; its start state: enabledAtStart): a minimal in-house client of Discord's
 // documented local RPC. It talks only to the Discord app on this computer, through its local IPC endpoint (Windows:
 // the named pipe \\.\pipe\discord-ipc-N; Linux/macOS: the Unix socket discord-ipc-N in the runtime folder). No SDK,
 // no network socket, nothing listens. Outbound only: HANDSHAKE, then SET_ACTIVITY (an empty one clears it on
@@ -36,6 +36,16 @@ inline constexpr const char* kDiscordAppId = "1567737303210926130";
 // this file never changes: a new icon gets a new file name (sculptforge-icon-1024.png changed, yet Discord kept
 // showing the SF mark; @ebarranco). tests/test_discord_presence.cpp pins its content.
 inline constexpr const char* kLargeImageUrl = "https://sculptforge.app/press/sculptforge-app-icon-cube-outline-1024.png";
+
+// The switch at a start. A saved choice is always kept (`saved`: false in settings from before the switch). On a new
+// install (no settings yet), by SDL_GetPlatform()'s name: on for macOS and Linux; on Windows only if the installer's
+// box was ticked (no page shown: a silent install, winget, Scoop, the portable zip = off); off on Android and iPad (no
+// local Discord connection there) and under a studio's setup (StudioStart::setup, core/StudioProfile.h).
+inline bool enabledAtStart(bool newInstall, bool saved, std::string_view platform, bool studio, bool installerTicked) {
+    if (!newInstall) return saved;
+    if (studio || platform == "Android" || platform == "iOS") return false;
+    return platform != "Windows" || installerTicked;
+}
 
 // A run made by a script or an agent, never the user at the window: SDL_APP_ID=sculptforge-agent,
 // SDL_VIDEO_DRIVER=offscreen (or videoDriver "offscreen") or SF_NO_DISCORD set. It never shows anything on the
