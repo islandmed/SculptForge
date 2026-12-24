@@ -612,3 +612,11 @@ key ctrl+w
 expect_value groups == 1
 expect_status "too light"
 
+# A mask only on hidden triangles is not "too light": Ctrl+W says it is hidden.
+run new_sphere subdivisions=4
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+run hide_rect x0=-1 y0=-1 x1=1 y1=0.2 inside=true
+key ctrl+w
+expect_value groups == 1
+expect_status "is hidden: show it first"

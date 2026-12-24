@@ -52,7 +52,8 @@ each press is one undo step. Script: `facegroup_reroll group=N`.
 
 <kbd>Ctrl</kbd>+<kbd>W</kbd> takes the same triangles **From mask** does (corners averaging above 50% masked). A mask that is
 lighter than that everywhere (a heavily blurred edge, a faint stroke) makes no group and no merge: the status bar and a note
-over the view say the mask is too light, and **Sharpen Mask** (or painting it again) fixes it.
+over the view say the mask is too light, and **Sharpen Mask** (or painting it again) fixes it. A mask only on hidden
+triangles says the masked part is hidden: show it first.
 
 ### Smooth group borders
 

@@ -1353,11 +1353,16 @@ void App::groupMasked() {
         if (groupedMasks_.size() > 8) groupedMasks_.erase(groupedMasks_.begin()); // (a press, its undo and redo)
     };
     // "Masked" is what From mask takes (a triangle whose corners average above 50%, visible, a quad whole), not any mask value above
-    // 0: a faint mask (a blurred edge, a light stroke, only hidden triangles) used to run From mask, which found nothing, and Ctrl+W
+    // 0: a faint mask (a blurred edge, a light stroke) or one only on hidden triangles used to run From mask, which found nothing, and Ctrl+W
     // did nothing at all the times it was pressed on one (a member: "works only sometimes"). Now it says why, and never merges.
     if (anyMasked(doc_.mesh) && trianglesFromMask(doc_.mesh).empty()) {
         lastCommandOk_ = false;
-        status_ = "The mask is too light to make a group (under 50%): Sharpen Mask, or paint it again, then Ctrl+W";
+        std::vector<uint8_t> hidden;
+        hidden.swap(doc_.mesh.hidden); // (would From mask find it with nothing hidden? then hiding is the reason, not the mask)
+        const bool onlyHidden = !trianglesFromMask(doc_.mesh).empty();
+        hidden.swap(doc_.mesh.hidden);
+        status_ = onlyHidden ? "The masked part is hidden: show it first"
+                             : "The mask is too light to make a group (under 50%): Sharpen Mask, or paint it again, then Ctrl+W";
         toastInViewport(status_);
         return;
     }
