@@ -32,6 +32,7 @@ uint32_t Document::newPartId(Part& p) {
 }
 
 void Document::setMesh(Mesh m, std::string name, BVH* built) {
+    sculptor.dynamicTopology().forgetCutEnds();
     mesh = std::move(m);
     mesh.topologyDirty = true;
     if (built) bvh = std::move(*built);
@@ -102,6 +103,7 @@ void Document::selectPart(int i) {
         std::swap(bvhDirty, s.bvhDirty);
         std::swap(cleanRevision_, s.cleanRevision);
     };
+    sculptor.dynamicTopology().forgetCutEnds();
     swapIn(*parts[size_t(activePart)].data);
     subdivReleaseCache(parts[size_t(activePart)].data->mesh); // only the active Part keeps cached levels
     activePart = i;
@@ -127,6 +129,7 @@ int Document::addPart(Mesh m, std::string name, bool select, int at, BVH* built)
 }
 
 void Document::replaceActiveMesh(Mesh m) {
+    sculptor.dynamicTopology().forgetCutEnds();
     mesh = std::move(m);
     mesh.topologyDirty = true;
     bvh.build(mesh);
@@ -938,6 +941,7 @@ void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree, BVH
     if (keepTree && !bvhDirty && bvh.nodeCount()) r.meshBvh = std::make_unique<BVH>(std::move(bvh));
     bvh = BVH();
     mesh = std::move(m);
+    sculptor.dynamicTopology().forgetCutEnds();
     mesh.topologyDirty = true;
     // The sets stored for the old topology go (the step's old mesh keeps them: undo brings them back).
     if (const size_t stale = dropStaleSelectionSets(mesh)) addNotice(staleSelectionSetsNote(stale, true));
