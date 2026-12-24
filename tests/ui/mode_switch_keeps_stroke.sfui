@@ -107,6 +107,45 @@ key ctrl+z
 wait_value undo_steps == 0 30
 wait_idle 30
 
+# Draw Tube
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2
+action tube.draw
+expect_value tube_draw == 1
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value tube_draw == 1
+expect_value moved_max < $ref*0.02
+expect_status_not Finishing stroke
+action tube.draw
+expect_value tube_draw == 0
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+
+# Append > Insert
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2
+action brush.insert_sphere
+expect_value insert_mode == 1
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value insert_mode == 1
+expect_value moved_max < $ref*0.02
+key escape
+expect_value insert_mode == 0
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+
 # Another level: the command waits for both strokes
 stroke 0.30 0.30 0.60 0.32 0.3
 expect_value stroke_draining == 1
