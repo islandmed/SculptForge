@@ -769,7 +769,7 @@ TEST(poly_symmetry_gizmo_inflate_stops_at_the_middle) {
     Mesh m = makeCube(4);
     const Mesh before = m;
     TransformSession s;
-    CHECK(s.begin(m, {}, Symmetry{true, false, false}, symmetryPivot(m), -1));
+    CHECK(s.begin(m, std::vector<float>(m.vertexCount(), 1.0f), Symmetry{true, false, false}, symmetryPivot(m), -1));
     s.stopAtPlanes();
     s.applyDisplace(m, [](const glm::vec3& p, const glm::vec3& n) { return p - n * 1.5f; });
     size_t stopped = 0;
@@ -860,7 +860,9 @@ TEST(poly_selection_history_forgets_a_replaced_edit) {
         doc.polySelection.setFace(doc.mesh, t, true);
         history.record(doc, std::move(before));
     };
+    doc.polySelection.setFace(doc.mesh, 1, true); // (Flip needs a selection)
     CHECK(runPolyOp(doc, "flip", {}).ok);
+    const auto start = polySelectionSnapshot(doc).faces;
     pick(0);
     CHECK(runPolyOp(doc, "flip", {}).ok);
     pick(2);
@@ -868,5 +870,5 @@ TEST(poly_selection_history_forgets_a_replaced_edit) {
     CHECK(runPolyOp(doc, "flip", {}).ok);
     CHECK(!history.canUndo(doc)); // that flip is the newest
     CHECK(undoOnce(doc));
-    CHECK(history.undo(doc) && polySelectionSnapshot(doc).faces.empty());
+    CHECK(history.undo(doc) && polySelectionSnapshot(doc).faces == start);
 }
