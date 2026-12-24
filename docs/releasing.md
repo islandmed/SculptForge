@@ -429,6 +429,24 @@ Steps for a beta: `bump check ci tag release status` (no `prep`, no `sitelive`).
 - **status** prints the private release link, the invite command and the testers checklist (post it in #members).
 - No site, feed, AUR, Homebrew, Omarchy, winget or issue replies for a beta.
 
+### A beta from a branch
+
+For code members may try that is not on main (12-23: the preview of the new brush work). Main keeps going without it, and a stable release may run
+beside it. The branch, its history and the tag are public, like any source.
+
+```sh
+git worktree add -b beta/0.17.0-beta.1 ../beta-0.17.0 <the tested commit>    # its full T0 and ci.yml with full=true are green
+git merge v0.16.24                                                           # when a stable release came out since (only its paperwork is new)
+scripts/release.sh 0.17.0-beta.1 --on-branch --yes                           # bump check ci tag release status, from that worktree
+```
+
+- The checkout is on `beta/X.Y.Z-beta.N`, contains the newest stable tag and has a higher version than it (members' apps would be offered the
+  stable release otherwise). The bump is committed there and pushed only as part of the tag. Main is never pushed, no lock or `hold-main` is taken.
+- Steps **ci** and **tag** want a green full matrix (tools/ci/full_reuse.py) on exactly this tree, or on a commit before it that differs only by
+  release paperwork. There are no staged packages: release.yml builds them from the tag (about 40 minutes), smoke-tests and publishes as above.
+- Input's go (`batch-go/0.17.0-beta.1`) is asked for as for every tag, and `~/Work/.sf/private-tree.sh` must exist and pass the commit (the tag publishes the branch's whole history).
+- To keep the preview for the next stable release, its branch lands on main the normal way; the beta's bump commit never does.
+
 **Promoting** is the normal stable release of `0.11.0`. Its bump clears `SCULPTFORGE_PRERELEASE`, so it is a new commit
 after the beta's. Step `site` removes any older `channels.preview` entry (from the public betas before 0.11.1). In the
 app, Preview never offers anything older than stable. The beta's tag doesn't get in the way: stable releases take
