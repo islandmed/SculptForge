@@ -1,0 +1,31 @@
+# A finger reaches the Insert shapes from the brush tray, starts on New Part, and the bar folds its sliders under More.
+touch_display 2388 1668 264
+ui_scale auto
+wait 0.6
+run ui_2027 on=true
+wait 0.4
+run new_sphere subdivisions=5
+key f
+wait 0.4
+touch_tap "Brush##bar2027.brush"
+wait 0.6
+expect "##bar2027.insert_torus"
+shot insert_touch_tray
+touch_tap "##bar2027.insert_cylinder"
+wait 0.5
+expect_value insert_mode == 1
+expect_value insert_new_part == 1
+expect "Insert/###More"
+shot insert_touch_bar
+# Brush stays free while Insert is open: another shape is two taps.
+touch_tap "Brush##bar2027.brush"
+wait 0.4
+touch_tap "##bar2027.insert_torus"
+wait 0.4
+expect_value insert_mode == 1
+expect "Insert/###More"
+touch_tap "Insert/###More"
+wait 0.3
+expect "Insert/###Conform"
+touch_tap "Insert/###Done"
+expect_value insert_mode == 0

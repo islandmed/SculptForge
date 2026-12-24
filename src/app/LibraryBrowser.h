@@ -72,6 +72,7 @@ private:
     std::vector<Place> back_, forward_;
     char filter_[64] = "";
     std::string selected_; // path or name of the selected tile
+    AssetEntry placeable_{}; // the clicked model Insert can take (its "Place on model" button); name empty: none
     bool syncedLayout_ = false;
     // Scrubbing (left-drag sideways) and dragging a tile out onto the canvas.
     bool pressing_ = false, scrubbed_ = false;

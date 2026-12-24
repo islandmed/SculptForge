@@ -1,0 +1,49 @@
+# Primitives as brushes: a picker tile starts one, the Insert bar's New Part puts each piece in a Part of its own on whichever
+# Part is under the pointer (mirrored twin included, one undo step each), and a primitive can sit on the bottom shelf.
+run new_sphere subdivisions=4
+key f
+expect_value parts == 1
+key b
+wait_idle 60
+key k
+key i
+key t
+key b
+key a
+key s
+key h
+wait_idle 60
+click "Sphere"
+expect_value insert_mode == 1
+expect "Insert/###New Part"
+click "Insert/###New Part"
+expect_value insert_new_part == 1
+shot insert_brushes_bar
+# Head to the side (an ear): a new Part with both ears, and the head is still there to press on.
+stroke 0.64 0.45 0.68 0.45
+expect_value parts == 2
+# The next press lands on the head again (not on the Part just made).
+stroke 0.5 0.62 0.5 0.68
+expect_value parts == 3
+shot insert_brushes_three
+key ctrl+z
+key ctrl+z
+expect_value parts == 1
+key escape
+expect_value insert_mode == 0
+
+# Variations on a built-in set: Next in set moves on after each press.
+run new_sphere subdivisions=4
+key f
+click "Parts/Append"
+hover "Insert on the model"
+click "Eyes"
+wait 0.3
+click "Insert/###Next in set"
+expect_value insert_item == 0
+stroke 0.62 0.4 0.66 0.4
+expect_value insert_item == 1
+stroke 0.62 0.55 0.66 0.55
+expect_value insert_item == 2
+shot insert_brushes_set
+key escape

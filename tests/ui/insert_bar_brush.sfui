@@ -1,0 +1,21 @@
+# Mouse: the Insert bar stands above the bottom bar, so Brush picks another shape while Insert is on.
+wait 0.6
+run ui_2027 on=true
+wait 0.4
+run new_sphere subdivisions=5
+key f
+wait 0.4
+click "Brush##bar2027.brush"
+wait 0.4
+click "##bar2027.insert_sphere"
+wait 0.4
+expect "Insert/###Done"
+shot insert_bar_above
+click "Brush##bar2027.brush"
+wait 0.4
+click "##bar2027.insert_cylinder"
+wait 0.4
+expect_value insert_mode == 1
+expect "Insert/###Done"
+click "Insert/###Done"
+expect_value insert_mode == 0

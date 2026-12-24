@@ -8,6 +8,7 @@ hover "Insert on the model"
 click "Creature bones"
 wait 0.1
 expect_status Insert Skull (1 of 13)
+click "Insert/###This Part"
 wait_idle
 shot creature_bones_picker
 

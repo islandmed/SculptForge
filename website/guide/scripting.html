@@ -115,6 +115,9 @@ Type a statement and press <kbd>Enter</kbd> to run it. Several statements separa
 <li>
 <code>clear</code> empties the log.
 </li>
+<li>
+<strong>Copy text from the log</strong>: click a line, or drag over several, to select them (Shift+click extends; <kbd>Esc</kbd> clears). <strong>Copy selection</strong> (or <kbd>Ctrl</kbd>+<kbd>C</kbd>) puts those lines on the clipboard; <strong>Copy all</strong> puts the whole log there, errors and warnings included, ready to paste into a bug report.
+</li>
 </ul>
 <p>The console buttons (also in <span class="path"><span>File</span><i>&#8250;</i><span>Script</span></span>):</p>
 <div class="table-wrap"><table><thead><tr><th>Button</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Run script file...</strong></td><td>Runs a text file of statements (<code>.sfscript</code> or <code>.txt</code>), stopping at the first failure</td></tr><tr><td><strong>Copy session as script</strong></td><td>Puts every command run this session on the clipboard as a script you can save and run again</td></tr><tr><td><strong>Clear console</strong></td><td>Empties the log. The session script is kept</td></tr></tbody></table></div>
@@ -261,10 +264,10 @@ It sees the viewport; what it sees goes to that tool&#x27;s AI service. <code>vi
 <p><strong>All or nothing, and ways back.</strong> Besides the commands, the headless server has tools for sequences:</p>
 <ul>
 <li>
-<code>batch</code> runs up to 64 commands as <strong>one undo step</strong>. At the first error everything the batch did is rolled back, so the scene is exactly as it was before (the reply says which command failed and why, with each command&#x27;s result). <code>stop_on_error: false</code> keeps going and keeps what worked. Each command passes your studio&#x27;s policy and the audit log as if it were called alone. Files an export wrote stay on disk if the batch is rolled back later. Adding, renaming and deleting a Part are undo steps, so they roll back too. The few Part commands that are not (merging and splitting Parts, Part folders, showing and hiding, the list order) don&#x27;t: if one ran and a later command fails, the reply says ROLLBACK INCOMPLETE and what is left.
+<code>batch</code> runs up to 64 commands as <strong>one undo step</strong>. At the first error everything the batch did is rolled back, so the scene is exactly as it was before (the reply says which command failed and why, with each command&#x27;s result). <code>stop_on_error: false</code> keeps going and keeps what worked. Each command passes your studio&#x27;s policy and the audit log as if it were called alone. Files an export wrote stay on disk if the batch is rolled back later. Changes to the Parts list roll back too: Parts added (a primitive or a model file), renamed, deleted, shown, hidden or put in folders. A few commands can&#x27;t be undone at all: a new scene, an open, merging or splitting Parts, and edits to splats. A batch that holds one says so and runs nothing; call that command alone, or pass <code>stop_on_error: false</code> to run them all without a rollback.
 </li>
 <li>
-<code>checkpoint_save</code>, <code>checkpoint_restore</code> and <code>checkpoint_list</code> name places in the undo history and go back (or forward) to them in one go, across Parts too. They cost no memory: a checkpoint is a mark on the history, not a copy of the scene. <code>undo</code> takes a restore back. A new edit after going back drops the steps ahead, and so the checkpoints there; a new scene or an open clears them all. <code>checkpoint_restore</code> then says why it can&#x27;t.
+<code>checkpoint_save</code>, <code>checkpoint_restore</code> and <code>checkpoint_list</code> name places in the undo history and go back (or forward) to them in one go, across Parts too. They cost no memory: a checkpoint is a mark on the history, not a copy of the scene. After going back, <code>redo</code> brings those steps back (after going forward, <code>undo</code> does), with a Part the restore changed active. Shading, folders and the order of the Parts go back with the checkpoint, but neither brings those back. A new edit after going back drops the steps ahead, and so the checkpoints there; a new scene or an open clears them all. <code>checkpoint_restore</code> then says why it can&#x27;t.
 </li>
 </ul>
 <h3 id="numbers-an-agent-can-read">Numbers an agent can read<a class="anchor" href="#numbers-an-agent-can-read" aria-label="Link to this section">#</a></h3>
