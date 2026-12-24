@@ -668,6 +668,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
      "“全部”模式：移动箭头的箭头部分位于圆环外侧、每条轴的末端，而不是圆环内侧（默认关闭）。所见即所抓。"},
     {"All Parts", "所有部件"},
+    {"Exit Solo", "退出单独显示"},
     {"Solo", "单独显示"},
     {"Sphere", "球体"},
     {"Cube", "立方体"},

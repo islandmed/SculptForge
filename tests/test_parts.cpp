@@ -146,6 +146,164 @@ TEST(part_eye_solo_by_index_and_run_set) {
     CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("")}, {"visible", true}}).ok);
 }
 
+// Solo stays on while Parts are picked: the Part picked becomes the solo one; leaving Solo restores what was shown before it.
+TEST(part_solo_follows_a_part_added) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    auto shown = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.visible ? '1' : '0';
+        return s;
+    };
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(shown() == "10");
+    // Duplicate: the copy is the solo one; one undo and the Part before it is, redo the copy again.
+    CHECK(reg.execute(doc, "part_duplicate").ok);
+    CHECK(doc.soloOn() && shown() == "010");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.soloOn() && shown() == "10");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.soloOn() && shown() == "010");
+    // Append, the same; Exit Solo shows what was shown before, and the new ones.
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    CHECK(doc.soloOn());
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(shown() == "1111");
+    // Deleting the solo Part hands Solo to the Part that becomes active; undo brings both back as they were.
+    CHECK(reg.execute(doc, "part_solo").ok);
+    const std::string solo = shown();
+    CHECK(reg.execute(doc, "part_delete").ok);
+    CHECK(doc.soloOn());
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.soloOn() && shown() == solo);
+    CHECK(reg.execute(doc, "part_solo").ok);
+    // Without Solo nothing is hidden.
+    CHECK(reg.execute(doc, "part_duplicate").ok);
+    CHECK(shown() == "11111");
+}
+
+// An undo that can't apply (one of the copies was deleted since, in another Part's history) must not change what is shown;
+// a redo that can brings every copy of a several-Part duplicate back the way Solo had it.
+TEST(part_solo_duplicate_of_several_parts) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    auto shown = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.visible ? '1' : '0';
+        return s;
+    };
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(reg.execute(doc, "part_duplicate", {{"indices", std::string("0,1")}}).ok);
+    const std::string after = shown();
+    const uint32_t active = doc.activePartInfo().id;
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "10");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(shown() == after);
+    // Delete the other copy while the original is the active Part, go back to the last copy, undo the duplicate.
+    int other = -1;
+    for (int i = 0; i < doc.partCount(); ++i)
+        if (doc.parts[size_t(i)].id != active && doc.parts[size_t(i)].name.find(".01") != std::string::npos) other = i;
+    CHECK(other >= 0);
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    CHECK(reg.execute(doc, "part_delete", {{"index", double(other)}}).ok);
+    CHECK(reg.execute(doc, "part_select", {{"index", double(doc.partIndex(active))}}).ok);
+    const std::string before = shown();
+    const int count = doc.partCount();
+    reg.execute(doc, "undo");
+    CHECK(doc.partCount() == count);
+    CHECK(shown() == before);
+}
+
+// A route that leaves a second Part shown (Mirror Copy) keeps Solo's label and Exit, and one Exit shows all again.
+TEST(part_solo_exit_stays_after_a_mirror_copy) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(reg.execute(doc, "part_mirror_copy").ok);
+    CHECK(doc.soloHides());
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(!doc.soloHides());
+    for (const Part& p : doc.parts) CHECK(p.visible);
+}
+
+// Exit brings back only what Solo hid; a Part hidden by hand, before Solo or with its eye after, stays hidden and calls
+// up no Solo label.
+TEST(part_solo_exit_and_hand_hidden_parts) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (int i = 0; i < 3; ++i) CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    auto shown = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.visible ? '1' : '0';
+        return s;
+    };
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 3.0}}).ok); // D hidden before Solo
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(shown() == "1000");
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(shown() == "1110");
+    // Solo A, show B and C by the eye, later hide C: no Solo label, and nothing brings C back.
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 3.0}}).ok);
+    CHECK(shown() == "1111");
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 2.0}}).ok);
+    CHECK(!doc.soloHides());
+    CHECK(shown() == "1101");
+}
+
+TEST(part_solo_follows_the_part_picked) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (const char* n : {"B", "C", "D"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+        doc.activePartInfo().name = n;
+    }
+    auto shown = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.visible ? '1' : '0';
+        return s;
+    };
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 3.0}, {"visible", false}}).ok); // D hidden before Solo
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("A")}}).ok);
+    CHECK(!doc.soloOn() && shown() == "1110");
+    // Picking with Solo off shows the Part picked and leaves the others as they are.
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("D")}}).ok);
+    CHECK(shown() == "1111" && !doc.soloOn());
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 3.0}, {"visible", false}}).ok);
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("A")}}).ok);
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(doc.soloOn() && shown() == "1000");
+    // Pick B: B is the solo Part, A goes out. Pick D (hidden before): same.
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("B")}}).ok);
+    CHECK(doc.soloOn() && shown() == "0100" && doc.activePartInfo().name == "B");
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("D")}}).ok);
+    CHECK(doc.soloOn() && shown() == "0001");
+    // Picking the solo Part itself changes nothing.
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("D")}}).ok);
+    CHECK(shown() == "0001");
+    // Leaving Solo brings back what was shown when it began (D, hidden then, shows because it is the active one).
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(!doc.soloOn() && shown() == "1111");
+    // One Part alone is never Solo.
+    Document one;
+    one.setMesh(makeCube(4, 2.0f), "Only");
+    CHECK(!one.soloOn());
+}
+
 // Every way to show or hide Parts is one undo step: the eye, Alt+click, Solo, Unhide all and the run set (also by command).
 TEST(part_visibility_changes_are_single_undo_steps) {
     Document doc;
@@ -387,7 +545,7 @@ TEST(part_solo_restores_hidden_parts) {
     CHECK(reg.execute(doc, "part_rename", {{"to", std::string("Cee")}}).ok);
     CHECK(reg.execute(doc, "part_delete", {{"name", std::string("D")}}).ok);
     CHECK(reg.execute(doc, "part_select", {{"name", std::string("B")}}).ok);
-    CHECK(reg.execute(doc, "part_solo").ok); // soloing again after the selection moved: still B alone
+    // (Solo stays on while Parts are picked: B, picked last, is the one alone, and the memory is still there.)
     CHECK(doc.partCount() == 3 && doc.parts[1].visible && !doc.parts[0].visible && !doc.parts[2].visible);
     CHECK(reg.execute(doc, "part_solo").ok);
     CHECK(!doc.parts[0].visible && doc.parts[1].visible && doc.parts[2].visible); // A still hidden

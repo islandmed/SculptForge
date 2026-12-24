@@ -668,6 +668,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
      "「全部」模式：移動箭頭的箭頭部分位於圓環外側、每條軸的末端，而不是圓環內側（預設關閉）。所見即所抓。"},
     {"All Parts", "所有部件"},
+    {"Exit Solo", "結束單獨顯示"},
     {"Solo", "單獨顯示"},
     {"Sphere", "球體"},
     {"Cube", "立方體"},
