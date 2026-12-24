@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <cstdlib>
 #include <iterator>
 #include <limits>
@@ -1522,6 +1523,7 @@ UndoRecord Sculptor::endStroke() {
     if (!pending_.empty() && pendingMesh_ && pendingBvh_) flushBatch(*pendingMesh_, *pendingBvh_); // (callers that didn't)
     pending_.clear();
     batching_ = false;
+    fuseStroke = -1;
     if (lazyCount_ > 0 && lazyMesh_ && lazyBvh_) flushDraft(*lazyMesh_, *lazyBvh_); // (callers that didn't)
     dropLazy();
     lazyMesh_ = nullptr;
@@ -1685,7 +1687,8 @@ void Sculptor::finishLayer(Mesh& mesh, BVH& bvh) {
         displaceAll(mesh, verts_, scratch_);
         dabVerts_.insert(dabVerts_.end(), verts_.begin(), verts_.end());
     }
-    timings.kernelMs += lapMs(clock);
+    const double ms = lapMs(clock);
+    timings.kernelMs += ms, timings.applyMs += ms;
     std::sort(layerLeaves_.begin(), layerLeaves_.end());
     layerLeaves_.erase(std::unique(layerLeaves_.begin(), layerLeaves_.end()), layerLeaves_.end());
     bvh.refitLeaves(mesh, layerLeaves_);
@@ -2090,6 +2093,8 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const float reach = useAlpha ? kAlphaReach : type == BrushType::ClayBlock ? 1.3f : 1.0f;
     brushRegion(mesh, bvh, p.center, p.viewDir, p.radius * reach, p.connectedOnly, p.viewFalloff, verts_, connected_,
                 useAlpha && p.stampFootprint);
+    auto stage = clock; // (the parts of kernelMs, SculptTimings)
+    timings.queryMs += lapMs(stage);
     if (verts_.empty()) return;
     StencilView stencil = p.stencil; // (averaged over the vertices' spacing where they are many pixels apart)
     if (useStencil) stencil.setSpacing(p.center, p.viewDir, p.radius * reach, verts_.size());
@@ -2117,7 +2122,8 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     if (type == BrushType::Trim && !p.invert) {
         trimSheet = thinness(mesh) < kTrimThinPart;
     }
-    // Scale-adaptive dabs (Sculpt.h, adaptiveDabs): a big region's plane from an even sample of its vertices.
+    timings.filterMs += lapMs(stage);
+    // Scale-adaptive dabs (Sculpt.h, adaptiveDabs): a big region carries its normals.
     // Accumulate off: the cap moves what the brush offset (the exact path only: the carried normals follow the brush, not the cap).
     const bool capStroke = !p.accumulate && brushAccumulates(type) && !dynTopo_.active() && !draft_;
     adaptiveDab_ = (adaptiveDabs || analyticNormals) && !dynTopo_.active() && !draft_ && !capStroke && verts_.size() >= kAdaptiveMinVertices &&
@@ -2153,18 +2159,18 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const bool startWanted = !analyticEarly && clayStartWeights && type == BrushType::Clay && !adaptiveDab_ &&
                              !useAlpha && !useStencil && !p.viewFalloff && !dynTopo_.active() && !draft_;
     earlyNormals_ = false;
-    const size_t stride = adaptiveDab_ ? std::max<size_t>(1, verts_.size() / kAreaSamples) : 1;
 
-    // Weighted area normal and centre of the brush region. View falloff reaches through the model as a cylinder, but the
+    // Weighted area normal and centre of the brush region, from every vertex of it however big it is: at an outline the normals
+    // nearly cancel, and a sample could lean the plane a little. View falloff reaches through the model as a cylinder, but the
     // plane is the surface's under the cursor (the ball around it): across the cylinder it was the mean of the front
     // and the back, inside the model, and Clay / Clay Block pulled the far side through to it in shards (gh#229).
     bool skinOnly = trimSheet; // (Trim on a thin sheet: the plane is the skin's, not the mean of its two walls)
     const auto sumsWithin = [&](bool ball) {
-        return areaSums((verts_.size() + stride - 1) / stride, [&](size_t i, AreaSums& acc) {
-            const uint32_t v = verts_[i * stride];
+        return areaSums(verts_.size(), [&](size_t i, AreaSums& acc) {
+            const uint32_t v = verts_[i];
             float w = brushFalloff(ball ? glm::distance(pos[v], p.center) : brushDistance(p, pos[v]), p.radius, p.focal);
             if (skinOnly && glm::dot(nrm[v], p.viewDir) > 0.0f) w = 0.0f; // (the far wall of a thin Part, inside the ball)
-            if (facing) w *= facing_[i * stride]; // (the plane is the contact side's: the far wall doesn't tilt it)
+            if (facing) w *= facing_[i]; // (the plane is the contact side's: the far wall doesn't tilt it)
             acc.normal += glm::dvec3(nrm[v]) * double(w);
             acc.center += glm::dvec3(pos[v]) * double(w);
             acc.weight += w;
@@ -2177,16 +2183,13 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         sums = sumsWithin(p.viewFalloff);
         if (p.viewFalloff && sums.weight <= 0.0) sums = sumsWithin(false);
     }
-    glm::vec3 areaNormal = glm::vec3(sums.normal), areaCenter = glm::vec3(sums.center);
-    const float wsum = float(sums.weight);
-    if (wsum <= 0.0f) return;
+    if (float(sums.weight) <= 0.0f) return;
     if (!std::isfinite(sums.weight) || !allFinite(sums.normal) || !allFinite(sums.center)) { // (a NaN normal or position: gh#229)
         ++nonFiniteDabs;
         return;
     }
-    areaCenter /= wsum;
-    float nlen = glm::length(areaNormal);
-    areaNormal = nlen > 1e-12f ? areaNormal / nlen : -p.viewDir;
+    glm::vec3 areaNormal, areaCenter;
+    PlaneKernel::frameFromSums(sums.normal, sums.center, sums.weight, p.viewDir, areaNormal, areaCenter);
     if (frameWanted_) {
         lastFrame = {p.center, areaNormal, areaCenter, true};
         frameWanted_ = false;
@@ -2224,19 +2227,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const std::vector<glm::vec3>* morph = type == BrushType::Morph ? morphTarget(mesh) : nullptr;
     if (type == BrushType::Morph && !morph) return;
 
-    PlaneKernel plane;
-    plane.type = type;
-    plane.center = p.center;
-    plane.viewDir = p.viewDir;
-    plane.areaNormal = areaNormal;
-    plane.areaCenter = areaCenter;
-    plane.strokeDir = strokeDir;
-    plane.r = r;
-    plane.s = s;
-    plane.sign = sign;
-    plane.focal = p.focal;
-    plane.invert = p.invert;
-    plane.viewFalloff = p.viewFalloff;
+    const PlaneKernel plane = PlaneKernel::forDab(type, p, areaNormal, areaCenter);
 
     // The stroke's start positions (16 bytes a vertex) are kept from the first dab that reaches a vertex far below its plane: an
     // ordinary stroke never allocates them.
@@ -2473,6 +2464,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         }
         return d * reachFade;
     };
+    timings.planeMs += lapMs(stage);
     if (!adaptiveDab_ && !analyticEarly) {
         poolFor(verts_.size(), [&](size_t begin, size_t end) {
             for (size_t i = begin; i < end; ++i) scratch_[i] = offset(i, verts_[i], pos[verts_[i]]);
@@ -2502,8 +2494,28 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         const bool analytic = isPlaneKernelBrush(type) && !p.viewFalloff;
         const float kexp = std::exp2(2.0f * std::clamp(p.focal, -1.0f, 1.0f));
         std::vector<glm::vec3>& normals = mesh.normals;
+        const bool wide = analytic && wideKernel && plane.wide4();
+        std::atomic<size_t> tookWide{0};
         poolFor(verts_.size(), [&](size_t begin, size_t end) {
-            for (size_t i = begin; i < end; ++i) {
+            size_t i = begin;
+            if (wide) // four vertices at once, each with the bits of the loop below (PlaneKernel::offsetAndNormal4)
+                for (; i + 4 <= end; i += 4) {
+                    const glm::vec3* xs[4];
+                    const glm::vec3* ns[4];
+                    glm::vec3* out[4];
+                    glm::vec3* ds[4];
+                    for (size_t j = 0; j < 4; ++j) {
+                        const uint32_t v = verts_[i + j];
+                        if (!analyticEarly && curvatureStamp_[v] != stamp) {
+                            curvatureStamp_[v] = stamp;
+                            curvature_[v] = kKeepCurvature;
+                        }
+                        xs[j] = &pos[v], ns[j] = &normals[v], out[j] = &normals[v], ds[j] = &scratch_[i + j];
+                    }
+                    plane.offsetAndNormal4(xs, ns, out, ds);
+                }
+            if (wide) tookWide.fetch_add(i - begin, std::memory_order_relaxed);
+            for (; i < end; ++i) {
                 const uint32_t v = verts_[i];
                 const glm::vec3 x = pos[v];
                 if (!analyticEarly && curvatureStamp_[v] != stamp) { // (an early dab's exact normals and cavity terms follow)
@@ -2529,8 +2541,10 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
                 if (len > 1e-20f && glm::dot(m, n) > 0.0f) normals[v] = m / len;
             }
         });
+        wideVertices += tookWide.load();
     }
 
+    timings.offsetMs += lapMs(stage);
     if (layerPair_ && type == BrushType::Layer) { // (finishLayer moves them, when the other copy has read the surface too)
         LayerCopy& c = layerCopies_[layerUsed_++];
         c.copy = int(dabCopy_), c.dir = areaNormal;
@@ -2557,6 +2571,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             w[i] = brushFalloff(brushDistance(p, pos[verts_[i]]), p.radius, p.focal) * (facing ? facing_[i] : 1.0f);
         relaxDrag(mesh, w, kRelaxLambda * std::min(1.0f, strokeLen / (kRelaxStep * r)), kRelaxRounds);
     }
+    timings.applyMs += lapMs(stage);
     finishDab(mesh, bvh, clock);
 }
 
@@ -4348,6 +4363,27 @@ std::function<float(const glm::vec3&)> microPatternTexture(int pattern, float sc
     const float freq = 1.0f / std::max(radius * scale, 1e-6f);
     const auto kind = BrushRecipe::Pattern(pattern);
     return [kind, freq, amount, m](const glm::vec3& x) { return glm::mix(1.0f, samplePattern(kind, m.inversePoint(x) * freq), amount); };
+}
+
+size_t wideKernelMismatches(const PlaneKernel& k, const std::vector<glm::vec3>& xs, const std::vector<glm::vec3>& ns) {
+    size_t diff = 0;
+    for (size_t a = 0; a < xs.size(); ++a)
+        for (size_t b = 0; b < ns.size(); ++b) {
+            const glm::vec3* x[4];
+            const glm::vec3* n[4];
+            glm::vec3 outN[4], outD[4];
+            glm::vec3* on[4];
+            glm::vec3* od[4];
+            for (size_t j = 0; j < 4; ++j)
+                x[j] = &xs[(a + j * 3) % xs.size()], n[j] = &ns[(b + j * 5) % ns.size()], on[j] = &outN[j], od[j] = &outD[j];
+            k.offsetAndNormal4(x, n, on, od);
+            for (size_t j = 0; j < 4; ++j) {
+                glm::vec3 d;
+                const glm::vec3 want = k.offsetAndNormal(*x[j], *n[j], 1.0f, d);
+                diff += std::memcmp(&want, &outN[j], sizeof want) != 0 || std::memcmp(&d, &outD[j], sizeof d) != 0;
+            }
+        }
+    return diff;
 }
 
 } // namespace sf
