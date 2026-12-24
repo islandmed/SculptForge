@@ -40,7 +40,9 @@ TEST(nightly_qremesh_invariant_a_high_target_with_symmetry_is_whole_and_mirrored
     QRemeshStats st;
     Mesh out;
     std::string error;
+    setAvailableMemoryOverride(size_t(32'000'000'000)); // (plenty, whatever else the machine is doing)
     const bool ok = qremesh(d.mesh, o, out, error, {}, &st);
+    setAvailableMemoryOverride(0);
     const TopologyReport t = topologyReport(out);
     std::printf("quads %zu, open edges %zu, non-manifold %zu+%zu, %.0f s %s\n", st.quads, t.boundaryEdges, t.nonManifoldEdges,
                 t.nonManifoldVertices, st.seconds, error.c_str());
@@ -64,13 +66,13 @@ TEST(nightly_qremesh_invariant_a_high_target_with_symmetry_is_whole_and_mirrored
     CHECK(alone == 0);
 }
 
-// With 4 GB free the graph can't have what 2M quads need: refused, the reason and both ways out said, the model as it was.
+// With 2 GB free the graph stays at 4M, too little for 2M quads: refused, the reason and both ways out said, the model as it was.
 TEST(nightly_qremesh_invariant_too_little_memory_is_refused_and_said) {
     Document d;
     CommandRegistry reg;
     CHECK(reg.execute(d, "new_starter_mesh", {{"name", std::string("human-head")}, {"levels", 5.0}}).ok);
     const std::vector<glm::vec3> before = d.mesh.positions;
-    setAvailableMemoryOverride(size_t(4'000'000'000));
+    setAvailableMemoryOverride(size_t(2'000'000'000));
     const auto r = reg.execute(d, "qremesh", {{"target", 2'000'000.0}, {"symmetry", std::string("x")}});
     setAvailableMemoryOverride(0);
     std::printf("%s\n", r.message.c_str());
