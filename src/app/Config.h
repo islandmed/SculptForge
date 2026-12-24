@@ -304,9 +304,8 @@ struct UiPrefs {
     bool fastUpload = false;
     // Fast big brushes (Sculptor::adaptiveDabs, core/SculptBatch.cpp): a big brush's dabs take their plane from a
     // sample of the region, carry the normals along with the move (the exact ones follow), and the dabs waiting
-    // for a frame go through the vertices together. The result matches the dab-by-dab stroke to within about 2% of
-    // how far it moved the surface (tests/test_beta_boost.cpp). Experimental, off by default (0.11 beta: not yet
-    // faster on every machine).
+    // for a frame go through the vertices together. The shape can differ from the dab-by-dab stroke, mostly where strokes pile
+    // up or run along an edge. Experimental, off by default (0.11 beta: not yet faster on every machine).
     bool fastBigBrushes = false;
     // The four experimental settings above, turned on and not yet proven by a session that closed normally (perfTrial); the
     // ones the last start turned back off after a session that ended without closing (perfRolledBack), kept until the person
