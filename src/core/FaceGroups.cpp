@@ -814,6 +814,13 @@ std::vector<uint8_t> trianglesIn(const Mesh& mesh, TriangleSet set, size_t* coun
     return in;
 }
 
+bool maskedOnHidden(const Mesh& mesh) {
+    const std::vector<uint8_t> in = trianglesIn(mesh, TriangleSet::Masked);
+    for (uint32_t t = 0; t < in.size(); ++t)
+        if (in[t] && mesh.triangleHidden(t)) return true;
+    return false;
+}
+
 Mesh extractTriangles(const Mesh& mesh, const std::vector<uint8_t>& keep) { return rebuildTriangles(mesh, keep, {}); }
 
 Mesh rebuildTriangles(const Mesh& mesh, const std::vector<uint8_t>& keep, const TriangleRebuild& how) {
@@ -1182,8 +1189,11 @@ void registerFaceGroupCommands(CommandRegistry& reg) {
              {},
              [](Document& doc, const Args&) -> CommandResult {
                  const std::vector<uint32_t> taken = trianglesFromMask(doc.mesh);
-                 if (taken.empty()) return {false, doc.mesh.hasMask() ? "The mask is too light to trim by (under 50%): Sharpen Mask, or paint it again"
-                                                                      : "Nothing is masked: mask the part to keep, then Trim unmasked"};
+                 if (taken.empty()) {
+                    if (maskedOnHidden(doc.mesh)) return {false, "The masked part is hidden: show it first"};
+                    return {false, doc.mesh.hasMask() ? "The mask is too light to trim by (under 50%): Sharpen Mask, or paint it again"
+                                                      : "Nothing is masked: mask the part to keep, then Trim unmasked"};
+                }
                  std::vector<uint8_t> keep(doc.mesh.triangleCount(), 0);
                  for (uint32_t t : taken) keep[t] = 1;
                  size_t removed = 0;

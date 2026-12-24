@@ -855,6 +855,10 @@ TEST(part_split_by_selection) {
     CHECK(!reg.execute(doc, "trim_unmasked").ok); // nothing masked
     doc.mesh.mask.assign(doc.mesh.vertexCount(), 0.3f);
     CHECK(!reg.execute(doc, "trim_unmasked").ok); // a mask under 50% keeps nothing
+    doc.mesh.mask.assign(doc.mesh.vertexCount(), 1.0f);
+    doc.mesh.hidden.assign(total, uint8_t(1));
+    CHECK(reg.execute(doc, "trim_unmasked").message.find("is hidden") != std::string::npos); // not "too light"
+    doc.mesh.hidden.clear();
     // Hidden triangles stay, masked or not.
     for (size_t v = 0; v < doc.mesh.vertexCount(); ++v) doc.mesh.mask[v] = doc.mesh.positions[v].x > 0.0f ? 1.0f : 0.0f;
     doc.mesh.hidden.assign(total, uint8_t(0));

@@ -1357,12 +1357,8 @@ void App::groupMasked() {
     // did nothing at all the times it was pressed on one (a member: "works only sometimes"). Now it says why, and never merges.
     if (anyMasked(doc_.mesh) && trianglesFromMask(doc_.mesh).empty()) {
         lastCommandOk_ = false;
-        std::vector<uint8_t> hidden;
-        hidden.swap(doc_.mesh.hidden); // (would From mask find it with nothing hidden? then hiding is the reason, not the mask)
-        const bool onlyHidden = !trianglesFromMask(doc_.mesh).empty();
-        hidden.swap(doc_.mesh.hidden);
-        status_ = onlyHidden ? "The masked part is hidden: show it first"
-                             : "The mask is too light to make a group (under 50%): Sharpen Mask, or paint it again, then Ctrl+W";
+        status_ = maskedOnHidden(doc_.mesh) ? "The masked part is hidden: show it first"
+                                            : "The mask is too light to make a group (under 50%): Sharpen Mask, or paint it again, then Ctrl+W";
         toastInViewport(status_);
         return;
     }

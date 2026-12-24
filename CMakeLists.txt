@@ -3049,6 +3049,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(facegroup_by_normals_smooth_2880 facegroup_by_normals_smooth --size 2880x1800)
     sculptforge_ui_test(facegroup_reroll_colour_1440 facegroup_reroll_colour --size 1440x900) # Ctrl+W again re-rolls the group's colour
     sculptforge_ui_test(facegroup_reroll_colour_2880 facegroup_reroll_colour --size 2880x1800)
+    sculptforge_ui_test(facegroup_pick_repeat_1440 facegroup_pick_repeat --size 1440x900) # Face group brush: 50 Shift+click / pen / C picks, no sculpting from beside the model
     sculptforge_ui_test(facegroup_ctrl_w_repeat_1440 facegroup_ctrl_w_repeat --size 1440x900) # Ctrl+W 50 times, a faint mask says why
     sculptforge_ui_test(trim_unmasked_1440 trim_unmasked --size 1440x900) # Tool > Cut: Trim unmasked, one click
     sculptforge_ui_test(trim_unmasked_2880 trim_unmasked --size 2880x1800)
