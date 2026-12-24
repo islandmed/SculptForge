@@ -32,9 +32,10 @@
 namespace sf {
 
 size_t qr::refineLimit(size_t availableBytes) {
-    constexpr size_t kBytesPerTriangle = 300; // (240 measured: graph, hierarchy and fields)
-    if (availableBytes == 0) return 16'000'000;
-    return std::clamp<size_t>(availableBytes / kBytesPerTriangle, 4'000'000, 16'000'000);
+    // 240 bytes a triangle measured (graph, hierarchy and fields): about half of what is free, so a phone or tablet's app
+    // isn't ended for it. Free memory unknown (0): the least.
+    constexpr size_t kBytesPerTriangle = 500, kLeast = 4'000'000;
+    return std::clamp<size_t>(availableBytes / kBytesPerTriangle, kLeast, kRefineLimitMost);
 }
 
 namespace {
@@ -225,7 +226,7 @@ WorkMesh cutAtPlane(const WorkMesh& in, int axis, float eps) {
 // Splits edges longer than `maxEdge` at their midpoints (each triangle into 2, 3 or 4, conforming), pass after
 // pass, so coarse parts of the input (a low-poly base under a dense sculpt) are dense enough for the fields.
 // Stops early when the triangle count would pass `maxTriangles`.
-WorkMesh refineLongEdges(WorkMesh m, float maxEdge, size_t maxTriangles) {
+WorkMesh refineLongEdges(WorkMesh m, float maxEdge, size_t maxTriangles, bool* cutShort = nullptr) {
     const float max2 = maxEdge * maxEdge;
     for (int pass = 0; pass < 12; ++pass) {
         std::unordered_map<uint64_t, uint32_t> mids;
@@ -234,7 +235,11 @@ WorkMesh refineLongEdges(WorkMesh m, float maxEdge, size_t maxTriangles) {
         for (const glm::uvec3& t : m.T)
             for (int k = 0; k < 3; ++k)
                 if (longEdge(t[k], t[(k + 1) % 3])) ++extra;
-        if (extra == 0 || m.T.size() + extra > maxTriangles) break;
+        if (extra == 0) break;
+        if (m.T.size() + extra > maxTriangles) {
+            if (cutShort) *cutShort = true;
+            break;
+        }
         auto mid = [&](uint32_t a, uint32_t b) {
             auto [it, inserted] = mids.try_emplace(edgeKey(a, b), uint32_t(m.P.size()));
             if (inserted) {
@@ -1509,6 +1514,7 @@ struct PieceResult {
     float spacing = 0.0f;
     int attempts = 0;
     size_t guideDefects = 0; // see guideDefects
+    bool shortOfMemory = false; // the graph was cut short because little memory was free
 };
 
 // What went wrong round the QRemesh Guides in a piece's result: vertices on a loop (or a curve from the seam to
@@ -1576,7 +1582,10 @@ bool remeshPiece(WorkMesh work, int axis, double wantQuads, const QRemeshOptions
 
     std::vector<std::pair<vec3, vec3>> boundarySegs, borderSegs, guideSegs;
     std::vector<uint8_t> boundaryIsCut;
-    work = refineLongEdges(std::move(work), 1.5f * wantEdge, std::max(qr::refineLimit(availableMemoryBytes()), work.T.size()));
+    const size_t freeBytes = availableMemoryBytes(), limit = qr::refineLimit(freeBytes);
+    bool cutShort = false;
+    work = refineLongEdges(std::move(work), 1.5f * wantEdge, std::max(limit, work.T.size()), &cutShort);
+    res.shortOfMemory = cutShort && freeBytes > 0 && limit < qr::kRefineLimitMost; // (closing apps would have let it through)
     std::vector<Level> levels;
     std::vector<ClosedGuide> closedGuides;
     const float sharpCos = opt.detectEdges ? std::cos(glm::radians(50.0f)) : 2.0f;
@@ -2426,6 +2435,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
                 error = "Quad Remesh cancelled";
                 return false;
             }
+            st.lowMemory |= r.shortOfMemory;
             st.attempts += r.attempts;
         }
         // The lattice round a guide can go wrong by chance (where the field's singularities land, which the
@@ -2439,6 +2449,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
                 error = "Quad Remesh cancelled";
                 return false;
             }
+            st.lowMemory |= other.shortOfMemory;
             st.attempts += other.attempts;
             if (!other.mesh.quads.empty() && other.guideDefects < r.guideDefects) r = std::move(other);
         }
@@ -2509,7 +2520,8 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         error += ". The Part is unchanged. ";
         // (the numbers are what came out sound on our 2M models; never advice to go up, or to the Target just asked)
         // (200,000 is where the panel's slider and a typed number end; without Symmetry it came out sound there)
-        error += axis < 0 && opt.targetQuads > 200000   ? "Turn Symmetry on if the model is symmetric, or try a Target of 200,000 or less."
+        error += st.lowMemory                           ? "Little memory was free: try a lower Target, or close other apps and try again."
+                 : axis < 0 && opt.targetQuads > 200000 ? "Turn Symmetry on if the model is symmetric, or try a Target of 200,000 or less."
                  : axis < 0 && opt.targetQuads > 100000 ? "Turn Symmetry on if the model is symmetric, or try a lower Target."
                  : opt.targetQuads > 200000             ? "Try a lower Target (100,000 quads a side came out sound in our tests)."
                                                         : "Try a lower Target, or Voxel Remesh first to clean the surface.";

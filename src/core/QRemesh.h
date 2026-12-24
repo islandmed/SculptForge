@@ -138,6 +138,7 @@ struct QRemeshStats {
     bool legacyForHoles = false; // ... or Quad Remesh 2 left holes it could not cap and the Legacy method's closed result was used
     size_t newHolesClosed = 0;   // an open model: open edges of holes the remesh made (not the model's own openings), capped
     QuadQuality quality;         // with measureQuality
+    bool lowMemory = false; // the Legacy method's graph was cut short because little memory was free
 };
 
 // Fraction 0..1 of the whole job; return false to cancel. Called from the thread running qremesh.

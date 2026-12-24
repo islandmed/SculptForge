@@ -8,6 +8,7 @@
 
 #include "core/Commands.h"
 #include "core/Document.h"
+#include "core/MemoryGuard.h"
 #include "core/QRemesh.h"
 #include "core/QRemeshInternal.h"
 
@@ -19,12 +20,12 @@
 
 using namespace sf;
 
-// The graph's limit follows the free memory: unknown or plenty gives the whole 16M, little keeps the old 4M.
+// The graph's limit follows the free memory: plenty gives the whole 16M, little or unknown keeps the old 4M.
 TEST(qremesh_refine_limit_follows_the_free_memory) {
     const size_t gb = 1'000'000'000;
-    CHECK(qr::refineLimit(0) == 16'000'000);
+    CHECK(qr::refineLimit(0) == 4'000'000);
     CHECK(qr::refineLimit(32 * gb) == 16'000'000);
-    CHECK(qr::refineLimit(3 * gb) == 10'000'000);
+    CHECK(qr::refineLimit(3 * gb) == 6'000'000);
     CHECK(qr::refineLimit(gb / 2) == 4'000'000);
 }
 
@@ -61,4 +62,19 @@ TEST(nightly_qremesh_invariant_a_high_target_with_symmetry_is_whole_and_mirrored
         alone += !found;
     }
     CHECK(alone == 0);
+}
+
+// With 4 GB free the graph can't have what 2M quads need: refused, the reason and both ways out said, the model as it was.
+TEST(nightly_qremesh_invariant_too_little_memory_is_refused_and_said) {
+    Document d;
+    CommandRegistry reg;
+    CHECK(reg.execute(d, "new_starter_mesh", {{"name", std::string("human-head")}, {"levels", 5.0}}).ok);
+    const std::vector<glm::vec3> before = d.mesh.positions;
+    setAvailableMemoryOverride(size_t(4'000'000'000));
+    const auto r = reg.execute(d, "qremesh", {{"target", 2'000'000.0}, {"symmetry", std::string("x")}});
+    setAvailableMemoryOverride(0);
+    std::printf("%s\n", r.message.c_str());
+    CHECK(!r.ok);
+    CHECK(r.message.find("close other apps") != std::string::npos);
+    CHECK(d.mesh.positions == before);
 }
