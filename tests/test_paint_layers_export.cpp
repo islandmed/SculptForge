@@ -237,6 +237,7 @@ TEST(paint_layers_import_non_finite_values_get_a_default) {
 
 TEST(paint_layers_import_usd_non_finite_values_get_a_default) {
     // Our writer never puts an infinity in a file (it writes 0), so the text is edited by hand, as another program's could be.
+    // Coverage and opacity are clamped by the reader first, so an infinity there reads as 1; the colours are what the filter saves.
     const Mesh m = makePainted(false);
     const std::string path = tempPath("sf_paint_inf.usda");
     std::string error;
