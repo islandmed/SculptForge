@@ -6038,7 +6038,10 @@ void App::drawImageTo3D() {
             textMode_ = !selectImage;
             ImGui::EndTabItem();
         }
-        if (textMode_ != wasText) comfyWorkflowError_.clear(); // it was about the other tab's workflow
+        if (textMode_ != wasText) { // what was said about the other tab goes: its workflow, its "Add your ... key"
+            comfyWorkflowError_.clear();
+            forgetKeyError();
+        }
         ImGui::EndTabBar();
     }
     auto chooseImage = [this] {

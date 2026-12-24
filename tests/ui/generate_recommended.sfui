@@ -60,4 +60,6 @@ expect_status Add your Stability AI API key
 click "Generate 3D/From text"
 wait 0.2
 expect_text builds from pictures only
+expect_no_text paste it into API key above    # the From image tab's key error left with its tab
+expect_status_not Add your Stability AI API key
 shot generate-stability-text
