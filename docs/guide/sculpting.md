@@ -482,7 +482,12 @@ watch it on the model. Nothing changes until **Apply**: the preview is not an un
 | **Bumps** | Soft rolling bumps. |
 | **Ridges** | Sharp creases between soft hollows: wrinkles, veins, cracked earth. |
 | **Cells** | Rounded cells: pebbles, scales, hammered metal (a negative **Strength** turns them into dents). |
-| **Alpha** | An alpha tiled over the surface from three sides, so no side stretches: a built-in pattern, or **The brush's alpha** (load an image as the brush's alpha to use your own). |
+| **Alpha** | An alpha tiled over the surface from three sides, so no side stretches: a built-in pattern, or **The brush's alpha** (load an image as the brush's alpha to use your own). The list starts with the alphas that repeat on every side, by family, with a search box; the older **Stamps** below show their edges as a grid when tiled. |
+
+**Through UVs** (Alpha only, on a Part with UVs) tiles the alpha along the Part's UVs instead of from three sides, so
+the pattern follows your layout. Island borders are joined by the edges they share: near a cut the two sides are
+blended and meet with the same values, so no seam shows. A pattern that has to keep every line sharp next to a cut is
+better with the cuts out of sight.
 
 **Scale** is how many features fit across the Part (higher is finer), **Strength** the largest offset in percent of
 the Part's size (below 0 bumps become dents), and **Detail** adds layers of finer noise on top. **Seed** picks
@@ -710,6 +715,29 @@ levels](micro-levels.md) too, with every stroke type including Drag Stamp.
 All of them are made by SculptForge itself the first time they're needed (no image files are downloaded or
 shipped). They show in the alpha picker and in the Library's **Alpha** tab (`brush_set_alpha name=cracks`).
 
+### The alpha library
+
+After the basics above come 249 more, drawn by SculptForge at 1024 x 1024 with full 16-bit-grade smoothness. The
+picker and the Library's **Alpha** tab group them under family headings:
+
+| Family | What is in it |
+|---|---|
+| **Basics** | Round falloffs from soft to hard, flat discs, domes, polygons, rings, bars and crescents. |
+| **Skin** | Fine and coarse pores, bumps, wrinkles, crow's feet, folds and scars. |
+| **Scales** | Lizard, snake, fish and dragon scales, plates, spikes and shells. |
+| **Fabric & Leather** | Weaves, denim, knits, cables, mesh, quilting, ribbing and leather grain. |
+| **Hard Surface** | Panels, rivets, bolts, screws, vents, grilles, hex and honeycomb, tread plate and tyre tread, knurling, circuits. |
+| **Nature** | Bark, wood grain, rock and cracks, sand ripples, pebbles, moss, leaves, feathers, fur and coral. |
+| **Ornament** | Rope, chain, braids, interlaced knots, scrolls, filigree, rosettes and bead work. |
+| **Noise** | Smooth, ridged and cell noises, craters, speckle, erosion and terraces. |
+| **Symbols** | Simple shapes, digits and letters to stamp. |
+| **Roll Tiles** | Strips that repeat end to end for the **Roll** option: zip, stitches, weld bead, rope, chain and borders. |
+
+- **Search:** type a name ("denim") or a family ("scales") in **Filter alphas**.
+- **Favourites:** right-click an alpha and choose **Add to favourites**. They move to a **Favourites** group at the top.
+- Skin, scale, fabric and most pattern alphas repeat without a seam, so **Tile** makes them finer with no join.
+- Each one is made the first time you pick it, in the background; nothing is downloaded.
+
 ### Creature Skin alphas
 
 Sixteen high-resolution alphas (2048 x 2048) for close-up creature and skin detail on [micro levels](micro-levels.md).
@@ -754,6 +782,10 @@ points up the screen; with **Drag Stamp** it follows the drag direction instead.
 
 An image you load with **Load image...** stays in the same **Images** section after you pick another alpha, and
 after a restart. Right-click it and choose **Remove from list** to take it off (the image file is not touched).
+
+A picture you pick as the alpha is also kept for that brush: the next start (or update) begins with it, without
+**Save Brush Settings** (only the alpha is kept; Size and the rest still need it). Pick another alpha to replace it, or
+**Reset Brush to Default** to forget it. If the image file has moved, the status line says the saved picture could not be loaded.
 
 From a script: `brush_set_alpha name=square`, or `brush_set_alpha path=bark.png invert=true`.
 

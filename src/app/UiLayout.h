@@ -19,6 +19,7 @@ namespace sf {
 struct CanvasRect {
     float x = 0, y = 0, w = 0, h = 0;
     bool contains(float px, float py) const { return px >= x && py >= y && px < x + w && py < y + h; }
+    bool operator==(const CanvasRect&) const = default;
 };
 
 // A floating window kept reachable: wholly inside the area sideways (or at its left edge when wider than it), and its title bar

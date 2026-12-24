@@ -16,7 +16,10 @@ fail() { echo "FAIL: $*" >&2; [ ! -s "$S/out" ] || sed 's/^/  | /' "$S/out" >&2;
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 export TMPDIR="$S/tmp" SF_HOLD_MAIN="$S/hold-main" SF_BATCH_GO="$S/go" SF_PROMOTE_WAIT_MIN=0 V=1.0.1
-mkdir -p "$TMPDIR" "$S/go"
+mkdir -p "$TMPDIR" "$S/go" "$S/bin"
+# the queue asks for live runs on staging before it pushes: a stand-in gh, never the real one. $S/live holds a run's id while one is live.
+printf '#!/bin/sh\n[ "$1 $2" != "run list" ] || [ ! -e "%s/live" ] || cat "%s/live"\nexit 0\n' "$S" "$S" > "$S/bin/gh"
+chmod +x "$S/bin/gh"; export PATH="$S/bin:$PATH"
 GO=$S/go/$V USED=$S/go/used/$V
 
 sed -n '/^BATCH_GO=/,/^\[ \$MODE != stage \] || stage_go$/p' "$ROOT/scripts/release.sh" | sed '$d' > "$S/go.sh"
@@ -56,6 +59,12 @@ printf 'input: the batch' > "$GO" # (no newline at the end: the record still sta
 git push -q origin "$(git commit-tree "main^{tree}" -p main -m site):refs/heads/main"
 stage ""; [ $rc != 0 ] && [ "$(at staging)" = none ] || fail "the queue took a batch without main"
 [ -s "$GO" ] && [ ! -e "$USED" ] || fail "a stage that pushed nothing used the go up"
+
+# 2b. a run already live on staging: refused before the push, and input's go is still there for the next try
+git fetch -q origin; git checkout -q -b live origin/main; commit live >/dev/null; echo 4242 > "$S/live"
+stage ""; [ $rc != 0 ] && grep -q 'staging has live runs' "$S/out" && [ "$(at staging)" = none ] || fail "pushed over a live run"
+[ -s "$GO" ] && [ ! -e "$USED" ] || fail "a refusal over a live run used the go up"
+rm "$S/live"; git checkout -q batch
 
 # 3. used/ can't be written: nothing is pushed, the go stays
 git fetch -q origin; git merge -q -m "merge main" origin/main; one=$(git rev-parse HEAD)

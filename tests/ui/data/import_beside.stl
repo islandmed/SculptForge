@@ -1,0 +1,86 @@
+solid import_beside
+facet normal 0 0 0
+ outer loop
+  vertex 4100 -900 -900
+  vertex 4100 -900 900
+  vertex 4100 900 900
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 4100 -900 -900
+  vertex 4100 900 900
+  vertex 4100 900 -900
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 5900 -900 -900
+  vertex 5900 900 -900
+  vertex 5900 900 900
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 5900 -900 -900
+  vertex 5900 900 900
+  vertex 5900 -900 900
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 4100 -900 -900
+  vertex 5900 -900 -900
+  vertex 5900 -900 900
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 4100 -900 -900
+  vertex 5900 -900 900
+  vertex 4100 -900 900
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 4100 900 -900
+  vertex 4100 900 900
+  vertex 5900 900 900
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 4100 900 -900
+  vertex 5900 900 900
+  vertex 5900 900 -900
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 4100 -900 -900
+  vertex 4100 900 -900
+  vertex 5900 900 -900
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 4100 -900 -900
+  vertex 5900 900 -900
+  vertex 5900 -900 -900
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 4100 -900 900
+  vertex 5900 -900 900
+  vertex 5900 900 900
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 4100 -900 900
+  vertex 5900 900 900
+  vertex 4100 900 900
+ endloop
+endfacet
+endsolid import_beside

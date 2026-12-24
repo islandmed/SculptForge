@@ -1,0 +1,86 @@
+solid import_print
+facet normal 0 0 0
+ outer loop
+  vertex -98 -98 -98
+  vertex -98 -98 98
+  vertex -98 98 98
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -98 -98 -98
+  vertex -98 98 98
+  vertex -98 98 -98
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 98 -98 -98
+  vertex 98 98 -98
+  vertex 98 98 98
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex 98 -98 -98
+  vertex 98 98 98
+  vertex 98 -98 98
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -98 -98 -98
+  vertex 98 -98 -98
+  vertex 98 -98 98
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -98 -98 -98
+  vertex 98 -98 98
+  vertex -98 -98 98
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -98 98 -98
+  vertex -98 98 98
+  vertex 98 98 98
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -98 98 -98
+  vertex 98 98 98
+  vertex 98 98 -98
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -98 -98 -98
+  vertex -98 98 -98
+  vertex 98 98 -98
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -98 -98 -98
+  vertex 98 98 -98
+  vertex 98 -98 -98
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -98 -98 98
+  vertex 98 -98 98
+  vertex 98 98 98
+ endloop
+endfacet
+facet normal 0 0 0
+ outer loop
+  vertex -98 -98 98
+  vertex 98 98 98
+  vertex -98 98 98
+ endloop
+endfacet
+endsolid import_print

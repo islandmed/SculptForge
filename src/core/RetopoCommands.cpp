@@ -50,11 +50,13 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
         // (copies: addPart inserts into doc.parts, and a reference into it dangles after the vector grows: ASan, 12-12)
         const std::string originalName = doc.activePartInfo().name + " Original";
         const auto transform = doc.activePartInfo().transform;
+        const int litsphere = doc.activePartInfo().litsphere;
         const int at = doc.activePart + 1;
         doc.addPart(doc.mesh, originalName, false, at);
         doc.parts[size_t(at)].visible = false;
         doc.parts[size_t(at)].data->qremeshGuides = doc.qremeshGuides; // to remesh it again with them
         doc.parts[size_t(at)].transform = transform;
+        doc.parts[size_t(at)].litsphere = litsphere;
     }
     doc.replaceMeshUndoable(std::move(result), "Quad Remesh");
     const size_t faces = st.quads + st.triangles;
@@ -87,6 +89,15 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
     if (st.method == QRemeshMethod::Legacy) sym += "; legacy method";
     else if (st.fallbackPieces)
         sym += "; " + std::to_string(st.fallbackPieces) + (st.fallbackPieces == 1 ? " piece" : " pieces") + " used the legacy method";
+    if (st.tornKept && (st.keptLoose || st.keptOpen)) {
+        std::string what;
+        if (st.keptLoose) what = std::to_string(st.keptLoose) + " loose " + (st.keptLoose == 1 ? "piece" : "pieces");
+        if (st.keptOpen)
+            what += (what.empty() ? "" : ", ") + std::to_string(st.keptOpen) + " open " + (st.keptOpen == 1 ? "edge" : "edges") + " the model does not have";
+        sym += "; the result is torn in places (" + what + "): try another Target, or Voxel Remesh first";
+    }
+    if (st.keptNick) sym += "; the open edge of the result has a small nick: look along the rim, or undo to compare";
+    if (st.keptFar) sym += "; a thin part of the sculpt (a tip or a strand) may be missing from the result: undo to compare";
     sym += qualitySummary(st.quality);
     char buf[768];
     std::snprintf(buf, sizeof buf, "Quad Remesh: %zu quads%s from %zu triangles (%.0f%% quads%s) in %.1f s%s%s", st.quads,

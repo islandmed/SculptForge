@@ -14,6 +14,7 @@ hover "Insert on the model"
 hover "Active Part's copy..."
 click "Cube##insertcopy1"
 expect_status Insert a copy of Cube
+click "Insert/###This Part"
 stroke 0.8 0.45 0.86 0.45
 expect_status 2 Cubes (mirrored)
 expect_value triangles > $base

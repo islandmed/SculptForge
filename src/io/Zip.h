@@ -31,10 +31,15 @@ struct ZipFileEntry {
 
 uint32_t crc32(const uint8_t* data, size_t size);
 
+// The end of writeStoredZip's error when there was no room left.
+inline constexpr const char* kDiskFull = "the disk is full";
+
 // Writes entries in order with each file's data aligned to `alignment` bytes, streaming them to the file.
 // Entries or archives past 4 GB use ZIP64 records (`forceZip64`: always, for tests).
+// (`opened`: whether the file at `path` is ours now, also after a failure: only then may the caller remove it.)
 bool writeStoredZip(const std::string& path, const std::vector<ZipEntry>& entries, size_t alignment, std::string& error,
-                    bool forceZip64 = false);
+                    bool forceZip64 = false,
+                    bool* opened = nullptr);
 
 // Reads a ZIP (or ZIP64) whose entries are stored (uncompressed), as USDZ requires.
 bool readStoredZip(const std::string& path, std::vector<ZipEntry>& entries, std::string& error);

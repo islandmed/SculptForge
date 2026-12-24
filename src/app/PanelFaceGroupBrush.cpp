@@ -125,6 +125,12 @@ void App::pickFaceGroupUnderCursor() {
     pickFaceGroup(doc_.mesh.facegroupAt(hit.triangle));
 }
 
+void App::beginSurfaceStroke(float x, float y, const RayHit& hit, SDL_Keymod mod) {
+    if (!faceGroupMode_) beginStroke(x, y, hit);
+    else if (mod & SDL_KMOD_SHIFT) pickFaceGroup(doc_.mesh.facegroupAt(hit.triangle)); // Shift+click: pick its group
+    else beginFaceGroupStroke(x, y, hit);
+}
+
 void App::beginFaceGroupStroke(float x, float y, const RayHit& hit) {
     refreshSymmetryPivot();
     // Alt (and the pen's eraser end, set to Invert) takes back the group the stroke starts on, to its neighbour.

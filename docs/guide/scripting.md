@@ -53,6 +53,9 @@ the bottom shelf. Drag its top edge to resize it.
   sessions.
 - `help` (or `?`) lists every command; `help remesh` explains one command and its parameters.
 - `clear` empties the log.
+- **Copy text from the log**: click a line, or drag over several, to select them (Shift+click extends; <kbd>Esc</kbd>
+  clears). **Copy selection** (or <kbd>Ctrl</kbd>+<kbd>C</kbd>) puts those lines on the clipboard; **Copy all** puts the
+  whole log there, errors and warnings included, ready to paste into a bug report.
 
 The console buttons (also in **File > Script**):
 
@@ -405,8 +408,10 @@ and `--mcp`; the Claude Desktop bundle is this server too.
   without a rollback.
 - `checkpoint_save`, `checkpoint_restore` and `checkpoint_list` name places in the undo history and go back (or
   forward) to them in one go, across Parts too. They cost no memory: a checkpoint is a mark on the history, not a
-  copy of the scene. `undo` takes a restore back. A new edit after going back drops the steps ahead, and so the
-  checkpoints there; a new scene or an open clears them all. `checkpoint_restore` then says why it can't.
+  copy of the scene. After going back, `redo` brings those steps back (after going forward, `undo` does), with a
+  Part the restore changed active. Shading, folders and the order of the Parts go back with the checkpoint, but
+  neither brings those back. A new edit after going back drops the steps ahead, and so the checkpoints there; a new
+  scene or an open clears them all. `checkpoint_restore` then says why it can't.
 
 ### Numbers an agent can read
 

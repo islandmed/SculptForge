@@ -9,6 +9,7 @@
 #include "app/BrushPreview.h"
 #include "app/I18n.h"
 #include "app/Ui.h"
+#include <imgui.h>
 
 #include "core/BrushLibrary.h"
 #include "core/Image.h"
@@ -133,11 +134,37 @@ void App::applyBrushSettings(const BrushToolSettings& in) {
     BrushAlpha a;
     std::string err;
     if (!BrushAlpha::fromFile(s.alphaPath, s.alphaName, s.alphaInvert, a, err)) {
-        status_ = "This brush's saved picture '" + (s.alphaName.empty() ? s.alphaPath : s.alphaName) +
-                  "' could not be loaded (moved or deleted?). Pick it again, then Save Brush Settings keeps it";
+        // Plain Round without Roll, never the last brush's alpha rolled. (What to do first: a narrow status line is cut.)
+        BrushAlpha round;
+        if (BrushAlpha::builtin("Round", round)) doc_.brushAlpha = std::move(round);
+        alphaOptions_.roll = false;
+        status_ = "Alpha not found, pick it again: '" + (s.alphaName.empty() ? s.alphaPath : s.alphaName) + "' (moved?)";
         return;
     }
     doc_.brushAlpha = std::move(a);
+}
+
+App::PressBrush App::brushNow() const {
+    return {brush_, doc_.activeBrush, paintMode_, paintRgb_, invertToggle_, maskBrush_.on, faceGroupMode_, brushSettingsKey_, liveBrushSettings(), doc_.brushAlpha, doc_.brushVdm};
+}
+
+bool App::brushIs(const PressBrush& b) const {
+    return b.brush == brush_ && b.custom == doc_.activeBrush && b.paint == paintMode_ && b.rgb == paintRgb_ && b.lower == invertToggle_ && b.mask == maskBrush_.on &&
+           b.faceGroup == faceGroupMode_ && b.key == brushSettingsKey_ && b.vdm == doc_.brushVdm && b.settings == liveBrushSettings();
+}
+
+void App::useBrush(const PressBrush& b) {
+    brush_ = b.brush;
+    doc_.activeBrush = b.custom;
+    paintMode_ = b.paint;
+    paintRgb_ = b.rgb;
+    invertToggle_ = b.lower;
+    maskBrush_.on = b.mask;
+    faceGroupMode_ = b.faceGroup;
+    brushSettingsKey_ = b.key;
+    doc_.brushVdm = b.vdm;
+    doc_.brushAlpha = b.alpha; // (before the settings: they load an alpha from its file only when another one is on)
+    applyBrushSettings(b.settings);
 }
 
 void App::initBrushSettings() {
@@ -159,7 +186,15 @@ void App::initBrushSettings() {
 }
 
 void App::syncBrushSettings() {
-    if (drag_ != Drag::None || doc_.sculptor.strokeActive()) return;
+    if (drag_ != Drag::None) return;
+    if (brushAfterHeld_) { // (unless yet another one was picked during that stroke)
+        const PressBrush after = std::move(*brushAfterHeld_);
+        brushAfterHeld_.reset();
+        if (currentBrushKey() == brushSettingsKey_) useBrush(after);
+    }
+    // (a released stroke's waiting dabs have their own settings, queueDab: the next press already gets the brush picked now. An elastic
+    // move's rest and a stamp's last placing read the live ones: these wait)
+    if (doc_.sculptor.strokeActive() && (!strokeDraining() || kelvinStrokeBrush() || stampPlaced_)) return;
     syncAlphaTile();
     const std::string key = currentBrushKey();
     if (key == brushSettingsKey_) return;
@@ -375,9 +410,8 @@ void App::registerAlphaPoolCommand() {
                                return {false, err};
                            alphaPool_ = (alphaPool_ ? alphaPool_ : std::make_shared<const AlphaPool>())->with(std::move(alpha));
                        } else if (const std::string name = argString(a, "name"); !name.empty()) {
-                           BrushAlpha alpha; // (a Creature Skin one at the pool's size, not its 2048 px)
-                           const bool creature = !BrushAlpha::builtinGroup(name).empty();
-                           if (!(creature ? BrushAlpha::builtinAt(name, AlphaPool::kSide, alpha) : BrushAlpha::builtin(name, alpha)))
+                           BrushAlpha alpha; // (a Creature Skin or catalogue one at the pool's size)
+                           if (!(BrushAlpha::isLarge(name) ? BrushAlpha::builtinAt(name, AlphaPool::kSide, alpha) : BrushAlpha::builtin(name, alpha)))
                                return {false, "Unknown alpha: " + name};
                            alphaPool_ = (alphaPool_ ? alphaPool_ : std::make_shared<const AlphaPool>())->with(std::move(alpha));
                        } else {
@@ -408,6 +442,37 @@ void App::saveBrushSettings() {
     if (!brushSettingsOn_ || path.empty()) status_ = "Brush settings kept for this session";
     else if (!brushSettings_.save(path, err)) status_ = err;
     else status_ = "Saved this brush's settings: it starts with them from now on";
+}
+
+// A picture alpha (Load image..., the library's, a pack's) is the brush's own choice: it is remembered for the next start
+// without Save Brush Settings (a member lost it at every restart). Only the alpha goes into the saved entry.
+void App::keepPickedAlpha() {
+    if (!brushSettingsOn_ || brushSettingsPath().empty()) return;
+    syncBrushSettings();
+    if (!brushSettings_.storeAlpha(brushSettingsKey_, liveBrushSettings())) return;
+    std::string err;
+    if (!brushSettings_.save(brushSettingsPath(), err)) status_ = err;
+    else if (!doc_.brushAlpha.path.empty()) status_ = "Alpha '" + doc_.brushAlpha.name + "' kept for this brush";
+}
+
+// Roll, angle or tiling changed after the pick (any switch, key or command): the kept picture keeps them too. Every frame.
+void App::keepAlphaOptions() {
+    if (!brushSettingsOn_ || drag_ != Drag::None || doc_.sculptor.strokeActive() || currentBrushKey() != brushSettingsKey_) return;
+    // Not while a slider is dragged: each change writes the file, and on Windows that can wait on a scanner. On release.
+    if (ImGui::IsAnyItemActive()) return;
+    if (doc_.brushAlpha.path.empty() || !brushSettings_.storeAlphaOptions(brushSettingsKey_, liveBrushSettings())) return;
+    std::string err;
+    if (const std::string path = brushSettingsPath(); !path.empty() && !brushSettings_.save(path, err)) status_ = err;
+}
+
+void App::restartBrushSettingsForTest() {
+    brushSettings_ = BrushSettingsStore();
+    BrushAlpha round;
+    if (BrushAlpha::builtin("Round", round)) doc_.brushAlpha = std::move(round);
+    std::string err;
+    if (const std::string path = brushSettingsPath(); !path.empty() && !brushSettings_.load(path, err)) status_ = err;
+    brushSettingsKey_ = currentBrushKey();
+    if (BrushToolSettings s; brushSettings_.savedFor(brushSettingsKey_, s)) applyBrushSettings(s);
 }
 
 void App::resetBrushSettings() {

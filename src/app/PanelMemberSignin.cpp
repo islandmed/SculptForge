@@ -21,12 +21,31 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <random>
 
 namespace sf {
+
+namespace {
+// Check again, after the last request: the platform side asks the service at most once a minute (it allows one a minute per
+// install and answers a faster one 429): a press before that would only be answered from memory. Counted from the press, and
+// again from the request's end when that comes later (a slow request, up to its 10 s timeout, holds it that much longer).
+constexpr double kSigninCheckHold = 60.0;
+// After a 429: for an install the service knows, that is the code's day limit (30 requests a day, all its devices together), not
+// the minute's, which the platform side never runs into: the button waits a quarter of an hour, so a few presses can't spend more.
+constexpr double kSigninLimitedHold = 15.0 * 60.0;
+// A 403: as a rule the service saw this install with another device key (a reinstall that kept the install id), and only a new
+// code (support, by mail) signs it in again. But the platform side can't tell the service's 403 from an edge's or a proxy's, so it
+// keeps Check again and says what to do if it stays.
+const char* refusedLine() {
+    return tr("The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, "
+              "reply to your welcome mail for a new code, then sign in with it under Replace code.");
+}
+const char* failedLine() { return tr("The membership service couldn't answer just now. Try again in a minute."); }
+} // namespace
 
 int64_t App::signinClock() const { return memberClock() + membersignin::clockShift(); }
 
@@ -77,7 +96,8 @@ void App::tickMemberSignin() {
     if (r.gen != signinSeenGen_) {
         signinSeenGen_ = r.gen;
         const bool answered = r.net == membertoken::Net::Ok && !r.body.empty();
-        if (answered) signinAnsweredAt_ = now;
+        if (answered) signinAnsweredAt_ = now, signinCheckFailed_ = membertoken::Net::None;
+        if (r.net != membertoken::Net::Soon && r.net != membertoken::Net::None) signinAskedAt_ = std::max(signinAskedAt_, t);
         if (signinAwaiting_ && !r.busy) { // the answer to the code just typed: it counts only if the service granted it
             signinAwaiting_ = false;
             membertoken::State trial;
@@ -116,10 +136,16 @@ void App::tickMemberSignin() {
                                         "now. Devices signed in already keep working. Need help? Reply to your welcome mail.");
                 else if (r.net == membertoken::Net::Limited)
                     signinMessage_ = tr("Too many tries for now. Wait a few minutes, then try again.");
+                else if (r.net == membertoken::Net::Refused)
+                    signinMessage_ = refusedLine();
+                else if (r.net == membertoken::Net::Failed)
+                    signinMessage_ = failedLine();
                 else
                     signinMessage_ = tr("The membership service couldn't be reached. Check the connection and try again.");
             }
-        } else if (!signinAwaiting_ && answered) { // the stored code's regular check
+        } else if (!signinAwaiting_ && !answered) { // the stored code's regular check, unanswered: the screen says why (not "too soon": nothing new)
+            if (r.net != membertoken::Net::Soon && r.net != membertoken::Net::None) signinCheckFailed_ = r.net;
+        } else if (!signinAwaiting_) { // the stored code's regular check
             const bool was = signinMember(), wasOwned = signinOwned();
             const membertoken::Answer a = membertoken::accept(signinToken_, r.body, keys, install, now);
             changed = changed || a == membertoken::Answer::Granted || a == membertoken::Answer::Revoked ||
@@ -161,6 +187,38 @@ CanvasRect App::signinRoom(const CanvasRect& safe) {
     return room;
 }
 
+void App::drawSigninCheckFailed(float w, bool button) {
+    using membertoken::Net;
+    const Net why = signinCheckFailed_;
+    const char* line = why == Net::Offline   ? tr("The membership service couldn't be reached. Check the connection and try again.")
+                       : why == Net::Limited ? tr("Too many tries for now. Wait a few minutes, then try again.")
+                       : why == Net::Refused ? refusedLine()
+                       : why == Net::NewDevices ? tr("This member code was used on 6 new devices in the last 90 days, so a new one can't "
+                                                     "sign in now. Devices signed in already keep working. Need help? Reply to your welcome mail.")
+                       : why == Net::Failed ? failedLine()
+                                            : nullptr; // (None: answered; Devices: the list of devices says it)
+    if (!line) return;
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
+    ImGui::TextWrapped("%s", line);
+    ImGui::PopStyleColor();
+    if (!button) return;
+    const double wait = signinAskedAt_ + (why == Net::Limited ? kSigninLimitedHold : kSigninCheckHold) - ImGui::GetTime();
+    char label[128];
+    if (wait > 90.0) std::snprintf(label, sizeof label, tr("Check again (%d min)##signin.check"), int(std::ceil(wait / 60.0)));
+    else if (wait > 0.0) std::snprintf(label, sizeof label, tr("Check again (%d s)##signin.check"), int(std::ceil(wait)));
+    else std::snprintf(label, sizeof label, "%s", tr("Check again##signin.check"));
+    ImGui::BeginDisabled(signinReport_.busy || wait > 0.0);
+    if (ImGui::Button(label, ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
+        membersignin::check();
+        signinNextCheck_ = signinClock() + membertoken::kRefreshSeconds;
+        signinAskedAt_ = ImGui::GetTime(); // (one try: held from the press, before the platform side says it's busy)
+    }
+    ImGui::EndDisabled();
+    if (wait > 0.0) redrawIn(std::min(wait, 1.0)); // (the count goes down by itself)
+    ui::HelpText("Check again", nullptr, "Ask the membership service now. It can be asked once a minute; after too many tries, once a "
+                                         "quarter of an hour.");
+}
+
 // The code box (not signed in, or replacing the code), or who is signed in.
 void App::drawMemberSignin(bool gate) {
     if (!membersignin::enabled()) return;
@@ -178,10 +236,13 @@ void App::drawMemberSignin(bool gate) {
             ImGui::TextWrapped("%s", signinOwned() ? tr("Your yearly membership includes this app, also after it ends, unless the "
                                                         "payment is refunded or disputed. Go online at least once every 90 days.")
                                    : (signinToken_.flags & membertoken::kNotOwned)
-                                       ? tr("A yearly membership paid at its full price includes this app. With any other "
-                                            "membership, try it free or own it with one payment.")
-                                       : tr("The membership service can't tell yet whether your membership includes this app. The app "
-                                            "asks again by itself when you're online. With a yearly membership, wait before you buy it."));
+                                       ? tr("Your membership doesn't include this app: only a yearly membership paid at its full price "
+                                            "does. Try it free or own it with one payment.")
+                                       // (the answer is missing: the app can't know who is yearly, so it speaks to both)
+                                       : tr("The membership service hasn't said yet whether your membership includes this app. A yearly "
+                                            "membership paid at its full price does: the app asks again by itself. With any other "
+                                            "membership, try it free or own it with one payment."));
+        drawSigninCheckFailed(w, true);
         if (member && membertoken::noticeDue(signinToken_, now)) {
             ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
             ImGui::TextWrapped("%s", tr("Connect once to keep your membership active."));
@@ -206,13 +267,16 @@ void App::drawMemberSignin(bool gate) {
     }
     const membertoken::Status own = storebilling::ownOffered() || !storebilling::enabled() ? membertoken::ownStatus(signinToken_, now)
                                                                                            : membertoken::Status::None; // (signinOwned)
-    if (own == membertoken::Status::Expired && !storeUnlocked()) { // theirs, but offline for 90 days: one check opens it again, no code to type
+    const bool retry = own == membertoken::Status::Expired && !storeUnlocked();
+    if (retry) { // theirs, but offline for 90 days: one check opens it again, no code to type
         if (!gate || !storebilling::ownOffered()) // (that screen says it at the top: drawStoreOwnGateText)
             ImGui::TextWrapped("%s", tr("Go online once to unlock SculptForge on this device again."));
         ImGui::BeginDisabled(signinReport_.busy);
         if (ImGui::Button(tr("Try again##signin.retry"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) storeForeground();
         ImGui::EndDisabled();
     }
+    // A stored code whose check got no answer: why, and (unless Try again is just above) Check again. A code just typed says its own.
+    if (signinReport_.hasCode && !signinAwaiting_ && signinMessage_.empty() && !signinReplacing_) drawSigninCheckFailed(w, !retry);
     if (storebilling::ownOffered())
         ImGui::TextWrapped("%s", tr("A yearly membership paid at its full price includes this app: sign in with the member code from your "
                                     "welcome mail."));

@@ -49,7 +49,7 @@
   <meta property="og:url" content="https://sculptforge.app/">
   <link rel="canonical" href="https://sculptforge.app/">
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.23", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.24", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
   </script>
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
@@ -89,9 +89,9 @@
 
   <main id="top">
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
-    <aside class="news-bar" data-version="0.16.23" aria-label="Latest release">
+    <aside class="news-bar" data-version="0.16.24" aria-label="Latest release">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="guide/whats-new.html#version-01623"><span class="news-pill">New</span><span class="news-bar-text">Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="guide/whats-new.html#version-01624"><span class="news-pill">New</span><span class="news-bar-text">249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="Dismiss this announcement">&times;</button>
       </div>
     </aside>
@@ -130,18 +130,18 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <div class="plat-row" role="group" aria-label="Download for your platform"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>Installer</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon and Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage, .deb, .rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play, in preparation</span></a></div>
       </div>
     </div>
-    <section class="ha-head" id="parametric-head" aria-labelledby="ph-t">
+    <section class="ha-head" id="new-alphas" aria-labelledby="ph-t">
       <div class="wrap ha-head-grid">
         <div class="ha-head-copy">
-          <h2 id="ph-t">New in 0.16.17: start from a parametric head</h2>
-          <p>Shape a head with sliders, or press Random Face or pick an expression. When it looks right, press Sculpt It and keep going with your brushes.</p>
-          <p>Built on Google's open-source GNM head model (Apache-2.0). It runs fully on your machine.</p>
-          <p><a class="btn primary" href="guide/parametric-head.html">How it works</a></p>
+          <h2 id="ph-t">New in 0.16.24: 249 new alphas</h2>
+          <p>Skin, scales, leather, bark, rivets, ornament and more, in ten families.</p>
+          <p>Search by name or family, and star your favourites.</p>
+          <p><a class="btn primary" href="guide/sculpting.html#the-alpha-library">How it works</a></p>
         </div>
         <figure class="ha-head-pic">
           <picture>
-            <source type="image/webp" srcset="media/home-parametric-head-640.webp 640w, media/home-parametric-head-960.webp 960w, media/home-parametric-head-1440.webp 1440w" sizes="(min-width: 900px) 640px, 100vw">
-            <img src="media/home-parametric-head-960.webp" width="960" height="540" loading="eager" decoding="async" alt="SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.">
+            <source type="image/webp" srcset="media/home-alphas-640.webp 640w, media/home-alphas-960.webp 960w, media/home-alphas-1440.webp 1440w" sizes="(min-width: 900px) 640px, 100vw">
+            <img src="media/home-alphas-960.webp" width="960" height="540" loading="eager" decoding="async" alt="A tilted wall of grey height images on black: scales, woven bands, a filigree medallion, quilting, stone, bark, rope and a flame.">
           </picture>
         </figure>
       </div>
@@ -156,7 +156,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <h2 id="help-t">Help keep SculptForge going</h2>
           <p>The desktop app is free for everyone, made by a small independent team. Members keep it going. Founding Members are our first 100 yearly members.</p>
           <p>Want a say? Members steer what we build, creators get a free kit, and every idea goes in a public queue.</p>
-          <p class="ha-help-shop">New in the shop: a mug, a bucket hat, a sketchbook, a sticker sheet and a tote. Order by Dec 12 for the best chance of delivery before Christmas.</p>
+          <p class="ha-help-shop">New in the shop: a mug, a bucket hat, a sketchbook, a sticker sheet and a tote.</p>
         </div>
         <div class="ha-help-btns">
           <a class="btn primary" href="support.html?utm_source=site&amp;utm_medium=home-strip&amp;utm_campaign=home-strip">Become a member</a>
@@ -181,12 +181,12 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <!-- whats-new:start (tools/guide/build_site.py writes this from docs/guide/whats-new.md: edit that) -->
         <p class="section-lede"><a href="guide/whats-new.html">Everything that changed</a> &middot; <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">changelog</a></p>
         <div class="wn-home">
-          <article class="wn-home-card"><a href="guide/whats-new.html#version-01623"><div class="wn-card-body"><h3>Voxel Remesh from Resolution 4, Quad Remesh fix with Symmetry <small>new in 0.16.23</small></h3><ul><li>Voxel Remesh from Resolution 4</li><li>Quad Remesh fix with Symmetry</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="guide/whats-new.html#version-01624"><div class="wn-card-body"><h3>249 new alphas, A material per Part, Unwrap all Parts <small>new in 0.16.24</small></h3><ul><li>249 new alphas</li><li>A material per Part</li><li>Unwrap all Parts</li><li>Tubes that spiral</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="guide/whats-new.html#version-01623"><div class="wn-card-body"><h3>Voxel Remesh from Resolution 4, Quad Remesh fix with Symmetry <small>new in 0.16.23</small></h3><p>Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target</p><ul><li>Voxel Remesh from Resolution 4</li><li>Quad Remesh fix with Symmetry</li></ul></div></a></article>
           <article class="wn-home-card"><a href="guide/whats-new.html#version-01622"><div class="wn-card-body"><h3>More than 50 new materials, Parametric Head keeps your sliders <small>new in 0.16.22</small></h3><p>More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them</p><ul><li>More than 50 new materials</li><li>Parametric Head keeps your sliders</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="guide/whats-new.html#version-01621"><div class="wn-card-body"><h3>Android keeps your sculpt <small>new in 0.16.21</small></h3><p>On Android your sculpt is saved the moment you switch away and comes back as it was</p><ul><li>Android keeps your sculpt</li></ul></div></a></article>
         </div>
         <div class="wn-home-groups">
-          <a class="wn-home-group" href="guide/whats-new.html#versions-0160-to-01620"><h3>0.16.0 to 0.16.20</h3><ul></ul><span>All changes &rarr;</span></a>
+          <a class="wn-home-group" href="guide/whats-new.html#versions-0160-to-01621"><h3>0.16.0 to 0.16.21</h3><ul></ul><span>All changes &rarr;</span></a>
           <a class="wn-home-group" href="guide/whats-new.html#versions-015x"><h3>0.15.x</h3><ul><li>Arrays</li></ul><span>All changes &rarr;</span></a>
           <a class="wn-home-group" href="guide/whats-new.html#versions-014-and-earlier"><h3>0.14 and earlier</h3><ul><li>Polygon mode</li><li>Booleans between Parts</li><li>Pan and zoom keys work again</li><li>Garments and cloth</li></ul><span>All changes &rarr;</span></a>
         </div>
@@ -389,7 +389,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>Download</h2>
-        <p class="section-lede">Version 0.16.23. All builds come from the
+        <p class="section-lede">Version 0.16.24. All builds come from the
           <a href="https://github.com/islandmed/SculptForge/releases/latest">latest GitHub release</a>, with
           SHA-256 checksums. Free forever; <a href="support.html">membership</a> adds early builds (from SculptForge 2027, each release about two weeks early), plus Member Requests, a roadmap vote and credits.</p>
         <div class="downloads">

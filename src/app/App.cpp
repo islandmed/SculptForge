@@ -8,12 +8,12 @@
 #include "core/FaceGroups.h"
 #include "core/DataDir.h"
 #include "core/DriverEnv.h"
-#include "core/PresentPacer.h"
 #include "core/ExitWatchdog.h"
 #include "app/FlyNav.h"
 #include "app/App.h"
 #include "app/SoftKeyboard.h"
 #include "ai/Http.h"
+#include "app/PopupLog.h"
 #include "app/Python.h"
 #include "app/BooleanPreview.h"
 #include "app/NativeDialog.h"
@@ -102,6 +102,7 @@
 #include <iterator>
 #include <memory>
 #include <thread>
+#include <utility>
 
 namespace sf {
 
@@ -317,7 +318,7 @@ bool App::init(const AppOptions& options) {
         return false;
     }
     SDL_GL_MakeCurrent(window_, glContext_);
-    SDL_GL_SetSwapInterval(presentInterval());
+    SDL_GL_SetSwapInterval(1);
 #ifdef SF_IOS
     gl::setWindowFramebuffer(GLuint(SDL_GetNumberProperty(SDL_GetWindowProperties(window_),
                                                           SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0)));
@@ -453,7 +454,14 @@ bool App::init(const AppOptions& options) {
     runCommand("new_sphere");
     timer.step("new sphere");
     splashCheckpoint();
-    if (!options.openPath.empty()) openPath(options.openPath);
+    if (!options.openPath.empty()) {
+        // (a run that goes on to work with the model, by a script or a measurement, has it loaded before that starts)
+        const bool person = options.script.empty() && options.demo.empty() && options.uiTest.empty() && !options.benchmark &&
+                            options.benchmarkScript.empty() && options.timelapsePath.empty() && options.renderPath.empty() &&
+                            options.measureStroke <= 0.0f && options.measureIdle <= 0.0f && !options.measureKeyNav;
+        if (person) openPathShown(options.openPath);
+        else openPath(options.openPath);
+    }
     if (!options.script.empty()) {
         std::vector<ScriptStatement> statements;
         std::string err;
@@ -519,10 +527,9 @@ void App::shutdown() {
     closePanelWindows(); // (panels.json keeps them for the next start)
     clearPerfTrial(); // a session that closes normally proves the experimental settings it ran with
     autosavePrefs(true); // a change still waiting for its moment
-    if (doc_.sculptor.strokeActive()) endStroke();
-    if (!drainQueue_.empty()) runDrainQueue(); // (a save asked during the stroke's end still happens)
+    settleStrokes(); // (a save asked during a stroke's end still happens, with the strokes before it)
+    flushBrushEdits(); // (before the solver's join: a dab that never ends stays there until the exit watchdog)
     solver_.reset(); // (its thread uses the renderer)
-    flushBrushEdits();
     if (blenderInitialised_) writeBridgeHeartbeat(blenderExchangeRoot(), true); // the add-on starts a new one
 
     spaceMouseClose();
@@ -597,57 +604,6 @@ void App::splashCheckpoint() {
     } else
         SDL_Log("Start-up splash could not open after %.0f ms: %s", ms, SDL_GetError());
     makeMainContextCurrent(true);
-}
-
-// Windows (a 240 Hz display, two monitors): with the driver's vertical sync as the swap's wait, the whole UI blinked off for a
-// frame at start-up in most starts (the 3D view alone on the screen; nothing wrong in the frame the app drew). Waiting for the
-// desktop's own composition instead (swap interval 0, then DwmFlush) was clean in six starts of six; SF_PRESENT_VSYNC=1 keeps
-// the driver's wait. Elsewhere, and where dwmapi has no DwmFlush, the swap interval stays 1.
-#ifdef _WIN32
-using DwmFlushFn = long(__stdcall*)();
-static DwmFlushFn dwmFlushFn() {
-    static const DwmFlushFn fn = [] {
-        SDL_SharedObject* lib = SDL_LoadObject("dwmapi.dll");
-        return lib ? reinterpret_cast<DwmFlushFn>(SDL_LoadFunction(lib, "DwmFlush")) : nullptr;
-    }();
-    return fn;
-}
-static PresentPacer& presentPacer() {
-    static PresentPacer pacer;
-    return pacer;
-}
-#endif
-
-int App::presentInterval() {
-#ifdef _WIN32
-    static const bool vsync = std::getenv("SF_PRESENT_VSYNC") != nullptr;
-    if (!vsync && dwmFlushFn() && presentPacer().paced(double(SDL_GetTicksNS()) * 1e-9)) return 0;
-#endif
-    return 1;
-}
-
-void App::presentPacing() {
-#ifdef _WIN32
-    if (benchSwapOff_) return; // Help > Benchmark and a take with vsync off measure the frame itself: no wait in it
-    static bool applied = true; // (the swap interval is 0 and the flush paces)
-    const double now = double(SDL_GetTicksNS()) * 1e-9;
-    const bool want = presentInterval() == 0;
-    if (want != applied) {
-        applied = want;
-        SDL_GL_SetSwapInterval(want ? 0 : 1);
-        if (want) SDL_Log("Frame pacing by the desktop's composition again (%.1f s)", now);
-    }
-    if (!want) return;
-    const auto t0 = std::chrono::steady_clock::now();
-    const long hr = dwmFlushFn()();
-    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    if (presentPacer().noteFlush(hr >= 0, ms, now)) {
-        applied = false;
-        SDL_GL_SetSwapInterval(1);
-        SDL_Log("The desktop's composition does not pace this window (%.1f s, DwmFlush %s, %.2f ms): the driver's vertical sync again for %.0f s",
-                now, hr >= 0 ? "returned at once" : "failed", ms, PresentPacer::kRetrySeconds);
-    }
-#endif
 }
 
 void App::revealMainWindow() {
@@ -904,7 +860,7 @@ int App::runUiTest(int w, int h, int fps) {
         touchTick(); // a finger's press that waited for a second finger long enough goes through
         if (interactiveStrokes_) { // (`interactive_strokes on`: what run() does each frame for a stroke's queued dabs)
             flushGrab();
-            if (drainNextFrame_) {
+            if (drainNextFrame_ || queueLeftBehind()) {
                 drainNextFrame_ = false;
                 runDrainQueue();
             } else if (asyncStroke_) pumpStroke();
@@ -937,6 +893,7 @@ int App::runUiTest(int w, int h, int fps) {
         ImGui::LogFinish();
         if (video) demo_->drawOverlay(); // the pointer (and the script's fades), as a demo recording draws them
         ImGui::Render();
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_; // (nothing is swapped here: the rendered frame counts)
         whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
@@ -1179,6 +1136,7 @@ int App::runRecording() {
         liftFieldOverKeyboard(); // (a floating window's field under the on-screen keyboard: SoftKeyboard.h)
         demo_->drawOverlay();
         ImGui::Render();
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_; // (nothing is swapped here: the rendered frame counts)
         whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
@@ -1239,10 +1197,10 @@ void wakeMainLoop() {
     SDL_PushEvent(&e);
 }
 
-bool App::backgroundBusy() const {
+bool App::backgroundBusy(bool thumbnails) const {
     auto running = [](const auto& f) { return f.valid() && f.wait_for(std::chrono::seconds(0)) != std::future_status::ready; };
     return running(pendingBrush_) || running(localProbe_) || running(pendingGenerator_) || running(pendingBase_) || running(pendingModels_) || running(pendingUnreal_) ||
-           running(pendingComfyCheck_) || galleryBusy() || thumbs_.busy() || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ ||
+           running(pendingComfyCheck_) || galleryBusy() || (thumbnails && thumbs_.busy()) || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ ||
            bakeBusy() || qremesh_ || voxelRemesh_ || updateJob_ || splatTrainBusy() || stillRenderBusy() || renderBridgeBusy() || sculptableBusy() || phoneBusy() || uvEditorBusy() ||
            renderer_.environmentPending() || meshMapsBusy();
 }
@@ -1709,7 +1667,7 @@ int App::run() {
             strokeType_ != StrokeType::DragDot) {
             const double nowS = double(SDL_GetTicksNS()) * 1e-9;
             if (nowS - strokeMovedAt_ > 0.05 && nowS - continuousDabAt_ > 1.0 / 30.0) {
-                dabQueue_.push({lastX_, lastY_, lastStrokePressure_});
+                queueDab({lastX_, lastY_, lastStrokePressure_});
                 continuousDabAt_ = nowS;
             }
         }
@@ -1719,7 +1677,7 @@ int App::run() {
         flushGrab(); // Move: the pointer's moves since the last frame, as one
         flushGizmoDrag(); // a Gizmo drag: where the pointer is now
         flushForgeSphereDrag(); // a Forge Sphere drag: the same
-        if (drainNextFrame_) { // (the stroke ended last frame: what waited for it runs now, its own frame)
+        if (drainNextFrame_ || queueLeftBehind()) { // (the stroke ended last frame: what waited for it runs now, its own frame)
             drainNextFrame_ = false;
             runDrainQueue();
         } else if (asyncStroke_) pumpStroke();
@@ -1925,7 +1883,7 @@ int App::run() {
                                                                            SDL_PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER, 0)));
 #endif
         SDL_GL_SwapWindow(window_);
-        presentPacing();
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_;
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl::Flush(); // (to the GPU now: an offscreen swap sends nothing)
@@ -2372,16 +2330,27 @@ void App::windowVisibilityEvent(const SDL_Event& event) {
 }
 #endif
 
-void App::saveForBackground() {
+bool App::saveForBackground() {
     // Android and iPadOS may end a background app without a word: the sculpt and the preferences are saved now, not in
     // the next autosave interval (the restore offer brings the sculpt back at the next start).
     touchReset();
+    bool done = true;
+    if (strokesWaiting() || doc_.sculptor.strokeActive()) { // (tickProject skips an autosave during a stroke: here there may be no next one)
+        const Uint64 start = SDL_GetTicksNS();
+        done = settleStrokes();
+        SDL_Log("To the background: %s for the strokes after %.0f ms", done ? "waited" : "gave up waiting", double(SDL_GetTicksNS() - start) * 1e-6);
+    }
     autosaveTimer_ = std::max(autosaveTimer_, float(std::max(autosaveMinutes_, 1)) * 60.0f);
     autosaveRevision_ = ~uint64_t(0);
     tickProject(0.0f);
     setPerfSessionAsleep(true);
     autosavePrefs(true);
-    markBackgroundSaved(); // (after the autosave: the next start restores it without the crash prompt)
+    // The marker lets the next start restore without a word, so only when the recovery file holds the work as it is now (written just
+    // above: its revision is set). Else the older file there must be asked about: a stroke that never ended, a full disk, autosave off.
+    const bool kept = done && (!doc_.dirty() || autosaveRevision_ != ~uint64_t(0));
+    if (kept) markBackgroundSaved();
+    else if (std::error_code ec; !prefDir_.empty()) std::filesystem::remove(pathFromUtf8(prefDir_ + "background_saved"), ec);
+    return kept;
 }
 
 void App::handleEvent(const SDL_Event& event) {
@@ -2419,6 +2388,21 @@ void App::dispatchEvent(const SDL_Event& event) {
         if (event.type == SDL_EVENT_MOUSE_MOTION) { px = event.motion.x; py = event.motion.y; moved = true; }
         else if (event.type == SDL_EVENT_PEN_MOTION) { px = event.pmotion.x; py = event.pmotion.y; moved = true; }
         if (moved && std::hypot(px - centreClick_.x, py - centreClick_.y) > kRightClickSlop) centreClick_.pending = false;
+    }
+    if (popuplog::enabled() && popupOpenNow()) popuplog::event(event); // (opt-in log of what happens around an open pop-up)
+    // A click of a mouse device while the pen only hovers does not close or confirm an open pop-up (a driver's own click
+    // beside a hovering pen). The release of a press dropped here is dropped too, and no other release: a press that got
+    // through (the one that opens a radial menu never reaches ImGui) is let go whatever is open or hovering by then.
+    if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) && event.button.which != SDL_PEN_MOUSEID &&
+        (event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT)) {
+        const uint32_t bit = 1u << event.button.button;
+        const bool down = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        const bool drop = down ? popupOpenNow() && penHoveringNow() : (penGuardDropped_ & bit) != 0;
+        penGuardDropped_ = down && drop ? penGuardDropped_ | bit : penGuardDropped_ & ~bit;
+        if (drop) {
+            popuplog::note("ignored mouse button %d %s: the pen is hovering", int(event.button.button), down ? "down" : "up");
+            return;
+        }
     }
     if (strayMouseMotion(event)) { // neither the canvas nor the UI follows a driver's stray mouse events
         ++penDiag_.strayMouse;
@@ -2789,7 +2773,9 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
         holdingPointer_ = true;
+        syncBrushSettings(); // (a brush picked since the last frame: with its own size)
         heldPointer_.push_back(heldNow(HeldPointer::Down, x, y, 0.0f, 0.0f, button));
+        heldPointer_.back().brush = std::make_shared<const PressBrush>(brushNow());
         mouseX_ = x;
         mouseY_ = y;
         status_ = drainStatus();
@@ -2912,6 +2898,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         if (gradientMouseDown(x, y, nav)) return; // Line Gradient: a new line or an end handle (LineGradient.cpp)
         if (polyMouseDown(x, y, mod)) return;  // Polygon mode: clicks and boxes select points / edges / faces (PanelPolygon.cpp)
         if (edgesMouseDown(x, y, mod)) return; // Edges mode: clicks select edges (PanelEdges.cpp)
+        if (loopPickMouseDown(x, y, mod)) return; // Hide / Show edge loop armed (PanelFaceGroups.cpp)
         if (facegroupMouseDown(x, y, mod)) return;
         if (maskSelectMouseDown(x, y, mod)) return;
         if (gizmoMouseDown(x, y, mod)) return; // Transform gizmo handles, pivot clicks (Gizmo.cpp)
@@ -2957,7 +2944,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         }
         RayHit hit;
         const bool maskMod = ctrlDown(mod) && !(mod & SDL_KMOD_SHIFT) && heldSlot() != ModifierSlot::Ctrl; // (a Ctrl brush sculpts)
-        if (!insertType_.empty() && !maskMod && previewLod_ < 0 && pick(x, y, hit)) { // Append > Insert (#34)
+        if (!insertType_.empty() && !maskMod && previewLod_ < 0 && insertPick(x, y, hit, true)) { // Append > Insert (#34)
             drag_ = Drag::Insert;
             insertAt_ = hit.position;
             insertNormal_ = hit.normal;
@@ -2968,10 +2955,9 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         }
         if (previewLod_ < 0 && pick(x, y, hit)) {
             if (maskMod) beginMaskStroke(x, y);
-            else if (faceGroupMode_ && (mod & SDL_KMOD_SHIFT)) pickFaceGroup(doc_.mesh.facegroupAt(hit.triangle)); // Shift+click: pick its group
-            else if (faceGroupMode_) beginFaceGroupStroke(x, y, hit);
-            else beginStroke(x, y, hit);
+            else beginSurfaceStroke(x, y, hit, mod); // (the Face group brush: Shift+click picks a group, a drag paints one)
         } else if (notePressOnAnotherPart(x, y), airStrokeMouseDown(x, y, mod)) { // Start strokes off the model (#62, Input.cpp)
+        } else if (blenderMaskMouseDown(x, y)) { // Blender keys: Ctrl+drag beside the model with a mask on (PanelMasking.cpp)
         } else if (blenderStyle()) {
             // Blender: a drag beside the model navigates as the middle button would (Shift pans, Ctrl zooms).
             const SDL_Keymod keys = SDL_GetModState();
@@ -3446,9 +3432,12 @@ void App::onMouseUp() {
                       // the drag's direction on screen turns it about the normal
                       {"twist", insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
             args = withSymmetryArgs(std::move(args));
+            styleInsertArgs(args);
             if (uiPrefs_.insertMask == 1) args["mask"] = true; // (Append > Insert on the model > Mask the inserted piece)
-            else if (uiPrefs_.insertMask == 2) args["mask_original"] = true; // (... > Mask the original)
-            if (uiPrefs_.insertPivot) args["place_pivot"] = true; // (read by afterCommand: the Gizmo's pivot onto the piece)
+            else if (uiPrefs_.insertMask == 2 && !insertNewPart()) args["mask_original"] = true; // (... > Mask the original)
+            static const char* const kPivots[] = {"base", "click", "centre"};
+            args["pivot"] = std::string(kPivots[uiPrefs_.insertPivotAt]); // (read by afterCommand: where the Gizmo's pivot lands)
+            if (insertNewPart()) args["new_part"] = true;
             if (insertType_ == "mesh") { // your own mesh: a Part's copy, a file or a set's item (insert_mesh)
                 args[insertMeshKey_] = insertMeshValue_;
                 if (insertMeshKey_ == "set") args["index"] = double(insertSet_.index);
@@ -3457,6 +3446,8 @@ void App::onMouseUp() {
                 args["type"] = insertType_;
                 runCommand("insert_primitive", args);
             }
+            if (lastCommandOk_ && args.contains("new_part")) chainInsertUndo();
+            if (lastCommandOk_) advanceInsert();
         }
     }
     if (drag_ == Drag::Stroke && !maskClickPending_) steadyCatchUp(); // Steady Stroke: on to the pointer (Precision.cpp)
@@ -3540,10 +3531,11 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         status_ = "Insert cancelled";
         return;
     }
-    if (key == SDLK_ESCAPE && (!insertType_.empty() || tubeDraw_ || edgesMode_ || facePlacing_)) { // Append > Insert
-        const bool tube = tubeDraw_, insert = !insertType_.empty(), edges = edgesMode_; // (#34), Draw Tube, Edges mode,
+    if (key == SDLK_ESCAPE &&
+        (!insertType_.empty() || tubeDraw_ || curvePushMode_ || edgesMode_ || facePlacing_ || loopPick_ != LoopPick::Off)) { // Append > Insert
+        const bool push = curvePushMode_, tube = tubeDraw_, insert = !insertType_.empty(), edges = edgesMode_, loop = loopPick_ != LoopPick::Off; // (#34), Draw Tube, Edges mode,
         leaveDrawModes();                                                            // Place Landmarks off
-        status_ = tube ? "Tube: Draw Tube off" : insert ? "Insert off" : edges ? "Edges mode off" : "Place Landmarks off";
+        status_ = tube ? "Tube: Draw Tube off" : push ? "Push along curve off" : insert ? "Insert off" : edges ? "Edges mode off" : loop ? "Edge loop pick off" : "Place Landmarks off";
         return;
     }
     if (key == SDLK_ESCAPE && forgesphereActive() && forgesphereReturnPart_ >= 0 && drag_ == Drag::None && !zsMenu_.open) {
@@ -3582,10 +3574,12 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
     actions_.setSequenceWindow(uiPrefs_.twoKeyWindow);
     actions_.setTwoKeyShortcuts(uiPrefs_.twoKeyShortcuts);
     if (key == SDLK_ESCAPE && !drainQueue_.empty()) { // Esc drops the commands waiting for the stroke
+        const bool save = saveQueued();
         drainQueue_.clear();
         heldPointer_.clear();
         holdingPointer_ = false;
-        status_ = "Finishing stroke (queued commands cancelled)";
+        if (std::exchange(continueAfterSave_, false)) discardAction_ = nullptr; // (the Save that Open or Quit waited for)
+        status_ = save ? "Not saved: cancelled" : "Finishing stroke (queued commands cancelled)";
         return;
     }
     // A Ctrl+Shift press that has not moved yet (a click that isolates, hides or shows) gives way to a shortcut typed meanwhile:
@@ -3755,6 +3749,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
     rollTiler_ = RollTiler();
     rollStroke_ = alphaOptions_.roll && (strokeType_ == StrokeType::Dots || strokeType_ == StrokeType::LazyMouse);
     dabQueue_.clear();
+    queuedViews_.clear();
     dabSeconds_ = prepSeconds_ = 0.0; // measured again: the mesh and the brush may have changed
     // Predictive strokes (AsyncStroke.cpp): the solver thread, the ghost's first estimate (the picked triangle);
     // the stroke's own copies of the recipe and the alpha, which the solver thread reads (DabSettings).
@@ -3943,7 +3938,7 @@ void App::strokeTo(float x, float y) {
         firstDabPending_ = false;
         lastStrokePressure_ = strokePressure();
         if (rollStroke_) rollTiler_.begin(lastX_, lastY_, lastStrokePressure_); // (Roll: the strip begins here; its tiles come with the path)
-        else if (asyncStroke_) dabQueue_.push({lastX_, lastY_, lastStrokePressure_, true}); // (the solver thread places it)
+        else if (asyncStroke_) queueDab({lastX_, lastY_, lastStrokePressure_, true}); // (the solver thread places it)
         else dabAt(lastX_, lastY_, lastStrokePressure_, true);
     }
 
@@ -3962,10 +3957,10 @@ void App::strokeTo(float x, float y) {
     strokePath_.addSample(x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, strokeScratch_);
     if (rolling) {
         for (const PathDab& d : strokeScratch_) rollTiler_.mark(d, rollScratch_);
-        for (const PathDab& d : rollScratch_) dabQueue_.push(d);
+        for (const PathDab& d : rollScratch_) queueDab(d);
         rollScratch_.clear();
     } else {
-        for (const PathDab& d : strokeScratch_) dabQueue_.push(d);
+        for (const PathDab& d : strokeScratch_) queueDab(d);
     }
     lastX_ = x;
     lastY_ = y;
@@ -4070,6 +4065,14 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
         return v && *v ? std::max(0, std::atoi(v)) : 0;
     }();
     if (delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+    static const int hangAt = [] { // (tests: SF_DAB_HANG_AT=N, the N-th dab on the stroke thread never ends)
+        const char* v = std::getenv("SF_DAB_HANG_AT");
+        return v && *v ? std::atoi(v) : 0;
+    }();
+    if (static int dabs = 0; hangAt > 0 && dabView_ && ++dabs == hangAt)
+        while (true) std::this_thread::sleep_for(std::chrono::seconds(1));
+    if (dabView_ && testDabHang_.load() > 0 && testDabHang_.fetch_sub(1) == 1)
+        while (testDabHang_.load() == 0) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     // On the solver thread (predictive strokes) the dab sees the view and the brush settings as they were when its
     // batch began (DabSettings), and nothing the main thread changes meanwhile.
     const DabSettings live = dabView_ ? DabSettings() : dabSettings();
@@ -4276,7 +4279,7 @@ void App::endStroke() {
     if (rollTiler_.active()) { // Roll: the last tile, when half a tile or more is left (or the only one: a click)
         rollScratch_.clear();
         rollTiler_.end(lastX_, lastY_, lastStrokePressure_, rollTilePx(radiusPx_), rollScratch_);
-        for (const PathDab& d : rollScratch_) dabQueue_.push(d);
+        for (const PathDab& d : rollScratch_) queueDab(d);
         rollScratch_.clear();
     }
     rollStroke_ = false;
@@ -4302,6 +4305,9 @@ void App::endStroke() {
 
 void App::runCommand(const std::string& name, const Args& args) {
     dropPanelPreview(); // (Make panel's preview hides the region's faces on the Part: a command sees it as it is)
+    // A Push along curve drag holds vertex indices of the Part and shows a preview on it: a command (a key, the AI link)
+    // that lands mid-drag drops the drag first, so it never remeshes, switches or saves under it.
+    if (tubeDrag_.pushing) tubeCancel();
     if (interactiveCommand_ > 0 && macros_.runDepth == 0 && commandSource_.empty() && (strokeDraining() || !drainQueue_.empty())) {
         drainQueue_.emplace_back(name, args);
         status_ = drainStatus();
@@ -4369,8 +4375,10 @@ void App::runCommand(const std::string& name, const Args& args) {
         lastCommandOk_ = false;
         return;
     }
-    if (doc_.sculptor.strokeActive()) endStroke();
-    if (!drainQueue_.empty()) runDrainQueue(); // (what a shortcut queued runs before this, as it was asked first)
+    if (!settleStrokes()) { // (what waited, a stroke or a shortcut, was asked first: a save or an edit never sees a model half done)
+        lastCommandOk_ = false;
+        return;
+    }
     if (drape_) finishDrape(true); // (a running Drape keeps where it got to first: undo, save... see a real step)
     if (name == "garment_drape") garmentDraped(); // (the placement preview would be a collider: it goes first)
     if (name == "save_project" || name == "save_visible_parts") storeProjectSettings(); // (the copy keeps the view's materials too)
@@ -4378,6 +4386,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     crashlog::action(name); // (failures reach the log through SDL_Log below)
     const auto commandStart = std::chrono::steady_clock::now();
     const size_t trisBefore = name == "subdivide" ? doc_.mesh.triangleCount() : 0;
+    const uint64_t importWas = name == "undo" || name == "redo" ? importStep(name == "redo") : 0; // PanelImportFit.cpp
     // OBJ and PLY have no units: read them in the Preferences > Interface > OBJ/PLY in unit unless the call says.
     Args withUnit;
     if ((name == "open" || name == "open_obj" || name == "part_append") && !args.contains("unit")) {
@@ -4426,11 +4435,15 @@ void App::runCommand(const std::string& name, const Args& args) {
     garmentsChanged(name.rfind("garment_", 0) == 0); // (the Pattern window re-reads the pattern)
     if (name == "garment_drape") garmentPreviewDirty_ = false; // (no preview over the Part it made)
     lastCommandOk_ = r.ok;
-    if (r.ok && name == "brush_set_alpha") rememberImportedAlpha(doc_.brushAlpha.path); // (an image alpha stays listed after the next pick)
+    if (r.ok && name == "brush_set_alpha") {
+        rememberImportedAlpha(doc_.brushAlpha.path); // (an image alpha stays listed after the next pick)
+        keepPickedAlpha();                           // ...and stays this brush's after a restart
+    }
     if (r.ok && name != "export_glb" && name != "export_lods" && name != "export_usd" && name != "export_fbx" &&
         name != "export_unreal" && name.rfind("unreal_", 0) != 0 && name != "save_obj" && name != "save_project" &&
         name != "mesh_info" && name.rfind("brush_", 0) != 0 && name.rfind("splat_", 0) != 0 && name != "mesh_to_splats" &&
-        name != "set_color" && name != "set_material" && name != "load_litsphere" && name != "set_shading" && name != "part_shading" && name != "part_glass" &&
+        name != "set_color" && name != "set_material" && name != "load_litsphere" && name != "set_shading" && name != "part_shading" &&
+        name != "part_material" && name != "part_glass" &&
         name != "viewport_shading" && name.rfind("still_render", 0) != 0 &&
         name != "export_ply" && name != "face_weights" &&
         name != "face_preset" && name.rfind("face_take", 0) != 0 && name != "face_landmarks_detect" &&
@@ -4449,7 +4462,13 @@ void App::runCommand(const std::string& name, const Args& args) {
                  name == "new_parametric_head" ||
                  name == "open_obj" || name == "open" || name == "image_relief" || name == "image_inflate" || name == "splat_to_mesh" ||
                  (name == "splat_transform" && args.contains("fit"))))
-        frameView(sceneBounds()), recoveryName_.clear(); // (another scene: the recovery copy's name goes with the old one)
+        frameView(sceneBounds()), recoveryName_.clear(), importViews_.clear(); // (another scene: the recovery copy's name goes with the old one)
+    if (r.ok && name == "new_sphere" && doc_.partCount() == 1) { // (an import may put it away while nobody has touched it)
+        startSphereId_ = doc_.parts[0].id;
+        startSphereRevision_ = doc_.partUndo(0).revision();
+        importFit_ = {};
+    }
+    if (r.ok && (name == "undo" || name == "redo")) followImportUndo(name == "redo", importWas);
     // A new Part lands beside the model: bring it into view only if it isn't already.
     if (r.ok && (name == "part_append" || name == "part_duplicate" || name == "part_duplicate_linked" || name == "part_mirror_copy") &&
         !onScreen(doc_.partBounds(doc_.activePart)))
@@ -4509,6 +4528,37 @@ void App::loadLitSphereDialog() {
 void App::openFileDialog() {
     sf::dialogs::openFile(onFileChosen, &dialogRequests_[int(FileAction::OpenObj)], window_, kModelFilters, 2,
                            nullptr, false);
+}
+
+void App::openPathShown(const std::string& path) {
+    std::string ext = extensionUtf8(path);
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    static constexpr const char* kModels[] = {".obj", ".ply", ".stl", ".glb", ".gltf", ".fbx", ".usd", ".usda", ".usdz", ".sfproj", ".sculptforge"};
+    const bool model = std::any_of(std::begin(kModels), std::end(kModels), [&](const char* e) { return ext == e; });
+    if (model && !heavyOpen_.empty()) { // one waits for its card: this one comes after it, however small
+        openAfter_.push_back(path);
+        return;
+    }
+    // (150 MB of OBJ reads in a second or two; desktops offer to end a window after about five. SF_HEAVY_OPEN_MB: tests)
+    const char* env = std::getenv("SF_HEAVY_OPEN_MB");
+    const uintmax_t heavy = uintmax_t(env ? std::max(0, std::atoi(env)) : 150) * 1000000u;
+    std::error_code ec;
+    const uintmax_t bytes = model ? std::filesystem::file_size(std::filesystem::path(std::u8string(path.begin(), path.end())), ec) : 0;
+    if (!model || ec || bytes < heavy) {
+        openPath(path);
+        return;
+    }
+    heavyOpen_ = path;
+    char size[32];
+    if (bytes >= 1000000000u) std::snprintf(size, sizeof size, " (%.1f GB)", double(bytes) / 1e9);
+    else if (bytes >= 1000000u) std::snprintf(size, sizeof size, " (%.0f MB)", double(bytes) / 1e6);
+    else std::snprintf(size, sizeof size, " (%.0f KB)", double(bytes) / 1e3);
+    const std::u8string file = std::filesystem::path(std::u8string(path.begin(), path.end())).filename().u8string();
+    heavyOpenName_ = std::string(file.begin(), file.end()) + size;
+    heavyOpenFrames_ = 0;
+    heavyOpenDrawn_ = false;
+    heavyOpenSince_ = SDL_GetTicks();
+    redrawIn(0.0);
 }
 
 // Opens models, brushes or reference images based on the file type.
@@ -4612,7 +4662,31 @@ void App::updateFloorHeight() {
     renderSettings_.floorHeight = lowest == std::numeric_limits<float>::max() ? 0.0f : lowest; // (no Part: the origin)
 }
 
+// The very large model openPathShown noted: loaded once its card has been on screen (drawProjectPopups draws it; the frame
+// loops count it once it is out). Then the models asked for meanwhile, in order.
+void App::loadHeavyOpen() {
+    if (!heavyOpen_.empty()) { // its card is on screen (two presented frames: drawProjectPopups and the swap below): load
+        const char* hold = std::getenv("SF_HEAVY_OPEN_FRAMES"); // (tests: the card stays long enough to be looked at)
+        const char* limit = std::getenv("SF_HEAVY_OPEN_MS");
+        // (or 5 s after it was asked for, whatever was presented: a minimized window or a hidden card must not hold the file back)
+        if (heavyOpenFrames_ >= (hold && *hold ? std::atoi(hold) : 2) ||
+            SDL_GetTicks() - heavyOpenSince_ > uint64_t(limit && *limit ? std::atoi(limit) : 5000)) {
+            heavyOpenPresented_ = heavyOpenFrames_;
+            gl::Finish(); // (the card's frame is drawn, not only queued, before the thread stops answering)
+            const std::string path = std::exchange(heavyOpen_, {});
+            openPath(path);
+            while (heavyOpen_.empty() && !openAfter_.empty()) { // (a large one among them gets its own card)
+                const std::string next = openAfter_.front();
+                openAfter_.erase(openAfter_.begin());
+                openPathShown(next);
+            }
+        }
+        redrawIn(0.0);
+    }
+}
+
 void App::processPendingFiles() {
+    loadHeavyOpen();
     pollPackDialogs(); // Install Pack, New Pack's save and a macro's "?" files (PanelPacks.cpp)
     std::vector<PendingFile> files;
     {
@@ -4626,7 +4700,7 @@ void App::processPendingFiles() {
             lastExportFolder_.assign(folder.begin(), folder.end()); // baked maps go beside exports (PanelBake.cpp)
         }
         switch (f.action) {
-        case FileAction::OpenObj: openPath(f.path); break;
+        case FileAction::OpenObj: openPathShown(f.path); break;
         case FileAction::OpenImage: openPath(f.path); break;
         case FileAction::SaveObj: runCommand("save_obj", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
         case FileAction::ExportGlb: runCommand("export_glb", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
@@ -4657,8 +4731,7 @@ void App::processPendingFiles() {
             if (!f.path.empty() && isRecoveryCopy(f.path)) saveVisiblePartsAs(); // (refused: ask for another name)
             break;
         case FileAction::AppendPart:
-            runCommand("part_append", {{"path", f.path}, {"at_origin", uiPrefs_.appendAtOrigin}});
-            if (lastCommandOk_) frameView(sceneBounds()); // a model can be any size, anywhere
+            appendModelFile(f.path, {{"at_origin", uiPrefs_.appendAtOrigin}});
             break;
         case FileAction::ComfyWorkflow: setComfyWorkflow(f.path, comfyPickingText_); break;
         case FileAction::LoadLitSphere: runCommand("load_litsphere", {{"path", f.path}}); break;
@@ -4747,6 +4820,7 @@ void App::syncScene() {
                           (polyMode_ && active);
         const uint32_t key = doc_.meshKey(i); // (linked Parts, #94: one GPU mesh, drawn where each is)
         scene.push_back({key, mesh, active, s.visible, bakeNormalMap(s.id, *mesh), renderSettings_.wireframe, flat});
+        scene.back().litsphere = s.litsphere; // its own material (part_material), or the view's (kLitSphereScene)
         scene.back().model = gizmoDrawnTransform(i);
         scene.back().pbr = renderSettings_.pbr();
         scene.back().glass = s.glass;
@@ -4778,6 +4852,7 @@ void App::syncScene() {
     if (tubeCarve) {
         scene.push_back({kTubeCarveKey, tubeCarve, true, true, nullptr, renderSettings_.wireframe, renderSettings_.flatShading});
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().litsphere = doc_.activePartInfo().litsphere; // (a preview of the Part wears the Part's own material)
         scene.back().model = gizmoDrawnTransform(doc_.activePart); // (the Part's place; the cut is in its own space)
     }
     if (noisePreview) {
@@ -4785,6 +4860,7 @@ void App::syncScene() {
         scene.push_back({kNoisePreviewKey, noisePreview, true, p.visible, nullptr, renderSettings_.wireframe,
                          p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading)});
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().litsphere = p.litsphere;
         scene.back().hideMicro = !renderSettings_.showMicro;
         scene.back().model = gizmoDrawnTransform(doc_.activePart);
     }
@@ -4793,6 +4869,7 @@ void App::syncScene() {
         const bool flat = p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading);
         scene.push_back({kPanelPatchKey, panelPatch, true, p.visible, nullptr, renderSettings_.wireframe, flat});
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().litsphere = p.litsphere;
         scene.back().hideMicro = !renderSettings_.showMicro;
         scene.back().model = gizmoDrawnTransform(doc_.activePart);
     }
@@ -4803,6 +4880,9 @@ void App::syncScene() {
         scene.push_back({BooleanPreviewState::kKey, booleanResult, activeSource, true, nullptr,
                          activeSource && renderSettings_.wireframe, renderSettings_.flatShading});
         scene.back().pbr = renderSettings_.pbr();
+        // (one mesh: the base Part's material, as Apply leaves it on the base)
+        if (const int base = boolPreview_ && !boolPreview_->shown.ids.empty() ? doc_.partIndex(boolPreview_->shown.ids.front()) : -1; base >= 0)
+            scene.back().litsphere = doc_.parts[size_t(base)].litsphere;
     }
     renderer_.syncScene(scene);
     renderer_.syncSplats(doc_.splats, doc_.splatsVersion,
@@ -4895,7 +4975,7 @@ void App::updateTitle() {
     updateDiscordPresence(); // every frame: the switch and Sculpting / Painting / Idle (sends only on a change)
     // "Head.sfproj* — SculptForge 0.11.13": the document first (taskbars and Alt-Tab cut the end off), the version
     // last, so support screenshots show it.
-    std::string title = name + (doc_.dirty() ? "*" : "") + " — SculptForge " + appShownVersion().text();
+    std::string title = name + (unsaved() ? "*" : "") + " — SculptForge " + appShownVersion().text();
     if (const StudioStart& studio = studioMode(); studio.active && !studio.profile.title.empty())
         title += " — " + studio.profile.title; // a studio build's own title
     if (title == windowTitle_) return; // called every frame
@@ -4946,8 +5026,10 @@ void App::drawUi() {
     }
     pollAlphaFile();
     BrushAlpha::finishCreature(doc_.brushAlpha, false); // a Creature Skin alpha made in the background since the pick
+    if (BrushAlpha::takeMakeFailure()) toastInViewport(tr("Not enough free memory"), 6.0);
     pollStencilFile();
     pollReferenceFiles();
+    keepAlphaOptions();  // Roll and the other alpha options stay with a kept picture
     syncBrushSettings(); // a brush switch brings back that brush's own settings (#78); before pollVdm's stroke
     syncWorldSize(); // World Size: the brush keeps its size on the surface as you zoom (Precision.cpp)
     pollVdm();
@@ -4968,6 +5050,7 @@ void App::drawUi() {
     syncFaceGroupMode(); // (a brush picked another way leaves the Face group brush)
     drawEdgeOverlay();   // Edges mode: the selected edges (PanelEdges.cpp)
     drawPolyOverlay();   // Polygon mode: the selected points / edges / faces (PanelPolygon.cpp)
+    drawLoopPickPreview(); // the loop a click would hide or show
     drawFromMaskPreview(); // the faces From Mask would take, while its button is hovered (PanelFaceGroups.cpp)
     drawUvEditorOverlay(); // UV seams on the model, the Seam tool's cursor (PanelUvEditor.cpp)
     drawWeldPreviewOverlay(); // the points Merge by Distance would merge (PanelMeshCheck.cpp)
@@ -5017,7 +5100,8 @@ void App::drawUi() {
     drawInsertPreview(); // a ghost of the piece at the drop point (InsertPreview.cpp); returns at once with Insert off
     // In Gizmo mode (and with the QRemesh Guides brush) the brush ring shows only while Ctrl masks or Shift smooths.
     const bool ringOff = gizmoActive() || stencil_.adjust || (guidesMode_ && !(inputMods() & SDL_KMOD_SHIFT)) || sculptableHot() || forgesphereActive() ||
-                         uvToolActive() || tubeDraw_ || tubeActive() || edgesMode_ || polyMode_;
+                         uvToolActive() || tubeDraw_ || tubeActive() || edgesMode_ || polyMode_ ||
+                         loopPick_ != LoopPick::Off;
     // (The S / O pop-up holds the mouse, but its ring shows where it opened, #138.)
     ImVec2 sliderOpened;
     PickerUi::Slider sliderWhich;
@@ -5219,6 +5303,7 @@ void App::drawLayersContents() {
 
 void App::sendToUnreal() {
     if (pendingUnreal_.valid()) return;
+    if (!settleStrokes()) return;
     UnrealExportOptions o;
     o.heightCm = unrealHeightCm_;
     o.lods = lodLevels_;

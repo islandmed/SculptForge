@@ -52,7 +52,7 @@
   <meta property="og:url" content="https://sculptforge.app/zh-Hans/">
   <link rel="canonical" href="https://sculptforge.app/zh-Hans/">
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.23", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.24", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
   </script>
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
@@ -92,9 +92,9 @@
 
   <main id="top">
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
-    <aside class="news-bar" data-version="0.16.23" aria-label="最新版本">
+    <aside class="news-bar" data-version="0.16.24" aria-label="最新版本">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="../guide/whats-new.html#version-01623"><span class="news-pill">最新</span><span class="news-bar-text">体素重新网格化的分辨率现在可低至 4，适合从粗略形状开始；并修复了在对称和高目标值下四边面重新网格化中间出现孔洞的问题</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="../guide/whats-new.html#version-01624"><span class="news-pill">最新</span><span class="news-bar-text">新增 249 个 Alpha，按类别整理：皮肤、鳞片、皮革、树皮、铆钉、装饰纹样等。可搜索，也可收藏常用的 Alpha</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="关闭此公告">&times;</button>
       </div>
     </aside>
@@ -133,18 +133,18 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <div class="plat-row" role="group" aria-label="下载对应平台版本"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>安装程序</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon 与 Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play，准备中</span></a></div>
       </div>
     </div>
-    <section class="ha-head" id="parametric-head" aria-labelledby="ph-t">
+    <section class="ha-head" id="new-alphas" aria-labelledby="ph-t">
       <div class="wrap ha-head-grid">
         <div class="ha-head-copy">
-          <h2 id="ph-t">0.16.17 新功能：从参数化头部开始</h2>
-          <p>用滑块调整头型，也可以按 Random Face 或选择一个表情。满意后按 Sculpt It，接着用画笔继续雕刻。</p>
-          <p>基于 Google 的开源 GNM 头部模型 (Apache-2.0)。它完全在你的电脑上运行。</p>
-          <p><a class="btn primary" href="../guide/parametric-head.html">运作方式</a></p>
+          <h2 id="ph-t">0.16.24 新增：249 个全新 Alpha</h2>
+          <p>皮肤、鳞片、皮革、树皮、铆钉、装饰纹样等，共十个系列。</p>
+          <p>按名称或系列搜索，并为你的收藏加上星标。</p>
+          <p><a class="btn primary" href="../guide/sculpting.html#the-alpha-library">运作方式</a></p>
         </div>
         <figure class="ha-head-pic">
           <picture>
-            <source type="image/webp" srcset="../media/home-parametric-head-640.webp 640w, ../media/home-parametric-head-960.webp 960w, ../media/home-parametric-head-1440.webp 1440w" sizes="(min-width: 900px) 640px, 100vw">
-            <img src="../media/home-parametric-head-960.webp" width="960" height="540" loading="eager" decoding="async" alt="打开新建参数化头部的 SculptForge 界面：视口正面显示着一个光滑、中性表情的人类头部与肩部模型。">
+            <source type="image/webp" srcset="../media/home-alphas-640.webp 640w, ../media/home-alphas-960.webp 960w, ../media/home-alphas-1440.webp 1440w" sizes="(min-width: 900px) 640px, 100vw">
+            <img src="../media/home-alphas-960.webp" width="960" height="540" loading="eager" decoding="async" alt="黑色背景上倾斜排列的灰色高度图墙：鳞片、编织带、花丝徽章、绗缝、石头、树皮、绳索和火焰。">
           </picture>
         </figure>
       </div>
@@ -159,7 +159,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <h2 id="help-t">助力 SculptForge 持续发展</h2>
           <p>桌面版由一支小型独立团队打造，对所有人免费开放，依靠会员支持持续运转。创始会员为我们的前 100 名年付会员。</p>
           <p>想参与决策？会员可决定后续开发方向，创作者可领取免费素材包，每个创意都会进入公开队列。</p>
-          <p class="ha-help-shop">商店上新：马克杯、渔夫帽、速写本、贴纸套组与帆布袋。请在 12 月 12 日前下单，以最大程度确保圣诞节前送达。</p>
+          <p class="ha-help-shop">商店上新：马克杯、渔夫帽、速写本、贴纸套组与帆布袋。</p>
         </div>
         <div class="ha-help-btns">
           <a class="btn primary" href="support.html?utm_source=site&amp;utm_medium=home-strip&amp;utm_campaign=home-strip">成为会员</a>
@@ -184,12 +184,12 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <!-- whats-new:start (tools/guide/build_site.py writes this from docs/guide/whats-new.md: edit that) -->
         <p class="section-lede"><a href="../guide/whats-new.html">全部更新内容</a> · <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">更新日志</a></p>
         <div class="wn-home">
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01623"><div class="wn-card-body"><h3>体素重新网格化分辨率低至 4，修复对称下的四边面重新网格化 <small>0.16.23 新增</small></h3><ul><li>体素重新网格化分辨率低至 4</li><li>修复对称下的四边面重新网格化</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01624"><div class="wn-card-body"><h3>新增 249 个 Alpha，每个部件各用一种材质，展开所有部件 <small>0.16.24 新增</small></h3><ul><li>新增 249 个 Alpha</li><li>每个部件各用一种材质</li><li>展开所有部件</li><li>螺旋管</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01623"><div class="wn-card-body"><h3>体素重新网格化分辨率低至 4，修复对称下的四边面重新网格化 <small>0.16.23 新增</small></h3><p>体素重新网格化的分辨率现在可低至 4，适合从粗略形状开始；并修复了在对称和高目标值下四边面重新网格化中间出现孔洞的问题</p><ul><li>体素重新网格化分辨率低至 4</li><li>修复对称下的四边面重新网格化</li></ul></div></a></article>
           <article class="wn-home-card"><a href="../guide/whats-new.html#version-01622"><div class="wn-card-body"><h3>新增 50 多种材质，参数化头部会保留你的滑块 <small>0.16.22 新增</small></h3><p>新增 50 多种材质；保存的参数化头部重新打开时，滑块保持在你设置的位置</p><ul><li>新增 50 多种材质</li><li>参数化头部会保留你的滑块</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01621"><div class="wn-card-body"><h3>Android 会保留你的雕刻 <small>0.16.21 新增</small></h3><p>在 Android 上，切换到其他应用时会立即保存你的雕刻，回来时一切如初</p><ul><li>Android 会保留你的雕刻</li></ul></div></a></article>
         </div>
         <div class="wn-home-groups">
-          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01620"><h3>0.16.0 至 0.16.20</h3><ul></ul><span>全部变更 →</span></a>
+          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01621"><h3>0.16.0 至 0.16.21</h3><ul></ul><span>全部变更 →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-015x"><h3>0.15.x</h3><ul><li>阵列</li></ul><span>全部变更 →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-014-and-earlier"><h3>0.14 及更早版本</h3><ul><li>多边形模式</li><li>部件间的布尔运算</li><li>平移与缩放快捷键恢复正常</li><li>服装与布料</li></ul><span>全部变更 →</span></a>
         </div>
@@ -390,7 +390,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>下载</h2>
-        <p class="section-lede">版本 0.16.23。所有构建均来自 <a href="https://github.com/islandmed/SculptForge/releases/latest">GitHub 最新发布版本</a>，并附带 SHA-256 校验和。永久免费；<a href="support.html">会员</a>可额外获得抢先构建版（自 SculptForge 2027 起，每个版本提前约两周发布）、会员需求、路线图投票与致谢署名。</p>
+        <p class="section-lede">版本 0.16.24。所有构建均来自 <a href="https://github.com/islandmed/SculptForge/releases/latest">GitHub 最新发布版本</a>，并附带 SHA-256 校验和。永久免费；<a href="support.html">会员</a>可额外获得抢先构建版（自 SculptForge 2027 起，每个版本提前约两周发布）、会员需求、路线图投票与致谢署名。</p>
         <div class="downloads">
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe">
             <strong>Windows</strong><span>10 / 11 · 安装程序 (.exe)</span></a>

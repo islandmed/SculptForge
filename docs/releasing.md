@@ -221,6 +221,10 @@ do it (check_workflows.py), the notice says `Windows: test-signed (not for relea
 untrusted root and requires the signer, and such a run can never be promoted (not a push to staging or main;
 `release.sh --stage` and `verify_staged.py` refuse the test certificate anyway).
 
+**Only the Windows packages of a branch**, to try them on a PC: `gh workflow run packages.yml --ref <branch> -f only=windows` (one job
+instead of all platforms; the run is named "Packages, Windows only, <branch>"). Such a trial build is never
+attested, signed or cached (check_workflows.py). Refused on `main`, `staging` and tags, and never promotable: a release takes only staging and main pushes, and `release.yml`'s `promote_run` wants the run's green "Record checksums" job, which needs every platform.
+
 **One-time setup in SignPath (the maintainer; the workflow only submits requests).** In the SculptForge organization:
 0. Install the **SignPath GitHub App** (github.com/apps/signpath) on this repository only. Without it every request fails
    with "Failed to retrieve GitHub App token" (seen in the 11-18 dry run).
@@ -306,7 +310,7 @@ fails the check), cleanup, the fail-open `publish` and the ordering in it.
 .dmg of a Packages run and publishes nothing:
 `gh workflow run release.yml --ref v0.0.0-signtest.1 -f tag=<a stable commit sha> -f dry_run=true -f promote_run=<Packages run id> -f mac_sign_test=true`
 `locate` refuses it unless it is a dry run on a `v*` tag ref with a `promote_run`, of a stable commit, and unless that run is a
-Packages run of a push or dispatch on `main`, `staging` or `ci/**` of this repository, and the commit signed must already be on `main` or `staging` (never a pull request or a fork's head: our
+Packages run of a push or dispatch on `main`, `staging` or `ci/**` of this repository that built every platform, and the commit signed must already be on `main` or `staging` (never a pull request or a fork's head: our
 signature never goes on those). The .dmg is the run's, its sums unchecked, so it carries that run's version. A `-signtest` tag
 starts no release, Android or iOS run (their tag triggers exclude it) and a non-dry run on it is refused; delete the tag afterwards.
 The run's `mac-result` job fails if the signing did not work; the notarize job's log has the `spctl` output; the signed .dmg is the
@@ -424,6 +428,24 @@ Steps for a beta: `bump check ci tag release status` (no `prep`, no `sitelive`).
   deployment, then `--only release` adds them; never `--from release` on an older tag: it re-runs the site and feed steps).
 - **status** prints the private release link, the invite command and the testers checklist (post it in #members).
 - No site, feed, AUR, Homebrew, Omarchy, winget or issue replies for a beta.
+
+### A beta from a branch
+
+For code members may try that is not on main (12-23: the preview of the new brush work). Main keeps going without it, and a stable release may run
+beside it. The branch, its history and the tag are public, like any source.
+
+```sh
+git worktree add -b beta/0.17.0-beta.1 ../beta-0.17.0 <the tested commit>    # its full T0 and ci.yml with full=true are green
+git merge v0.16.24                                                           # when a stable release came out since (only its paperwork is new)
+scripts/release.sh 0.17.0-beta.1 --on-branch --yes                           # bump check ci tag release status, from that worktree
+```
+
+- The checkout is on `beta/X.Y.Z-beta.N`, contains the newest stable tag and has a higher version than it (members' apps would be offered the
+  stable release otherwise). The bump is committed there and pushed only as part of the tag. Main is never pushed, no lock or `hold-main` is taken.
+- Steps **ci** and **tag** want a green full matrix (tools/ci/full_reuse.py) on exactly this tree, or on a commit before it that differs only by
+  release paperwork. There are no staged packages: release.yml builds them from the tag (about 40 minutes), smoke-tests and publishes as above.
+- Input's go (`batch-go/0.17.0-beta.1`) is asked for as for every tag, and `~/Work/.sf/private-tree.sh` must exist and pass the commit (the tag publishes the branch's whole history).
+- To keep the preview for the next stable release, its branch lands on main the normal way; the beta's bump commit never does.
 
 **Promoting** is the normal stable release of `0.11.0`. Its bump clears `SCULPTFORGE_PRERELEASE`, so it is a new commit
 after the beta's. Step `site` removes any older `channels.preview` entry (from the public betas before 0.11.1). In the

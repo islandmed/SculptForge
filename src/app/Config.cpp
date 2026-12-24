@@ -112,7 +112,6 @@ Json perfFlagsToJson(const PerfFlags& f) {
     j.set("keepStrokesEditable", f.keepStrokesEditable);
     j.set("backgroundPreview", f.backgroundPreview);
     j.set("fastUpload", f.fastUpload);
-    j.set("fastBigBrushes", f.fastBigBrushes);
     return j;
 }
 PerfFlags perfFlagsFromJson(const Json& j) {
@@ -121,7 +120,6 @@ PerfFlags perfFlagsFromJson(const Json& j) {
     f.keepStrokesEditable = j["keepStrokesEditable"].asBool(false);
     f.backgroundPreview = j["backgroundPreview"].asBool(false);
     f.fastUpload = j["fastUpload"].asBool(false);
-    f.fastBigBrushes = j["fastBigBrushes"].asBool(false);
     return f;
 }
 
@@ -161,6 +159,11 @@ Json toJson(const UiPrefs& p) {
         Json names = Json::array();
         for (const std::string& n : p.favouriteMaterials) names.push(n);
         j.set("favouriteMaterials", names);
+    }
+    if (!p.favouriteAlphas.empty()) {
+        Json names = Json::array();
+        for (const std::string& n : p.favouriteAlphas) names.push(n);
+        j.set("favouriteAlphas", names);
     }
     if (!p.importedAlphas.empty()) {
         Json files = Json::array();
@@ -202,7 +205,8 @@ Json toJson(const UiPrefs& p) {
     j.set("visibleOnly", p.visibleOnly);
     j.set("blendParts", p.blendParts);
     j.set("insertMask", p.insertMask);
-    j.set("insertPivot", p.insertPivot);
+    j.set("insertPivotAt", p.insertPivotAt);
+    j.set("insertNewPart", p.insertNewPart);
     j.set("insertPreview", p.insertPreview);
     j.set("maskShapeVisibleOnly", p.maskShapeVisibleOnly);
     j.set("facingAngle", double(p.facingAngle));
@@ -280,7 +284,6 @@ Json toJson(const UiPrefs& p) {
     j.set("preview2027Hidden", double(p.preview2027Hidden));
     j.set("preview2027Calm", p.preview2027Calm);
     j.set("preview2027ShelvesBefore", double(p.preview2027ShelvesBefore));
-    j.set("fastBigBrushes", p.fastBigBrushes);
     j.set("perfTrial", perfFlagsToJson(p.perfTrial));
     j.set("perfRolledBack", perfFlagsToJson(p.perfRolledBack));
     j.set("perfSessionAsleep", p.perfSessionAsleep);
@@ -365,6 +368,10 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.favouriteMaterials.clear();
     for (const Json& f : j["favouriteMaterials"].items())
         if (f.isString() && !f.asString().empty() && f.asString().size() <= 100 && p.favouriteMaterials.size() < 200) p.favouriteMaterials.push_back(f.asString());
+    p.favouriteAlphas.clear();
+    for (const Json& f : j["favouriteAlphas"].items())
+        if (f.isString() && !f.asString().empty() && f.asString().size() <= 100 && p.favouriteAlphas.size() < 300)
+            p.favouriteAlphas.push_back(f.asString());
     p.importedAlphas.clear();
     for (const Json& f : j["importedAlphas"].items())
         if (f.isString() && !f.asString().empty() && p.importedAlphas.size() < 200) p.importedAlphas.push_back(f.asString());
@@ -404,7 +411,9 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.blendParts = j["blendParts"].asBool(p.blendParts);
     p.insertMask = j["insertMask"].isNumber() ? int(std::clamp(j["insertMask"].asNumber(), 0.0, 2.0))
                                               : (j["insertMasked"].asBool(false) ? 1 : 0); // (0.15.7's checkbox)
-    p.insertPivot = j["insertPivot"].asBool(p.insertPivot);
+    p.insertPivotAt = j["insertPivotAt"].isNumber() ? int(std::clamp(j["insertPivotAt"].asNumber(), 0.0, 2.0))
+                                                   : (j["insertPivot"].asBool(false) ? 2 : 0);
+    p.insertNewPart = j["insertNewPart"].asBool(p.insertNewPart);
     p.insertPreview = j["insertPreview"].asBool(p.insertPreview);
     p.maskShapeVisibleOnly = j["maskShapeVisibleOnly"].asBool(p.visibleOnly); // (before it: the shapes followed the brush's Visible surface only)
     p.facingAngle = std::clamp(float(j["facingAngle"].asNumber(p.facingAngle)), 30.0f, 180.0f);
@@ -509,7 +518,6 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.preview2027Hidden = std::clamp(int(j["preview2027Hidden"].asNumber(double(p.preview2027Hidden))), 0, 15);
     p.preview2027Calm = j["preview2027Calm"].asBool(p.preview2027Calm);
     p.preview2027ShelvesBefore = std::clamp(int(j["preview2027ShelvesBefore"].asNumber(double(p.preview2027ShelvesBefore))), -1, 15);
-    p.fastBigBrushes = j["fastBigBrushes"].asBool(p.fastBigBrushes);
     p.perfTrial = perfFlagsFromJson(j["perfTrial"]);
     p.perfRolledBack = perfFlagsFromJson(j["perfRolledBack"]);
     p.perfSessionAsleep = j["perfSessionAsleep"].asBool(false);
@@ -1400,6 +1408,11 @@ void App::initActions() {
         },
         ICON_LC_COPY, nullptr, nullptr, nullptr,
         "Put every command run this session on the clipboard as a script, ready to replay (a macro recorder).");
+    add("script.copy_console", "Copy console", "Script", nullptr, [this] { console_.copyLog(*this, false); }, ICON_LC_COPY, nullptr,
+        nullptr, nullptr, "Copy the whole console log as text: commands, results, errors and warnings.");
+    add("script.copy_console_selection", "Copy console selection", "Script", nullptr, [this] { console_.copyLog(*this, true); },
+        ICON_LC_COPY, nullptr, nullptr, nullptr,
+        "Copy the selected console lines. Click a line or drag over several to select; Shift+click extends.");
     add("script.clear_console", "Clear console", "Script", nullptr, [this] { console_.clear(); }, ICON_LC_TRASH_2, nullptr, nullptr,
         nullptr, "Empty the console log (the session script is kept).");
 
@@ -1464,6 +1477,7 @@ void App::initActions() {
     registerRetopoUiActions(); // Remesh > QRemesh, Part > ProjectAll (PanelRetopo.cpp)
     registerEdgeUiActions();   // Geometry > Edges (PanelEdges.cpp)
     registerFaceGroupBrushActions(); // Tool > Face Groups: the brush (PanelFaceGroupBrush.cpp)
+    registerInsertActions(); // Brush > Insert: the primitives as brushes (PanelInsert.cpp)
     registerPolygonUiActions(); // Tool > Polygon (PanelPolygon.cpp)
     registerForgeSphereUiActions(); // Tool > Forge Spheres (PanelForge Spheres.cpp)
     registerMannequinUiActions();   // Mannequins (PanelMannequins.cpp)
@@ -2994,6 +3008,19 @@ void drawInterfaceSection(App& app) {
                      "Subdivide, Voxel and Quad Remesh, Decimate, Delete Masked or Hidden, Split, Mirror, Make Symmetric and "
                      "Merge by Distance remove the subdivision levels of a Part that has them. On: they ask first (Ctrl+Z "
                      "brings the levels back). Off: they go straight through.",
+                     "Preferences > Interface");
+    }
+    {
+        // "Don't ask again until I quit" in the Part pop-ups lasts one session; these switch the asking off or on for good.
+        ImGui::Checkbox(tr("Ask before deleting Parts"), &p.confirmPartDelete);
+        ui::HelpText("Ask before deleting Parts", nullptr,
+                     "Delete Part and Cancel Pose ask first (Ctrl+Z brings the Part or the pose back). Off: they go straight "
+                     "through. Tick Don't ask again until I quit in the pop-up to skip it for one session only.",
+                     "Preferences > Interface");
+        ImGui::Checkbox(tr("Ask before merging Parts"), &p.confirmPartMerge);
+        ui::HelpText("Ask before merging Parts", nullptr,
+                     "Merge Down and Merge Visible ask first. Off: they go straight through. Tick Don't ask again until I quit in the "
+                     "pop-up to skip it for one session only.",
                      "Preferences > Interface");
     }
     ImGui::Checkbox(tr("Ctrl+hover help"), &p.popupInfo);

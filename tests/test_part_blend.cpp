@@ -149,10 +149,12 @@ TEST(part_blend_touching_parts) {
 // Dynamic on: the stroke's start merges Blob into Body (one undo step), and Smooth with Dynamic closes the seam.
 TEST(part_blend_dynamic_merges_and_closes_seam) {
     Document d = twoSpheres(5);
+    d.parts[0].litsphere = 3; // (a material of its own: the merged Part keeps it)
     const CommandResult r = blendPartsIntoActive(d, partsTouching(d, seamPoint(0.0f), 0.2f));
     std::printf("  %s\n", r.message.c_str());
     CHECK(r.ok);
     CHECK(d.partCount() == 3 && d.activePart == 2 && d.activePartInfo().name == "Body 2");
+    CHECK(d.activePartInfo().litsphere == 3);
     CHECK(!d.parts[0].visible && !d.parts[1].visible && d.parts[2].visible);
     d.syncBvh();
     const double before = sharpestNearSeam(d.mesh, 0.05f);

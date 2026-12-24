@@ -10,6 +10,9 @@
 #include "core/Dyntopo.h"
 #include "core/ExtractMirror.h"
 #include "core/Masking.h"
+#include "core/Micro.h"
+#include "core/MeshTransform.h"
+#include "core/Symmetry.h"
 #include "core/Multires.h"
 #include "core/PathStroke.h"
 #include "core/FaceGroups.h"
@@ -433,6 +436,7 @@ int duplicateOnePart(Document& doc, int i, int at, uint32_t folder) {
     Mesh copy = doc.partMesh(i);
     const Part& from = doc.parts[size_t(i)];
     const Shading shading = from.shading;
+    const int litsphere = from.litsphere;
     const PartGlass glass = from.glass;
     const PartBoolean boolean = from.boolean;
     const float blend = from.booleanBlend;
@@ -443,6 +447,7 @@ int duplicateOnePart(Document& doc, int i, int at, uint32_t folder) {
     const int added = doc.addPart(std::move(copy), name, true, at);
     Part& to = doc.parts[size_t(added)];
     to.shading = shading;
+    to.litsphere = litsphere;
     to.glass = glass;
     to.boolean = boolean; // (a copy of a cutter cuts too)
     to.booleanBlend = blend;
@@ -462,6 +467,14 @@ int targetFolder(const Document& doc, const Args& a) { return doc.findPartFolder
 CommandResult folderNotFound(const Args& a) { return {false, "No folder named '" + argString(a, "folder") + "'"}; }
 
 // Replaces Part `index` by `pieces`, named after it ("Body 1", "Body 2", ...); the first piece is selected.
+// Parts `merged` become one mesh in Part `lead`'s material: when they wore different ones, the message says which one it is.
+std::string mergedMaterialNote(const Document& doc, const std::vector<int>& merged, int lead) {
+    const int own = doc.parts[size_t(lead)].litsphere;
+    if (std::all_of(merged.begin(), merged.end(), [&](int i) { return doc.parts[size_t(i)].litsphere == own; })) return {};
+    return ". All of it now has " + (own == kLitSphereScene ? std::string("the scene's material") :
+           doc.parts[size_t(lead)].name + "'s material, " + (own < 0 ? std::string("Studio") : std::string(litsphereName(own))));
+}
+
 void replaceWithPieces(Document& doc, int index, std::vector<Mesh> pieces) {
     notePartLevelsDropped(doc, index); // the pieces are cut from the current level
     const std::string base = doc.parts[size_t(index)].name;
@@ -469,6 +482,7 @@ void replaceWithPieces(Document& doc, int index, std::vector<Mesh> pieces) {
     const uint32_t folder = doc.parts[size_t(index)].folder;
     const glm::mat4 place = doc.parts[size_t(index)].transform;
     const Shading shading = doc.parts[size_t(index)].shading;
+    const int litsphere = doc.parts[size_t(index)].litsphere; // (every piece keeps the Part's own material)
     const PartGlass glass = doc.parts[size_t(index)].glass; // (a piece of a glass Part is glass)
     const AiProvenance ai = doc.parts[size_t(index)].ai;
     for (size_t k = 0; k < pieces.size(); ++k) {
@@ -477,6 +491,7 @@ void replaceWithPieces(Document& doc, int index, std::vector<Mesh> pieces) {
         doc.parts[size_t(at)].folder = folder;
         doc.parts[size_t(at)].transform = place;
         doc.parts[size_t(at)].shading = shading;
+        doc.parts[size_t(at)].litsphere = litsphere;
         doc.parts[size_t(at)].glass = glass;
         doc.parts[size_t(at)].ai = ai;
     }
@@ -512,6 +527,7 @@ CommandResult splitOffPart(Document& doc, TriangleSet set, const char* label, co
     const bool visible = from.visible;
     const uint32_t folder = from.folder;
     const Shading shading = from.shading;
+    const int litsphere = from.litsphere;
     const PartGlass glass = from.glass; // (a piece of a glass Part is glass)
     const AiProvenance ai = from.ai; // (a piece of an AI-made model is still one)
     const glm::mat4 place = from.transform; // (a moved linked copy, #94: the piece stays where it was seen)
@@ -520,6 +536,7 @@ CommandResult splitOffPart(Document& doc, TriangleSet set, const char* label, co
     added.visible = visible;
     added.folder = folder;
     added.shading = shading;
+    added.litsphere = litsphere;
     added.glass = glass;
     added.ai = ai;
     added.transform = place;
@@ -622,7 +639,10 @@ bool resolveInsertSetPath(const std::string& path, std::string& file, std::strin
     static std::mutex mutex;
     static std::map<std::string, std::string> written;
     std::lock_guard<std::mutex> lock(mutex);
-    if (auto it = written.find(id); it != written.end()) return file = it->second, true;
+    std::error_code gone; // (the folder can be cleared under a running app: then it is written again)
+    if (auto it = written.find(id);
+        it != written.end() && std::filesystem::exists(std::filesystem::path(std::u8string(it->second.begin(), it->second.end())), gone))
+        return file = it->second, true;
     int len = 0;
     const std::unique_ptr<char, decltype(&std::free)> obj(
         stbi_zlib_decode_malloc(reinterpret_cast<const char*>(data), int(size), &len), &std::free);
@@ -798,15 +818,10 @@ bool loadInsertSource(const Document& doc, const Args& a, Mesh& source, std::str
 
 bool normalizedInsertPiece(const Mesh& source, float size, Mesh& out) { return normalizedPiece(source, size, out); }
 
-// Places `prim` (built around the origin, its axis +Y) where insert_primitive / insert_mesh say: on the surface
-// point, +Y along the normal, turned by twist; `pieces` is it and then a mirrored or turned copy for each symmetry
-// image. Nothing in `doc` changes (the Insert preview draws these).
-bool placeInsertPieces(const Document& doc, Mesh prim, const Args& a, std::vector<Mesh>& pieces, bool& radial, std::string& error,
-                       bool normals) {
-    std::vector<SymCopy> mirrors;
-    if (!symmetryCopiesArg(a, doc.mesh, mirrors, error)) return false;
-    const float size = float(std::max(argNumber(a, "size", 0.2), 1e-4));
-    glm::vec3 n(float(argNumber(a, "nx", 0.0)), float(argNumber(a, "ny", 1.0)), float(argNumber(a, "nz", 0.0)));
+// The turn insert_primitive / insert_mesh / part_append give a piece: +Y onto the normal nx/ny/nz (`n`), after
+// `twist` degrees about +Y.
+glm::mat3 insertRotation(const Args& a, glm::vec3& n) {
+    n = glm::vec3(float(argNumber(a, "nx", 0.0)), float(argNumber(a, "ny", 1.0)), float(argNumber(a, "nz", 0.0)));
     n = glm::length(n) > 1e-8f ? glm::normalize(n) : glm::vec3(0, 1, 0);
     // Rotate +Y onto the normal.
     const glm::vec3 y(0, 1, 0);
@@ -823,8 +838,62 @@ bool placeInsertPieces(const Document& doc, Mesh prim, const Args& a, std::vecto
         const float cs = std::cos(twist), sn = std::sin(twist);
         rot = rot * glm::mat3(cs, 0, -sn, 0, 1, 0, sn, 0, cs);
     }
+    return rot;
+}
+
+// sink= moves a piece along the normal by (sink + 0.5) of its height: -0.5 (the default) leaves it half in, as built
+// about its middle; 0 rests it on the surface; -1 puts it wholly under.
+float insertSinkShift(const Args& a, const Mesh& piece) {
+    const double sink = std::clamp(argNumber(a, "sink", -0.5), -1.0, 1.0);
+    const AABB box = piece.bounds();
+    return box.valid() ? float(sink + 0.5) * box.extent().y : 0.0f;
+}
+
+// conform=: each vertex keeps its height over the surface instead of over the flat plane at the drop point. Its foot
+// on that plane is projected (along -n) onto the active Part, and it stands `height` out along the surface's normal
+// there; `amount` blends from rigid (0) to that (1). A vertex whose foot misses the model stays rigid.
+void conformInsert(const Document& doc, std::vector<glm::vec3>& positions, const glm::vec3& at, const glm::vec3& n, float size,
+                   float amount) {
+    if (amount <= 0.0f) return;
+    const Mesh& mesh = doc.mesh;
+    const float reach = size * 2.0f;
+    for (glm::vec3& p : positions) {
+        const float height = glm::dot(p - at, n);
+        const glm::vec3 foot = p - n * height;
+        RayHit hit;
+        if (!surfaceRaycast(mesh, doc.bvh, foot + n * reach, -n, hit) || glm::length(hit.position - foot) > reach) continue;
+        // The smooth normal at the hit (the face's own would put steps in the piece on a coarse model).
+        const glm::uvec3 t = mesh.triangles[hit.triangle];
+        const glm::vec3 a = mesh.positions[t.x], e1 = mesh.positions[t.y] - a, e2 = mesh.positions[t.z] - a, d = hit.position - a;
+        const float d11 = glm::dot(e1, e1), d12 = glm::dot(e1, e2), d22 = glm::dot(e2, e2);
+        const float det = d11 * d22 - d12 * d12;
+        glm::vec3 up = hit.normal;
+        if (det > 1e-20f && mesh.normals.size() == mesh.positions.size()) {
+            const float v = (d22 * glm::dot(d, e1) - d12 * glm::dot(d, e2)) / det;
+            const float w = (d11 * glm::dot(d, e2) - d12 * glm::dot(d, e1)) / det;
+            up = mesh.normals[t.x] * (1.0f - v - w) + mesh.normals[t.y] * v + mesh.normals[t.z] * w;
+        }
+        if (glm::length(up) < 1e-8f) continue;
+        up = glm::normalize(up);
+        if (glm::dot(up, n) < 0.0f) up = -up;
+        p = glm::mix(p, hit.position + up * height, amount);
+    }
+}
+
+// Places `prim` (built around the origin, its axis +Y) where insert_primitive / insert_mesh say: on the surface
+// point, +Y along the normal, turned by twist; `pieces` is it and then a mirrored or turned copy for each symmetry
+// image. Nothing in `doc` changes (the Insert preview draws these).
+bool placeInsertPieces(const Document& doc, Mesh prim, const Args& a, std::vector<Mesh>& pieces, bool& radial, std::string& error,
+                       bool normals) {
+    std::vector<SymCopy> mirrors;
+    if (!symmetryCopiesArg(a, doc.mesh, mirrors, error)) return false;
+    const float size = float(std::max(argNumber(a, "size", 0.2), 1e-4));
+    glm::vec3 n;
+    const glm::mat3 rot = insertRotation(a, n);
     const glm::vec3 at(float(argNumber(a, "x", 0.0)), float(argNumber(a, "y", 0.0)), float(argNumber(a, "z", 0.0)));
-    for (auto& p : prim.positions) p = at + rot * p;
+    const glm::vec3 shift = n * insertSinkShift(a, prim);
+    for (auto& p : prim.positions) p = at + rot * p + shift;
+    conformInsert(doc, prim.positions, at, n, size, float(std::clamp(argNumber(a, "conform", 0.0), 0.0, 1.0)));
     if (normals) prim.recomputeAllNormals();
     // Symmetry: a copy for each mirror image and radial turn (about the same centre as the brushes'). A copy that
     // would land on one already there (inserted on a plane or the radial axis itself) is left out.
@@ -862,9 +931,16 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
     std::vector<Mesh> pieces;
     bool radial = false;
     std::string error;
+    const float foot = prim.bounds().valid() ? prim.bounds().min.y + insertSinkShift(a, prim) : 0.0f;
+    // conform= raycasts the model: a command that only moved its points (a layer weight, a bridge rebuild) left the tree to be rebuilt.
+    if (argNumber(a, "conform", 0.0) > 0.0) doc.syncBvh();
     if (!placeInsertPieces(doc, std::move(prim), a, pieces, radial, error)) return {false, error};
+    const bool asPart = argBool(a, "new_part", false), levels = subdivLevelCount(doc.mesh) > 0;
+    glm::vec3 n;
+    const glm::mat3 rot = insertRotation(a, n);
+    const glm::vec3 at(float(argNumber(a, "x", 0.0)), float(argNumber(a, "y", 0.0)), float(argNumber(a, "z", 0.0)));
     uint32_t group = 0;
-    if (!subdivLevelCount(doc.mesh)) // (a levelled mesh's piece is a Part of its own: group 1)
+    if (!levels && !asPart) // (a piece that is a Part of its own: group 1)
         for (uint32_t g : doc.mesh.facegroups) group = std::max(group, g);
     const bool masked = argBool(a, "mask", false), maskOriginal = argBool(a, "mask_original", false);
     if (masked && maskOriginal) return {false, "Give mask= or mask_original=, not both"};
@@ -877,7 +953,14 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
     prim = std::move(pieces.front());
     std::vector<Mesh> copies(std::make_move_iterator(pieces.begin() + 1), std::make_move_iterator(pieces.end()));
     const size_t tris = prim.triangleCount() * (1 + copies.size());
-    if (subdivLevelCount(doc.mesh)) {
+    const auto placement = [&](CommandResult& done) {
+        if (!pieceBox.valid()) return;
+        done.placedCentre = pieceBox.center();
+        done.placedBase = at + n * foot;
+        done.placedPoint = at;
+        done.placedFrame = rot;
+    };
+    if (levels || asPart) {
         // Subdivision levels can't take new faces, and Freeze Levels would drop every level but the one shown: the
         // piece becomes a Part of its own beside the active one, so no level changes at all. Undo takes it away.
         std::vector<const Mesh*> pieces{&prim};
@@ -888,30 +971,32 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
         const bool visible = from.visible;
         const uint32_t folder = from.folder;
         const Shading shading = from.shading;
+        const int litsphere = from.litsphere;
         const PartGlass glass = from.glass;
         const AiProvenance ai = from.ai;
         const glm::mat4 place = from.transform; // (a moved linked copy: the piece stays where it was placed)
-        const int index = doc.addPart(std::move(piece), doc.uniquePartName(label), false, doc.activePart + 1);
+        const uint32_t was = from.id;
+        std::string partName = label;
+        if (asPart && !partName.empty()) partName[0] = char(std::toupper(static_cast<unsigned char>(partName[0])));
+        const int index = doc.addPart(std::move(piece), doc.uniquePartName(partName), false, doc.activePart + 1);
         Part& added = doc.parts[size_t(index)];
         added.visible = visible;
         added.folder = folder;
         added.shading = shading;
+        added.litsphere = litsphere;
         added.glass = glass;
         added.ai = ai;
         added.transform = place;
         const std::string name = added.name;
-        auto step = std::make_shared<PartStep>();
-        step->id = added.id;
-        step->at = index;
-        UndoRecord r;
-        r.label = "Insert " + label;
-        r.part = std::move(step);
-        doc.undo.push(std::move(r));
-        doc.modified = true;
-        return {true, "Inserted " + (copies.empty() ? "a " + label : std::to_string(copies.size() + 1) + " " + label + "s") +
-                          " as the new Part " + name + " (" + std::to_string(tris) + " triangles): " + source +
-                          " has subdivision levels, which stay as they are" +
-                          (maskOriginal ? " (and so does its mask: the piece is a Part of its own)" : "")};
+        // new_part= makes it the active Part (the Gizmo and brushes work on it); a levelled source without it stays active.
+        if (asPart) doc.selectPart(index);
+        doc.recordPartAdded(index, was, "Insert " + label);
+        CommandResult done{true, "Inserted " + (copies.empty() ? "a " + label : std::to_string(copies.size() + 1) + " " + label + "s") +
+                                     " as the new Part " + name + " (" + std::to_string(tris) + " triangles)" +
+                                     (levels ? ": " + source + " has subdivision levels, which stay as they are" : std::string()) +
+                                     (maskOriginal ? " (" + source + "'s mask stays: the piece is a Part of its own)" : "")};
+        if (asPart) placement(done);
+        return done;
     }
     std::vector<const Mesh*> parts{&doc.mesh, &prim};
     for (const Mesh& c2 : copies) parts.push_back(&c2);
@@ -925,7 +1010,7 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
     CommandResult done{true, "Inserted " + (copies.empty() ? "a " + label : std::to_string(copies.size() + 1) + " " + label + (radial ? "s (radial)" : "s (mirrored)")) +
                                  " (" + std::to_string(tris) + " triangles, face group " + std::to_string(group + 1) + ")" +
                                  (maskOriginal ? ", the rest masked" : "")};
-    if (pieceBox.valid()) done.placedCentre = pieceBox.center();
+    placement(done);
     return done;
 }
 
@@ -933,6 +1018,65 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
 void moveMesh(Mesh& m, glm::vec3 by) {
     for (auto& p : m.positions) p += by;
     for (auto& p : m.base) p += by;
+}
+
+// part_append x= y= z=: meshes about to become Parts (one file's objects keep how they sit to each other) stand with
+// their joint foot on that surface point, their up (+Y) along the normal, turned by twist. Every attribute comes along
+// (a rigid move of positions, layers and normals). `centre`: the middle of their box afterwards.
+void standOnSurface(const std::vector<Mesh*>& meshes, const Args& a, glm::vec3& centre, float& size) {
+    AABB box;
+    for (const Mesh* m : meshes) {
+        const AABB b = m->bounds();
+        if (b.valid()) { box.expand(b.min); box.expand(b.max); }
+    }
+    const glm::vec3 foot(box.center().x, box.min.y, box.center().z);
+    const glm::vec3 e = box.extent();
+    size = std::max({e.x, e.y, e.z});
+    glm::vec3 n;
+    const glm::mat3 rot = insertRotation(a, n);
+    const glm::vec3 at(float(argNumber(a, "x", 0.0)), float(argNumber(a, "y", 0.0)), float(argNumber(a, "z", 0.0)));
+    centre = at + rot * (box.center() - foot);
+    MeshTransform t;
+    t.pivot = foot;
+    t.rotate = glm::quat_cast(rot);
+    t.translate = at - foot;
+    for (Mesh* m : meshes) {
+        BVH bvh;
+        bvh.build(*m);
+        TransformSession session;
+        if (!session.begin(*m, {}, Symmetry{false, false, false}, foot)) continue;
+        session.apply(*m, t);
+        session.finish(*m, bvh, "Place"); // (not an undo step: the mesh isn't in the scene yet)
+    }
+}
+
+// Symmetry for a dropped Part: `m` gains a mirrored (or turned) copy of itself for each image of the drop point `at`
+// that isn't within a quarter of `size` of one already there (a drop on the mirror plane isn't doubled).
+void addSymmetryImages(Mesh& m, const std::vector<SymCopy>& mirrors, const glm::vec3& at, float size) {
+    std::vector<glm::vec3> placed{at};
+    std::vector<Mesh> copies;
+    for (const SymCopy& s : mirrors) {
+        const glm::vec3 there = s.point(at);
+        if (std::any_of(placed.begin(), placed.end(), [&](const glm::vec3& p) { return glm::length(there - p) < size * 0.25f; }))
+            continue;
+        placed.push_back(there);
+        Mesh copy = m;
+        for (auto& p : copy.positions) p = s.point(p);
+        for (auto& p : copy.base) p = s.point(p);
+        for (auto& l : copy.layers)
+            for (auto& d : l.delta) d = s.dir(d);
+        if (s.handedness() < 0.0f) {
+            for (auto& t : copy.triangles) std::swap(t.y, t.z);
+            for (size_t i = 0; i + 2 < copy.uvs.size(); i += 3) std::swap(copy.uvs[i + 1], copy.uvs[i + 2]);
+        }
+        copy.recomputeAllNormals();
+        copies.push_back(std::move(copy));
+    }
+    if (copies.empty()) return;
+    std::vector<const Mesh*> all{&m};
+    for (const Mesh& c : copies) all.push_back(&c);
+    Mesh merged = mergeMeshes(all);
+    m = std::move(merged);
 }
 
 } // namespace
@@ -969,13 +1113,20 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, out};
              }});
 
-    reg.add({"part_select", "Make a Part the active one: brushes and commands work on it.", {indexParam, nameParam},
+    reg.add({"part_select",
+             "Make a Part the active one: brushes and commands work on it. While Solo is on (only the active Part shown) "
+             "the Part picked becomes the solo one; otherwise it is shown.",
+             {indexParam, nameParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  if (!a.contains("index") && !a.contains("name")) return {false, "Give index= or name="};
                  const int i = targetPart(doc, a);
                  if (i < 0) return notFound(a);
+                 const bool solo = doc.soloOn(); // (asked before the active Part changes)
                  doc.selectPart(i);
                  doc.parts[size_t(i)].visible = true; // you can't sculpt what you can't see
+                 if (solo) // Solo stays on: the Part picked is the one shown, the one before it goes back out (its memory of what was shown stays)
+                     for (int k = 0; k < doc.partCount(); ++k)
+                         if (k != i) doc.parts[size_t(k)].visible = false;
                  return {true, "Active Part: " + doc.parts[size_t(i)].name};
              }});
 
@@ -1001,12 +1152,40 @@ void registerPartCommands(CommandRegistry& reg) {
               {"amount", T::Number, "The shape pack's fraction (bevel, tooth depth, thickness...; part_primitive lists them).", false},
               {"axis", T::String, "The shape's axis: y (up, the default), x or z.", false},
               {"at_origin", T::Bool, "Centre the new Part's bounding box on the world origin 0,0,0 instead of placing it beside the "
-                                     "visible model on +X, so symmetry works at once. Default false.", false}},
+                                     "visible model on +X, so symmetry works at once. Default false.", false},
+              {"x", T::Number, "With y and z: stand the new Part on this surface point of the active Part (its foot there) instead of beside the model.", false},
+              {"y", T::Number, "surface point y", false},
+              {"z", T::Number, "surface point z", false},
+              {"nx", T::Number, "surface normal x: the new Part's up", false},
+              {"ny", T::Number, "surface normal y", false},
+              {"nz", T::Number, "surface normal z", false},
+              {"twist", T::Number, "with x, y, z: turn about the normal in degrees", false},
+              {"symmetry", T::String, "with x, y, z: mirror axes; the new Part holds a mirrored copy across each plane too", false}},
              [](Document& doc, const Args& a) -> CommandResult {
-                 const bool atOrigin = argBool(a, "at_origin", false);
+                 const bool drop = a.contains("x") && a.contains("y") && a.contains("z");
+                 const bool atOrigin = !drop && argBool(a, "at_origin", false);
+                 std::vector<SymCopy> mirrors;
+                 glm::vec3 dropAt(0.0f), dropCentre(0.0f);
+                 float dropSize = 0.0f;
+                 glm::mat4 place(1.0f); // (the drop point is in the active Part's space: the new Part sits in it too)
+                 if (drop) {
+                     std::string error;
+                     if (!symmetryCopiesArg(a, doc.mesh, mirrors, error)) return {false, error};
+                     dropAt = glm::vec3(float(argNumber(a, "x", 0.0)), float(argNumber(a, "y", 0.0)), float(argNumber(a, "z", 0.0)));
+                     place = doc.activePartInfo().transform;
+                 }
+                 const auto placement = [&](CommandResult done) {
+                     if (!drop) return done;
+                     glm::vec3 n;
+                     done.placedFrame = insertRotation(a, n);
+                     done.placedCentre = dropCentre;
+                     done.placedBase = done.placedPoint = dropAt;
+                     return done;
+                 };
                  Mesh m;
                  std::string name;
                  PartGlass glass; // (a file's single object keeps its glass)
+                 int litsphere = kLitSphereScene; // (and a project's Part its own material)
                  std::optional<PrimitiveSpec> spec; // a primitive: its settings stay editable (core/PrimitiveKit.h)
                  if (a.contains("path")) {
                      // Load through `open` into a scratch document, so every format and its attributes work;
@@ -1022,6 +1201,7 @@ void registerPartCommands(CommandRegistry& reg) {
                          if (scratch.mesh.triangleCount() == 0) return {false, path + " has no mesh to append"};
                          m = std::move(scratch.mesh);
                          glass = scratch.parts[0].glass;
+                         litsphere = scratch.parts[0].litsphere;
                          if (atOrigin && m.bounds().valid()) moveMesh(m, -m.bounds().center());
                          name = fileStem(path);
                      } else {
@@ -1038,15 +1218,23 @@ void registerPartCommands(CommandRegistry& reg) {
                              if (box.valid())
                                  for (int i = 0; i < scratch.partCount(); ++i) moveMesh(scratch.partMesh(i), -box.center());
                          }
+                         if (drop) {
+                             std::vector<Mesh*> group;
+                             for (int i = 0; i < scratch.partCount(); ++i) group.push_back(&scratch.partMesh(i));
+                             standOnSurface(group, a, dropCentre, dropSize);
+                             for (Mesh* g : group) addSymmetryImages(*g, mirrors, dropAt, dropSize);
+                         }
                          for (int i = 0; i < scratch.partCount(); ++i) {
                              tris += scratch.partMesh(i).triangleCount();
                              const int added = doc.addPart(std::move(scratch.partMesh(i)), scratch.parts[size_t(i)].name, false);
                              doc.parts[size_t(added)].glass = scratch.parts[size_t(i)].glass;
+                             doc.parts[size_t(added)].transform = place * doc.parts[size_t(added)].transform;
+                             doc.parts[size_t(added)].litsphere = scratch.parts[size_t(i)].litsphere;
                          }
                          doc.selectPart(first);
                          for (int i = 0; i < scratch.partCount(); ++i) doc.recordPartAdded(first + i, was);
-                         return {true, "Appended " + std::to_string(scratch.partCount()) + " Parts from " + path + " (" +
-                                           countText(tris) + ")"};
+                         return placement({true, "Appended " + std::to_string(scratch.partCount()) + " Parts from " + path + " (" +
+                                                     countText(tris) + ")"});
                      }
                  } else {
                      const std::string type = argString(a, "type", "sphere");
@@ -1088,7 +1276,7 @@ void registerPartCommands(CommandRegistry& reg) {
                      }
                      // Beside the model on +X, at its middle height; at_origin: the primitive is built about its own centre,
                      // so the identity placement puts that centre (and its box) on 0,0,0.
-                     const glm::vec3 at = scene.valid() && !atOrigin
+                     const glm::vec3 at = scene.valid() && !atOrigin && !drop
                                               ? glm::vec3(scene.max.x + size * 0.6f, scene.center().y, scene.center().z)
                                               : glm::vec3(0.0f);
                      s.placement = glm::translate(glm::mat4(1.0f), at);
@@ -1102,13 +1290,21 @@ void registerPartCommands(CommandRegistry& reg) {
                      if (std::find(firstTen.begin(), firstTen.end(), type) == firstTen.end()) name = primitiveLabel(type); // the pack: "Rounded Box"...
                  }
                  if (a.contains("name")) name = argString(a, "name");
+                 if (drop) {
+                     standOnSurface({&m}, a, dropCentre, dropSize);
+                     addSymmetryImages(m, mirrors, dropAt, dropSize);
+                     spec.reset(); // (the settings would rebuild it where it was made, without its twin)
+                 }
                  const size_t tris = m.triangleCount();
                  const uint32_t was = doc.activePartInfo().id;
+                 const bool solo = doc.soloOn();
                  const int i = doc.addPart(std::move(m), name);
                  doc.parts[size_t(i)].glass = glass;
-                 doc.recordPartAdded(i, was); // (an undo step: undo takes the Part away and makes the one before active again)
+                 if (drop) doc.parts[size_t(i)].transform = place;
+                 doc.parts[size_t(i)].litsphere = litsphere;
+                 doc.recordPartAdded(i, was, "Append Part", solo); // (an undo step: undo takes the Part away and makes the one before active again)
                  if (spec) setPrimitiveSpec(*doc.parts[size_t(i)].data, *spec, doc.partUndo(i).revision());
-                 return {true, "Appended Part " + doc.parts[size_t(i)].name + " (" + countText(tris) + ")"};
+                 return placement({true, "Appended Part " + doc.parts[size_t(i)].name + " (" + countText(tris) + ")"});
              }});
 
     const std::vector<ParamSpec> placeParams{
@@ -1116,8 +1312,11 @@ void registerPartCommands(CommandRegistry& reg) {
         {"nx", T::Number, "surface normal x", false}, {"ny", T::Number, "surface normal y", false}, {"nz", T::Number, "surface normal z", false},
         {"size", T::Number, "size in scene units (default 0.2)", false},
         {"twist", T::Number, "turn about the normal in degrees (default 0)", false},
+        {"sink", T::Number, "how deep the piece sits, in its heights: -0.5 half in (default), 0 resting on the surface, -1 wholly under, 1 one height above", false},
+        {"conform", T::Number, "0 to 1: how far the piece bends to hug the surface it lands on (default 0, rigid)", false},
         {"symmetry", T::String, "mirror axes, e.g. \"x\" or \"xz\": a mirrored copy across each plane (#43; default none)", false},
         {"mask", T::Bool, "mask the inserted piece (and its mirrored copies), so you can sculpt around it without touching it (default false)", false},
+        {"new_part", T::Bool, "the piece (and its copies) becomes a Part of its own, and the active one, instead of joining the active Part (default false)", false},
         {"mask_original", T::Bool, "the opposite: mask the whole model that was there and leave the piece unmasked, so the piece can be sculpted, split or given a face group at once (default false; not with mask). A Part with subdivision levels keeps its mask: the piece is a Part of its own.", false}};
     std::vector<ParamSpec> primitiveParams{{"type", T::String, "sphere, cube, cylinder, cone, torus, capsule, pipe or quadsphere", false}};
     primitiveParams.insert(primitiveParams.end(), placeParams.begin(), placeParams.end());
@@ -1214,6 +1413,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  const uint32_t returnTo = doc.activePartInfo().id;
                  int added = -1;
                  std::vector<uint32_t> made;
+                 const bool solo = doc.soloOn();
                  for (uint32_t id : ids) {
                      const int i = doc.partIndex(id);
                      added = duplicateOnePart(doc, i, newFolder ? end : i + 1, newFolder);
@@ -1227,6 +1427,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  made.pop_back();
                  step->copies = std::move(made);
                  step->folderId = newFolder;
+                 if (solo) doc.soloFollowsNew(*step);
                  UndoRecord rec;
                  rec.label = newFolder ? "Duplicate Folder" : ids.size() == 1 ? "Duplicate Part" : "Duplicate Parts";
                  rec.part = std::move(step);
@@ -1340,13 +1541,17 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, "Renamed to " + to};
              }});
 
-    reg.add({"part_visibility", "Show or hide a Part. Hidden Parts aren't drawn, picked or exported.",
+    reg.add({"part_visibility", "Show or hide a Part (one undo step). Hidden Parts aren't drawn, picked or exported.",
              {{"visible", T::Bool, "true to show, false to hide. Default: toggle.", false}, indexParam, nameParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  const int i = targetPart(doc, a);
                  if (i < 0) return notFound(a);
                  Part& s = doc.parts[size_t(i)];
-                 s.visible = argBool(a, "visible", !s.visible);
+                 const bool show = argBool(a, "visible", !s.visible);
+                 doc.editVisibility(show ? "Show Part" : "Hide Part", [&] {
+                     doc.parts[size_t(i)].visible = show;
+                     doc.parts[size_t(i)].shownBeforeSolo = -1; // a hand edit ends Solo's memory
+                 });
                  doc.modified = true;
                  return {true, s.name + (s.visible ? " shown" : " hidden")};
              }});
@@ -1364,6 +1569,54 @@ void registerPartCommands(CommandRegistry& reg) {
                  if (s.shading != mode) doc.modified = true;
                  s.shading = mode;
                  return {true, s.name + " shading: " + shadingName(mode)};
+             }});
+
+    // A Lit Sphere material of its own (the material picker's This Part): the view shades the Part with it instead of
+    // the scene's material; the scene's shading mode (Lit Sphere / PBR), vertex paint and Unlit apply as before.
+    reg.add({"part_material",
+             "Give a Part its own Lit Sphere material, or let it follow the scene's material again (the default).",
+             {{"material", T::String, "A Lit Sphere name (as set_material), studio, or scene (the scene's material).", true},
+              {"all", T::Bool, "Every Part instead of one (scene: one material for the whole scene again). Default false.", false},
+              indexParam, nameParam},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const bool all = argBool(a, "all", false);
+                 const int i = all ? doc.activePart : targetPart(doc, a);
+                 if (i < 0) return notFound(a);
+                 std::string want = argString(a, "material");
+                 std::string lower = want;
+                 for (char& c : lower) c = char(std::tolower(static_cast<unsigned char>(c)));
+                 int index = kLitSphereScene;
+                 if (lower == "studio") index = -1;
+                 else if (lower != "scene" && lower != "default" && !lower.empty()) {
+                     index = findLitSphere(want);
+                     if (index < 0 || !isLitSphereListed(index)) return {false, "No Lit Sphere called '" + want + "'"};
+                 }
+                 const std::string shown = index < 0 ? std::string("Studio") : std::string(litsphereName(index));
+                 auto step = std::make_shared<PartStep>(); // one undo step: each changed Part's material before
+                 step->isLitsphere = true;
+                 step->id = doc.activePartInfo().id;
+                 auto set = [&](Part& s) {
+                     if (s.litsphere == index) return;
+                     step->lit.emplace_back(s.id, s.litsphere);
+                     s.litsphere = index;
+                 };
+                 std::string msg;
+                 if (all) {
+                     for (Part& s : doc.parts) set(s);
+                     msg = index == kLitSphereScene ? std::string("Every Part follows the scene's material") : "Every Part's material: " + shown;
+                 } else {
+                     Part& s = doc.parts[size_t(i)];
+                     set(s);
+                     msg = index == kLitSphereScene ? s.name + " material: the scene's" : s.name + " material: " + shown;
+                 }
+                 if (!step->lit.empty()) {
+                     UndoRecord rec;
+                     rec.label = "Part Material";
+                     rec.part = std::move(step);
+                     doc.undo.push(std::move(rec));
+                     doc.modified = true;
+                 }
+                 return {true, msg};
              }});
 
     reg.add({"part_glass",
@@ -1473,6 +1726,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  for (Part& s : doc.parts)
                      if (s.folder == folder.id) {
                          s.visible = show;
+                         s.shownBeforeSolo = -1; // (as the eyes: a hand edit ends Solo's memory)
                          ++n;
                      }
                  if (n == 0) return {false, folder.name + " has no Parts"};
@@ -1501,7 +1755,7 @@ void registerPartCommands(CommandRegistry& reg) {
 
     reg.add({"part_solo",
              "Show only the active Part (or the one named by index/name: the eye's Alt+click), or (when it already is the "
-             "only one shown) show all again.",
+             "only one shown) show all again. One undo step.",
              {indexParam, nameParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  const int target = targetPart(doc, a);
@@ -1509,65 +1763,76 @@ void registerPartCommands(CommandRegistry& reg) {
                  bool othersShown = false;
                  for (int i = 0; i < doc.partCount(); ++i)
                      othersShown |= i != target && doc.parts[size_t(i)].visible;
-                 if (othersShown) { // Solo on (or the Part changed during Solo: the first memory stays)
-                     for (int i = 0; i < doc.partCount(); ++i) {
-                         Part& s = doc.parts[size_t(i)];
-                         if (s.shownBeforeSolo < 0) s.shownBeforeSolo = s.visible ? 1 : 0;
-                         s.visible = i == target;
+                 if (!a.contains("index") && !a.contains("name") && doc.soloHides()) othersShown = false; // Exit Solo
+                 doc.editVisibility(othersShown ? "Solo" : "Show All Parts", [&] {
+                     if (othersShown) { // Solo on (or the Part changed during Solo: the first memory stays)
+                         for (int i = 0; i < doc.partCount(); ++i) {
+                             Part& s = doc.parts[size_t(i)];
+                             if (s.shownBeforeSolo < 0) s.shownBeforeSolo = s.visible ? 1 : 0;
+                             s.visible = i == target;
+                         }
+                     } else { // Solo off: back to what was shown when it began (a Part made since is shown)
+                         for (int i = 0; i < doc.partCount(); ++i) {
+                             Part& s = doc.parts[size_t(i)];
+                             s.visible = i == target || s.shownBeforeSolo != 0;
+                             s.shownBeforeSolo = -1;
+                         }
                      }
-                 } else { // Solo off: back to what was shown when it began (a Part made since is shown)
-                     for (int i = 0; i < doc.partCount(); ++i) {
-                         Part& s = doc.parts[size_t(i)];
-                         s.visible = i == target || s.shownBeforeSolo != 0;
-                         s.shownBeforeSolo = -1;
-                     }
-                 }
+                 });
                  doc.modified = true;
                  return {true, othersShown ? "Solo: " + doc.parts[size_t(target)].name : std::string("Back to the Parts shown before Solo")};
              }});
 
     reg.add({"part_visibility_set",
-             "Show or hide several Parts at once (one undo step): the eye column's drag.",
+             "Show or hide several Parts at once (one undo step): the eye column's drag. A Part named twice counts once.",
              {{"indices", T::String, "Comma-separated 0-based Part indices, e.g. \"2,3,4\".", true},
-              {"visible", T::Bool, "true to show, false to hide.", true}},
+              {"visible", T::Bool, "true to show, false to hide.", true},
+              {"opposite", T::String, "Optional comma-separated indices that get the opposite state in the same step.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  const bool show = argBool(a, "visible", true);
-                 const std::string list = argString(a, "indices");
-                 std::vector<int> which; // all checked before any changes
-                 size_t pos = 0;
-                 while (pos <= list.size()) {
-                     size_t end = list.find(',', pos);
-                     if (end == std::string::npos) end = list.size();
-                     const std::string tok = list.substr(pos, end - pos);
-                     pos = end + 1;
-                     if (tok.empty()) continue;
-                     char* stop = nullptr;
-                     const long i = std::strtol(tok.c_str(), &stop, 10);
-                     if (*stop != 0 || i < 0 || i >= doc.partCount()) return {false, "Not a Part index: " + tok};
-                     which.push_back(int(i));
-                 }
+                 // Parses a list (all checked before anything changes); empty entries and repeats are dropped.
+                 auto parse = [&](const std::string& list, std::vector<int>& out) -> std::string {
+                     size_t pos = 0;
+                     while (pos <= list.size()) {
+                         size_t end = list.find(',', pos);
+                         if (end == std::string::npos) end = list.size();
+                         const std::string tok = list.substr(pos, end - pos);
+                         pos = end + 1;
+                         if (tok.empty()) continue;
+                         char* stop = nullptr;
+                         const long i = std::strtol(tok.c_str(), &stop, 10);
+                         if (*stop != 0 || i < 0 || i >= doc.partCount()) return "Not a Part index: " + tok;
+                         if (std::find(out.begin(), out.end(), int(i)) == out.end()) out.push_back(int(i));
+                     }
+                     return {};
+                 };
+                 std::vector<int> which, other;
+                 if (std::string err = parse(argString(a, "indices"), which); !err.empty()) return {false, err};
+                 if (std::string err = parse(argString(a, "opposite"), other); !err.empty()) return {false, err};
                  const int n = int(which.size());
                  if (n == 0) return {false, "No Parts given"};
-                 auto step = std::make_shared<PartStep>(); // one undo step: each Part's state before
-                 step->isVisibility = true;
-                 step->id = doc.activePartInfo().id;
-                 for (int i : which) {
-                     Part& s = doc.parts[size_t(i)];
-                     step->vis.emplace_back(s.id, s.visible, s.shownBeforeSolo);
-                     s.visible = show;
-                     s.shownBeforeSolo = -1; // a hand edit ends Solo's memory
-                 }
-                 UndoRecord rec;
-                 rec.label = show ? "Show Parts" : "Hide Parts";
-                 rec.part = std::move(step);
-                 doc.undo.push(std::move(rec));
+                 other.erase(std::remove_if(other.begin(), other.end(),
+                                            [&](int i) { return std::find(which.begin(), which.end(), i) != which.end(); }),
+                             other.end());
+                 doc.editVisibility(show ? "Show Parts" : "Hide Parts", [&] {
+                     for (int i : which) {
+                         doc.parts[size_t(i)].visible = show;
+                         doc.parts[size_t(i)].shownBeforeSolo = -1; // a hand edit ends Solo's memory
+                     }
+                     for (int i : other) {
+                         doc.parts[size_t(i)].visible = !show;
+                         doc.parts[size_t(i)].shownBeforeSolo = -1;
+                     }
+                 });
                  doc.modified = true;
                  return {true, std::to_string(n) + (n == 1 ? " Part " : " Parts ") + (show ? "shown" : "hidden")};
              }});
 
-    reg.add({"part_show_all", "Show every Part.", {},
+    reg.add({"part_show_all", "Show every Part (one undo step).", {},
              [](Document& doc, const Args&) -> CommandResult {
-                 for (auto& s : doc.parts) s.visible = true, s.shownBeforeSolo = -1;
+                 doc.editVisibility("Show All Parts", [&] {
+                     for (auto& s : doc.parts) s.visible = true, s.shownBeforeSolo = -1;
+                 });
                  doc.modified = true;
                  return {true, "All Parts shown"};
              }});
@@ -1613,10 +1878,11 @@ void registerPartCommands(CommandRegistry& reg) {
                  const std::string texture = carryMergedTexturesNote({&a0, &b0}, merged, argBool(a, "keep_texture", true));
                  for (int k : {i, i + 1}) notePartLevelsDropped(doc, k); // merged at their current levels
                  const std::string name = doc.parts[size_t(i)].name, below = doc.parts[size_t(i + 1)].name;
+                 const std::string material = mergedMaterialNote(doc, {i, i + 1}, i);
                  doc.removePart(i + 1);
                  doc.replaceActiveMesh(std::move(merged));
                  doc.activePartInfo().transform = glm::mat4(1.0f);
-                 return {true, "Merged " + below + " into " + name + " (" + countText(doc.mesh.triangleCount()) + ")" + texture};
+                 return {true, "Merged " + below + " into " + name + " (" + countText(doc.mesh.triangleCount()) + ")" + texture + material};
              }});
 
     reg.add({"part_merge_visible",
@@ -1629,7 +1895,10 @@ void registerPartCommands(CommandRegistry& reg) {
                      if (doc.parts[size_t(i)].visible) visible.push_back(i);
                  if (visible.size() < 2) return {false, "Show at least two Parts to merge"};
                  Mesh merged = mergedVisibleMesh(doc);
-                 merged.frame = doc.partMesh(std::find(visible.begin(), visible.end(), doc.activePart) != visible.end() ? doc.activePart : visible.front()).frame; // (the active Part's frame)
+                 const int lead = std::find(visible.begin(), visible.end(), doc.activePart) != visible.end() ? doc.activePart : visible.front();
+                 merged.frame = doc.partMesh(lead).frame; // (the active Part's frame)
+                 const int litsphere = doc.parts[size_t(lead)].litsphere; // (and its own material, as Merge Down keeps it)
+                 const std::string material = mergedMaterialNote(doc, visible, lead);
                  std::vector<const Mesh*> parts; // as mergedVisibleMesh gathers them
                  std::deque<Mesh> placed;
                  for (int i : visible)
@@ -1640,9 +1909,10 @@ void registerPartCommands(CommandRegistry& reg) {
                  const size_t tris = merged.triangleCount();
                  const int at = visible.front();
                  doc.addPart(std::move(merged), "Merged", true, at);
+                 doc.activePartInfo().litsphere = litsphere;
                  for (auto it = visible.rbegin(); it != visible.rend(); ++it) doc.removePart(*it + 1);
                  return {true, "Merged " + std::to_string(visible.size()) + " Parts into " +
-                                   doc.activePartInfo().name + " (" + countText(tris) + ")" + texture};
+                                   doc.activePartInfo().name + " (" + countText(tris) + ")" + texture + material};
              }});
 
     reg.add({"part_split_groups", "Split the active Part into one Part per face group (not undoable).", {},

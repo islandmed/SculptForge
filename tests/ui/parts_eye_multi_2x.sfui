@@ -29,3 +29,30 @@ hold alt
 click "Parts/##eye Hat"
 hold none
 expect_value visible_parts == 5
+# Each of those is its own undo step: back through the two Alt+clicks and the two plain clicks.
+run undo
+expect_value visible_parts == 1
+run undo
+expect_value visible_parts == 5
+run undo
+expect_value visible_parts == 4
+run undo
+expect_value visible_parts == 5
+# The Solo button and Unhide all are one undo step each.
+click "Parts/Solo"
+expect_value visible_parts == 1
+click "Parts/Unhide all"
+expect_value visible_parts == 5
+run undo
+expect_value visible_parts == 1
+run undo
+expect_value visible_parts == 5
+# Shift+click does the same as Alt+click: only that Part, and again brings the others back.
+hold shift
+click "Parts/##eye Hat"
+hold none
+expect_value visible_parts == 1
+hold shift
+click "Parts/##eye Hat"
+hold none
+expect_value visible_parts == 5

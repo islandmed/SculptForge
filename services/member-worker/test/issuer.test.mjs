@@ -984,6 +984,23 @@ test("op yearly: signed only, a dry run writes nothing, applying records it, and
     assert.equal((await run({})).unreadable, 2);
     const report = await (await env.issuer.fetch(post("/v1/report", await opBody(env, "report")))).json();
     assert.equal(report.yearly_denied, 2);
+    assert.equal(report.yearly_unread, undefined);
+});
+
+test("an unreadable yearly answer is counted on its own, apart from a refused key, and keeps its answer", async () => {
+    const report = async (env) => (await env.issuer.fetch(post("/v1/report", await opBody(env, "report")))).json();
+    const env = await yearlyEnv([invoice("year")], { subs: [sub()] });
+    env.invoicesFail = 500; // (any Stripe error but 401 / 403)
+    assert.equal((await ask(env)).flags, token.FLAG_RENEWING | token.FLAG_OWN_UNCHECKED);
+    env.YEARLY_PRICES = ""; // (no prices: nobody can be read)
+    assert.equal((await next(env)).flags, token.FLAG_RENEWING | token.FLAG_OWN_UNCHECKED);
+    const r = await report(env);
+    assert.equal(r.yearly_unread, 2);
+    assert.equal(r.yearly_denied, undefined);
+    env.invoicesFail = 0;
+    env.YEARLY_PRICES = PRICES.year;
+    assert.equal((await next(env)).flags, token.FLAG_RENEWING | token.FLAG_OWNED);
+    assert.equal((await report(env)).yearly_unread, 2); // (a good read adds nothing)
 });
 
 test("the APK download stays open to a yearly member after the plan ends, and to nobody else", async () => {

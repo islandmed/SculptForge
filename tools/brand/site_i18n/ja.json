@@ -1,4 +1,8 @@
 {
+ "New in {v}: 249 new alphas": "{v}の新機能: 249種の新しいAlpha",
+ "Skin, scales, leather, bark, rivets, ornament and more, in ten families.": "肌、うろこ、革、樹皮、リベット、装飾など、10のファミリーに分類。",
+ "Search by name or family, and star your favourites.": "名前やファミリーで検索して、お気に入りに星を付けられます。",
+ "A tilted wall of grey height images on black: scales, woven bands, a filigree medallion, quilting, stone, bark, rope and a flame.": "黒い背景に斜めに並ぶグレーのハイト画像の壁: うろこ、編み込みの帯、透かし細工のメダリオン、キルティング、石、樹皮、ロープ、炎。",
  "SculptForge - the free, open-source sculpting app for VFX, animation and games": "SculptForge - VFX、アニメーション、ゲーム向けの無料・オープンソース3Dスカルプトアプリ",
  "SculptForge is a free, open-source sculpting app for VFX, animation and game studios: VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API, Send to Unreal, Gaussian splats, quad retopology and texture painting, on Linux, macOS and Windows, shaped by its members and community.": "SculptForgeは、VFX、アニメーション、ゲームスタジオ向けの無料・オープンソース3Dスカルプトアプリです。VFX Reference Platform CY2026およびCY2027ビルド、OpenUSD、Python API、Send to Unreal、ガウシアンスプラット、クアッドリトポロジー、テクスチャペイントに対応し、Linux、macOS、Windowsで動作。メンバーとコミュニティの声で進化しています。",
  "Sculpting for VFX, animation and games, with classic sculpting keys available. VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API and Send to Unreal. Free updates, no subscription, shaped by its community.": "VFX、アニメーション、ゲーム向けのスカルプトアプリ。クラシックスカルプトキーも利用可能。VFX Reference Platform CY2026・CY2027ビルド、OpenUSD、Python API、Send to Unrealに対応。アップデート無料、サブスクリプション不要、コミュニティとともに開発されています。",
@@ -51,7 +55,7 @@
  "Help keep SculptForge going": "SculptForgeの継続を支援する",
  "The desktop app is free for everyone, made by a small independent team. Members keep it going. Founding Members are our first 100 yearly members.": "デスクトップ版は誰でも無料で使え、小さな独立チームが開発しています。メンバーの支援が開発を支えています。ファウンディングメンバーは先着100名の年額メンバーです。",
  "Want a say? Members steer what we build, creators get a free kit, and every idea goes in a public queue.": "開発に意見を出してみませんか？ メンバーは開発の方向性を決められ、クリエイターには無料キットを提供。すべてのアイデアは公開キューに登録されます。",
- "New in the shop: a mug, a bucket hat, a sketchbook, a sticker sheet and a tote. Order by Dec 12 for the best chance of delivery before Christmas.": "ショップの新商品: マグカップ、バケットハット、スケッチブック、ステッカーシート、トートバッグ。クリスマスまでにお届けできる可能性を最も高めるには、12月12日までにご注文ください。",
+ "New in the shop: a mug, a bucket hat, a sketchbook, a sticker sheet and a tote.": "ショップの新商品: マグカップ、バケットハット、スケッチブック、ステッカーシート、トートバッグ。",
  "Become a member": "メンバーになる",
  "Visit the shop": "ショップを見る",
  "New in 0.14": "0.14の新機能",
@@ -1196,7 +1200,6 @@
  "Long description": "紹介文（長文）",
  "Screenshots": "スクリーンショット",
  "Click for the full-size (4K) image.": "クリックでフルサイズ（4K）画像を表示します。",
- "A lion head sculpted in SculptForge": "SculptForgeでスカルプトしたライオンの頭部",
  "New screenshots and videos of the current version are on their way.": "最新バージョンの新しいスクリーンショットと動画は近日公開予定です。",
  "Logos": "ロゴ",
  "<1>App icon (PNG, 1024 px)</1> · <2>App icon (PNG, 256 px)</2> · <3>Illustration (PNG, 1024 px)</3>": "<1>アプリアイコン（PNG、1024 px）</1> · <2>アプリアイコン（PNG、256 px）</2> · <3>イラスト（PNG、1024 px）</3>",
@@ -1827,5 +1830,11 @@
  "We gave Claude 3D Builds a try.": "Claude 3D Buildsを試してみました。",
  "We gave Claude 3D Builds a try. <1>It still needs your magic.</1>": "Claude 3D Buildsを試してみました。<1>まだ、あなたの魔法が足りない。</1>",
  "One line got us table legs. 380 words got us balloon thighs, and scales in patches.": "一文で出てきたのは、テーブルの脚。380語で出てきたのは、風船のような太ももと、まだらなうろこ。",
- "This is the part that makes it yours.": "ここで、あなたの作品になります。"
+ "This is the part that makes it yours.": "ここで、あなたの作品になります。",
+ "249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites": "249種類の新しいAlphaをファミリー別に収録：肌、鱗、革、樹皮、リベット、装飾など。検索して、お気に入りに登録できます",
+ "249 new alphas, A material per Part, Unwrap all Parts <1>new in {v}</1>": "249種類の新しいAlpha、パーツごとのマテリアル、すべてのパーツをアンラップ <1>{v}の新機能</1>",
+ "249 new alphas": "249種類の新しいAlpha",
+ "A material per Part": "パーツごとのマテリアル",
+ "Unwrap all Parts": "すべてのパーツをアンラップ",
+ "Tubes that spiral": "らせん状のチューブ"
 }

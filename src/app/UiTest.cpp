@@ -134,6 +134,7 @@
 //                            can_undo, newer_menu_rows (1 while the menu rows added after 0.13.0 show), level_switches (the Level slider's switches), typing (1 while a slider's number is typed), dirty, splats, show_face groups, show_mask, show_micro, show_mesh, wireframe,
 //                            detached_panels (in windows of their own), flat_shading (the scene's: 1 Flat), gradient_background (1 Gradient, 0 Flat Colour),
 //                            background_r / background_g / background_b (the flat colour, 0-255), part_shading (0 Scene, 1 Smooth, 2 Flat), part_glass (the active Part's transmission), part_glass_ior, part_glass_roughness, glass_drawn, glass_items, glass_thickness, glass_refraction (the scene behind bent: the colour copy was made), glass_refraction_setting (the Performance preference as the view has it), darkest_x@Y,X0,X1 (the window fraction X of the darkest pixel of the last shot's row Y between X0 and X1), row_contrast@Y,X0,X1 (its brightest minus its darkest pixel, 0-255), row_min@Y,X0,X1 (its darkest pixel's brightness),
+//                            material (the scene's Lit Sphere index, -1 Studio), part_material (the active Part's own: -2 the scene's, -1 Studio, else its index),
 //                            custom_lit spheres (Lit Spheres loaded from images), material_custom (1 when the view uses
 //                            one), lit sphere_files (images in the library's Lit Spheres folder),
 //                            support_requests (times Support SculptForge was clicked; never opens a browser in tests),
@@ -322,7 +323,7 @@
 //                            gizmo_size / gizmo_line_weight / gizmo_opacity / gizmo_fade_to (percent), gizmo_fade, gizmo_alpha_now (x100), gizmo_radius_px,
 //                            gizmo_mode (0 Draw, 1 Move, 2 Scale, 3 Rotate, 4 All), gizmo_hover (handle under the cursor,
 //                            0 = none, in gizmo_drag's order from 1), gizmo_falloff, pivot_x / pivot_y / pivot_z, pivot_placed,
-//                            insert_mask (0 none, 1 the piece, 2 the original), insert_pivot, unmasked (vertices the mask leaves free),
+//                            insert_mask (0 none, 1 the piece, 2 the original), insert_pivot (0 base, 1 click, 2 centre), insert_new_part, insert_item (the set item the next press places), unmasked (vertices the mask leaves free),
 //                            center_x / center_y / center_z and size_x / size_y / size_z (active mesh bounds)
 //                            bake_running, baked_maps (maps in the last bake), bake_size, bake_files (files it wrote),
 //                            normal_map_preview (1 when the active Part shows its baked normal map)
@@ -370,7 +371,7 @@
 //                            list is named in the log; SF_ID_CONFLICTS_LIST=1 lists them all and goes on). tests/ui/sweep_ids.sfui
 //   action ID                run a registry action as its key, shelf tile or the command palette would
 //   dialog_answer PATH|cancel   what the next file or folder dialog answers (none ever opens from a script:
-//                            NativeDialog.h; PATH relative to the script); values dialogs_requested (dialogs and URLs
+//                            NativeDialog.h; PATH relative to the script, $CWD/... = in the run's folder); values dialogs_requested (dialogs and URLs
 //                            asked for so far), dialog_kind (the last: 0 none, 1 open file, 2 save file, 3 open
 //                            folder, 4 message box, 5 URL)
 //   save_name_sheet DIR|off  saves (Save As, exports) ask their name in the sheet a phone or iPad shows (no system picker there),
@@ -460,7 +461,9 @@
 //                            events Windows Ink sends beside the pen's
 //   click_item_twice LABEL DX DY [SLIP [GAP]]  two clicks on the item at DX DY px from its centre: the second GAP seconds (default 0.1)
 //                            after the first and SLIP px to the right of it (the hand drifts, a pen's second tap lands beside the first)
-//   click_here [right]       click where the mouse is (the press and the release, no move)
+//   popup_log on|off         the pop-up log (PopupLog.h) into popup-log.txt beside the shots; on empties it first
+//   expect_popup_log TEXT / expect_no_popup_log TEXT   that file contains TEXT
+//   click_here [right] [down|up]  click where the mouse is (the press and the release, no move); down or up: only that half
 //   mouse_by DX DY           the mouse moves by DX DY pixels from where it is (no button): the S / U pop-up follows it;
 //                            in a Fly flight it is the only step that turns the view (other glides carry no relative motion)
 //   expect_value size_ring_value (the preview's value: Size px, Falloff -1..1, Intensity 0..1)
@@ -496,7 +499,13 @@
 //   recovery_card            the Welcome back card (after a crash) with made-up details and a picture of the view; its buttons touch no files
 //   crashed                  as a start after a crash: the scene is autosaved, a new sphere replaces it and the card is offered
 //   app_background / app_tick / app_finish   the app's own way to the background, autosave tick and quit (UI tests skip them)
+//   app_ask_quit             as the window's close button: asks about unsaved work, then would close (value quitting; the test runs on)
+//   dab_hang N|off           the N-th dab from now on the stroke thread hangs; off: it goes on, and none hangs
+//   save_then quit|COMMAND   as Save in that question, at once, and what was to follow it
+//   end_stroke_as_panel      as a panel that ends the stroke itself before its work
 //   app_foreground           as the app coming back to the front (a store build's decision point)
+//   app_destroyed            as Android closing the app's window: what it saves (there the process ends too; here the script goes on)
+//   autosave_minutes N       File > Autosave (min), 0 = off
 //   restore_autosave         opens the autosave file, to see what it holds
 //   ui_language CODE         the interface language, as Preferences > Interface sets it (es, ja, zh-TW ...)
 //   recovery_folder DIR      as a start whose settings folder is DIR (a test run's own is empty): its crash autosave is offered
@@ -554,6 +563,7 @@
 //                            dragged or hovered, fading out after)
 //   expect_value look (0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint), shell_layout (0 classic, 1 SculptForge)
 #include "ai/Process.h"
+#include "app/PopupLog.h"
 #include "app/App.h"
 #include "app/BooleanPreview.h"
 #include "app/OsModifiers.h"
@@ -642,7 +652,7 @@ namespace {
 bool hasEditStep(const UndoStack& s) {
     for (size_t k = 0; k < s.undoCount(); ++k) {
         const UndoRecord& r = *s.undoStep(k);
-        const bool listStep = r.part && !r.part->isTransform && !r.part->isArray && !r.part->isGlass && !r.part->isFollow && !r.part->isOrder && !r.mesh &&
+        const bool listStep = r.part && !r.part->isTransform && !r.part->isArray && !r.part->isGlass && !r.part->isLitsphere && !r.part->isFollow && !r.part->isOrder && !r.mesh &&
                               r.positions.empty();
         if (!listStep) return true;
     }
@@ -1141,7 +1151,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "keep_strokes_editable") return app_.uiPrefs_.keepStrokesEditable ? 1.0 : 0.0;
     if (name == "background_preview") return app_.uiPrefs_.backgroundPreview ? 1.0 : 0.0;
     if (name == "fast_upload") return app_.uiPrefs_.fastUpload ? 1.0 : 0.0;
-    if (name == "fast_big_brushes") return app_.uiPrefs_.fastBigBrushes ? 1.0 : 0.0;
+    if (name == "fast_big_brushes") return app_.fastBigBrushes() ? 1.0 : 0.0;
     if (name == "perf_trial") return app_.uiPrefs_.perfTrial.any() ? 1.0 : 0.0;           // settings on trial (PerfSafety.h)
     if (name == "perf_rolled_back") return app_.uiPrefs_.perfRolledBack.any() ? 1.0 : 0.0; // turned back off by the last start
     if (name == "perf_asleep") return app_.uiPrefs_.perfSessionAsleep ? 1.0 : 0.0;
@@ -1187,6 +1197,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (const double v = app_.sculptableTestValue(name); !std::isnan(v)) return v;
     if (const double v = app_.autoMaskTestValue(name); !std::isnan(v)) return v; // auto_mask_cavity, ...
     if (name == "qremesh_running") return app_.qremesh_ ? 1.0 : 0.0;
+    if (name == "qremesh_note") return app_.qremeshNote_.empty() ? 0.0 : app_.qremeshNoteBad_ ? 1.0 : 2.0; // (1: why the last one gave nothing; 2: a remark on its result)
     if (name == "voxel_remesh_running") return app_.voxelRemesh_ ? 1.0 : 0.0;
     if (name == "voxel_keep_groups") return app_.voxelKeepGroups_ ? 1.0 : 0.0;
     if (name == "refresh_dabs") return double(app_.lastRefreshDabs_); // the last topology refresh gesture's dabs
@@ -1304,6 +1315,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "forgesphere_preview") return m.forgespherePreview ? 1.0 : 0.0;
     if (name == "tube_points") return double(m.tube.points.size()); // the active Tube Part's (Tube, PanelTube.cpp)
     if (name == "tube_draw") return app_.tubeDraw_ ? 1.0 : 0.0;
+    if (name == "tube_handles") { // the active Tube Part's points with dragged handles
+        double n = 0.0;
+        for (const TubePoint& p : m.tube.points) n += p.handles ? 1.0 : 0.0;
+        return n;
+    }
+    if (name == "curve_push_mode") return app_.curvePushMode_ ? 1.0 : 0.0; // Push along curve waits for a drag
     if (name == "tube_subtract") return app_.tubeSubtract_ ? 1.0 : 0.0;
     if (name == "symmetry_off_plane") return app_.symmetryOffPlane_ ? 1.0 : 0.0; // the active Part is off a mirror plane (the Centre on origin note)
     if (name == "insert_mode") return app_.insertType_.empty() ? 0.0 : 1.0; // Append > Insert on the model waits for a drag
@@ -1426,7 +1443,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "mask_shape_tag") return app_.maskShapeTag_;
     if (name == "undo_note") return app_.undoNote_.undo ? 1.0 : 0.0;
     if (name == "insert_mask") return double(app_.uiPrefs_.insertMask);
-    if (name == "insert_pivot") return app_.uiPrefs_.insertPivot ? 1.0 : 0.0;
+    if (name == "insert_pivot") return double(app_.uiPrefs_.insertPivotAt); // 0 base, 1 clicked point, 2 centre
+    if (name == "insert_item") return double(app_.insertSet_.index);
+    if (name == "insert_new_part") return app_.insertNewPart() ? 1.0 : 0.0;
     if (name == "insert_preview") return app_.uiPrefs_.insertPreview ? 1.0 : 0.0;
     if (name == "insert_preview_ms") return app_.insertPreviewMs_;
     if (name == "insert_preview_max_ms") return app_.insertPreviewMaxMs_;
@@ -1617,9 +1636,9 @@ double Demo::query(const std::string& name, bool& known) const {
         const BrushAlpha& a = app_.doc_.brushAlpha;
         if (a.empty()) return 0.0;
         if (!a.path.empty()) return -1.0;
-        const auto& all = BrushAlpha::builtins();
+        const auto& all = BrushAlpha::libraryNames();
         for (size_t i = 0; i < all.size(); ++i)
-            if (all[i].name == a.name) return double(i);
+            if (all[i] == a.name) return double(i);
         return -1.0;
     }
     if (name == "alpha_tile_x") return double(app_.doc_.brushAlpha.tileX);
@@ -1713,6 +1732,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "store_screen") return ImGui::GetFrameCount() - app_.storeScreenFrame_ <= 1 ? 1.0 : 0.0; // the gate's screen is drawn (either wording)
     if (name == "store_unlocked") return store::isUnlocked(app_.storeCache_, app_.storeSnap_) ? 1.0 : 0.0; // the app unlock is owned
     if (name == "store_member") return app_.storeMember() ? 1.0 : 0.0;
+    if (name == "signin_asks") return double(app_.signinReport_.gen); // member sign-in: requests finished this run (as last polled)
     if (name == "store_trial") return double(int(app_.storeTrial())); // 0 never started, 1 running, 2 over, 3 the clock is behind
     if (name == "store_trial_days") return double(store::trialDaysLeft(app_.storeCache_, app_.storeSnap_, app_.memberClock()));
     if (name == "status_empty") return app_.status_.empty() ? 1.0 : 0.0; // (clear_status)
@@ -1962,6 +1982,8 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "gizmo_falloff") return app_.gizmo_.falloff;
     if (name == "pivot_placed") return app_.gizmo_.pivotPlaced ? 1.0 : 0.0;
+    if (name == "gizmo_turned") return app_.gizmo_.turned ? 1.0 : 0.0; // the axes were turned by hand (Reset gizmo orientation shows)
+    if (name == "gizmo_pivot_kind") return double(app_.gizmo_.pivotKind); // 0 unmasked centre, 1 centre of mass, 2 masked centre, 3 mask border centre
     if (name == "pivot_x") return app_.gizmo_.pivot.x;
     if (name == "pivot_y") return app_.gizmo_.pivot.y;
     if (name == "pivot_z") return app_.gizmo_.pivot.z;
@@ -2033,6 +2055,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "background_r" || name == "background_g" || name == "background_b") // 0-255, display values
         return std::round(app_.renderSettings_.backgroundColor[name.back() == 'r' ? 0 : name.back() == 'g' ? 1 : 2] * 255.0f);
     if (name == "part_shading") return double(int(app_.doc_.activePartInfo().shading));
+    if (name == "part_material") return double(app_.doc_.activePartInfo().litsphere); // -2 the scene's, -1 Studio, else the index
+    if (name == "material") return double(app_.renderSettings_.litsphere);            // the scene's: -1 Studio, else the index
     if (name == "part_glass") return double(app_.doc_.activePartInfo().glass.transmission); // 0 = not glass
     if (name == "part_glass_ior") return double(app_.doc_.activePartInfo().glass.ior);
     if (name == "glass_drawn") return app_.renderer_.glassDrawn() ? 1.0 : 0.0;       // a glass Part was drawn last frame
@@ -2125,6 +2149,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "p27_back_w") return double(ImGui::FindWindowByName("##p27.back") && ImGui::FindWindowByName("##p27.back")->WasActive ? ImGui::FindWindowByName("##p27.back")->Size.x : 0.0f);
     if (name == "layout_autosaved") return app_.layoutKey() == app_.layoutSavedKey_ ? 1.0 : 0.0; // ui.json holds the layout in use
+    if (name == "quitting") return quitAsked_ ? 1.0 : 0.0; // (app_ask_quit's action ran: nothing unsaved, or Save or Don't Save answered)
     if (name == "clean_exit_file") { // written by a quit (app_finish): the next start then offers no restore
         std::error_code ec;
         const std::string p = app_.prefDir_ + "clean_exit";
@@ -2136,6 +2161,11 @@ double Demo::query(const std::string& name, bool& known) const {
         return !app_.prefDir_.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
     }
     if (name == "console_open") return app_.layout_.consoleOpen ? 1.0 : 0.0;
+    if (name == "console_selected") { // selected log rows
+        const std::string text = app_.console_.logText(true);
+        return double(std::count(text.begin(), text.end(), '\n'));
+    }
+    if (name == "confirm_session_off") return double(app_.confirmSessionOff_.size()); // commands whose pop-up is off until quit
     // Python scripting (app/Python.h): python_loads counts host loads (opening files must leave it 0).
     if (name == "python_loads") return app_.python_ ? app_.python_->loads() : 0.0;
     if (name == "python_loaded") return app_.python_ && app_.python_->loaded() ? 1.0 : 0.0;
@@ -2436,6 +2466,16 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "guide_hits") return double(app_.guide_.searchHits());
     const Document& doc = app_.doc_;
     if (name == "parts") return double(doc.partCount());
+    if (name == "camera_inside") return partEnclosing(app_.doc_, app_.camera_.position()) >= 0 ? 1.0 : 0.0; // the eye is in a Part
+    if (name == "import_over_bar") { // the import line's px of overlap with the 2027 brush bar
+        const ImGuiWindow* bar = ImGui::FindWindowByName("##bar2027");
+        for (const App::NoteBox& b : app_.noteBoxes_)
+            if (b.id == "##importfit" && bar && bar->WasActive)
+                return std::max(0.0f, std::min(b.rect.w, bar->Pos.y + bar->Size.y) - std::max(b.rect.y, bar->Pos.y));
+        return 0.0;
+    }
+    if (name == "import_offer") return app_.importFit_.offer ? 1.0 : 0.0; // Scale to fit is on offer (PanelImportFit.cpp)
+    if (name == "import_put_away") return double(app_.importFit_.hidden.size()); // Parts that stepped aside for an import
     if (name == "social_requests") return double(app_.socialRequests_); // Welcome icon row clicks
     if (name == "last_social") return double(app_.lastSocial_);
     if (name == "discord_requests") return double(app_.discordRequests_); // Join the community on Discord clicks
@@ -2688,6 +2728,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "brush_looks") return double(app_.thumbs_.looksRequested()); // alpha looks the brush thumbnails were asked for (#208)
     if (name == "brush_builtin_looks") return double(app_.thumbs_.builtinLooksRequested()); // (built-in brushes that show an alpha)
     if (name == "thumbnails_regenerated") return double(app_.thumbs_.regenerated());
+    if (name == "thumbnail_threads") return double(app_.thumbs_.runningThreads());
     if (name == "active_part") return double(doc.activePart);
     if (name == "parts_scroll_y") return std::floor(double(app_.partsScrollY_) + 0.5); // the Parts list's scroll (px)
     if (name == "extract_preview") return doc.extractPreviewCurrent() ? 1.0 : 0.0;
@@ -2785,6 +2826,10 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "open_edges") return double(boundaryEdges(app_.doc_.mesh.triangles).size()); // 0 = closed (Solidify)
     if (name == "part_x") return double(app_.doc_.partBounds(app_.doc_.activePart).center().x);
+    if (name == "part_min_x") return double(app_.doc_.partBounds(app_.doc_.activePart).min.x); // (Alt+drag Scale keeps that side)
+    if (name == "part_max_x") return double(app_.doc_.partBounds(app_.doc_.activePart).max.x);
+    if (name == "part_min_y") return double(app_.doc_.partBounds(app_.doc_.activePart).min.y); // (Ctrl+Alt+drag Scale clips it)
+    if (name == "part_max_y") return double(app_.doc_.partBounds(app_.doc_.activePart).max.y); // (Ctrl+drag Scale clips it)
     if (name == "part_z_mm") return std::round(double(app_.doc_.partBounds(app_.doc_.activePart).center().z) * 1000.0);
     if (name == "mirror_weld_side") return double(app_.mirrorWeldSide_); // Make Symmetric's direction: 0 + to -, 1 - to +, 2 last stroke
     if (name == "mirror_visible_parts") return app_.mirrorVisibleParts() ? 1.0 : 0.0; // Symmetry > Mirror's choice in force
@@ -3390,6 +3435,12 @@ double Demo::query(const std::string& name, bool& known) const {
     // Strokes on the stroke thread (interactive_strokes on; AsyncStroke.cpp): the stroke now running places its dabs there,
     // and the last one is still being placed (draining) or the thread is busy.
     if (name == "stroke_async") return app_.asyncStroke_ ? 1.0 : 0.0;
+    if (name == "strokes_waiting") return app_.strokesWaiting() || app_.doc_.sculptor.strokeActive() ? 1.0 : 0.0; // (any stroke not on the mesh yet)
+    if (name == "unsaved") return app_.unsaved() ? 1.0 : 0.0;               // (what the title's star shows; dirty: the document alone)
+    if (name == "solver_batches") return double(app_.commits_); // batches of dabs the stroke thread has handed back
+    if (name == "heavy_open") return app_.heavyOpen_.empty() ? 0.0 : 1.0;  // a large model waits for its card to be seen
+    if (name == "heavy_open_waiting") return double(app_.openAfter_.size()); // models asked for while one has its card
+    if (name == "heavy_open_presented") return double(app_.heavyOpenPresented_); // frames with the card on the window before the load
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;
     if (name == "render_tier") return double(int(currentTierConfig().tier)); // 0 Software, 1 Laptop, 2 Workstation (the render profile)
@@ -3711,11 +3762,15 @@ Demo::Reach Demo::reachItem(int line, const std::string& label, ImVec2& to, floa
         else probe.stuck = 0;
         probe.lastY = to.y;
         if (probe.stuck < 6 && probe.notches < 600) {
-            mouseMotion((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
+            // The panel's middle; when that moves nothing, a list there with a scroll of its own has the wheel (the material
+            // grid): off it, towards the panel's edge on the item's side, then the other one, as a person would.
+            const bool below = to.y >= clip.w;
+            const float at = probe.stuck < 2 ? 0.5f : (probe.stuck < 4) == below ? 0.92f : 0.08f;
+            mouseMotion((clip.x + clip.z) * 0.5f, clip.y + (clip.w - clip.y) * at);
             SDL_Event e{};
             e.type = SDL_EVENT_MOUSE_WHEEL;
             e.wheel.windowID = SDL_GetWindowID(app_.window_);
-            e.wheel.y = to.y >= clip.w ? -1.0f : 1.0f;
+            e.wheel.y = below ? -1.0f : 1.0f;
             e.wheel.mouse_x = mouse_.x;
             e.wheel.mouse_y = mouse_.y;
             app_.handleEvent(e);
@@ -3869,11 +3924,11 @@ void Demo::testKey(int line, const std::string& combo, int phase, int repeats) {
 enum class StepVerb { None,
     SafeArea, AndroidBack, TouchDragAt, TouchTap, TouchHold,
     Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, AxisClick,
-    AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint, ClickJoint,
+    AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, PopupLogFile, ExpectPopupLog, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint, ClickJoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppDestroyed, AutosaveMinutes, AppTick, AppFinish, AppAskQuit, DabHang, SaveThen, EndStrokeAsPanel, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
@@ -3961,8 +4016,8 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"classic_keys", StepVerb::ClassicKeys},
         {"quick_tour_offers", StepVerb::QuickTourOffers},
         {"recovery_card", StepVerb::RecoveryCard}, {"crashed", StepVerb::Crashed},
-        {"app_background", StepVerb::AppBackground}, {"app_foreground", StepVerb::AppForeground}, {"app_tick", StepVerb::AppTick},
-        {"app_finish", StepVerb::AppFinish}, {"restore_autosave", StepVerb::RestoreAutosave}, {"ui_language", StepVerb::UiLanguage},
+        {"app_background", StepVerb::AppBackground}, {"app_foreground", StepVerb::AppForeground}, {"app_destroyed", StepVerb::AppDestroyed}, {"autosave_minutes", StepVerb::AutosaveMinutes}, {"app_tick", StepVerb::AppTick},
+        {"app_finish", StepVerb::AppFinish}, {"app_ask_quit", StepVerb::AppAskQuit}, {"dab_hang", StepVerb::DabHang}, {"save_then", StepVerb::SaveThen}, {"end_stroke_as_panel", StepVerb::EndStrokeAsPanel}, {"restore_autosave", StepVerb::RestoreAutosave}, {"ui_language", StepVerb::UiLanguage},
         {"key_nav_speed", StepVerb::KeyNavSpeed},
         {"mouse_orbit_speed", StepVerb::MouseOrbitSpeed},
         {"two_key_window", StepVerb::TwoKeyWindow},
@@ -3971,6 +4026,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"set_nav_drag", StepVerb::SetNavDrag},
         {"set_left_handed", StepVerb::SetLeftHanded},
         {"restart", StepVerb::Restart},
+        {"restart_brushes", StepVerb::RestartBrushes},
         {"recovery_folder", StepVerb::RecoveryFolder},
         {"generator_stub", StepVerb::GeneratorStub},
         {"env", StepVerb::Env},
@@ -4036,6 +4092,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"wheel_item", StepVerb::WheelItem},
         {"mouse_move", StepVerb::MouseMove},
         {"click_here", StepVerb::ClickHere},
+        {"popup_log", StepVerb::PopupLogFile}, {"expect_popup_log", StepVerb::ExpectPopupLog}, {"expect_no_popup_log", StepVerb::ExpectPopupLog},
         {"mouse_by", StepVerb::MouseBy},
         {"touch_pinch", StepVerb::TouchPinch}, {"touch_stroke", StepVerb::TouchPinch}, {"touch_multi", StepVerb::TouchMulti},
         {"spacemouse", StepVerb::Spacemouse}, {"spacemouse_hold", StepVerb::Spacemouse},
@@ -4771,16 +4828,18 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::DragTubePoint: {
-        // drag_tube_point K DX DY [seconds] [keep|right]: press on control point K of the active Tube Part (else the first
+        // drag_tube_point K DX DY [seconds] [keep|right|in|out] (in, out: the point's Bezier handle instead of its dot): press on control point K of the active Tube Part (else the first
         // visible one; Tube, PanelTube.cpp) and drag it DX, DY pixels; 0 0 is a click. keep: the button stays down
         // (release lets go). right: the right button (0 0 opens the point's menu).
         if (!need(3)) return false;
         const int index = int(num(1, 0));
         const bool keep = w.back() == "keep", right = w.back() == "right";
-        const float dx = num(2, 0), dy = num(3, 0), seconds = w.size() > 4 && w[4] != "keep" && w[4] != "right" ? num(4, 0.4f) : 0.4f;
+        const int side = w.back() == "in" ? 0 : w.back() == "out" ? 1 : -1;
+        const float dx = num(2, 0), dy = num(3, 0),
+                    seconds = w.size() > 4 && w[4] != "keep" && w[4] != "right" && w[4] != "in" && w[4] != "out" ? num(4, 0.4f) : 0.4f;
         auto start = std::make_shared<ImVec2>();
         auto sent = std::make_shared<bool>(false);
-        steps_.push_back([this, line, index, dx, dy, seconds, start, sent, keep, right](float t) {
+        steps_.push_back([this, line, index, dx, dy, seconds, start, sent, keep, right, side](float t) {
             if (t == 0.0f) {
                 const Document& doc = app_.doc_;
                 int part = doc.mesh.tube.empty() ? -1 : doc.activePart;
@@ -4791,6 +4850,15 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                     !app_.gizmoProject(tube->points[size_t(index)].position, *start)) {
                     fail(line, "tube point " + std::to_string(index) + " is not on screen");
                     return true;
+                }
+                if (side >= 0) {
+                    bool found = false;
+                    for (const auto& h : app_.tubeShownHandles())
+                        if (h.point == index && h.side == side) found = app_.gizmoProject(h.end, *start);
+                    if (!found) {
+                        fail(line, "tube point " + std::to_string(index) + " shows no such handle");
+                        return true;
+                    }
                 }
                 mouseMotion(start->x, start->y);
                 return false;
@@ -5510,8 +5578,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!need(1)) return false;
         std::string path;
         if (w[1] != "cancel") {
-            const std::string name = restOf(lineText_, 1);
+            std::string name = restOf(lineText_, 1);
+            const bool here = name.rfind("$CWD/", 0) == 0; // (the test run's own folder, where `run save_project path=x` writes)
+            if (here) name = name.substr(5);
             auto file = std::filesystem::path(std::u8string(name.begin(), name.end()));
+            if (here) file = std::filesystem::current_path() / file;
             if (file.is_relative()) file = std::filesystem::path(std::u8string(scriptDir_.begin(), scriptDir_.end())) / file;
             const auto u8 = file.lexically_normal().u8string();
             path.assign(u8.begin(), u8.end());
@@ -5960,10 +6031,57 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         wait(1.2f); // (the stand-in answers on the next poll, twice a second)
         break;
     }
+    case StepVerb::AutosaveMinutes: {
+        if (!need(1)) return false;
+        run([this, n = int(num(1, 5.0f))] { app_.autosaveMinutes_ = std::clamp(n, 0, 60); });
+        break;
+    }
+    case StepVerb::AppDestroyed: {
+        run([this] {
+            app_.projectTest_ = true;
+            SDL_Event e{};
+            e.type = SDL_EVENT_TERMINATING;
+            SDL_PushEvent(&e); // (the watcher acts on it, as on SDL's own call)
+            app_.projectTest_ = false;
+        });
+        wait(0.3f);
+        break;
+    }
     case StepVerb::UiLanguage: {
         if (!need(1)) return false;
         run([this, code = w[1]] { app_.setInterfaceLanguage(languageFromCode(code)); });
         wait(0.6f); // (the fonts are built again)
+        break;
+    }
+    case StepVerb::SaveThen: // (Save in the unsaved question, without its frames in between: the stroke is still waiting then)
+        if (!need(1)) return false;
+        run([this, name = w[1]] {
+            quitAsked_ = false;
+            app_.discardAction_ = [this, name] {
+                if (name == "quit") quitAsked_ = true;
+                else app_.runCommand(name, {});
+            };
+            app_.continueAfterSave_ = true;
+            app_.saveProjectTo(app_.doc_.path);
+        });
+        break;
+    case StepVerb::EndStrokeAsPanel: // (what Morph Target > Switch, Quad Remesh and other panels do before their work)
+        run([this] {
+            if (app_.doc_.sculptor.strokeActive()) app_.endStroke();
+        });
+        break;
+    case StepVerb::DabHang: { // dab_hang N|off
+        if (!need(1)) return false;
+        run([this, n = w[1] == "off" ? -1 : std::max(1, int(num(1, 1)))] { app_.testDabHang_ = n; });
+        break;
+    }
+    case StepVerb::AppAskQuit: {
+        run([this] {
+            app_.projectTest_ = true;
+            quitAsked_ = false;
+            app_.confirmDiscard([this] { quitAsked_ = true; }); // (App::requestQuit with a note in place of the end: the test goes on)
+            app_.projectTest_ = false;
+        });
         break;
     }
     case StepVerb::RestoreAutosave: {
@@ -6049,6 +6167,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
+    case StepVerb::RestartBrushes: // restart_brushes: the brush settings file read again, as at a start (the session's values are gone)
+        run([this] { app_.restartBrushSettingsForTest(); });
+        break;
     case StepVerb::RecoveryFolder: { // recovery_folder DIR: DIR is the settings folder, checked for a crash's autosave as at a start
         if (!need(1)) return false;
         run([this, dir = w[1] + "/"] {
@@ -6108,13 +6229,30 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             value.replace(at, end - at + 1, inserted);
             at += inserted.size(); // never re-scan what was just inserted
         }
-        run([this, name = w[1], text = value] {
+        // setenv can move the whole environment, and a background thread in getenv at that moment crashes (CI, 12-24:
+        // a thumbnail thread). So the step waits until no background work runs; the main thread then starts none
+        // before the variable is set. Thumbnail threads are joined within the step: they are busy in most scripts'
+        // first frames, and waiting frames for them there changes what later steps see (ui_coarse_lod_groups).
+        steps_.push_back([this, line, name = w[1], text = value](float t) {
+            // (the stroke solver is not in backgroundBusy; other shared-pool work runs only inside a caller we wait for)
+            if (app_.backgroundBusy(false) || app_.solverBusy()) {
+                SDL_Delay(10); // real work runs in real time
+                if (t <= 120.0f) return false;
+                fail(line, "env " + name + ": not set, background work is still running after 120 s");
+                return true;
+            }
+            for (const Uint64 from = SDL_GetTicks(); app_.thumbs_.runningThreads() > 0; SDL_Delay(2))
+                if (SDL_GetTicks() - from > 120000) {
+                    fail(line, "env " + name + ": not set, a thumbnail thread is still running after 120 s");
+                    return true;
+                }
             const std::string value = expandLibrary(text);
 #if defined(_WIN32)
             _putenv_s(name.c_str(), value.c_str());
 #else
             setenv(name.c_str(), value.c_str(), 1);
 #endif
+            return true;
         });
         break;
     }
@@ -7476,11 +7614,34 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         wait(0.05f);
         break;
     }
+    case StepVerb::PopupLogFile: {
+        if (!need(1)) return false;
+        run([this, on = w[1] == "on"] {
+            const std::filesystem::path dir(std::u8string(shotDir_.begin(), shotDir_.end()));
+            std::filesystem::create_directories(dir);
+            const std::u8string file = (dir / "popup-log.txt").u8string();
+            popuplog::startAt(on ? std::string(file.begin(), file.end()) : std::string());
+        });
+        break;
+    }
+    case StepVerb::ExpectPopupLog: {
+        if (!need(1)) return false;
+        const bool want = verb == "expect_popup_log";
+        run([this, line, text = restOf(lineText_, 1), want] {
+            std::ifstream in(std::filesystem::path(std::u8string(shotDir_.begin(), shotDir_.end())) / "popup-log.txt", std::ios::binary);
+            const std::string log((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            if (!in.is_open()) fail(line, "no popup-log.txt");
+            else if ((log.find(text) != std::string::npos) != want)
+                fail(line, (want ? "the pop-up log lacks \"" : "the pop-up log has \"") + text + "\"");
+        });
+        break;
+    }
     case StepVerb::ClickHere: {
         const int button = w.size() > 1 && w[1] == "right" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
-        run([this, button] {
-            mouseButton(true, button);
-            mouseButton(false, button);
+        const std::string half = !w.empty() && (w.back() == "down" || w.back() == "up") ? w.back() : std::string();
+        run([this, button, half] {
+            if (half != "up") mouseButton(true, button);
+            if (half != "down") mouseButton(false, button);
         });
         wait(0.1f);
         break;
@@ -7812,6 +7973,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             penTouch(true, false);
             penPressure(pressure);
             penPressed_ = true;
+            penBoxFrozen_ = true; // (pen_sample keeps the press's model box: onModel)
         });
         wait(0.1f);
         break;
@@ -7831,6 +7993,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::PenLift: {
         run([this] {
             penPressed_ = false;
+            penBoxFrozen_ = false;
             if (!penDown_) return;
             penTouch(false, false);
             penPressure(0.0f);

@@ -1,4 +1,8 @@
 {
+ "New in {v}: 249 new alphas": "{v}의 새 기능: 새로운 Alpha 249개",
+ "Skin, scales, leather, bark, rivets, ornament and more, in ten families.": "피부, 비늘, 가죽, 나무껍질, 리벳, 장식 등을 열 개의 패밀리로 제공합니다.",
+ "Search by name or family, and star your favourites.": "이름이나 패밀리로 검색하고 즐겨찾기에 별표를 표시하세요.",
+ "A tilted wall of grey height images on black: scales, woven bands, a filigree medallion, quilting, stone, bark, rope and a flame.": "검은 배경 위에 기울어진 회색 높이 이미지의 벽: 비늘, 엮은 띠, 세공 메달리온, 퀼팅, 돌, 나무껍질, 밧줄, 불꽃.",
  "SculptForge - the free, open-source sculpting app for VFX, animation and games": "SculptForge - VFX, 애니메이션, 게임을 위한 무료 오픈소스 스컬프팅 앱",
  "SculptForge is a free, open-source sculpting app for VFX, animation and game studios: VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API, Send to Unreal, Gaussian splats, quad retopology and texture painting, on Linux, macOS and Windows, shaped by its members and community.": "SculptForge는 VFX, 애니메이션, 게임 스튜디오를 위한 무료 오픈소스 스컬프팅 앱입니다. Linux, macOS, Windows에서 VFX Reference Platform CY2026 및 CY2027 빌드, OpenUSD, Python API, Send to Unreal, 가우시안 스플랫, 쿼드 리토폴로지, 텍스처 페인팅을 지원하며 멤버와 커뮤니티가 함께 만들어 갑니다.",
  "Sculpting for VFX, animation and games, with classic sculpting keys available. VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API and Send to Unreal. Free updates, no subscription, shaped by its community.": "클래식 조각 키를 지원하는 VFX, 애니메이션, 게임용 스컬프팅 앱. VFX Reference Platform CY2026 및 CY2027 빌드, OpenUSD, Python API, Send to Unreal을 지원합니다. 무료 업데이트, 구독 없음, 커뮤니티가 함께 만듭니다.",
@@ -51,7 +55,7 @@
  "Help keep SculptForge going": "SculptForge가 계속 이어질 수 있도록 함께해 주세요",
  "The desktop app is free for everyone, made by a small independent team. Members keep it going. Founding Members are our first 100 yearly members.": "데스크톱 앱은 소규모 독립 팀이 만들며 누구나 무료로 사용할 수 있습니다. 멤버들의 후원으로 프로젝트가 유지됩니다. 파운딩 멤버는 최초 연간 멤버 100명을 말합니다.",
  "Want a say? Members steer what we build, creators get a free kit, and every idea goes in a public queue.": "개발 방향에 의견을 보태고 싶으신가요? 멤버는 다음에 만들 기능을 결정하고, 크리에이터는 무료 키트를 받을 수 있으며, 모든 아이디어는 공개 대기열에 등록됩니다.",
- "New in the shop: a mug, a bucket hat, a sketchbook, a sticker sheet and a tote. Order by Dec 12 for the best chance of delivery before Christmas.": "스토어 신상품: 머그컵, 버킷햇, 스케치북, 스티커 시트, 토트백. 크리스마스 전에 받아 보실 가능성을 높이려면 12월 12일까지 주문해 주세요.",
+ "New in the shop: a mug, a bucket hat, a sketchbook, a sticker sheet and a tote.": "스토어 신상품: 머그컵, 버킷햇, 스케치북, 스티커 시트, 토트백.",
  "Become a member": "멤버 가입하기",
  "Visit the shop": "스토어 방문하기",
  "New in 0.14": "0.14의 새로운 기능",
@@ -1253,7 +1257,6 @@
  "It exchanges models with the other app (Bridge), Blender (a two-way bridge), Unreal Engine and OpenUSD, exports STL for 3D printing, and can turn a phone scan or a single image into a sculptable model. It runs natively on Linux as well as Windows and macOS, with builds for the VFX Reference Platform.": "다른 앱(Bridge), Blender(양방향 브리지), Unreal Engine, OpenUSD와 모델을 주고받을 수 있으며 3D 프린팅용 STL 내보내기, 스마트폰 스캔이나 단일 이미지를 스컬프팅 가능한 모델로 변환하는 기능도 제공합니다. Windows, macOS는 물론 Linux에서도 네이티브로 실행되며 VFX Reference Platform용 빌드를 지원합니다.",
  "Screenshots": "스크린샷",
  "Click for the full-size (4K) image.": "클릭하면 원본 크기(4K) 이미지를 볼 수 있습니다.",
- "A lion head sculpted in SculptForge": "SculptForge로 스컬프팅한 사자 머리",
  "New screenshots and videos of the current version are on their way.": "최신 버전의 새 스크린샷과 영상이 곧 업데이트될 예정입니다.",
  "Logos": "로고",
  "<1>App icon (PNG, 1024 px)</1> · <2>App icon (PNG, 256 px)</2> · <3>Illustration (PNG, 1024 px)</3>": "<1>앱 아이콘 (PNG, 1024 px)</1> · <2>앱 아이콘 (PNG, 256 px)</2> · <3>일러스트레이션 (PNG, 1024 px)</3>",
@@ -1827,5 +1830,11 @@
  "We gave Claude 3D Builds a try.": "Claude 3D Builds를 써 봤습니다.",
  "We gave Claude 3D Builds a try. <1>It still needs your magic.</1>": "Claude 3D Builds를 써 봤습니다. <1>아직 당신의 마법이 필요합니다.</1>",
  "One line got us table legs. 380 words got us balloon thighs, and scales in patches.": "한 줄을 넣으니 식탁 다리가 나왔습니다. 380단어를 넣으니 풍선 같은 허벅지와 듬성듬성한 비늘이 나왔습니다.",
- "This is the part that makes it yours.": "여기서부터 당신의 작품이 됩니다."
+ "This is the part that makes it yours.": "여기서부터 당신의 작품이 됩니다.",
+ "249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites": "새로운 Alpha 249개를 종류별로 제공: 피부, 비늘, 가죽, 나무껍질, 리벳, 장식 등. 검색하고 즐겨찾기에 추가하세요",
+ "249 new alphas, A material per Part, Unwrap all Parts <1>new in {v}</1>": "새로운 Alpha 249개, 파트별 머티리얼, 모든 파트 언랩 <1>{v} 신규</1>",
+ "249 new alphas": "새로운 Alpha 249개",
+ "A material per Part": "파트별 머티리얼",
+ "Unwrap all Parts": "모든 파트 언랩",
+ "Tubes that spiral": "나선형 튜브"
 }
