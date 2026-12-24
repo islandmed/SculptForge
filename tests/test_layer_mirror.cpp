@@ -223,29 +223,37 @@ TEST(layer_mirror_with_dynamic) {
     plain.positions = levels.positions, plain.triangles = levels.triangles;
     plain.rebuildTopology();
     plain.recomputeAllNormals();
-    Document d;
-    d.setMesh(plain);
-    d.syncBvh();
-    d.sculptor.dyntopo.enabled = true;
-    d.sculptor.dyntopo.detail = 1.0f; // (edges of 0.04 radii, finer than the head's)
-    stroke(d, How{});
-    CHECK(d.mesh.vertexCount() > plain.vertexCount()); // (it was remeshed)
-    bool sound = true;
-    for (const glm::uvec3& t : d.mesh.triangles) sound = sound && std::max({t.x, t.y, t.z}) < d.mesh.vertexCount();
-    CHECK(sound);
-    float lift[2] = {0.0f, 0.0f}; // (the highest above the untouched head, left and right)
     Document was;
     was.setMesh(plain);
     was.syncBvh();
-    for (const glm::vec3& at : d.mesh.positions) {
-        RayHit hit;
-        if (at.z > 0.0f && std::abs(at.y) < 0.4f && std::abs(at.x) < 0.5f && was.bvh.raycast(was.mesh, glm::vec3(at.x, at.y, 5.0f), glm::vec3(0.0f, 0.0f, -1.0f), hit))
-            lift[at.x > 0.0f] = std::max(lift[at.x > 0.0f], at.z - hit.position.z);
-    }
-    std::printf("LAYER with Dynamic: lifted %.4f left, %.4f right\n", double(lift[0]), double(lift[1]));
-    CHECK(lift[0] > 0.0f && std::abs(lift[0] / lift[1] - 1.0f) <= 0.10f);
-    CHECK(d.undo.undo(d.mesh, d.bvh));
-    CHECK(sameBits(d.mesh.positions, plain.positions));
+    // (the highest above the untouched head, left and right; the copies laid together, or in turn as before)
+    const auto lifted = [&](bool together, bool mirror, float (&lift)[2]) {
+        Document d;
+        d.setMesh(plain);
+        d.syncBvh();
+        d.sculptor.dyntopo.enabled = true;
+        d.sculptor.dyntopo.detail = 1.0f; // (edges of 0.04 radii, finer than the head's)
+        How h;
+        h.together = together, h.sym = Symmetry{mirror, false, false};
+        stroke(d, h);
+        CHECK(d.mesh.vertexCount() > plain.vertexCount()); // (it was remeshed)
+        bool sound = true;
+        for (const glm::uvec3& t : d.mesh.triangles) sound = sound && std::max({t.x, t.y, t.z}) < d.mesh.vertexCount();
+        CHECK(sound);
+        lift[0] = lift[1] = 0.0f;
+        for (const glm::vec3& at : d.mesh.positions) {
+            RayHit hit;
+            if (at.z > 0.0f && std::abs(at.y) < 0.4f && std::abs(at.x) < 0.5f && was.bvh.raycast(was.mesh, glm::vec3(at.x, at.y, 5.0f), glm::vec3(0.0f, 0.0f, -1.0f), hit))
+                lift[at.x > 0.0f] = std::max(lift[at.x > 0.0f], at.z - hit.position.z);
+        }
+        CHECK(d.undo.undo(d.mesh, d.bvh));
+        CHECK(sameBits(d.mesh.positions, plain.positions));
+    };
+    float now[2], turn[2], off[2];
+    lifted(true, true, now), lifted(false, true, turn), lifted(true, false, off);
+    std::printf("LAYER with Dynamic: lifted %.4f left, %.4f right (in turn %.4f, %.4f; no mirror %.4f on the pen's side)\n", double(now[0]), double(now[1]), double(turn[0]), double(turn[1]), double(off[1]));
+    CHECK(now[0] > 0.0f && std::abs(now[0] / now[1] - 1.0f) <= 0.10f);
+    CHECK(std::max(now[0], now[1]) <= 1.05f * std::max(turn[0], turn[1])); // (no higher than before)
 }
 
 // The pen's own copy finds no surface at first (it is cut away there), its mirror copy does: the mirror copy's directions stay its own, so what it alone
