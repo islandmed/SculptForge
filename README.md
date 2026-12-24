@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.23:</strong> Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target (<a href="https://sculptforge.app/guide/geometry.html#voxel-remesh">how it works</a>)
+  <strong>New in 0.16.24:</strong> 249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites (<a href="https://sculptforge.app/guide/sculpting.html#the-alpha-library">how it works</a>)
 </p>
 
 <p align="center">

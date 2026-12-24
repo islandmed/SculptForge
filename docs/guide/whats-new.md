@@ -8,8 +8,15 @@ three versions in full, then the older ones in groups. Every detail is in the
 ## Version 0.16.24
 
 ```features
-date: unreleased
+date: 2026-12-24
 tagline: 249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites
+highlight: Clip, inflate and one-sided scale on the Gizmo (requested by a member)
+highlight: Curve handles, shape-keeping Resample and Push along curve (requested by a member)
+highlight: Aim the gizmo, new pivot choices (requested by a member)
+highlight: Primitives as brushes (requested by a member)
+highlight: Patterns through UVs with no seams (requested by a member)
+highlight: Twist and spread a tube point by point, subdivide before bake (requested by a member)
+highlight: Exact tube thickness, XYZ rotation of repeated copies, low-poly quad bake (requested by a member)
 title: 249 new alphas
 line: Skin, scales, leather, bark, rivets, ornament and more, in ten families. Search by name or family, right-click to add a favourite.
 action: guide:sculpting.md#the-alpha-library
@@ -23,6 +30,66 @@ title: Tubes that spiral
 line: Tool > Tube > Spiral (any profile but Circle): twist, spin and spread from start to end or by point, then Subdivide.
 action: guide:tube.md#draw-a-tube
 ```
+
+- **249 new alphas** in families: skin, scales, fabric and leather, hard surface, nature, ornament, noise, symbols and
+  strips for Roll. Search them by name or family and star your favourites.
+- **Gizmo keys on the scale balls**: <kbd>Alt</kbd>+drag a ball scales from the opposite side (that end stays put),
+  <kbd>Ctrl</kbd>+drag flattens from that end (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>: from the far end),
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag inflates. <kbd>Ctrl</kbd>+drag copies with the move handles only. Rest the
+  pointer on a handle to see what each key does. *Requested by a member*
+- **A material per Part**: in the material picker (<kbd>M</kbd>) or **Render > Materials**, switch **Scene | This
+  Part** and pick a Lit Sphere for the active Part alone: chrome eyes in a clay head. The **Scene** tile puts it back
+  on the scene's material; saved in the project. *Requested by a member*
+- **Console copy, fewer pop-ups, named My Panel entries**: click or drag over console lines and use **Copy selection**
+  (or Ctrl+C), or **Copy all**; the Delete Part and Merge pop-ups have **Don't ask again until I quit**, with **Edit >
+  Preferences > Interface** to turn the asking off or on; My Panel's right-click entry names the item (**Remove Create
+  cube from My Panel**). *Requested by a member*
+- **Curve handles and Push along curve**: drag Bezier handles on a curve's points, resample to a new count and keep
+  the shape, and move the surface along a whole curve with one drag (**Tool > Tube**). *Requested by a member*
+- **Turn the gizmo without moving the model**: hold <kbd>Alt</kbd> and drag a Move arrow and the whole gizmo swings
+  toward the pointer (<kbd>Ctrl</kbd> for 15 degree steps); **Reset gizmo orientation** puts it back. **Pivot at** in
+  the Gizmo panel: Unmasked centre, Centre of mass, Masked centre or Mask border centre. *Requested by a member*
+- **Primitives as brushes**: the Insert shapes can go on the bottom shelf, take a key and be found in Search. The
+  **Insert** bar picks **This Part** or **New Part** and where the Gizmo's pivot lands (**Base**, **Clicked point**,
+  **Centre**). Drag a Library model onto the model with <kbd>Shift</kbd>, or press **Place on model**, and it stands
+  where you put it, mirrored with Symmetry. *Requested by a member*
+- **Patterns through UVs**: in the **Noise** window turn on **Through UVs**, or add a **Pattern** effect to a Fill
+  layer, and an alpha tiles along your UVs with no seam at island borders. *Requested by a member*
+- **Tube** keeps its curve: **Bake** and **Tube from curve** leave it hidden in a **Curves** folder, **Edit curve**
+  brings it back and the tube follows; and **Shift+drag** a line across a model to wrap a ring round it.
+- **Tube**: **Spiral** groups Twist, Spin and Spread and can set them for the whole tube, start to end or point by
+  point; **Subdivide** makes the tube denser before Bake. *Requested by a member*
+- **Tube**: **Set radius** gives selected points one exact thickness; **Repeat along curve** can rotate copies on X, Y
+  and Z (also ramping along the curve); **Bake low-poly quads** makes a coarse all-quad mesh with a Face group per
+  band. *Requested by a member*
+- **Hide edge loop**: point at an edge and press **Ctrl+Shift+E** to hide the loop of faces through it; **Show edge
+  loop** brings one back. Both are in **Tool > Visibility**.
+- **Noise with alphas** no longer has to show a grid: the list starts with the alphas that repeat on every side,
+  grouped and searchable.
+- **UV Editor > Unwrap all Parts** unwraps every Part without UVs in one go, and the Parts list shows which Parts have
+  them. *Requested by a member*
+- **Custom alphas are remembered**: a picture you pick as an alpha stays the brush's alpha after a restart or an
+  update, with its Roll, angle and tiling, without Save Brush Settings.
+- **A model you add is always seen**: when an imported file lands inside the start sphere or behind your sculpt, or is
+  far smaller or larger, the view frames it and a line offers **Scale to fit** or **Keep real size**.
+- **AI checkpoints** go back even after a Part was set to flat shading or put in a folder.
+- **Show SculptForge on Discord** is now on for new installs on macOS and Linux, and the Windows installer asks
+  (ticked by default); turn it off in **Edit > Preferences > Integrations**. If you already had SculptForge, your
+  setting stays as it was.
+- **Parts**: Shift+click (or Alt+click) on an eye shows only that Part. Showing and hiding Parts is one **Undo** step:
+  an eye click, **Alt**+click, a drag down the eye column, **Solo** or **Unhide all**. Undoing a deleted Part also
+  makes it the active Part again.
+- **Pen pop-ups stay open**: the size and intensity pop-ups (S, U, I, O), the Quick Menu, the stroke popup and the
+  radial menus are no longer closed by a click a tablet driver sends beside a pen that only hovers; only a touch, a
+  click, Esc or a pick closes them.
+- **Redo**: Undo twice and Redo twice after an edit and a new Part brings both back.
+- A light **Smooth** in the Deform panel no longer damages flat areas and sharp rims of a decimated model.
+- **SpaceMouse**: with older models that never report letting go of the cap, the view stops when you let go instead of
+  drifting on.
+- **Auto UV** always ends: it shows what it is doing, **Cancel** stops it at any point, and on a mesh too detailed for
+  it, it stops after 10 minutes with your model unchanged and offers **Decimate a copy**.
+- Using **Fast Big Brushes** (**Preferences > Performance**)? Please switch it off: it can change the shape of strokes
+  with a big brush, above all fast ones.
 
 ## Version 0.16.23
 
