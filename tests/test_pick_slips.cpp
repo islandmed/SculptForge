@@ -161,9 +161,10 @@ TEST(pick_slips_clear_picks_keep_their_bits) {
     std::vector<uint32_t> near;
     for (int k = 0; k < 40; ++k) { // (20 seeds, each with its two numbers in both orders)
         std::mt19937 dice(k / 2);
-        std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+        // (The same rays on every machine: the generator is fixed by the standard, its distributions aren't, nor is the order of one call's arguments.)
+        const auto unit = [&dice] { return float(double(dice()) * 0x1p-31 - 1.0); };
         for (int r = 0; r < 20000; ++r) {
-            const float one = unit(dice), two = unit(dice); // (one after the other: as arguments of one call each compiler takes them in its own order)
+            const float one = unit(), two = unit();
             const glm::vec3 dir = glm::normalize((k % 2 ? glm::vec3(two, one, 0.0f) : glm::vec3(one, two, 0.0f)) * 0.99f - eye);
             float best = std::numeric_limits<float>::max(), t;
             size_t which = 0;
