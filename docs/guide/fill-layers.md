@@ -121,9 +121,9 @@ are baked again when a Fill layer needs them.
 
 > **Tip:** with **Noise** in a Fill layer, the pattern can shift once after sculpting, a few seconds after you open the project
 > again. To settle it yourself, press the small **Bake** button on the Mesh Maps line (Tool > Paint Layers, under Fill Layers)
-> after your last stroke. The pattern may shift at that moment; what you see then is what gets saved, and it stays that way.
-> To keep exactly the pattern you see now, press **Flatten** in Paint Layers before saving. The layers become one, so do it in
-> a copy.
+> after your last stroke, wait until it is done, then save. The pattern may shift at that moment; what you see then stays that
+> way. To keep exactly the pattern you see now, press **Flatten** in Paint Layers before saving. The layers become one and
+> hidden layers are thrown away, so do it in a copy.
 
 ## Commands
 
