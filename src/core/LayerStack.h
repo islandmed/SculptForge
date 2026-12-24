@@ -13,6 +13,7 @@
 //     the Part's box), Thickness (thin parts), Light Direction (surfaces facing a direction, e.g. dust on top),
 //     each with a level, a softness and a noise break-up in object space;
 //   - Noise: fractal noise in object space (from the position map), so it is seamless across UV seams;
+//   - Pattern: an alpha tiled through the UVs with the island borders joined (core/UvBridge.h);
 //   - Paint: the mask painted on the layer: with a Fill layer active the Paint brush paints its mask
 //     (TextureLayer::mask, white adds, Alt removes), and undo works as for any stroke;
 //   - Levels (input / output range and gamma), Blur (a radius in texels, across covered texels only), Invert,
@@ -43,14 +44,14 @@ struct PaintTexture;
 struct MeshMapSet;
 
 enum class LayerKind : uint8_t { Paint, Fill, Folder, Filter };
-enum class MaskEffectKind : uint8_t { Generator, Noise, Paint, Levels, Blur, Invert, Fill };
-constexpr int kMaskEffectKindCount = 7;
+enum class MaskEffectKind : uint8_t { Generator, Noise, Paint, Levels, Blur, Invert, Fill, Pattern };
+constexpr int kMaskEffectKindCount = 8;
 enum class GeneratorKind : uint8_t { EdgeWear, Dirt, Gradient, Thickness, LightDirection };
 constexpr int kGeneratorKindCount = 5;
 enum class MaskBlend : uint8_t { Replace, Multiply, Add, Subtract, Min, Max, Screen };
 constexpr int kMaskBlendCount = 7;
 
-const char* maskEffectId(MaskEffectKind k);  // "generator", "noise", "paint", "levels", "blur", "invert", "fill"
+const char* maskEffectId(MaskEffectKind k);  // "generator", "noise", "paint", "levels", "blur", "invert", "fill", "pattern"
 const char* maskEffectLabel(MaskEffectKind k);
 const char* generatorId(GeneratorKind g);    // "edge_wear", "dirt", "gradient", "thickness", "light_direction"
 const char* generatorLabel(GeneratorKind g);
@@ -79,6 +80,8 @@ struct MaskEffect {
     float inLow = 0.0f, inHigh = 1.0f, gamma = 1.0f, outLow = 0.0f, outHigh = 1.0f;
     // Blur
     float radius = 4.0f; // texels
+    // Pattern: an alpha (built-in name or image path) tiled through the UVs; `scale` is its tile, `contrast` as Noise's
+    std::string alpha = "Noise";
     // Fill
     float value = 1.0f;
     // Which Mesh Maps it reads (meshMapBit).
@@ -95,12 +98,14 @@ struct FillProjection {
     float tileScale = 1.0f, rotation = 0.0f, blendSharpness = 4.0f; // TriplanarParams
     PartFrame frame; // the Part's frame the projection is in (Mesh::frame when baked)
 };
+struct PatternImage; // the Pattern effects' values per texel, kept while nothing they read changes
 
 struct FillLayer {
     BrushMaterial material;          // what the layer lays down (material.channels: which channels, BaseColor included)
     std::vector<MaskEffect> effects; // top to bottom
     std::shared_ptr<const FillProjection> projection; // a material set projected over the material (null: the constant material)
     uint64_t mapsRevision = 0;       // the Mesh Maps it was last evaluated from (0: never)
+    std::vector<std::shared_ptr<const PatternImage>> patterns; // per effect (a cache, not saved)
     bool needsMaps() const;
     uint32_t mapsNeeded() const;
     bool hasPaint() const;

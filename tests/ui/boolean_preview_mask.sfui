@@ -1,0 +1,22 @@
+# A Part with a Boolean keeps its mask in the view: the Boolean preview draws the active Part's mask on its result like on
+# any Part (it came out with no mask before), follows a mask edit, and drops it when the mask is cleared.
+run new_cube
+click "Parts/Append"
+click "Sphere"
+run transform translate=0.5,0.5,0.5
+click "Parts/##boolean Sphere"
+click "Subtract"
+run part_boolean index=0 mode=add
+expect_value boolean_parts == 2
+wait_value boolean_preview > 0 30
+expect_value boolean_preview_masked == 0
+# The cube (the base) is the active Part: mask its left half.
+run part_select index=0
+run mask_rect x0=-1 x1=0 y0=-1 y1=1
+expect_value masked > 0
+wait_value boolean_preview_masked > 0 30
+orbit -35 -25
+wait 0.5
+shot masked
+run mask_clear
+wait_value boolean_preview_masked == 0 30

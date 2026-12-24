@@ -58,6 +58,7 @@ public:
     void regenerateBrush(int brushType, const BrushToolSettings* look = nullptr);
     void regenerateRecipe(const BrushRecipe& recipe, const BrushToolSettings* look = nullptr);
     ImTextureID alpha(const BrushAlpha& alpha);
+    ImTextureID namedAlpha(const std::string& name); // a built-in's tile by name (the catalogue's is drawn on demand)
     ImTextureID vdm(const std::shared_ptr<const VectorDisplacement>& vdm); // one stamp of the map on a plane
     ImTextureID material(int litsphere);     // -1 = Studio
     // A material set on a sphere (core/MaterialSetPreview.h), keyed by its recipe and image files: an import or a
@@ -78,6 +79,7 @@ public:
     size_t builtinLooksRequested() const { return builtinLooks_.size(); } // (of those, the built-in brushes' own)
     int regenerated() const { return regenerated_; }
     bool busy() const;                     // work queued or running (UI tests: wait_idle)
+    size_t runningThreads() const;         // (UI tests) threads of ours still working; none starts before the next pump()
     void clear();                          // frees every texture (needs the GL context)
 
 private:
@@ -111,7 +113,9 @@ private:
     std::unordered_set<std::string> builtinLooks_;
     int regenerated_ = 0;
     std::unordered_map<std::string, Entry> entries_;
-    std::deque<std::pair<std::string, Producer>> queue_; // newest first: what is on screen now
+    std::deque<std::pair<std::string, Producer>> queue_; // newest frame first: what is on screen now, top to bottom
+    int queueFrame_ = -1;
+    size_t queueAt_ = 0; // where this frame's next request goes
     struct Job {
         std::string key;
         std::future<Result> result;

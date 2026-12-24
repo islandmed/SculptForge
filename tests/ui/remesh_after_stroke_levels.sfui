@@ -1,5 +1,5 @@
-# Remesh after each stroke on a Part with subdivision levels: the stretching stroke opens the levels confirm, Freeze Levels
-# and Proceed remeshes in the background (one undo step, and Undo brings the levels back). Never a silent drop.
+# Remesh after each stroke on a Part with subdivision levels: the stretching stroke opens the levels confirm, Proceed
+# remeshes in the background (one undo step, and Undo brings the levels back). Never a silent drop.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=3
 key f
@@ -20,7 +20,7 @@ expect "Levels/Freeze Levels and Proceed"
 expect_value voxel_remesh_running == 0
 expect_value sdiv_levels == 2
 shot levels_confirm
-click "Levels/Freeze Levels and Proceed"
+click "Levels/Proceed##remesh_levels"
 wait_idle 120
 expect_value sdiv_levels == 0
 expect_status Remeshed after the stroke

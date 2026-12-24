@@ -194,8 +194,8 @@ bool bakeMaterialSet(Document& doc, int part, std::string& message) {
     // The same step takes the set off the Part: the texture shows what it showed.
     r.part = std::make_shared<PartStep>();
     r.part->id = p.id;
-    r.part->isMaterial = true;
-    r.part->material = p.materialSet;
+    r.part->isMaterialSet = true;
+    r.part->materialSet = p.materialSet;
     p.materialSet = PartMaterialSet();
     doc.undo.push(std::move(r));
     doc.modified = true;
@@ -215,8 +215,8 @@ bool pushMaterialStep(Document& doc, int part, const PartMaterialSet& next, cons
     r.label = label;
     r.part = std::make_shared<PartStep>();
     r.part->id = p.id;
-    r.part->isMaterial = true;
-    r.part->material = p.materialSet;
+    r.part->isMaterialSet = true;
+    r.part->materialSet = p.materialSet;
     p.materialSet = next;
     doc.partUndo(part).push(std::move(r));
     doc.modified = true;

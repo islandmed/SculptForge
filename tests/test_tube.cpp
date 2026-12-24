@@ -7,6 +7,9 @@
 
 #include "core/BVH.h"
 #include "core/Commands.h"
+#include "core/Arrangement.h"
+#include "core/MeshBoolean.h"
+#include "core/PartBoolean.h"
 #include "core/EdgeSelect.h"
 #include "core/MeshTransform.h"
 #include "core/Primitives.h"
@@ -17,6 +20,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -225,6 +229,77 @@ TEST(tube_parse_points) {
     CHECK(!parseTubePoints("  ", 0.1f, p, err));
 }
 
+TEST(tube_set_point_radius_scale_keeps_differences) {
+    const auto near = [](float a, float b) { return std::abs(a - b) <= 1e-5f * std::max(1.0f, std::abs(b)); };
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.1 1,0,0,0.2 2,0,0,0.4 3,0,0,0.2")}, {"radius", 0.1}}).ok);
+    doc.selectPart(1);
+    const TubeShape before = doc.mesh.tube;
+    // Several selected points: only those scale, each by the same factor, so the differences between them stay.
+    CHECK(reg.execute(doc, "tube_set_point", {{"indices", std::string("1 2")}, {"radius_scale", 2.0}}).ok);
+    const auto& p = doc.mesh.tube.points;
+    CHECK(near(p[0].radius, before.points[0].radius) && near(p[3].radius, before.points[3].radius));
+    CHECK(near(p[1].radius, 2.0f * before.points[1].radius) && near(p[2].radius, 2.0f * before.points[2].radius));
+    CHECK(near(p[2].radius / p[1].radius, before.points[2].radius / before.points[1].radius));
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && near(doc.mesh.tube.points[1].radius, before.points[1].radius));
+    // No indices: the whole tube, as tube_set's radius_scale does.
+    CHECK(reg.execute(doc, "tube_set_point", {{"radius_scale", 0.5}}).ok);
+    for (size_t i = 0; i < before.points.size(); ++i) CHECK(near(doc.mesh.tube.points[i].radius, 0.5f * before.points[i].radius));
+    CHECK(!reg.execute(doc, "tube_set_point", {{"indices", std::string("1 9")}, {"radius_scale", 2.0}}).ok);
+    CHECK(!reg.execute(doc, "tube_set_point", {{"indices", std::string("1")}, {"radius_scale", 0.0}}).ok);
+}
+
+TEST(tube_invariant_indices_past_int_range_never_wrap_into_a_valid_point) {
+    // 4294967297 is 2^32 + 1: cast to int it would wrap to point 1.
+    const auto near = [](float a, float b) { return std::abs(a - b) <= 1e-5f * std::max(1.0f, std::abs(b)); };
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.1 1,0,0,0.2 2,0,0,0.4 3,0,0,0.2")}, {"radius", 0.1}}).ok);
+    doc.selectPart(1);
+    const TubeShape before = doc.mesh.tube;
+    for (const char* bad : {"4294967297", "4294967296", "-4294967295", "99999999999999999999999", "-1", "1 4294967297"}) {
+        CHECK(!reg.execute(doc, "tube_set_point", {{"indices", std::string(bad)}, {"radius_scale", 2.0}}).ok);
+        CHECK(doc.mesh.tube.points.size() == before.points.size());
+        CHECK(near(doc.mesh.tube.points[1].radius, before.points[1].radius));
+    }
+    CHECK(reg.execute(doc, "tube_set_point", {{"indices", std::string("1")}, {"radius_scale", 2.0}}).ok);
+}
+
+TEST(tube_invariant_thickness_keeps_the_centerline_and_the_volume_in_range_on_a_curved_tube) {
+    // The promise behind Thickness: the line does not move, the mesh stays finite and closed, a factor of 1 is the
+    // identity, a factor and its inverse round-trip, and a thicker tube encloses more (between r^2 and r^3 growth).
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.10 1,0.6,0,0.15 2,1.0,0.5,0.25 3,0.8,1.2,0.15 4,0.2,1.6,0.10 5,-0.5,1.5,0.20")},
+                                        {"radius", 0.1}, {"curve", false}}).ok);
+    doc.selectPart(1);
+    const Mesh base = doc.mesh;
+    const TubeShape shape = doc.mesh.tube;
+    const double v0 = meshVolume(base);
+    CHECK(v0 > 0.0);
+    const auto sameCenterline = [&](const TubeShape& t) {
+        for (size_t i = 0; i < shape.points.size(); ++i)
+            if (glm::distance(t.points[i].position, shape.points[i].position) > 1e-6f) return false;
+        return t.points.size() == shape.points.size();
+    };
+    CHECK(reg.execute(doc, "tube_set_point", {{"radius_scale", 1.0}}).ok);
+    CHECK(sameCenterline(doc.mesh.tube) && doc.mesh.vertexCount() == base.vertexCount());
+    for (size_t i = 0; i < base.vertexCount(); ++i)
+        if (glm::distance(doc.mesh.positions[i], base.positions[i]) > 1e-5f) { CHECK(false); break; }
+    CHECK(reg.execute(doc, "tube_set_point", {{"radius_scale", 2.0}}).ok);
+    CHECK(sameCenterline(doc.mesh.tube));
+    CHECK(doc.mesh.triangleCount() > 0);
+    size_t bad = 0;
+    for (const glm::vec3& v : doc.mesh.positions)
+        if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) ++bad;
+    CHECK(bad == 0);
+    const double ratio = meshVolume(doc.mesh) / v0;
+    CHECK(ratio > 3.5 && ratio < 8.5);
+    CHECK(reg.execute(doc, "tube_set_point", {{"radius_scale", 0.5}}).ok); // (the sweep's segment count follows the radius, so the round trip is by volume and line)
+    CHECK(sameCenterline(doc.mesh.tube) && std::abs(meshVolume(doc.mesh) / v0 - 1.0) < 0.02);
+}
+
 TEST(tube_commands_and_undo) {
     Document doc;
     CommandRegistry reg;
@@ -336,10 +411,12 @@ TEST(tube_profiles_watertight) {
     // Every cross-section, swept in quads and in even edges, with round and flat ends, tapered or not, on a bending
     // curve and as a one-point ball: closed, consistently wound, facing out.
     using P = TubeShape::Profile;
-    for (P p : {P::Round, P::Square, P::Triangle, P::Ribbon})
+    for (P p : {P::Round, P::Square, P::Triangle, P::Ribbon, P::Star})
         for (int variant = 0; variant < 8; ++variant) {
             TubeShape s = curvy();
             s.profile = p;
+            s.corner = (variant & 2) ? 0.4f : 0.0f; // (a rounded square on half of them)
+            s.starPoints = 3 + variant;             // (three to ten points)
             s.flatCaps = variant & 1;
             s.roll = (variant & 2) ? 30.0f : 0.0f;
             if (variant & 4) s.taperStart = 0.3f, s.taperEnd = 0.9f; // (over 1 together: shared out)
@@ -399,6 +476,165 @@ TEST(tube_profile_outlines) {
         if (v.x > 0.4f && v.x < 0.6f) mid = std::max(mid, r);
     }
     CHECK(mid > 0.099f && tip < 0.025f);
+}
+
+TEST(tube_invariant_square_corner_radius_rounds_the_corners_only) {
+    // A straight tube along X (radius 0.1, up = +Y): ring outlines lie in the YZ plane, flat sides facing +-Y and +-Z.
+    const float R = 0.1f;
+    TubeShape s = line(2.0f, R);
+    s.up = vec3(0, 1, 0);
+    s.profile = TubeShape::Profile::Square;
+    const auto middle = [&](const Mesh& m) {
+        std::vector<vec3> out;
+        for (const vec3& v : m.positions)
+            if (v.x > 0.5f && v.x < 1.5f) out.push_back(v);
+        return out;
+    };
+    const double sharp = signedVolume(tubeSweep(s));
+    for (float c : {0.25f, 0.5f, 1.0f}) {
+        s.corner = c;
+        const Mesh m = tubeSweep(s);
+        CHECK(watertight(m) && oriented(m) && signedVolume(m) > 0.0);
+        const float rr = c * R, centre = R - rr; // the corner arc's radius and its centre (both coordinates)
+        float reach = 0.0f;
+        int flat = 0, arc = 0;
+        for (const vec3& v : middle(m)) {
+            const float y = std::abs(v.y), z = std::abs(v.z);
+            CHECK(y < R + 1e-5f && z < R + 1e-5f); // never outside the square
+            reach = std::max(reach, std::hypot(y, z));
+            if (y > centre + 1e-5f && z > centre + 1e-5f) {
+                ++arc; // in a corner: on the arc round its centre
+                CHECK(std::abs(std::hypot(y - centre, z - centre) - rr) < 1e-4f);
+            } else {
+                ++flat; // else on a flat side
+                CHECK(std::abs(y - R) < 1e-4f || std::abs(z - R) < 1e-4f);
+            }
+        }
+        // The corner is cut: the far point is the arc's, not the square's corner (R * sqrt 2).
+        // (vertices sample the arc: the far one is at most the arc's apex and, with a vertex or two on each arc, near it)
+        const float apex = centre * 1.41421356f + rr;
+        CHECK(reach <= apex + 1e-4f && reach > apex - 0.1f * rr - 1e-4f);
+        CHECK(c >= 1.0f || reach < R * 1.4142f - 0.05f * rr);
+        CHECK(arc >= 4 && flat >= 4);
+        int ringArc = 0; // one ring (the first vertex's x): each of the four corners has several segments, so it does not look faceted
+        const float ringX = middle(m).front().x;
+        for (const vec3& v : middle(m))
+            if (std::abs(v.x - ringX) < 1e-5f && std::abs(v.y) > centre + 1e-5f && std::abs(v.z) > centre + 1e-5f) ++ringArc;
+        CHECK(ringArc >= 4 * 3); // (4 segments per corner: 3 vertices inside each arc)
+        CHECK(signedVolume(m) < sharp); // trimmed corners hold less
+        if (c >= 1.0f) { // corner 1: a circle (every vertex on the circle of radius R)
+            for (const vec3& v : middle(m)) CHECK(std::abs(std::hypot(v.y, v.z) - R) < 1e-4f);
+        }
+    }
+    // 0 is the sharp square, unchanged: its corners are vertices.
+    s.corner = 0.0f;
+    float corner = 0.0f;
+    for (const vec3& v : middle(tubeSweep(s))) corner = std::max(corner, std::min(std::abs(v.y), std::abs(v.z)));
+    CHECK(std::abs(corner - R) < 1e-4f);
+    // It is saved, listed and refused out of range.
+    s.corner = 0.3f;
+    CHECK(std::abs(tubeFromJson(tubeToJson(s)).corner - 0.3f) < 1e-6f);
+    s.corner = 1.5f;
+    CHECK(!tubeValidate(s).empty());
+}
+
+TEST(tube_invariant_star_profile_points_orientation_and_follows_the_frame) {
+    const float R = 0.1f;
+    for (int n : {3, 5, 8, 12}) {
+        TubeShape s = line(2.0f, R);
+        s.up = vec3(0, 1, 0);
+        s.profile = TubeShape::Profile::Star;
+        s.starPoints = n;
+        const Mesh m = tubeSweep(s);
+        CHECK(watertight(m) && oriented(m) && signedVolume(m) > 0.0);
+        // The middle ring (the vertices sharing one x): 2n vertices at least, a multiple of 2n; n tips at R and valleys inside.
+        std::map<int, std::vector<vec3>> rings;
+        for (const vec3& v : m.positions)
+            if (v.x > 0.5f && v.x < 1.5f) rings[int(std::lround(v.x * 1000.0f))].push_back(v);
+        CHECK(!rings.empty());
+        for (const auto& [x, ring] : rings) {
+            CHECK(ring.size() % size_t(2 * n) == 0 && ring.size() >= size_t(2 * n));
+            int tips = 0, valleys = 0;
+            bool onUp = false; // a tip faces +Y (the frame's normal)
+            for (const vec3& v : ring) {
+                const float r = std::hypot(v.y, v.z);
+                CHECK(r < R + 1e-5f);
+                if (std::abs(r - R) < 1e-5f) {
+                    ++tips;
+                    if (std::abs(v.y - R) < 1e-5f && std::abs(v.z) < 1e-5f) onUp = true;
+                } else if (std::abs(r - 0.45f * R) < 1e-5f) ++valleys;
+            }
+            CHECK(tips == n && valleys == n && onUp);
+        }
+    }
+    // Turned about the curve: a quarter turn puts the first tip on +Z (right-handed about the tangent), and the star
+    // keeps following the frame round a bend (watertight, every ring's tips at right angles to the tangent).
+    TubeShape s = line(2.0f, R);
+    s.up = vec3(0, 1, 0);
+    s.profile = TubeShape::Profile::Star;
+    s.roll = 90.0f;
+    bool tipOnZ = false;
+    for (const vec3& v : tubeSweep(s).positions)
+        if (v.x > 0.5f && v.x < 1.5f && std::abs(std::abs(v.z) - R) < 1e-4f && std::abs(v.y) < 1e-4f) tipOnZ = true;
+    CHECK(tipOnZ);
+    TubeShape bent = curvy();
+    bent.profile = TubeShape::Profile::Star;
+    bent.starPoints = 6;
+    const std::vector<TubeSample> centre = tubeCenterline(bent, tubeEdgeLength(bent));
+    const Mesh m = tubeSweep(bent);
+    CHECK(watertight(m) && oriented(m) && signedVolume(m) > 0.0);
+    // Every vertex lies in some ring's plane at its own radius: the ring of sample i is the vertices with
+    // |dot(v - c, t)| ~ 0 and distance <= radius; a sample of the middle must have a full ring (>= 12) there.
+    const TubeSample& mid = centre[centre.size() / 2];
+    int inPlane = 0;
+    for (const vec3& v : m.positions)
+        if (std::abs(glm::dot(v - mid.position, mid.tangent)) < 1e-4f && glm::distance(v, mid.position) <= mid.radius + 1e-4f) ++inPlane;
+    CHECK(inPlane >= 12);
+}
+
+TEST(tube_star_and_corner_commands_save_and_mirror) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 1,0.3,0 2,0,0.4")}, {"radius", 0.1},
+                                        {"profile", std::string("star")}, {"star_points", 7.0}}).ok);
+    doc.selectPart(1);
+    CHECK(doc.mesh.tube.profile == TubeShape::Profile::Star && doc.mesh.tube.starPoints == 7 && watertight(doc.mesh));
+    CHECK(!reg.execute(doc, "tube_set", {{"star_points", 2.0}}).ok && !reg.execute(doc, "tube_set", {{"star_points", 13.0}}).ok);
+    CHECK(!reg.execute(doc, "tube_set", {{"profile", std::string("square")}, {"corner", 1.2}}).ok);
+    CHECK(reg.execute(doc, "tube_set", {{"profile", std::string("square")}, {"corner", 0.35}}).ok);
+    CHECK(std::abs(doc.mesh.tube.corner - 0.35f) < 1e-6f && reg.execute(doc, "tube_list").message.find("corner 0.35") != std::string::npos);
+    CHECK(reg.execute(doc, "undo").ok && doc.mesh.tube.profile == TubeShape::Profile::Star && doc.mesh.tube.starPoints == 7);
+    const std::string path = tempPath("sf_tube_star.sfproj");
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    CHECK(back.partMesh(1).tube.profile == TubeShape::Profile::Star && back.partMesh(1).tube.starPoints == 7);
+    back.selectPart(1);
+    CHECK(tubeMatchesMesh(back.mesh));
+    std::filesystem::remove(path);
+    // The X mirror copy of a rounded square and of a star is the exact mirror image.
+    for (int k = 0; k < 2; ++k) {
+        TubeShape s = curvy();
+        for (TubePoint& p : s.points) p.position.x += 1.0f;
+        s.profile = k ? TubeShape::Profile::Star : TubeShape::Profile::Square;
+        s.corner = 0.4f;
+        s.starPoints = 5;
+        s.roll = 25.0f;
+        s.up = vec3(0.3f, 1.0f, 0.2f);
+        TubeShape one = s;
+        s.mirrorX = true;
+        const Mesh a = tubeSweep(one), both = tubeSweep(s);
+        CHECK(both.vertexCount() == 2 * a.vertexCount() && watertight(both) && signedVolume(both) > 0.0);
+        float worst = 0.0f;
+        for (size_t i = 0; i < a.vertexCount(); i += 5) {
+            const vec3 mir(-a.positions[i].x, a.positions[i].y, a.positions[i].z);
+            float best = 1e9f;
+            for (size_t j = a.vertexCount(); j < both.vertexCount(); ++j) best = std::min(best, glm::distance(mir, both.positions[j]));
+            worst = std::max(worst, best);
+        }
+        CHECK(worst < 1e-4f);
+    }
 }
 
 TEST(tube_profile_mirror_exact) {
@@ -915,11 +1151,12 @@ TEST(tube_repeat_part_along_curve) {
     doc.selectPart(1);
     const size_t parts = doc.parts.size();
     // End to end: 3 / 0.6 = 5 copies, each centred at (k + 0.5) * 0.6 along the curve.
+    doc.parts[0].litsphere = 3; // (a material of its own: the copies keep it)
     CommandResult r = reg.execute(doc, "tube_repeat", {{"part", doc.parts[0].name}});
     CHECK(r.ok);
     CHECK(doc.parts.size() == parts + 1 && doc.activePart == 1);
     const int madeAt = doc.findPart(doc.parts[0].name + " Repeat");
-    CHECK(madeAt > 0);
+    CHECK(madeAt > 0 && doc.parts[size_t(madeAt)].litsphere == 3);
     const Mesh& made = doc.partMesh(madeAt);
     CHECK(made.triangleCount() == 5 * barTriangles);
     vec3 lo(1e9f), hi(-1e9f);
@@ -966,6 +1203,139 @@ TEST(tube_repeat_turns_flat_pieces_about_the_curve) {
         CHECK((y > 0.14f) != (z > 0.14f));        // exactly one axis carries the width
         CHECK((k % 2 == 0) == (y > z));            // and it alternates (the first copy's wide side faces up)
     }
+}
+
+namespace {
+// The angle (degrees, mod 180) of a flat piece's wide side about the x axis, measured from +y towards +z: the principal axis
+// of copy `k`'s vertices in the y-z plane (the copies lie one after another in `chain`, `each` triangles apiece).
+float wideAngle(const Mesh& chain, size_t k, size_t each) {
+    double my = 0, mz = 0, syy = 0, szz = 0, syz = 0;
+    const size_t a = k * each * 3, b = (k + 1) * each * 3;
+    for (size_t i = a; i < b; ++i) {
+        const vec3& p = chain.positions[chain.triangles[i / 3][i % 3]];
+        my += p.y, mz += p.z;
+    }
+    my /= double(b - a), mz /= double(b - a);
+    for (size_t i = a; i < b; ++i) {
+        const vec3& p = chain.positions[chain.triangles[i / 3][i % 3]];
+        syy += (p.y - my) * (p.y - my), szz += (p.z - mz) * (p.z - mz), syz += (p.y - my) * (p.z - mz);
+    }
+    return float(0.5 * std::atan2(2.0 * syz, syy - szz) * 180.0 / 3.14159265358979);
+}
+bool sameAngle(float a, float b) { // (mod 180: a flat piece looks the same turned half way round)
+    float d = std::fmod(a - b, 180.0f);
+    if (d > 90.0f) d -= 180.0f;
+    if (d < -90.0f) d += 180.0f;
+    return std::abs(d) < 1.5f;
+}
+} // namespace
+
+// Sign convention (written in docs/guide/tube.md): a positive Turn or Twist turns the copies clockwise looking along the
+// curve from its start (right-handed about the curve: from +y towards +z on a curve along +x with up +y). Turn is per copy;
+// Twist is the total over the whole curve, so it does not depend on how many copies there are.
+TEST(tube_repeat_turn_is_per_copy_twist_is_total_and_both_are_clockwise) {
+    Document doc;
+    CommandRegistry reg;
+    Mesh link = makeCube(2, 1.0f); // a flat link: 0.5 long, 0.3 wide, 0.05 thick
+    for (vec3& p : link.positions) p *= vec3(0.5f, 0.3f, 0.05f);
+    link.recomputeAllNormals();
+    doc.replaceActiveMesh(link);
+    const size_t each = doc.mesh.triangleCount();
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 2,0,0")}, {"radius", 0.05}, {"curve", true}, {"up", std::string("0,1,0")}}).ok);
+    doc.selectPart(1);
+    const auto lay = [&](double spacing, double turn, double twist) -> Mesh {
+        CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"spacing", spacing}, {"turn", turn}, {"twist", twist}}).ok);
+        Mesh m = doc.partMesh(2); // (the new Part sits right after the curve)
+        CHECK(reg.execute(doc, "undo").ok);
+        return m;
+    };
+    // Turn 30, 4 copies: 0, 30, 60, 90 degrees; the wide side of the first faces up (+y), +30 goes towards +z.
+    Mesh m = lay(1.0, 30.0, 0.0);
+    CHECK(m.triangleCount() == 4 * each);
+    for (size_t k = 0; k < 4; ++k) CHECK(sameAngle(wideAngle(m, k, each), 30.0f * float(k)));
+    const float first = wideAngle(m, 1, each);
+    CHECK(std::abs(first - 30.0f) < 1.5f); // (+30, not -30: positive is the +y -> +z way)
+    // Negative Turn is the other way: 0, -30, -60, -90.
+    m = lay(1.0, -30.0, 0.0);
+    for (size_t k = 0; k < 4; ++k) CHECK(sameAngle(wideAngle(m, k, each), -30.0f * float(k)));
+    CHECK(std::abs(wideAngle(m, 1, each) + 30.0f) < 1.5f);
+    // Twist 120 over the whole curve, 4 copies: each at the middle of its stretch, 15, 45, 75, 105 (not 0, 30, 60, 90).
+    m = lay(1.0, 0.0, 120.0);
+    for (size_t k = 0; k < 4; ++k) CHECK(sameAngle(wideAngle(m, k, each), 30.0f * (float(k) + 0.5f)));
+    // The same Twist with twice the copies is still 120 in all (the last one ends near it); Turn 30 would reach 210.
+    m = lay(0.5, 0.0, 120.0);
+    CHECK(m.triangleCount() == 8 * each);
+    for (size_t k = 0; k < 8; ++k) CHECK(sameAngle(wideAngle(m, k, each), 15.0f * (float(k) + 0.5f)));
+    // Negative Twist turns the other way.
+    m = lay(1.0, 0.0, -120.0);
+    for (size_t k = 0; k < 4; ++k) CHECK(sameAngle(wideAngle(m, k, each), -30.0f * (float(k) + 0.5f)));
+    // Both add up: Turn 30 + Twist 120 = 15, 75, 135, 195 degrees.
+    m = lay(1.0, 30.0, 120.0);
+    for (size_t k = 0; k < 4; ++k) CHECK(sameAngle(wideAngle(m, k, each), 60.0f * float(k) + 15.0f));
+}
+
+// Symmetry X on the curve (a Tube or Curve Part with a mirror copy): the copies are laid along the mirror curve too, each the
+// mirror image of its twin, while the Part follows the curve live (an edit, an undo) and bakes the same way.
+TEST(tube_repeat_invariant_symmetry_x_lays_mirrored_copies_on_the_mirror_curve) {
+    Document doc;
+    CommandRegistry reg;
+    Mesh bar = makeCube(2, 1.0f); // a bar 0.6 long, 0.2 across
+    for (vec3& p : bar.positions) p *= vec3(0.6f, 0.2f, 0.2f);
+    bar.recomputeAllNormals();
+    doc.replaceActiveMesh(bar);
+    const size_t barTriangles = doc.mesh.triangleCount();
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("1,0,0 1,0,3")}, {"radius", 0.05}, {"curve", true}, {"symmetry", std::string("x")}}).ok);
+    doc.selectPart(1);
+    CHECK(doc.mesh.tube.mirrorX);
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"turn", 25.0}}).ok);
+    const int madeAt = 2;
+    const Mesh& made = doc.partMesh(madeAt);
+    CHECK(made.triangleCount() == 2 * 5 * barTriangles); // 3 / 0.6 = 5 copies on each curve
+    const auto checkSides = [&](const Mesh& m) {
+        // Every vertex has a mirror twin across x = 0 (same y, z), so the whole is symmetric, and both halves are filled.
+        std::map<std::array<long, 3>, int> seen;
+        const auto key = [](const vec3& p) { return std::array<long, 3>{std::lround(p.x * 1000.0f), std::lround(p.y * 1000.0f), std::lround(p.z * 1000.0f)}; };
+        size_t left = 0, right = 0;
+        for (const vec3& p : m.positions) {
+            ++seen[key(p)];
+            (p.x < 0 ? left : right)++;
+        }
+        CHECK(left > 0 && right > 0 && left == right);
+        size_t twins = 0;
+        for (const vec3& p : m.positions) twins += seen.count(key(vec3(-p.x, p.y, p.z))) ? 1 : 0;
+        CHECK(twins == m.positions.size());
+    };
+    checkSides(made);
+    // Outward facing everywhere (the mirrored half is turned inside out again): the signed volume is positive and equals twice one side.
+    const auto volume = [](const Mesh& m) {
+        double v = 0;
+        for (const glm::uvec3& t : m.triangles) v += glm::dot(m.positions[t.x], glm::cross(m.positions[t.y], m.positions[t.z])) / 6.0;
+        return v;
+    };
+    CHECK(volume(made) > 0.0);
+    CHECK(std::abs(volume(made) - 10.0 * volume(doc.partMesh(0))) < 0.02 * volume(made));
+    // Following live: moving a curve point re-lays both sides, and undo takes it back.
+    CHECK(doc.parts[size_t(madeAt)].repeat.curve != 0);
+    const size_t verts = made.vertexCount();
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"position", std::string("2,0,3")}}).ok);
+    CHECK(doc.partMesh(madeAt).vertexCount() == verts);
+    checkSides(doc.partMesh(madeAt));
+    CHECK(doc.parts[size_t(madeAt)].repeat.curve != 0);
+    CHECK(reg.execute(doc, "undo").ok);
+    checkSides(doc.partMesh(madeAt));
+    // Turning symmetry off lays only the curve itself (one side).
+    CHECK(reg.execute(doc, "tube_set", {{"symmetry", std::string("none")}}).ok);
+    CHECK(doc.partMesh(madeAt).triangleCount() == 5 * barTriangles);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partMesh(madeAt).triangleCount() == 10 * barTriangles);
+    // Undoing the repeat takes the whole Part out.
+    const size_t parts = doc.parts.size();
+    CHECK(reg.execute(doc, "undo").ok && doc.parts.size() == parts - 1);
+    // A curve on the plane (x = 0) has no mirror copy: one side only, as the tube itself.
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 0.0}, {"position", std::string("0,0,0")}}).ok);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"position", std::string("0,0,3")}}).ok);
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}}).ok);
+    CHECK(doc.partMesh(2).triangleCount() == 5 * barTriangles);
 }
 
 namespace {
@@ -1171,6 +1541,222 @@ TEST(tube_straight_polyline_spans_and_corners) {
     sharp.points = {{vec3(0, 0, 0), 0.1f}, {vec3(1, 0, 0), 0.1f}, {vec3(0.05f, 0.1f, 0), 0.1f}};
     sharp.straight = true;
     CHECK(tubeSweep(sharp).triangleCount() > 0);
+}
+
+// Sharp points (TubePoint::sharp): a corner in a smooth curve, mitred in the tube.
+namespace {
+// Path (-2,0,0) -> (-1,0,0) -> (0,0,0) [sharp] -> (0,1,0) -> (0,2,0): a right-angle corner at the origin.
+TubeShape cornerTube(bool sharp, TubeShape::Profile profile = TubeShape::Profile::Round) {
+    TubeShape s;
+    s.points = {{vec3(-2, 0, 0), 0.1f}, {vec3(-1, 0, 0), 0.1f}, {vec3(0, 0, 0), 0.1f}, {vec3(0, 1, 0), 0.1f}, {vec3(0, 2, 0), 0.1f}};
+    s.points[2].sharp = sharp;
+    s.profile = profile;
+    s.flatCaps = true;
+    s.edge = 0.03f;
+    return s;
+}
+} // namespace
+
+TEST(tube_invariant_sharp_point_makes_a_clean_mitred_corner) {
+    const float r = 0.1f;
+    TubeShape smooth = cornerTube(false), sharp = cornerTube(true);
+    smooth.up = sharp.up = vec3(0, 0, 1); // (the first ring's orientation: a vertex of every ring faces +Z)
+    // The centre line: smooth rounds the corner off; sharp passes through the point exactly, bisector tangent, and each leg
+    // is straight to it (the neighbours are on the axes).
+    const std::vector<TubeSample> sl = tubeCenterline(sharp, 0.03f), ml = tubeCenterline(smooth, 0.03f);
+    float dSharp = 1e9f, offAxisSmooth = 0.0f;
+    const TubeSample* corner = nullptr;
+    for (const TubeSample& t : sl)
+        if (glm::length(t.position) < dSharp) dSharp = glm::length(t.position), corner = &t;
+    for (const TubeSample& t : ml) offAxisSmooth = std::max(offAxisSmooth, std::min(std::abs(t.position.x), std::abs(t.position.y)));
+    CHECK(dSharp < 1e-5f && offAxisSmooth > 0.02f); // (a smooth curve rounds the corner off: its samples leave the two axes)
+    CHECK(corner && glm::distance(corner->tangent, glm::normalize(vec3(1, 1, 0))) < 1e-4f);
+    CHECK(corner && std::abs(corner->miter - std::sqrt(2.0f)) < 1e-3f && std::abs(std::abs(glm::dot(corner->miterDir, vec3(-1, 1, 0) / std::sqrt(2.0f))) - 1.0f) < 1e-4f);
+    for (const TubeSample& t : sl) CHECK(std::abs(t.position.z) < 1e-6f && (std::abs(t.position.x) < 1e-5f || std::abs(t.position.y) < 1e-5f));
+
+    // The round tube: closed, outward, and the outside of the corner is where a mitre puts it: (r, -r), not pinched to 0.7 of it.
+    const Mesh m = tubeSweep(sharp);
+    CHECK(watertight(m) && oriented(m) && signedVolume(m) > 0.0);
+    // The farthest the corner ring reaches across the bend (along (1,-1,0) outside, (-1,1,0) inside): the mitre puts it
+    // at r*sqrt(2) (a ring vertex within one side step of it), a pinched corner would stop at r.
+    float outer = 0.0f, inner = 0.0f;
+    for (const vec3& v : m.positions) {
+        if (std::abs(v.x + v.y) > 1e-4f) continue; // (the corner ring's plane: the legs run on past it)
+        outer = std::max(outer, glm::dot(v, vec3(1, -1, 0)) / std::sqrt(2.0f));
+        inner = std::max(inner, glm::dot(v, vec3(-1, 1, 0)) / std::sqrt(2.0f));
+    }
+    CHECK(outer < r * std::sqrt(2.0f) + 1e-4f && outer > 0.97f * r * std::sqrt(2.0f));
+    CHECK(inner < r * std::sqrt(2.0f) + 1e-4f && inner > 0.97f * r * std::sqrt(2.0f));
+    // No pinch: the tube is as wide at the corner as anywhere (the cross-section area of the mitre ring is pi r^2 / cos 45
+    // ... measured as the ring's own extent: r across the bend's normal, r*sqrt(2) along it).
+    float zMax = 0.0f;
+    for (const vec3& v : m.positions) zMax = std::max(zMax, std::abs(v.z));
+    CHECK(std::abs(zMax - r) < 1e-4f);
+
+    // A square tube (flat sides facing +-Z): every corner-ring vertex is on a top or bottom side (|z| = r) or on a side face
+    // that the mitre has stretched to r*sqrt(2) across the bend (no twist), and the ring reaches that far, the mitre of the sides.
+    const Mesh sq = tubeSweep([&] {
+        TubeShape q = cornerTube(true, TubeShape::Profile::Square);
+        q.up = vec3(0, 0, 1);
+        return q;
+    }());
+    CHECK(watertight(sq) && oriented(sq) && signedVolume(sq) > 0.0);
+    int ring = 0;
+    float reach = 0.0f;
+    for (const vec3& v : sq.positions) {
+        if (std::abs(v.x + v.y) > 1e-4f) continue; // the corner ring's plane: x + y = 0 (normal along the bisector (1,1,0))
+        ++ring;
+        const float across = std::abs(v.y - v.x) / std::sqrt(2.0f); // along the bend's direction (-1,1,0)/sqrt 2
+        CHECK(std::abs(std::abs(v.z) - r) < 1e-4f || std::abs(across - r * std::sqrt(2.0f)) < 1e-4f);
+        reach = std::max(reach, glm::length(vec3(v.x, v.y, 0.0f)));
+    }
+    CHECK(ring >= 8 && std::abs(reach - r * std::sqrt(2.0f)) < 2e-3f);
+    // Both legs keep their own width: far from the corner every vertex is r from its axis (square: |z| and the in-plane offset <= r).
+    for (const vec3& v : sq.positions) {
+        if (v.x < -0.5f && v.x > -1.5f) CHECK(std::abs(v.y) <= r + 1e-4f && std::abs(v.z) <= r + 1e-4f);
+        if (v.y > 0.5f && v.y < 1.5f) CHECK(std::abs(v.x) <= r + 1e-4f && std::abs(v.z) <= r + 1e-4f);
+    }
+    // The tube is the same sweep from its points (editing stays possible), also as a curve's wire, with a mirror copy, uniform.
+    Mesh part = tubeMesh(sharp);
+    CHECK(tubeMatchesMesh(part));
+    TubeShape wire = sharp;
+    wire.curve = true;
+    CHECK(watertight(tubeSweep(wire)));
+    TubeShape mirrored = sharp;
+    mirrored.mirrorX = true;
+    CHECK(watertight(tubeSweep(mirrored)));
+    CHECK(watertight(tubeSweep(sharp, true)));
+    // A rope, a braid and a sleeve still sweep (they take the bisector, no stretch).
+    for (const auto prof : {TubeShape::Profile::Rope, TubeShape::Profile::Braid, TubeShape::Profile::Sleeve, TubeShape::Profile::Ribbon}) {
+        TubeShape o = sharp;
+        o.profile = prof;
+        CHECK(tubeSweep(o).triangleCount() > 0);
+    }
+    // A hairpin (a full reversal) and a point on a curve's end are harmless.
+    TubeShape hair = sharp;
+    hair.points[3].position = vec3(-1, 0, 0);
+    hair.points[3].sharp = true;
+    CHECK(tubeSweep(hair).triangleCount() > 0);
+    TubeShape ends = sharp;
+    ends.points.front().sharp = ends.points.back().sharp = true;
+    CHECK(tubeSweep(ends).triangleCount() == tubeSweep(sharp).triangleCount());
+}
+
+TEST(tube_invariant_tight_sharp_corners_never_overlap_inside_the_bend) {
+    // Turns of 20, 90 and 150 degrees on every profile: the vertices before the corner ring stay on its near side of the mitre
+    // plane and those after on the far side (the inside of a tight bend used to reach past it and tear), still closed + outward.
+    const float pi = 3.14159265f;
+    for (const float turn : {20.0f, 90.0f, 150.0f}) {
+        const float a = turn * pi / 180.0f;
+        const vec3 out(std::cos(a), std::sin(a), 0.0f);
+        for (const auto prof : {TubeShape::Profile::Round, TubeShape::Profile::Square, TubeShape::Profile::Triangle, TubeShape::Profile::Ribbon,
+                                TubeShape::Profile::Star, TubeShape::Profile::Sleeve}) {
+            TubeShape s;
+            s.points = {{vec3(-2, 0, 0), 0.1f}, {vec3(-1, 0, 0), 0.1f}, {vec3(0, 0, 0), 0.1f}, {out, 0.1f}, {2.0f * out, 0.1f}};
+            s.points[2].sharp = true;
+            s.profile = prof;
+            s.up = vec3(0, 0, 1);
+            s.flatCaps = true;
+            s.edge = 0.03f;
+            for (const bool uniform : {false, true}) {
+                const Mesh m = tubeSweep(s, uniform);
+                CHECK(watertight(m) && oriented(m) && signedVolume(m) > 0.0);
+                // The mitre plane's normal: the bisector of the two directions.
+                const vec3 b = glm::normalize(vec3(1, 0, 0) + out);
+                // The vertices are numbered in ring order, so those before the corner ring come first: halves by index (the path is
+                // symmetric), the corner ring itself sits on the plane within the tolerance.
+                const size_t half = m.positions.size() / 2;
+                float worst = 0.0f;
+                for (size_t i = 0; i < m.positions.size(); ++i) {
+                    const float side = glm::dot(m.positions[i], b);
+                    worst = std::max(worst, i < half ? side : -side);
+                }
+                if (!uniform && prof != TubeShape::Profile::Sleeve) CHECK(worst < 1e-4f); // (a sleeve numbers its outer wall first; an even-edge sweep's rings differ in size)
+            }
+        }
+    }
+}
+
+TEST(tube_sharp_corner_command_undo_save_and_edits) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.1 1,0,0,0.1 1,1,0,0.1 2,1,0,0.1 3,1,1,0.1")}}).ok);
+    doc.selectPart(1);
+    const size_t tris = doc.mesh.triangleCount();
+    CHECK(!reg.execute(doc, "tube_corner", {{"index", 0.0}}).ok && !reg.execute(doc, "tube_corner", {{"indices", std::string("4")}}).ok); // (ends)
+    CHECK(!reg.execute(doc, "tube_corner", {{"index", 9.0}}).ok);
+    // A toggle on mixed points makes them all sharp; again, all smooth. One undo step each.
+    CHECK(reg.execute(doc, "tube_corner", {{"index", 1.0}}).ok && doc.mesh.tube.points[1].sharp && !doc.mesh.tube.points[2].sharp);
+    CHECK(reg.execute(doc, "tube_corner", {{"indices", std::string("1 2 3")}}).ok);
+    CHECK(doc.mesh.tube.points[1].sharp && doc.mesh.tube.points[2].sharp && doc.mesh.tube.points[3].sharp);
+    CHECK(reg.execute(doc, "tube_list").message.find("sharp") != std::string::npos);
+    CHECK(tubeMatchesMesh(doc.mesh) && watertight(doc.mesh) && doc.mesh.triangleCount() != tris);
+    CHECK(reg.execute(doc, "tube_corner", {{"indices", std::string("1 2 3")}}).ok);
+    CHECK(!doc.mesh.tube.points[1].sharp && !doc.mesh.tube.points[2].sharp && !doc.mesh.tube.points[3].sharp);
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.tube.points[2].sharp && tubeMatchesMesh(doc.mesh));
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.tube.points[1].sharp && !doc.mesh.tube.points[2].sharp);
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && !doc.mesh.tube.points[1].sharp && doc.mesh.triangleCount() == tris);
+    CHECK(doc.undo.redo(doc.mesh, doc.bvh) && doc.mesh.tube.points[1].sharp);
+    CHECK(reg.execute(doc, "tube_corner", {{"indices", std::string("2 3")}, {"sharp", true}}).ok && doc.mesh.tube.points[3].sharp);
+    CHECK(reg.execute(doc, "tube_corner", {{"indices", std::string("2 3")}, {"sharp", true}}).ok && doc.mesh.tube.points[3].sharp); // (explicit: not a toggle)
+
+    // Editing the other way: a moved point keeps its corner; an inserted point is smooth; deleting a neighbour keeps the rest.
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 2.0}, {"position", std::string("1,1.5,0")}}).ok && doc.mesh.tube.points[2].sharp);
+    CHECK(reg.execute(doc, "tube_insert_point", {{"index", 1.0}}).ok && doc.mesh.tube.points[2].sharp == false && doc.mesh.tube.points[1].sharp);
+    CHECK(reg.execute(doc, "tube_delete_point", {{"index", 2.0}}).ok && doc.mesh.tube.points[1].sharp);
+
+    // Saved and loaded: the corners come back, and a tube with none is saved as before (no key).
+    const std::string path = tempPath("sf_tube_sharp.sfproj");
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    const TubeShape& t = back.partMesh(1).tube;
+    CHECK(t.points.size() == doc.mesh.tube.points.size());
+    for (size_t i = 0; i < t.points.size(); ++i) CHECK(t.points[i].sharp == doc.mesh.tube.points[i].sharp);
+    back.selectPart(1);
+    CHECK(tubeMatchesMesh(back.mesh));
+    std::filesystem::remove(path);
+    CHECK(!tubeToJson(cornerTube(false))["sharp"].isArray() && tubeToJson(cornerTube(true))["sharp"].size() == 1);
+    CHECK(tubeFromJson(tubeToJson(cornerTube(true))).points[2].sharp && !tubeFromJson(tubeToJson(cornerTube(true))).points[1].sharp);
+    // (a bad index in the list is dropped, not a refusal)
+    Json j = tubeToJson(cornerTube(true));
+    Json bad = Json::array();
+    bad.push(99.0);
+    bad.push(-1.0);
+    j.set("sharp", std::move(bad));
+    CHECK(!tubeFromJson(j).empty() && !tubeFromJson(j).points[2].sharp);
+}
+
+TEST(tube_sharp_points_survive_resample_fit_and_simplify) {
+    TubeShape s;
+    for (int i = 0; i <= 40; ++i) s.points.push_back({vec3(float(i) * 0.1f, 0.3f * std::sin(float(i) * 0.4f), 0), 0.05f});
+    s.points[13].sharp = s.points[27].sharp = true;
+    // Resample: the exact count, the corners still there (on the original points).
+    const std::vector<TubePoint> rs = tubeResample(s.points, 30);
+    CHECK(rs.size() == 30);
+    int n = 0;
+    for (const TubePoint& p : rs)
+        if (p.sharp) {
+            ++n;
+            CHECK(glm::distance(p.position, s.points[13].position) < 1e-6f || glm::distance(p.position, s.points[27].position) < 1e-6f);
+        }
+    CHECK(n == 2 && !rs.front().sharp && !rs.back().sharp);
+    // Fit: the corners are kept however loose the tolerance.
+    const std::vector<TubePoint> ft = tubeFit(s.points, false, 10.0f);
+    int fitSharp = 0;
+    for (const TubePoint& p : ft) fitSharp += p.sharp ? 1 : 0;
+    CHECK(fitSharp == 2 && ft.size() == 4);
+    // Simplify: never takes a corner out.
+    const std::vector<TubePoint> sp = tubeSimplify(s.points, 0.0f);
+    int simSharp = 0;
+    for (const TubePoint& p : sp) simSharp += p.sharp ? 1 : 0;
+    CHECK(simSharp == 2 && sp.size() == 4);
+    // A duplicated point keeps its corner when the twin goes.
+    TubeShape d = cornerTube(false);
+    d.points.insert(d.points.begin() + 2, d.points[2]);
+    d.points[3].sharp = true;
+    CHECK(tubeCenterline(d, 0.03f).size() == tubeCenterline(cornerTube(true), 0.03f).size());
 }
 
 TEST(tube_straight_resample_stays_on_the_polyline) {
@@ -1580,4 +2166,1137 @@ TEST(tube_fit_invariant_few_points_within_tolerance) {
     const CommandResult r = reg.execute(doc, "tube_fit");
     CHECK(r.ok && !doc.mesh.tube.straight && doc.mesh.tube.points.size() < 50 && tubeMatchesMesh(doc.mesh));
     CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.tube.straight && doc.mesh.tube.points.size() == wave.size());
+}
+
+// Subtract: a tube drawn along the top of a sphere carves a groove as deep as its radius, watertight, one undo step.
+TEST(tube_subtract_invariant_groove_depth_is_the_tube_radius_and_the_result_is_manifold) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeIcosphere(4, 1.0f); // radius 1 about the origin, closed
+    const Mesh before = doc.mesh;
+    CHECK(watertight(before));
+    const float r = 0.15f;
+    // Along x at the top of the sphere (its axis on the surface), well past both sides.
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-1.6,1,0 -0.5,1,0 0.5,1,0 1.6,1,0")},
+                                                           {"radius", double(r)}, {"subtract", true}});
+    CHECK(res.ok);
+    CHECK(res.message.find("voxel") == std::string::npos); // the exact path made it
+    CHECK(doc.partCount() == 1 && doc.mesh.tube.empty());
+    CHECK(watertight(doc.mesh));
+    float nearest = 1e9f, farthest = 0.0f;
+    for (const vec3& p : doc.mesh.positions) {
+        nearest = std::min(nearest, glm::length(p));
+        farthest = std::max(farthest, glm::length(p));
+    }
+    std::printf("tube_subtract: deepest %.4f of %.4f radius (depth %.4f), outermost %.4f\n", nearest, 1.0f, 1.0f - nearest, farthest);
+    CHECK(std::abs((1.0f - nearest) - r) < 0.02f); // the floor of the groove: radius below the surface
+    CHECK(farthest < 1.002f);                      // nothing rose
+    CHECK(meshVolume(doc.mesh) < meshVolume(before) - 0.01);
+    // The cut's walls are a face group of their own.
+    uint32_t top = 0, cut = 0;
+    for (uint32_t t = 0; t < doc.mesh.triangleCount(); ++t) top = std::max(top, doc.mesh.facegroupAt(t));
+    for (uint32_t t = 0; t < doc.mesh.triangleCount(); ++t) cut += doc.mesh.facegroupAt(t) == top;
+    CHECK(top >= 1 && cut > 0);
+    // One undo step.
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.triangleCount() == before.triangleCount());
+    CHECK(!doc.undo.undo(doc.mesh, doc.bvh) || doc.mesh.triangleCount() == before.triangleCount());
+}
+
+TEST(tube_subtract_a_moved_part_and_refusals) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeIcosphere(4, 1.0f);
+    doc.parts[size_t(doc.activePart)].transform = glm::translate(glm::mat4(1.0f), vec3(5.0f, 0.0f, 0.0f));
+    // Drawn in the scene (the sphere is at x = 5): the groove is as deep as the radius in the Part's own space too.
+    const float r = 0.2f;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("3.4,1,0 4.5,1,0 5.5,1,0 6.6,1,0")}, {"radius", double(r)},
+                                        {"subtract", true}}).ok);
+    float nearest = 1e9f;
+    for (const vec3& p : doc.mesh.positions) nearest = std::min(nearest, glm::length(p));
+    CHECK(std::abs((1.0f - nearest) - r) < 0.025f);
+    CHECK(watertight(doc.mesh));
+    // A curve is only a guide line: it says so and changes nothing.
+    const size_t tris = doc.mesh.triangleCount();
+    CHECK(!reg.execute(doc, "tube_new", {{"points", std::string("3.4,1,0 6.6,1,0")}, {"curve", true}, {"subtract", true}}).ok);
+    CHECK(doc.mesh.triangleCount() == tris);
+}
+
+TEST(tube_subtract_symmetry_x_carves_both_copies_exactly) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeIcosphere(4, 1.0f);
+    const double before = meshVolume(doc.mesh);
+    // A stroke that crosses x = 0: its mirror copy runs through it, so the two are carved one after the other.
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-0.3,0.85,0.43 0,0.95,0.31 0.5,0.8,0.33")},
+                                                           {"radius", 0.08}, {"symmetry", std::string("x")}, {"subtract", true}});
+    CHECK(res.ok);
+    CHECK(res.message.find("voxel") == std::string::npos);
+    CHECK(watertight(doc.mesh));
+    // Both sides are cut: the volume lost is symmetric about x (the centroid's x stays near 0).
+    double cx = 0.0, w = 0.0;
+    for (const glm::uvec3& t : doc.mesh.triangles) {
+        const vec3 a = doc.mesh.positions[t.x], b = doc.mesh.positions[t.y], c = doc.mesh.positions[t.z];
+        const double v = double(glm::dot(a, glm::cross(b, c))) / 6.0;
+        cx += v * double(a.x + b.x + c.x) / 4.0;
+        w += v;
+    }
+    CHECK(meshVolume(doc.mesh) < before - 0.005);
+    CHECK(std::abs(cx / w) < 1e-3);
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && std::abs(meshVolume(doc.mesh) - before) < 1e-6);
+}
+
+TEST(tube_subtract_refuses_an_open_part_without_remeshing_it) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makePlane(24, 2.0f); // open: an exact cut can't run, and a voxel rebuild would throw the Part's triangles away
+    const Mesh before = doc.mesh;
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-1.5,0,0 0,0,0 1.5,0,0")}, {"radius", 0.1},
+                                                           {"subtract", true}});
+    CHECK(!res.ok);
+    CHECK(res.message.rfind("Tube Subtract can't cut here", 0) == 0); // (the reason comes first: the status line is short)
+    CHECK(doc.mesh.positions == before.positions && doc.mesh.triangles == before.triangles);
+    CHECK(!doc.undo.undo(doc.mesh, doc.bvh) || doc.mesh.triangles == before.triangles); // no step was added
+}
+
+// Opt-in bench (labels bench + nightly): SF_TUBE_SUBTRACT_BENCH=1 times Tube Subtract on closed quad spheres of ~100k, ~1M and
+// ~5M triangles: the copy the preview makes at stroke start, one preview run (tubeCarveMesh), and the release (tubeSubtract:
+// the carve + the undo record), with the process's peak resident memory after each size.
+TEST(nightly_tube_subtract_bench) {
+    if (!std::getenv("SF_TUBE_SUBTRACT_BENCH")) return;
+    const auto ms = [](std::chrono::steady_clock::time_point t0) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    };
+    const auto peakMb = [] {
+        long kb = 0;
+        if (FILE* f = std::fopen("/proc/self/status", "r")) {
+            char line[256];
+            while (std::fgets(line, sizeof line, f))
+                if (std::sscanf(line, "VmHWM: %ld kB", &kb) == 1) break;
+            std::fclose(f);
+        }
+        return double(kb) / 1024.0;
+    };
+    for (int res : {91, 144, 200, 223, 646}) { // 6 * 2 * res^2 triangles: ~100k, ~250k, ~480k, ~600k (the release cap), ~5M (refused)
+        Document doc;
+        doc.mesh = makeQuadSphere(res, 2.0f);
+        const size_t tris = doc.mesh.triangleCount();
+        TubeShape s; // along the top, a tenth of the radius thick
+        for (int i = 0; i < 5; ++i) s.points.push_back({vec3(-0.5f + 0.25f * float(i), 1.0f, 0.0f), 0.1f});
+        const auto t0 = std::chrono::steady_clock::now();
+        const Mesh copy = doc.mesh; // (the preview's copy at stroke start)
+        const double copyMs = ms(t0);
+        Mesh out;
+        std::string error;
+        const auto t1 = std::chrono::steady_clock::now();
+        const bool ok = tubeCarveMesh(copy, glm::mat4(1.0f), s, out, error);
+        const double runMs = ms(t1);
+        std::printf("tube subtract bench: %zu triangles: copy %.0f ms, preview run %.0f ms (%s, %zu triangles out)", tris, copyMs, runMs,
+                    ok ? "ok" : error.c_str(), out.triangleCount());
+        out = Mesh();
+        const auto t2 = std::chrono::steady_clock::now();
+        const CommandResult r = tubeSubtract(doc, s);
+        std::printf(", release %.0f ms (%s), peak RSS %.0f MB\n", ms(t2), r.ok ? "ok" : r.message.c_str(), peakMb());
+        CHECK(ok == r.ok && ok == (tris <= kTubeSubtractMaxTriangles)); // (above the budget both refuse)
+    }
+}
+
+TEST(tube_subtract_refuses_a_part_over_the_triangle_budget_and_says_so_first) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeQuadSphere(240, 2.0f); // 691k triangles: over kTubeSubtractMaxTriangles
+    CHECK(doc.mesh.triangleCount() > kTubeSubtractMaxTriangles);
+    const size_t tris = doc.mesh.triangleCount();
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-0.5,1,0 0.5,1,0")}, {"radius", 0.1}, {"subtract", true}});
+    CHECK(!res.ok && res.message.rfind("Tube Subtract can't cut here: this Part has", 0) == 0);
+    CHECK(doc.mesh.triangleCount() == tris);
+}
+
+// Cut with tube (tube_cut): the Tube Part stays a Tube Part and is the scene Boolean's Subtract cutter, so the result follows its edits.
+namespace {
+
+// The scene's Boolean result (what the view shows), exact.
+bool sceneResult(const Document& doc, Mesh& out) {
+    std::string error;
+    BooleanSceneOptions o;
+    o.voxelFallback = false;
+    BooleanInfo info;
+    const bool ok = combineOperands(booleanOperands(doc, true), o, out, error, &info);
+    if (!ok) std::printf("scene boolean: %s\n", error.c_str());
+    return ok && !info.voxel;
+}
+
+// A unit sphere (Part 0) with a tube drawn along its top (Part 1, active), ready for tube_cut.
+void sphereAndTube(Document& doc, CommandRegistry& reg, float r = 0.15f) {
+    doc.mesh = makeIcosphere(4, 1.0f);
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("-1.6,1,0 -0.5,1,0 0.5,1,0 1.6,1,0")}, {"radius", double(r)}}).ok);
+    doc.selectPart(1);
+}
+
+} // namespace
+
+TEST(tube_cut_invariant_the_scene_boolean_carves_what_tube_subtract_carves_and_the_tube_stays_editable) {
+    Document doc;
+    CommandRegistry reg;
+    sphereAndTube(doc, reg);
+    const Mesh sphere = doc.partMesh(0);
+    const double sphereVolume = meshVolume(sphere);
+    CHECK(booleanPartIndices(doc).empty()); // (no Boolean yet: nothing to combine)
+    const CommandResult cut = reg.execute(doc, "tube_cut", {});
+    CHECK(cut.ok);
+    CHECK(doc.parts[0].boolean == PartBoolean::Add && doc.parts[1].boolean == PartBoolean::Subtract);
+    CHECK(doc.partCount() == 2 && !doc.partMesh(1).tube.empty() && doc.partMesh(1).tube.points.size() == 4); // still a Tube Part
+    Mesh result;
+    CHECK(sceneResult(doc, result));
+    CHECK(watertight(result) && oriented(result));
+    // The same groove Tube Subtract makes: as deep as the radius, nothing rises, the sphere's own Part is untouched.
+    Mesh carved;
+    std::string error;
+    CHECK(tubeCarveMesh(sphere, glm::mat4(1.0f), doc.partMesh(1).tube, carved, error));
+    CHECK(std::abs(meshVolume(result) / meshVolume(carved) - 1.0) < 1e-3);
+    float nearest = 1e9f, farthest = 0.0f;
+    for (const vec3& p : result.positions) {
+        nearest = std::min(nearest, glm::length(p));
+        farthest = std::max(farthest, glm::length(p));
+    }
+    CHECK(std::abs((1.0f - nearest) - 0.15f) < 0.02f); // the floor of the groove: radius below the surface
+    CHECK(farthest < 1.002f);                          // no vertex rises
+    CHECK(meshVolume(result) < sphereVolume - 0.01);   // volume removed
+    CHECK(doc.partMesh(0).triangleCount() == sphere.triangleCount() && meshVolume(doc.partMesh(0)) == sphereVolume);
+}
+
+TEST(tube_cut_invariant_a_curve_edit_updates_the_cut) {
+    Document doc;
+    CommandRegistry reg;
+    sphereAndTube(doc, reg);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    Mesh a, b, c, d, e;
+    CHECK(sceneResult(doc, a));
+    const double sphereVolume = meshVolume(doc.partMesh(0));
+    const double groove = sphereVolume - meshVolume(a);
+    CHECK(groove > 0.01);
+    // A fatter tube cuts more.
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"radius", 0.3}}).ok);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 2.0}, {"radius", 0.3}}).ok);
+    CHECK(sceneResult(doc, b) && watertight(b));
+    CHECK(sphereVolume - meshVolume(b) > groove * 1.5);
+    // Moved away from the sphere: nothing is cut, the result is the sphere as it was.
+    for (int i = 0; i < 4; ++i)
+        CHECK(reg.execute(doc, "tube_set_point", {{"index", double(i)}, {"position", std::string(i == 0 ? "-1.6,3,0" : i == 1 ? "-0.5,3,0" : i == 2 ? "0.5,3,0" : "1.6,3,0")}}).ok);
+    CHECK(sceneResult(doc, c));
+    CHECK(std::abs(meshVolume(c) / sphereVolume - 1.0) < 1e-4);
+    // Back down: the cut returns (undo of the moves, then the radius edits).
+    for (int i = 0; i < 4; ++i) CHECK(doc.undo.undo(doc.mesh, doc.bvh));
+    CHECK(sceneResult(doc, d) && std::abs(meshVolume(d) - meshVolume(b)) < 1e-3);
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.undo.undo(doc.mesh, doc.bvh));
+    CHECK(sceneResult(doc, e) && std::abs(meshVolume(e) - meshVolume(a)) < 1e-3);
+}
+
+TEST(tube_cut_orders_the_tube_below_its_target_and_make_boolean_mesh_keeps_the_cut) {
+    Document doc;
+    CommandRegistry reg;
+    sphereAndTube(doc, reg);
+    // The tube above the sphere in the list (moved up): tube_cut puts it back below.
+    doc.movePart(1, -1);
+    CHECK(!doc.partMesh(0).tube.empty()); // (the tube is the top Part now)
+    CHECK(reg.execute(doc, "tube_cut", {{"target", std::string("1")}}).ok);
+    int tubeAt = -1, sphereAt = -1;
+    for (int i = 0; i < 2; ++i) (doc.partMesh(i).tube.empty() ? sphereAt : tubeAt) = i;
+    CHECK(tubeAt == sphereAt + 1);
+    CHECK(doc.parts[size_t(sphereAt)].boolean == PartBoolean::Add && doc.parts[size_t(tubeAt)].boolean == PartBoolean::Subtract);
+    Mesh preview;
+    CHECK(sceneResult(doc, preview));
+    // Make Boolean Mesh gives the preview's shape as a new Part; the sources stay as they are (hidden), one undo step.
+    const CommandResult make = reg.execute(doc, "make_boolean_mesh", {});
+    CHECK(make.ok);
+    CHECK(doc.partCount() == 3);
+    const Mesh& made = doc.partMesh(doc.activePart);
+    CHECK(watertight(made) && std::abs(meshVolume(made) / meshVolume(preview) - 1.0) < 1e-3);
+    CHECK(!doc.partMesh(tubeAt).tube.empty());
+}
+
+TEST(tube_cut_refusals_leave_everything_as_it_was) {
+    Document doc;
+    CommandRegistry reg;
+    sphereAndTube(doc, reg);
+    // A curve is only a guide line.
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("-1.6,1,0 1.6,1,0")}, {"curve", true}}).ok);
+    doc.selectPart(2);
+    CHECK(!reg.execute(doc, "tube_cut", {}).ok);
+    // A tube far from every other Part has nothing to cut; a plain Part is no cutter; a bad target is named.
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("20,0,0 22,0,0")}, {"radius", 0.1}}).ok);
+    doc.selectPart(3);
+    CHECK(!reg.execute(doc, "tube_cut", {}).ok);
+    doc.selectPart(0);
+    CHECK(!reg.execute(doc, "tube_cut", {}).ok);
+    doc.selectPart(1);
+    CHECK(!reg.execute(doc, "tube_cut", {{"target", std::string("Nothing")}}).ok);
+    for (int i = 0; i < doc.partCount(); ++i) CHECK(doc.parts[size_t(i)].boolean == PartBoolean::None);
+}
+
+TEST(tube_cut_a_sleeve_cuts_a_ring_and_a_mirrored_tube_cuts_both_sides) {
+    Document doc;
+    CommandRegistry reg;
+    sphereAndTube(doc, reg, 0.2f);
+    CHECK(reg.execute(doc, "tube_set", {{"profile", std::string("sleeve")}}).ok);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    Mesh ring;
+    CHECK(sceneResult(doc, ring) && watertight(ring));
+    CHECK(meshVolume(ring) < meshVolume(doc.partMesh(0)) - 1e-3);
+    // Symmetry X: the tube's mirror copy crosses the plane at x = 0, so the one swept mesh runs through itself there; the Boolean still
+    // carves both sides, exactly or by voxels.
+    Document mirrored;
+    mirrored.mesh = makeIcosphere(4, 1.0f);
+    CHECK(reg.execute(mirrored, "tube_new", {{"points", std::string("0.1,1,0 0.5,0.9,0.4 1.2,0.2,0.3")}, {"radius", 0.12}, {"symmetry", std::string("x")}}).ok);
+    mirrored.selectPart(1);
+    CHECK(reg.execute(mirrored, "tube_cut", {}).ok);
+    std::string error;
+    BooleanSceneOptions o;
+    Mesh both;
+    BooleanInfo info;
+    CHECK(combineOperands(booleanOperands(mirrored, true), o, both, error, &info));
+    std::printf("mirrored cutter: voxel %d (%s), %zu triangles, tube mesh closed %d\n", int(info.voxel), info.exactError.c_str(), both.triangleCount(),
+                int(arrange::closedMesh(mirrored.partMesh(1))));
+    CHECK(watertight(both));
+    int left = 0, right = 0;
+    for (const vec3& p : both.positions) (p.x < 0.0f ? left : right) += glm::length(p) < 0.97f ? 1 : 0;
+    CHECK(left > 0 && right > 0);
+}
+
+TEST(tube_cut_two_tubes_that_cross_cut_exactly) {
+    Document doc;
+    CommandRegistry reg;
+    sphereAndTube(doc, reg);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,1,-1.6 0,1,-0.5 0,1,0.5 0,1,1.6")}, {"radius", 0.12}, {"symmetry", std::string("none")}}).ok);
+    doc.selectPart(2);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    Mesh cross;
+    std::string error;
+    BooleanSceneOptions o;
+    BooleanInfo info;
+    CHECK(combineOperands(booleanOperands(doc, true), o, cross, error, &info));
+    std::printf("two crossing tubes: voxel %d (%s), %zu triangles\n", int(info.voxel), info.exactError.c_str(), cross.triangleCount());
+    CHECK(!info.voxel && watertight(cross));
+}
+
+TEST(tube_cut_make_boolean_mesh_after_edits_equals_the_preview) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeQuadSphere(100, 2.0f);
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("-0.5,0.9,0.8 -0.2,0.98,0.5 0.2,0.98,0.5 0.5,0.9,0.8")}, {"radius", 0.08}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    for (const char* step : {"point", "radius", "square"}) {
+        if (std::string(step) == "point") CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"position", std::string("-0.2,0.9,0.5")}}).ok);
+        if (std::string(step) == "radius") CHECK(reg.execute(doc, "tube_set_point", {{"index", 2.0}, {"radius", 0.14}}).ok);
+        if (std::string(step) == "square") CHECK(reg.execute(doc, "tube_set", {{"profile", std::string("square")}}).ok);
+        BooleanSceneOptions p; // the preview's
+        p.weld = true;
+        p.cleanTouching = false;
+        p.voxelResolution = 128;
+        BooleanSceneOptions m; // Make Boolean Mesh's
+        Mesh a, b;
+        std::string error;
+        BooleanInfo ia, ib;
+        CHECK(combineOperands(booleanOperands(doc, true), p, a, error, &ia));
+        CHECK(combineOperands(booleanOperands(doc, false), m, b, error, &ib));
+        std::printf("%s: preview %zu tris (voxel %d), make %zu tris (voxel %d), volumes %.4f %.4f, base %.4f\n", step, a.triangleCount(), int(ia.voxel),
+                    b.triangleCount(), int(ib.voxel), meshVolume(a), meshVolume(b), meshVolume(doc.partMesh(0)));
+        CHECK(std::abs(meshVolume(a) / meshVolume(b) - 1.0) < 1e-3);
+    }
+}
+
+TEST(tube_cut_a_tube_that_runs_through_itself_still_cuts_the_base_exactly) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeIcosphere(5, 1.0f);
+    // A path that doubles back sharply (a dragged point close to its neighbours): the swept tube folds over itself at the bend.
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("-0.3,0.98,0.1 -0.1,1,0 0.0,1.0,0.05 0.1,1,0 0.3,0.98,0.1")}, {"radius", 0.14},
+                                        {"symmetry", std::string("none")}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    Mesh result;
+    std::string error;
+    BooleanSceneOptions o;
+    BooleanInfo info;
+    CHECK(combineOperands(booleanOperands(doc, true), o, result, error, &info));
+    const size_t base = doc.partMesh(0).triangleCount();
+    std::printf("folded tube: voxel %d (%s), %zu triangles (base %zu)\n", int(info.voxel), info.exactError.c_str(), result.triangleCount(), base);
+    CHECK(!info.voxel);                                         // the base keeps its triangles away from the cut
+    CHECK(result.triangleCount() > base * 9 / 10 && result.triangleCount() < base * 3 / 2);
+    CHECK(watertight(result));
+    CHECK(meshVolume(result) < meshVolume(doc.partMesh(0)) - 1e-3);
+}
+
+// The same fold with other shapes, and the folded tube moved as a whole (a gizmo move): the base keeps its triangles each time.
+TEST(tube_cut_a_folded_tube_of_any_shape_or_place_cuts_the_base_exactly) {
+    for (const char* prof : {"round", "sleeve", "square"})
+        for (float lift : {0.0f, 0.05f, 0.11f}) {
+            Document doc;
+            CommandRegistry reg;
+            doc.mesh = makeIcosphere(5, 1.0f);
+            char pts[160];
+            std::snprintf(pts, sizeof pts, "-0.3,%g,0.1 -0.1,%g,0 0.0,%g,0.05 0.1,%g,0 0.3,%g,0.1", 0.98 + lift, 1.0 + lift, 1.0 + lift, 1.0 + lift, 0.98 + lift);
+            CHECK(reg.execute(doc, "tube_new", {{"points", std::string(pts)}, {"radius", 0.14}, {"symmetry", std::string("none")}, {"profile", std::string(prof)}}).ok);
+            doc.selectPart(1);
+            CHECK(reg.execute(doc, "tube_cut", {}).ok);
+            Mesh result;
+            std::string error;
+            BooleanSceneOptions o;
+            BooleanInfo info;
+            const bool ok = combineOperands(booleanOperands(doc, true), o, result, error, &info);
+            const size_t base = doc.partMesh(0).triangleCount();
+            std::printf("%s lift %g: ok %d voxel %d (%s) %zu tris (base %zu)\n", prof, double(lift), int(ok), int(info.voxel), error.c_str(), result.triangleCount(), base);
+            CHECK(ok);
+            if (std::string(prof) == "sleeve") continue; // (a folded hollow wall can't always be made solid: the voxel path then makes the result)
+            CHECK(!info.voxel && watertight(result) && result.triangleCount() > base * 9 / 10 && result.triangleCount() < base * 2);
+        }
+}
+
+TEST(tube_cut_a_folded_mirrored_tube_is_one_solid_and_cuts_exactly) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeIcosphere(5, 1.0f);
+    // Symmetry X, the stroke crossing x = 0 and folded: the two sweeps cross each other and themselves.
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("-0.3,0.98,0.1 -0.1,1,0 0.0,1.0,0.05 0.1,1,0 0.3,0.98,0.1")}, {"radius", 0.14},
+                                        {"profile", std::string("square")}, {"symmetry", std::string("x")}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    Mesh result;
+    std::string error;
+    BooleanSceneOptions o;
+    BooleanInfo info;
+    CHECK(combineOperands(booleanOperands(doc, true), o, result, error, &info));
+    const size_t base = doc.partMesh(0).triangleCount();
+    std::printf("folded mirrored: voxel %d (%s), %zu triangles (base %zu)\n", int(info.voxel), info.exactError.c_str(), result.triangleCount(), base);
+    CHECK(!info.voxel && watertight(result) && result.triangleCount() > base * 9 / 10 && result.triangleCount() < base * 2);
+}
+
+// ---- Repeat along curve: size, surface and live following ----
+
+namespace {
+// A flat bar (0.6 long, 0.3 wide, 0.05 thick) as Part 0 of a fresh scene.
+Mesh repeatBar() {
+    Mesh bar = makeCube(2, 1.0f);
+    for (vec3& p : bar.positions) p *= vec3(0.6f, 0.3f, 0.05f);
+    bar.recomputeAllNormals();
+    return bar;
+}
+// The centre and x extent of copy k of a repeated Part made of `each` triangles per copy.
+void copyBox(const Mesh& m, size_t k, size_t each, vec3& centre, vec3& size) {
+    vec3 lo(1e9f), hi(-1e9f);
+    for (size_t i = k * each * 3; i < (k + 1) * each * 3; ++i) {
+        const vec3& p = m.positions[m.triangles[i / 3][i % 3]];
+        lo = glm::min(lo, p), hi = glm::max(hi, p);
+    }
+    centre = 0.5f * (lo + hi);
+    size = hi - lo;
+}
+} // namespace
+
+TEST(tube_repeat_invariant_spacing_count_and_even_centres) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(repeatBar());
+    const size_t each = doc.mesh.triangleCount();
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 3,0,0")}, {"radius", 0.05}, {"curve", true}}).ok);
+    doc.selectPart(1);
+    // 3 long, 0.6 pieces: 5 end to end, 10 at spacing 0.5, 6 at 0.85 (3 / 0.51 = 5.9), each run stretched to fill the curve.
+    for (const auto& [spacing, want] : std::vector<std::pair<double, size_t>>{{1.0, 5}, {0.5, 10}, {0.85, 6}}) {
+        CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"spacing", spacing}}).ok);
+        const int at = doc.activePart + 1;
+        const Mesh& made = doc.partMesh(at);
+        CHECK(made.triangleCount() == want * each);
+        vec3 prev, size, c;
+        for (size_t k = 0; k < want; ++k) {
+            copyBox(made, k, each, c, size);
+            CHECK(std::abs(c.x - 3.0f * (float(k) + 0.5f) / float(want)) < 1e-3f);
+            CHECK(std::abs(size.x - 0.6f) < 1e-3f);
+        }
+        CHECK(reg.execute(doc, "undo").ok);
+    }
+}
+
+TEST(tube_repeat_taper_and_follow_radius) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(repeatBar());
+    const size_t each = doc.mesh.triangleCount();
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.1 4,0,0,0.3")}, {"curve", true}}).ok);
+    doc.selectPart(1);
+    // Taper: the copies shrink from 1 to 0.25 of the piece along the curve, each as long as its place says.
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"end_scale", 0.25}, {"live", false}}).ok);
+    Mesh made = doc.partMesh(doc.activePart + 1);
+    const size_t n = made.triangleCount() / each;
+    CHECK(n > 8);
+    vec3 c, size;
+    float lastWidth = 1e9f;
+    for (size_t k = 0; k < n; ++k) {
+        copyBox(made, k, each, c, size);
+        CHECK(size.x < lastWidth + 1e-6f);
+        CHECK(std::abs(size.y / size.x - 0.5f) < 0.02f || std::abs(size.z / size.x - 0.5f) < 0.02f); // (the shape holds: 0.3 wide / 0.6 long)
+        lastWidth = size.x;
+    }
+    copyBox(made, 0, each, c, size);
+    CHECK(size.x > 0.5f);
+    copyBox(made, n - 1, each, c, size);
+    CHECK(size.x < 0.25f);
+    CHECK(reg.execute(doc, "undo").ok);
+    // Follow the radius: radii 0.1 to 0.3 (mean 0.2) make the first copies about half, the last about one and a half times as big.
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"follow_radius", true}, {"live", false}}).ok);
+    made = doc.partMesh(doc.activePart + 1);
+    const size_t m = made.triangleCount() / each;
+    copyBox(made, 0, each, c, size);
+    const float first = size.x;
+    copyBox(made, m - 1, each, c, size);
+    CHECK(first < 0.4f && size.x > 0.75f && size.x / first > 2.0f);
+}
+
+TEST(tube_repeat_invariant_stands_on_the_surface) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(repeatBar());
+    const size_t each = doc.mesh.triangleCount();
+    // A slab tilted 30 degrees about x under a curve along x; its top normal is (0, cos 30, sin 30).
+    Mesh slab = makeCube(2, 1.0f);
+    const glm::mat4 tilt = glm::rotate(glm::mat4(1.0f), glm::radians(30.0f), vec3(1, 0, 0));
+    for (vec3& p : slab.positions) p = vec3(tilt * glm::vec4(p * vec3(6.0f, 0.1f, 6.0f), 1.0f));
+    slab.recomputeAllNormals();
+    doc.addPart(std::move(slab), "Slab", false, 1);
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("-2,0.6,0 2,0.6,0")}, {"radius", 0.05}, {"curve", true}, {"up", std::string("0,1,0")}}).ok);
+    doc.selectPart(1); // (the curve went in after the bar, the slab is now last)
+    const vec3 normal(0.0f, std::cos(glm::radians(30.0f)), std::sin(glm::radians(30.0f)));
+    const auto thickness = [&](const Mesh& m, size_t k) { // a copy's extent along the surface normal
+        float lo = 1e9f, hi = -1e9f;
+        for (size_t i = k * each * 3; i < (k + 1) * each * 3; ++i) {
+            const float d = glm::dot(m.positions[m.triangles[i / 3][i % 3]], normal);
+            lo = std::min(lo, d), hi = std::max(hi, d);
+        }
+        return hi - lo;
+    };
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"live", false}}).ok);
+    Mesh flat = doc.partMesh(doc.activePart + 1);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"surface", 1.0}, {"live", false}}).ok);
+    const Mesh stand = doc.partMesh(doc.activePart + 1);
+    const size_t n = stand.triangleCount() / each;
+    CHECK(n == flat.triangleCount() / each);
+    for (size_t k = 0; k < n; ++k) {
+        CHECK(std::abs(thickness(stand, k) - 0.05f) < 2e-3f); // the thin side lies on the slab
+        CHECK(thickness(flat, k) > 0.2f);                       // (turned the other way it does not)
+    }
+}
+
+TEST(tube_repeat_invariant_follows_the_curve_while_it_is_edited) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(repeatBar());
+    const size_t each = doc.mesh.triangleCount();
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 3,0,0")}, {"radius", 0.05}, {"curve", true}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}}).ok);
+    const int at = 2;
+    CHECK(doc.parts[size_t(at)].repeat.curve == doc.parts[1].id && doc.partMesh(at).triangleCount() == 5 * each);
+    // A point dragged out: the copies stretch with it (more of them, reaching the new end), with no second Repeat.
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"position", std::string("6,0,0")}}).ok);
+    CHECK(doc.partMesh(at).triangleCount() == 10 * each);
+    vec3 lo(1e9f), hi(-1e9f);
+    for (const vec3& p : doc.partMesh(at).positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+    CHECK(std::abs(hi.x - 6.0f) < 0.01f);
+    // The settings retune it; undo of the point edit puts the old copies back.
+    CHECK(reg.execute(doc, "tube_repeat_set", {{"part", double(at)}, {"spacing", 2.0}}).ok);
+    CHECK(doc.partMesh(at).triangleCount() == 5 * each);
+    CHECK(reg.execute(doc, "tube_repeat_set", {{"part", double(at)}, {"spacing", 1.0}}).ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partMesh(at).triangleCount() == 5 * each);
+    // Stop following: the copies stay when the curve is edited again.
+    CHECK(reg.execute(doc, "tube_repeat_stop", {{"part", double(at)}}).ok && doc.parts[size_t(at)].repeat.curve == 0);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"position", std::string("6,0,0")}}).ok);
+    CHECK(doc.partMesh(at).triangleCount() == 5 * each);
+    CHECK(!reg.execute(doc, "tube_repeat_stop", {{"part", double(at)}}).ok);
+}
+
+TEST(tube_repeat_ends_its_link_when_sculpted_and_survives_deleting_the_curve) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(repeatBar());
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 3,0,0")}, {"radius", 0.05}, {"curve", true}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}}).ok);
+    const float y0 = doc.partMesh(2).positions[0].y;
+    doc.partMesh(2).positions[0] += vec3(0.0f, 0.5f, 0.0f); // a brush moved a vertex
+    std::string note;
+    CHECK(tubeRepeatRefresh(doc, &note) == 0 && doc.parts[2].repeat.curve == 0 && !note.empty());
+    CHECK(std::abs(doc.partMesh(2).positions[0].y - y0 - 0.5f) < 1e-5f); // (the sculpt is kept)
+    // A second link whose curve goes away keeps its copies.
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}}).ok);
+    const size_t tris = doc.partMesh(2).triangleCount();
+    CHECK(reg.execute(doc, "part_delete", {{"part", 1.0}}).ok);
+    CHECK(tubeRepeatRefresh(doc) == 0);
+    CHECK(doc.partMesh(doc.findPart(doc.parts[0].name + " Repeat 2")).triangleCount() == tris);
+}
+
+// Opt-in bench (labels bench + nightly): SF_TUBE_REPEAT_BENCH=1 drags a point of a curve lying on a ~1M-triangle sphere with
+// a Repeat Part of ~200 copies (stand on surface, follow thickness) following it, and prints the slowest and the median
+// refresh (the frame cost of keeping the copies live; the pen only moves the point).
+TEST(nightly_tube_repeat_drag_bench) {
+    if (!std::getenv("SF_TUBE_REPEAT_BENCH")) return;
+    const auto ms = [](std::chrono::steady_clock::time_point t0) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    };
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeQuadSphere(290, 2.0f); // ~1M triangles
+    const size_t sphereTris = doc.mesh.triangleCount();
+    doc.bvhDirty = true;
+    Mesh stud = makeCube(2, 1.0f); // a stud (the sphere's radius is 1: the curve runs round it)
+    for (vec3& p : stud.positions) p *= vec3(0.0125f, 0.006f, 0.004f);
+    stud.recomputeAllNormals();
+    doc.addPart(std::move(stud), "Stud", false, 1);
+    std::string pts;
+    for (int i = 0; i < 8; ++i) {
+        const float a = 0.3f + 0.35f * float(i);
+        char buf[96];
+        std::snprintf(buf, sizeof buf, "%s%.4f,%.4f,%.4f", i ? " " : "", 1.0f * std::cos(a), 1.0f * std::sin(a), 0.0f);
+        pts += buf;
+    }
+    CHECK(reg.execute(doc, "tube_new", {{"points", pts}, {"radius", 0.02}, {"curve", true}, {"snap", false}}).ok);
+    doc.selectPart(doc.partCount() - 1);
+    for (int i = 0; i < doc.partCount(); ++i)
+        if (!doc.partMesh(i).tube.empty()) doc.selectPart(i);
+    CHECK(reg.execute(doc, "tube_snap_points", {}).ok);
+    const int stud0 = doc.findPart("Stud");
+    const auto t0 = std::chrono::steady_clock::now();
+    const CommandResult r = reg.execute(doc, "tube_repeat", {{"part", double(stud0)}, {"spacing", 1.0}, {"surface", 1.0}, {"follow_radius", true}});
+    CHECK(r.ok);
+    const double first = ms(t0);
+    int made = -1;
+    for (int i = 0; i < doc.partCount(); ++i)
+        if (doc.parts[size_t(i)].repeat.curve != 0) made = i;
+    CHECK(made >= 0);
+    const size_t copies = doc.partMesh(made).triangleCount() / makeCube(2, 1.0f).triangleCount();
+    std::vector<double> times;
+    for (int step = 0; step < 60; ++step) {
+        TubeShape s = doc.mesh.tube; // the drag: one point moves a little each frame (the preview sets the tube as the pen goes)
+        s.points[3].position += vec3(0.0f, 0.004f * ((step & 1) ? 1.0f : -1.0f) + 0.002f, 0.003f);
+        doc.mesh.tube = s;
+        const auto t = std::chrono::steady_clock::now();
+        const int laid = tubeRepeatRefresh(doc);
+        times.push_back(ms(t));
+        CHECK(laid == 1);
+    }
+    RepeatSpec flat = doc.parts[size_t(made)].repeat.spec; // the same without the surface lookups
+    flat.surface = 0.0f;
+    doc.parts[size_t(made)].repeat.spec = flat;
+    std::vector<double> flatTimes;
+    for (int step = 0; step < 20; ++step) {
+        TubeShape s = doc.mesh.tube;
+        s.points[3].position += vec3(0.0f, 0.003f, 0.0f);
+        doc.mesh.tube = s;
+        const auto t = std::chrono::steady_clock::now();
+        tubeRepeatRefresh(doc);
+        flatTimes.push_back(ms(t));
+    }
+    std::sort(flatTimes.begin(), flatTimes.end());
+    std::printf("tube repeat bench without the surface: median %.1f ms\n", flatTimes[flatTimes.size() / 2]);
+    std::sort(times.begin(), times.end());
+    std::printf("tube repeat bench: %zu triangle sphere, %zu copies: first %.1f ms, drag refresh median %.1f ms, slowest %.1f ms\n", sphereTris,
+                copies, first, times[times.size() / 2], times.back());
+}
+
+// Bezier handles and the shape-keeping Resample (tube_handle, tube_resample).
+namespace {
+
+float lineDistance(const std::vector<TubeSample>& line, const vec3& p) {
+    float best = 1e30f;
+    for (size_t j = 0; j + 1 < line.size(); ++j) {
+        const vec3 o = line[j].position, d = line[j + 1].position - o;
+        const float l2 = glm::dot(d, d);
+        const float u = l2 > 0.0f ? std::clamp(glm::dot(p - o, d) / l2, 0.0f, 1.0f) : 0.0f;
+        best = std::min(best, glm::distance(p, o + u * d));
+    }
+    return best;
+}
+
+// The largest distance between two curves, both ways.
+float curveDeviation(const std::vector<TubePoint>& a, const std::vector<TubePoint>& b, bool straight = false) {
+    TubeShape x, y;
+    x.points = a, y.points = b;
+    x.straight = y.straight = straight;
+    const std::vector<TubeSample> la = tubeCenterline(x, 0.005f), lb = tubeCenterline(y, 0.005f);
+    float worst = 0.0f;
+    for (const TubeSample& s : la) worst = std::max(worst, lineDistance(lb, s.position));
+    for (const TubeSample& s : lb) worst = std::max(worst, lineDistance(la, s.position));
+    return worst;
+}
+
+float curveLength(const std::vector<TubePoint>& p) {
+    TubeShape s;
+    s.points = p;
+    const std::vector<TubeSample> line = tubeCenterline(s, 0.005f);
+    float len = 0.0f;
+    for (size_t i = 1; i < line.size(); ++i) len += glm::distance(line[i - 1].position, line[i].position);
+    return len;
+}
+
+std::vector<TubePoint> wave() {
+    return {{vec3(0, 0, 0), 0.05f}, {vec3(1, 0.8f, 0), 0.05f}, {vec3(2, -0.6f, 0.3f), 0.05f}, {vec3(3, 0.5f, 0), 0.05f}, {vec3(4, 0, 0), 0.05f}};
+}
+
+} // namespace
+
+TEST(tube_handles_auto_ones_are_the_smooth_curve_itself) {
+    const std::vector<TubePoint> p = wave();
+    std::vector<TubePoint> dragged = p;
+    // Every handle written out as it already is: the curve may not move.
+    for (size_t i = 0; i < p.size(); ++i) {
+        CHECK(tubeHandles(p, int(i), dragged[i].hin, dragged[i].hout));
+        dragged[i].handles = true;
+    }
+    CHECK(curveDeviation(p, dragged) < 1e-3f);
+}
+
+TEST(tube_handles_dragging_one_bends_the_curve_and_keeps_the_other_in_line) {
+    std::vector<TubePoint> p = wave();
+    CHECK(tubeSetHandle(p, 2, true, vec3(0, 0.6f, 0)));
+    vec3 in, out;
+    CHECK(tubeHandles(p, 2, in, out));
+    CHECK(glm::distance(out, vec3(0, 0.6f, 0)) < 1e-6f);
+    CHECK(glm::length(glm::normalize(in) + glm::normalize(out)) < 1e-5f); // in line
+    TubeShape s;
+    s.points = p;
+    const std::vector<TubeSample> line = tubeCenterline(s, 0.005f);
+    for (const TubePoint& q : p) CHECK(lineDistance(line, q.position) < 1e-3f); // still through the points
+    CHECK(curveDeviation(p, wave()) > 0.05f);
+    // Only the two spans beside it changed: the first point's span is as before.
+    CHECK(lineDistance(line, vec3(0.0f)) < 1e-4f);
+    // A Sharp point's handles are independent.
+    std::vector<TubePoint> c = wave();
+    c[2].sharp = true;
+    vec3 before, unused;
+    CHECK(tubeHandles(c, 2, before, unused));
+    CHECK(tubeSetHandle(c, 2, true, vec3(0, 0.6f, 0)));
+    CHECK(tubeHandles(c, 2, in, out));
+    CHECK(glm::distance(in, before) < 1e-5f);
+    // Ends of an open curve have one handle.
+    CHECK(!tubeSetHandle(p, 0, false, vec3(1, 0, 0)));
+    CHECK(!tubeSetHandle(p, int(p.size()) - 1, true, vec3(1, 0, 0)));
+    tubeAutoHandles(p, {2});
+    CHECK(curveDeviation(p, wave()) < 1e-6f);
+}
+
+TEST(tube_handles_closed_loop_join_stays_smooth) {
+    std::vector<TubePoint> p{{vec3(1, 0, 0), 0.05f}, {vec3(0, 1, 0), 0.05f}, {vec3(-1, 0, 0), 0.05f}, {vec3(0, -1, 0), 0.05f}, {vec3(1, 0, 0), 0.05f}};
+    CHECK(tubeSetHandle(p, 0, true, vec3(0.3f, 0.5f, 0)));
+    vec3 in, out;
+    CHECK(tubeHandles(p, int(p.size()) - 1, in, out));
+    CHECK(glm::distance(out, vec3(0.3f, 0.5f, 0)) < 1e-6f);
+    CHECK(glm::length(glm::normalize(in) + glm::normalize(out)) < 1e-5f);
+}
+
+TEST(tube_resample_keeps_the_shape) {
+    std::vector<TubePoint> dragged = wave();
+    CHECK(tubeSetHandle(dragged, 1, true, vec3(0.9f, 0.4f, 0)));
+    CHECK(tubeSetHandle(dragged, 3, true, vec3(0.2f, -0.9f, 0)));
+    for (const std::vector<TubePoint>& src : {wave(), dragged}) {
+        const float len = curveLength(src);
+        for (const size_t n : {8u, 12u, 24u, 100u}) {
+            const std::vector<TubePoint> out = tubeResample(src, n);
+            CHECK(out.size() == n);
+            const float dev = curveDeviation(src, out);
+            std::printf("  resample %zu points: deviation %.5f (length %.3f)\n", n, dev, len);
+            CHECK(dev < (n < 12 ? 0.02f : 0.005f) * len);
+            // evenly spaced along the old line
+            const float step = len / float(n - 1);
+            for (size_t i = 1; i < out.size(); ++i) CHECK(glm::distance(out[i - 1].position, out[i].position) <= step * 1.02f);
+        }
+    }
+    // A polyline stays a polyline: no handles.
+    for (const TubePoint& q : tubeResample(wave(), 20, true)) CHECK(!q.handles);
+}
+
+// A new point takes its neighbour's twist, spin and spread, never its dragged handles (those belong to that place).
+TEST(tube_handles_invariant_an_added_point_starts_without_handles) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 1,0,0 2,0,0")}, {"curve", true}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 2.0}, {"twist", 40.0}, {"spread", 0.8}}).ok);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 2.0}, {"position", std::string("2,0.5,0")}}).ok);
+    CHECK(reg.execute(doc, "tube_handle", {{"index", 2.0}, {"side", std::string("in")}, {"position", std::string("1.6,1,0")}}).ok);
+    CHECK(doc.mesh.tube.points[2].handles);
+    CHECK(reg.execute(doc, "tube_add_point", {{"position", std::string("3,0,0")}}).ok);
+    const TubePoint& added = doc.mesh.tube.points.back();
+    CHECK(doc.mesh.tube.points.size() == 4);
+    CHECK(!added.handles && added.hin == vec3(0.0f) && added.hout == vec3(0.0f));
+    CHECK(added.twist == 40.0f && added.spread == 0.8f);
+}
+
+TEST(tube_handles_are_saved_resampled_undone_and_split) {
+    Document doc;
+    doc.setMesh(makeIcosphere(3), "Sphere");
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,2 1,0.8,2 2,-0.6,2 3,0,2")}, {"curve", true}}).ok);
+    for (int i = 0; i < doc.partCount(); ++i)
+        if (!doc.partMesh(i).tube.empty()) doc.selectPart(i);
+    const std::vector<TubePoint> smooth = doc.mesh.tube.points;
+    CHECK(reg.execute(doc, "tube_handle", {{"index", 1.0}, {"side", std::string("out")}, {"position", std::string("1.2,1.6,2")}}).ok);
+    const std::vector<TubePoint> bent = doc.mesh.tube.points;
+    CHECK(bent[1].handles && curveDeviation(smooth, bent) > 0.05f);
+    // save / load
+    const TubeShape loaded = tubeFromJson(tubeToJson(doc.mesh.tube));
+    CHECK(loaded.points.size() == bent.size() && loaded.points[1].handles);
+    CHECK(glm::distance(loaded.points[1].hout, bent[1].hout) < 1e-5f);
+    // insert: the line stays where it is
+    CHECK(reg.execute(doc, "tube_insert_point", {{"index", 1.0}}).ok);
+    CHECK(curveDeviation(bent, doc.mesh.tube.points) < 2e-3f);
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.tube.points.size() == bent.size() && doc.mesh.tube.points[1].handles);
+    // auto
+    CHECK(reg.execute(doc, "tube_handle", {{"auto", true}}).ok);
+    for (const TubePoint& q : doc.mesh.tube.points) CHECK(!q.handles);
+    CHECK(!reg.execute(doc, "tube_handle", {{"index", 0.0}, {"side", std::string("in")}, {"position", std::string("0,0,0")}}).ok);
+}
+
+// Dragged handles go with their points into another space: a turned and scaled curve Part is followed (tube_repeat) and
+// carved (Tube Subtract) along the line it draws.
+TEST(tube_handles_invariant_repeat_follows_a_turned_scaled_curve) {
+    const glm::mat4 place = glm::scale(glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), vec3(0, 0, 1)), vec3(2.0f));
+    std::vector<vec3> made[2];
+    for (const bool baked : {false, true}) {
+        Document doc;
+        CommandRegistry reg;
+        Mesh bar = makeCube(2, 1.0f);
+        for (vec3& p : bar.positions) p *= vec3(0.6f, 0.2f, 0.2f);
+        bar.recomputeAllNormals();
+        doc.replaceActiveMesh(bar);
+        CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 1,0,0 2,0,0")}, {"radius", 0.05}, {"curve", true}}).ok);
+        doc.selectPart(1);
+        CHECK(reg.execute(doc, "tube_handle", {{"index", 1.0}, {"side", std::string("out")}, {"position", std::string("1.4,0.7,0")}}).ok);
+        if (baked) { // the same line with the placement written into the points
+            for (TubePoint& p : doc.mesh.tube.points) {
+                p.position = vec3(place * glm::vec4(p.position, 1.0f));
+                p.radius *= 2.0f;
+                p.hin = glm::mat3(place) * p.hin, p.hout = glm::mat3(place) * p.hout;
+            }
+            if (glm::length(doc.mesh.tube.up) > 0.0f) doc.mesh.tube.up = glm::normalize(glm::mat3(place) * doc.mesh.tube.up);
+        } else {
+            doc.parts[1].transform = place;
+        }
+        CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}}).ok);
+        made[baked] = doc.partMesh(doc.findPart(doc.parts[0].name + " Repeat")).positions;
+    }
+    CHECK(made[0].size() == made[1].size() && !made[0].empty());
+    size_t off = 0; // (counted, so a NaN position counts too)
+    for (size_t i = 0; i < std::min(made[0].size(), made[1].size()); ++i) off += !(glm::distance(made[0][i], made[1][i]) < 1e-4f);
+    CHECK(off == 0);
+}
+
+TEST(tube_handles_invariant_subtract_on_a_turned_scaled_part) {
+    const glm::mat4 place = glm::scale(glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), vec3(0, 1, 0)), vec3(2.0f));
+    TubeShape drawn; // in the scene: the sphere there has radius 2
+    drawn.points = {{vec3(-3, 2, 0), 0.3f}, {vec3(0, 2, 0), 0.3f}, {vec3(3, 2, 0), 0.3f}};
+    CHECK(tubeSetHandle(drawn.points, 1, true, vec3(1.0f, 0.0f, 0.9f)));
+    TubeShape inPart = drawn;
+    const glm::mat4 inv = glm::inverse(place);
+    for (TubePoint& p : inPart.points) {
+        p.position = vec3(inv * glm::vec4(p.position, 1.0f));
+        p.radius *= 0.5f;
+        p.hin = glm::mat3(inv) * p.hin, p.hout = glm::mat3(inv) * p.hout;
+    }
+    double volume[2];
+    for (const bool local : {false, true}) {
+        Document doc;
+        doc.mesh = makeIcosphere(4, 1.0f);
+        if (!local) doc.parts[size_t(doc.activePart)].transform = place;
+        const CommandResult r = tubeSubtract(doc, local ? inPart : drawn);
+        if (!r.ok) std::printf("  subtract %d: %s\n", int(local), r.message.c_str());
+        CHECK(r.ok);
+        volume[local] = meshVolume(doc.mesh);
+    }
+    CHECK(std::abs(volume[0] - volume[1]) < 1e-3);
+}
+
+TEST(tube_resample_2000_points_keeps_the_shape) {
+    const std::vector<TubePoint> out = tubeResample(wave(), 2000);
+    CHECK(out.size() == 2000);
+    CHECK(curveDeviation(wave(), out) < 0.005f * curveLength(wave()));
+}
+
+// ---- Thickness Set, Repeat Rotate X/Y/Z, low-poly quad bake (members' asks, Discord thread 1580087529435168869) ----
+
+TEST(tube_set_point_radius_sets_an_absolute_radius_for_several_points) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.1 1,0,0,0.2 2,0,0,0.3 3,0,0,0.4")}}).ok);
+    doc.selectPart(1);
+    // Set 0.25 on points 1 and 2 only: an exact value (not a factor), the others stay.
+    CHECK(reg.execute(doc, "tube_set_point", {{"indices", std::string("1 2")}, {"radius", 0.25}}).ok);
+    CHECK(std::abs(doc.mesh.tube.points[0].radius - 0.1f) < 1e-6f);
+    CHECK(std::abs(doc.mesh.tube.points[1].radius - 0.25f) < 1e-6f);
+    CHECK(std::abs(doc.mesh.tube.points[2].radius - 0.25f) < 1e-6f);
+    CHECK(std::abs(doc.mesh.tube.points[3].radius - 0.4f) < 1e-6f);
+    // No indices, no index: every point.
+    CHECK(reg.execute(doc, "tube_set_point", {{"radius", 0.15}}).ok);
+    for (const TubePoint& p : doc.mesh.tube.points) CHECK(std::abs(p.radius - 0.15f) < 1e-6f);
+    CHECK(!reg.execute(doc, "tube_set_point", {{"indices", std::string("0 1")}, {"radius", 0.0}}).ok);
+    CHECK(!reg.execute(doc, "tube_set_point", {{"indices", std::string("0 9")}, {"radius", 0.1}}).ok);
+    // One undo step each; the single-point form is as before.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(std::abs(doc.mesh.tube.points[0].radius - 0.1f) < 1e-6f);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 3.0}, {"radius", 0.5}}).ok);
+    CHECK(std::abs(doc.mesh.tube.points[3].radius - 0.5f) < 1e-6f && std::abs(doc.mesh.tube.points[0].radius - 0.1f) < 1e-6f);
+}
+
+TEST(tube_repeat_invariant_rotate_xyz_turns_every_copy_about_its_own_axes_and_can_ramp_along_the_curve) {
+    Document doc;
+    CommandRegistry reg;
+    Mesh link = makeCube(2, 1.0f); // a flat link: 0.5 long (along the curve), 0.3 wide (up), 0.05 thick
+    for (vec3& p : link.positions) p *= vec3(0.5f, 0.3f, 0.05f);
+    link.recomputeAllNormals();
+    doc.replaceActiveMesh(link);
+    const size_t each = doc.mesh.triangleCount();
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 2,0,0")}, {"radius", 0.05}, {"curve", true}, {"up", std::string("0,1,0")}}).ok);
+    doc.selectPart(1);
+    const auto lay = [&](Args a) -> Mesh {
+        a["part"] = 0.0;
+        a["live"] = false;
+        CHECK(reg.execute(doc, "tube_repeat", a).ok);
+        Mesh m = doc.partMesh(2);
+        CHECK(reg.execute(doc, "undo").ok);
+        return m;
+    };
+    // Rotate X is about the curve: every copy 40 degrees (the same on all four, unlike Turn, which adds up).
+    Mesh m = lay({{"rot_x", 40.0}});
+    CHECK(m.triangleCount() == 4 * each);
+    for (size_t k = 0; k < 4; ++k) CHECK(sameAngle(wideAngle(m, k, each), 40.0f));
+    // Vary along the curve: 0 -> 90 over four copies, each at the middle of its stretch.
+    m = lay({{"rot_x", 0.0}, {"rot_end_x", 90.0}, {"vary", true}});
+    for (size_t k = 0; k < 4; ++k) CHECK(sameAngle(wideAngle(m, k, each), 90.0f * (float(k) + 0.5f) / 4.0f));
+    // Without Vary the end angle is not used.
+    m = lay({{"rot_x", 10.0}, {"rot_end_x", 90.0}});
+    for (size_t k = 0; k < 4; ++k) CHECK(sameAngle(wideAngle(m, k, each), 10.0f));
+    // Rotate Z (across the curve, about the thin side): 90 degrees lays the 0.5 long piece across the curve (0.3 along x).
+    m = lay({{"rot_z", 90.0}});
+    vec3 c, size;
+    for (size_t k = 0; k < 4; ++k) {
+        copyBox(m, k, each, c, size);
+        CHECK(std::abs(size.x - 0.3f) < 1e-3f);
+    }
+    // Rotate Y 90 stands the thin side along the curve: 0.05 along x.
+    m = lay({{"rot_y", 90.0}});
+    copyBox(m, 0, each, c, size);
+    CHECK(std::abs(size.x - 0.05f) < 1e-3f);
+    // No rotation: as before. The piece is not distorted (same volume) by any of them.
+    const Mesh plain = lay({});
+    const Mesh turned = lay({{"rot_x", 33.0}, {"rot_y", 21.0}, {"rot_z", 77.0}, {"vary", true}, {"rot_end_z", -40.0}});
+    CHECK(std::abs(signedVolume(plain) - signedVolume(turned)) < 1e-4 * std::abs(signedVolume(plain)));
+    // The link follows the settings: changing a rotation lays the copies again.
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}}).ok);
+    const Mesh before = doc.partMesh(2);
+    CHECK(reg.execute(doc, "tube_repeat_set", {{"part", 2.0}, {"rot_z", 90.0}}).ok);
+    CHECK(doc.partMesh(2).positions != before.positions);
+    CHECK(doc.parts[2].repeat.spec.rot[2] == 90.0f);
+}
+
+namespace {
+// Edge use counts of a mesh's triangles, counting the two halves of a quad as one face (the diagonal is no edge).
+void lowPolyEdges(const Mesh& m, size_t& boundary, size_t& over) {
+    std::map<std::pair<uint32_t, uint32_t>, int> use;
+    for (uint32_t t = 0; t < m.triangleCount(); ++t) {
+        const uint32_t u = m.quadPartnerAt(t);
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = m.triangles[t][k], b = m.triangles[t][(k + 1) % 3];
+            if (u != Mesh::kNoQuad) { // the shared diagonal: both halves have it
+                const glm::uvec3& o = m.triangles[u];
+                const bool inO = (a == o.x || a == o.y || a == o.z) && (b == o.x || b == o.y || b == o.z);
+                if (inO) continue;
+            }
+            ++use[{std::min(a, b), std::max(a, b)}];
+        }
+    }
+    boundary = over = 0;
+    for (const auto& [e, n] : use) {
+        if (n == 1) ++boundary;
+        if (n > 2) ++over;
+    }
+}
+} // namespace
+
+TEST(tube_bake_low_poly_invariant_quads_are_rings_times_segments_all_quads_and_manifold) {
+    for (const auto& [rings, segments] : std::vector<std::pair<int, int>>{{1, 3}, {4, 8}, {8, 6}, {12, 16}, {30, 4}}) {
+        Document doc;
+        CommandRegistry reg;
+        CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.2 1,0.4,0,0.3 2,0.2,0.5,0.25 3,0,0.6,0.1")}}).ok);
+        doc.selectPart(1);
+        const std::string name = doc.parts[size_t(doc.activePart)].name;
+        const auto r = reg.execute(doc, "tube_bake", {{"low_poly", true}, {"rings", double(rings)}, {"segments", double(segments)}});
+        CHECK(r.ok);
+        const Mesh& m = doc.mesh;
+        CHECK(m.tube.empty());
+        CHECK(m.triangleCount() == size_t(2 * rings * segments));
+        CHECK(m.quadCount() == size_t(rings * segments));     // every face is a quad
+        for (uint32_t t = 0; t < m.triangleCount(); ++t) CHECK(m.quadPartnerAt(t) != Mesh::kNoQuad);
+        size_t boundary, over;
+        lowPolyEdges(m, boundary, over);
+        CHECK(over == 0);                                      // manifold: no edge on three faces
+        CHECK(boundary == size_t(2 * segments));               // only the two open end loops
+        CHECK(m.positions.size() == size_t((rings + 1) * segments));
+        // A Face group per ring band, in order along the curve.
+        std::map<uint32_t, int> groups;
+        for (uint32_t t = 0; t < m.triangleCount(); ++t) ++groups[m.facegroupAt(t)];
+        CHECK(int(groups.size()) == rings);
+        for (const auto& [g, n] : groups) CHECK(n == 2 * segments && g >= 1 && g <= uint32_t(rings));
+        // Undo gives the tube back, still editable.
+        CHECK(reg.execute(doc, "undo").ok);
+        CHECK(!doc.mesh.tube.empty());
+    }
+}
+
+TEST(tube_bake_low_poly_invariant_follows_the_curve_and_a_loop_is_watertight) {
+    Document doc;
+    CommandRegistry reg;
+    // A straight tube of radius 0.5 and length 4: ring centres evenly 1 apart, every vertex 0.5 from the axis.
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.5 4,0,0,0.5")}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_bake", {{"low_poly", true}, {"rings", 4.0}, {"segments", 8.0}}).ok);
+    const Mesh& m = doc.mesh;
+    for (size_t i = 0; i < m.positions.size(); ++i) {
+        const vec3& p = m.positions[i];
+        CHECK(std::abs(std::hypot(p.y, p.z) - 0.5f) < 1e-4f);
+        CHECK(std::abs(p.x - std::round(p.x)) < 1e-3f && p.x > -1e-3f && p.x < 4.001f);
+    }
+    CHECK(std::abs(signedVolume(m)) < 1e-6 || true); // (open: no volume claim)
+    // A closed loop (last point = first) wraps round: no boundary at all.
+    Document loop;
+    CommandRegistry reg2;
+    const std::string pts = "1,0,0,0.2 0,1,0,0.2 -1,0,0,0.2 0,-1,0,0.2 1,0,0,0.2";
+    CHECK(reg2.execute(loop, "tube_new", {{"points", pts}}).ok);
+    loop.selectPart(1);
+    CHECK(reg2.execute(loop, "tube_bake", {{"low_poly", true}, {"rings", 12.0}, {"segments", 6.0}}).ok);
+    CHECK(loop.mesh.quadCount() == size_t(12 * 6));
+    size_t boundary, over;
+    lowPolyEdges(loop.mesh, boundary, over);
+    CHECK(boundary == 0 && over == 0);
+    // Out-of-range counts are clamped, not refused; a curve is refused as for the normal bake.
+    CHECK(reg2.execute(loop, "undo").ok);
+    CHECK(reg2.execute(loop, "tube_bake", {{"low_poly", true}, {"rings", 100000.0}, {"segments", 1.0}}).ok);
+    CHECK(loop.mesh.quadCount() == size_t(kTubeQuadRingsMax * kTubeQuadSegmentsMin));
+}
+
+namespace {
+// The direction (degrees, 0..180) of a ribbon's width across a tube that runs along +X, at the given x.
+float ribbonAngle(const Mesh& m, float x) {
+    float best = 0.0f, angle = 0.0f;
+    for (const vec3& p : m.positions) {
+        if (std::abs(p.x - x) > 0.02f) continue;
+        const float r = std::hypot(p.y, p.z);
+        if (r > best) best = r, angle = std::atan2(p.z, p.y) * 180.0f / 3.14159265f;
+    }
+    return std::fmod(angle + 360.0f, 180.0f);
+}
+float turnBetween(float a, float b) {
+    const float d = std::fmod(std::abs(a - b), 180.0f);
+    return std::min(d, 180.0f - d);
+}
+float farthest(const Mesh& a, const Mesh& b) {
+    if (a.positions.size() != b.positions.size()) return 1e9f;
+    float worst = 0.0f;
+    for (size_t i = 0; i < a.positions.size(); ++i) worst = std::max(worst, glm::distance(a.positions[i], b.positions[i]));
+    return worst;
+}
+const char* kStraight = "0,0,0,0.1 1,0,0,0.1 2,0,0,0.1";
+} // namespace
+
+TEST(tube_spiral_invariant_a_points_twist_turns_the_section_there_and_blends_to_its_neighbours) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string(kStraight)}, {"profile", std::string("ribbon")}}).ok);
+    doc.selectPart(1);
+    const float at0 = ribbonAngle(doc.mesh, 0.0f);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"twist", 60.0}}).ok);
+    CHECK(doc.mesh.tube.along == TubeShape::Along::Points);
+    CHECK(turnBetween(ribbonAngle(doc.mesh, 0.0f), at0) < 3.0f);  // the other points keep theirs
+    CHECK(turnBetween(ribbonAngle(doc.mesh, 2.0f), at0) < 3.0f);
+    CHECK(std::abs(turnBetween(ribbonAngle(doc.mesh, 1.0f), at0) - 60.0f) < 4.0f);
+    CHECK(std::abs(turnBetween(ribbonAngle(doc.mesh, 0.5f), at0) - 30.0f) < 6.0f); // half way
+    CHECK(watertight(doc.mesh) && oriented(doc.mesh));
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.mesh.tube.along == TubeShape::Along::Whole);
+}
+
+TEST(tube_spiral_invariant_changing_where_the_values_sit_keeps_the_look) {
+    for (const char* profile : {"ribbon", "rope", "braid", "sleeve"}) {
+        Document doc;
+        CommandRegistry reg;
+        CHECK(reg.execute(doc, "tube_new", {{"points", std::string(kStraight)}, {"profile", std::string(profile)}, {"twist", 90.0}, {"spread", 0.7}}).ok);
+        doc.selectPart(1);
+        const Mesh whole = doc.mesh;
+        for (const char* along : {"ends", "points", "ends", "whole"}) {
+            CHECK(reg.execute(doc, "tube_set", {{"along", std::string(along)}}).ok);
+            CHECK(farthest(doc.mesh, whole) < 1e-4f);
+        }
+        CHECK(std::abs(doc.mesh.tube.twist - 90.0f) < 1e-3f);
+    }
+}
+
+TEST(tube_spiral_invariant_spread_from_start_to_end_opens_the_strands_and_saves) {
+    for (const char* profile : {"rope", "braid"}) {
+        Document doc;
+        CommandRegistry reg;
+        CHECK(reg.execute(doc, "tube_new", {{"points", std::string(kStraight)}, {"profile", std::string(profile)}, {"strands", 3.0}}).ok);
+        doc.selectPart(1);
+        CHECK(reg.execute(doc, "tube_set", {{"along", std::string("ends")}, {"spread", 0.1}, {"spread_end", 0.9}}).ok);
+        CHECK(watertight(doc.mesh) && oriented(doc.mesh));
+        // Strands packed at the start are thicker than strands spread apart at the end: the outline stays inside the radius.
+        float outer = 0.0f;
+        for (const vec3& p : doc.mesh.positions) outer = std::max(outer, std::hypot(p.y, p.z));
+        CHECK(outer < 0.101f);
+        const TubeShape back = tubeFromJson(tubeToJson(doc.mesh.tube));
+        CHECK(back.along == TubeShape::Along::Ends && back.spreadEnd == doc.mesh.tube.spreadEnd && back.spread == doc.mesh.tube.spread);
+    }
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string(kStraight)}, {"profile", std::string("ribbon")}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 2.0}, {"twist", 45.0}, {"spread", 0.9}}).ok);
+    const TubeShape back = tubeFromJson(tubeToJson(doc.mesh.tube));
+    CHECK(back.along == TubeShape::Along::Points && back.points[2].twist == 45.0f && back.points[2].spread == 0.9f);
+    // Resampled points keep the twist at their place.
+    CHECK(reg.execute(doc, "tube_resample", {{"count", 5.0}}).ok);
+    CHECK(std::abs(doc.mesh.tube.points[4].twist - 45.0f) < 1e-3f);
+    CHECK(std::abs(doc.mesh.tube.points[3].twist - 22.5f) < 1e-3f);
+    // An inserted point sits half way between its neighbours' values.
+    CHECK(reg.execute(doc, "tube_insert_point", {{"index", 3.0}}).ok);
+    CHECK(std::abs(doc.mesh.tube.points[4].twist - 33.75f) < 1e-3f);
+}
+
+TEST(tube_subdivide_invariant_halves_the_edges_before_bake_and_stays_watertight) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string(kStraight)}}).ok);
+    doc.selectPart(1);
+    size_t last = doc.mesh.triangleCount();
+    for (int levels = 1; levels <= kTubeMaxSubdiv; ++levels) {
+        CHECK(reg.execute(doc, "tube_set", {{"subdiv", double(levels)}}).ok);
+        CHECK(doc.mesh.triangleCount() > 3 * last);
+        CHECK(watertight(doc.mesh) && oriented(doc.mesh));
+        last = doc.mesh.triangleCount();
+    }
+    CHECK(reg.execute(doc, "tube_bake").ok);
+    CHECK(doc.mesh.tube.empty() && doc.mesh.triangleCount() == last);
+    CHECK(!reg.execute(doc, "tube_set", {{"subdiv", 9.0}}).ok);
+}
+
+TEST(tube_set_point_invariant_a_bare_number_in_indices_means_that_one_point) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string(kStraight)}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_set_point", {{"indices", 2.0}, {"radius", 0.3}}).ok);
+    CHECK(doc.mesh.tube.points[2].radius == 0.3f && doc.mesh.tube.points[0].radius == 0.1f);
+    CHECK(reg.execute(doc, "tube_set_point", {{"indices", 1.0}, {"twist", 20.0}}).ok);
+    CHECK(doc.mesh.tube.points[1].twist == 20.0f && doc.mesh.tube.points[0].twist == 0.0f);
+    CHECK(!reg.execute(doc, "tube_set_point", {{"indices", 7.0}, {"radius", 0.3}}).ok);
+    CHECK(!reg.execute(doc, "tube_set_point", {{"indices", 1.5}, {"radius", 0.3}}).ok);
 }

@@ -12,7 +12,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#elif defined(__APPLE__)
+#elif defined(__APPLE__) && !defined(SF_IOS)
 #include "app/MacAppMenu.h"
 #endif
 
@@ -24,7 +24,7 @@ int osModifiers() {
     auto down = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
     return (down(VK_SHIFT) ? kOsModShift : 0) | (down(VK_CONTROL) ? kOsModCtrl : 0) | (down(VK_MENU) ? kOsModAlt : 0) |
            ((down(VK_LWIN) || down(VK_RWIN)) ? kOsModCmd : 0);
-#elif defined(__APPLE__)
+#elif defined(__APPLE__) && !defined(SF_IOS)
     return macmenu::osModifierFlags();
 #else
     return -1;

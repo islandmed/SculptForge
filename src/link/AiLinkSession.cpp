@@ -2,11 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "link/AiLinkSession.h"
 
+#include "core/Project.h"
+#include "link/AiFiles.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
+#include <iterator>
+#include <cstdint>
 #include <random>
+#include <utility>
 
 namespace sf::link {
 
@@ -21,8 +27,18 @@ std::string fromPath(const fs::path& p) {
     return std::string(u.begin(), u.end());
 }
 
+// "//server/share" and the "\\\\?\\" forms, on Windows: a place that answers over the network. Elsewhere "//" is just "/".
+bool isShare([[maybe_unused]] const std::string& s) {
+#if defined(_WIN32)
+    auto slash = [&](size_t i) { return i < s.size() && (s[i] == '/' || s[i] == '\\'); };
+    return slash(0) && (slash(1) || (s.size() > 2 && s[1] == '?'));
+#else
+    return false;
+#endif
+}
+
 // Absolute, with "." / ".." and symlinks resolved as far as the path exists. Relative paths are relative to the
-// project folder; with no project they can't be placed (empty).
+// project folder. Empty when it can't be placed: no project, or a folder on the way that can't be read.
 fs::path resolved(const std::string& path, const std::string& projectDir) {
     std::error_code ec;
     fs::path p = toPath(path);
@@ -30,8 +46,11 @@ fs::path resolved(const std::string& path, const std::string& projectDir) {
         if (projectDir.empty()) return {};
         p = toPath(projectDir) / p;
     }
+#if !defined(_WIN32)
+    if (path.rfind("//", 0) == 0) p = toPath(path.substr(std::min(path.find_first_not_of('/'), path.size()) - 1));
+#endif
     fs::path r = fs::weakly_canonical(p, ec);
-    return ec ? p.lexically_normal() : r;
+    return ec ? fs::path() : r;
 }
 
 bool inside(const fs::path& path, const fs::path& folder) {
@@ -44,23 +63,18 @@ bool inside(const fs::path& path, const fs::path& folder) {
     return true;
 }
 
-bool isPathParam(const std::string& name) {
-    return name == "path" || name == "file" || name == "folder" || name == "out" || name == "dir" ||
-           name == "directory" || name == "output";
-}
-
-// Commands whose path argument is written (not read).
-bool writes(const std::string& name) {
-    static const char* const kWords[] = {"export", "save", "_send", "bake", "capture_", "pack_create"};
-    for (const char* w : kWords)
-        if (name.find(w) != std::string::npos) return true;
-    return false;
+std::string lowerExt(const fs::path& p) {
+    std::string ext = fromPath(p.extension());
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    return ext;
 }
 
 // A file a later program might run: an AI tool may not write one without asking.
-bool runnable(const fs::path& p) {
-    std::string ext = fromPath(p.extension());
-    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+bool runnable(const fs::path& named) {
+    std::string whole = fromPath(named);
+    while (!whole.empty() && (whole.back() == '.' || whole.back() == ' ')) whole.pop_back(); // (Windows drops them)
+    const fs::path p = toPath(whole);
+    const std::string ext = lowerExt(p);
     static const char* const kExt[] = {".exe", ".bat", ".cmd", ".com", ".ps1", ".vbs", ".js", ".sh", ".py", ".pl",
                                        ".rb", ".desktop", ".so", ".dll", ".dylib", ".lnk", ".app", ".command", ".scr", ".msi"};
     for (const char* e : kExt)
@@ -86,13 +100,95 @@ bool AiLinkPolicy::hidden(const std::string& name) {
            name == "ai_features" || name.rfind("plugin_", 0) == 0; // plugins run only when the user runs them
 }
 
+void AiLinkPolicy::placePaths(const std::string& name, Args& args) const {
+    if (name == "bake" && !args.contains("out")) args["out"] = projectDir.empty() ? std::string(".") : projectDir;
+    for (auto& [key, value] : args) {
+        std::string* s = std::get_if<std::string>(&value);
+        const AiFileUse use = aiFileUse(name, key, args);
+        if (!s || s->empty() || use == AiFileUse::None || use == AiFileUse::Unknown || isPlainName(key, *s)) continue;
+        const fs::path p = toPath(*s);
+        if (!p.is_absolute()) {
+            std::error_code ec;
+            fs::path full = projectDir.empty() ? p : toPath(projectDir) / p;
+            if (!full.is_absolute()) full = fs::absolute(full, ec); // (on Windows this changes a name's end: only where it is needed)
+            if (!ec) *s = fromPath(full.lexically_normal());
+        }
+        if ((name == "save_project" || name == "save_visible_parts") && key == "path" && !isProjectPath(*s)) *s += kProjectExtension;
+        if (name == "lighting_preset" && use == AiFileUse::Write && lowerExt(toPath(*s)) != ".json") *s += ".json";
+    }
+}
+
+std::vector<std::string> AiLinkPolicy::singleFiles(const std::string& name, const Args& args) {
+    std::vector<std::string> out;
+    for (const auto& [key, value] : args) {
+        const std::string* s = std::get_if<std::string>(&value);
+        const AiFileUse use = aiFileUse(name, key, args);
+        if (!s || s->empty() || (use != AiFileUse::Read && use != AiFileUse::Write) || isPlainName(key, *s)) continue;
+        std::error_code ec;
+        if (!fs::is_directory(toPath(*s), ec)) out.push_back(*s);
+    }
+    return out;
+}
+
+bool AiLinkPolicy::plainNames([[maybe_unused]] const std::string& path) const {
+#if defined(_WIN32)
+    std::vector<std::string> known = picked;
+    if (!projectDir.empty()) known.insert(known.end(), {projectDir, fromPath(resolved(projectDir, {}))});
+    return plainFileNames(path, known);
+#else
+    return true;
+#endif
+}
+
+void AiLinkPolicy::addApproved(const std::string& file) {
+    if (!plainNames(file)) return; // (asked about each time)
+    const std::string p = fromPath(resolved(file, {}));
+    if (!p.empty()) approved.insert(p);
+}
+
+// A share is looked at only when the project or something the user picked is on it.
+bool AiLinkPolicy::reachable(const std::string& path) const {
+    if (!isShare(path)) return true;
+    const fs::path root = toPath(path).root_name();
+    if (isShare(projectDir) && toPath(projectDir).root_name() == root) return true;
+    return std::any_of(picked.begin(), picked.end(), [&](const std::string& k) { return isShare(k) && toPath(k).root_name() == root; });
+}
+
 bool AiLinkPolicy::allowedPath(const std::string& path) const {
+    if (!reachable(path)) return false;
     const fs::path p = resolved(path, projectDir);
     if (p.empty()) return false;
     if (!projectDir.empty() && inside(p, resolved(projectDir, {}))) return true;
+    if (approved.count(fromPath(p))) return true;
     for (const std::string& pick : picked)
         if (p == toPath(pick) || inside(p, toPath(pick))) return true;
     return false;
+}
+
+const char* const kAskReplacesScene = "Replaces the scene: your unsaved changes would be lost";
+
+namespace {
+// Each entry: the ask's English template (AiDecision::format) and its class. Only sculpt/edit asks belong here.
+struct SessionAsk {
+    const char* const* format;
+    AiSessionClass cls;
+};
+const SessionAsk kSessionAsks[] = {
+    {&kAskReplacesScene, {"replace_scene", "Start a new scene over unsaved changes"}},
+};
+} // namespace
+
+const AiSessionClass* sessionClassOf(const AiDecision& d) {
+    if (d.verdict != AiVerdict::Confirm || !d.format || !d.more.empty()) return nullptr;
+    for (const SessionAsk& a : kSessionAsks)
+        if (std::string(d.format) == *a.format) return &a.cls;
+    return nullptr;
+}
+
+const AiSessionClass* sessionClassById(const std::string& id) {
+    for (const SessionAsk& a : kSessionAsks)
+        if (id == a.cls.id) return &a.cls;
+    return nullptr;
 }
 
 AiDecision confirmBecause(const char* format, const std::string& subject) {
@@ -101,44 +197,75 @@ AiDecision confirmBecause(const char* format, const std::string& subject) {
     return d;
 }
 
+void alsoConfirm(AiDecision& d, const char* format, const std::string& subject) {
+    AiDecision next = confirmBecause(format, subject);
+    if (d.verdict != AiVerdict::Confirm) d = std::move(next);
+    else d.more.push_back(std::move(next));
+}
+
+// Every reason to ask, in one question: a line each.
 AiDecision AiLinkPolicy::classify(const Command* cmd, const std::string& name, const Args& args) const {
     if (hidden(name)) return {AiVerdict::Deny, "Unknown tool: " + name};
     if (!cmd) return {}; // a live-window tool: the viewport, the camera, screen strokes
 
+    AiDecision d;
+    auto ask = [&d](const char* format, const std::string& subject = {}) { alsoConfirm(d, format, subject); };
     static const char* const kNetwork[] = {"image_to_3d", "text_to_3d", "brush_ai", "comfyui_check",
                                            "brush_gallery_search", "brush_gallery_install", "unreal_editors",
                                            "unreal_send"};
-    for (const char* n : kNetwork)
-        if (name == n) return confirmBecause("Connects to the network");
-    if (args.contains("url")) return confirmBecause("Connects to the network");
-    if (name == "macro_run" || name.rfind("script", 0) == 0 || name.rfind("python", 0) == 0)
-        return confirmBecause("Runs a macro or script");
-    if (name == "splat_train") return confirmBecause("Runs outside programs (splat training)");
-    if (name == "brush_delete" || name == "vdm_delete" || name == "brush_set_delete")
-        return confirmBecause("Deletes a file from your library");
+    if (args.contains("url") || std::any_of(std::begin(kNetwork), std::end(kNetwork), [&](const char* n) { return name == n; }))
+        ask("Connects to the network");
+    if (name == "macro_run" || name.rfind("script", 0) == 0 || name.rfind("python", 0) == 0) ask("Runs a macro or script");
+    if (name == "splat_train") ask("Runs outside programs (splat training)");
+    if (name == "brush_delete" || name == "vdm_delete" || name == "brush_set_delete") ask("Deletes a file from your library");
 
-    const bool writer = writes(name);
+    static const char* const kReads = "Reads %s (outside the project folder and the files you picked)";
+    static const char* const kWrites = "Writes %s (outside the project folder and the files you picked)";
     for (const auto& [key, value] : args) {
-        if (!isPathParam(key)) continue;
         const std::string* s = std::get_if<std::string>(&value);
-        if (!s || s->empty()) continue;
-        const fs::path p = resolved(*s, projectDir);
+        if (!s || s->empty() || key == "url") continue;
+        const AiFileUse use = aiFileUse(name, key, args);
+        if (use == AiFileUse::None) continue;
+        if (use == AiFileUse::Unknown) {
+            bool plain = true;
+#if defined(_WIN32)
+            plain = plainText(*s);
+#endif
+            if (!plain || looksLikePath(*s)) ask(kWrites, *s);
+            continue;
+        }
+        const bool builtin = key == "set" && s->rfind("builtin:", 0) == 0;
+        if (!builtin && !plainNames(*s)) {
+            ask(use == AiFileUse::Read ? kReads : kWrites, *s);
+            continue;
+        }
+        if (isPlainName(key, *s)) continue;
+        const bool writer = use != AiFileUse::Read;
+        const fs::path p = reachable(*s) ? resolved(*s, projectDir) : fs::path();
         const std::string shown = p.empty() ? *s : fromPath(p);
-        if (writer && !p.empty() && runnable(p)) return confirmBecause("Writes a program or settings file: %s", shown);
-        std::error_code ec;
-        if (writer && !p.empty() && fs::exists(p, ec) && !fs::is_directory(p, ec))
-            return confirmBecause("Overwrites %s", shown);
-        if (!allowedPath(*s))
-            return confirmBecause(writer ? "Writes %s (outside the project folder and the files you picked)"
-                                         : "Reads %s (outside the project folder and the files you picked)",
-                                  shown);
+        bool named = false; // this file has its line
+        std::string beside;
+        if (writer && !p.empty()) {
+            std::error_code ec;
+            if (use == AiFileUse::Write) {
+                if (runnable(p)) ask("Writes a program or settings file: %s", shown), named = true;
+                else if (name != "timeline_save" && fs::exists(p, ec) && !fs::is_directory(p, ec)) ask("Overwrites %s", shown), named = true;
+                beside = existingBeside(name, fromPath(p));
+            } else if (name == "export_forge_notes") { // one page, under its own name
+                if (fs::exists(p / "notes.html", ec)) ask("Overwrites %s", fromPath(p / "notes.html")), named = true;
+            } else if (fs::exists(p, ec) && (!fs::is_empty(p, ec) || ec)) {
+                ask("Overwrites %s", shown), named = true;
+            }
+        }
+        if (!named && !allowedPath(*s)) ask(writer ? kWrites : kReads, shown);
+        if (!beside.empty()) ask("Overwrites %s", beside);
     }
-    if (name == "save_project") {
+    if (name == "save_project" || name == "save_obj" || name == "timeline_save") {
         const auto it = args.find("path");
         if (it == args.end() || std::get_if<std::string>(&it->second) == nullptr || std::get<std::string>(it->second).empty())
-            return confirmBecause("Saves over the project");
+            ask("Saves over the project");
     }
-    return {};
+    return d;
 }
 
 // ---------------------------------------------------------------------------
@@ -154,6 +281,20 @@ bool RateLimiter::take(double now) {
 }
 
 AiLinkSession::AiLinkSession(std::string code) : code_(std::move(code)) {}
+
+void AiLinkSession::expectResume(std::string secret, double validUntil) {
+    expected_ = std::move(secret);
+    expectedUntil_ = validUntil;
+}
+
+std::string AiLinkSession::issueResume() {
+    resume_ = makeResumeSecret();
+    Json r = Json::object();
+    r.set("paired", true);
+    if (resumed_) r.set("resumed", true);
+    r.set("resume", resume_);
+    return r.dump();
+}
 
 AiLinkSession::Step AiLinkSession::reject(Step s) {
     if (++rejected_ >= kMaxRejected) {
@@ -182,9 +323,22 @@ AiLinkSession::Step AiLinkSession::handle(const std::string& line, double now) {
             return s;
         }
         client_ = sanitizeClientName(msg["client"].asString());
+        // One try at the resume secret, whatever the hello says: a second connection never gets another.
+        const std::string expected = std::exchange(expected_, std::string());
+        if (msg.has("resume")) {
+            resumeTried_ = true;
+            if (!expected.empty() && now <= expectedUntil_ && sameSecret(msg["resume"].asString(), expected)) {
+                state_ = State::Paired;
+                attemptsLeft_ = 0;
+                resumed_ = true;
+                s.kind = Step::Kind::Resumed;
+                s.reply = issueResume();
+                return s;
+            }
+        }
         state_ = State::Pairing;
         s.kind = Step::Kind::ShowApproval;
-        s.reply = R"({"pairing":"waiting"})";
+        s.reply = resumeTried_ ? R"({"pairing":"waiting","resume":"refused"})" : R"({"pairing":"waiting"})";
         return s;
     }
 
@@ -217,6 +371,11 @@ AiLinkSession::Step AiLinkSession::handle(const std::string& line, double now) {
     }
 
     // Paired: MCP requests.
+    if (msg.has("bye")) { // the client disconnects on purpose (live_disconnect): no reconnect after this
+        state_ = State::Closed;
+        s.kind = Step::Kind::Close;
+        return s;
+    }
     if (!msg.has("id")) return s; // a notification
     const Json& id = msg["id"];
     const std::string method = msg["method"].asString();
@@ -256,7 +415,7 @@ std::string AiLinkSession::approve() {
     if (state_ != State::Pairing) return {};
     state_ = State::Paired;
     attemptsLeft_ = 0;
-    return R"({"paired":true})";
+    return issueResume();
 }
 
 std::string AiLinkSession::deny() {
@@ -333,6 +492,23 @@ bool sameCode(const std::string& a, const std::string& b) {
     unsigned diff = unsigned(x.size() ^ y.size());
     for (size_t i = 0; i < y.size(); ++i) diff |= unsigned(i < x.size() ? x[i] ^ y[i] : 0xff);
     return diff == 0 && !y.empty();
+}
+
+std::string makeResumeSecret() {
+    std::random_device rd; // the OS's random source (32 bits a call)
+    static const char kHex[] = "0123456789abcdef";
+    std::string out;
+    for (int i = 0; i < 4; ++i) {
+        const uint32_t v = uint32_t(rd());
+        for (int b = 28; b >= 0; b -= 4) out += kHex[(v >> b) & 0xf];
+    }
+    return out;
+}
+
+bool sameSecret(const std::string& a, const std::string& b) {
+    unsigned diff = unsigned(a.size() ^ b.size());
+    for (size_t i = 0; i < b.size(); ++i) diff |= unsigned(i < a.size() ? a[i] ^ b[i] : 0xff);
+    return diff == 0 && !b.empty();
 }
 
 std::string sanitizeClientName(const std::string& name) {

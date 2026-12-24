@@ -65,6 +65,7 @@ also in **Render > Materials > This Part > Glass recipe**. Undo takes the look b
 | **Thickness** | Thin parts: ears, fins, edges of a blade | Thickness |
 | **Light Direction** | Surfaces facing a direction: dust and snow on top, moss on one side | World normal |
 | **Noise** | Fractal noise in 3D, so it has no seams at UV island borders | Position |
+| **Pattern** | An alpha (built-in or your brush's) tiled along the UVs, with the island borders joined so no seam shows. **Size** is one tile as a fraction of the Part | |
 | **Paint** | A mask you paint by hand (below) | |
 | **Levels** | Input and output range and gamma of the mask so far | |
 | **Blur** | Softens the mask so far (within UV islands only) | |
@@ -145,6 +146,12 @@ in the project; the baked result is saved with it, so a machine without that set
 Fill layers are saved with the project (format 7): their settings and painted masks, and their last result, so
 older versions open the project with the layers showing as ordinary paint layers. Mesh Maps are not saved; they
 are baked again when a Fill layer needs them.
+
+> **Tip:** with **Noise** in a Fill layer, the pattern can shift once after sculpting, a few seconds after you open the project
+> again. To settle it yourself, press the small **Bake** button on the Mesh Maps line (Tool > Paint Layers, under Fill Layers)
+> after your last stroke, wait until it is done, then save. The pattern may shift at that moment; what you see then stays that
+> way. To keep exactly the pattern you see now, press **Flatten** in Paint Layers before saving. The layers become one and
+> hidden layers are thrown away, so do it in a copy.
 
 ## Commands
 

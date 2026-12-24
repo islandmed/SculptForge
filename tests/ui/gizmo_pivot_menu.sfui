@@ -1,0 +1,51 @@
+# The gizmo's pivot menu (thanks tpqz.draw on Discord): Unmasked centre (the default), Centre of mass, Masked centre, Mask border
+# centre. Remembered for the session; a Part with no mask falls back to the centre of what moves and says so.
+run new_sphere subdivisions=5
+key f
+key w
+wait 0.1
+expect_value gizmo_pivot_kind == 0
+expect_value pivot_x < 0.01
+expect_value pivot_x > -0.01
+
+# No mask: Masked centre and Mask border centre have nothing to go by.
+action gizmo.pivot_masked
+expect_value gizmo_pivot_kind == 2
+expect_status Nothing is masked
+expect_value pivot_x < 0.01
+expect_value pivot_x > -0.01
+action gizmo.pivot_border
+expect_status No mask border
+action gizmo.pivot_unmasked
+
+# Mask the -X half: the default pivot goes to the free half, Centre of mass stays at the middle of the sphere.
+run mask_rect x0=-1 y0=-1 x1=0 y1=1
+wait 0.1
+expect_value pivot_x > 0.2
+remember pivot_x freex
+action gizmo.pivot_mass
+expect_value gizmo_pivot_kind == 1
+expect_value pivot_x < 0.02
+expect_value pivot_x > -0.02
+expect_value pivot_y < 0.02
+expect_value pivot_y > -0.02
+action gizmo.pivot_masked
+expect_value pivot_x < -0.2
+shot masked-centre
+remember pivot_x maskedx
+action gizmo.pivot_border
+expect_value gizmo_pivot_kind == 3
+expect_value pivot_x < 0.15
+expect_value pivot_x > -0.15
+shot border-centre
+
+# Remembered: the menu choice survives a new mask; Reset puts the pivot back at the chosen centre, the combo shows the choice.
+run mask_clear
+run mask_rect x0=-1 y0=-1 x1=0 y1=1
+wait 0.1
+expect_value gizmo_pivot_kind == 3
+expect_value pivot_x < 0.15
+expect_value pivot_x > -0.15
+action gizmo.pivot_unmasked
+expect_value pivot_x > 0.2
+shot menu-open

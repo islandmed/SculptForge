@@ -75,9 +75,11 @@ shot both-targets
 
 # Ctrl-hover help on the new controls.
 click "Texture Image##tool.texture"
+wait_idle 10
 hold ctrl
 hover "Texture Image/Auto UV"
 expect_help "UV islands"
+wait_idle 10                             # (the section sits near the panel's foot: let it settle before the next hover)
 hover "Texture Image/New Texture"
 expect_help "texture"
 hover "Texture Image/##texsize"

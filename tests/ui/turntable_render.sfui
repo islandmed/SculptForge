@@ -1,0 +1,14 @@
+# The turntable's frames are drawn offline at the full size, one per exact step, whatever the GPU: a head turned 2 s at 1080 long
+# side writes ONE file (a video through ffmpeg when it is installed, else PNG frames), says its size, and a frame stays well under
+# a quarter of a second (the log line "Turntable: N frames W x H, X ms a frame drawn" is the measured time).
+run ui_look look=classic layout=classic
+run new_head
+run turntable_video path=sf_ui_turntable_render.mp4 seconds=2 size=1080 wait=true
+expect_value turntable_ok == 1
+expect_value turntable_frames == 60
+expect_value turntable_bytes > 10000
+expect_value turntable_ms_per_frame < 250
+run turntable_video path=sf_ui_turntable_render.gif seconds=2 size=480 background=transparent shape=square wait=true
+expect_value turntable_ok == 1
+expect_value turntable_frames == 50
+expect_value turntable_bytes > 5000

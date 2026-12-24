@@ -5,6 +5,1067 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.24
+
+```features
+date: 2026-12-24
+tagline: 249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites
+highlight: Clip, inflate and one-sided scale on the Gizmo (requested by a member)
+highlight: Curve handles, shape-keeping Resample and Push along curve (requested by a member)
+highlight: Aim the gizmo, new pivot choices (requested by a member)
+highlight: Primitives as brushes (requested by a member)
+highlight: Patterns through UVs with no seams (requested by a member)
+highlight: Twist and spread a tube point by point, subdivide before bake (requested by a member)
+highlight: Exact tube thickness, XYZ rotation of repeated copies, low-poly quad bake (requested by a member)
+title: 249 new alphas
+line: Skin, scales, leather, bark, rivets, ornament and more, in ten families. Search by name or family, right-click to add a favourite.
+action: guide:sculpting.md#the-alpha-library
+title: A material per Part
+line: Chrome eyes in a clay head: press M, switch Scene to This Part and pick a Lit Sphere for the active Part alone.
+action: guide:vertex-paint.md#a-material-per-part
+title: Unwrap all Parts
+line: UV Editor > Unwrap all Parts gives every Part without UVs its UVs in one go.
+action: guide:uv-editor.md#unwrap-all-parts
+title: Tubes that spiral
+line: Tool > Tube > Spiral (any profile but Circle): twist, spin and spread from start to end or by point, then Subdivide.
+action: guide:tube.md#draw-a-tube
+```
+
+- **249 new alphas** in families: skin, scales, fabric and leather, hard surface, nature, ornament, noise, symbols and
+  strips for Roll. Search them by name or family and star your favourites.
+- **Gizmo keys on the scale balls**: <kbd>Alt</kbd>+drag a ball scales from the opposite side (that end stays put),
+  <kbd>Ctrl</kbd>+drag flattens from that end (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>: from the far end),
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag inflates. <kbd>Ctrl</kbd>+drag copies with the move handles only. Rest the
+  pointer on a handle to see what each key does. *Requested by a member*
+- **A material per Part**: in the material picker (<kbd>M</kbd>) or **Render > Materials**, switch **Scene | This
+  Part** and pick a Lit Sphere for the active Part alone: chrome eyes in a clay head. The **Scene** tile puts it back
+  on the scene's material; saved in the project. *Requested by a member*
+- **Console copy, fewer pop-ups, named My Panel entries**: click or drag over console lines and use **Copy selection**
+  (or Ctrl+C), or **Copy all**; the Delete Part and Merge pop-ups have **Don't ask again until I quit**, with **Edit >
+  Preferences > Interface** to turn the asking off or on; My Panel's right-click entry names the item (**Remove Create
+  cube from My Panel**). *Requested by a member*
+- **Curve handles and Push along curve**: drag Bezier handles on a curve's points, resample to a new count and keep
+  the shape, and move the surface along a whole curve with one drag (**Tool > Tube**). *Requested by a member*
+- **Turn the gizmo without moving the model**: hold <kbd>Alt</kbd> and drag a Move arrow and the whole gizmo swings
+  toward the pointer (<kbd>Ctrl</kbd> for 15 degree steps); **Reset gizmo orientation** puts it back. **Pivot at** in
+  the Gizmo panel: Unmasked centre, Centre of mass, Masked centre or Mask border centre. *Requested by a member*
+- **Primitives as brushes**: the Insert shapes can go on the bottom shelf, take a key and be found in Search. The
+  **Insert** bar picks **This Part** or **New Part** and where the Gizmo's pivot lands (**Base**, **Clicked point**,
+  **Centre**). Drag a Library model onto the model with <kbd>Shift</kbd>, or press **Place on model**, and it stands
+  where you put it, mirrored with Symmetry. *Requested by a member*
+- **Patterns through UVs**: in the **Noise** window turn on **Through UVs**, or add a **Pattern** effect to a Fill
+  layer, and an alpha tiles along your UVs with no seam at island borders. *Requested by a member*
+- **Tube** keeps its curve: **Bake** and **Tube from curve** leave it hidden in a **Curves** folder, **Edit curve**
+  brings it back and the tube follows; and **Shift+drag** a line across a model to wrap a ring round it.
+- **Tube**: **Spiral** groups Twist, Spin and Spread and can set them for the whole tube, start to end or point by
+  point; **Subdivide** makes the tube denser before Bake. *Requested by a member*
+- **Tube**: **Set radius** gives selected points one exact thickness; **Repeat along curve** can rotate copies on X, Y
+  and Z (also ramping along the curve); **Bake low-poly quads** makes a coarse all-quad mesh with a Face group per
+  band. *Requested by a member*
+- **Hide edge loop**: point at an edge and press **Ctrl+Shift+E** to hide the loop of faces through it; **Show edge
+  loop** brings one back. Both are in **Tool > Visibility**.
+- **Noise with alphas** no longer has to show a grid: the list starts with the alphas that repeat on every side,
+  grouped and searchable.
+- **UV Editor > Unwrap all Parts** unwraps every Part without UVs in one go, and the Parts list shows which Parts have
+  them. *Requested by a member*
+- **Custom alphas are remembered**: a picture you pick as an alpha stays the brush's alpha after a restart or an
+  update, with its Roll, angle and tiling, without Save Brush Settings.
+- **A model you add is always seen**: when an imported file lands inside the start sphere or behind your sculpt, or is
+  far smaller or larger, the view frames it and a line offers **Scale to fit** or **Keep real size**.
+- **AI checkpoints** go back even after a Part was set to flat shading or put in a folder.
+- **Show SculptForge on Discord** is now on for new installs on macOS and Linux, and the Windows installer asks
+  (ticked by default); turn it off in **Edit > Preferences > Integrations**. If you already had SculptForge, your
+  setting stays as it was.
+- **Parts**: Shift+click (or Alt+click) on an eye shows only that Part. Showing and hiding Parts is one **Undo** step:
+  an eye click, **Alt**+click, a drag down the eye column, **Solo** or **Unhide all**. Undoing a deleted Part also
+  makes it the active Part again.
+- **Pen pop-ups stay open**: the size and intensity pop-ups (S, U, I, O), the Quick Menu, the stroke popup and the
+  radial menus are no longer closed by a click a tablet driver sends beside a pen that only hovers; only a touch, a
+  click, Esc or a pick closes them.
+- **Redo**: Undo twice and Redo twice after an edit and a new Part brings both back.
+- A light **Smooth** in the Deform panel no longer damages flat areas and sharp rims of a decimated model.
+- **SpaceMouse**: with older models that never report letting go of the cap, the view stops when you let go instead of
+  drifting on.
+- **Auto UV** always ends: it shows what it is doing, **Cancel** stops it at any point, and on a mesh too detailed for
+  it, it stops after 10 minutes with your model unchanged and offers **Decimate a copy**.
+- Using **Fast Big Brushes** (**Preferences > Performance**)? Please switch it off: it can change the shape of strokes
+  with a big brush, above all fast ones.
+
+## Version 0.16.23
+
+```features
+date: 2026-12-22
+tagline: Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target
+title: Voxel Remesh from Resolution 4
+line: Make a small closed mesh to start a sculpt from. Coarse, Medium, Fine and Very fine buttons sit under the slider.
+action: guide:geometry.md#voxel-remesh
+title: Quad Remesh fix with Symmetry
+line: Fixes holes and slits down the middle with Symmetry at a high Target. Openings your model already has stay open.
+action: guide:retopology.md#quad-remesh
+```
+
+- **Voxel Remesh Resolution** now goes down to 4 for very coarse starts, with **Coarse / Medium / Fine / Very fine**
+  buttons under the slider (Medium is the default, 200). *Requested by a member*
+- **iPad and Android store apps**: once you own the app, signing in with a member code no longer shows a line asking
+  you to try or buy it.
+- **Security, Live mode** (off by default): an AI tool you had approved could read or replace files without the app
+  asking first. It now asks. If you use Live mode in 0.11.4 to 0.16.22, please update.
+
+## Version 0.16.22
+
+```features
+date: 2026-12-22
+tagline: More than 50 new materials for your sculpt, and a saved Parametric Head reopens with its sliders where you left them
+title: More than 50 new materials
+line: Skin tones, metals, wax, jade, ceramics, toon and ink looks. Search them, group them by family and star your favourites.
+action: guide:vertex-paint.md#materials-lit-spheres
+title: Parametric Head keeps your sliders
+line: Save before Sculpt It, and the head reopens with every slider where you left it.
+action: guide:parametric-head.md#shape-the-face
+```
+
+- **More than 50 new materials**, drawn by the app from a few numbers: nine skin tones, metals, wax, jade, ceramics,
+  toon and ink looks, and reading aids such as **Form Reader**. Search them, group them by family, and star your
+  favourites.
+- A saved **Parametric Head** reopens with its sliders where you left them.
+
+## Version 0.16.21
+
+```features
+date: 2026-12-21
+tagline: On Android your sculpt is saved the moment you switch away and comes back as it was
+title: Android keeps your sculpt
+line: On Android, your sculpt is saved when you switch away and comes back as it was.
+action: guide:projects.md#autosave-and-crash-recovery
+```
+
+- **Add to a shelf shows where it went**: in the 2027 interface, **Add to the top shelf** (right-click or long-press a
+  control) puts it right after the tools, where you can see it, and it flashes; a folded shelf opens for it, and the
+  status line says when it sits under a button.
+- **Dynamic in the bar's More**: the 2027 bar's **More** has **Dynamic** (and its **Detail** while it is on), each
+  with a star that puts it on the bar. **Solo** has its own button beside the view buttons again.
+
+## Version 0.16.20
+
+```features
+date: 2026-12-21
+tagline: Choosing Parts & Geometry in the Mesh menu opens the side panel again when it is closed
+highlight: Menu sections always come up
+title: Menu sections always come up
+line: Mesh > Parts & Geometry opens again when the side panel is closed.
+action: guide:parts.md
+```
+
+- **Mesh > Parts & Geometry** opens again when the side panel is closed.
+
+## Version 0.16.19
+
+```features
+date: 2026-12-21
+tagline: SculptForge opens in the new 2027 interface with more room for your model and one click back to your old layout, and Roll stroke lays your brush alpha along the stroke as one continuous strip
+highlight: The 2027 interface
+title: The 2027 interface
+line: SculptForge now opens in it for everyone, once. Back to my layout, beside History, brings your old setup back.
+action: guide:preview-2027.md#switch-it-on-and-off
+title: Roll stroke
+line: Your brush alpha rolls along the stroke as one continuous strip.
+action: guide:sculpting.md#strokes
+title: Mirror Copy follows the Gizmo
+line: Move, turn or scale one copy and its twin mirrors live, as one undo step.
+action: guide:linked-duplicates.md#mirror-copy
+```
+
+- **A new interface: 2027.** SculptForge now opens in it, once, for everyone: more room for your model, and one place
+  for each control. Want your old setup? Press **Back to my layout** beside **History** at the top of the 3D view
+  (phones: **More > Back to my layout**), or choose Classic in **Edit > Preferences > Interface**. Your own layout
+  comes back exactly as it was.
+- **Roll stroke** (Sculpt > Stroke, or **More** on the bar) lays a brush's alpha along the stroke like a tape, one
+  whole alpha after another, end to end, so seams, stitches, chains, zips and treads come out as one strip instead of
+  separate dabs. It works best with a patterned alpha (stitch, chain, belt) on gentle curves: each tile stays rigid,
+  so tight turns show steps at the joins. With Dynamic on, Roll can finish a few seconds after you lift the pen on
+  very dense meshes (every tile is laid, none skipped). A new **Roll Stitch** brush (Cloth & Folds) and a seamless
+  **Stitch Strip** alpha start you off. *Requested by a member*
+- **Blend across Parts** (Sculpt > Brush, off at first): smooth an appended Part into the one it overlaps. With
+  Dynamic on, a stroke that starts on the join merges the two Parts and the seam remeshes away; with Dynamic off,
+  Smooth rounds the join into a fillet and keeps the Parts apart. In the Classic layout it shows with **Show newer
+  menu rows**.
+- **Brush along curve** now follows the alpha's **Angle**, **Angle jitter** and **Follow stroke direction**, and a new
+  **Whole stamps** option fits a whole number of stamps to the curve.
+- A new install opens with a choice, **2027** or **Classic**, each with a picture. One click picks; **Preferences >
+  Interface** switches any time.
+- **Two-key shortcuts** switch (**Edit > Preferences > Input**, also in Search and Hotkeys): turn it off and single
+  keys run the moment you press them. Keys in no two-key shortcut never wait. *Requested by a member*
+- **Make Symmetric, both sides**: **Tool > Geometry > Symmetry > Both sides (average)** blends the two sides, then
+  mirrors the result. **Grow visible** also answers to **Ctrl+Shift+X**.
+- The experimental **Performance** settings now check there is memory for them, switch themselves back off if
+  SculptForge crashed with them on, and a crash or a hang leaves more in the log.
+- **Smoother trackpad zoom on macOS**: pinching follows your fingers and zooms where the pointer is; a two-finger
+  slide zooms gently, by how far you slide, and no longer flies into or away from the model.
+- **Polygon mode**: one Undo after **Span** puts the selection back too, and **Extrude** on a whole open plane now
+  closes the back (**Close bottom**, on by default) so the result is solid.
+- **My Panel** on its key stays as tall as what it holds: fold or unfold a section in it and the window follows, until
+  you size it yourself. *Requested by a member*
+- **Pose a Mirror Copy apart**: with **Follow** ticked the Gizmo moves, turns or scales one copy and its twin goes
+  mirrored, live. Untick **Follow** under **Tool > Parts > Mirrors** and the copy and its Part move and turn each on
+  their own, so the two ears can be posed differently. Strokes still change both, and **Symmetry > Local** still
+  mirrors about the Part's own centre and axes. **Re-mirror** snaps the copy back. *Requested by a member*
+- **Search help** (Ctrl+Shift+/) opens on every keyboard layout, including when Windows switches the input language on
+  Ctrl+Shift.
+
+## Version 0.16.17
+
+```features
+date: 2026-12-19
+tagline: A parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help
+highlight: Start from a parametric head
+title: Start from a parametric head
+line: File > New from Starter Mesh > New Parametric Head: shape a realistic head with sliders, then Sculpt It.
+action: guide:parametric-head.md
+```
+
+- **Parametric Head**: **File > New from Starter Mesh > New Parametric Head** starts from a realistic head you shape
+  before you sculpt (Masculine - Feminine, an Ancestry mix, Strength, named expressions, Random Face and fine
+  sliders), then **Sculpt It** to sculpt it.
+- **Pose all Parts carries brush moves**: Move, Clay and other brush strokes on the Pose Mesh now carry over to every
+  Part at **Apply Pose**, on top of the Gizmo moves, in the same single undo step.
+- **Boolean preview follows a moved cutter**: with **Tool > Parts > Boolean > Preview** on, dragging a Subtract or
+  Intersect Part with the Transform gizmo now shows the cut moving with it, the cutter drawn see-through over the
+  result (**See-through cutter** turns that off). **Esc** during the drag puts it back; **Make Boolean Mesh** applies
+  it.
+- **Eevee lighting options**: the Render window's new **Lighting options** set Eevee's own exposure, view transform,
+  world (flat colour or a Sky, Sunset, Overcast or Softboxes environment with rotation) and a list of lights (angle,
+  height, distance, power, size, colour, on/off), kept in the project. *Requested by a member*
+- **Use viewport lighting** and a **Studio clay** look for Eevee renders: File > Render with... > Eevee > Lighting
+  options > **Use viewport lighting** copies the viewport's lighting into the render's options: its lights (direction,
+  colour, strength, shadow on or off), exposure and tone map, and the light of its PBR environment or its Lit Sphere,
+  so the still comes out as bright and lit from the same side as the viewport. **Studio clay** is a new Look: the
+  viewport's soft studio light with a soft key and a blue rim for a plasticine clay look. *Requested by a member*
+- **Transform gizmo**: a thin outer ring in All mode scales the model evenly (drag out to grow, in to shrink), and
+  **Sculpt > Draw & Tablet > Camera > Transform gizmo** (also **Look** in the Gizmo panel) sets Handle size, Line
+  weight, Opacity and **Fade while dragging**, so the model shows through the gizmo while you drag.
+- **Search help**: type what you want in your own words ("make it smoother", "lost my model") at the top of the
+  right-click menu or **Help**, and get the control, its key and the guide section, with **Show me** and **Do it**.
+- **Lighting presets**: **Material > Viewport Shading > Lighting presets** applies a whole lit look in one pick,
+  starting with **Studio clay**. Save your own, share them as a small file.
+- **Export timelapse** on Windows and macOS needs nothing installed: the video is made by the system's own encoder
+  (MP4, H.264). Linux uses ffmpeg as before.
+- **Polygon mode follows symmetry (first slice)**: with X, Y, Z or Local on, **Extrude, Inset, Bevel, Delete and
+  Flip** and **gizmo moves, turns and scales of the selection** also act on the selection's mirror image, as one undo
+  step, and the mirrored selection is drawn dimmer. The symmetry toggles are no longer greyed in Polygon mode. Radial
+  mirrors the five operations but not gizmo moves yet; Edge loop, Span, Dissolve, Merge and Collapse do not mirror yet
+  (they say so in the status line).
+- **Polygon mode**: dragging on empty space now turns the view exactly as in sculpt mode (same speed and pivot, Lock
+  camera respected), and a click there still deselects. Box-select from empty space with Shift or Ctrl held, with Lock
+  camera on, or with the new **Box select from empty space** checkbox in Tool > Polygon.
+- **Turntable video and GIF**: **File > Export > Turntable video...** turns your model once round into an MP4 or a
+  looping GIF (or PNG frames for an editor), smooth and loop-ready.
+- **2027 preview** (Edit > Preferences > Experimental): the first piece of the 2027 interface, off by default. The
+  Ember look, a Tool Shelf with the brushes in seven families, and a Stroke Dock with Size, Intensity and a Falloff
+  curve you can drag.
+- **Open links in What's New**: a What's New line about a control now ends with a small link such as **Open Silhouette
+  view**, which opens the panel that holds it and outlines it. <!--open:view.silhouette-->
+- **Export timelapse** without ffmpeg now shows the steps for your computer: the install command with **Copy
+  command**, **Pick ffmpeg** for a copy you already have (no settings or variables), and **Check again**, which starts
+  the export.
+- **Brush normal line is optional**: **Preferences > Cursor > Show brush normal line** (or the Quick Menu on
+  right-click) hides the short line out of the brush ring's centre.
+- **Brush size in mm is optional**: the Size slider reads "Size 60 px" again; turn on **Preferences > Interface > Show
+  brush size in mm** (or right-click a Size slider) to add the real-world size.
+- **My Panel** can lay its buttons out freely (**Settings > Layout > Free grid**: a button in any cell, gaps stay), is
+  resizable however it opens, and can open as a popup at the cursor (**Settings > The key opens it as > A popup**)
+  that closes after a click, like the Quick Menu (Space). It also takes a drag onto a window of its own again, and a
+  right-click on a button lists **Remove from My Panel** once. *Requested by a member*
+- **OBJ material zones.** Opening an OBJ now turns each `usemtl` material zone into a face group, so a model from
+  another app keeps its skin, cloth and metal regions to mask, hide or split.
+- **Mirror Copy**: **Tool > Parts > Mirror Copy** (X, Y or Z) makes a linked copy of the active Part standing as its
+  mirror image. Sculpt either and both change; move or turn either and the other moves mirrored. **Apply** makes it
+  real geometry. *Requested by a member*
+- **Hide or show many Parts at once**: in the Parts list, drag down or up the eye column to show or hide every row you
+  pass, or Alt+click an eye to show only that Part (click again to bring the others back). On touch or pen, rest on an
+  eye for **Show only this / Show all**.
+- **Pose all Parts never loses a pose**: Ctrl+Z right after **Apply Pose** or **Cancel Pose** brings the Pose Mesh
+  back with every move, **Cancel Pose** asks first (**Keep posing** is the default), and Apply carries brush strokes
+  too instead of doing nothing.
+- **Smooth group borders**: one click in **Tool > Face Groups** (and **Tool > Reshape**) relaxes every face group
+  border into a clean curve. Set **Strength** and **Iterations**; the border points slide along the surface, so the
+  shape and size stay. The mask, hidden faces and mirror axes are respected, and it is one undo step.
+- **Make Symmetric both ways**: beside the button in **Tool > Geometry > Symmetry**, pick **+ to -**, **- to +** or
+  **Last stroke**, which keeps the side you sculpted last. The choice is kept for the session.
+- **Sharp or smooth, point by point**: in **Tool > Tube**, select points and press **Sharp corner** (or Shift+K, or
+  right-click a dot) to make them corners on a smooth curve. The tube is mitred there, a clean bend with no pinch or
+  twist. Sharp points show as square dots; press again for smooth. Thanks tysoares on Discord. <!--open:tube.sharp-->
+- **A View Figure that reads**: a calm head with a strong brow, a nose wedge, a jaw and ears sits in the corner under
+  the compass by default, bigger and sharper, with a built-in **Anvil** too; a right click on it picks Head, Planar
+  head, Skull, Anvil or Model, or hides it (**Draw > Camera > View Figure** brings it back). *Requested by a member*
+- **Grow visible / Shrink visible**: with part of the mesh hidden, **Tool > Visibility > Grow visible** (**Ctrl+]**)
+  shows one more ring of faces around what is shown and **Shrink visible** (**Ctrl+[**) hides the outermost ring, one
+  ring a press, so you can walk the visible area out or in ring by ring; with symmetry on both sides follow. Thanks
+  tysoares on Discord. <!--open:visibility.grow_ring-->
+- **Parts**: adding, renaming and deleting a Part are now undo steps. **Delete...** is no longer final: undo brings
+  the Part back with its mesh, its place in the list and its folder. An AI agent's batch that adds, renames or deletes
+  Parts now rolls back whole when a step fails.
+- **Masks show on a Part with a Boolean**: the Boolean preview draws the Part's mask on the result, in every shading
+  mode.
+- **Ctrl+drag a gizmo handle copies in every stroke mode**: it only worked with the Dots stroke; with Lasso, Rect,
+  Circle or Polyline picked it drew a mask shape instead. It also works on a Tube Part now (the copy is a whole new
+  Part, curve points included).
+- **Face Group > By normals** now follows the surface instead of cutting it into patches. A smooth, curved body stays
+  one group however far it bends; only a crease sharper than the angle starts a new group. A body with a flat top
+  gives two groups: the flat top and the rest. *Requested by a member*
+- **Hide after Dynamic topology**: hiding part of a Part you sculpted with Dynamic on no longer draws a mess of spiky
+  shards.
+- **Hide by shape takes what it touches**: the rectangle, lasso and circle in **Tool > Visibility** now take every
+  face they touch, so a small rectangle on a big low-poly face hides or keeps it. **Faces: Centre inside** brings back
+  the old rule.
+- **Side panels keep their width**: drag a tray or the left shelf to the width you want and it stays, also after a
+  restart. In the Left-handed layout the resize handles now follow the panel's side.
+- **The gizmo moves with the object**: dragging a Move handle (or the centre) now carries the gizmo and its pivot
+  along while you drag, and it stays at the new place afterwards. It used to wait at the old place until you let go.
+- **Quad Remesh in one place**: its options are now only in **Tool > Remesh**, next to Voxel Remesh. **Tool >
+  Geometry** keeps a small "Quad Remesh is in Remesh" row with an **Open Remesh** button.
+- **Tendril** no longer folds a long pull into itself: with Dynamic off, a pull that stretches the surface now evens
+  out the triangles along its trail as you drag, so the pull stays smooth and a second pull across it doesn't crease.
+
+## Version 0.16.16
+
+```features
+date: 2026-12-18
+tagline: A calmer first start, a how-to line, and steadier Smooth on dense models
+title: A calmer first start
+line: A new install opens straight on a clay sphere with a short line on how to sculpt, turn, zoom and undo.
+action: guide:welcome.md
+```
+
+- **A line that says how to sculpt, turn, zoom, move and undo** along the bottom of the view on a new install, in the
+  words of your input (mouse, Blender or Maya keys, fingers); it goes away once you have turned and zoomed.
+- **A calmer first start**: a new install opens straight on a lit clay sphere with the Clay brush in hand, no welcome
+  window in front. One small bar asks once whether you are new to sculpting or have sculpted before (the latter offers
+  the Classic sculpting keys or Blender keys in one tap), and **New here? Your first sculpt (10 min)** sits beside the
+  how-to line. **Help > Getting started** opens the welcome any time.
+- **Send to Blender** keeps the place of every Part: Linked Duplicates arrive as Blender linked duplicates (one shared
+  mesh, each with its own location, rotation and scale).
+- **Eevee renders**: the Studio, Rim and Outdoor looks are no longer washed out; a mid-grey Part renders mid-grey and
+  shadows show.
+- **iPad: Save is on screen.** A labelled **Save** chip in the top bar shows whether the project has unsaved changes;
+  its arrow (or a long press) has Save As.
+- The strip along the top of the view says **History**, and hovering **Size** tells you what its mm means.
+- **Orbiting a model with thin parts** (flaps, a visor, folds, a shell) no longer shows dark specks and lines while
+  the view moves.
+- **Remesh keeps what you hid**: a remesh (Voxel, Quad, Remesh after each stroke) no longer shows hidden faces again.
+- **Smooth** no longer folds a narrow groove or slot on a very dense model into a knot or a zigzag.
+- **Smooth** takes down a narrow fold or crease on a dense model, also where the surface there is made of much finer
+  triangles than the rest.
+- **Smooth** along the symmetry line is as strong as everywhere else, and **Smooth keeps volume** no longer sharpens a
+  V-shaped groove.
+- **Blender add-on 1.3.1**: SculptForge and Blender now say when the add-on is older than the one this SculptForge
+  comes with (**File > Blender**, the add-on's panel and its preferences), with how to update it.
+- **Parts list** stays put when you click a Part; **View > Show symmetry line** draws where Symmetry mirrors; **Quad
+  Remesh** no longer leaves a gap along an unwelded seam and never hands back holes in a closed model.
+- **Panels**: pulling a folded shelf, tray or the Library open with a drag brings it back at the size it had, as a
+  click on its edge line does.
+- **Brush shelf**: folding the left shelf with its edge line and opening it again keeps the brush tiles and the colour
+  picker at their size.
+
+## Version 0.16.15
+
+```features
+date: 2026-12-16
+tagline: Silhouette view, a Morph Switch button, and smooth orbiting on big models
+highlight: Silhouette view and saved camera angles
+highlight: Morph Switch button
+title: Silhouette view
+line: View > Silhouette view opens a small window with your model as a flat dark outline, from the view you work in or a saved view.
+action: guide:navigation.md#silhouette-view
+```
+
+- **Model pictures from the command line**: `sculptforge-cli` can now write a PNG of a model with `save_image`, with
+  no window, display or GPU. Choose the view and size.
+- **Brush along curve** has a **Spacing** slider: 2 lays the stamps edge to edge, so an alpha repeats along a curve as
+  a pattern.
+- **Morph panel**: a **Switch** button swaps the surface with the stored Morph Target, so you can keep the original as
+  the surface, the detailed version as the target, and bring detail back with the Morph brush.
+- **Silhouette view** (View > Silhouette view): a small window with the model as a flat dark outline, from the view
+  you work in or from a saved view. **Saved views** can be renamed and updated (the ... button or a right-click), keys
+  1-9 go to them, and there is a 3/4 view. The **Lens** shows degrees beside the mm, with a 24 mm preset.
+- **Thin walls with Dynamic**: stroking a thin, low-detail surface at a high Detail no longer knots it.
+- **Render with Eevee**: the Render window no longer lags, fits on screen, and now asks Blender for your vertex paint
+  colors (Standard view transform).
+- **Meshy 7.5 on fal.ai**: Generate 3D > fal.ai > Model lists Meshy 7.5, and Meshy models on fal now return the shape
+  only.
+- **Pose all Parts**: the Gizmo stays where you put it while you mask and sculpt on the Pose Mesh. New adjustable
+  **Pose Mesh detail** above the button.
+- **Orbiting a big model** no longer flickers: on a fast graphics card it stays in full detail while you turn the
+  view, and where it does show its lighter view, the insides and undersides shade the same as at rest.
+- **Smooth** works on a Part made with Extract and Voxel Remesh.
+
+## Version 0.16.14
+
+```features
+date: 2026-12-14
+tagline: Eevee renders from File > Render with, and a File menu that fits phones and tablets.
+highlight: Eevee hero stills and turntables from File > Render with...
+highlight: Generate 3D: paste a key, generate, done
+highlight: File menu on phones and tablets: tabs, finger-sized rows, Save As asks for a name
+highlight: Android: panels and menus stay above the navigation bar
+highlight: A dense model keeps a finer shape while the view moves, instead of a few big flat facets (thanks rand_gogh on Discord)
+title: Eevee renders
+line: File > Render with... now offers Eevee (Blender): with Blender 3.6 or newer on your computer, one click renders a hero still or a turntable of your model in a Studio, Rim or Outdoor look.
+action: guide:render-bridge.md
+```
+
+- **Generate 3D setup in three clicks**: paste a key and it is saved at once (**Key saved** with its last four
+  characters), press **Generate 3D model**, then **Allow and generate** in one confirm that shows where the image goes
+  and who pays (fal.ai bills your own key; see fal.ai's pricing page). Drop an image on the panel or the window to
+  start; extra settings are folded under **Options**.
+- **Eevee renders**: File > Render with... now offers **Eevee (Blender)** next to the other renderers. With Blender
+  3.6 or newer on your computer, one click renders a **hero still** or a **turntable** of the model in one of three
+  looks (**Studio**, **Rim**, **Outdoor**); the turntable plays here as a loop and its frames are kept in a folder.
+  Blender runs without a window, only to render, and your sculpting view stays as it is.
+- **Android**: panels and menus stay above the system's navigation bar, and a phone or tablet no longer shows the
+  desktop "open in its own window" button or the "drop images on the window" hint.
+- **File menu on phones and tablets**: the menu fits the screen with its sections as tabs, every row is finger-sized,
+  Android's Back closes it, and **Save As** asks for a name and shows where the file goes. The brush row keeps
+  readable names.
+
+## Version 0.16.13
+
+```features
+date: 2026-12-12
+tagline: On iPad in landscape, coming back to the app now fills the whole screen.
+highlight: On iPad in landscape, the app fills the whole screen when you come back to it (the 0.16.12 fix missed this case)
+title: iPad landscape, whole screen
+line: On iPad held sideways, leaving the app and coming back still drew it in the upright shape in the top-left corner, with black on the right. The check that resizes the view never ran; now it does, and the app fills the screen.
+action: guide:welcome.md
+```
+
+## Version 0.16.12
+
+```features
+date: 2026-12-12
+tagline: On iPad, after you leave the app and come back, it fills the whole screen again.
+highlight: On iPad, the app fills the whole screen again after you come back to it
+title: Whole screen on iPad
+line: On iPad held sideways, leaving the app and coming back could leave the picture at the upright shape in the top-left corner, with black on the right and the 3D view cut off at the bottom. Now it fits the whole screen again.
+action: guide:welcome.md
+```
+
+- **iPad**: after you leave the app and come back, it fills the whole screen again; before, it could be drawn too
+  narrow and cut off at the bottom, with black on the right.
+
+## Version 0.16.11
+
+```features
+date: 2026-12-12
+tagline: On iPad, typing in a text field keeps the keyboard up and nothing on screen moves.
+highlight: Typing on iPad no longer makes the panels jump
+title: Steady typing on iPad
+line: On iPad, each letter typed in a search or a rename used to restart the on-screen keyboard and lay the panels out again. Now the keyboard stays up, nothing moves, and a floating window moves up just enough to stay in view. A pen tap on a text field brings the keyboard too.
+action: guide:interface.md#the-library
+```
+
+- **Pickers close on a choice**: choosing an alpha or a stroke closes its menu, as the Brush and Material pickers
+  already do.
+- **Eyedropper**: press the model and drag, the colour shows live in the swatch and a loupe, and lifting your finger
+  takes it.
+- **Hide all panels**: <kbd>Shift</kbd>+<kbd>Tab</kbd> (or **View > Hide all panels**) hides every shelf, tray and
+  edge grabber at once; the same key brings them back as they were. *Requested by a member*
+
+## Version 0.16.10
+
+```features
+date: 2026-12-12
+tagline: On tablets and phones, the Welcome window waits for the first-start screens, and its buttons work with a tap.
+highlight: The Welcome window's buttons work with a tap on tablets and phones
+title: Welcome, with a tap
+line: On a tablet or a phone, the Welcome window used to open under the first-start screens, so its X, Close and Membership buttons did nothing. Now it waits for them and sits between the bars, and every button works with a tap.
+action: guide:welcome.md
+```
+
+## Version 0.16.9
+
+```features
+date: 2026-12-11
+tagline: With the Library open on a phone, the side shelf and the rail start below it.
+highlight: The open Library no longer covers the side shelf and rail on phones
+highlight: Curves and tubes: turn the view while placing points, select and thicken several points
+title: Library clear on phones
+line: On a phone, the open Library used to cover the tops of the left shelf and the right rail. Now they start below it, held upright or sideways, so every tool stays in reach while you browse.
+action: guide:interface.md#the-library
+```
+
+- **Curves and tubes, smoother to draw and edit.** Placing points no longer locks the view: drag to turn it, click to
+  place a point. Select all, Grow, Shrink and a Ctrl+Shift loop pick a curve's points; Thickness scales the selected
+  points' radii (or all of them) at once; Keep on surface holds a curve's points on the model while you move them; a
+  Curve shows the tube it will make while you move its points; and Repeat along curve has buttons to jump between the
+  curve, the source Part and the result.
+- **Library on phones**: the open Library no longer covers the tops of the side shelf and the rail.
+- **Brush picker on a tablet held upright**: the "Sort: A-Z" button in the picker's header is whole again (it was cut
+  to "S"); the hint beside it gives way instead.
+- **Phone first start**: the one-time "Tap to show the tools" hint no longer covers the view's name under the corner
+  axes.
+
+## Version 0.16.8
+
+```features
+date: 2026-12-11
+tagline: Every shelf, tray and the Library keeps a thin line on its edge toward the model.
+highlight: One edge for every panel: click it to open or close, drag it to resize
+highlight: Click an edge to open or close a panel, drag it to resize
+title: One edge for every panel
+line: Each shelf, tray and the Library now has the same thin line on its edge toward the model, open or folded, with no boxes on top. Click or tap it to open or close the panel, drag it to resize; a shelf and a tray on one side share the edge. The menu size now follows your screen by itself.
+action: guide:interface.md#the-shelves
+```
+
+- **One edge for every panel**: each shelf, tray and the Library keeps a thin line on its edge toward the model. Click
+  it to open or close the panel, drag it to resize; a shelf and a tray on one side share the edge (solid half for the
+  shelf, dotted half for the tray). The size of the menus now follows your screen by itself.
+
+## Version 0.16.7
+
+```features
+date: 2026-12-11
+tagline: One dab smooths the same distance at a hundred thousand or ten million triangles.
+highlight: Smooth is as strong on a dense mesh as on a light one
+title: Smooth that keeps up
+line: Smooth used to do less and less as a mesh got denser, so Intensity 100 barely moved a sculpt of several million triangles. Now one dab smooths about the same distance on a dense mesh as on a light one, and meshes it already smoothed well are unchanged.
+action: guide:sculpting.md#smooths-own-intensity
+```
+
+- **Insert on the model** can mask the original and leave the new piece free, and **Append** can put the Gizmo's pivot
+  on the inserted piece. *Requested by a member*
+
+## Version 0.16.6
+
+```features
+date: 2026-12-11
+tagline: Fold every panel away and keep only a slim grabber on the window edge.
+highlight: Folded panels leave a thin edge grabber, so the model gets all the room
+title: A thin edge grabber
+line: A folded shelf or Tool panel now keeps only a slim accent grabber on the window edge, with dots and a small arrow, instead of the wide Show buttons. It widens a little under the pointer and its tooltip says what it brings back; click it, or pull it toward the model, to open the panel.
+action: guide:interface.md#fullscreen-hiding-panels-and-the-camera-notch
+```
+
+## Version 0.16.5
+
+```features
+date: 2026-12-10
+tagline: Every shelf folds away with one tap, and the menus take the size that suits your screen.
+highlight: Fold any menu away, and make the menus smaller or larger
+highlight: Dissolve, Merge and Collapse in Polygon mode
+highlight: Smaller brush tiles, more room for the model
+title: Fold the menus away
+line: Every shelf now has a small tab on its edge: one tap folds it, and a bright pill on the edge of the model brings it back. Menu size (the Aa chip, or Preferences > Interface) makes the shelves, tiles and text Compact, Normal or Large.
+action: guide:interface.md#fullscreen-hiding-panels-and-the-camera-notch
+```
+
+- Repo tooling only.
+- **Polygon mode: Dissolve, Merge and Collapse, and a gizmo that follows the surface**: **Dissolve** removes selected
+  edges and whole edge loops and keeps the surface, **Merge** and **Collapse** weld points, edges or faces to one
+  point, and Move, Scale and Rotate now work along the selection's average normal (**World** switches it off).
+- **Quad Remesh**: **Target Quads** now goes down to 16 (it stopped at 100), for very simple blockout meshes. A box
+  takes 16 quads, a ball about 18; a head or creature blockout needs 60 to 130 for a clean layout, so a lower number
+  is raised until it holds and the status line says so. The **50%** button and scripts (`qremesh`) take the same
+  floor.
+- **Menu size**: **Preferences > Interface > Menu size** (and the **Aa** chip beside the left edge of the model, or
+  typing "menu size" in the search) makes the shelves, tiles, text and spacing of the menus smaller or larger
+  together: Compact 85 %, Normal 100 %, Large 120 % or anything from 70 to 130 % (a phone up to 110 %), with Reset to
+  go back.
+- **Fold the menus away, and see how**: every shelf now has a small tab on its edge, always visible: one tap folds the
+  shelf, and the bright pill that takes its place on the edge of the model brings it back. A new install on a phone
+  starts with the side shelves folded (and, held sideways, the brush row and tool strip too), so the model gets nearly
+  the whole screen, and a one-time bubble says what the pill does.
+- **Drag the menus to the size you want**: the grip of a tray, a bottom sheet or the left shelf lets go on Compact or
+  Full (dashed lines show where) and folds the menu if you pull it narrower than Compact; the choice is kept on this
+  device.
+- **Menus ease, and open with a swipe**: shelves and trays now ease open and shut instead of jumping (not with Reduce
+  motion on), and on a touch screen a finger sliding in from the very edge of the window opens the side shelf folded
+  there; on a phone the first stroke says so once.
+- **Smaller brush tiles**: the brush, stroke, alpha and material pickers use smaller tiles (56 px, 48 on a small
+  phone, 64 before), so more fit on screen and a phone's six columns fit its width.
+- **More room for the model on a tablet or phone**: a new install on an Android tablet or phone starts with the right
+  tray folded away; a handle with an arrow on its edge opens and folds it with one tap (the choice is kept), and
+  asking for one of its palettes (for example **Tool** in the menu bar) opens it. On a tablet held sideways the model
+  gets about 74 % of the screen instead of 60 %.
+
+## Version 0.16.4
+
+```features
+date: 2026-12-09
+tagline: Move with symmetry stays responsive again, even with a big brush.
+highlight: Move with symmetry no longer freezes with Front faces only and a big brush
+highlight: Duplicate several Parts, whole folders, or a piece with the Gizmo (requested by a member)
+title: Move no longer freezes
+line: Move with X symmetry, Front faces only and a big brush could freeze SculptForge and fill the memory near the edge of the model. It now stays responsive. Thanks _wacom on Discord for the report.
+action: guide:sculpting.md#auto-masking
+```
+
+- **Duplicate Parts, folders and pieces**: **Duplicate** (Ctrl+Shift+D) copies every Part you Ctrl+click in the Parts
+  list at once, and a folder's right-click menu has **Duplicate folder** (its Parts in a new folder, same order). With
+  the Gizmo, Ctrl+drag a handle copies the unmasked part inside the same Part, in a new face group; the original stays
+  where it was, masked. Pressing **Ctrl+W** again gives the new face group another colour. *Requested by a member*
+
+## Version 0.16.3
+
+```features
+date: 2026-12-09
+tagline: Still Render, and a calm Welcome back after a crash.
+highlight: Still Render
+highlight: A calm Welcome back after a crash
+highlight: Apply Displacement Map
+highlight: A fresh Quick tour
+highlight: Insert shapes in the brush picker
+highlight: Insert and kitbash sets in the brush picker
+highlight: Still Render: clean edges, soft environment shadows and depth of field
+highlight: Displacement maps up to 16K and 32K
+title: Still Render
+line: Render > Materials > Still Render builds a finished picture from many frames of the view: clean edges and smooth light, saved as PNG or EXR.
+action: guide:pbr-painting.md#still-render
+```
+
+- Repo tooling only.
+- **Insert is where you look for it.** Press **B** and the brush picker has an **Insert** group: every shape, **Insert
+  set...** and the built-in kitbash sets as tiles. Pick one, then drag on the model. Type `kitbash` in the picker (or
+  `insert` in the Brush palette's filter) to find them. Three new built-in sets join Creature bones: **Eyes**, **Ears
+  and fins** and **Hard-surface bits**.
+- **Quick tour** (**Help > Quick tour**): twelve stops now. Benches and the right-click Quick Menu join the first,
+  Voxel and Quad Remesh share one, and new stops show how to build with Parts (Booleans, Arrays, Mannequins), pose and
+  reshape, and render and share. On a phone held sideways the slide scrolls instead of running off the screen.
+- **Still Render** (**Render > Materials**, under Save Render, and in the Render Bench): build a finished still from
+  many frames of the view. Edges come out clean, shadows are soft and follow the light of the environment you picked,
+  and depth of field is one switch. Press **Render Still**, watch the picture clear up, **Stop** when it looks right,
+  then **Save PNG** or **Save EXR**. **Turntable...** renders a ring of stills into a folder. Nothing runs until you
+  press it, so the view stays as fast as before.
+- **Displacement maps**: **Tool > Reshape > Apply Displacement Map...** moves a Part along its normals by a height map
+  read through its UVs (PNG, EXR or TIFF, up to 16K or 32K a side, UDIM sets too), and brush alphas can now be big
+  images.
+- Repo tooling only.
+- **First-start pop-ups**: the welcome, the "Tuned for your machine" card, the quick tour offer, the language note and
+  the tips now appear one at a time, in one place along the bottom of the 3D view and inside the safe area, bigger and
+  finger sized on iPad and phones. On an iPad or tablet held upright the membership, What's New and appeal cards are a
+  sheet you can read.
+- **Surface distance** (Sculpt > Brush) no longer pinches the lip you pull: the pull eases down over the wall behind
+  the rim, not within the few edges of the rim itself. *Requested by a member*
+- Repeat along curve now follows Symmetry X: the mirror curve gets the same copies, mirrored. Turn and Twist along say
+  exactly which way they turn and what they count.
+
+## Version 0.16.2
+
+```features
+date: 2026-12-08
+tagline: 16K textures, and portrait on the iPad and upright phones.
+highlight: 16K textures
+highlight: Portrait on the iPad and upright phones
+highlight: Insert preview follows the pointer
+highlight: Surface distance keeps to the lip you grab
+highlight: Finger-sized close buttons on tablets and phones
+highlight: The iPad in portrait
+title: 16K textures
+line: Paint, bake and export textures up to 16384 x 16384 where your graphics card and memory carry them. 2K stays the default, and a computer that can't carry 16K says what it would need.
+action: guide:texture-painting.md#16k-textures
+```
+
+- **Insert preview**: choosing a shape under Append > Insert on the model now shows a ghost of it following the
+  pointer over the model, sized and turned by your drag, before you let go. *Requested by a member*
+- **Portrait on the iPad, and on upright phones and tablets**: the iPad turns to portrait as well as landscape (all
+  four ways up), and on any upright screen a tray opens as a sheet along the bottom with the 3D view keeping more than
+  half of the height.
+- **Rising Star**: SourceForge named SculptForge a Rising Star project; **Help > About SculptForge** shows its badge,
+  and a click opens the project's page there.
+- **16K textures**: paint, bake and export textures up to 16384 x 16384 where your graphics card and memory carry them
+  (Tool > Texture Image > size, and the Bake size). 2K stays the default; a computer that can't carry 16K says what it
+  would need.
+- **Phone-sized cards**: on a phone the membership card, What's New, the launch card and the small cards at the bottom
+  fit the screen, scroll with a finger and keep their buttons (Become a member, Not now, Maybe later, Close) in reach.
+  Their X is bigger on touch screens.
+- **The welcome window on a phone** is a real phone layout: full width, text at the normal touch size instead of a
+  third of it, rows that wrap, finger-sized buttons, a body that scrolls with a finger and Support SculptForge and
+  Close always in view.
+- **Surface distance** (Sculpt > Brush) keeps to the lip you grab: the wall behind a lip, the inside of a fold and the
+  other lip where two touch stay put with Move and Elastic Grab, and Move's grabbed point follows the pen in full.
+  *Requested by a member*
+- **Close buttons on tablets and phones** are finger sized: the X and the Close, Got it, Not now and Later buttons on
+  the welcome window, What's New, the membership cards, the first-run notes and the update banner each take a 44 px
+  tap, however small they are drawn.
+
+## Version 0.16.1
+
+```features
+date: 2026-12-07
+tagline: Restart to update works again, and symmetry follows a posed character.
+highlight: Restart to update works again on Linux and macOS
+highlight: Symmetry follows a posed character
+highlight: Gizmo arrows outside the rings, as an option
+highlight: Loaded alpha images stay in the picker
+highlight: Timelapse frames the whole model
+highlight: Symmetry follows a posed character (requested by a member)
+title: Symmetry follows a posed character
+line: On a posed rigged Part, a mirrored stroke lands where the other side is in the bind pose: raise one arm, sculpt the other, and the strokes mirror onto the raised arm.
+action: guide:parts.md#pose-with-a-skeleton
+```
+
+- **Arrows outside** (Gizmo panel, in All mode): puts the move arrows' heads outside the rings, at the end of each
+  axis. Off by default. *Requested by a member*
+- **Symmetry follows the bind pose**: on a posed rigged Part, a mirrored stroke lands where the other side is in the
+  bind pose, not across the world plane. Raise one arm, sculpt the other and the strokes mirror onto the raised arm. A
+  **Symmetry follows bind pose** checkbox sits under **Pose joints** (on by default; off gives the old world-plane
+  mirror). Requested by Hameron. *Requested by a member*
+- **SpaceMouse**: when a 3Dconnexion driver keeps the cap's input to itself, Preferences now says so plainly, with the
+  one thing to do.
+- **A rigged Part keeps its skeleton through Subdivide and the subdivision levels**: Subdivide, Add Level, Lower Level
+  and Higher Level carry the skin weights to the new points, so you can pose at any level.
+
+## Version 0.16.0
+
+```features
+date: 2026-12-07
+tagline: Pose rigged USD characters by their joints, with Benches for each stage of your work and ArtCraft models in and out.
+highlight: Pose rigged USD characters by their joints
+highlight: Benches: one click per stage of your work
+highlight: Open ArtCraft models and send GLBs back
+highlight: Polyline Mask and a tap-to-pick Eyedropper
+highlight: Drag Parts to reorder
+highlight: Benches: one click per stage of your work (requested by a member)
+highlight: Pose rigged USD characters by their joints (requested by a member)
+highlight: Grab one lip without the other (Surface distance)
+title: Pose with a skeleton
+line: A rigged USD model opens with its skeleton: tick Pose joints under the Parts list, click a joint and turn it with the gizmo's rings, and its branch follows the skin weights.
+action: guide:parts.md#pose-with-a-skeleton
+```
+
+- **Android is coming to Google Play** for members (7-day free trial, then $5 a month or $48 a year). There is no
+  `.apk` to download any more; Windows, macOS and Linux stay free for everyone.
+- **Work with ArtCraft**: **File > ArtCraft > Open from ArtCraft...** lists the models ArtCraft saved in a folder you
+  choose and opens the one you pick, then a **Clean up** step fixes mesh problems, remeshes to an even surface,
+  centres it, scales it to a new sphere's size and drops it to the floor. **Send to ArtCraft...** writes your Parts as
+  a GLB to a folder you choose, ready to drop into ArtCraft. Files only: no connection, and nothing is read until you
+  choose a folder.
+- **Benches**: tabs under the menu bar switch the trays and shelves to a stage of your work (Sculpt, Paint, Pose,
+  Topology, Render or your own) with one click or **Ctrl+1** to **Ctrl+5**. Every tool stays in the menus and search.
+  Turn them on in **View > Bench tabs**. *Requested by a member*
+- **Eyedropper** button under **Fill** (left shelf and the **Paint** menu): press it, then tap or click the model to
+  take the colour there. Works with touch and pen, and your brush stays as it was.
+- **Drag Parts to reorder**: drag a Part's row between two others in the Parts list; a line shows where it lands.
+- **Pose with a skeleton**: a rigged USD model opens with its skeleton. Tick **Pose joints** under the Parts list,
+  click a joint and turn it with the gizmo's rings: its branch follows the skin weights, X symmetry turns the other
+  side by joint name, and **Reset pose**, **Rest pose**, **Save pose...**, **Load pose...** and **Apply as Part**
+  finish the job. Requested by Hameron. *Requested by a member*
+- **Elastic Grab** now ends at the brush circle, and **Surface distance** (Sculpt > Brush) measures Move and Elastic
+  Grab on one mesh along the surface, so the other lip stays when you grab one.
+- **Polyline Mask** (Tool > Masking): Ctrl+click points and close the polygon to mask inside it, like Cut Polyline;
+  Backspace takes back the last point. *Requested by a member*
+
+## Version 0.15.9
+
+```features
+date: 2026-12-06
+tagline: Forge Notes for client markup in any browser, Gizmo handles in the side views and safer USD import.
+highlight: Forge Notes: client markup with no server and no account
+highlight: Gizmo handles on every axis in the Front, Side and Top views
+highlight: UV seams survive Make Symmetric and Mirror
+highlight: Damaged USD files are rejected safely
+title: Forge Notes
+line: File > Export Forge Notes... writes one page your client opens in any browser to draw, pin comments and save views on your model; File > Import Forge Notes... shows their notes on your sculpt.
+action: guide:forge-notes.md#send-it
+```
+
+- **Forge Notes**: **File > Export Forge Notes...** writes one page your client opens in any browser, offline, with
+  nothing to install and no account. They draw on the model, add arrows, circles, text and pins with comment threads,
+  save views and wipe between versions; **File > Import Forge Notes...** shows their notes on your model and **Play
+  notes** flies from one to the next. Your mesh is never changed.
+- **Gizmo**: in the Front, Side and Top views every axis has a handle (All, Move and Scale). The axis pointing at you
+  gets its arrow and scale ball on a diagonal, and a ring seen edge-on has a dot at each end of its line to drag.
+
+## Version 0.15.8
+
+```features
+date: 2026-12-06
+tagline: SculptForge on Google Play for members, hard-surface panels from a face group or a mask, cut with a tube, plus fixes asked for by the community.
+highlight: SculptForge on Google Play for members (7-day free trial)
+highlight: Cut a Part with a tube drawn on its surface
+highlight: glTF and GLB models open with their colour
+highlight: Booleans keep their quads again
+highlight: Hard-surface panels from a face group or a mask
+title: Hard-surface panels
+line: Tool > Parts > Extract > Make panel turns a face group, the masked area or the strip along the mask's edge into a panel Part.
+action: guide:parts.md#panel-strips
+```
+
+- **Cut with tube**: draw a tube along a surface, click Cut with tube, and the Part is shown carved by it. Drag the
+  tube's points, thicken it or change its shape and the groove or channel follows; Make Boolean Mesh keeps the result.
+  *Requested by a member*
+- **Panel strips**: **Make panel** under **Tool > Parts > Extract** turns a face group, the masked area or the strip
+  along the mask's edge into a thick inset panel: cut along its border with a **Gap**, pushed out or in by **Depth**,
+  the visible edge bevelled (**Bevel**, **Segments**), its outline evened out (**Edge Smooth**). The Part shows the
+  panel live while you drag a slider, even on a million-triangle sculpt; **As new Part** makes it a closed solid of
+  its own. One undo step.
+- **glTF and GLB** models now open with their colour: the base colour image and colour factor of the material are
+  read, so a textured model no longer loads grey.
+
+## Version 0.15.7
+
+```features
+date: 2026-12-05
+tagline: Brush along any curve, ready-made Boolean cutters and posable mannequins, plus more asked for by the community.
+highlight: Any brush along an editable curve
+highlight: Ready-made cutters for Booleans
+highlight: Posable mannequins to start a figure from
+highlight: Bridge two curves into a live strip
+highlight: Chains and stitches that follow the curve
+highlight: Right-click any slider: Reset to default
+highlight: Sculpt under your cuts
+highlight: A better fit on big Android tablets
+title: Posable mannequins
+line: Library > Tool > Mannequins (or F3) inserts a ready-made body, hand, head, animal or bird; Pose mode turns a joint, X symmetry mirrors it, and Make Mesh turns it into a sculpt.
+action: guide:mannequins.md#add-a-mannequin
+title: Brush along a curve
+line: Tool > Tube > Brush along curve sculpts with any brush along a curve you draw on the model, and follows the curve as you edit it.
+action: guide:tube.md#brush-along-curve-sculpt-along-a-line
+```
+
+- **Android**: the app's native libraries now run on phones and tablets that use 16 KB memory pages (Android 15 and
+  newer on recent hardware).
+- **Lessons and a page for artists switching over**: **Help > User Guide** now has a lesson series (view, brush and
+  symmetry; block out, then remesh) and **Coming from another sculpting app**, which sets up the Classic sculpting
+  keys and says where each everyday task lives.
+- **AI tools stay connected**: in Live mode, an AI tool whose link drops comes back on its next step without asking
+  you again (within 10 minutes, once), and the **Allow this AI step?** dialog offers **Allow for this session** for
+  sculpt and edit steps, listed in the AI connected badge with **Revoke**. *Requested by a member*
+- **Sculpt the base of a heavy Boolean scene and keep the cuts in view**: on scenes too heavy for the Boolean preview
+  to follow every stroke, sculpting the base now moves the result you see, cuts and all, instead of switching back to
+  the bare Parts, and the new result comes in without a pause when you let go.
+- **Cutter presets**: **Add cutter...** in the **Boolean** row (**Tool > Parts**) holds a rounded slot, a countersunk
+  hole, a chamfered pocket, a cylinder bore and a panel groove. Click or drag on the model and the cutter stands on
+  the surface, set to Subtract, sized with a readout in your unit. **Save active Part as cutter...** keeps your own
+  shapes in the Library.
+- **Bridge curves**: join two curves with a strip of quads (**Tool > Tube > Bridge to another curve**), as an open
+  sheet or a closed solid with a thickness. The strip is a new Part that follows both curves while you move, add or
+  resize their points; **Follow surface** lays it over a model for curves drawn on it.
+- **Brush along curve** (Tool > Tube): sculpt with any brush along a curve drawn on the model, a crease down a seam or
+  an inflate along a vein; move the curve's points and press again, and the stroke follows the new line.
+- **Brush along curve** follows the curve as you edit it: drag a dot of the curve and let go, and its stroke is made
+  again along the new line (one undo step with the move). **Hide curve after apply** keeps the curve from covering its
+  stroke up close.
+- **Repeat along curve** now follows the curve: drag a point and the chain, stitches or rivets move with it. Copies
+  can taper, follow the curve's thickness, twist along it and stand on the surface under it.
+- **Mannequins**: ready-made posable figures in **Library > Tool > Mannequins** (or <kbd>F3</kbd> *mannequin*): three
+  adult bodies, a hand, a head, a four-legged animal and a bird. **Pose** mode turns a joint with everything growing
+  from it, starter poses (A-pose, T-pose, Standing, Sitting, Walking) and your own saved poses apply in one click, and
+  **Make Mesh** turns the posed figure into a Part to sculpt.
+- **Reset to default**: right-click any slider or drag number and choose **Reset to default** to put it back to its
+  standard value (Size, Intensity, Falloff, the preferences and most panel settings). *Requested by a member*
+- **Mask the inserted piece**: **Append > Insert on the model > Mask the inserted piece** masks what you insert (and
+  its mirrored copy), so you can sculpt around it without touching it. *Requested by a member*
+- **Visible surface only for mask shapes**: **Tool > Masking** has **Visible surface only** for Lasso, Rectangle and
+  Circle Mask. Kept between sessions; the cursor's tag says whether it is on. *Requested by a member*
+- **Export button**: the Tool panel has **Export** beside Open, Save and Import, with the export formats in a list.
+  *Requested by a member*
+- **Undo for leaving a tray**: taking a palette out of its tray shows a note with **Undo** that puts it back where it
+  was. *Requested by a member*
+- **Android tablets**: the interface now fits a big tablet's screen (a 12-inch 2560 x 1600 tablet in landscape shows
+  both trays and every panel), and the interface size is one tap away: **Interface size** on the welcome, **Interface
+  size...** in the **Edit** section of the **Edit** menu, or **Edit > Preferences > Interface > UI scale**.
+- **Phone scans need no ffmpeg**: the phone cuts your scan video into photos before sending, so training a splat from
+  a phone-link video works without installing anything on the computer.
+- **Videos for splats say how to get ffmpeg**: when ffmpeg is missing, a window gives the exact install command for
+  your computer with a Copy button, Check again (no restart) and a way to use a folder of photos instead.
+
+## Version 0.15.6
+
+```features
+date: 2026-12-05
+tagline: Booleans with soft blends that keep up on heavy scenes, one window at a time, plus more fixes asked for by the community.
+highlight: Soft blends on Booleans
+highlight: Booleans that keep up with many cutters
+highlight: One window, no second Restore Autosave
+highlight: Fill Holes finds the holes in torn shells
+highlight: Clean Booleans on touching shapes
+highlight: Touch screen with a pen: fingers navigate, the pen sculpts
+title: Soft blends on Booleans
+line: The Blend slider under Tool > Parts > Boolean rounds the seam where Parts meet, live in the preview.
+action: guide:parts.md#blend-a-soft-seam
+```
+
+- **Booleans follow you on heavy scenes**: the Boolean preview keeps up with a moved cutter or a stroke on much
+  heavier scenes, many cutters cost little more than one, and on scenes too heavy to follow every move the last result
+  stays while the cutter you drag is drawn over it, so the view never stalls.
+- **Boolean blend**: the **Blend** slider under **Tool > Parts > Boolean** rounds the seam where a Part meets the
+  Parts above it with a soft fillet of that radius; Add fills the crease, Subtract and Intersect round the rim. Live
+  in the preview, applied by Make Boolean Mesh, saved with the Part.
+- **Fingers navigate, pen sculpts**: on a touch screen with a pen, one finger turns the view, two fingers pan, pinch
+  and twist it, a two-finger tap undoes, and the pen sculpts. It starts on once a pen has been used on the computer;
+  **Edit > Preferences > Input > Fingers navigate, pen sculpts** turns it on or off.
+- **Booleans on touching shapes**: a Boolean no longer leaves zero-area triangles where a cutter ends exactly on a
+  ring of vertices, or a peak touches the surface at its vertices.
+- **Fixes from a member's report**: starting SculptForge again brings the open window to the front instead of opening
+  a second copy with a Restore Autosave question; **Tool > Texture Image > Ignore vertex colour** stops the vertex
+  paint from darkening a texture baked from it; Auto UV works on small meshes and dense scans that used to give "no
+  charts".
+
+## Version 0.15.5
+
+```features
+date: 2026-12-04
+tagline: A two-way 3ds Max bridge, smooth Voxel Remesh on torn scans, a clean Quad Remesh symmetry seam, plus more fixes asked for by the community.
+highlight: A two-way 3ds Max bridge (requested by a member)
+highlight: Voxel Remesh is smooth on scans with flipped faces
+highlight: Quad Remesh with symmetry keeps a clean seam (thanks @SonicBlue555)
+highlight: Mask with View falloff and Back faces skips covered surface
+highlight: Brush Lab never overwrites your brush
+highlight: A two-way 3ds Max bridge (requested by a member) (requested by a member)
+title: 3ds Max bridge
+line: File > 3ds Max sends your sculpt back into the same 3ds Max objects; transform, material and modifiers stay.
+action: guide:max.md
+```
+
+- **3ds Max bridge**: sculpt your 3ds Max meshes in SculptForge and send them back into the same objects. Choose
+  **File > 3ds Max > Exchange folder...** (and the same folder in the SculptForge script in 3ds Max), send from Max,
+  sculpt, then **File > 3ds Max > Send to 3ds Max**. Requested by a member. *Requested by a member*
+- **Brush Lab never overwrites your brush**: a refine that comes back under the same name is saved as "NAME
+  (refined)", and a new brush with a taken name gets a number. *Requested by a member*
+- **Mask brush with View falloff**: with **Back faces** ticked, a mask stroke no longer reaches the surface the model
+  covers (the chest under the chin from the top view). **Ctrl**+drag on the background says it zooms while nothing is
+  masked.
+- **Polygon mode**: the symmetry toggles (X, Y, Z, R, Local) are greyed out while Polygon mode is on, and their
+  tooltip says why: polygon operations and moves with the gizmo don't mirror yet.
+
+## Version 0.15.4
+
+```features
+date: 2026-12-03
+tagline: Holes close on scans, Voxel Remesh seals torn models, plus more fixes asked for by the community.
+highlight: Holes > Fix closes far more holes on scans and generated models
+highlight: Voxel Remesh seals torn and scanned models
+highlight: Mask shapes follow Back faces, View angle and Visible surface only (requested by a member)
+highlight: Brush Lab Scrape and Fill recipes follow Invert
+highlight: TRELLIS.2 asks for a Hugging Face PRO token instead of switching models
+title: Holes close on scans
+line: Tool > Geometry > Find Problems > Holes > Fix loosens extra triangles standing on an edge first, so many more holes close on scanned and generated models.
+action: guide:geometry.md#find-problems
+```
+
+- **Find Problems > Holes > Fix** also handles holes beside extra triangles standing on an edge (scans and generated models): it loosens those triangles first (nothing is deleted), so many more holes close, and the status says which holes stay open and why. Reported by Fenix.
+- **Voxel Remesh of a torn or scanned model**: a Part with many cracks and loose flaps now comes out whole at every Resolution, not as a lumpy core. Reported by Fenix.
+- **Mask shapes follow Back faces, View angle and Visible surface only**: a <kbd>Ctrl</kbd>-drag rectangle, Lasso Mask or Circle Mask no longer masks through the model when you ticked them. Requested by a member.
+- **Brush Lab recipes with a Scrape or Fill plane follow Invert** (Alt, or the pen's eraser end): an inverted Scrape fills the low spots, an inverted Fill scrapes the high ones. Reported by Fenix.
+- **Gizmo, All mode**: rest the pointer on the end of a ring seen edge-on and the status bar says to use **Rotate** (R) or turn the view a little. Reported by Fenix.
+- **Generate 3D with TRELLIS.2**: works with the Space's new interface; without a Hugging Face PRO token it stops and asks you to pick another model, instead of running Hunyuan3D 2.1 on its own.
+
+## Version 0.15.3
+
+```features
+date: 2026-12-02
+tagline: Per-brush auto-masking, Freeze Levels, a Noise window, USD files that stay in step and Multires in Blender, plus many fixes asked for by the community.
+highlight: Per-brush auto-masking
+highlight: Freeze Levels: remesh the base cage and keep the sculpted detail
+highlight: Noise window: procedural or alpha noise with a curve and live preview
+highlight: Watch a USD file
+highlight: Divide levels become a Multires modifier in Blender and back
+highlight: Frozen views to compare angles
+highlight: Watch a USD file (requested by a member)
+title: Auto-masking
+line: Sculpt > Brush > Auto-masking keeps each brush to the surface you want, without painting a mask: back faces, cavities, a face group, the connected surface or the view angle.
+action: guide:sculpting.md#auto-masking
+title: Freeze Levels
+line: Tool > Geometry > Freeze Levels lets you remesh or edit the base of a Part with levels; Unfreeze Levels puts the sculpted detail back.
+action: guide:subdivision-levels.md#freeze-levels-change-the-base-keep-the-detail
+title: Noise window
+line: Tool > Reshape > Noise > Make Noise adds Bumps, Ridges, Cells or a tiled alpha over the Part, with a curve and a live preview until Apply.
+action: guide:sculpting.md#noise
+```
+
+- **Auto-masking** (**Sculpt > Brush > Auto-masking**): keeps each brush to the surface you want, without painting a mask: back faces, cavities (or ridges), the face group where the stroke begins, the connected surface, or the view angle, each with its own strength and curve. Every brush keeps its own. Requested by foirgairwolf; the Mask brush takes them too, reported by _wacom.
+- **Freeze Levels**: change the base of a Part with subdivision levels (remesh it, edit its polygons) and **Unfreeze Levels** puts the sculpted detail back on new levels (**Tool > Geometry**, Levels).
+- **Noise** (**Tool > Reshape > Noise > Make Noise**): Bumps, Ridges, Cells or a tiled alpha over the whole Part, with a curve, a live preview that changes nothing until **Apply**, **Mask** and **Unmask by noise**, and presets you can save in the Library. Works on micro levels too.
+- **Watch a USD file** (**File > Watch USD file...**): opens a USD file as Parts and reloads them each time the file is saved again, so a scene from another program stays in step while you sculpt. A Part you changed here asks first.
+- **Divide levels in Blender**: send a Part with Divide levels to Blender and it arrives with a **Multires** modifier of the same number of levels; a Multires modifier's levels come back as Divide levels.
+- **Frozen views** (**View > Frozen views > Stamp view**): freeze the current view as a picture at the edge of the canvas, turn the model and stamp again to compare angles side by side.
+- **Cut > Split** (**Tool > Cut**): draw a line or a shape and the faces it crosses are cut along it; what lies inside becomes a new Face group. Nothing is removed.
+- **Symmetry in the Quick Menu**: X, Y, Z and R under the X-Ray controls. Requested by Fenix.
+- **Forge Spheres**: a **Child size** slider sets how big a new sphere is, and **Drag places child** shows faint in-between spheres along the link as you place it.
+- **Frame (F)** fits only what you can see: hidden Parts, Solo, Isolate and hidden areas no longer count, and the model fills the view with a smaller border.
+- **Holes close on imported scenes**: **Find Problems > Holes > Fix** now closes the small gaps an imported mesh has and says how many could not be closed and why.
+- **Quad Remesh with symmetry no longer tears** on the quad sphere or the starter heads, and **a whole slit seam** comes through from end to end (Blender add-on 1.2.1). Reported by @maxyui77.
+- **Voxel Remesh with Keep Masked** after Dynamic strokes next to the mask no longer leaves spiky fans along the seam.
+- **Selection Sets after a remesh**: Decimate, Remesh, Dynamic strokes and removed levels clear the sets they leave behind (with a note; Undo brings them back), so projects no longer keep sets sized for an old mesh.
+- **Dynamic topology** takes a knot of small triangles apart a little more readily.
+- **Voxel Remesh** with **Keep Masked** after Dynamic strokes next to the mask no longer leaves spiky fans along the
+  seam, so redrawing the mask isn't needed.
+- **Quad Remesh keeps a whole slit seam**: a seam that ends inside a UV island now comes through from end to end, with
+  no stray edges, in the remeshed Part and in Blender (add-on 1.2.1).
+- The **Quick Menu** has the symmetry switches **X**, **Y**, **Z** and **R** under the X-Ray controls. *Requested by a
+  member*
+
+## Version 0.15.2
+
+```features
+date: 2026-12-01
+tagline: New scenes start with the classic sphere again.
+highlight: New scenes start with the classic sphere again (Quad Sphere under Parts > Append)
+title: The classic sphere is back
+line: New scenes start with the classic sphere again; the Quad Sphere is under Parts > Append.
+action: guide:parts.md
+```
+
+- **New scenes start with the classic sphere again; the Quad Sphere is under Parts > Append.** Quad Remesh with X symmetry on 0.15.1's quad start sphere left poles and stretched quads along the mirror seam. Reported by Fenix.
+
+## Version 0.15.1
+
+```features
+date: 2026-12-01
+tagline: Arrays, a Morph panel, fly navigation, Tube grooves and your own interface colours, plus many fixes asked for by the community.
+highlight: Arrays: live rings, rows, grids and spirals of a Part
+highlight: Morph panel: store a shape, blend back to it
+highlight: Fly through the scene with W A S D
+highlight: Carve grooves with the Tube tool
+highlight: Custom interface colours
+highlight: Fold guides: steer where cloth folds (requested by a member)
+highlight: Hide and show each shelf on its own
+highlight: Stored masks: keep, merge and reorder
+highlight: Tube: star profile and rounded square corners
+highlight: Pick the View Figure: head, skull or your own model
+title: Arrays
+line: Tool > Parts > Array shows the active Part as live copies in a ring, a row, a grid or a spiral. Sculpt the Part and every copy changes.
+action: guide:linked-duplicates.md#arrays
+title: Morph panel
+line: Tool > Morph stores a Part's shape. The Morph slider blends back to it, per axis, and Project Morph snaps onto it.
+action: guide:selection-sets.md#the-morph-panel
+title: Fly through the scene
+line: Tap Ctrl+Shift+F, then W A S D move, Q and E go down and up, and the mouse looks around. Esc or a click lands.
+action: guide:navigation.md#fly-through-the-scene
+```
+
+- **Arrays**: **Tool > Parts > Array** shows the active Part as live copies in a ring, a row, a grid or a spiral. Sculpt the Part and every copy changes; **Apply** makes them linked Parts, **Merge** one mesh.
+- **Morph panel** (**Tool > Morph**): store a Part's shape, then blend back to it with the Morph slider, per axis with Width, Height and Distance, or snap onto it with **Project Morph**.
+- **Fly through the scene**: tap <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> (rebind it in **Edit > Preferences > Navigation**), then W A S D move, Q / E go down and up, the mouse looks around, the wheel sets the speed and Shift is faster. Esc or a click lands.
+- **Tube > Result > Subtract**: draw a tube that carves into the active Part, a groove as deep as the tube is wide, with a live preview.
+- **Star tubes and rounded squares**: **Tool > Tube > Shape** has a **Star** profile with 3 to 12 points, and **Square** gets a **Corner** slider from sharp to a full circle.
+- **Custom colours** (**Edit > Preferences > Interface > Look**): pick an accent, a panel and a text colour of your own, in any look and either layout, with a warning when they fall below WCAG AA contrast.
+- **Fold guides** (**Tool > Cloth**): draw curves on a cloth Part and the Cloth brush and Drape fold the fabric along them.
+- **Stored Masks** (**Tool > Stored Masks**): keep masks by name, load them back with Replace, Union, Intersect or Subtract, merge several into one, flatten soft edges, reorder, delete or wipe them.
+- **Visible surface only** (**Sculpt > Brush**, off at first): a brush moves only the surface you can see, so a stroke across an eye or the mouth no longer reaches the hidden inside of the opening. Requested by _wacom.
+- **Mask strokes follow the stroke type and the alpha**: <kbd>Ctrl</kbd>+drag with Drag Stamp, Slide Stamp, Spray or Lazy Stroke masks the way those sculpt, and the brush's alpha shapes the mask.
+- **View Figure** can be the head, a built-in skull or your own model: **Draw > Camera > View Figure**.
+- **File > Export FBX...** saves the visible Parts as a plain FBX with no LOD copies, so the file stays small, and **File > Active Part only** makes every export write just the Part you're on.
+- **Screencast keys** (**Sculpt > Draw & Tablet > Camera**): the keys, mouse buttons and pen buttons you press show in a corner of the canvas, for talks and tutorials.
+- **Frame, edge to edge**: press <kbd>F</kbd> a second time and the model fills the view, fitted by its outline on screen. Requested by _wacom.
+- **Hide any shelf, any combination**: <kbd>Tab</kbd> over a shelf hides that shelf alone; a small tab on the canvas edge, or **Edit > Preferences**, brings each back. Thanks to ebarranco (#169).
+- **Tooltips show the key**: hover Size, Intensity, Falloff or any button and its tooltip names the key, like "Size (S)", following your own bindings. Thanks to DorienG.
+- **Quad start sphere**: new scenes start with an even quad sphere instead of a triangle ball, so strokes no longer spike at its poles. Requested by @SonicBlue555 (#212).
+- **See-through slider in the Quick Menu**, under the X-Ray button. Requested by Fenix.
+- **Models with mixed triangle windings open clean**: an OBJ, glTF, FBX or USD file whose triangles face different ways no longer shows holes; opening turns them the right way and the status line says how many. Requested by Fenix.
+- **Four-finger tap on Android** hides the panels for a clean canvas, and a second tap brings them back. Requested by ebarranco.
+- **Dynamic topology** no longer knots a detailed head into a hub of thin triangles that freezes the brush. Thanks to @cheteron (#244).
+- **Voxel Remesh repeated keeps its detail**: remeshing again on a surface you haven't changed gives the same wireframe and the same creases.
+- **Short seams survive Quad Remesh**, with the UVs split along them.
+- **Split Groups** and **Split Parts** keep the Part's glass and shading on every piece.
+- **Tool > Geometry** puts Symmetry right under Levels, so a flip no longer needs a scroll to the bottom of the tray.
+- Button labels on the orange accent are now dark for easier reading (Classic and Streamlined).
+- **What's New** reads better on a new install: cards without a picture show their words alone, and the What's New card no longer blinks while it opens.
+- **File > Active Part only** makes exports write just the Part you're on, not every visible Part.
+- **Readable buttons on the orange**: the label on an orange button (Got it, Unwrap, Become a member, the active tool
+  and mode buttons) is dark, so it reads clearly in every look and colour scheme.
+- The **Quick Menu** has the X-Ray **See-through** slider under the X-Ray button. *Requested by a member*
+
 ## Version 0.15.0
 
 ```features
@@ -15,6 +1076,14 @@ highlight: Face group brush: paint face groups straight onto the model
 highlight: Paint blend modes: Multiply, Screen, Overlay and more on the Paint brush
 highlight: 18 new primitives: gears, bevelled boxes, coils, stairs and more
 highlight: Quad Remesh fuses a kitbash in one click
+highlight: Touch gestures for undo, redo, fullscreen, brush Size and Intensity (requested by a member)
+highlight: Accumulate off, so a stroke never piles up over itself
+highlight: Paint face groups with a brush
+highlight: Glass, water and diamond Parts (requested by a member)
+highlight: Bind a key tapped twice (A then A) (requested by a member)
+highlight: Paint brush blend modes: Multiply, Screen, Overlay, Add and more
+highlight: Curves from edge loops, and Fit Smooth (requested by a member)
+highlight: See which faces From mask will take
 title: Glass, water and diamond
 line: Render > Materials > This Part makes a Part see-through, with an index of refraction that bends the scene behind it, like water, glass or diamond.
 action: guide:pbr-painting.md
@@ -46,6 +1115,17 @@ action: guide:vertex-paint.md
 - **Voxel Remesh** with **Keep Masked** joins a finely detailed mask with an even strip at a low Resolution.
 - **Fixed**: Redo after undoing Make Boolean Mesh brings the Part back; a project saved on Smooth no longer hands Smooth's settings to the next brush; a generator command that exits with an error after writing its mesh is imported with a note.
 - **Downloads carry their version** in the file name.
+- **Curves, part 3**: **Tool > Geometry > Edges > Curve from Edges** makes a curve along the selected edges of the
+  model (an edge loop stays a closed loop, smooth where it meets itself), ready for Resample and Tube from curve;
+  **Tool > Tube > Fit Smooth** turns a polyline of many points into a smooth curve with as few points as it needs.
+  *Requested by a member*
+- **Tab over a shelf**: with the cursor over a shelf, <kbd>Tab</kbd> hides only that shelf; <kbd>Tab</kbd> anywhere
+  else still hides every shelf and tray, and <kbd>Tab</kbd> again brings back what it hid.
+- **Brush after Smooth**: a project saved on Smooth no longer hands Smooth's size, falloff and tip to the next brush
+  you pick.
+- **My generator command**: a command that exits with an error code after writing its mesh is imported with a note,
+  and a failure says the exit code and the last line it printed.
+- **Redo after undoing Make Boolean Mesh** brings the made Part back (it stayed gone before).
 
 ## Version 0.14.8
 
@@ -154,7 +1234,7 @@ highlight: See-through strength for X-Ray (requested by a member)
 highlight: Resetting the layout can't wipe your setup any more
 title: Creases stay creases
 line: Voxel Remesh now follows deep, narrow creases (wrinkles, eye bags, folds) all the way down and keeps a closed lip line or fold as one clean seam.
-action: guide:quick-tour.md#voxel-remesh
+action: guide:quick-tour.md#voxel-and-quad-remesh
 title: Controller buttons
 line: In Edit > Preferences > Hotkeys, click the controller button beside an action and press a button on a game controller or SpaceMouse; pie menus and the Quick Menu follow it as they follow a key.
 action: guide:shortcuts.md#controller-buttons

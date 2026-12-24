@@ -569,6 +569,9 @@ Poly extractLattice(const Proxy& p, const Frames& fr, const GridMap& map, float 
                     u = v;
                     if (face.size() > 64) break;
                 }
+                // A walk that ends on a half-edge of the piece before it (not back at its own start) is the leftover of an outside walk
+                // cut at 64: not a face, its closing edge would be made up
+                if (face.size() <= 64 && !(u == u0 && k == k0)) continue; // (a leftover of an outside walk longer than 64: its closing edge would be made up, as a triangle from chin to neck on the starter head)
                 std::unordered_map<uint64_t, int> seen;
                 for (size_t a = 0; a < face.size(); ++a) {
                     const uint64_t key = edgeKey(face[a], face[(a + 1) % face.size()]);
@@ -1126,6 +1129,77 @@ void relaxLoops(std::vector<vec3>& P, const std::vector<glm::uvec4>& quads, cons
 
 } // namespace
 
+// Symmetry: the half's only open edges should lie on the plane. Where a layout left the plane's lattice points out, the
+// open boundary bites into the surface (a path of open edges leaving the plane and coming back), and the mirror image
+// leaves a slit across the middle: each bite is closed with a face (a middle vertex on the plane when it is odd) split
+// into quads. A path that mostly runs along the model's own open edges (a bust's base reaching the plane) is no bite.
+// Bites used to be closed up to 48 points (Quad Remesh 2 only): at a fine Target a bite of the same size has more
+// points, so 1.43M quads on a 2.8M-triangle sculpt kept its bites as slits (rand_gogh, 0.16.19), and the legacy method
+// closed none.
+size_t closeSymmetryBites(std::vector<vec3>& P, std::vector<glm::uvec4>& quads, const std::vector<glm::uvec3>& tris, int axis,
+                          float onPlaneWithin, const SegmentBVH* modelOpen, float openReach) {
+    if (axis < 0) return 0;
+    auto onPlane = [&](uint32_t v) { return std::abs(P[v][axis]) < onPlaneWithin; };
+    std::unordered_map<uint64_t, int> use;
+    std::unordered_map<uint64_t, std::pair<uint32_t, uint32_t>> dir; // open edge -> (from, to) as wound
+    for (const auto& q : quads)
+        for (int k = 0; k < 4; ++k) {
+            ++use[edgeKey(q[k], q[(k + 1) % 4])];
+            dir[edgeKey(q[k], q[(k + 1) % 4])] = {q[k], q[(k + 1) % 4]};
+        }
+    for (const auto& t : tris)
+        for (int k = 0; k < 3; ++k) {
+            ++use[edgeKey(t[k], t[(k + 1) % 3])];
+            dir[edgeKey(t[k], t[(k + 1) % 3])] = {t[k], t[(k + 1) % 3]};
+        }
+    std::unordered_map<uint32_t, uint32_t> nextOf; // reversed winding: the hole's own order
+    for (auto [key, n] : use) {
+        if (n != 1) continue;
+        const auto [a, b] = dir[key];
+        if (onPlane(a) && onPlane(b)) continue;
+        nextOf[b] = a;
+    }
+    size_t fixed = 0;
+    std::unordered_set<uint32_t> done;
+    std::vector<uint32_t> starts;
+    for (auto [v, unused] : nextOf) {
+        (void)unused;
+        if (onPlane(v)) starts.push_back(v);
+    }
+    std::sort(starts.begin(), starts.end()); // (a fixed order: the same result every run)
+    for (uint32_t startV : starts) {
+        if (done.count(startV)) continue;
+        std::vector<uint32_t> path{startV};
+        uint32_t v = startV;
+        while (nextOf.count(v) && path.size() <= kMaxBitePoints) {
+            v = nextOf[v];
+            path.push_back(v);
+            if (onPlane(v)) break;
+        }
+        done.insert(startV);
+        if (path.size() < 3 || path.size() > kMaxBitePoints || !onPlane(path.back())) continue;
+        // A hole touching the plane at one point (back where it started), or ends already joined by an edge: capping across
+        // the plane would repeat a vertex or make that edge non-manifold; the hole nets after the remesh close those.
+        if (path.back() == path.front() || use.count(edgeKey(path.front(), path.back()))) continue;
+        size_t alongOpen = 0;
+        for (size_t i = 1; i + 1 < path.size(); ++i) {
+            SurfaceHit hit;
+            if (modelOpen && !modelOpen->empty() && modelOpen->closestPoint(P[path[i]], openReach, hit)) ++alongOpen;
+        }
+        if (alongOpen * 2 > path.size() - 2) continue;
+        if (path.size() % 2 == 1) { // odd: a middle vertex on the plane
+            vec3 m = 0.5f * (P[path.front()] + P[path.back()]);
+            m[axis] = 0.0f;
+            path.push_back(uint32_t(P.size()));
+            P.push_back(m);
+        }
+        splitEven(P, path, quads);
+        ++fixed;
+    }
+    return fixed;
+}
+
+
 namespace {
 
 // Quads forming a 2-manifold: every edge in at most two quads, wound opposite ways, and each vertex's quads one fan.
@@ -1210,6 +1284,9 @@ bool remeshPieceV2(const WorkMesh& piece, int axis, double wantQuads, const QRem
         if (!ok && out.why == "proxy overgrown") return false; // (finer densities only grow it more: the legacy method)
         if (ok && quadsManifold(out.mesh.P.size(), out.mesh.quads, out.mesh.tris)) return true;
         if (ok) out.why = "not manifold";
+        // The proxy is capped, so above some hundred thousand quads a finer density has nothing finer to work on: the two
+        // further tries never mended one (2M head with Symmetry, 850k: ~150 of 183 s went there before the legacy method).
+        if (ok && wantQuads > double(kQRemeshOneTryFrom)) break;
     }
     return false;
 }
@@ -1694,6 +1771,56 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
             smooth.P.swap(next);
         }
         sframes.build(smooth);
+        // A symmetry cut is an open boundary, and the field tends to put its singularities
+        // right next to it. There the lattice degenerates: the extraction repaired 5-6% of
+        // its cells and each repair left a valence-3/5 vertex on the seam (a sphere went
+        // from 8 poles to 140 at 5k quads with X symmetry). Keeping the field tangent to
+        // the seam for kSymmetryBand quads inward moves the singularities out of the
+        // boundary layer. Five quads keeps a sphere at 12/20 poles (5k/10k), from 140/88,
+        // and the starter head at 68/94 against 53/62 without symmetry; wider (8-10) is
+        // cleaner on a sphere but pushes the head's poles up, so it stays at five.
+        // Scoped to the symmetry cut: every other feature line already carries the
+        // direction it must keep.
+        if (axis >= 0) {
+            // A fixed number of quads would shrink with density relative to the half's radius, so the
+            // band grows as sqrt(quads): 5 quads at a 5k target, 7 at 10k, 10 at 20k. The floor keeps
+            // the head's seam at its plain-run quality; the cap keeps the band from covering the half.
+            const float kSymmetryBand = tune("SF_QR2_SEAMBAND",
+                std::clamp(5.0f * std::sqrt(float(wantQuads) / 2500.0f), 5.0f, 12.0f));
+            auto onPlane = [&](uint32_t v) { return std::abs(smooth.P[v][axis]) < 0.05f * h0; };
+            std::vector<std::pair<uint32_t, uint32_t>> seamEdges;
+            for (uint32_t c = 0; c < smooth.opp.size(); ++c) {
+                if (smooth.opp[c] != kNone) continue;
+                const uint32_t t = c / 3, a = smooth.T[t][c % 3], b = smooth.T[t][(c % 3 + 1) % 3];
+                if (onPlane(a) && onPlane(b)) seamEdges.push_back({a, b});
+            }
+            if (!seamEdges.empty()) {
+                fs.fixedAngle.assign(smooth.T.size(), std::numeric_limits<float>::quiet_NaN());
+                for (uint32_t t = 0; t < smooth.T.size(); ++t) {
+                    // A guide on this triangle is the user's direction: leave it alone.
+                    if (t < fs.guideAngle.size() && !std::isnan(fs.guideAngle[t]) && fs.guideWeight[t] > 0.0f) continue;
+                    const glm::uvec3 tri = smooth.T[t];
+                    const vec3 c = (smooth.P[tri.x] + smooth.P[tri.y] + smooth.P[tri.z]) / 3.0f;
+                    if (std::abs(c[axis]) > kSymmetryBand * h0) continue;
+                    float bestD = 1e30f;
+                    vec3 bestDir(0.0f);
+                    for (auto [a, b] : seamEdges) {
+                        const vec3 e = smooth.P[b] - smooth.P[a];
+                        const float ee = glm::dot(e, e);
+                        const float u = ee > 0.0f ? glm::clamp(glm::dot(c - smooth.P[a], e) / ee, 0.0f, 1.0f) : 0.0f;
+                        const vec3 q = smooth.P[a] + e * u;
+                        const float d = glm::dot(c - q, c - q);
+                        if (d < bestD) bestD = d, bestDir = e;
+                    }
+                    const vec3 n = sframes.n[t];
+                    vec3 dir = bestDir - n * glm::dot(n, bestDir);
+                    if (glm::dot(dir, dir) > 1e-20f) {
+                        dir = glm::normalize(dir);
+                        fs.fixedAngle[t] = std::atan2(glm::dot(dir, sframes.e2[t]), glm::dot(dir, sframes.e1[t]));
+                    }
+                }
+            }
+        }
         const Curvature scurv = computeCurvature(smooth, sframes, tune("SF_QR2_SCURV", 0.5f) * curvRadius);
         if (!solveCrossField(smooth, sframes, scurv, fs, field, isCancelled)) return false;
         // Sharp tips where the field put a singularity of index 2/4 or more (one no quad vertex can be): the field points
@@ -1830,7 +1957,6 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
     // out, the open boundary bites into the surface (a path of open edges leaving the plane and coming back): close
     // each bite with a face (a middle vertex on the plane when it is odd) and split it into quads.
     if (axis >= 0) {
-        auto onPlane = [&](uint32_t v) { return std::abs(qp[v][axis]) < 0.05f * h0; };
         SegmentBVH modelOpen; // the proxy's open edges off the plane: the model's own outline
         {
             std::vector<vec3> a, b;
@@ -1842,51 +1968,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
             }
             if (!a.empty()) modelOpen.build(a, b);
         }
-        std::unordered_map<uint64_t, int> use;
-        std::unordered_map<uint64_t, std::pair<uint32_t, uint32_t>> dir; // open edge -> (from, to) as wound
-        for (const auto& q : quads)
-            for (int k = 0; k < 4; ++k) {
-                ++use[edgeKey(q[k], q[(k + 1) % 4])];
-                dir[edgeKey(q[k], q[(k + 1) % 4])] = {q[k], q[(k + 1) % 4]};
-            }
-        std::unordered_map<uint32_t, uint32_t> nextOf; // reversed winding: the hole's own order
-        for (auto [key, n] : use) {
-            if (n != 1) continue;
-            const auto [a, b] = dir[key];
-            if (onPlane(a) && onPlane(b)) continue;
-            nextOf[b] = a;
-        }
-        size_t fixedBites = 0;
-        std::unordered_set<uint32_t> done;
-        for (auto [startV, unused] : nextOf) {
-            (void)unused;
-            if (!onPlane(startV) || done.count(startV)) continue;
-            std::vector<uint32_t> path{startV};
-            uint32_t v = startV;
-            while (nextOf.count(v) && path.size() < 64) {
-                v = nextOf[v];
-                path.push_back(v);
-                if (onPlane(v)) break;
-            }
-            done.insert(startV);
-            if (path.size() < 3 || !onPlane(path.back())) continue;
-            // A bite is a hole; a path along the model's own open edges reaching the plane (a bust's base) is not.
-            if (path.size() > 48) continue;
-            size_t alongOpen = 0;
-            for (size_t i = 1; i + 1 < path.size(); ++i) {
-                SurfaceHit hit;
-                if (!modelOpen.empty() && modelOpen.closestPoint(qp[path[i]], 0.1f * h0, hit)) ++alongOpen;
-            }
-            if (alongOpen * 2 > path.size() - 2) continue;
-            if (path.size() % 2 == 1) { // odd: a middle vertex on the plane
-                vec3 m = 0.5f * (qp[path.front()] + qp[path.back()]);
-                m[axis] = 0.0f;
-                path.push_back(uint32_t(qp.size()));
-                qp.push_back(m);
-            }
-            splitEven(qp, path, quads);
-            ++fixedBites;
-        }
+        const size_t fixedBites = closeSymmetryBites(qp, quads, {}, axis, 0.05f * h0, &modelOpen, 0.1f * h0);
         if (timing && fixedBites) std::fprintf(stderr, "  v2 %zu bites at the symmetry plane closed\n", fixedBites);
     }
 

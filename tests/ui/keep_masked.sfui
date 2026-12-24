@@ -36,6 +36,7 @@ expect_value masked >= $kept
 key ctrl+z
 
 # QRemesh with Keep Masked: the unmasked part becomes quads.
+click "Remesh##tool.remesh"
 click "QRemesh/Keep Masked##qremesh"
 click "QRemesh/Quad Remesh"
 wait_idle 120

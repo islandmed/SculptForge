@@ -1,0 +1,13 @@
+# A phone (1080x2400 px, density 2.625, 360 logical px wide at 300 %): the brush picker's tiles are compact (48 px), so its six
+# columns fit the screen, and the bottom shelf starts at Small. The shelf and the picker are shot.
+run new_sphere subdivisions=3
+touch_display 1080 2400 262
+ui_scale auto
+wait_idle 30
+expect_value picker_tile == 48
+expect_value canvas_width >= 150
+shot shelf
+key b
+wait_idle 60
+shot picker
+key escape

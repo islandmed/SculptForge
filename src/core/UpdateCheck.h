@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sf {
@@ -87,6 +88,13 @@ inline bool updateCheckDue(int64_t lastCheck, int64_t now) {
     return lastCheck <= 0 || now < lastCheck || now - lastCheck >= kUpdateCheckInterval;
 }
 
+// Runs that never ask at start: a UI test or a take, and a throwaway profile (an agent's, script's or benchmark run:
+// main.cpp isolateSettings) that would ask the public feed. Its "once a day" never holds (every launch is a first
+// run), so automated runs would ask on every launch. A feed it names (SF_UPDATE_FEED, a studio's) is still read.
+inline bool updateCheckLocalOnly(bool testOrTake, bool throwawayProfile, std::string_view feed) {
+    return testOrTake || (throwawayProfile && feed == kUpdateFeedUrl);
+}
+
 // Whether the start-up check runs: the Preferences > Updates switch is on, SF_NO_UPDATE_CHECK is not set, it is not a
 // UI test or a take (local only), and the last check is a day old. The switch and the day gate apply on every platform
 // (Android included).
@@ -95,13 +103,14 @@ inline bool updateCheckWanted(bool switchOn, bool envOff, bool localOnly, int64_
 }
 
 // The Windows installer's "Check for updates once a day" box: the installer writes bin/installer.json
-// ({"check_updates": true|false}) next to the program. The app applies the choice once per installer run, so a reinstall
+// ({"check_updates": true|false, "discord_presence": true|false}) next to the program. The app applies the choice once per installer run, so a reinstall
 // sets it again and the Preferences > Updates switch is free to change it in between. `stamp` is the file's modification
 // time (seconds), `appliedStamp` the one already applied (kept in the preferences). Returns true when the setting
 // changed or a new run was recorded (the preferences need saving). A portable build has no file: nothing happens.
 struct InstallerChoice {
     bool present = false;       // the file exists and has the key
     bool checkUpdates = true;
+    bool discordPresence = false; // "Show SculptForge on Discord" ticked (a new install only: DiscordPresence.h)
 };
 InstallerChoice parseInstallerChoice(const std::string& json);
 bool applyInstallerChoice(const InstallerChoice& choice, int64_t stamp, int64_t& appliedStamp, bool& checkUpdates);

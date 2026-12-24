@@ -7,6 +7,9 @@ same files feed three places:
   `src/app/UserGuide.cpp` shows them (Help > User Guide, Shift+F1). While writing, set
   `SCULPTFORGE_GUIDE_DIR=docs/guide` to read the files from disk without rebuilding.
 - **The website**: `python3 tools/guide/build_site.py` writes `website/guide/*.html` (and copies the images).
+  The site publishes the guide **of the last release tag**, not main's: `--docs-ref REF` (default: the newest stable
+  tag, read with `git archive`; `--docs-ref WORKTREE` = the checked-out docs, for a preview). A fix that must go live
+  before the next tag (installing.md) is listed in `docs/guide/ERRATA.txt` (`path  # reason`); release.sh empties it at the bump.
 - **Tests**: `ctest` runs `guide_site` (every link, anchor and image resolves, only characters the app's font
   has) and `ui_guide_shortcuts` (the keyboard table matches the app); `tests/test_guide.cpp` covers the
   parser and `tests/ui/user_guide.sfui` the reader.

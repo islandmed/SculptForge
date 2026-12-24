@@ -1,0 +1,22 @@
+# Tool > Geometry is two screens long: Symmetry (Make Symmetric, Mirror) sits right under Levels so it shows without a scroll,
+# and wheel_item scrolls a long tray to an item that is out of view (the harness aims at the panel, as a person's wheel would).
+run new_sphere subdivisions=3
+click "Geometry##tool.geometry"
+expect "Symmetry/Make Symmetric"
+expect "Symmetry/Mirror"
+remember item_y:Symmetry/Mirror mirror_y
+remember "item_y:Geometry##tool.geometry" header_y
+# (on screen with no scroll: within three header heights of the top, about 0.8 of the window at any size or UI scale)
+expect_value item_y:Symmetry/Mirror < $header_y*3
+shot geometry-top
+# Down to the last group (Find Problems), where Mirror has scrolled out above the tray ...
+wheel_item "Symmetry/Mirror" 0 -80
+wait 0.3
+expect_value item_y:Symmetry/Mirror < $mirror_y-100
+shot geometry-bottom
+# ... and the wheel brings it back from there.
+wheel_item "Symmetry/Mirror" 0 80
+wait 0.3
+expect_value item_y:Symmetry/Mirror == $mirror_y
+click "Symmetry/Mirror"
+expect_status "Mirrored across X"

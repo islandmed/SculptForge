@@ -1,0 +1,31 @@
+# cold
+# Right-clicking the View Figure opens its menu with the 2027 preview on too (artist-qa, beta.2): the figure sits beside the Tool Shelf there, and
+# the menu opens beside it, never under a panel. Shot: ui-shots/preview_2027_figure_rightclick/.
+run new_head
+ui_scale 100
+menu_size 0
+wait_idle 10
+run ui_2027 on=true light=false
+wait_idle 20
+action view.figure_head
+wait_idle 10
+expect_value view_figure == 1
+expect_value p27_shelf_w > 0
+view_figure_click 0 0 right
+wait_idle 10
+expect_value view_figure_menu == 1
+shot 01_menu_open
+click "Anvil##view.figure_anvil"
+expect_value view_figure_kind == 3
+expect_value view_figure_menu == 0
+wait 0.3
+
+# Folded to the Tools pill and again from the corner (Clean view's way back is another test): the menu still opens.
+click "##shelf2027.hide"
+wait_idle 10
+view_figure_click 0 0 right
+wait_idle 10
+expect_value view_figure_menu == 1
+key escape
+wait_idle 5
+expect_value view_figure_menu == 0

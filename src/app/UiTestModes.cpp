@@ -9,6 +9,7 @@
 //   expect_status_not TEXT     the status bar doesn't name TEXT, unless it says it was left ("Left ...", "... off")
 //   expect_sculpts             a plain stroke across the model changes the active Part's mesh (same Part, same
 //                              number of Parts)
+//   first_part, back_to_part   several Parts: the first one active and shown alone, then the one that was
 //   unlatch                    clear every latch whatever the app's own exits do (between generated cases)
 //   snapshot_start / undo_all / expect_restored   remember the scene, undo until nothing is left, and the scene is
 //                              exactly as remembered (Parts, active Part, its vertices bit for bit, its triangles)
@@ -62,6 +63,7 @@ std::vector<std::string> App::latchedForTest() const {
     };
     // Modes: a left drag in the view goes to them instead of the brush.
     add(tubeDraw_, "mode: Draw Tube");
+    add(curvePushMode_, "mode: Push along curve");
     add(!insertType_.empty(), "mode: Insert");
     add(tubeActive(), "mode: Tube Part");
     add(forgesphereActive(), "mode: Forge Spheres");
@@ -87,6 +89,8 @@ std::vector<std::string> App::latchedForTest() const {
     add(gradient_.armed || gradient_.placed, "mode: Line Gradient");
     add(capture_.armed, "mode: Capture from view");
     add(facePlacing_, "mode: Place Landmarks");
+    add(eyedropperArmed_, "mode: Eyedropper");
+    add(flying_, "mode: Fly");
     // Input still captured: a drag that never ended, an ImGui item still holding the mouse.
     if (drag_ != Drag::None) out.push_back("input: drag " + std::to_string(int(drag_)));
     if (const ImGuiContext* g = ImGui::GetCurrentContext(); g && g->ActiveId != 0 && g->ActiveIdMouseButton >= 0)
@@ -110,6 +114,7 @@ std::vector<std::string> App::latchedForTest() const {
 
 void App::unlatchForTest() {
     tubeDraw_ = false;
+    curvePushMode_ = false;
     insertType_.clear();
     gizmo_.mode = GizmoMode::Off;
     gizmo_.hover = GizmoHandle::None;
@@ -124,6 +129,8 @@ void App::unlatchForTest() {
     gradient_.handle = -1;
     capture_.armed = capture_.open = false;
     facePlacing_ = false;
+    eyedropperArmed_ = false;
+    if (flying_) setFly(false);
     packs_.newOpen = false; // (a floating window Esc leaves open, over the model: it would hide later cases' strokes)
     showBrushGallery_ = false; // (the same: Community brushes and AI Brush float over the model and survive Esc; a monkey
     showBrushLab_ = false;     // sequence that opened one lost its final stroke to the window on the Actions runner, 11-24)
@@ -170,6 +177,7 @@ const char* const kNeverRun[] = {
     "sculptable.", // Make sculptable: a splat and its workers
     "studio.",     // studio mode: its own folder
     "discord.",    // Rich Presence: Discord's socket
+    "view.frame_last_stroke", // flies to where the case before it last sculpted, so whether the probe's stroke at the model's centre still hits depends on the shard (orbit_background_pivot covers it)
     "ui.my_panel", // a floating window of its own at the cursor (ui_my_panel); one more toggle shifted every seed's picks
 };
 
@@ -438,6 +446,28 @@ bool Demo::parseModeStep(int line, const std::vector<std::string>& w, std::strin
         // window), nothing else: a latch that survives Esc still shows up in expect_latched / expect_sculpts.
         run([this] { app_.showBrushGallery_ = app_.showBrushLab_ = app_.packs_.newOpen = false; });
         wait(0.05f);
+    } else if (verb == "first_part" || verb == "back_to_part") {
+        // first_part: with more than one Part, the first is active and shown alone; back_to_part: the one that was
+        // active is again. A monkey's Insert presses leave Parts of their own (a torus, its hole where the stroke
+        // starts), so expect_sculpts strokes the first Part; undo_all then walks the history it walked before.
+        static int from = -1;
+        run([this, back = verb == "back_to_part"] {
+            if (back) {
+                if (from >= 0) app_.runCommand("part_select", {{"index", double(from)}});
+                from = -1;
+                return;
+            }
+            from = -1;
+            if (app_.doc_.partCount() < 2) return;
+            from = app_.doc_.activePart;
+            app_.runCommand("part_select", {{"index", 0.0}});
+            for (int i = 1; i < app_.doc_.partCount(); ++i)
+                if (app_.doc_.parts[size_t(i)].visible) {
+                    app_.runCommand("part_solo", {});
+                    break;
+                }
+        });
+        wait(0.05f);
     } else if (verb == "snapshot_start") {
         run([this] {
             start_ = {app_.doc_.partCount(), app_.doc_.activePart, app_.doc_.mesh.positions, app_.doc_.mesh.triangles,
@@ -544,9 +574,11 @@ int Demo::openEdges() const {
 }
 
 // The set-up every generated case starts from: a small sphere, the Standard brush, nothing latched.
-// (wait_idle: a background job an earlier case started, Quad Remesh, would write its progress over the status bar)
+// (wait_idle: a background job an earlier case started, Quad Remesh, would write its progress over the status bar;
+// splat_clear: Sculpt to Splats left its cloud in the document, and every case after it ran 3x slower on a software GL
+// runner: shard 3 of the matrix took 128-185 s on ARM64 CI, the others 14-45 s)
 static const std::vector<std::string> kReset = {"release", "hold none", "key escape", "unlatch", "wait_idle 120", "run new_sphere subdivisions=3",
-                                                "action brush.standard", "action tool.draw", "unlatch", "reset_sliders", "wait 0.1"};
+                                                "run splat_clear", "action brush.standard", "action tool.draw", "unlatch", "reset_sliders", "wait 0.1"};
 
 // tests/ui/mode_matrix_known.txt: "ID | EXIT | the fix task" per line. Those cases' failures are logged as KNOWN, not
 // failed; one that passes now (or whose action is no longer a mode) fails, so the line goes when the fix lands.
@@ -686,6 +718,7 @@ bool Demo::buildModeMatrix(int line, const std::vector<std::string>& args, std::
         };
         auto enabled = [this, id, dialogsBefore, windowsBefore, action = en.action] {
             const Action* x = app_.actions_.find(id);
+            SDL_Log("mode_matrix: t=%.1f s: %s", double(SDL_GetTicks()) / 1000.0, id.c_str()); // (an entry's cost = the next one's t minus this)
             isMode_[id] = false;
             *dialogsBefore = dialogs::requested();
             windowsBefore->clear();
@@ -787,9 +820,9 @@ bool Demo::buildMonkey(int line, uint64_t seed, int count, std::string& error) {
     // The way out, then the invariants. Frame (by its action: the key differs between layouts) because the sequence may
     // have left the model off the canvas (a mirror deformation, Rotate drags, numpad views: seed 9 once Solidify's toggle
     // shifted it), and expect_sculpts' stroke walks the model's screen bounds: the check is about latches, not the camera.
-    for (const char* l : {"release", "hold none", "key escape", "close_floating", "action brush.clay", "action tool.draw", "action view.frame",
+    for (const char* l : {"release", "hold none", "key escape", "close_floating", "action brush.clay", "action tool.draw", "first_part", "action view.frame",
                           "expect_latched none",
-                          "expect_mesh_valid", "expect_sculpts", "undo_all", "expect_restored", "expect_mesh_valid"})
+                          "expect_mesh_valid", "expect_sculpts", "back_to_part", "undo_all", "expect_restored", "expect_mesh_valid"})
         lines.emplace_back(l);
     return addCase(line, "monkey " + std::to_string(seed), nullptr, lines, error);
 }

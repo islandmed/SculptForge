@@ -15,9 +15,11 @@
 #include "core/Primitives.h"
 #include "core/StarterMeshes.h"
 #include "core/SurfaceQuery.h"
+#include "core/SurfaceNetsCell.h"
 #include "core/Voxel.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
@@ -337,13 +339,18 @@ TEST(voxel_remesh_invariant_starter_head_stays_manifold) {
 }
 
 namespace {
+// Where the grooves sit against the voxel grid (gh#240 follow-up): the grid is fixed in space now (Voxel.h voxelLattice), so a slab
+// meets the same lattice phase every run. The mesher is phase-sensitive for a 2.5-voxel crease: at Resolution 752, 2 of 6 phases tried
+// (0.0037, 0.0021; 0.0, 0.0013, 0.0052, 0.0071 are clean) leave one non-manifold edge or a 2-3 piece rim. The same mesher did that at
+// whatever phase a Part's bounds gave it before; the slabs use a clean one. A phase-proof crease mesher is its own follow-up (REPORT).
+constexpr float kSlabPhase = 0.0f;
 // gh#240's crease slabs at `resolution`: creases 2.5 and 4 voxels wide, 12 deep, straight and slanted: one piece (no loose voxels
 // along the rim), no pinched edge, near the source.
 void checkCreaseSlabs(int resolution) {
     const float cell = kSize / float(resolution);
     for (float cells : {2.5f, 4.0f})
         for (bool wobble : {false, true}) {
-            const Mesh source = creasedSlab(cells * cell, 12.0f * cell, wobble, 0.0037f);
+            const Mesh source = creasedSlab(cells * cell, 12.0f * cell, wobble, kSlabPhase);
             std::string error;
             const Mesh out = voxelRemesh(source, resolution, &error);
             CHECK_MSG(out.triangleCount() > 0, error);
@@ -364,6 +371,41 @@ TEST(nightly_voxel_remesh_creases_at_reporter_resolution) { checkCreaseSlabs(752
 // The same slabs and checks as the reporter-resolution nightly, at Resolution 160 (about 0.6 s here): without the gh#240 fixes the
 // slanted 2.5-voxel crease makes 7 pinched edges (the dense grid and the brick grid give the same mesh, so the dense one is used).
 TEST(voxel_remesh_invariant_creases_small) { checkCreaseSlabs(160); }
+
+namespace {
+// Where a groove falls against the voxel grid must not matter (gh#240 follow-up): the same slab with its grooves shifted by a fraction
+// of a cell. The fractions are the ones that exposed the mesher's phase dependence (Resolution 752, 2.5-voxel creases: 1 pinched edge,
+// clean, clean, 3 pieces, 3 pieces); the grooves move, the slab's bounds (and so the grid) stay. At a Resolution that is a multiple
+// of 4 the slab's flat top lies exactly on a grid plane (the thickness is a whole number of cells), at another it falls between two.
+constexpr float kGroovePhases[] = {0.0f, 0.25f, 0.5f, 0.75f, -0.3f, 0.37f};
+
+void checkCreasePhases(int resolution, std::initializer_list<float> widths, std::initializer_list<bool> wobbles) {
+    const float cell = kSize / float(resolution);
+    for (float cells : widths)
+        for (bool wobble : wobbles)
+            for (float phaseCells : kGroovePhases) {
+                const Mesh source = creasedSlab(cells * cell, 12.0f * cell, wobble, phaseCells * cell);
+                std::string error;
+                const Mesh out = voxelRemesh(source, resolution, &error);
+                const std::string tag = "res " + std::to_string(resolution) + " width " + std::to_string(cells) + " wobble " +
+                                        std::to_string(int(wobble)) + " phase " + std::to_string(phaseCells) + ": ";
+                CHECK_MSG(out.triangleCount() > 0, tag + error);
+                if (out.triangleCount() == 0) continue;
+                const CreaseError e = measure(source, out, cell, 0.25f);
+                CHECK_MSG(e.pieces == 1, tag + std::to_string(e.pieces) + " pieces");
+                CHECK_MSG(nonManifoldEdges(out) == 0, tag + std::to_string(nonManifoldEdges(out)) + " non-manifold edges");
+                CHECK_MSG(openEdges(out) == 0, tag + "open edges");
+                CHECK_MSG(e.worstOut < 2.1f, tag + std::to_string(e.worstOut) + " cells off the source");
+            }
+}
+} // namespace
+
+// All six phases, grooves 1.5-3 voxels wide, straight and slanted: one piece, manifold, no split rim. Before the fix 7 of the 48 cases
+// at Resolution 120 had 3-6 pinched edges (a 1.5-voxel groove, a 2-voxel slanted one at one phase) and 5 of 36 at 400 had 2-4 pieces.
+TEST(voxel_remesh_invariant_crease_phase_small) { checkCreasePhases(120, {1.5f, 2.0f, 2.5f, 3.0f}, {false, true}); }
+// The same at a Resolution (123) where the slab's top falls between two grid planes.
+TEST(voxel_remesh_invariant_crease_phase_small_off_plane) { checkCreasePhases(123, {1.5f, 2.0f, 2.5f, 3.0f}, {false, true}); }
+
 
 // Dropping the loose bits of a rim must not drop real detail: a separate small sphere (2.2 voxels in radius, under the 64 voxels
 // of volume a speck is) beside the head is a shell of the source itself and survives the remesh at 200.

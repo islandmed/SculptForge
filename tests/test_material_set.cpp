@@ -20,6 +20,7 @@
 #include "core/Primitives.h"
 #include "core/Texture.h"
 #include "core/Project.h"
+#include "core/QRemesh.h"
 #include "core/TextureProjection.h"
 #include "core/UndoBatch.h"
 
@@ -505,4 +506,64 @@ TEST(material_set_frame_follows_the_part_invariant) {
     const glm::vec3 q(0.3f, 1.2f, -0.4f);
     const glm::vec3 viaMatrix = glm::vec3(local * glm::vec4(q, 1.0f)), direct = glm::transpose(f.axes) * (q - f.origin) / f.scale;
     CHECK(glm::length(viaMatrix - direct) < 1e-5f);
+}
+
+TEST(material_set_follows_into_new_parts) { // as the Part's own Lit Sphere does (part_material_follows_into_new_parts)
+    CommandRegistry reg;
+    auto pair = [&](Document& d) { // Part 0 in clay, Part 1 in bronze, overlapping
+        CHECK(reg.execute(d, "new_sphere", {{"subdivisions", 3.0}}).ok);
+        CHECK(reg.execute(d, "part_append", {{"type", std::string("cube")}, {"at_origin", true}, {"size", 0.3}}).ok);
+        for (glm::vec3& p : d.mesh.positions) p.x += 1.0f;
+        d.mesh.recomputeAllNormals();
+        d.bvhDirty = true;
+        d.parts[0].materialSet = {"clay", 0.5f, 30.0f, 8.0f};
+        d.parts[1].materialSet = {"bronze", 2.0f, 0.0f, 4.0f};
+        return std::pair<PartMaterialSet, PartMaterialSet>{d.parts[0].materialSet, d.parts[1].materialSet};
+    };
+    { // Make Boolean Mesh (the base's), then save, reopen and append to another scene
+        Document d;
+        const auto [clay, bronze] = pair(d);
+        CHECK(reg.execute(d, "part_boolean", {{"index", 0.0}, {"mode", std::string("add")}}).ok);
+        CHECK(reg.execute(d, "part_boolean", {{"index", 1.0}, {"mode", std::string("subtract")}}).ok);
+        CHECK(reg.execute(d, "make_boolean_mesh").ok);
+        CHECK(d.partCount() == 3 && d.activePartInfo().materialSet == clay);
+        CHECK(reg.execute(d, "undo").ok && d.partCount() == 2);
+        CHECK(reg.execute(d, "redo").ok && d.partCount() == 3 && d.parts[2].materialSet == clay);
+        const std::string path = sf::test::tempPath("sf_material_set_follows.sfproj");
+        std::string err;
+        CHECK(saveProject(path, d, err));
+        Document other;
+        CHECK(reg.execute(other, "new_sphere", {{"subdivisions", 2.0}}).ok);
+        CHECK(reg.execute(other, "part_append", {{"path", path}}).ok);
+        CHECK(other.partCount() == 4 && other.parts[0].materialSet.empty());
+        CHECK(other.parts[1].materialSet == clay && other.parts[2].materialSet == bronze && other.parts[3].materialSet == clay);
+        std::filesystem::remove(path);
+    }
+    { // Merge visible: the active Part's
+        Document d;
+        const auto [clay, bronze] = pair(d);
+        CHECK(reg.execute(d, "part_merge_visible").ok);
+        CHECK(d.partCount() == 1 && d.activePartInfo().materialSet == bronze);
+    }
+    { // Quad Remesh's kept original
+        Document d;
+        const auto [clay, bronze] = pair(d);
+        applyQRemesh(d, Mesh(d.mesh), true, QRemeshStats());
+        CHECK(d.partCount() == 3 && d.activePartInfo().materialSet == bronze && d.parts[2].materialSet == bronze);
+    }
+    { // Duplicate, Split, Extract, Scatter of a Part, Apply Array
+        Document d;
+        const auto [clay, bronze] = pair(d);
+        CHECK(reg.execute(d, "part_duplicate").ok && d.partCount() == 3 && d.activePartInfo().materialSet == bronze);
+        CHECK(reg.execute(d, "undo").ok && d.partCount() == 2);
+        CHECK(reg.execute(d, "part_select", {{"index", 1.0}}).ok);
+        CHECK(reg.execute(d, "mask_all").ok && reg.execute(d, "extract").ok);
+        CHECK(d.partCount() == 3 && d.parts[2].materialSet == bronze);
+        CHECK(reg.execute(d, "extract_accept").ok);
+        CHECK(reg.execute(d, "part_select", {{"index", 0.0}}).ok);
+        CHECK(reg.execute(d, "scatter", {{"part", 1.0}, {"count", 3.0}}).ok && d.parts[1].materialSet == bronze);
+        CHECK(reg.execute(d, "part_array", {{"index", 0.0}, {"rule", std::string("radial")}, {"count", 3.0}}).ok);
+        CHECK(reg.execute(d, "part_array_apply", {{"index", 0.0}}).ok);
+        CHECK(d.parts[1].materialSet == clay && d.parts[2].materialSet == clay);
+    }
 }

@@ -58,6 +58,9 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
 // so a shared project can't point at other files); only the app's own autosave (`autosave.sfproj` in this folder,
 // set at startup) may name one by its full path (an unsaved level's file in the swap folder, or a saved one).
 void setProjectAutosaveFolder(const std::string& folder);
+// Whether `path` is one of the app's own recovery copies in that folder (the autosave, the ones before it, the scenes an AI
+// request replaced): open_project gives it back as untitled work, and no save command writes over it.
+bool isRecoveryCopy(const std::string& path);
 // Replaces the scene with the project at `path`. On failure `doc` is untouched.
 // Restores the active Part, sets doc.path, gives every Part an empty
 // edit history and marks the document clean.

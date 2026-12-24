@@ -11,7 +11,7 @@
 Paperwork is exactly what scripts/release.sh step bump writes, file by file and line by line: the version lines of
 CMakeLists.txt, CITATION.cff, packaging/rez/package.py and the metainfo's <release> lines; CHANGELOG.md; Markdown under
 docs/ (the guide's What's New included: release.sh step check runs the guide and What's New tests on the bumped tree);
-the generated website (website/, not website/link, which is built into the app); deleted note fragments (changes/).
+the generated website (website/, not website/link, which is built into the app); the Play notes file of the release (fastlane/metadata/android/en-US/changelogs/<code>.txt); deleted note fragments (changes/).
 Anything else, a rename, a mode change or an unreadable diff is not paperwork (fail safe).
 
 --post-tag: what a promote pushes to main after its tag (release.sh steps site and aur), which a staged batch may be
@@ -49,6 +49,10 @@ POST_TAG_LINES = {
 # App inputs inside the site paths (tools/ci/site_lane.txt's '!' lines: docs/supporters.txt, website/founding.json,
 # website/link/): compiled into the app, so never paperwork in either mode (11-07: a Founding Member credit that skipped
 # the app tests broke ui_support on main).
+# The Play notes step bump generates (tools/android/fastlane_changelog.py): store text, never compiled into the app.
+STORE_NOTES = re.compile(r"fastlane/metadata/android/en-US/changelogs/[0-9]+\.txt")
+
+
 def app_inputs():
     lane = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ci", "site_lane.txt")
     try:
@@ -85,7 +89,7 @@ def allowed(path):
         return True
     if path.startswith("docs/") and path.endswith(".md"):
         return True
-    return False
+    return STORE_NOTES.fullmatch(path) is not None
 
 
 def git(*args):
@@ -150,6 +154,8 @@ def self_test():
             run("git", "add", "-A")
             run("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "d")
             assert check("HEAD~1", "HEAD") == ["src/a.cpp: not release paperwork"]
+            assert allowed("fastlane/metadata/android/en-US/changelogs/16005.txt")  # (step bump writes the Play notes)
+            assert not allowed("fastlane/metadata/android/en-US/changelogs/x.sh") and not allowed("fastlane/Fastfile")
             # the bump's pin of the What's New test: its version and expected texts only
             os.makedirs("tests/ui")
             w("tests/ui/whats_new.sfui", "# pinned to 1.2.3\nenv SF_GUIDE_VERSION 1.2.3\nexpect_text \"Version 1.2.3\"\nclick \"x\"\n")

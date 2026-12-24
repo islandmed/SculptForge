@@ -47,6 +47,11 @@ std::vector<std::pair<uint32_t, uint32_t>> boundaryEdges(const std::vector<glm::
 // the - side when !keepPositive). Empty (with `error`) when nothing is on the kept side.
 Mesh mirrorAndWeld(const Mesh& mesh, int axis, bool keepPositive, std::string& error);
 
+// The mesh with both sides of the plane `axis` through the origin averaged: each vertex moves halfway to the spot on the
+// other side that mirrors it (nearest point of the reflected opposite side), so the two sides meet in the middle and
+// mirrorAndWeld then copies the result across. Make Symmetric's "Both sides (average)". Vertices on the plane stay.
+Mesh averageAcrossPlane(const Mesh& mesh, int axis);
+
 // The mesh flipped across the plane `axis` through `pivot` (winding reversed, so it stays outward-facing).
 Mesh mirrorFlip(const Mesh& mesh, int axis, float pivot);
 

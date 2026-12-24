@@ -56,6 +56,11 @@ struct ExtrudeOptions {
     // sharp bends. Off: the plain averaged normal (a sharp ridge comes out less).
     bool even = true;
     ExtrudeSideGroup sideGroup = ExtrudeSideGroup::New;
+    // A connected region that is a whole open patch (every border edge of it is an open edge of the Part: a plane, a
+    // sheet, a lid) gets its back closed: the original faces stay behind it, turned to face away, so the result is a
+    // closed solid instead of a hollow shell. Regions with a border on the surface are unchanged. Ignored by
+    // `individual`. (The Polygon mode op turns it on by default: "Close bottom".)
+    bool closeBottom = false;
 };
 
 // What the border edges of an open mesh are extruded along.
@@ -90,9 +95,14 @@ struct ExtrudePlan {
     std::vector<uint8_t> wallFlip;     // per wall triangle: its edge runs the other way round in the owner (edges)
     std::vector<glm::uvec2> wallEdge;  // per wall triangle: the owner's edge (a -> b) the wall stands on
     size_t firstWall = 0;              // index of the first wall triangle
+    // Close bottom: the triangles after the walls (firstWall + 2 * walls): a copy of each selected triangle of a whole
+    // open patch, on the original vertices and wound the other way. bottomSource[i] is the triangle it copies,
+    // bottomPartner[i] the bottom triangle that pairs with it as a quad (or ~0u).
+    std::vector<uint32_t> bottomSource, bottomPartner;
     std::vector<uint8_t> cap;          // per result triangle: a moved cap polygon (faces) / a new strip quad (edges)
     size_t polygons = 0;               // polygons extruded (faces) or edges extruded (edges)
     size_t walls = 0;                  // wall quads added
+    size_t bottoms = 0;                // polygons of back closed (Close bottom)
     size_t newVertices = 0;
     std::vector<glm::uvec2> newBorder; // edges: the strip's new open border edges, as result vertex pairs
     uint32_t wallGroup = 0;            // ExtrudeSideGroup::New: the group the walls get

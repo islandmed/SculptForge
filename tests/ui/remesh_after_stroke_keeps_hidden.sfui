@@ -1,0 +1,29 @@
+# #244 (@cheteron): Remesh after each stroke keeps what is hidden hidden (Hide Outside, then a stretching Move stroke). The
+# remesh used to rebuild the Part with every face shown again. Mask and face groups ride along; undo brings the old Part back.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+key f
+camera 0 0
+run hide_rect x0=-1 y0=-1 x1=0 y1=1 inside=true
+expect_value hidden > 0
+run mask_rect x0=0 y0=-1 x1=1 y1=0 inside=true
+run facegroup_from_mask
+remember triangles before
+remember hidden hbefore
+click "Remesh##tool.remesh"
+click "Remesh after each stroke##remesh.after_stroke"
+click "Move##brush.move"
+shot hidden_before
+wait 1
+snapshot
+stroke 0.7 0.5 0.98 0.3
+expect_value moved > 0
+wait_idle 300
+expect_status Remeshed after the stroke
+expect_value triangles != $before
+expect_value hidden > 0
+wait 1
+shot remeshed_still_hidden
+key ctrl+z
+expect_value triangles == $before
+expect_value hidden == $hbefore

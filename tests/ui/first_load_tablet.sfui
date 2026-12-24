@@ -1,0 +1,91 @@
+# cold
+# The first-load pop-ups on an iPad both ways up (touch_display fakes the screen at UI scale 150 %; CMake runs it at 1366x1024 and 1024x1366): ONE at a time, in the order of FirstLoad.h, inside the safe area, never over
+# the middle of the 3D view, finger sized on a touch screen (owner 12-08, iPad TestFlight 0.16.2: "the placements of the pop ups on
+# first load", "kinda small"). A first start has the welcome, the tier card, the membership card, the quick tour offer, the new look
+# note, the big mesh tip and the language note all due; the app shows them in turn. CMake sets SF_HW_PROFILE_IN_TESTS=1,
+# SF_NO_CALIBRATION=1 and SF_HW_SIMULATE=high (the tier card).
+env SF_BIG_MESH_TIP_TRIANGLES 10000
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+touch_display 2732 2048 100
+ui_scale auto
+safe_area 0 24 0 20
+wait 0.5
+
+# 1. All due at once: only the welcome is up, the tier card and the membership card wait.
+tier_card new
+action help.welcome
+support_card first_run
+wait 0.8
+expect_value welcome_open == 1
+expect_value first_load_boxes == 1
+expect_value first_load_overlaps == 0
+expect_value first_load_outside_px == 0
+expect_value tier_card == 1
+expect_value support_card_open == 0
+shot 1_boot
+
+# 2. The welcome away: the tier card, a note along the bottom (a beat later), clear of the middle of the view.
+touch_tap "Close##welcome"
+wait 1.0
+expect_value first_load_note == 3
+expect_value first_load_boxes == 1
+expect_value first_load_overlaps == 0
+expect_value first_load_outside_px == 0
+expect_value first_load_centre_covered == 0
+expect_value support_card_open == 0
+expect_value first_load_min_width_share >= 58
+expect_value dismiss_min_px >= 44
+shot 2_tier
+
+# 3. The tier card away: the membership card.
+touch_tap "Got it"
+wait 1.2
+expect_value support_card_open == 1
+expect_value first_load_boxes == 0
+shot 3_membership
+key escape
+wait 0.8
+expect_value support_card_open == 0
+
+# 4. The rest due together (the quick tour offer, the new look note, the big mesh tip, the language note): one at a time.
+quick_tour_offers
+classic_keys
+run ui_look look=classic layout=classic card=1
+run new_sphere subdivisions=5
+first_run_language os=de
+wait 1.0
+expect_value first_load_note == 1
+expect_value first_load_boxes == 1
+expect_value first_load_outside_px == 0
+expect_value first_load_centre_covered == 0
+expect_value first_load_min_width_share >= 58
+expect_value dismiss_min_px >= 44
+shot 4_language
+touch_tap "Verstanden##languagebar"
+wait 1.0
+expect_value first_load_note == 2
+expect_value first_load_boxes == 1
+expect_value first_load_outside_px == 0
+expect_value first_load_centre_covered == 0
+expect_value dismiss_min_px >= 44
+shot 5_tour_offer
+touch_tap "Nein danke##quicktour.offer"
+wait 1.0
+expect_value first_load_note == 4
+expect_value first_load_boxes == 1
+expect_value first_load_outside_px == 0
+expect_value first_load_centre_covered == 0
+expect_value dismiss_min_px >= 44
+shot 6_new_look
+touch_tap "Mein Layout beibehalten##newlook"
+wait 1.0
+expect_value first_load_note == 5
+expect_value first_load_boxes == 1
+expect_value first_load_outside_px == 0
+expect_value dismiss_min_px >= 44
+shot 7_big_mesh
+touch_tap "Verstanden##bigmesh"
+wait 1.0
+expect_value first_load_note == 0
+expect_value first_load_boxes == 0

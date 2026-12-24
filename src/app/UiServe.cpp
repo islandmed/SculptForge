@@ -7,6 +7,7 @@
 #include "app/I18n.h"
 #include "ai/AiPolicy.h"
 #include "ai/Http.h"
+#include "app/SoftKeyboard.h"
 #include "core/Bake.h"
 #include "core/LayerStack.h"
 #include "core/LitSphere.h"
@@ -27,6 +28,7 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 #if defined(_WIN32)
@@ -79,6 +81,30 @@ void unsetEnv(const std::string& name) {
 #endif
 }
 
+// The threads this process has now (0 where we don't count them).
+size_t threadCount() {
+#if defined(__linux__)
+    std::error_code ec;
+    size_t n = 0;
+    for (std::filesystem::directory_iterator it("/proc/self/task", ec), end; !ec && it != end; it.increment(ec)) ++n;
+    return n;
+#else
+    return 0;
+#endif
+}
+
+// Between two scripts, before the environment changes (the race of the `env` step, UiTest.cpp): a detached job of the
+// last script may still be in getenv. Waits, at most 5 s, until the process is down to the threads the script before
+// left (`level`; the pool's stay). Then says so and goes on: the next script must still run.
+void waitForStragglers(size_t& level) {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(level ? 5 : 1);
+    while (threadCount() > level && std::chrono::steady_clock::now() < until)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    if (level && threadCount() > level)
+        std::fprintf(stderr, "ui-serve: %zu threads still run after 5 s (%zu after the script before)\n", threadCount(), level);
+    level = threadCount();
+}
+
 // The environment as it was at `saved` (scripts' `env`, the request's -e, isolateSettings' XDG folders).
 void restoreEnvironment(const std::map<std::string, std::string>& saved) {
     for (const auto& [name, value] : environment()) {
@@ -104,6 +130,8 @@ void resetGlobals() {
     setPacksRoot("");
     setUserMacroDir("");
     ai::setAiForcedOff(false);
+    ai::setHttpTransportMissingForTests(false); // (a script's ui_no_http)
+    softkb::setTestKeyboardTop(0.0f);           // (and its ui_soft_keyboard)
     ai::setAiEnabled(true);
     ai::resetHttpRequestCount();
     clearCustomLitSpheres();
@@ -230,6 +258,7 @@ int runUiServer(int argc, char** argv, int (*runOne)(int argc, char** argv)) {
     std::fflush(answers);
 
     std::string line;
+    size_t threadsAfter = 0;
     while (readLine(requests, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         const auto f = splitTabs(line);
@@ -275,6 +304,7 @@ int runUiServer(int argc, char** argv, int (*runOne)(int argc, char** argv)) {
         std::fflush(stderr);
         dup2(savedErr, fileno(stdout)); // (not our answers: stray output from a straggling thread goes to stderr)
         dup2(savedErr, fileno(stderr));
+        waitForStragglers(threadsAfter);
         restoreEnvironment(savedEnv);
         std::filesystem::current_path(savedDir, ec);
         // A script's worker threads leave free heap in their malloc arenas that the next script's threads don't

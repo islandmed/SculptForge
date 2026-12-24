@@ -15,10 +15,15 @@
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
+
+namespace sf {
+class SegmentBVH;
+}
 
 namespace sf::qr {
 
@@ -56,5 +61,61 @@ struct FieldPieceResult {
 bool remeshPieceV2(const WorkMesh& piece, int axis, double wantQuads, const QRemeshOptions& opt, float diag,
                    const std::vector<QRemeshGuide>& guides, const std::function<bool(float)>& report,
                    FieldPieceResult& out, bool& cancelled);
+
+// What a piece's result must not be, counted on the result against the piece it was made from (core/QRemeshCheck.cpp).
+// Distances in quad edges of the size asked (h).
+struct PieceCheck {
+    size_t faces = 0;
+    size_t nonManifold = 0; // edges with more than two faces or two facing the same way round, vertices with more than one fan
+    size_t folded = 0;      // edges whose two faces lie back to back
+    size_t zeroArea = 0;
+    size_t strayOpen = 0;   // open edges away from the piece's own (its openings, the symmetry cut)
+    size_t extraShells = 0; // loose pieces the piece doesn't have
+    size_t poles = 0;       // vertices off the border with other than four quads
+    float farthest = 0.0f;  // the sculpt point farthest from the result
+    float most = 0.0f;      // 99.9 % of the sculpt points lie within this
+    size_t defects() const { return nonManifold + folded + zeroArea + strayOpen + extraShells; }
+    // Torn: not what anyone asked for. Kept wide on purpose, so an ordinary result is never sent round twice; measured on
+    // the first run of this check over the test suite and the 2M head and bust:
+    //  - a thin blade's edge and a horn's tip fold right over by design, and sound results of either method carry a few
+    //    vertices with two fans and a few specks of their own (the legacy method on the head with Symmetry at 850k: 5 specks, 6
+    //    such vertices), so those count only in numbers no sound result had;
+    //  - torn ones are far beyond that: the head without Symmetry at 200k has 74 loose pieces, 418-644 stray open edges and
+    //    78,000 poles (a sound layout: a few hundred), at 400k 11,000 loose pieces.
+    // Broken: never handed over as if all were well (one loose piece or one new hole is enough). Pole-heavy alone (a tenth of the
+    // vertices: the map lost its grid) is worth a second try with the legacy method, and the one with fewer poles stays, but it
+    // is a whole mesh and is never refused.
+    bool broken() const {
+        return extraShells > faces / 50000 || nonManifold > 16 + faces / 5000 || strayOpen > 0 || folded + zeroArea > 64 + faces / 50 ||
+               farthest > 6.0f;
+    }
+    bool torn() const { return broken() || poles > 64 + faces / 25; }
+    // Refused: nothing is handed over when both methods' results have it. Narrower than broken(), which only asks for the
+    // second method: a stray hole is left to the capping step after the pieces are joined (qremesh() caps it, and refuses what
+    // it can't cap), and ONE far sample is a thin tip or strand both methods lost, not a tear: the distance refuses only when
+    // the sculpt is off broadly (`most`). Such a result is handed over and the status line names what it lacks.
+    bool refused() const {
+        return extraShells > faces / 50000 || nonManifold > 16 + faces / 5000 || folded + zeroArea > 64 + faces / 50 || most > 6.0f;
+    }
+    bool lostThinPart() const { return farthest > 6.0f && most <= 6.0f; }
+    bool betterThan(const PieceCheck& o) const {
+        if (broken() != o.broken()) return !broken();
+        if (!broken() && poles != o.poles) return poles < o.poles;
+        if (defects() != o.defects()) return defects() < o.defects();
+        return farthest < o.farthest;
+    }
+};
+// `quick`: only loose pieces, open and non-manifold edges and folds (no poles, fans or distances: those stay 0), for the
+// small Targets where a result is checked on every run.
+PieceCheck checkPiece(const QuadMesh& result, const WorkMesh& piece, float h, bool quick = false);
+// Tests only: called on each method's result for a piece before it is counted (to punch a hole, to flatten a tip). Empty otherwise.
+extern std::function<void(QuadMesh&)> g_damageForTests;
+
+// Symmetry: closes the bites of a half's open boundary (paths of open edges that leave the plane, within `onPlaneWithin` of
+// it, and come back) with quads, so the mirror image leaves no slit across the middle; a path that mostly runs within
+// `openReach` of `modelOpen` (the model's own open edges off the plane) is kept. Returns the bites closed. Both methods.
+inline constexpr size_t kMaxBitePoints = 512;
+size_t closeSymmetryBites(std::vector<glm::vec3>& P, std::vector<glm::uvec4>& quads, const std::vector<glm::uvec3>& tris, int axis,
+                          float onPlaneWithin, const SegmentBVH* modelOpen, float openReach);
 
 } // namespace sf::qr

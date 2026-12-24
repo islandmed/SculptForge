@@ -1,0 +1,235 @@
+# Classic keys: a Ctrl drag (mask rectangle) and a Select Rectangle / Mask Rectangle drag (latched via the stroke popup, no key held) that START
+# OFF THE MODEL still work, with Lock camera / Start strokes off the model off and on, on a plain and a 2x display
+# (macOS Retina: window points vs pixels, pixel_density 200). Discord 1584073266413309993 (0.16.17: "Nothing visible inside the rectangle").
+run new_sphere subdivisions=5
+input_style classic
+run ui_look look=classic layout=classic
+key f
+zoom 0.56
+camera 0 0
+key x
+expect_value symmetry_x == 0
+expect_value hidden == 0
+expect_value masked == 0
+
+
+# --- display x1 air_strokes 0 ---
+expect_value air_strokes == 0
+# (a) Ctrl drag from the background across the model: a mask rectangle (the Classic default, no latch).
+hold ctrl
+drag_path -0.4 0.2 0.4 0.8
+hold none
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+# (b) Mask Rectangle latched from the stroke popup (G): a plain drag from the background masks the inside.
+key g
+stroke_popup_item mask_rect click
+key g
+drag_path -0.4 0.2 0.4 0.8
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+key escape
+# (c) Select Rectangle latched: a plain drag from the background keeps the inside (hides the rest).
+key g
+stroke_popup_item select click
+key g
+drag_path -0.4 0.2 0.4 0.8
+expect_value hidden > 0
+key ctrl+z
+expect_value hidden == 0
+key escape
+# (d) Both ends off the model: a rectangle around the whole model, and a band across it (zoomed out: the corners stay on the canvas).
+zoom 0.6
+hold ctrl
+drag_path -0.3 -0.3 1.3 1.3
+hold none
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+hold ctrl
+drag_path -0.3 0.4 1.3 0.6
+hold none
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+key g
+stroke_popup_item select click
+key g
+drag_path -0.3 0.4 1.3 0.6
+expect_value hidden > 0
+key ctrl+z
+expect_value hidden == 0
+drag_path -0.3 -0.3 1.3 1.3
+expect_value hidden == 0
+key escape
+zoom 1.6667
+key shift+l
+expect_value air_strokes == 1
+
+# --- display x1 air_strokes 1 ---
+expect_value air_strokes == 1
+# (a) Ctrl drag from the background across the model: a mask rectangle (the Classic default, no latch).
+hold ctrl
+drag_path -0.4 0.2 0.4 0.8
+hold none
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+# (b) Mask Rectangle latched from the stroke popup (G): a plain drag from the background masks the inside.
+key g
+stroke_popup_item mask_rect click
+key g
+drag_path -0.4 0.2 0.4 0.8
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+key escape
+# (c) Select Rectangle latched: a plain drag from the background keeps the inside (hides the rest).
+key g
+stroke_popup_item select click
+key g
+drag_path -0.4 0.2 0.4 0.8
+expect_value hidden > 0
+key ctrl+z
+expect_value hidden == 0
+key escape
+# (d) Both ends off the model: a rectangle around the whole model, and a band across it (zoomed out: the corners stay on the canvas).
+zoom 0.6
+hold ctrl
+drag_path -0.3 -0.3 1.3 1.3
+hold none
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+hold ctrl
+drag_path -0.3 0.4 1.3 0.6
+hold none
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+key g
+stroke_popup_item select click
+key g
+drag_path -0.3 0.4 1.3 0.6
+expect_value hidden > 0
+key ctrl+z
+expect_value hidden == 0
+drag_path -0.3 -0.3 1.3 1.3
+expect_value hidden == 0
+key escape
+zoom 1.6667
+key shift+l
+
+pixel_density 200 # macOS Retina: window points, 2 framebuffer pixels each
+wait 0.3
+
+# --- display x2 air_strokes 0 ---
+expect_value air_strokes == 0
+# (a) Ctrl drag from the background across the model: a mask rectangle (the Classic default, no latch).
+hold ctrl
+drag_path -0.4 0.2 0.4 0.8
+hold none
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+# (b) Mask Rectangle latched from the stroke popup (G): a plain drag from the background masks the inside.
+key g
+stroke_popup_item mask_rect click
+key g
+drag_path -0.4 0.2 0.4 0.8
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+key escape
+# (c) Select Rectangle latched: a plain drag from the background keeps the inside (hides the rest).
+key g
+stroke_popup_item select click
+key g
+drag_path -0.4 0.2 0.4 0.8
+expect_value hidden > 0
+key ctrl+z
+expect_value hidden == 0
+key escape
+# (d) Both ends off the model: a rectangle around the whole model, and a band across it (zoomed out: the corners stay on the canvas).
+zoom 0.6
+hold ctrl
+drag_path -0.3 -0.3 1.3 1.3
+hold none
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+hold ctrl
+drag_path -0.3 0.4 1.3 0.6
+hold none
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+key g
+stroke_popup_item select click
+key g
+drag_path -0.3 0.4 1.3 0.6
+expect_value hidden > 0
+key ctrl+z
+expect_value hidden == 0
+drag_path -0.3 -0.3 1.3 1.3
+expect_value hidden == 0
+key escape
+zoom 1.6667
+key shift+l
+expect_value air_strokes == 1
+
+# --- display x2 air_strokes 1 ---
+expect_value air_strokes == 1
+# (a) Ctrl drag from the background across the model: a mask rectangle (the Classic default, no latch).
+hold ctrl
+drag_path -0.4 0.2 0.4 0.8
+hold none
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+# (b) Mask Rectangle latched from the stroke popup (G): a plain drag from the background masks the inside.
+key g
+stroke_popup_item mask_rect click
+key g
+drag_path -0.4 0.2 0.4 0.8
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+key escape
+# (c) Select Rectangle latched: a plain drag from the background keeps the inside (hides the rest).
+key g
+stroke_popup_item select click
+key g
+drag_path -0.4 0.2 0.4 0.8
+expect_value hidden > 0
+key ctrl+z
+expect_value hidden == 0
+key escape
+# (d) Both ends off the model: a rectangle around the whole model, and a band across it (zoomed out: the corners stay on the canvas).
+zoom 0.6
+hold ctrl
+drag_path -0.3 -0.3 1.3 1.3
+hold none
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+hold ctrl
+drag_path -0.3 0.4 1.3 0.6
+hold none
+expect_value masked > 0
+key ctrl+shift+a
+expect_value masked == 0
+key g
+stroke_popup_item select click
+key g
+drag_path -0.3 0.4 1.3 0.6
+expect_value hidden > 0
+key ctrl+z
+expect_value hidden == 0
+drag_path -0.3 -0.3 1.3 1.3
+expect_value hidden == 0
+key escape
+zoom 1.6667
+key shift+l

@@ -53,6 +53,7 @@ struct AiSettings {
     std::string tripoKey;     // Tripo direct (ai/Tripo.h): the keychain only - no environment variable
     std::string tripoModel = "v3.1-20260211";
     std::string comfyUrl = "http://127.0.0.1:8188";
+    int comfyMaxImageSide = 1024; // the picture sent to a ComfyUI workflow keeps its proportions, up to this many px (1024-2048)
     std::string comfyImageWorkflow; // API-format workflow files; empty = the bundled default
     std::string comfyTextWorkflow;
     std::string resolvedFalKey() const;
@@ -92,6 +93,11 @@ std::string defaultAiSettingsPath();
 std::string brushSystemPrompt();
 // The user turn to send: the artist's words plus the brush currently being edited.
 ChatMessage composeUserMessage(const std::string& request, const BrushRecipe* current);
+// The name a reply's brush is stored under so it never replaces one the artist has (Document::addBrush replaces by name: a refine
+// that comes back with the refined brush's own name, or a new brush named like an existing one, used to overwrite it). A name that is
+// free stays; a refined brush's own name becomes "<name> (refined)" (refining that copy again keeps updating the copy); any other
+// taken name gets " (2)", " (3)"...
+std::string nameForReply(const std::vector<BrushRecipe>& brushes, const std::string& name, const std::string& refinedFrom);
 
 // Request pieces (exposed for tests).
 std::string requestUrl(const AiSettings& s);

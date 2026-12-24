@@ -12,6 +12,7 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -31,6 +32,13 @@ struct ParamSpec {
 struct CommandResult {
     bool ok = true;
     std::string message;
+    // insert_primitive / insert_mesh: the middle of the piece's box in the active Part's own space (the app puts the
+    // Gizmo's pivot there when asked). Empty for a piece that became a Part of its own.
+    std::optional<glm::vec3> placedCentre;
+    // With placedCentre: the foot of the piece (its axis, at its lowest point before it was put down), the surface point
+    // it was put on and its axes there (+Y the normal, +X turned by the drag), for the other pivot choices.
+    glm::vec3 placedBase{0.0f}, placedPoint{0.0f};
+    glm::mat3 placedFrame{1.0f};
 };
 
 struct Command {

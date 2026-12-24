@@ -1,0 +1,35 @@
+# The Insert bar's Pivot choice: where the Gizmo's pivot lands after an insert. Base (the default) is the foot of the piece,
+# inside the model for a shape sitting half in; Clicked point is the surface point pressed; Centre the piece's middle.
+run new_sphere subdivisions=4
+key f
+expect_value insert_pivot == 0
+
+click "Parts/Append"
+hover "Insert on the model"
+click "Cylinder##insert"
+expect "Insert/###Base"
+shot insert_bar
+stroke 0.78 0.45 0.9 0.45
+expect_value pivot_placed == 1
+expect_value pivot_x > 0.2
+expect_value pivot_x < 0.8
+key ctrl+z
+expect_value pivot_placed == 0
+expect_value pivot_x < 0.05
+
+click "Insert/###Clicked point"
+expect_value insert_pivot == 1
+stroke 0.78 0.45 0.9 0.45
+expect_value pivot_placed == 1
+expect_value pivot_x > 0.4
+key w
+expect_value gizmo_mode == 1
+shot insert_pivot_on_piece
+key escape
+
+# Done closes the bar and stops inserting.
+click "Parts/Append"
+hover "Insert on the model"
+click "Cylinder##insert"
+click "Insert/###Done"
+expect_value insert_mode == 0

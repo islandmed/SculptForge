@@ -25,8 +25,11 @@ expect_value parts == 1
 hold shift
 double_click "Library/Cube"
 hold none
+expect_value insert_mode == 1
+stroke 0.5 0.6 0.56 0.6
 expect_value parts == 2
-expect_status Appended Part
+expect_status Inserted
+click "Insert/###Done"
 
 # A tile dragged out of the strip onto the canvas loads like a double-click (the Cube tile).
 drag_item "Library/Cube" 500 300
@@ -74,10 +77,12 @@ expect "Library/Skin Pores"
 expect_status Brush: Sharp Crease
 
 # More rows, then back through the history to the Material tab.
-click "Library/3"
+drag_item "##edge.library" 0 200             # (its edge: taller, more rows)
 wait_idle 60
+expect_value library_rows >= 3
 shot library-3-rows
-click "Library/1"
+drag_item "##edge.library" 0 -200
+expect_value library_rows == 1
 click "Library/###Back"
 expect "Library/Chrome"
 

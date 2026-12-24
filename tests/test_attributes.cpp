@@ -127,7 +127,13 @@ TEST(attributes_transfer_through_remesh) {
     Mesh r = voxelRemesh(m, 48, &err);
     CHECK(r.triangleCount() > 0);
     CHECK(r.mask.size() == r.vertexCount() && r.colors.size() == r.vertexCount());
-    CHECK(!r.hasFaceGroups() && !r.hasHidden() && !r.hasUvs()); // documented reset
+    CHECK(!r.hasFaceGroups() && !r.hasUvs()); // documented reset (groups only with Keep Face Groups)
+    CHECK(r.hasHidden() && r.hidden.size() == r.triangleCount()); // hidden faces carry across (#244): the bottom cap stays hidden
+    for (uint32_t t = 0; t < r.triangleCount(); ++t) {
+        const glm::uvec3 a = r.triangles[t];
+        const float y = (r.positions[a.x].y + r.positions[a.y].y + r.positions[a.z].y) / 3.0f;
+        if (y > -0.5f) CHECK(!r.hidden[t]);
+    }
     int wrong = 0, checked = 0;
     for (uint32_t v = 0; v < r.vertexCount(); ++v) {
         const glm::vec3& p = r.positions[v];

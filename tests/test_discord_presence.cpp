@@ -74,8 +74,8 @@ TEST(discord_state_is_one_of_three_words) {
 
 // The owner's condition: no retry sooner than 30 s after a failed or lost connection (tests cap it shorter).
 TEST(discord_retries_no_sooner_than_30_s) {
-    CHECK(kRetryMinMs >= 30000);
-    for (int f = 0; f < 10; ++f) CHECK(retryDelayMs(f, kDefaultBackoffMs) >= kRetryMinMs);
+    CHECK(kRetryMinMs >= 30000); // timing-ok: a constant, not a clock
+    for (int f = 0; f < 10; ++f) CHECK(retryDelayMs(f, kDefaultBackoffMs) >= kRetryMinMs); // timing-ok: a computed delay
     CHECK(retryDelayMs(0, kDefaultBackoffMs) == 30000);
     CHECK(retryDelayMs(1, kDefaultBackoffMs) == 60000);
     CHECK(retryDelayMs(7, kDefaultBackoffMs) == 60000);
@@ -668,3 +668,18 @@ TEST(exit_watchdog_ends_a_stuck_process) {
     close(listener);
 }
 #endif
+
+TEST(discord_enabled_at_start) {
+    for (const char* os : {"Linux", "macOS"}) CHECK(discord::enabledAtStart(true, false, os, false, false));
+    CHECK(discord::enabledAtStart(true, false, "Windows", false, true));   // the installer's box ticked
+    CHECK(!discord::enabledAtStart(true, false, "Windows", false, false)); // unticked, silent or no installer
+    CHECK(!discord::enabledAtStart(true, false, "Android", false, true));
+    CHECK(!discord::enabledAtStart(true, false, "iOS", false, true));
+    CHECK(!discord::enabledAtStart(true, false, "Linux", true, true)); // a studio's setup
+    CHECK(!discord::enabledAtStart(true, false, "Windows", true, true));
+    // An upgrade over existing settings: the saved choice, whatever the installer says.
+    for (const char* os : {"Linux", "Windows"}) {
+        CHECK(!discord::enabledAtStart(false, false, os, false, true));
+        CHECK(discord::enabledAtStart(false, true, os, false, false));
+    }
+}

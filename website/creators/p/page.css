@@ -1,0 +1,39 @@
+/* Private creator statement. Same fonts and colours as the creator kit (docs/brand.md); no shared layout classes. */
+@font-face { font-family: "Inter"; src: url("../../fonts/Inter-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("../../fonts/Inter-SemiBold.ttf") format("truetype"); font-weight: 600 700; font-display: swap; }
+:root { color-scheme: dark; --night: #0f0f12; --raised: #15151a; --panel: #1b1b21; --line: #2a2a31; --text: #ececf1; --muted: #a3a3ad;
+  --orange: #f28c3c; --orange-hi: #ffb877; --ink: #141416; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--night); color: var(--text);
+  font: 400 16px/1.6 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: var(--orange-hi); }
+:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
+[hidden] { display: none !important; }
+.bar { border-bottom: 1px solid var(--line); }
+.wrap { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+.bar .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 600; font-size: 1.1rem; text-decoration: none; }
+.label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+main { padding: 40px 0 64px; }
+h1 { font-size: clamp(1.6rem, 5vw, 2.2rem); line-height: 1.15; margin: 8px 0 12px; }
+h1 span { color: var(--orange); }
+.lede { color: var(--muted); margin: 0 0 28px; max-width: 54ch; }
+.card { background: var(--raised); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+form { display: grid; gap: 12px; }
+label.f { font-weight: 600; }
+input[type="password"], input[type="text"] { width: 100%; padding: 14px 14px; font: 600 1.05rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.08em; color: var(--text); background: var(--night); border: 1px solid #4a4a55; border-radius: 10px; }
+.row { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.92rem; }
+.btn { appearance: none; border: 0; cursor: pointer; padding: 13px 20px; border-radius: 10px; font: 600 1rem/1 inherit;
+  background: var(--orange); color: var(--ink); justify-self: start; }
+.btn:hover { background: var(--orange-hi); }
+.btn.ghost { background: transparent; color: var(--text); border: 1px solid #4a4a55; }
+.btn.ghost:hover { background: var(--panel); }
+#msg { margin: 0; min-height: 1.6em; color: var(--orange-hi); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 0 0 20px; }
+.stat { background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.stat b { display: block; font-size: 1.7rem; line-height: 1.2; font-feature-settings: "tnum"; }
+.stat.hi b { color: var(--orange-hi); }
+.stat small { color: var(--muted); }
+.note { color: var(--muted); font-size: 0.95rem; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }

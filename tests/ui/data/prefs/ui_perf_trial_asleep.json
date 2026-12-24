@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "shortcuts": {},
+  "prefs": {
+    "keepStrokesEditable": true,
+    "fastUpload": true,
+    "fastBigBrushes": true,
+    "perfSessionAsleep": true,
+    "perfTrial": {"keepStrokesEditable": true, "backgroundPreview": false, "fastUpload": true, "fastBigBrushes": false}
+  }
+}

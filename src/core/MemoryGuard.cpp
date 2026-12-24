@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/MemoryGuard.h"
 
+#include "core/Benchmark.h" // (residentBytes)
 #include "core/HardwareProfile.h"
 #include "core/Mesh.h"
 #include "core/Micro.h"
@@ -29,9 +30,15 @@
 #elif defined(__APPLE__)
 #include <mach/mach.h>
 #include <sys/sysctl.h>
+#ifdef SF_IOS
+#include <os/proc.h>
+#endif
 #else
 #include <fstream>
 #include <unistd.h>
+#endif
+#if defined(__GLIBC__) || defined(__ANDROID__)
+#include <malloc.h>
 #endif
 #if defined(__APPLE__)
 #include <sys/mount.h>
@@ -60,6 +67,9 @@ size_t systemAvailable() {
     MEMORYSTATUSEX m{};
     m.dwLength = sizeof m;
     return GlobalMemoryStatusEx(&m) ? size_t(m.ullAvailPhys) : 0;
+#elif defined(SF_IOS)
+    // The iPad: what this app may still take before iPadOS ends it (about half the device's memory), not what is free.
+    return os_proc_available_memory();
 #elif defined(__APPLE__)
     vm_statistics64_data_t vm{};
     mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
@@ -148,8 +158,10 @@ SystemTotals systemTotals() {
     uint64_t mem = 0;
     size_t len = sizeof mem;
     if (sysctlbyname("hw.memsize", &mem, &len, nullptr, 0) == 0) t.total = size_t(mem);
+#ifndef SF_IOS // (no swap file on iPadOS: the free-space read would need a privacy-manifest reason and answers nothing)
     struct statfs fs{};
     t.swap = macSwapCeiling(statfs("/", &fs) == 0 ? size_t(fs.f_bavail) * size_t(fs.f_bsize) : 0);
+#endif
 #else
     std::ifstream f("/proc/meminfo");
     std::string key, unit;
@@ -204,6 +216,24 @@ size_t availableMemoryBytesCached() {
         g_cacheValid = true;
     }
     return g_cacheValue;
+}
+
+size_t trimProcessMemory() {
+#if defined(__GLIBC__) || defined(__ANDROID__)
+    const size_t before = residentBytes();
+#if defined(__ANDROID__)
+#ifdef M_PURGE_ALL
+    if (mallopt(M_PURGE_ALL, 0) == 0) // (Android 14+: also the pages scudo keeps in its caches; older: the call fails)
+#endif
+        mallopt(M_PURGE, 0);
+#else
+    malloc_trim(0);
+#endif
+    const size_t after = residentBytes();
+    return before > after ? before - after : 0;
+#else
+    return 0;
+#endif
 }
 
 void setAvailableMemoryOverride(size_t b) { g_override.store(b, std::memory_order_relaxed); }
@@ -422,6 +452,15 @@ std::string memorySwapMessage(size_t need, size_t available) {
     return "This needs about " + memoryText(need) + "; " + memoryText(available) + " is free. It may use swap and be slow.";
 }
 
+int microDivideLevel(const Mesh& mesh, const Args& args) {
+    int level = int(argNumber(args, "level", 0));
+    if (args.contains("triangles")) {
+        const double t = argNumber(args, "triangles", 100);
+        level = microLevelFor(mesh, size_t(t >= 1e5 ? std::min(t, 1e15) : std::max(1.0, t) * 1e6));
+    }
+    return level > 0 ? level : microLevelFor(mesh, size_t(100e6));
+}
+
 size_t commandMemoryNeed(const Mesh& mesh, const std::string& name, const Args& args) {
     const double nt = double(mesh.triangleCount());
     if (nt <= 0.0) return 0;
@@ -434,12 +473,7 @@ size_t commandMemoryNeed(const Mesh& mesh, const std::string& name, const Args& 
         const double projected = quads > 0.0 ? quads * 8.0 + (nt - 2.0 * quads) * 6.0 : nt * 4.0;
         return bytes(projected * double(kDivideBytesPerTriangle));
     }
-    if (name == "micro_divide") { // (the level micro_divide picks)
-        int level = int(argNumber(args, "level", 0));
-        if (args.contains("triangles")) level = microLevelFor(mesh, size_t(std::max(1.0, argNumber(args, "triangles", 100)) * 1e6));
-        if (level <= 0) level = microLevelFor(mesh, size_t(100e6));
-        return bytes(nt * std::pow(4.0, level) * kMicroBytesPerTriangle);
-    }
+    if (name == "micro_divide") return bytes(nt * std::pow(4.0, microDivideLevel(mesh, args)) * kMicroBytesPerTriangle);
     return 0;
 }
 

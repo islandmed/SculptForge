@@ -1,12 +1,13 @@
 ---
-whats_new: **Material library**: **Render > Materials > Material sets** shows every material set as a ball wearing it, twelve of them built in (clay, bronze, worn stone, marble, wood, leather, rusty metal, linen, gold, granite, glazed terracotta, bark); double-click one or drag it onto a Part, set its pattern size, rotation and blend, **Import set...** from a folder of PNGs, **Bake to texture** when the Part has UVs.
-added: **Material library** (Render > Materials > Material sets, the Material palette in the Classic layout): a grid of the
+whats_new: **Render > Materials > Material sets** shows every material set as a ball wearing it, twelve of them built in (clay, bronze, worn stone, marble, wood, leather, rusty metal, linen, gold, granite, glazed terracotta, bark); double-click one or drag it onto a Part, set its pattern size, rotation and blend, **Import set...** from a folder of PNGs, **Bake to texture** when the Part has UVs.
+tour: none (a new section in the Material palette; no tour slide changes)
+added: **Material sets grid** (Render > Materials > Material sets, the Material palette in the Classic layout): a grid of the
   material sets, each drawn on a ball by the app with the PBR view's light, with a search by name; double-click, **Apply to
   Part** or a tile dragged onto any Part in the view puts the set on it (the PBR view comes on); **Pattern size**, **Rotation**
   and **Blend** change the view live and are one undo step when let go; **Import set...** reads a folder and shows which file
   is which channel (and what was left out, and why) before anything is copied, asking how the normal map's green goes when
   its name doesn't say; **Bake to texture**; right-click > **Remove from library** for imported sets. Twelve bundled sets from
-  CC0 texture sets by Poly Haven and ambientCG (512 px, about 8 MB). Guide chapter "Material library". Requested by Fenix.
+  CC0 texture sets by Poly Haven and ambientCG (512 px, about 8 MB). Guide chapter "Material sets". Requested by Fenix.
 member_request: true
 member_credit: Fenix
 testers:

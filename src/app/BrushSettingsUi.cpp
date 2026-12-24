@@ -9,6 +9,7 @@
 #include "app/BrushPreview.h"
 #include "app/I18n.h"
 #include "app/Ui.h"
+#include <imgui.h>
 
 #include "core/BrushLibrary.h"
 #include "core/Image.h"
@@ -56,14 +57,17 @@ BrushToolSettings App::liveBrushSettings() const {
     s.alphaOptions = alphaOptions_;
     s.pressureSize = penSize_;
     s.pressureStrength = penStrength_;
+    s.autoMask = autoMask_;
     s.accumulate = accumulate_;
+    s.inheritedAlpha = inheritedAlpha_;
     return s;
 }
 
 bool App::thumbnailLook(const std::string& key, BrushToolSettings& out) const {
     if (key == brushSettingsKey_) out = liveBrushSettings();
     else if (!brushSettings_.peek(key, out)) return false;
-    return hasAlphaLook(out);
+    // An alpha the brush only took over from the last one (a photo, a viewport capture) is not its own: the tile stays the clay ball.
+    return hasAlphaLook(out) && !out.alphaIsInherited();
 }
 
 ImTextureID App::brushThumbnail(int brushType) {
@@ -78,7 +82,7 @@ ImTextureID App::brushThumbnail(int brushType) {
 static bool recipesOwnLook(const BrushRecipe& r, const BrushToolSettings& s) {
     const AlphaOptions& o = s.alphaOptions;
     return s.alphaPath.empty() && !s.alphaInvert && s.stroke == StrokeType::Dots &&
-           lower(s.alphaName) == lower(r.alpha.empty() ? std::string("Round") : r.alpha) && o.followStroke == r.alphaFollow &&
+           lower(s.alphaName) == lower(r.alpha.empty() ? std::string("Round") : r.alpha) && o.followStroke == r.alphaFollow && o.roll == r.alphaRoll &&
            o.angle == r.alphaAngle && o.tileX == 1 && o.tileY == 1;
 }
 
@@ -104,6 +108,7 @@ void App::regenerateRecipeThumbnail(const BrushRecipe& recipe) {
 void App::applyBrushSettings(const BrushToolSettings& in) {
     BrushToolSettings s = in;
     s.clamp();
+    inheritedAlpha_ = s.inheritedAlpha;
     radiusPx_ = s.radiusPx;
     strength_ = s.strength;
     focalShift_ = s.focal;
@@ -115,6 +120,7 @@ void App::applyBrushSettings(const BrushToolSettings& in) {
     alphaOptions_ = s.alphaOptions;
     penSize_ = s.pressureSize;
     penStrength_ = s.pressureStrength;
+    autoMask_ = s.autoMask;
     accumulate_ = s.accumulate;
     // The alpha, loaded only when it differs; one that can't be loaded any more (a moved image) leaves the current.
     const BrushToolSettings live = liveBrushSettings();
@@ -127,7 +133,14 @@ void App::applyBrushSettings(const BrushToolSettings& in) {
     }
     BrushAlpha a;
     std::string err;
-    if (!BrushAlpha::fromFile(s.alphaPath, s.alphaName, s.alphaInvert, a, err)) return;
+    if (!BrushAlpha::fromFile(s.alphaPath, s.alphaName, s.alphaInvert, a, err)) {
+        // Plain Round without Roll, never the last brush's alpha rolled. (What to do first: a narrow status line is cut.)
+        BrushAlpha round;
+        if (BrushAlpha::builtin("Round", round)) doc_.brushAlpha = std::move(round);
+        alphaOptions_.roll = false;
+        status_ = "Alpha not found, pick it again: '" + (s.alphaName.empty() ? s.alphaPath : s.alphaName) + "' (moved?)";
+        return;
+    }
     doc_.brushAlpha = std::move(a);
 }
 
@@ -140,6 +153,7 @@ void App::initBrushSettings() {
     registerAlphaOptionsCommand();
     registerAlphaPoolCommand();
     registerPenPressureCommand();
+    registerAutoMaskCommand();
     shippedPenPressure();
     if (!brushSettingsOn_) return;
     std::string err;
@@ -169,6 +183,8 @@ void App::syncBrushSettings() {
         next.alphaInvert = plain.alphaInvert;
         next.alphaOptions = plain.alphaOptions;
     }
+    // A brush not used yet strokes with the alpha on, but that alpha is not its own: its thumbnail keeps the plain ball.
+    if (firstUse) next.inheritedAlpha = hasAlphaLook(next) ? next.alphaIdentity() : std::string();
     if (firstUse) recipeAlpha(next); // a brush-pack brush starts with its own alpha (or none), not the last brush's
     if (firstUse) recipePenPressure(next);
     applyBrushSettings(next);
@@ -191,15 +207,17 @@ bool App::alphaIsBrushsOwn(const std::string& key, const BrushToolSettings& s) c
 void App::recipeAlpha(BrushToolSettings& s) const {
     if (doc_.activeBrush < 0 || doc_.activeBrush >= int(doc_.brushes.size())) return;
     const BrushRecipe& r = doc_.brushes[size_t(doc_.activeBrush)];
-    const bool turns = r.alphaFollow || r.alphaAngle != 0.0f || r.alphaJitter != 0.0f; // (a shared brush's own turn, #136)
+    const bool turns = r.alphaFollow || r.alphaRoll || r.alphaAngle != 0.0f || r.alphaJitter != 0.0f; // (a shared brush's own turn, #136)
     if (r.alpha.empty() && r.origin.pack.empty() && !turns) return;
     if (!r.alpha.empty() || !r.origin.pack.empty()) {
         s.alphaName = r.alpha.empty() ? std::string("Round") : r.alpha;
         s.alphaPath.clear();
         s.alphaInvert = false;
         s.alphaOptions.tileX = s.alphaOptions.tileY = 1;
+        s.inheritedAlpha.clear(); // (the brush's own, whatever was on before)
     }
     s.alphaOptions.followStroke = r.alphaFollow;
+    s.alphaOptions.roll = r.alphaRoll;
     s.alphaOptions.angle = r.alphaAngle;
     s.alphaOptions.jitter = r.alphaJitter;
 }
@@ -301,6 +319,8 @@ void App::registerAlphaOptionsCommand() {
                     {"angle_jitter", T::Number, "Random turn per dab, up to this many degrees either way (0..180).", false},
                     {"scale_jitter", T::Number, "Random size per dab, up to this many percent bigger or smaller (0..90).", false},
                     {"position_jitter", T::Number, "Random shift per dab, up to this many percent of the dab's radius (0..100).", false},
+                    {"roll", T::Bool, "Roll (Stroke settings): lay the alpha along the stroke as one continuous strip, one whole alpha per tile, its top along the path.", false},
+                    {"roll_width", T::Bool, "With Roll, pen pressure narrows the strip (each tile keeps its length).", false},
                     {"tile_x", T::Number, "Repeat the alpha this many times across the dab (1..8).", false},
                     {"tile_y", T::Number, "Repeat the alpha this many times down the dab (1..8).", false}},
                    [this](Document&, const Args& a) -> CommandResult {
@@ -310,6 +330,8 @@ void App::registerAlphaOptionsCommand() {
                        o.jitter = float(argNumber(a, "angle_jitter", o.jitter));
                        o.scaleJitter = float(argNumber(a, "scale_jitter", o.scaleJitter));
                        o.positionJitter = float(argNumber(a, "position_jitter", o.positionJitter));
+                       o.roll = argBool(a, "roll", o.roll);
+                       o.rollWidth = argBool(a, "roll_width", o.rollWidth);
                        o.tileX = int(std::lround(argNumber(a, "tile_x", o.tileX)));
                        o.tileY = int(std::lround(argNumber(a, "tile_y", o.tileY)));
                        syncAlphaTile();
@@ -317,7 +339,7 @@ void App::registerAlphaOptionsCommand() {
                            return {true, std::string("VDM: ") + (o.followStroke ? "follows the drag, " : "") + "angle " +
                                              std::to_string(int(std::lround(o.angle))) + ", jitter " +
                                              std::to_string(int(std::lround(o.jitter)))};
-                       return {true, std::string("Alpha: ") + (o.followStroke ? "follows the stroke, " : "") + "angle " +
+                       return {true, std::string("Alpha: ") + (o.roll ? "rolls along the stroke, " : "") + (o.followStroke ? "follows the stroke, " : "") + "angle " +
                                          std::to_string(int(std::lround(o.angle))) + ", jitter " +
                                          std::to_string(int(std::lround(o.jitter))) + ", scale jitter " +
                                          std::to_string(int(std::lround(o.scaleJitter))) + "%, position jitter " +
@@ -357,9 +379,8 @@ void App::registerAlphaPoolCommand() {
                                return {false, err};
                            alphaPool_ = (alphaPool_ ? alphaPool_ : std::make_shared<const AlphaPool>())->with(std::move(alpha));
                        } else if (const std::string name = argString(a, "name"); !name.empty()) {
-                           BrushAlpha alpha; // (a Creature Skin one at the pool's size, not its 2048 px)
-                           const bool creature = !BrushAlpha::builtinGroup(name).empty();
-                           if (!(creature ? BrushAlpha::builtinAt(name, AlphaPool::kSide, alpha) : BrushAlpha::builtin(name, alpha)))
+                           BrushAlpha alpha; // (a Creature Skin or catalogue one at the pool's size)
+                           if (!(BrushAlpha::isLarge(name) ? BrushAlpha::builtinAt(name, AlphaPool::kSide, alpha) : BrushAlpha::builtin(name, alpha)))
                                return {false, "Unknown alpha: " + name};
                            alphaPool_ = (alphaPool_ ? alphaPool_ : std::make_shared<const AlphaPool>())->with(std::move(alpha));
                        } else {
@@ -375,9 +396,10 @@ void App::saveBrushSettings() {
     if (BrushRecipe* r = doc_.activeBrush >= 0 && doc_.activeBrush < int(doc_.brushes.size())
                              ? &doc_.brushes[size_t(doc_.activeBrush)]
                              : nullptr;
-        r && (r->alphaFollow != alphaOptions_.followStroke || r->alphaAngle != alphaOptions_.angle ||
-              r->alphaJitter != alphaOptions_.jitter)) {
+        r && (r->alphaFollow != alphaOptions_.followStroke || r->alphaRoll != alphaOptions_.roll ||
+              r->alphaAngle != alphaOptions_.angle || r->alphaJitter != alphaOptions_.jitter)) {
         r->alphaFollow = alphaOptions_.followStroke; // the brush's .sfbrush (and so its packs and codes) keeps them (#136)
+        r->alphaRoll = alphaOptions_.roll;
         r->alphaAngle = alphaOptions_.angle;
         r->alphaJitter = alphaOptions_.jitter;
         r->clamp();
@@ -389,6 +411,37 @@ void App::saveBrushSettings() {
     if (!brushSettingsOn_ || path.empty()) status_ = "Brush settings kept for this session";
     else if (!brushSettings_.save(path, err)) status_ = err;
     else status_ = "Saved this brush's settings: it starts with them from now on";
+}
+
+// A picture alpha (Load image..., the library's, a pack's) is the brush's own choice: it is remembered for the next start
+// without Save Brush Settings (a member lost it at every restart). Only the alpha goes into the saved entry.
+void App::keepPickedAlpha() {
+    if (!brushSettingsOn_ || brushSettingsPath().empty()) return;
+    syncBrushSettings();
+    if (!brushSettings_.storeAlpha(brushSettingsKey_, liveBrushSettings())) return;
+    std::string err;
+    if (!brushSettings_.save(brushSettingsPath(), err)) status_ = err;
+    else if (!doc_.brushAlpha.path.empty()) status_ = "Alpha '" + doc_.brushAlpha.name + "' kept for this brush";
+}
+
+// Roll, angle or tiling changed after the pick (any switch, key or command): the kept picture keeps them too. Every frame.
+void App::keepAlphaOptions() {
+    if (!brushSettingsOn_ || drag_ != Drag::None || doc_.sculptor.strokeActive() || currentBrushKey() != brushSettingsKey_) return;
+    // Not while a slider is dragged: each change writes the file, and on Windows that can wait on a scanner. On release.
+    if (ImGui::IsAnyItemActive()) return;
+    if (doc_.brushAlpha.path.empty() || !brushSettings_.storeAlphaOptions(brushSettingsKey_, liveBrushSettings())) return;
+    std::string err;
+    if (const std::string path = brushSettingsPath(); !path.empty() && !brushSettings_.save(path, err)) status_ = err;
+}
+
+void App::restartBrushSettingsForTest() {
+    brushSettings_ = BrushSettingsStore();
+    BrushAlpha round;
+    if (BrushAlpha::builtin("Round", round)) doc_.brushAlpha = std::move(round);
+    std::string err;
+    if (const std::string path = brushSettingsPath(); !path.empty() && !brushSettings_.load(path, err)) status_ = err;
+    brushSettingsKey_ = currentBrushKey();
+    if (BrushToolSettings s; brushSettings_.savedFor(brushSettingsKey_, s)) applyBrushSettings(s);
 }
 
 void App::resetBrushSettings() {

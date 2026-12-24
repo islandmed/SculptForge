@@ -5,6 +5,7 @@
 // Fast Navigation), Multithreading, what the last stroke cost per dab, and the memory the scene holds. The
 // numbers come from the same instruments as the benchmark (core/Benchmark.h, docs/performance.md).
 #include "app/App.h"
+#include "core/Texture.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
 
@@ -127,19 +128,13 @@ void App::registerPerformanceUiActions() {
         "on for every mesh and size. Not with masks, hidden parts, sculpt layers, micro levels, Connected Only or View "
         "falloff (Move works as before there).");
     add("perf.background_preview", "Background Preview (Experimental)",
-        [this] {
-            uiPrefs_.backgroundPreview = !uiPrefs_.backgroundPreview;
-            status_ = uiPrefs_.backgroundPreview ? "Background preview on" : "Background preview off";
-        },
+        [this] { setPerfPref(&PerfFlags::backgroundPreview, !uiPrefs_.backgroundPreview); }, // (PerfSettings.cpp: the memory check, the trial)
         [this] { return uiPrefs_.backgroundPreview; },
         "Experimental. On meshes of 2 million vertices or more, big brushes are worked out on their own thread; "
         "with this on, the dabs still being worked out are shown as a preview on the surface (as Predictive "
         "Strokes does), so the stroke stays under the pen. The finished sculpt is exactly the same either way.");
     add("perf.fast_upload", "Fast Upload (Experimental)",
-        [this] {
-            uiPrefs_.fastUpload = !uiPrefs_.fastUpload;
-            status_ = uiPrefs_.fastUpload ? "Fast upload on" : "Fast upload off";
-        },
+        [this] { setPerfPref(&PerfFlags::fastUpload, !uiPrefs_.fastUpload); }, // (PerfSettings.cpp: the memory check, the trial)
         [this] { return uiPrefs_.fastUpload; },
         "Experimental. While you sculpt, the changed part of the mesh goes to the graphics card through memory both "
         "can see, and the card copies it into place itself, instead of the driver copying it during the frame. The "
@@ -156,10 +151,7 @@ void App::registerPerformanceUiActions() {
         "setting); this turns it on everywhere. Brushes that follow the surface's direction (Inflate, the plane "
         "brushes) use its direction from the stroke's start, so the result can differ slightly from a full stroke.");
     add("perf.keep_strokes_editable", "Keep Strokes Editable (Experimental)",
-        [this] {
-            uiPrefs_.keepStrokesEditable = !uiPrefs_.keepStrokesEditable;
-            status_ = uiPrefs_.keepStrokesEditable ? "Keep strokes editable on" : "Keep strokes editable off";
-        },
+        [this] { setPerfPref(&PerfFlags::keepStrokesEditable, !uiPrefs_.keepStrokesEditable); }, // (PerfSettings.cpp: the memory check, the trial)
         [this] { return uiPrefs_.keepStrokesEditable; },
         "On a micro level, every stroke keeps the dabs it was made of, so it can be moved, changed or taken out later "
         "and the strokes over it follow exactly. Each stroke sculpts and undoes exactly as before. Strokes that move "
@@ -167,10 +159,7 @@ void App::registerPerformanceUiActions() {
         "reach in place; so does a stroke once 20 others sit on it. Off when memory is low. "
         "Experimental: a tester reports Move results can snap back with it on; we're checking.");
     add("perf.fast_big_brushes", "Fast Big Brushes (Experimental)",
-        [this] {
-            uiPrefs_.fastBigBrushes = !uiPrefs_.fastBigBrushes;
-            status_ = uiPrefs_.fastBigBrushes ? "Fast big brushes on" : "Fast big brushes off";
-        },
+        [this] { setPerfPref(&PerfFlags::fastBigBrushes, !uiPrefs_.fastBigBrushes); }, // (PerfSettings.cpp: the memory check, the trial)
         [this] { return uiPrefs_.fastBigBrushes; },
         "Experimental. Big brushes on dense meshes: a dab that reaches more than 150,000 vertices finds its plane "
         "from a sample of them and turns the shading along with the move it makes, and the dabs waiting for a frame "
@@ -221,7 +210,8 @@ int App::viewSamples() {
     const bool moving = drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || perf_.framesStill < 8;
     size_t triangles = 0;
     for (int i = 0; i < doc_.partCount(); ++i)
-        if (doc_.parts[size_t(i)].visible) triangles += doc_.partMesh(i).triangleCount();
+        if (doc_.parts[size_t(i)].visible) // (an array's copies are drawn in full too: core/PartArray.h)
+            triangles += doc_.partMesh(i).triangleCount() * size_t(partArrayShownItems(doc_, i));
     perf_.movingNow = moving;
     perf_.sceneTriangles = triangles;
     // Turbo (View > Turbo): the lighter proxy from half the threshold, and no antialiasing while the view moves or a
@@ -240,6 +230,12 @@ void App::noteStillness() {
     renderSettings_.stillSeconds = perf_.movingNow ? 0.0 : ImGui::GetTime() - perf_.stillSince;
     renderSettings_.stroking = doc_.sculptor.strokeActive() || strokeFinishing_ || !dabQueue_.empty();
     renderer_.setStroking(renderSettings_.stroking);
+    // A stroke on a 16K texture that costs over 100 ms a dab: say once what helps (the status bar now, the Texture Image panel after).
+    if (!slowTextureHint_ && doc_.sculptor.strokeActive() && dabSeconds_ > 0.1 && hasTexture(doc_.mesh) &&
+        std::max(doc_.mesh.texture->width, doc_.mesh.texture->height) >= kLargeTextureSize) {
+        slowTextureHint_ = true;
+        status_ = textureSlowHint();
+    }
 }
 
 void App::notePerformanceFrame(double syncMs) {
@@ -306,6 +302,25 @@ void App::drawPerformanceSection() {
     bool fastBig = uiPrefs_.fastBigBrushes;
     if (ImGui::Checkbox(tr("Fast Big Brushes (Experimental)"), &fastBig)) actions_.find("perf.fast_big_brushes")->run();
     ui::HelpAction(*this, "perf.fast_big_brushes");
+    if (perfGuardOff_.any()) { // (PerfSettings.cpp: on in the settings, off for now)
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(ui::color::danger));
+        ImGui::TextWrapped("%s %s", "Off for now, not enough free memory for this scene:", perfFlagNames(perfGuardOff_).c_str());
+        ImGui::PopStyleColor();
+    }
+    if (uiPrefs_.perfRolledBack.any()) { // the last start crashed: these were turned back off
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(ui::color::danger));
+        ImGui::TextWrapped("%s %s", "The last start crashed, so these were turned back off:", perfFlagNames(uiPrefs_.perfRolledBack).c_str());
+        ImGui::PopStyleColor();
+        ImGui::PushID("perf.rollback");
+        const bool restore = ImGui::SmallButton(tr("Restore"));
+        ImGui::PopID();
+        if (restore) restorePerfRolledBack();
+        if (!perfRestoreRefused_.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+            ImGui::TextWrapped("%s", perfRestoreRefused_.c_str());
+            ImGui::PopStyleColor();
+        }
+    }
 
     // --- Threads ---
     bool threads = !ThreadPool::shared().serial();

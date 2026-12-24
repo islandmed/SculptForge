@@ -20,10 +20,12 @@ namespace sf {
 
 struct PaintTexture;
 struct MultiresStack;
+struct FrozenLevels;
 struct SubdivTopology;
 struct ImplicitAdjacency;
 struct MicroMesh;
 struct SelectionSetList;
+struct SkinRig;
 
 // The vertices or triangles around a vertex (Mesh::neighbors, Mesh::vertexTriangles), in ascending order: a view
 // of the mesh's adjacency lists or, where the mesh's adjacency is implicit, the list itself. Use it like a span
@@ -86,6 +88,7 @@ struct ForgeSphere {
     glm::vec3 center{0.0f};
     float radius = 1.0f;
     int parent = -1;
+    std::string name; // a joint name ("left_elbow"; core/Mannequins.h poses by it); empty for a plain sphere
 };
 
 // A Tube's curve (core/Tube.h): control points the tube passes through, each with its own radius. Not empty =
@@ -93,16 +96,26 @@ struct ForgeSphere {
 struct TubePoint {
     glm::vec3 position{0.0f};
     float radius = 0.1f;
+    bool sharp = false; // a corner: the curve ends at this point on each side and the tube is mitred there (else smooth through it)
+    // Bezier handles dragged by hand (tube_handle), as offsets from `position` towards the point before (`hin`) and after
+    // (`hout`). Without them (`handles` false) the smooth curve's own tangents are used (core/Tube.h: tubeHandles).
+    bool handles = false;
+    glm::vec3 hin{0.0f}, hout{0.0f};
+    // This point's own Twist, Spin and Spread, used when the tube's Spiral goes along "each point" (spread below 0: the tube's).
+    float twist = 0.0f, spin = 0.0f, spread = -1.0f;
 };
+constexpr int kTubeMaxSubdiv = 3;
 struct TubeShape {
     std::vector<TubePoint> points;
     bool flatCaps = false; // flat ends instead of round
     bool mirrorX = false;  // a mirror copy across x = 0 (symmetry X)
     float edge = 0.0f;     // target edge length; 0 = from the radius (16 sides around the average)
     // Rope, Braid (three strands) and Sleeve (a hollow tube, open ends) are built from the round sweep, not one outline.
-    enum class Profile : uint8_t { Round, Square, Triangle, Ribbon, Rope, Braid, Sleeve };
+    enum class Profile : uint8_t { Round, Square, Triangle, Ribbon, Rope, Braid, Sleeve, Star };
     Profile profile = Profile::Round; // the cross-section (its "radius" is half its width)
     float thickness = 0.25f;          // Ribbon: its thickness as a fraction of its width
+    float corner = 0.0f;              // Square: the corners' radius as a fraction of the half width (0 sharp, 1 round)
+    int starPoints = 5;               // Star: how many points (3..12)
     float roll = 0.0f;                // degrees the cross-section is turned about the curve (the Turn slider)
     glm::vec3 up{0.0f};               // the first ring's orientation (0: automatic)
     float taperStart = 0.0f, taperEnd = 0.0f; // fraction of the length narrowing to a point at each end
@@ -110,9 +123,54 @@ struct TubeShape {
     float spin = 0.0f;   // degrees it turns per average radius of length (on top of roll and twist)
     int strands = 3;     // Rope/Braid: how many strands (1..8; a rope of one strand is a spring)
     float spread = 0.5f; // Rope/Braid: strand spacing (0.5: touching); Sleeve: wall thickness (half of it, as a fraction of the radius)
+    // Where Twist, Spin and Spread take their values: one for the whole tube (Twist is then the total turn at the far
+    // end), one at the start and one at the end, or each point's own; in between they blend along the length.
+    enum class Along : uint8_t { Whole, Ends, Points };
+    Along along = Along::Whole;
+    float twistEnd = 0.0f, spinEnd = 0.0f, spreadEnd = 0.5f; // Ends: the far end's (twist, spin, spread are the start's)
+    int subdiv = 0;      // the sweep's edges halved this many times (0..kTubeMaxSubdiv): a denser tube before Bake
     bool curve = false;  // a Curve Part: only the guide line (a thin wire) is swept until Tube from curve clears this
+    // A kept curve only (core/TubeSource.h): where its tube Part was (PartFrame::linear and origin) when the points were
+    // last there; a tube moved, turned or scaled since takes the points and radii along.
+    glm::mat3 placedLinear{1.0f};
+    glm::vec3 placedOrigin{0.0f};
     bool straight = false; // a polyline: straight spans between the points, sharp corners (else a smooth curve through them)
     bool empty() const { return points.empty(); }
+};
+
+// Curve bridge (core/CurveBridge.h): what a bridge Part is made from. `a` and `b` are the ids of the two curve
+// Parts (Part::id; saved as list positions). `fingerprint` (the setup and the two curves' points) and `meshHash` (the
+// strip as built) tell the refresh when the strip is out of date, or was sculpted by hand (it then stops following).
+constexpr int kBridgeMaxRows = 64;
+constexpr int kBridgeMaxSegments = 1000;
+constexpr size_t kBridgeMaxQuads = 200000; // one strip's quads (rows x segments); fewer segments are used above it
+constexpr float kBridgeMaxThickness = 1.0f;
+struct BridgeSpec {
+    uint32_t a = 0, b = 0;   // 0: not a bridge
+    int rows = 6;            // quads across the strip, from curve a to curve b (1..kBridgeMaxRows)
+    int segments = 0;        // quads along it (0: automatic, 1..kBridgeMaxSegments)
+    float thickness = 0.0f;  // a fraction of the strip's average width (0: an open sheet; above 0 a closed solid)
+    bool reverse = false;    // curve b is walked from its end (set when the curves are drawn in opposite directions)
+    bool flip = false;       // the other face is the front
+    bool surface = false;    // the rows between the curves are put on the nearest surface of the other Parts (curves drawn on a model)
+    uint64_t fingerprint = 0;
+    uint64_t meshHash = 0;
+    bool active() const { return a != 0 && b != 0; }
+};
+
+// Tube source (core/TubeSource.h): the kept curve a tube (live or baked) was made from. `curve` is the id of a hidden Curve Part in
+// the "Curves" folder; while `follow` holds, the tube is swept again whenever that curve changes (its points, its radii, its shape
+// settings), until the tube itself is sculpted. `fingerprint` (the curve as last swept) and `meshHash` (the tube as built) tell
+// the refresh when it is out of date or was changed by hand. `baked`: the tube is a plain mesh (no Mesh::tube).
+struct TubeSourceLink {
+    uint32_t curve = 0; // 0: none
+    bool baked = false;
+    bool uniform = false; // baked with Even edges (swept again in triangles of one size)
+    bool follow = false;
+    uint64_t fingerprint = 0;
+    uint64_t meshHash = 0;
+    uint64_t seen = 0; // where the Part's history stood when the refresh last looked for hand edits (not saved)
+    bool active() const { return curve != 0; }
 };
 
 // A Part's frame: `axes` (columns, orthonormal, right-handed; turned by whole-Part rotations), `origin` (where the Part's own
@@ -123,8 +181,11 @@ struct PartFrame {
     glm::mat3 axes{1.0f};
     glm::vec3 origin{0.0f};
     float scale = 1.0f;
-    bool identity() const { return axes == glm::mat3(1.0f) && origin == glm::vec3(0.0f) && scale == 1.0f; }
-    bool operator==(const PartFrame& o) const { return axes == o.axes && origin == o.origin && scale == o.scale; }
+    // The exact linear part of every whole-Part move so far (world = linear * local + origin), per-axis scales and mirrors
+    // included: what a kept tube curve follows the Part by (core/TubeSource.h). Resetting the local axes leaves it.
+    glm::mat3 linear{1.0f};
+    bool identity() const { return axes == glm::mat3(1.0f) && origin == glm::vec3(0.0f) && scale == 1.0f && linear == glm::mat3(1.0f); }
+    bool operator==(const PartFrame& o) const { return axes == o.axes && origin == o.origin && scale == o.scale && linear == o.linear; }
     bool operator!=(const PartFrame& o) const { return !(*this == o); }
 };
 
@@ -253,6 +314,10 @@ public:
     // Subdivision levels (core/Multires.h): the stack this mesh is one level of, shared copy-on-write by
     // copies of the mesh. Null = a plain mesh. sanitizeAttributes() drops it if the topology no longer fits.
     std::shared_ptr<MultiresStack> multires;
+    // Frozen subdivision levels (core/Multires.h, Freeze Levels): the top level's surface, kept while the Part is its
+    // plain base so the base's topology can be edited; Unfreeze Levels puts the detail back. Belongs to the Part (tools
+    // that rebuild the mesh keep it). Null = not frozen.
+    std::shared_ptr<const FrozenLevels> frozen;
 
     // Micro-displacement level (core/Micro.h): above this mesh (the base, its highest subdivision level), a grid of
     // scalar displacements per triangle that the brushes and the renderer use instead of the mesh. Shared
@@ -268,10 +333,22 @@ public:
     // Tube (core/Tube.h): not empty = a Tube Part, whose triangles are swept from this curve; Bake clears it.
     TubeShape tube;
 
+    // Curve bridge (core/CurveBridge.h): `bridge.active()` = a strip between two curve Parts, built again while they
+    // change. Undo steps and projects carry it; sculpting the strip, or Bake, clears it.
+    BridgeSpec bridge;
+
+    // Tube source (core/TubeSource.h): the kept curve this tube was made from (Edit curve goes back to it). Undo steps and
+    // projects carry it.
+    TubeSourceLink tubeSource;
+
     // Selection Sets (core/SelectionSets.h): named snapshots of the mask, face groups, vertex paint, hidden faces, UVs
     // and shape, immutable and shared by copies of the mesh (undo steps swap the whole list). They belong to the
     // Part, not to one subdivision level: stepping levels keeps them. Null = none.
     std::shared_ptr<const SelectionSetList> selectionSets;
+
+    // Skeleton and skin weights (core/Skeleton.h): a Part imported with a rig, posed by turning its joints. Immutable and
+    // shared like the sets (a pose makes a new one; undo steps swap it, UndoRecord::skin). Null = none.
+    std::shared_ptr<const SkinRig> skin;
 
     // Where the Part is, in its own terms: a frame that whole-Part transforms (the Gizmo, `transform`, unmasked) and Mirror
     // keep up to date, so what follows the Part (Local symmetry's planes, a triplanar projection) follows it. Undo steps swap
@@ -284,6 +361,9 @@ public:
     // Must be called after the triangle list or vertex count changes. A mesh that is the current level of its
     // subdivision stack, made by Divide, gets implicit adjacency (implicitAdjacency).
     void rebuildTopology();
+    // Frees the vertex adjacency (and the normal-update scratch) of a mesh put away for a while (Figure Pose's
+    // Pose Mesh in an undo step): rebuildTopology() must run before the mesh is used again.
+    void releaseTopology();
     void recomputeAllNormals();
     // Recompute normals of the faces around `verts` and of every vertex they touch. With `curvature` (indexed
     // by vertex), also each of those vertices' curvatureAt, from the same triangles (a brush stroke hands it to
@@ -415,7 +495,8 @@ void taubinSmooth(Mesh& m, int iterations);
 // hold per-vertex deltas indexed like m.positions and become sculpt layers.
 // Optional attributes of `m` are carried over (vertex ones from the first
 // vertex of each welded group, triangle/corner ones per kept triangle).
-Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers = {});
+// `kept` (optional) gets, per welded vertex, the input vertex it was made from (the first of those merged into it).
+Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers = {}, std::vector<uint32_t>* kept = nullptr);
 
 // Carries the quad pairs of `src` over to `dst`, built from some of its triangles: `newIndex[t]` is the index of
 // src triangle t in dst (Mesh::kNoQuad = dropped). Pairs that lost a half are dropped; call before

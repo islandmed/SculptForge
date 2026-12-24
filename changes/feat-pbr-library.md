@@ -1,6 +1,7 @@
 ---
 whats_new: **Material sets**: PBR texture sets (colour, roughness, metallic, normal, height, AO, emissive, opacity) laid on any Part without UVs by triplanar projection in the PBR view; import a folder of PNGs with `material_set action=import`, **Bake to texture** turns the set into a Fill layer when the Part has UVs.
 highlight: PBR texture sets on sculpts, UVs or not
+tour: none (no interface of its own: the grid is in the other note)
 added: **Material sets** (core): a library of PBR texture sets (`materials/<id>/` in your data folder, `set.sfmaterial` version 2 beside
   the Material Recipes) worn by a Part without UVs through triplanar projection in the Part's own space (PBR view; normal maps
   reoriented per side, height folded into the normal), imported from a folder or files with the channel read from each file's name

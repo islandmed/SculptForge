@@ -109,6 +109,7 @@ jobs:
           TITLE: ${{ needs.build.outputs.title }}
         run: |
           notes="$TITLE. Install and use: https://sculptforge.app/guide/$LANE.html. SHA256SUMS.txt is signed with the SculptForge release key (SHA256SUMS.txt.sig, Ed25519). Works with SculptForge releases that read bridge manifest version 1."
+          notes="$notes$(python3 -I tools/release/site_download_names.py --twin-notes dist)" # which fixed-name file is the same as which versioned one (#265)
           gh release create "$GITHUB_REF_NAME" dist/* --title "$TITLE" --notes "$notes" --latest=false --verify-tag
       - name: Website (download links name this release)
         env:

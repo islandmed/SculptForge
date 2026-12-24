@@ -12,6 +12,8 @@
 #include "core/UpdateCheck.h"
 #include "link/Socket.h"
 
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 using namespace sf;
@@ -147,6 +149,17 @@ TEST(studio_mode_locks_ai_off) {
     net::NetworkPolicy n;
     n.offline = true;
     net::setNetworkPolicy(n);
+    if (!ai::aiAvailable()) { // iPad / Android: no HTTP transport, so the profile's "ai": true can't turn it on
+        for (bool allowed : {false, true}) {
+            ai::setStudioAiAllowed(allowed);
+            CHECK(!ai::aiFeaturesAllowed(true) && !ai::aiFeaturesAllowed(false) && ai::aiPolicyLocked());
+            CHECK(ai::aiOffError() == ai::kAiUnavailable);
+        }
+        ai::setStudioAiAllowed(false);
+        net::setNetworkPolicy({});
+        CHECK(!ai::aiFeaturesAllowed(true) && ai::aiPolicyLocked());
+        return;
+    }
     ai::setStudioAiAllowed(false);
     CHECK(!ai::aiFeaturesAllowed(true) && ai::aiPolicyLocked());
     ai::setStudioAiAllowed(true); // "ai": true in the profile
@@ -168,4 +181,23 @@ TEST(studio_update_feed_is_the_studio_channel) {
     s.profile.updateFeed = "https://sw.acme.internal/latest.json";
     CHECK(updateFeedSource(s, nullptr, fallback) == "https://sw.acme.internal/latest.json" && fallback == "/mnt/sw/latest.json");
     CHECK(!isStudioBuild()); // public builds compile no profile in
+}
+
+// A studio's setup counts whether or not it takes the computer offline, and even when its profile is refused: what is
+// on by default for people (Show SculptForge on Discord) starts off there.
+TEST(studio_setup_counts_online_and_refused_profiles) {
+    PolicyScope scope;
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "sf-test-studio-setup.json";
+    auto start = [&](const std::string& text) {
+        std::ofstream(file, std::ios::binary) << text;
+        return startStudioMode("", file.string(), false);
+    };
+    const StudioStart online = start(with("offline", "false"));
+    CHECK(online.setup && !online.active);
+    const StudioStart refused = start(with("oflfine", "true"));
+    CHECK(refused.setup && !refused.messages.empty());
+    std::filesystem::remove(file);
+    CHECK(startStudioMode("", file.string(), false).setup); // named but not there
+    CHECK(!startStudioMode("", "", false).setup);           // no studio at all
+    CHECK(startStudioMode("", "", true).setup);             // --offline counts without a profile
 }

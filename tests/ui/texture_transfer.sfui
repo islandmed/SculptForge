@@ -60,7 +60,6 @@ key ctrl+z
 expect_value triangles == $before_remesh
 
 # QRemesh keeps it too; with Keep Texture off the texture is dropped and the status says so.
-click "Geometry##tool.geometry"
 expect "QRemesh/Keep Texture##qremesh"
 click "QRemesh/Quad Remesh"
 wait_idle 300
