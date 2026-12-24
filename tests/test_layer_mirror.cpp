@@ -49,6 +49,9 @@ struct Head {
 
 struct How {
     float radius = 0.40f, pen = 0.40f / 3.0f, strength = 0.35f;
+    float slant = 0.0f; // (the pen moves this far to the side over the stroke)
+    bool back = false;  // (... by its middle, and back again to its end)
+    bool asks = true; // (Sculptor::layerAsksOverlap)
     bool together = true, invert = false;
     Symmetry sym{true, false, false};
     BrushType type = BrushType::Layer;
@@ -59,12 +62,13 @@ struct How {
 // One line up the front at the app's own spacing (0.15 radii), each dab picked on the surface as it stands.
 void stroke(Document& d, const How& h) {
     d.sculptor.layerTogether = h.together;
+    d.sculptor.layerAsksOverlap = h.asks;
     d.sculptor.beginStroke(d.mesh, "stroke");
     glm::vec3 last(0.0f);
     bool first = true;
     for (float y = -0.40f; y <= 0.40f; y += 0.15f * h.radius) {
         RayHit hit;
-        if (!d.bvh.raycast(d.mesh, glm::vec3(h.pen, y, 5.0f), glm::vec3(0.0f, 0.0f, -1.0f), hit)) continue;
+        if (!d.bvh.raycast(d.mesh, glm::vec3(h.pen + h.slant * (h.back ? 1.0f - std::abs(y) / 0.40f : (y + 0.40f) / 0.80f), y, 5.0f), glm::vec3(0.0f, 0.0f, -1.0f), hit)) continue;
         DabParams p;
         p.center = hit.position, p.pickNormal = glm::normalize(hit.normal), p.viewDir = p.pickDir = glm::vec3(0.0f, 0.0f, -1.0f);
         p.radius = h.radius, p.strength = h.strength, p.invert = h.invert, p.viewFalloff = h.viewFalloff;
@@ -312,4 +316,25 @@ TEST(layer_mirror_first_copy_reaches_nothing_at_first) {
     std::printf("LAYER over a hole: %zu vertices only the mirror copy reaches, at most %.2f %% of the height from Symmetry off\n", count, double(100.0f * off / most));
     CHECK(count > 100);
     CHECK(off <= 0.03f * most); // (the copies see each other's raised surface, so not to the bit)
+}
+
+// Copies that cannot meet work out their moves alone, the others are joined: one rule, so a stroke that comes from clear of the line to its middle, or
+// leaves it, crosses it, or comes and goes back, ends to the bit where it does with every dab joined.
+TEST(layer_mirror_apart_or_joined_is_one_rule) {
+    const Head head(300'000);
+    struct Way { float pen, slant; bool back; };
+    for (const Way& w : {Way{0.55f, 0.0f, false}, Way{0.55f, -0.55f, false}, Way{0.0f, 0.55f, false}, Way{0.45f, -0.90f, false}, Way{0.55f, -0.50f, true}})
+        for (const float strength : {0.35f, 1.0f}) {
+            How h;
+            h.radius = 0.25f, h.pen = w.pen, h.slant = w.slant, h.back = w.back, h.strength = strength;
+            const Result now = after(head, h);
+            h.asks = false;
+            const Result joined = after(head, h);
+            float off = 0.0f;
+            for (size_t v = 0; v < now.at.size(); ++v) off = std::max(off, glm::distance(now.at[v], joined.at[v]));
+            std::printf("LAYER pen %.2f, %.2f to the side%s, strength %.2f: apart %.2f %%, step %.2f %%, at most %.5f %% of the height from every dab joined\n", double(w.pen), double(w.slant), w.back ? " and back" : "", double(strength), double(now.apart),
+                        double(now.step), double(100.0f * off / now.height));
+            CHECK(now.height > 0.0f && now.apart <= 1.0f);
+            CHECK(sameBits(now.at, joined.at));
+        }
 }

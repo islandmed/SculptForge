@@ -512,6 +512,8 @@ public:
     size_t nonFiniteDabs = 0;
     // (Tests) Off: Layer's two mirrored copies one after the other, as before (finishLayer).
     bool layerTogether = true;
+    // (Tests: false lays them together in every dab, also where they cannot meet. The result is the same; it only costs more.)
+    bool layerAsksOverlap = true;
     // The same adaptive path (sampled plane, normals from the brush's own derivative, exact ones behind the brush and
     // at the end) without fused batches: on by default (perf plan item 2: the normals were half of a big brush's
     // time). Fused batches stay with adaptiveDabs (Fast Big Brushes, Experimental).
@@ -957,12 +959,15 @@ private:
     struct LayerCopy {
         int copy = 0; // (0: the pen's own, 1: its mirror image. One that reaches nothing has no entry)
         std::vector<uint32_t> verts;
-        std::vector<float> height; // (signed: what this dab asks for)
+        std::vector<float> height;   // (where the copies may meet; signed: what this dab asks for)
+        std::vector<glm::vec3> move; // (where they cannot: worked out already)
         glm::vec3 dir{0.0f};
     };
-    std::vector<LayerCopy> layerCopies_; // (this dab's)
+    LayerCopy layerCopies_[2]; // (this dab's, layerUsed_ of them; the lists keep their memory from dab to dab)
+    size_t layerUsed_ = 0;
     bool layerWaits_ = false;
-    std::vector<uint32_t> layerLeaves_, layerSlot_; // (layerSlot_: by mesh vertex, ~0u between dabs)
+    bool layerPair_ = false; // (one mirror plane: each copy keeps its own direction, whether they meet or not)
+    std::vector<uint32_t> layerLeaves_, layerSlot_; // (layerSlot_: by mesh vertex, its place in the second copy's list; ~0u between dabs)
     void finishLayer(Mesh& mesh, BVH& bvh);
     uint32_t layerEpoch_ = 0;
     uint64_t layerSeenStroke_ = 0;
