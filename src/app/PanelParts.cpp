@@ -21,7 +21,6 @@
 #include "core/Multires.h"
 #include "app/PrimitiveIcons.h"
 #include "core/PrimitiveKit.h"
-#include "core/ThreadPool.h"
 #include "render/GL.h"
 #include "core/Utf8Path.h"
 
@@ -2019,21 +2018,12 @@ void App::drawPartFolderRow(int fi, float rowH, ImVec2 cellPad, PartFolderAction
 }
 
 // The active Part's bounds for the two below: worked out again only when it changed (not every frame of a big mesh), once for
-// both and on every core (a model of 28M triangles just opened: 14M points, in the frame that shows it).
+// both.
 const AABB& App::symmetryBounds() {
     const std::array<uint64_t, 3> key = {doc_.undo.revision(), uint64_t(doc_.activePart), uint64_t(doc_.mesh.vertexCount())};
     if (key == symmetryBoxKey_) return symmetryBox_;
     symmetryBoxKey_ = key;
-    const std::vector<glm::vec3>& points = doc_.mesh.positions;
-    constexpr size_t kBlock = size_t(1) << 16;
-    std::vector<AABB> boxes((points.size() + kBlock - 1) / kBlock);
-    poolFor(points.size(), [&](size_t b, size_t e) {
-        AABB box;
-        for (size_t v = b; v < e; ++v) box.expand(points[v]);
-        boxes[b / kBlock] = box;
-    }, kBlock);
-    symmetryBox_ = {};
-    for (const AABB& box : boxes) symmetryBox_.expand(box);
+    symmetryBox_ = doc_.mesh.bounds();
     return symmetryBox_;
 }
 

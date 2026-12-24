@@ -4252,6 +4252,7 @@ public:
         AABB part, visible;
     } sizeBounds_;
     const SizeBounds& sizeBounds();
+    int sizeWalks_ = 0; // boxes measured for it so far (--ui-test size_walks)
     const CommandRegistry& commands() const { return commands_; }
     ImFont* helpTitleFont() const { return fontHelpTitle_ ? fontHelpTitle_ : ImGui::GetFont(); }
     ImFont* consoleFont() const { return fontConsole_ ? fontConsole_ : ImGui::GetFont(); }
