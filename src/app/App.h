@@ -1262,6 +1262,8 @@ private:
 
     glm::vec3 lastDabHit_{0.0f};
     bool haveLastDab_ = false;
+    bool clayFine_ = false;      // this stroke's Clay dabs go half as far apart (clayFineStroke)
+    glm::vec2 clayLast_{0.0f};   // the path point of the last Clay dab placed, on screen
     uint32_t jitterSeed_ = 1;
 
     // Sculpt layers / expression preview

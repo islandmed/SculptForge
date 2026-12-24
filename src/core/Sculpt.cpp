@@ -1594,6 +1594,21 @@ int groupBorderNeighbours(const Mesh& mesh, uint32_t v, uint32_t out[3]) {
     return count;
 }
 
+bool clayFineStroke(const Mesh& mesh, const BVH& bvh, const DabParams& first, bool dynamicTopology) {
+    if (mesh.micro || dynamicTopology || !first.accumulate || (first.alpha && !first.alpha->empty()) || first.stencil.active()) return false;
+    double sum = 0.0;
+    size_t count = 0;
+    bvh.forEachLeafInSphere(first.center, 0.25f * first.radius, [&](std::span<const uint32_t> tris) {
+        for (size_t i = 0; i < tris.size() && count < 3000; ++i) {
+            const glm::uvec3 t = mesh.triangles[tris[i]];
+            sum += double(glm::distance(mesh.positions[t.x], mesh.positions[t.y])) + double(glm::distance(mesh.positions[t.y], mesh.positions[t.z])) +
+                   double(glm::distance(mesh.positions[t.z], mesh.positions[t.x]));
+            count += 3;
+        }
+    });
+    return count > 0 && double(kClaySpacing * first.radius) > 2.0 * sum / double(count);
+}
+
 void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Symmetry sym) {
     if (!active_) return;
     resolveBind(mesh, bvh, sym, p.center, p.radius);
@@ -1605,23 +1620,6 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     if (draft_ && (type == BrushType::Smooth || type == BrushType::SmoothPeaks)) {
         flushDraft(mesh, bvh);
         draft_ = false;
-    }
-    // Clay pulls the middle of each dab all the way onto a plane that stands above what the dabs before it left, so a
-    // stroke had a step per dab: ripples along it, worst on a curved form and where two big strokes cross. A dab that
-    // moved is placed as two, half the way back and here, each with half the pull: the same height in smaller steps.
-    // Not for what stamps a pattern or places one dab for itself (an alpha, a Stencil, Accumulate off), nor a jump
-    // (more than half the radius), micro levels or dynamic topology.
-    if (const float moved = glm::length(p.strokeDelta);
-        type == BrushType::Clay && p.planePull >= 1.0f && moved > 0.0f && moved <= 0.5f * p.radius && p.accumulate && !mesh.micro &&
-        !dyntopo.enabled && !(p.alpha && !p.alpha->empty()) && !p.stencil.active()) {
-        DabParams half = p;
-        half.planePull = 0.5f;
-        half.strokeDelta = 0.5f * p.strokeDelta;
-        half.center = p.center - half.strokeDelta;
-        dab(mesh, bvh, type, half, sym);
-        half.center = p.center;
-        dab(mesh, bvh, type, half, sym);
-        return;
     }
     if (type == BrushType::Cloth) { // ClothBrush.cpp (no remeshing: the simulation keeps its own topology)
         dabCloth(mesh, bvh, p, sym);

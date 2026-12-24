@@ -3846,6 +3846,16 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         if (strokeBrush_ == BrushType::KelvinGrab) beginAlongNormal(hit, kelvinRadius_);
         return;
     }
+    clayFine_ = false;
+    if (strokeBrush_ == BrushType::Clay && !recipe) {
+        DabParams at;
+        at.center = hit.position;
+        at.radius = radiusPx_ * partCamera().worldPerPixel(hit.position, canvasHeight());
+        at.alpha = &doc_.brushAlpha;
+        at.stencil.stencil = doc_.stencil.active() ? &doc_.stencil : nullptr;
+        at.accumulate = accumulate_;
+        clayFine_ = clayFineStroke(doc_.mesh, doc_.bvh, at, doc_.sculptor.dyntopo.enabled);
+    }
     lazyMouse_.reset(glm::vec2(x, y));
     if ((strokeBrush_ == BrushType::Tendril || strokeBrush_ == BrushType::KelvinSnake) && !recipe && strokeSculpt_) {
         grabLast_ = hit.position; // the pulled tip (see tendrilTo)
@@ -3985,7 +3995,7 @@ void App::strokeTo(float x, float y) {
     // and a gap between samples that is long is drawn as a curve (core/StrokePath.h).
     // Roll: a mark every tile (the alpha's length), each pair of marks one tile (core/RollStroke.h).
     const bool rolling = rollStroke_ && rollTiler_.active();
-    const float spacing = rolling ? rollTilePx(radiusPx_) : dabSpacingPx(radiusPx_, recipe ? recipe->spacing : 0.15f); // (tiny brushes: closer)
+    const float spacing = rolling ? rollTilePx(radiusPx_) : dabSpacingPx(radiusPx_, recipe ? recipe->spacing : clayFine_ ? 0.5f * kClaySpacing : 0.15f); // (tiny brushes: closer)
     const float p0 = lastStrokePressure_, p1 = strokePressure();
     strokeScratch_.clear();
     // (a Shift line stays straight: no curve through its corner)
@@ -4268,6 +4278,11 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
         }
     }
     p.strokeDelta = haveLastDab_ ? hit.position - lastDabHit_ : glm::vec3(0.0f);
+    if (clayFine_ && st.brush == BrushType::Clay) { // the pull goes with how far this dab moved: a thinned queue builds as high
+        const float moved = haveLastDab_ ? glm::distance(pathPoint, clayLast_) : 0.0f;
+        if (moved > 0.0f) p.planePull = std::clamp(moved / dabSpacingPx(radiusPx_, kClaySpacing), 0.5f, 1.0f);
+        clayLast_ = pathPoint;
+    }
     lastDabHit_ = hit.position;
     haveLastDab_ = true;
     if (st.paint) paintAt(p); // (never on the solver thread: painting strokes stay in the frame loop)

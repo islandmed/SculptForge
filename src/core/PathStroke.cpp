@@ -107,7 +107,7 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
     const float diag = std::max(glm::length(box.extent()), 1e-4f);
     const float radius = stroke.radius > 0.0f ? stroke.radius : diag * 0.04f;
     const float spacing = std::max(stroke.spacing >= 0.0f ? stroke.spacing : recipe ? recipe->spacing : 0.15f, 0.02f);
-    const std::vector<glm::vec3> samples = samplePath(stroke.points, stroke.curve, radius * spacing);
+    std::vector<glm::vec3> samples = samplePath(stroke.points, stroke.curve, radius * spacing);
 
     // Screen axes of the projection: jitter scatters in them, alphas point "up" along `up`.
     const glm::vec3 helper = std::abs(view.y) > 0.9f ? glm::vec3(0.0f, 0.0f, -1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
@@ -148,6 +148,14 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
     base.alpha = &doc.brushAlpha;
     base.alphaUp = up;
     base.vdm = doc.brushVdm.get();
+
+    bool fineClay = false; // (unless the caller chose the spacing)
+    if (RayHit first; type == BrushType::Clay && !recipe && stroke.spacing < 0.0f && project(samples.front(), first)) {
+        DabParams at = base;
+        at.center = first.position;
+        fineClay = clayFineStroke(mesh, doc.bvh, at, doc.sculptor.dyntopo.enabled);
+        if (fineClay) samples = samplePath(stroke.points, stroke.curve, 0.5f * radius * spacing);
+    }
 
     int dabs = 0;
     if (type == BrushType::Move && !recipe) {
@@ -217,6 +225,7 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
             p.center = hit.position;
             if (stroke.contactFacing && glm::length(hit.normal) > 0.0f) p.pickNormal = glm::normalize(hit.normal); // (as the app's pick)
             p.strokeDelta = haveLast ? hit.position - last : glm::vec3(0.0f);
+            if (fineClay && haveLast) p.planePull = 0.5f;
             last = hit.position;
             haveLast = true;
             if (recipe) doc.sculptor.dabRecipe(mesh, doc.bvh, *recipe, p, stroke.symmetry);

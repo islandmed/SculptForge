@@ -148,9 +148,17 @@ struct DabParams {
     // The brush's auto-masking (core/AutoMask.h; null: none). Each vertex's weight multiplies its falloff, as Contact
     // facing's does; the sculpt and recipe brushes and Move take it (not micro levels). The caller keeps it alive.
     const AutoMask* autoMask = nullptr;
-    // Clay: the share of its plane's pull this dab takes (0.5 for each half of a moving dab, Sculptor::dab).
+    // Clay: the share of its plane's pull this dab takes (half for dabs placed half as far apart, clayFineStroke).
     float planePull = 1.0f;
 };
+
+// Clay pulls the middle of each dab all the way onto a plane that stands above what the dabs before it left, so a stroke
+// has a step per dab: ripples, worst on a curved form and where two strokes cross. Where the mesh is fine enough to show
+// them (the spacing spans more than two mean edges at the brush) the stroke generators (the app's, the stroke commands')
+// place its dabs half as far apart, each with half the pull (DabParams::planePull): the same height in smaller steps.
+// From the brush and the mesh alone. Not with an alpha, a Stencil, Accumulate off, dynamic topology or on micro levels.
+inline constexpr float kClaySpacing = 0.15f; // (of the radius: a Clay stroke's dabs where the mesh shows no step)
+bool clayFineStroke(const Mesh& mesh, const BVH& bvh, const DabParams& first, bool dynamicTopology);
 
 // Local symmetry's centre for a Part: the middle of its bounding box (in parallel).
 glm::vec3 symmetryPivot(const Mesh& mesh);
