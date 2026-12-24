@@ -162,6 +162,24 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             passes.push_back(ps);
             maxRadius = std::max(maxRadius, d.p.radius);
         }
+    // A dab's kernel on the plane given.
+    const auto kernelOf = [&](const DabParams& p, const glm::vec3& areaNormal, const glm::vec3& areaCenter) {
+        PlaneKernel k;
+        k.type = type;
+        k.center = p.center;
+        k.viewDir = p.viewDir;
+        k.areaNormal = areaNormal;
+        k.areaCenter = areaCenter;
+        const float strokeLen = glm::length(p.strokeDelta);
+        k.strokeDir = strokeLen > 1e-12f ? p.strokeDelta / strokeLen : glm::vec3(0.0f);
+        k.r = p.radius;
+        k.s = std::clamp(p.strength, 0.0f, 1.0f) * std::clamp(p.pressure, 0.0f, 1.0f);
+        k.sign = p.invert ? -1.0f : 1.0f;
+        k.focal = p.focal;
+        k.invert = p.invert;
+        k.viewFalloff = p.viewFalloff;
+        return k;
+    };
     // Where the pick's ray meets the surface that the dabs before `before` left, and the normal there. The picked point goes where they move
     // it (with its normal, from the last dab's plane), and back onto the ray through the tangent plane there. The one place that carries a
     // pick: for a dab's centre, for the picks that go on into the next part when a batch is cut, and for the guess below.
@@ -201,7 +219,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             q.center = at;
             const float toward = glm::length(q.viewDir);
             const glm::vec3 up = glm::length(normal) > 0.0f ? normal : toward > 0.0f ? -q.viewDir / toward : glm::vec3(0.0f, 0.0f, 1.0f);
-            ps.k = PlaneKernel::forDab(type, q, up, at);
+            ps.k = kernelOf(q, up, at);
             ps.valid = true;
         }
         for (Pass& ps : passes) ps.valid = false; // (the real ones are still to come)
@@ -451,20 +469,8 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         }
         if (sum.weight <= 0.0f) continue; // (the dab-by-dab path: a dab that reaches nothing does nothing)
         const float nlen = glm::length(sum.normal);
-        PlaneKernel& k = ps.k;
-        k.type = type;
-        k.center = p.center;
-        k.viewDir = p.viewDir;
-        k.areaNormal = nlen > 1e-12f ? sum.normal / nlen : -p.viewDir;
-        k.areaCenter = sum.center / sum.weight;
-        const float strokeLen = glm::length(p.strokeDelta);
-        k.strokeDir = strokeLen > 1e-12f ? p.strokeDelta / strokeLen : glm::vec3(0.0f);
-        k.r = p.radius;
-        k.s = std::clamp(p.strength, 0.0f, 1.0f) * std::clamp(p.pressure, 0.0f, 1.0f);
-        k.sign = p.invert ? -1.0f : 1.0f;
-        k.focal = p.focal;
-        k.invert = p.invert;
-        k.viewFalloff = p.viewFalloff;
+        ps.k = kernelOf(p, nlen > 1e-12f ? sum.normal / nlen : -p.viewDir, sum.center / sum.weight);
+        const PlaneKernel& k = ps.k;
         ps.valid = true;
         if (ps.identity) lastFrame = {p.center, k.areaNormal, k.areaCenter, true};
         const float kexp = std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f));
