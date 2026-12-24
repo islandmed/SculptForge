@@ -118,7 +118,8 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   side by side, then `verdict` (`tools/ci/verdict.py` merges them into the artifact `t0-result`, the same `result.json` and
   `summary.md` as before, plus `tests_run`, `shards` and `times.tsv`). A run with few tests plans one test job. A test job that
   dies leaves no verdict (t0-ci.sh reruns the failed jobs once). Each job has its own `timeout-minutes`.
-  Refresh the costs after a full run: `python3 tools/ci/shard.py costs ~/Work/.sf/t0-ci/<wt>/times.tsv > /tmp/c && mv /tmp/c tools/ci/test_costs.json`
+  The unit groups run only the changed areas' cases, so they are costed by those areas (the file's `area:` entries).
+  Refresh the costs, only from runs of every test: `python3 tools/ci/shard.py costs ~/Work/.sf/t0-ci/<wt>/times.tsv > /tmp/c && mv /tmp/c tools/ci/test_costs.json`
   (t0-ci.sh keeps `times.tsv` in the results folder).
 - **Cache**: every push to main builds once and saves `ccache-t0-linux.<commit>` (main's own CI mostly reuses
   staging's run and builds nothing, and a `t0/` ref can only read its own and main's caches). A `t0/release/**` run (a release
