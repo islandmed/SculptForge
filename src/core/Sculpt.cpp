@@ -2013,7 +2013,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         trimSheet = thinness(mesh) < kTrimThinPart;
     }
     timings.filterMs += lapMs(stage);
-    // Scale-adaptive dabs (Sculpt.h, adaptiveDabs): a big region's plane from an even sample of its vertices.
+    // Scale-adaptive dabs (Sculpt.h, adaptiveDabs): a big region carries its normals.
     // Accumulate off: the cap moves what the brush offset (the exact path only: the carried normals follow the brush, not the cap).
     const bool capStroke = !p.accumulate && brushAccumulates(type) && !dynTopo_.active() && !draft_;
     adaptiveDab_ = (adaptiveDabs || analyticNormals) && !dynTopo_.active() && !draft_ && !capStroke && verts_.size() >= kAdaptiveMinVertices &&
@@ -2049,18 +2049,18 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const bool startWanted = !analyticEarly && clayStartWeights && type == BrushType::Clay && !adaptiveDab_ &&
                              !useAlpha && !useStencil && !p.viewFalloff && !dynTopo_.active() && !draft_;
     earlyNormals_ = false;
-    const size_t stride = adaptiveDab_ ? std::max<size_t>(1, verts_.size() / kAreaSamples) : 1;
 
-    // Weighted area normal and centre of the brush region. View falloff reaches through the model as a cylinder, but the
+    // Weighted area normal and centre of the brush region, from every vertex of it however big it is: at an outline the normals
+    // nearly cancel, and a sample could lean the plane a little. View falloff reaches through the model as a cylinder, but the
     // plane is the surface's under the cursor (the ball around it): across the cylinder it was the mean of the front
     // and the back, inside the model, and Clay / Clay Block pulled the far side through to it in shards (gh#229).
     bool skinOnly = trimSheet; // (Trim on a thin sheet: the plane is the skin's, not the mean of its two walls)
     const auto sumsWithin = [&](bool ball) {
-        return areaSums((verts_.size() + stride - 1) / stride, [&](size_t i, AreaSums& acc) {
-            const uint32_t v = verts_[i * stride];
+        return areaSums(verts_.size(), [&](size_t i, AreaSums& acc) {
+            const uint32_t v = verts_[i];
             float w = brushFalloff(ball ? glm::distance(pos[v], p.center) : brushDistance(p, pos[v]), p.radius, p.focal);
             if (skinOnly && glm::dot(nrm[v], p.viewDir) > 0.0f) w = 0.0f; // (the far wall of a thin Part, inside the ball)
-            if (facing) w *= facing_[i * stride]; // (the plane is the contact side's: the far wall doesn't tilt it)
+            if (facing) w *= facing_[i]; // (the plane is the contact side's: the far wall doesn't tilt it)
             acc.normal += glm::dvec3(nrm[v]) * double(w);
             acc.center += glm::dvec3(pos[v]) * double(w);
             acc.weight += w;
