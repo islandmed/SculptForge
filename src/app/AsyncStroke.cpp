@@ -466,7 +466,8 @@ void App::pumpStroke() {
             const auto t0 = std::chrono::steady_clock::now();
             finishStrokeNow(); // released, and every dab is on the GPU
             drainNextFrame_ = !drainQueue_.empty(); // then what a shortcut asked for meanwhile, in order, next frame
-            if (log) SDL_Log("stroke end: at %.3f s, %.1f ms", double(SDL_GetTicksNS()) * 1e-9, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+            if (log) SDL_Log("stroke end: at %.3f s, %.1f ms (batches worked out again %zu, cut %zu)", double(SDL_GetTicksNS()) * 1e-9, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(),
+                             doc_.sculptor.batchRetries, doc_.sculptor.batchCuts);
             return;
         }
         // The pen rests (no dabs for a tenth of a second): the exact normals behind the brush (Fast Big Brushes)

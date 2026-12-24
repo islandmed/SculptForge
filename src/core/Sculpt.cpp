@@ -835,6 +835,7 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     if (const size_t triWords = (mesh.triangleCount() + 63) / 64; grouped_.size() != triWords) grouped_.assign(triWords, 0);
     ++strokeId_;
     nonFiniteDabs = 0;
+    batchRetries = batchCuts = 0;
     draft_ = draftStrokes && !dyntopo.enabled;
     draftStrokes = false; // (asked for per stroke)
     draftLeaves_.clear();

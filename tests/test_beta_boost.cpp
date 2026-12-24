@@ -8,6 +8,7 @@
 
 #include "core/Benchmark.h"
 #include "core/BrushAlpha.h"
+#include "core/Primitives.h"
 #include "core/Sculpt.h"
 #include "core/SculptKernel.h"
 #include "core/ThreadPool.h"
@@ -478,4 +479,74 @@ TEST(adaptive_dabs_timing) {
                     adaptive ? "adaptive" : "exact   ", head.vertexCount(), double(t.vertices) / double(std::max<uint64_t>(1, t.dabs)) / 1e3,
                     r.ms / 16.0, t.kernelMs / 16.0, t.normalsMs / 16.0, t.bvhMs / 16.0, r.flushMs);
     }
+}
+
+// A batch collects its vertices round its dabs' centres as they were PICKED; the centres then go along with the surface the earlier dabs
+// raise. 161 dabs 0.02 radii apart on a ball, from its front to where it leans 52 degrees away, in groups of 16: the centres are carried by
+// up to the brush's radius, and the vertices a carried dab reached outside the collected ones stayed put. The same dabs, where the batch
+// carried them, placed one by one by a second Sculptor say where every vertex belongs. Both cures are forced: the wider try (3 tries, as
+// shipped) and the cut (1 try).
+TEST(fused_batch_moves_every_vertex_its_carried_dabs_reach) {
+    const float radius = 0.55f, px = radius / 240.0f;
+    const auto ball = [](Document& d) {
+        d.setMesh(makeIcosphere(9)); // (2.6M vertices: a dab reaches about 190k, enough for a batch)
+        d.syncBvh();
+    };
+    for (const bool mirrored : {false, true})
+        for (const float strength : {0.2f, 0.5f})
+            for (const int tries : {0, 3, 1}) {
+                Document s, one;
+                ball(s), ball(one);
+                Symmetry sym;
+                sym.x = mirrored, sym.y = sym.z = false;
+                s.sculptor.adaptiveDabs = true, one.sculptor.adaptiveDabs = false;
+                s.sculptor.batchTriesMost = tries;
+                s.sculptor.beginStroke(s.mesh, "Standard"), one.sculptor.beginStroke(one.mesh, "Standard");
+                float carried = 0.0f;
+                double ms = 0.0;
+                for (int first = 0, n = 1; first < 161; first += n) {
+                    n = first > 0 ? 16 : 1; // (a stroke's first dab is placed as it comes)
+                    std::vector<DabParams> dabs;
+                    for (int i = first; i < first + n; ++i) {
+                        const glm::vec3 to = glm::normalize(glm::vec3((mirrored ? 0.3f : 0.0f) + 0.008f * float(i), 0.0f, 1.0f));
+                        RayHit hit;
+                        DabParams p;
+                        CHECK(s.bvh.raycast(s.mesh, to * 4.0f, -to, hit));
+                        p.center = hit.position, p.pickNormal = glm::normalize(hit.normal);
+                        p.viewDir = p.pickDir = glm::vec3(0.0f, 0.0f, -1.0f);
+                        p.radius = radius, p.strength = strength;
+                        dabs.push_back(p);
+                    }
+                    std::vector<std::pair<glm::vec3, glm::vec3>> centres;
+                    s.sculptor.groupCentres = &centres;
+                    const auto t0 = std::chrono::steady_clock::now();
+                    if (n > 1) s.sculptor.beginBatch();
+                    for (const DabParams& p : dabs) s.sculptor.dab(s.mesh, s.bvh, BrushType::Standard, p, sym);
+                    if (n > 1) s.sculptor.endBatch(s.mesh, s.bvh);
+                    ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                    s.sculptor.groupCentres = nullptr;
+                    if (n > 1) CHECK(centres.size() == dabs.size()); // (every dab went the fused way, once)
+                    for (size_t i = 0; i < dabs.size(); ++i) {
+                        DabParams p = dabs[i];
+                        if (i < centres.size()) p.center = centres[i].second;
+                        carried = std::max(carried, glm::distance(p.center, dabs[i].center) / px);
+                        one.sculptor.dab(one.mesh, one.bvh, BrushType::Standard, p, sym);
+                    }
+                }
+                float worst = 0.0f;
+                size_t off = 0;
+                for (size_t v = 0; v < s.mesh.positions.size(); ++v) {
+                    const float d = glm::distance(s.mesh.positions[v], one.mesh.positions[v]) / px;
+                    worst = std::max(worst, d), off += d > 0.25f;
+                }
+                std::printf("  strength %.1f%s, %s: carried up to %.0f px, off by up to %.2f px of a 240 px brush, %zu vertices by more than 0.25; worked out "
+                            "again %zu, cut %zu; %.2f ms a dab\n",
+                            double(strength), mirrored ? ", X symmetry" : "", tries == 0 ? "not looked at" : tries == 1 ? "cut at once" : "as shipped",
+                            double(carried), double(worst), off, s.sculptor.batchRetries, s.sculptor.batchCuts, ms / 161.0);
+                if (tries == 0) CHECK(worst > 1.0f); // (the fault, as it was)
+                if (tries == 3) CHECK(s.sculptor.batchRetries > 0);
+                if (tries == 1) CHECK(s.sculptor.batchCuts > 0);
+                if (tries > 0) CHECK(worst < (strength < 0.3f ? 0.25f : 3.0f)); // (what the sampled planes leave)
+                s.undo.push(s.sculptor.endStroke()), one.undo.push(one.sculptor.endStroke());
+            }
 }

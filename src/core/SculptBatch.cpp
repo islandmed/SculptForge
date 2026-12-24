@@ -26,6 +26,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <utility>
 
 namespace sf {
 
@@ -114,13 +115,19 @@ struct Group {
 void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
     std::vector<PendingDab> dabs;
     dabs.swap(pending_);
+    // (a batch worked out again with a wider reach, or a part of one that was cut: "Did it collect enough?" below)
+    const int attempt = std::exchange(batchTry_, 0);
+    const float wider = std::exchange(batchWider_, 0.0f);
+    const bool part = std::exchange(batchPart_, false);
+    const auto dabsBefore = timings.dabs;
+    const size_t centresBefore = groupCentres ? groupCentres->size() : 0;
     const auto placeOneByOne = [&] {
         const bool was = batching_;
         batching_ = false;
         for (const PendingDab& d : dabs) dab(mesh, bvh, d.type, d.p, d.sym);
         batching_ = was;
     };
-    if (dabs.size() < 2) { // (nothing to fuse)
+    if (dabs.empty() || (dabs.size() < 2 && !part)) { // (nothing to fuse)
         placeOneByOne();
         return;
     }
@@ -152,7 +159,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         }
     // What a vertex outside a dab's sphere could be moved into it by the dabs before it (near the rim, where
     // their falloff is all but 0): a twentieth of the radius.
-    const float margin = 0.05f * maxRadius;
+    const float margin = 0.05f * maxRadius + wider;
     // Per copy: the capsule from its first dab's centre to its last one's, wide enough for every dab's sphere.
     struct Capsule {
         glm::vec3 a, b;
@@ -179,6 +186,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         const auto leaves = bvh.queriedLeaves();
         g.leaves.assign(leaves.begin(), leaves.end());
     }
+    const std::vector<Capsule> collected = caps; // (per copy; `caps` grow as copies join)
     // Copies whose capsules meet (a stroke over the mirror plane) share vertices, which go through both copies'
     // dabs in the dab-by-dab order: such copies become one group (every pass of it is tried on each vertex).
     const auto meet = [&](size_t x, size_t y) {
@@ -432,6 +440,71 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             }
         }, kBlock);
         ++timings.dabs;
+    }
+
+    // Did it collect enough? The vertices were collected round the centres as PICKED, and the centres have moved since, by the dabs before
+    // them (dense strong dabs on a surface that leans away: by the brush's own radius). A dab whose sphere now leaves the capsule misses
+    // vertices, which stayed put while their neighbours rose, and its plane missed them too. Nothing of the batch is in the mesh yet: it
+    // is worked out again with the reach it needed. The wider set gives slightly other planes, so that is looked at again; after the last
+    // try the batch is cut before the first dab that still sticks out (all its copies with it), so it always ends. All of it happens
+    // in here: whoever waits for the batch gets all its dabs, and which dabs make a batch does not change.
+    if (batchTriesMost > 0) {
+        float out = 0.0f;
+        size_t firstOut = dabs.size();
+        for (size_t j = 0; j < passes.size(); ++j) { // (also one that met no sample: it may have left the set altogether)
+            const Capsule& c = collected[j % cs.size()];
+            const glm::vec3 ab = c.b - c.a, d = passes[j].p.center - c.a;
+            const float len2 = glm::dot(ab, ab), t = len2 > 0.0f ? std::clamp(glm::dot(d, ab) / len2, 0.0f, 1.0f) : 0.0f;
+            const float past = glm::length(d - ab * t) + passes[j].p.radius - c.radius;
+            if (past > 1e-5f * maxRadius) out = std::max(out, past), firstOut = std::min(firstOut, passes[j].dab);
+        }
+        if (firstOut > 0 && firstOut < dabs.size()) { // (the first dab is never carried)
+            timings.dabs = dabsBefore;
+            if (groupCentres) groupCentres->resize(centresBefore);
+            if (attempt + 1 < batchTriesMost) {
+                ++batchRetries;
+                batchTry_ = attempt + 1, batchPart_ = part;
+                batchWider_ = wider + out + 0.05f * maxRadius;
+                pending_.swap(dabs);
+                flushBatch(mesh, bvh);
+                return;
+            }
+            ++batchCuts;
+            // The rest were picked as this batch began: they go on from where its first part carries them.
+            std::vector<PendingDab> rest(dabs.begin() + std::ptrdiff_t(firstOut), dabs.end());
+            for (size_t r = 0; r < rest.size(); ++r)
+                for (size_t c = 0; c < cs.size(); ++c) {
+                    const Pass& own = passes[(firstOut + r) * cs.size() + c];
+                    if (!own.identity) continue;
+                    DabParams& p = rest[r].p;
+                    const glm::vec3 c0 = p.center;
+                    glm::vec3 at = c0, n = p.pickNormal;
+                    bool moved = false;
+                    for (size_t i : groups[own.group].passes) {
+                        if (passes[i].dab >= firstOut) break;
+                        if (!passes[i].valid) continue;
+                        const PlaneKernel& k = passes[i].k;
+                        if (glm::length(n) == 0.0f) n = k.areaNormal;
+                        if (!k.reaches(at)) continue;
+                        glm::vec3 d;
+                        n = k.offsetAndNormal(at, n, std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f)), d);
+                        at += d, moved = true;
+                    }
+                    if (moved) {
+                        const glm::vec3 ray = glm::length(p.pickDir) > 0.0f ? glm::normalize(p.pickDir) : glm::normalize(p.viewDir);
+                        if (const float across = glm::dot(ray, n); std::abs(across) > 0.2f) at = c0 + ray * (glm::dot(at - c0, n) / across);
+                        p.center = at, p.pickNormal = n;
+                    }
+                    break;
+                }
+            dabs.resize(firstOut);
+            for (std::vector<PendingDab>* half : {&dabs, &rest}) {
+                batchPart_ = true;
+                pending_.swap(*half);
+                flushBatch(mesh, bvh);
+            }
+            return;
+        }
     }
 
     // 3. Every vertex through its dabs; 4. the undo entries and the moves (displaceAll), once.

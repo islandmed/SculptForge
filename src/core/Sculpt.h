@@ -514,6 +514,10 @@ public:
     // at the end) without fused batches: on by default (perf plan item 2: the normals were half of a big brush's
     // time). Fused batches stay with adaptiveDabs (Fast Big Brushes, Experimental).
     bool analyticNormals = true;
+    // A batch whose dabs were carried past the vertices it collected is worked out again with a wider reach, and cut when its last try still
+    // falls short (SculptBatch.cpp). Counted for this stroke. (Tests: 0 tries = not looked at, 1 = cut at once.)
+    int batchTriesMost = 3;
+    size_t batchRetries = 0, batchCuts = 0;
     // (Tests) Each dab's centre as its fused group took it: {as picked, after the group's earlier dabs moved it}, in dab order.
     std::vector<std::pair<glm::vec3, glm::vec3>>* groupCentres = nullptr;
     // A recipe's Drag (Palette Knife) carries the shape and leaves the vertices spread as they were (slideBack, #198). Off: the
@@ -857,6 +861,9 @@ private:
         Symmetry sym;
     };
     bool batching_ = false;
+    int batchTry_ = 0;        // the next flushBatch: how often this batch was worked out already,
+    float batchWider_ = 0.0f; // how much farther it collects,
+    bool batchPart_ = false;  // and whether it is a part of a cut one (fused, also a single dab)
     std::vector<PendingDab> pending_;
     Mesh* pendingMesh_ = nullptr;
     BVH* pendingBvh_ = nullptr;
