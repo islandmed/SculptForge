@@ -6189,6 +6189,8 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         }
         run([this, name = w[1], text = value] {
             const std::string value = expandLibrary(text);
+            // setenv can move the whole environment: a thumbnail thread in getenv at that moment crashes (CI, 12-24).
+            app_.thumbs_.waitForWorkers();
 #if defined(_WIN32)
             _putenv_s(name.c_str(), value.c_str());
 #else

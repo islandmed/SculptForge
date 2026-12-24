@@ -58,9 +58,13 @@ ThumbnailCache::ThumbnailCache() = default;
 
 ThumbnailCache::~ThumbnailCache() {
     // Textures die with the GL context (App::shutdown calls clear() while it is current).
-    for (auto& j : jobs_)
+    waitForWorkers();
+}
+
+void ThumbnailCache::waitForWorkers() const {
+    for (const auto& j : jobs_)
         if (j.result.valid()) j.result.wait();
-    for (auto& w : writes_)
+    for (const auto& w : writes_)
         if (w.valid()) w.wait();
 }
 
