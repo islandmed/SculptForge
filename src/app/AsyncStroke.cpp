@@ -137,6 +137,11 @@ void App::StrokeSolver::loop() {
             kelvinSteps.clear();
             kelvinFar = false;
         }
+        if (finalize) { // ... and what this round's own dabs left behind: else the main thread works it out, and packs those points once more
+            const auto t0 = std::chrono::steady_clock::now();
+            app.doc_.sculptor.flushDraft(app.doc_.mesh, app.doc_.bvh);
+            endWorkSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        }
         dabSeconds = batch.empty() ? 0.0 : spent / double(batch.size());
         const auto prepStart = std::chrono::steady_clock::now();
         uploadReady = prepare && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
@@ -389,6 +394,7 @@ void App::commitSolverBatch() {
     // save right after the stuck one gave up after a tenth of a second on a stroke that was being placed again: ui_save_after_stuck)
     solverStuck_ = false;
     if (strokeFinishing_) strokeEndWorkMs_ += s.endWorkSeconds * 1000.0, s.endWorkSeconds = 0.0;
+    if (s.finalize) strokeClosingDabs_ = int(s.batch.size());
     if (strokeFinishing_ && s.finalize) ++strokeFinalizeCount_; // (more than one a release: the end work done twice)
     ++commits_;
     // SF_MEASURE_POP: the view before the commit, with and without the batch's preview.
@@ -616,7 +622,9 @@ void App::finishStrokeNow() {
     } endWork{*this, endStart};
     commitLiveMove();
     if (solver_) solver_->finalize = false;
+    if (asyncStroke_ && (doc_.sculptor.normalsPending() || doc_.sculptor.draftPending())) ++strokeEndLeftovers_;
     doc_.sculptor.flushDraft(doc_.mesh, doc_.bvh); // (a draft stroke ended here rather than on the solver thread)
+    if (asyncStroke_ && doc_.mesh.dirtyBegin < doc_.mesh.dirtyEnd) ++strokeEndRepacks_;
     renderer_.setDraftNormals(0);
     if (asyncStroke_) renderer_.refineStrokeBounds(doc_.meshKey(doc_.activePart), displayedMesh()); // (the quick ones)
     strokeFinishing_ = false;

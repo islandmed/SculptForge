@@ -15,6 +15,7 @@
 #include <chrono>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <iterator>
 #include <tuple>
 
@@ -479,3 +480,89 @@ TEST(adaptive_dabs_timing) {
                     r.ms / 16.0, t.kernelMs / 16.0, t.normalsMs / 16.0, t.bvhMs / 16.0, r.flushMs);
     }
 }
+
+// The closing round of a stroke on the solver thread (App::StrokeSolver::loop): the leftover normals, the last dabs, then the normals those
+// left. The second flush must change nothing but who does the work: with it or without (the main thread then flushes at the stroke's end)
+// positions, normals, cavity terms and the undo step are the same to the bit; and with it nothing is left for the main thread.
+namespace {
+
+struct Closed {
+    std::vector<glm::vec3> positions, normals;
+    std::vector<float> curvature;
+    std::vector<uint32_t> undoIndices;
+    std::vector<glm::vec3> undoValues;
+    bool leftover = false, marked = false; // before / after the main thread's flush, the upload of the closing round taken
+};
+
+Closed closeStroke(const Mesh& head, bool groups, bool draft, int closingDabs, bool secondFlush) {
+    Document d = makeDoc(head);
+    d.sculptor.adaptiveDabs = groups;
+    d.sculptor.analyticNormals = true;
+    d.sculptor.draftStrokes = draft;
+    CHECK(d.sculptor.beginStroke(d.mesh, "Standard"));
+    CHECK(d.sculptor.draftActive() == draft);
+    int placed = 0;
+    auto dab = [&] {
+        constexpr float radius = 1.2f; // (well over kAdaptiveMinVertices a dab: only such dabs leave their exact normals for later)
+        const float t = -0.5f + float(std::abs(placed++ % 24 - 12)) / 12.0f; // (to and fro over the face)
+        DabParams p;
+        p.center = glm::vec3(t, 0.1f, 1.0f);
+        if (RayHit hit; d.bvh.raycast(d.mesh, glm::vec3(t, 0.1f, 5.0f), glm::vec3(0, 0, -1), hit)) p.center = hit.position, p.pickNormal = glm::normalize(hit.normal);
+        p.viewDir = p.pickDir = glm::vec3(0, 0, -1);
+        p.radius = radius;
+        p.strength = 0.1f;
+        p.strokeDelta = glm::vec3(0.15f * radius, 0, 0);
+        d.sculptor.dab(d.mesh, d.bvh, BrushType::Standard, p, Symmetry{true, false, false});
+    };
+    for (int round = 0; round < 2; ++round) { // two rounds while the pen is down
+        d.sculptor.beginBatch();
+        for (int i = 0; i < 3; ++i) dab();
+        d.sculptor.endBatch(d.mesh, d.bvh);
+        d.sculptor.catchUpBehind(d.mesh, d.bvh, 0.35);
+    }
+    d.sculptor.flushDraft(d.mesh, d.bvh);
+    d.sculptor.beginBatch();
+    for (int i = 0; i < closingDabs; ++i) dab();
+    d.sculptor.endBatch(d.mesh, d.bvh);
+    if (secondFlush) d.sculptor.flushDraft(d.mesh, d.bvh);
+    d.mesh.clearDirty(); // (the closing round's upload is packed here)
+
+    Closed out;
+    out.leftover = d.sculptor.normalsPending() || d.sculptor.draftPending();
+    d.sculptor.flushDraft(d.mesh, d.bvh); // finishStrokeNow
+    out.marked = d.mesh.dirtyBegin < d.mesh.dirtyEnd;
+    if (const float* c = d.sculptor.strokeCurvature()) out.curvature.assign(c, c + d.mesh.vertexCount());
+    UndoRecord r = d.sculptor.endStroke();
+    out.positions = d.mesh.positions;
+    out.normals = d.mesh.normals;
+    out.undoIndices = r.positions.indices;
+    out.undoValues = r.positions.values;
+    return out;
+}
+
+template <class T>
+bool sameBits(const std::vector<T>& a, const std::vector<T>& b) {
+    return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0);
+}
+
+void closingRoundLeavesNothing(bool groups, bool draft) {
+    const Mesh head = makeBenchHead(1'500'000);
+    for (const int dabs : {0, 1, 5, 64}) {
+        const Closed before = closeStroke(head, groups, draft, dabs, false), now = closeStroke(head, groups, draft, dabs, true);
+        CHECK(before.leftover == (dabs > 0)); // (else this stroke tests nothing)
+        CHECK(!now.leftover && !now.marked);
+        CHECK(!now.undoIndices.empty());
+        CHECK(sameBits(before.positions, now.positions));
+        CHECK(sameBits(before.normals, now.normals));
+        CHECK(sameBits(before.curvature, now.curvature));
+        CHECK(sameBits(before.undoIndices, now.undoIndices));
+        CHECK(sameBits(before.undoValues, now.undoValues));
+    }
+}
+
+} // namespace
+
+TEST(stroke_closing_round_leaves_nothing) { closingRoundLeavesNothing(false, false); }
+TEST(stroke_closing_round_leaves_nothing_groups) { closingRoundLeavesNothing(true, false); }
+TEST(stroke_closing_round_leaves_nothing_draft) { closingRoundLeavesNothing(false, true); }
+TEST(stroke_closing_round_leaves_nothing_draft_groups) { closingRoundLeavesNothing(true, true); }
