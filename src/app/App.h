@@ -338,6 +338,7 @@ private:
     void strokeTo(float x, float y);
     // pressure < 0: strokePressure(). A Roll tile (core/RollStroke.h) is `roll`: its alpha turned by rollAngle, a whole tile.
     void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false, bool roll = false, float rollAngle = 0.0f);
+    std::atomic<int> testDabHang_{-1};    // a UI test's dab_hang: the dabs on the stroke thread until one hangs; 0: it hangs; -1: none does
     void dabAt(const PathDab& d) { dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle); }
     void endStroke();
     // Dynamic topology (dynamic topology, core/Dyntopo.h): turns it on or off (not on a mesh with
@@ -4517,7 +4518,7 @@ private:
     // Work a file doesn't hold: also a stroke still drawn, waiting or being solved, which doc_.dirty() doesn't know yet.
     bool unsaved() const;
     void askUnsaved(std::function<void()> action); // confirmDiscard, also in a test: asks when something is unsaved, else runs it
-    bool solverStuck_ = false;         // settleStrokes gave up on a batch that never ended
+    bool solverStuck_ = false;         // settleStrokes gave up on a batch that never ended, and none has ended since
     Uint64 saveQueuedNs_ = 0;          // since when a Save waits for the strokes; 0 = none, or said already
     std::string notSavedOver_, notSavedKept_; // the "Not Saved" box: the project file that is held, and where the new version is
     bool runningQueue_ = false;        // inside runDrainQueue's list
