@@ -76,7 +76,8 @@
 //   run COMMANDS             sculptforge-cli commands, e.g. run new_sphere subdivisions=4 ($SCRIPT_DIR: the script's folder)
 //   drop FILE                as if FILE were dropped onto the window (relative to the script's folder)
 //   drop_library FILE        as if FILE were dropped onto the middle of the Library strip (an SDL drop event there)
-//   startup_project start|crash   the startup project opened as at a start; crash: the marker stays, as a crash leaves it
+//   startup_project start|crash|quit   the startup project opened as at a start; crash: the marker stays, as a crash leaves it;
+//                            quit: the app quits before a frame is drawn
 //   restart [FILE]           as quitting and starting again, for the preferences, shortcuts and layout: ui.json
 //                            is saved (what waits), the defaults come back, then ui.json is read as at the start;
 //                            FILE (beside the script) replaces ui.json first (an older version's settings); the
@@ -6165,9 +6166,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::StartupProject: { // startup_project start|crash: the startup project opened as at a start; crash leaves the marker
         if (!need(1)) return false;
-        run([this, crash = w[1] == "crash"] {
+        run([this, crash = w[1] == "crash", quit = w[1] == "quit"] {
             app_.projectTest_ = true;
             app_.openStartupProject();
+            if (quit) app_.finishProject(); // (before a frame is drawn)
             app_.projectTest_ = false;
             if (crash) app_.startupMarkerFrames_ = 0;
         });

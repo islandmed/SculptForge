@@ -26,6 +26,11 @@ shot prefs-files
 startup_project start
 expect_status Started from your startup project
 wait 1.0
+# quit at once, before any frame: that start was fine, the next one opens it again
+startup_project quit
+startup_project start
+expect_status Started from your startup project
+wait 1.0
 startup_project crash
 expect_status Started from your startup project
 startup_project start

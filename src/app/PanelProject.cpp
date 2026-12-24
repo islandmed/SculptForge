@@ -373,6 +373,7 @@ void App::markBackgroundSaved() {
 }
 
 void App::finishProject() {
+    if (startupMarkerFrames_ > 0) clearStartupMarker(); // (quit before the frames: it did open. A stale marker stays.)
     if (!interactive() || prefDir_.empty()) return;
     finishSelfUpdate(); // an update left for Later installs now
     saveProjectPrefs();
