@@ -14,12 +14,14 @@ brush_size 40
 wait 0.3
 
 # the strokes as they must be
+snapshot
 stroke 0.30 0.30 0.60 0.32 0.3
 view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
 wait_value undo_steps == 2 60
 wait_value stroke_draining == 0 60
 wait_idle 30
 remember moved_max ref
+expect_value moved_max > 0
 snapshot
 key ctrl+z
 wait_value undo_steps == 1 30
