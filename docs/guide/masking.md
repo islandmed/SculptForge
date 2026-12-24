@@ -121,7 +121,9 @@ With <kbd>Ctrl</kbd> held, clicks and drags on the empty background act on the w
 
 With the [Blender keys](shortcuts.md#blender-keys) these two act on the background while something is masked: <kbd>Ctrl</kbd> + drag
 draws the picked shape (with the Mask Pen, a rectangle) and <kbd>Ctrl</kbd> + click inverts. With the Mask brush (<kbd>M</kbd>) on,
-the shape unmasks what it covers. With nothing masked, <kbd>Ctrl</kbd> + drag zooms.
+the shape unmasks what it covers. With nothing masked, <kbd>Ctrl</kbd> + drag zooms. The Mask brush and
+the stroke popup's (<kbd>Z</kbd>) **Mask** are one switch: the popup shows the brush as **Mask**, and <kbd>Esc</kbd>, its **Mask** tile,
+<kbd>M</kbd> again or another brush turns it off.
 
 On the model, a <kbd>Ctrl</kbd> + click that doesn't drag works on the mask's edges, whichever
 mask shape is picked:
