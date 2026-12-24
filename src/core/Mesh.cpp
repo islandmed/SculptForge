@@ -871,7 +871,15 @@ void taubinSmooth(Mesh& m, int iterations) {
 }
 
 Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers, std::vector<uint32_t>* keptOut) {
-    AABB box = m.bounds();
+    // A coordinate that is no usable number counts as 0: in the box the tolerance comes from, and in the result.
+    auto at = [&](uint32_t v) {
+        glm::vec3 p = m.positions[v];
+        for (int k = 0; k < 3; ++k)
+            if (!std::isfinite(p[k])) p[k] = 0.0f;
+        return p;
+    };
+    AABB box;
+    for (uint32_t v = 0; v < m.positions.size(); ++v) box.expand(at(v));
     const float tol = box.valid() ? std::max(glm::length(box.extent()) * 1e-6f, 1e-12f) : 1.0f;
     struct KeyHash {
         size_t operator()(const glm::ivec3& k) const {
@@ -889,14 +897,14 @@ Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers, std::ve
         return std::isfinite(v) ? int(std::clamp(std::round(v / tol), -2.0e9f, 2.0e9f)) : 0;
     };
     for (uint32_t v = 0; v < m.positions.size(); ++v) {
-        const glm::vec3 d = m.positions[v] - origin;
+        const glm::vec3 d = at(v) - origin;
         const glm::ivec3 key(quantise(d.x), quantise(d.y), quantise(d.z));
         auto [it, inserted] = unique.try_emplace(key, uint32_t(kept.size()));
         if (inserted) kept.push_back(v);
         remap[v] = it->second;
     }
     Mesh welded;
-    for (uint32_t v : kept) welded.positions.push_back(m.positions[v]);
+    for (uint32_t v : kept) welded.positions.push_back(at(v));
     const bool vMask = m.mask.size() == m.positions.size(), vColors = m.colors.size() == m.positions.size();
     for (uint32_t v : kept) {
         if (vMask) welded.mask.push_back(m.mask[v]);

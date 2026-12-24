@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Project.h"
+#include "core/LoadedValues.h"
 #include "core/BrushLibrary.h"
 #include "core/LitSphere.h"
 #include "core/FileReplace.h"
@@ -512,6 +513,13 @@ void writeMesh(Writer& w, const std::string& prefix, const Mesh& m, Json& out, s
     out.set("layers", std::move(layers));
 }
 
+// core/LoadedValues.h, as each mesh is read.
+void repairRead(const Reader& r, Mesh& m) {
+    std::optional<PoolInline> here; // (a BVH building on another thread has the pool)
+    if (!r.parallelReads) here.emplace();
+    repairMesh(m);
+}
+
 // Reads a mesh from its `mesh` and `layers` manifest entries (size-checked against the blobs). `levelData`: a
 // subdivision level's arrays, kept without topology or normals; a generated level's have no triangles.
 // `topology` false: the caller calls finishMesh once the mesh has its subdivision levels (so it gets the
@@ -584,6 +592,7 @@ bool readMesh(Reader& r, const Json& mj, const Json& lj, Mesh& m, std::string& e
         error = r.error;
         return false;
     }
+    repairRead(r, m);
     if (levelData || !topology) {
         if (!m.layers.empty()) m.evaluateAll();
         if (!topology) m.sanitizeAttributes();
@@ -647,6 +656,11 @@ bool readPaintLayers(Reader& r, const Json& pj, Mesh& m, std::string& error) {
     }
     const double active = pj["active"].asNumber(-1);
     m.activePaintLayer = active >= 0 && active < double(m.paintLayers.size()) ? int(active) : -1;
+    {
+        std::optional<PoolInline> here; // (as in repairRead)
+        if (!r.parallelReads) here.emplace();
+        repairPaint(m);
+    }
     sanitizePaintLayers(m); // recomposites if `colors` was missing
     return true;
 }
@@ -889,6 +903,7 @@ bool readSubdiv(Reader& r, const Json& sj, Mesh& m, std::string& error, bool wor
                 error = r.error;
                 return false;
             }
+            repairValues(*level.detail, 0.0f);
         }
         for (const Json& d : lj["layer_detail"].items()) {
             if (!d.isObject()) {
@@ -900,6 +915,7 @@ bool readSubdiv(Reader& r, const Json& sj, Mesh& m, std::string& error, bool wor
                 error = r.error;
                 return false;
             }
+            repairValues(*v, 0.0f);
             level.layerDetail.push_back(std::move(v));
         }
         if (i > 0) {
@@ -994,6 +1010,10 @@ void readSelectionSets(Reader& r, const Json& j, Mesh& m, std::string& skipped) 
             skipped += (skipped.empty() ? "" : ", ") + ("'" + one["name"].asString() + "'");
             continue;
         }
+        repairValues(set.maskValues, 0.0f);
+        repairValues(set.paintValues, 1.0f);
+        repairValues(set.uvs, 0.0f);
+        repairValues(set.positions, 0.0f);
         list->sets.push_back(std::make_shared<const SelectionSet>(std::move(set)));
     }
     list->morphTarget = j["morph_target"].asString();
@@ -1139,6 +1159,8 @@ void readSkeleton(Reader& r, const Json& j, Mesh& m) {
             rest->deltas.emplace_back();
             ok = r.fits(deltas[l], Scalar::F32, 3, verts) && r.vec3s(deltas[l], "skin rest layer", verts, rest->deltas.back());
         }
+        repairValues(rest->base, 0.0f);
+        for (auto& d : rest->deltas) repairValues(d, 0.0f);
         r.error = saved;
         const unsigned long long hash = std::strtoull(j["posed_hash"].asString().c_str(), nullptr, 16);
         if (ok) {
@@ -1664,6 +1686,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
                         error = r.error;
                         return false;
                     }
+                    repairValues(*reference, 0.0f);
                     fr->reference = std::move(reference);
                 }
                 fr->top = std::move(top);
@@ -1764,6 +1787,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             return false;
         }
         for (size_t i = 0; i < n; ++i) splats.rotations[i] = glm::quat(rot[i * 4 + 3], rot[i * 4], rot[i * 4 + 1], rot[i * 4 + 2]);
+        repairSplats(splats);
     }
 
     // Everything parsed: replace the scene. Part 0 is checked out first; the others are added

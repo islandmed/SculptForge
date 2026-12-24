@@ -75,9 +75,12 @@ Json vec3Json(const glm::vec3& v) {
 }
 void readVec3(const Json& a, glm::vec3& v) {
     if (a.size() != 3) return;
-    for (int i = 0; i < 3; ++i) v[i] = float(a[size_t(i)].asNumber(v[i]));
+    for (int i = 0; i < 3; ++i)
+        if (const float f = float(a[size_t(i)].asNumber(v[i])); std::isfinite(f)) v[i] = f;
 }
-void readFloat(const Json& j, const char* key, float& v) { v = float(j[key].asNumber(v)); }
+void readFloat(const Json& j, const char* key, float& v) {
+    if (const float f = float(j[key].asNumber(v)); std::isfinite(f)) v = f;
+}
 void readBool(const Json& j, const char* key, bool& v) { v = j[key].asBool(v); }
 
 // Save As dialog: a cancelled dialog is reported as an empty path so a pending

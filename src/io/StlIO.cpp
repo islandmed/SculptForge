@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "io/StlIO.h"
+#include "core/LoadedValues.h"
 
 #include "core/Units.h"
 
@@ -104,7 +105,7 @@ bool parseStl(std::span<const uint8_t> data, Mesh& out, std::string& error, doub
     return finish(soup, out, error, true, perMetre);
 }
 
-bool loadStl(const std::string& path, Mesh& out, std::string& error, double perMetre) {
+static bool loadStlAsStored(const std::string& path, Mesh& out, std::string& error, double perMetre) {
     std::ifstream f(utf8Path(path), std::ios::binary);
     if (!f) {
         error = "Cannot open " + path;
@@ -116,6 +117,12 @@ bool loadStl(const std::string& path, Mesh& out, std::string& error, double perM
         error = err + ": " + path;
         return false;
     }
+    return true;
+}
+
+bool loadStl(const std::string& path, Mesh& out, std::string& error, double perMetre) {
+    if (!loadStlAsStored(path, out, error, perMetre)) return false;
+    repairMesh(out);
     return true;
 }
 

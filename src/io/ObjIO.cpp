@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "io/ObjIO.h"
+#include "core/LoadedValues.h"
 
 #include "core/Units.h"
 
@@ -280,12 +281,15 @@ bool parseObj(const std::string& path, bool splitObjects, std::vector<MeshObject
 bool loadObj(const std::string& path, Mesh& out, std::string& error) {
     std::vector<MeshObject> objects;
     if (!parseObj(path, false, objects, error)) return false;
+    repairMesh(objects.front().mesh);
     out = std::move(objects.front().mesh);
     return true;
 }
 
 bool loadObj(const std::string& path, std::vector<MeshObject>& out, std::string& error) {
-    return parseObj(path, true, out, error);
+    if (!parseObj(path, true, out, error)) return false;
+    for (MeshObject& o : out) repairMesh(o.mesh);
+    return true;
 }
 
 bool saveObj(const std::string& path, const Mesh& mesh, std::string& error) {

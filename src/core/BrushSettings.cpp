@@ -7,6 +7,7 @@
 #include "core/Sculpt.h"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -22,7 +23,8 @@ const char* const kStrokeIds[] = {"dots", "drag_rect", "drag_dot", "spray", "laz
 static_assert(std::size(kStrokeIds) == size_t(StrokeType::Count));
 
 void readFloat(const Json& j, const char* key, float& v) {
-    if (j[key].isNumber()) v = float(j[key].asNumber());
+    if (j[key].isNumber())
+        if (const float f = float(j[key].asNumber()); std::isfinite(f)) v = f;
 }
 
 } // namespace
