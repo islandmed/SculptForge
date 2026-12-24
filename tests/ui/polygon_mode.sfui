@@ -215,3 +215,18 @@ expect_value poly_mode == 0
 expect_status "without subdivision levels"
 expect_text "Remove Above first"
 shot polygon-refused
+
+# A model with no edits yet: the selection still steps back and forth (the Undo button is lit for it).
+run new_sphere subdivisions=3
+key f
+click "Polygon/Polygon mode"
+expect_value poly_mode == 1
+click "Polygon/Faces"
+expect_value poly_selected == 0
+click "Polygon/All"
+expect_value poly_selected > 1
+remember poly_selected every
+key ctrl+z
+expect_value poly_selected == 0
+key ctrl+shift+z
+expect_value poly_selected == $every

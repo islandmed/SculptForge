@@ -266,11 +266,24 @@ void PolySelHistory::record(const Document& doc, PolySelSnapshot before) {
     undo_.erase(undo_.begin(), undo_.end() - std::ptrdiff_t(keep));
 }
 
-bool PolySelHistory::undo(Document& doc) {
+bool PolySelHistory::canUndo(const Document& doc) const {
     const Step now = here(doc);
     if (undo_.empty()) return false;
+    const Step& s = undo_.back();
+    return s.part == now.part && s.at == now.at && s.vertices == now.vertices && s.triangles == now.triangles;
+}
+
+bool PolySelHistory::canRedo(const Document& doc) const {
+    const Step now = here(doc);
+    if (redo_.empty()) return false;
+    const Step& s = redo_.back();
+    return s.part == now.part && s.at == now.at && s.redoTop == now.redoTop && s.vertices == now.vertices && s.triangles == now.triangles;
+}
+
+bool PolySelHistory::undo(Document& doc) {
+    if (!canUndo(doc)) return false;
+    const Step now = here(doc);
     Step& s = undo_.back();
-    if (s.part != now.part || s.at != now.at || s.vertices != now.vertices || s.triangles != now.triangles) return false;
     s.redoTop = now.redoTop;
     polySelectionRestore(doc, s.before);
     redo_.push_back(std::move(s));
@@ -279,11 +292,8 @@ bool PolySelHistory::undo(Document& doc) {
 }
 
 bool PolySelHistory::redo(Document& doc) {
-    const Step now = here(doc);
-    if (redo_.empty()) return false;
+    if (!canRedo(doc)) return false;
     Step& s = redo_.back();
-    if (s.part != now.part || s.at != now.at || s.redoTop != now.redoTop || s.vertices != now.vertices || s.triangles != now.triangles)
-        return false;
     polySelectionRestore(doc, s.after);
     undo_.push_back(std::move(s));
     redo_.pop_back();

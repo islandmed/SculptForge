@@ -797,7 +797,9 @@ TEST(poly_selection_history_steps_between_the_ops) {
         history.record(doc, std::move(before));
     };
     const auto faces = [&] { return polySelectionSnapshot(doc).faces; };
+    CHECK(!history.canUndo(doc) && !history.canRedo(doc));
     pick(0);
+    CHECK(history.canUndo(doc));
     const auto first = faces();
     pick(2);
     const auto second = faces();

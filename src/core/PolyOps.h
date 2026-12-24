@@ -146,6 +146,8 @@ public:
     void record(const Document& doc, PolySelSnapshot before);
     bool undo(Document& doc); // true: the newest thing done was a selection step, and it is undone
     bool redo(Document& doc);
+    bool canUndo(const Document& doc) const; // the newest thing done is a selection step
+    bool canRedo(const Document& doc) const;
     void clear() { undo_.clear(), redo_.clear(); }
     static constexpr size_t kSteps = 256, kIds = 4'000'000; // the oldest go first
 
