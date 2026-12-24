@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Project.h"
 #include "core/BrushLibrary.h"
+#include "core/LitSphere.h"
 #include "core/FileReplace.h"
 #include "core/LegacyNames.h"
 #include "core/FocusDetail.h"
+#include "core/GnmHead.h"
 #include "core/Micro.h"
 #include "core/Timeline.h"
 
@@ -21,6 +23,7 @@
 #include "core/FigurePose.h"
 #include "core/ForgeSpheres.h"
 #include "core/CurveBridge.h"
+#include "core/TubeSource.h"
 #include "core/Tube.h"
 #include "io/Zip.h"
 #include "core/Utf8Path.h"
@@ -70,7 +73,7 @@ ProjectThumbnailProvider& thumbnailProvider() {
 // Document::projectSettings (camera, render, brush, symmetry, ...).
 const char* const kCoreKeys[] = {"format", "version", "app_version", "mesh", "layers", "active_layer",
                                  "parts", "active_part", "part_folders", "brushes", "active_brush", "splats", "attachments",
-                                 "references", "unitless_scale", "unitless_format"};
+                                 "references", "unitless_scale", "unitless_format", "parametric_head"};
 
 std::filesystem::path fsPath(const std::string& p) { return std::filesystem::path(std::u8string(p.begin(), p.end())); }
 std::string utf8(const std::filesystem::path& p) {
@@ -412,6 +415,10 @@ Json frameJson(const PartFrame& f) {
     out.set("axes", std::move(axes));
     out.set("origin", std::move(origin));
     out.set("scale", double(f.scale));
+    Json linear = Json::array();
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r) linear.push(double(f.linear[c][r]));
+    out.set("linear", std::move(linear));
     return out;
 }
 
@@ -440,6 +447,17 @@ PartFrame frameFromJson(const Json& j) {
     const double scale = j["scale"].asNumber(1.0);
     if (!std::isfinite(scale) || !(scale > 1.0e-6) || scale > 1.0e6) return identity;
     f.scale = float(scale);
+    f.linear = glm::mat3(1.0f);
+    if (const Json& l = j["linear"]; l.isArray() && l.size() == 9) {
+        glm::mat3 m(1.0f);
+        bool good = true;
+        for (int i = 0; i < 9; ++i) {
+            const double x = l[size_t(i)].asNumber(NAN);
+            good = good && std::isfinite(x) && std::abs(x) <= 1.0e6;
+            m[i / 3][i % 3] = float(x);
+        }
+        if (good && std::abs(glm::determinant(m)) > 1.0e-12f) f.linear = m;
+    }
     const glm::mat3 gram = glm::transpose(f.axes) * f.axes;
     for (int i = 0; i < 3; ++i)
         for (int k = 0; k < 3; ++k)
@@ -1139,6 +1157,10 @@ struct LoadedPart {
     bool visible = true;
     int8_t shownBeforeSolo = -1;
     Shading shading = Shading::Default;
+    // Its own material (Part::litsphere): `ownMaterial` with the Lit Sphere's name ("" = Studio) and, for a custom one the
+    // project carries, its attachment; resolved once the attachments are read (the pass after them in loadProject).
+    bool ownMaterial = false;
+    std::string litsphere, litsphereFile;
     PartGlass glass;
     PartBoolean boolean = PartBoolean::None;
     float booleanBlend = 0.0f;
@@ -1184,6 +1206,10 @@ bool isProjectPath(const std::string& path) {
 }
 
 bool saveProject(const std::string& path, const Document& doc, std::string& error, bool autosave, bool visibleOnly) {
+    if (doc.sculptor.strokeActive()) { // (the net under the app's settleStrokes: never a half stroke in a file)
+        error = "Not saved: finish the stroke first";
+        return false;
+    }
     if (!autosave) { // Save As into a folder that doesn't exist yet: make it (the detail file and the project go in it)
         std::error_code ec;
         const std::filesystem::path folder = fsPath(path).parent_path();
@@ -1238,6 +1264,15 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
                 folderIndex[size_t(f)] = int(keptFolders.size());
                 keptFolders.push_back(&doc.partFolders[size_t(f)]);
             }
+    // A custom Lit Sphere a saved Part uses travels inside the project (as the scene's does, App::storeProjectSettings):
+    // its PNG, encoded here when the app hasn't already put it in projectFiles (a headless or Python save, Save Visible Parts).
+    std::map<std::string, std::vector<uint8_t>> extraFiles;
+    for (int i : kept)
+        if (const int m = doc.parts[size_t(i)].litsphere; isCustomLitSphere(m) && isLitSphereListed(m)) {
+            const std::string file = litsphereAttachmentName(litsphereName(m));
+            if (std::vector<uint8_t> png; !doc.projectFiles.count(file) && !extraFiles.count(file) && encodeLitSpherePng(m, png))
+                extraFiles[file] = std::move(png);
+        }
     for (int i : kept) {
         const Part& s = doc.parts[size_t(i)];
         const bool active = doc.checkedOut(i);
@@ -1246,6 +1281,12 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         st.set("visible", savedVisible(s));
         if (s.shownBeforeSolo >= 0) st.set("shown_before_solo", s.shownBeforeSolo != 0); // (optional: Solo in progress)
         if (s.shading != Shading::Default) st.set("shading", shadingName(s.shading)); // (no format change: optional)
+        if (s.litsphere != kLitSphereScene) { // its own material (optional, as shading): the name, "" for Studio
+            st.set("litsphere", s.litsphere < 0 ? std::string() : std::string(litsphereName(s.litsphere)));
+            if (const std::string file = litsphereAttachmentName(litsphereName(std::max(s.litsphere, 0)));
+                isCustomLitSphere(s.litsphere) && (doc.projectFiles.count(file) || extraFiles.count(file)))
+                st.set("litsphere_file", file); // (its PNG: an attachment below)
+        }
         if (s.glass.active()) st.set("glass", glassToJson(s.glass)); // (optional, as shading: older versions ignore it)
         if (s.boolean != PartBoolean::None) st.set("boolean", partBooleanName(s.boolean)); // (optional, as shading)
         if (s.booleanBlend > 0.0f) st.set("boolean_blend", double(s.booleanBlend)); // (optional: the fillet radius)
@@ -1342,6 +1383,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         }
         if (const Mesh& m = doc.partMesh(i); !m.tube.empty()) st.set("tube", tubeToJson(m.tube)); // a Tube Part (core/Tube.h); optional
         if (const Mesh& m = doc.partMesh(i); m.bridge.active()) st.set("curve_bridge", bridgeToJson(m.bridge, doc)); // a bridge strip (core/CurveBridge.h); optional
+        if (const Mesh& m = doc.partMesh(i); m.tubeSource.active() && doc.partIndex(m.tubeSource.curve) >= 0) st.set("tube_source", tubeSourceToJson(m, doc)); // the kept curve of a tube (core/TubeSource.h); optional
         if (const Mesh& m = doc.partMesh(i); !m.frame.identity()) st.set("frame", frameJson(m.frame)); // optional: where the Part is (axes, origin, scale)
         if (const Mesh& m = doc.partMesh(i); m.frozen && m.frozen->top) { // Freeze Levels' kept top level (core/Multires.h); optional
             Json fj = Json::object();
@@ -1396,15 +1438,17 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         manifest.set("splats", std::move(splats));
     }
 
-    if (!doc.projectFiles.empty()) { // (no format change: optional, older readers ignore it)
+    if (!doc.projectFiles.empty() || !extraFiles.empty()) { // (no format change: optional, older readers ignore it)
         Json files = Json::array();
-        for (const auto& [name, bytes] : doc.projectFiles) {
-            if (!validAttachmentName(name)) continue;
+        const auto attach = [&](const std::string& name, const std::vector<uint8_t>& bytes) {
+            if (!validAttachmentName(name)) return;
             Json f = Json::object();
             f.set("name", name);
             f.set("data", w.bytes("attachments/" + name, bytes));
             files.push(std::move(f));
-        }
+        };
+        for (const auto& [name, bytes] : doc.projectFiles) attach(name, bytes);
+        for (const auto& [name, bytes] : extraFiles) attach(name, bytes); // (the Parts' custom Lit Spheres, above)
         manifest.set("attachments", std::move(files));
     }
 
@@ -1423,6 +1467,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
     if (doc.projectSettings.isObject())
         for (const auto& [key, value] : doc.projectSettings.members())
             if (!isCoreKey(key)) manifest.set(key, value);
+    if (!visibleOnly) writeGnmHeadSliders(doc, manifest); // optional: older readers keep it as a setting
     // The unit-less file the scene came from (Document::unitlessScale). Optional: older readers ignore it.
     if (doc.unitlessScale > 0.0) {
         manifest.set("unitless_scale", doc.unitlessScale);
@@ -1441,9 +1486,20 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
     }
 
     // Write next to the target and rename, so a failed save never destroys the previous file.
-    const std::string tmp = path + ".tmp";
-    if (!writeStoredZip(tmp, w.entries, 64, error)) return false;
-    return replaceFile(fsPath(tmp), fsPath(path), error);
+    // An autosave's working file is its own, in the settings folder; a project's takes a free name (core/FileReplace.h).
+    const std::string tmp = autosave ? path + ".tmp" : pathToUtf8(freeTemp(fsPath(path)));
+    if (tmp.empty()) {
+        error = "Not saved: Cannot write " + path + ".tmp";
+        return false;
+    }
+    bool ours = false;
+    if (!writeStoredZip(tmp, w.entries, 64, error, false, &ours)) { // the old file is untouched; half a new one would only keep the disk full
+        std::error_code ignored;
+        if (ours) std::filesystem::remove(fsPath(tmp), ignored); // (never a file of that name we couldn't even open)
+        error = error.ends_with(kDiskFull) ? std::string("Not saved: ") + kDiskFull : "Not saved: " + error;
+        return false;
+    }
+    return autosave ? replaceFileOrKeepOld(fsPath(tmp), fsPath(path), error) : replaceFileOrKeepBoth(fsPath(tmp), fsPath(path), error);
 }
 
 namespace {
@@ -1548,6 +1604,11 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             s.visible = sj["visible"].asBool(true);
             if (sj["shown_before_solo"].isBool()) s.shownBeforeSolo = sj["shown_before_solo"].asBool(true) ? 1 : 0;
             if (sj["shading"].isString()) parseShading(sj["shading"].asString(), s.shading); // unknown: Default
+            if (sj["litsphere"].isString()) { // its own material; one this machine lacks: the scene's (the pass after the attachments)
+                s.ownMaterial = true;
+                s.litsphere = sj["litsphere"].asString();
+                s.litsphereFile = sj["litsphere_file"].isString() ? legacy::modernize(sj["litsphere_file"].asString()) : std::string();
+            }
             glassFromJson(sj["glass"], s.glass); // (absent or not an object: not glass)
             if (sj["boolean"].isString()) parsePartBoolean(sj["boolean"].asString(), s.boolean); // unknown: None
             s.booleanBlend = cleanBooleanBlend(sj["boolean_blend"].asNumber(0.0)); // (a damaged file may hold inf, NaN, 1e30)
@@ -1583,6 +1644,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             s.mesh.forgespherePreview = !s.mesh.forgespheres.empty() && sj["forgesphere_preview"].asBool(false);
             s.mesh.tube = tubeFromJson(sj["tube"]);
             s.mesh.bridge = bridgeFromJson(sj["curve_bridge"]);
+            s.mesh.tubeSource = tubeSourceFromJson(sj["tube_source"]);
             readSelectionSets(r, sj["selection_sets"], s.mesh, skippedSets);
             readSkeleton(r, sj["skeleton"], s.mesh);
             // The BVH builds (on the pool) while the levels and topology load (off it), then the normals.
@@ -1796,6 +1858,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     }
     doc.selectPart(activePart);
     bridgeResolveIds(doc); // (bridge strips name their curves by list position in the file)
+    tubeSourceResolveIds(doc); // (so do tubes with a kept curve)
     if (const double scale = manifest["unitless_scale"].asNumber(0.0); scale > 0.0 && std::isfinite(scale)) {
         doc.unitlessScale = scale;
         const std::string& format = manifest["unitless_format"].asString();
@@ -1866,6 +1929,45 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         if (r.bytes(f["data"], "attachment", n, bytes)) doc.projectFiles[name] = std::move(bytes);
     }
     r.error.clear();
+    // Each Part's own material (Parts load in order: LoadedPart i is doc.parts[i]): a built-in or loaded Lit Sphere by
+    // name; a custom one the project carries by its pixels, added for the session when this machine lacks it (renamed
+    // when another Lit Sphere here has its name); unknown: the scene's material, as if it had none.
+    // Only a PNG is read (saveProject writes nothing else; an EXR allocates w * h * 16 bytes before any size check), each
+    // attachment is decoded once however many Parts name it, and at most kMaxProjectLitSpheres new ones are added per file
+    // (each up to 1024 x 1024 in memory): the rest use the scene's material.
+    constexpr int kMaxProjectLitSpheres = 16;
+    int addedLitSpheres = 0;
+    std::map<std::string, int> fromFile; // attachment name -> the Lit Sphere it gave (kLitSphereScene when none)
+    for (size_t i = 0; i < parts.size() && i < doc.parts.size(); ++i) {
+        if (!parts[i].ownMaterial) continue;
+        const std::string& name = parts[i].litsphere;
+        int index = name.empty() ? -1 : kLitSphereScene;
+        if (!name.empty()) {
+            if (const auto file = doc.projectFiles.find(parts[i].litsphereFile); file != doc.projectFiles.end()) {
+                const auto seen = fromFile.find(file->first);
+                if (seen != fromFile.end()) {
+                    index = seen->second;
+                } else {
+                    CustomLitSphere m;
+                    std::string err;
+                    if (decodeLitSpherePng(file->second, m, err)) {
+                        index = findLitSphereByHash(m.hash);
+                        if (index < 0 && addedLitSpheres < kMaxProjectLitSpheres) {
+                            m.name = name;
+                            for (int n = 2; findLitSphere(m.name) >= 0; ++n) m.name = name + " " + std::to_string(n);
+                            index = addCustomLitSphere(std::move(m));
+                            ++addedLitSpheres;
+                        }
+                        if (index < 0) index = kLitSphereScene;
+                    }
+                    fromFile[file->first] = index;
+                }
+            }
+            if (index == kLitSphereScene)
+                if (const int found = findLitSphere(name); found >= 0 && isLitSphereListed(found)) index = found;
+        }
+        doc.parts[i].litsphere = index;
+    }
     // Reference images: like attachments, one that can't be read is left out rather than failing the file.
     doc.references.clear();
     for (const Json& j : manifest["references"].items()) {
@@ -1877,6 +1979,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         r.error.clear();
         if (ReferenceImage ref; referenceFromJson(j, embedded ? &bytes : nullptr, ref)) doc.references.push_back(std::move(ref));
     }
+    readGnmHeadSliders(doc, manifest);
     doc.path = path;
     doc.markClean();
     return true;

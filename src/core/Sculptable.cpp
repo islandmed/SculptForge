@@ -1490,7 +1490,9 @@ std::string applySculptableFinish(Document& doc, SculptableResult& res, int scan
     const size_t faces = res.mesh.triangleCount() - res.mesh.quadCount();
     const int levels = subdivLevelCount(res.mesh);
     const uint32_t scanId = doc.parts[size_t(scanIndex)].id;
+    const int litsphere = doc.parts[size_t(scanIndex)].litsphere;
     doc.addPart(std::move(res.mesh), doc.uniquePartName(base), true, scanIndex + 1);
+    doc.activePartInfo().litsphere = litsphere;
     doc.qremeshGuides = res.guides;
     for (int i = 0; i < doc.partCount(); ++i) {
         if (doc.parts[size_t(i)].id != scanId) continue;

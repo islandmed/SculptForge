@@ -57,6 +57,8 @@
 #include "core/QRemesh.h"
 #include "core/ForgeSpheres.h"
 #include "core/CurveBridge.h"
+#include "core/TubeRing.h"
+#include "core/TubeSource.h"
 #include "core/Mannequins.h"
 #include "core/Tube.h"
 #include "core/Scatter.h"
@@ -354,7 +356,7 @@ CommandRegistry::CommandRegistry() {
          "Voxel remesh (like Voxel Remesh): rebuild the sculpt as an even surface, merging overlapping "
          "parts and fixing broken scans or generated models. Gaps under about a voxel close; wider gaps stay open, so run close_holes first (solidify for a flat shell). Sculpt layers are baked in. A painted texture is "
          "kept (new Auto UVs, colour projected from the old surface) unless keep_texture=false. Reports progress and can be cancelled (the scene stays as it was).",
-         {{"resolution", T::Number, "Voxels across the longest side (32-4096). Default 200; higher keeps more detail. "
+         {{"resolution", T::Number, "Voxels across the longest side (4-4096). Default 200; higher keeps more detail. "
                                   "Above 512 it can make tens of millions of triangles; it stops with a message when "
                                   "it would not fit in the free memory.", false},
           {"keep_texture", T::Bool, "Keep a painted texture: Auto UV the result and project the texture onto it. "
@@ -858,6 +860,8 @@ CommandRegistry::CommandRegistry() {
     registerMannequinCommands(*this);        // mannequin_insert, pose_set, ... (Mannequins.cpp)
     registerTubeCommands(*this);             // tube_new, ... (Tube.cpp)
     registerCurveBridgeCommands(*this);      // curve_bridge, ... (CurveBridge.cpp)
+    registerTubeSourceCommands(*this);       // tube_edit_curve, ... (TubeSource.cpp)
+    registerTubeRingCommands(*this);         // tube_ring (TubeRing.cpp)
     registerCurveBrushCommands(*this);       // curve_stroke (CurveBrush.cpp)
     registerScatterCommands(*this);          // scatter (Scatter.cpp)
     registerAgentTools(*this);               // blockout, measure, scene_overview (core/AgentTools.cpp)
@@ -928,6 +932,7 @@ CommandRegistry::CommandRegistry() {
                  // Its alpha for this stroke only: the user's own comes back after.
                  BrushAlpha alpha;
                  if (*detail->alpha) BrushAlpha::builtin(detail->alpha, alpha);
+                 BrushAlpha::finishCreature(alpha, true);
                  std::swap(doc.brushAlpha, alpha);
                  const int dabs = strokePath(doc, nullptr, detail->type, st, err);
                  std::swap(doc.brushAlpha, alpha);
@@ -1180,6 +1185,7 @@ CommandResult CommandRegistry::execute(Document& doc, const std::string& name, c
     if (!r.ok && anyOldValue(args)) // a name value an older version used: try today's; keep the first answer if it fails too
         if (CommandResult again = run(modernizedArgs(args, true)); again.ok) r = std::move(again);
     if (r.ok) bridgeRefresh(doc); // bridge strips follow their curves (core/CurveBridge.h)
+    if (r.ok) tubeSourceRefresh(doc); // tubes follow their kept curve (core/TubeSource.h)
     if (r.ok) tubeRepeatRefresh(doc); // Repeat Parts follow their curve after any command (an undo, a point set, a Part moved)
     if (const std::string notice = doc.takeNotice(); !notice.empty() && r.ok) r.message += ". " + notice;
     return r;

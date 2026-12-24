@@ -6,6 +6,8 @@
 // keeps the colours the same on every machine (no driver colour converter in the path).
 #include "ai/OsVideoEncoder.h"
 
+#include "ai/MfLoad.h"
+
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -48,6 +50,8 @@ public:
 
     bool start(const OsVideoSpec& spec, std::string& error) override {
         spec_ = spec;
+        if (!mediaFoundationPresent()) // (no Media Foundation call before this: the DLLs are delay-loaded)
+            return fail(error, "MP4 needs Windows' Media Feature Pack or ffmpeg (Windows \"N\" editions come without the pack)");
         HRESULT h = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         comInit_ = SUCCEEDED(h); // (S_FALSE: already on; RPC_E_CHANGED_MODE: an STA thread, MF works there too)
         h = MFStartup(MF_VERSION, MFSTARTUP_LITE);
@@ -174,7 +178,7 @@ private:
 } // namespace
 
 bool osVideoEncoderAvailable() {
-    if (osVideoEncoderDisabled()) return false;
+    if (osVideoEncoderDisabled() || !mediaFoundationPresent()) return false;
     static const bool started = [] { // (an "N" edition without the Media Feature Pack has no Media Foundation)
         if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) return false;
         MFShutdown();

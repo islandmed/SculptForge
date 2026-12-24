@@ -65,3 +65,7 @@ preferences/preferences.support/##member_key.prefs  # a text box (the member key
 preferences/preferences.support/Use key  # checks the pasted member key: a one-time step, never a shelf button
 preferences/preferences.tablet/*  # the pressure-curve presets (Soft, Linear, Firm, Fine detail): shortcuts for the curve beside them
 tool/tool.export/Folder  # the Unreal folder, a text box: on a side shelf its field has no room (the label takes the column); no typing there
+tool/tool.remesh/Coarse  # Voxel Remesh Resolution presets: shortcuts for the Resolution slider, which is an entry
+tool/tool.remesh/Medium  # (same)
+tool/tool.remesh/Fine  # (same)
+tool/tool.remesh/Very fine  # (same)

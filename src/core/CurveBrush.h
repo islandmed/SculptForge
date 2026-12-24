@@ -25,8 +25,11 @@
 #include "core/AlphaOptions.h"
 #include "core/Sculpt.h"
 
+#include <glm/glm.hpp>
+
 #include <cstddef>
 #include <string>
+#include <vector>
 
 namespace sf {
 
@@ -44,6 +47,9 @@ inline AlphaOptions followingCurve() {
     return a;
 }
 
+// Push along curve reaches further than a dab by default: a long drag over a thin reach raises a fin a few edges wide.
+inline constexpr float kCurvePushWidth = 4.0f;
+
 struct CurveBrushOptions {
     int curve = -1;          // the Curve or Tube Part (index in doc.parts); not the active Part
     float width = 1.0f;      // dab radius = the curve's radius there times this
@@ -57,6 +63,22 @@ struct CurveBrushOptions {
     uint32_t alphaSeed = 1;  // the random turns' seed
     Symmetry symmetry{false, false, false}; // (a curve with a mirror copy also strokes across X)
     bool reapply = true;     // put back the last stroke from this curve first, when it can
+    // Push along curve: instead of dabs, the surface within `width` of the whole line moves together (no brush,
+    // strength or alpha): `distance` along the surface normal at each place on the curve, or with `screenPlane` by `drag`.
+    bool push = false;
+    float distance = 0.0f;       // scene units, in the active Part's space; negative pushes in
+    bool screenPlane = false;
+    glm::vec3 drag{0.0f};        // the active Part's space
+    float taper = 0.0f;          // 0..1: the push eases to nothing over taper/2 of the length at each end (not on a loop)
+};
+
+// What Push along curve moves: per vertex, the offset for a unit distance (`along`) and the matrix a screen-plane drag
+// goes through (`plane`: its weight, and its mirror image on a mirrored side).
+struct CurvePushField {
+    std::vector<uint32_t> verts;
+    std::vector<glm::vec3> along;
+    std::vector<glm::mat3> plane;
+    glm::vec3 offset(size_t i, const CurveBrushOptions& o) const { return o.screenPlane ? plane[i] * o.drag : along[i] * o.distance; }
 };
 
 struct CurveBrushResult {
@@ -73,6 +95,10 @@ struct CurveBrushResult {
 bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, const CurveBrushOptions& options,
                       CurveBrushResult& result, std::string& error);
 
+// The field of a push along `options.curve` on the active Part as it is now (the live preview works it out once).
+// False with `error` when the curve can't push it (as curveBrushStroke).
+bool curvePushField(Document& doc, const CurveBrushOptions& options, CurvePushField& field, std::string& error);
+
 // Forgets the remembered strokes (a new scene, an open). Also bounded: the last kCurveBrushMemory strokes (an older one
 // of a curve is kept too: after an undo the surface is as it left it, and it is put back next).
 constexpr size_t kCurveBrushMemory = 16;
@@ -86,7 +112,7 @@ bool curveBrushCanReapply(const Document& doc, int curve);
 // False with `message` saying why when there is none, or the surface was changed since.
 bool curveBrushReapply(Document& doc, int curve, bool join, std::string& message);
 
-// curve_stroke, curve_reapply.
+// curve_stroke, curve_push, curve_reapply.
 void registerCurveBrushCommands(CommandRegistry& registry);
 
 } // namespace sf

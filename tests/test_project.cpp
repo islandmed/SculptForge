@@ -7,13 +7,16 @@
 
 #include "core/Commands.h"
 #include "core/Primitives.h"
+#include "core/LitSphere.h"
 #include "core/Project.h"
 #include "core/Texture.h"
 #include "io/Zip.h"
 
+#include <chrono>
 #include <glm/gtc/quaternion.hpp>
 
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <functional>
 
@@ -225,6 +228,163 @@ TEST(project_part_shading) {
     CHECK(!parseShading("phong", s) && s == Shading::Flat);
     CHECK(parseShading("DEFAULT", s) && s == Shading::Default);
     std::filesystem::remove(path);
+}
+
+// Parts that all carry one custom Lit Sphere: the project embeds it once, loads it with one decode.
+static void crowdOfParts(int n) {
+    // Many Parts naming one attachment decode it once; an attachment that is not a PNG (an EXR allocates its whole
+    // float image before any size check) is never decoded: those Parts use the scene's material.
+    CommandRegistry reg;
+    std::string err;
+    using Clock = std::chrono::steady_clock;
+    auto lap = [&](const char* what, Clock::time_point& t) {
+        const auto now = Clock::now();
+        if (n >= 500) std::fprintf(stderr, "  crowd of %d Parts: %-20s %6.2f s\n", n, what, std::chrono::duration<double>(now - t).count());
+        t = now;
+    };
+    Clock::time_point t = Clock::now();
+    Document crowd = makeDoc(makeIcosphere(1));
+    for (int i = 1; i < n; ++i) CHECK(reg.execute(crowd, "part_append", {{"type", std::string("cube")}}).ok);
+    lap("part_append x n", t);
+    CustomLitSphere one;
+    one.name = "Crowd Gold";
+    one.size = 16;
+    one.rgba.assign(16 * 16 * 4, 90);
+    for (size_t k = 3; k < one.rgba.size(); k += 4) one.rgba[k] = 255;
+    one.hash = 0;
+    addCustomLitSphere(one);
+    CHECK(reg.execute(crowd, "part_material", {{"material", std::string("Crowd Gold")}, {"all", true}}).ok);
+    lap("part_material all", t);
+    const std::string crowdPath = tempPath("sf_project_part_material_crowd.sfproj");
+    CHECK(saveProject(crowdPath, crowd, err));
+    lap("saveProject", t);
+    clearCustomLitSpheres();
+    const size_t decodesBefore = litSphereDecodeCount();
+    Document crowdBack;
+    CHECK(loadProject(crowdPath, crowdBack, err));
+    lap("loadProject", t);
+    CHECK(litSphereDecodeCount() - decodesBefore == 1);
+    CHECK(crowdBack.partCount() == n);
+    CHECK(isCustomLitSphere(crowdBack.parts[0].litsphere) && crowdBack.parts[size_t(n - 1)].litsphere == crowdBack.parts[0].litsphere);
+    clearCustomLitSpheres();
+    addCustomLitSphere(one);
+    CHECK(reg.execute(crowd, "part_material", {{"material", std::string("Crowd Gold")}, {"all", true}}).ok);
+    crowd.projectFiles[litsphereAttachmentName("Crowd Gold")] = {0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0, 0, 0, 0, 0}; // an EXR header
+    CHECK(saveProject(crowdPath, crowd, err));
+    clearCustomLitSpheres();
+    const size_t decodesExr = litSphereDecodeCount();
+    Document exrBack;
+    CHECK(loadProject(crowdPath, exrBack, err));
+    CHECK(litSphereDecodeCount() == decodesExr);
+    CHECK(exrBack.parts[0].litsphere == kLitSphereScene && exrBack.parts[size_t(n - 1)].litsphere == kLitSphereScene);
+    clearCustomLitSpheres();
+    std::filesystem::remove(crowdPath);
+}
+
+TEST(project_part_material) {
+    // A Lit Sphere material per Part (part_material): the scene's by default, a built-in by name, Studio, refused names;
+    // copies inherit it; an optional project key, so files without it (and older readers) are unaffected.
+    CommandRegistry reg;
+    Document doc = makeDoc(makeIcosphere(1));
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    CHECK(doc.activePartInfo().litsphere == kLitSphereScene);
+    CHECK(doc.partLitSphere(1, 3) == 3); // follows the scene's
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("Chrome")}}).ok);
+    const int chrome = findLitSphere("Chrome");
+    CHECK(chrome >= 0 && doc.parts[1].litsphere == chrome && doc.partLitSphere(1, 3) == chrome);
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("studio")}, {"index", 0.0}}).ok);
+    CHECK(doc.parts[0].litsphere == -1);
+    CHECK(!reg.execute(doc, "part_material", {{"material", std::string("Nonesuch")}}).ok);
+    CHECK(doc.parts[1].litsphere == chrome);
+    CHECK(reg.execute(doc, "part_duplicate").ok); // the copy keeps it
+    CHECK(doc.partCount() == 3 && doc.activePartInfo().litsphere == chrome);
+    doc.modified = false;
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("scene")}}).ok);
+    CHECK(doc.activePartInfo().litsphere == kLitSphereScene && doc.modified);
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("Bronze")}, {"all", true}}).ok); // every Part at once
+    CHECK(doc.parts[0].litsphere == findLitSphere("Bronze") && doc.parts[1].litsphere == findLitSphere("Bronze"));
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("scene")}, {"all", true}}).ok);
+    CHECK(doc.parts[0].litsphere == kLitSphereScene && doc.parts[1].litsphere == kLitSphereScene);
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("Chrome")}, {"index", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("Red Wax")}}).ok);
+
+    // A custom Lit Sphere a Part uses travels inside the project (the app puts its PNG in projectFiles, as for the scene's)
+    // and comes back by its pixels, added for the session when this machine lacks it.
+    CustomLitSphere custom;
+    custom.name = "Part Gold";
+    custom.size = 16; // (the smallest a Lit Sphere image may be)
+    custom.rgba.assign(16 * 16 * 4, 200);
+    for (size_t i = 0; i < custom.rgba.size(); i += 4) custom.rgba[i] = uint8_t(i), custom.rgba[i + 3] = 255;
+    custom.hash = 0; // (addCustomLitSphere hashes the pixels: the project finds the Lit Sphere again by them)
+    const int gold = addCustomLitSphere(custom);
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("Part Gold")}, {"index", 0.0}}).ok);
+    CHECK(doc.parts[0].litsphere == gold);
+    // (saveProject embeds its PNG itself: nothing in projectFiles here, as a headless or Python save)
+
+    const std::string path = tempPath("sf_project_part_material.sfproj");
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    CHECK(back.partCount() == 3);
+    CHECK(back.parts[0].litsphere == gold && back.parts[1].litsphere == chrome && back.parts[2].litsphere == findLitSphere("Red Wax"));
+    // The same file on a machine without Part Gold: it joins the session's Lit Spheres under its name, from the attachment.
+    clearCustomLitSpheres();
+    CHECK(findLitSphere("Part Gold") < 0);
+    Document other;
+    CHECK(loadProject(path, other, err));
+    CHECK(other.parts[0].litsphere >= 0 && isCustomLitSphere(other.parts[0].litsphere) &&
+          std::string(litsphereName(other.parts[0].litsphere)) == "Part Gold");
+    CHECK(other.parts[1].litsphere == chrome && other.parts[2].litsphere == findLitSphere("Red Wax"));
+    clearCustomLitSpheres();
+    std::filesystem::remove(path);
+
+    // A file whose Parts each carry their own custom Lit Sphere adds at most 16 of them; the rest use the scene's material.
+    Document many = makeDoc(makeIcosphere(1));
+    for (int i = 1; i < 20; ++i) CHECK(reg.execute(many, "part_append", {{"type", std::string("cube")}}).ok);
+    for (int i = 0; i < 20; ++i) {
+        CustomLitSphere c;
+        c.name = "Cap " + std::to_string(i);
+        c.size = 16;
+        c.rgba.assign(16 * 16 * 4, uint8_t(10 + i * 5));
+        for (size_t k = 3; k < c.rgba.size(); k += 4) c.rgba[k] = 255;
+        c.hash = 0;
+        const int idx = addCustomLitSphere(c);
+        CHECK(reg.execute(many, "part_material", {{"material", c.name}, {"index", double(i)}}).ok && many.parts[size_t(i)].litsphere == idx);
+    }
+    const std::string manyPath = tempPath("sf_project_part_material_many.sfproj");
+    CHECK(saveProject(manyPath, many, err));
+    clearCustomLitSpheres();
+    Document manyBack;
+    CHECK(loadProject(manyPath, manyBack, err));
+    int own = 0;
+    for (int i = 0; i < 20; ++i) own += manyBack.parts[size_t(i)].litsphere != kLitSphereScene ? 1 : 0;
+    CHECK(own == 16 && manyBack.parts[19].litsphere == kLitSphereScene);
+    clearCustomLitSpheres();
+    std::filesystem::remove(manyPath);
+
+    crowdOfParts(100);
+
+    // The scene's own attachment is read by the same helper (PanelProject.cpp): PNG only, an EXR header is not decoded.
+    const std::vector<uint8_t> exrHeader = {0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0, 0, 0, 0, 0};
+    CustomLitSphere one;
+    one.name = "Scene Gold";
+    one.size = 16;
+    one.rgba.assign(16 * 16 * 4, 90);
+    for (size_t k = 3; k < one.rgba.size(); k += 4) one.rgba[k] = 255;
+    one.hash = 0;
+    CustomLitSphere refused;
+    const size_t decodesPng = litSphereDecodeCount();
+    CHECK(!decodeLitSpherePng(exrHeader, refused, err) && litSphereDecodeCount() == decodesPng);
+    std::vector<uint8_t> png;
+    addCustomLitSphere(one);
+    CHECK(encodeLitSpherePng(findLitSphere("Scene Gold"), png) && isPngBytes(png.data(), png.size()));
+    CHECK(decodeLitSpherePng(png, refused, err) && litSphereDecodeCount() == decodesPng + 1);
+    clearCustomLitSpheres();
+}
+
+TEST(nightly_project_part_material_crowd) {
+    crowdOfParts(1000); // phase times on stderr: the unit test runs 100 (macOS ran 1000 over its 150 s budget)
 }
 
 TEST(project_attachments) {

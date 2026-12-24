@@ -8,7 +8,7 @@
   tools/ci/verdict.py merge OUT PLAN_DIR SHARD_DIR...   (also the iwyu job's and the store job's folders)
       the verdict of a sharded run: PLAN_DIR is the build job's folder (plan.json, and result.json when the build stage
       already ended the run), each SHARD_DIR a test job's (shard.json, ctest.log, failed.txt, output.txt, times.tsv);
-      writes OUT/{result.json,summary.md,output.txt,failed.txt,times.tsv,ui-fails/}. A shard that left nothing writes
+      writes OUT/{result.json,summary.md,output.txt,failed.txt,times.tsv,ui-fails/} (+ ui-shots/, shots.txt: SF_T0_SHOTS). A shard that left nothing writes
       no result at all (the caller reruns the failed jobs once, as for any runner that died).
   tools/ci/verdict.py ccache OUT HITS MISSES CACHE_KIB CLEANUPS MAXSIZE
       writes OUT/extra.json: the compiler cache's hit rate, size and cleanups (evictions) of this build
@@ -45,7 +45,7 @@ def finish(out, result, stage, regex, build_s, test_s, total_s, base, failed, ti
     r["full"] = full is True  # (never from a file)
     json.dump(r, open(f"{out}/result.json", "w"), indent=1)
     # (a push-tier green is the per-push smoke, never the READY verdict: its title says so; a notes-tier green says what it did not run)
-    lines = [f"## T0 {result}" + ("" if result == "green" else f" ({stage})") + (" (push tier: not a READY verdict)" if tier == "push" else " (filter tier: a targeted test run, not a READY verdict)" if tier == "filter" else "")
+    lines = [f"## T0 {result}" + ("" if result == "green" else f" ({stage})") + (" (push tier: not a READY verdict)" if tier == "push" else " (filter tier: a targeted test run, not a READY verdict)" if tier == "filter" else " (guide tier: the guide build and its tests: a READY basis only for a guide-only delta)" if tier == "guide" else "")
              + (" (notes tier: no build, no tests)" if tier == "notes" else ""), "",
              f"- commit `{r['sha'][:8]}`, base `{base[:8]}`; build {build_s} s, tests {test_s} s, {total_s} s in all",
              f"- tests: `{regex or 'none'}`" + (f", {tests_run} run in {shards} runner(s)" if tests_run else "")]
@@ -132,6 +132,7 @@ def merge(out, plan_dir, shard_dirs):
               f"{' or the store job' if plan.get('store') and st is None else ''}: no verdict")
         return 0
     failed, notes, out_txt, failed_txt, times, rows, ran = [], [], [], [], [], [], 0
+    shots = []
     ui = f"{out}/ui-fails"
     for k in range(n):
         d, s = shards[k]
@@ -150,6 +151,12 @@ def merge(out, plan_dir, shard_dirs):
             os.makedirs(ui, exist_ok=True)
             for f in os.listdir(f"{d}/ui-fails"):
                 shutil.copy(f"{d}/ui-fails/{f}", f"{ui}/s{k}-{f}")
+        if os.path.isfile(f"{d}/shots.txt"):  # (SF_T0_SHOTS=1, a filter run: the tests' pictures, tools/ci/t0.sh)
+            shots.append(read_text(f"{d}/shots.txt").strip())
+            if os.path.isdir(f"{d}/ui-shots"):
+                shutil.copytree(f"{d}/ui-shots", f"{out}/ui-shots", dirs_exist_ok=True)
+    if shots:
+        open(f"{out}/shots.txt", "w").write("\n".join(shots) + "\n")
     stage = "test"
     if iw is not None and iw.get("result") != "green":
         failed.insert(0, "iwyu_lite")
@@ -199,7 +206,13 @@ def self_test():
         assert r["result"] == "red" and r["failed"] == ["t9"] and r["tests_run"] == 6 and r["test_s"] == 11 and r["shards"] == 2, r
         assert "== shard 1" in open(f"{o}/output.txt").read() and "t1" in open(f"{o}/summary.md").read()
         json.dump({"shard": 1, "result": "green", "failed": [], "ran": 3, "tests": 3, "test_s": 9}, open(f"{d}/s1/shard.json", "w"))
+        assert not os.path.exists(f"{o}/shots.txt")
+        for k in (0, 1):  # (SF_T0_SHOTS: both jobs' pictures, a folder they share too)
+            os.makedirs(f"{d}/s{k}/ui-shots/both")
+            open(f"{d}/s{k}/ui-shots/both/{k}.png", "w").close()
+            open(f"{d}/s{k}/shots.txt", "w").write(f"job {k}: 1 pictures\n")
         merge(o, pl, [f"{d}/s0", f"{d}/s1"])
+        assert sorted(os.listdir(f"{o}/ui-shots/both")) == ["0.png", "1.png"] and read_text(f"{o}/shots.txt").count("job") == 2
         r = json.load(open(f"{o}/result.json"))
         assert r["result"] == "green" and r["total_s"] >= 90 and r["full"] is False, r  # (the plan did not say full)
         assert r["wall_min"] >= 1.5 and "jobs" not in r, r  # (a plan without a jobs count says none)
