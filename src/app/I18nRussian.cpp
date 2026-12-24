@@ -6719,7 +6719,7 @@ constexpr Entry kRussian[] = {
     {"How many degrees each copy is turned about the curve more than the one before: positive is clockwise looking along the curve, negative the other way. 90 makes chain links alternate.",
      "На сколько градусов каждая копия повёрнута вокруг кривой больше предыдущей: положительное значение: по часовой стрелке, если смотреть вдоль кривой, отрицательное: в обратную сторону. 90 чередует звенья цепи."},
     {"How many strands: a rope takes up to eight, a woven braid two or three. One round strand is a spring; Spread opens it up.",
-     "Число прядей: у каната до восьми, у плетёной косы две или три. Одна круглая прядь — это пружина; Spread раздвигает её."},
+     "Число прядей: у каната до восьми, у плетёной косы две или три. Одна круглая прядь образует пружину; Spread раздвигает её."},
     {"Part to repeat",
      "Повторяемая Часть"},
     {"Pick a Part...",
