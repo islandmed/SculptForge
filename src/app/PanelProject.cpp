@@ -151,6 +151,11 @@ void App::initProject() {
             if (p.isString()) recentFiles_.push_back(p.asString());
         autosaveMinutes_ = std::clamp(int(prefs["autosave_minutes"].asNumber(autosaveMinutes_)), 0, 120);
         if (prefs["startup_project"].isString()) startupProject_ = prefs["startup_project"].asString().substr(0, 1024);
+        // Our own copy is kept by name alone: the settings folder moves (an iPad update, a USB stick's drive letter).
+        const std::string own = std::string("startup") + kProjectExtension;
+        if (startupProject_ == own || (startupProject_.size() > own.size() && !fileExists(startupProject_) &&
+                                       (startupProject_.ends_with("/" + own) || startupProject_.ends_with("\\" + own)) && fileExists(prefDir_ + own)))
+            startupProject_ = prefDir_ + own;
         // Updated since the last start (a new install has no prefs yet and gets the Library instead).
         const std::string lastSeen = prefs["last_seen_version"].isString() ? prefs["last_seen_version"].asString() : "";
         showWhatsNew_ = lastSeen != SCULPTFORGE_VERSION;
@@ -376,7 +381,8 @@ void App::saveProjectPrefs() {
     for (const auto& p : recentFiles_) recent.push(p);
     prefs.set("recent_files", std::move(recent));
     prefs.set("autosave_minutes", autosaveMinutes_);
-    if (!startupProject_.empty()) prefs.set("startup_project", startupProject_);
+    if (!startupProject_.empty())
+        prefs.set("startup_project", startupProject_ == prefDir_ + "startup" + kProjectExtension ? std::string("startup") + kProjectExtension : startupProject_);
     if (startInputStyle_ >= 0) prefs.set("input_style", startInputStyle_);
     prefs.set("last_seen_version", std::string(SCULPTFORGE_VERSION));
     prefs.set("check_updates", checkUpdates_);
@@ -687,8 +693,18 @@ void App::chooseStartupProject() {
     sf::dialogs::openFile(onProjectChosen, &dialogRequests_[int(FileAction::StartupProject)], window_, kFilters, 2, nullptr, false);
 }
 
+// A save that must not run while strokes are being placed: the whole step waits for them, as Ctrl+S does (saveProjectTo).
+void App::holdSaveStep(const char* step) {
+    if (!saveQueued() && !runningQueue_) saveQueuedNs_ = SDL_GetTicksNS();
+    drainQueue_.emplace_back(step, Args{});
+    status_ = drainStatus();
+    lastCommandOk_ = true;
+}
+
 // A copy of the scene as it is now, in the settings folder; the open project keeps its name and its unsaved mark.
 void App::saveAsStartupProject() {
+    if (strokesWaiting()) return holdSaveStep(kHeldStartup);
+    if (!settleStrokes()) return; // (a stroke with the pen still down ends first: the mesh is never read while it moves)
     if (prefDir_.empty()) {
         status_ = "The startup project needs the settings folder, and there is none on this computer";
         return;
@@ -701,26 +717,50 @@ void App::saveAsStartupProject() {
         return;
     }
     startupProject_ = path;
+    clearStartupMarker();
     saveProjectPrefs();
     status_ = "Saved as your startup project: it opens at each start";
+}
+
+std::string App::startupMarkerPath() const { return prefDir_.empty() ? std::string() : prefDir_ + "startup.opening"; }
+
+void App::clearStartupMarker() {
+    startupMarkerFrames_ = 0;
+    std::error_code ec;
+    if (!prefDir_.empty()) std::filesystem::remove(fsPath(startupMarkerPath()), ec);
 }
 
 // At the start, before anything the person asked for (a file named on the command line, a crash's Welcome back) is in front.
 void App::openStartupProject() {
     if (startupProject_.empty() || !interactive() || recoveryHeld_ || offerRestore_ || restoreQuietly_) return;
+    if (!prefDir_.empty() && fileExists(startupMarkerPath())) {
+        status_ = "SculptForge stopped while the startup project " + fileNameUtf8(startupProject_) +
+                  " was opening: starting with a sphere. Preferences > Files opens it.";
+        return;
+    }
+    openStartupCopy();
+}
+
+void App::openStartupCopy() {
+    if (startupProject_.empty()) return;
     const std::string path = startupProject_;
     if (!isProjectPath(path) || !fileExists(path)) {
         status_ = "The startup project " + fileNameUtf8(path) + " isn't there: starting with a sphere. Preferences > Files changes it.";
         return;
     }
+    if (!prefDir_.empty()) std::ofstream(fsPath(startupMarkerPath()), std::ios::binary | std::ios::trunc) << "opening\n";
+    const std::vector<std::string> recent = recentFiles_;
     lastCommandOk_ = false;
     runCommand("open_project", {{"path", path}});
     if (!lastCommandOk_) {
+        clearStartupMarker(); // (it failed with a message: nothing stopped)
         status_ = "The startup project " + fileNameUtf8(path) + " couldn't be opened: starting with a sphere. Preferences > Files changes it.";
         return;
     }
+    startupMarkerFrames_ = 10;
     doc_.path.clear(); // an untitled copy: Save asks for a name, the startup file stays as it is
-    recentFiles_.erase(std::remove(recentFiles_.begin(), recentFiles_.end(), path), recentFiles_.end());
+    recentFiles_ = recent; // (opening it at a start doesn't move or drop an entry)
+    saveProjectPrefs();
     status_ = "Started from your startup project " + fileNameUtf8(path) + ". Save asks for a name.";
 }
 
@@ -736,6 +776,12 @@ void App::drawFilesPrefs() {
             ImGui::PopStyleColor();
         }
     }
+    if (!startupProject_.empty() && !startupMarkerFrames_ && !prefDir_.empty() && fileExists(startupMarkerPath())) {
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+        ImGui::TextWrapped("%s", tr("SculptForge stopped while this project was opening, so it is not opened at start. Open it here to try again."));
+        ImGui::PopStyleColor();
+        ui::ActionButton(*this, "file.startup_open", ImVec2(-1, 0));
+    }
     ui::ActionButton(*this, "file.startup_choose", ImVec2(-1, 0));
     ui::ActionButton(*this, "file.startup_save_current", ImVec2(-1, 0));
     ui::ActionButton(*this, "file.startup_clear", ImVec2(-1, 0));
@@ -748,17 +794,25 @@ void App::drawFilesPrefs() {
 // One click: the project goes to the next free name beside it (core/Project.h nextVersionPath). The earlier file stays as it was
 // last saved; an untitled scene has no name to count from, so it asks for one as Save As does.
 void App::saveVersionUp() {
+    if (strokesWaiting()) return holdSaveStep(kHeldVersionUp); // (the name is picked when it runs: a second press gets the next one)
+    if (!settleStrokes()) return;
     if (!isProjectPath(doc_.path)) {
         saveProjectAs(true);
         return;
     }
-    const std::string next = nextVersionPath(doc_.path, fileExists);
-    if (next.empty()) {
-        status_ = "Save Version Up found no free name beside " + utf8(fsPath(doc_.path).filename()) + ". Use Save As.";
-        return;
+    for (int tries = 0; tries < 8; ++tries) {
+        const std::string next = nextVersionPath(doc_.path, fileExists);
+        if (next.empty()) {
+            status_ = "Save Version Up found no free name beside " + utf8(fsPath(doc_.path).filename()) + ". Use Save As.";
+            return;
+        }
+        saveProjectTo(next, /*newFile*/ true);
+        if (lastCommandOk_) {
+            status_ = "Saved as " + utf8(fsPath(next).filename()) + ". The earlier version is as you last saved it.";
+            return;
+        }
+        if (!fileExists(next)) return; // (not a name somebody else just took: the reason is in the status line)
     }
-    saveProjectTo(next);
-    if (lastCommandOk_) status_ = "Saved as " + utf8(fsPath(next).filename()) + ". The earlier version is as you last saved it.";
 }
 
 void App::saveVisiblePartsAs() {
@@ -768,7 +822,7 @@ void App::saveVisiblePartsAs() {
                            suggestion.empty() ? nullptr : suggestion.c_str());
 }
 
-void App::saveProjectTo(const std::string& path) {
+void App::saveProjectTo(const std::string& path, bool newFile) {
     if (path.empty()) { // dialog cancelled
         continueAfterSave_ = false;
         discardAction_ = nullptr;
@@ -776,12 +830,14 @@ void App::saveProjectTo(const std::string& path) {
     }
     if (strokesWaiting()) { // by button, menu, key or dialog alike: the window goes on, the file is written once the strokes are in
         if (!saveQueued() && !runningQueue_) saveQueuedNs_ = SDL_GetTicksNS();
-        drainQueue_.emplace_back(kHeldSave, Args{{"path", path}});
+        drainQueue_.emplace_back(kHeldSave, Args{{"path", path}}); // (newFile is never asked for while strokes wait: saveVersionUp)
         status_ = drainStatus();
         lastCommandOk_ = true;
         return;
     }
-    runCommand("save_project", {{"path", path}});
+    Args args{{"path", path}};
+    if (newFile) args.emplace("new_file", true);
+    runCommand("save_project", args);
     if (!lastCommandOk_ && isRecoveryCopy(path)) { // one of the recovery copies was picked: ask for another name
         saveProjectAs(true);
         return;
@@ -1328,6 +1384,7 @@ void App::drawProjectPopups() {
         showWhatsNew(whatsNewSince_);
         showWhatsNew_ = false;
     }
+    if (startupMarkerFrames_ > 0 && --startupMarkerFrames_ == 0) clearStartupMarker(); // (frames drawn: it opened)
     drawUpdateBanner();
     drawRecoveryCard(center);
     drawSaveNameSheet();

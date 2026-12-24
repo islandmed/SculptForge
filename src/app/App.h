@@ -3053,7 +3053,7 @@ private:
     void tickProject(float dt);
     void pollInstanceRequest(float dt); // a second launch asked this copy to come to the front (PanelProject.cpp)
     void saveProjectAs(bool forceDialog); // Ctrl+S (dialog only when needed) / Ctrl+Shift+S
-    void saveProjectTo(const std::string& path);
+    void saveProjectTo(const std::string& path, bool newFile = false); // newFile: never over a file that is there
     // The startup project (Preferences > Files, PanelProject.cpp): opened at each start as an untitled copy (Save asks a name,
     // so the file itself is never written over). A missing or unreadable file falls back to the normal start with a status line.
     std::string startupProject_;
@@ -3061,6 +3061,12 @@ private:
     void chooseStartupProject();
     void saveAsStartupProject();
     void openStartupProject();
+    void openStartupCopy(); // the startup project opened as an untitled copy, with the marker below around it
+    // startup.opening in the settings folder: there while the startup project opens, removed a few frames later. Found at a
+    // start, the app stopped in between: it starts with a sphere until the project is opened on purpose or changed.
+    std::string startupMarkerPath() const;
+    void clearStartupMarker();
+    int startupMarkerFrames_ = 0; // frames left until the marker goes
     void saveVersionUp(); // File > Save Version Up (Ctrl+Alt+Shift+S): Dragon_v002.sfproj, _v003 ...: a new file each time, never an old one
     void saveVisiblePartsAs(); // File > Save Visible Parts As...: a copy with only the visible Parts
     void storeProjectSettings(); // camera, render, brush and symmetry -> doc_.projectSettings
@@ -4538,6 +4544,9 @@ private:
     bool holdingPointer_ = false;
     bool drainNextFrame_ = false; // the stroke ended: the queue runs next frame (a stroke's end and a press are both long)
     static constexpr const char* kHeldPress = "(stroke)";
+    static constexpr const char* kHeldVersionUp = "(save version up)"; // the same: the name is picked when it runs
+    static constexpr const char* kHeldStartup = "(save startup)";     // "Save current as startup project", waiting too
+    void holdSaveStep(const char* step);
     static constexpr const char* kHeldSave = "(save)"; // a Save (its path) waiting in drainQueue_: saveProjectTo runs it whole, after the strokes
     void replayHeldPointer();
     bool strokeDraining() const;

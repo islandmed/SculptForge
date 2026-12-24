@@ -1001,3 +1001,20 @@ TEST(project_part_frame_reader_takes_only_a_sane_frame) {
         for (int j = 0; j < 3; ++j) CHECK(std::abs(gram[i][j] - (i == j ? 1.0f : 0.0f)) < 1e-6f);
     CHECK(glm::determinant(noisy.axes) > 0.99999f);
 }
+
+TEST_CASE(project_save_new_file_never_writes_over) {
+    const std::string path = (std::filesystem::temp_directory_path() / "sf_new_file_test.sfproj").string();
+    std::filesystem::remove(path);
+    CommandRegistry registry;
+    registerProjectCommands(registry);
+    Document doc;
+    doc.mesh = makeSphere(2);
+    CHECK(registry.run("save_project", doc, {{"path", path}, {"new_file", true}}).ok);
+    const auto size = std::filesystem::file_size(path);
+    CHECK(size > 0);
+    doc.mesh = makeSphere(3);
+    const CommandResult again = registry.run("save_project", doc, {{"path", path}, {"new_file", true}});
+    CHECK(!again.ok);
+    CHECK(std::filesystem::file_size(path) == size);
+    std::filesystem::remove(path);
+}

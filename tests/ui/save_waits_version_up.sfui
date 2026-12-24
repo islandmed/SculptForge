@@ -1,0 +1,61 @@
+# cold
+# Save Version Up and "Save current as startup project" while a stroke is still being placed wait for it, as Ctrl+S does: two
+# presses give two files, each with the stroke in it, and Esc leaves none. (SF_DAB_DELAY_MS slows the stroke thread, CMakeLists.txt.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+expect_value background_dabs == 1
+camera 0 0
+key f
+wait_idle 30
+brush_size 40
+delete_file sf_ui_vw_v002.sfproj
+delete_file sf_ui_vw_v003.sfproj
+delete_file sf_ui_vw_v004.sfproj
+run save_project path=sf_ui_vw.sfproj
+
+snapshot
+stroke 0.25 0.30 0.35 0.45 0.4 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+key ctrl+alt+shift+s
+key ctrl+alt+shift+s
+expect_status Finishing stroke
+wait_value strokes_waiting == 0 30
+wait_idle 30
+expect_status Saved as sf_ui_vw_v003.sfproj
+expect_value unsaved == 0
+expect_value moved > 100
+snapshot
+run open_project path=sf_ui_vw_v002.sfproj
+wait_idle 30
+expect_value moved == 0
+run open_project path=sf_ui_vw_v003.sfproj
+wait_idle 30
+expect_value moved == 0
+
+# Esc: nothing is written and nothing says it was
+stroke 0.60 0.55 0.75 0.70 0.3 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+key ctrl+alt+shift+s
+key escape
+expect_status Not saved: cancelled
+wait_value strokes_waiting == 0 30
+wait_idle 30
+expect_value unsaved == 1
+run_fails open_project path=sf_ui_vw_v004.sfproj
+
+# the startup copy waits too
+stroke 0.35 0.60 0.45 0.70 0.3 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+action file.startup_save_current
+expect_status Finishing stroke
+wait_value strokes_waiting == 0 30
+wait_idle 30
+expect_status Saved as your startup project
+action file.startup_clear

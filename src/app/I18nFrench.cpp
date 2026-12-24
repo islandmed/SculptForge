@@ -1677,6 +1677,10 @@ constexpr Entry kFrench[] = {
     {"Sculpting from an earlier step starts a branch;\nthe later steps stay as a lane above.",
      "Sculpter depuis une étape antérieure crée une branche;\nles étapes ultérieures restent sous "
      "forme de piste au-dessus."},
+    {"Open startup project now", "Ouvrir le projet de démarrage maintenant"},
+    {"Open the startup project again as an untitled copy, for one that was not opened at start. Preferences > Files.", "Rouvre le projet de démarrage en copie sans titre, s'il n'a pas été ouvert au lancement. Préférences > Fichiers."},
+    {"SculptForge stopped while this project was opening, so it is not opened at start. Open it here to try again.", "SculptForge s'est arrêté pendant l'ouverture de ce projet, il n'est donc plus ouvert au démarrage. Ouvrez-le ici pour réessayer."},
+    {"The history of the active Part (%zu steps up to the cursor) played in the current view.", "L'historique de la Partie active (%zu étapes jusqu'au curseur) lu dans la vue actuelle."},
     {"The history of the active Part (%zu steps up to the cursor) played as a turntable.",
      "L'historique de la Pièce active (%zu étapes jusqu'au curseur) lu comme un plateau tournant."},
     {"Length", "Durée"},

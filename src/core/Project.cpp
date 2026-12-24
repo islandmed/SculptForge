@@ -2050,7 +2050,8 @@ void registerProjectCommands(CommandRegistry& registry) {
     registry.add({"save_project",
                   "Save everything (mesh, mask, vertex paint, face groups, visibility, UVs, sculpt layers, splats, brushes "
                   "and view settings) as a SculptForge project (.sfproj).",
-                  {{"path", T::String, "Output .sfproj path (UTF-8). Defaults to the current project path.", false}},
+                  {{"path", T::String, "Output .sfproj path (UTF-8). Defaults to the current project path.", false},
+                   {"new_file", T::Bool, "Never write over a file: fails when something is already at the path (default false).", false}},
                   [](Document& doc, const Args& a) -> CommandResult {
                       std::string path = argString(a, "path", isProjectPath(doc.path) ? doc.path : std::string());
                       if (path.empty()) return {false, "No path given"};
@@ -2060,7 +2061,15 @@ void registerProjectCommands(CommandRegistry& registry) {
                       if (isRecoveryCopy(path)) return {false, recoveryCopyRefusal(path)};
                       std::string err;
                       subdivCommit(doc.mesh); // fold pending edits into the levels, so they're written once
-                      if (!saveProject(path, doc, err)) return {false, err};
+                      const bool newFile = argBool(a, "new_file", false);
+                      std::error_code ec;
+                      if (newFile && !claimNewFile(fsPath(path))) // (the empty file holds the name until the save replaces it)
+                          return {false, std::filesystem::exists(fsPath(path), ec) ? fileNameUtf8(path) + " is already there: not written over"
+                                                                                  : "Not saved: can't write " + path};
+                      if (!saveProject(path, doc, err)) {
+                          if (newFile && std::filesystem::file_size(fsPath(path), ec) == 0 && !ec) std::filesystem::remove(fsPath(path), ec);
+                          return {false, err};
+                      }
                       doc.path = path;
                       doc.markClean();
                       // The Sculpt Timeline's history beside it (<name>.sfhist), when the app asks for it.

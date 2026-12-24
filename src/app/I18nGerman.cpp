@@ -1667,6 +1667,10 @@ constexpr Entry kGerman[] = {
     {"Sculpting from an earlier step starts a branch;\nthe later steps stay as a lane above.",
      "Das Modellieren ab einem früheren Schritt startet einen Zweig;\ndie späteren Schritte bleiben "
      "als Spur darüber erhalten."},
+    {"Open startup project now", "Startprojekt jetzt öffnen"},
+    {"Open the startup project again as an untitled copy, for one that was not opened at start. Preferences > Files.", "Öffnet das Startprojekt erneut als unbenannte Kopie, wenn es beim Start nicht geöffnet wurde. Einstellungen > Dateien."},
+    {"SculptForge stopped while this project was opening, so it is not opened at start. Open it here to try again.", "SculptForge wurde beendet, während dieses Projekt geöffnet wurde. Darum wird es beim Start nicht mehr geöffnet. Öffne es hier, um es erneut zu versuchen."},
+    {"The history of the active Part (%zu steps up to the cursor) played in the current view.", "Der Verlauf des aktiven Teils (%zu Schritte bis zum Cursor), in der aktuellen Ansicht abgespielt."},
     {"The history of the active Part (%zu steps up to the cursor) played as a turntable.",
      "Der Verlauf des aktiven Teils (%zu Schritte bis zum Cursor), abgespielt als Drehteller."},
     {"Length", "Länge"},

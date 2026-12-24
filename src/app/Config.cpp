@@ -1125,7 +1125,10 @@ void App::initActions() {
         nullptr, nullptr, nullptr,
         "Keep a copy of the scene you have now in the settings folder and open it at each start. Your open project stays as it "
         "is. Preferences > Files.");
-    add("file.startup_clear", "Clear startup project", "File", nullptr, [this] { startupProject_.clear(); saveProjectPrefs(); status_ = "Startup project cleared: SculptForge starts with a sphere again"; },
+    add("file.startup_open", "Open startup project now", "File", nullptr, [this] { confirmDiscard([this] { openStartupCopy(); }); },
+        nullptr, nullptr, nullptr, [this] { return !startupProject_.empty(); },
+        "Open the startup project again as an untitled copy, for one that was not opened at start. Preferences > Files.");
+    add("file.startup_clear", "Clear startup project", "File", nullptr, [this] { startupProject_.clear(); clearStartupMarker(); saveProjectPrefs(); status_ = "Startup project cleared: SculptForge starts with a sphere again"; },
         nullptr, nullptr, nullptr, [this] { return !startupProject_.empty(); },
         "Go back to the normal start (a sphere). The startup project's file is not deleted. Preferences > Files.");
     add("file.recover_ai_replaced", "Recover AI-replaced scene", "File", nullptr, [this] { recoverAiReplaced(); }, nullptr,

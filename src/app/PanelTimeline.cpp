@@ -658,7 +658,9 @@ void App::drawTimelineUi() {
         s.timelapseDialog = false;
     }
     if (ImGui::BeginPopupModal(tr("Export timelapse###timelapse.export"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextWrapped(tr("The history of the active Part (%zu steps up to the cursor) played as a turntable."), t->cursor());
+        ImGui::TextWrapped(s.timelapseCamera == 1 ? tr("The history of the active Part (%zu steps up to the cursor) played in the current view.")
+                                                  : tr("The history of the active Part (%zu steps up to the cursor) played as a turntable."),
+                           t->cursor());
         ImGui::RadioButton("1080p", &s.timelapseRes, 0);
         ImGui::SameLine();
         ImGui::RadioButton("4K", &s.timelapseRes, 1);

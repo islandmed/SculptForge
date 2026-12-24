@@ -56,6 +56,8 @@ sphere (a base scene with your lights, Parts and brushes, say).
 - **Choose startup project...** picks a project file. **Save current as startup project** keeps a copy of the scene you
   have now (the open project keeps its own name and file).
 - **Clear startup project** goes back to the sphere; the file itself is not deleted.
+- If SculptForge stops while the startup project is opening, the next start shows a sphere instead and says so;
+  **Open startup project now** (same place) tries it again.
 - It opens as an untitled copy, so **Save** asks for a name and the startup file is never written over.
 - If the file has been moved or deleted, SculptForge starts normally and the status line says so. A file named on the
   command line, or a *Welcome back* after a crash, comes first.

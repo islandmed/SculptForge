@@ -4737,7 +4737,7 @@ void App::processPendingFiles() {
         case FileAction::ForgeNotesCompare: forgeNotes_.comparePath = f.path; break;
         case FileAction::ForgeNotesLogo: forgeNotes_.logoPath = f.path; break;
         case FileAction::StartupProject:
-            if (!f.path.empty()) startupProject_ = f.path, saveProjectPrefs(), status_ = "Startup project: " + fileNameUtf8(f.path);
+            if (!f.path.empty()) startupProject_ = f.path, clearStartupMarker(), saveProjectPrefs(), status_ = "Startup project: " + fileNameUtf8(f.path);
             break;
         case FileAction::Count: break;
         }

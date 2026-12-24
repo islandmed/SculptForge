@@ -9,7 +9,32 @@
 
 namespace fs = std::filesystem;
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <share.h>
+#include <sys/stat.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 namespace sf {
+
+bool claimNewFile(const std::filesystem::path& path) {
+#ifdef _WIN32
+    int fd = -1;
+    if (_wsopen_s(&fd, path.c_str(), _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _SH_DENYNO, _S_IREAD | _S_IWRITE) != 0 || fd < 0)
+        return false;
+    _close(fd);
+#else
+    const int fd = ::open(path.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0666);
+    if (fd < 0) return false;
+    ::close(fd);
+#endif
+    return true;
+}
+
 
 namespace {
 std::string utf8Name(const fs::path& p) {

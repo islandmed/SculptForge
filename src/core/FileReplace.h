@@ -13,6 +13,10 @@
 
 namespace sf {
 
+// Creates `path` as an empty file, only if nothing is there (one step for the system, so two programs can't both get it).
+// False when something is there or it can't be made.
+bool claimNewFile(const std::filesystem::path& path);
+
 // Replaces `target` with `temp` (which is removed on success). On failure `temp` is removed too and `error` says why.
 bool replaceFile(const std::filesystem::path& temp, const std::filesystem::path& target, std::string& error);
 

@@ -255,6 +255,8 @@ void App::runDrainQueue() {
     for (const auto& [name, args] : queued) {
         if (name == kHeldPress) replayHeldPointer();
         else if (name == kHeldSave) saveProjectTo(argString(args, "path")); // (waits once more when the press before it began a stroke)
+        else if (name == kHeldVersionUp) saveVersionUp();
+        else if (name == kHeldStartup) saveAsStartupProject();
         else runCommand(name, args);
     }
     // Not from inside the loop: a stroke drawn after that Save is further down the list, and would be lost with the app or land on
@@ -264,7 +266,7 @@ void App::runDrainQueue() {
 }
 
 bool App::saveQueued() const {
-    return std::any_of(drainQueue_.begin(), drainQueue_.end(), [](const auto& q) { return q.first == kHeldSave; });
+    return std::any_of(drainQueue_.begin(), drainQueue_.end(), [](const auto& q) { return q.first == kHeldSave || q.first == kHeldVersionUp || q.first == kHeldStartup; });
 }
 
 bool App::unsaved() const { return doc_.dirty() || doc_.sculptor.strokeActive() || strokesWaiting(); }
@@ -338,7 +340,7 @@ void App::replayHeldPointer() {
 
 std::string App::drainStatus() const {
     std::string s = "Finishing stroke: ";
-    for (size_t i = 0; i < drainQueue_.size(); ++i) s += (i ? ", " : "") + (drainQueue_[i].first == kHeldPress ? std::string("next stroke") : drainQueue_[i].first == kHeldSave ? std::string("save") : drainQueue_[i].first);
+    for (size_t i = 0; i < drainQueue_.size(); ++i) s += (i ? ", " : "") + (drainQueue_[i].first == kHeldPress ? std::string("next stroke") : drainQueue_[i].first == kHeldSave || drainQueue_[i].first == kHeldVersionUp || drainQueue_[i].first == kHeldStartup ? std::string("save") : drainQueue_[i].first);
     return s + " queued (Esc cancels)";
 }
 

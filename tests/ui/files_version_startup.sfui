@@ -22,6 +22,21 @@ action file.startup_save_current
 expect_status Saved as your startup project
 expect "Clear startup project"
 shot prefs-files
+# A start that opens it, and one the app does not live through: the next start leaves it alone until it is opened on purpose.
+startup_project start
+expect_status Started from your startup project
+wait 1.0
+startup_project crash
+expect_status Started from your startup project
+startup_project start
+expect_status SculptForge stopped while the startup project
+expect "Open startup project now"
+shot prefs-files-stopped
+click "Open startup project now"
+wait_idle 30
+expect_status Started from your startup project
+wait 1.0
+expect_not "Open startup project now"
 action file.startup_clear
 expect_status Startup project cleared
 expect_text None: SculptForge starts with a sphere.
