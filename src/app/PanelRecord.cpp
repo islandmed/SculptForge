@@ -213,6 +213,8 @@ void App::stopRecording(bool takeLast) {
     }
     ui.saved = ui.recorder.stop(seconds, error);
     ui.frames = ui.recorder.framesQueued();
+    SDL_Log("Record video: %ld frames, %ld held from the one before; encoder thread ms median %.2f p95 %.2f", ui.frames,
+            ui.recorder.framesHeld(), double(ui.recorder.workMs(0.5)), double(ui.recorder.workMs(0.95)));
     ui.stopList = nullptr;
     status_ = ui.saved ? std::string(tr("Video saved: ")) + ui.recorder.path() : error;
     SDL_Log("%s", status_.c_str());

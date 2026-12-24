@@ -72,6 +72,9 @@ public:
     // Ends the video `seconds` after the start and waits for the file. False: `error` says why, and there is no file.
     bool stop(double seconds, std::string& error);
     long framesQueued() const { return slots_; }
+    // For the log, after stop(): frames of the video filled with the one before, and the encoder thread's time per picture.
+    long framesHeld() const { return held_; }
+    float workMs(double quantile) const;
     const std::string& path() const { return spec_.output; }
     int width() const { return spec_.width; }
     int height() const { return spec_.height; }
@@ -98,6 +101,8 @@ private:
     std::string error_;
     long slots_ = 0, tailHold_ = 0;
     long asked_ = -1; // the newest place asked for
+    long held_ = 0;
+    std::vector<float> workMs_; // the encoder thread's until it is joined
     int startState_ = 0; // 0 starting, 1 started, -1 failed
     bool stopping_ = false, ok_ = false;
     std::atomic<bool> failed_{false};

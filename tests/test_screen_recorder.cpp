@@ -44,6 +44,14 @@ TEST(record_a_window_of_another_shape_is_centred_on_black_a_lo) {
     recordFit(odd.data(), 101, 51, out, 100, 50);
     CHECK(at(out, 100, 0, 0) == 77);
     CHECK(at(out, 100, 99, 49) == 77);
+    std::vector<uint8_t> marked = solid(5, 3, 10); // (the same size: each pixel where it was, opaque)
+    marked[(2 * 5 + 3) * 4] = 200;
+    marked[(2 * 5 + 3) * 4 + 3] = 0;
+    recordFit(marked.data(), 5, 3, out, 4, 2);
+    CHECK(out.size() == 4u * 2u * 4u);
+    recordFit(marked.data(), 5, 3, out, 5, 3);
+    CHECK(at(out, 5, 3, 2) == 200);
+    CHECK(out[(2 * 5 + 3) * 4 + 3] == 255);
 }
 
 TEST(record_the_logo_stays_inside_its_corner) {

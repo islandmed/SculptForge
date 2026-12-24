@@ -5,8 +5,10 @@
 #include "core/Utf8Path.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 
 namespace sf::ai {
@@ -25,20 +27,26 @@ void recordSize(int width, int height, int maxSide, int& outWidth, int& outHeigh
 }
 
 void recordFit(const uint8_t* src, int sw, int sh, std::vector<uint8_t>& dst, int dw, int dh) {
+    // The video's own size (an odd one that only lost its last row or column to "even" is cropped, not squeezed: text
+    // stays sharp): copied row by row. Averaging pixel by pixel here took too long for 60 frames a second.
+    if (dw > 0 && dh > 0 && sw >= dw && sh >= dh && sw - dw <= 1 && sh - dh <= 1) {
+        dst.resize(size_t(dw) * size_t(dh) * 4);
+        for (int y = 0; y < dh; ++y)
+            std::memcpy(dst.data() + size_t(y) * size_t(dw) * 4, src + size_t(y) * size_t(sw) * 4, size_t(dw) * 4);
+        for (size_t i = 3; i < dst.size(); i += 4) dst[i] = 255;
+        return;
+    }
     dst.assign(size_t(dw) * size_t(dh) * 4, 0);
     for (size_t i = 3; i < dst.size(); i += 4) dst[i] = 255;
     if (sw <= 0 || sh <= 0) return;
-    // (an odd size that only lost its last row or column to "even" is cropped, not squeezed: text stays sharp)
-    const bool crop = sw >= dw && sh >= dh && sw - dw <= 1 && sh - dh <= 1;
-    const double k = crop ? 1.0 : std::min(double(dw) / sw, double(dh) / sh);
-    const int fw = crop ? dw : std::clamp(int(std::lround(sw * k)), 1, dw), fh = crop ? dh : std::clamp(int(std::lround(sh * k)), 1, dh);
+    const double k = std::min(double(dw) / sw, double(dh) / sh);
+    const int fw = std::clamp(int(std::lround(sw * k)), 1, dw), fh = std::clamp(int(std::lround(sh * k)), 1, dh);
     const int ox = (dw - fw) / 2, oy = (dh - fh) / 2;
-    const int cw = crop ? dw : sw, ch = crop ? dh : sh; // the source pixels used
     for (int y = 0; y < fh; ++y) {
-        const int y0 = int(int64_t(y) * ch / fh), y1 = std::max(y0 + 1, int(int64_t(y + 1) * ch / fh));
+        const int y0 = int(int64_t(y) * sh / fh), y1 = std::max(y0 + 1, int(int64_t(y + 1) * sh / fh));
         uint8_t* out = dst.data() + (size_t(oy + y) * size_t(dw) + size_t(ox)) * 4;
         for (int x = 0; x < fw; ++x, out += 4) {
-            const int x0 = int(int64_t(x) * cw / fw), x1 = std::max(x0 + 1, int(int64_t(x + 1) * cw / fw));
+            const int x0 = int(int64_t(x) * sw / fw), x1 = std::max(x0 + 1, int(int64_t(x + 1) * sw / fw));
             unsigned r = 0, g = 0, b = 0;
             for (int v = y0; v < y1; ++v) {
                 const uint8_t* p = src + (size_t(v) * size_t(sw) + size_t(x0)) * 4;
@@ -122,6 +130,8 @@ bool ScreenRecorder::start(const VideoEncoderSpec& spec, Image logo, LogoCorner 
     error_.clear();
     slots_ = tailHold_ = 0;
     asked_ = -1;
+    held_ = 0;
+    workMs_.clear();
     startState_ = 0;
     stopping_ = ok_ = false;
     failed_ = false;
@@ -157,6 +167,7 @@ void ScreenRecorder::push(RecordFrame frame, double seconds) {
     {
         std::lock_guard lock(mutex_);
         jobs_.push_back({std::move(frame), std::min(slot - slots_, maxHold())});
+        if (slots_ > 0) held_ += jobs_.back().hold;
     }
     slots_ = slot + 1;
     wake_.notify_all();
@@ -178,6 +189,13 @@ bool ScreenRecorder::stop(double seconds, std::string& error) {
     return ok_;
 }
 
+float ScreenRecorder::workMs(double quantile) const {
+    if (running() || workMs_.empty()) return 0.0f;
+    std::vector<float> ms = workMs_;
+    std::sort(ms.begin(), ms.end());
+    return ms[std::min(ms.size() - 1, size_t(quantile * double(ms.size())))];
+}
+
 void ScreenRecorder::work() {
     VideoEncoder encoder;
     std::string error;
@@ -190,7 +208,7 @@ void ScreenRecorder::work() {
     }
     wake_.notify_all();
     if (!started) return;
-    std::vector<uint8_t> flipped, shown;
+    std::vector<uint8_t> flipped, shown, next; // (kept: a new 8 MB buffer a frame costs milliseconds)
     auto write = [&](long times) {
         for (long i = 0; i < times && !shown.empty() && !failed_; ++i)
             if (!encoder.write(shown.data(), shown.size())) failed_ = true;
@@ -206,11 +224,11 @@ void ScreenRecorder::work() {
         }
         const RecordFrame& f = job.frame;
         if (failed_ || f.rgba.size() != size_t(f.width) * size_t(f.height) * 4) continue;
+        const auto start = std::chrono::steady_clock::now();
         const size_t row = size_t(f.width) * 4;
         flipped.resize(f.rgba.size());
         for (int y = 0; y < f.height; ++y)
             std::copy_n(f.rgba.data() + size_t(f.height - 1 - y) * row, row, flipped.data() + size_t(y) * row);
-        std::vector<uint8_t> next;
         recordFit(flipped.data(), f.width, f.height, next, spec_.width, spec_.height);
         const float k = std::min(float(spec_.width) / float(f.width), float(spec_.height) / float(f.height));
         const float ox = (float(spec_.width) - float(f.width) * k) * 0.5f, oy = (float(spec_.height) - float(f.height) * k) * 0.5f;
@@ -219,8 +237,9 @@ void ScreenRecorder::work() {
             recordDrawPointer(next, spec_.width, spec_.height, ox + f.pointerX * k, oy + f.pointerY * k, f.pointerRadius * k, f.pressed);
         write(shown.empty() ? 0 : job.hold);
         const long first = shown.empty() ? job.hold + 1 : 1; // (nothing before the first frame: it covers its own gap)
-        shown = std::move(next);
+        shown.swap(next);
         write(first);
+        workMs_.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count());
         std::lock_guard lock(mutex_);
         spare_.push_back(std::move(job.frame.rgba));
     }
