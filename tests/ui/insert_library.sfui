@@ -1,0 +1,31 @@
+# Library models placed on the model: Shift+drag drops one where the pointer is, Shift+double-click and the Place on
+# model button arm it as an Insert brush. (At the default size: narrower, the Library's tabs fold into one list.)
+run new_sphere subdivisions=4
+key f
+expect_value parts == 1
+
+# The Library: Shift+dragged onto the model the Cube stands there as a new Part.
+key ,
+click "Library/Tool"
+hold shift
+drag_item "Library/Cube" 400 330
+hold none
+expect_value parts == 2
+expect_value pivot_placed == 1
+shot insert_brushes_library_drop
+key ctrl+z
+expect_value parts == 1
+
+# Shift+double-click arms it as an Insert brush; Place on model does the same from a single click, no key needed.
+hold shift
+double_click "Library/Sphere"
+hold none
+expect_value insert_mode == 1
+expect_value insert_new_part == 1
+click "Insert/###Done"
+click "Library/Sphere"
+expect "Library/###Place on model"
+click "Library/###Place on model"
+expect_value insert_mode == 1
+shot insert_brushes_place_button
+click "Insert/###Done"

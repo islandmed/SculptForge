@@ -9,6 +9,7 @@
 //   expect_status_not TEXT     the status bar doesn't name TEXT, unless it says it was left ("Left ...", "... off")
 //   expect_sculpts             a plain stroke across the model changes the active Part's mesh (same Part, same
 //                              number of Parts)
+//   first_part, back_to_part   several Parts: the first one active and shown alone, then the one that was
 //   unlatch                    clear every latch whatever the app's own exits do (between generated cases)
 //   snapshot_start / undo_all / expect_restored   remember the scene, undo until nothing is left, and the scene is
 //                              exactly as remembered (Parts, active Part, its vertices bit for bit, its triangles)
@@ -444,6 +445,28 @@ bool Demo::parseModeStep(int line, const std::vector<std::string>& w, std::strin
         // window), nothing else: a latch that survives Esc still shows up in expect_latched / expect_sculpts.
         run([this] { app_.showBrushGallery_ = app_.showBrushLab_ = app_.packs_.newOpen = false; });
         wait(0.05f);
+    } else if (verb == "first_part" || verb == "back_to_part") {
+        // first_part: with more than one Part, the first is active and shown alone; back_to_part: the one that was
+        // active is again. A monkey's Insert presses leave Parts of their own (a torus, its hole where the stroke
+        // starts), so expect_sculpts strokes the first Part; undo_all then walks the history it walked before.
+        static int from = -1;
+        run([this, back = verb == "back_to_part"] {
+            if (back) {
+                if (from >= 0) app_.runCommand("part_select", {{"index", double(from)}});
+                from = -1;
+                return;
+            }
+            from = -1;
+            if (app_.doc_.partCount() < 2) return;
+            from = app_.doc_.activePart;
+            app_.runCommand("part_select", {{"index", 0.0}});
+            for (int i = 1; i < app_.doc_.partCount(); ++i)
+                if (app_.doc_.parts[size_t(i)].visible) {
+                    app_.runCommand("part_solo", {});
+                    break;
+                }
+        });
+        wait(0.05f);
     } else if (verb == "snapshot_start") {
         run([this] {
             start_ = {app_.doc_.partCount(), app_.doc_.activePart, app_.doc_.mesh.positions, app_.doc_.mesh.triangles,
@@ -796,9 +819,9 @@ bool Demo::buildMonkey(int line, uint64_t seed, int count, std::string& error) {
     // The way out, then the invariants. Frame (by its action: the key differs between layouts) because the sequence may
     // have left the model off the canvas (a mirror deformation, Rotate drags, numpad views: seed 9 once Solidify's toggle
     // shifted it), and expect_sculpts' stroke walks the model's screen bounds: the check is about latches, not the camera.
-    for (const char* l : {"release", "hold none", "key escape", "close_floating", "action brush.clay", "action tool.draw", "action view.frame",
+    for (const char* l : {"release", "hold none", "key escape", "close_floating", "action brush.clay", "action tool.draw", "first_part", "action view.frame",
                           "expect_latched none",
-                          "expect_mesh_valid", "expect_sculpts", "undo_all", "expect_restored", "expect_mesh_valid"})
+                          "expect_mesh_valid", "expect_sculpts", "back_to_part", "undo_all", "expect_restored", "expect_mesh_valid"})
         lines.emplace_back(l);
     return addCase(line, "monkey " + std::to_string(seed), nullptr, lines, error);
 }

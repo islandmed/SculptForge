@@ -378,7 +378,7 @@ std::string App::leaveDrawModes() {
         left += left.empty() ? "Push along curve" : " and Push along curve";
     }
     if (!insertType_.empty()) {
-        insertType_.clear();
+        stopInsert();
         left += left.empty() ? "Insert" : " and Insert";
     }
     if (edgesMode_) { // Tool > Geometry > Edges takes left clicks to select edges (PanelEdges.cpp)

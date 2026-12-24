@@ -216,6 +216,8 @@ StudioStart startStudioMode(const std::string& exeDir, const std::string& overri
     if (isStudioBuild() || forceOffline || (envOffline && std::string(envOffline) == "1")) policy.offline = true;
     policy = withManagedPolicy(policy, policy::startPolicy(&s.messages));
     s.active = policy.offline;
+    s.setup = s.active || !overridePath.empty() || (envPath && *envPath) || !installed.empty() ||
+              policy::startPolicy().present;
     net::setNetworkPolicy(policy);
     if (found) { // read-only shares, ahead of any already set
         prependSearchPath("SCULPTFORGE_BRUSH_PATH", s.profile.brushPaths);

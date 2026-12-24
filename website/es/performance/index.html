@@ -171,16 +171,6 @@
     </details>
   </section>
 
-  <section class="card item" id="fused-batches">
-    <span class="badge progress">Experimental, desactivado por defecto</span>
-    <h2>Toques grandes aplicados a la vez, con límite de tiempo</h2>
-    <p>Cuando un fotograma se queda atrás frente a un trazo rápido, los toques pendientes se aplican juntos en una sola pasada en lugar de uno por uno. Está en Preferencias &gt; Rendimiento como Pinceles grandes rápidos.</p>
-    <details><summary>Cómo funciona</summary>
-      <p>Los toques muy grandes calculan su plano a partir de una muestra uniforme de los vértices debajo de ellos, y los toques pendientes se fusionan en una sola pasada, de modo que las normales, la estructura de selección y la copia a la tarjeta gráfica se actualizan una vez por fotograma en lugar de una vez por toque. Desde 0.11.2, cada lote tiene un límite de tiempo para que ningún fotograma espere demasiado.</p>
-      <p>Sigue desactivado por defecto porque en nuestras mediciones resulta más rápido en algunos equipos y escenas, pero más lento en otros. Solo se activará por defecto cuando gane primero en la gama baja.</p>
-    </details>
-  </section>
-
   <section class="card item" id="first-frame">
     <span class="badge progress">En curso</span>
     <h2>Los escaneos grandes se abren más rápido</h2>
