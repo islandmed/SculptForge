@@ -3850,7 +3850,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
     if (strokeBrush_ == BrushType::Clay && !recipe) {
         DabParams at;
         at.center = hit.position;
-        at.radius = radiusPx_ * partCamera().worldPerPixel(hit.position, canvasHeight());
+        at.radius = worldSize_ && worldRadius_ > 0.0f ? worldRadius_ : radiusPx_ * partCamera().worldPerPixel(hit.position, canvasHeight()); // (as the dabs')
         at.alpha = &doc_.brushAlpha;
         at.stencil.stencil = doc_.stencil.active() ? &doc_.stencil : nullptr;
         at.accumulate = accumulate_;
@@ -4280,7 +4280,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     p.strokeDelta = haveLastDab_ ? hit.position - lastDabHit_ : glm::vec3(0.0f);
     if (clayFine_ && st.brush == BrushType::Clay) { // the pull goes with how far this dab moved: a thinned queue builds as high
         const float moved = haveLastDab_ ? glm::distance(pathPoint, clayLast_) : 0.0f;
-        if (moved > 0.0f) p.planePull = std::clamp(moved / dabSpacingPx(radiusPx_, kClaySpacing), 0.5f, 1.0f);
+        if (moved > 0.0f) p.planePull = std::clamp(moved / dabSpacingPx(st.radiusPx, kClaySpacing), 0.5f, 1.0f); // (the stroke's size: this is its thread)
         clayLast_ = pathPoint;
     }
     lastDabHit_ = hit.position;

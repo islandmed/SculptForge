@@ -1598,14 +1598,19 @@ bool clayFineStroke(const Mesh& mesh, const BVH& bvh, const DabParams& first, bo
     if (mesh.micro || dynamicTopology || !first.accumulate || (first.alpha && !first.alpha->empty()) || first.stencil.active()) return false;
     double sum = 0.0;
     size_t count = 0;
-    bvh.forEachLeafInSphere(first.center, 0.25f * first.radius, [&](std::span<const uint32_t> tris) {
-        for (size_t i = 0; i < tris.size() && count < 3000; ++i) {
-            const glm::uvec3 t = mesh.triangles[tris[i]];
-            sum += double(glm::distance(mesh.positions[t.x], mesh.positions[t.y])) + double(glm::distance(mesh.positions[t.y], mesh.positions[t.z])) +
-                   double(glm::distance(mesh.positions[t.z], mesh.positions[t.x]));
-            count += 3;
-        }
-    });
+    // A few thousand edges at the pen tell the size: from a small sphere out to a quarter of the radius, so a dense mesh
+    // under a big brush is not walked leaf by leaf at every pen touch.
+    for (float reach = first.radius / 64.0f; count < 3000 && reach <= 0.25f * first.radius; reach *= 2.0f) {
+        sum = 0.0, count = 0;
+        bvh.forEachLeafInSphere(first.center, reach, [&](std::span<const uint32_t> tris) {
+            for (size_t i = 0; i < tris.size() && count < 3000; ++i) {
+                const glm::uvec3 t = mesh.triangles[tris[i]];
+                sum += double(glm::distance(mesh.positions[t.x], mesh.positions[t.y])) + double(glm::distance(mesh.positions[t.y], mesh.positions[t.z])) +
+                       double(glm::distance(mesh.positions[t.z], mesh.positions[t.x]));
+                count += 3;
+            }
+        });
+    }
     return count > 0 && double(kClaySpacing * first.radius) > 2.0 * sum / double(count);
 }
 
