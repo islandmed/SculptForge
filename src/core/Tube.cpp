@@ -573,7 +573,7 @@ struct Builder {
                     if (plait) { // the band's width along b, over and under along n; Turn and Twist turn both
                         const glm::vec2 q = plaitPoint(count, 2.0f * kPi * float(strand) / float(count) + finePhase[i]);
                         const float c = std::cos(fineAngle[i] * kPi / 180.0f), sn = std::sin(fineAngle[i] * kPi / 180.0f);
-                        offset = hand * q.x * fineOrbit[i] * (c * b - sn * n) + q.y * kPlaitLift * fineRadius[i] * (c * n + sn * b);
+                        offset = hand * q.x * fineOrbit[i] * (c * b - sn * n) + q.y * plaitLift(count) * fineRadius[i] * (c * n + sn * b);
                     }
                     sub[i] = {s.position + k * offset, k * fineRadius[i], s.tangent};
                 }
@@ -738,14 +738,19 @@ std::string num(double v) {
 
 } // namespace
 
+float plaitLift(int count) { return count == 3 ? 1.35f : 1.25f; }
+
 BraidLayout plaitLayout(int count, float spread, float radius) {
     const int n = std::clamp(count, 2, kTubeMaxStrands);
     const float wide = 1.0f + std::clamp(spread, 0.0f, 1.0f);
+    // In strand radii: half the band between the outer centre lines, and the length of one whole weave. With plaitLift these
+    // keep the centre lines 2 radii apart, the band wider than it is deep and, for three strands, no gap seen end-on.
+    const float half = n == 2 ? 1.4f : n == 3 ? 2.2f : (n <= 5 ? 0.95f : 1.1f) * float(n);
+    const float length = n == 2 ? 5.4f : n == 3 ? 18.2f : (n <= 5 ? 4.7f : 5.0f) * float(n);
     BraidLayout out;
-    const float band = n <= 3 ? 0.82f : 0.96f; // (half the band per strand, in strand radii; four or more need more)
-    out.radius = radius / (1.0f + band * float(n)); // Spread 0: the band is as wide as the tube
-    out.orbit = band * float(n) * out.radius * wide;
-    out.pitch = 4.4f * float(n) * out.radius * wide; // (packed, yet with kPlaitLift centre lines stay 2 radii apart)
+    out.radius = radius / (1.0f + half); // Spread 0: the band is as wide as the tube
+    out.orbit = half * out.radius * wide;
+    out.pitch = length * out.radius * wide;
     return out;
 }
 
@@ -753,6 +758,9 @@ glm::vec2 plaitPoint(int count, float phase) {
     const int n = std::clamp(count, 2, kTubeMaxStrands);
     // Strands meet (same place across the band) at the phases pi / 2 + d pi / n: there they sit one over, one under,
     // in turn along every strand; between two meetings the height eases from one to the other.
+    const float x = std::asin(0.9f * std::sin(phase)) / std::asin(0.9f);
+    // Three strands: the lift of a figure eight, so each strand crosses through the middle of the flat section.
+    if (n == 3) return {x, std::sin(2.0f * phase)};
     float u = std::fmod((phase - 0.5f * kPi) * float(n) / kPi, float(2 * n));
     if (u < 0.0f) u += float(2 * n);
     const auto height = [n](int d) {
@@ -765,7 +773,7 @@ glm::vec2 plaitPoint(int count, float phase) {
     if (height(d1) == 0.0f) ++d1;
     const float t = (u - float(d0)) / float(d1 - d0);
     const float y = glm::mix(height(d0), height(d1), 0.5f - 0.5f * std::cos(kPi * t));
-    return {std::asin(0.97f * std::sin(phase)) / std::asin(0.97f), y};
+    return {x, y};
 }
 
 BraidLayout braidLayout(int count, float spread, float radius) {

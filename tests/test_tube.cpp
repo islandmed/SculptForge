@@ -1060,7 +1060,7 @@ TEST(tube_braid_invariant_a_plait_goes_over_and_under_in_turn) {
             const auto at = [&](int strand, int i) {
                 const float turns = (float(i) + 0.37f) / float(steps); // (off the half: a meeting at half a pitch would tie)
                 const glm::vec2 q = plaitPoint(n, 2.0f * pi * (turns + float(strand) / float(n)));
-                return vec3(turns * lay.pitch, q.x * lay.orbit, q.y * kPlaitLift * lay.radius);
+                return vec3(turns * lay.pitch, q.x * lay.orbit, q.y * plaitLift(n) * lay.radius);
             };
             for (int a = 0; a < n; ++a) {
                 float closest = 1e9f;
@@ -1081,6 +1081,32 @@ TEST(tube_braid_invariant_a_plait_goes_over_and_under_in_turn) {
                 }
                 CHECK(meetings >= 2 * (n - 1) && wrong == 0);
                 CHECK(closest > 1.9f * lay.radius);
+            }
+        }
+    }
+}
+
+// Invariant: seen from the end a plait is closed and flat, never a ring round a hole: within every stretch between two
+// crossings some strand covers the tube's centre line, and the section is clearly wider than it is high. (An even count
+// has one strand over and one under at the middle of some crossings, a quarter of a radius clear of the centre.)
+TEST(tube_braid_invariant_a_plait_has_no_hole_seen_from_the_end) {
+    const float pi = 3.14159265f, R = 0.25f;
+    for (int n = 3; n <= 8; ++n) {
+        for (const float spread : {0.0f, 0.5f, 1.0f}) {
+            const BraidLayout lay = plaitLayout(n, spread, R);
+            const float high = (plaitLift(n) + 1.0f) * lay.radius, wide = lay.orbit + lay.radius;
+            CHECK(wide > 1.3f * high);
+            const float reach = (n % 2 ? 1.0f : 1.3f) * lay.radius;
+            for (int window = 0; window < 4 * n; ++window) { // (half a crossing's length each, over one pitch)
+                float nearest = 1e9f;
+                for (int i = 0; i <= 64; ++i) {
+                    const float turns = (float(window) + float(i) / 64.0f) / float(2 * n);
+                    for (int k = 0; k < n; ++k) {
+                        const glm::vec2 q = plaitPoint(n, 2.0f * pi * (turns + float(k) / float(n)));
+                        nearest = std::min(nearest, std::hypot(q.x * lay.orbit, q.y * plaitLift(n) * lay.radius));
+                    }
+                }
+                if (spread == 0.0f) CHECK(nearest <= reach);
             }
         }
     }

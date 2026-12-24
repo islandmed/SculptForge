@@ -1,0 +1,56 @@
+# Braid seen from the end (a member's test: no light through the middle of a plait) and from the side, on straight pieces
+# of four lengths (the cut falls at four places in the weave) and on a bent one.
+run ui_look look=classic layout=classic
+wait 0.3
+click "Tube##tool.tube"
+run part_visibility index=0 visible=false
+run tube_new points=0,0,0|0,0,1.0 radius=0.12 profile=braid
+run part_select index=1
+camera 0 0
+key f
+wait 0.3
+expect_value tube_strands == 3
+shot braid-end-a
+run part_visibility index=1 visible=false
+run tube_new points=0,0,0|0,0,1.11 radius=0.12 profile=braid
+run part_select index=2
+camera 0 0
+key f
+wait 0.3
+expect_value tube_strands == 3
+shot braid-end-b
+run part_visibility index=2 visible=false
+run tube_new points=0,0,0|0,0,1.22 radius=0.12 profile=braid
+run part_select index=3
+camera 0 0
+key f
+wait 0.3
+expect_value tube_strands == 3
+shot braid-end-c
+run part_visibility index=3 visible=false
+run tube_new points=0,0,0|0,0,1.33 radius=0.12 profile=braid
+run part_select index=4
+camera 0 0
+key f
+wait 0.3
+expect_value tube_strands == 3
+shot braid-end-d
+camera 90 0
+key f
+wait 0.3
+shot braid-side
+camera 0 89
+key f
+wait 0.3
+shot braid-top
+run part_visibility index=4 visible=false
+run tube_new points=-0.5,0,-0.9|-0.15,0.1,-0.3|0.15,0.1,0.3|0.5,0,0.9 radius=0.12 profile=braid
+run part_select index=5
+camera 0 0
+key f
+wait 0.3
+shot braid-end-bent
+camera 0 89
+key f
+wait 0.3
+shot braid-top-bent
