@@ -6,6 +6,7 @@ remember triangles base
 choose_file insert_set data/kitbash_set.glb
 wait 0.1
 expect_status Insert Stud (1 of 2)
+click "Insert/###This Part"
 wait_idle
 shot insert_set_picker
 

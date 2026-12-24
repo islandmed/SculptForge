@@ -117,6 +117,7 @@ bool loadInsertSetItem(const std::string& path, int index, Mesh& out, std::strin
 bool makeInsertPrimitive(const std::string& type, float size, Mesh& out, std::string& error);
 bool loadInsertSource(const Document& doc, const Args& a, Mesh& source, std::string& label, std::string& error);
 bool normalizedInsertPiece(const Mesh& source, float size, Mesh& out);
+glm::mat3 insertRotation(const Args& a, glm::vec3& n); // +Y onto nx/ny/nz (`n`) after twist= degrees
 bool placeInsertPieces(const Document& doc, Mesh piece, const Args& a, std::vector<Mesh>& pieces, bool& radial, std::string& error,
                        bool normals = true); // normals false: the preview works out its own per face and skips the vertex normals
 // The built-in insert sets, inside the app (no file to pick): "builtin:<id>" works wherever a set path does.
