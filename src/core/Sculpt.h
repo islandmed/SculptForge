@@ -177,7 +177,7 @@ inline float vertexInfluence(const Mesh& mesh, uint32_t v) {
     return 1.0f - mesh.maskAt(v);
 }
 // Vertices within `radius` of `center` that a brush may touch (fully hidden ones excluded).
-void brushVertices(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, float radius, std::vector<uint32_t>& out, bool* tookHidden = nullptr);
+void brushVertices(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, float radius, std::vector<uint32_t>& out);
 // Distance from the dab centre for the falloff: in space, or (viewFalloff) across the view only.
 inline float brushDistance(const glm::vec3& x, const glm::vec3& center, const glm::vec3& viewDir, bool viewFalloff) {
     const glm::vec3 o = x - center;
@@ -235,10 +235,9 @@ PieceStamps markClosedPieces(const Mesh& mesh, std::span<const uint32_t> all, Co
 // (viewFalloff), then keepConnected from `center` (connectedOnly). `footprint` (an alpha stamp, #174): also the
 // surface facing the viewer under the stamp's footprint on the view plane, which a surface curving away reaches
 // further than `radius` in space (the sphere alone left gaps in a big stamp on a head).
-// `tookHidden`: set when the ball held fully hidden vertices, which are not in `out` (the two cylinders do not say).
 void brushRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, const glm::vec3& viewDir, float radius,
                  bool connectedOnly, bool viewFalloff, std::vector<uint32_t>& out, ConnectedScratch& scratch,
-                 bool footprint = false, bool* tookHidden = nullptr);
+                 bool footprint = false);
 // Visible surface only (DabParams::visibleOnly): drops from `verts` every vertex another part of the mesh covers along the view: a
 // ray from the vertex a hair (a few percent of `radius`) towards the camera (`p.eye`, else against `p.viewDir`) meets a triangle. What faces well away from the view
 // goes without a ray. (The BVH is the one the last dab refit; hidden triangles don't cover.) One ray per candidate, in parallel:

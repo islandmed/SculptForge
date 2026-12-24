@@ -195,12 +195,12 @@ TEST(mirror_far_mask_leaves_the_rest_as_it_was) {
     }
 }
 
-// Something masked or hidden under the brush: the stroke is what it was, and the mask holds. The hidden face is once under the pen, once at the edge of the
-// reach, and once a whole piece inside the head, which leaves no half-hidden vertex to be found.
+// Something masked, or a hidden face, among the vertices the dab moves: the stroke is what it was, and the mask holds. The hidden face is once under the pen,
+// once at the edge of the reach, and once all those round a point just past it.
 TEST(mirror_mask_under_the_brush_as_before) {
-    const Head head(100'000, true);
+    const Head head(100'000);
     for (const BrushType type : kHandsOver)
-        for (const Held held : {Held::BandUnder, Held::FaceUnder, Held::FaceAtTheRim, Held::PointPastTheRim, Held::PieceInside}) {
+        for (const Held held : {Held::BandUnder, Held::FaceUnder, Held::FaceAtTheRim, Held::PointPastTheRim}) {
             // (one dab: along a whole stroke some dabs do not reach it, and those do hand over now)
             const Result now = stroke(head, type, held, true, true, 1, 0.01f), before = stroke(head, type, held, true, false, 1, 0.01f);
             size_t heldMoved = 0, moved = 0;
@@ -213,6 +213,21 @@ TEST(mirror_mask_under_the_brush_as_before) {
             const Result along = stroke(head, type, held, true); // (and along a whole stroke the mask holds too)
             for (size_t v = 0; v < along.at.size() && !along.mask.empty(); ++v) CHECK(along.mask[v] < 1.0f || along.at[v] == head.mesh.positions[v]);
         }
+}
+
+// A hidden piece of its own under the brush touches nothing the dab moves: the stroke is the one on a head without it. (Its vertices are the last ones.)
+TEST(mirror_hidden_piece_under_the_brush) {
+    const Head with(100'000, true), without(100'000);
+    CHECK(with.mesh.vertexCount() == without.mesh.vertexCount() + 4);
+    for (const BrushType type : kHandsOver) {
+        const Result plain = stroke(without, type, Held::Nothing, true);
+        const auto same = [&](const Result& r) { return std::memcmp(r.at.data(), plain.at.data(), plain.at.size() * sizeof(glm::vec3)) == 0; };
+        const Result now = stroke(with, type, Held::PieceInside, true);
+        CHECK(plain.at != without.mesh.positions);
+        CHECK(same(now));
+        CHECK(!same(stroke(with, type, Held::PieceInside, true, false))); // (the test sees the fault)
+        for (size_t v = plain.at.size(); v < now.at.size(); ++v) CHECK(now.at[v] == with.mesh.positions[v]);
+    }
 }
 
 // Masked under the second copy only: the first one moves nothing masked, so it hands its normals over as ever: one dab is the two copies laid

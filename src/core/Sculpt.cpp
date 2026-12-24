@@ -101,11 +101,9 @@ float alphaFalloff(float dist, float radius, float focal) {
     return focal < 0.0f ? f + (1.0f - f) * std::min(-focal, 1.0f) : f; // (-1: flat to the corners)
 }
 
-void brushVertices(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, float radius, std::vector<uint32_t>& out, bool* tookHidden) {
+void brushVertices(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, float radius, std::vector<uint32_t>& out) {
     bvh.queryVertices(mesh, center, radius, out);
-    if (!mesh.hasHidden()) return;
-    const size_t taken = std::erase_if(out, [&](uint32_t v) { return mesh.vertexHidden(v); });
-    if (tookHidden && taken) *tookHidden = true;
+    if (mesh.hasHidden()) std::erase_if(out, [&](uint32_t v) { return mesh.vertexHidden(v); });
 }
 
 glm::vec3 brushAreaNormal(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, float radius, float focal) {
@@ -329,7 +327,7 @@ PieceStamps markClosedPieces(const Mesh& mesh, std::span<const uint32_t> all, Co
 
 void brushRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, const glm::vec3& viewDir, float radius,
                  bool connectedOnly, bool viewFalloff, std::vector<uint32_t>& out, ConnectedScratch& scratch,
-                 bool footprint, bool* tookHidden) {
+                 bool footprint) {
     if (footprint && !viewFalloff && mesh.normals.size() == mesh.vertexCount()) {
         bvh.queryVerticesCylinder(mesh, center, viewDir, radius, out, radius); // (depth: the reach, as below)
         const float r2 = radius * radius;
@@ -358,7 +356,7 @@ void brushRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, cons
         bvh.queryVerticesCylinder(mesh, center, viewDir, radius, out);
         if (mesh.hasHidden()) std::erase_if(out, [&](uint32_t v) { return mesh.vertexHidden(v); });
     } else {
-        brushVertices(mesh, bvh, center, radius, out, tookHidden);
+        brushVertices(mesh, bvh, center, radius, out);
     }
     if (connectedOnly) keepConnected(mesh, center, out, scratch);
 }
@@ -1982,7 +1980,8 @@ bool Sculptor::regionHeld(const Mesh& mesh) const {
         for (size_t i = b; i < e && !held.load(std::memory_order_relaxed); ++i) {
             const uint32_t v = verts_[i];
             bool here = masks && mesh.mask[v] > 0.0f;
-            if (hides && !here) // (one hidden face is enough: the vertex beyond it may lie just outside the brush)
+            // (One hidden face is enough. A wholly hidden vertex is not in verts_, but every neighbour of it has a hidden face itself.)
+            if (hides && !here)
                 for (const uint32_t t : mesh.vertexTriangles(v)) here = here || mesh.hidden[t];
             if (here) held.store(true, std::memory_order_relaxed);
         }
@@ -1996,9 +1995,8 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const bool useAlpha = p.alpha && !p.alpha->empty();
     const bool useStencil = p.stencil.active();
     const float reach = useAlpha ? kAlphaReach : type == BrushType::ClayBlock ? 1.3f : 1.0f;
-    bool tookHidden = false;
     brushRegion(mesh, bvh, p.center, p.viewDir, p.radius * reach, p.connectedOnly, p.viewFalloff, verts_, connected_,
-                useAlpha && p.stampFootprint, &tookHidden);
+                useAlpha && p.stampFootprint);
     if (verts_.empty()) return;
     StencilView stencil = p.stencil; // (averaged over the vertices' spacing where they are many pixels apart)
     if (useStencil) stencil.setSpacing(p.center, p.viewDir, p.radius * reach, verts_.size());
@@ -2058,7 +2056,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     // Each copy asks its own reach. THE LIMIT: something masked or hidden under the pen's own copy, and the one laid after it reads the normals from
     // before the dab, as it always did; under the later copy only, it reads the true ones. Which side that hits depends on where the pen is.
     if (analyticEarly && (mesh.mask.size() == mesh.vertexCount() || mesh.hasHidden()))
-        analyticEarly = heldAsksRegion && type != BrushType::Clay && !tookHidden && !regionHeld(mesh);
+        analyticEarly = heldAsksRegion && type != BrushType::Clay && !regionHeld(mesh);
     // Clay weighs a vertex that lies far below its plane (more than 0.6 of the radius: the foot of a wall, at the edge of the reach) by
     // where it stood when the stroke first reached it (pinchStart_): each dab pulls a vertex along the area normal to the plane, and
     // where a wall leans away from that normal (the lip of a squeezed band) the pull moved it toward the dab, its falloff rose, and
