@@ -603,7 +603,8 @@ void App::splashCheckpoint() {
 // Windows (a 240 Hz display, two monitors): with the driver's vertical sync as the swap's wait, the whole UI blinked off for a
 // frame at start-up in most starts (the 3D view alone on the screen; nothing wrong in the frame the app drew). Waiting for the
 // desktop's own composition instead (swap interval 0, then DwmFlush) was clean in six starts of six; SF_PRESENT_VSYNC=1 keeps
-// the driver's wait. Elsewhere, and where dwmapi has no DwmFlush, the swap interval stays 1.
+// the driver's wait. Only for the first PresentPacer::kStartSeconds after the window shows: the flush makes a turning view uneven.
+// Elsewhere, and where dwmapi has no DwmFlush, the swap interval stays 1.
 #ifdef _WIN32
 using DwmFlushFn = long(__stdcall*)();
 static DwmFlushFn dwmFlushFn() {
@@ -632,11 +633,13 @@ void App::presentPacing() {
     if (benchSwapOff_) return; // Help > Benchmark and a take with vsync off measure the frame itself: no wait in it
     static bool applied = true; // (the swap interval is 0 and the flush paces)
     const double now = double(SDL_GetTicksNS()) * 1e-9;
+    if (!mainWindowHidden_) presentPacer().windowShown(now);
     const bool want = presentInterval() == 0;
     if (want != applied) {
         applied = want;
         SDL_GL_SetSwapInterval(want ? 0 : 1);
         if (want) SDL_Log("Frame pacing by the desktop's composition again (%.1f s)", now);
+        else if (presentPacer().startOver(now)) SDL_Log("Start-up over: frame pacing by the driver's vertical sync (%.1f s)", now);
     }
     if (!want) return;
     const auto t0 = std::chrono::steady_clock::now();

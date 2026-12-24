@@ -881,3 +881,15 @@ TEST(present_pacer_gives_up_when_the_flush_returns_at_once) {
     CHECK(q.paced(PresentPacer::kRetrySeconds));
     for (int i = 0; i < PresentPacer::kFastFlushes - 1; ++i) CHECK(!q.noteFlush(true, 0.01, PresentPacer::kRetrySeconds));
 }
+
+// The flush paces the start only: on a fast display it made a turning view slow and uneven.
+TEST(present_pacer_hands_over_to_vsync_after_the_start) {
+    PresentPacer p;
+    CHECK(p.paced(500.0)); // the window has not shown: however long the start takes
+    p.windowShown(500.0);
+    p.windowShown(505.0); // (the first call counts)
+    CHECK(p.paced(500.0 + PresentPacer::kStartSeconds - 0.1) && !p.startOver(500.0 + PresentPacer::kStartSeconds - 0.1));
+    CHECK(!p.paced(500.0 + PresentPacer::kStartSeconds) && p.startOver(500.0 + PresentPacer::kStartSeconds));
+    CHECK(!p.paced(500.0 + PresentPacer::kRetrySeconds * 3.0)); // no retry brings the flush back
+    CHECK(!p.noteFlush(true, 4.0, 700.0));
+}
