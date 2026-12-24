@@ -3943,7 +3943,7 @@ void gateFlood(const Mesh& mesh, const glm::vec3& seed, const glm::uvec3& start,
 // No steps: where the gate cuts, the share comes down over `width` rings of neighbours (only ever down, so nothing the
 // gate kept out comes back). Only the vertices at such an edge are visited.
 void easeShares(const Mesh& mesh, const std::vector<uint32_t>& all, float width, ConnectedScratch& sc, std::vector<float>& best) {
-    const int rings = std::clamp(int(width), 2, 24);
+    const int rings = std::clamp(int(width), 2, 64);
     const uint32_t mine = ++sc.epoch, queued = ++sc.epoch;
     std::vector<uint32_t> front, next;
     for (size_t i = 0; i < all.size(); ++i) sc.stamp[all[i]] = mine, sc.dist[all[i]] = best[i];
@@ -4011,7 +4011,7 @@ void moveSurfaceRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& c, con
     if (std::any_of(best.begin(), best.end(), [](float b) { return b < 1.0f; }) && glm::length(normal) > 0.0f &&
         bvh.raycast(mesh, c - glm::normalize(normal) * (0.01f * radius), -glm::normalize(normal), behind) && behind.t < radius)
         gateFlood(mesh, behind.position, mesh.triangles[behind.triangle], c, radius, all, scratch, best);
-    easeShares(mesh, all, radius / (8.0f * std::max(edge, 1e-12f)), scratch, best);
+    easeShares(mesh, all, radius / (3.0f * std::max(edge, 1e-12f)), scratch, best);
     for (size_t i = 0; i < all.size(); ++i)
         if (best[i] > 0.0f) verts.push_back(all[i]), share.push_back(best[i]);
 }
