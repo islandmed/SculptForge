@@ -1180,7 +1180,7 @@ void App::drawProjectPopups() {
         ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         if (ImGui::Begin("##project.heavy_open", nullptr,
                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
-                             ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoDocking)) {
+                             ImGuiWindowFlags_NoInputs)) {
             ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // (over a pop-up's dimmed screen too)
             ImGui::Text(tr("Opening %s"), heavyOpenName_.c_str());
             ImGui::TextDisabled("%s", tr("This can take a minute. If your system says the app is not responding, choose Wait."));
