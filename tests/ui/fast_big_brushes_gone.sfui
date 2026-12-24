@@ -1,12 +1,13 @@
 # Fast Big Brushes is taken out (it could change a stroke's shape). A settings file that still says "on" means off: the
-# same big stroke on a dense sphere is the normal one, vertex for vertex.
+# same big stroke on a dense sphere is the normal one, vertex for vertex. (Flatten: a brush the option changed.)
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=8
 wait_idle 60
 camera 0 0
 key f
 wait_idle 30
-brush_size 400
+action brush.flatten
+brush_size 600
 stroke 0.35 0.40 0.60 0.55 0.8
 wait_idle 60
 snapshot
@@ -17,7 +18,8 @@ wait 1.0
 camera 0 0
 key f
 wait_idle 30
-brush_size 400
+action brush.flatten
+brush_size 600
 stroke 0.35 0.40 0.60 0.55 0.8
 wait_idle 60
 expect_value moved == 0
