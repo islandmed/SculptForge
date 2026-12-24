@@ -2846,12 +2846,36 @@ size_t nickedRimEdges(const Mesh& source, const Mesh& out) {
     if (loops.empty()) return 0;
     const SegmentBVH rim = openRim(source);
     if (rim.empty()) return 0;
-    size_t edges = 0;
-    for (const std::vector<uint32_t>& loop : loops) {
+    std::vector<size_t> openingOf; // per segment of `rim` (the order openRim adds them in): the opening it belongs to
+    size_t openings = 0;
+    for (const std::vector<uint32_t>& loop : boundaryLoops(source)) openingOf.insert(openingOf.end(), loop.size(), openings++);
+    // Each opening of the model has one rim in the result, the longest one along it. Another rim there is a thin gap in the
+    // outer row of quads that touches the rim in a point (Windows, 12-23: 47 edges long): too near to count as a new hole.
+    std::vector<double> longest(openings, 0.0), lengths(loops.size(), 0.0);
+    std::vector<size_t> rimOf(openings, loops.size()), nearest(loops.size(), openings);
+    for (size_t l = 0; l < loops.size(); ++l) {
+        const std::vector<uint32_t>& loop = loops[l];
+        for (size_t k = 0; k < loop.size(); ++k) lengths[l] += glm::length(out.positions[loop[(k + 1) % loop.size()]] - out.positions[loop[k]]);
         if (rimIsNew(rim, out, loop)) continue; // (a hole of its own: capped or refused, not a nick)
-        double length = 0.0;
-        for (size_t k = 0; k < loop.size(); ++k) length += glm::length(out.positions[loop[(k + 1) % loop.size()]] - out.positions[loop[k]]);
-        const float reach = 3.0f * float(length / double(loop.size()));
+        const float reach = 3.0f * float(lengths[l] / double(loop.size()));
+        std::vector<size_t> votes(openings, 0);
+        for (uint32_t v : loop) {
+            SurfaceHit hit;
+            if (rim.closestPoint(out.positions[v], reach, hit)) ++votes[openingOf[hit.prim]];
+        }
+        const size_t at = size_t(std::max_element(votes.begin(), votes.end()) - votes.begin());
+        nearest[l] = at;
+        if (lengths[l] > longest[at]) longest[at] = lengths[l], rimOf[at] = l;
+    }
+    size_t edges = 0;
+    for (size_t l = 0; l < loops.size(); ++l) {
+        const std::vector<uint32_t>& loop = loops[l];
+        if (nearest[l] == openings) continue;
+        if (rimOf[nearest[l]] != l) {
+            edges += loop.size();
+            continue;
+        }
+        const float reach = 3.0f * float(lengths[l] / double(loop.size()));
         for (size_t k = 0; k < loop.size(); ++k) {
             SurfaceHit hit;
             if (!rim.closestPoint(0.5f * (out.positions[loop[k]] + out.positions[loop[(k + 1) % loop.size()]]), reach, hit)) ++edges;

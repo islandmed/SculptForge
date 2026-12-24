@@ -196,9 +196,10 @@ TEST(qremesh_checked_invariant_a_small_hole_in_both_results_of_an_open_model_is_
         CHECK(ok);
         if (ok) {
             CHECK(newRemeshHoleEdges(cup, out) == size_t(0));
-            CHECK(boundaryLoops(out).size() == ownLoops);
+            // The hole is gone; the rim has no gap of its own, or the gap is named (which of the two hangs on the last digit
+            // of the arithmetic: one rim on Linux, two thin gaps along it on Windows).
+            CHECK(boundaryLoops(out).size() == ownLoops || st.keptNick > 0);
             CHECK(st.newHolesClosed > 0);
-            CHECK(st.keptNick == size_t(0)); // (the rim itself is clean: no remark about a nick)
         }
     }
 }
@@ -231,6 +232,38 @@ TEST(qremesh_checked_invariant_a_nick_in_the_open_rim_is_handed_over_and_named) 
         CHECK(boundaryLoops(out).size() == boundaryLoops(cup).size());
         CHECK(nickedRimEdges(cup, cup) == size_t(0));
     }
+}
+
+// A gap in the outermost row that touches the rim in one point lies too near the model's opening to be a new hole: it is
+// counted as a nick, all its edges; the model against itself counts nothing, with one opening or two.
+TEST(qremesh_checked_a_gap_along_the_open_rim_counts_as_a_nick) {
+    Mesh cup = openAtTheTop(makeIcosphere(5), 0.6f);
+    CHECK(nickedRimEdges(cup, cup) == size_t(0));
+    std::vector<uint8_t> onRim(cup.positions.size(), 0);
+    for (const std::vector<uint32_t>& loop : boundaryLoops(cup))
+        for (uint32_t v : loop) onRim[v] = 1;
+    Mesh gap = cup;
+    for (size_t t = 0; t < gap.triangles.size(); ++t) { // the first triangle with just one corner on the rim
+        const glm::uvec3 c = gap.triangles[t];
+        if (onRim[c.x] + onRim[c.y] + onRim[c.z] != 1) continue;
+        gap.triangles.erase(gap.triangles.begin() + std::ptrdiff_t(t));
+        break;
+    }
+    gap.quadPartners.clear();
+    gap.rebuildTopology();
+    CHECK(gap.triangles.size() + 1 == cup.triangles.size());
+    CHECK(boundaryLoops(gap).size() == size_t(2));
+    CHECK(newRemeshHoleEdges(cup, gap) == size_t(0));
+    CHECK(nickedRimEdges(cup, gap) == size_t(3));
+
+    std::vector<glm::uvec3> band; // open at both ends: two openings, a rim each
+    for (const glm::uvec3& t : cup.triangles)
+        if ((cup.positions[t.x].y + cup.positions[t.y].y + cup.positions[t.z].y) / 3.0f > -0.6f) band.push_back(t);
+    Mesh tube = cup;
+    tube.triangles = band;
+    tube.quadPartners.clear();
+    tube.rebuildTopology();
+    CHECK(nickedRimEdges(tube, tube) == size_t(0));
 }
 
 // One thin tip both methods lose is not a tear: one far spot, the rest close. The result is handed over and the flaw is
