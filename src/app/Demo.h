@@ -191,6 +191,10 @@ private:
     ImVec2 project(const glm::vec3& p) const;
     // A point on the model, given as a fraction of its on-screen bounds (nudged until it hits the surface).
     ImVec2 onModel(float u, float v) const;
+    // While a scripted pen is pressed (pen_press .. pen_lift): the model's screen box at the press, so pen_sample u v stays
+    // where it was put on screen as the edit changes the Part (a clip that shrinks it made the samples chase it).
+    mutable bool penBoxFrozen_ = false;
+    mutable ImVec2 penBoxLo_{0, 0}, penBoxHi_{0, 0};
 
     App& app_;
     std::vector<Step> steps_;
@@ -309,10 +313,17 @@ private:
     bool spaceMouseEcho_ = false, spaceMouseScrollEcho_ = false;
     float scrollMomentum_ = 0.0f, scrollMomentumLeft_ = 0.0f;
     std::array<float, 6> virtualAxes_{};
+    // A hand holding the cap never keeps all six axes bit-identical: the simulated cap shivers by one count every other
+    // frame while pushed (spacemouse_jitter on, the default). Off, a held value stays exactly as set: a model that
+    // never reports its release (the app counts the cap as let go after kSpaceMouseReportTimeout).
+    bool spaceMouseJitter_ = true;
+    unsigned spaceMouseFrame_ = 0;
+    void writeVirtualAxes();
     void spaceMouseEchoFrame(float dt);
     static constexpr SDL_MouseID kDriverMouse = 7; // the driver's own mouse device
     // `snapshot` saves the active mesh; moved* values compare against it. `remember` keeps values for $NAME.
     std::vector<glm::vec3> basePositions_, baseNormals_;
+    bool quitAsked_ = false; // app_ask_quit: the app would have closed
     std::vector<uint8_t> baseTexels_; // (snapshot: the texture's texels, for texture_changed)
     std::vector<int16_t> baseMicro_; // (snapshot: the micro level's grid, for micro_moved)
     std::map<std::string, double> remembered_;

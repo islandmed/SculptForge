@@ -57,6 +57,7 @@ public:
     void regenerateBrush(int brushType, const BrushToolSettings* look = nullptr);
     void regenerateRecipe(const BrushRecipe& recipe, const BrushToolSettings* look = nullptr);
     ImTextureID alpha(const BrushAlpha& alpha);
+    ImTextureID namedAlpha(const std::string& name); // a built-in's tile by name (the catalogue's is drawn on demand)
     ImTextureID vdm(const std::shared_ptr<const VectorDisplacement>& vdm); // one stamp of the map on a plane
     ImTextureID material(int litsphere);     // -1 = Studio
     ImTextureID primitive(int primitive); // Primitive (AssetLibrary.h)

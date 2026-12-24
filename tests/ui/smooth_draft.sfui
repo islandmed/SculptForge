@@ -1,0 +1,33 @@
+# Smooth with Predictive and Draft Strokes (member report: at Falloff -100 it drew a groove's walls into long strips). A draft
+# leaves the normals behind a dab stale, and Smooth moves along them: it must never be a draft. The unit test
+# smooth_invariant_a_draft_stroke_smooths_like_any_other holds the promise; this drives the same setup through the app.
+run new_sphere subdivisions=8
+camera 0 0
+run noise_apply type=Bumps scale=22 detail=1 strength=1.2
+brush_size 140
+action brush.smooth
+key u
+key 1
+key 0
+key 0
+key enter
+expect_value smooth_intensity == 100
+key o
+key minus
+key 1
+key 0
+key 0
+key enter
+expect_value focal_shift == -100
+interactive_strokes on
+action perf.predictive_strokes
+expect_value predictive_strokes == 1
+action perf.draft_strokes
+expect_status "Draft strokes on"
+snapshot
+shot smooth_draft_before
+drag_path 0.3 0.35 0.7 0.4 0.3 0.45 0.7 0.5 0.3 0.55 0.7 0.6 S=2
+wait_real 1
+wait_idle 30
+expect_value moved > 0
+shot smooth_draft_after

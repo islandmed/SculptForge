@@ -1,0 +1,83 @@
+# cold
+# Undo while a model's FIRST stroke is still being placed (nothing in the history yet) waits for it and takes it back:
+# Ctrl+Z, the Undo button and a two-finger tap, on a new model and on one just opened. It was silently ignored.
+# (SF_DAB_DELAY_MS slows the stroke thread; CMake sets it with SF_BACKGROUND_DABS, both are read once at startup.)
+run ui_look look=classic layout=classic
+click "Preferences##palette.preferences"
+click "Input##preferences.input"
+click "Two-finger tap undoes##input.touch_tap_undo"
+click "Preferences##palette.preferences"
+interactive_strokes on
+
+# Ctrl+Z.
+run new_sphere subdivisions=6
+camera 0 0
+key f
+wait_idle 30
+brush_size 40
+expect_value undo_steps == 0
+snapshot
+stroke 0.40 0.40 0.60 0.60 0.5 hold
+wait 0.2
+release
+expect_value stroke_draining == 1
+key ctrl+z
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_real 1
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value moved == 0
+
+# The Undo button.
+run new_sphere subdivisions=6
+wait_idle 30
+expect_value undo_steps == 0
+snapshot
+stroke 0.40 0.40 0.60 0.60 0.5 hold
+wait 0.2
+release
+expect_value stroke_draining == 1
+click "Undo##edit.undo"
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_real 1
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value moved == 0
+
+# A two-finger tap.
+run new_sphere subdivisions=6
+wait_idle 30
+snapshot
+stroke 0.40 0.40 0.60 0.60 0.5 hold
+wait 0.2
+release
+expect_value stroke_draining == 1
+touch_multi 2 0.5 0.5
+expect_value touch_taps_2 == 1
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_real 1
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value moved == 0
+
+# The first stroke on a file just opened.
+run new_sphere subdivisions=6
+run save_project path=sf_undo_first.sfproj
+run open path=sf_undo_first.sfproj
+wait_idle 30
+expect_value undo_steps == 0
+snapshot
+stroke 0.40 0.40 0.60 0.60 0.5 hold
+wait 0.2
+release
+expect_value stroke_draining == 1
+key ctrl+z
+wait_value stroke_draining == 0 60
+wait_idle 30
+wait_real 1
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value moved == 0

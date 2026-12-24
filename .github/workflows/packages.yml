@@ -1,4 +1,5 @@
 name: Packages
+run-name: ${{ inputs.only == 'windows' && format('Packages, Windows only, {0}', github.ref_name) || '' }}
 
 # The release packages (.deb, AppImage, .tar.gz, Flatpak, .rpm and VFX Reference Platform tarballs, .dmg, Windows
 # installer and .zip), each built and tested exactly as a release ships them. It runs on every push to staging (a release
@@ -41,6 +42,11 @@ on:
         description: Sign this run's Windows packages with SignPath's TEST policy (self-signed cert; never promotable, never for release)
         type: boolean
         default: false
+      only:
+        description: windows = only the Windows installer and .zip of a branch, to try them on a PC (55 of about 446 job-minutes; refused on main, staging and tags; never promotable)
+        type: choice
+        options: [all, windows]
+        default: all
   workflow_call:
     inputs:
       ref:
@@ -59,7 +65,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: packages-${{ inputs.ref || github.ref }}
+  group: packages-${{ inputs.ref || github.ref }}${{ inputs.only == 'windows' && '-windows' || '' }}
   # A run on main (the nightly) is never cancelled. A newer staging batch supersedes.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
@@ -119,7 +125,7 @@ jobs:
   linux:
     name: Linux ${{ matrix.arch }} (.deb, AppImage, .tar.gz)
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     permissions: # the attestation: a signed statement of what this run built
       contents: read
       id-token: write
@@ -225,7 +231,7 @@ jobs:
   flatpak:
     name: Flatpak ${{ matrix.arch }}
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     permissions: # the attestation: a signed statement of what this run built
       contents: read
       id-token: write
@@ -289,7 +295,7 @@ jobs:
   vfx:
     name: ${{ matrix.label }} ${{ matrix.arch }}
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     permissions: # the attestation: a signed statement of what this run built
       contents: read
       id-token: write
@@ -368,6 +374,7 @@ jobs:
           path: .ccache
           key: ccache-pkg-${{ matrix.suffix }}-${{ matrix.arch }}.${{ github.sha }}
       - name: Test and package
+        env: { SF_TIMING_STRICT: '0' } # hosted: the strict speed checks print, the PC's timing gate judges (docs/testing-flow.md)
         run: |
           # UI tests need a display; they run under Xvfb in the Linux jobs above and in CI.
           ctest --test-dir build --output-on-failure -LE ui -j 4
@@ -402,7 +409,7 @@ jobs:
   macos:
     name: macOS (universal .dmg)
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     permissions: # the attestation: a signed statement of what this run built
       contents: read
       id-token: write
@@ -446,6 +453,7 @@ jobs:
           path: .ccache
           key: ccache-pkg-macos.${{ github.sha }}
       - name: Test
+        env: { SF_TIMING_STRICT: '0' } # hosted: the strict speed checks print, the PC's timing gate judges (docs/testing-flow.md)
         # UI tests need a display; they run under Xvfb in the Linux jobs above and in CI.
         run: |
           ctest --test-dir build --output-on-failure -LE ui -j 4
@@ -542,15 +550,27 @@ jobs:
       # Only runs for staging and release tags sign (what a release promotes or builds): main and a dispatch from another
       # branch build unsigned, so no approval is asked for a run that is never released.
       # SIGN_TEST: a maintainer's workflow_dispatch with sign_test signs with the TEST policy instead (self-signed
-      # test certificate; the packages say "test-signed (not for release)" and can't be promoted).
-      SIGN_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_test == true }}
-      SIGN: ${{ (vars.SIGNING == 'signpath' && (github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && inputs.sign_test == true) }}
-      SIGN_POLICY: ${{ (github.event_name == 'workflow_dispatch' && inputs.sign_test == true) && (vars.SIGNPATH_TEST_POLICY_SLUG || 'test-signing') || vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+      # test certificate; the packages say "test-signed (not for release)" and can't be promoted). only=windows never signs.
+      SIGN_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_test == true && inputs.only != 'windows' }}
+      SIGN: ${{ (vars.SIGNING == 'signpath' && (github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && inputs.sign_test == true && inputs.only != 'windows') }}
+      SIGN_POLICY: ${{ (github.event_name == 'workflow_dispatch' && inputs.sign_test == true && inputs.only != 'windows') && (vars.SIGNPATH_TEST_POLICY_SLUG || 'test-signing') || vars.SIGNPATH_SIGNING_POLICY_SLUG }}
     steps:
+      - name: Windows only is for branches (a release needs every platform)
+        if: inputs.only == 'windows' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || !startsWith(github.ref, 'refs/heads/'))
+        run: throw "only=windows is refused on main, staging and tags"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: '${{ env.REF }}' }
       - name: Downloads (cmake/Fetch.cmake's archives and pinned tools, kept by hash by tools/ci/fetch.sh)
+        if: inputs.only != 'windows'
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .deps
+          key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/packages.yml') }}
+          restore-keys: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
+      # actions/cache above also saves, at the end of the job: a trial build (only=windows) just restores
+      - name: Downloads (only=windows)
+        if: inputs.only == 'windows'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .deps
           key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/packages.yml') }}
@@ -595,6 +615,7 @@ jobs:
           path: .ccache
           key: ccache-pkg-windows-clangcl.${{ github.sha }}
       - name: Test
+        env: { SF_TIMING_STRICT: '0' } # hosted: the strict speed checks print, the PC's timing gate judges (docs/testing-flow.md)
         # UI tests need a display; they run in CI with Mesa's software OpenGL.
         run: ctest --test-dir build -C Release --output-on-failure -LE ui -j 4
       - name: Product name and version in the exes (what SignPath's artifact configuration enforces)
@@ -673,6 +694,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the signed sculptforge-cli.exe does not start" }
       - name: Package
         run: cd build && cpack -C Release -G "NSIS;ZIP"
+      - name: Static DLL imports of the built programs (Windows N has no Media Foundation)
+        run: python tools/ci/check_pe_imports.py build/Release/sculptforge.exe build/Release/sculptforge-cli.exe
       - name: Product name and version in the installer
         shell: pwsh
         run: ./tools/ci/check_pe_metadata.ps1 -Path (Get-ChildItem build\SculptForge-*-windows-*.exe).FullName
@@ -786,7 +809,9 @@ jobs:
             build/*.zip
             build/*.mcpb
           retention-days: 14
+      # Not for only=windows: a trial build has no place in the public transparency log (12-23)
       - id: attest
+        if: inputs.only != 'windows'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
         with:
@@ -794,9 +819,9 @@ jobs:
             build/*.exe
             build/*.zip
             build/*.mcpb
-      - if: steps.attest.outcome == 'failure'
+      - if: inputs.only != 'windows' && steps.attest.outcome == 'failure'
         run: sleep 45
-      - if: steps.attest.outcome == 'failure'
+      - if: inputs.only != 'windows' && steps.attest.outcome == 'failure'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
@@ -813,7 +838,7 @@ jobs:
     # holds the app's release (continue-on-error; job pypi then publishes nothing).
     name: Python wheels ${{ matrix.name }}
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     continue-on-error: true
     permissions: # the attestation: a signed statement of what this run built
       contents: read

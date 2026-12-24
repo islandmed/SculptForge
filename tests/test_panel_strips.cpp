@@ -363,10 +363,11 @@ TEST(panel_strips_command_in_place_and_as_a_new_part_each_one_undo_step) {
     CHECK(reg.execute(doc, "undo").ok);
 
     const int parts = doc.partCount();
+    doc.activePartInfo().litsphere = 3; // (a material of its own: the panel keeps it)
     const CommandResult own = reg.execute(doc, "panel_strips",
                                       {{"source", std::string("group")}, {"group", 1.0}, {"gap", 0.025}, {"depth", 0.05}, {"new_part", true}});
     CHECK(own.ok);
-    CHECK(doc.partCount() == parts + 1);
+    CHECK(doc.partCount() == parts + 1 && doc.parts[size_t(doc.activePart + 1)].litsphere == 3);
     CHECK(doc.mesh.triangleCount() == before); // (the active Part is as it was)
     CHECK(watertight(doc.partMesh(doc.activePart + 1), "new part"));
     CHECK(reg.execute(doc, "undo").ok);

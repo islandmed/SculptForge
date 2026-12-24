@@ -344,11 +344,58 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
     const auto& pos = mesh.positions;
     std::vector<glm::vec3>& normals = mesh.normals;
     for (Group& g : groups) {
-        // About kAreaSamples in each dab's own sphere (lastRegion_: the size of one, both copies' if they met).
-        const size_t inDab = std::max<size_t>(1, lastRegion_ * (g.passes.size() > dabs.size() ? 2 : 1));
-        const size_t stride = std::max<size_t>(1, inDab / kAreaSamples);
+        // About kAreaSamples in each dab's own sphere, as the dab-by-dab path takes them. The sample is one for the group, so its
+        // density comes from the dab that reaches the FEWEST vertices (a lighter pen, the model's edge), counted here on a thin
+        // scatter of the group: taken from the stroke's first dab, a group whose dabs are smaller than that one left them a
+        // fraction of the sample, and where a brush reaches the front and the back of a model, whose normals nearly cancel, their
+        // area normals turned by 20 degrees and more. Never more than kGroupSamples in all: a dab at the very edge gets fewer.
+        // A vertex is in the sample by its number alone, so neither the group's order nor an even step through it can lean it.
+        const auto scattered = [](uint32_t v, size_t one) { return one <= 1 || (uint64_t(v) * 0x9E3779B97F4A7C15ull >> 32) % one == 0; };
+        const size_t n = g.verts.size();
+        const size_t thin = std::max<size_t>(1, n / (4 * kAreaSamples));
+        const size_t np = g.passes.size();
+        constexpr size_t kCount = 1 << 18;
+        const size_t blocks = (n + kCount - 1) / kCount;
+        // How many of the group's vertices each dab reaches: on every `one`-th (scattered), the dabs in `which` (empty: all).
+        const auto count = [&](size_t one, const std::vector<size_t>& which, std::vector<size_t>& reach) {
+            std::vector<size_t> part(blocks * np, 0);
+            poolFor(n, [&](size_t b, size_t e) {
+                size_t* r = &part[(b / kCount) * np];
+                for (size_t i = b; i < e; ++i) {
+                    const uint32_t v = g.verts[i];
+                    if (!scattered(v, one)) continue;
+                    const glm::vec3& x = pos[v];
+                    if (which.empty()) {
+                        for (size_t j = 0; j < np; ++j)
+                            if (brushDistance(passes[g.passes[j]].p, x) <= passes[g.passes[j]].p.radius) ++r[j];
+                    } else
+                        for (size_t j : which)
+                            if (brushDistance(passes[g.passes[j]].p, x) <= passes[g.passes[j]].p.radius) ++r[j];
+                }
+            }, kCount);
+            for (size_t b = 0; b < blocks; ++b)
+                for (size_t j = 0; j < np; ++j) reach[j] += part[b * np + j] * one;
+        };
+        std::vector<size_t> reach(np, 0), none, missed;
+        count(thin, none, reach);
+        // A dab the thin count met nowhere (at the model's outline, or a mirrored copy beside the model) is counted on every
+        // vertex: it is the smallest of the group if it reaches anything at all.
+        for (size_t j = 0; j < np; ++j)
+            if (reach[j] == 0) missed.push_back(j);
+        if (!missed.empty() && thin > 1) count(1, missed, reach);
+        size_t fewest = n;
+        for (size_t r : reach)
+            if (r > 0) fewest = std::min(fewest, r);
+        constexpr size_t kGroupSamples = 32 * kAreaSamples;
+        const size_t stride = std::max<size_t>({size_t(1), std::min(fewest / kAreaSamples, n), (n + kGroupSamples - 1) / kGroupSamples});
+        std::vector<std::vector<uint32_t>> picked(blocks); // (block by block, so the sample's order is the group's on any number of threads)
+        poolFor(n, [&](size_t b, size_t e) {
+            std::vector<uint32_t>& out = picked[b / kCount];
+            for (size_t i = b; i < e; ++i)
+                if (scattered(g.verts[i], stride)) out.push_back(g.verts[i]);
+        }, kCount);
         g.sample.clear();
-        for (size_t i = 0; i < g.verts.size(); i += stride) g.sample.push_back(g.verts[i]);
+        for (const std::vector<uint32_t>& part : picked) g.sample.insert(g.sample.end(), part.begin(), part.end());
         g.samplePos.resize(g.sample.size());
         g.sampleNrm.resize(g.sample.size());
         for (size_t i = 0; i < g.sample.size(); ++i) {
@@ -384,6 +431,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             if (std::abs(across) > 0.2f) c = c0 + ray * (glm::dot(c - c0, n) / across);
         }
         ps.p.center = c;
+        if (groupCentres && ps.identity) groupCentres->emplace_back(c0, c);
         const DabParams& p = ps.p;
         const size_t ns = g.sample.size();
         parts.assign((ns + kBlock - 1) / kBlock, Frame{});

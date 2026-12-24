@@ -288,6 +288,7 @@ std::string App::runCommandLine(const cmd::Interpretation& r) {
     }
     case cmd::Role::Visibility: {
         std::set<size_t> named(r.parts.begin(), r.parts.end());
+        std::string toShow, toHide; // (Part indices, comma-separated)
         for (size_t i = 0; i < doc_.parts.size(); ++i) {
             const bool listed = named.count(i) > 0;
             bool visible = doc_.parts[i].visible;
@@ -299,8 +300,13 @@ std::string App::runCommandLine(const cmd::Interpretation& r) {
                 if (affected) visible = show;
                 else if (r.except && listed) visible = !show;
             }
-            if (visible != doc_.parts[i].visible) runCommand("part_visibility", {{"index", double(i)}, {"visible", visible}});
+            if (visible == doc_.parts[i].visible) continue;
+            std::string& list = visible ? toShow : toHide;
+            list += (list.empty() ? "" : ",") + std::to_string(i);
         }
+        // One undo step for the whole command (Show, Hide, Isolate ...).
+        if (!toShow.empty()) runCommand("part_visibility_set", {{"indices", toShow}, {"visible", true}, {"opposite", toHide}});
+        else if (!toHide.empty()) runCommand("part_visibility_set", {{"indices", toHide}, {"visible", false}});
         break;
     }
     case cmd::Role::Plain:

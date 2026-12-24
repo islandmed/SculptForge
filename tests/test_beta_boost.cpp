@@ -24,6 +24,12 @@ namespace {
 
 std::vector<glm::vec3>* g_record = nullptr; // (diagnosis: the exact run's centres, replayed)
 const std::vector<glm::vec3>* g_replay = nullptr;
+bool g_pressure = false; // the pen's pressure on the size: the first dab full, the rest 0.62 to 0.85 of it, dab by dab
+int g_outline = -1;      // this dab is placed at g_outlineCentre (beside the model, its sphere holding a few vertices) instead
+glm::vec3 g_outlineCentre{0.0f};
+std::vector<std::pair<glm::vec3, glm::vec3>>* g_groupCentres = nullptr; // (the fused stroke's centres, as its groups took them)
+float g_outlineRadius = 0.0f; // (the dab at g_outline takes this radius, if set)
+float pressureRadius(float radius, int i) { return i > 0 ? radius * (0.62f + 0.23f * float((i * 7) % 11) / 10.0f) : radius; }
 
 struct StrokeResult {
     Mesh mesh;
@@ -48,6 +54,7 @@ StrokeResult strokeOn(const Mesh& head, BrushType type, float radius, bool adapt
     }
     d.sculptor.adaptiveDabs = adaptive;
     d.sculptor.analyticNormals = adaptive; // (the exact path: neither)
+    d.sculptor.groupCentres = g_groupCentres;
     d.sculptor.beginStroke(d.mesh, brushName(type));
     StrokeResult out;
     const auto t0 = std::chrono::steady_clock::now();
@@ -58,16 +65,22 @@ StrokeResult strokeOn(const Mesh& head, BrushType type, float radius, bool adapt
             d.sculptor.beginBatch();
         }
         DabParams p;
-        const float t = -0.5f + float(i) * 0.15f * radius;
+        // (with the pen's pressure: to and fro over the face, crossing itself, so any number of dabs stays on the model)
+        const float t = g_pressure ? -0.5f + float(std::abs(i % 24 - 12)) / 12.0f : -0.5f + float(i) * 0.15f * radius;
         p.center = glm::vec3(t, 0.1f, 1.0f);
         if (RayHit hit; d.bvh.raycast(d.mesh, glm::vec3(t, 0.1f, 5.0f), glm::vec3(0, 0, -1), hit)) {
             p.center = hit.position;
             p.pickNormal = glm::normalize(hit.normal);
         }
+        if (i == g_outline) {
+            p.center = g_outlineCentre;
+            p.pickNormal = glm::vec3(0.0f);
+        }
         if (g_record) g_record->push_back(p.center);
         if (g_replay) p.center = (*g_replay)[size_t(i)];
         p.viewDir = p.pickDir = glm::vec3(0, 0, -1);
-        p.radius = radius;
+        p.radius = g_pressure ? pressureRadius(radius, i) : radius;
+        if (i == g_outline && g_outlineRadius > 0.0f) p.radius = g_outlineRadius;
         p.strength = strength;
         p.strokeDelta = glm::vec3(0.15f * radius, 0, 0);
         if (alpha) p.alpha = &stamp;
@@ -166,7 +179,168 @@ void fusedBatchesMatchExact(int dabs, bool bothSizes, size_t first, size_t count
     }
 }
 
+// The app's groups: 16 dabs, and up to 64 once the pen has lifted, on a ROUGH model the brush reaches through (front and back in
+// its sphere, their normals nearly cancelling in the area normal), with the pen's pressure on the size, so the group's dabs are
+// smaller than the stroke's first. Each stroke makes its own picks, as in the app. (Replaying the exact stroke's picks in the
+// fused one is no fair test: a group expects picks made as it began and moves each by its earlier dabs, so that counts twice.)
+// (A group took its sample's density from the stroke's first dab: the smaller dabs' planes turned by 20 degrees.)
+Mesh roughHead() {
+    Mesh model = makeBenchHead(3'000'000);
+    for (size_t v = 0; v < model.vertexCount(); ++v) { // roughness of a scan, about a hundredth of the brush
+        const glm::vec3 x = model.positions[v] * 90.0f;
+        model.positions[v] += model.normals[v] * (0.006f * std::sin(x.x + 1.7f * std::sin(x.y)) * std::cos(x.z + 1.3f * std::sin(x.x)));
+    }
+    model.recomputeAllNormals();
+    return model;
+}
+void fusedGroupsMatchExact(int dabs, int batch, std::initializer_list<BrushType> types) {
+    const Mesh model = roughHead();
+    for (const BrushType type : types) {
+        g_pressure = true;
+        const StrokeResult exact = strokeOn(model, type, 1.2f, false, dabs);
+        const StrokeResult fused = strokeOn(model, type, 1.2f, true, dabs, false, false, 0.3f, batch);
+        g_pressure = false;
+        const Difference d = compare(model, exact.mesh, fused.mesh);
+        std::printf("  %-12s groups of %d, %d dabs: moved %.4f, within %.2g (%.2f%%), normals: mean %.3f deg; %.0f vs %.0f ms\n", brushName(type), batch,
+                    dabs, double(d.moved), double(d.position), 100.0 * double(d.position / std::max(d.moved, 1e-9f)), d.meanDeg, exact.ms, fused.ms);
+        CHECK(d.moved > 1e-3f);
+        CHECK(d.position <= 0.025f * d.moved);
+    }
+}
+
+// One dab of a group beside the model, at its outline: its sphere holds a dozen vertices where the group's other dabs hold
+// hundreds of thousands. What this shows: a tiny dab in a group breaks nothing (the group's other dabs come out as dab by
+// dab, and the tiny one's few vertices too). It does NOT show that the tiny dab gets its own plane right: its vertices sit
+// at the rim of its sphere, where the falloff is nearly nothing, and barely move either way. (That needs a thin tip inside
+// the sphere, on a group above the sample's cap.)
+void fusedGroupWithADabAtTheOutline(std::initializer_list<BrushType> types) {
+    const Mesh model = roughHead();
+    const int dabs = 17, batch = 8, outline = 5; // (the 6th dab: inside the first group, dabs before and after it)
+    const float radius = 1.2f, r = pressureRadius(radius, outline);
+    size_t top = 0;
+    for (size_t v = 0; v < model.vertexCount(); ++v)
+        if (model.positions[v].y > model.positions[top].y) top = v;
+    const glm::vec3 apex = model.positions[top];
+    const auto inside = [&](float up, std::vector<uint32_t>* which = nullptr) {
+        const glm::vec3 c = apex + glm::vec3(0.0f, up, 0.0f);
+        size_t n = 0;
+        for (size_t v = 0; v < model.vertexCount(); ++v) {
+            if (glm::length(model.positions[v] - c) > r) continue;
+            ++n;
+            if (which) which->push_back(uint32_t(v));
+        }
+        return n;
+    };
+    float lo = 0.0f, hi = r; // the sphere's centre this far above the model's top: at lo it holds more than 12 vertices, at hi 12 or fewer
+    for (int i = 0; i < 40; ++i) {
+        const float mid = 0.5f * (lo + hi);
+        (inside(mid) > 12 ? lo : hi) = mid;
+    }
+    std::vector<uint32_t> few;
+    inside(hi, &few);
+    CHECK(few.size() >= 2 && few.size() <= 12);
+    for (const BrushType type : types) {
+        g_pressure = true;
+        g_outline = outline;
+        g_outlineCentre = apex + glm::vec3(0.0f, hi, 0.0f);
+        const StrokeResult exact = strokeOn(model, type, radius, false, dabs);
+        const StrokeResult fused = strokeOn(model, type, radius, true, dabs, false, false, 0.3f, batch);
+        g_outline = -1;
+        g_pressure = false;
+        const Difference d = compare(model, exact.mesh, fused.mesh);
+        float movedThere = 0.0f, offThere = 0.0f; // the outline dab's own vertices
+        for (const uint32_t v : few) {
+            movedThere = std::max(movedThere, glm::length(exact.mesh.positions[v] - model.positions[v]));
+            offThere = std::max(offThere, glm::length(exact.mesh.positions[v] - fused.mesh.positions[v]));
+        }
+        std::printf("  %-12s a dab at the outline (%zu vertices): they moved %.4g, fused within %.2g of it; the stroke moved %.4f, within %.2g (%.2f%%)\n",
+                    brushName(type), few.size(), double(movedThere), double(offThere), double(d.moved), double(d.position),
+                    100.0 * double(d.position / std::max(d.moved, 1e-9f)));
+        CHECK(d.moved > 1e-3f);
+        CHECK(d.position <= 0.025f * d.moved);
+        CHECK(offThere <= 0.025f * d.moved);
+    }
+}
+
+
+// The group's plane alone: the fused stroke against the same dabs placed one by one AT THE CENTRES THE GROUP TOOK (its picks,
+// moved by its earlier dabs), so neither the picks' age nor the carry is in the difference, only each dab's plane and sample.
+// The model has a thin, rough spike; one dab of a group of 16 sits on it and reaches a few thousand vertices where the stroke's
+// first dab reached a million. (A group took its sample's density from the stroke's first dab: that dab's plane came from a
+// handful of samples.)
+Mesh spikedHead(float cap, float length) {
+    Mesh model = roughHead();
+    size_t top = 0;
+    for (size_t v = 0; v < model.vertexCount(); ++v)
+        if (model.positions[v].y > model.positions[top].y) top = v;
+    const glm::vec3 apex = model.positions[top], up = glm::normalize(model.normals[top]);
+    for (size_t v = 0; v < model.vertexCount(); ++v) {
+        const float d = glm::length(model.positions[v] - apex);
+        if (d >= cap) continue;
+        const float t = 1.0f - d / cap;
+        model.positions[v] += up * (length * t * t * (3.0f - 2.0f * t));
+    }
+    model.recomputeAllNormals();
+    return model;
+}
+struct PlaneAlone {
+    float moved = 0.0f, off = 0.0f, movedThere = 0.0f, offThere = 0.0f;
+    size_t there = 0;
+};
+PlaneAlone fusedPlaneAlone(const Mesh& model, BrushType type, float radius, float spikeRadius, int dabs, int batch, int onSpike) {
+    size_t top = 0;
+    for (size_t v = 0; v < model.vertexCount(); ++v)
+        if (model.positions[v].y > model.positions[top].y) top = v;
+    const glm::vec3 tip = model.positions[top];
+    std::vector<glm::vec3> picks;
+    std::vector<std::pair<glm::vec3, glm::vec3>> took;
+    g_pressure = true;
+    g_outline = onSpike, g_outlineCentre = tip, g_outlineRadius = spikeRadius;
+    g_record = &picks, g_groupCentres = &took;
+    const StrokeResult fused = strokeOn(model, type, radius, true, dabs, false, false, 0.3f, batch);
+    g_record = nullptr, g_groupCentres = nullptr;
+    std::vector<glm::vec3> centres = picks; // (a dab no group took keeps its pick)
+    size_t at = 0;
+    for (size_t i = 0; i < picks.size(); ++i)
+        if (at < took.size() && took[at].first == picks[i]) centres[i] = took[at++].second;
+    CHECK(at == took.size());
+    g_replay = &centres;
+    const StrokeResult exact = strokeOn(model, type, radius, false, dabs);
+    g_replay = nullptr;
+    g_outline = -1, g_outlineRadius = 0.0f, g_pressure = false;
+    PlaneAlone r;
+    for (size_t v = 0; v < model.vertexCount(); ++v) {
+        const float moved = glm::length(exact.mesh.positions[v] - model.positions[v]);
+        const float off = glm::length(exact.mesh.positions[v] - fused.mesh.positions[v]);
+        r.moved = std::max(r.moved, moved), r.off = std::max(r.off, off);
+        if (glm::length(model.positions[v] - tip) > spikeRadius) continue;
+        ++r.there;
+        r.movedThere = std::max(r.movedThere, moved), r.offThere = std::max(r.offThere, off);
+    }
+    std::printf("  %-9s plane alone, groups of %d, spike dab r %.2f (%zu vertices, %zu centres from groups): stroke moved %.4f, off %.2g (%.2f%%); on the spike moved %.4f, off %.2g (%.2f%% of the spike's own move)\n",
+                brushName(type), batch, double(spikeRadius), r.there, took.size(), double(r.moved), double(r.off),
+                100.0 * double(r.off / std::max(r.moved, 1e-9f)), double(r.movedThere), double(r.offThere),
+                100.0 * double(r.offThere / std::max(r.movedThere, 1e-9f)));
+    return r;
+}
+// (Main, before the fix, on this model: the stroke 4.6 % off and the spike's own move 105 % off with Standard, 3.8 % and 108 % with Clay.)
+void fusedGroupPlaneOnAThinPart(std::initializer_list<BrushType> types) {
+    const Mesh model = spikedHead(0.10f, 1.0f);
+    for (const BrushType type : types) {
+        const PlaneAlone r = fusedPlaneAlone(model, type, 1.2f, 0.8f, 33, 16, 21);
+        CHECK(r.there >= 200 && r.there <= 5000); // (far fewer than the stroke's first dab, which reaches hundreds of thousands)
+        CHECK(r.moved > 1e-3f && r.movedThere > 1e-3f);
+        CHECK(r.off <= 0.025f * r.moved);
+        CHECK(r.offThere <= 0.025f * r.movedThere);
+    }
+}
+
 } // namespace
+
+TEST(adaptive_dabs_fused_group_invariant_a_dab_on_a_thin_part_takes_the_plane_of_dab_by_dab) { fusedGroupPlaneOnAThinPart({BrushType::Standard, BrushType::Clay}); }
+TEST(adaptive_dabs_fused_group_with_a_tiny_dab_at_the_outline_breaks_nothing) { fusedGroupWithADabAtTheOutline({BrushType::Standard, BrushType::Clay}); }
+TEST(adaptive_dabs_fused_groups_of_8_match_exact_on_a_rough_model) { fusedGroupsMatchExact(17, 8, {BrushType::Standard, BrushType::Clay}); }
+TEST(adaptive_dabs_fused_groups_of_16_match_exact_on_a_rough_model) { fusedGroupsMatchExact(33, 16, {BrushType::Standard, BrushType::Clay}); }
 
 // Each brush's strokes take 1-3 s (the 3M-triangle head copied and its BVH built per stroke): the cases run as two
 // tests of three brushes each, which the shards (tests/shard_times.inc) put on different processes.

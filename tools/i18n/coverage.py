@@ -56,6 +56,9 @@ NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch", "return", "sizeof", "d
 # Struct tables whose fields are shown through tr(): table name -> field indices (a nested {...} field: each literal).
 # Strings tr() gets from a variable the search can't follow: the code that picks them, then the strings.
 DYNAMIC = {
+    "Pickers.cpp alpha family headings (core/AlphaCatalog.cpp)": ["Basics", "Skin", "Scales", "Fabric & Leather",
+                                                               "Hard Surface", "Nature", "Ornament", "Noise",
+                                                               "Symbols", "Roll Tiles", "Creature Skin"],
     "PanelNoise.cpp noise types and presets": ["Bumps", "Ridges", "Cells", "Alpha", "Fine Pores", "Wrinkles", "Rough Stone",
                                                "Pebbles", "Hammered"],
     "Input.cpp along-normal key": ["With Alt", "With Ctrl"],
