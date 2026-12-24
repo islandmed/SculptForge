@@ -4559,9 +4559,10 @@ constexpr GLenum kPixelPackBuffer = 0x88EB, kStreamRead = 0x88E1, kSyncGpuDone =
 void Renderer::startReadback(unsigned from, int x, int y, int w, int h) {
     GLint before = 0;
     gl::GetIntegerv(0x8CAA, &before); // (GL_READ_FRAMEBUFFER_BINDING)
-    if (!readPbo_) gl::GenBuffers(1, &readPbo_);
+    readAsked_ = readMapped_ == 0 ? 1 : 0;
+    if (!readPbo_[readAsked_]) gl::GenBuffers(1, &readPbo_[readAsked_]);
     readBytes_ = size_t(w) * size_t(h) * 4;
-    gl::BindBuffer(kPixelPackBuffer, readPbo_);
+    gl::BindBuffer(kPixelPackBuffer, readPbo_[readAsked_]);
     gl::BufferData(kPixelPackBuffer, GLsizeiptr(readBytes_), nullptr, kStreamRead);
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, from);
     gl::PixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -4569,31 +4570,51 @@ void Renderer::startReadback(unsigned from, int x, int y, int w, int h) {
     gl::BindBuffer(kPixelPackBuffer, 0);
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(before));
     if (readDone_) gl::DeleteSync(readDone_);
-    readDone_ = gl::FenceSync(kSyncGpuDone, 0);
+    readDone_ = nullptr;
 }
 
-Renderer::Readback Renderer::takeReadback(uint8_t* dst, size_t bytes, bool wait) {
-    if (!readPbo_ || !readDone_ || !bytes || bytes != readBytes_) return Readback::Failed;
+void Renderer::fenceReadback() {
+    // (made right after the swap: nothing else is waiting to be submitted with it)
+    if (readAsked_ >= 0 && !readDone_) readDone_ = gl::FenceSync(kSyncGpuDone, 0);
+}
+
+Renderer::Readback Renderer::mapReadback(size_t bytes, bool wait, const uint8_t*& data) {
+    data = nullptr;
+    if (readAsked_ < 0 || !bytes || bytes != readBytes_) return Readback::Failed;
+    fenceReadback();
+    if (!readDone_) return Readback::Failed;
     // (GL_SYNC_FLUSH_COMMANDS_BIT: a fence nothing has flushed would never be reached; one second at most when waiting)
     const GLenum state = gl::ClientWaitSync(readDone_, 0x1, wait ? GLuint64(1000000000) : GLuint64(0));
     if (state == kTimeoutExpired && !wait) return Readback::NotReady;
     gl::DeleteSync(readDone_);
     readDone_ = nullptr;
-    readBytes_ = 0;
+    const int slot = readAsked_;
+    readAsked_ = -1;
     if (state == kTimeoutExpired || state == kWaitFailed) return Readback::Failed;
-    gl::BindBuffer(kPixelPackBuffer, readPbo_);
-    const void* p = gl::MapBufferRange(kPixelPackBuffer, 0, GLsizeiptr(bytes), 0x0001 /* GL_MAP_READ_BIT */);
-    if (p) std::memcpy(dst, p, bytes);
-    const bool ok = p && gl::UnmapBuffer(kPixelPackBuffer);
+    gl::BindBuffer(kPixelPackBuffer, readPbo_[slot]);
+    data = static_cast<const uint8_t*>(gl::MapBufferRange(kPixelPackBuffer, 0, GLsizeiptr(bytes), 0x0001 /* GL_MAP_READ_BIT */));
     gl::BindBuffer(kPixelPackBuffer, 0);
-    return ok ? Readback::Taken : Readback::Failed;
+    if (!data) return Readback::Failed;
+    readMapped_ = slot;
+    return Readback::Mapped;
+}
+
+void Renderer::unmapReadback() {
+    if (readMapped_ < 0) return;
+    gl::BindBuffer(kPixelPackBuffer, readPbo_[readMapped_]);
+    gl::UnmapBuffer(kPixelPackBuffer);
+    gl::BindBuffer(kPixelPackBuffer, 0);
+    readMapped_ = -1;
 }
 
 void Renderer::endReadback() {
     if (readDone_) gl::DeleteSync(readDone_);
     readDone_ = nullptr;
-    if (readPbo_) gl::DeleteBuffers(1, &readPbo_);
-    readPbo_ = 0;
+    for (GLuint& pbo : readPbo_) {
+        if (pbo) gl::DeleteBuffers(1, &pbo); // (a mapped one is unmapped by this)
+        pbo = 0;
+    }
+    readAsked_ = readMapped_ = -1;
     readBytes_ = 0;
     if (shrinkFbo_) {
         gl::DeleteFramebuffers(1, &shrinkFbo_);

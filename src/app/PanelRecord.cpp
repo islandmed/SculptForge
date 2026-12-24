@@ -24,8 +24,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <future>
 #include <mutex>
 #include <vector>
 
@@ -80,8 +82,10 @@ struct RecordUi {
     bool stopAsked = false;  // Stop, or the encoder gave up: finished once no stroke is in the way
     bool savedFirst = false; // the sculpt was on disk when the video was finished (UI tests)
     std::vector<float> grabMs; // what reading each frame took
-    ai::RecordFrame pending;   // asked of the GPU, copied out a frame later (empty rgba: none)
-    double pendingAt = 0.0;
+    ai::RecordFrame pending;   // asked of the GPU (empty rgba: none)
+    ai::RecordFrame copying;   // being copied out of the driver's memory, off this thread (empty rgba: none)
+    double pendingAt = 0.0, copyingAt = 0.0;
+    std::future<void> copy;
 };
 
 bool App::recordingVideo() const { return record_ && record_->recorder.running(); }
@@ -170,6 +174,8 @@ void App::startRecording() {
     ui.frames = 0;
     ui.saved = false;
     ui.stopAsked = false;
+    ui.pending = {};
+    renderer_.endReadback(); // (a recording stopped on the way to the background left its buffers)
     ui.grabMs.clear();
     ui.pending = {};
     status_ = tr("Recording. Stop recording saves the video.");
@@ -180,18 +186,23 @@ void App::startRecording() {
 
 namespace {
 bool takeFrame(RecordUi& ui, Renderer& renderer, bool wait);
+void pushCopied(RecordUi& ui);
 }
 
 void App::stopRecording(bool takeLast) {
     if (!recordingVideo()) return;
     RecordUi& ui = *record_;
     const double seconds = std::max(0.0, ImGui::GetTime() - ui.startedAt);
-    // The last frame asked for is waited for and written; then the read-back's buffers go. Not on the way to the
-    // background: iPadOS ends an app that touches the GPU there, so that one frame is left out.
-    if (takeLast) takeFrame(ui, renderer_, true), renderer_.endReadback();
+    // The last frames asked for are waited for and written; then the read-back's buffers go. Not on the way to the
+    // background: iPadOS ends an app that touches the GPU there, so only the frame already copied is written.
+    if (takeLast) {
+        takeFrame(ui, renderer_, true); // (maps the one asked for, if any)
+        pushCopied(ui);
+        renderer_.endReadback();
+    } else {
+        pushCopied(ui);
+    }
     ui.pending = {};
-    std::string error;
-    // (every caller has saved: finishing can take a while, and the app may be ended while it waits)
     ui.savedFirst = !doc_.dirty() || autosaveRevision_ == doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     if (!ui.grabMs.empty()) {
         std::sort(ui.grabMs.begin(), ui.grabMs.end());
@@ -208,22 +219,41 @@ void App::stopRecording(bool takeLast) {
 
 namespace {
 
-// The frame asked for last time, out of the GPU and on to the encoder. False: not ready yet (only without `wait`).
-bool takeFrame(RecordUi& ui, Renderer& renderer, bool wait) {
-    if (ui.pending.rgba.empty()) return true;
-    const Renderer::Readback got = renderer.takeReadback(ui.pending.rgba.data(), ui.pending.rgba.size(), wait);
-    if (got == Renderer::Readback::NotReady) return false;
-    if (got == Renderer::Readback::Taken) ui.recorder.push(std::move(ui.pending), ui.pendingAt);
-    ui.pending = {};
+// The frame whose copy is done, on to the encoder.
+void pushCopied(RecordUi& ui) {
+    if (ui.copying.rgba.empty()) return;
+    ui.copy.wait();
+    ui.recorder.push(std::move(ui.copying), ui.copyingAt);
+    ui.copying = {};
     ui.frames = ui.recorder.framesQueued();
+}
+
+// Moves the read-back on: the frame copied since the last call goes to the encoder, and the one the GPU has finished is
+// mapped and copied by another thread (a mapped buffer is slow to read: 8 ms a frame on a PC with an RTX 3060).
+// False: the GPU is not there yet (only without `wait`), so nothing new can be asked for.
+bool takeFrame(RecordUi& ui, Renderer& renderer, bool wait) {
+    if (!ui.copying.rgba.empty()) {
+        pushCopied(ui);
+        renderer.unmapReadback();
+    }
+    if (ui.pending.rgba.empty()) return true;
+    const uint8_t* data = nullptr;
+    const Renderer::Readback got = renderer.mapReadback(ui.pending.rgba.size(), wait, data);
+    if (got == Renderer::Readback::NotReady) return false;
+    if (got == Renderer::Readback::Mapped) {
+        ui.copying = std::move(ui.pending);
+        ui.copyingAt = ui.pendingAt;
+        ui.copy = std::async(std::launch::async, [data, to = ui.copying.rgba.data(), n = ui.copying.rgba.size()] { std::memcpy(to, data, n); });
+    }
+    ui.pending = {};
     return true;
 }
 
 // Asks for a rectangle of what is drawn (framebuffer pixels, y from the bottom) with the pointer as it is now. It is
-// copied out at the next call: a read-back that doesn't wait for the GPU, one frame late.
+// copied out at the next calls: a read-back that doesn't wait for the GPU, two frames late.
 void grab(RecordUi& ui, Renderer& renderer, int x, int y, int w, int h, int fbH, float pixels) {
     const auto start = std::chrono::steady_clock::now();
-    const bool had = !ui.pending.rgba.empty();
+    const bool had = !ui.pending.rgba.empty() || !ui.copying.rgba.empty();
     const bool free = takeFrame(ui, renderer, false); // (still on the GPU: this frame is skipped, never waited for)
     const double seconds = ImGui::GetTime() - ui.startedAt;
     // (the frame Start was pressed in still shows the window of choices: the next one is the first)
@@ -251,6 +281,10 @@ void grab(RecordUi& ui, Renderer& renderer, int x, int y, int w, int h, int fbH,
 }
 
 } // namespace
+
+void App::recordAfterSwap() {
+    if (recordingVideo()) renderer_.fenceReadback();
+}
 
 void App::recordGrabView(int fbW, int fbH) {
     if (!recordingVideo() || !record_->viewOnly) return;

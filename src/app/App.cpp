@@ -1930,6 +1930,7 @@ int App::run() {
                                                                            SDL_PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER, 0)));
 #endif
         SDL_GL_SwapWindow(window_);
+        recordAfterSwap();
         presentPacing();
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);

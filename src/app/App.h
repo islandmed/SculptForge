@@ -1996,6 +1996,7 @@ private:
     bool recordingVideo() const;
     void stopRecording(bool takeLast = true);      // saves what was recorded (also on quit and when the app goes to the background)
     void recordGrabView(int fbW, int fbH); // after the 3D view is drawn, before the UI
+    void recordAfterSwap();                // marks the GPU's place for the frame just asked for
     void recordRenderUi(int fbW, int fbH); // draws the UI; the whole-window frame is read before the Stop button goes on top
     double recordTestValue(const std::string& name); // recording, record_window, record_frames, record_width, record_height, record_saved, record_saved_first
     std::shared_ptr<struct RecordUi> record_;
