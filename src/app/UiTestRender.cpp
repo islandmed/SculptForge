@@ -292,7 +292,8 @@ double Demo::queryRender(const std::string& name, bool& known) const {
     if (name == "matset_error_mean") return matsetErrorMean_;
     if (name == "matset_error_p99") return matsetErrorP99_;
     if (name == "material_sets_gpu") return app_.renderer_.materialSetsOnGpu();
-    if (name == "material_sets") return double(materialSets().size());
+    if (name == "material_sets") // (the grid's tiles: a retired built-in has none)
+        return double(std::count_if(materialSets().begin(), materialSets().end(), [](const MaterialSet& m) { return !m.retired; }));
     if (name == "material_set_worn") { // the active Part's set: its place in the list + 1 (0 = none)
         const std::string& id = app_.doc_.activePartInfo().materialSet().id;
         const auto& sets = materialSets();

@@ -6,7 +6,7 @@ run new_sphere subdivisions=4
 click "Render##menu.render"
 click "Materials##section.material"
 click "Material sets##material.sets"
-expect_value material_sets == 12
+expect_value material_sets == 8
 expect "##matset_worn_stone"
 wait_idle
 shot menu-material-library

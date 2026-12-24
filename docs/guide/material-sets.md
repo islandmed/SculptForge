@@ -3,7 +3,7 @@
 > **In short:**
 > - A material set is a texture set (base colour, roughness, metallic, normal and more) you lay on a Part in one click.
 > - It needs no UVs: the images are projected onto the sculpt from three sides, so you can try a material mid-sculpt.
-> - Twelve sets come with SculptForge; import your own from a folder of PNG images.
+> - Eight sets come with SculptForge; import your own from a folder of PNG images.
 > - Once the Part has UVs, **Bake to texture** turns the set into a Fill layer you can paint over and export.
 
 A **material set** is a group of images that together describe a surface, the way game engines and renderers read
@@ -49,7 +49,7 @@ another.
 
 ## The bundled sets
 
-Twelve sets come with SculptForge, made from CC0 (public domain) texture sets by Poly Haven and ambientCG:
+Eight sets come with SculptForge, made from CC0 (public domain) texture sets by Poly Haven and ambientCG:
 
 - **Clay**: smooth modelling clay with fine tool marks.
 - **Bronze**: cast bronze with a dark, worn patina.
@@ -57,12 +57,8 @@ Twelve sets come with SculptForge, made from CC0 (public domain) texture sets by
 - **Marble**: polished white marble with grey veins.
 - **Wood**: oak with a clear, straight grain.
 - **Leather**: brown leather with a pebbled grain.
-- **Rusty metal**: steel under heavy orange rust.
-- **Linen**: rough woven linen in natural flax.
 - **Gold**: hammered gold with a soft satin shine.
-- **Granite**: speckled grey granite, polished.
 - **Glazed terracotta**: orange terracotta under a glossy glaze.
-- **Bark**: deeply furrowed brown tree bark.
 
 Hover a set to see where it came from and its licence. The bundled sets can't be removed.
 

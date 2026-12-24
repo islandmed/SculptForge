@@ -70,6 +70,7 @@ void registerMaterialSetCommands(CommandRegistry& reg) {
                  if (action == "list") {
                      std::string s;
                      for (const MaterialSet& m : materialSets()) {
+                         if (m.retired) continue;
                          s += (s.empty() ? "" : "\n") + m.id + ": " + m.name + (m.builtin ? " (built-in)" : "") + ", " +
                               std::to_string(m.imageCount()) + " images";
                          if (!m.description.empty()) s += " - " + m.description;

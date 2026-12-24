@@ -8,9 +8,10 @@ run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
 click "Material##palette.material"
 click "Material sets##material.sets"
-expect_value material_sets == 12
+expect_value material_sets == 8
 expect "##matset_clay"
-expect "##matset_linen"
+expect "##matset_terracotta"
+expect_not "##matset_linen"
 expect_value material_set_worn == 0
 wheel_item "##matset_leather" 0 -30 # (the grid sits under the light controls: bring every tile into view)
 hover "Apply to Part##matset.apply" # (off the tiles: a tile's tooltip would cover its neighbours)
@@ -36,7 +37,7 @@ expect_text "OpenGL (green up)"
 expect_value dialogs_requested == 1
 shot material-library-import
 click "Import##matset.import_go"
-expect_value material_sets == 13
+expect_value material_sets == 9
 # (the Material menu closed when the pop-up took the click: open it again, the new set is picked and in view)
 click "Material##palette.material"
 expect "##matset_material_set_import"
@@ -98,4 +99,4 @@ expect_value fill_layers == 1
 # Remove from library: only an imported set has it (right-click), the bundled ones stay.
 right_click "##matset_material_set_import"
 click "Remove from library"
-expect_value material_sets == 12
+expect_value material_sets == 8

@@ -567,3 +567,31 @@ TEST(material_set_follows_into_new_parts) { // as the Part's own Lit Sphere does
         CHECK(d.parts[1].materialSet() == clay && d.parts[2].materialSet() == clay);
     }
 }
+
+// A retired built-in has no tile and is not listed, but a project that wears one opens with it and its images.
+TEST(material_set_retired_sets_still_open_invariant) {
+    refreshMaterialSets();
+    CommandRegistry reg;
+    registerCoreCommands(reg);
+    const std::string listed = reg.execute(*std::make_unique<Document>(), "material_set", {{"action", std::string("list")}}).message;
+    CHECK(listed.find("marble") != std::string::npos);
+    for (const char* id : {"rusty_metal", "linen", "granite", "bark"}) {
+        const MaterialSet* set = findMaterialSet(id);
+        CHECK(set && set->retired);
+        CHECK(listed.find(std::string(id) + ":") == std::string::npos);
+        Document d;
+        CHECK(reg.execute(d, "new_sphere", {{"subdivisions", 2.0}}).ok);
+        std::string msg, err;
+        CHECK(applyMaterialSet(d, -1, id, nullptr, msg));
+        const std::string path = sf::test::tempPath("sf_material_set_retired.sfproj");
+        CHECK(saveProject(path, d, err));
+        Document back;
+        CHECK(loadProject(path, back, err));
+        CHECK(back.activePartInfo().materialSet().id == id);
+        CHECK(materialSetPlanes(back.activePartInfo().materialSet().id, err) != nullptr);
+        std::filesystem::remove(path);
+    }
+    int offered = 0;
+    for (const MaterialSet& m : materialSets()) offered += m.builtin && !m.retired;
+    CHECK(offered == 8);
+}

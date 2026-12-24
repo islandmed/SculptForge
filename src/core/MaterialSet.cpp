@@ -311,7 +311,7 @@ const MaterialSet* findMaterialSet(const std::string& text) {
 }
 
 bool addBuiltinMaterialSet(const unsigned char* recipe, unsigned long long recipeSize, std::span<const EmbeddedFile> files,
-                           std::string& error) {
+                           std::string& error, bool retired) {
     if (!recipe || recipeSize == 0 || recipeSize > (1u << 20)) {
         error = "Bad built-in material set";
         return false;
@@ -330,6 +330,7 @@ bool addBuiltinMaterialSet(const unsigned char* recipe, unsigned long long recip
         img.size = size_t(it->size);
     }
     set.builtin = true;
+    set.retired = retired;
     std::vector<MaterialSet>& list = builtins();
     for (MaterialSet& b : list)
         if (b.id == set.id) {

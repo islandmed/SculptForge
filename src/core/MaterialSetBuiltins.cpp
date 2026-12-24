@@ -116,9 +116,9 @@ extern const unsigned long long matsetBarkRoughness_size;
 void addBundledMaterialSets() {
     // A bundled set that doesn't load is a build mistake (tests/test_material_set_builtins.cpp loads every one); the others
     // still load.
-    const auto add = [](const unsigned char* recipe, unsigned long long size, std::span<const EmbeddedFile> files) {
+    const auto add = [](const unsigned char* recipe, unsigned long long size, std::span<const EmbeddedFile> files, bool retired = false) {
         std::string error;
-        if (!addBuiltinMaterialSet(recipe, size, files, error)) std::fprintf(stderr, "bundled material set: %s\n", error.c_str());
+        if (!addBuiltinMaterialSet(recipe, size, files, error, retired)) std::fprintf(stderr, "bundled material set: %s\n", error.c_str());
     };
     {
         const EmbeddedFile files[] = {
@@ -175,7 +175,7 @@ void addBundledMaterialSets() {
             {"normal_gl.png", assets::matsetRustyMetalNormal, assets::matsetRustyMetalNormal_size},
             {"roughness.png", assets::matsetRustyMetalRoughness, assets::matsetRustyMetalRoughness_size},
         };
-        add(assets::matsetRustyMetalRecipe, assets::matsetRustyMetalRecipe_size, files);
+        add(assets::matsetRustyMetalRecipe, assets::matsetRustyMetalRecipe_size, files, /*retired=*/true); // (weak at tile size; a better texture brings it back)
     }
     {
         const EmbeddedFile files[] = {
@@ -183,7 +183,7 @@ void addBundledMaterialSets() {
             {"normal_gl.png", assets::matsetLinenNormal, assets::matsetLinenNormal_size},
             {"roughness.png", assets::matsetLinenRoughness, assets::matsetLinenRoughness_size},
         };
-        add(assets::matsetLinenRecipe, assets::matsetLinenRecipe_size, files);
+        add(assets::matsetLinenRecipe, assets::matsetLinenRecipe_size, files, /*retired=*/true); // (weak at tile size; a better texture brings it back)
     }
     {
         const EmbeddedFile files[] = {
@@ -200,7 +200,7 @@ void addBundledMaterialSets() {
             {"normal_gl.png", assets::matsetGraniteNormal, assets::matsetGraniteNormal_size},
             {"roughness.png", assets::matsetGraniteRoughness, assets::matsetGraniteRoughness_size},
         };
-        add(assets::matsetGraniteRecipe, assets::matsetGraniteRecipe_size, files);
+        add(assets::matsetGraniteRecipe, assets::matsetGraniteRecipe_size, files, /*retired=*/true); // (weak at tile size; a better texture brings it back)
     }
     {
         const EmbeddedFile files[] = {
@@ -216,7 +216,7 @@ void addBundledMaterialSets() {
             {"normal_gl.png", assets::matsetBarkNormal, assets::matsetBarkNormal_size},
             {"roughness.png", assets::matsetBarkRoughness, assets::matsetBarkRoughness_size},
         };
-        add(assets::matsetBarkRecipe, assets::matsetBarkRecipe_size, files);
+        add(assets::matsetBarkRecipe, assets::matsetBarkRecipe_size, files, /*retired=*/true); // (weak at tile size; a better texture brings it back)
     }
 }
 

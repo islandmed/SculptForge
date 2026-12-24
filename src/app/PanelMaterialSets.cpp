@@ -198,7 +198,7 @@ void App::drawMaterialSetLibrary() {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     int shown = 0;
     for (const MaterialSet& m : sets) {
-        if (!matches(m, ui.filter)) continue;
+        if (m.retired || !matches(m, ui.filter)) continue;
         if (shown % cols) ImGui::SameLine(0.0f, gap);
         ++shown;
         ImGui::PushID(m.id.c_str());

@@ -1,6 +1,7 @@
 # Bundled material sets: sources
 
-The twelve material sets in this folder (Render > Materials > Material sets) are CC0 1.0 Universal (public domain dedication)
+The twelve material sets in this folder (Render > Materials > Material sets offers eight; rusty_metal, linen, granite and
+bark are retired: no tile, still loaded by id for projects that wear them) are CC0 1.0 Universal (public domain dedication)
 texture sets from [Poly Haven](https://polyhaven.com/license) and [ambientCG](https://ambientcg.com/list?license=CC0),
 downloaded 2026-11-28 as 1K PNGs and reduced to 512 x 512 by tools/materials/build_bundled_sets.py (base colour,
 OpenGL normal, roughness, and metalness where the source has one). Tuned by us: the linen's base colour is tinted from

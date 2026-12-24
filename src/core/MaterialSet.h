@@ -68,6 +68,7 @@ struct MaterialSet {
     bool normalGreenDown = false;   // the normal image is DirectX style (green down); the planes are always OpenGL style
     BrushMaterial base;             // the value of every channel that has no image (colour, roughness, metallic, ...)
     bool builtin = false;           // embedded in the program (never written or removed)
+    bool retired = false;           // built-in no longer offered (no tile, not listed): found by id, so a project wearing it looks the same
     std::string folder;             // the set's folder (library sets), "" for built-ins
     bool hasImage(Channel c) const { return images[size_t(c)].present(); }
     int imageCount() const;
@@ -106,7 +107,7 @@ struct EmbeddedFile {
     unsigned long long size;
 };
 bool addBuiltinMaterialSet(const unsigned char* recipe, unsigned long long recipeSize, std::span<const EmbeddedFile> files,
-                           std::string& error);
+                           std::string& error, bool retired = false);
 // Adds every bundled set (core/MaterialSetBuiltins.cpp, generated from assets/materials/sets); called once by the first
 // materialSets().
 void addBundledMaterialSets();
