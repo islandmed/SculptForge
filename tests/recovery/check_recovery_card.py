@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Welcome back card stays unanswered until it is answered: the real app, a settings folder of its own.
 
-  check_recovery_card.py APP DIR answer|answered|held|copies|background|closed|stroke|stuck   DIR: emptied, then used; each part fits the test time budget
+  check_recovery_card.py APP DIR answer|answered|held|copies|background|closed|stroke|back|stuck   DIR: emptied, then used; each part fits the test time budget
 
 Each case starts from a crash's autosave. Quit requests and kills go to the app as a person would run it; the card is
 answered (or dismissed and worked past) by UI test runs on the same folder, which end like a kill: they write no clean_exit
@@ -289,6 +289,24 @@ if group == "stroke":
             sys.exit(f"{case}: the stroke was not kept: {sorted(f.name for f in data.iterdir())}")
         ui("stroke-next", NO_CARD + f"wait_idle 10\nexpect_value dirty == 1\nsnapshot\nrun open_project path={plain}\nwait_idle 10\n"
                                     "expect_value moved > 100\n")
+if group == "back":
+    # Android's Back with nothing open to close leaves the app: a stroke still being placed is there at the next start. Android 12 and
+    # later send the app to the background and may end it there without a word; older ones close it (App::androidBackToSystem).
+    env.update(SF_BACKGROUND_DABS="1", SF_DAB_DELAY_MS="40", SF_STROKE_BACKLOG="0")
+    for title, leave in (("then ended in the background", ""), ("then closed", "app_destroyed\n" + ASKS)):
+        case = f"a stroke, Back, {title}"
+        print(f"-- {case}")
+        shutil.rmtree(base, ignore_errors=True)
+        data.mkdir(parents=True)
+        plain = (root / "plain.sfproj").as_posix()
+        ui("back-stroke", f"run new_sphere subdivisions=6\ninteractive_strokes on\nwait_idle 5\nrun save_project path={plain}\n"
+                          "expect_value dirty == 0\nstroke 0.40 0.45 0.60 0.55 0.5 hold\nwait 0.2\nrelease\n"
+                          "expect_value stroke_draining == 1\nandroid_back\nexpect_value back_to_system == 1\n"
+                          "app_background\nwait 0.3\n" + leave)
+        if not autosave.is_file() or not (data / "background_saved").is_file():
+            sys.exit(f"{case}: the stroke was not kept: {sorted(f.name for f in data.iterdir())}")
+        ui("back-next", NO_CARD + f"wait_idle 10\nexpect_value dirty == 1\nsnapshot\nrun open_project path={plain}\nwait_idle 10\n"
+                                  "expect_value moved > 100\n")
 if group == "stuck":
     # The app gives up on a stroke that never ends: the older recovery file is not restored without a word.
     for title, leave in (("to the background", "app_background\nwait 0.3\n"), ("closed by the system", "app_destroyed\n")):
