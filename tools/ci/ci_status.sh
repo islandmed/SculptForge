@@ -4,7 +4,7 @@
 #   line: <run id> TAB <workflow> TAB <branch> TAB <sha> TAB <conclusion> TAB <finished UTC>     (newest last, 500 lines kept)
 # Every field arrives as an environment variable (RUN_ID WORKFLOW BRANCH SHA CONCLUSION, RUN_ATTEMPT), never in the command line; control
 # characters are dropped. The branch is rewritten as one new parentless commit each time (--force-with-lease), so it never grows.
-# Catch-up: ci-status.yml keeps ONE run at a time (concurrency cancel-in-progress), so a cancelled run's row must not be lost: this run
+# Catch-up: ci-status.yml keeps ONE run at a time (and one waiting), so a dropped run's row must not be lost: this run
 # also lists the recently completed runs (ONE API call) and adds a row for every CI/T0/Packages/Release/Nightly run of this repository
 # that status.tsv has fewer rows for than the run's attempt number (a rerun = attempt 2 = one new row, exactly once, as gh-wait.sh
 # SF_GH_WAIT_SKIP/--lines expects). The list call failing never costs the run's own row.
