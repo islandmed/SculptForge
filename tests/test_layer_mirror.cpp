@@ -6,6 +6,7 @@
 #include "TestHarness.h"
 
 #include "core/Benchmark.h"
+#include "core/BrushAlpha.h"
 #include "core/Document.h"
 #include "core/Primitives.h"
 #include "core/Stencil.h"
@@ -337,4 +338,52 @@ TEST(layer_mirror_apart_or_joined_is_one_rule) {
             CHECK(now.height > 0.0f && now.apart <= 1.0f);
             CHECK(sameBits(now.at, joined.at));
         }
+}
+
+// An alpha's stamp footprint gathers a cylinder along the view, whose far edge lies 1.41 reaches from its centre: two copies 2.2 reaches apart share points
+// where the ground is steep to the view, and each point must still rise once.
+TEST(layer_mirror_stamp_footprint_reaches_farther) {
+    constexpr float kRadius = 0.30f, kAt = 1.1f * 1.4143f * kRadius; // (each copy's distance from the line; an alpha's reach is 1.4143 radii)
+    Mesh ground = makePlane(240);
+    for (glm::vec3& p : ground.positions) { // (facing +z; level by the line, a slope of 50 degrees under each centre)
+        p = glm::vec3(p.x, -p.z, p.y);
+        const float u = std::abs(p.x) - kAt, t = std::clamp(1.0f - std::abs(u) / (1.25f * kRadius), 0.0f, 1.0f);
+        p.z = 1.19f * u * std::min(1.0f, 4.0f * t) * (t > 0.0f ? 1.0f : 0.0f);
+    }
+    ground.rebuildTopology();
+    ground.recomputeAllNormals();
+    BrushAlpha alpha;
+    alpha.width = alpha.height = 16;
+    alpha.values.assign(16 * 16, 1.0f);
+    const auto lay = [&](bool mirror, bool asks, float side) {
+        Document d;
+        d.setMesh(ground);
+        d.syncBvh();
+        d.sculptor.layerAsksOverlap = asks;
+        d.sculptor.beginStroke(d.mesh, "stroke");
+        DabParams p;
+        p.center = glm::vec3(side * kAt, 0.0f, 0.0f);
+        p.pickNormal = glm::normalize(glm::vec3(side * -1.19f, 0.0f, 1.0f));
+        p.viewDir = p.pickDir = glm::normalize(glm::vec3(-side, 0.0f, -1.0f));
+        p.alpha = &alpha, p.alphaUp = glm::normalize(glm::vec3(side, 1.0f, 0.0f)); // (a corner towards the line)
+        p.stampFootprint = true, p.focal = -1.0f;                                  // (full to the corners)
+        p.radius = kRadius, p.strength = 1.0f;
+        d.sculptor.dab(d.mesh, d.bvh, BrushType::Layer, p, Symmetry{mirror, false, false});
+        d.sculptor.endStroke();
+        return d.mesh.positions;
+    };
+    const std::vector<glm::vec3> right = lay(false, true, 1.0f), left = lay(false, true, -1.0f), now = lay(true, true, 1.0f), joined = lay(true, false, 1.0f);
+    size_t shared = 0, moved = 0;
+    float most = 0.0f, high = 0.0f;
+    for (size_t v = 0; v < now.size(); ++v) {
+        const glm::vec3& was = ground.positions[v];
+        moved += now[v] != was;
+        shared += right[v] != was && left[v] != was;
+        most = std::max({most, glm::distance(right[v], was), glm::distance(left[v], was)});
+        high = std::max(high, glm::distance(now[v], was));
+    }
+    std::printf("LAYER stamp footprint, copies 2.2 reaches apart: %zu points moved, %zu shared by both; highest %.4f, one copy alone %.4f\n", moved, shared, double(high), double(most));
+    CHECK(shared > 0); // (else this ground does not show it)
+    CHECK(sameBits(now, joined));
+    CHECK(high <= 1.001f * most);
 }

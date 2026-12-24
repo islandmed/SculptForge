@@ -1595,10 +1595,12 @@ int groupBorderNeighbours(const Mesh& mesh, uint32_t v, uint32_t out[3]) {
     return count;
 }
 
-// Can a dab's copies reach the same vertex? (Not when their centres lie more than two reaches apart.)
-static bool copiesOverlap(const DabParams& p, float reach, std::span<const SymCopy> all) {
+// Can a dab's copies move the same vertex? Not when each takes what lies in a ball and the centres are more than two reaches apart (brushRegion).
+static bool copiesOverlap(const DabParams& p, std::span<const SymCopy> all) {
     if (all.size() < 2) return false;
-    if (p.viewFalloff) return true; // (a cylinder along the view: it may meet its copy's anywhere)
+    const bool useAlpha = p.alpha && !p.alpha->empty();
+    if (p.viewFalloff || (useAlpha && p.stampFootprint)) return true; // (a cylinder along the view, not a ball: it may meet its copy's from farther off)
+    const float reach = useAlpha ? kAlphaReach : 1.0f;
     const float apart = 2.0f * reach * p.radius * 1.0001f;
     for (size_t i = 0; i < all.size(); ++i)
         for (size_t j = i + 1; j < all.size(); ++j)
@@ -1770,7 +1772,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     // (one mirror plane; several planes and radial copies are laid as they come)
     layerPair_ = layerTogether && type == BrushType::Layer && all.size() == 2 && !sym.radialOn();
     // (Where they cannot meet nothing has to be joined, and each works out its own moves: the same result for less.)
-    layerWaits_ = layerPair_ && (!layerAsksOverlap || copiesOverlap(p, p.alpha && !p.alpha->empty() ? kAlphaReach : 1.0f, all));
+    layerWaits_ = layerPair_ && (!layerAsksOverlap || copiesOverlap(p, all));
     layerUsed_ = 0;
     layerLeaves_.clear();
     for (size_t ci = 0; ci < all.size(); ++ci) {
