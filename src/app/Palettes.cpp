@@ -21,6 +21,7 @@
 #include "app/I18n.h"
 #include "core/LitSphere.h"
 #include "core/ManagedPolicy.h"
+#include "core/PartArray.h"
 #include "core/StarterMeshes.h"
 #include "core/Units.h"
 
@@ -965,7 +966,12 @@ const App::SizeBounds& App::sizeBounds() {
                    uint64_t(doc_.mesh.vertexCount()) ^ (uint64_t(doc_.parts.size()) << 56);
     for (size_t i = 0; i < doc_.parts.size(); ++i)
         if (!doc_.parts[i].visible) key ^= 0xC2B2AE3D27D4EB4Full * (i + 1);
-    if (key != sizeBounds_.key) sizeBounds_ = {key, doc_.mesh.bounds(), doc_.visibleBounds()};
+    if (key == sizeBounds_.key) return sizeBounds_;
+    sizeBounds_ = {key, doc_.mesh.bounds(), {}};
+    ++sizeWalks_;
+    // The only Part, shown where it stands and without array copies, is the whole scene: the same box, not walked again.
+    if (doc_.partCount() == 1 && doc_.parts[0].visible && !doc_.parts[0].moved() && partArrayCopies(doc_, 0).empty()) sizeBounds_.visible = sizeBounds_.part;
+    else sizeBounds_.visible = doc_.visibleBounds(), ++sizeWalks_;
     return sizeBounds_;
 }
 

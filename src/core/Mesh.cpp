@@ -828,9 +828,24 @@ void Mesh::evaluateAll() {
 }
 
 AABB Mesh::bounds() const {
-    AABB b;
-    for (const auto& p : positions) b.expand(p);
-    return b;
+    const size_t n = positions.size();
+    AABB box;
+    if (n < kBoundsPoolVertices) {
+        for (const auto& p : positions) box.expand(p);
+        return box;
+    }
+    // On every core: a box per fixed block, joined in block order, so ties (0 and -0) fall as in the loop above and the box is
+    // the same to the bit on any number of threads. The pool never makes us wait: inside one of its jobs, or while another
+    // thread has it, the blocks run here one after the other (core/ThreadPool.h).
+    constexpr size_t kBlock = size_t(1) << 16;
+    std::vector<AABB> boxes((n + kBlock - 1) / kBlock);
+    poolFor(n, [&](size_t b, size_t e) {
+        AABB part;
+        for (size_t v = b; v < e; ++v) part.expand(positions[v]);
+        boxes[b / kBlock] = part;
+    }, kBlock, 2);
+    for (const AABB& part : boxes) box.expand(part);
+    return box;
 }
 
 size_t Mesh::memoryBytes() const {

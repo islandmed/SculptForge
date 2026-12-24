@@ -417,6 +417,7 @@ public:
     void addVertexSlot();
     void removeLastVertexSlot();
 
+    static constexpr size_t kBoundsPoolVertices = 200000; // bounds() walks more than these on every core
     AABB bounds() const;
     // Bytes this mesh holds (every array, topology included; not the shared texture or subdivision stack).
     size_t memoryBytes() const;
