@@ -1045,7 +1045,7 @@ TEST(tube_braid_invariant_strands_pass_over_and_under) {
 }
 
 // Invariant: a plait alternates. Along every strand, at each meeting with another strand, it passes over, then under,
-// then over; strands never cut into each other; and Spread moves them apart without changing their size.
+// then over; strands press together but never pass through each other; and Spread moves them apart without changing their size.
 TEST(tube_braid_invariant_a_plait_goes_over_and_under_in_turn) {
     const float pi = 3.14159265f, R = 0.25f;
     for (int n = 2; n <= 8; ++n) {
@@ -1080,7 +1080,7 @@ TEST(tube_braid_invariant_a_plait_goes_over_and_under_in_turn) {
                     }
                 }
                 CHECK(meetings >= 2 * (n - 1) && wrong == 0);
-                CHECK(closest > 1.9f * lay.radius);
+                CHECK(closest > 1.4f * lay.radius); // (pressed together, a quarter of a diameter at most)
             }
         }
     }

@@ -742,9 +742,9 @@ BraidLayout plaitLayout(int count, float spread, float radius) {
     const int n = std::clamp(count, 2, kTubeMaxStrands);
     const float wide = 1.0f + std::clamp(spread, 0.0f, 1.0f);
     BraidLayout out;
-    out.radius = radius / (1.0f + 1.1f * float(n)); // Spread 0: the band is as wide as the tube
-    out.orbit = 1.1f * float(n) * out.radius * wide;
-    out.pitch = 5.2f * float(n) * out.radius * wide; // (with kPlaitLift: centre lines of 2..8 strands stay 2 radii apart)
+    out.radius = radius / (1.0f + 0.7f * float(n)); // Spread 0: the band is as wide as the tube
+    out.orbit = 0.7f * float(n) * out.radius * wide;
+    out.pitch = 4.0f * float(n) * out.radius * wide; // (packed like soft cord: strands press a little into each other, never through)
     return out;
 }
 
