@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.23:</strong> Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target (<a href="https://sculptforge.app/guide/geometry.html#voxel-remesh">how it works</a>)
+  <strong>New in 0.16.24:</strong> 249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites (<a href="https://sculptforge.app/guide/sculpting.html#the-alpha-library">how it works</a>)
 </p>
 
 <p align="center">
@@ -72,7 +72,7 @@ Video review by [askNK](https://www.youtube.com/watch?v=8oMCKB_7TRs). If sculptf
 
 ## Privacy
 
-SculptForge has no telemetry, no account and no servers of its own. Once a day it can check whether a newer version is out (a small file from the website; nothing about you is sent, and Preferences > Updates turns it off). AI features are optional and talk directly to the service you choose; [what is sent where](docs/ai-services.md).
+SculptForge has no telemetry, no account and no servers of its own. Once a day it can check whether a newer version is out (a small file from the website; nothing about you is sent, and Preferences > Updates turns it off). In versions after 0.16.23, Show SculptForge on Discord is on for new installs on macOS and Linux, and the Windows installer asks (ticked by default); it is off in 0.16.23 and earlier. When on, the Discord app on your computer is told that you're sculpting, painting or idle, never a file name (Preferences > Integrations turns it off). On a shared Windows PC, the installer's choice applies to everyone who has no saved setting yet. AI features are optional and talk directly to the service you choose; [what is sent where](docs/ai-services.md).
 
 ## Membership
 

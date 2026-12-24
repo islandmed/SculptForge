@@ -171,16 +171,6 @@
     </details>
   </section>
 
-  <section class="card item" id="fused-batches">
-    <span class="badge progress">实验性功能，默认关闭</span>
-    <h2>合并执行大笔点并限定耗时上限</h2>
-    <p>当单帧渲染跟不上快速笔触时，排队的笔点会合并为一次计算，而不是逐个执行。该选项位于“偏好设置 &gt; 性能”中的“快速大笔刷”。</p>
-    <details><summary>运作方式</summary>
-      <p>超大笔点会从覆盖区域内的顶点均匀采样来确定作用平面，并将排队的笔点融合成单次通道执行，使法线、拾取结构和显卡数据拷贝从“每笔点更新一次”变为“每帧更新一次”。自 0.11.2 起，每个批次都设有时间上限，避免单帧等待过久。</p>
-      <p>该功能目前保持默认关闭，是因为在我们的测试中，它在部分设备和场景下更快，而在另一些情况下反而更慢。只有先在低配档位上稳定胜出，它才会设为默认开启。</p>
-    </details>
-  </section>
-
   <section class="card item" id="first-frame">
     <span class="badge progress">开发中</span>
     <h2>更快打开大型扫描模型</h2>

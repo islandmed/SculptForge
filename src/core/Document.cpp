@@ -32,6 +32,7 @@ uint32_t Document::newPartId(Part& p) {
 }
 
 void Document::setMesh(Mesh m, std::string name, BVH* built) {
+    sculptor.dynamicTopology().forgetCutEnds();
     mesh = std::move(m);
     mesh.topologyDirty = true;
     if (built) bvh = std::move(*built);
@@ -102,6 +103,7 @@ void Document::selectPart(int i) {
         std::swap(bvhDirty, s.bvhDirty);
         std::swap(cleanRevision_, s.cleanRevision);
     };
+    sculptor.dynamicTopology().forgetCutEnds();
     swapIn(*parts[size_t(activePart)].data);
     subdivReleaseCache(parts[size_t(activePart)].data->mesh); // only the active Part keeps cached levels
     activePart = i;
@@ -127,6 +129,7 @@ int Document::addPart(Mesh m, std::string name, bool select, int at, BVH* built)
 }
 
 void Document::replaceActiveMesh(Mesh m) {
+    sculptor.dynamicTopology().forgetCutEnds();
     mesh = std::move(m);
     mesh.topologyDirty = true;
     bvh.build(mesh);
@@ -149,6 +152,7 @@ bool Document::removePart(int i) {
 bool Document::removePartUndoable(int i, const std::string& label) {
     if (partCount() <= 1 || i < 0 || i >= partCount()) return false;
     const bool wasActive = i == activePart;
+    const bool solo = wasActive && soloOn(); // (the solo Part is going: the one that becomes active is shown instead)
     if (wasActive) selectPart(i + 1 < partCount() ? i + 1 : i - 1); // (its data is checked back in before it is taken)
     auto step = std::make_shared<PartStep>();
     step->id = parts[size_t(i)].id;
@@ -158,6 +162,11 @@ bool Document::removePartUndoable(int i, const std::string& label) {
     parts.erase(parts.begin() + i);
     if (activePart > i) --activePart;
     step->returnTo = activePartInfo().id;
+    if (solo) { // (in the delete's own step: undo hides it again)
+        Part& s = parts[size_t(activePart)];
+        step->vis.emplace_back(s.id, s.visible, s.shownBeforeSolo);
+        s.visible = true;
+    }
     UndoRecord r;
     r.label = label;
     r.part = std::move(step);
@@ -200,7 +209,16 @@ void Document::renamePart(int i, const std::string& name, const std::string& lab
     modified = true;
 }
 
-void Document::recordPartAdded(int at, uint32_t returnTo, const std::string& label) {
+void Document::soloFollowsNew(PartStep& step) {
+    for (int k = 0; k < partCount(); ++k) {
+        Part& s = parts[size_t(k)];
+        if (k == activePart || !s.visible) continue;
+        step.vis.emplace_back(s.id, true, s.shownBeforeSolo);
+        s.visible = false;
+    }
+}
+
+void Document::recordPartAdded(int at, uint32_t returnTo, const std::string& label, bool solo) {
     if (at < 0 || at >= partCount()) return;
     UndoRecord r;
     r.label = label;
@@ -208,6 +226,7 @@ void Document::recordPartAdded(int at, uint32_t returnTo, const std::string& lab
     r.part->id = parts[size_t(at)].id;
     r.part->at = at;
     r.part->returnTo = returnTo;
+    if (solo) soloFollowsNew(*r.part);
     undo.push(std::move(r));
     modified = true;
 }
@@ -242,6 +261,19 @@ int Document::movePartTo(int i, int target, bool below) {
     if (now == r.part->order) return -1; // dropped where it was
     partUndo(activePart).push(std::move(r));
     return t;
+}
+
+bool Document::soloHides() const {
+    for (const Part& s : parts)
+        if (!s.visible && s.shownBeforeSolo == 1) return true;
+    return soloOn();
+}
+
+bool Document::soloOn() const {
+    if (partCount() < 2 || !activePartInfo().visible) return false;
+    for (int i = 0; i < partCount(); ++i)
+        if (i != activePart && parts[size_t(i)].visible) return false;
+    return true;
 }
 
 int Document::partIndex(uint32_t id) const {
@@ -322,6 +354,15 @@ bool Document::applyPartStep(PartStep& step) {
         modified = true;
         return true;
     }
+    // An add made during Solo (soloFollowsNew): the others go back, or out again. Only once the step is sure to go
+    // through (an undo that can't apply must not change what is shown), and on redo with every copy back in the list.
+    auto swapShown = [&] {
+        for (auto& [id, visible, before] : step.vis)
+            if (const int k = partIndex(id); k >= 0) {
+                std::swap(parts[size_t(k)].visible, visible);
+                std::swap(parts[size_t(k)].shownBeforeSolo, before);
+            }
+    };
     auto showHid = [&](bool show) {
         for (uint32_t id : step.hid)
             if (const int k = partIndex(id); k >= 0) parts[size_t(k)].visible = show;
@@ -345,6 +386,7 @@ bool Document::applyPartStep(PartStep& step) {
             if (at <= activePart) ++activePart;
             partMesh(at).topologyDirty = true;
         }
+        swapShown();
         showHid(false);
         if (step.isPose && step.pose && !figurePose) std::swap(figurePose, step.pose); // (another pose running: a plain Part)
         modified = true;
@@ -362,6 +404,7 @@ bool Document::applyPartStep(PartStep& step) {
         if (other < 0 || other == i) return false;
         selectPart(other);
     }
+    swapShown();
     showHid(true);
     step.at = i;
     step.moreStashed.clear();
@@ -938,6 +981,7 @@ void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree, BVH
     if (keepTree && !bvhDirty && bvh.nodeCount()) r.meshBvh = std::make_unique<BVH>(std::move(bvh));
     bvh = BVH();
     mesh = std::move(m);
+    sculptor.dynamicTopology().forgetCutEnds();
     mesh.topologyDirty = true;
     // The sets stored for the old topology go (the step's old mesh keeps them: undo brings them back).
     if (const size_t stale = dropStaleSelectionSets(mesh)) addNotice(staleSelectionSetsNote(stale, true));

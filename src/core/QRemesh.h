@@ -52,6 +52,10 @@ enum class QRemeshMethod { V2 = 0, Legacy = 1 };
 // taken as it comes. Below kQRemeshCheckedTarget (a very simple blockout) the result is checked (closed, manifold, no zero-area faces,
 // the source's area) and the target raised in small steps until the layout holds, so a head blockout asked for 40 gets the fewest quads
 // that make a clean shell (a box 16, a sphere 18).
+// Quads asked of one piece from which its result is counted against the sculpt before it is kept (qr::PieceCheck): the tears
+// start above this (the 2M head: whole at 50k, 9,652 poles at 100k, 70 loose pieces at 200k); below it nothing changes.
+constexpr int kQRemeshCountedFrom = 50000;
+constexpr int kQRemeshOneTryFrom = 100000; // quads asked of one piece above which Quad Remesh 2 is tried once, not three times
 constexpr int kQRemeshMinTarget = 16;
 constexpr int kQRemeshCheckedTarget = 100;
 constexpr float kQRemeshLowMaxDistance = 9.0f; // the largest distance to the sculpt a low-target result may have, % of its bounding-box diagonal
@@ -120,6 +124,14 @@ struct QRemeshStats {
     int targetAsked = 0, targetUsed = 0; // Target Quads as asked and as used (higher when a very low target did not make a clean layout)
     QRemeshMethod method = QRemeshMethod::V2;
     size_t fallbackPieces = 0;   // V2: pieces it couldn't do well, remeshed with the legacy method
+    size_t tornKept = 0; // pieces handed over with a flaw the status line names: loose pieces (a small Target, or a few specks in
+                         // a whole result) or a new hole that could not be capped at a small Target
+    size_t keptFar = 0; // ... pieces where one spot of the sculpt lies far from the result while the rest is close: a thin tip or strand was lost
+    size_t keptNick = 0; // open edges of a notch the result has in the model's own open rim (handed over, named)
+    size_t keptLoose = 0, keptOpen = 0; // ... their loose pieces and open edges the model does not have
+    size_t countedPieces = 0; // pieces of kQRemeshCountedFrom quads and more: their result gets the full count and may be refused
+    size_t badPieces = 0, badLoose = 0, badOpen = 0; // pieces both methods tore (the remesh is refused), their loose pieces and stray open edges
+    size_t tornPieces = 0;       // V2: pieces whose result was torn (loose pieces, holes, mostly poles), so the legacy method ran
     size_t singularities = 0;    // V2: cross-field singularities (poles the layout needs)
     size_t fusedPieces = 0;      // Fuse Overlapping Pieces: pieces fused into one surface first (0: none overlapped)
     size_t holesClosed = 0;      // a closed model came out with this many open edges: they were capped (the result is closed again)
@@ -148,6 +160,10 @@ size_t closeRemeshHoles(Mesh& out);
 // (plain caps, as above) and returns that count (0: none, nothing done). rand_gogh, 0.16.19: a 2.8M-triangle sculpt with one open
 // piece came out of Quad Remesh with a big hole down the front, which the closed-model check above never looked at.
 size_t newRemeshHoleEdges(const Mesh& source, const Mesh& out);
+// Open edges of the result that lie on the model's own opening but stray from it by more than three of the rim's edges: a
+// notch the remesh cut into that rim (no hole of its own, so nothing to cap). All edges of a second rim along the same
+// opening count too: a thin gap in the outer row of quads.
+size_t nickedRimEdges(const Mesh& source, const Mesh& out);
 size_t closeNewRemeshHoles(const Mesh& source, Mesh& out);
 // qremesh's refusal to hand back a hole in a closed model: its error text starts so. The plain message names no panel; each caller
 // adds its own advice (Tool > Remesh: Fill Holes First / Target Quads; Generate: Resolution; Make sculptable: Detail).

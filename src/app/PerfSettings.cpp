@@ -34,8 +34,7 @@ namespace {
 bool& prefOf(UiPrefs& p, bool PerfFlags::* which) {
     if (which == &PerfFlags::keepStrokesEditable) return p.keepStrokesEditable;
     if (which == &PerfFlags::backgroundPreview) return p.backgroundPreview;
-    if (which == &PerfFlags::fastUpload) return p.fastUpload;
-    return p.fastBigBrushes;
+    return p.fastUpload;
 }
 
 PerfFlags flagsOf(const UiPrefs& p) {
@@ -43,12 +42,10 @@ PerfFlags flagsOf(const UiPrefs& p) {
     f.keepStrokesEditable = p.keepStrokesEditable;
     f.backgroundPreview = p.backgroundPreview;
     f.fastUpload = p.fastUpload;
-    f.fastBigBrushes = p.fastBigBrushes;
     return f;
 }
 
-constexpr bool PerfFlags::*kAll[] = {&PerfFlags::keepStrokesEditable, &PerfFlags::backgroundPreview, &PerfFlags::fastUpload,
-                                     &PerfFlags::fastBigBrushes};
+constexpr bool PerfFlags::*kAll[] = {&PerfFlags::keepStrokesEditable, &PerfFlags::backgroundPreview, &PerfFlags::fastUpload};
 
 std::string reasonFor(const PerfVerdict& v, const PerfFlags& which) {
     const std::string name = perfFlagNames(which);
