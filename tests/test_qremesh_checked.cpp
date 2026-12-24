@@ -13,6 +13,7 @@
 #include "core/QRemesh.h"
 #include "core/QRemeshInternal.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -273,4 +274,35 @@ TEST(qremesh_checked_invariant_a_lost_thin_tip_is_handed_over_and_named) {
     qr::PieceCheck loose;
     loose.faces = 50000, loose.extraShells = 3;
     CHECK(loose.refused());
+}
+
+// DIAGNOSTIC (never merged): which rims does an open model's result have when rounding falls out differently?
+TEST(diag_remesh_rims) {
+    const Damage damage(punchLowestQuad);
+    for (int i = 0; i < 24; ++i) {
+        Mesh cup = openAtTheTop(makeIcosphere(6), 0.6f);
+        const float a = 0.0007f * float(i * i), c = std::cos(a), s = std::sin(a);
+        for (glm::vec3& p : cup.positions) p = {c * p.x + s * p.z, p.y, c * p.z - s * p.x};
+        cup.recomputeAllNormals();
+        QRemeshOptions o;
+        o.targetQuads = 52000;
+        Mesh out;
+        std::string error;
+        QRemeshStats st;
+        const bool ok = qremesh(cup, o, out, error, {}, &st);
+        const auto loops = ok ? boundaryLoops(out) : std::vector<std::vector<uint32_t>>{};
+        std::printf("RIMS %d: ok %d, %zu loops, nick %zu, capped %zu, legacy %zu\n", i, int(ok), loops.size(), st.keptNick, st.newHolesClosed, st.fallbackPieces);
+        if (loops.size() > 1)
+            for (size_t l = 0; l < loops.size(); ++l) {
+                size_t shared = 0;
+                for (size_t k = 0; k < loops.size(); ++k)
+                    if (k != l)
+                        for (uint32_t v : loops[l]) shared += std::count(loops[k].begin(), loops[k].end(), v);
+                const glm::vec3 p = out.positions[loops[l][0]];
+                std::printf("RIMS %d:   loop %zu: %zu edges, %zu vertices shared with another loop, at %.4f %.4f %.4f\n", i, l, loops[l].size(), shared,
+                            double(p.x), double(p.y), double(p.z));
+            }
+        std::fflush(stdout);
+    }
+    CHECK(false); // (so the output is shown)
 }
