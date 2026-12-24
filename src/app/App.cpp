@@ -4419,7 +4419,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     const bool remeshes = name == "qremesh" && macros_.runDepth == 0 && commands_.find(name);
     const crashlog::Busy holdsWindow; // (the log says so when a command keeps the window for long)
     // Transfer Shape on a big Part: a worker with progress and Cancel (PanelParts.cpp); a small one stays synchronous.
-    const bool transfersBig = name == "part_transfer_shape" && macros_.runDepth == 0 && doc_.mesh.vertexCount() >= 150000;
+    const bool transfersBig = name == "part_transfer_shape" && macros_.runDepth == 0 && doc_.mesh.vertexCount() >= 75000; // (measured: 0.9 s held at 147k with a small mask)
     CommandResult r = name == "uv_auto" && macros_.runDepth == 0 ? startAutoUvCommand(args)
                       : remeshes                                ? startQRemeshCommand(args)
                       : generates                               ? startGenerateCommand(name, args)

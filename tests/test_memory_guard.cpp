@@ -83,7 +83,11 @@ TEST(memory_command_need) {
     CHECK(microDivideLevel(m, {}) == microLevelFor(m, 100000000));
     CHECK(commandMemoryNeed(m, "micro_divide", {{"triangles", 300000000.0}}) == commandMemoryNeed(m, "micro_divide", {{"triangles", 300.0}}));
     CHECK(commandMemoryNeed(m, "remesh", {{"resolution", 512.0}}) == 0); // (the voxel remesh has its own tiers: one estimate, core/Voxel.h)
-    CHECK(commandMemoryNeed(m, "part_transfer_shape", {}) == size_t(double(m.vertexCount()) * 370));
+    CHECK(commandMemoryNeed(m, "part_transfer_shape", {}) == size_t(double(m.vertexCount()) * 390));
+    Mesh masked = m; // only what is unmasked is solved
+    masked.ensureMask();
+    for (size_t v = 100; v < masked.vertexCount(); ++v) masked.mask[v] = 1.0f;
+    CHECK(commandMemoryNeed(masked, "part_transfer_shape", {}) == size_t(double(m.vertexCount()) * 90 + 100 * 300));
     CHECK(commandMemoryNeed(m, "smooth", {}) == 0); // not one of the big ones
     CHECK(commandMemoryNeed(Mesh(), "subdivide", {}) == 0);
 
