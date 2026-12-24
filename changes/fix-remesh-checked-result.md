@@ -52,4 +52,5 @@ hole) are capped as before, and one far spot alone (a lost thin tip) is handed o
 have a test that damages the two results on purpose. A notch that runs into the model's own open rim is no hole of
 its own, so nothing caps it: a 2.16M head with two strokes at 60k comes out with one (10 edges, in the neck's rim; main
 hands over the same mesh without a word). It is handed over and named under the button and in the status line; a clean
-rim says nothing (tested both ways). Still open: the horn waits minutes before its refusal.
+rim says nothing (tested both ways). The same remark covers a thin gap in the outermost row of quads that touches the
+rim in a point: too near the model's opening to count as a new hole (seen on Windows in the open test model). Still open: the horn waits minutes before its refusal.

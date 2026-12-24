@@ -161,7 +161,8 @@ size_t closeRemeshHoles(Mesh& out);
 // piece came out of Quad Remesh with a big hole down the front, which the closed-model check above never looked at.
 size_t newRemeshHoleEdges(const Mesh& source, const Mesh& out);
 // Open edges of the result that lie on the model's own opening but stray from it by more than three of the rim's edges: a
-// notch the remesh cut into that rim (no hole of its own, so nothing to cap).
+// notch the remesh cut into that rim (no hole of its own, so nothing to cap). All edges of a second rim along the same
+// opening count too: a thin gap in the outer row of quads.
 size_t nickedRimEdges(const Mesh& source, const Mesh& out);
 size_t closeNewRemeshHoles(const Mesh& source, Mesh& out);
 // qremesh's refusal to hand back a hole in a closed model: its error text starts so. The plain message names no panel; each caller
