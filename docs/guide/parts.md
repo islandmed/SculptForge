@@ -209,6 +209,12 @@ You can also add files as Parts from elsewhere:
 - In the [Library](interface.md) **Tool** tab, <kbd>Shift</kbd>+double-click a model, or right-click it
   and choose **Append as Part**.
 
+A model you add from a file is always seen. If it lands inside or behind what's there, or is far smaller or larger
+(a print-size STL is small next to the start sphere), the view frames it and a line under the view says both sizes:
+**Scale to fit** matches it to what was there, **Keep real size** leaves it as the file has it. The start sphere you
+haven't touched is hidden (**Show sphere** brings it back); with your own work in the scene only the new Part is shown
+(**Show all Parts**). Nothing is deleted, and one Undo takes the import back.
+
 > **Tip:** **Duplicate** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>, also in the command palette as
 > **Duplicate Part**) copies the active Part with its layers and attributes, numbers it (`Head` becomes `Head.01`,
 > then `Head.02`; a copy of a copy counts on from the same name) and puts it right under the original. Use it to keep a

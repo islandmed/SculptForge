@@ -2465,6 +2465,16 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "guide_hits") return double(app_.guide_.searchHits());
     const Document& doc = app_.doc_;
     if (name == "parts") return double(doc.partCount());
+    if (name == "camera_inside") return partEnclosing(app_.doc_, app_.camera_.position()) >= 0 ? 1.0 : 0.0; // the eye is in a Part
+    if (name == "import_over_bar") { // the import line's px of overlap with the 2027 brush bar
+        const ImGuiWindow* bar = ImGui::FindWindowByName("##bar2027");
+        for (const App::NoteBox& b : app_.noteBoxes_)
+            if (b.id == "##importfit" && bar && bar->WasActive)
+                return std::max(0.0f, std::min(b.rect.w, bar->Pos.y + bar->Size.y) - std::max(b.rect.y, bar->Pos.y));
+        return 0.0;
+    }
+    if (name == "import_offer") return app_.importFit_.offer ? 1.0 : 0.0; // Scale to fit is on offer (PanelImportFit.cpp)
+    if (name == "import_put_away") return double(app_.importFit_.hidden.size()); // Parts that stepped aside for an import
     if (name == "social_requests") return double(app_.socialRequests_); // Welcome icon row clicks
     if (name == "last_social") return double(app_.lastSocial_);
     if (name == "discord_requests") return double(app_.discordRequests_); // Join the community on Discord clicks
