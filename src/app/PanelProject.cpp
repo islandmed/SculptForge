@@ -32,6 +32,7 @@
 #include "core/SingleInstance.h"
 #include "render/CameraViews.h"
 
+#include <SDL3/SDL_platform.h>
 #include <imgui.h>
 #include <imgui_internal.h> // (BringWindowToDisplayFront: the update banner)
 
@@ -109,22 +110,24 @@ std::string saveNameFile(const char* typed, const std::string& extension) {
 bool App::interactive() const { return projectTest_ || (options_.renderPath.empty() && options_.recordPath.empty() && !demo_); }
 
 // The Windows installer's "Check for updates once a day" box (bin/installer.json next to the program, written by the
-// installer): applied once per installer run, so a reinstall sets it again and Preferences > Updates stays free in between.
-void App::applyInstallerUpdateChoice() {
+// installer): applied once per installer run, so a reinstall sets it again and Preferences > Updates stays free in between. Returns what the file says (the Discord box).
+InstallerChoice App::applyInstallerChoices() {
     const char* base = SDL_GetBasePath();
-    if (!base) return;
+    if (!base) return {};
     const std::string path = std::string(base) + "installer.json";
     std::string text;
     std::error_code ec;
     {
         std::ifstream f(fsPath(path), std::ios::binary);
-        if (!f) return;
+        if (!f) return {};
         text.assign(std::istreambuf_iterator<char>(f), {});
     }
     const auto when = std::filesystem::last_write_time(fsPath(path), ec);
-    if (ec) return;
+    if (ec) return {};
     const int64_t stamp = std::chrono::duration_cast<std::chrono::seconds>(when.time_since_epoch()).count();
-    applyInstallerChoice(parseInstallerChoice(text), stamp, installerStamp_, checkUpdates_);
+    const InstallerChoice choice = parseInstallerChoice(text);
+    applyInstallerChoice(choice, stamp, installerStamp_, checkUpdates_);
+    return choice;
 }
 
 void App::initProject() {
@@ -273,7 +276,10 @@ void App::initProject() {
             offerFirstRunLanguage(osLanguageTag());
         newLookCardDone_ = true; // a new install starts in the new look (or ui.json's): nothing to announce
     }
-    applyInstallerUpdateChoice();
+    const InstallerChoice installer = applyInstallerChoices();
+    // Show SculptForge on Discord. A project.json that is there but unreadable or broken may hold "off": not new.
+    discordPrefs_.enabled = discord::enabledAtStart(!fileExists(prefDir_ + "project.json"), discordPrefs_.enabled,
+                                                    SDL_GetPlatform(), studioMode().setup, installer.discordPresence);
     initSelfUpdate(); // a just-installed version counts its start (PanelUpdate.cpp)
     recentFiles_ = pruneRecentFiles(std::move(recentFiles_), fileExists);
     // (the starts milestone: counted on this computer only, never sent)

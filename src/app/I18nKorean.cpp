@@ -2960,9 +2960,8 @@ constexpr Entry kKorean[] = {
     {"Show SculptForge on Discord", "Discord에 SculptForge 표시"},
     {"Your Discord profile shows SculptForge, its icon, the time since you started it and one word for what you're "
      "doing: Sculpting, Painting or Idle. Sent only to the Discord app on this computer, which shows it to your "
-     "friends. Needs the Discord app running. Off by default.",
-     "사용자의 Discord 프로필에 SculptForge, 아이콘, 실행 후 경과 시간, 그리고 현재 작업(Sculpting, Painting 또는 Idle)을 한 단어로 "
-     "표시합니다. 이 컴퓨터의 Discord 앱에만 전송되어 친구들에게 표시됩니다. Discord 앱이 실행 중이어야 합니다. 기본적으로 꺼져 있습니다."},
+     "friends. Needs the Discord app running. New installs on macOS and Linux start with it on; the Windows installer asks.",
+     "사용자의 Discord 프로필에 SculptForge, 아이콘, 실행 후 경과 시간, 그리고 현재 작업(Sculpting, Painting 또는 Idle)을 한 단어로 표시합니다. 이 컴퓨터의 Discord 앱에만 전송되어 친구들에게 표시됩니다. Discord 앱이 실행 중이어야 합니다. macOS와 Linux에 새로 설치하면 켜진 상태로 시작하며, Windows 설치 프로그램은 물어봅니다."},
     {"Shown on your Discord profile: SculptForge, its icon, the time since you started it, and Sculpting, Painting "
      "or Idle (nothing done for five minutes). Sent only to the Discord app on this computer. Nothing else: no "
      "file names, folders, Part names, user name or model details.",
