@@ -1151,7 +1151,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "keep_strokes_editable") return app_.uiPrefs_.keepStrokesEditable ? 1.0 : 0.0;
     if (name == "background_preview") return app_.uiPrefs_.backgroundPreview ? 1.0 : 0.0;
     if (name == "fast_upload") return app_.uiPrefs_.fastUpload ? 1.0 : 0.0;
-    if (name == "fast_big_brushes") return app_.uiPrefs_.fastBigBrushes ? 1.0 : 0.0;
+    if (name == "fast_big_brushes") return app_.fastBigBrushes() ? 1.0 : 0.0;
     if (name == "perf_trial") return app_.uiPrefs_.perfTrial.any() ? 1.0 : 0.0;           // settings on trial (PerfSafety.h)
     if (name == "perf_rolled_back") return app_.uiPrefs_.perfRolledBack.any() ? 1.0 : 0.0; // turned back off by the last start
     if (name == "perf_asleep") return app_.uiPrefs_.perfSessionAsleep ? 1.0 : 0.0;
@@ -1732,6 +1732,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "store_screen") return ImGui::GetFrameCount() - app_.storeScreenFrame_ <= 1 ? 1.0 : 0.0; // the gate's screen is drawn (either wording)
     if (name == "store_unlocked") return store::isUnlocked(app_.storeCache_, app_.storeSnap_) ? 1.0 : 0.0; // the app unlock is owned
     if (name == "store_member") return app_.storeMember() ? 1.0 : 0.0;
+    if (name == "signin_asks") return double(app_.signinReport_.gen); // member sign-in: requests finished this run (as last polled)
     if (name == "store_trial") return double(int(app_.storeTrial())); // 0 never started, 1 running, 2 over, 3 the clock is behind
     if (name == "store_trial_days") return double(store::trialDaysLeft(app_.storeCache_, app_.storeSnap_, app_.memberClock()));
     if (name == "status_empty") return app_.status_.empty() ? 1.0 : 0.0; // (clear_status)

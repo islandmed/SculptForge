@@ -1,0 +1,22 @@
+# With the update banner up (and the symmetry note under it), the Exit Solo chip stacks below both and leaves the banner's
+# Download / Become a member / Later buttons uncovered.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=3 ; part_rename to=Head
+run part_append type=sphere ; part_rename to=Side
+env SF_UPDATE_FEED $SCRIPT_DIR/data/update_newer.json
+click "Help##palette.help"
+click "Check for updates##help.check_updates"
+wait_idle 20
+expect_text "SculptForge 99.0.0 is available"
+key alt+s
+expect_value visible_parts == 1
+wait 0.5
+expect_text "Exit Solo"
+expect_clear "Exit Solo" "Download"
+expect_clear "Exit Solo" "Become a member"
+expect_clear "Exit Solo" "Later"
+expect_clear "Exit Solo" "Skip this version"
+expect_clear "Exit Solo" "What's new"
+shot solo-chip-banner
+click "Exit Solo"
+expect_value visible_parts == 2

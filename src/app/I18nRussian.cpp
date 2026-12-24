@@ -753,6 +753,7 @@ constexpr Entry kRussian[] = {
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
      "Режим «Все»: наконечники стрелок перемещения располагаются снаружи колец, на конце каждой оси, а не внутри (по умолчанию выключено). Захватывается то, что нарисовано."},
     {"All Parts", "Все Части"},
+    {"Exit Solo", "Выйти из изоляции"},
     {"Solo", "Изолировать"},
     {"Sphere", "Сфера"},
     {"Cube", "Куб"},
@@ -3632,18 +3633,6 @@ constexpr Entry kRussian[] = {
      "ее автоматически (параметр Draft brushes); эта опция включает режим везде. Кисти, следующие "
      "направлению поверхности (Inflate, плоские кисти), используют направление от начала мазка, "
      "поэтому результат может незначительно отличаться от обычного мазка."},
-    {"Fast Big Brushes (Experimental)", "Быстрые крупные кисти (экспериментально)"},
-    {"Experimental. Big brushes on dense meshes: a dab that reaches more than 150,000 vertices finds its plane from a "
-     "sample of them and turns the shading along with the move it makes, and the dabs waiting for a frame are placed "
-     "together in one pass. Every vertex still moves by the brush itself; the exact shading follows behind the brush "
-     "and when you lift the pen. Small brushes, Smooth, Layer, Inflate, Nudge, Clay Block, alphas and masked areas "
-     "are placed dab by dab as before. Try it on a heavy mesh and tell us how it feels.",
-     "Экспериментально. Крупные кисти на плотных сетках: оттиск, затрагивающий более 150 000 вершин, "
-     "определяет свою плоскость по их выборке и ориентирует затенение по направлению движения, а "
-     "ожидающие кадра оттиски наносятся вместе за один проход. Каждая вершина по-прежнему смещается "
-     "самой кистью; точное затенение обновляется вслед за кистью и при отрыве пера. Маленькие кисти, "
-     "Smooth, Layer, Inflate, Nudge, Clay Block, альфа-карты и замаскированные области наносятся "
-     "оттиск за оттиском, как раньше. Опробуйте на тяжелой сетке и поделитесь впечатлениями."},
     {"Samples per pixel in the 3D view: more smooths edges, fewer is faster on huge meshes.",
      "Выборок на пиксель в 3D-виде: большее значение сглаживает края, меньшее работает быстрее на "
      "огромных сетках."},
@@ -8788,10 +8777,20 @@ constexpr Entry kRussian[] = {
      "За последние 90 дней этот код участника использовали на 6 новых устройствах, поэтому сейчас войти с ещё одного нельзя. Устройства, на которых вход уже выполнен, продолжают работать. Нужна помощь? Ответьте на приветственное письмо."},
     {"Your yearly membership includes this app, also after it ends, unless the payment is refunded or disputed. Go online at least once every 90 days.",
      "Ваша годовая подписка включает это приложение, в том числе после её окончания, если платёж не возвращён и не оспорен. Подключайтесь к интернету хотя бы раз в 90 дней."},
-    {"The membership service can't tell yet whether your membership includes this app. The app asks again by itself when you're online. With a yearly membership, wait before you buy it.",
-     "Сервис подписок пока не может сказать, включает ли ваша подписка это приложение. Приложение само спросит ещё раз, когда вы будете в сети. С годовой подпиской подождите с покупкой."},
-    {"A yearly membership paid at its full price includes this app. With any other membership, try it free or own it with one payment.",
-     "Годовая подписка, оплаченная по полной цене, включает это приложение. С любой другой подпиской попробуйте его бесплатно или купите одним платежом."},
+    {"The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it under Replace code.",
+     "Служба подписки не приняла это устройство с вашим кодом. Проверьте снова через минуту. Если ничего не изменится, ответьте на приветственное письмо, чтобы получить новый код, затем войдите с ним через «Заменить код»."},
+    {"The membership service couldn't answer just now. Try again in a minute.",
+     "Служба подписки сейчас не смогла ответить. Попробуйте ещё раз через минуту."},
+    {"Check again (%d s)",
+     "Проверить снова (%d с)"},
+    {"Ask the membership service now. It can be asked once a minute; after too many tries, once a quarter of an hour.",
+     "Спросить службу подписки сейчас. Спрашивать можно раз в минуту, а после слишком многих попыток только раз в четверть часа."},
+    {"Check again (%d min)",
+     "Проверить снова (%d мин)"},
+    {"Your membership doesn't include this app: only a yearly membership paid at its full price does. Try it free or own it with one payment.",
+     "Ваша подписка не включает это приложение: его включает только годовая подписка, оплаченная по полной цене. Попробуйте его бесплатно или купите одним платежом."},
+    {"The membership service hasn't said yet whether your membership includes this app. A yearly membership paid at its full price does: the app asks again by itself. With any other membership, try it free or own it with one payment.",
+     "Служба подписки ещё не ответила, включает ли ваша подписка это приложение. Годовая подписка, оплаченная по полной цене, включает его: приложение спросит снова само. С любой другой подпиской попробуйте его бесплатно или купите одним платежом."},
     {"A yearly membership paid at its full price includes this app: sign in with the member code from your welcome mail.",
      "Годовая подписка, оплаченная по полной цене, включает это приложение: войдите с кодом участника из приветственного письма."},
     {"Your SculptForge",

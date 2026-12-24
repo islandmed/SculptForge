@@ -726,6 +726,7 @@ constexpr Entry kKorean[] = {
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
      "모두 모드: 이동 화살표의 머리가 고리 안쪽이 아니라 각 축의 끝, 고리 바깥쪽에 놓입니다(기본값은 꺼짐). 그려진 위치를 그대로 잡습니다."},
     {"All Parts", "모든 파트"},
+    {"Exit Solo", "솔로 끝내기"},
     {"Solo", "솔로"},
     {"Sphere", "구체"},
     {"Cube", "큐브"},
@@ -3255,16 +3256,6 @@ constexpr Entry kKorean[] = {
      "Predictive Strokes 사용 시: 스컬프팅하는 동안 브러시는 표면만 이동시키고 면을 기준으로 이동된 부분에 음영을 적용합니다. 스무스 셰이딩, 캐비티 등은 펜을 "
      "뗄 때 한 번에 계산됩니다. 노트북이나 배터리 사용 시 부담이 적습니다. 하드웨어 프로필이 자동으로 켜며(Draft brushes 설정), 이 옵션은 어디서나 켜도록 "
      "합니다. 표면 방향을 따르는 브러시(Inflate, 평면 브러시 등)는 스트로크 시작 시점의 표면 방향을 사용하므로 전체 스트로크와 결과가 약간 다를 수 있습니다."},
-    {"Fast Big Brushes (Experimental)", "Fast Big Brushes(실험적 기능)"},
-    {"Experimental. Big brushes on dense meshes: a dab that reaches more than 150,000 vertices finds its plane from a "
-     "sample of them and turns the shading along with the move it makes, and the dabs waiting for a frame are placed "
-     "together in one pass. Every vertex still moves by the brush itself; the exact shading follows behind the brush "
-     "and when you lift the pen. Small brushes, Smooth, Layer, Inflate, Nudge, Clay Block, alphas and masked areas "
-     "are placed dab by dab as before. Try it on a heavy mesh and tell us how it feels.",
-     "실험적 기능. 고밀도 메시에서의 대형 브러시: 15만 개 이상의 버텍스에 도달하는 댑은 샘플에서 평면을 찾아 이동에 맞춰 음영을 회전하며, 프레임을 기다리는 댑은 한 번의 "
-     "패스로 함께 배치됩니다. 모든 버텍스는 여전히 브러시 자체에 의해 이동합니다. 정확한 음영 처리는 브러시 뒤를 따라오며 펜을 뗄 때 완료됩니다. 작은 브러시, "
-     "Smooth, Layer, Inflate, Nudge, Clay Block, Alpha 및 마스크된 영역은 이전처럼 댑 단위로 배치됩니다. 무거운 메시에서 사용해 보고 "
-     "피드백을 알려주세요."},
     {"Samples per pixel in the 3D view: more smooths edges, fewer is faster on huge meshes.",
      "3D 뷰의 픽셀당 샘플 수: 값이 클수록 가장자리가 부드러워지고, 작을수록 거대한 메시에서 속도가 빨라집니다."},
     {"Draw the 3D view at a share of the window's resolution and scale it up: 75% draws about half the pixels, 50% a "
@@ -7941,10 +7932,20 @@ constexpr Entry kKorean[] = {
      "이 멤버 코드는 지난 90일 동안 새 기기 6대에서 사용되어 지금은 새 기기에서 로그인할 수 없습니다. 이미 로그인한 기기는 계속 작동합니다. 도움이 필요하면 환영 메일에 답장하세요."},
     {"Your yearly membership includes this app, also after it ends, unless the payment is refunded or disputed. Go online at least once every 90 days.",
      "연간 멤버십에는 이 앱이 포함되며, 결제가 환불되거나 이의가 제기되지 않는 한 멤버십이 끝난 후에도 사용할 수 있습니다. 90일에 한 번 이상 온라인에 연결하세요."},
-    {"The membership service can't tell yet whether your membership includes this app. The app asks again by itself when you're online. With a yearly membership, wait before you buy it.",
-     "멤버십에 이 앱이 포함되는지 멤버십 서비스에서 아직 확인할 수 없습니다. 온라인일 때 앱이 자동으로 다시 확인합니다. 연간 멤버십이라면 구매하지 말고 기다려 주세요."},
-    {"A yearly membership paid at its full price includes this app. With any other membership, try it free or own it with one payment.",
-     "정가로 결제한 연간 멤버십에는 이 앱이 포함됩니다. 그 외 멤버십이라면 무료로 체험하거나 일회성 결제로 소장하세요."},
+    {"The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it under Replace code.",
+     "멤버십 서비스가 이 기기에서 회원님의 코드를 받지 않았습니다. 1분 후 다시 확인하세요. 계속 그렇다면 환영 메일에 회신해 새 코드를 받은 뒤 코드 교체에서 새 코드로 로그인하세요."},
+    {"The membership service couldn't answer just now. Try again in a minute.",
+     "멤버십 서비스가 지금은 응답하지 못했습니다. 1분 후 다시 시도하세요."},
+    {"Check again (%d s)",
+     "다시 확인 (%d초)"},
+    {"Ask the membership service now. It can be asked once a minute; after too many tries, once a quarter of an hour.",
+     "지금 멤버십 서비스에 확인합니다. 1분에 한 번, 시도가 너무 많았다면 15분에 한 번 확인할 수 있습니다."},
+    {"Check again (%d min)",
+     "다시 확인 (%d분)"},
+    {"Your membership doesn't include this app: only a yearly membership paid at its full price does. Try it free or own it with one payment.",
+     "현재 멤버십에는 이 앱이 포함되지 않습니다. 정가로 결제한 연간 멤버십에만 포함됩니다. 무료로 체험하거나 일회성 결제로 소장하세요."},
+    {"The membership service hasn't said yet whether your membership includes this app. A yearly membership paid at its full price does: the app asks again by itself. With any other membership, try it free or own it with one payment.",
+     "멤버십 서비스가 현재 멤버십에 이 앱이 포함되는지 아직 알려주지 않았습니다. 정가로 결제한 연간 멤버십에는 포함되며, 앱이 자동으로 다시 확인합니다. 그 외 멤버십이라면 무료로 체험하거나 일회성 결제로 소장하세요."},
     {"A yearly membership paid at its full price includes this app: sign in with the member code from your welcome mail.",
      "정가로 결제한 연간 멤버십에는 이 앱이 포함됩니다. 환영 이메일에 있는 멤버 코드로 로그인하세요."},
     {"Your SculptForge",

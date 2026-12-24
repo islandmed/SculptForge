@@ -2100,7 +2100,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/texture_16k_gate\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(first_room_[a-z0-9]+|first_start_check_ipad)\\.sfui$") # (the first start's free room, each at its screen's size, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/switch_2027_(new|new_phone|upgrade)\\.sfui$") # (2027 for everyone: the one switch, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(switch_2027_(new|new_phone|upgrade)|parts_solo_chip_switch)\\.sfui$") # (2027 for everyone: the one switch, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/start_pick(_2027|_esc|_existing|_ipad|_phone|_phone_landscape|_capture|_timeout_held|_timeout_sculpted)?\\.sfui$") # (the first start's interface choice: 1440 + 2880, an iPad and phone sizes, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_wide\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/layout_restore_2027\\.sfui$") # (1440 and 2880: the point-vs-pixel scale of macOS, below)
@@ -2289,6 +2289,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(ui_first_start_check_ipad PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1")
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
     sculptforge_ui_test(switch_2027_upgrade_2880 switch_2027_upgrade --size 2880x1800)
+    sculptforge_ui_test(parts_solo_chip_switch_1440 parts_solo_chip_switch --size 1440x900) # the Solo chip clears the 2027 switch note
+    sculptforge_ui_test(parts_solo_chip_switch_2880 parts_solo_chip_switch --size 2880x1800)
     sculptforge_ui_test(switch_2027_new_1440 switch_2027_new --size 1440x900)
     set_tests_properties(ui_switch_2027_new_1440 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     sculptforge_ui_test(start_pick_1440 start_pick --size 1440x900)
@@ -2465,6 +2467,14 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(parts_eye_multi_1440 parts_eye_multi --size 1440x900) # drag down the eyes, Alt+click solo
     sculptforge_ui_test(parts_eye_multi_2880 parts_eye_multi_2x --size 2880x1800)
     sculptforge_ui_test(parts_eye_multi_scaled_1440 parts_eye_multi_scaled --size 1440x900) # the same drag at Menu size 85%
+    sculptforge_ui_test(parts_solo_sticky_1440 parts_solo_sticky --size 1440x900) # Solo follows the Part picked; Exit Solo chip; Alt+S
+    sculptforge_ui_test(parts_solo_sticky_2880 parts_solo_sticky --size 2880x1800)
+    sculptforge_ui_test(parts_solo_chip_note_1440 parts_solo_chip_note --size 1440x900) # the chip clears the symmetry note and the update banner
+    sculptforge_ui_test(parts_solo_chip_note_2880 parts_solo_chip_note --size 2880x1800)
+    sculptforge_ui_test(parts_solo_chip_note_ipad parts_solo_chip_note --size 2388x1668)
+    sculptforge_ui_test(parts_solo_chip_note_phone parts_solo_chip_note --size 1080x2400)
+    sculptforge_ui_test(parts_solo_chip_banner_1440 parts_solo_chip_banner --size 1440x900)
+    sculptforge_ui_test(parts_solo_chip_banner_2880 parts_solo_chip_banner --size 2880x1800)
     sculptforge_ui_test(stop_at_mesh_depth_1440 stop_at_mesh_depth --size 1440x900) # Crease Line ten laps over one line: no sawtooth; Stop at mesh depth
     sculptforge_ui_test(stop_at_mesh_depth_2880 stop_at_mesh_depth --size 2880x1800)
     sculptforge_ui_test(surface_distance_1440 surface_distance --size 1440x900) # Brush > Surface distance: the row in both setups, on and off, a Move and an Elastic Grab stroke with it on
@@ -2748,6 +2758,12 @@ if(SCULPTFORGE_BUILD_TESTS)
         foreach(flow signin_own signin_return signin_upgrade signin_own_member signin_own_unchecked signin_own_over_member signin_monthly signin_service_older)
           sculptforge_store_test(${flow} ${flow} 1280x900)
         endforeach()
+        # A regular check that got no answer says why, with Check again (held a minute); iPad sized (the case came from an iPad Pro).
+        foreach(flow signin_check_offline signin_check_limited signin_check_refused signin_check_failed signin_yearly)
+          sculptforge_store_test(${flow} ${flow} 2048x2732)
+        endforeach()
+        sculptforge_store_test(signin_check_offline_1440 signin_check_offline 1440x900)
+        sculptforge_store_test(signin_check_offline_2880 signin_check_offline 2880x1800)
         add_test(NAME ui_store_signin_own_kept COMMAND ${Python3_EXECUTABLE}
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_signin_own_kept.py $<TARGET_FILE:sculptforge>
                  ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_signin_own_kept)

@@ -261,7 +261,12 @@ haven't touched is hidden (**Show sphere** brings it back); with your own work i
   **Show all**.
 - The eye on a folder's row shows or hides every Part in the folder.
 - **Solo** shows only the active Part. Click it again to bring the others back. The **Solo** button on the right
-  shelf does the same.
+  shelf does the same, and so does <kbd>Alt</kbd>+<kbd>S</kbd> (**Edit > Preferences > Input** rebinds it; it is
+  also in the command search, <kbd>F3</kbd>). While Solo is on it stays on when you pick another Part: the Part you
+  pick becomes the solo one. A label at the top of the canvas, **Solo: <Part name>**, has an **Exit Solo**
+  button that brings back what was shown before Solo. The label also shows when you hid every other Part by hand,
+  with their eyes, and it sits under the update banner and any note over the canvas (such as the symmetry
+  warning) instead of on top of them.
 - **X-Ray**, next to **Solo**, shows the active Part through the others: the other Parts turn see-through and only
   their nearest surface shows. When only the active Part is shown, it is see-through itself. Click **X-Ray** again
   to make them solid. **View > X-Ray** does the same.
