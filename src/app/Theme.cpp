@@ -59,6 +59,8 @@ void applyStyle() {
     c[ImGuiCol_ScrollbarGrabHovered] = rgb(0x5a5a5a);
     c[ImGuiCol_ScrollbarGrabActive] = accent;
     c[ImGuiCol_CheckMark] = checkMark; // neutral: the accent marks the current mode, not every option that is on
+    c[ImGuiCol_CheckboxSelectedBg] = frame; // a ticked box keeps the frame's fill (ImGui's own dark blue hid the tick in light looks)
+    c[ImGuiCol_InputTextCursor] = text;
     c[ImGuiCol_SliderGrab] = sliderBar;
     c[ImGuiCol_SliderGrabActive] = accent; // the accent only while dragging
     c[ImGuiCol_Button] = button;
@@ -88,8 +90,18 @@ void applyStyle() {
     c[ImGuiCol_TableRowBgAlt] = rgb(0xffffff, 0.025f);
     c[ImGuiCol_TextSelectedBg] = look.monochrome ? ImVec4(accent.x, accent.y, accent.z, 0.30f) : rgb(0xf0882e, 0.30f);
     c[ImGuiCol_DragDropTarget] = accentHover;
+    c[ImGuiCol_DragDropTargetBg] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_UnsavedMarker] = text;
+    c[ImGuiCol_TreeLines] = c[ImGuiCol_Border];
     c[ImGuiCol_NavCursor] = ImVec4(0, 0, 0, 0); // the keyboard focus gets the hover ring instead (ui::DrawHover)
     c[ImGuiCol_ModalWindowDimBg] = rgb(0x000000, 0.45f);
+    // Not themed: ImGui's dark defaults, written out so every colour is set here (tests/test_theme_colours.cpp).
+    c[ImGuiCol_TabDimmedSelectedOverline] = ImVec4(0.50f, 0.50f, 0.50f, 0.00f);
+    c[ImGuiCol_PlotLines] = ImVec4(0.61f, 0.61f, 0.61f, 1.00f);
+    c[ImGuiCol_PlotLinesHovered] = ImVec4(1.00f, 0.43f, 0.35f, 1.00f);
+    c[ImGuiCol_TextLink] = ImVec4(0.26f, 0.59f, 0.98f, 1.00f);
+    c[ImGuiCol_NavWindowingHighlight] = ImVec4(1.00f, 1.00f, 1.00f, 0.70f);
+    c[ImGuiCol_NavWindowingDimBg] = ImVec4(0.80f, 0.80f, 0.80f, 0.20f);
 }
 
 namespace {
@@ -322,6 +334,7 @@ void applyLook(const LookSettings& settings, std::string* status) {
     c[ImGuiCol_WindowBg] = ImVec4(panelBg.x, panelBg.y, panelBg.z, 1.0f); // opaque, as in Classic
     c[ImGuiCol_PopupBg] = ImVec4(panelBg.x, panelBg.y, panelBg.z, 1.0f);
     c[ImGuiCol_Border] = look.outlines == 0 ? mixc(panelBg, strong, 0.3f) : tileBorder; // (popups keep an edge)
+    c[ImGuiCol_TreeLines] = c[ImGuiCol_Border];
     c[ImGuiCol_FrameBgActive] = s1;
     c[ImGuiCol_TitleBgActive] = s1;
     c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);

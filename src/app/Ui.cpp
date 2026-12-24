@@ -1924,7 +1924,7 @@ void PushRole(theme::Role role) {
     ImGui::PushStyleColor(ImGuiCol_TitleBg, mix(title, e, 0.20f));
     ImGui::PushStyleColor(ImGuiCol_TitleBgActive, mix(title, e, 0.26f));
     const ImGuiCol lifted[] = {ImGuiCol_Button, ImGuiCol_ButtonHovered, ImGuiCol_ButtonActive, ImGuiCol_FrameBg,
-                               ImGuiCol_FrameBgHovered};
+                               ImGuiCol_FrameBgHovered, ImGuiCol_CheckboxSelectedBg};
     for (ImGuiCol c : lifted) ImGui::PushStyleColor(c, mix(ImGui::GetStyleColorVec4(c), white, step));
     g_roleColors = 5 + int(std::size(lifted));
 }

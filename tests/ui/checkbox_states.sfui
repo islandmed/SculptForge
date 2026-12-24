@@ -1,0 +1,70 @@
+# Ticked and unticked check boxes and radio buttons, plain and under the pointer, in dark and light looks and in 2027
+# (a library update drew a ticked box with its own colour, unreadable in a light look). The shots are the point.
+run new_sphere subdivisions=3
+run ui_look look=classic layout=classic
+click "Remesh##tool.remesh"
+click "Keep Face Groups##remesh"
+expect_value voxel_keep_groups == 1
+
+run ui_look look=classic layout=classic
+wait 0.3
+hover "Keep Face Groups##remesh"
+wait 0.2
+shot classic-dark-remesh-hover-ticked
+click "Preferences##palette.preferences"
+click "Interface##preferences.interface"
+wait 0.3
+shot classic-dark-interface
+click "Preferences##palette.preferences"
+
+run ui_look look=forge scheme=neutral layout=classic
+wait 0.3
+hover "Keep Face Groups##remesh"
+wait 0.2
+shot forge-neutral-remesh-hover-ticked
+click "Preferences##palette.preferences"
+click "Interface##preferences.interface"
+wait 0.3
+shot forge-neutral-interface
+click "Preferences##palette.preferences"
+
+run ui_look look=classic layout=classic custom=true panel="#ececec" text="#1c1c1c" accent="#a8480f"
+wait 0.3
+hover "Keep Face Groups##remesh"
+wait 0.2
+shot classic-light-remesh-hover-ticked
+click "Preferences##palette.preferences"
+click "Interface##preferences.interface"
+wait 0.3
+shot classic-light-interface
+click "Preferences##palette.preferences"
+
+run ui_look look=classic layout=classic custom=false
+run ui_2027 on=true light=false
+wait 0.6
+click "Remesh##tool.remesh"
+wait 0.3
+hover "Keep Face Groups##remesh"
+wait 0.2
+shot 2027-dark-remesh-hover-ticked
+click "Edit##menu.edit"
+click "Preferences##section.preferences"
+click "Interface##preferences.interface"
+wait 0.3
+shot 2027-dark-interface
+key escape
+run ui_2027 on=false
+
+run ui_look look=classic layout=classic custom=false
+run ui_2027 on=true light=true
+wait 0.6
+hover "Keep Face Groups##remesh"
+wait 0.2
+shot 2027-light-remesh-hover-ticked
+click "Edit##menu.edit"
+click "Preferences##section.preferences"
+click "Interface##preferences.interface"
+wait 0.3
+shot 2027-light-interface
+key escape
+run ui_2027 on=false
