@@ -1,4 +1,4 @@
-• SculptForge on Google Play is for members: start with a 7-day free trial, then Member monthly or yearly
+• SculptForge on Google Play is for members: start with a 7-day trial, then Member monthly or yearly
 • Booleans keep their quads again, and glTF and GLB models open with their colour
 • Hard-surface panels from a face group or a mask, and cut a Part with a tube
 • Everything in SculptForge 0.15.8: the full list is at sculptforge.app/guide/whats-new.html

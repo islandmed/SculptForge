@@ -1,0 +1,90 @@
+# cold
+# The Benches in the 2027 layout (owner 12-20: "the benches are hidden in a menu"): a row in the menu bar after the menus, always on screen. The
+# active Bench an Ember pill with its name, the others icons (name on hover), + new, right-click menu, drag your own to reorder. What it repeats goes:
+# the orange mode tag (Sculpt / Paint) and the tool row's Sculpt / Paint pair. Below 1280 or in More space the row folds to the one pill + list.
+# Shots: ui-shots/preview_2027_bench_strip*/.
+run new_head
+ui_scale 100
+menu_size 0
+run ui_2027 on=true
+run bench tabs=true
+wait_idle 20
+expect_value calm_2027 == 1
+expect_value bench_strip_form == 2
+expect_value bench_bar_h == 0                  # (no tab strip under the bar: the row lives in the menu bar)
+expect_value bench_count == 5
+expect_value bench_active_index == 0
+expect_value title_overlaps == 0
+expect "Sculpt##bench.sculpt"
+expect "Paint##bench.paint"
+expect "Render##bench.render"
+expect "New Bench##bench.new"
+expect_not "Sculpt##draw.sculpt"               # the tool row's Sculpt / Paint chip is gone: the Bench row says it
+expect_value bench_strip_cell_w >= 26
+shot 01_row
+# One click: the Bench (and with it the mode)
+click "Paint##bench.paint"
+wait_idle 20
+expect_value bench_active_index == 1
+expect_value paint_mode == 1
+expect_value shelves_hidden == 10                 # (calm: the left rail and the brush row stay folded across a Bench change)
+shot 02_paint
+key ctrl+1                                     # (the Ctrl+number keys stay)
+wait_idle 10
+expect_value bench_active_index == 0
+expect_value paint_mode == 0
+# Your own Benches: new, rename, reorder by dragging
+run bench new=true rename="Alpha"
+run bench new=true rename="Beta"
+wait_idle 20
+expect_value bench_count == 7
+expect_value bench_pos:my.2 == 6
+expect_value title_overlaps == 0
+shot 03_own_benches
+drag_item "Beta##bench.my.2" -70 0 0.4
+wait_idle 20
+expect_value bench_pos:my.2 == 5
+expect_value bench_pos:my.1 == 6
+expect_value bench_count == 7
+# The built-ins never move: dragging Render left leaves it where it is
+drag_item "Render##bench.render" -150 0 0.4
+wait_idle 10
+expect_value bench_pos:render == 4
+# Right-click: the Bench's menu (rename, duplicate, reset, share, delete)
+right_click "Alpha##bench.my.1"
+wait_idle 10
+expect "Duplicate"
+shot 04_menu
+key escape
+wait_idle 10
+run bench name=sculpt
+run bench name=Alpha delete=true
+run bench name=Beta delete=true
+wait_idle 10
+expect_value bench_count == 5
+# More space folds the row to the one pill (its list switches Benches)
+run ui_2027 more_space=true
+wait_idle 20
+expect_value bench_strip_form == 1
+expect_value title_overlaps == 0
+shot 05_more_space_pill
+run ui_2027 more_space=false
+wait_idle 20
+expect_value bench_strip_form == 2
+# The mode tag only repeats the Bench: Move (a gizmo tool) still shows
+action tool.move
+wait_idle 10
+expect_value status_chips >= 1                  # (at 1280 the row leaves room for the mode tag alone)
+expect_value title_overlaps == 0
+shot 06_move_tool
+# The Bench tabs off: the pill stays (View > Bench tabs brings the row back from its list)
+run bench tabs=false
+wait_idle 20
+expect_value bench_strip_form == 1
+run bench tabs=true
+wait_idle 20
+expect_value bench_strip_form == 2
+# Preview off: the Classic tab strip is back as it was
+run ui_2027 on=false
+wait_idle 20
+expect_value bench_strip_form == 0

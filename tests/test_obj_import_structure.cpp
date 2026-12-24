@@ -266,3 +266,59 @@ TEST(obj_import_holes_fix_never_ends_with_more_holes_than_it_found) {
         CHECK(st.loose <= st.left && st.loose + st.other == st.left);
     }
 }
+
+namespace {
+
+// Three triangles in a strip, one per material: a test file with `usemtl` zones.
+std::string threeMaterialObj(bool withGroupOnSecond) {
+    std::string t = "mtllib m.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\nv 2 0 0\nv 2 1 0\nv 3 0 0\nv 3 1 0\n";
+    t += "usemtl Skin\nf 1 2 3\nf 2 4 3\n";
+    t += "usemtl Cloth\n";
+    if (withGroupOnSecond) t += "g sleeve\n";
+    t += "f 2 5 4\nf 5 6 4\n";
+    t += "usemtl Metal\nf 5 7 6\nf 7 8 6\n";
+    t += "usemtl Skin\nf 1 3 2\n"; // a material comes back: the same zone
+    return t;
+}
+
+} // namespace
+
+TEST(obj_import_usemtl_zones_become_face_groups_in_order_of_first_use) {
+    Mesh m;
+    std::string err;
+    CHECK(loadObj(writeText("sf_obj_usemtl.obj", threeMaterialObj(false)), m, err));
+    CHECK(m.triangleCount() == 7);
+    const std::vector<uint32_t> want = {1, 1, 2, 2, 3, 3, 1};
+    CHECK(m.facegroups.size() == want.size());
+    for (size_t t = 0; t < want.size() && t < m.facegroups.size(); ++t) CHECK(m.facegroups[t] == want[t]);
+}
+
+TEST(obj_import_usemtl_one_material_makes_no_groups_and_g_wins_over_it) {
+    Mesh m;
+    std::string err;
+    CHECK(loadObj(writeText("sf_obj_usemtl_one.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\nusemtl Only\nf 1 2 3\nf 2 4 3\n"), m, err));
+    CHECK(m.facegroups.empty());
+    // `g sleeve` covers the Cloth faces and the later Metal / Skin ones too: the `g` wins, the material only names zones without one.
+    CHECK(loadObj(writeText("sf_obj_usemtl_g.obj", threeMaterialObj(true)), m, err));
+    const std::vector<uint32_t> want = {1, 1, 2, 2, 2, 2, 2};
+    CHECK(m.facegroups.size() == want.size());
+    for (size_t t = 0; t < want.size() && t < m.facegroups.size(); ++t) CHECK(m.facegroups[t] == want[t]);
+}
+
+TEST(obj_import_usemtl_zones_survive_export_and_import) {
+    Mesh a, b;
+    std::string err;
+    CHECK(loadObj(writeText("sf_obj_usemtl_rt.obj", threeMaterialObj(false)), a, err));
+    const std::string out = tempPath("sf_obj_usemtl_rt_out.obj");
+    CHECK(saveObj(out, a, err));
+    CHECK(loadObj(out, b, err));
+    CHECK(b.triangles == a.triangles);
+    CHECK(b.facegroups == a.facegroups);
+    // Objects exported with a texture carry one material each: reading them back adds no groups.
+    std::vector<MeshObject> objs;
+    CHECK(loadObj(writeText("sf_obj_usemtl_two.obj",
+                            "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\no A\nusemtl Mat_A\nf 1 2 3\no B\nusemtl Mat_B\nf 2 4 3\n"),
+                  objs, err));
+    CHECK(objs.size() == 2);
+    for (const MeshObject& o : objs) CHECK(o.mesh.facegroups.empty());
+}

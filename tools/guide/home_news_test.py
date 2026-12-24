@@ -7,7 +7,8 @@
 
 Checks the committed website/index.html and a synthetic page built from the generator's own functions: the newest
 tagline appears at most once, the hero's news line is empty, the What's new lede carries no tagline, and
-two-key shortcuts are not named on the home cards.
+two-key shortcuts are not named on the home cards. README.md's "New in" line links a page the site has (.html, 0.16.14
+linked a .md: a 404) and keeps a name's capital (Eevee), lower-casing only an ordinary first word.
 """
 import importlib.util
 import pathlib
@@ -90,8 +91,34 @@ PAGE = """<body>
 </body>"""
 
 
+def check_readme(problems):
+    """readme_news on one version per case: tagline, card action or link, what the line must say and link."""
+    site = "https://sculptforge.app/guide/"
+    real_version, bs.project_version = bs.project_version, lambda: "2.0.0"
+    cases = [
+        ("Eevee renders from the File menu.", "action: guide:render-bridge.md", "Eevee renders", site + "render-bridge.html"),
+        ("Every shelf folds away.", "action: guide:interface.md#the-shelves", "every shelf", site + "interface.html#the-shelves"),
+        ("USD files stay in step.", "", "USD files", site + "whats-new.html#"),
+        ("Android: panels stay clear.", "action: guide:welcome.md\nlink: https://example.org/a.md", "Android: panels", '"https://example.org/a.md"'),
+    ]
+    for tagline, extra, words, href in cases:
+        card = f"\ntitle: Card\nline: Words.\n{extra}" if extra else ""
+        wn = bs.WhatsNewPage(bs.WHATS_NEW, "# What's new\n\n## Version 2.0.0\n\n```features\ndate: 2026-01-02\n"
+                             f"tagline: {tagline}{card}\n```\n\n"
+                             "- Now every Part renders with `backend=eevee` ([how](render-eevee.md)).\n")
+        line = bs.readme_news(wn)
+        if f"</strong> {words}" not in line or href not in line:
+            problems.append(f"README line for '{tagline}': wanted '{words}' and {href}, got {line.strip()}")
+    bs.project_version = real_version
+    readme = (HERE.parent.parent / "README.md").read_text(encoding="utf-8")
+    m = bs.README_NEWS.search(readme)
+    if m and re.search(r'href="https://sculptforge\.app/guide/[^"]*\.md', m.group(0)):
+        problems.append(f"README.md: the New in line links a .md page, which the site doesn't have: {m.group(0).strip()}")
+
+
 def main():
     problems = []
+    check_readme(problems)
     index = (HERE.parent.parent / "website" / "index.html").read_text(encoding="utf-8")
     real = bs.WhatsNewPage(bs.WHATS_NEW, (bs.SRC / bs.WHATS_NEW).read_text(encoding="utf-8"))
     check_page(index, real, "website/index.html", problems)

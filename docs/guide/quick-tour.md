@@ -10,7 +10,7 @@
 You know how to sculpt; you just need to know where SculptForge keeps things. This chapter is the same twelve stops
 as the in-app tour: **Help > Quick tour**, or **Quick tour** in the welcome. Each slide
 there has a **Show me** button that opens the panel it talks about and flashes it, while the tour waits in a small
-bar at the bottom of the view (**Back to the tour** brings it back).
+bar at the bottom of the view (**Back to the tour** brings it back). The bar stays above the panel Show me opens, so it is always in reach.
 
 The pictures are SculptForge in its default look and layout. A teal ring on each picture marks the panel the slide is
 about, and the dots under the text show where you are in the twelve. The slides change with a short fade, which is off
@@ -30,7 +30,9 @@ more.
 The shelves around the view hold the brush, its size and strength, and the brush, stroke, alpha and material tiles.
 **Benches**, the tabs under the menu bar (<kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>5</kbd>), switch the trays
 and shelves to a stage of your work: Sculpt, Paint, Pose, Topology or Render. Every tool stays in the menus and the search.
-A right-click (or <kbd>Space</kbd>) in the view opens the **Quick Menu**. See [The interface](interface.md).
+A right-click (or <kbd>Space</kbd>) in the view opens the **Quick Menu**. Every shelf, tray and the Library has a thin line
+on its edge toward the model: click it to open or close the panel, drag it to resize (on a side the upper half is the shelf,
+the lower half the tray). See [The interface](interface.md).
 
 On a tablet or phone a tray opens as a sheet along the bottom, and a long-press on a control offers to put it on a shelf.
 
@@ -150,7 +152,8 @@ the top shelf paints into a texture instead (Auto UV runs first), with paint lay
 **Render > Materials > This Part** makes a Part glass, water or diamond that bends the scene behind it, and **Still Render**
 (**Render > Materials**) builds a clean still from many frames, with soft environment shadows and optional depth of field: it
 shows its progress, **Stop** ends it, and it saves PNG or EXR. The **Render Bench** gathers materials, up to four lights, the
-background, HDRIs of your own and the turntable. **File > Export** writes OBJ, FBX,
+background, HDRIs of your own and the turntable. **File > Render with...** makes a hero still or a turntable with Eevee
+when Blender is installed ([Render with your renderer](render-bridge.md)). **File > Export** writes OBJ, FBX,
 glTF, USD and more; bridges send a model to Blender, 3ds Max, Maya or Unreal and back; **File > Export Forge Notes...** writes
 one page a client marks up in any browser. See [Render and materials](pbr-painting.md#still-render), [Exporting](exporting.md) and
 [Forge Notes](forge-notes.md).

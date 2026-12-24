@@ -1,0 +1,54 @@
+# My Panel taller than its window (tysoares: "My Panel flickers"): with 40 shortcuts in it the key window fits up to 70 % of the view
+# and then scrolls, a scrollbar comes and goes with the layout, and the layout (the free grid's columns, the lines a button wraps to)
+# follows the width: it must settle, and a window dragged by its edge must never show a layout of two frames ago.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar
+run new_sphere subdivisions=3
+click "Edit##palette.edit"
+click "My Panel...##edit.mypanel"
+hold shift
+click "My Panel/##totray"
+hold none
+click "Settings##mypanel.settings"
+# A panel taller than its window (many shortcuts): a scrollbar comes and goes with the layout, which must not follow it back and forth.
+click "Stacked##mypanel.set.layout0"
+mypanel_fill 40
+wait 0.5
+expect_value mypanel_entries > 30
+key f4
+wait 0.6
+expect_value mypanel_floating == 1
+watch_layout 1
+expect_value layout_flips == 0
+expect_value layout_pingpong == 0
+shot window_many
+mypanel_resize -60 -120 1.5 keep
+expect_value layout_pingpong == 0
+release
+watch_layout 1
+expect_value layout_flips == 0
+key f4
+wait 0.3
+click "Free grid##mypanel.set.layout1"
+wait 0.3
+key f4
+wait 0.6
+watch_layout 1
+expect_value layout_flips == 0
+expect_value layout_pingpong == 0
+mypanel_resize -90 60 1.5 keep
+expect_value layout_pingpong == 0
+release
+watch_layout 1
+expect_value layout_flips == 0
+shot window_many_free
+key f4
+wait 0.3
+# On its key as a popup.
+click "A popup##mypanel.set.popup1"
+key f4
+wait 0.5
+expect_value mypanel_popup_open == 1
+watch_layout 1
+expect_value layout_flips == 0
+expect_value layout_variants == 1
+shot popup_many

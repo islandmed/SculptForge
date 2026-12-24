@@ -7,4 +7,4 @@
 | `fonts/cjk-fallback-test.otf` | Noto Sans CJK JP (Google / Adobe) cut down to 鬱龘𠀋 for tests/ui/user_text_glyphs.sfui (the fallback font every machine has). | [SIL OFL 1.1](fonts/OFL.txt) |
 
 The other files here were made for SculptForge's tests (GPL-3.0-or-later, like the rest of the repository). The
-lit-sphere images in tests/ui/data (`Gold.png`, `Rose.png`) are drawn by `tests/ui/data/make_test_litspheres.py`.
+lit-sphere images in tests/ui/data (`Dusk.png`, `Rose.png`) are drawn by `tests/ui/data/make_test_litspheres.py`.

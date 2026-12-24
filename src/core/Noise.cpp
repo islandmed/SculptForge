@@ -4,6 +4,7 @@
 // Surface noise (core/Noise.h).
 #include "core/Noise.h"
 
+#include "core/AlphaCatalog.h"
 #include "core/BrushAlpha.h"
 #include "core/Deform.h"
 #include "core/Json.h"
@@ -215,7 +216,15 @@ std::vector<ParamSpec> noiseParams() {
     };
 }
 
-NoiseField::NoiseField(const NoiseSettings& s, const AABB& bounds, std::shared_ptr<const BrushAlpha> alpha)
+std::vector<const CatalogAlpha*> noiseSeamlessAlphas() {
+    std::vector<const CatalogAlpha*> out;
+    for (const char* family : alphaFamilies())
+        for (const CatalogAlpha& c : alphaCatalog())
+            if (c.tiling == AlphaTiling::Seamless && std::string_view(c.family) == family) out.push_back(&c);
+    return out;
+}
+
+NoiseField::NoiseField(const NoiseSettings& s, const AABB& bounds, std::shared_ptr<const BrushAlpha> alpha, bool wait)
     : settings(s), alpha_(std::move(alpha)) {
     const float diag = std::max(glm::length(bounds.extent()), 1e-6f);
     amplitude = s.strength * 0.01f * diag;
@@ -229,6 +238,7 @@ NoiseField::NoiseField(const NoiseSettings& s, const AABB& bounds, std::shared_p
         } else if (!BrushAlpha::builtin(s.alpha, a)) {
             error = "Noise: no built-in alpha named '" + s.alpha + "'";
         }
+        if (wait) BrushAlpha::finishCreature(a, true);
         if (error.empty() && a.empty()) // (Round: no pattern to tile, the noise would be flat)
             error = "Noise: the alpha '" + a.name + "' has no pattern to tile: pick a patterned alpha";
         if (error.empty()) {

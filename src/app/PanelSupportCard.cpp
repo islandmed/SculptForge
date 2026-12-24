@@ -10,6 +10,7 @@
 // The top bar's quiet heart opens Help > Support SculptForge (a member sees a small badge instead).
 // No countdowns, no guilt, nothing pre-selected; Close is always there. Every button only opens one of the fixed
 // links in Support.h in the browser, except "I'm already a member", which is the member builds' GitHub sign-in.
+#include "app/MemberSignin.h"
 #include "app/App.h"
 #include "app/StoreBilling.h"
 #include "app/NativeDialog.h"
@@ -134,22 +135,26 @@ bool App::pleaBlocked() const {
 }
 
 void App::launchSupportCard(bool firstRun, int64_t now, bool testMode) {
-    if (launchAppealOn()) return; // (the launch appeal takes the first start's place too)
+    if (launchAppealOn()) { firstCardOwed_ = false; return; } // (the launch appeal takes the first start's place too)
     const SupportCardReason reason = pleaBlocked() ? SupportCardReason::None : supportCardDue(supportCardPrefs_, firstRun, testMode);
-    if (reason == SupportCardReason::None) return;
+    if (reason == SupportCardReason::None) { firstCardOwed_ = false; return; }
     supportCardPrefs_.shownAt = now; // (the week before a small card may show starts now)
+    firstCardOwed_ = true;           // (a quit before it shows, a first start kept calm: the next start owes it)
     saveProjectPrefs(); // (recorded before it shows: a crash can't bring it back at once)
     supportCardQueued_ = true; // it waits for the welcome and the tier card (tickSupportCardQueue): one first-run box at a time
 }
 
 // The queued full card opens once the first-run boxes are away, so the one on top is always the one that answers.
 void App::tickSupportCardQueue() {
+    if (quietStart()) return; // (the first session: one pop-up; the card is owed to the next start)
     tickLaunchAppeal(); // (the launch appeal waits for the same boxes: PanelLaunchAppeal.cpp)
     if (!supportCardQueued_ || supportCard_) return;
     if (pleaBlocked()) { supportCardQueued_ = false; return; }
     if (showWelcome_ || whatsNewOpen() || quickTourOpen_ || languageBar_ || quickTourOffer_ || hardwareCalibrating() || (hwProfile_ && hwProfile_->tierCard)) return;
     supportCardQueued_ = false;
+    firstCardOwed_ = false;
     showSupportCard(SupportCardReason::FirstRun);
+    saveProjectPrefs();
 }
 
 void App::showSupportCard(SupportCardReason reason) {
@@ -728,7 +733,7 @@ void App::tickMemberCard(float dt) {
                 if (std::exchange(appealOwesUpdate_, false)) memberMoment(MemberMoment::Updated);
             }
             else if (memberCardMayOpen(stroking, backgroundBusy(), supportCard_ || showWelcome_ || quickTourOpen_ || whatsNew_ ||
-                                                                       showWhatsNew_ || firstLoadNotesPending() || ImGui::GetTopMostPopupModal() != nullptr)) {
+                                                                       showWhatsNew_ || quietStart() || firstLoadNotesPending() || ImGui::GetTopMostPopupModal() != nullptr)) {
                 appealPending_ = false;
                 appealOpen_ = true;
                 supportCardPrefs_.appealVersion = appVersionLabel();
@@ -991,6 +996,7 @@ void App::drawAppealCard() {
 // --- The top bar's heart ---
 
 bool App::supportHeartShown() const {
+    if (storebilling::ownOffered() && storeAppIncluded() && !storeMember()) return false; // (the app is bought: nothing to offer)
     return !studioMembership() && (kSiteMembershipShown || membershipBuild()); // (F-Droid: nothing to offer)
 }
 
@@ -1008,9 +1014,14 @@ bool App::drawSupportHeart(ImVec2 at, float size, ImDrawList* dl) {
     // Quiet: the dim text colour like the window buttons; the accent only under the pointer (a member's badge: the
     // accent, small and still). No animation, no count.
     const ImU32 col = theme::u32(member ? theme::accent : hovered ? theme::accentHover : theme::textDim, member ? 0.85f : 1.0f);
-    ui::CentredGlyph(dl, nullptr, at, b, col, member ? ICON_LC_BADGE_CHECK : ICON_LC_HEART);
+    ui::CentredGlyph(dl, nullptr, at, b, col, member ? ICON_LC_BADGE_CHECK : storebilling::ownOffered() ? ICON_LC_KEY_ROUND : ICON_LC_HEART);
     if (storeBuild) {
         if (member) ui::HelpText("Member", nullptr, "Thank you for being a member: you keep SculptForge growing.", "Top bar");
+        else if (storebilling::ownOffered())
+            ui::HelpText("Purchase and restore", nullptr,
+                         membersignin::enabled() ? "Own the app, restore your purchase on this device or sign in with a member code."
+                                                 : "Own the app or restore your purchase on this device.",
+                         "Top bar");
         else ui::HelpText("Membership", nullptr, "Members keep SculptForge growing (Help > Membership).", "Top bar");
         if (clicked) showStoreMembership_ = true;
     } else if (member) {

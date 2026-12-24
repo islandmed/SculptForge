@@ -96,7 +96,15 @@ struct ForgeSphere {
 struct TubePoint {
     glm::vec3 position{0.0f};
     float radius = 0.1f;
+    bool sharp = false; // a corner: the curve ends at this point on each side and the tube is mitred there (else smooth through it)
+    // Bezier handles dragged by hand (tube_handle), as offsets from `position` towards the point before (`hin`) and after
+    // (`hout`). Without them (`handles` false) the smooth curve's own tangents are used (core/Tube.h: tubeHandles).
+    bool handles = false;
+    glm::vec3 hin{0.0f}, hout{0.0f};
+    // This point's own Twist, Spin and Spread, used when the tube's Spiral goes along "each point" (spread below 0: the tube's).
+    float twist = 0.0f, spin = 0.0f, spread = -1.0f;
 };
+constexpr int kTubeMaxSubdiv = 3;
 struct TubeShape {
     std::vector<TubePoint> points;
     bool flatCaps = false; // flat ends instead of round
@@ -115,6 +123,12 @@ struct TubeShape {
     float spin = 0.0f;   // degrees it turns per average radius of length (on top of roll and twist)
     int strands = 3;     // Rope/Braid: how many strands (1..8; a rope of one strand is a spring)
     float spread = 0.5f; // Rope/Braid: strand spacing (0.5: touching); Sleeve: wall thickness (half of it, as a fraction of the radius)
+    // Where Twist, Spin and Spread take their values: one for the whole tube (Twist is then the total turn at the far
+    // end), one at the start and one at the end, or each point's own; in between they blend along the length.
+    enum class Along : uint8_t { Whole, Ends, Points };
+    Along along = Along::Whole;
+    float twistEnd = 0.0f, spinEnd = 0.0f, spreadEnd = 0.5f; // Ends: the far end's (twist, spin, spread are the start's)
+    int subdiv = 0;      // the sweep's edges halved this many times (0..kTubeMaxSubdiv): a denser tube before Bake
     bool curve = false;  // a Curve Part: only the guide line (a thin wire) is swept until Tube from curve clears this
     bool straight = false; // a polyline: straight spans between the points, sharp corners (else a smooth curve through them)
     bool empty() const { return points.empty(); }
@@ -321,6 +335,9 @@ public:
     // Must be called after the triangle list or vertex count changes. A mesh that is the current level of its
     // subdivision stack, made by Divide, gets implicit adjacency (implicitAdjacency).
     void rebuildTopology();
+    // Frees the vertex adjacency (and the normal-update scratch) of a mesh put away for a while (Figure Pose's
+    // Pose Mesh in an undo step): rebuildTopology() must run before the mesh is used again.
+    void releaseTopology();
     void recomputeAllNormals();
     // Recompute normals of the faces around `verts` and of every vertex they touch. With `curvature` (indexed
     // by vertex), also each of those vertices' curvatureAt, from the same triangles (a brush stroke hands it to

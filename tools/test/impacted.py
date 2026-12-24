@@ -58,7 +58,8 @@ HAND_MAP = [
                         " release_workflows_self_test release_paperwork release_staged_run release_verify_staged"
                         " release_install_assets release_install_assets_self_test release_notes_names"),
     (".github/workflows/*", "release_workflows release_script_beta release_install_assets"),
-    ("install/*", "release_install_assets"),
+    ("install/*", "release_install_assets install_ps1_powershell install_ps1_pwsh"),
+    ("tests/install_ps1_test.ps1", "install_ps1_powershell install_ps1_pwsh"),
     ("packaging/windows/*", "ui_windows_dpi_2560 ui_windows_dpi_2160 ui_ui_scale_900"),
     ("addons/blender/*", "blender_exchange blender_addon_package blender_addon"),
     ("integrations/maya/*", "maya_shelf_script ui_maya_bridge"),
@@ -81,10 +82,10 @@ HAND_MAP = [
 # Public text is checked for third-party marks on every change: cheap, and the one check nobody may skip. stale_tree
 # (a branch on an old base reverting main's work, ~10 s) too: 11-11 qa-lean replay, 5 of its reds only ran because a
 # CMake edit made the run full.
-ALWAYS = ["marks", "stale_tree", "test_hook_guard", "test_hook_guard_self_test", "betas_paused", "betas_paused_self_test"]
+ALWAYS = ["marks", "stale_tree", "test_hook_guard", "test_hook_guard_self_test", "py39_syntax", "py39_syntax_self_test", "betas_paused", "betas_paused_self_test"]
 # The app's own sanity set, whenever the app program changed.
 SMOKE = ["ui_shell_layout", "ui_sculpt_basics", "ui_idle_redraw", "ui_release_smoke", "ui_render_matrix", "ui_render_matrix_es30",
-         "ui_mode_matrix_0of4", "ui_mode_matrix_1of4", "ui_mode_matrix_2of4", "ui_mode_matrix_3of4", "ui_monkey"]  # (every mode can be left; seeded user-action fuzz: UiTestModes.cpp)
+         "ui_mode_matrix_0of8", "ui_mode_matrix_1of8", "ui_mode_matrix_2of8", "ui_mode_matrix_3of8", "ui_mode_matrix_4of8", "ui_mode_matrix_5of8", "ui_mode_matrix_6of8", "ui_mode_matrix_7of8", "ui_monkey"]  # (every mode can be left; seeded user-action fuzz: UiTestModes.cpp)
 # The per-push tier's smoke (--tier push, docs/testing-flow.md "Tiers"): the app starts, opens a model and sculpts on the
 # real frame loop, undo / redo, a project saved and opened. The mode matrix, the monkey and the co-changed tests wait for
 # the READY T0 (the default tier), which runs SMOKE and the areas as before.

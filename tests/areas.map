@@ -36,6 +36,7 @@ ui_e2e_prefs_*              io
 ui_e2e_quit_*               ai
 e2e_quit_*                  ai
 e2e_record_clip            io
+ui_autosave_*               io
 ui_e2e_*                    sculpt
 ui_cloth*                   cloth
 ui_garment*                 cloth
@@ -89,6 +90,7 @@ ui_coarse_lod*              mesh
 ui_divide_*                 mesh
 ui_face_shapes              mesh
 ui_figure_pose              mesh
+ui_figure_pose_gizmo*       mesh
 ui_skeleton*                mesh
 ui_insert_*                 mesh
 ui_linked_duplicate         mesh
@@ -110,6 +112,7 @@ ui_backface_culling         render
 ui_background*              render
 ui_floor_grid               render
 ui_flat_shading             render
+ui_litsphere_per_part       render
 ui_ortho_shading            render
 ui_pbr_*                    render
 ui_space_camera             render
@@ -117,6 +120,12 @@ ui_navigation               render
 ui_orbit_lock               render
 ui_timelapse_flicker        render
 ui_timelapse_failure        io
+ui_turntable_window         io
+ui_turntable_no_ffmpeg      io
+ui_turntable_no_ffmpeg_phone io
+ui_turntable_no_ffmpeg_phone_ru io
+ui_turntable_render         io
+cli_turntable               io
 ui_timelapse_micro          render
 ui_remove_flat_background   render
 ui_frame_free_area*         render
@@ -129,6 +138,8 @@ ui_alpha_*                  sculpt
 ui_alternate_smooth         sculpt
 ui_shift_smooth_*           sculpt
 ui_smooth_option_tags       sculpt
+ui_smooth_dense_strength    sculpt
+ui_smooth_draft_*           sculpt
 ui_big_mesh_tip             sculpt
 ui_brush_*                  sculpt
 ui_builtin_presets          sculpt
@@ -179,6 +190,7 @@ ui_monkey*                  ui
 ui_mode_matrix_*            ui
 ui_*                        ui
 sculptforge_tests_*         unit
+os_video_encoder_mac        io
 figure_pose_bench           mesh
 decimate_valence_ab         mesh
 boolean_bench               mesh
@@ -216,7 +228,10 @@ reply_drafts*               site
 sbom                        site
 stale_tree                  site
 test_hook_guard*            site
+first_five_budget           ui
+py39_syntax*               site
 apt_retry                   site
+release_promote_run         site
 *                           site
 
 [units]
@@ -247,6 +262,7 @@ test_phone_link             ai
 test_discord_presence       ai
 test_process_signals        ai
 test_video_encoder          ai
+test_turntable              io
 test_update_check           ai
 test_self_update            ai
 test_member_key             ai
@@ -278,8 +294,10 @@ test_map_export             io
 test_bake                   io
 test_camera                 render
 test_glass                  render
+test_camera_views           render
 test_backdrop               render
 test_environment            render
+test_lighting_preset        render
 test_still_render           render
 test_ghost                  render
 test_render_clusters        render
@@ -339,7 +357,9 @@ test_curve_bridge           mesh
 test_voxel_crease           mesh
 test_uv_editor              mesh
 test_uv_transfer            mesh
+test_auto_uv_*              mesh
 test_deform_panel           mesh
+test_group_borders          mesh
 test_radial_symmetry        mesh
 # Everything else is the sculpt engine: brushes, strokes, masking, paint, textures, input, performance.
 test_*                      sculpt
@@ -536,9 +556,13 @@ ui_first_sculpt
 ui_idle_redraw
 ui_undo_session
 ui_parts_files
-ui_mode_matrix_0of4
-ui_mode_matrix_1of4
-ui_mode_matrix_2of4
-ui_mode_matrix_3of4
+ui_mode_matrix_0of8
+ui_mode_matrix_1of8
+ui_mode_matrix_2of8
+ui_mode_matrix_3of8
+ui_mode_matrix_4of8
+ui_mode_matrix_5of8
+ui_mode_matrix_6of8
+ui_mode_matrix_7of8
 ui_monkey
 release_smoke

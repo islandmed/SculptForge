@@ -7,16 +7,18 @@
 // and once when the Classic sculpting keys are picked; the last slide is about memberships and never comes back
 // by itself.
 #include "app/App.h"
+#include "app/StoreBilling.h"
 #include "app/Support.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
 
 #include <IconsLucide.h>
 #include <imgui.h>
-#include <imgui_internal.h> // (ClosePopupsExceptModals)
+#include <imgui_internal.h> // (ClosePopupsExceptModals, BringWindowToDisplayFront)
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <iterator>
 #include <string>
 
@@ -40,8 +42,9 @@ constexpr TourSlide kSlides[] = {
      "The menus along the top are sorted by task: Sculpt, Paint, Mesh, View and Render. The right tray holds the Tool "
      "palette: Parts, Geometry, Remesh, Masking, Cut, Bake and more. Benches, the tabs under the menu bar (Ctrl+1 to "
      "Ctrl+5), switch the trays and shelves to a stage of your work, and a right-click opens the Quick Menu. Lost? "
-     "Press F3 and type what you are after in your own words. On a tablet or phone a tray opens as a sheet along the "
-     "bottom.",
+     "Press F3 and type what you are after in your own words. Every shelf, tray and the Library has a thin line on its "
+     "edge toward the model: click it to open or close the panel, drag it to resize. On a tablet or phone a tray opens "
+     "as a sheet along the bottom.",
      nullptr, "ui.command_palette"},
     {"remesh", "Voxel and Quad Remesh", "images/quick-tour/02-voxel.jpg",
      "Voxel Remesh is the fast one for blocking out: pull shapes far out or merge pieces, then rebuild one even surface "
@@ -101,7 +104,8 @@ constexpr TourSlide kSlides[] = {
     {"render", "Render and share", "images/quick-tour/12-render.jpg",
      "Render > Materials > This Part makes a Part glass, water or diamond that bends the scene behind it, and Still "
      "Render builds a clean still with soft environment shadows and depth of field. The Render Bench gathers "
-     "materials, lights, the background and HDRIs of your own. Export writes OBJ, FBX, glTF, USD and more, bridges send "
+     "materials, lights, the background and HDRIs of your own. File > Render with... makes a hero still or a turntable "
+     "with Eevee when Blender is installed. Export writes OBJ, FBX, glTF, USD and more, bridges send "
      "a model to Blender, 3ds Max, Maya or Unreal and back, and File > Export Forge Notes writes one page a client "
      "marks up in any browser.",
      nullptr, "ui.bench.render"},
@@ -111,8 +115,61 @@ constexpr TourSlide kSlides[] = {
      "and ask for the brushes and alphas they want.",
      nullptr, nullptr},
 };
-// A store build never names the website's membership (Support.h kSiteMembershipShown): its tour ends before that slide.
-constexpr int kSlideCount = int(std::size(kSlides)) - (kSiteMembershipShown ? 0 : 1);
+// A store build never names the website's membership (Support.h kSiteMembershipShown). One that sells through the store
+// (the iPad, Google Play) closes on a stop of its own with no price and no way to buy from here: the free trial when the
+// store's snapshot carries one (a trial is once per person and the store decides who gets it, so never assumed), else a
+// plain membership stop. A store build without billing ends before that slide.
+constexpr int kCommonSlides = int(std::size(kSlides)) - 1; // (all but the membership slide)
+bool storeCloses() { return !kSiteMembershipShown && storebilling::enabled(); }
+int slideCount() { return kCommonSlides + (kSiteMembershipShown || storeCloses() ? 1 : 0); }
+std::string formatted(const char* format, int days, const char* store) {
+    char out[768];
+    std::snprintf(out, sizeof out, format, days, store);
+    return out;
+}
+// Slide k. A store build's last stop is made here: `trialDays` is the offer the store reports (0: none for this person), and
+// the two strings hold its text for as long as the caller uses the slide.
+TourSlide slideAt(int k, int trialDays, std::string& title, std::string& text) {
+    k = std::clamp(k, 0, slideCount() - 1);
+    if (k != kCommonSlides || !storeCloses()) return kSlides[k];
+    // SCULPTFORGE_STORE_OWN: `trialDays` is what is left of the app's free trial (0: owned or included).
+    if (storebilling::ownOffered()) {
+        if (trialDays > 0) {
+            char out[768];
+            title = tr("Your free trial");
+            std::snprintf(out, sizeof out,
+                          tr("Free trial, days left: %d. To keep SculptForge after it, own it with one payment: "
+                             "Help > Purchase and restore."),
+                          trialDays);
+            text = out;
+        } else {
+            title = tr("Your SculptForge");
+            text = tr("Your purchase, and Restore purchases for another device, are in Help > Purchase and restore.");
+        }
+        return {"trial", title.c_str(), "", text.c_str(), nullptr, nullptr};
+    }
+#ifdef __ANDROID__
+    const char* store = "Google Play";
+#else
+    const char* store = "App Store";
+#endif
+    if (trialDays > 0) {
+        title = formatted(tr("Your first %d days are free"), trialDays, store);
+        text = formatted(tr("Try everything free for %d days. After that, continue with a SculptForge membership. Members "
+                            "also get a vote on what we build next. You can manage or cancel it any time in your %s account "
+                            "settings."),
+                         trialDays, store);
+    } else {
+        title = tr("SculptForge membership");
+        char out[768];
+        std::snprintf(out, sizeof out,
+                      tr("Continue with a SculptForge membership through %s. Members also get a vote on what we build next. "
+                         "You can manage or cancel it any time in your account settings there."),
+                      store);
+        text = out;
+    }
+    return {"trial", title.c_str(), "", text.c_str(), nullptr, nullptr};
+}
 
 // ---- Look (owner 12-08, designer pass): one accent, a ring on the panel the slide is about, dots, a short fade. ----
 // The accent is the pop-up role of the tour (teal Learn; Role::New would make it the SculptForge orange): one line.
@@ -132,7 +189,7 @@ constexpr TourRing kRings[] = {
     {"images/quick-tour/03-dynamic.jpg", 180, 252, 330, 140}, // Dynamic topology and Detail
     {"images/quick-tour/05-levels.jpg", 806, 28, 288, 180},  // the Levels block
     {"images/quick-tour/06-masking.jpg", 808, 58, 284, 128}, // the Shapes row
-    {"images/quick-tour/07-cut.jpg", 802, 218, 292, 164},    // the Cut shapes
+    {"images/quick-tour/07-cut.jpg", 804, 148, 288, 148},    // the Cut shapes
     {"images/quick-tour/08-library.jpg", 10, 40, 1044, 182}, // the Library's brush row
     {"images/quick-tour/09-bake.jpg", 806, 334, 288, 292},   // the Bake panel
     {"images/quick-tour/10-parts.jpg", 806, 296, 288, 150},  // Boolean, Cutter and Array
@@ -196,13 +253,13 @@ void drawRing(ImDrawList* dl, const TourRing& r, ImVec2 a, ImVec2 b, float x0, f
 
 } // namespace
 
-int App::quickTourSlides() { return kSlideCount; }
+int App::quickTourSlides() { return slideCount(); }
 
 void App::showQuickTour(int slide) {
     quickTourOpen_ = true;
     quickTourAside_ = false;
     quickTourOffer_ = false;
-    quickTourSlide_ = std::clamp(slide, 0, kSlideCount - 1);
+    quickTourSlide_ = std::clamp(slide, 0, slideCount() - 1);
     showWelcome_ = false;
     if (!quickTourDone_) {
         quickTourDone_ = true; // offered once: from now on only the welcome and the Help menu open it
@@ -220,7 +277,8 @@ void App::closeQuickTour() {
 }
 
 void App::quickTourShowMe(int slide) {
-    const TourSlide& s = kSlides[std::clamp(slide, 0, kSlideCount - 1)];
+    std::string t1, t2;
+    const TourSlide s = slideAt(slide, 0, t1, t2);
     if (!s.action) return;
     quickTourAside_ = true; // out of the way: a small "Back to the tour" bar instead
     if (s.section) {
@@ -260,6 +318,7 @@ void App::drawQuickTour() {
         if (began) {
             ui::RoleStrip(theme::Role::Learn);
             ImGui::TextWrapped("%s", tr("New to SculptForge? A two-minute tour shows where everything is."));
+            ImGui::TextDisabled("%s", tr("Lost? Right-click and search.")); // (Search help, HelpSearch.h)
             if (ImGui::Button(tr("Take the tour##quicktour.offer"), ImVec2(0.0f, ui::TouchHit(0.0f)))) showQuickTour(0);
             sameLineFit(tr("No thanks##quicktour.offer"));
             if (ui::DismissButton(tr("No thanks##quicktour.offer"))) {
@@ -272,8 +331,13 @@ void App::drawQuickTour() {
     }
     if (!flashSubpalette_.empty() && ImGui::GetTime() - flashSubpaletteStart_ < 1.6) redrawIn(0.03); // the flash fades
     if (!quickTourOpen_) return;
+    const int kSlideCount = slideCount(); // (at run time: a store build's last slide depends on its billing)
     const int i = std::clamp(quickTourSlide_, 0, kSlideCount - 1);
-    const TourSlide& slide = kSlides[i];
+    int trialDays = std::max(store::trialDays(storeSnap_.trialMonthly), store::trialDays(storeSnap_.trialYearly));
+    if (storebilling::ownOffered()) // (the app's own trial, not the membership's)
+        trialDays = storeAppIncluded() ? 0 : store::trialDaysLeft(storeCache_, storeSnap_, memberClock());
+    std::string trialTitle, trialText;
+    const TourSlide slide = slideAt(i, trialDays, trialTitle, trialText);
     const bool last = i == kSlideCount - 1;
     // On a finger screen the 3D view can be a narrow column between the shelves (an upright phone): the slide uses the screen
     // inside its safe area instead (the waiting bar below is first-load-popups' App::beginNote).
@@ -284,6 +348,9 @@ void App::drawQuickTour() {
         const bool began = beginNote("##quicktour_aside", FirstLoadNote::TourOffer, 460.0f, ImGuiWindowFlags_NoTitleBar, nullptr, 0.94f);
         ui::PopRole();
         if (began) {
+            // Always above what Show me opened: a palette that appears after the bar (the bar's Next, then Show me on the next
+            // slide) took the front and hid the way back to the tour.
+            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
             ui::RoleStrip(theme::Role::Learn);
             ImGui::TextWrapped(tr("Quick tour %d / %d: %s"), i + 1, kSlideCount, slide.title);
             const ImVec2 btn(0.0f, ui::TouchHit(0.0f));
@@ -355,8 +422,9 @@ void App::drawQuickTour() {
         // held sideways) gives the picture only what is left of the height.
         const float line = ImGui::GetTextLineHeightWithSpacing();
         float box = 0.0f;
+        std::string boxTitle, boxText;
         for (int k = 0; k < kSlideCount; ++k)
-            box = std::max(box, ImGui::CalcTextSize(kSlides[k].text, nullptr, false, iw).y +
+            box = std::max(box, ImGui::CalcTextSize(slideAt(k, trialDays, boxTitle, boxText).text, nullptr, false, iw).y +
                                     (k == kSlideCount - 1 && kSiteMembershipShown ? line : 0.0f));
         // What is left of the height after the buttons and titles: the picture takes what it can, and on a very short
         // screen the text scrolls in its own box instead of pushing Show me and Next off the bottom.
@@ -414,7 +482,8 @@ void App::drawQuickTour() {
         ImGui::SetWindowFontScale(compact ? 1.1f : narrow ? 1.4f : 1.7f);
         // The longest title sets the room (a phone wraps the long ones), so Next stays where it is on every slide.
         float titleH = 0.0f;
-        for (int k = 0; k < kSlideCount && !compact; ++k) titleH = std::max(titleH, ImGui::CalcTextSize(kSlides[k].title, nullptr, false, iw).y);
+        for (int k = 0; k < kSlideCount && !compact; ++k)
+            titleH = std::max(titleH, ImGui::CalcTextSize(slideAt(k, trialDays, boxTitle, boxText).title, nullptr, false, iw).y);
         const float titleTop = ImGui::GetCursorPosY();
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextUnformatted(slide.title);

@@ -8,6 +8,7 @@
 #include "core/DetailPass.h"
 #include "core/Document.h"
 #include "core/Masking.h"
+#include "core/PathStroke.h"
 #include "core/SurfaceQuery.h"
 #include "core/Tube.h"
 
@@ -17,6 +18,7 @@
 #include <cstdlib>
 #include <deque>
 #include <limits>
+#include <unordered_map>
 
 namespace sf {
 namespace {
@@ -117,21 +119,203 @@ bool curveBrushCanReapply(const Document& doc, int curve) {
     return findMemory(doc, doc.parts[size_t(curve)].id, -1, why) != nullptr;
 }
 
+namespace {
+
+// The checks a stroke and a push share: the curve, the Part it works on and the numbers. Empty when all is well.
+std::string cantUse(const Document& doc, const CurveBrushOptions& o) {
+    if (o.curve < 0 || o.curve >= doc.partCount()) return "Brush along curve: no such Part";
+    if (o.curve == doc.activePart || doc.checkedOut(o.curve)) return "Brush along curve: select the Part to sculpt, not the curve";
+    const Mesh& curveMesh = doc.partMesh(o.curve);
+    if (curveMesh.tube.empty()) return "Brush along curve: '" + doc.parts[size_t(o.curve)].name + "' is not a Curve or Tube Part";
+    const Mesh& mesh = doc.mesh;
+    if (mesh.triangleCount() == 0) return "Brush along curve: the active Part is empty";
+    if (!mesh.tube.empty() || !mesh.forgespheres.empty())
+        return "Brush along curve: the active Part is a curve, tube or Forge Spheres; bake it first or pick a mesh";
+    if (o.push && mesh.micro) return "Push along curve: the active Part has a micro level (Bake Micro or Delete Micro first)";
+    if (!(o.strength >= 0.0f && o.strength <= 1.0f) || !(o.width > 0.0f && o.width <= 100.0f) || !std::isfinite(o.radius) || o.radius < 0.0f)
+        return "Brush along curve: strength 0..1, width above 0, radius 0 or more";
+    if (o.push && (!std::isfinite(o.distance) || !std::isfinite(o.drag.x + o.drag.y + o.drag.z) || !(o.taper >= 0.0f && o.taper <= 1.0f)))
+        return "Push along curve: the distance must be a number, taper 0..1";
+    return {};
+}
+
+} // namespace
+
+bool curvePushField(Document& doc, const CurveBrushOptions& o, CurvePushField& out, std::string& error) {
+    out = {};
+    CurveBrushOptions check = o;
+    check.push = true;
+    if (error = cantUse(doc, check); !error.empty()) return false;
+    const Mesh& mesh = doc.mesh;
+    const Mesh& curveMesh = doc.partMesh(o.curve);
+    const TubeShape& shape = curveMesh.tube;
+    const Part& from = doc.parts[size_t(o.curve)];
+    const Part& to = doc.activePartInfo();
+    const glm::mat4 toLocal = (to.moved() ? glm::inverse(to.transform) : glm::mat4(1.0f)) * from.transform;
+    const float scale = glm::length(glm::vec3(toLocal[0]));
+    float thinnest = std::numeric_limits<float>::infinity();
+    for (const TubePoint& p : shape.points) thinnest = std::min(thinnest, p.radius);
+    const std::vector<TubeSample> line = tubeCenterline(shape, std::max(thinnest * 0.25f, 1e-6f));
+    if (line.size() < 2) return error = "Push along curve: the curve can't be followed", false;
+    doc.syncBvh();
+
+    // The line laid on the surface.
+    struct Node {
+        glm::vec3 p, n;
+        float radius, at; // the reach there, and the length of the curve up to it
+        bool on;
+    };
+    std::vector<Node> nodes(line.size());
+    std::vector<uint32_t> tris;
+    float length = 0.0f, reach = 0.0f;
+    bool any = false;
+    glm::vec3 previous(0.0f);
+    for (size_t i = 0; i < line.size(); ++i) {
+        const glm::vec3 p = glm::vec3(toLocal * glm::vec4(line[i].position, 1.0f));
+        if (i) length += glm::distance(p, previous);
+        previous = p;
+        Node& node = nodes[i];
+        node.radius = o.radius > 0.0f ? o.radius : line[i].radius * o.width * scale;
+        node.at = length;
+        node.p = p;
+        node.on = closestOnMesh(mesh, doc.bvh, p, 4.0f * node.radius + line[i].radius * scale, node.p, node.n, tris);
+        if (node.on) reach = std::max(reach, node.radius), any = true;
+    }
+    if (!any || !(reach > 0.0f)) return error = "Push along curve: the curve never comes near the active Part's surface", false;
+    const bool closed = glm::distance(line.front().position, line.back().position) <= 1e-4f * std::max(line.front().radius, 1e-6f);
+
+    // Segments in a grid of the widest reach, so each vertex looks at its neighbourhood only. Never finer than the
+    // longest segment (or 1/1024 of the line's box): a tiny typed reach would otherwise fill millions of cells along it.
+    float cell = reach;
+    glm::vec3 least(std::numeric_limits<float>::infinity()), most(-std::numeric_limits<float>::infinity());
+    for (size_t i = 0; i + 1 < nodes.size(); ++i)
+        if (nodes[i].on && nodes[i + 1].on) {
+            cell = std::max(cell, glm::distance(nodes[i].p, nodes[i + 1].p));
+            least = glm::min(least, glm::min(nodes[i].p, nodes[i + 1].p)), most = glm::max(most, glm::max(nodes[i].p, nodes[i + 1].p));
+        }
+    if (const glm::vec3 size = most - least; std::isfinite(size.x)) cell = std::max(cell, std::max({size.x, size.y, size.z}) / 1024.0f);
+    const auto key = [](int x, int y, int z) {
+        return (uint64_t(uint32_t(x) & 0x1fffffu) << 42) | (uint64_t(uint32_t(y) & 0x1fffffu) << 21) | uint64_t(uint32_t(z) & 0x1fffffu);
+    };
+    const auto cellOf = [&](const glm::vec3& p) { return glm::ivec3(glm::floor(p / cell)); };
+    std::unordered_map<uint64_t, std::vector<uint32_t>> grid;
+    glm::vec3 lo(std::numeric_limits<float>::infinity()), hi(-std::numeric_limits<float>::infinity());
+    for (size_t i = 0; i + 1 < nodes.size(); ++i) {
+        if (!nodes[i].on || !nodes[i + 1].on) continue;
+        const glm::vec3 a = glm::min(nodes[i].p, nodes[i + 1].p), b = glm::max(nodes[i].p, nodes[i + 1].p);
+        lo = glm::min(lo, a), hi = glm::max(hi, b);
+        const glm::ivec3 c0 = cellOf(a), c1 = cellOf(b);
+        for (int x = c0.x; x <= c1.x; ++x)
+            for (int y = c0.y; y <= c1.y; ++y)
+                for (int z = c0.z; z <= c1.z; ++z) grid[key(x, y, z)].push_back(uint32_t(i));
+    }
+    lo -= reach, hi += reach;
+
+    Symmetry sym = o.symmetry;
+    if (shape.mirrorX) sym.x = true;
+    const std::vector<SymCopy> copies = symmetryCopies(sym);
+    struct Near {
+        uint32_t vertex, segment;
+        uint16_t copy;
+        float t, weight;
+    };
+    std::vector<Near> near;
+    std::vector<uint8_t> visible;
+    if (!mesh.hidden.empty()) { // (a vertex with no visible triangle stays)
+        visible.assign(mesh.vertexCount(), 0);
+        for (size_t t = 0; t < mesh.triangles.size(); ++t)
+            if (!mesh.hidden[t])
+                for (int k = 0; k < 3; ++k) visible[mesh.triangles[t][k]] = 1;
+    }
+    std::vector<glm::vec3> normals(nodes.size(), glm::vec3(0.0f)); // the surface under the line, area around it
+    const float endZone = 0.5f * o.taper * length;
+    for (uint32_t v = 0; v < mesh.vertexCount(); ++v) {
+        if (!visible.empty() && !visible[v]) continue;
+        const float free = 1.0f - mesh.maskAt(v);
+        if (!(free > 0.0f)) continue;
+        for (size_t c = 0; c < copies.size(); ++c) {
+            const glm::vec3 q = copies[c].inversePoint(mesh.positions[v]);
+            if (glm::any(glm::lessThan(q, lo)) || glm::any(glm::greaterThan(q, hi))) continue;
+            const glm::ivec3 at = cellOf(q);
+            float best = std::numeric_limits<float>::infinity(), bestT = 0.0f;
+            uint32_t segment = 0;
+            for (int x = at.x - 1; x <= at.x + 1; ++x)
+                for (int y = at.y - 1; y <= at.y + 1; ++y)
+                    for (int z = at.z - 1; z <= at.z + 1; ++z) {
+                        const auto it = grid.find(key(x, y, z));
+                        if (it == grid.end()) continue;
+                        for (const uint32_t s : it->second) {
+                            const glm::vec3 a = nodes[s].p, d = nodes[s + 1].p - a;
+                            const float l2 = glm::dot(d, d);
+                            const float t = l2 > 0.0f ? std::clamp(glm::dot(q - a, d) / l2, 0.0f, 1.0f) : 0.0f;
+                            const float dist = glm::distance(q, a + t * d);
+                            if (dist < best || (dist == best && s < segment)) best = dist, bestT = t, segment = s;
+                        }
+                    }
+            if (!std::isfinite(best)) continue;
+            const Node &a = nodes[segment], &b = nodes[segment + 1];
+            const float radius = glm::mix(a.radius, b.radius, bestT);
+            const float x = best / std::max(radius, 1e-12f);
+            if (x >= 1.0f) continue;
+            float w = (1.0f - x * x) * (1.0f - x * x) * free;
+            // (the far side of a thin part is within reach of the line too: it faces the other way)
+            const glm::vec3 n = copies[c].inverseDir(mesh.normals[v]);
+            const glm::vec3 under = glm::mix(a.n, b.n, bestT);
+            w *= glm::smoothstep(-0.5f, 0.0f, glm::dot(n, glm::length(under) > 1e-6f ? glm::normalize(under) : n));
+            if (endZone > 0.0f && !closed) {
+                const float s = glm::mix(a.at, b.at, bestT);
+                w *= glm::smoothstep(0.0f, 1.0f, std::min(s, length - s) / endZone);
+            }
+            if (!(w > 0.0f)) continue;
+            near.push_back({v, segment, uint16_t(c), bestT, w});
+            normals[segment] += n * (w * (1.0f - bestT));
+            normals[segment + 1] += n * (w * bestT);
+        }
+    }
+    // Smoothed along the line over one reach each way (a running sum): one steady direction, not each dimple's own.
+    std::vector<glm::dvec3> sum(nodes.size() + 1, glm::dvec3(0.0));
+    for (size_t i = 0; i < nodes.size(); ++i) sum[i + 1] = sum[i] + glm::dvec3(normals[i]);
+    std::vector<glm::vec3> direction(nodes.size(), glm::vec3(0.0f));
+    for (size_t i = 0, from0 = 0, to0 = 0; i < nodes.size(); ++i) {
+        while (nodes[from0].at < nodes[i].at - nodes[i].radius) ++from0;
+        while (to0 + 1 < nodes.size() && nodes[to0 + 1].at <= nodes[i].at + nodes[i].radius) ++to0;
+        const glm::vec3 n = glm::vec3(sum[std::max(to0, i) + 1] - sum[from0]);
+        direction[i] = glm::length(n) > 1e-12f ? glm::normalize(n) : (nodes[i].on ? nodes[i].n : glm::vec3(0, 1, 0));
+    }
+    // One offset per vertex: as strong as its nearest copy, the copies' directions blended (on a mirror plane they meet).
+    for (size_t i = 0; i < near.size();) {
+        size_t j = i;
+        float top = 0.0f, total = 0.0f;
+        glm::vec3 along(0.0f);
+        glm::mat3 plane(0.0f);
+        for (; j < near.size() && near[j].vertex == near[i].vertex; ++j) {
+            const Near& n = near[j];
+            const SymCopy& copy = copies[n.copy];
+            const float share = n.weight * n.weight * n.weight * n.weight;
+            const glm::vec3 d = glm::mix(direction[n.segment], direction[n.segment + 1], n.t);
+            along += copy.dir(glm::length(d) > 1e-6f ? glm::normalize(d) : d) * share;
+            plane += copy.m * share;
+            total += share;
+            top = std::max(top, n.weight);
+        }
+        if (total > 1e-30f) {
+            out.verts.push_back(near[i].vertex);
+            out.along.push_back(along * (top / total));
+            out.plane.push_back(plane * (top / total));
+        }
+        i = j;
+    }
+    if (out.verts.empty()) return error = "Push along curve: nothing to move within reach of the curve (hidden or masked?)", false;
+    return true;
+}
+
 bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, const CurveBrushOptions& o,
                       CurveBrushResult& result, std::string& error) {
     result = {};
-    if (o.curve < 0 || o.curve >= doc.partCount()) return error = "Brush along curve: no such Part", false;
-    if (o.curve == doc.activePart || doc.checkedOut(o.curve))
-        return error = "Brush along curve: select the Part to sculpt, not the curve", false;
+    if (error = cantUse(doc, o); !error.empty()) return false;
     const Mesh& curveMesh = doc.partMesh(o.curve);
-    if (curveMesh.tube.empty()) return error = "Brush along curve: '" + doc.parts[size_t(o.curve)].name + "' is not a Curve or Tube Part", false;
     Mesh& mesh = doc.mesh;
-    if (mesh.triangleCount() == 0) return error = "Brush along curve: the active Part is empty", false;
-    if (!mesh.tube.empty() || !mesh.forgespheres.empty())
-        return error = "Brush along curve: the active Part is a curve, tube or Forge Spheres; bake it first or pick a mesh", false;
-    if (!recipe && grabBrush(type)) return error = "Brush along curve: pick a surface brush (Move and the grab brushes follow the pointer)", false;
-    if (!(o.strength >= 0.0f && o.strength <= 1.0f) || !(o.width > 0.0f && o.width <= 100.0f) || !std::isfinite(o.radius) || o.radius < 0.0f)
-        return error = "Brush along curve: strength 0..1, width above 0, radius 0 or more", false;
+    if (!o.push && !recipe && grabBrush(type)) return error = "Brush along curve: pick a surface brush (Move and the grab brushes follow the pointer)", false;
 
     // The curve in the active Part's space.
     const TubeShape& shape = curveMesh.tube;
@@ -147,8 +331,12 @@ bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, 
     if (!(thickest > 0.0f)) return error = "Brush along curve: the curve has no thickness", false;
     auto dabRadius = [&](float r) { return (o.radius > 0.0f ? o.radius : r * o.width * scale); };
 
-    // A dense line, then dabs `spacing` dab radii apart along it (wider when the line would need too many).
-    const float spacing = std::max(o.spacing >= 0.0f ? o.spacing : recipe ? recipe->spacing : 0.15f, 0.02f);
+    // A dense line, then dabs `spacing` dab radii apart along it (wider when the line would need too many; with `fit`
+    // the whole number of dabs that covers it, each in the middle of its own equal share of the line).
+    // Roll (core/RollStroke.h): one whole alpha per tile along the curve, its top along it (a stamp is 2 radii long), the first
+    // tile starting at the curve's end; with `fit` each tile takes an equal share of the line.
+    const bool roll = o.alpha.roll;
+    const float spacing = roll ? 2.0f : std::max(o.spacing >= 0.0f ? o.spacing : recipe ? recipe->spacing : 0.15f, 0.02f);
     const std::vector<TubeSample> line = tubeCenterline(shape, std::max(thinnest * 0.25f, 1e-6f));
     if (line.empty()) return error = "Brush along curve: the curve can't be followed", false;
     double length = 0.0, reach = 0.0;
@@ -162,20 +350,40 @@ bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, 
         glm::vec3 p;
         float radius;
     };
-    std::vector<Spot> spots{{glm::vec3(toLocal * glm::vec4(line.front().position, 1.0f)), line.front().radius}};
-    double walked = 0.0;
-    for (size_t i = 1; i < line.size(); ++i) {
-        const glm::vec3 a = glm::vec3(toLocal * glm::vec4(line[i - 1].position, 1.0f));
-        const glm::vec3 b = glm::vec3(toLocal * glm::vec4(line[i].position, 1.0f));
-        const float r = 0.5f * (line[i].radius + line[i - 1].radius);
-        walked += glm::distance(a, b) / (spacing * dabRadius(r) * widen);
-        if (walked >= 1.0) {
-            spots.push_back({b, line[i].radius});
-            walked = 0.0;
+    auto local = [&](const TubeSample& s) { return glm::vec3(toLocal * glm::vec4(s.position, 1.0f)); };
+    std::vector<Spot> spots;
+    if ((o.fit || roll) && reach > 0.0) {
+        const double n = std::clamp(std::round(reach), 1.0, double(kCurveBrushMaxDabs));
+        const double share = o.fit ? reach / n : 1.0; // (Roll without fit: whole tiles from the start, the last one when half of it is left)
+        result.spacing = float(double(spacing) * share);
+        double done = 0.0, next = 0.5 * share; // (in dabs' worth of line)
+        for (size_t i = 1; i < line.size() && spots.size() < size_t(n); ++i) {
+            const double seg = glm::distance(line[i].position, line[i - 1].position) * scale /
+                               (spacing * dabRadius(0.5f * (line[i].radius + line[i - 1].radius)));
+            for (; seg > 0.0 && spots.size() < size_t(n) && next <= done + seg; next += share) {
+                const float t = float((next - done) / seg);
+                spots.push_back({glm::mix(local(line[i - 1]), local(line[i]), t), glm::mix(line[i - 1].radius, line[i].radius, t)});
+            }
+            done += seg;
         }
+        while (spots.size() < size_t(n)) spots.push_back({local(line.back()), line.back().radius}); // (rounding)
+    } else {
+        result.spacing = float(double(spacing) * widen);
+        spots.push_back({local(line.front()), line.front().radius});
+        double walked = 0.0;
+        for (size_t i = 1; i < line.size(); ++i) {
+            const glm::vec3 a = local(line[i - 1]);
+            const glm::vec3 b = local(line[i]);
+            const float r = 0.5f * (line[i].radius + line[i - 1].radius);
+            walked += glm::distance(a, b) / (spacing * dabRadius(r) * widen);
+            if (walked >= 1.0) {
+                spots.push_back({b, line[i].radius});
+                walked = 0.0;
+            }
+        }
+        if (length > 0.0 && glm::distance(spots.back().p, local(line.back())) > 0.0f)
+            spots.push_back({local(line.back()), line.back().radius});
     }
-    if (length > 0.0 && glm::distance(spots.back().p, glm::vec3(toLocal * glm::vec4(line.back().position, 1.0f))) > 0.0f)
-        spots.push_back({glm::vec3(toLocal * glm::vec4(line.back().position, 1.0f)), line.back().radius});
 
     doc.syncBvh();
     BrushAlpha::finishCreature(doc.brushAlpha, true);
@@ -199,9 +407,12 @@ bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, 
         }
     }
 
-    const std::string label = "Brush along curve";
-    if (!doc.sculptor.beginStroke(mesh, label, doc.activeLayer)) {
-        error = "Active layer weight is 0 - raise it to sculpt into the layer";
+    const std::string label = o.push ? "Push along curve" : "Brush along curve";
+    CurvePushField field; // (worked out on the surface as it is after the put-back)
+    bool failed = false;
+    if (o.push) failed = !curvePushField(doc, o, field, error);
+    if (failed || !doc.sculptor.beginStroke(mesh, label, doc.activeLayer)) {
+        if (!failed) error = "Active layer weight is 0 - raise it to sculpt into the layer";
         if (!restored.empty()) { // (nothing changes after all)
             restored.swapWithUnique(mesh.positions);
             mesh.updateNormals(restored.indices);
@@ -217,12 +428,26 @@ bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, 
     base.invert = o.invert;
     base.frontFacesOnly = recipe && recipe->frontFacesOnly;
     base.alpha = &doc.brushAlpha;
+    if (roll) base.focal = -1.0f; // (Falloff off: each tile fills its square, so the next one meets it)
     base.vdm = doc.brushVdm.get();
+
+    // The alpha's top: along the curve (Follow stroke direction) or one direction (up), then Angle and its jitter.
+    const glm::vec3 worldUp = glm::normalize(glm::vec3((to.moved() ? glm::inverse(to.transform) : glm::mat4(1.0f))[1]));
+    uint32_t seed = o.alphaSeed ? o.alphaSeed : 1u;
+    const float turn = glm::radians(o.alpha.angle);
 
     std::vector<uint32_t> tris;
     glm::vec3 last(0.0f);
     bool haveLast = false;
-    for (const Spot& s : spots) {
+    if (o.push) {
+        std::vector<glm::vec3> offsets(field.verts.size());
+        for (size_t i = 0; i < offsets.size(); ++i) offsets[i] = field.offset(i, o);
+        doc.sculptor.moveVertices(mesh, doc.bvh, field.verts, offsets);
+        result.dabs = int(field.verts.size()); // (vertices pushed)
+    }
+    for (size_t si = 0; !o.push && si < spots.size(); ++si) {
+        const Spot& s = spots[si];
+        const float jitter = alphaJitterAngle(roll ? 0.0f : o.alpha.jitter, seed); // (drawn for every stamp: a miss doesn't shift the rest)
         const float radius = dabRadius(s.radius);
         glm::vec3 at, normal;
         // The curve lies on the surface, or within a few dab radii of it (a curve snapped half sunk, or drawn just off it).
@@ -236,7 +461,20 @@ bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, 
         p.viewDir = -normal; // pressed along the surface, as if seen square on
         p.pickNormal = normal;
         const glm::vec3 side = std::abs(normal.y) > 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
-        p.alphaUp = haveLast && glm::length(at - last) > 1e-9f ? glm::normalize(at - last) : glm::normalize(glm::cross(normal, side));
+        auto onSurface = [&](glm::vec3 v) { // (v laid on the tangent plane; zero when it stands along the normal)
+            v -= normal * glm::dot(v, normal);
+            return glm::length(v) > 1e-6f ? glm::normalize(v) : glm::vec3(0.0f);
+        };
+        glm::vec3 up(0.0f);
+        if (o.alpha.followStroke || roll) // the line's direction here (across the neighbours), else the way the stroke came
+            up = onSurface(spots[std::min(si + 1, spots.size() - 1)].p - spots[si > 0 ? si - 1 : 0].p);
+        else
+            up = onSurface(worldUp);
+        if (glm::length(up) == 0.0f) up = haveLast ? onSurface(at - last) : glm::vec3(0.0f);
+        if (glm::length(up) == 0.0f) up = glm::normalize(glm::cross(normal, side));
+        const float a = turn + jitter;
+        if (a != 0.0f) up = up * std::cos(a) - glm::cross(up, normal) * std::sin(a); // (counter-clockwise seen from outside)
+        p.alphaUp = up;
         p.pressure = o.followThickness ? std::clamp(s.radius / thickest, 0.0f, 1.0f) : 1.0f;
         p.strokeDelta = haveLast ? at - last : glm::vec3(0.0f);
         last = at;
@@ -315,22 +553,39 @@ CommandResult curveStrokeCommand(Document& doc, const Args& a) {
     std::string err;
     const std::string name = argString(a, "brush");
     const DetailPreset* detail = findDetailPreset(name);
-    o.width = float(argNumber(a, "width", 1.0));
+    o.width = float(argNumber(a, "width", a.contains("distance") || a.contains("vector") ? kCurvePushWidth : 1.0));
     o.radius = float(argNumber(a, "radius", 0.0));
     o.strength = float(argNumber(a, "strength", detail ? detail->strength : 0.5));
     o.invert = argBool(a, "invert", false) != (detail && detail->invert);
     o.followThickness = argBool(a, "follow_thickness", false);
     o.spacing = float(argNumber(a, "spacing", detail ? detail->spacing : -1.0));
+    o.fit = argBool(a, "fit", false);
+    o.alpha.followStroke = argBool(a, "alpha_follow", true);
+    o.alpha.angle = float(argNumber(a, "alpha_angle", 0.0));
+    o.alpha.jitter = float(argNumber(a, "alpha_jitter", 0.0));
+    o.alpha.roll = argBool(a, "roll", false);
+    o.alpha.clamp();
+    o.alphaSeed = uint32_t(std::max(1.0, argNumber(a, "alpha_seed", 1.0)));
     o.reapply = argBool(a, "reapply", true);
     if (!symmetryArg(a, doc.mesh, o.symmetry, err)) return {false, err};
+    o.push = a.contains("distance") || a.contains("vector");
+    if (o.push) {
+        o.distance = float(argNumber(a, "distance", 0.0));
+        o.screenPlane = a.contains("vector");
+        if (o.screenPlane && !parseVec3(argString(a, "vector"), o.drag)) return {false, "vector must be \"x,y,z\""};
+        o.taper = float(argNumber(a, "taper", 0.0));
+    }
 
     const BrushRecipe* recipe = nullptr;
     BrushType type = BrushType::Standard;
     CurveBrushResult r;
     bool ok = false;
-    if (detail) {
+    if (o.push) {
+        ok = curveBrushStroke(doc, nullptr, type, o, r, err);
+    } else if (detail) {
         BrushAlpha alpha; // (its alpha for this stroke only)
         if (*detail->alpha) BrushAlpha::builtin(detail->alpha, alpha);
+        BrushAlpha::finishCreature(alpha, true);
         std::swap(doc.brushAlpha, alpha);
         ok = curveBrushStroke(doc, nullptr, detail->type, o, r, err);
         std::swap(doc.brushAlpha, alpha);
@@ -354,9 +609,10 @@ CommandResult curveStrokeCommand(Document& doc, const Args& a) {
         kept = a;
         kept.erase("curve");
         kept["reapply"] = true;
-        if (name.empty()) kept["brush"] = recipe ? recipe->name : std::string(brushName(type));
+        if (name.empty() && !o.push) kept["brush"] = recipe ? recipe->name : std::string(brushName(type));
     }
-    std::string msg = std::string(r.replaced ? "Re-applied" : "Stroked") + " along the curve: " + std::to_string(r.dabs) + " dabs";
+    std::string msg = std::string(r.replaced ? "Re-applied" : o.push ? "Pushed" : "Stroked") + " along the curve: " + std::to_string(r.dabs) +
+                      (o.push ? " vertices" : " dabs");
     if (!r.note.empty()) msg += ". " + r.note;
     return {true, msg};
 }
@@ -411,9 +667,34 @@ void registerCurveBrushCommands(CommandRegistry& reg) {
               {"invert", T::Bool, "Invert the brush (carve instead of build).", false},
               {"follow_thickness", T::Bool, "Pressure follows the curve's thickness, so a taper fades the stroke (default false).", false},
               {"spacing", T::Number, "Dab spacing in dab radii (default: the brush's own).", false},
+              {"fit", T::Bool, "Space the stamps so a whole number of them covers the curve end to end (spacing is rounded to what fits; default false).", false},
+              {"alpha_follow", T::Bool, "Turn the alpha's top along the curve (default true); false keeps it pointing up on the surface.", false},
+              {"alpha_angle", T::Number, "Turn the alpha by this many degrees (-180..180, counter-clockwise seen from outside; default 0).", false},
+              {"alpha_jitter", T::Number, "Turn each stamp by a random amount up to this many degrees either way (0..180; default 0).", false},
+              {"roll", T::Bool, "Roll: lay the alpha along the curve as one continuous strip, one whole alpha per tile with its top along the curve (spacing is not used; fit rounds the tiles to equal shares; default false).", false},
+              {"alpha_seed", T::Number, "Seed of the random turns (default 1: the same curve gives the same stroke).", false},
               {"symmetry", T::String, "Mirror axes, e.g. \"x\" (default none; a curve with a mirror copy adds x).", false},
               {"reapply", T::Bool, "Put back the last stroke from this curve first, when the surface is still as it left it (default true).", false}},
              curveStrokeCommand});
+    reg.add({"curve_push",
+             "Push along curve: the active Part's surface within `width` of the whole line moves together, like pressing a wire "
+             "into clay (no brush): by `distance` along the surface normal, or by `vector`. One undo step; curve_reapply makes it "
+             "again along the curve after its points moved. Mask and hidden faces hold still.",
+             {{"curve", T::String, "The Curve or Tube Part (name or index from part_list).", true},
+              {"distance", T::Number, "How far along the surface normal, scene units (negative pushes in).", false},
+              {"vector", T::String, "Instead: move by \"x,y,z\" (the active Part's space).", false},
+              {"width", T::Number, "Reach as a multiple of the curve's thickness there (default 4).", false},
+              {"radius", T::Number, "A fixed reach in scene units instead.", false},
+              {"taper", T::Number, "0 to 1: the push eases to nothing at the curve's ends (default 0).", false},
+              {"symmetry", T::String, "Mirror axes, e.g. \"x\" (default none; a curve with a mirror copy adds x).", false},
+              {"radial", T::Number, "Radial symmetry copies (default 1, off).", false},
+              {"radial_axis", T::String, "x, y (default) or z.", false},
+              {"local", T::Bool, "Mirror about the Part's own centre and axes (default false).", false},
+              {"reapply", T::Bool, "Put back the last stroke from this curve first, when it can (default true).", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 if (!a.contains("distance") && !a.contains("vector")) return {false, "curve_push needs distance or vector"};
+                 return curveStrokeCommand(doc, a);
+             }});
     reg.add({"curve_reapply",
              "Make the last curve_stroke from a Curve (or Tube) Part again along it, with the same brush and settings, on "
              "the Part it was made on (active or not): the old stroke is put back first, so after moving the curve's "

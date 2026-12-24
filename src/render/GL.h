@@ -33,10 +33,12 @@ constexpr GLenum GL_TRUE = 1;
 constexpr GLenum GL_TRIANGLES = 0x0004;
 constexpr GLenum GL_LINES = 0x0001;
 constexpr GLenum GL_LEQUAL = 0x0203;
+constexpr GLenum GL_GREATER = 0x0204;
 constexpr GLenum GL_SRC_ALPHA = 0x0302;
 constexpr GLenum GL_ONE_MINUS_SRC_ALPHA = 0x0303;
 constexpr GLenum GL_FRONT_AND_BACK = 0x0408;
 constexpr GLenum GL_DEPTH_TEST = 0x0B71;
+constexpr GLenum GL_TEXTURE_BINDING_2D = 0x8069;
 constexpr GLenum GL_BLEND = 0x0BE2;
 constexpr GLenum GL_UNSIGNED_INT = 0x1405;
 constexpr GLenum GL_FLOAT = 0x1406;
@@ -104,6 +106,8 @@ constexpr GLenum GL_UNSIGNED_SHORT = 0x1403;
 constexpr GLenum GL_CULL_FACE = 0x0B44;
 constexpr GLenum GL_FRONT = 0x0404;
 constexpr GLenum GL_BACK = 0x0405;
+constexpr GLenum GL_CW = 0x0900;
+constexpr GLenum GL_CCW = 0x0901;
 constexpr GLenum GL_R16UI = 0x8234;
 constexpr GLenum GL_RED_INTEGER = 0x8D94;
 constexpr GLenum GL_R16I = 0x8233;
@@ -121,6 +125,7 @@ constexpr GLbitfield GL_COLOR_BUFFER_BIT = 0x4000;
     X(void, Enable, GLenum)                                                                  \
     X(void, Disable, GLenum)                                                                 \
     X(void, CullFace, GLenum)                                                                \
+    X(void, FrontFace, GLenum)                                                               \
     X(void, DepthFunc, GLenum)                                                               \
     X(void, DepthMask, GLboolean)                                                            \
     X(void, ColorMask, GLboolean, GLboolean, GLboolean, GLboolean)                           \

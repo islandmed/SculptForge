@@ -170,16 +170,46 @@ void App::maskCanvasRelease() {
     if (!maskCanvasMoved_) runCommand("mask_invert"); // Ctrl+click on the background
 }
 
+bool App::ctrlAlone() const {
+    const SDL_Keymod keys = blenderStyle() ? SDL_GetModState() : inputMods(false);
+    return ctrlDown(keys) && !(keys & (SDL_KMOD_ALT | SDL_KMOD_SHIFT));
+}
+
+void App::noteMaskCleared(bool wasMasked) {
+    if (wasMasked && !anyMasked(doc_.mesh)) status_ = "Mask cleared";
+}
+
+// Blender keys with a mask on: Ctrl+drag beside the model draws the picked shape (the Mask Pen: a rectangle), so one
+// that covers nothing clears the mask, and Ctrl+click inverts. (With nothing masked it zooms, as before.)
+bool App::blenderMaskMouseDown(float x, float y) {
+    if (!blenderStyle() || !ctrlAlone() || previewLod_ >= 0 || !anyMasked(doc_.mesh)) return false;
+    maskCtrlPress_ = true;
+    if (maskShape_ != SelectShape::Pen) {
+        beginSelection(x, y, SelectTarget::Mask, maskShape_);
+    } else {
+        drag_ = Drag::MaskCanvas;
+        maskCanvasX_ = x;
+        maskCanvasY_ = y;
+        maskCanvasMoved_ = false;
+    }
+    return true;
+}
+
 // MaskLasso / MaskRect: Ctrl+drag draws the shape, starting on the model or the background.
 bool App::maskSelectMouseDown(float x, float y, SDL_Keymod mod) {
     const bool ctrl = (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0;
     if (!ctrl || (mod & SDL_KMOD_SHIFT) || maskShape_ == SelectShape::Pen || previewLod_ >= 0) return false;
+    // Ctrl+drag a gizmo handle copies (gizmoMouseDown), whichever stroke mode is picked: the handle comes before the shape.
+    if (gizmoActive() && gizmoHandleAt(x, y) != GizmoHandle::None) return false;
+    maskCtrlPress_ = ctrlAlone();
     beginSelection(x, y, SelectTarget::Mask, maskShape_);
     return true;
 }
 
 void App::maskSelectMouseUp() {
-    const bool alt = (inputMods() & SDL_KMOD_ALT) != 0;
+    // Blender keys turn Ctrl into Alt (invert): a Ctrl shape unmasks only with the Mask brush, as its Ctrl stroke does.
+    const bool blenderCtrl = blenderStyle() && maskCtrlPress_;
+    const bool alt = blenderCtrl ? maskBrushActive() : (inputMods() & SDL_KMOD_ALT) != 0;
     if (!selectMoved_) {
         // A click on the background inverts the mask, as with MaskPen; on the model it blurs the mask (Alt:
         // sharpens it), as with MaskPen and whichever mask brush is picked (#51).
@@ -193,13 +223,17 @@ void App::maskSelectMouseUp() {
         }
         return;
     }
-    runSelection("mask_rect", "mask_lasso", maskShapeArgs(alt));
+    const bool wasMasked = anyMasked(doc_.mesh);
+    Args args = maskShapeArgs(alt);
+    if (blenderCtrl) args["clear_outside"] = true; // (also when it unmasks: a shape that covers nothing clears)
+    runSelection("mask_rect", "mask_lasso", std::move(args));
+    noteMaskCleared(wasMasked);
 }
 
 // Mask the inside, or unmask it with Alt (Mask Strength sets how much), mirrored by the symmetry like a mask
 // stroke (#51). A shape that covers none of the model clears the mask instead.
 Args App::maskShapeArgs(bool alt) {
-    Args args = withSymmetryArgs({{"unmask", alt}, {"strength", double(maskStrength_)}, {"clear_outside", !alt},
+    Args args = withSymmetryArgs({{"unmask", alt}, {"strength", double(maskStrength_)}, {"clear_outside", !alt || (blenderStyle() && ctrlAlone())},
                                   {"front_faces_only", maskFrontFacesOnly_}});
     // The brush's Back faces and View angle, when ticked, and the shapes' own Visible surface only (Tool > Masking) hold the shape back
     // from the surface behind what you see, like a stroke; all off, it masks straight through as it always did.
@@ -262,7 +296,7 @@ int App::heldBrushColumns(HeldBrush held, float tile, float availW) {
 }
 
 bool App::drawHeldBrushGrid(HeldBrush held, bool strokes, int columns) {
-    const float tile = 64.0f * uiScale_;
+    const float tile = shell::pickerTile(ImGui::GetMainViewport()->Size.x / std::max(uiScale_, 0.01f)) * uiScale_;
     const HeldBrushItem* current = heldBrushCurrent(held);
     bool picked = false;
     int column = 0;

@@ -151,6 +151,7 @@ Json BrushRecipe::toJson() const {
     if (!stopAtMeshDepth) j.set("stopAtMeshDepth", false);
     if (!alpha.empty()) j.set("alpha", alpha);
     if (alphaFollow) j.set("alphaFollow", true);
+    if (alphaRoll) j.set("alphaRoll", true);
     if (alphaAngle != 0.0f) j.set("alphaAngle", std::round(double(alphaAngle) * 1000.0) / 1000.0);
     if (alphaJitter != 0.0f) j.set("alphaAngleJitter", std::round(double(alphaJitter) * 1000.0) / 1000.0);
     if (pressureSize != PenPressure::Global) j.set("penPressureSize", penPressureId(pressureSize));
@@ -179,6 +180,7 @@ void BrushRecipe::applyJson(const Json& j) {
     if (j["crispEdge"].isBool()) crispEdge = j["crispEdge"].asBool();
     if (j["stopAtMeshDepth"].isBool()) stopAtMeshDepth = j["stopAtMeshDepth"].asBool();
     if (j["alphaFollow"].isBool()) alphaFollow = j["alphaFollow"].asBool();
+    if (j["alphaRoll"].isBool()) alphaRoll = j["alphaRoll"].asBool();
     if (j["alphaAngle"].isNumber()) alphaAngle = float(j["alphaAngle"].asNumber());
     if (j["alphaAngleJitter"].isNumber()) alphaJitter = float(j["alphaAngleJitter"].asNumber());
     if (j["penPressureSize"].isString()) pressureSize = penPressureFromId(j["penPressureSize"].asString());

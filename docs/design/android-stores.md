@@ -17,7 +17,7 @@ Not tried yet in Play Console: it needs the owner's account (steps below).
 | output | signed APK, arm64 + x86_64 | unsigned APK (F-Droid signs) | unsigned `.aab` (upload key signs) |
 | update check | on (turn off in Preferences) | none, the store updates | none |
 | payment links | on | off | off (Play's payments policy) |
-| membership | the website's | none | members-only: Play subscription (7-day free trial) |
+| membership | the website's | none | none: a 7-day app trial, then a one-time purchase |
 | permissions | INTERNET (the update check) | none | BILLING, ACCESS_NETWORK_STATE (the billing library's) |
 | targetSdk | 35 | 35 | 36 (Play's rule since 2026-08-31) |
 | commit stamp, source paths in the binary | as before | none, mapped out (reproducible) | same as F-Droid |
@@ -135,7 +135,7 @@ accounts does not cover it. If he says yes, it is built on a follow-up branch an
 
 In `fastlane/metadata/android/en-US/` (single source). Category: **Art & Design**. Tags: 3D, sculpting, art, drawing tools.
 Contact: the support address from the website (email needs JavaScript there: use the shared mailbox the company sets up) and
-`https://sculptforge.app/`. No "alternative to", no other product's name. Price copy (owner 12-05): free to download, 7-day free trial, then Member $5 a month or
+`https://sculptforge.app/`. No "alternative to", no other product's name. Price copy (owner 12-11: no "free" beside Android; the listing says "7-day trial, then Member" and that nothing is charged during it): 7-day trial, then Member $5 a month or
 $48 a year, billed through Google Play; open source stays a stated fact (GPL v3 or later), not a price claim. The line about members who
 joined on the site signing in waits for the member sign-in (slice 3).
 
@@ -220,6 +220,29 @@ How it works (`src/core/StoreMembership.h`, `src/app/StoreBilling.h`, `android/a
   screen says so and offers Try again (never a silent lock); after 10 s with no answer it decides from what is remembered.
 - **Not done here:** server-side receipt checks (none in v1), the App Store (StoreKit 2, after Apple's enrolment), and a sign-in
   for website members (a separate, reviewed design).
+
+### App trial and one-time unlock (`SCULPTFORGE_STORE_OWN`)
+
+What `scripts/android-build.sh --play` builds (owner 12-20; `SF_STORE_OWN=0` turns it off; CMake `SCULPTFORGE_STORE_OWN`, Gradle
+`-PsfStoreOwn`): a free download with a 7-day trial of the whole app, owned with one purchase. No plans are sold in it, and a
+subscription Play still lists counts for nothing (`core/StoreMembership.h` `ownOnce`). Off, it is the members-only build above:
+it queries no one-time product, keeps no trial and backs up nothing.
+
+- **Owning it:** a managed (one-time) product `app_unlock`, never consumed (`PlayBilling.buyUnlock`). The app asks Play twice
+  per refresh (subscriptions, then one-time products) and counts a purchase only when it is PURCHASED and its signature,
+  package and product check out; an answer is whole only when both queries answered (else `purchases=error` and the app keeps
+  what it remembered). It is not a membership (no betas, votes, requests or credits) and has no expiry offline. Its price text
+  is Play's, and the button shows only while Play returns the product. Console: In-app products > Create product
+  `app_unlock` (managed, active; its price is set there, nothing about it is stored in this repository).
+- **The trial:** Play sells nothing for free, so the app keeps it (`PlayBilling.startTrial`): its start and the latest time it
+  has reached, in preferences of their own (`sf_trial`). Those are the only file Android's backup takes from the Play build
+  (`android/app/src/play/res/xml/`), so a reinstall or a new phone on the same Google account finds them; no server, permission
+  or id. The app counts from the latest time reached (the clock, the time spent running, the install's last update), so a clock
+  set back adds nothing. What this can't stop: "Clear storage" in Android's settings, a reinstall before the backup ran or with
+  backup off, another Google account, and a changed or rooted install.
+- **Yearly members keep the app** (services/member-worker), with their member code. The Play build has no sign-in (no
+  INTERNET permission), so on Android they use the members' APK, which stays theirs after the plan ends too.
+- A Play build with member sign-in (`SF_PLAY_SIGNIN=1`) backs up nothing at all, the trial's file included.
 
 ### Owner: setting up the products in Play Console (the company account)
 

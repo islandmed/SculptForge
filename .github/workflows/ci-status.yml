@@ -5,13 +5,23 @@ name: CI status
 # (5000 calls an hour for every agent together; 11-11 it ran out and blocked a release). Its own workflow because it needs
 # contents: write on ONE branch (ci-status), which T0 must never have (tools/release/check_workflows.py). It checks out nothing
 # from the run it reports on: only the default branch's tools/ci, and the run's name, branch and SHA come in as environment variables.
+#
+# ONE run at a time for the whole repository (concurrency group "ci-status", newer cancels older): every workflow_run run has
+# github.ref = main, so a per-ref group would be the same thing, and 11 queued runs of this job once held runners for 90+ minutes while
+# ~20 branches ran T0. Cancelling is safe only because each run catches up: ci_status.sh lists the recent completed runs with ONE call
+# (hence actions: read) and adds a row for every run status.tsv does not have yet, so a cancelled run's row is written by the next one.
 
 on:
   workflow_run:
     workflows: [CI, T0, Packages, Release, Nightly]
     types: [completed]
 
+concurrency:
+  group: ci-status
+  cancel-in-progress: true
+
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -33,4 +43,5 @@ jobs:
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           SHA: ${{ github.event.workflow_run.head_sha }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: tools/ci/ci_status.sh

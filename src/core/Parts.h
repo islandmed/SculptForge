@@ -31,6 +31,11 @@ Mesh placedMesh(const Mesh& mesh, const glm::mat4& transform);
 // Part `i`'s mesh where it is in the scene: the mesh itself when it isn't moved, else a placed copy in `scratch`.
 const Mesh& partPlacedMesh(const Document& doc, int i, Mesh& scratch);
 
+// The cutters of the scene's Boolean: the Parts after the base whose mode is Subtract or Intersect (the result lies inside the
+// base, so they never add to what the view shows: it leaves them out of the orbit and Frame bounds, and draws them only
+// while a cutter is the active Part). Empty with fewer than two Parts taking part (booleanPartIndices, core/PartBoolean.h).
+std::vector<int> booleanCutterParts(const Document& doc);
+
 // Pointer travel (window points: a Retina screen needs no scaling) that turns an Alt+click on a Part into a drag. A
 // trackpad click wobbles a few points, which made a click look like a drag (and start a stroke) on macOS.
 constexpr float kPartClickSlop = 6.0f;
@@ -45,6 +50,10 @@ inline bool partClickIsDrag(float dx, float dy) { return dx * dx + dy * dy >= kP
 using PartRayFn = std::function<void(float x, float y, glm::vec3& origin, glm::vec3& dir)>;
 int pickPartAt(Document& doc, const PartRayFn& rayAt, float x, float y, float tolerance = 0.0f, int active = -1,
                RayHit* hit = nullptr);
+
+// The nearest visible Part along one scene-space ray, the Parts listed in `skip` left out (index, -1 for none); `hit` in
+// scene space. The camera's picks: what the view draws (App::pickShown).
+int nearestPartOnRayExcept(Document& doc, const glm::vec3& origin, const glm::vec3& dir, const std::vector<int>& skip, RayHit& hit);
 
 // The visible Part (not `skip`) whose closed surface has the scene point inside it, or -1: the camera sitting inside
 // a head, the eye's view from within. The innermost when several enclose it.

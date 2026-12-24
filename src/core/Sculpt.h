@@ -25,6 +25,8 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace sf {
@@ -84,9 +86,12 @@ struct DabParams {
     bool invert = false;
     bool frontFacesOnly = false;
     glm::vec3 strokeDelta{0.0f}; // world-space movement since the previous dab (recipe, Tendril, Nudge, Sharp Crease)
+    bool tendrilRefine = true;   // Tendril: look to the stretched triangles after this dab (Sculptor::refineTendril; the app's sub-steps of one
+                                 // mouse event leave it to the last, so a flick costs one pass, not up to 64)
     const BrushAlpha* alpha = nullptr;   // stamp shaping the falloff (null/empty = round)
     glm::vec3 alphaUp{0.0f, 1.0f, 0.0f}; // world direction of the alpha's top edge (screen up, or rotated)
     float focal = 0.0f;                  // classic Falloff, -1..1 (brushFalloff; alphaFalloff with an alpha)
+    float alphaWidth = 1.0f;             // 0.1..1: the alpha's width across (Roll > Width: a pressed pen's narrower strip); its length stays whole
     const VectorDisplacement* vdm = nullptr; // the Vdm brush's map (null = the built-in Horn); top edge = alphaUp
     // Accumulate (the brush's own switch, on = how every brush worked): off, a stroke that crosses itself or turns back does not pile
     // up where it passes twice: within one stroke a vertex moves at most as far from where the stroke found it as the strongest
@@ -245,6 +250,15 @@ bool dabKeepsVisibleOnly(const DabParams& p);
 // keepVisibleSurface's test for one vertex `v` (unit `toward` = from it to the camera): false when it faces well away or a
 // triangle covers it. `radius` sets the hair it lifts the ray by. Mesh normals must be current. Also the Mask shapes' (core/Masking.h).
 bool visibleAlong(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3& toward, float radius);
+// Covered front (Sculpt.cpp dropCoveredFront; `shell`: each vertex's shell, Sculptor::shellsOf, when the mesh has several: then a covered
+// vertex is dropped when the triangle in its way is of another shell, whatever the region's size; none: the region's pieces answer): drops from `verts` every vertex that faces the camera but lies under ANOTHER shell of the
+// model (the inside of one sphere under the sphere crossing it), found by a ray towards the camera and the region's own pieces (a fold of
+// the same surface stays). A sample of rays first: a one-shell model pays a few rays. Past kCoverMaxRegion vertices it does nothing. Returns
+// how many it dropped. Sculptor::dab's plane and moves, the micro levels' triangles (dropCoveredTriangles) and the fused batches take it.
+size_t dropCoveredFront(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts,
+                        const std::vector<uint32_t>* shell = nullptr);
+// The same for base triangles (a micro level's dab): a triangle with two or more corners covered leaves `tris`.
+size_t dropCoveredTriangles(const Mesh& mesh, const BVH& bvh, const glm::vec3& viewDir, float radius, std::vector<uint32_t>& tris);
 // Along the normal (from the discussions: Move, Tendril, Elastic Tendril and Elastic Grab with Alt): the
 // falloff-weighted average normal of the visible surface within `radius` of `center`, unit length (zero when
 // there is no surface there).
@@ -372,6 +386,12 @@ public:
     // The share of its weight the surface at the grabbed point kept, of the last beginGrab: below 1 only with Front faces only,
     // where what faces away (a slit's wall) holds the surface round it still.
     float grabFrontKeep() const { return grabFrontKeep_; }
+    // Whether Front faces only holds any of the surface the last beginGrab reached still (some vertex keeps under 0.9 of its
+    // weight), how far the drag has pulled (the whole move so far) and the brush radius it began with: past about a radius the
+    // held band stretches into a lip, so the app says so then too, not only at the press.
+    bool grabFrontHeld() const { return grabFrontHeld_; }
+    float grabPulled() const { return glm::length(grabTotal_); }
+    float grabRadius() const { return grabRadius_; }
     void grab(Mesh& mesh, BVH& bvh, const glm::vec3& delta); // grabMove, then grabFinish
     // The two halves: the positions (each pointer sample: each vertex from its start by the whole move so far), then
     // the normals and the BVH of what moved (once a frame: they depend only on where the vertices ended up, so the
@@ -404,6 +424,11 @@ public:
     SculptTimings timings;
     // Clay and Clay Block weigh a vertex by where the stroke first found it (Sculpt.cpp, dabSingle); off = by where it is now (the test compares).
     bool clayStartWeights = true;
+    // Smooth on a dense mesh takes the ring's mean where its grid has too little to go on (Sculpt.cpp, smoothWorld); off = the
+    // grid's step alone (the test compares: on ordinary ground the two must move the same).
+    bool smoothRing = true;
+    // Smooth on a dense mesh relaxes a solid Part's fold walls on the mesh (Sculpt.cpp, smoothWorld); off = they stay (the test compares speed).
+    bool smoothFold = true;
     uint32_t clayStartBudget = 1u << 18; // (test hook: the vertices a stroke keeps start positions for, at most; 262144 = 8 MB with their hash)
     // The brush's frame on the surface at the last dab's first (unmirrored) pass: the dab centre, the area normal
     // and the area centre its kernel used (the predictive stroke preview estimates the next dabs from it).
@@ -458,6 +483,10 @@ public:
     // The last Cloth dab's simulated region (vertices) and its widest edge stretch (the brush's stats).
     size_t clothRegion() const;
 
+    // Blend across Parts with Dynamic off (core/PartBlend.h): while set, Smooth dabs also fillet the mesh onto these
+    // surfaces (the other shown Parts, in this mesh's space). The app sets it per stroke; null = off.
+    std::shared_ptr<const struct PartBlendField> partBlend;
+
     // The cavity term (Mesh::curvatureAt) of every vertex whose normal this stroke's dabs updated, by vertex,
     // worked out with the normals (the renderer packs it instead of walking the rings again); null outside a
     // stroke. Entries of other vertices are stale.
@@ -485,6 +514,8 @@ public:
     // at the end) without fused batches: on by default (perf plan item 2: the normals were half of a big brush's
     // time). Fused batches stay with adaptiveDabs (Fast Big Brushes, Experimental).
     bool analyticNormals = true;
+    // (Tests) Each dab's centre as its fused group took it: {as picked, after the group's earlier dabs moved it}, in dab order.
+    std::vector<std::pair<glm::vec3, glm::vec3>>* groupCentres = nullptr;
     // A recipe's Drag (Palette Knife) carries the shape and leaves the vertices spread as they were (slideBack, #198). Off: the
     // vertices themselves travel with the stroke (0.13.x and before; the invariant tests compare the two shapes).
     // SF_DRAG_SLIDE=0: off (A/B).
@@ -653,6 +684,12 @@ private:
     void dabKelvinlet(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Symmetry sym);
     void kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, const KelvinletStep& s);
     void dabDetailClone(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
+    // PartBlend.cpp: Blend across Parts' fillet after a Smooth dab. Per vertex, from where this stroke first found it: that
+    // place and the move the fillet asks of it alone (blendMoves_), and the place it aims at, its move averaged with its
+    // neighbours' (blendTargets_; w 0 = it stays).
+    void blendDab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
+    std::unordered_map<uint32_t, std::pair<glm::vec3, glm::vec3>> blendMoves_;
+    std::unordered_map<uint32_t, glm::vec4> blendTargets_;
     // ClothBrush.cpp
     void dabCloth(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
     std::shared_ptr<struct ClothStroke> cloth_;
@@ -760,6 +797,9 @@ private:
     std::vector<glm::vec3> baseCorner_, baseNormal_;
     bool microReady(Mesh& mesh); // the mesh has a micro level: starts the micro stroke on first use
     float strokeDiagonal_ = 0.0f;
+    float tendrilEdge_ = 0.0f;   // the edge length a Tendril pull keeps its stretched triangles to (0: not taken yet this stroke)
+    float tendrilTravel_ = 0.0f; // how far the pull moved since the last refine pass (refineTendril), in world units
+    void refineTendril(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
     // The last remesh (repairDab remeshes it again when the brush squashed a triangle).
     bool lastRemesh_ = false;
     bool topologyHeld_ = false;
@@ -778,11 +818,12 @@ private:
     std::vector<uint64_t> touched_, masked_, colored_;
     std::vector<uint64_t> grouped_; // a bit per triangle: recorded in record_.facegroups
     uint64_t strokeId_ = 0;
-    // Trim on a thin Part (shell, wing, Extract sheet; Sculpt.cpp partThinness): decided once per Part (this mesh, this many
+    // partThinness, for Trim and Smooth on a thin Part (shell, wing, Extract sheet): read once per Part (this mesh, this many
     // triangles), not per stroke: a solid form folded by rough strokes (a huge brush with Front faces only) reads thin by volume.
     size_t thinTris_ = 0;
     const Mesh* thinMesh_ = nullptr;
-    bool thinPart_ = false;
+    float thinness_ = 0.0f;
+    float thinness(const Mesh& mesh);
     void clearRecorded();
 
     std::vector<uint32_t> verts_, dabVerts_; // one mirror's vertices; every mirror's (for the normals)
@@ -822,6 +863,19 @@ private:
     size_t lastRegion_ = 0;
     bool lastFusable_ = false; // the last dab's brush and options are a fused batch's (batchable, but for its size)
     float lastRegionRadius_ = 0.0f;
+    // The shells of the mesh the last batch looked at (connected pieces, by triangle edges): a fused batch's covered test is "another
+    // shell covers it" (a ray per vertex of a region of millions, so no region pieces, SculptBatch.cpp). Rebuilt when the mesh's arrays or
+    // counts differ from the ones it was made for; one shell (a scan, a head) = no test at all.
+    struct ShellMap {
+        const void* positions = nullptr;
+        const void* triangles = nullptr;
+        size_t vertices = 0, triangleCount = 0;
+        uint64_t sig = 0;
+        uint32_t count = 0;
+        std::vector<uint32_t> id; // per vertex; ~0u for one that no triangle uses
+    } shells_;
+    const ShellMap& shellsOf(const Mesh& mesh);
+    const std::vector<uint32_t>* coverShells(const Mesh& mesh);
     bool batchable(const Mesh& mesh, BrushType type, const DabParams& p, const Symmetry& sym) const;
     void flushBatch(Mesh& mesh, BVH& bvh);
     std::vector<float> givenInfluence_;
@@ -831,6 +885,18 @@ private:
     void taubinShrink(const Mesh& mesh);
     std::vector<glm::vec3> shrunk_;
     std::vector<std::pair<uint32_t, uint32_t>> shrunkIndex_;
+    // Smooth on a dense mesh (smoothCellFor): one world-space step over verts_, from each vertex's weight in smoothW_ (the falloff
+    // times the strength); the dab's points in a grid of sums (position, normal, count: 8 floats a cell), built from runs per block.
+    void smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVolume);
+    struct SmoothRun {
+        uint32_t cell;
+        float v[7];
+    };
+    std::vector<float> smoothW_, smoothOnes_, smoothGrid_, smoothGridTmp_;
+    std::vector<glm::vec3> smoothP_, smoothN_, smoothQ_, smoothD_;
+    std::vector<std::vector<SmoothRun>> smoothRuns_;
+    bool smoothBand_ = false;          // smoothWorld met a groove in a band of much finer triangles in this dab (the fold limit runs only then)
+    std::vector<uint8_t> smoothFold_;  // per dab point: no cell of the grid faces it (a fold's wall on a solid Part): relaxed on the mesh (smoothWorld)
     std::vector<float> weights_, influence_;
     // Contact facing (DabParams::contactFacing): each of verts_'s weight (the angle gate times the falloff along the surface
     // over the one in space, `reach` radii); keepFacing fills it and drops the vertices at 0.
@@ -863,6 +929,8 @@ private:
     std::vector<uint8_t> grabFirst_;
     std::vector<float> grabSurface_; // beginGrab, Surface distance: each region vertex's distance along the surface from the grab point
     float grabFrontKeep_ = 1.0f; // what Front faces only left of the weight of the surface at the grab point (beginGrab)
+    bool grabFrontHeld_ = false; // Front faces only holds some of the grab's surface (beginGrab)
+    float grabRadius_ = 0.0f;
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);

@@ -1,0 +1,86 @@
+# cold
+# One home per control in the 2027 layout (owner 12-20, "remove redundancies", compact): no 1 2 3 chips (the Benches are the workspaces), the Library only
+# in the dock, no lone More / R in the tool row (R sits beside X Y Z in the dock), no brush chip in the menu row, Solo and the Mask overlay not in the
+# rail's View list, and the long Parts section folded to labeled headers that open one at a time. Nothing is unreachable: the commands run from F3.
+# Shots: ui-shots/preview_2027_declutter/.
+run new_head
+ui_scale 100
+menu_size 0
+run ui_2027 on=true
+run bench tabs=true
+wait_idle 20
+expect_value calm_2027 == 1
+expect_not "1##ui.preset.1"
+expect_not "3##ui.preset.3"
+expect_not "More##shelf.more"
+expect_not "##shelf2027.library"
+click "Brush##bar2027.brush"
+wait_idle 10
+expect "##dock2027.library"
+key escape
+wait_idle 10
+expect_value bar_tray == 0
+expect "X##transform.symmetry_x"
+expect_value title_overlaps == 0
+expect_value view_figure == 0                   # (the View Figure is off in the calm layout until asked for: the axes gizmo orients the view)
+click "More##bar2027.more"
+wait_idle 10
+expect "R##transform.symmetry_radial"          # (in More until it is starred into the bar)
+key escape
+wait_idle 10
+shot 01_one_home
+# The rail's View list: Wire stays, Solo and the Mask overlay are not there (Parts has Solo, the Tool Shelf the mask tool)
+click "View##widget.view_fold"
+wait_idle 10
+expect "Wire##fold.view.wire"
+expect_not "Solo##fold.part.solo"
+expect_not "Mask##fold.view.mask"
+shot 02_view_list
+key escape
+wait_idle 10
+# The Parts section: folded groups, one open at a time, the open one remembered
+expect "Solo"
+expect "Boolean##p27g.boolean"
+expect "Array##p27g.array"
+expect "Extract##p27g.extract"
+expect "Solidify##p27g.solidify"
+expect "Panel strips##p27g.strips"
+expect "Project##p27g.project"
+expect_not "Make Boolean Mesh"
+expect_not "Add cutter..."
+shot 03_folded_groups
+click "Boolean##p27g.boolean"
+wait_idle 10
+expect "Make Boolean Mesh"
+shot 04_boolean_open
+click "Array##p27g.array"
+wait_idle 10
+expect_not "Make Boolean Mesh"
+click "Extract##p27g.extract"
+wait_idle 10
+expect "Make Shell"
+shot 05_extract_open
+# One click away in View > Panels (here: the same switch)
+run ui_look view_figure=true
+wait_idle 10
+expect_value view_figure == 1
+run ui_look view_figure=false
+wait_idle 10
+expect_value view_figure == 0
+# Reachable from everywhere else: the commands run from F3 / the menus
+action part.solo
+action part.solo
+action view.mask
+action view.mask
+action transform.symmetry_radial
+action transform.symmetry_radial
+action ui.preset.2
+action ui.preset.1
+action ui.library
+action ui.library
+# Classic keeps everything where it was
+run ui_2027 on=false
+wait_idle 20
+expect "1##ui.preset.1"
+expect "Make Boolean Mesh"
+expect_not "Boolean##p27g.boolean"

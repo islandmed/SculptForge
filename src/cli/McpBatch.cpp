@@ -4,12 +4,14 @@
 
 #include "cli/McpServer.h"
 #include "core/AuditLog.h"
+#include "core/Macro.h"
 #include "core/ManagedPolicy.h"
 #include "core/OpControl.h"
 #include "core/UndoBatch.h"
 
 #include <algorithm>
 #include <chrono>
+#include <map>
 
 namespace sf {
 
@@ -19,6 +21,39 @@ bool isImageTool(const std::string& n) { return n == "viewport_image" || n == "v
 
 // Files an export or save wrote stay where they are when a batch is rolled back.
 bool writesFiles(const std::string& n) { return n.rfind("export", 0) == 0 || n.rfind("save", 0) == 0 || n == "splat_save"; }
+
+// Commands no undo takes back, and why: a batch that promises "all or nothing" refuses them before it runs anything.
+// (tests/test_mcp_batch.cpp runs the commands for real: one that belongs here and isn't fails there.)
+const char* whyNoRollback(const std::string& n) {
+    static const std::map<std::string, const char*, std::less<>> why = [] {
+        std::map<std::string, const char*, std::less<>> m;
+        for (const char* c : {"new_sphere", "new_plane", "new_head", "new_starter_mesh", "new_bench_sphere", "new_parametric_head",
+                              "parametric_head_from_landmarks", "open", "open_obj", "open_project", "bridge_import", "image_to_3d", "text_to_3d"})
+            m[c] = "replaces the scene and its undo history";
+        for (const char* c : {"part_merge_down", "part_merge_visible", "part_split_groups", "part_split_parts", "part_mirror_apply"})
+            m[c] = "replaces Parts and their undo history";
+        for (const char* c : {"mesh_to_splats", "splat_clean", "splat_transform", "splat_clear", "splat_test_capture"})
+            m[c] = "changes the splats, which have no undo history";
+        m["parametric_head_shape"] = "is not an undo step";
+        m["figure_pose_begin"] = "starts a pose that only figure_pose_apply or figure_pose_cancel ends";
+        m["timeline_load"] = "replaces the undo history";
+        return m;
+    }();
+    const auto it = why.find(n);
+    return it == why.end() ? nullptr : it->second;
+}
+
+// The same for a macro: the first command in it that can't be undone ("" when there is none, or it can't be read: then
+// macro_run itself says so and nothing has changed).
+std::string whyMacroNoRollback(const CommandRegistry& registry, const Json& arguments) {
+    const std::string path = arguments["path"].asString(), name = arguments["name"].asString();
+    Macro m;
+    std::string error;
+    if (path.empty() ? name.empty() || !findMacro(name, &registry, m, error) : !readMacroFile(path, &registry, m, error)) return {};
+    for (const ScriptStatement& s : m.statements)
+        if (const char* why = whyNoRollback(s.command)) return "runs " + s.command + ", which " + why;
+    return {};
+}
 
 Json prop(const char* type, const char* description) {
     Json p = Json::object();
@@ -73,9 +108,16 @@ HistoryToolReply runBatch(const CommandRegistry& registry, Document& doc, const 
             return fail(where + " (" + n + "): undo and redo can't be inside a batch; a failed batch rolls itself back");
         if (isImageTool(n)) return fail(where + " (" + n + "): pictures can't be part of a batch; call it alone");
         if (!mcpToolCallable(registry, n)) return fail(where + ": unknown tool " + n);
+        std::string why;
+        if (const char* w = stopOnError ? whyNoRollback(n) : nullptr) why = w;
+        else if (stopOnError && n == "macro_run") why = whyMacroNoRollback(registry, c["arguments"]);
+        if (!why.empty())
+            return fail(where + " (" + n + ") " + why + ", so this batch could not be rolled back. Nothing ran. Call " + n +
+                        " alone before or after the batch, or pass stop_on_error=false to run them all without a rollback.");
     }
 
     const HistoryMark before = markHistory(doc); // (what the scene looks like, and where its history is)
+    const PartListState listBefore(doc);
     const uint32_t activeBefore = doc.parts[size_t(doc.activePart)].id;
     Json steps = Json::array();
     std::vector<std::string> wroteFiles;
@@ -125,7 +167,14 @@ HistoryToolReply runBatch(const CommandRegistry& registry, Document& doc, const 
     std::string text;
     const bool rollBack = cancelled || (failedAt >= 0 && stopOnError);
     if (rollBack) {
-        const HistoryWalk w = walkToMark(doc, before);
+        HistoryWalk w = walkToMark(doc, before);
+        if (!w.exact && listBefore.removeAdded(doc)) {
+            const HistoryWalk again = walkToMark(doc, before);
+            w.exact = again.exact;
+            w.problem = again.problem;
+            w.undone += again.undone;
+        }
+        listBefore.restore(doc);
         if (const int i = doc.partIndex(activeBefore); i >= 0) doc.selectPart(i); // (part_select isn't a history step)
         const bool same = w.exact && sceneHash(doc) == before.hash;
         reply.ok = false;
@@ -216,9 +265,20 @@ HistoryToolReply restoreCheckpoint(Document& doc, const Json& arguments) {
     r.structured.set("steps_undone", w.undone);
     r.structured.set("steps_redone", w.redone);
     if (same) {
-        r.text = w.undone + w.redone == 0 ? "Already at checkpoint '" + name + "'"
-                                          : "Restored checkpoint '" + name + "': " + plural(size_t(w.undone), "step", "steps") +
-                                                " undone, " + std::to_string(w.redone) + " redone. undo takes it back";
+        r.structured.set("parts_list_restored", w.list);
+        const bool steps = w.undone + w.redone > 0;
+        if (!steps && !w.list) r.text = "Already at checkpoint '" + name + "'";
+        else {
+            // What reverses the walk: steps it undid are on the redo side now, steps it redid on the undo side.
+            const char* back = !steps                   ? ""
+                               : w.undone && w.redone   ? " redo brings back the steps undone, undo takes back the ones redone."
+                               : w.undone               ? " redo brings the steps back."
+                                                        : " undo takes the steps back.";
+            r.text = "Restored checkpoint '" + name + "': " + plural(size_t(w.undone), "step", "steps") + " undone, " +
+                     std::to_string(w.redone) + " redone." + back +
+                     (w.list ? " Shading, folders and order of the Parts are back to the checkpoint too; neither undo nor redo "
+                               "brings those changes back." : "");
+        }
     } else {
         r.text = std::string("Could not restore checkpoint '") + name + "': " +
                  (w.offHistory ? "the scene could not be restored exactly" : "checkpoint no longer in undo history") + " (" +
@@ -283,7 +343,10 @@ Json historyToolList() {
         required.push("commands");
         tools.push(tool("batch",
                         "Run several commands as ONE undo step, all or nothing: if one fails, the scene is put back exactly as "
-                        "it was before the batch. The reply has each command's result. Each command is checked by the studio "
+                        "it was before the batch, Parts appended from files included. Commands that can't be undone (new_*, open*, "
+                        "merging or splitting Parts, splat edits) are refused before anything runs: call them alone, or pass "
+                        "stop_on_error=false. "
+                        "The reply has each command's result. Each command is checked by the studio "
                         "policy and the audit log as if called alone. Use it for a sequence that only makes sense whole "
                         "(remesh, then subdivide, then a detail pass).",
                         props, required));
@@ -305,8 +368,10 @@ Json historyToolList() {
     if (allowed("checkpoint_restore")) {
         auto [props, required] = nameOnly("The checkpoint to go back (or forward) to.");
         tools.push(tool("checkpoint_restore",
-                        "Put the scene back to a checkpoint by undoing (or redoing) the steps in between, in one go; undo takes "
-                        "the restore back. Steps undone stay redoable until the next edit. Fails, saying why, if the history "
+                        "Put the scene back to a checkpoint by undoing (or redoing) the steps in between, in one go; after "
+                        "going back, redo brings those steps back (after going forward, undo does), with a Part it changed "
+                        "active. Shading, folders and order of the Parts go back too, but neither undo nor redo brings "
+                        "their changes back. Steps undone stay redoable until the next edit. Fails, saying why, if the history "
                         "was cleared since or the checkpoint's steps were dropped to save memory.",
                         props, required));
     }

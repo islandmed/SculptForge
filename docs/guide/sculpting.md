@@ -153,8 +153,9 @@ whole brush, so the rings stay round and steady over fine bumps and detail. With
 shows where each copy of the brush lands.
 
 Off the model the rings are flat circles. **Edit > Preferences > Cursor**: **Cursor follows surface** (on by default)
-switches back to flat rings everywhere, and **Hide ring while stroking** (off by default) shows only the dot while a
-stroke runs. The crosshair pointer stays while you turn the view.
+switches back to flat rings everywhere, **Hide ring while stroking** (off by default) shows only the dot while a
+stroke runs, and **Show brush normal line** (on by default; also in the right-click Quick Menu) turns the short line
+out of the ring's centre off, keeping the ring and the dot. The crosshair pointer stays while you turn the view.
 
 The <kbd>S</kbd>, <kbd>U</kbd>, <kbd>I</kbd> and <kbd>O</kbd> pop-ups take the mouse or the keyboard: drag the
 slider and release to close it, or type a number and press <kbd>Enter</kbd> (a minus first for a negative Falloff). <kbd>Esc</kbd> closes the pop-up without typing anything new.
@@ -218,7 +219,7 @@ These toggles sit on the top shelf and in **Sculpt > Draw & Tablet**:
 | **Sculpt** / **Paint** | **Sculpt** makes brushes change the shape. **Paint** (<kbd>P</kbd>) paints colour only. |
 | **Add** / **Sub** | **Add** makes brushes add (the default), **Sub** makes them subtract. <kbd>Alt</kbd> flips the current choice for one stroke. |
 | **Rgb** | Sculpt brushes also paint the current colour as they sculpt. |
-| **Front** | Front faces only: brushes leave the far side of thin parts alone, such as the back of an ear or a cape. With Move it also keeps still any surface that faces away from you, such as the wall of a slit, and eases the surface round it in, so a grab beside such a wall can follow the pen only partly. The status line says so the first time a Move press lands there (once per brush a session): turn **Front faces only** off to pull that surface fully. |
+| **Front** | Front faces only: brushes leave the far side of thin parts alone, such as the back of an ear or a cape. With Move it also keeps still any surface that faces away from you, such as the wall of a slit, and eases the surface round it in, so a grab beside such a wall can follow the pen only partly. The status line says so the first time a Move press lands there (once per brush a session), and again when a long pull (more than about a brush radius) stretches the held surface into a lip: turn **Front faces only** off to pull that surface fully into a clean spike. |
 
 **Sculpt > Brush** has the same Front and invert settings as the checkboxes **Front faces only** and
 **Invert (Alt)**.
@@ -241,6 +242,24 @@ Kelvinlet brushes keep their own elastic falloff, and the Gizmo's falloff eases 
 than from a brush centre, so these options don't apply to them. On a 10-million-vertex Part a dab that moves half
 a million vertices takes about 10 ms, and about 16 ms with Connected only.
 
+### Blend across Parts
+
+**Sculpt > Brush > Blend across Parts** (off at first) lets a Part you appended melt into the one it overlaps: add a
+sphere where an ear goes, then smooth over the join until it reads as one form.
+
+- **With Dynamic on**, a stroke that starts where another shown Part crosses the active one first merges the two into
+  one Part, named after the active one. Dynamic then remeshes across the join, so Smooth (or any brush Dynamic works
+  with) closes the seam. The originals stay in the Parts list, hidden; one Undo after the stroke takes the merge back
+  and shows them again. Parts that only touch, or one inside the other, are not merged, and neither is a Part with a
+  mask, layers, hidden faces or micro detail, which the merge would lose (the status line says why).
+- **With Dynamic off**, Smooth keeps the Parts apart and rounds the active Part into the other along the seam: the
+  crease becomes a curved fillet about half the brush size wide that meets the other Part's surface at a much gentler
+  angle. Within one stroke, going over it again settles on the same fillet; each new stroke rounds it a little further.
+  Along a sharp edge or corner of the other Part (a box's edges) the fillet eases off, so the surface never tears there.
+  Only the active Part moves, so sculpt from the Part you want to grow into the other.
+
+In the Classic layout the switch shows with **Show newer menu rows**, or once it is on. It is saved with the
+preferences and the project.
 ### Auto-masking
 
 **Sculpt > Brush > Auto-masking** holds back part of the surface for the brush you are using, dab by dab, without
@@ -405,6 +424,10 @@ ignore the mask); from a menu, a key or the command palette, **Smooth**, **Relax
 once at amount 50. On a 10-million-vertex Part at amount 50,
 Smooth takes about 0.5 s, Balloon 0.7 s, Relax 0.9 s and Polish 2 s (Apple M1 Pro).
 
+**Smooth group borders** (**Tool > Reshape**, also in **Tool > Face Groups**) is a Surface operation for the borders
+between face groups: it relaxes all of them into clean curves in one click, sliding the border points along the surface so
+the shape stays. See [Smooth group borders](face-groups.md#smooth-group-borders).
+
 ### Size
 
 **Tool > Reshape > Size** shows the active Part's width (**X**), height (**Y**) and depth (**Z**) in scene units
@@ -459,7 +482,7 @@ watch it on the model. Nothing changes until **Apply**: the preview is not an un
 | **Bumps** | Soft rolling bumps. |
 | **Ridges** | Sharp creases between soft hollows: wrinkles, veins, cracked earth. |
 | **Cells** | Rounded cells: pebbles, scales, hammered metal (a negative **Strength** turns them into dents). |
-| **Alpha** | An alpha tiled over the surface from three sides, so no side stretches: a built-in pattern, or **The brush's alpha** (load an image as the brush's alpha to use your own). |
+| **Alpha** | An alpha tiled over the surface from three sides, so no side stretches: a built-in pattern, or **The brush's alpha** (load an image as the brush's alpha to use your own). The list starts with the alphas that repeat on every side, by family, with a search box; the older **Stamps** below show their edges as a grid when tiled. |
 
 **Scale** is how many features fit across the Part (higher is finer), **Strength** the largest offset in percent of
 the Part's size (below 0 bumps become dents), and **Detail** adds layers of finer noise on top. **Seed** picks
@@ -538,6 +561,19 @@ type; see [Precision work](#precision-work).
 **Continuous**, under the stroke tiles in the stroke picker and in **Sculpt > Stroke**, keeps the brush working
 while you hold it still on the model (30 dabs a second), with any stroke type.
 
+**Roll stroke**, beside it (also under **More** on the 2027 bar), lays the brush's alpha along the stroke like a wheel or a tape: one
+whole alpha per tile, its top pointing along the path and bending with it, each tile starting where the last one
+ended. Seams, stitches, chains, zips and treads come out as one continuous strip instead of stamped dabs. A tile
+appears once the pen has gone its length (the alpha is as long as the brush is wide), and on release the strip ends
+within half a tile of the pen; a click lays one. Pen pressure sets the depth, and **Roll stroke width follows pressure**
+(under Roll when it is on) lays a narrower strip for a lighter press while each tile keeps its full length. Roll
+works with the **Dots** and **Lazy Stroke** types, symmetry and Local symmetry, Dynamic topology and micro levels. Pick
+an alpha that repeats from top to bottom (**Stitch Strip**, or the **Roll Stitch** brush in Cloth & Folds, which
+starts with it); with no alpha Roll lays a flat band. Roll turns off Falloff, Follow stroke direction, the jitters and
+the alpha pool for that stroke, **Angle** still turns the pattern. On a surface turned well away from the view the tiles
+are laid at the view's spacing, so roll a seam where it faces you. Each brush keeps its own Roll. The same switch is
+under **Tube > Brush along curve**, where one tile goes on each stamp and **Whole stamps** shares the curve out equally.
+
 Notes:
 
 - With **Drag Stamp**, the stamp is placed where you first click. While you drag, it is redrawn at the new size
@@ -599,9 +635,14 @@ off to end the line a string's length behind.
 as you zoom in.
 
 With World Size on, the size is kept in model units instead: a 0.4 mm pore brush stays 0.4 mm whether you are looking
-at the whole head or one eyelid. Every Size slider shows both numbers, for example **Size 12 px 0.40 mm**; the mm
-figure is the brush radius on the surface under the cursor (a model unit is a metre, as when exporting for 3D
-printing).
+at the whole head or one eyelid. Every Size slider then shows both numbers, for example
+**Size 12 px, 0.40 mm**; the mm figure is the brush radius on the surface under the cursor (a model unit is a metre, as
+when exporting for 3D printing).
+
+The mm is optional with World Size off: the Size sliders read **Size 12 px** until you turn on **Edit > Preferences >
+Interface > Show brush size in mm**, or right-click a Size slider and choose **Show brush size in mm**. The unit
+(mm, cm, m or in) is the one picked under **Units** in the same place. Hovering Size always says what the radius is on
+the model.
 
 **Finer size control.**
 
@@ -657,6 +698,7 @@ levels](micro-levels.md) too, with every stroke type including Drag Stamp.
 | **Scales** | Overlapping rounded scales in offset rows, for reptiles and fish. |
 | **Rivets** | A three by three grid of round rivet heads, for armour and machines. |
 | **Stitches** | A seam with cross stitches along it (drag along the seam with Drag Stamp or a stroke). |
+| **Stitch Strip** | A seam with slanted stitches that repeats edge to edge along its length: use it with **Roll** (Stroke settings) for one unbroken seam. |
 | **Fabric Weave** | Threads woven over and under, for cloth and canvas. |
 | **Bark** | Rough vertical ridges and furrows, as on tree bark. |
 | **Rock Strata** | Stepped layers of rock, wavy and broken, for cliffs and stone. |
@@ -667,6 +709,29 @@ levels](micro-levels.md) too, with every stroke type including Drag Stamp.
 
 All of them are made by SculptForge itself the first time they're needed (no image files are downloaded or
 shipped). They show in the alpha picker and in the Library's **Alpha** tab (`brush_set_alpha name=cracks`).
+
+### The alpha library
+
+After the basics above come 249 more, drawn by SculptForge at 1024 x 1024 with full 16-bit-grade smoothness. The
+picker and the Library's **Alpha** tab group them under family headings:
+
+| Family | What is in it |
+|---|---|
+| **Basics** | Round falloffs from soft to hard, flat discs, domes, polygons, rings, bars and crescents. |
+| **Skin** | Fine and coarse pores, bumps, wrinkles, crow's feet, folds and scars. |
+| **Scales** | Lizard, snake, fish and dragon scales, plates, spikes and shells. |
+| **Fabric & Leather** | Weaves, denim, knits, cables, mesh, quilting, ribbing and leather grain. |
+| **Hard Surface** | Panels, rivets, bolts, screws, vents, grilles, hex and honeycomb, tread plate and tyre tread, knurling, circuits. |
+| **Nature** | Bark, wood grain, rock and cracks, sand ripples, pebbles, moss, leaves, feathers, fur and coral. |
+| **Ornament** | Rope, chain, braids, interlaced knots, scrolls, filigree, rosettes and bead work. |
+| **Noise** | Smooth, ridged and cell noises, craters, speckle, erosion and terraces. |
+| **Symbols** | Simple shapes, digits and letters to stamp. |
+| **Roll Tiles** | Strips that repeat end to end for the **Roll** option: zip, stitches, weld bead, rope, chain and borders. |
+
+- **Search:** type a name ("denim") or a family ("scales") in **Filter alphas**.
+- **Favourites:** right-click an alpha and choose **Add to favourites**. They move to a **Favourites** group at the top.
+- Skin, scale, fabric and most pattern alphas repeat without a seam, so **Tile** makes them finer with no join.
+- Each one is made the first time you pick it, in the background; nothing is downloaded.
 
 ### Creature Skin alphas
 
@@ -712,6 +777,10 @@ points up the screen; with **Drag Stamp** it follows the drag direction instead.
 
 An image you load with **Load image...** stays in the same **Images** section after you pick another alpha, and
 after a restart. Right-click it and choose **Remove from list** to take it off (the image file is not touched).
+
+A picture you pick as the alpha is also kept for that brush: the next start (or update) begins with it, without
+**Save Brush Settings** (only the alpha is kept; Size and the rest still need it). Pick another alpha to replace it, or
+**Reset Brush to Default** to forget it. If the image file has moved, the status line says the saved picture could not be loaded.
 
 From a script: `brush_set_alpha name=square`, or `brush_set_alpha path=bark.png invert=true`.
 
@@ -1069,6 +1138,11 @@ Symmetry mirrors across the scene's axes through the origin. Models that are cen
 SculptForge's primitives and most character exports, mirror correctly. If a stroke lands in the wrong place on
 the other side, the model is off-centre: turn on **Local** (below).
 
+To see where the strokes mirror, turn on **View > Show symmetry line** (also under the buttons in **Sculpt > Symmetry &
+Gizmo**): a thin line, in the axis's colour, where each mirror plane cuts the active Part (a plane seen from the side is a
+line; from a corner it shows as a square). It is off by default and kept in your preferences; scripts use
+`symmetry_line on=true|false`.
+
 ### Radial symmetry
 
 Radial symmetry repeats every stroke around an axis, for wheels, flowers, columns, crowns and other round
@@ -1096,6 +1170,11 @@ or saved by an older version), set the planes yourself: in the Gizmo panel leave
 until the gizmo's axes line up with the head (the gizmo turns, the model stays; add Shift to snap to 15 degrees, the quick
 exact way for a head turned by a round number), then click **Set local axes from gizmo** (under **Local**). It is one undo
 step too. Don't use Alt+click on the curved skull for this: it tilts the gizmo to that spot's surface, not to the head.
+
+Local works with every brush and stroke type (Draw, Clay, Inflate, Crease, Pinch, Smooth, Move, masks, paint and
+Insert alike), not only Insert. For a mirrored second Part that follows the first, see [Mirror Copy](linked-duplicates.md#mirror-copy).
+The planes are worked out in the Part's own mesh, so they hold when the Part is a linked or Mirror Copy that has been moved or
+turned on its own (a Mirror Copy with **Follow** unticked): stroke on either ear and it mirrors about that ear's own centre and axes.
 
 **R** and **Local** have no default key; you can assign one (see [The interface](interface.md)). Projects save
 the symmetry settings, radial and local included. Scripts and `sculptforge-cli` use the same settings: commands

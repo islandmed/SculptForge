@@ -62,11 +62,12 @@ model. **Corner gizmo** picks the widget, the X / Y / Z axes (the Classic layout
 the preferences.
 
 **Sculpt > Draw & Tablet > Camera > Gizmo size** makes the axes **Small**, **Medium** (the default) or **Large**; they grow with the
-UI scale too, and clicking an end works at every size. **View Figure** (beside **Axes**, off until you turn it on)
-adds a small shaded head in the corner that turns with the camera, so you can tell front from back at a glance.
-Click it to look from the nearest side: the front, back, left, right, top or bottom view, orthographic like the
-axes. Under it, **Head**, **Skull** and **Model** choose what the figure is: the head (the default), a skull built into
-SculptForge, or a model of your own. **Use active Part** makes a small copy of the active Part the figure, and **Choose
+UI scale too, and clicking an end works at every size. **View Figure** (beside **Axes**; shown for a new profile, except in a phone-sized window (a shorter side under 520 points; an iPad shows it); **Sculpt > Draw & Tablet > Camera > View Figure** turns it off and on) adds a small
+head in the corner that turns with the camera, so you can tell front from back at a glance: a calm head with a strong brow,
+a nose wedge, a jaw and chin, and ears, lit from the upper left with a thin rim and outline, so it reads even at the Small
+size and scales with the gizmo size. Click it to look from the nearest side: the front, back, left, right, top or bottom view, orthographic like the
+axes. Under it, **Head**, **Planar head**, **Skull**, **Anvil** and **Model** choose what the figure is: the soft head (the default), a head of
+flat planes, a skull built into SculptForge, an anvil built into SculptForge (its horn is the front), or a model of your own. A right click on the figure opens the same choices in a small menu, with **Hide View Figure** at its end (a **Show View Figure** button then waits where the figure was for a few seconds; **Show View Figure** is also in Search, F3, and the checkbox is under **View Figure** in the Camera section; a right-drag on the figure still turns the view). **Use active Part** makes a small copy of the active Part the figure, and **Choose
 OBJ...** does the same with an .obj file; the model is reduced to a few thousand triangles and fitted to the corner, your Part
 is not changed, and the choice is kept in the preferences.
 
@@ -85,6 +86,10 @@ camera.
 > Blender 5.1 and later. Turn on **Edit > Preferences > Input > Emulate 3 Button Mouse** to make <kbd>Alt</kbd>+left-drag
 > turn the view everywhere, as that Blender preference does. The numpad views, <kbd>Numpad .</kbd> and <kbd>Home</kbd> frame as in Blender. See
 > [Blender keys](shortcuts.md#blender-keys).
+
+On a new install a line along the bottom of the view says how to sculpt, turn, zoom, move and undo in the words of your input (mouse, the Blender
+or Maya style, or fingers). It goes away once you have turned and zoomed the view by hand; **Edit > Preferences > Hints > How to turn, zoom and undo**
+brings it back.
 
 ## Mouse and pen
 
@@ -146,7 +151,13 @@ the silhouette never turn the view by accident. <kbd>Ctrl</kbd> (mask) and <kbd>
 same way, and a <kbd>Ctrl</kbd>+click on the background still inverts the mask. An <kbd>Alt</kbd> (subtract) drag
 waits for the surface too, and <kbd>Alt</kbd> pressed or let go while a stroke runs switches between adding and
 subtracting from the next dab on. A left-drag that begins over another visible Part (or a few points off the active
-one) never turns or pans the view, whatever this setting says: it waits the same way.
+one) never turns or pans the view, whatever this setting says: it waits the same way. The exception is **X-Ray** (Parts panel): the other Parts are
+see-through then, and a drag that starts on one turns the view as from the background (a reference model laid over the
+Part you sculpt). That includes a stroke that begins a few points outside the sculpted Part but on the see-through one:
+it turns the view instead of waiting, so start inside the Part when you work the silhouette. **Orbit around the pointer**
+never puts its pivot on a see-through Part. With Lock camera on, **Orbit around the pointer** also ignores the Parts that are not active: a rotation that starts over
+another Part (a reference model that has to stay in view) turns the view as it would from the background, so that Part
+never moves the pivot.
 
 To move the view, right-drag (a pen's lower button is a right click by default), <kbd>Alt</kbd>+drag to pan (with
 Lock camera off),
@@ -183,11 +194,13 @@ Two fingers on the model navigate; they never sculpt.
 
 | Gesture | Touch screen | Trackpad |
 |---|---|---|
-| Spread or pinch two fingers | Zoom in or out | Zoom in or out |
+| Spread or pinch two fingers | Zoom in or out | Zoom in or out, about the point under the pointer |
 | Twist two fingers | Roll the view with them | Roll the view with them |
 | Slide two fingers | Pan | Zoom (as the scroll wheel) |
 | One finger | Sculpt, as with the mouse | Moves the pointer |
 
+On a trackpad the model follows your fingers' spread, and a two-finger slide zooms gently, by how far you slide;
+the glide after you lift fades out quickly. A slide never zooms twice, even when the fingers drift apart a little.
 A twist starts rolling once the fingers have turned about 10 degrees, so a pinch doesn't tilt the view by accident.
 With a rotation lock on (Turntable, X axis or Z axis), a twist does nothing: the view stays upright, and a pinch still zooms. If the roll goes against your fingers, turn on **Edit > Preferences > Input > Invert twist**.
 On a touch screen a single finger waits a moment for a second one before it sculpts; if the second finger lands
@@ -282,6 +295,10 @@ pen while they turn the view, and that works best, but you don't have to.
 - **Hold during strokes** (on by default): while you sculpt, paint or mask, the SpaceMouse leaves the view alone and
   its buttons do nothing, so a hand resting on the cap never moves the model under the pen. Turn it off to turn
   the view mid-stroke.
+- **Stop when the cap stops reporting** (on by default): some older models never tell the computer that the cap
+  was let go, which would leave the view drifting at the last speed. A cap whose six axes have not changed at all
+  for a third of a second counts as let go; a cap pushed all the way to its stop never does. Turn it off only if a
+  very steady push stops the view.
 - **Dominant axis**: only the direction you push the most moves the view, so a twist doesn't also pan a little.
 - **Invert**: reverse any of the six moves (Pan X, Zoom, Pan Y, Tilt, Roll, Spin). If a direction feels wrong on
   your model of SpaceMouse, flip it here.
@@ -357,12 +374,37 @@ from a new primitive. Use it after panning far away, or when a model comes in at
 
 ## Saved views
 
-**View > Views** has a button for each axis view (Front, Back, Left, Right, Top, Bottom) and your own saved cameras.
-Type a name (or leave it empty for "View 1", "View 2" ...) and click **Save View**
-(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Numpad 0</kbd>); saving under a name that exists replaces it.
+**View > Views** has a button for each axis view (Front, Back, Left, Right, Top, Bottom), a **3/4** view (a quarter
+turn off the front, a little above, in perspective) and your own saved cameras. Type a name (or leave it empty for
+"View 1", "View 2" ...) and click **Save View** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Numpad 0</kbd>); saving under
+a name that exists replaces it. Click a name to go back to that view, or press <kbd>Numpad 0</kbd> for the one used
+last; **x** forgets it. The **...** button beside it (or a right-click on its name) lets you **Rename** it, **Set to
+the current view** (move it to where the camera is now) or **Delete** it. Saved views keep the camera's direction, distance, lens and orthographic setting, and
+are kept in the project.
 
-Click a name to go back to that view, or press <kbd>Numpad 0</kbd> for the one used last; **x** forgets it. Saved
-views are kept in the project.
+The keys <kbd>1</kbd> to <kbd>9</kbd> go to the first to ninth saved view (the number shows before its name) where
+the keyboard style leaves those keys free: the Classic sculpting keys (1-8; 9 is Quick save) and the Blender keys
+(1-9, unless Emulate Numpad turns the number row into the numpad). On the SculptForge keys the digits pick brushes, so
+the views have no key until you bind one in **Edit > Preferences > Input**.
+
+## Silhouette view
+
+**View > Silhouette view** opens a small window with the model as a flat dark outline on a light ground: the quickest
+way to check that a form reads at a glance. It follows the view as you orbit; pick a saved view in its drop-down to
+keep checking against one fixed angle while you work from another. **Flip** mirrors it left to right (fresh eyes on the
+form and symmetry), **Invert** shows a light outline on dark. It is a window you can move and resize anywhere over the
+canvas (drag its title or the picture), close it with the **x** in its corner, and bind it to a key or put it on a
+shelf like any command (`silhouette` in the console). It costs nothing while closed. Open, it redraws only when the
+view's direction or lens, the model or its size change, not on a pan or zoom, and not while you stroke or drag the
+model (it catches up when you let go).
+
+## Lens
+
+The perspective view's lens is shown in millimetres, as on a full-frame camera (a 24 mm tall frame), with the field of
+view in degrees beside it: **View > Views > Lens**, or **Sculpt > Draw & Tablet > Camera**. 15 to 300 mm; short lenses (15-35 mm)
+exaggerate perspective, long ones (85-300 mm) flatten it, which helps judge proportions. The presets are 24, 35, 50, 85
+and 135 mm; Ctrl+click the slider to type a value, or `lens mm=50` in the console. The lens is saved with the project
+and with each saved view. Orthographic views don't use it.
 
 ## Split view
 

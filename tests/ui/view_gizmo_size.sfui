@@ -4,7 +4,7 @@ run ui_look look=classic layout=classic        # written for the Classic look an
 run new_sphere subdivisions=4
 key f
 expect_value axis_gizmo_length == 34
-expect_value view_figure == 0
+expect_value view_figure == 1                  # a new profile shows the figure
 
 # Gizmo size: Small and Large; a click on an end still snaps at either size.
 click "Draw##palette.draw"
@@ -25,10 +25,9 @@ axis_click +z
 expect_value camera_yaw == 0
 expect_value camera_pitch == 0
 
-# View Figure on: turn the view a little off the right side, then a click on the figure looks from the right.
+# View Figure (on by default): turn the view a little off the right side, then a click on the figure looks from the right.
 click "Draw##palette.draw"
 click "Medium##view.gizmo_medium"
-click "View Figure##draw.view_figure"
 expect_value view_figure == 1
 key escape
 key numpad6

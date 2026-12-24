@@ -3,6 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- i18n-head:start -->
+  <link rel="alternate" hreflang="en" href="https://sculptforge.app/vote.html">
+  <link rel="alternate" hreflang="de" href="https://sculptforge.app/de/vote.html">
+  <link rel="alternate" hreflang="es" href="https://sculptforge.app/es/vote.html">
+  <link rel="alternate" hreflang="fr" href="https://sculptforge.app/fr/vote.html">
+  <link rel="alternate" hreflang="it" href="https://sculptforge.app/it/vote.html">
+  <link rel="alternate" hreflang="pt-BR" href="https://sculptforge.app/pt-BR/vote.html">
+  <link rel="alternate" hreflang="ja" href="https://sculptforge.app/ja/vote.html">
+  <link rel="alternate" hreflang="ko" href="https://sculptforge.app/ko/vote.html">
+  <link rel="alternate" hreflang="ru" href="https://sculptforge.app/ru/vote.html">
+  <link rel="alternate" hreflang="zh-Hans" href="https://sculptforge.app/zh-Hans/vote.html">
+  <link rel="alternate" hreflang="zh-Hant" href="https://sculptforge.app/zh-Hant/vote.html">
+  <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/vote.html">
+  <link rel="stylesheet" href="i18n.css?v=3">
+  <script>
+  (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
+  window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
+  d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
+  d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
+  try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
+  if(h.dataset.root)return;
+  var pick=localStorage.getItem("sf-lang"),n=navigator.languages||[navigator.language],i,c,p;
+  for(i=0;!pick&&i<n.length;i++){c=String(n[i]).toLowerCase();p=c.split("-")[0];
+  if(p==="zh")pick=c.indexOf("hans")<0&&/hant|-tw|-hk|-mo/.test(c)?"zh-Hant":"zh-Hans";else if(p==="pt")pick="pt-BR";else if(p==="en"||L.indexOf(p)>=0)pick=p}
+  if(L.indexOf(pick)<0)return;
+  sessionStorage.setItem("sf-ref",d.referrer);location.replace(pick+"/vote.html"+location.search+location.hash)}catch(x){}})();
+  </script>
+  <!-- i18n-head:end -->
   <title>Feature vote - SculptForge</title>
   <meta name="description" content="Every feature idea members can vote on, with live member vote counts. Members pick what SculptForge builds next.">
   <meta name="theme-color" content="#111114">
@@ -13,7 +43,7 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="SculptForge feature vote">
   <meta property="og:description" content="Every feature idea members can vote on, with live member vote counts. Members pick what SculptForge builds next.">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:url" content="https://sculptforge.app/vote.html">
   <link rel="canonical" href="https://sculptforge.app/vote.html">
   <meta name="twitter:card" content="summary_large_image">
@@ -34,6 +64,7 @@
     .idea { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 14px 16px;
             background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); scroll-margin-top: 80px; }
     .idea:target { border-color: var(--accent); }
+    .idea:has(span:target) { border-color: var(--accent); }
     .idea-main { min-width: 0; }
     .idea h3 { margin: 0 0 4px; font-size: 1.05rem; }
     .idea h3 a { color: var(--text); }
@@ -64,10 +95,12 @@
         <a href="tutorials.html">Tutorials</a>
         <a href="studios.html">For studios</a>
         <a href="why.html">About</a>
+        <a href="community.html">Get involved</a>
         <a href="labs/index.html">Labs</a>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=nav" rel="noopener">Shop</a>
         <span class="nav-social"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></span>
-        <a class="nav-support" href="support.html">Support</a>
+        <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="Language" aria-label="Language: English"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">English</span><span class="lang-code">EN</span></summary><ul><li><a href="vote.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a></li><li><a href="de/vote.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="es/vote.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="fr/vote.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="it/vote.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="pt-BR/vote.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="ja/vote.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="ko/vote.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="ru/vote.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="zh-Hans/vote.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li><li><a href="zh-Hant/vote.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
+        <!-- i18n-switch:end --><a class="nav-support" href="support.html">Support</a>
         <a class="nav-dl" href="index.html#download">Download</a>
         <button class="nav-toggle" type="button" aria-controls="site-menu" aria-expanded="false" aria-label="Menu"><span></span><span></span><span></span></button>
       </nav>
@@ -80,7 +113,7 @@
       <p class="eyebrow">Membership</p>
       <h1>Feature vote</h1>
       <p class="lede">This month's vote closes <strong>December 31</strong>. Members pick what gets built next.</p>
-      <p class="founding">Founding Members: <strong data-founding-taken>26</strong> of <span data-founding-limit>100</span></p>
+      <p class="founding">Founding Members: <strong data-founding-taken>29</strong> of <span data-founding-limit>100</span></p>
       <p class="fine">Members vote with a 👍 in Discord; the counts below are member votes only and update hourly. Bugs are not voted on: they are always fixed first. <a href="support.html">Become a member</a> · <a href="queue.html">Feature queue</a></p>
     </div></section>
     <section class="section alt"><div class="wrap">
@@ -120,7 +153,7 @@
       <ul class="ideas">
         <li class="idea" id="vote-gizmo-free-move-handles"><div class="idea-main"><h3><a href="#vote-gizmo-free-move-handles">Gizmo free-move handles</a> </h3><p>Four small handles on the Gizmo (All) to drag a Part in any direction on screen, not only along an axis, without losing symmetry.</p><p class="fine">Where: Gizmo panel</p></div><div class="idea-side"><span class="count" title="1 member vote">👍 1</span><a class="vote-btn" href="support.html" aria-label="Members vote on Gizmo free-move handles: become a member">🔒 Members vote</a></div></li>
         <li class="idea" id="vote-primitive-blockout-kit"><div class="idea-main"><h3><a href="#vote-primitive-blockout-kit">Primitive blockout kit</a> </h3><p>Cylinder, capsule, cone and torus, click to place, then merge.</p><p class="fine">Where: Create menu</p></div><div class="idea-side"><span class="count" title="0 member votes">👍 0</span><a class="vote-btn" href="support.html" aria-label="Members vote on Primitive blockout kit: become a member">🔒 Members vote</a></div></li>
-        <li class="idea" id="vote-pose-with-a-simple-rig"><div class="idea-main"><h3><a href="#vote-pose-with-a-simple-rig">Pose with a simple rig</a> </h3><p>Pose a Part with a quick skeleton, then bake the pose into the mesh.</p><p class="fine">Where: Parts panel</p></div><div class="idea-side"><span class="count" title="0 member votes">👍 0</span><a class="vote-btn" href="support.html" aria-label="Members vote on Pose with a simple rig: become a member">🔒 Members vote</a></div></li>
+        <li class="idea" id="vote-pose-by-dragging-limbs"><div class="idea-main"><span id="vote-pose-with-a-simple-rig"></span><h3><a href="#vote-pose-by-dragging-limbs">Pose by dragging limbs</a> </h3><p>Place a few joints, then drag a hand or foot to pose, with no masking first: joints bend smoothly, you can set how far each one turns, and the pose applies to every Part at full detail.</p><p class="fine">Where: Parts panel</p></div><div class="idea-side"><span class="count" title="0 member votes">👍 0</span><a class="vote-btn" href="support.html" aria-label="Members vote on Pose by dragging limbs: become a member">🔒 Members vote</a></div></li>
         <li class="idea" id="vote-node-based-sculpting"><div class="idea-main"><h3><a href="#vote-node-based-sculpting">Node-based sculpting</a> </h3><p>Build a model as a chain of nodes (mesh, remesh, mask, sculpt, mirror, merge, export) instead of destructive edits, so any step can be changed later.</p><p class="fine">Where: New node graph view</p></div><div class="idea-side"><span class="count" title="0 member votes">👍 0</span><a class="vote-btn" href="support.html" aria-label="Members vote on Node-based sculpting: become a member">🔒 Members vote</a></div></li>
       </ul>
       <h2 id="area-paint-materials">🎨 Paint &amp; Materials</h2>
@@ -130,9 +163,9 @@
       </ul>
       <h2 id="area-view-camera">👁️ View &amp; Camera</h2>
       <ul class="ideas">
-        <li class="idea" id="vote-silhouette-view"><div class="idea-main"><h3><a href="#vote-silhouette-view">Silhouette view</a> <span class="badge building">In progress</span></h3><p>A small window with a flat black outline of the model, with saved camera angles and lens in mm, to judge the shape.</p><p class="fine">Where: View menu</p></div><div class="idea-side"><span class="count" title="1 member vote">👍 1</span><a class="vote-btn" href="support.html" aria-label="Members vote on Silhouette view: become a member">🔒 Members vote</a></div></li>
         <li class="idea" id="vote-frozen-multi-angle-view"><div class="idea-main"><h3><a href="#vote-frozen-multi-angle-view">Frozen multi-angle view</a> </h3><p>Stamp the current view onto the canvas as a flat picture to turn the model against.</p><p class="fine">Where: View menu</p></div><div class="idea-side"><span class="count" title="0 member votes">👍 0</span><a class="vote-btn" href="support.html" aria-label="Members vote on Frozen multi-angle view: become a member">🔒 Members vote</a></div></li>
         <li class="idea" id="vote-turntable-video-export"><div class="idea-main"><h3><a href="#vote-turntable-video-export">Turntable video export</a> </h3><p>Render a turntable of your sculpt to a video file in one click.</p><p class="fine">Where: File &gt; Export</p></div><div class="idea-side"><span class="count" title="0 member votes">👍 0</span><a class="vote-btn" href="support.html" aria-label="Members vote on Turntable video export: become a member">🔒 Members vote</a></div></li>
+        <li class="idea" id="vote-silhouette-view"><div class="idea-main"><h3><a href="#vote-silhouette-view">Silhouette view</a> <span class="badge building">In progress</span></h3><p>A small window with a flat black outline of the model, with saved camera angles and lens in mm, to judge the shape.</p><p class="fine">Where: View menu</p></div><div class="idea-side"><span class="count" title="0 member votes">👍 0</span><a class="vote-btn" href="support.html" aria-label="Members vote on Silhouette view: become a member">🔒 Members vote</a></div></li>
         <li class="idea" id="vote-mouse-orbit-speed-and-smoothing"><div class="idea-main"><h3><a href="#vote-mouse-orbit-speed-and-smoothing">Mouse orbit speed and smoothing</a> <span class="badge building">In progress</span></h3><p>A setting for how fast the mouse turns the view, with optional smoothing, so rotating with the middle button (for example in Blender style) feels slower and calmer.</p><p class="fine">Where: Preferences &gt; Input</p></div><div class="idea-side"><span class="count" title="0 member votes">👍 0</span><a class="vote-btn" href="support.html" aria-label="Members vote on Mouse orbit speed and smoothing: become a member">🔒 Members vote</a></div></li>
       </ul>
       <h2 id="area-interface">⌨️ Interface</h2>
@@ -178,6 +211,7 @@
         <a href="brushes.html">Community brushes</a>
         <a href="benchmarks/">Benchmarks: 15M and 33M</a>
         <a href="press.html">Press kit</a>
+        <a href="community.html">Get involved</a>
         <a href="support.html">Membership</a>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=footer" rel="noopener">Shop</a>
         <a href="supporters.html">Members</a>
@@ -188,7 +222,8 @@
         <a href="https://discord.gg/gWrYkEmQhH">Community Discord</a>
         <div class="social" role="group" aria-label="Follow SculptForge"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></div>
       </div>
-      <p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners. The site uses no cookies. Visits are counted anonymously with <a href="https://www.goatcounter.com/">GoatCounter</a>.</p>
+      <!-- i18n-footer:start --><nav class="lang-row" aria-label="Language" translate="no"><a href="vote.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a><a href="de/vote.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="es/vote.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="fr/vote.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="it/vote.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="pt-BR/vote.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="ja/vote.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="ko/vote.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="ru/vote.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="zh-Hans/vote.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="zh-Hant/vote.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
+      <!-- i18n-footer:end --><p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners. The site uses no cookies. Visits are counted anonymously with <a href="https://www.goatcounter.com/">GoatCounter</a>.</p>
     </div>
   </footer>
   <script>
@@ -196,7 +231,7 @@
     (() => {
       const t = document.querySelector('[data-founding-taken]'), l = document.querySelector('[data-founding-limit]');
       if (!t || !l) return;
-      fetch('members-live.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((f) => {
+      fetch((document.documentElement.dataset.root || '') + 'members-live.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((f) => {
         if (!Number.isFinite(f.limit) || !Number.isFinite(f.taken)) return;
         t.textContent = Math.round(f.taken); l.textContent = Math.round(f.limit);
       }).catch(() => {});

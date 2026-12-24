@@ -142,6 +142,96 @@ TEST(insert_primitive_mask_option_masks_only_the_new_piece) {
     CHECK(doc.mesh.vertexCount() - sphereVerts > 2); // (both pieces)
 }
 
+TEST(insert_primitive_mask_original_masks_the_model_and_leaves_the_piece_free) {
+    // A member request: the opposite choice. The model that was there is masked, the new piece (and its mirrored copy) is not, so
+    // it can be sculpted, split or given a face group at once. One undo takes the piece and the mask away.
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    const size_t sphereVerts = doc.mesh.vertexCount();
+    Args at = {{"type", std::string("cylinder")}, {"x", 1.0}, {"y", 0.0}, {"z", 0.0},
+               {"nx", 1.0}, {"ny", 0.0}, {"nz", 0.0}, {"size", 0.3}, {"mask_original", true}};
+    CHECK(reg.execute(doc, "insert_primitive", at).ok);
+    CHECK(doc.mesh.vertexCount() > sphereVerts);
+    CHECK(doc.mesh.mask.size() == doc.mesh.vertexCount());
+    size_t maskedOriginal = 0, freePiece = 0;
+    for (size_t v = 0; v < doc.mesh.vertexCount(); ++v) {
+        if (v < sphereVerts) maskedOriginal += doc.mesh.mask[v] == 1.0f;
+        else freePiece += doc.mesh.mask[v] == 0.0f;
+    }
+    CHECK(maskedOriginal == sphereVerts);
+    CHECK(freePiece == doc.mesh.vertexCount() - sphereVerts);
+    CHECK(reg.execute(doc, "undo", {}).ok);
+    CHECK(doc.mesh.vertexCount() == sphereVerts);
+    CHECK(!doc.mesh.hasMask());
+
+    // A mask the model had is replaced by a full one, and undo brings it back; a mirrored copy is free too.
+    doc.mesh.mask.assign(sphereVerts, 0.0f);
+    doc.mesh.mask[3] = 0.25f;
+    at["symmetry"] = std::string("x");
+    CHECK(reg.execute(doc, "insert_primitive", at).ok);
+    size_t pieceFree = 0, originalMasked = 0;
+    for (size_t v = 0; v < doc.mesh.vertexCount(); ++v) {
+        if (v < sphereVerts) originalMasked += doc.mesh.mask[v] == 1.0f;
+        else pieceFree += doc.mesh.mask[v] == 0.0f;
+    }
+    CHECK(originalMasked == sphereVerts);
+    CHECK(doc.mesh.vertexCount() - sphereVerts > 2 && pieceFree == doc.mesh.vertexCount() - sphereVerts);
+    CHECK(reg.execute(doc, "undo", {}).ok);
+    CHECK(doc.mesh.mask.size() == sphereVerts && doc.mesh.mask[3] == 0.25f);
+
+    // The two masks together say nothing sensible: refused, nothing changes.
+    at["mask"] = true;
+    CHECK(!reg.execute(doc, "insert_primitive", at).ok);
+    CHECK(doc.mesh.vertexCount() == sphereVerts);
+
+    // insert_mesh takes it too (a Part's copy).
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    doc.mesh.mask.assign(doc.mesh.vertexCount(), 1.0f); // (the source Part's own mask must not carry into the free piece)
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    Args copy = {{"part", doc.parts[1].name}, {"x", 1.0}, {"y", 0.0}, {"z", 0.0}, {"nx", 1.0}, {"ny", 0.0}, {"nz", 0.0},
+                 {"size", 0.3}, {"mask_original", true}};
+    CHECK(reg.execute(doc, "insert_mesh", copy).ok);
+    size_t masked = 0;
+    for (size_t v = 0; v < doc.mesh.vertexCount(); ++v) masked += doc.mesh.mask[v] == 1.0f;
+    CHECK(masked == sphereVerts);
+}
+
+TEST(insert_primitive_mask_original_leaves_a_levelled_part_alone) {
+    // A Part with subdivision levels takes the piece as a Part of its own: no mask changes anywhere.
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    CHECK(reg.execute(doc, "subdiv_divide", {}).ok);
+    const size_t parts = doc.partCount();
+    CommandResult r = reg.execute(doc, "insert_primitive", {{"type", std::string("cube")}, {"x", 1.0}, {"y", 0.0}, {"z", 0.0},
+                                                             {"nx", 1.0}, {"ny", 0.0}, {"nz", 0.0}, {"size", 0.3}, {"mask_original", true}});
+    CHECK(r.ok);
+    CHECK(size_t(doc.partCount()) == parts + 1);
+    CHECK(!doc.partMesh(0).hasMask());
+    CHECK(!r.placedCentre.has_value()); // (the piece is not in the active Part: nothing for the Gizmo to centre on)
+}
+
+TEST(insert_primitive_reports_the_centre_of_the_piece_not_of_its_copies) {
+    // The app's Pivot on the inserted piece reads this: the middle of the first piece's box, where it was put, whatever symmetry added.
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    const size_t sphereVerts = doc.mesh.vertexCount();
+    Args at = {{"type", std::string("cube")}, {"x", 1.0}, {"y", 0.2}, {"z", 0.1}, {"nx", 1.0}, {"ny", 0.0}, {"nz", 0.0}, {"size", 0.3}};
+    CommandResult one = reg.execute(doc, "insert_primitive", at);
+    CHECK(one.ok && one.placedCentre.has_value());
+    AABB box;
+    for (size_t v = sphereVerts; v < doc.mesh.vertexCount(); ++v) box.expand(doc.mesh.positions[v]);
+    CHECK(glm::length(box.center() - *one.placedCentre) < 1e-4f);
+    CHECK(glm::length(*one.placedCentre - glm::vec3(1.0f, 0.2f, 0.1f)) < 0.01f); // (a primitive is centred on its point)
+    CHECK(reg.execute(doc, "undo", {}).ok);
+    at["symmetry"] = std::string("y");
+    CommandResult two = reg.execute(doc, "insert_primitive", at);
+    CHECK(two.ok && two.placedCentre.has_value());
+    CHECK(glm::length(*two.placedCentre - *one.placedCentre) < 1e-4f); // not the pair's middle
+}
+
 // insert_mesh (#34): your own mesh, placed like a primitive.
 namespace {
 size_t groupTriangles(const Mesh& m, uint32_t g) {

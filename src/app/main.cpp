@@ -34,6 +34,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -44,6 +45,7 @@
 #include <vector>
 #ifndef _WIN32
 #include <unistd.h> // execv (--cli)
+#include <csignal>  // kill (--crash-test kill)
 
 #ifndef SCULPTFORGE_VERSION
 #define SCULPTFORGE_VERSION "unknown" // (the build sets it: CMakeLists.txt)
@@ -150,7 +152,7 @@ void usage() {
         "  --benchmark-vsync        Keep vertical sync on (default off: frame times are not capped)\n"
         "  --benchmark-seconds S    Length of each scripted stroke (default 6)\n"
         "  --log-dir DIR            Write sculptforge.log to DIR instead of the user data folder\n"
-        "  --crash-test KIND        Crash on purpose (segv, abort or throw) to test the crash note in the log");
+        "  --crash-test KIND        Crash on purpose (segv, abort, throw, exit, stall or kill) to test the crash note in the log");
 }
 
 // UI tests must never read or change the user's real settings, recent files or
@@ -221,7 +223,19 @@ int finishIsolated(int code) {
     sf::crashlog::quietSystemCrashDialog();
     sf::crashlog::action("crash_test " + kind);
     if (kind == "abort") std::abort();
+    if (kind == "exit") std::exit(3); // a library quitting on its own: the log says it left through exit()
+    if (kind == "stall") { // the frame loop stops turning (SF_STALL_SECONDS=1): the log says STALL, with the main thread's stack
+        sf::crashlog::beat();
+        std::this_thread::sleep_for(std::chrono::milliseconds(3500));
+        std::abort();
+    }
     if (kind == "throw") throw std::runtime_error("crash test");
+#ifndef _WIN32
+    if (kind == "kill") { // a plain kill, as another process sends one (si_code 0)
+        ::kill(::getpid(), SIGABRT);
+        std::this_thread::sleep_for(std::chrono::seconds(2)); // (another thread may take the signal)
+    }
+#endif
     volatile int* nowhere = nullptr;
     *nowhere = 1;
     std::abort();
@@ -242,7 +256,17 @@ static int portableSelfTest(const char* value) {
     if (value && *value) std::ofstream(file, std::ios::binary | std::ios::trunc) << value;
     std::ifstream in(file, std::ios::binary);
     const std::string kept((std::istreambuf_iterator<char>(in)), {});
-    std::printf("portable=%d\nread-only=%d\ndata=%s\nvalue=%s\n", loc.portable ? 1 : 0, loc.readOnly ? 1 : 0, dir.c_str(), kept.c_str());
+    char report[2048];
+    std::snprintf(report, sizeof report, "portable=%d\nread-only=%d\ndata=%s\nvalue=%s\n", loc.portable ? 1 : 0, loc.readOnly ? 1 : 0, dir.c_str(),
+                  kept.c_str());
+    // SF_SELFTEST_OUT names a file for the same report: the Windows program has no console (GUI subsystem), and a test
+    // that read its stdout through two process launches saw it empty now and then (retro 104).
+    if (const char* out = std::getenv("SF_SELFTEST_OUT"); out && *out) {
+        std::ofstream f(std::filesystem::path(std::u8string(out, out + std::strlen(out))), std::ios::binary | std::ios::trunc);
+        f << report;
+    }
+    std::fputs(report, stdout);
+    std::fflush(stdout);
     return 0;
 }
 
@@ -434,6 +458,15 @@ static int runMain(int argc, char** argv) {
                                                            SCULPTFORGE_VERSION);
             !why.empty() && why != "none")
             std::fprintf(stderr, "ui-test: '# prefs:' %s\n", why.c_str());
+        // What's New shows a fixed release's cards in every UI test, so a new release's notes can't break one (0.16.20's stage).
+        // A script names another with "env SF_WHATS_NEW_VERSION 0.13.8", or this build's own with "current" (whats_new_fresh.sfui).
+        if (!std::getenv("SF_WHATS_NEW_VERSION")) {
+#if defined(_WIN32)
+            _putenv_s("SF_WHATS_NEW_VERSION", "0.12.0");
+#else
+            setenv("SF_WHATS_NEW_VERSION", "0.12.0", 1);
+#endif
+        }
     }
     // The floor tier's threads before a scene below is written on the pool (the first standard-1b run of an install
     // wrote its asset on every core, and then sculpted on all 12 of the PC's threads: 2x the later runs, on 4).
@@ -492,6 +525,7 @@ static int runMain(int argc, char** argv) {
     // The saved thread count before the App exists: its Document builds the built-in stamps on the shared pool, which
     // takes its size at first use (#184: a count set after that stayed at 16 on a 48-thread machine).
     if (sf::App::usesProfileThreads(options)) sf::applyCachedThreadCount();
+    options.throwawayProfile = !g_isolatedDir.empty();
     auto app = std::make_unique<sf::App>();
     if (!app->init(options)) {
         // A double-clicked app that can't start says why (#109: on a laptop it just vanished, not even in the
@@ -517,7 +551,7 @@ static int runMain(int argc, char** argv) {
     const auto runEnd = std::chrono::steady_clock::now();
     // Quitting always ends the process, even if a driver or thread stalls the teardown or the exit (core/ExitWatchdog.h).
     // --ui-serve runs the next script in this process: never there.
-    if (!g_uiServe) sf::armExitWatchdog(15000, code);
+    if (!g_uiServe) sf::armExitWatchdog(app->solverStuck() ? 3000 : 15000, code); // (a dab that never ends holds the teardown)
     app->shutdown();
     const size_t stuck = app->networkWorkersLeft();
     app.reset();

@@ -6,8 +6,11 @@
 // and that the UI fonts can draw.
 #include "TestHarness.h"
 
+#include "ai/EeveeLighting.h"
+
 #include "app/I18n.h"
 #include "app/NavBindings.h"
+#include "core/LitMaterial.h"
 #include "core/Parts.h"
 
 #include <cstdint>
@@ -514,6 +517,26 @@ TEST(i18n_builtin_insert_sets_translated) {
     }
 }
 
+TEST(i18n_eevee_lighting_labels_are_translated) {
+    // The Render window's lighting options show these through tr() from tables (ai/EeveeLighting.h), not as literals at the
+    // call, so tools/i18n/coverage.py cannot see them. AgX is a name and stays as it is.
+    std::set<std::string> texts{"Light", "Lights", "World"};
+    int count = 0;
+    const char* const* worlds = sf::renderbridge::blender::eeveeWorldTypes(count);
+    for (int i = 0; i < count; ++i)
+        if (std::string(worlds[i]) != "hdri") texts.insert(sf::renderbridge::blender::eeveeWorldLabel(worlds[i])); // (HDRI: a name)
+    const char* const* views = sf::renderbridge::blender::eeveeViewTransforms(count);
+    for (int i = 0; i < count; ++i)
+        if (std::string(views[i]) != "agx") texts.insert(sf::renderbridge::blender::eeveeViewTransformLabel(views[i]));
+    for (const char* kind : {"area", "sun", "point"}) texts.insert(sf::renderbridge::blender::eeveeKindLabel(kind));
+    for (const Language language : {Language::Spanish, Language::TraditionalChinese, Language::SimplifiedChinese, Language::Japanese,
+                                    Language::Italian, Language::BrazilianPortuguese, Language::French, Language::German, Language::Russian, Language::Korean})
+        for (const std::string& t : texts) {
+            if (!i18n::lookup(language, t)) std::printf("  %s has no translation of \"%s\"\n", languageCode(language), t.c_str());
+            CHECK(i18n::lookup(language, t) != nullptr);
+        }
+}
+
 TEST(i18n_nav_gesture_names_are_translated) {
     // Preferences > Navigation's warning names what a gesture already does (navStyleGesture, NavBindings.h) and the panel
     // runs it through tr(): those texts are not literals at the call, so tools/i18n/coverage.py cannot see them. Every one
@@ -541,4 +564,12 @@ TEST(i18n_nav_gesture_names_are_translated) {
             for (const char* key : {"Ctrl", "Shift", "Alt"})
                 CHECK((keys.find(key) != std::string::npos) == (std::string(tr).find(key) != std::string::npos));
         }
+}
+
+// The material families are headings, handed to tr() at run time: the coverage script does not see them.
+TEST(i18n_material_families_translated) {
+    for (int lang = int(Language::English) + 1; lang < kLanguageCount; ++lang) {
+        LanguageScope scope{Language(lang)};
+        for (const std::string& family : litMaterialFamilies()) CHECK(std::string(tr(family.c_str())) != family);
+    }
 }

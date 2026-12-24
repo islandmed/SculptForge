@@ -67,6 +67,7 @@
 #include "core/Drape.h"
 #include "core/Sculptable.h"
 #include "core/Splats.h"
+#include "core/GnmHead.h"
 #include "core/StarterMeshes.h"
 #include "core/TextureTransfer.h"
 #include "core/Timeline.h"
@@ -354,7 +355,7 @@ CommandRegistry::CommandRegistry() {
          "Voxel remesh (like Voxel Remesh): rebuild the sculpt as an even surface, merging overlapping "
          "parts and fixing broken scans or generated models. Gaps under about a voxel close; wider gaps stay open, so run close_holes first (solidify for a flat shell). Sculpt layers are baked in. A painted texture is "
          "kept (new Auto UVs, colour projected from the old surface) unless keep_texture=false. Reports progress and can be cancelled (the scene stays as it was).",
-         {{"resolution", T::Number, "Voxels across the longest side (32-4096). Default 200; higher keeps more detail. "
+         {{"resolution", T::Number, "Voxels across the longest side (4-4096). Default 200; higher keeps more detail. "
                                   "Above 512 it can make tens of millions of triangles; it stops with a message when "
                                   "it would not fit in the free memory.", false},
           {"keep_texture", T::Bool, "Keep a painted texture: Auto UV the result and project the texture onto it. "
@@ -928,6 +929,7 @@ CommandRegistry::CommandRegistry() {
                  // Its alpha for this stroke only: the user's own comes back after.
                  BrushAlpha alpha;
                  if (*detail->alpha) BrushAlpha::builtin(detail->alpha, alpha);
+                 BrushAlpha::finishCreature(alpha, true);
                  std::swap(doc.brushAlpha, alpha);
                  const int dabs = strokePath(doc, nullptr, detail->type, st, err);
                  std::swap(doc.brushAlpha, alpha);
@@ -1099,6 +1101,7 @@ CommandRegistry::CommandRegistry() {
     registerGarmentDrapeCommands(*this); // garment_place, garment_drape (core/GarmentDrape.cpp)
     registerFaceCommands(*this); // face_shapes_generate, face_weights, ... (core/FaceCommands.cpp)
     registerStarterMeshCommands(*this); // new_starter_mesh (core/StarterMeshes.h)
+    registerGnmHeadCommands(*this);     // new_parametric_head, parametric_head_shape, parametric_head_from_landmarks
     registerPackCommands(*this);    // pack_install, pack_list, pack_remove, ... (core/Pack.h)
     registerPluginCommands(*this);  // plugin_list, plugin_run, plugin_enable (core/Plugin.h)
     registerMacroCommands(*this);   // macro_run, macro_list, macro_check (core/Macro.h)

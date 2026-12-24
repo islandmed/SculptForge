@@ -1,0 +1,12 @@
+# Store build that sells the app itself (SCULPTFORGE_STORE_OWN): a plan the store still lists doesn't open it, restored or not
+# (yearly members have their member code; monthly ones try or buy the app). Billing builds only (CMakeLists.txt).
+env SF_STORE_FAKE_GATE 1
+env SF_STORE_FAKE_MEMBER 1
+run new_sphere subdivisions=3
+wait 1.2
+expect_value store_gate == 1
+expect_value store_member == 0
+touch_tap "Restore purchases##store.restore"
+wait 1.2
+expect_value store_gate == 1
+expect_text No purchases found.

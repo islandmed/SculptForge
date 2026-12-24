@@ -108,7 +108,7 @@ struct RenderSettings {
     glm::vec3 gradientEdge{0.106f, 0.106f, 0.114f};
     // Micro-displacement levels (render/MicroRenderer.h): the most triangles a frame draws for them (their level
     // of detail drops to fit; a hardware profile may set it), and the micro edge length to aim for on screen.
-    size_t renderTriangleBudget = 0; // 0 = TierConfig::activeTriangleBudget (core/TierConfig.h)
+    size_t renderTriangleBudget = 0; // 0 = the view budget (render/Clusters.h viewTriangleBudget)
     float microTargetPx = 2.0f;
     // Viewport shading: Lit Sphere (the lit sphere or studio lights above) or PBR, which shades the material channels
     // (core/TextureChannels.h) with image-based lighting from an environment (core/EnvironmentMath.h): GGX
@@ -198,11 +198,16 @@ struct SceneMesh {
     bool wireframe = false; // keep the wireframe's edges on the GPU (built on first need; draw() falls back to
                             // outlining the triangles, quad diagonals included, until they are)
     bool flat = false;      // flat shading: each triangle shows its own face normal (faceted)
+    // The Lit Sphere it is shaded with: kLitSphereScene = the view's (RenderSettings::litsphere), else its own (a Part's
+    // material, Document::partLitSphere): -1 Studio or a Lit Sphere index.
+    int litsphere = kLitSphereScene;
     bool pbr = false;       // the view shades PBR: upload the texture's material channels and their tangents
     bool hideMicro = false; // draw the base surface, not the micro level on it (RenderSettings::showMicro)
     const MeshOverlay* overlay = nullptr; // the UV Editor's view of the active mesh (must outlive the frame)
     glm::mat4 model{1.0f}; // where the mesh is in the scene (Part::transform)
     PartGlass glass;       // the Part's glass look: drawn after the opaque Parts, farthest first (Part::glass)
+    float ghost = 0.0f;    // > 0: drawn see-through at this opacity over the opaque Parts, its nearest surface only (a
+                           // Boolean cutter over the preview's result, app/BooleanPreview.cpp)
 };
 
 // Part of the target the 3D view is drawn into (framebuffer pixels, origin bottom-left); the rest is
@@ -441,10 +446,14 @@ public:
     // Coarse levels (tests): the clusters the last frame drew at a coarse level, and the edited clusters whose levels
     // are still to be updated (drawn in full until then).
     size_t coarseDrawnClusters() const { return lastCoarseClusters_; }
+    // The triangles a frame may draw before a mesh goes to its coarse levels (render/Clusters.h viewTriangleBudget).
+    size_t triangleBudget(const RenderSettings& settings) const;
     size_t coarsePendingClusters() const;
     // Dynamic topology patches (tests): the triangles of mesh slot `id`'s uploaded patches whose indices on the GPU
     // (read back) aren't the mesh's triangles now.
     size_t patchErrors(uint32_t id, const Mesh& mesh);
+    // GL errors the mesh uploads and draws found since the program started (UI tests expect none).
+    static size_t glErrorCount();
     // The Face group brush's partial group updates of mesh slot `id` (tests), and how many entries of its group buffer
     // (read back) differ from what a full upload of `mesh` now would hold: wrong chunk offsets show as wrong colours only.
     uint64_t groupUpdates(uint32_t id) const {
@@ -521,6 +530,15 @@ public:
     // framebuffer and viewport.
     bool renderPartThumbnail(uint32_t id, float yaw, float pitch, int size, const RenderSettings& settings,
                                 std::vector<uint8_t>& rgba, std::string& error);
+
+    // The Silhouette view: every visible Part as last synced (its GPU buffers; nothing uploaded) from `camera`
+    // into a `width` x `height` top-down RGBA8 image with a transparent background, so alpha is the coverage.
+    // False when nothing is drawn. Keeps the caller's framebuffer and viewport.
+    // Changes whenever what renderSilhouette would draw changes shape: the drawn Parts (and copies), their places and
+    // any vertex upload. Cheap: a hash of the draw list and the upload counters.
+    uint64_t shapeRevision() const;
+    bool renderSilhouette(const Camera& camera, int width, int height, const RenderSettings& settings,
+                          std::vector<uint8_t>& rgba, std::string& error);
 
 private:
     void drawFloorGrid(const Camera& camera, const glm::mat4& view, const glm::mat4& proj,
@@ -743,7 +761,6 @@ private:
     void uploadCoarsePoints(MeshSlot& s);
     void uploadCoarseAttributes(MeshSlot& s); // the cells' colours and mask (with the coarse VAO bound)
     void syncCoarseGroups(MeshSlot& s, const Mesh& mesh); // the cells' face groups, built or edited and sent
-    size_t triangleBudget(const RenderSettings& settings) const;
     // The ghost (setGhost), drawn on the slot ghostId_.
     GhostStroke ghost_;
     uint32_t ghostId_ = 0;
@@ -812,8 +829,9 @@ private:
     // where it is built (proxyClusters_).
     void cull(const MeshSlot& s, const CullView& view, bool proxy = false);
     // The coarse-level cull: every visible cluster in full (drawClusters_) if that fits `budget`, else at one level
-    // (coarseClusters_, coarseLevel_), the finest that fits.
-    void cullCoarse(const MeshSlot& s, const CullView& view, size_t budget);
+    // (coarseClusters_, coarseLevel_), the finest that fits; never a level a visible cluster lacks (render/Clusters.h
+    // coarsePickLevel): then in full, or with `proxy` as cull's motion proxy.
+    void cullCoarse(const MeshSlot& s, const CullView& view, size_t budget, bool proxy);
     std::vector<uint32_t> coarseClusters_;
     size_t lastCoarseClusters_ = 0;
     bool previewOnly_ = false, stillWanted_ = false, stroking_ = false;
@@ -821,7 +839,11 @@ private:
     double gpuMsPerTriangle_ = 0.0; // measured (moving average), 0 = not yet
     double triangleRateM_ = 0.0;    // calibrated, million triangles a second (0 = unknown)
     std::vector<uint8_t> coarseLevel_;
-    void drawSlot(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings);
+    // `litsphere`: the mesh's own (SceneMesh::litsphere), kLitSphereScene = settings.litsphere.
+    void drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings);
+    // The Lit Sphere a draw item is shaded with (its own or the view's), and the active Part's (the screen stroke's).
+    static int litsphereOf(int item, const RenderSettings& settings) { return item == kLitSphereScene ? settings.litsphere : item; }
+    int activeLitSphere_ = kLitSphereScene; // the active mesh's SceneMesh::litsphere, as of the last syncScene
     enum class DrawPart { Triangles, Lines, Proxy };
     void drawPatches(const MeshSlot& s, GLenum mode, DrawPart part, GLint primBaseLocation);
     void drawClusters(const MeshSlot& s, const std::vector<uint32_t>& clusters, GLenum mode, DrawPart part, GLint primBaseLocation);
@@ -867,7 +889,7 @@ private:
     static constexpr int kWide = kGhost;  // with kMicro: the per-slot tables are 2D textures (past the GPU's buffer-texture limit: TexelStore.h)
     static constexpr int kTiles = kPrim;  // with kMicro: Adaptive Detail tile pages (render/MicroTilePages.h; only while a Part has some)
     MeshProgram programs_[512];
-    void drawMicro(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings);
+    void drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings);
     std::string programError_;
     const MeshProgram* meshProgram(int features);
     bool vertexIdHasBase_ = true; // gl_VertexID includes the base vertex (checked at init; else per-cluster draws)
@@ -878,9 +900,11 @@ private:
         uint32_t id;
         bool active;
         bool flat;
+        int litsphere = kLitSphereScene; // SceneMesh::litsphere
         bool moved = false;      // drawn with `model` (a linked copy, #94)
         glm::mat4 model{1.0f};
         PartGlass glass;
+        float ghost = 0.0f;      // SceneMesh::ghost
         bool glassDraw = false;  // drawn this frame in the glass pass (set by draw(); drawItem skips it in the opaque ones)
     };
     // Glass (core/PartGlass.h): drawn after the opaque Parts and X-Ray, each Part farthest first as its back faces and
@@ -925,6 +949,13 @@ private:
     std::vector<uint32_t> visibleGroups_; // scratch for uploadFaces
     std::vector<glm::vec2> visibleUvs_;   // scratch for uploadFaces
     std::vector<GLuint> litsphereTextures_; // one per lit sphere (core/Lit Sphere.h): the built-ins, then custom ones
+    // The built-ins' pixels are drawn on a thread after start-up (~60 of them: too many to wait for) and uploaded on first
+    // use; one asked for before the thread got to it is drawn there and then.
+    struct LitSphereBake;
+    std::shared_ptr<LitSphereBake> litsphereBake_;
+    std::future<void> litsphereBakeJob_; // joins the thread when the Renderer goes
+    mutable std::vector<char> litsphereFilled_; // built-ins whose texture holds its pixels
+    void fillLitSphere(int index) const;
     std::vector<uint64_t> litsphereHashes_; // the custom lit sphere pixels each texture holds
     uint64_t litsphereRevision_ = 0;
     void syncLitSpheres(); // uploads custom lit spheres added or changed since the last call (syncScene and draw call it)

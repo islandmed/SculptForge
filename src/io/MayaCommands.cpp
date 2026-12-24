@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "io/MayaCommands.h"
 
+#include "core/Parts.h"
 #include "io/BridgeCommands.h"
 #include "io/FolderBridge.h"
 
@@ -10,8 +11,13 @@ namespace sf {
 size_t folderDropUnchanged(const Document& doc, std::vector<MeshObject>& objects) {
     return std::erase_if(objects, [&](const MeshObject& o) {
         for (int i = 0; i < doc.partCount(); ++i) {
-            const std::string& bridge = doc.checkedOut(i) ? doc.bridgeName : doc.parts[size_t(i)].data->bridgeName;
-            if (bridge == o.name) return folderMeshesMatch(doc.partMesh(i), o.mesh);
+            const Part& part = doc.parts[size_t(i)];
+            const std::string& bridge = doc.checkedOut(i) ? doc.bridgeName : part.data->bridgeName;
+            // (a linked copy goes by its Part name, a moved Part is sent placed: bridgeObjects)
+            if (doc.linkCount(i) > 1 ? part.name == o.name : bridge == o.name) {
+                if (part.moved()) return folderMeshesMatch(placedMesh(doc.partMesh(i), part.transform), o.mesh);
+                return folderMeshesMatch(doc.partMesh(i), o.mesh);
+            }
         }
         return false;
     });

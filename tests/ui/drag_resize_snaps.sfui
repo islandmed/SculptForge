@@ -1,0 +1,47 @@
+# A dragged side panel keeps the width it was let go at (tysoares on Discord: "the width snaps back"): the right tray stays between
+# Compact 240 and Full 480, dragged below Compact it folds; the left shelf's column stays where it was let go. Both survive a restart.
+run new_sphere subdivisions=3
+ui_scale 100 # (drags are in pixels: a fixed scale makes the widths the same at 1440 and 2880)
+wait_idle 30
+expect_value ui_scale == 100
+expect_value right_tray_open == 1
+# a width between the old steps stays
+drag_item "##rightdivider" -100 0
+wait_idle 10
+expect_value right_tray_width >= 380
+expect_value right_tray_width <= 460
+expect_value right_tray_drawn_w >= 380 # (drawn as wide as it was dragged)
+expect_value right_tray_drawn_w <= 460
+shot wide
+wait_idle 10
+expect_value right_tray_width >= 380 # (the next frames do not put it back)
+drag_item "##rightdivider" 40 0
+wait_idle 10
+expect_value right_tray_width >= 340
+expect_value right_tray_width <= 420
+shot between
+restart
+wait_idle 30
+expect_value right_tray_width >= 340 # (and a restart keeps it)
+expect_value right_tray_width <= 420
+drag_item "##rightdivider" -400 0 # (past Full: the widest)
+wait_idle 10
+expect_value right_tray_width == 480
+drag_item "##rightdivider" 500 0 # (pulled in below Compact: it folds)
+wait_idle 10
+expect_value right_tray_open == 0
+# the left shelf's column
+drag_item "##edge.left" 30 0
+wait_idle 10
+expect_value left_shelf_stored >= 110
+expect_value left_shelf_stored <= 125
+restart
+wait_idle 30
+expect_value left_shelf_stored >= 110
+drag_item "##edge.left" 200 0
+wait_idle 10
+expect_value left_shelf_stored == 168
+drag_item "##edge.left" -300 0           # (past its fold point: the column folds, keeping its width for next time)
+wait_idle 10
+expect_value shelves_hidden == 2
+expect_value left_shelf_stored == 168

@@ -136,6 +136,11 @@ form, or to keep a neutral pose while you sculpt an expression.
 - **Store Morph Target** keeps the Part's shape as its morph target (storing again replaces it); **Delete Morph
   Target** removes it. Both are one undo step, and the target is saved in the project. It is the set called
   "Morph Target" in **Tool > Selection Sets**, so the **Morph** brush pulls toward it too.
+- **Switch** swaps the surface with the stored shape: the surface becomes the stored shape and the **Morph Target**
+  becomes the shape the surface was (positions only, the whole Part, one undo step; it needs the same mesh, and says why
+  it is greyed out when there is no target or the mesh changed). Store the original, sculpt heavy detail, press
+  Switch: the original is the surface again and the detailed version is the target, so the **Morph** brush brings it back
+  where you stroke. Press Switch again to flip back.
 - The **Morph** slider blends the surface from where it is (0) to the stored shape (1) while you drag; letting go is one
   undo step and the slider returns to 0, the new "current". The mask and hidden faces hold vertices back.
 - **Width**, **Height** and **Distance** set how much of the move happens along X, Y and Z (1 = all, 0 = that axis stays),

@@ -22,6 +22,8 @@ const next = await pair();
 const other = await pair();
 
 const base = { kid: 1, kind: token.KIND_GRANT, flags: token.FLAG_RENEWING, sub, installHash: installHash(INSTALL), iat: T, exp: T + 14 * DAY };
+const own = { kind: token.KIND_OWN, flags: 0 };
+const otherSub = new Uint8Array(16).fill(0x5a);
 const cases = [
     ["kGrant", "a renewing membership, 14 days", {}, current],
     ["kGrantNextKey", "the same under the next key (kid 2)", { kid: 2 }, next],
@@ -32,7 +34,7 @@ const cases = [
     ["kRevokedNewer", "a signed refusal after kGrant", { kind: token.KIND_REVOKED, flags: 0, iat: T + DAY, exp: T + DAY }, current],
     ["kRevokedOlder", "a signed refusal from before kGrant (a replay)", { kind: token.KIND_REVOKED, flags: 0, iat: T - DAY, exp: T - DAY }, current],
     ["kRevokedNoMember", "a newer refusal for an unknown code (no member id)", { kind: token.KIND_REVOKED, flags: 0, sub: new Uint8Array(16), iat: T + DAY, exp: T + DAY }, current],
-    ["kRevokedOtherMember", "a newer refusal carrying another member's id", { kind: token.KIND_REVOKED, flags: 0, sub: new Uint8Array(16).fill(0x5a), iat: T + DAY, exp: T + DAY }, current],
+    ["kRevokedOtherMember", "a newer refusal carrying another member's id", { kind: token.KIND_REVOKED, flags: 0, sub: otherSub, iat: T + DAY, exp: T + DAY }, current],
     ["kTooLong", "exp - iat one second over 14 days", { exp: T + 14 * DAY + 1 }, current],
     ["kExpBeforeIat", "exp before iat", { exp: T - 1 }, current],
     ["kUnknownKid", "key id 3, signed with the current key", { kid: 3 }, current],
@@ -40,7 +42,24 @@ const cases = [
     ["kVersion2", "version 2", { version: 2 }, current],
     ["kGrantOtherInstall", "bound to another install", { installHash: installHash(OTHER_INSTALL) }, current],
     ["kOtherKey", "signed by a key the app doesn't have", {}, other],
-    ["kUnknownKind", "kind 3", { kind: 3 }, current],
+    ["kUnknownKind", "kind 4", { kind: 4 }, current],
+    // "The app is theirs": kind 3 (not a member, 90 days) and the two grant flags.
+    ["kOwn", "not a member, the app is theirs", { ...own, iat: T, exp: T + 90 * DAY }, current],
+    ["kOwnNewer", "the same a day after kGrant (the membership ended)", { ...own, iat: T + DAY, exp: T + 91 * DAY }, current],
+    ["kOwnLater", "the same asked again 92 days on", { ...own, iat: T + 92 * DAY, exp: T + 182 * DAY }, current],
+    ["kOwnOlder", "the same from before kGrant (a replay)", { ...own, iat: T - DAY, exp: T + 89 * DAY }, current],
+    ["kOwnOtherMember", "a newer kind 3 carrying another member's id", { ...own, sub: otherSub, iat: T + DAY, exp: T + 91 * DAY }, current],
+    ["kOwnOtherInstall", "a kind 3 bound to another install", { ...own, installHash: installHash(OTHER_INSTALL), iat: T, exp: T + 90 * DAY }, current],
+    ["kOwnOtherKey", "a kind 3 signed by a key the app doesn't have", { ...own, iat: T, exp: T + 90 * DAY }, other],
+    ["kOwnTooLong", "kind 3 for 91 days", { ...own, iat: T, exp: T + 91 * DAY }, current],
+    ["kOwnNoEnd", "kind 3 without an end", { ...own, iat: T, exp: T }, current],
+    ["kOwnExpBeforeIat", "kind 3, exp before iat", { ...own, iat: T, exp: T - 1 }, current],
+    ["kGrantOwned", "a member whose app is also theirs (flag 8)", { flags: token.FLAG_RENEWING | token.FLAG_OWNED }, current],
+    ["kGrantOwnedCancelled", "the same, cancelled: the grant ends 5 days on", { flags: token.FLAG_OWNED, exp: T + 5 * DAY }, current],
+    ["kGrantUnchecked", "two days later, the count couldn't be read (flag 16)", { flags: token.FLAG_RENEWING | token.FLAG_OWN_UNCHECKED, iat: T + 2 * DAY, exp: T + 16 * DAY }, current],
+    ["kGrantNotOwned", "two days later, the payments were read: not theirs (flag 32)", { flags: token.FLAG_RENEWING | token.FLAG_NOT_OWNED, iat: T + 2 * DAY, exp: T + 16 * DAY }, current],
+    ["kGrantUncheckedOtherMember", "flag 16 for another member", { flags: token.FLAG_RENEWING | token.FLAG_OWN_UNCHECKED, sub: otherSub, iat: T + 2 * DAY, exp: T + 16 * DAY }, current],
+    ["kRevokedLast", "a signed refusal five days after kGrant", { kind: token.KIND_REVOKED, flags: 0, iat: T + 5 * DAY, exp: T + 5 * DAY }, current],
 ];
 
 const lines = [

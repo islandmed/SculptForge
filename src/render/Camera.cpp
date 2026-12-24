@@ -16,15 +16,23 @@ glm::quat Camera::orientation() const {
            glm::angleAxis(roll, glm::vec3(0, 0, 1));
 }
 
-glm::vec3 Camera::position() const { return target + orientation() * glm::vec3(0, 0, distance); }
+glm::vec3 Camera::rotate(const glm::vec3& v) const {
+    const glm::vec3 r = orientation() * v;
+    return mirrored ? glm::vec3(-r.x, r.y, r.z) : r;
+}
 
-glm::vec3 Camera::forward() const { return orientation() * glm::vec3(0, 0, -1); }
+glm::vec3 Camera::position() const { return target + rotate(glm::vec3(0, 0, distance)); }
+
+glm::vec3 Camera::forward() const { return rotate(glm::vec3(0, 0, -1)); }
 
 glm::mat4 Camera::view() const {
     // The inverse of translate(position) * rotate(orientation), written out (no general 4x4 inverse and its
     // rounding: at extreme zoom the view and the brush's rays, screenRay, agree to a fraction of a pixel).
     const glm::quat q = glm::normalize(orientation());
-    return glm::translate(glm::mat4_cast(glm::conjugate(q)), -position());
+    if (!mirrored) return glm::translate(glm::mat4_cast(glm::conjugate(q)), -position());
+    // Mirrored space: the proper view of the flipped point (flip local x first, then the ordinary view).
+    const glm::vec3 p = position();
+    return glm::translate(glm::mat4_cast(glm::conjugate(q)), -glm::vec3(-p.x, p.y, p.z)) * glm::scale(glm::mat4(1.0f), glm::vec3(-1.0f, 1.0f, 1.0f));
 }
 
 glm::mat4 Camera::projection() const {
@@ -228,14 +236,13 @@ void Camera::screenRay(float x, float y, float width, float height, glm::vec3& o
     const float nx = 2.0f * x / std::max(width, 1e-6f) - 1.0f - shift.x;
     const float ny = 1.0f - 2.0f * y / std::max(height, 1e-6f) - shift.y;
     const float t = std::tan(fovY * 0.5f);
-    const glm::quat q = orientation();
     if (!ortho) {
-        origin = position() + q * (glm::vec3(nx * t * aspect, ny * t, -1.0f) * nearPlane()); // on the near plane
-        dir = glm::normalize(q * glm::vec3(nx * t * aspect, ny * t, -1.0f));
+        origin = position() + rotate(glm::vec3(nx * t * aspect, ny * t, -1.0f) * nearPlane()); // on the near plane
+        dir = glm::normalize(rotate(glm::vec3(nx * t * aspect, ny * t, -1.0f)));
         return;
     }
     const float h = distance * t; // projection(): the depth range starts behind the eye
-    origin = position() + q * glm::vec3(nx * h * aspect, ny * h, farPlane());
+    origin = position() + rotate(glm::vec3(nx * h * aspect, ny * h, farPlane()));
     dir = forward();
 }
 
@@ -243,8 +250,11 @@ Camera Camera::inSpaceOf(const glm::mat4& place) const {
     if (place == glm::mat4(1.0f)) return *this;
     const float s = glm::length(glm::vec3(place[0]));
     if (!(s > 0.0f) || !std::isfinite(s)) return *this;
-    const glm::mat3 r = glm::mat3(place) / s;
+    // A reflection: split it as (a proper placement) * flip-x, and look through the proper one with `mirrored` set.
+    const bool reflects = glm::determinant(glm::mat3(place)) < 0.0f;
+    const glm::mat3 r = (reflects ? glm::mat3(place) * glm::mat3(glm::scale(glm::mat4(1.0f), glm::vec3(-1.0f, 1.0f, 1.0f))) : glm::mat3(place)) / s;
     Camera c = *this;
+    c.mirrored = reflects;
     c.target = glm::vec3(glm::inverse(place) * glm::vec4(target, 1.0f));
     c.distance = distance / s;
     c.setOrientation(glm::quat_cast(glm::transpose(r)) * orientation());

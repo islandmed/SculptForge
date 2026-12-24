@@ -9,7 +9,7 @@
 // - A device key: EC P-256 in the Android Keystore (never exportable). Each request is signed with it, so the service can
 //   tell this device from a copy of its install id (proof of possession); its public half goes with each request.
 // - Requests: POST https://<MEMBER_HOST>/v1/token {code, install_hash, app_version, device_key, device_name, ts, sig}, and
-//   /v1/devices/remove (the same + remove) when the membership has its 3 devices and the member signs one out. TLS through
+//   /v1/devices/remove (the same + remove) when the membership has its devices (2) and the member signs one out. TLS through
 //   the platform (system trust only, no cleartext: res/xml/member_network_security.xml), 10 s timeouts, no redirects, at
 //   most 4 KB read back. The install id itself never leaves the device, only its hash; the device name is Build.MODEL.
 // - This class never decides who is a member: it hands the answer's body to the app, which checks the signature.
@@ -154,7 +154,7 @@ public final class MemberSignin {
         });
     }
 
-    // The membership has its 3 devices: sign out the one with this id, then ask again with the pending code.
+    // The membership has all its devices: sign out the one with this id, then ask again with the pending code.
     public static void removeDevice(String id) {
         if (id == null || !id.matches("[0-9a-f]{12}")) return;
         synchronized (lock) {
@@ -202,7 +202,8 @@ public final class MemberSignin {
         long offset = clockOffsetS;
         int status = post("/v1/token", code, "token", null);
         if (status == 400 && Math.abs(clockOffsetS - offset) > 300) status = post("/v1/token", code, "token", null); // (clock learnt: once more)
-        if (status != 200 && status != 409) finish(status == 429 ? "limited" : "offline", "");
+        // (423: this member's code was used on too many new devices lately)
+        if (status != 200 && status != 409) finish(status == 429 ? "limited" : status == 423 ? "newdevices" : "offline", "");
     }
 
     // One signed request. /v1/token: finishes itself on 200 (the body) and 409 (the device list); every other case is left to

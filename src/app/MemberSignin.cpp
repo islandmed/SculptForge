@@ -194,8 +194,18 @@ void answer() { // (called with mu held)
     }
     const char* how = std::getenv("SF_SIGNIN_FAKE");
     const std::string h = how ? how : "grant";
-    net = h == "offline" ? "offline" : h == "full" && !removed ? "devices" : "ok";
-    body = net != "ok" ? "" : h == "refuse" ? member_token_fixtures::kRevokedNewer : member_token_fixtures::kGrant;
+    net = h == "offline" ? "offline" : h == "full" && !removed ? "devices" : h == "new_devices" ? "newdevices" : "ok";
+    using namespace member_token_fixtures; // own: the app is theirs, no membership (own_other: another member's such code)
+    body = net != "ok"        ? ""
+           : h == "refuse"      ? kRevokedNewer
+           : h == "own"         ? kOwn
+           : h == "own_other"   ? kOwnOtherMember
+           : h == "own_later"   ? kOwnLater // (asked again after 92 days)
+           : h == "own_newer"   ? kOwnNewer // (a day after grant)
+           : h == "grant_owned" ? kGrantOwned
+           : h == "grant_unchecked" ? kGrantUnchecked
+           : h == "grant_not_owned" ? kGrantNotOwned // (grant: a service that doesn't say)
+                                    : kGrant;
 }
 } // namespace
 
@@ -243,9 +253,8 @@ std::string state() {
     std::lock_guard<std::mutex> lock(mu);
     std::string out = std::string("sfsignin 1\ninstall=") + member_token_fixtures::kInstall + "\ncode=" + (hasCode ? "1" : "0") +
                       "\nbusy=0\ngen=" + std::to_string(gen) + "\nnet=" + net + "\nbody=" + body + "\n";
-    if (net == "devices") // (Pixel 9 Pro, Galaxy Tab S9, OnePlus Pad)
-        out += "devices=0123456789ab,1799971200,UGl4ZWwgOSBQcm8;abcdef012345,1799539200,R2FsYXh5IFRhYiBTOQ;"
-               "ffeeddccbbaa,1798761600,T25lUGx1cyBQYWQ\n";
+    if (net == "devices") // (Pixel 9 Pro, Galaxy Tab S9: the two devices of a membership)
+        out += "devices=0123456789ab,1799971200,UGl4ZWwgOSBQcm8;abcdef012345,1799539200,R2FsYXh5IFRhYiBTOQ\n";
     return out;
 }
 

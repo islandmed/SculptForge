@@ -54,6 +54,42 @@ void Sculptor::endBatch(Mesh& mesh, BVH& bvh) {
     batching_ = false;
 }
 
+const Sculptor::ShellMap& Sculptor::shellsOf(const Mesh& mesh) {
+    ShellMap& m = shells_;
+    const size_t nv = mesh.vertexCount(), nt = mesh.triangles.size();
+    uint64_t sig = 1469598103934665603ull; // (a few triangles' corners: an edit that keeps the counts and the arrays but rewires)
+    for (size_t i = 0, step = std::max<size_t>(1, nt / 61); i < nt; i += step)
+        for (int k = 0; k < 3; ++k) sig = (sig ^ mesh.triangles[i][k]) * 1099511628211ull;
+    if (m.positions == mesh.positions.data() && m.triangles == mesh.triangles.data() && m.vertices == nv && m.triangleCount == nt && m.sig == sig &&
+        m.id.size() == nv)
+        return m;
+    m.positions = mesh.positions.data(), m.triangles = mesh.triangles.data(), m.vertices = nv, m.triangleCount = nt, m.sig = sig;
+    // Union-find over the triangles' corners (a pass of 3 finds a triangle: a second for 28M).
+    std::vector<uint32_t> parent(nv);
+    for (size_t v = 0; v < nv; ++v) parent[v] = uint32_t(v);
+    std::vector<uint8_t> used(nv, 0);
+    const auto find = [&](uint32_t v) {
+        while (parent[v] != v) v = parent[v] = parent[parent[v]];
+        return v;
+    };
+    for (const glm::uvec3& t : mesh.triangles) {
+        used[t.x] = used[t.y] = used[t.z] = 1;
+        const uint32_t a = find(t.x), b = find(t.y), c = find(t.z);
+        parent[b] = a;
+        parent[find(c)] = find(a);
+    }
+    m.id.assign(nv, ~0u);
+    std::vector<uint32_t> label(nv, ~0u);
+    m.count = 0;
+    for (size_t v = 0; v < nv; ++v) {
+        if (!used[v]) continue;
+        uint32_t& l = label[find(uint32_t(v))];
+        if (l == ~0u) l = m.count++;
+        m.id[v] = l;
+    }
+    return m;
+}
+
 namespace {
 
 // A dab's frame on the surface from points with normals (the dab-by-dab path's areaSums, over a sample).
@@ -210,15 +246,106 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         }
     }
 
+    // Covered by another shell (dropCoveredFront, Sculpt.cpp, for the dab-by-dab path): a vertex facing the camera with a triangle of a
+    // DIFFERENT shell between it and the camera is the inside of the shell the brush crosses. It would tilt the plane, set Clay Slab's
+    // depth and be moved with the rest; the batch takes it out of the group first. Shells are the mesh's connected pieces (shellsOf), so
+    // a model of one shell (a scan, a head: folds cover themselves) is not tested at all, and a few rays say whether the rest is.
+    if (const ShellMap& sh = shellsOf(mesh); sh.count > 1) {
+        constexpr float kLift = 0.03f, kFacing = 0.1f; // (Sculpt.cpp's kVisibleLift, kCoveredFacing)
+        constexpr size_t kProbe = 96;
+        constexpr float kDeepCover = 0.1f; // (of the radius: how far under the other skin a vertex lies before the batch leaves it out)
+        for (Group& g : groups) {
+            if (g.verts.size() < 2) continue;
+            const DabParams& p0 = passes[g.passes.front()].p;
+            const float len = glm::length(p0.viewDir);
+            if (len < 1e-9f) continue;
+            const glm::vec3 parallel = -p0.viewDir / len;
+            const auto coveredByOther = [&](uint32_t v) {
+                glm::vec3 toward = parallel;
+                if (p0.hasEye) {
+                    toward = p0.eye - mesh.positions[v];
+                    const float d = glm::length(toward);
+                    toward = d > 1e-9f ? toward / d : parallel;
+                }
+                if (glm::dot(mesh.normals[v], toward) <= kFacing || sh.id[v] == ~0u) return false;
+                RayHit hit;
+                if (!bvh.raycast(mesh, mesh.positions[v] + toward * (kLift * maxRadius), toward, hit)) return false;
+                const uint32_t other = sh.id[mesh.triangles[hit.triangle].x];
+                // (not a vertex a hair under the other skin: where the shells cross, which of them is on top changes dab by dab as the batch moves
+                // the surface, and this test is made once for the batch; the dab-by-dab path decides it dab by dab)
+                return other != ~0u && other != sh.id[v] && hit.t > kDeepCover * maxRadius;
+            };
+            const size_t stride = std::max<size_t>(1, g.verts.size() / kProbe);
+            bool any = false;
+            for (size_t i = 0; i < g.verts.size() && !any; i += stride) any = coveredByOther(g.verts[i]);
+            if (!any) continue;
+            std::vector<uint8_t> keep(g.verts.size());
+            poolFor(g.verts.size(), [&](size_t b, size_t e) {
+                for (size_t i = b; i < e; ++i) keep[i] = !coveredByOther(g.verts[i]);
+            }, 4096);
+            size_t n = 0;
+            for (size_t i = 0; i < g.verts.size(); ++i)
+                if (keep[i]) g.verts[n++] = g.verts[i];
+            g.verts.resize(n);
+        }
+    }
+
     // 2. Dab by dab on the samples: each one's centre and area plane, then its move of the samples.
     const auto& pos = mesh.positions;
     std::vector<glm::vec3>& normals = mesh.normals;
     for (Group& g : groups) {
-        // About kAreaSamples in each dab's own sphere (lastRegion_: the size of one, both copies' if they met).
-        const size_t inDab = std::max<size_t>(1, lastRegion_ * (g.passes.size() > dabs.size() ? 2 : 1));
-        const size_t stride = std::max<size_t>(1, inDab / kAreaSamples);
+        // About kAreaSamples in each dab's own sphere, as the dab-by-dab path takes them. The sample is one for the group, so its
+        // density comes from the dab that reaches the FEWEST vertices (a lighter pen, the model's edge), counted here on a thin
+        // scatter of the group: taken from the stroke's first dab, a group whose dabs are smaller than that one left them a
+        // fraction of the sample, and where a brush reaches the front and the back of a model, whose normals nearly cancel, their
+        // area normals turned by 20 degrees and more. Never more than kGroupSamples in all: a dab at the very edge gets fewer.
+        // A vertex is in the sample by its number alone, so neither the group's order nor an even step through it can lean it.
+        const auto scattered = [](uint32_t v, size_t one) { return one <= 1 || (uint64_t(v) * 0x9E3779B97F4A7C15ull >> 32) % one == 0; };
+        const size_t n = g.verts.size();
+        const size_t thin = std::max<size_t>(1, n / (4 * kAreaSamples));
+        const size_t np = g.passes.size();
+        constexpr size_t kCount = 1 << 18;
+        const size_t blocks = (n + kCount - 1) / kCount;
+        // How many of the group's vertices each dab reaches: on every `one`-th (scattered), the dabs in `which` (empty: all).
+        const auto count = [&](size_t one, const std::vector<size_t>& which, std::vector<size_t>& reach) {
+            std::vector<size_t> part(blocks * np, 0);
+            poolFor(n, [&](size_t b, size_t e) {
+                size_t* r = &part[(b / kCount) * np];
+                for (size_t i = b; i < e; ++i) {
+                    const uint32_t v = g.verts[i];
+                    if (!scattered(v, one)) continue;
+                    const glm::vec3& x = pos[v];
+                    if (which.empty()) {
+                        for (size_t j = 0; j < np; ++j)
+                            if (brushDistance(passes[g.passes[j]].p, x) <= passes[g.passes[j]].p.radius) ++r[j];
+                    } else
+                        for (size_t j : which)
+                            if (brushDistance(passes[g.passes[j]].p, x) <= passes[g.passes[j]].p.radius) ++r[j];
+                }
+            }, kCount);
+            for (size_t b = 0; b < blocks; ++b)
+                for (size_t j = 0; j < np; ++j) reach[j] += part[b * np + j] * one;
+        };
+        std::vector<size_t> reach(np, 0), none, missed;
+        count(thin, none, reach);
+        // A dab the thin count met nowhere (at the model's outline, or a mirrored copy beside the model) is counted on every
+        // vertex: it is the smallest of the group if it reaches anything at all.
+        for (size_t j = 0; j < np; ++j)
+            if (reach[j] == 0) missed.push_back(j);
+        if (!missed.empty() && thin > 1) count(1, missed, reach);
+        size_t fewest = n;
+        for (size_t r : reach)
+            if (r > 0) fewest = std::min(fewest, r);
+        constexpr size_t kGroupSamples = 32 * kAreaSamples;
+        const size_t stride = std::max<size_t>({size_t(1), std::min(fewest / kAreaSamples, n), (n + kGroupSamples - 1) / kGroupSamples});
+        std::vector<std::vector<uint32_t>> picked(blocks); // (block by block, so the sample's order is the group's on any number of threads)
+        poolFor(n, [&](size_t b, size_t e) {
+            std::vector<uint32_t>& out = picked[b / kCount];
+            for (size_t i = b; i < e; ++i)
+                if (scattered(g.verts[i], stride)) out.push_back(g.verts[i]);
+        }, kCount);
         g.sample.clear();
-        for (size_t i = 0; i < g.verts.size(); i += stride) g.sample.push_back(g.verts[i]);
+        for (const std::vector<uint32_t>& part : picked) g.sample.insert(g.sample.end(), part.begin(), part.end());
         g.samplePos.resize(g.sample.size());
         g.sampleNrm.resize(g.sample.size());
         for (size_t i = 0; i < g.sample.size(); ++i) {
@@ -254,6 +381,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             if (std::abs(across) > 0.2f) c = c0 + ray * (glm::dot(c - c0, n) / across);
         }
         ps.p.center = c;
+        if (groupCentres && ps.identity) groupCentres->emplace_back(c0, c);
         const DabParams& p = ps.p;
         const size_t ns = g.sample.size();
         parts.assign((ns + kBlock - 1) / kBlock, Frame{});

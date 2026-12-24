@@ -1,9 +1,12 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Project.h"
+#include "core/BrushLibrary.h"
+#include "core/LitSphere.h"
 #include "core/FileReplace.h"
 #include "core/LegacyNames.h"
 #include "core/FocusDetail.h"
+#include "core/GnmHead.h"
 #include "core/Micro.h"
 #include "core/Timeline.h"
 
@@ -68,7 +71,7 @@ ProjectThumbnailProvider& thumbnailProvider() {
 // Document::projectSettings (camera, render, brush, symmetry, ...).
 const char* const kCoreKeys[] = {"format", "version", "app_version", "mesh", "layers", "active_layer",
                                  "parts", "active_part", "part_folders", "brushes", "active_brush", "splats", "attachments",
-                                 "references", "unitless_scale", "unitless_format"};
+                                 "references", "unitless_scale", "unitless_format", "parametric_head"};
 
 std::filesystem::path fsPath(const std::string& p) { return std::filesystem::path(std::u8string(p.begin(), p.end())); }
 std::string utf8(const std::filesystem::path& p) {
@@ -85,6 +88,15 @@ bool validAttachmentName(const std::string& name) {
     return std::all_of(name.begin(), name.end(), [](unsigned char c) {
         return std::isalnum(c) || c == ' ' || c == '.' || c == '_' || c == '-' || c == '/' || c >= 0x80;
     });
+}
+
+// "NAME (project)" for a project's copy of a brush of the artist's (n = 1; "(project 2)"... when that name is taken), cut at
+// 64 bytes like every brush name, never in the middle of a UTF-8 letter, and the suffix always whole.
+std::string projectCopyName(const std::string& name, int n) {
+    const std::string suffix = n <= 1 ? " (project)" : " (project " + std::to_string(n) + ")";
+    size_t keep = std::min(name.size(), size_t(64) - suffix.size());
+    while (keep > 0 && keep < name.size() && (static_cast<unsigned char>(name[keep]) & 0xC0) == 0x80) --keep;
+    return name.substr(0, keep) + suffix;
 }
 
 bool isCoreKey(const std::string& key) {
@@ -351,6 +363,41 @@ glm::mat4 matrixFromJson(const Json& a) {
     for (int c = 0; c < 4; ++c)
         for (int r = 0; r < 4; ++r) m[c][r] = float(a[size_t(c * 4 + r)].asNumber(c == r ? 1.0 : 0.0));
     return m;
+}
+
+// A Mirror Copy's plane is taken only if it is a true reflection: every entry finite and sane, the bottom row 0 0 0 1, the upper
+// 3x3 orthonormal with determinant -1 (a damaged or hand-edited file must not feed NaN, a singular or a non-mirroring matrix into
+// both Parts' transforms every frame). Otherwise the copy stays a plain linked copy, as a bad frame is dropped below.
+bool validMirrorPlane(const glm::mat4& m) {
+    constexpr float kTol = 1.0e-3f;
+    for (int c = 0; c < 4; ++c)
+        for (int r = 0; r < 4; ++r)
+            if (!std::isfinite(m[c][r]) || std::abs(m[c][r]) > 1.0e9f) return false;
+    if (std::abs(m[0][3]) > kTol || std::abs(m[1][3]) > kTol || std::abs(m[2][3]) > kTol || std::abs(m[3][3] - 1.0f) > kTol) return false;
+    const glm::mat3 r(m);
+    const glm::mat3 g = glm::transpose(r) * r;
+    for (int c = 0; c < 3; ++c)
+        for (int k = 0; k < 3; ++k)
+            if (std::abs(g[c][k] - (c == k ? 1.0f : 0.0f)) > kTol) return false;
+    return std::abs(glm::determinant(r) + 1.0f) <= kTol;
+}
+
+// A Mirror Copy moved apart keeps its own transform: it must still be a reflection that is a similarity (columns finite, at right
+// angles, one length above 0, determinant < 0, the bottom row 0 0 0 1). Anything else and the copy goes back to the mirrored place.
+bool validApartTransform(const glm::mat4& m) {
+    constexpr float kTol = 1.0e-3f;
+    for (int c = 0; c < 4; ++c)
+        for (int r = 0; r < 4; ++r)
+            if (!std::isfinite(m[c][r]) || std::abs(m[c][r]) > 1.0e9f) return false;
+    if (std::abs(m[0][3]) > kTol || std::abs(m[1][3]) > kTol || std::abs(m[2][3]) > kTol || std::abs(m[3][3] - 1.0f) > kTol) return false;
+    const glm::mat3 r(m);
+    const float scale = glm::length(r[0]);
+    if (!(scale > 1.0e-6f)) return false;
+    const glm::mat3 g = glm::transpose(r) * r;
+    for (int c = 0; c < 3; ++c)
+        for (int k = 0; k < 3; ++k)
+            if (std::abs(g[c][k] / (scale * scale) - (c == k ? 1.0f : 0.0f)) > kTol) return false;
+    return glm::determinant(r) < 0.0f;
 }
 
 // A Part's frame (Mesh::frame): `{"axes": [9 numbers, the columns one after another], "origin": [3], "scale": s}`. Optional in the
@@ -1093,12 +1140,19 @@ struct LoadedPart {
     bool visible = true;
     int8_t shownBeforeSolo = -1;
     Shading shading = Shading::Default;
+    // Its own material (Part::litsphere): `ownMaterial` with the Lit Sphere's name ("" = Studio) and, for a custom one the
+    // project carries, its attachment; resolved once the attachments are read (the pass after them in loadProject).
+    bool ownMaterial = false;
+    std::string litsphere, litsphereFile;
     PartGlass glass;
     PartBoolean boolean = PartBoolean::None;
     float booleanBlend = 0.0f;
     int folder = -1; // index into the manifest's part_folders (#96)
     int activeLayer = -1;
     int link = -1;              // a linked copy of this earlier Part (#94): no mesh of its own
+    int mirrorOf = -1;          // a Mirror Copy of this Part (any Part, by manifest index; optional key mirror)
+    glm::mat4 mirror{1.0f};     // Part::mirror
+    bool mirrorFollow = true;   // Part::MirrorData::follow (optional key mirror.follow; absent or not a boolean = follows)
     glm::mat4 transform{1.0f};  // Part::transform
     ArraySpec array;            // Part::array (optional key array)
     std::optional<PrimitiveSpec> primitive; // a primitive from Append whose settings still apply (core/PrimitiveKit.h)
@@ -1135,6 +1189,10 @@ bool isProjectPath(const std::string& path) {
 }
 
 bool saveProject(const std::string& path, const Document& doc, std::string& error, bool autosave, bool visibleOnly) {
+    if (doc.sculptor.strokeActive()) { // (the net under the app's settleStrokes: never a half stroke in a file)
+        error = "Not saved: finish the stroke first";
+        return false;
+    }
     if (!autosave) { // Save As into a folder that doesn't exist yet: make it (the detail file and the project go in it)
         std::error_code ec;
         const std::filesystem::path folder = fsPath(path).parent_path();
@@ -1189,6 +1247,15 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
                 folderIndex[size_t(f)] = int(keptFolders.size());
                 keptFolders.push_back(&doc.partFolders[size_t(f)]);
             }
+    // A custom Lit Sphere a saved Part uses travels inside the project (as the scene's does, App::storeProjectSettings):
+    // its PNG, encoded here when the app hasn't already put it in projectFiles (a headless or Python save, Save Visible Parts).
+    std::map<std::string, std::vector<uint8_t>> extraFiles;
+    for (int i : kept)
+        if (const int m = doc.parts[size_t(i)].litsphere; isCustomLitSphere(m) && isLitSphereListed(m)) {
+            const std::string file = litsphereAttachmentName(litsphereName(m));
+            if (std::vector<uint8_t> png; !doc.projectFiles.count(file) && !extraFiles.count(file) && encodeLitSpherePng(m, png))
+                extraFiles[file] = std::move(png);
+        }
     for (int i : kept) {
         const Part& s = doc.parts[size_t(i)];
         const bool active = doc.checkedOut(i);
@@ -1197,6 +1264,12 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         st.set("visible", savedVisible(s));
         if (s.shownBeforeSolo >= 0) st.set("shown_before_solo", s.shownBeforeSolo != 0); // (optional: Solo in progress)
         if (s.shading != Shading::Default) st.set("shading", shadingName(s.shading)); // (no format change: optional)
+        if (s.litsphere != kLitSphereScene) { // its own material (optional, as shading): the name, "" for Studio
+            st.set("litsphere", s.litsphere < 0 ? std::string() : std::string(litsphereName(s.litsphere)));
+            if (const std::string file = litsphereAttachmentName(litsphereName(std::max(s.litsphere, 0)));
+                isCustomLitSphere(s.litsphere) && (doc.projectFiles.count(file) || extraFiles.count(file)))
+                st.set("litsphere_file", file); // (its PNG: an attachment below)
+        }
         if (s.glass.active()) st.set("glass", glassToJson(s.glass)); // (optional, as shading: older versions ignore it)
         if (s.boolean != PartBoolean::None) st.set("boolean", partBooleanName(s.boolean)); // (optional, as shading)
         if (s.booleanBlend > 0.0f) st.set("boolean_blend", double(s.booleanBlend)); // (optional: the fillet radius)
@@ -1214,6 +1287,15 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         if (link >= 0) {
             st.set("link", link);
             version.need(8);
+            if (s.mirrorOf) { // a Mirror Copy: the Part it mirrors (saved, else it is just a moved copy) and the plane
+                if (const int src = doc.partIndex(s.mirrorOf); src >= 0 && newIndex[size_t(src)] >= 0) {
+                    Json mj = Json::object();
+                    mj.set("of", newIndex[size_t(src)]);
+                    mj.set("matrix", matrixJson(s.mirrorPlane()));
+                    if (s.mirrorData && !s.mirrorData->follow) mj.set("follow", false); // (Move apart; absent = follows, as older files)
+                    st.set("mirror", std::move(mj)); // (optional: older versions load a plain linked copy where it stands)
+                }
+            }
             parts.push(std::move(st));
             continue;
         }
@@ -1338,15 +1420,17 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         manifest.set("splats", std::move(splats));
     }
 
-    if (!doc.projectFiles.empty()) { // (no format change: optional, older readers ignore it)
+    if (!doc.projectFiles.empty() || !extraFiles.empty()) { // (no format change: optional, older readers ignore it)
         Json files = Json::array();
-        for (const auto& [name, bytes] : doc.projectFiles) {
-            if (!validAttachmentName(name)) continue;
+        const auto attach = [&](const std::string& name, const std::vector<uint8_t>& bytes) {
+            if (!validAttachmentName(name)) return;
             Json f = Json::object();
             f.set("name", name);
             f.set("data", w.bytes("attachments/" + name, bytes));
             files.push(std::move(f));
-        }
+        };
+        for (const auto& [name, bytes] : doc.projectFiles) attach(name, bytes);
+        for (const auto& [name, bytes] : extraFiles) attach(name, bytes); // (the Parts' custom Lit Spheres, above)
         manifest.set("attachments", std::move(files));
     }
 
@@ -1365,6 +1449,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
     if (doc.projectSettings.isObject())
         for (const auto& [key, value] : doc.projectSettings.members())
             if (!isCoreKey(key)) manifest.set(key, value);
+    if (!visibleOnly) writeGnmHeadSliders(doc, manifest); // optional: older readers keep it as a setting
     // The unit-less file the scene came from (Document::unitlessScale). Optional: older readers ignore it.
     if (doc.unitlessScale > 0.0) {
         manifest.set("unitless_scale", doc.unitlessScale);
@@ -1383,9 +1468,20 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
     }
 
     // Write next to the target and rename, so a failed save never destroys the previous file.
-    const std::string tmp = path + ".tmp";
-    if (!writeStoredZip(tmp, w.entries, 64, error)) return false;
-    return replaceFile(fsPath(tmp), fsPath(path), error);
+    // An autosave's working file is its own, in the settings folder; a project's takes a free name (core/FileReplace.h).
+    const std::string tmp = autosave ? path + ".tmp" : pathToUtf8(freeTemp(fsPath(path)));
+    if (tmp.empty()) {
+        error = "Not saved: Cannot write " + path + ".tmp";
+        return false;
+    }
+    bool ours = false;
+    if (!writeStoredZip(tmp, w.entries, 64, error, false, &ours)) { // the old file is untouched; half a new one would only keep the disk full
+        std::error_code ignored;
+        if (ours) std::filesystem::remove(fsPath(tmp), ignored); // (never a file of that name we couldn't even open)
+        error = error.ends_with(kDiskFull) ? std::string("Not saved: ") + kDiskFull : "Not saved: " + error;
+        return false;
+    }
+    return autosave ? replaceFileOrKeepOld(fsPath(tmp), fsPath(path), error) : replaceFileOrKeepBoth(fsPath(tmp), fsPath(path), error);
 }
 
 namespace {
@@ -1416,6 +1512,26 @@ bool detailFileOf(const std::string& project, const std::string& name, std::file
 } // namespace
 
 void setProjectAutosaveFolder(const std::string& folder) { autosaveFolder() = folder; }
+
+bool isRecoveryCopy(const std::string& path) {
+    if (autosaveFolder().empty() || path.empty()) return false;
+    auto lower = [](const std::filesystem::path& p) {
+        auto s = p.u8string();
+        for (auto& c : s)
+            if (c >= u8'A' && c <= u8'Z') c = char8_t(c - u8'A' + u8'a');
+        return s;
+    };
+    std::error_code ec;
+    const std::filesystem::path folder = fsPath(autosaveFolder()), file = fsPath(path);
+    for (const char* name : {"autosave.sfproj", "autosave.prev.sfproj", "autosave.unanswered.sfproj", "ai-replaced.sfproj",
+                             "ai-replaced.1.sfproj", "ai-replaced.2.sfproj"}) {
+        if (std::filesystem::equivalent(file, folder / name, ec)) return true; // (there now: any spelling of it, or a link)
+        if (lower(file.filename()) == lower(name) &&
+            std::filesystem::equivalent(std::filesystem::absolute(file, ec).parent_path(), folder, ec))
+            return true; // (not written yet)
+    }
+    return false;
+}
 
 bool loadProject(const std::string& path, Document& doc, std::string& error) {
     Reader r;
@@ -1470,6 +1586,11 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             s.visible = sj["visible"].asBool(true);
             if (sj["shown_before_solo"].isBool()) s.shownBeforeSolo = sj["shown_before_solo"].asBool(true) ? 1 : 0;
             if (sj["shading"].isString()) parseShading(sj["shading"].asString(), s.shading); // unknown: Default
+            if (sj["litsphere"].isString()) { // its own material; one this machine lacks: the scene's (the pass after the attachments)
+                s.ownMaterial = true;
+                s.litsphere = sj["litsphere"].asString();
+                s.litsphereFile = sj["litsphere_file"].isString() ? legacy::modernize(sj["litsphere_file"].asString()) : std::string();
+            }
             glassFromJson(sj["glass"], s.glass); // (absent or not an object: not glass)
             if (sj["boolean"].isString()) parsePartBoolean(sj["boolean"].asString(), s.boolean); // unknown: None
             s.booleanBlend = cleanBooleanBlend(sj["boolean_blend"].asNumber(0.0)); // (a damaged file may hold inf, NaN, 1e30)
@@ -1487,6 +1608,16 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
                     return false;
                 }
                 s.link = int(l);
+                if (const Json& mj = sj["mirror"]; mj.isObject() && mj["of"].isNumber() && mj["matrix"].isArray()) {
+                    const double of = mj["of"].asNumber(-1);
+                    if (of >= 0 && of < double(kMaxProjectParts) && of != double(parts.size() - 1)) { // (checked against the Part count after the loop)
+                        if (const glm::mat4 plane = matrixFromJson(mj["matrix"]); validMirrorPlane(plane)) {
+                            s.mirrorOf = int(of);
+                            s.mirror = plane;
+                            if (mj["follow"].isBool()) s.mirrorFollow = mj["follow"].asBool(true);
+                        }
+                    }
+                }
                 continue;
             }
             if (!readMesh(r, sj["mesh"], sj["layers"], s.mesh, error, false, false)) return false;
@@ -1665,6 +1796,37 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         s.data->qremeshGuides = std::move(parts[i].qremeshGuides);
         if (parts[i].primitive) setPrimitiveSpec(*s.data, *parts[i].primitive, s.data->undo.revision());
     }
+    // Mirror Copies: each names the Part it mirrors by list position (a Part that isn't there makes it a moved linked copy).
+    // A crafted cycle (A mirrors B, B mirrors A, or longer) would trade transforms every frame: every link on a cycle is dropped.
+    std::vector<char> onCycle(parts.size(), 0);
+    for (size_t i = 0; i < parts.size(); ++i) {
+        size_t at = i;
+        for (size_t step = 0; step <= parts.size(); ++step) {
+            const int next = parts[at].mirrorOf;
+            if (next < 0 || size_t(next) >= parts.size()) break;
+            at = size_t(next);
+            if (at == i) {
+                onCycle[i] = 1;
+                break;
+            }
+        }
+    }
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (!onCycle[i] && parts[i].mirrorOf >= 0 && size_t(parts[i].mirrorOf) < doc.parts.size() && size_t(parts[i].mirrorOf) != i) {
+            Part& c = doc.parts[i];
+            const Part& src = doc.parts[size_t(parts[i].mirrorOf)];
+            c.mirrorOf = src.id;
+            c.mirrorData = std::make_unique<Part::MirrorData>();
+            c.mirrorData->plane = parts[i].mirror;
+            c.mirrorData->sourceSeen = src.transform;
+            c.mirrorData->selfSeen = c.transform;
+            if (!parts[i].mirrorFollow) { // Move apart: kept only when the copy's own place is sane, else it is back at the mirrored place
+                if (validApartTransform(c.transform)) c.mirrorData->follow = false;
+                else c.transform = c.mirrorData->plane * src.transform;
+                c.mirrorData->selfSeen = c.transform;
+            }
+        }
+    doc.syncMirrors(); // (lets go of one whose Part doesn't share its mesh)
     // Folders (#96): a Part pointing at a folder that isn't there is simply outside any folder.
     if (const Json& folders = manifest["part_folders"]; folders.isArray() && folders.size() <= kMaxProjectParts) {
         std::vector<uint32_t> ids;
@@ -1688,6 +1850,8 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         doc.notice += (doc.notice.empty() ? "" : "; ") + std::string("Selection sets left out (unreadable): ") + skippedSets;
     if (staleSets) doc.notice += (doc.notice.empty() ? "" : "; ") + staleSelectionSetsNote(staleSets, false);
     if (!r.skipped.empty()) doc.notice += (doc.notice.empty() ? "" : "; ") + std::string("Left out (unreadable): ") + r.skipped;
+    int differingBrushes = 0;
+    std::string firstDiffering, firstCopy;
     for (const auto& b : manifest["brushes"].items()) {
         if (!b.isObject()) continue;
         // Brushes the library already has, unchanged, stay library brushes; the rest are the project's own.
@@ -1697,9 +1861,36 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             return have.name == recipe.name && have.toJson().dump() == json;
         });
         if (known) continue;
+        // The artist's own library brush of that name wins: a project saved before they tuned it must not put its older
+        // copy over it (the next slider touch would write that copy over the library file). The project's copy stays,
+        // next to it, as "NAME (project)"; the library brush is the one active after the open.
+        const bool shadowsOwn = std::any_of(doc.brushes.begin(), doc.brushes.end(), [&](const BrushRecipe& have) {
+            return have.name == recipe.name && isUserLibraryBrush(have);
+        });
+        if (shadowsOwn) {
+            const std::string ownName = recipe.name;
+            // A name of the artist's own is never taken over (they may have saved a copy under it); one of an earlier open
+            // of this project is updated, or left alone when identical (opening the same project twice adds nothing).
+            bool present = false;
+            for (int n = 1; n < 100 && !present; ++n) {
+                recipe.name = projectCopyName(ownName, n);
+                const auto it = std::find_if(doc.brushes.begin(), doc.brushes.end(), [&](const BrushRecipe& have) { return have.name == recipe.name; });
+                if (it == doc.brushes.end()) break;
+                if (isUserLibraryBrush(*it)) continue;
+                present = it->toJson().dump() == recipe.toJson().dump();
+                break;
+            }
+            if (present) continue;
+            ++differingBrushes;
+            if (differingBrushes == 1) { firstDiffering = ownName; firstCopy = recipe.name; }
+        }
         recipe.origin.source = BrushSource::Project;
         doc.addBrush(std::move(recipe));
     }
+    if (differingBrushes > 0)
+        doc.notice += (doc.notice.empty() ? "" : "; ") +
+                      (differingBrushes == 1 ? "This project's copy of the brush '" + firstDiffering + "' differs from yours: yours is kept and stays active, the project's is '" + firstCopy + "'"
+                                             : "This project's copies of " + std::to_string(differingBrushes) + " brushes differ from yours: yours are kept and stay active, the project's are named 'NAME (project)'");
     doc.activeBrush = -1;
     const std::string& activeBrush = manifest["active_brush"].asString();
     for (size_t i = 0; i < doc.brushes.size() && !activeBrush.empty(); ++i)
@@ -1718,6 +1909,45 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         if (r.bytes(f["data"], "attachment", n, bytes)) doc.projectFiles[name] = std::move(bytes);
     }
     r.error.clear();
+    // Each Part's own material (Parts load in order: LoadedPart i is doc.parts[i]): a built-in or loaded Lit Sphere by
+    // name; a custom one the project carries by its pixels, added for the session when this machine lacks it (renamed
+    // when another Lit Sphere here has its name); unknown: the scene's material, as if it had none.
+    // Only a PNG is read (saveProject writes nothing else; an EXR allocates w * h * 16 bytes before any size check), each
+    // attachment is decoded once however many Parts name it, and at most kMaxProjectLitSpheres new ones are added per file
+    // (each up to 1024 x 1024 in memory): the rest use the scene's material.
+    constexpr int kMaxProjectLitSpheres = 16;
+    int addedLitSpheres = 0;
+    std::map<std::string, int> fromFile; // attachment name -> the Lit Sphere it gave (kLitSphereScene when none)
+    for (size_t i = 0; i < parts.size() && i < doc.parts.size(); ++i) {
+        if (!parts[i].ownMaterial) continue;
+        const std::string& name = parts[i].litsphere;
+        int index = name.empty() ? -1 : kLitSphereScene;
+        if (!name.empty()) {
+            if (const auto file = doc.projectFiles.find(parts[i].litsphereFile); file != doc.projectFiles.end()) {
+                const auto seen = fromFile.find(file->first);
+                if (seen != fromFile.end()) {
+                    index = seen->second;
+                } else {
+                    CustomLitSphere m;
+                    std::string err;
+                    if (decodeLitSpherePng(file->second, m, err)) {
+                        index = findLitSphereByHash(m.hash);
+                        if (index < 0 && addedLitSpheres < kMaxProjectLitSpheres) {
+                            m.name = name;
+                            for (int n = 2; findLitSphere(m.name) >= 0; ++n) m.name = name + " " + std::to_string(n);
+                            index = addCustomLitSphere(std::move(m));
+                            ++addedLitSpheres;
+                        }
+                        if (index < 0) index = kLitSphereScene;
+                    }
+                    fromFile[file->first] = index;
+                }
+            }
+            if (index == kLitSphereScene)
+                if (const int found = findLitSphere(name); found >= 0 && isLitSphereListed(found)) index = found;
+        }
+        doc.parts[i].litsphere = index;
+    }
     // Reference images: like attachments, one that can't be read is left out rather than failing the file.
     doc.references.clear();
     for (const Json& j : manifest["references"].items()) {
@@ -1729,6 +1959,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         r.error.clear();
         if (ReferenceImage ref; referenceFromJson(j, embedded ? &bytes : nullptr, ref)) doc.references.push_back(std::move(ref));
     }
+    readGnmHeadSliders(doc, manifest);
     doc.path = path;
     doc.markClean();
     return true;
@@ -1780,9 +2011,19 @@ CommandResult openProjectCommand(Document& doc, const std::string& path) {
     if (layers) msg += ", " + std::to_string(layers) + " layers";
     if (!doc.splats.empty()) msg += ", " + std::to_string(doc.splats.size()) + " splats";
     if (histories > 0) msg += ", with its history";
+    if (isRecoveryCopy(path)) { // still unsaved work: Save asks for a name, the recovery copy stays as it is
+        doc.path.clear();
+        doc.modified = true;
+    }
     return {true, msg + ")"};
 }
 
+
+namespace {
+std::string recoveryCopyRefusal(const std::string& path) {
+    return fileNameUtf8(path) + " is one of SculptForge's recovery copies: save under another name";
+}
+} // namespace
 
 void registerProjectCommands(CommandRegistry& registry) {
     using T = ParamSpec::Type;
@@ -1796,6 +2037,7 @@ void registerProjectCommands(CommandRegistry& registry) {
                       // Any other extension too: "head.obj" must not overwrite an OBJ with a ZIP
                       // that open, isProjectPath and Ctrl+S would not recognise.
                       if (!isProjectPath(path)) path += kProjectExtension;
+                      if (isRecoveryCopy(path)) return {false, recoveryCopyRefusal(path)};
                       std::string err;
                       subdivCommit(doc.mesh); // fold pending edits into the levels, so they're written once
                       if (!saveProject(path, doc, err)) return {false, err};
@@ -1814,6 +2056,7 @@ void registerProjectCommands(CommandRegistry& registry) {
                       std::string path = argString(a, "path");
                       if (path.empty()) return {false, "No path given"};
                       if (!isProjectPath(path)) path += kProjectExtension;
+                      if (isRecoveryCopy(path)) return {false, recoveryCopyRefusal(path)};
                       std::string err;
                       subdivCommit(doc.mesh);
                       if (!saveProject(path, doc, err, false, /*visibleOnly*/ true)) return {false, err};

@@ -54,6 +54,10 @@ else()
   # (CI, the PC's Linux builds) don't all have libxtst-dev.
   set(SDL_X11_XTEST OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(SDL3)
+  if(APPLE AND EXISTS "${sdl3_SOURCE_DIR}/src/video/cocoa/SDL_cocoapen.m") # (a tablet driver's mouse clicks: #275)
+    include(${CMAKE_CURRENT_LIST_DIR}/SdlCocoaPen.cmake)
+    sf_patch_sdl_cocoa_pen("${sdl3_SOURCE_DIR}/src/video/cocoa/SDL_cocoapen.m")
+  endif()
   # SDL 3.4.18's SDL_waylandevents.c names WL_KEYBOARD_KEY_STATE_REPEATED, which wayland-client's headers have only
   # from 1.24 (Ubuntu 22.04/24.04, EL8/9: 1.20-1.22). Which copy of wayland-client-protocol.h a file sees (the
   # system's or SDL's generated one) depends on include order, so the file itself says: without the enum's

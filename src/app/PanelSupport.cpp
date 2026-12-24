@@ -5,6 +5,7 @@
 // Members in Help > About. Each only opens kSupportUrl in the browser (Support.h); the app is the same for everyone,
 // so nothing here checks, sends or stores anything else.
 #include "app/App.h"
+#include "app/Pickers.h"
 #include "app/StoreBilling.h"
 #include "app/BrandMark.h"
 #include "app/NativeDialog.h"
@@ -335,12 +336,40 @@ void App::keepWindowInView(const CanvasRect& c) {
 
 // Android's Back (Hameron, Pixel, 11-13: the welcome could only be closed by the small X): the topmost of the cards and
 // windows that open by themselves closes; with none open it is the system's Back (the app goes to the background).
+// A menu, drop-down or list open on top (owner 12-13, the File menu on a phone: Back left it open and sent the app away) closes
+// first, the top one alone; a modal dialog keeps its Back (it has its own buttons).
+namespace {
+// -1: none open; -2: a modal dialog is on top; else the top pop-up's level (0: the bar's menu, opened outside any window).
+int topClosablePopup() {
+    const ImGuiContext* g = ImGui::GetCurrentContext();
+    if (!g || g->OpenPopupStack.Size == 0) return -1;
+    const ImGuiPopupData& top = g->OpenPopupStack.back();
+    return top.Window && (top.Window->Flags & ImGuiWindowFlags_Modal) ? -2 : g->OpenPopupStack.Size - 1;
+}
+} // namespace
+
 bool App::androidBackWanted() const {
-    return supportCardOpen() || whatsNewOpen() || quickTourOpen_ || showWelcome_ || languageBar_;
+    const int level = topClosablePopup();
+    if (saveName_) return true;
+    if (level == -2) return false; // (another modal on top: the system's Back, nothing behind it closes)
+    return level >= 0 || pickerOpen() || !dropdown_.empty() || supportCardOpen() || whatsNewOpen() || quickTourOpen_ ||
+           showWelcome_ || languageBar_;
 }
 
 bool App::androidBack() {
-    if (supportCardOpen()) closeSupportCard();
+    const int level = topClosablePopup();
+    if (saveName_) answerSaveNameSheet(false); // (the Save name sheet: Back is its Cancel)
+    else if (level == -2) return false; // another modal (unsaved changes, a store gate): the system's Back (leave the app), nothing behind it closes
+    else if (pickerOpen()) dismissPickers(); // (the brush list and its like are not ImGui pop-ups)
+    else if (level >= 0 || !dropdown_.empty()) {
+        if (level >= 0) ImGui::ClosePopupToLevel(level, true);
+        if (level <= 0) { // the menu itself (not a list opened from it): gone with what it holds
+            dropdown_.clear();
+            menuX_ = 0.0f;
+            menuRect_ = ImVec4();
+            dropdownRect_ = ImVec4();
+        }
+    } else if (supportCardOpen()) closeSupportCard();
     else if (whatsNewOpen()) closeWhatsNew();
     else if (quickTourOpen_) closeQuickTour();
     else if (showWelcome_) showWelcome_ = false;
@@ -352,6 +381,7 @@ bool App::androidBack() {
 
 void App::drawSupportUi() {
     tickBigMeshTip(); // (here, not in tickProject: this runs every frame, UI tests included)
+    tickPerfGuard();  // (PerfSettings.cpp: rate-limited to once a second)
 #ifdef __ANDROID__
     { // Back reaches the app as a key only while something is open to close; otherwise it is the system's (leave the app)
         static int trapping = -1;
@@ -372,7 +402,10 @@ void App::drawSupportUi() {
     drawAppealCard();
     tickStoreMembership(); // (a Play build's membership: PanelStoreMembership.cpp; nothing elsewhere)
     drawStoreMembership();
-    if (showWelcome_) {
+    // One box at a time: a members-only store build's gate (a modal, it takes every tap) and the first start's two-second
+    // calibration (it takes the focus every frame) come first; the welcome waits, unseen, and shows once they are done (owner
+    // 12-12, iPad TestFlight: drawn over the gate, its X, Close and Membership were dead, only the trial worked).
+    if (showWelcome_ && !storeGateBlocking() && !hardwareCalibrating()) {
         // Not modal: the app works around it, and it doesn't come back once closed.
         // Never wider or taller than the room: on a phone (Android, Discord 11-12) a fixed 500 dp-ish window ran off the
         // screen, its X and Close with it. Between a phone's two shelves the 3D view is too narrow, so there it takes the
@@ -403,7 +436,10 @@ void App::drawSupportUi() {
         const float boost = std::min(safe.w, safe.h) >= 600.0f ? firstLoadTextBoost(touchScreen, uiScale_) : 1.0f; // (tablets: the text reads at arm's length; a phone is at its own scale)
         const float want = 500.0f * uiScale_ * boost;                   // (the window's own width)
         CanvasRect room = safe;
-        if (!sheet && c.w >= want + margin) { // (the 3D view between the shelves, inside the safe area)
+        // (a tablet's sheet sits in the 3D view too: on the whole screen an 11-inch iPad sideways had its title over the menu bar
+        // and its Close row over the brush shelf, artist-qa 12-12; a phone's 3D view is too narrow, its sheet takes the screen)
+        const bool phone = std::min(safe.w, safe.h) < 600.0f * uiScale_;
+        if ((sheet ? !phone : c.w >= want + margin)) { // (the 3D view between the shelves, inside the safe area)
             const float x0 = std::max(c.x, safe.x), y0 = std::max(c.y, safe.y);
             room = {x0, y0, std::max(std::min(c.x + c.w, safe.x + safe.w) - x0, 1.0f), std::max(std::min(c.y + c.h, safe.y + safe.h) - y0, 1.0f)};
         }
@@ -488,6 +524,24 @@ void App::drawSupportUi() {
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", tr("Short slides: remeshing, dynamic topology, Parts, posing, texturing and rendering, "
                                   "each with a Show me button."));
+            // A base mesh to start from (core/StarterMeshes.h), instead of the sphere: with the other ways in, above the look and the
+            // keys (first five minutes: what to do next comes before what to configure).
+            ImGui::Spacing();
+            if (ImGui::Button(tr(ICON_LC_USER_ROUND "  Start from a head##welcome"))) {
+                confirmDiscard([this] { runCommand("new_starter_mesh", {{"name", std::string("human-head")}}); });
+                showWelcome_ = false;
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", tr("A neutral human head with clean quads and eye and mouth loops, ready for a portrait."));
+            sameLineWrap(tr("More starter meshes##welcome"));
+            if (ImGui::Button(tr("More starter meshes##welcome"))) {
+                showStarterMeshes();
+                showWelcome_ = false;
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", tr("Bust, full body, hand, foot, ear, eye, stylised and creature heads, torso and "
+                                  "bevelled primitives: Library > Tool > Starter meshes."));
+            ImGui::TextDisabled("%s", tr("Lost? Right-click and search.")); // (Search help, HelpSearch.h: every key style, not only the Classic tour offer)
             drawFeaturedCard(); // PanelFeatured.cpp: nothing when there is no featured creator
             // The look (0.10.9, #U6): three cards, the first the default. Existing installs never see this window
             // unless they open Help > Welcome, so nobody's look changes by itself.
@@ -526,23 +580,8 @@ void App::drawSupportUi() {
                 if (on) ImGui::PopStyleColor();
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", o.help);
             }
-            // A base mesh to start from (core/StarterMeshes.h), instead of the sphere.
-            ImGui::Spacing();
-            if (ImGui::Button(tr(ICON_LC_USER_ROUND "  Start from a head##welcome"))) {
-                confirmDiscard([this] { runCommand("new_starter_mesh", {{"name", std::string("human-head")}}); });
-                showWelcome_ = false;
-            }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", tr("A neutral human head with clean quads and eye and mouth loops, ready for a portrait."));
-            sameLineWrap(tr("More starter meshes##welcome"));
-            if (ImGui::Button(tr("More starter meshes##welcome"))) {
-                showStarterMeshes();
-                showWelcome_ = false;
-            }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", tr("Bust, full body, hand, foot, ear, eye, stylised and creature heads, torso and "
-                                  "bevelled primitives: Library > Tool > Starter meshes."));
-            // AI (Preferences > AI changes it later; saved at once).
+            // AI (Preferences > AI changes it later; saved at once). Not on a build that can't reach any AI service.
+            if (ai::aiAvailable()) {
             ImGui::Spacing();
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(tr("AI features:"));
@@ -570,6 +609,7 @@ void App::drawSupportUi() {
             if ((sheet ? ImGui::Button(tr("Details##welcome.ai")) : ImGui::SmallButton(tr("Details##welcome.ai")))) // the full wording: ai::kPrivacyLine, also in Help > About
                 sf::dialogs::openUrl("https://github.com/islandmed/SculptForge/blob/main/docs/ai-services.md");
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr(ai::kPrivacyLine));
+            }
 #if SF_UPDATE_CHECK && defined(__ANDROID__)
             // The Android app's one network request, said on the first start (the desktop app says it in Preferences > Updates).
             ImGui::Spacing();
@@ -615,7 +655,8 @@ void App::drawSupportUi() {
             }
             // The guide, the community (Discord, GitHub, X, Bluesky, Instagram, Facebook) and, on the right, the memberships.
             // (a store build: Membership, the store's; F-Droid: neither)
-            const char* support = kSiteMembershipShown ? "Support SculptForge##welcome" : membershipBuild() ? "Membership##welcome" : nullptr;
+            const char* support = kSiteMembershipShown ? "Support SculptForge##welcome" : storebilling::ownOffered() ? "Purchase and restore##welcome"
+                                  : membershipBuild() ? "Membership##welcome" : nullptr;
             if (sheet) { // a phone: Support SculptForge fills the row, Close beside it
                 const float closeW = std::max(ui::kMinTouchTarget, ImGui::CalcTextSize(tr("Close")).x + 4.0f * ImGui::GetStyle().FramePadding.x);
                 if (support) {
@@ -670,6 +711,7 @@ void App::drawSupportUi() {
         endNote();
         if (!open) chooseNewLook(false);
     }
+    drawPerfRollbackNote(); // (PerfSettings.cpp)
     if (bigMeshTipOpen_ && noteTurn(FirstLoadNote::BigMesh)) {
         // The one big-mesh tip (BigMeshTip.h): a note along the bottom of the canvas, no focus taken, shown once.
         bool open = true;

@@ -34,7 +34,7 @@ and takes screenshots on a base iPad and on the biggest iPad Pro (`tools/ci/ios-
   is every iPad at the touch scale) holds one tray at a time, and one taller than wide by 15 % (`kUprightRatio`,
   `app/ShellGeometry.h`) shows the open tray as a **sheet along the bottom**, full width, with a handle strip above it
   (tap it to close; the other tray's tab stays on the screen edge). The sheet covers the brush row and leaves the 3D view at
-  least 55 % of the window's height. Turning the iPad resizes the drawable and the UI at once (`App::windowTurned`): a stroke
+  least 55 % of the window's height (the palettes sit in a centred block at most 420 px wide, `kSheetContentMaxW`). Turning the iPad resizes the drawable and the UI at once (`App::windowTurned`): a stroke
   in flight ends as a lift would (one undo step), fingers and a held pop-up of the stroke are let go, the starting model is
   framed again while nobody has moved the camera; the model, the undo history and open trays and pop-ups stay. The shell
   keeps clear of the home indicator's band at the bottom (the system's safe area), so a swipe up never lands on a tile.
@@ -60,7 +60,8 @@ and takes screenshots on a base iPad and on the biggest iPad Pro (`tools/ci/ios-
 
 Every build the scripts make is the members-only build (CMake `SCULPTFORGE_STORE_BILLING` + `SCULPTFORGE_STORE_GATE`, set by
 `scripts/ios-build.sh`) and needs
-a membership to sculpt, the same product rules as the Google Play build: a 7-day free trial, then Member monthly or yearly;
+the app trial, the one-time purchase or a yearly member's code to sculpt ("App trial and one-time
+unlock" below). This section is the build with `SF_STORE_OWN=0`, which sells the membership instead: a 7-day free trial, then Member monthly or yearly;
 cancelling ends access when the period you paid for ends; a refund ends it at the next check. Opening, saving and exporting
 your own files never wait for it. The gate is on in the TestFlight
 build and the App Store build alike; the member code and the subscription both open it. Switches for dev and simulator builds
@@ -101,6 +102,31 @@ member code only (the App Review fallback: the subscription is then the only way
   in the simulator), signing each request; one fixed https host (App Transport Security, no exception), no redirect is ever
   followed, no cookies or cache, 4 KB cap, nothing logged. The app verifies the signed answer itself (`core/MemberToken.h`);
   the Swift side never decides who is a member.
+
+### App trial and one-time unlock (`SCULPTFORGE_STORE_OWN`)
+
+What the store scripts build (owner 12-20; `SF_STORE_OWN=0 scripts/ios-build.sh` turns it off, CMake alone has it OFF): the app
+is a free download with a 7-day trial of its own and is owned with one purchase. No plans are sold in it. Opening, saving and
+exporting never wait for any of it.
+
+- **The trial** (`app_trial7`, a free non-consumable named "7-day Trial", App Review 3.1.1): offered on the first screen with
+  its length, what stops afterwards and the price to own. It starts at the transaction's signed `originalPurchaseDate`, so it
+  follows the Apple Account across reinstalls and devices. The app counts from the latest time the trial has reached (the
+  clock, or time spent running since), so a clock set back adds nothing; more than a day behind that time, the screen asks for
+  today's date.
+- **Owning the app** (`app_unlock`, a non-consumable, family sharing off): one purchase, no membership. `appleSnapshot` counts
+  a verified, own (not family-shared) transaction in the state `owned` (a refund says `revoked`); it never expires, so the
+  remembered purchase (project.json `store_app_unlocked`) holds offline with no limit and is cleared only by a store answer
+  that no longer lists it. The button shows only while StoreKit returns the product (its price is the store's).
+- **Yearly members keep the app:** one paid yearly membership on the website, also after the plan ended. They sign in
+  with their member code; the service says it in its signed answer (`core/MemberToken.h` `appOwned`, services/member-worker),
+  good for 90 days and renewed at every check online.
+  A monthly member's code signs them in, and the screen says to try the app free or own it with one payment.
+- **No plans:** a membership the App Store still lists counts for nothing here (`core/StoreMembership.h` `ownOnce`).
+- **The first screen** leads with **Try free for 7 days** (with its length, what stops afterwards and the price to own,
+  App Review 3.1.1) and **Own it**, then Restore purchases and the member code. Help > Purchase and restore has them later.
+- **The products:** both must exist in App Store Connect; `packaging/ios/SculptForge.storekit` has them for local
+  testing (its prices are placeholders, the real ones come from the store).
 
 ## The base iPad (floor tier)
 

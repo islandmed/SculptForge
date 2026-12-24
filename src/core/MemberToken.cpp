@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <vector>
 
 namespace sf::membertoken {
 
@@ -62,6 +63,28 @@ std::vector<uint8_t> sha256Bytes(const void* data, size_t size) {
     std::vector<uint8_t> out(32);
     hexBytes(hex, out.data(), 32);
     return out;
+}
+
+bool clockBehind(const State& s, int64_t now) { return now < std::max(s.highestSeen, s.iat) - kClockSlack; }
+
+// A stored answer body, read again: its token when it is genuine for this install.
+bool readStored(const std::string& body, const Keys& keys, const uint8_t install[32], Token& t, std::string& canonical) {
+    std::vector<uint8_t> bytes;
+    if (body.empty() || !decode(body, bytes).empty() || !verify(bytes, keys, install, t).empty()) return false;
+    canonical = encode(bytes);
+    return true;
+}
+
+// The time to hold a token's end against: a clock behind what was reached doesn't give any of it back.
+int64_t reached(const State& s, int64_t now) { return std::max(now, s.highestSeen); }
+
+int64_t ownEnd(const Token& t) { return t.kind == Kind::Own ? t.exp : t.iat + kOwnLifetime; }
+
+bool saysOwned(const Token& t) { return t.kind == Kind::Own || (t.kind == Kind::Grant && (t.flags & kOwned)); }
+
+bool sameMember(const std::string& body, const uint8_t sub[16]) {
+    std::vector<uint8_t> bytes;
+    return decode(body, bytes).empty() && bytes.size() == kTokenBytes && std::memcmp(sub, bytes.data() + 8, 16) == 0;
 }
 
 } // namespace
@@ -149,7 +172,7 @@ std::string verify(const std::vector<uint8_t>& bytes, const Keys& keys, const ui
     const uint8_t* p = bytes.data();
     if (std::memcmp(p, "SFMT", 4) != 0) return "not a member token";
     if (p[4] != 1) return "unknown version";
-    if (p[6] != uint8_t(Kind::Grant) && p[6] != uint8_t(Kind::Revoked)) return "unknown kind";
+    if (p[6] != uint8_t(Kind::Grant) && p[6] != uint8_t(Kind::Revoked) && p[6] != uint8_t(Kind::Own)) return "unknown kind";
     Token t;
     t.kid = kid;
     t.kind = Kind(p[6]);
@@ -161,6 +184,7 @@ std::string verify(const std::vector<uint8_t>& bytes, const Keys& keys, const ui
     if (std::memcmp(t.install, install, 32) != 0) return "another install";
     if (t.iat <= 0) return "bad time";
     if (t.kind == Kind::Grant && (t.exp <= t.iat || t.exp - t.iat > kMaxLifetime)) return "bad lifetime";
+    if (t.kind == Kind::Own && (t.exp <= t.iat || t.exp - t.iat > kOwnLifetime)) return "bad lifetime";
     out = t;
     return "";
 }
@@ -169,27 +193,39 @@ Answer accept(State& s, std::string_view body, const Keys& keys, const uint8_t i
     std::vector<uint8_t> bytes;
     Token t;
     if (!decode(body, bytes).empty() || !verify(bytes, keys, install, t).empty()) return Answer::Offline;
-    const bool held = !s.token.empty() || s.revoked;
-    if (held && t.iat <= s.iat) return Answer::Stale; // (an old answer played back changes nothing)
-    if (t.kind == Kind::Revoked && !s.token.empty()) {
-        // Holding a pass: only a refusal for this member ends it. An unknown code's refusal (no member id) or another
-        // member's can't, so a refusal someone recorded for this install with any code is no way to lock a member out.
-        static constexpr uint8_t kNoMember[16] = {};
-        std::vector<uint8_t> heldBytes;
-        if (std::memcmp(t.sub, kNoMember, 16) == 0 || !decode(s.token, heldBytes).empty() || heldBytes.size() != kTokenBytes ||
-            std::memcmp(t.sub, heldBytes.data() + 8, 16) != 0)
-            return Answer::Stale;
-    }
+    const bool pass = !s.token.empty() || !s.own.empty();
+    if ((pass || s.revoked) && t.iat <= s.iat) return Answer::Stale; // (an old answer played back changes nothing)
+    static constexpr uint8_t kNoMember[16] = {};
+    // Holding a pass: only a refusal for this member ends it. An unknown code's refusal (no member id) or another
+    // member's can't, so a refusal someone recorded for this install with any code is no way to lock a member out.
+    if (t.kind == Kind::Revoked && pass &&
+        (std::memcmp(t.sub, kNoMember, 16) == 0 || !sameMember(s.token.empty() ? s.own : s.token, t.sub)))
+        return Answer::Stale;
+    // The same for a kind 3 against a membership: it says "not a member" about its own member only.
+    if (t.kind == Kind::Own && !s.token.empty() && !sameMember(s.token, t.sub)) return Answer::Stale;
     s.iat = t.iat;
     s.highestSeen = std::max(t.iat, now); // the service's time resets a clock once set forward (newer answers only)
-    if (t.kind == Kind::Revoked) {
+    if (t.kind != Kind::Grant) {
         if (!s.token.empty()) s.ended = true;
         s.token.clear();
         s.exp = 0;
         s.flags = 0;
-        s.revoked = true;
-        return Answer::Revoked;
+        s.revoked = t.kind == Kind::Revoked;
     }
+    Token o;
+    std::string own;
+    if (saysOwned(t)) {
+        s.own = encode(bytes);
+        s.ownExp = ownEnd(t);
+    } else if (!(t.kind == Kind::Grant && (t.flags & kOwnUnchecked) && readStored(s.own, keys, install, o, own) && saysOwned(o) &&
+                 std::equal(o.sub, o.sub + 16, t.sub))) { // (the service couldn't read it: the same member's stands, to its own end)
+        s.own.clear();
+        s.ownExp = 0;
+    } else {
+        s.ownExp = ownEnd(o);
+    }
+    if (t.kind == Kind::Revoked) return Answer::Revoked;
+    if (t.kind == Kind::Own) return Answer::Owned;
     s.token = encode(bytes);
     s.exp = t.exp;
     s.flags = t.flags;
@@ -199,28 +235,39 @@ Answer accept(State& s, std::string_view body, const Keys& keys, const uint8_t i
 }
 
 bool restore(State& s, const Keys& keys, const uint8_t install[32]) {
-    if (s.token.empty()) return false;
-    std::vector<uint8_t> bytes;
-    Token t;
-    if (decode(s.token, bytes).empty() && verify(bytes, keys, install, t).empty() && t.kind == Kind::Grant) {
-        std::string canonical = encode(bytes);
-        const bool changed = s.iat != t.iat || s.exp != t.exp || s.flags != t.flags || s.token != canonical;
-        s.token = std::move(canonical);
+    const State before = s;
+    Token t, o;
+    std::string token, own;
+    const bool granted = readStored(s.token, keys, install, t, token) && t.kind == Kind::Grant;
+    bool owned = readStored(s.own, keys, install, o, own) && saysOwned(o);
+    if (granted) {
+        s.token = token;
         s.iat = t.iat; // (the stored fields follow the signed token, never the other way round)
         s.exp = t.exp;
         s.flags = t.flags;
-        return changed;
+        // The grant is the latest answer: it says owned, or lets an older own of the same member stand, or ends it.
+        if (saysOwned(t)) {
+            own = token;
+            o = t;
+            owned = true;
+        } else if (!(t.flags & kOwnUnchecked) || o.iat >= t.iat || !std::equal(o.sub, o.sub + 16, t.sub)) {
+            owned = false;
+        }
+    } else if (!s.token.empty()) {
+        s.token.clear();
+        s.exp = 0;
+        s.flags = 0;
     }
-    s.token.clear();
-    s.exp = 0;
-    s.flags = 0;
-    return true;
+    s.own = owned ? own : std::string();
+    s.ownExp = owned ? ownEnd(o) : 0;
+    if (owned && !granted) s.iat = o.iat;
+    return s.token != before.token || s.own != before.own || s.iat != before.iat || s.exp != before.exp || s.flags != before.flags;
 }
 
-bool observe(State& s, int64_t now) {
-    if (now <= s.highestSeen) return false;
-    s.highestSeen = now;
-    return true;
+bool observe(State& s, int64_t now, int64_t ran) {
+    const int64_t before = s.highestSeen;
+    s.highestSeen = std::max(std::min(before, INT64_MAX - kOwnLifetime) + std::clamp<int64_t>(ran, 0, kOwnLifetime), now);
+    return s.highestSeen / 3600 != before / 3600;
 }
 
 void clear(State& s) {
@@ -232,13 +279,23 @@ void clear(State& s) {
 Status status(const State& s, int64_t now) {
     if (s.revoked) return Status::Revoked;
     if (s.token.empty()) return Status::None;
-    if (now < std::max(s.highestSeen, s.iat) - kClockSlack) return Status::ClockBehind;
-    if (now >= s.exp) return Status::Expired;
+    if (clockBehind(s, now)) return Status::ClockBehind;
+    if (reached(s, now) >= s.exp) return Status::Expired;
     return Status::Active;
 }
 
+Status ownStatus(const State& s, int64_t now) {
+    if (s.revoked || s.own.empty()) return Status::None;
+    if (clockBehind(s, now)) return Status::ClockBehind;
+    return reached(s, now) >= s.ownExp ? Status::Expired : Status::Active;
+}
+
+bool ownNoticeDue(const State& s, int64_t now) {
+    return ownStatus(s, now) == Status::Active && s.ownExp - reached(s, now) <= kOwnNoticeBefore;
+}
+
 bool noticeDue(const State& s, int64_t now) {
-    return status(s, now) == Status::Active && (s.flags & kRenewing) && s.exp - now <= kNoticeBefore;
+    return status(s, now) == Status::Active && (s.flags & kRenewing) && s.exp - reached(s, now) <= kNoticeBefore;
 }
 
 namespace {
@@ -301,7 +358,7 @@ std::string parseReport(std::string_view text, Report& out) {
             r.gen = ok ? n : 0;
         } else if (k == "net") {
             r.net = v == "ok" ? Net::Ok : v == "offline" ? Net::Offline : v == "limited" ? Net::Limited
-                  : v == "devices" ? Net::Devices : Net::None;
+                  : v == "devices" ? Net::Devices : v == "newdevices" ? Net::NewDevices : Net::None;
         } else if (k == "removing") {
             r.removing = v == "1";
         } else if (k == "devices") { // id,lastSeen,name-in-base64url;... (anything malformed: the whole list is dropped)
@@ -327,6 +384,78 @@ std::string normalizeCode(std::string_view typed) {
         s.push_back(c);
     }
     return s.size() == 26 ? s : "";
+}
+
+std::string codeInText(std::string_view text) {
+    if (text.size() > 65536) return ""; // (far past any mail)
+    // The text as runs of ASCII letters and digits, and what stands between a run and the one before it: only blanks and
+    // dashes (they may be parts of one code), with a dash or without; anything else ends a code.
+    struct Run {
+        std::string text;
+        bool joined = false, dashed = false;
+    };
+    std::vector<Run> runs;
+    bool inRun = false, broken = false, dash = false, anyBreak = false;
+    for (size_t i = 0; i < text.size();) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+            if (!inRun) runs.push_back({{}, !runs.empty() && !broken, dash});
+            runs.back().text.push_back(char(c));
+            inRun = true, broken = false, dash = false, ++i;
+            continue;
+        }
+        inRun = false;
+        const std::string_view rest = text.substr(i);
+        const auto is = [&](std::string_view s) { return rest.substr(0, s.size()) == s; };
+        size_t n = 1;
+        if (c == '-') {
+            dash = true;
+        } else if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+        } else if (is("\xC2\xA0")) { // no-break space
+            n = 2;
+        } else if (is("\xC2\xAD")) { // soft hyphen
+            n = 2;
+        } else if (is("\xE2\x80\x8B") || is("\xE2\x80\x8C") || is("\xE2\x80\x8D") || is("\xEF\xBB\xBF")) { // zero width
+            n = 3;
+        } else if (rest.size() >= 3 && c == 0xE2 && static_cast<unsigned char>(rest[1]) == 0x80 &&
+                   static_cast<unsigned char>(rest[2]) >= 0x90 && static_cast<unsigned char>(rest[2]) <= 0x95) { // U+2010..2015
+            dash = true, n = 3;
+        } else if (is("\xE2\x88\x92")) { // minus sign
+            dash = true, n = 3;
+        } else {
+            broken = anyBreak = true;
+        }
+        i += n;
+    }
+    if (!anyBreak) { // (nothing but the code, grouped any way)
+        std::string all;
+        for (const Run& r : runs) {
+            all += r.text;
+            if (all.size() > 64) break;
+        }
+        if (const std::string code = normalizeCode(all); !code.empty()) return code;
+    }
+    std::string spaced;
+    for (size_t i = 0; i < runs.size(); ++i) {
+        if (runs[i].text.size() == 26) {
+            if (const std::string code = normalizeCode(runs[i].text); !code.empty()) return code;
+        }
+        if (i + 5 > runs.size()) continue;
+        std::string joined;
+        bool fits = true, dashed = true;
+        for (size_t k = 0; k < 5 && fits; ++k) {
+            const Run& r = runs[i + k];
+            fits = r.text.size() == (k == 4 ? 6u : 5u) && (k == 0 || r.joined);
+            if (k > 0) dashed = dashed && r.dashed;
+            joined += r.text;
+        }
+        if (!fits) continue;
+        const std::string code = normalizeCode(joined);
+        if (code.empty()) continue;
+        if (dashed) return code;
+        if (spaced.empty() && joined.find_first_of("0123456789") != std::string::npos) spaced = code;
+    }
+    return spaced;
 }
 
 } // namespace sf::membertoken

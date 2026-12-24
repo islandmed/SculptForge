@@ -32,8 +32,22 @@ touch_tap "Back to the tour##quicktour"
 wait_idle 10
 expect_value quick_tour_aside == 0
 expect_value right_tray_open == 0
+# The bar's own Next, then Show me on the next slide: the bar stays on top of the palette it opened (it hid behind it; artist-qa 12-09).
 click "Next##quicktour"
-click "Next##quicktour"
+click "Show me##quicktour"
+wait_idle 10
+expect_value quick_tour_aside == 1
+touch_tap "Next##quicktour.aside"
+wait_idle 10
+expect_value quick_tour_aside == 0
+expect_value quick_tour_slide == 4
+click "Show me##quicktour"
+wait_idle 10
+expect_value quick_tour_aside == 1
+expect_value quick_tour_aside_top == 1
+shot quick-tour-touch-aside-next
+touch_tap "Back to the tour##quicktour"
+wait_idle 10
 click "Next##quicktour"
 click "Next##quicktour"
 click "Next##quicktour"

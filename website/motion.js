@@ -139,7 +139,8 @@
   // A member's share link (sculptforge.app/?ref=<6 letters/digits>, a random code that says nothing about the member) is
   // remembered in this browser's local storage for 30 days and tags the checkout as ref-<code>; the code only counts if
   // it is in the members' private list, so an invented one counts for nothing. The site sends it nowhere else. A tagged
-  // link of ours (utm_campaign) on this visit wins over a stored code.
+  // link of ours (utm_campaign) on this visit wins over a stored code, except the after-download card's (download-card.js):
+  // that link is on our own site, and a member whose share link brought the visitor keeps the credit.
   const shareCode = (() => {
     const ok = (c) => typeof c === "string" && /^[a-z0-9]{6}$/.test(c);
     try {
@@ -151,7 +152,7 @@
     } catch (e) { /* storage blocked: the visit simply isn't tagged */ }
     return "";
   })();
-  const ref = given || (shareCode ? "ref-" + shareCode : "site");
+  const ref = (given === "after-download" && shareCode ? "" : given) || (shareCode ? "ref-" + shareCode : "site");
   const buy = 'a[href^="https://buy.stripe.com/"]';
   const tag = (u) => {
     if (!ref || !u) return u;

@@ -181,7 +181,7 @@ texture after giving it UVs.
 - [Subdividing](geometry.md#subdivide), [decimating](geometry.md#decimate), [splitting](parts.md#split-a-part)
   and duplicating keep the UVs, so the texture stays on. Decimate leaves the vertices on UV seams in place, so the
   texture stays exact across seams.
-- **Keep Texture** (on by default, shown under **Tool > Remesh** and **Tool > Geometry > Quad Remesh** when the
+- **Keep Texture** (on by default, shown under **Tool > Remesh** and **Tool > Remesh > Quad Remesh** when the
   Part has a texture): a [voxel remesh](geometry.md#voxel-remesh) or [Quad Remesh](retopology.md) builds a new
   surface without UVs, so SculptForge unwraps the result with Auto UV and projects the texture onto it from the
   old surface (each new texel takes the colour of the closest point of the old one), keeping every layer. It is

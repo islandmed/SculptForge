@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <thread>
 
@@ -132,7 +133,80 @@ std::string firstIn(const std::vector<std::string>& dirs, const std::string& nam
 
 std::string findProgramIn(const std::vector<std::string>& dirs, const std::string& name) { return firstIn(dirs, name); }
 
+namespace {
+std::mutex g_pickedMutex;
+std::string g_picked;
+} // namespace
+
+void setPickedFfmpeg(const std::string& path) {
+    std::lock_guard lock(g_pickedMutex);
+    g_picked = path;
+}
+
+std::string pickedFfmpeg() {
+    std::lock_guard lock(g_pickedMutex);
+    return g_picked;
+}
+
+bool checkFfmpeg(const std::string& path, std::string& why, const std::string& scratchDir) {
+    std::error_code ec;
+    if (path.empty() || !fs::is_regular_file(u8path(path), ec)) {
+        why = "That isn't a file: " + path;
+        return false;
+    }
+    const std::string name = pathString(u8path(path).filename());
+    // Started and waited for here (not runProcess): a program that never ends (a window app picked by mistake) is
+    // stopped after 10 s, so the dialog never hangs.
+    std::error_code tec;
+    const fs::path dir = !scratchDir.empty() ? u8path(scratchDir) : fs::temp_directory_path(tec) / "sculptforge-ffmpeg-check";
+    fs::create_directories(dir, tec);
+    static std::atomic<int> counter{0};
+    const fs::path log = dir / ("version-" + std::to_string(++counter) + ".log");
+    fs::remove(log, tec);
+    std::string output;
+    int code = -1;
+    {
+        ChildProcess p;
+        if (p.start(path, {"-hide_banner", "-version"}, pathString(log), {}, output)) {
+            const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            while (p.running() && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            if (p.running()) {
+                p.kill(0.5);
+                why = name + " didn't answer (it is not ffmpeg?).";
+                fs::remove(log, tec);
+                return false;
+            }
+            code = p.exitCode();
+            std::ifstream f(log, std::ios::binary);
+            std::stringstream ss;
+            ss << f.rdbuf();
+            output = ss.str();
+        }
+    }
+    fs::remove(log, tec);
+    if (code == 0 && output.rfind("ffmpeg version", 0) == 0) return true;
+    if (code == -1) why = name + " isn't a program that runs (" + output.substr(output.rfind(": ") == std::string::npos ? 0 : output.rfind(": ") + 2) +
+                          "). Pick ffmpeg itself" +
+#if defined(_WIN32)
+                          std::string(" (ffmpeg.exe, in the bin folder of the download).");
+#else
+                          std::string(".");
+#endif
+    else if (output.find(" version ") != std::string::npos)
+        why = name + " is another program (" + output.substr(0, output.find(' ')) + "). Pick ffmpeg" +
+#if defined(_WIN32)
+              ".exe" +
+#endif
+              std::string(" from the same folder.");
+    else why = name + " isn't ffmpeg (it didn't answer \"ffmpeg version\").";
+    return false;
+}
+
 std::string findFfmpegExe() {
+    if (const std::string p = pickedFfmpeg(); !p.empty()) { // (picked in the app: the user's latest word, over the variable)
+        std::error_code ec;
+        if (fs::is_regular_file(u8path(p), ec)) return p;
+    }
     if (const std::string e = envString("SCULPTFORGE_FFMPEG"); !e.empty()) return findOnPath(e);
     if (const std::string p = findOnPath("ffmpeg"); !p.empty()) return p;
 #if defined(_WIN32)
@@ -263,13 +337,14 @@ bool ChildProcess::spawn(const std::string& program, const std::vector<std::stri
     } else {
         log = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
     }
-    // The child inherits our environment; the overrides are only tool settings (RUST_LOG), so setting them
-    // on ourselves is harmless and avoids building an environment block. A whole environment (setEnvironment)
-    // is a block of its own, sorted without case as Windows expects.
+    // The child gets its own environment block: ours (or the whole one from setEnvironment) with `env` added or
+    // replacing, sorted without case as Windows expects. Nothing is set on this process, so a variable meant for one
+    // tool (QT_QPA_PLATFORM for COLMAP) never reaches the others.
     std::wstring block;
-    if (hasFullEnv_) {
+    const bool ownBlock = hasFullEnv_ || !env.empty();
+    if (ownBlock) {
         std::vector<std::wstring> entries;
-        for (const std::string& e : fullEnv_) {
+        for (const std::string& e : hasFullEnv_ ? fullEnv_ : currentEnvironment()) {
             const size_t eq = e.find('=');
             bool replaced = false;
             for (const auto& kv : env)
@@ -282,8 +357,6 @@ bool ChildProcess::spawn(const std::string& program, const std::vector<std::stri
         });
         for (const std::wstring& e : entries) block += e + L'\0';
         block += L'\0';
-    } else {
-        for (const auto& [k, v] : env) _wputenv_s(widen(k).c_str(), widen(v).c_str());
     }
     // The child's stdin: our pipe, or NUL (a GUI app has no console stdin to hand on: an invalid handle there
     // fails CreateProcess with ERROR_INVALID_HANDLE).
@@ -311,8 +384,8 @@ bool ChildProcess::spawn(const std::string& program, const std::vector<std::stri
     // (a launcher's real program, a renderer's worker processes) and closing the app ends them all.
     const BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE,
                                    CREATE_NO_WINDOW | CREATE_SUSPENDED |
-                                       (hasFullEnv_ ? CREATE_UNICODE_ENVIRONMENT : 0),
-                                   hasFullEnv_ ? block.data() : nullptr, nullptr, &si, &pi);
+                                       (ownBlock ? CREATE_UNICODE_ENVIRONMENT : 0),
+                                   ownBlock ? block.data() : nullptr, nullptr, &si, &pi);
     const DWORD createError = ok ? 0 : GetLastError();
     if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
     if (inRead != INVALID_HANDLE_VALUE) CloseHandle(inRead);
