@@ -36,6 +36,7 @@ struct Symmetry {
     bool bind = false;
     const std::vector<SymCopy>* resolved = nullptr;
     static constexpr int kMaxRadial = 64;
+    bool operator==(const Symmetry&) const = default;
     bool radialOn() const { return radialEnabled && radial > 1; }
     // Only the X / Y / Z mirrors through the origin (what Sculptor::mirrors can express).
     bool mirrorOnly() const { return !radialOn() && (!local || (pivot == glm::vec3(0.0f) && frame == glm::mat3(1.0f))); }

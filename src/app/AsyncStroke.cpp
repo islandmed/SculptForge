@@ -174,12 +174,12 @@ bool App::predictiveStrokes() const {
     return env >= 0 ? env == 1 : uiPrefs_.predictiveStrokes;
 }
 
-bool App::fastBigBrushes() const {
-    static const int env = [] {
+bool App::fastBigBrushes() const { // no setting (it could change a stroke's shape): SF_ADAPTIVE_DABS=1, for benches and tests
+    static const bool on = [] {
         const char* v = std::getenv("SF_ADAPTIVE_DABS");
-        return v && *v ? (*v == '0' ? 0 : 1) : -1;
+        return v && *v && *v != '0';
     }();
-    return env >= 0 ? env == 1 : uiPrefs_.fastBigBrushes && !perfGuardOff_.fastBigBrushes;
+    return on;
 }
 
 bool App::keepStrokesEditable() {
@@ -299,7 +299,8 @@ bool App::settleStrokes() {
 
 App::HeldPointer App::heldNow(HeldPointer::Kind kind, float x, float y, float dx, float dy, Uint8 button, bool fromPen) const {
     return {kind,      x,           y,          dx,            dy,         button,    fromPen,   pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS(),
-            SDL_GetModState(), penButtons_, penEraser_, lastInputPen_, wintabPen_, penTiltX_, penTiltY_, penTracker_};
+            SDL_GetModState(), penButtons_, penEraser_, lastInputPen_, wintabPen_, penTiltX_, penTiltY_, penTracker_,
+            {camera_, canvasRect(), radiusPx_, worldRadius_, worldSyncedPx_, worldSize_, strength_, smoothStrength_, focalShift_, symmetry_}};
 }
 
 void App::applyHeld(const HeldPointer& h) {
@@ -313,16 +314,39 @@ void App::applyHeld(const HeldPointer& h) {
     penTracker_ = h.pen;
 }
 
+void App::applyDrawn(const HeldPointer::Drawn& d) {
+    camera_ = d.camera;
+    radiusPx_ = d.radiusPx;
+    worldRadius_ = d.worldRadius;
+    worldSyncedPx_ = d.worldSyncedPx;
+    worldSize_ = d.worldSize;
+    strength_ = d.strength;
+    smoothStrength_ = d.smoothStrength;
+    focalShift_ = d.focal;
+    symmetry_ = d.symmetry;
+}
+
 void App::replayHeldPointer() {
     std::vector<HeldPointer> held;
     held.swap(heldPointer_);
     holdingPointer_ = false;
-    const HeldPointer live = heldNow(HeldPointer::Up, 0.0f, 0.0f); // (the keys and the pen as they are now: back afterwards)
+    HeldPointer live = heldNow(HeldPointer::Up, 0.0f, 0.0f); // (the keys, the pen, the view and the brush as they are now: back afterwards)
+    // A press that turns the view or drags the size works on what is there now, and what it does stays.
+    const auto changesView = [this] { return drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || drag_ == Drag::Roll || drag_ == Drag::NavWidget || drag_ == Drag::SizeScrub; };
     // The whole held stroke arrives at once: thinning its backlog would drop most of what was drawn.
     dabQueue_.keep(true);
+    std::optional<PressBrush> picked; // the brush as it is now, where a press had another one
     for (const HeldPointer& h : held) {
         applyHeld(h);
+        if (h.brush && !brushIs(*h.brush)) {
+            if (!picked) picked = brushNow();
+            useBrush(*h.brush);
+        }
         pointerEventNs_ = h.ns; // (the pen predictor's sample times: when they happened)
+        const bool view = changesView();
+        applyDrawn(view ? live.drawn : h.drawn);
+        if (view) replayCanvas_.reset();
+        else replayCanvas_ = h.drawn.canvas;
         if (h.kind == HeldPointer::Down) onMouseDown(h.x, h.y, h.button);
         else if (h.kind == HeldPointer::Move) onMouseMove(h.x, h.y, h.dx, h.dy, h.fromPen);
         else {
@@ -330,9 +354,19 @@ void App::replayHeldPointer() {
             if (drag_ == Drag::Stroke && firstDabPending_ && penTracker_.readyForFirstDab()) firstDab(lastX_, lastY_);
             onMouseUp();
         }
+        replayCanvas_.reset();
+        if (view) live.drawn = heldNow(HeldPointer::Up, 0.0f, 0.0f).drawn;
     }
     dabQueue_.keep(false);
     applyHeld(live);
+    if (picked && drag_ == Drag::Stroke) { // (still pressed: the stroke goes on with its own brush, syncBrushSettings brings the picked one after it)
+        camera_ = live.drawn.camera;
+        symmetry_ = live.drawn.symmetry;
+        brushAfterHeld_ = std::move(picked);
+    } else {
+        if (picked) useBrush(*picked);
+        applyDrawn(live.drawn);
+    }
     pointerEventNs_ = 0;
 }
 
@@ -434,6 +468,19 @@ void App::commitSolverBatch() {
     }
 }
 
+void App::queueDab(const PathDab& d) {
+    dabQueue_.push(d);
+    if (!asyncStroke_) return;
+    auto v = std::make_shared<QueuedView>(QueuedView{partCamera(), canvasRect(), dabSettings()});
+    if (queuedViews_.empty() || !(*queuedViews_.back().second == *v)) queuedViews_.emplace_back(dabQueue_.given(), std::move(v));
+}
+
+std::shared_ptr<const App::QueuedView> App::queuedView(uint64_t number) const {
+    for (auto it = queuedViews_.rbegin(); it != queuedViews_.rend(); ++it)
+        if (it->first <= number) return it->second;
+    return nullptr;
+}
+
 void App::pumpStroke() {
     if (!asyncStroke_) return;
     if (kelvinStrokeBrush()) return; // (Kelvinlet strokes hand their moves over in kelvinCatchUp)
@@ -502,21 +549,24 @@ void App::pumpStroke() {
     if (doc_.sculptor.fusesBatches()) n = size_t(fusedDabs_);
     if (strokeFinishing_) n = 64;
     s.batch.clear();
-    while (!dabQueue_.empty() && s.batch.size() < n) s.batch.push_back(dabQueue_.pop());
+    // Each dab with the view it was queued with: a batch ends where that changes.
+    const std::shared_ptr<const QueuedView> kept = queuedView(dabQueue_.items().front().number);
+    while (!dabQueue_.empty() && s.batch.size() < n && queuedView(dabQueue_.items().front().number) == kept) s.batch.push_back(dabQueue_.pop());
     s.finalize = strokeFinishing_ && dabQueue_.empty();
     s.catchUp = false; // (dabs are coming: the exact normals wait for a pause or the release)
     lastDabsQueued_ = double(SDL_GetTicksNS()) * 1e-9;
-    s.view.camera = partCamera();
-    s.view.canvas = canvasRect();
+    s.view.camera = kept ? kept->camera : partCamera();
+    s.view.canvas = kept ? kept->canvas : canvasRect();
     s.view.probe = strokeProbe_ ? &s.probe : nullptr;
     s.view.radiusProbe = strokeProbe_ ? &s.radiusProbe : nullptr;
     s.view.hitProbe = strokeHitProbe_ ? &s.hitProbe : nullptr;
-    s.view.settings = dabSettings();
+    s.view.settings = kept ? kept->settings : dabSettings();
     s.uploadId = doc_.activePartInfo().id;
     renderer_.setPersistentUpload(fastUploadOn());
     renderer_.bindStrokeUpload(s.uploadId, s.upload); // (the slot, found here: the thread doesn't walk the renderer's list)
     s.prepare = &displayedMesh() == &doc_.mesh; // (a previewed LOD shows instead: nothing to pack)
     renderer_.setDraftNormals(doc_.sculptor.draftActive() ? s.uploadId : 0);
+    while (queuedViews_.size() > 1 && queuedViews_[1].first <= dabQueue_.taken() + 1) queuedViews_.pop_front(); // (no waiting dab has it)
     s.start();
     // Background dabs: a batch is waited for here up to a frame's share of work, so a light one shows in this frame
     // as in the frame loop's own path; a heavier one goes on while the frame draws, and the next frame commits it.
@@ -731,10 +781,17 @@ void App::buildGhost() {
     // Where the dabs not on the GPU yet are on screen: those in flight, those waiting, and the head.
     struct Screen {
         float x, y, pressure, weight;
+        const Camera* camera; // (what it was drawn with)
+        const DabSettings* settings;
     };
+    const Camera liveCamera = partCamera();
+    const DabSettings liveSettings = dabSettings();
     std::vector<Screen> pending;
-    for (const PathDab& d : solver_->batch) pending.push_back({d.x, d.y, d.pressure, 1.0f});
-    for (const PathDab& d : dabQueue_.items()) pending.push_back({d.x, d.y, d.pressure, 1.0f});
+    for (const PathDab& d : solver_->batch) pending.push_back({d.x, d.y, d.pressure, 1.0f, &solver_->view.camera, &solver_->view.settings});
+    for (const PathDab& d : dabQueue_.items()) {
+        const std::shared_ptr<const QueuedView> v = queuedView(d.number); // (queuedViews_ keeps it for this frame)
+        pending.push_back({d.x, d.y, d.pressure, 1.0f, v ? &v->camera : &liveCamera, v ? &v->settings : &liveSettings});
+    }
     // The head: from the last dab to where the pen will be when this frame shows (not for strokes that move the
     // pointer's path: Steady Stroke, the precision drag, a Shift line, jitter or spray), in part, as the dabs the pen is about to lay.
     const float spacing = dabSpacingPx(radiusPx_, strokeRecipe() ? strokeRecipe()->spacing : 0.15f);
@@ -746,7 +803,7 @@ void App::buildGhost() {
         const float gap = glm::distance(head, from);
         const bool moving = glm::length(penPredictor_.velocity()) > 20.0f; // px / s
         if (moving && gap > 0.2f * spacing)
-            pending.push_back({head.x, head.y, lastStrokePressure_, std::min(1.0f, gap / spacing)});
+            pending.push_back({head.x, head.y, lastStrokePressure_, std::min(1.0f, gap / spacing), &liveCamera, &liveSettings});
     }
     if (!pending.empty()) {
         ghostHead_ = glm::vec2(pending.back().x, pending.back().y);
@@ -768,14 +825,14 @@ void App::buildGhost() {
     if (mirrors.size() > GhostStroke::kMaxMirrors) mirrors.resize(GhostStroke::kMaxMirrors); // (the shader's groups)
     const size_t perMirror = GhostStroke::kMaxDabs / std::max<size_t>(1, mirrors.size());
     std::vector<GhostDab> base;
-    const Camera cam = partCamera();
     for (const Screen& sd : pending) {
+        const Camera& cam = *sd.camera;
         if (base.size() >= perMirror) break;
         glm::vec3 origin, dir, n;
         cam.screenRay(sd.x - c.x, sd.y - c.y, c.w, c.h, origin, dir);
         GhostDab d;
         if (!ghostSurface(origin, dir, d.center, n)) continue;
-        d.radius = (worldSize_ && worldRadius_ > 0.0f ? worldRadius_ : radiusPx_ * cam.worldPerPixel(d.center, c.h)) *
+        d.radius = (sd.settings->worldRadius > 0.0f ? sd.settings->worldRadius : sd.settings->radiusPx * cam.worldPerPixel(d.center, c.h)) *
                    (pressureSizeOn() ? std::max(sd.pressure, 0.05f) : 1.0f);
         d.normal = n;
         d.strength = std::clamp(strokeIntensity(), 0.0f, 1.0f) *

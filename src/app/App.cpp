@@ -1667,7 +1667,7 @@ int App::run() {
             strokeType_ != StrokeType::DragDot) {
             const double nowS = double(SDL_GetTicksNS()) * 1e-9;
             if (nowS - strokeMovedAt_ > 0.05 && nowS - continuousDabAt_ > 1.0 / 30.0) {
-                dabQueue_.push({lastX_, lastY_, lastStrokePressure_});
+                queueDab({lastX_, lastY_, lastStrokePressure_});
                 continuousDabAt_ = nowS;
             }
         }
@@ -2773,7 +2773,9 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
         holdingPointer_ = true;
+        syncBrushSettings(); // (a brush picked since the last frame: with its own size)
         heldPointer_.push_back(heldNow(HeldPointer::Down, x, y, 0.0f, 0.0f, button));
+        heldPointer_.back().brush = std::make_shared<const PressBrush>(brushNow());
         mouseX_ = x;
         mouseY_ = y;
         status_ = drainStatus();
@@ -3747,6 +3749,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
     rollTiler_ = RollTiler();
     rollStroke_ = alphaOptions_.roll && (strokeType_ == StrokeType::Dots || strokeType_ == StrokeType::LazyMouse);
     dabQueue_.clear();
+    queuedViews_.clear();
     dabSeconds_ = prepSeconds_ = 0.0; // measured again: the mesh and the brush may have changed
     // Predictive strokes (AsyncStroke.cpp): the solver thread, the ghost's first estimate (the picked triangle);
     // the stroke's own copies of the recipe and the alpha, which the solver thread reads (DabSettings).
@@ -3935,7 +3938,7 @@ void App::strokeTo(float x, float y) {
         firstDabPending_ = false;
         lastStrokePressure_ = strokePressure();
         if (rollStroke_) rollTiler_.begin(lastX_, lastY_, lastStrokePressure_); // (Roll: the strip begins here; its tiles come with the path)
-        else if (asyncStroke_) dabQueue_.push({lastX_, lastY_, lastStrokePressure_, true}); // (the solver thread places it)
+        else if (asyncStroke_) queueDab({lastX_, lastY_, lastStrokePressure_, true}); // (the solver thread places it)
         else dabAt(lastX_, lastY_, lastStrokePressure_, true);
     }
 
@@ -3954,10 +3957,10 @@ void App::strokeTo(float x, float y) {
     strokePath_.addSample(x, y, p0, p1, spacing, interactiveStrokes_ && !straight_.active, strokeScratch_);
     if (rolling) {
         for (const PathDab& d : strokeScratch_) rollTiler_.mark(d, rollScratch_);
-        for (const PathDab& d : rollScratch_) dabQueue_.push(d);
+        for (const PathDab& d : rollScratch_) queueDab(d);
         rollScratch_.clear();
     } else {
-        for (const PathDab& d : strokeScratch_) dabQueue_.push(d);
+        for (const PathDab& d : strokeScratch_) queueDab(d);
     }
     lastX_ = x;
     lastY_ = y;
@@ -4276,7 +4279,7 @@ void App::endStroke() {
     if (rollTiler_.active()) { // Roll: the last tile, when half a tile or more is left (or the only one: a click)
         rollScratch_.clear();
         rollTiler_.end(lastX_, lastY_, lastStrokePressure_, rollTilePx(radiusPx_), rollScratch_);
-        for (const PathDab& d : rollScratch_) dabQueue_.push(d);
+        for (const PathDab& d : rollScratch_) queueDab(d);
         rollScratch_.clear();
     }
     rollStroke_ = false;

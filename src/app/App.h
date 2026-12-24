@@ -114,6 +114,7 @@
 #include <chrono>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <future>
 #include <initializer_list>
@@ -646,6 +647,7 @@ private:
         Stencil stencil; // (a copy: its image is shared and never changes, so the solver thread can read it)
         const VectorDisplacement* vdm = nullptr;
         std::shared_ptr<const VectorDisplacement> vdmOwner; // (keeps the VDM alive for the batch)
+        bool operator==(const DabSettings&) const = default;
     };
     DabSettings dabSettings() const; // the live values (AsyncStroke.cpp)
     std::shared_ptr<const BrushAlpha> strokeAlpha_;   // this stroke's alpha and recipe (predictive strokes)
@@ -662,6 +664,17 @@ private:
         mutable glm::vec3 lastHit{0.0f};
         mutable bool lastHitSeen = false;
     };
+    // What a dab was queued with. On a heavy mesh the solver thread places it later, after pen up too: a wheel zoom, a turn of the view, [ or ],
+    // a slider or a resize in between is for the dabs after it.
+    struct QueuedView {
+        Camera camera;
+        CanvasRect canvas;
+        DabSettings settings;
+        bool operator==(const QueuedView&) const = default;
+    };
+    void queueDab(const PathDab& d); // dabQueue_.push, with the view it is queued with
+    std::shared_ptr<const QueuedView> queuedView(uint64_t number) const;
+    std::deque<std::pair<uint64_t, std::shared_ptr<const QueuedView>>> queuedViews_; // from this dab on; a new one only where something changed
     std::unique_ptr<StrokeSolver> solver_;
     const DabView* dabView_ = nullptr; // set while the solver thread places dabs (dabAt reads it)
     bool asyncStroke_ = false;         // this stroke's dabs go to the solver thread
@@ -670,7 +683,7 @@ private:
     double strokeEndWorkMs_ = 0.0;     // the released stroke's end work (flush, upload packing, finishStrokeNow), not its dabs: the bench's release split
     bool predictiveStrokes() const;    // the preference (and its environment override)
     bool previewStrokes() const;       // the stroke's dabs draw the predictive preview (predictive, or SF_BG_GHOST)
-    bool fastBigBrushes() const;       // Preferences > Performance > Fast Big Brushes (SF_ADAPTIVE_DABS=0 / 1 overrides it)
+    bool fastBigBrushes() const;       // SF_ADAPTIVE_DABS=1 only (benches and tests); no setting turns it on
     bool draftStrokes() const;         // Draft Strokes (SF_DRAFT_STROKE=0 / 1 overrides)
     // Keep Strokes Editable (SF_KEEP_EDITABLE=0 / 1 overrides), unless memory is short: the floor tier under 8 GB, or
     // under 1 GB free now (the status line says so once). Strokes then run exactly as before.
@@ -885,6 +898,8 @@ private:
     bool signinRestored_ = false;                // the stored token was checked against this install
     bool signinStarted_ = false;
     int64_t signinAnsweredAt_ = 0;               // signinClock() of the service's last answer (0: none this run)
+    membertoken::Net signinCheckFailed_ = membertoken::Net::None; // why the stored code's last check got no answer (None: answered, or none yet)
+    double signinAskedAt_ = -1.0e9;              // ImGui time of the last request (its press, or its end): Check again waits kSigninCheckHold after it
     double signinNextPoll_ = 0.0;                // ImGui time of the next look at the report
     std::chrono::steady_clock::time_point signinTickedAt_{}; // time spent running, up to here, is counted (membertoken::observe)
     bool signinOwnTold_ = false;                 // this run said once that the app is theirs, but it has to go online soon
@@ -906,6 +921,10 @@ private:
     bool signinOwned() const;                    // the app is theirs: a paid yearly membership, also after it ended
     void tickMemberSignin();
     void drawMemberSignin(bool gate);            // the code box, or who is signed in
+    // Why the stored code's last check got no answer, in one line, and Check again (held a minute, a quarter of an hour after a 429:
+    // kSigninCheckHold, kSigninLimitedHold). Nothing
+    // when the last check was answered.
+    void drawSigninCheckFailed(float width, bool button);
     CanvasRect signinRoom(const CanvasRect& safe); // `safe` cut to what the keyboard leaves while the box is typed in
     bool signinTyping() const;                   // the box had the keyboard this frame or the last
     bool membershipBuild() const;                // store billing or member sign-in (an Android build for members)
@@ -3190,6 +3209,7 @@ private:
     static std::string appVersionLabel();   // "0.11.0 Beta 1": About and the update check
     static ShownVersion appShownVersion();  // "0.11.0" + "beta.1" / "dev 1a2b3c4": window title and top bar
     void drawUpdateBanner();
+    void drawSoloChip(); // "Solo: <Part>  [Exit Solo]" over the canvas top centre while Solo is on (PanelProject.cpp)
     void drawUpdatesSection(); // Preferences > Updates
     bool checkUpdates_ = true;
     int64_t updateCheckedAt_ = 0;   // unix time of the last automatic check
@@ -4553,6 +4573,20 @@ private:
     std::vector<std::pair<std::string, Args>> drainQueue_;
     // A press while the stroke drains: it and the pointer after it wait (each with its event time) and run as they came
     // once the stroke is done (drainQueue_'s kHeldPress entry), so the next stroke picks the finished surface.
+    // The brush in hand, whole. (A click on a brush and its key switch at once: they don't wait behind a held press as commands do.)
+    struct PressBrush {
+        BrushType brush;
+        int custom;
+        bool paint, rgb, lower, mask, faceGroup;
+        std::string key; // brushSettingsKey_: whose `settings` these are
+        BrushToolSettings settings;
+        BrushAlpha alpha;
+        decltype(Document::brushVdm) vdm;
+    };
+    PressBrush brushNow() const;
+    bool brushIs(const PressBrush& b) const;
+    void useBrush(const PressBrush& b);
+    std::optional<PressBrush> brushAfterHeld_; // a held press replayed with the pen still down: the brush picked meanwhile, once it is up
     struct HeldPointer {
         enum Kind : uint8_t { Down, Move, Up } kind;
         float x, y, dx, dy;
@@ -4565,7 +4599,19 @@ private:
         bool penEraser, inputPen, wintabPen;
         float tiltX, tiltY;
         PenPressureTracker pen;
+        // The view and the brush it was drawn with. (Commands wait behind the press, drainQueue_; the wheel, the view, the sliders and a brush picked don't.)
+        struct Drawn {
+            Camera camera;
+            CanvasRect canvas; // (the pointer's x and y are places in it: the window may have been resized by then)
+            float radiusPx, worldRadius, worldSyncedPx;
+            bool worldSize;
+            float strength, smoothStrength, focal;
+            Symmetry symmetry;
+        } drawn;
+        std::shared_ptr<const PressBrush> brush = nullptr; // a Down's: the brush it was pressed with, for the whole press
     };
+    void applyDrawn(const HeldPointer::Drawn& d);
+    std::optional<CanvasRect> replayCanvas_; // canvasRect() while a held press is replayed
     std::vector<HeldPointer> heldPointer_;
     HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
     void applyHeld(const HeldPointer& h);
