@@ -1,8 +1,8 @@
-# Preferences > Integrations > Show SculptForge on Discord (PanelIntegrations.cpp, core/DiscordPresence.h): off by
-# default; the preferences spell out what is shared; the one word about the work follows the input and the tool in
+# Preferences > Integrations > Show SculptForge on Discord (PanelIntegrations.cpp, core/DiscordPresence.h): on for
+# a new install on macOS or Linux (no saved settings, as here; Windows: discord_presence_windows.sfui); the preferences spell out what is shared; the one word about the work follows the input and the tool in
 # hand (Idle, Sculpting, Painting); a UI test never connects to Discord.
 run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
-expect_value discord_presence == 0
+expect_value discord_presence == 1
 expect_value discord_mode == 0                 # Idle until a stroke
 run new_sphere subdivisions=4
 stroke 0.35 0.4 0.65 0.6
@@ -23,13 +23,13 @@ expect "Show SculptForge on Discord##prefs.discord"
 expect_text "Nothing else"
 expect_text "Sent only to the Discord app on this computer"
 expect_value discord_options_note == 0         # a fresh install never had the removed options
-shot discord-prefs-off
-
-click "Show SculptForge on Discord##prefs.discord"
-expect_value discord_presence == 1
 shot discord-prefs-on
-expect_value discord_connects == 0
 
 click "Show SculptForge on Discord##prefs.discord"
 expect_value discord_presence == 0
+shot discord-prefs-off
+expect_value discord_connects == 0
+
+click "Show SculptForge on Discord##prefs.discord"
+expect_value discord_presence == 1
 expect_value discord_connects == 0

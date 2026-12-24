@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Splits a T0 run's tests over runners by measured duration (t0.yml: one build job, N test jobs, one verdict job).
 
-  tools/ci/shard.py plan  --build build --regex RX --out plan.json [--costs tools/ci/test_costs.json] [--target 300] [--max 8] [--inline-s 480]
+  tools/ci/shard.py plan  --build build --regex RX --out plan.json [--costs tools/ci/test_costs.json] [--target 300] [--max 8] [--inline-s 480] [--areas mesh,site]
   tools/ci/shard.py regex plan.json K          the ctest -R regex of shard K (the plan's own regex when there is one shard)
   tools/ci/shard.py costdata plan.json K FILE  FILE = build/Testing/Temporary/CTestCostData.txt: ctest starts the slowest first
   tools/ci/shard.py costs --old tools/ci/test_costs.json TIMES.tsv...   the new costs file (stdout) from run.py --times files
@@ -11,12 +11,15 @@
 
 The tests are the ones tools/test/run.py would run for `-R RX -E ^marks$` (nightly left out, fixtures come along with -R).
 Costs are seconds of one ctest entry on a CI runner with 4 tests at a time (tools/ci/test_costs.json, refreshed from the
-`times.tsv` a T0 run leaves in its t0-result artifact); a test without a cost counts DEFAULT_S. The shard count is the
+`times.tsv` a T0 run leaves in its t0-result artifact); a test without a cost counts DEFAULT_S. The unit groups (sculptforge_tests_*) run only
+the changed areas' cases (--areas, t0.sh's SF_TEST_AREA): the file's "area:NAME" entries, the seconds of all unit cases of one area, say which
+part of their time that is. "area:?" = cases whose area is not known; they always count. The shard count is the
 estimated total over TARGET_S x 4 slots (at most --max), and the tests go longest first onto the least loaded shard.
 --inline-s S (the fast tier, tools/ci/t0.sh): when the whole set is estimated at S seconds or less on one runner (total / 4 slots),
 the plan is ONE shard and says "inline": true, so the build job runs it itself (no test matrix, no verdict job).
 """
 import argparse
+import glob
 import importlib.util
 import json
 import math
@@ -68,6 +71,16 @@ def inline_fits(names, costs, inline_s):
     return sum(costs.get(n, DEFAULT_S) for n in names) / SLOTS <= inline_s
 
 
+def for_areas(names, costs, areas):
+    """The costs of these tests when the unit groups run only these areas' cases (areas "": every case)."""
+    secs = {k[5:]: v for k, v in costs.items() if k.startswith("area:")}
+    total, want = sum(secs.values()), set(areas.split(",")) | {"?"}
+    if not areas or total <= 0:
+        return costs
+    part = sum(v for k, v in secs.items() if k in want) / total
+    return {**costs, **{n: costs.get(n, DEFAULT_S) * part for n in names if n.startswith("sculptforge_tests_")}}
+
+
 def plan(a):
     run = load_run()
     # (an exclude regex joins the one -E ctest honours; the filter tier's -E, tools/ci/t0.sh)
@@ -77,7 +90,7 @@ def plan(a):
         print("shard.py: ctest can't list the tests", file=sys.stderr)
         return 2
     names = sorted(t["name"] for t in tests if not t["disabled"])
-    costs = read_costs(a.costs)
+    costs = for_areas(names, read_costs(a.costs), a.areas)
     shards, est = split(names, costs, a.target, a.max, a.inline_s)
     inline = inline_fits(names, costs, a.inline_s)
     # With an exclude regex every shard (one too) names its tests: shard_regex() of a lone shard would otherwise give -R without the -E.
@@ -95,18 +108,37 @@ def shard_regex(p, k):
     return "^(" + "|".join(re.escape(n) for n in sorted(p["shards"][k])) + ")$"
 
 
+def case_areas(root):
+    """{unit case: area} from tests/test_*.cpp and tests/areas.map, as tests/test_main.cpp picks them for SF_TEST_AREA"""
+    spec = importlib.util.spec_from_file_location("sf_affected", os.path.join(root, "tools", "test", "affected.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    amap, out = mod.AreaMap.load(root), {}
+    for f in glob.glob(os.path.join(root, "tests", "**", "test_*.cpp"), recursive=True):
+        area = amap.unit_area(os.path.basename(f)[:-4]) or "?"
+        for m in re.finditer(r'^\s*TEST\((\w+)\)|\baddTest\("(\w+)"', open(f, encoding="utf-8", errors="replace").read(), re.M):
+            out[m.group(1) or m.group(2)] = area
+    return out
+
+
 def costs(a):
-    """The old costs, with every test the TIMES files measured replaced by its mean over them."""
+    """The old costs, with every test the TIMES files measured replaced by its mean over them. The files must be from runs of every test:
+    the unit groups' times and the "area:" sums are those of all cases."""
     out, seen = read_costs(a.old), {}
+    areas, sums = case_areas(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")), {}
     for path in a.times:
         for line in open(path):
             f = line.rstrip("\n").split("\t")
+            if len(f) >= 3 and f[0].startswith("case:"):
+                k = "area:" + areas.get(f[0][5:], "?")
+                sums[k] = sums.get(k, 0.0) + float(f[1]) / len(a.times)
             if len(f) >= 3 and f[2] in ("pass", "flaky") and not f[0].startswith("case:"):  # (case: lines are single TEST cases inside a unit shard)
                 try:
                     seen.setdefault(f[0], []).append(float(f[1]))
                 except ValueError:
                     pass
     out.update({n: round(sum(v) / len(v), 1) for n, v in seen.items()})
+    out.update({k: round(v, 1) for k, v in sums.items()})
     print(json.dumps(dict(sorted(out.items())), indent=0))
     return 0
 
@@ -145,6 +177,18 @@ def self_test():
     assert inline_fits(list(big), big, 1000) and len(split(list(big), big, 60, 8, 1000)[0]) == 1, "fits: one shard, whatever the target"
     assert not inline_fits(list(big), big, 0), "inline off"
     assert not inline_fits([f"x{i}" for i in range(MAX_NAMES + 1)], {}, 1e9), "one regex can't name more than MAX_NAMES"
+    # the unit groups cost what the changed areas' cases take, every other test its own time
+    g = {"sculptforge_tests_0of2": 400, "sculptforge_tests_1of2": 200, "ui_a": 50, "area:mesh": 300, "area:sculpt": 240, "area:site": 0, "area:?": 60}
+    n = ["sculptforge_tests_0of2", "sculptforge_tests_1of2", "ui_a"]
+    est = lambda areas: [round(for_areas(n, g, areas)[x], 6) for x in n]
+    assert est("") == [400, 200, 50], "every case: the full times"
+    assert est("mesh") == [240, 120, 50], "one area: its share and the unknown cases'"
+    assert est("site") == [40, 20, 50], "an area without unit time: the unknown cases only"
+    assert est("mesh,sculpt,site") == [400, 200, 50], "all areas: the full times"
+    assert [for_areas(n, {k: v for k, v in g.items() if "area:" not in k}, "site")[x] for x in n] == [400, 200, 50], "no area sums: the full times"
+    assert inline_fits(n, for_areas(n, g, "site"), 60) and not inline_fits(n, for_areas(n, g, ""), 60), "the same tests: inline for one area only"
+    known = case_areas(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    assert len(known) > 1000 and "mesh" in known.values() and "sculpt" in known.values(), "unit cases found in tests/"
     p = {"regex": "a|b", "n": 1, "shards": [["a", "b"]]}
     assert shard_regex(p, 0) == "a|b"
     p = {"regex": ".", "n": 2, "shards": [["a.b", "c"], ["d"]]}
@@ -169,6 +213,7 @@ def main():
     p.add_argument("--max", type=int, default=8)
     p.add_argument("--inline-s", type=float, default=0.0)
     p.add_argument("--exclude", default="")
+    p.add_argument("--areas", default="")
     p = sub.add_parser("regex")
     p.add_argument("plan")
     p.add_argument("k", type=int)

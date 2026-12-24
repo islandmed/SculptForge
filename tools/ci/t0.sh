@@ -225,7 +225,7 @@ if [ $mode = build ] || [ $mode = warm ]; then
     [ "$inline_s" -lt 0 ] && inline_s=0
   fi
   if [ -n "$regex" ]; then
-    python3 -I tools/ci/shard.py plan --build build --regex "$regex" --out "$out/shards.json" --max "$maxs" --inline-s "$inline_s" ${fexclude:+--exclude "$fexclude"} || {
+    python3 -I tools/ci/shard.py plan --build build --regex "$regex" --out "$out/shards.json" --max "$maxs" --inline-s "$inline_s" --areas "$unit_areas" ${fexclude:+--exclude "$fexclude"} || {
       python3 -I -c 'import json,sys; json.dump({"regex": sys.argv[1], "tests": 0, "n": 1, "shards": [[]]}, open(sys.argv[2], "w"))' "$regex" "$out/shards.json"; }
     n=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["n"])' "$out/shards.json")
   fi

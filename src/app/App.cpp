@@ -2998,6 +2998,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
             if (maskMod) beginMaskStroke(x, y);
             else beginSurfaceStroke(x, y, hit, mod); // (the Face group brush: Shift+click picks a group, a drag paints one)
         } else if (notePressOnAnotherPart(x, y), airStrokeMouseDown(x, y, mod)) { // Start strokes off the model (#62, Input.cpp)
+        } else if (blenderMaskMouseDown(x, y)) { // Blender keys: Ctrl+drag beside the model with a mask on (PanelMasking.cpp)
         } else if (blenderStyle()) {
             // Blender: a drag beside the model navigates as the middle button would (Shift pans, Ctrl zooms).
             const SDL_Keymod keys = SDL_GetModState();
@@ -3566,10 +3567,11 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         status_ = "Insert cancelled";
         return;
     }
-    if (key == SDLK_ESCAPE && (!insertType_.empty() || tubeDraw_ || edgesMode_ || facePlacing_ || loopPick_ != LoopPick::Off)) { // Append > Insert
-        const bool tube = tubeDraw_, insert = !insertType_.empty(), edges = edgesMode_, loop = loopPick_ != LoopPick::Off; // (#34), Draw Tube, Edges mode,
+    if (key == SDLK_ESCAPE &&
+        (!insertType_.empty() || tubeDraw_ || curvePushMode_ || edgesMode_ || facePlacing_ || loopPick_ != LoopPick::Off)) { // Append > Insert
+        const bool push = curvePushMode_, tube = tubeDraw_, insert = !insertType_.empty(), edges = edgesMode_, loop = loopPick_ != LoopPick::Off; // (#34), Draw Tube, Edges mode,
         leaveDrawModes();                                                            // Place Landmarks off
-        status_ = tube ? "Tube: Draw Tube off" : insert ? "Insert off" : edges ? "Edges mode off" : loop ? "Edge loop pick off" : "Place Landmarks off";
+        status_ = tube ? "Tube: Draw Tube off" : push ? "Push along curve off" : insert ? "Insert off" : edges ? "Edges mode off" : loop ? "Edge loop pick off" : "Place Landmarks off";
         return;
     }
     if (key == SDLK_ESCAPE && forgesphereActive() && forgesphereReturnPart_ >= 0 && drag_ == Drag::None && !zsMenu_.open) {
@@ -4104,6 +4106,8 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     }();
     if (static int dabs = 0; hangAt > 0 && dabView_ && ++dabs == hangAt)
         while (true) std::this_thread::sleep_for(std::chrono::seconds(1));
+    if (dabView_ && testDabHang_.load() > 0 && testDabHang_.fetch_sub(1) == 1)
+        while (testDabHang_.load() == 0) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     // On the solver thread (predictive strokes) the dab sees the view and the brush settings as they were when its
     // batch began (DabSettings), and nothing the main thread changes meanwhile.
     const DabSettings live = dabView_ ? DabSettings() : dabSettings();
@@ -4336,6 +4340,9 @@ void App::endStroke() {
 
 void App::runCommand(const std::string& name, const Args& args) {
     dropPanelPreview(); // (Make panel's preview hides the region's faces on the Part: a command sees it as it is)
+    // A Push along curve drag holds vertex indices of the Part and shows a preview on it: a command (a key, the AI link)
+    // that lands mid-drag drops the drag first, so it never remeshes, switches or saves under it.
+    if (tubeDrag_.pushing) tubeCancel();
     if (interactiveCommand_ > 0 && macros_.runDepth == 0 && commandSource_.empty() && (strokeDraining() || !drainQueue_.empty())) {
         drainQueue_.emplace_back(name, args);
         status_ = drainStatus();
@@ -4414,6 +4421,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     crashlog::action(name); // (failures reach the log through SDL_Log below)
     const auto commandStart = std::chrono::steady_clock::now();
     const size_t trisBefore = name == "subdivide" ? doc_.mesh.triangleCount() : 0;
+    const uint64_t importWas = name == "undo" || name == "redo" ? importStep(name == "redo") : 0; // PanelImportFit.cpp
     // OBJ and PLY have no units: read them in the Preferences > Interface > OBJ/PLY in unit unless the call says.
     Args withUnit;
     if ((name == "open" || name == "open_obj" || name == "part_append") && !args.contains("unit")) {
@@ -4489,7 +4497,13 @@ void App::runCommand(const std::string& name, const Args& args) {
                  name == "new_parametric_head" ||
                  name == "open_obj" || name == "open" || name == "image_relief" || name == "image_inflate" || name == "splat_to_mesh" ||
                  (name == "splat_transform" && args.contains("fit"))))
-        frameView(sceneBounds()), recoveryName_.clear(); // (another scene: the recovery copy's name goes with the old one)
+        frameView(sceneBounds()), recoveryName_.clear(), importViews_.clear(); // (another scene: the recovery copy's name goes with the old one)
+    if (r.ok && name == "new_sphere" && doc_.partCount() == 1) { // (an import may put it away while nobody has touched it)
+        startSphereId_ = doc_.parts[0].id;
+        startSphereRevision_ = doc_.partUndo(0).revision();
+        importFit_ = {};
+    }
+    if (r.ok && (name == "undo" || name == "redo")) followImportUndo(name == "redo", importWas);
     // A new Part lands beside the model: bring it into view only if it isn't already.
     if (r.ok && (name == "part_append" || name == "part_duplicate" || name == "part_duplicate_linked" || name == "part_mirror_copy") &&
         !onScreen(doc_.partBounds(doc_.activePart)))
@@ -4697,8 +4711,7 @@ void App::processPendingFiles() {
             if (!f.path.empty() && isRecoveryCopy(f.path)) saveVisiblePartsAs(); // (refused: ask for another name)
             break;
         case FileAction::AppendPart:
-            runCommand("part_append", {{"path", f.path}, {"at_origin", uiPrefs_.appendAtOrigin}});
-            if (lastCommandOk_) frameView(sceneBounds()); // a model can be any size, anywhere
+            appendModelFile(f.path, {{"at_origin", uiPrefs_.appendAtOrigin}});
             break;
         case FileAction::ComfyWorkflow: setComfyWorkflow(f.path, comfyPickingText_); break;
         case FileAction::LoadLitSphere: runCommand("load_litsphere", {{"path", f.path}}); break;
