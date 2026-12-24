@@ -878,6 +878,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelProject.cpp
     src/app/PanelRecovery.cpp
     src/app/PanelUpdate.cpp
+    src/app/PanelImportFit.cpp
     src/app/PanelParts.cpp
     src/app/PrimitiveIcons.cpp
     src/app/BooleanPreview.cpp
