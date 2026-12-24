@@ -413,6 +413,7 @@ private:
     // As openPath, for the ways in a person uses (command line, dialog, drop, recent files): a very large model is named on
     // screen first. The load holds the window until it is done, and a window that stands still with no word looks broken.
     void openPathShown(const std::string& path);
+    void loadHeavyOpen();
     std::string heavyOpen_;       // the model waiting for its card to be on screen; empty: none
     std::string heavyOpenName_;   // what the card calls it: file name and size
     std::vector<std::string> openAfter_; // models asked for while one waited: opened after it, in the order they came

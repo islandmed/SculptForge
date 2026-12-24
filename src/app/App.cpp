@@ -945,6 +945,7 @@ int App::runUiTest(int w, int h, int fps) {
         ImGui::LogFinish();
         if (video) demo_->drawOverlay(); // the pointer (and the script's fades), as a demo recording draws them
         ImGui::Render();
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_; // (nothing is swapped here: the rendered frame counts)
         whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
@@ -1187,6 +1188,7 @@ int App::runRecording() {
         liftFieldOverKeyboard(); // (a floating window's field under the on-screen keyboard: SoftKeyboard.h)
         demo_->drawOverlay();
         ImGui::Render();
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_; // (nothing is swapped here: the rendered frame counts)
         whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
@@ -1740,24 +1742,6 @@ int App::run() {
         lastTicks = now;
         if (!solverBusy()) { // (the solver thread owns the document's mesh until the stroke's end)
             processPendingFiles();
-            if (!heavyOpen_.empty()) { // its card is on screen (two presented frames: drawProjectPopups and the swap below): load
-                const char* hold = std::getenv("SF_HEAVY_OPEN_FRAMES"); // (tests: the card stays long enough to be looked at)
-                const char* limit = std::getenv("SF_HEAVY_OPEN_MS");
-                // (or 5 s after it was asked for, whatever was presented: a minimized window or a hidden card must not hold the file back)
-                if (heavyOpenFrames_ >= (hold && *hold ? std::atoi(hold) : 2) ||
-                    SDL_GetTicks() - heavyOpenSince_ > uint64_t(limit && *limit ? std::atoi(limit) : 5000)) {
-                    heavyOpenPresented_ = heavyOpenFrames_;
-                    gl::Finish(); // (the card's frame is drawn, not only queued, before the thread stops answering)
-                    const std::string path = std::exchange(heavyOpen_, {});
-                    openPath(path);
-                    while (heavyOpen_.empty() && !openAfter_.empty()) { // (a large one among them gets its own card)
-                        const std::string next = openAfter_.front();
-                        openAfter_.erase(openAfter_.begin());
-                        openPathShown(next);
-                    }
-                }
-                redrawIn(0.0);
-            }
             animateLayers(dt);
             // A members-only store build with its gate closed: nothing from outside (bridges, watch folders, the phone, AI live
             // control, generators) changes the scene; jobs the person started still finish (PanelStoreMembership.cpp, cto).
@@ -4709,7 +4693,31 @@ void App::updateFloorHeight() {
     renderSettings_.floorHeight = lowest == std::numeric_limits<float>::max() ? 0.0f : lowest; // (no Part: the origin)
 }
 
+// The very large model openPathShown noted: loaded once its card has been on screen (drawProjectPopups draws it; the frame
+// loops count it once it is out). Then the models asked for meanwhile, in order.
+void App::loadHeavyOpen() {
+    if (!heavyOpen_.empty()) { // its card is on screen (two presented frames: drawProjectPopups and the swap below): load
+        const char* hold = std::getenv("SF_HEAVY_OPEN_FRAMES"); // (tests: the card stays long enough to be looked at)
+        const char* limit = std::getenv("SF_HEAVY_OPEN_MS");
+        // (or 5 s after it was asked for, whatever was presented: a minimized window or a hidden card must not hold the file back)
+        if (heavyOpenFrames_ >= (hold && *hold ? std::atoi(hold) : 2) ||
+            SDL_GetTicks() - heavyOpenSince_ > uint64_t(limit && *limit ? std::atoi(limit) : 5000)) {
+            heavyOpenPresented_ = heavyOpenFrames_;
+            gl::Finish(); // (the card's frame is drawn, not only queued, before the thread stops answering)
+            const std::string path = std::exchange(heavyOpen_, {});
+            openPath(path);
+            while (heavyOpen_.empty() && !openAfter_.empty()) { // (a large one among them gets its own card)
+                const std::string next = openAfter_.front();
+                openAfter_.erase(openAfter_.begin());
+                openPathShown(next);
+            }
+        }
+        redrawIn(0.0);
+    }
+}
+
 void App::processPendingFiles() {
+    loadHeavyOpen();
     pollPackDialogs(); // Install Pack, New Pack's save and a macro's "?" files (PanelPacks.cpp)
     std::vector<PendingFile> files;
     {
