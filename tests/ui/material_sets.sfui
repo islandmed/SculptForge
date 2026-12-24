@@ -12,7 +12,8 @@ expect_value material_sets == 12
 expect "##matset_clay"
 expect "##matset_linen"
 expect_value material_set_worn == 0
-wait_idle
+wheel_item "##matset_leather" 0 -30 # (the grid sits under the light controls: bring every tile into view)
+wait_idle 20
 shot material-library-grid
 
 # Search by name: only the matching tiles.
