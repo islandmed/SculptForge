@@ -510,7 +510,7 @@ void pinLastItem(const std::string& key, const char* label) {
         const ImGuiID controlId = ImGui::GetItemID();
         if (ImGui::BeginPopupContextItem("##pinned.control.ctx")) {
             ResetMenuItem(controlId); // (a slider: Reset to default, ValueReset.h)
-            if (ImGui::MenuItem(tr(panel ? "Remove from My Panel" : "Remove from shelf"))) g_pin.remove = true;
+            if (ImGui::MenuItem(RemoveFromLabel(label, panel).c_str())) g_pin.remove = true;
             ImGui::EndPopup();
         }
         return;
@@ -634,6 +634,17 @@ void Readout(const char* id, const char* text) {
     ImGui::PopItemFlag();
     ImGui::GetWindowDrawList()->AddText(p, ImGui::GetColorU32(ImGuiCol_TextDisabled), text);
     if (ImGui::GetCurrentContext()->LogEnabled) ImGui::LogRenderedText(&p, text); // (as ImGui::Text does: UI tests read the log as the screen's text)
+}
+
+std::string RemoveFromLabel(const std::string& name, bool panel) {
+    if (!panel) return tr("Remove from shelf"); // (a shelf slot keeps its plain words)
+    std::string shown = name.substr(0, name.find("##")); // (a label's id part is not words)
+    while (!shown.empty() && shown.back() == ' ') shown.pop_back();
+    if (shown.empty()) return tr("Remove from My Panel");
+    const char* format = tr("Remove %s from My Panel");
+    char buffer[256];
+    std::snprintf(buffer, sizeof buffer, format, shown.c_str());
+    return buffer;
 }
 
 void HelpText(const char* title, const char* shortcut, const char* description, const char* path) {

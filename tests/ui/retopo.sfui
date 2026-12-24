@@ -76,6 +76,7 @@ click "Wire##view.wire"
 shot projected-wire
 click "Wire##view.wire"
 shot projected
+key ctrl+z # (hiding the Part is a step of its own now)
 key ctrl+z
 expect_value moved == 0
 

@@ -2,3 +2,4 @@
 # last tag's docs). One path under docs/guide per line, "path  # reason". scripts/release.sh empties this at the bump.
 whats-new.md  # 0.16.23: the Security line, added after the release
 python-package.md  # install text
+installing.md  # install text

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "io/Zip.h"
 
+#include <cerrno>
 #include "core/ThreadPool.h"
 
 #include <algorithm>
@@ -66,8 +67,13 @@ uint32_t crc32(const uint8_t* data, size_t size) {
     return c ^ 0xFFFFFFFFu;
 }
 
+static std::string cannotWrite(const std::string& path) { // (right after the write that failed)
+    return errno == ENOSPC ? "Cannot write " + path + ": " + kDiskFull : "Cannot write " + path;
+}
+
 bool writeStoredZip(const std::string& path, const std::vector<ZipEntry>& entries, size_t alignment, std::string& error,
-                    bool forceZip64) {
+                    bool forceZip64, bool* opened) {
+    if (opened) *opened = false;
     // CRCs first, in parallel (one entry per job: the big arrays of a project are separate entries).
     std::vector<uint32_t> crcs(entries.size());
     poolFor(entries.size(), [&](size_t b, size_t e) {
@@ -79,10 +85,12 @@ bool writeStoredZip(const std::string& path, const std::vector<ZipEntry>& entrie
         error = "Cannot write " + path;
         return false;
     }
+    if (opened) *opened = true;
     // Entries go straight to the file (no copy of the archive in memory). Sizes and offsets that don't fit
     // 32 bits use ZIP64 extra fields; archives under 4 GB come out exactly as before.
     uint64_t offset = 0;
     std::vector<uint8_t> header, central;
+    errno = 0;
     bool anyZip64 = forceZip64;
     for (size_t k = 0; k < entries.size(); ++k) {
         const ZipEntry& e = entries[k];
@@ -120,7 +128,7 @@ bool writeStoredZip(const std::string& path, const std::vector<ZipEntry>& entrie
         }
         if (!f.write(reinterpret_cast<const char*>(header.data()), std::streamsize(header.size())) ||
             !f.write(reinterpret_cast<const char*>(e.bytes()), std::streamsize(size))) {
-            error = "Cannot write " + path;
+            error = cannotWrite(path);
             return false;
         }
 
@@ -186,7 +194,7 @@ bool writeStoredZip(const std::string& path, const std::vector<ZipEntry>& entrie
     put32(tail, anyZip64 ? kMax32 : uint32_t(centralOffset));
     put16(tail, 0);
     if (!f.write(reinterpret_cast<const char*>(tail.data()), std::streamsize(tail.size())) || !f.flush()) {
-        error = "Cannot write " + path;
+        error = cannotWrite(path);
         return false;
     }
     return true;

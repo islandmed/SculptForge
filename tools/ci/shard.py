@@ -22,6 +22,7 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 
 DEFAULT_S = 10.0   # a test nobody measured yet
@@ -110,6 +111,26 @@ def costs(a):
     return 0
 
 
+def max_jobs_test(script=os.path.join(os.path.dirname(os.path.abspath(__file__)), "t0.sh")):
+    """tools/ci/t0.sh's own lines that say on how many runners the tests may run, for every kind of T0"""
+    m = re.search(r"^  full=false;.*?^  maxs=.*?^  fi$", open(script, encoding="utf-8").read(), re.M | re.S)
+    assert m, "t0.sh: the lines from full=false to maxs are not where this test looks"
+    for want, why, regex, areas, tier, forced, ref, env in (
+            (8, "every test picked, no [t0 full]", ".", "", "ready", "false", "t0/x", ""),
+            (8, "[t0 full]", ".", "", "ready", "true", "t0/x", ""),
+            (8, "a release batch", "a|b", "", "ready", "false", "t0/release/1", ""),
+            (3, "a partial set", "a|b", "", "ready", "false", "t0/x", ""),
+            (3, "every entry, but only some areas' unit cases", ".", "mesh", "ready", "false", "t0/x", ""),
+            (3, "a push smoke", ".", "", "push", "false", "t0/push/x", ""),
+            (4, "a filter run", ".", "", "filter", "false", "t0/filter/x", ""),
+            (1, "SF_T0_MAX_SHARDS wins over every test", ".", "", "ready", "false", "t0/x", "1"),
+            (2, "SF_T0_MAX_SHARDS wins over [t0 full]", ".", "", "ready", "true", "t0/x", "2")):
+        got = subprocess.run(["bash", "-c", m.group(0) + '\necho "$maxs"'], capture_output=True, text=True, env={
+            "PATH": os.environ.get("PATH", ""), "regex": regex, "unit_areas": areas, "tier": tier, "forced_full": forced,
+            "GITHUB_REF_NAME": ref, "SF_T0_MAX_SHARDS": env}).stdout.strip()
+        assert got == str(want), f"{why}: at most {want} test jobs, t0.sh says {got or 'nothing'}"
+
+
 def self_test():
     names = [f"t{i}" for i in range(40)]
     c = {"t0": 600, "t1": 300, "t2": 300}
@@ -128,6 +149,8 @@ def self_test():
     assert shard_regex(p, 0) == "a|b"
     p = {"regex": ".", "n": 2, "shards": [["a.b", "c"], ["d"]]}
     assert shard_regex(p, 0) == r"^(a\.b|c)$" and shard_regex(p, 1) == "^(d)$"
+    if os.name != "nt":
+        max_jobs_test()
     print("shard.py self-test ok")
     return 0
 
