@@ -179,6 +179,10 @@
             <li><span class="badge">Petición de miembro</span><span class="idea" lang="en">🧩 Parts &amp; Scene: The dense Cube (Append and the Insert Cube brush) has a soft sloped border on every face that reads as a dark band in the view even with AO, shadows and smooth shading off; an option for crisp flat faces...</span><span class="st">En cola</span></li>
             <li><span class="badge">Petición de miembro</span><span class="idea" lang="en">🖌️ Brushes: Give brushes your own colour, or another visual mark, so custom brushes stand apart from the built-in ones on the shelf and in the picker, and brushes can be grouped by purpose</span><span class="st">En cola</span></li>
             <li><span class="badge">Petición de miembro</span><span class="idea" lang="en">🐞 Topology: Bug (0.16.21): Smooth still leaves a neck, parts not separated; Dynamic topology: make the thin-neck split clean when Smooth thins a section to nothing (optionally into separate Parts)</span><span class="st">En cola</span></li>
+            <li><span class="badge">Petición de miembro</span><span class="idea" lang="en">🐞 Topology: Bug (0.16.20): repeated Reshape Smooth steps pinch a dense mesh and leave small bumps that Relax does not remove (clip viewed 12-22)</span><span class="st">En cola</span></li>
+            <li><span class="badge">Petición de miembro</span><span class="idea" lang="en">🐞 Interface: Bug (0.16.20): the Reshape stack is shared by all Parts and carries over to the newly selected one; each Part should keep its own</span><span class="st">En cola</span></li>
+            <li><span class="badge">Petición de miembro</span><span class="idea" lang="en">👁️ View &amp; Camera: Flat shading per quad: an option that shades each quad as one flat face, so the triangle diagonals do not show under highlights on low-poly models (clip viewed 12-22)</span><span class="st">En cola</span></li>
+            <li><span class="badge">Petición de miembro</span><span class="idea" lang="en">🔷 Topology: Automatic polish for hard-surface (same result whatever the polycount/topology, also on a Part cut in two): one action that flattens near-flat areas and sharpens the edges between them by angle (e.g.</span><span class="st">En cola</span></li>
         </ul>
         <p class="member-cta"><a class="btn primary" href="support.html">Hazte miembro</a></p>
       </div>
@@ -353,7 +357,6 @@
             <tr><td>🧩 Parts &amp; Scene: Insert on the model: option to stand the new piece on the surface by its lowest point (today its centre goes on the surface, so half of it is buried), and optionally union it with the model</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Dynamic detail finer than today&#x27;s Detail 100, set more freely (an exact triangle size, like a detail size you type in), because 100 is not fine enough on a dense mesh</td><td class="st">Queued</td></tr>
             <tr><td>🖌️ Brushes: Shift-smooth with its own settings (stroke type, alpha, falloff, not only Intensity), so smoothing works while a Scatter-type brush is active</td><td class="st">Queued</td></tr>
-            <tr><td>🔷 Topology: Voxel Remesh Resolution below 32 (today 32 to 4096; 32 gives about 10k triangles): lower values such as 16 or 8 to start a sculpt from a very coarse mesh (picture viewed 12-18)</td><td class="st">Queued</td></tr>
             <tr><td>🐞 Brushes: Bug (0.16.16): Smooth at Intensity 100 barely smooths a dense Quad-Remeshed mesh (361k triangles) and leaves a swirl of stretched triangles around a groove; he used Reshape relax instead (2 screenshots + clip viewed 12-18; related to the open Smooth fix for lighter-Crease grooves)</td><td class="st">Queued</td></tr>
             <tr><td>🐞 Interface: Bug: Esc during a Gizmo drag cancels the move, but the gizmo stays where it was dragged and its Move field keeps the value (his clip viewed 12-20)</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: My Panel sections: named separators you can collapse and expand (chevron), to group and scan buttons; drag buttons between sections (his mockup: Parts, FaceGroup, Remesh, Symmetry, Custom name; viewed 12-20)</td><td class="st">Queued</td></tr>
@@ -367,9 +370,15 @@
             <tr><td>🐞 Brushes: Bug (0.16.19): Smooth badly distorts the surface in tight grooves (Remesh after each stroke on; clip viewed, project file received 12-21)</td><td class="st">Queued</td></tr>
             <tr><td>🐞 Interface: Bug (0.16.19, new interface): with Blender keys set, tooltips show the Classic hotkeys</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: New interface: a right panel you can fill with your own quick functions, panel sizes closer to your setup, and automatic scaling (pictures viewed 12-21)</td><td class="st">Queued</td></tr>
-            <tr><td>🐞 Topology: Bug (0.16.19): Quad Remesh of a very large mesh (2.79M triangles to 1.43M quads) leaves a large open hole; at the 50% target (364k triangles to 182k quads) no hole (screenshots viewed 12-21; project too big to upload)</td><td class="st">Queued</td></tr>
             <tr><td>🖌️ Brushes: Bug to confirm: Move stretches the surface instead of carrying the mass, mostly on a thin central fin (macOS 27; picture viewed 12-22 on 0.16.21: brush Size 14 px on a model with arms and a fin)</td><td class="st">Queued</td></tr>
             <tr><td>🖌️ Brushes: Roll stroke and Brush along curve: bend the alpha along the curve so the tiles meet end to end and tile like a track (today each stamp stays straight, so ends don&#x27;t meet on a curve; clip and reference picture viewed 12-21)</td><td class="st">Queued</td></tr>
+            <tr><td>🖌️ Brushes: A ready-made Move brush that only moves the piece or Face group you start on, findable by searching &quot;Move&quot;, with no auto-masking toggle to remember (today: Sculpt &gt; Brush &gt; Auto-masking on Move)</td><td class="st">Queued</td></tr>
+            <tr><td>🐞 Topology: Bug (0.16.22): at moderate density a smoothed surface comes out wobbly again after the next remesh (2 screenshots viewed 12-22; remesh type asked)</td><td class="st">Queued</td></tr>
+            <tr><td>🔷 Topology: Polygon mode fixes (clips viewed 12-23): turning the gizmo off leaves Polygon mode; no preview while setting edge Extrude distance; Merge / Collapse don&#x27;t follow symmetry; Ctrl+Z doesn&#x27;t step back through selections; stop points exactly at the symmetry middle</td><td class="st">Queued</td></tr>
+            <tr><td>〰️ Curves &amp; Tubes: Braid strands interlock like a real plait, not wind round like a rope (still not right after the round-strand braid; reference picture viewed 12-23)</td><td class="st">Queued</td></tr>
+            <tr><td>⌨️ Interface: Two-key mode: while it is on, single-key shortcuts are off (the key that toggles the mode keeps working), and a message says when the mode goes on or off</td><td class="st">Queued</td></tr>
+            <tr><td>🐞 Masking: Bug (0.16.22, Blender keys): Ctrl+drag on the background does not clear the mask with Mask Pen, only Ctrl+click invert works (clip viewed 12-23)</td><td class="st">Queued</td></tr>
+            <tr><td>🖌️ Brushes: A taper control for the start and end of a stroke (Standard and others), so ends aren&#x27;t blunt, optionally tied to pen pressure (today: Pressure &gt; Size tapers with a pen)</td><td class="st">Queued</td></tr>
             <tr><td>Generate a cavity map <span class="tag">member</span></td><td class="st">Already in the app<span class="detail">Tool &gt; Bake &gt; Cavity; Masking &gt; By cavity</span></td></tr>
             <tr><td>Light rotation on one axis</td><td class="st">Already in the app<span class="detail">PBR shading &gt; Rotation</span></td></tr>
             <tr><td>Duplicate Part shortcut</td><td class="st">Already in the app<span class="detail">Ctrl+Shift+D</span></td></tr>
@@ -400,6 +409,8 @@
         <table class="queue">
           <thead><tr><th scope="col">Idea</th><th scope="col">Publicado en</th><th scope="col">Gracias a</th></tr></thead>
           <tbody lang="en">
+            <tr><td>🐞 Topology: Bug: Quad Remesh of a very large mesh leaves a large open hole</td><td class="st">0.16.23<span class="detail">Dec 22, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: Voxel Remesh Resolution below 32: lower values such as 16 or 8 to start a sculpt from a very coarse mesh</td><td class="st">0.16.23<span class="detail">Dec 22, 2026</span></td><td></td></tr>
             <tr><td>🐞 Interface: Bug: the Library stays open over the left panel and will not close, so part of that panel is out of reach</td><td class="st">0.16.22<span class="detail">Dec 22, 2026</span></td><td></td></tr>
             <tr><td>🐞 Interface: Bug: no Dynamic topology or Detail buttons within quick reach, and adding them to a shelf shows nothing</td><td class="st">0.16.21<span class="detail">Dec 22, 2026</span></td><td></td></tr>
             <tr><td>🐞 Interface: New interface: the Solo button is missing from the view buttons</td><td class="st">0.16.21<span class="detail">Dec 22, 2026</span></td><td></td></tr>
@@ -413,16 +424,16 @@
             <tr><td>🧩 Parts &amp; Scene: Local symmetry: a way to move the mirrored Part on its own</td><td class="st">0.16.19<span class="detail">Dec 21, 2026</span></td><td></td></tr>
             <tr><td>🐞 Brushes: Bug: an Alt Clay Slab stroke across two overlapping spheres leaves abrupt pinching and wavy ridges where the Parts cross</td><td class="st">0.16.19<span class="detail">Dec 21, 2026</span></td><td></td></tr>
             <tr><td>🖌️ Brushes: Roll stroke mode: the alpha is laid along the stroke as one strip that bends with the gesture, instead of a single stamp...</td><td class="st">0.16.19<span class="detail">Dec 21, 2026</span></td><td></td></tr>
-            <tr><td>🔷 Topology: Dynamic topology: make the thin-neck split clean when Smooth thins a section to nothing</td><td class="st">0.16.19<span class="detail">Dec 21, 2026</span></td><td></td></tr>
-            <tr><td>🐞 Help: Bug: the Search help hotkey Ctrl+Shift+/ does nothing, Help &gt; Search help works</td><td class="st">0.16.19<span class="detail">Dec 21, 2026</span></td><td></td></tr>
           </tbody>
         </table>
         </div>
-        <details class="shipped-more"><summary>Mostrar 212 ideas publicadas anteriores</summary>
+        <details class="shipped-more"><summary>Mostrar 214 ideas publicadas anteriores</summary>
           <div class="table-wrap">
           <table class="queue">
             <thead><tr><th scope="col">Idea</th><th scope="col">Publicado en</th><th scope="col">Gracias a</th></tr></thead>
             <tbody lang="en">
+            <tr><td>🔷 Topology: Dynamic topology: make the thin-neck split clean when Smooth thins a section to nothing</td><td class="st">0.16.19<span class="detail">Dec 21, 2026</span></td><td></td></tr>
+            <tr><td>🐞 Help: Bug: the Search help hotkey Ctrl+Shift+/ does nothing, Help &gt; Search help works</td><td class="st">0.16.19<span class="detail">Dec 21, 2026</span></td><td></td></tr>
             <tr><td>🧩 Parts &amp; Scene: Pose all Parts: carry brush moves on the Pose Mesh over on Apply, not only Gizmo moves</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>👁️ View &amp; Camera: A more readable head under the view compass: a true 3D face, an anvil-style shape, or a customizable one</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>📦 Files &amp; Pipeline: Eevee render: lighting controls, and a Studio look that is less washed out so each render doesn&#x27;t look the same</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>

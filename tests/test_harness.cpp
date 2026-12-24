@@ -77,3 +77,14 @@ TEST(test_voxel_nightly_entries_hold_every_case_once) {
     CHECK(inStrokes > 0 && inRest > 0);
 }
 #endif
+
+// The strict speed checks judge by default: only SF_TIMING_STRICT=0 stops that, and never in the timing gate (SF_BENCH_LIMITS=1).
+TEST(speed_checks_judge_unless_a_workflow_says_print_only) {
+    using sf::test::timingJudged;
+    CHECK(timingJudged(nullptr, nullptr));
+    CHECK(timingJudged("1", nullptr));
+    CHECK(timingJudged("", nullptr));
+    CHECK(!timingJudged("0", nullptr));
+    CHECK(!timingJudged("0", "0"));
+    CHECK(timingJudged("0", "1"));
+}

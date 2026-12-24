@@ -85,11 +85,26 @@ Beside **Circle**, **Square**, **Triangle** and **Ribbon**, four profiles build 
 **Corner** (with Square) rounds the square's corners: 0 keeps them sharp, 1 makes the section a circle. Ribbon's
 **Thickness** sets how flat it is, down to a thin strap.
 
-For any profile but Circle, **Twist** turns the cross-section a set number of degrees from the start to the end, and
+For any profile but Circle, tick **Spiral** to see **Twist**, **Spin** and **Spread** together (unticking it takes the
+twist and spin off again). **Twist** turns the cross-section a set number of degrees from the start to the end, and
 **Spin** turns it steadily, so many degrees per tube radius of length (a screw thread). **Spread** sets a rope's
 strands (0.5: touching) and a braid's weave (0: the strands packed together, touching, a tight rope; 1: wide apart
 with long turns), and for a sleeve how thick the wall is. **Strands** sets how many strands a rope or braid has, 1 to
 8 (3 for a rope, 2 for a braid to begin with).
+
+**Along the tube** says where those three take their values:
+
+- **Whole tube**: one value for all of it.
+- **Start and end**: a value for each end (**Twist at start**, **Twist at end** and so on), blending evenly between.
+  A braid can start tight and open out, or a ribbon can turn one way at the start and another at the end.
+- **Each point**: select one or more points and set **Point twist**, **Point spin** and **Point spread** for them; the
+  tube blends from each point to the next.
+
+Changing between them keeps the tube looking as it did. Scripts: `along=whole|ends|points`, `twist_end`, `spin_end`,
+`spread_end` on `tube_set`, and `twist`, `spin`, `spread` on `tube_set_point`.
+
+**Subdivide** (0 to 3) makes the tube denser while its points are still editable, each step halving the edges, so
+**Bake** gives a finer mesh to sculpt. Scripts: `subdiv` on `tube_set`.
 
 A braid's round strands twist over and under each other, so more strands make a thicker cord. A rope of one strand is
 a **spring**: **Spread** opens the coils, and **Spin** changes how tightly it winds. **Taper** narrows strands and
@@ -112,6 +127,11 @@ studs, stitches, rivets, fence posts. Add the Part you want repeated first (a si
   other way. Example: on 4 copies, Turn 30 turns them 0, 30, 60 and 90 degrees, and Twist along 120 turns them 15, 45,
   75 and 105 (each at the middle of its stretch); with 8 copies Twist along 120 still ends near 120, while Turn 30 would
   reach 210. Both add up when set together. A cube looks the same every 90 degrees, so use a flat or lopsided Part to see them.
+- **Rotate X**, **Rotate Y** and **Rotate Z** turn every copy about its own axes by that many degrees: X is along the
+  curve (the same turn for every copy, where Turn adds up copy by copy), Y and Z are across it (tilt a piece up, swing it
+  sideways). Tick **Vary along curve** and each gets an end value too: the copies ramp smoothly from the start angle to the
+  end angle along the curve, for example a row of feathers that fan out from 0 to 60 degrees. Scripts: `rot_x`, `rot_y`,
+  `rot_z`, `vary`, `rot_end_x`, `rot_end_y`, `rot_end_z` on `tube_repeat` and `tube_repeat_set`.
 - **Size** scales the copies and **Size at the end** tapers them (or grows them) towards the end of the curve; spacing
   follows their size, so a taper packs the small ones closer. **Follow thickness** also sizes them with the curve's point
   radii: Ctrl-drag a dot to set its radius and the copies there grow or shrink with it.
@@ -211,13 +231,32 @@ From a script: `curve_stroke curve="Curve" brush=Crease width=1.5 strength=0.6` 
 one back). After moving points with `tube_set_point`, `curve_reapply curve="Curve" join=true` makes the last stroke
 again along the new line, as one undo step with the move.
 
+### Push along curve: move the whole line at once
+
+**Push along curve** (under Brush along curve) lifts a brow ridge, presses in a seam or pulls a fold out evenly, with
+no brush: press it, then **drag on the model**. The surface along the whole curve moves together, up to pull it out,
+down to push it in, and you see it while you drag; let go to keep it (one undo step), <kbd>Esc</kbd> while dragging to
+drop it. **Done pushing** or <kbd>Esc</kbd> ends the mode.
+
+| Setting | What it does |
+|---|---|
+| **Surface normal / Screen plane** | Out from and into the surface under the curve, or the way you drag across the screen |
+| **Width** | How far the push reaches to each side, in thicknesses of the curve. Push has its own value on this slider and starts at 4: widen it for a long push, or the ridge gets thin and ragged |
+| **Taper ends** | Eases the push to nothing towards both ends (not on a closed loop) |
+
+The mask and hidden faces hold still, symmetry mirrors it, and **Stroke follows curve** makes the push again when you
+move the curve's points. Pen pressure does not change the distance: the drag sets it. From a script:
+`curve_push curve="Curve" distance=0.05 width=2 taper=0.5`.
+
 ## Curves: draw first, tube later
 
 Set **Result > Curve** and each stroke becomes a **Curve Part**: a thin guide line you draw on or over the surface
 (Snap to surfaces and Depth work as for tubes). Its points move, resize and delete like a tube's.
 
-- **Resample** sets the number of points exactly, evenly spaced along the curve (the ends stay). Fewer points give a
-  smoother curve that is easier to edit.
+- **Resample** sets the number of points exactly, evenly spaced along the curve (the ends stay): drag the slider or
+  type the number beside it. A **Smooth** curve keeps its shape: where fewer points would cut its bends, the new points
+  get [handles](#handles-shape-the-bend-at-a-point) along the old line. With enough points the shape is kept; very few
+  (4 or 5 on a curve with several bends) cannot hold it.
 - **Tube from curve** turns it into a tube with the Shape, Ends, Taper and the modifiers above. Undo brings the
   curve back; **Size** sets the tube's thickness when you draw, and the point **Radius** changes it per point.
 
@@ -245,6 +284,15 @@ Press it again to make the points Smooth, so the curve bends round them. Sharp p
 as round dots; each toggle is one undo step and the corners are saved with the project. The two ends of a curve have no
 corner. Simplify, Fit Smooth and Resample keep the Sharp points. `tube_corner` does the same from a script.
 
+### Handles: shape the bend at a point
+
+Select a point of a **Smooth** curve or tube (click or drag its dot) and two diamonds show on short lines: the
+direction the curve arrives in and leaves in. **Drag a diamond** to bend the curve; a longer line holds that
+direction further. The other handle stays in line with it, except at a **Sharp corner**, where each side moves on its
+own. **Auto handles** (the Tube palette, or right-click a dot) gives the selected points the curve's own handles again.
+A **Straight** line has no handles; switching back to Smooth brings them back. Each drag is one undo step, handles
+are saved with the project, and Tube from curve, Repeat along curve, bridges and Brush along curve all follow them.
+
 ### Select points, move them with the gizmo
 
 <kbd>Shift</kbd>+click a dot to select it (orange), and more dots to select several; <kbd>Shift</kbd>+click again to
@@ -253,6 +301,11 @@ points instead of the whole mesh: the gizmo sits on their centre, an arrow drag 
 turns them about the centre, a ball scales their spread and their thickness. One selected point: Move places it
 exactly, Scale sets its thickness. No selection: the gizmo moves the whole curve. The tube follows live, each drag
 is one undo step, and the points stay editable afterwards (the Transform panel's numbers work the same way).
+
+**Thickness** scales the selected points' radii by one factor (all of them with none selected), so the differences
+between them stay. **Set radius** gives them one exact radius instead: drag the field, or double-click it and type a
+value. It works on a selection of several points (the field shows their average), and one undo step brings the old radii
+back. From a script: `tube_set_point indices="1 2 3" radius=0.05`.
 
 **Snap points to surface** puts the selected points (or all of them) on the nearest surface of the other Parts: a curve lies
 on it, a tube half sunk in, so a line drawn in the air drops onto the model. With **Snap to surfaces** on, a curve's
@@ -306,6 +359,17 @@ Part show, but a plain drag always draws a new tube, even over a dot: hold <kbd>
 - **Simplify** takes out about a third of the points, the ones the curve needs least (the ends stay). Press it
   again for fewer still.
 
+### Ring round the model
+
+With **Draw Tube** on, hold <kbd>Shift</kbd> and drag a line across the model (or press **Ring round model**, then a plain drag does it).
+A plane through that line and your view direction slices the model, and the closed section it makes (over the back, all the way round)
+becomes the curve or tube, lying just outside the skin. Release to make it; <kbd>Esc</kbd> or a drag shorter than a click makes nothing.
+It follows **Size**, **Point spacing**, the Shape settings and **Result > Curve** like a drawn stroke, and it is one undo step. Only what
+the drawn line crosses is ringed (a thin arm too); crossing several things, the one nearest the middle of the line. A line that crosses
+nothing makes nothing, and a section with a hole in the model is refused. The
+`tube_ring` command does the same from a plane (`plane_point`, `plane_normal`). With **X** symmetry, a ring round one side (an arm) is
+mirrored to the other; a ring that crosses the middle stays a single ring.
+
 Each drag and button is one undo step. A Tube Part isn't sculpted while its points are editable: brushes leave it
 alone until you bake it. If you move, mirror or otherwise change the Part's mesh, its points no longer fit it and
 editing them is refused (undo the change, or bake it as it is).
@@ -315,6 +379,26 @@ editing them is refused (undo the change, or bake it as it is).
 **Bake** turns the active Tube Part into a plain mesh to sculpt, in quads, with one face group for the body and one
 for each end. Tick **Even edges** first to bake it in triangles of one size instead, ready for
 [dynamic topology](dynamic-topology.md). Undo brings the points back.
+
+### Keep curve: change a baked tube later
+
+**Keep curve** (on by default, next to Bake and **Tube from curve**) leaves the curve behind as a hidden Curve Part in a **Curves** folder in
+the Parts list, with every Shape and Ends setting it had. Select the tube and press **Edit curve** at the top of Tool > Tube: the curve shows
+and is selected, and while you move, add or resize its points, change **Shape**, **Ends**, **Taper** or the modifiers, or **Edge**
+(the resolution), the tube is swept again from it (undo and redo follow too). **Back to the tube** hides the curve again. Moving, turning
+or scaling the whole tube takes its curve along, so it stays where you put it (a mirrored tube moved off its mirror line can't; undo
+the move to edit its curve). A copy of the tube that you move gets a curve of its own when you press **Edit curve** on it. A tube follows its
+curve until you sculpt or paint it; after that it is yours and stays as it is, and **Edit curve** on it sweeps it again on purpose (the
+sculpting is replaced; select the tube and undo to get it back). A tube baked with **Even edges** is swept again in even triangles. Untick
+**Keep curve** to bake as before. Projects save the link; delete the kept curve and the tube becomes a plain Part. Commands: `tube_bake` and
+`tube_from_curve` take `keep_curve`, `tube_edit_curve` and `tube_edit_curve_done`.
+
+**Bake low-poly quads** (under **Rings** and **Segments**) makes a coarse mesh of pure quads you choose the size of:
+**Rings** bands along the curve, each of **Segments** quads round it, so 6 rings of 8 segments is exactly 48 quads. The
+rings are evenly spaced along the curve and follow its cross-section, Turn, Twist and taper; every band is its own
+Face group (the first at the start of the curve), so you can select one section and move it with the gizmo. The ends are
+left open (fill them afterwards if you need a closed model); a closed loop wraps round and has no ends. Undo brings the tube back. From a
+script: `tube_bake low_poly=true rings=6 segments=8`. A low-poly bake keeps no curve.
 
 **Result > Merge** skips the Tube Part: each stroke goes straight into the active Part as one undo step, with even
 edges close to that Part's own edge length, so dynamic topology carries on smoothly across it. A Part with
@@ -379,6 +463,8 @@ tube_set straight=false
 tube_delete_point indices="1 3"
 tube_snap_points indices="0 2" sink=0.5
 tube_fit tolerance=0.5
+tube_handle index=1 side=out position="0.6,0.9,0"
+tube_handle auto=true
 curve_stroke curve="Curve" brush=Crease width=1.5
 curve_reapply curve="Curve" join=true
 edge_select op=loop edge=120

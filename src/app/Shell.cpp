@@ -862,6 +862,23 @@ void App::registerShellActions() {
                    "The active Part always shades smooth, whatever the scene's shading. Saved in the project.");
     partShading("part.shading_flat", "Flat", Shading::Flat,
                    "The active Part always shades flat (faceted), whatever the scene's shading. Saved in the project.");
+    // Its own Lit Sphere material (part_material): the material picker's This Part gives it one; this takes it back.
+    add({"part.material_scene", "Scene material", ICON_LC_SUN,
+         "The active Part follows the scene's material again (the material picker's Scene | This Part gives a Part a Lit "
+         "Sphere of its own). Saved in the project.",
+         "Material > This Part", "", "part_material",
+         [this] { runCommand("part_material", {{"material", std::string("scene")}}); },
+         [this] { return doc_.activePartInfo().litsphere == kLitSphereScene; }, nullptr});
+    add({"part.material_scene_all", "Scene material for every Part", ICON_LC_SUN,
+         "Every Part follows the scene's material again: one material for the whole scene, as before any Part had its own.",
+         "Material > This Part", "", "part_material",
+         [this] { runCommand("part_material", {{"material", std::string("scene")}, {"all", true}}); },
+         [this] {
+             for (const Part& s : doc_.parts)
+                 if (s.litsphere != kLitSphereScene) return false;
+             return true;
+         },
+         nullptr});
     // Glass, water, diamond (core/PartGlass.h): a preset sets the look, the sliders below the row refine it.
     auto partGlass = [this, &add](const char* id, const char* label, const char* preset, const char* description) {
         const std::string name = preset;
@@ -1842,7 +1859,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
     const std::string linkLabel = std::string(ICON_LC_RADIO " ") + tr("Live link on") + "##mayalink.chip";
     std::string name = doc_.path.empty() ? std::string(tr("Untitled"))
                                          : fileNameUtf8(doc_.path);
-    if (doc_.dirty()) name += " *";
+    if (unsaved()) name += " *";
     auto rightWidth = [&] {
         float w = searchW + buttonW(tr(ICON_LC_MENU " Menus")) + 8.0f * s + 10.0f * s + (windowButtons ? 2.0f * windowButtonW + 2.0f * s : 0.0f);
         if (presets) w += 3.0f * (buttonH + 2.0f * s) + 10.0f * s;
@@ -3022,7 +3039,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
         mods.push_back({ICON_LC_BRUSH, "brush", brush});
         std::string name = doc_.path.empty() ? std::string(tr("Untitled"))
                                              : fileNameUtf8(doc_.path);
-        if (doc_.dirty()) name += " *";
+        if (unsaved()) name += " *";
         mods.push_back({ICON_LC_FILE, "file", name});
         size_t tris = 0;
         for (int i = 0; i < doc_.partCount(); ++i) tris += doc_.partMesh(i).triangleCount();
@@ -3224,7 +3241,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
 
     if (saveShown) {
         const float y = o.y + (h - buttonH) * 0.5f;
-        const bool dirty = doc_.dirty();
+        const bool dirty = unsaved();
         ImGuiStorage* store = ImGui::GetStateStorage();
         const ImGuiID longId = ImGui::GetID("##save.longpress");
         ImGui::SetCursorScreenPos(ImVec2(saveX, y));

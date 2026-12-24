@@ -33,6 +33,7 @@ Each link below downloads the newest version, and on this website the saved file
 | System | Download | How to install |
 |---|---|---|
 | Windows 10/11 (x64) | [Installer (.exe)](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe) | Run the installer (adds a Start menu shortcut) |
+| Windows with winget | `winget install SculptForge.SculptForge` | Updates with `winget upgrade` |
 | Windows, portable | [Portable .zip](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-portable.zip) | Unzip anywhere and run `bin\sculptforge.exe` |
 | macOS 11+ (Apple Silicon and Intel) | [SculptForge.dmg](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg) | Open the disk image and drag SculptForge to Applications |
 | macOS with [Homebrew](https://brew.sh) | `brew install --cask islandmed/tap/sculptforge` | Updates with `brew upgrade` |
@@ -102,7 +103,7 @@ Where SculptForge is in a package manager today, so it updates with the rest of 
 | Package manager | Status | Command |
 |---|---|---|
 | Homebrew (macOS) | **Available** | `brew install --cask islandmed/tap/sculptforge`, then `brew upgrade` |
-| winget (Windows) | **Submitted, in review** at winget-pkgs; not installable yet | Use the installer or the one-command install meanwhile |
+| winget (Windows) | **Available**; a new version arrives a day or two after its release | `winget install SculptForge.SculptForge`, then `winget upgrade SculptForge.SculptForge` |
 | AUR (Arch Linux) | **Ready, not published yet** | Until then: `makepkg -si` in `packaging/arch` |
 | Omarchy | **Submitted, in review** at omarchy-pkgs | As for Arch meanwhile |
 | apt (Debian, Ubuntu) and dnf (Fedora, RHEL) repositories | **Not yet; being built** ([#149](https://github.com/islandmed/SculptForge/issues/149)) | Install the `.deb` or `.rpm` file; SculptForge tells you when a new version is out |
@@ -163,6 +164,14 @@ To build the Flatpak yourself from the source, install `flatpak` and `flatpak-bu
 
 Windows is where most SculptForge artists work. The notes below cover the first start, pen tablets and screen
 scaling.
+
+### Installer choices
+
+From version 0.16.24 on, the installer has one page with two boxes, both ticked: **Check for updates once a day** and
+**[Show SculptForge on Discord](discord.md)** (for a new installation; a saved setting is kept). Earlier installers have
+the update box only. A silent install (`/S`, as winget does) shows no page and leaves update checks on. From 0.16.24 on,
+it leaves Discord off; to turn it on, add `/DISCORD=1` (before `/D=`, if you give an install folder). Scoop and the
+portable zip have no installer, so Discord starts off.
 
 ### SmartScreen
 

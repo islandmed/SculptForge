@@ -381,6 +381,8 @@ void Demo::update(float dt) {
     reportIdConflicts();
     if (penResting_) penRestNoise(); // (UiTest.cpp)
     if (spaceMouseEcho_ || spaceMouseScrollEcho_) spaceMouseEchoFrame(dt);
+    ++spaceMouseFrame_;
+    if (spaceMouseJitter_) writeVirtualAxes(); // (a held cap shivers by a count every other frame)
     {
         const auto now = std::chrono::steady_clock::now();
         if (lastFrame_.time_since_epoch().count() != 0) {
@@ -474,6 +476,8 @@ ImVec2 Demo::onModel(float u, float v) const {
         lo = ImVec2(std::min(lo.x, p.x), std::min(lo.y, p.y));
         hi = ImVec2(std::max(hi.x, p.x), std::max(hi.y, p.y));
     }
+    if (penBoxFrozen_) lo = penBoxLo_, hi = penBoxHi_;
+    else penBoxLo_ = lo, penBoxHi_ = hi;
     ImVec2 p(lo.x + (hi.x - lo.x) * u, lo.y + (hi.y - lo.y) * v);
     const ImVec2 centre((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
     for (int i = 0; i < 20; ++i) { // walk towards the centre until the ray hits the sculpt

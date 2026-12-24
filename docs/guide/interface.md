@@ -136,7 +136,8 @@ setting is then locked. See [Studios](studios.md#environment-variables).
 
 ## What leaves your computer
 
-Your sculpt never does. An AI feature sends only the request below, only when you press its button. The first time a
+Your sculpt never does. [Show SculptForge on Discord](discord.md), when on, tells the Discord app
+on this computer only that you're sculpting, painting or idle; Discord shows it on your profile. An AI feature sends only the request below, only when you press its button. The first time a
 service on someone else's computer would receive anything, the panel says what is sent, to which address and who pays,
 and nothing goes until you press **Allow and generate** (**Allow and create** in the AI Brush), asked once per service.
 
@@ -228,7 +229,7 @@ turn on **Edit > Preferences > Interface > Palettes strictly A-Z (strict order)*
 | **Color** | Paint | The Paint brush, RGB while sculpting, the paint colour and swatches, Fill, Fill masked, Cavity, Clear, Line Gradient, Show vertex paint |
 | **Draw** | Sculpt > Draw & Tablet | Size, Intensity, Colour intensity, Falloff, Sculpt/Paint, Add/Sub, Rgb, Front, and the tablet options (Pressure > strength, Pressure > size) with a pen readout |
 | **Generate** | Mesh > Generate 3D (Mesh > From Image while Edit > Preferences > AI is off) | Generate 3D (image or text to 3D), Relief, Inflate and Stamp from an image, and the AI brush provider settings; with AI off only Relief, Inflate and Stamp |
-| **Material** | Render > Materials | The Lit Sphere materials (Soft Clay, the default, first), your own (**Load Lit Sphere...**) and Studio, Base colour, Smooth / Flat shading for the scene and the active Part |
+| **Material** | Render > Materials | The Lit Sphere materials (Soft Clay, the default, first), your own (**Load Lit Sphere...**) and Studio, for the scene or the active Part alone (**Scene | This Part**), Base colour, Smooth / Flat shading for the scene and the active Part |
 | **Preferences** | Edit > Preferences | Config, Interface, Input, Hotkeys, Display, Library, Tablet, Performance, Updates and Autosave sub-palettes (see [Customizing the interface](#customizing-the-interface)) |
 | **Render** | View | Wireframe, Show Mesh, Show Vertex Paint, Show Mask, Show Face Groups, Floor grid, Floor grid at Y=0, Show symmetry line, Show Splats, Background, Frame, Fullscreen |
 | **Script** | File > Script | Console, Run script file, Copy session as script, Clear console |
@@ -336,7 +337,7 @@ works like any other palette: put it in a tray, or open it in a window of its ow
   take a long press. With a mouse, right-click the control for the same menu.
 - **Reorder**: hold <kbd>Alt</kbd> and drag an entry to a new place in My Panel.
 - **Take one out**: drag it out of My Panel (still holding <kbd>Alt</kbd>) and let go anywhere else, or right-click it
-  and choose **Remove from My Panel**.
+  and choose **Remove** *name* **from My Panel** (it names the item, such as *Remove Create cube from My Panel*).
 - **Fold a section** in My Panel by clicking its title. This does not change the same section in its own palette.
 - **Open it where you are working**: press <kbd>F4</kbd> (change the key in **Edit > Preferences > Hotkeys**, the action is
   **My Panel**). My Panel appears at the cursor in a window you can resize by its edges (the size is kept); press the key

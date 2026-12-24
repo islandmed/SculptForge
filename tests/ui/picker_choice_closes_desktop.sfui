@@ -7,6 +7,7 @@ click "##tile.alpha"
 wait_idle 30
 expect_value picker_open == 1
 shot alpha_open
+wait_for "Square##alpha0"
 click "Square##alpha0"
 wait_idle 30
 expect_value alpha_index > 0

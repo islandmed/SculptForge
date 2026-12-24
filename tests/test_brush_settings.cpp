@@ -443,3 +443,62 @@ TEST(brush_settings_inherited_alpha_thumbnail_invariant) {
     old.applyJson(j);
     CHECK(!old.alphaIsInherited());
 }
+
+// A picture alpha picked for a brush is kept for the next start at once (no Save Brush Settings), and only the alpha goes
+// into the saved entry: the unsaved size and intensity of the live brush do not.
+TEST(brush_settings_invariant_picture_alpha_is_kept_by_itself) {
+    BrushSettingsStore store;
+    const std::string clay = brushSettingsKey("Clay");
+    BrushToolSettings live;
+    live.radiusPx = 140.0f; // (not saved by anyone)
+    live.alphaName = "scales"; // a built-in pick alone keeps nothing
+    CHECK(!store.storeAlpha(clay, live));
+    CHECK(!store.hasSaved(clay));
+
+    live.alphaName = "photo";
+    live.alphaPath = "/a/photo.png";
+    live.inheritedAlpha = live.alphaIdentity(); // (taken over from the brush before, now picked on purpose)
+    CHECK(store.storeAlpha(clay, live));
+    BrushToolSettings got;
+    CHECK(store.savedFor(clay, got));
+    CHECK(got.alphaPath == "/a/photo.png" && got.alphaName == "photo");
+    CHECK(!got.alphaIsInherited()); // the brush's own
+    CHECK(got.radiusPx == BrushSettingsStore::shipped(clay).radiusPx); // the live Size is not saved
+    CHECK(!store.storeAlpha(clay, live)); // the same pick again changes nothing
+
+    BrushSettingsStore restarted; // a restart: the file's content only
+    restarted.applyJson(store.toJson());
+    CHECK(restarted.savedFor(clay, got) && got.alphaPath == "/a/photo.png");
+
+    live.alphaName = "scales"; // another alpha replaces the kept picture: the next start does not bring the old one back
+    live.alphaPath.clear();
+    CHECK(store.storeAlpha(clay, live));
+    CHECK(store.savedFor(clay, got) && got.alphaPath.empty() && got.alphaName == "scales");
+
+    // Roll switched on after the pick stays with the kept picture, over a restart; not once another alpha is live.
+    live.alphaName = "photo";
+    live.alphaPath = "/a/photo.png";
+    CHECK(store.storeAlpha(clay, live));
+    live.alphaOptions.roll = true;
+    CHECK(store.storeAlphaOptions(clay, live));
+    CHECK(!store.storeAlphaOptions(clay, live));
+    BrushSettingsStore rolled;
+    rolled.applyJson(store.toJson());
+    CHECK(rolled.savedFor(clay, got) && got.alphaOptions.roll && got.radiusPx == BrushSettingsStore::shipped(clay).radiusPx);
+    BrushToolSettings other = live;
+    other.alphaPath = "/a/other.png";
+    other.alphaOptions.roll = false;
+    CHECK(!store.storeAlphaOptions(clay, other));
+    live.alphaOptions.roll = false;
+    live.alphaName = "scales";
+    live.alphaPath.clear();
+    CHECK(store.storeAlpha(clay, live));
+
+    BrushToolSettings kept; // Save Brush Settings values stay when only the alpha changes
+    kept.radiusPx = 33.0f;
+    store.store(clay, kept);
+    live.alphaName = "photo2";
+    live.alphaPath = "/a/photo2.png";
+    CHECK(store.storeAlpha(clay, live));
+    CHECK(store.savedFor(clay, got) && got.radiusPx == 33.0f && got.alphaPath == "/a/photo2.png");
+}

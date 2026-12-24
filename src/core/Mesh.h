@@ -97,7 +97,14 @@ struct TubePoint {
     glm::vec3 position{0.0f};
     float radius = 0.1f;
     bool sharp = false; // a corner: the curve ends at this point on each side and the tube is mitred there (else smooth through it)
+    // Bezier handles dragged by hand (tube_handle), as offsets from `position` towards the point before (`hin`) and after
+    // (`hout`). Without them (`handles` false) the smooth curve's own tangents are used (core/Tube.h: tubeHandles).
+    bool handles = false;
+    glm::vec3 hin{0.0f}, hout{0.0f};
+    // This point's own Twist, Spin and Spread, used when the tube's Spiral goes along "each point" (spread below 0: the tube's).
+    float twist = 0.0f, spin = 0.0f, spread = -1.0f;
 };
+constexpr int kTubeMaxSubdiv = 3;
 struct TubeShape {
     std::vector<TubePoint> points;
     bool flatCaps = false; // flat ends instead of round
@@ -116,7 +123,17 @@ struct TubeShape {
     float spin = 0.0f;   // degrees it turns per average radius of length (on top of roll and twist)
     int strands = 3;     // Rope/Braid: how many strands (1..8; a rope of one strand is a spring)
     float spread = 0.5f; // Rope/Braid: strand spacing (0.5: touching); Sleeve: wall thickness (half of it, as a fraction of the radius)
+    // Where Twist, Spin and Spread take their values: one for the whole tube (Twist is then the total turn at the far
+    // end), one at the start and one at the end, or each point's own; in between they blend along the length.
+    enum class Along : uint8_t { Whole, Ends, Points };
+    Along along = Along::Whole;
+    float twistEnd = 0.0f, spinEnd = 0.0f, spreadEnd = 0.5f; // Ends: the far end's (twist, spin, spread are the start's)
+    int subdiv = 0;      // the sweep's edges halved this many times (0..kTubeMaxSubdiv): a denser tube before Bake
     bool curve = false;  // a Curve Part: only the guide line (a thin wire) is swept until Tube from curve clears this
+    // A kept curve only (core/TubeSource.h): where its tube Part was (PartFrame::linear and origin) when the points were
+    // last there; a tube moved, turned or scaled since takes the points and radii along.
+    glm::mat3 placedLinear{1.0f};
+    glm::vec3 placedOrigin{0.0f};
     bool straight = false; // a polyline: straight spans between the points, sharp corners (else a smooth curve through them)
     bool empty() const { return points.empty(); }
 };
@@ -141,6 +158,21 @@ struct BridgeSpec {
     bool active() const { return a != 0 && b != 0; }
 };
 
+// Tube source (core/TubeSource.h): the kept curve a tube (live or baked) was made from. `curve` is the id of a hidden Curve Part in
+// the "Curves" folder; while `follow` holds, the tube is swept again whenever that curve changes (its points, its radii, its shape
+// settings), until the tube itself is sculpted. `fingerprint` (the curve as last swept) and `meshHash` (the tube as built) tell
+// the refresh when it is out of date or was changed by hand. `baked`: the tube is a plain mesh (no Mesh::tube).
+struct TubeSourceLink {
+    uint32_t curve = 0; // 0: none
+    bool baked = false;
+    bool uniform = false; // baked with Even edges (swept again in triangles of one size)
+    bool follow = false;
+    uint64_t fingerprint = 0;
+    uint64_t meshHash = 0;
+    uint64_t seen = 0; // where the Part's history stood when the refresh last looked for hand edits (not saved)
+    bool active() const { return curve != 0; }
+};
+
 // A Part's frame: `axes` (columns, orthonormal, right-handed; turned by whole-Part rotations), `origin` (where the Part's own
 // origin has gone: the point a whole-Part transform moves like any other) and `scale` (the uniform size the Part was given;
 // for a non-uniform scale the cube root of the volume change, so approximate there). local = axes^T (world - origin) / scale.
@@ -149,8 +181,11 @@ struct PartFrame {
     glm::mat3 axes{1.0f};
     glm::vec3 origin{0.0f};
     float scale = 1.0f;
-    bool identity() const { return axes == glm::mat3(1.0f) && origin == glm::vec3(0.0f) && scale == 1.0f; }
-    bool operator==(const PartFrame& o) const { return axes == o.axes && origin == o.origin && scale == o.scale; }
+    // The exact linear part of every whole-Part move so far (world = linear * local + origin), per-axis scales and mirrors
+    // included: what a kept tube curve follows the Part by (core/TubeSource.h). Resetting the local axes leaves it.
+    glm::mat3 linear{1.0f};
+    bool identity() const { return axes == glm::mat3(1.0f) && origin == glm::vec3(0.0f) && scale == 1.0f && linear == glm::mat3(1.0f); }
+    bool operator==(const PartFrame& o) const { return axes == o.axes && origin == o.origin && scale == o.scale && linear == o.linear; }
     bool operator!=(const PartFrame& o) const { return !(*this == o); }
 };
 
@@ -301,6 +336,10 @@ public:
     // Curve bridge (core/CurveBridge.h): `bridge.active()` = a strip between two curve Parts, built again while they
     // change. Undo steps and projects carry it; sculpting the strip, or Bake, clears it.
     BridgeSpec bridge;
+
+    // Tube source (core/TubeSource.h): the kept curve this tube was made from (Edit curve goes back to it). Undo steps and
+    // projects carry it.
+    TubeSourceLink tubeSource;
 
     // Selection Sets (core/SelectionSets.h): named snapshots of the mask, face groups, vertex paint, hidden faces, UVs
     // and shape, immutable and shared by copies of the mesh (undo steps swap the whole list). They belong to the

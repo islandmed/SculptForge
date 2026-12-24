@@ -23,6 +23,7 @@
   <url><loc>https://sculptforge.app/de/creators/</loc></url>
   <url><loc>https://sculptforge.app/de/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/de/fast/</loc></url>
+  <url><loc>https://sculptforge.app/de/claude-3d-builds.html</loc></url>
   <url><loc>https://sculptforge.app/es/</loc></url>
   <url><loc>https://sculptforge.app/es/why.html</loc></url>
   <url><loc>https://sculptforge.app/es/community.html</loc></url>
@@ -46,6 +47,7 @@
   <url><loc>https://sculptforge.app/es/creators/</loc></url>
   <url><loc>https://sculptforge.app/es/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/es/fast/</loc></url>
+  <url><loc>https://sculptforge.app/es/claude-3d-builds.html</loc></url>
   <url><loc>https://sculptforge.app/fr/</loc></url>
   <url><loc>https://sculptforge.app/fr/why.html</loc></url>
   <url><loc>https://sculptforge.app/fr/community.html</loc></url>
@@ -69,6 +71,7 @@
   <url><loc>https://sculptforge.app/fr/creators/</loc></url>
   <url><loc>https://sculptforge.app/fr/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/fr/fast/</loc></url>
+  <url><loc>https://sculptforge.app/fr/claude-3d-builds.html</loc></url>
   <url><loc>https://sculptforge.app/it/</loc></url>
   <url><loc>https://sculptforge.app/it/why.html</loc></url>
   <url><loc>https://sculptforge.app/it/community.html</loc></url>
@@ -92,6 +95,7 @@
   <url><loc>https://sculptforge.app/it/creators/</loc></url>
   <url><loc>https://sculptforge.app/it/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/it/fast/</loc></url>
+  <url><loc>https://sculptforge.app/it/claude-3d-builds.html</loc></url>
   <url><loc>https://sculptforge.app/pt-BR/</loc></url>
   <url><loc>https://sculptforge.app/pt-BR/why.html</loc></url>
   <url><loc>https://sculptforge.app/pt-BR/community.html</loc></url>
@@ -115,6 +119,7 @@
   <url><loc>https://sculptforge.app/pt-BR/creators/</loc></url>
   <url><loc>https://sculptforge.app/pt-BR/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/pt-BR/fast/</loc></url>
+  <url><loc>https://sculptforge.app/pt-BR/claude-3d-builds.html</loc></url>
   <url><loc>https://sculptforge.app/ja/</loc></url>
   <url><loc>https://sculptforge.app/ja/why.html</loc></url>
   <url><loc>https://sculptforge.app/ja/community.html</loc></url>
@@ -138,6 +143,7 @@
   <url><loc>https://sculptforge.app/ja/creators/</loc></url>
   <url><loc>https://sculptforge.app/ja/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/ja/fast/</loc></url>
+  <url><loc>https://sculptforge.app/ja/claude-3d-builds.html</loc></url>
   <url><loc>https://sculptforge.app/ko/</loc></url>
   <url><loc>https://sculptforge.app/ko/why.html</loc></url>
   <url><loc>https://sculptforge.app/ko/community.html</loc></url>
@@ -161,6 +167,7 @@
   <url><loc>https://sculptforge.app/ko/creators/</loc></url>
   <url><loc>https://sculptforge.app/ko/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/ko/fast/</loc></url>
+  <url><loc>https://sculptforge.app/ko/claude-3d-builds.html</loc></url>
   <url><loc>https://sculptforge.app/ru/</loc></url>
   <url><loc>https://sculptforge.app/ru/why.html</loc></url>
   <url><loc>https://sculptforge.app/ru/community.html</loc></url>
@@ -184,6 +191,7 @@
   <url><loc>https://sculptforge.app/ru/creators/</loc></url>
   <url><loc>https://sculptforge.app/ru/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/ru/fast/</loc></url>
+  <url><loc>https://sculptforge.app/ru/claude-3d-builds.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hans/</loc></url>
   <url><loc>https://sculptforge.app/zh-Hans/why.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hans/community.html</loc></url>
@@ -207,6 +215,7 @@
   <url><loc>https://sculptforge.app/zh-Hans/creators/</loc></url>
   <url><loc>https://sculptforge.app/zh-Hans/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hans/fast/</loc></url>
+  <url><loc>https://sculptforge.app/zh-Hans/claude-3d-builds.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hant/</loc></url>
   <url><loc>https://sculptforge.app/zh-Hant/why.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hant/community.html</loc></url>
@@ -230,4 +239,5 @@
   <url><loc>https://sculptforge.app/zh-Hant/creators/</loc></url>
   <url><loc>https://sculptforge.app/zh-Hant/rising-star.html</loc></url>
   <url><loc>https://sculptforge.app/zh-Hant/fast/</loc></url>
+  <url><loc>https://sculptforge.app/zh-Hant/claude-3d-builds.html</loc></url>
 </urlset>
