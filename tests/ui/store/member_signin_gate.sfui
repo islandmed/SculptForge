@@ -7,6 +7,10 @@ run new_sphere subdivisions=3
 wait 1.0
 expect_text SculptForge on this device is for members. Sign in with the member code from your welcome mail.
 shot signin-gate-phone
+# Without a code there is still a way out: Back leaves the app, and the gate stays closed.
+android_back
+expect_value back_to_system == 1
+expect_text SculptForge on this device is for members.
 # Not a code at all: said on screen, nothing sent.
 type "##signin.code" 12345
 click "Sign in##signin.send"

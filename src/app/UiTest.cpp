@@ -491,7 +491,7 @@
 //   touch_drag_at X0 Y0 X1 Y1  one finger lands at window fractions and swipes to the others over 0.4 s (scrolls a window)
 //   touch_tap_welcome_x [DX DY]  a tap on the welcome window's title-bar X (DX DY px off its middle: a finger's 44 px area reaches 20 px each way)
 //   finger_nav on|off|auto   Preferences > Input > Fingers navigate, pen sculpts (auto: on once a pen has been seen; resets that)
-//   android_back             Android's Back button (SDLK_AC_BACK) down and up
+//   android_back             Android's Back button (SDLK_AC_BACK) down and up; expect_value back_to_system: presses handed on to Android
 //   window_size W H          the window turns (an iPad held the other way up): resized, then the app is told as on a rotation (a
 //                            stroke in flight ends, fingers let go, the view reframed); expect_value window_w, window_h,
 //                            tray_sheet (a tray is a bottom sheet: upright narrow window), canvas_height_pct, canvas_height
@@ -2009,6 +2009,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "can_redo") return app_.doc_.canRedo() ? 1.0 : 0.0;
     if (name == "typing") return GImGui->TempInputId != 0 && GImGui->TempInputId == GImGui->ActiveId ? 1.0 : 0.0; // a slider's number is being typed
     if (name == "dirty") return app_.doc_.dirty() ? 1.0 : 0.0;
+    if (name == "back_to_system") return double(app_.androidBacksLeft_); // (Android's Back presses the app had no use for)
     if (name == "splats") return double(app_.doc_.splats.size());
     if (name == "show_facegroups") return app_.renderSettings_.showFaceGroups ? 1.0 : 0.0;
     if (name == "show_mask") return app_.renderSettings_.showMask ? 1.0 : 0.0;

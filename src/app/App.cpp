@@ -2419,7 +2419,7 @@ void App::handleEvent(const SDL_Event& event) {
 
 void App::dispatchEvent(const SDL_Event& event) {
     if ((event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) && event.key.key == SDLK_AC_BACK) { // Android's Back
-        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) androidBack();
+        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !androidBack()) androidBackToSystem();
         return;
     }
     // An Alt+middle click (centreViewOnPointer) is over once anything moves the pointer past the slop: here, before a

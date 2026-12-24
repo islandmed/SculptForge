@@ -23,6 +23,9 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#ifdef __ANDROID__
+#include <SDL3/SDL_system.h>
+#endif
 
 namespace sf {
 namespace assets {
@@ -377,6 +380,13 @@ bool App::androidBack() {
     else return false;
     redrawIn(0.0);
     return true;
+}
+
+void App::androidBackToSystem() {
+    ++androidBacksLeft_;
+#ifdef __ANDROID__
+    SDL_SendAndroidBackButton(); // (Android's own Back: the app goes to the background, or closes and saves)
+#endif
 }
 
 void App::drawSupportUi() {

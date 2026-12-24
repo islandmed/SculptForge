@@ -36,6 +36,9 @@ wait 0.3
 android_back
 wait 0.3
 expect_value dropdown_open == 0
+expect_value back_to_system == 0 # (it closed the menu: the app stays)
+android_back
+expect_value back_to_system == 1 # (nothing left to close: Android's Back, out of the app)
 touch_tap "File##menu.file"
 wait 0.3
 expect_value dropdown_open == 1

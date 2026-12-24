@@ -3386,6 +3386,9 @@ private:
     // Android's Back (SDLK_AC_BACK): closes the topmost card or window and answers true; false: nothing open, the system's
     // Back (leave the app) goes on. androidBackWanted() is the same question, for SDL's trap-the-button hint.
     bool androidBack();
+    // A Back that came as a key and closed nothing here: SDL's window has taken it, so Android never sees it unless it is handed back.
+    void androidBackToSystem();
+    int androidBacksLeft_ = 0; // (how many were handed back: UI tests, back_to_system)
     bool androidBackWanted() const;
     ImVec4 welcomeCloseRect_{}, welcomeXRect_{}; // the welcome's Close button and title-bar X as last drawn (UI tests)
     float welcomeScrollY_ = 0.0f, welcomeScrollMax_ = 0.0f, welcomeBodyH_ = 0.0f; // its scrolling part on a phone (PanelSupport.cpp)
