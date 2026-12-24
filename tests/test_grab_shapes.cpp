@@ -215,6 +215,19 @@ TEST(bend_leaves_the_next_finger_and_folds_nothing_at_90) {
     }
 }
 
+TEST(bend_of_a_dense_limb_is_the_same_every_time) { // (its region is walked by several threads)
+    Mesh m;
+    addCylinder(m, 0.1f, 384, 600);
+    const auto run = [&](float tipDrag) {
+        Document d = docOf(m);
+        drag(d, BrushType::Bend, press({0.0f, 0.3f, 0.1f}, 0.3f), {tipDrag, 0.0f, 0.0f});
+        return d.mesh.positions;
+    };
+    const std::vector<glm::vec3> first = run(0.2f);
+    CHECK(first != m.positions);
+    for (int i = 0; i < 4; ++i) CHECK(run(0.2f) == first);
+}
+
 TEST(bend_of_nothing_changes_nothing) {
     Mesh m;
     addCylinder(m, 0.1f, 32, 60);

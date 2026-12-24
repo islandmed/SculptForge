@@ -7,9 +7,12 @@
 
 #include "core/Sculpt.h"
 
+#include "core/AtomicRef.h"
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <atomic>
+#include <mutex>
 #include <cmath>
 
 namespace sf {
@@ -56,12 +59,83 @@ void eigenSymmetric(glm::mat3 a, glm::vec3& values, glm::mat3& vectors) {
 }
 
 // Breadth first over the surface from `seeds` through the vertices `inside` accepts, appended to `out`; `seen` marks
-// them so a second phase does not come back.
+// them so a second phase does not come back. A wide front is shared between the threads (a whole limb on a dense model
+// is millions of vertices): each walks on from its piece of the front for a while, then what is left of all of them is
+// shared out again. Which vertices are reached does not change, only their order. `inside` is called from several
+// threads; `stop`, once set, ends the walk soon after.
 template <class F>
-void flood(const Mesh& mesh, std::vector<uint32_t>& out, std::vector<uint8_t>& seen, F&& inside) {
-    for (size_t head = 0; head < out.size(); ++head)
-        for (uint32_t w : mesh.neighbors(out[head]))
-            if (!seen[w] && inside(w)) seen[w] = 1, out.push_back(w);
+void flood(const Mesh& mesh, std::vector<uint32_t>& out, std::vector<uint8_t>& seen, F&& inside,
+           const std::atomic<bool>* stop = nullptr) {
+    constexpr size_t kBudget = 16384, kPiece = 64; // (vertices one thread walks before sharing out; the smallest piece)
+    std::vector<uint32_t> front(out), next;
+    std::mutex lock;
+    while (!front.empty()) {
+        if (stop && stop->load(std::memory_order_relaxed)) return;
+        const size_t piece = std::max(kPiece, front.size() / 32 + 1);
+        poolFor(front.size(), [&](size_t b, size_t e) {
+            std::vector<uint32_t> walk(front.begin() + std::ptrdiff_t(b), front.begin() + std::ptrdiff_t(e));
+            const size_t given = walk.size();
+            size_t head = 0;
+            for (; head < walk.size() && head < given + kBudget; ++head)
+                for (uint32_t w : mesh.neighbors(walk[head])) {
+                    AtomicRef<uint8_t> mark(seen[w]);
+                    if (!mark.load(std::memory_order_relaxed) && inside(w) && !mark.exchange(1, std::memory_order_relaxed))
+                        walk.push_back(w);
+                }
+            const std::lock_guard<std::mutex> hold(lock);
+            out.insert(out.end(), walk.begin() + std::ptrdiff_t(given), walk.end());
+            next.insert(next.end(), walk.begin() + std::ptrdiff_t(head), walk.end());
+        }, piece, 2);
+        front.swap(next);
+        next.clear();
+    }
+}
+
+// The visible vertex nearest `p` (the lowest index of equals); ~0 when there is none.
+uint32_t nearestVisible(const Mesh& mesh, const glm::vec3& p) {
+    const bool anyHidden = mesh.hasHidden();
+    uint32_t best = ~0u;
+    float d = std::numeric_limits<float>::max();
+    std::mutex lock;
+    poolFor(mesh.vertexCount(), [&](size_t b, size_t e) {
+        uint32_t mine = ~0u;
+        float md = std::numeric_limits<float>::max();
+        for (size_t v = b; v < e; ++v) {
+            if (anyHidden && mesh.vertexHidden(uint32_t(v))) continue;
+            const glm::vec3 o = mesh.positions[v] - p;
+            if (const float k = glm::dot(o, o); k < md) md = k, mine = uint32_t(v);
+        }
+        const std::lock_guard<std::mutex> hold(lock);
+        if (md < d || (md == d && mine < best)) d = md, best = mine;
+    }, 65536);
+    return best;
+}
+
+// Marks in `seen` the connected surface within `radius` of `c`, from the vertex nearest it (brushRegion's connected
+// gather, walked in parallel); `count` gets how many it reached.
+size_t walkWithin(const Mesh& mesh, const glm::vec3& c, float radius, std::vector<uint8_t>& seen) {
+    std::fill(seen.begin(), seen.end(), uint8_t(0));
+    const uint32_t from = nearestVisible(mesh, c);
+    const float r2 = radius * radius;
+    const auto inside = [&](uint32_t v) {
+        const glm::vec3 o = mesh.positions[v] - c;
+        return glm::dot(o, o) <= r2 && !(mesh.hasHidden() && mesh.vertexHidden(v));
+    };
+    if (from == ~0u || !inside(from)) return 0;
+    seen[from] = 1;
+    std::vector<uint32_t> out(1, from);
+    flood(mesh, out, seen, inside);
+    return out.size();
+}
+
+// The same as a list, in vertex order (sums over it must not depend on how the threads shared the walk).
+void surfaceWithin(const Mesh& mesh, const glm::vec3& c, float radius, std::vector<uint32_t>& out, std::vector<uint8_t>& seen) {
+    out.clear();
+    const size_t n = walkWithin(mesh, c, radius, seen);
+    if (!n) return;
+    out.reserve(n);
+    for (uint32_t v = 0; v < mesh.vertexCount(); ++v)
+        if (seen[v]) out.push_back(v);
 }
 
 uint32_t nearestOf(const Mesh& mesh, std::span<const uint32_t> verts, const glm::vec3& p) {
@@ -154,7 +228,8 @@ bool Sculptor::buildBend() {
     const glm::vec3 P = c + view * depth;
 
     std::vector<uint32_t> near;
-    brushRegion(mesh, *grabBvh_, c, view, std::max(2.5f * depth, 0.6f * R), true, false, near, connected_);
+    std::vector<uint8_t> seen(mesh.vertexCount(), 0);
+    surfaceWithin(mesh, c, std::max(2.5f * depth, 0.6f * R), near, seen);
     if (near.empty()) return false;
     const uint32_t seed = nearestOf(mesh, near, c);
     float edge = 0.0f;
@@ -174,7 +249,6 @@ bool Sculptor::buildBend() {
     // Cut the surface across the limb at the joint (a disk 3 half-thicknesses wide) and take what stays on the `dir`
     // side: a finger, a horn or a nose comes off whole, whatever the brush size; a fold of the body does not.
     const float rho = 3.0f * h;
-    std::vector<uint8_t> seen(mesh.vertexCount(), 0);
     const auto severed = [&](const glm::vec3& at, const glm::vec3& dir, uint32_t from, std::vector<uint32_t>& piece) {
         const auto offset = [&](uint32_t v, float& s, float& rad) {
             const glm::vec3 o = mesh.positions[v] - at;
@@ -196,18 +270,15 @@ bool Sculptor::buildBend() {
             offset(v, s, rad);
             if (s > 0.0f) seen[v] = 1, piece.push_back(v);
         }
-        for (size_t head = 0; head < piece.size(); ++head)
-            for (uint32_t w : mesh.neighbors(piece[head])) {
-                if (seen[w]) continue;
-                float s, rad;
-                offset(w, s, rad);
-                if (s <= 0.0f) {
-                    if (rad > rho) return false; // round the cut: not a separate piece
-                    continue;
-                }
-                seen[w] = 1;
-                piece.push_back(w);
-            }
+        std::atomic<bool> joined{false}; // (round the cut: not a separate piece)
+        flood(mesh, piece, seen, [&](uint32_t w) {
+            float s, rad;
+            offset(w, s, rad);
+            if (s > 0.0f) return true;
+            if (rad > rho) joined.store(true, std::memory_order_relaxed);
+            return false;
+        }, &joined);
+        if (joined.load()) return false;
         return !piece.empty();
     };
 
@@ -251,12 +322,25 @@ bool Sculptor::buildBend() {
     // An open edge nearby (a flap, a rim): the hinge runs out towards it.
     bool flap = false;
     if (!limb) {
-        std::vector<uint32_t> around;
-        brushRegion(mesh, *grabBvh_, c, view, R, true, false, around, connected_);
+        // Open-edge vertices within reach first: a closed surface has none, and then there is nothing to walk.
+        std::vector<uint32_t> rim;
+        std::mutex lock;
+        poolFor(mesh.vertexCount(), [&](size_t b, size_t e) {
+            std::vector<uint32_t> found;
+            for (size_t v = b; v < e; ++v) {
+                const glm::vec3 d = mesh.positions[v] - c;
+                if (glm::dot(d, d) <= R * R && mesh.neighbors(uint32_t(v)).size() != mesh.vertexTriangles(uint32_t(v)).size())
+                    found.push_back(uint32_t(v)); // (not an inner vertex)
+            }
+            const std::lock_guard<std::mutex> hold(lock);
+            rim.insert(rim.end(), found.begin(), found.end());
+        }, 32768);
+        std::sort(rim.begin(), rim.end());
+        if (!rim.empty()) walkWithin(mesh, c, R, seen);
         float best = 1e30f;
         glm::vec3 out(0.0f);
-        for (uint32_t v : around) {
-            if (mesh.neighbors(v).size() == mesh.vertexTriangles(v).size()) continue; // (an inner vertex)
+        for (uint32_t v : rim) {
+            if (!seen[v]) continue; // (another surface)
             glm::vec3 o = mesh.positions[v] - P;
             o -= normal * glm::dot(o, normal);
             const float l = glm::length(o);
@@ -305,7 +389,8 @@ bool Sculptor::buildBend() {
             return 1.0f - smooth01((rad - R1) / (R2 - R1));
         };
         if (p.bendConnected) {
-            brushRegion(mesh, *grabBvh_, cm, m.dir(view), std::max(2.5f * depth, 0.6f * R), true, false, verts_, connected_);
+            if (cm == c) verts_ = near; // (the pressed side: gathered above)
+            else surfaceWithin(mesh, cm, std::max(2.5f * depth, 0.6f * R), verts_, seen);
             if (verts_.empty()) {
                 grabMirrors_.push_back({grabVerts_.size(), m.m});
                 continue;
@@ -384,7 +469,7 @@ void Sculptor::releaseGrabShape() {
 
 void Sculptor::indexGrab() {
     grabAll_ = grabVerts_;
-    std::sort(grabAll_.begin(), grabAll_.end());
+    if (!std::is_sorted(grabAll_.begin(), grabAll_.end())) std::sort(grabAll_.begin(), grabAll_.end()); // (one copy: in order already)
     grabAll_.erase(std::unique(grabAll_.begin(), grabAll_.end()), grabAll_.end());
 }
 
@@ -406,14 +491,21 @@ void Sculptor::shapeMove(Mesh& mesh) {
         grabNormals_.resize(n);
         grabKeep_.assign(n, 0.0f);
         grabSlotOf_.assign(mesh.vertexCount(), ~0u);
-        for (size_t i = 0; i < n; ++i) grabSlotOf_[grabAll_[i]] = uint32_t(i), grabNormals_[i] = mesh.normals[grabAll_[i]];
-        for (size_t i = 0; i < grabVerts_.size(); ++i) {
-            const uint32_t slot = grabSlotOf_[grabVerts_[i]];
-            grabSlot_[i] = slot;
-            grabBase_[slot] = grabStart_[i];
-            if (!grabStartTarget_.empty()) grabBaseTarget_[slot] = grabStartTarget_[i];
-            grabKeep_[slot] = grabInfluence_[i];
-        }
+        poolFor(n, [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) grabSlotOf_[grabAll_[i]] = uint32_t(i), grabNormals_[i] = mesh.normals[grabAll_[i]];
+        }, 32768);
+        const auto place = [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                const uint32_t slot = grabSlotOf_[grabVerts_[i]];
+                grabSlot_[i] = slot;
+                grabBase_[slot] = grabStart_[i];
+                if (!grabStartTarget_.empty()) grabBaseTarget_[slot] = grabStartTarget_[i];
+                grabKeep_[slot] = grabInfluence_[i];
+            }
+        };
+        // (one copy holds a vertex once; copies that meet are written in their order)
+        if (grabMirrors_.size() == 1) poolFor(grabVerts_.size(), place, 32768);
+        else place(0, grabVerts_.size());
     }
 
     // The shape in the pressed copy's frame.
