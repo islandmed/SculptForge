@@ -135,7 +135,8 @@ def main(now=None):
 def self_test():
     repo, tree, other = "o/r", "t" * 40, "u" * 40
     now = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
-    matrix = [{"name": "Linux x86_64", "key": "linux-x86_64", "shard": 1, "shards": 2}, {"name": "Linux x86_64", "key": "linux-x86_64", "shard": 2, "shards": 2},
+    matrix = [{"name": "Linux x86_64", "key": "linux-x86_64", "shard": 1, "shards": 3}, {"name": "Linux x86_64", "key": "linux-x86_64", "shard": 2, "shards": 3},
+              {"name": "Linux x86_64", "key": "linux-x86_64", "shard": 3, "shards": 3},
               {"name": "Linux ARM64", "key": "linux-arm64", "shard": 1, "shards": 2}, {"name": "macOS", "key": "macos", "shard": 1, "shards": 1},
               {"name": "Windows", "key": "windows", "shard": 1, "shards": 4}]
 
@@ -178,7 +179,7 @@ def self_test():
     assert got([run()], {1: result()})[0] == 1
     kept, skipped = plan(matrix, run(), tree)
     assert [m["key"] for m in kept] == ["linux-arm64", "macos", "windows"], kept
-    assert skipped == ["Linux x86_64 (1/2)", "Linux x86_64 (2/2)"], skipped
+    assert skipped == ["Linux x86_64 (1/3)", "Linux x86_64 (2/3)", "Linux x86_64 (3/3)"], skipped
     # one byte different: a different tree finds nothing and the whole matrix stays
     rid, why = got([run()], {1: result()}, tr=other)
     assert rid is None and "no finished T0 run" in why, why
@@ -236,7 +237,7 @@ def self_test():
             with contextlib.redirect_stdout(buf):
                 assert main(now) == 0
             text = open(out).read()
-            assert "reused T0 1 for tree " + tr + ": shards Linux x86_64 (1/2), Linux x86_64 (2/2) skipped" in buf.getvalue(), buf.getvalue()
+            assert "reused T0 1 for tree " + tr + ": shards Linux x86_64 (1/3), Linux x86_64 (2/3), Linux x86_64 (3/3) skipped" in buf.getvalue(), buf.getvalue()
             assert "t0_run=1" in text and '"key":"linux-x86_64"' not in text and '"key":"windows"' in text, text
             os.remove(out)
             buf = io.StringIO()
@@ -244,12 +245,12 @@ def self_test():
             with contextlib.redirect_stdout(buf):
                 assert main(now) == 0
             text = open(out).read()
-            assert "no T0 reused" in buf.getvalue() and "t0_run=\n" in text and text.count('"key":"linux-x86_64"') == 2, text
+            assert "no T0 reused" in buf.getvalue() and "t0_run=\n" in text and text.count('"key":"linux-x86_64"') == 3, text
             os.remove(out)
             gh_api = boom
             with contextlib.redirect_stdout(io.StringIO()):
                 assert main(now) == 0
-            assert open(out).read().count('"key":"linux-x86_64"') == 2, "a lookup that fails runs everything"
+            assert open(out).read().count('"key":"linux-x86_64"') == 3, "a lookup that fails runs everything"
             os.remove(out)
             # The self-test's dates are fixed, so it must not depend on today's date (12-15: it went red three days after it was written):
             # main(now) with the clock moved weeks on still reads only the `now` it is given, and a main() with no clock reads the real one.
