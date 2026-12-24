@@ -311,8 +311,7 @@ TEST(qremesh_checked_invariant_a_lost_thin_tip_is_handed_over_and_named) {
 
 // DIAGNOSTIC (never merged): which rims does an open model's result have when rounding falls out differently?
 TEST(diag_remesh_rims) {
-    const Damage damage(punchLowestQuad);
-    for (int i = 0; i < 24; ++i) {
+    for (int i : {0, 3, 9}) {
         Mesh cup = openAtTheTop(makeIcosphere(6), 0.6f);
         const float a = 0.0007f * float(i * i), c = std::cos(a), s = std::sin(a);
         for (glm::vec3& p : cup.positions) p = {c * p.x + s * p.z, p.y, c * p.z - s * p.x};
@@ -332,6 +331,14 @@ TEST(diag_remesh_rims) {
                     if (k != l)
                         for (uint32_t v : loops[l]) shared += std::count(loops[k].begin(), loops[k].end(), v);
                 const glm::vec3 p = out.positions[loops[l][0]];
+                glm::vec3 twice(0.0f);
+                double length = 0.0;
+                for (size_t k = 0; k < loops[l].size(); ++k) {
+                    const glm::vec3 u = out.positions[loops[l][k]], w = out.positions[loops[l][(k + 1) % loops[l].size()]];
+                    twice += glm::cross(u - p, w - p), length += glm::length(w - u);
+                }
+                std::printf("RIMS %d:   loop %zu: length %.4f, area %.6f, mean gap %.5f (a quad is %.4f)\n", i, l, length, 0.5 * double(glm::length(twice)),
+                            double(glm::length(twice)) / length, std::sqrt(10.0 / 52000.0));
                 std::printf("RIMS %d:   loop %zu: %zu edges, %zu vertices shared with another loop, at %.4f %.4f %.4f\n", i, l, loops[l].size(), shared,
                             double(p.x), double(p.y), double(p.z));
             }
