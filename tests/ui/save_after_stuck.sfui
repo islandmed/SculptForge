@@ -1,0 +1,52 @@
+# cold
+# A save that gave up on a stroke that hung (dab_hang; 3 s a batch here, a minute in the app) must not make the next one give up early: once a batch has
+# come through, a save waits for the rest of the stroke and has it. (It waited a tenth of a second and answered "Not saved" again, until some save
+# happened to pass.) While the stroke still hangs, closing asks at once: it does not wait the limit a second time. (Environment: CMakeLists.txt.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+expect_value background_dabs == 1
+camera 0 0
+key f
+wait_idle 30
+# (80: the dabs still waiting come through as one batch, which must stay under the 3 s also in a 2880 window, where the stroke is twice as long)
+brush_size 80
+run save_project path=after_stuck.sfproj
+expect_value unsaved == 0
+
+snapshot
+dab_hang 1
+stroke 0.25 0.30 0.33 0.38 0.4 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+run_fails save_project path=after_stuck.sfproj
+expect_status Not saved: the last stroke is not finished
+expect_value unsaved == 1
+
+# Still hanging: the question comes at once. (The frame the refused save took is counted one frame later: let it pass first.)
+wait 0.2
+remember longest_frame_ms spent
+app_ask_quit
+wait 0.2
+expect "Don't Save"
+expect_value quitting == 0
+expect_value longest_frame_ms < 1500
+shot close-still-hanging
+click "Cancel"
+wait 0.2
+
+# The dab comes through; the rest of the stroke is still being placed.
+remember solver_batches before
+dab_hang off
+wait_value solver_batches > $before 30
+expect_value strokes_waiting == 1
+run save_project path=after_stuck.sfproj
+expect_value strokes_waiting == 0
+expect_value unsaved == 0
+expect_value moved > 100
+snapshot
+run open_project path=after_stuck.sfproj
+wait_idle 30
+expect_value moved == 0
+shot reopened

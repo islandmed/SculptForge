@@ -1,0 +1,172 @@
+# A model added from a file is always seen (PanelImportFit.cpp): the owner's 196 mm STL vanished inside the start sphere.
+# The untouched start sphere steps aside, the view frames the new Part, one line offers Scale to fit; one undo step.
+run new_sphere subdivisions=4
+choose_file append data/import_print.stl
+wait 0.5
+expect_value parts == 2
+expect_value visible_parts == 1
+expect_value import_offer == 1
+expect_value import_put_away == 1
+shot import-small
+click "Scale to fit##importfit"
+wait 0.5
+expect_value visible_parts == 1
+expect_value import_offer == 0
+shot import-scaled
+
+# Undo: the scale, then the whole import (the Part goes, the sphere is back).
+run undo
+run undo
+expect_value parts == 1
+expect_value visible_parts == 1
+wait 0.2
+expect_value import_put_away == 0
+# The view goes back with it: framed on a 0.2 unit model it would be inside the sphere that just came back.
+expect_value camera_distance > 2
+run redo
+expect_value camera_distance < 1.5
+run redo
+expect_value camera_distance > 2
+run undo
+run undo
+expect_value camera_distance > 2
+
+# Far larger.
+run new_sphere subdivisions=4
+choose_file append data/import_giant.stl
+wait 0.5
+expect_value import_offer == 1
+click "Show sphere##importfit"
+expect_value visible_parts == 2
+click "Keep real size##importfit"
+expect_value import_offer == 0
+
+# About the same size, clear of the sphere: nothing steps aside and there is nothing to ask.
+run new_sphere subdivisions=4
+choose_file append data/import_beside.stl
+wait 0.5
+expect_value parts == 2
+expect_value visible_parts == 2
+expect_value import_offer == 0
+expect_value import_put_away == 0
+# Undo gives back the closer view from before, even where the line had nothing to ask.
+expect_value camera_distance > 8
+run undo
+expect_value camera_distance < 8
+
+# About the same size, behind the sphere as the view stands.
+run new_sphere subdivisions=4
+
+choose_file append data/import_behind.stl
+wait 0.5
+expect_value import_put_away == 1
+expect_value visible_parts == 1
+
+# Real work: the new Part is shown alone; Scale to fit puts it beside, with everything shown, as one undo step.
+run new_sphere subdivisions=4
+run transform scale=1.2
+choose_file append data/import_print.stl
+wait 0.5
+expect_value visible_parts == 1
+shot import-real-work
+click "Scale to fit##importfit"
+wait 0.5
+expect_value visible_parts == 2
+expect_value part_x > 1.2
+run undo
+expect_value visible_parts == 1
+expect_value part_x < 0.2
+expect_value camera_distance < 1.5
+run undo
+expect_value parts == 1
+expect_value visible_parts == 1
+expect_value camera_distance > 2
+
+# A horn: small, inside the sphere's box, but there to see. The sculpt stays.
+run new_sphere subdivisions=4
+run transform scale=1.01
+choose_file append data/import_horn.stl
+wait 0.5
+expect_value import_put_away == 0
+expect_value visible_parts == 2
+expect_value import_offer == 1
+shot import-horn
+
+# Two imports, taken back one by one: each gives back the view from before it.
+run new_sphere subdivisions=4
+choose_file append data/import_print.stl
+wait 0.3
+click "Keep real size##importfit"
+choose_file append data/import_giant.stl
+wait 0.3
+run undo
+expect_value camera_distance < 1.5
+run undo
+expect_value parts == 1
+expect_value camera_distance > 2
+
+# Showing what was put away gives a view of it, not the inside of it: by the button, and by the Parts list's eye.
+run new_sphere subdivisions=4
+choose_file append data/import_print.stl
+wait 0.5
+expect_value camera_inside == 0
+click "Show sphere##importfit"
+wait 0.3
+expect_value visible_parts == 2
+expect_value camera_distance > 2
+expect_value camera_inside == 0
+run new_sphere subdivisions=4
+choose_file append data/import_print.stl
+wait 0.3
+click "Keep real size##importfit"
+click "Close##importfit"
+run part_visibility index=0 visible=true
+wait 0.3
+expect_value camera_inside == 0
+
+# The 2027 layout: the line sits above the brush bar.
+run ui_look look=classic layout=sculptforge
+run ui_2027 on=true
+wait 0.4
+run new_sphere subdivisions=4
+choose_file append data/import_print.stl
+wait 0.8
+expect_value import_over_bar == 0
+shot import-2027
+run ui_2027 on=false
+wait 0.3
+
+# The camera follows only the import's own undo and redo: sculpting it since (here a change of size) never moves the view.
+run new_sphere subdivisions=4
+choose_file append data/import_print.stl
+wait 0.3
+run transform scale=1.3
+wait 0.2
+remember camera_distance solo
+run undo
+expect_value camera_distance == $solo
+run redo
+expect_value camera_distance == $solo
+expect_value parts == 2
+click "Show sphere##importfit"
+wait 0.3
+remember camera_distance both
+run transform scale=1.3
+run undo
+expect_value camera_distance == $both
+run redo
+expect_value camera_distance == $both
+
+# Nor with the undo of deleting it.
+run part_delete
+wait 0.2
+remember camera_distance gone
+run undo
+expect_value parts == 2
+expect_value camera_distance == $gone
+
+# A script or AI tool appending is as before: nothing hidden, nothing asked.
+run new_sphere subdivisions=4
+run part_append path=$SCRIPT_DIR/data/import_print.stl
+expect_value visible_parts == 2
+expect_value import_offer == 0
