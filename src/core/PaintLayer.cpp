@@ -495,6 +495,21 @@ bool paintStackExportable(const Mesh& m) {
     return true;
 }
 
+void sanitizePaintStack(Mesh& m) {
+    auto colour = [](std::vector<glm::vec3>& values) {
+        for (glm::vec3& c : values)
+            for (int a = 0; a < 3; ++a)
+                if (!std::isfinite(c[a])) c[a] = 1.0f;
+    };
+    auto unit = [](float v, float fallback) { return std::isfinite(v) ? std::clamp(v, 0.0f, 1.0f) : fallback; };
+    colour(m.paintBase);
+    for (PaintLayer& l : m.paintLayers) {
+        colour(l.color);
+        for (float& a : l.alpha) a = unit(a, 0.0f);
+        l.opacity = unit(l.opacity, 1.0f);
+    }
+}
+
 std::string paintLayerFileName(const std::string& name) {
     std::string out;
     for (char c : name) {

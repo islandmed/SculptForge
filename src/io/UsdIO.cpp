@@ -1075,7 +1075,8 @@ void readPaintLayers(const Prim& p, size_t vertices, Mesh& m) {
         }
         if (opacity && k < opacity->nums.size()) l.opacity = std::clamp(float(opacity->nums[k]), 0.0f, 1.0f);
         if (blend && k < blend->strs.size()) parseBlendMode(blend->strs[k], l.blend);
-        const int f = flags && k < flags->nums.size() ? int(flags->nums[k]) : 1;
+        const double bits = flags && k < flags->nums.size() ? flags->nums[k] : 1.0;
+        const int f = bits >= 0.0 && bits < 4.0 ? int(bits) : 1; // (NaN or a huge number has no int)
         l.visible = (f & 1) != 0;
         l.locked = (f & 2) != 0;
         l.color.resize(vertices);
@@ -1811,7 +1812,7 @@ bool readUsdaText(const std::string& text, bool split, std::vector<MeshObject>& 
             // Shown as UsdSkel shows a skeleton without an animation: at its rest pose (Reset pose goes to the bind pose).
             poseImported(outMeshes.back().mesh, restPose(*o.skeleton));
         }
-        if (hasPaintLayers(outMeshes.back().mesh)) compositePaintAll(outMeshes.back().mesh);
+        if (hasPaintLayers(outMeshes.back().mesh)) sanitizePaintStack(outMeshes.back().mesh), compositePaintAll(outMeshes.back().mesh);
         // Sets come back when the mesh came from one prim and welding kept its vertices and triangles.
         Mesh& welded = outMeshes.back().mesh;
         if (o.meshPrims == 1 && !o.sets.empty() && welded.vertexCount() == o.m.vertexCount() &&

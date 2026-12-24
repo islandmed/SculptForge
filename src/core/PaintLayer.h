@@ -130,6 +130,9 @@ int findPaintLayer(const Mesh& mesh, const std::string& name);
 // --- Exchange (GLB, USD, PLY write each layer as its own colour attribute and read them back) ---
 // True when the mesh has a paint stack whose arrays all match its vertex count: the exporters write Base and every layer.
 bool paintStackExportable(const Mesh& mesh);
+// For a stack read from a file: a number that isn't finite gets its default (colour white, coverage none, opacity full) and
+// coverage and opacity stay within 0..1.
+void sanitizePaintStack(Mesh& mesh);
 // A layer name for a file: control characters (newlines would break a PLY header) become spaces, at most 120 bytes.
 std::string paintLayerFileName(const std::string& name);
 // Layers cap on import (a file can't claim thousands of them).

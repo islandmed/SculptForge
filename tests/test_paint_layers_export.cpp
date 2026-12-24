@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 
 using namespace sf;
 
@@ -182,4 +183,52 @@ TEST(paint_layers_export_plain_paint_has_no_layer_attributes) {
     CHECK(back.colors.size() == back.vertexCount());
     std::filesystem::remove(glb);
     std::filesystem::remove(ply);
+}
+
+TEST(paint_layers_import_non_finite_values_get_a_default) {
+    Mesh m = makePainted(false);
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    m.paintBase[0].x = nan;
+    m.paintLayers[0].color[1].y = nan;
+    m.paintLayers[0].alpha[2] = nan;
+    m.paintLayers[1].opacity = nan;
+    for (const char* name : {"sf_paint_nan.ply", "sf_paint_nan.usda"}) {
+        const std::string path = tempPath(name);
+        std::string error;
+        const bool ply = std::string(name).ends_with(".ply");
+        CHECK(ply ? savePlyMesh(path, m, error) : saveUsd(path, &m, nullptr, "Body", error));
+        Mesh back;
+        SplatCloud splats;
+        PlyContent content = PlyContent::Splats;
+        CHECK(ply ? loadPly(path, back, splats, content, error) : loadUsd(path, back, splats, error));
+        CHECK(hasPaintLayers(back) && back.paintLayers.size() == 3);
+        if (!hasPaintLayers(back) || back.paintLayers.size() != 3) continue;
+        bool finite = std::isfinite(back.paintLayers[1].opacity);
+        for (uint32_t v = 0; v < back.vertexCount(); ++v) {
+            for (const PaintLayer& l : back.paintLayers) finite &= std::isfinite(glm::dot(l.color[v], l.color[v]) + l.alpha[v]);
+            finite &= std::isfinite(glm::dot(back.paintBase[v], back.paintBase[v]) + glm::dot(back.colors[v], back.colors[v]));
+        }
+        CHECK(finite);
+        std::filesystem::remove(path);
+    }
+}
+
+TEST(paint_layers_import_usd_flags_out_of_range) {
+    const Mesh m = makePainted(false);
+    const std::string path = tempPath("sf_paint_flags.usda");
+    std::string error;
+    CHECK(saveUsd(path, &m, nullptr, "Body", error));
+    std::string text = slurp(path);
+    const size_t at = text.find("sculptforge:paintLayerFlags = [");
+    CHECK(at != std::string::npos);
+    if (at == std::string::npos) return;
+    const size_t open = text.find('[', text.find('=', at)), close = text.find(']', open);
+    text.replace(open + 1, close - open - 1, "nan, 1e300, -5");
+    std::ofstream(path, std::ios::binary) << text;
+    Mesh back;
+    SplatCloud splats;
+    CHECK(loadUsd(path, back, splats, error));
+    CHECK(back.paintLayers.size() == 3);
+    for (const PaintLayer& l : back.paintLayers) CHECK(l.visible && !l.locked); // the default: visible, not locked
+    std::filesystem::remove(path);
 }

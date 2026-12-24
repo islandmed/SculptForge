@@ -1373,7 +1373,7 @@ bool readGltf(const std::string& path, bool split, std::vector<MeshObject>& out,
             std::vector<glm::vec3>().swap(o.m.paintBase);
         }
         Mesh welded = weldImported(o.m, layers);
-        if (hasPaintLayers(welded)) compositePaintAll(welded);
+        if (hasPaintLayers(welded)) sanitizePaintStack(welded), compositePaintAll(welded);
         if (o.image && hasCornerUvs(welded)) welded.texture = baseColorTexture(*o.image, o.imageFactor);
         out.push_back({o.name, std::move(welded), glass});
     }

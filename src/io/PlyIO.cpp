@@ -377,7 +377,7 @@ bool loadPly(const std::string& path, Mesh& mesh, SplatCloud& splats, PlyContent
             if (l.name.empty()) l.name = "Layer " + std::to_string(k + 1);
         }
         mesh = weldImported(m); // keeps vertex colours (scans, photogrammetry) and paint layers
-        if (hasPaintLayers(mesh)) compositePaintAll(mesh); // the flattened colour from the float layers, not the 8-bit RGB
+        if (hasPaintLayers(mesh)) sanitizePaintStack(mesh), compositePaintAll(mesh); // the flattened colour from the float layers, not the 8-bit RGB
         if (mesh.triangleCount() == 0) {
             error = "The PLY mesh has no usable faces";
             return false;
