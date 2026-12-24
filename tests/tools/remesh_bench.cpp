@@ -4,9 +4,11 @@
 // sf_remesh_bench: times every remesh path at the UI defaults on spheres of a given size (tests/perf,
 // docs/testing-flow.md).
 //   sf_remesh_bench [--runs N] [--tris 1000,10000,...] [--paths qr2,legacy,voxel] [--bumpy] [--shape
-//   sphere|cube|torus|horn|creased|starter:<id>]
+//   sphere|cube|torus|horn|creased|starter:<id>|file:<project>]
 //                   [--target Q] [--voxel-res R] [--cancel-after MS] [--noise A] [--holes N] [--detail KIND]
 //                   [--symmetry x|y|z]
+// --shape file:<project>: the biggest Part of a saved project, as it is (--tris only names the row). On the command line
+// only: SF_REMESH_BENCH_ARGS splits its sets at '/', so a path can't go through it.
 // --noise A: every vertex moved along its normal by up to A x the bounding-box diagonal (scan or pore-like grain);
 // --holes N: N round holes punched through the surface (open boundaries, as a sculpt with deleted faces).
 // --detail KIND: a whole-surface detail_pass (pores, skin, wrinkles, scales, scars), as a finished sculpt has.
@@ -21,6 +23,7 @@
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/Primitives.h"
+#include "core/Project.h"
 #include "core/QRemesh.h"
 #include "core/StarterMeshes.h"
 #include "core/Voxel.h"
@@ -55,6 +58,18 @@ double ms(Clock::time_point a, Clock::time_point b) { return std::chrono::durati
 // cube: hard edges and corners (feature lines); torus: genus one; horn: long, flat and thin-tipped; starter:<id>: a starter mesh's biggest part (real
 // sculpt forms: bust, heads, hand), divided until it has about `tris` triangles.
 Mesh sphere(size_t tris, bool bumpy, const std::string& shape) {
+    if (shape.rfind("file:", 0) == 0) { // a saved project's biggest Part as it is (--tris is ignored)
+        Document d;
+        std::string error;
+        Mesh best;
+        if (!loadProject(shape.substr(5), d, error)) {
+            std::fprintf(stderr, "cannot open %s: %s\n", shape.substr(5).c_str(), error.c_str());
+            return best;
+        }
+        for (int i = 0; i < d.partCount(); ++i)
+            if (d.partMesh(i).triangleCount() > best.triangleCount()) best = d.partMesh(i);
+        return best;
+    }
     if (shape.rfind("starter:", 0) == 0) {
         const StarterMesh* starter = findStarterMesh(shape.substr(8));
         Mesh best;
@@ -220,7 +235,7 @@ std::vector<long> parseList(const char* s) {
 
 } // namespace
 
-int main(int argc, char** argv) {
+static int runBench(int argc, char** argv) {
     int runs = 5, target = 5000, voxelRes = 200, cancelAfter = -1, holes = 0;
     float noise = 0.0f, adaptive = -1.0f; // (adaptive < 0: the option's default)
     std::string detail;
@@ -265,6 +280,10 @@ int main(int argc, char** argv) {
     for (long n : sizes) {
         Mesh src = creased ? creases.mesh : noise > 0.0f || holes > 0 ? roughen(sphere(size_t(n), bumpy, shape), noise, holes)
                                              : sphere(size_t(n), bumpy, shape);
+        if (src.triangleCount() == 0) {
+            std::fprintf(stderr, "no input mesh for --shape %s\n", shape.c_str());
+            return 2;
+        }
         if (!creased && !detail.empty()) src = withDetail(src, detail);
         if (const char* path =
                 std::getenv("SF_BENCH_SOURCE")) { // SF_BENCH_SOURCE=<file>: the input as OBJ (to open it in the app)
@@ -355,6 +374,7 @@ int main(int argc, char** argv) {
                     continue;
                 }
                 if (!ok) {
+                    std::printf("REFUSED %s %ld target %d: %s\n", path, n, target, error.c_str());
                     std::fprintf(stderr, "%s %ld: %s\n", path, n, error.c_str());
                     continue;
                 }
@@ -398,4 +418,24 @@ int main(int argc, char** argv) {
     }
     for (const std::string& line : summary) std::printf("%s\n", line.c_str());
     return 0;
+}
+
+int main(int argc, char** argv) {
+    // --env-args: the arguments come from SF_REMESH_BENCH_ARGS when it is set (the remesh_bench_scale test on another
+    // machine): + between words, / between runs (one after another in this process).
+    const char* env = argc > 1 && std::string(argv[1]) == "--env-args" ? std::getenv("SF_REMESH_BENCH_ARGS") : nullptr;
+    if (!env) return argc > 1 && std::string(argv[1]) == "--env-args" ? runBench(argc - 1, argv + 1) : runBench(argc, argv);
+    int code = 0;
+    std::stringstream sets(env);
+    for (std::string set; std::getline(sets, set, '/');) {
+        std::vector<std::string> words{"sf_remesh_bench"};
+        std::stringstream ss(set);
+        for (std::string w; std::getline(ss, w, '+');)
+            if (!w.empty()) words.push_back(w);
+        std::vector<char*> args;
+        for (std::string& w : words) args.push_back(w.data());
+        std::printf("RUNS %s\n", set.c_str());
+        code = std::max(code, runBench(int(args.size()), args.data()));
+    }
+    return code;
 }

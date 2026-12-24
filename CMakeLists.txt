@@ -324,6 +324,7 @@ add_library(sculptforge_core STATIC
   src/core/QRemeshGuides.cpp
   src/core/QRemesh2.cpp
   src/core/QRemesh2Proxy.cpp
+  src/core/QRemeshCheck.cpp
   src/core/QRemesh2Field.cpp
   src/core/QRemesh2Param.cpp
   src/core/QuadQuality.cpp
@@ -1545,6 +1546,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   target_link_libraries(sf_panel_strips_bench PRIVATE sculptforge_core)
   # Nightly (and the 3060 sanity row: pc.sh . -L nightly -R '^remesh_bench$' -V): the matrix at the UI defaults.
   add_test(NAME remesh_bench COMMAND sf_remesh_bench --runs 3 --tris 1000,10000,100000,1000000 --bumpy)
+  # Dense sculpts at a high Target (the 2M head with and without Symmetry); other cases with SF_REMESH_BENCH_ARGS.
+  add_test(NAME remesh_bench_scale COMMAND sf_remesh_bench --env-args --runs 1 --tris 1700000 --shape starter:human-head --target 200000 --paths qr2)
+  set_tests_properties(remesh_bench_scale PROPERTIES LABELS nightly TIMEOUT 3600)
   set_tests_properties(remesh_bench PROPERTIES LABELS nightly TIMEOUT 1800)
   # gh#226 (Quad Remesh held at 52%, Cancel ignored): a member's size and target (2.4M triangles, 50000 quads) smooth, with
   # grain along the normals, on the bust with grain, and cancelled after 9 s. Each finished in 15-140 s after the fix;
@@ -2467,6 +2471,11 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     # (any widen splits over two frames here, whatever this computer's speed; tests/ui/micro_widen_live_stroke.sfui)
     set_tests_properties(ui_micro_widen_live_stroke PROPERTIES ENVIRONMENT "SF_WIDEN_SPLIT_MS=0")
+    # (the remark under the Quad Remesh button after every good remesh: tests/ui/qremesh_lost_tip_note.sfui)
+    sculptforge_ui_test(qremesh_lost_tip_note_1440 qremesh_lost_tip_note --size 1440x900)
+    sculptforge_ui_test(qremesh_lost_tip_note_2880 qremesh_lost_tip_note --size 2880x1800)
+    set_tests_properties(ui_qremesh_lost_tip_note ui_qremesh_lost_tip_note_1440 ui_qremesh_lost_tip_note_2880 PROPERTIES
+                         ENVIRONMENT "SF_QR_SHOW_LOST_TIP_NOTE=1")
     # Every way to save, 1, 2, 3 and 5 strokes waiting: the file is the window. (No dab dropped: a slow runner thinned
     # the waiting ones out, and the stroke was done before the script looked whether it was still draining.)
     foreach(way command ctrl_s button save_as visible export background version_up)
@@ -2477,6 +2486,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(ui_save_stuck_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_HANG_AT=1;SF_SETTLE_LIMIT_S=1")
     # (150 ms a dab: a save that waits a tenth of a second never sees a batch end; 3 s a batch is this test's limit, far above any batch of its stroke)
     set_tests_properties(ui_save_after_stuck PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=150;SF_STROKE_BACKLOG=0;SF_SETTLE_LIMIT_S=3")
+    set_tests_properties(ui_open_heavy_card PROPERTIES ENVIRONMENT "SF_HEAVY_OPEN_MB=0;SF_HEAVY_OPEN_FRAMES=40;SF_HEAVY_OPEN_MS=600000")
     set_tests_properties(ui_undo_first_stroke PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
