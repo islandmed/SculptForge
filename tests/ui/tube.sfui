@@ -98,6 +98,8 @@ expect_status "Undo"
 click "Tube/Flat"
 expect_status "Tube settings"
 shot flat
+# Keep curve off here: this test counts Parts (tube_keep_curve.sfui covers the kept curve).
+click "Tube/Keep curve"
 click "Tube/Bake"
 expect_value tube_points == 0
 expect_value tube_parts == 0
