@@ -860,7 +860,7 @@ TEST(poly_selection_history_forgets_a_replaced_edit) {
         doc.polySelection.setFace(doc.mesh, t, true);
         history.record(doc, std::move(before));
     };
-    doc.polySelection.setFace(doc.mesh, 1, true); // (Flip needs a selection)
+    doc.polySelection.setFace(doc.mesh, 4, true); // (Flip needs a selection; not the quad picked first)
     CHECK(runPolyOp(doc, "flip", {}).ok);
     const auto start = polySelectionSnapshot(doc).faces;
     pick(0);
