@@ -361,7 +361,9 @@ size_t settleUnchanged(const ShapeTransferInput& in, ShapeTransferInput& reduced
     }, kBlock);
     size_t count = 0;
     for (size_t k = 0; k < m; ++k) count += settled[k];
-    if (count == 0) return 0;
+    // Only a majority says the two are the same size and place: one vertex that happens to sit at the median offset (the
+    // centre of a flat copy made bigger) is not an unchanged area.
+    if (count * 2 <= m) return 0;
     reduced = in;
     reduced.freeVerts.clear();
     reduced.rowStart.assign(1, 0u);
@@ -404,7 +406,8 @@ int shapeTransferSource(const Document& doc, const Args& a, std::string& error) 
             return -1;
         }
     } else if (a.contains("source_index")) {
-        i = int(argNumber(a, "source_index", -1.0));
+        const double n = argNumber(a, "source_index", -1.0);
+        i = n > -1.0 && n < 1e9 ? int(n) : -1; // (a huge number or NaN has no int)
         if (i < 0 || i >= doc.partCount()) {
             error = "There is no Part " + std::to_string(i) + " (Parts: 0 to " + std::to_string(doc.partCount() - 1) + ")";
             return -1;

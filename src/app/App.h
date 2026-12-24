@@ -3342,6 +3342,14 @@ private:
         std::chrono::steady_clock::time_point start;
     };
     std::unique_ptr<ShapeTransferJob> shapeTransfer_;
+    // shapeTransferMismatch(active Part, Part i) for what is drawn every frame: it compares every triangle, so it is kept
+    // until either mesh may have changed. (The command itself checks again.)
+    const std::string& transferMismatch(int i);
+    struct TransferCheck {
+        std::array<uint64_t, 6> key{};
+        std::string why;
+    };
+    std::unordered_map<uint32_t, TransferCheck> transferChecks_; // by source Part id
     CommandResult startShapeTransferCommand(const Args& args);
     void cancelShapeTransfer();
     void pollShapeTransfer();

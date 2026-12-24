@@ -1443,6 +1443,17 @@ CommandResult App::startShapeTransferCommand(const Args& args) {
     return {true, status_};
 }
 
+const std::string& App::transferMismatch(int i) {
+    const Mesh& target = doc_.mesh;
+    const Mesh& source = doc_.partMesh(i);
+    const std::array<uint64_t, 6> key = {doc_.activePartInfo().id, doc_.undo.revision(),
+                                         uint64_t(reinterpret_cast<uintptr_t>(target.triangles.data())), target.triangles.size(),
+                                         uint64_t(reinterpret_cast<uintptr_t>(source.triangles.data())), source.triangles.size()};
+    TransferCheck& check = transferChecks_[doc_.parts[size_t(i)].id];
+    if (check.key != key) check = {key, shapeTransferMismatch(target, source)};
+    return check.why;
+}
+
 void App::cancelShapeTransfer() {
     if (!shapeTransfer_) return;
     shapeTransfer_->cancel->store(true);
@@ -1517,7 +1528,7 @@ void App::drawTransferShapeSection() {
         ImGui::TextDisabled("%s", tr("Take the shape of:"));
         for (int i = 0; i < doc_.partCount(); ++i) {
             if (i == doc_.activePart) continue;
-            const std::string why = shapeTransferMismatch(doc_.mesh, doc_.partMesh(i));
+            const std::string& why = transferMismatch(i);
             ImGui::BeginDisabled(!why.empty());
             const std::string label = doc_.parts[size_t(i)].name + "##transfer from " + doc_.parts[size_t(i)].name;
             if (ImGui::Selectable(label.c_str())) {

@@ -298,6 +298,31 @@ TEST(shape_transfer_auto_scale_carries_a_bigger_copys_detail_over_at_the_target_
     CHECK(worstPlain > 5.0f * worst);
 }
 
+TEST(shape_transfer_a_flat_scaled_copy_keeps_auto_scale) {
+    // A flat grid made twice as big about its centre: the centre vertex sits at the median offset, and it alone once
+    // switched Auto-scale off, pasting the copy at its own size.
+    constexpr uint32_t side = 41;
+    Mesh target;
+    for (uint32_t y = 0; y < side; ++y)
+        for (uint32_t x = 0; x < side; ++x)
+            target.positions.emplace_back(float(x) / float(side - 1) - 0.5f, float(y) / float(side - 1) - 0.5f, 0.0f);
+    for (uint32_t y = 0; y + 1 < side; ++y)
+        for (uint32_t x = 0; x + 1 < side; ++x) {
+            const uint32_t a = y * side + x, b = a + 1, c = a + side, d = c + 1;
+            target.triangles.emplace_back(a, b, d);
+            target.triangles.emplace_back(a, d, c);
+        }
+    target.rebuildTopology();
+    Mesh source = target;
+    for (glm::vec3& p : source.positions) p *= 2.0f;
+    const Run r = transfer(target, source);
+    CHECK(r.ok);
+    CHECK(std::abs(r.stats.scale - 0.5) < 0.01);
+    float worst = 0.0f;
+    for (uint32_t v = 0; v < target.vertexCount(); ++v) worst = std::max(worst, glm::distance(r.out[v], target.positions[v]));
+    CHECK(worst < 0.1f * geom::meanEdge(target));
+}
+
 TEST(shape_transfer_hidden_faces_stay_and_a_source_must_be_the_same_mesh) {
     Mesh target = makeIcosphere(5);
     target.ensureHidden();

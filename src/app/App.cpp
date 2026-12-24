@@ -517,6 +517,11 @@ void App::shutdown() {
     // update the title, which used to start a new client that showed SculptForge again while quitting (@ebarranco).
     discordClosed_ = true;
     discordClient_.reset();
+    if (shapeTransfer_) { // its worker stops at the next step, and is gone before what it uses (the thread pool) is
+        shapeTransfer_->cancel->store(true);
+        shapeTransfer_->done.wait_for(std::chrono::seconds(5));
+        shapeTransfer_.reset();
+    }
     saveWindowState();
     closePanelWindows(); // (panels.json keeps them for the next start)
     clearPerfTrial(); // a session that closes normally proves the experimental settings it ran with

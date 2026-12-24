@@ -872,7 +872,7 @@ void App::initActions() {
     auto transferSource = [this]() -> int {
         for (int d = 1; d < doc_.partCount(); ++d)
             for (int i : {doc_.activePart + d, doc_.activePart - d})
-                if (i >= 0 && i < doc_.partCount() && shapeTransferMismatch(doc_.mesh, doc_.partMesh(i)).empty()) return i;
+                if (i >= 0 && i < doc_.partCount() && transferMismatch(i).empty()) return i;
         return -1;
     };
     add("part.transfer_shape", "Transfer Shape", "Tool > Parts", nullptr,
