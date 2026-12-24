@@ -1002,18 +1002,17 @@ TEST(project_part_frame_reader_takes_only_a_sane_frame) {
     CHECK(glm::determinant(noisy.axes) > 0.99999f);
 }
 
-TEST_CASE(project_save_new_file_never_writes_over) {
-    const std::string path = (std::filesystem::temp_directory_path() / "sf_new_file_test.sfproj").string();
+TEST(project_save_new_file_never_writes_over) {
+    const std::string path = tempPath("sf_new_file_test.sfproj");
     std::filesystem::remove(path);
     CommandRegistry registry;
-    registerProjectCommands(registry);
     Document doc;
-    doc.mesh = makeSphere(2);
-    CHECK(registry.run("save_project", doc, {{"path", path}, {"new_file", true}}).ok);
+    doc.mesh = makeIcosphere(1);
+    CHECK(registry.execute(doc, "save_project", {{"path", path}, {"new_file", true}}).ok);
     const auto size = std::filesystem::file_size(path);
     CHECK(size > 0);
-    doc.mesh = makeSphere(3);
-    const CommandResult again = registry.run("save_project", doc, {{"path", path}, {"new_file", true}});
+    doc.mesh = makeIcosphere(2);
+    const CommandResult again = registry.execute(doc, "save_project", {{"path", path}, {"new_file", true}});
     CHECK(!again.ok);
     CHECK(std::filesystem::file_size(path) == size);
     std::filesystem::remove(path);
