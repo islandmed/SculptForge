@@ -44,3 +44,13 @@ expect_text "Opening lid_off.obj ("
 wait_value heavy_open == 0 20
 wait_idle 30
 expect_status Opened lid_off.obj
+# counted once and then not drawn again: the load still begins, by the time limit
+env SF_HEAVY_OPEN_FRAMES 40
+env SF_HEAVY_OPEN_ONCE 1
+env SF_HEAVY_OPEN_MS 1000
+run new_plane
+drop data/artcraft/models/crate.obj
+wait_value heavy_open == 0 30
+wait_idle 30
+expect_status Opened crate.obj
+expect_value heavy_open_presented == 1

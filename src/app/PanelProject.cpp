@@ -1182,7 +1182,9 @@ void App::drawProjectPopups() {
         else {
             ImGui::Text(tr("Opening %s"), heavyOpenName_.c_str());
             ImGui::TextDisabled("%s", tr("This can take a minute. If your system says the app is not responding, choose Wait."));
-            if (!ImGui::IsWindowAppearing()) heavyOpenDrawn_ = true; // (its first frame is not shown: an auto-sized window)
+            const char* once = std::getenv("SF_HEAVY_OPEN_ONCE"); // (tests: counted once, then as if it were no longer drawn)
+            const bool gone = once && *once == '1' && heavyOpenFrames_ >= 1;
+            if (!ImGui::IsWindowAppearing() && !gone) heavyOpenDrawn_ = true; // (its first frame is not shown: an auto-sized window)
         }
         ImGui::EndPopup();
     }

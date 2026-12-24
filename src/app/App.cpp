@@ -1742,7 +1742,10 @@ int App::run() {
             processPendingFiles();
             if (!heavyOpen_.empty()) { // its card is on screen (two presented frames: drawProjectPopups and the swap below): load
                 const char* hold = std::getenv("SF_HEAVY_OPEN_FRAMES"); // (tests: the card stays long enough to be looked at)
-                if (heavyOpenFrames_ >= (hold && *hold ? std::atoi(hold) : 2) || (heavyOpenFrames_ == 0 && SDL_GetTicks() - heavyOpenSince_ > 5000)) {
+                const char* limit = std::getenv("SF_HEAVY_OPEN_MS");
+                // (or 5 s after it was asked for, whatever was presented: a minimized window or a hidden card must not hold the file back)
+                if (heavyOpenFrames_ >= (hold && *hold ? std::atoi(hold) : 2) ||
+                    SDL_GetTicks() - heavyOpenSince_ > uint64_t(limit && *limit ? std::atoi(limit) : 5000)) {
                     heavyOpenPresented_ = heavyOpenFrames_;
                     gl::Finish(); // (the card's frame is drawn, not only queued, before the thread stops answering)
                     const std::string path = std::exchange(heavyOpen_, {});

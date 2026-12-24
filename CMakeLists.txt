@@ -2459,7 +2459,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(ui_save_question_strokes ui_save_after_panel_ended_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
     # (The first dab hangs: with the third, a slow runner saved before the stroke thread had come to it, and the app rightly placed the rest itself.)
     set_tests_properties(ui_save_stuck_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_HANG_AT=1;SF_SETTLE_LIMIT_S=1")
-    set_tests_properties(ui_open_heavy_card PROPERTIES ENVIRONMENT "SF_HEAVY_OPEN_MB=0;SF_HEAVY_OPEN_FRAMES=40")
+    set_tests_properties(ui_open_heavy_card PROPERTIES ENVIRONMENT "SF_HEAVY_OPEN_MB=0;SF_HEAVY_OPEN_FRAMES=40;SF_HEAVY_OPEN_MS=600000")
     set_tests_properties(ui_undo_first_stroke PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
