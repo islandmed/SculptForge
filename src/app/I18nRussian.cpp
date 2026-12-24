@@ -4734,7 +4734,7 @@ constexpr Entry kRussian[] = {
     {"Writes what the SpaceMouse sends (its axis values and the raw reports of its axes interface, with times) to spacemouse-log.txt in the SculptForge data folder, to paste into a bug report as text. Nothing typed is ever read. It stays on this computer and is off again when you restart.",
      "Записывает то, что отправляет SpaceMouse (значения осей и необработанные отчёты интерфейса осей с отметками времени), в файл spacemouse-log.txt в папке данных SculptForge, чтобы вставить как текст в отчёт об ошибке. Набираемый текст никогда не считывается. Файл остаётся на этом компьютере, а при перезапуске запись снова отключается."},
     {"Copies the start and the end of the log, short enough for a chat message, to paste into a bug report.",
-     "Копирует начало и конец журнала — достаточно кратко для сообщения в чате, чтобы вставить в отчёт об ошибке."},
+     "Копирует начало и конец журнала: достаточно кратко для сообщения в чате, чтобы вставить в отчёт об ошибке."},
     {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
      "Некоторые старые модели никогда не сообщают, что колпачок отпущен, и вид продолжал бы двигаться с последней скоростью. Вкл.: колпачок, который совсем не менялся треть секунды, считается отпущенным. Выкл.: последнее сообщение действует всегда."},
     {"Hold during strokes", "Блокировать во время мазков"},
