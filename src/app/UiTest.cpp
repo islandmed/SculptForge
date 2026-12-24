@@ -6187,15 +6187,24 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             value.replace(at, end - at + 1, inserted);
             at += inserted.size(); // never re-scan what was just inserted
         }
-        run([this, name = w[1], text = value] {
+        // setenv can move the whole environment, and a background thread in getenv at that moment crashes (CI, 12-24:
+        // a thumbnail thread). So the step waits until no background work runs; the main thread then starts none
+        // before the variable is set.
+        steps_.push_back([this, line, name = w[1], text = value](float t) {
+            if (app_.backgroundBusy()) {
+                SDL_Delay(10); // real work runs in real time
+                if (t <= 120.0f) return false;
+                fail(line, "env " + name + ": not set, background work is still running after 120 s");
+                return true;
+            }
+            app_.thumbs_.waitForWorkers(); // (their disk writes are not in that list)
             const std::string value = expandLibrary(text);
-            // setenv can move the whole environment: a thumbnail thread in getenv at that moment crashes (CI, 12-24).
-            app_.thumbs_.waitForWorkers();
 #if defined(_WIN32)
             _putenv_s(name.c_str(), value.c_str());
 #else
             setenv(name.c_str(), value.c_str(), 1);
 #endif
+            return true;
         });
         break;
     }
