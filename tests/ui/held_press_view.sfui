@@ -143,8 +143,48 @@ wait_value undo_steps == 0 30
 wait_idle 30
 expect_value moved == $ref_moved # (undo gives the model back)
 
-# A press that turns the view waits too, and the view stays turned.
+snapshot
 stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+expect_value moved > 100
+print moved_max
+remember moved_max ref
+remember moved ref_moved
+snapshot # (from here on: the strokes as they must be)
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+expect_value moved == $ref_moved # (undo gives the model back)
+
+# resize (the press waits in window points: the window they were drawn in is gone by then)
+stroke 0.30 0.30 0.60 0.32 0.3
+expect_value stroke_draining == 1
+view_drag 0.40 0.60 0.45 0.68 0.2 # (fixed window points: a `stroke` picks a mesh still being solved)
+expect_value stroke_draining == 1
+window_size 1100 700
+wait_value undo_steps == 2 60
+wait_value stroke_draining == 0 60
+wait_idle 30
+print moved
+print moved_max
+shot resize
+expect_value moved_max < $ref*0.02
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+expect_value moved == $ref_moved # (undo gives the model back)
+
+# A press that turns the view waits too, and the view stays turned.
+stroke 0.46 0.52 0.60 0.66 0.3 # (in the middle: the window is still the small one, where a large interface leaves little of the canvas)
 expect_value stroke_draining == 1
 orbit 120 0
 wait_value undo_steps == 1 60

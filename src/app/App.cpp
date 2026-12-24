@@ -2816,7 +2816,9 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         if (!holdingPointer_) drainQueue_.emplace_back(kHeldPress, Args{});
         holdingPointer_ = true;
+        syncBrushSettings(); // (a brush picked since the last frame: with its own size)
         heldPointer_.push_back(heldNow(HeldPointer::Down, x, y, 0.0f, 0.0f, button));
+        heldPointer_.back().brush = std::make_shared<const PressBrush>(brushNow());
         mouseX_ = x;
         mouseY_ = y;
         status_ = drainStatus();

@@ -1347,7 +1347,10 @@ ShellGeometry App::shellGeometry() const {
     return computeShell(layout_, float(w), float(h), uiScale_, topInset(), shellMetrics());
 }
 
-CanvasRect App::canvasRect() const { return uiPrefs_.splitView ? splitPaneRect(splitActive_) : wholeCanvasRect(); }
+CanvasRect App::canvasRect() const {
+    if (replayCanvas_) return *replayCanvas_; // (a held press: the canvas it was drawn in)
+    return uiPrefs_.splitView ? splitPaneRect(splitActive_) : wholeCanvasRect();
+}
 
 CanvasRect App::wholeCanvasRect() const {
     int w = 0, h = 0;

@@ -300,7 +300,7 @@ bool App::settleStrokes() {
 App::HeldPointer App::heldNow(HeldPointer::Kind kind, float x, float y, float dx, float dy, Uint8 button, bool fromPen) const {
     return {kind,      x,           y,          dx,            dy,         button,    fromPen,   pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS(),
             SDL_GetModState(), penButtons_, penEraser_, lastInputPen_, wintabPen_, penTiltX_, penTiltY_, penTracker_,
-            {camera_, radiusPx_, worldRadius_, worldSyncedPx_, worldSize_, strength_, smoothStrength_, focalShift_, symmetry_}};
+            {camera_, canvasRect(), radiusPx_, worldRadius_, worldSyncedPx_, worldSize_, strength_, smoothStrength_, focalShift_, symmetry_}};
 }
 
 void App::applyHeld(const HeldPointer& h) {
@@ -335,11 +335,18 @@ void App::replayHeldPointer() {
     const auto changesView = [this] { return drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || drag_ == Drag::Roll || drag_ == Drag::NavWidget || drag_ == Drag::SizeScrub; };
     // The whole held stroke arrives at once: thinning its backlog would drop most of what was drawn.
     dabQueue_.keep(true);
+    std::optional<PressBrush> picked; // the brush as it is now, where a press had another one
     for (const HeldPointer& h : held) {
         applyHeld(h);
+        if (h.brush && !brushIs(*h.brush)) {
+            if (!picked) picked = brushNow();
+            useBrush(*h.brush);
+        }
         pointerEventNs_ = h.ns; // (the pen predictor's sample times: when they happened)
         const bool view = changesView();
         applyDrawn(view ? live.drawn : h.drawn);
+        if (view) replayCanvas_.reset();
+        else replayCanvas_ = h.drawn.canvas;
         if (h.kind == HeldPointer::Down) onMouseDown(h.x, h.y, h.button);
         else if (h.kind == HeldPointer::Move) onMouseMove(h.x, h.y, h.dx, h.dy, h.fromPen);
         else {
@@ -347,11 +354,19 @@ void App::replayHeldPointer() {
             if (drag_ == Drag::Stroke && firstDabPending_ && penTracker_.readyForFirstDab()) firstDab(lastX_, lastY_);
             onMouseUp();
         }
+        replayCanvas_.reset();
         if (view) live.drawn = heldNow(HeldPointer::Up, 0.0f, 0.0f).drawn;
     }
     dabQueue_.keep(false);
     applyHeld(live);
-    applyDrawn(live.drawn);
+    if (picked && drag_ == Drag::Stroke) { // (still pressed: the stroke goes on with its own brush, syncBrushSettings brings the picked one after it)
+        camera_ = live.drawn.camera;
+        symmetry_ = live.drawn.symmetry;
+        brushAfterHeld_ = std::move(picked);
+    } else {
+        if (picked) useBrush(*picked);
+        applyDrawn(live.drawn);
+    }
     pointerEventNs_ = 0;
 }
 
