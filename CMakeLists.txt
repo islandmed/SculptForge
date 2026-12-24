@@ -3463,6 +3463,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     # My Panel must not flicker: the same stability scripts at 200 % (the free grid's columns and the window's fit are measured in scaled px).
     sculptforge_ui_test(my_panel_stable_200 my_panel_stable --size 2880x1800)
     sculptforge_ui_test(my_panel_stable_many_200 my_panel_stable_many --size 2880x1800)
+    sculptforge_ui_test(spacemouse_log_1440 spacemouse_log --size 1440x900) # Preferences > Input > SpaceMouse > Log device reports
+    sculptforge_ui_test(spacemouse_log_2880 spacemouse_log --size 2880x1800)
     sculptforge_ui_test(my_panel_fit_1440 my_panel_fit --size 1440x900)
     sculptforge_ui_test(my_panel_fit_1440_200 my_panel_fit --size 2880x1800)
     # A crash leaves a note in the log file (#16). Needs no window.
