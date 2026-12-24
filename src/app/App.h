@@ -885,6 +885,8 @@ private:
     bool signinRestored_ = false;                // the stored token was checked against this install
     bool signinStarted_ = false;
     int64_t signinAnsweredAt_ = 0;               // signinClock() of the service's last answer (0: none this run)
+    membertoken::Net signinCheckFailed_ = membertoken::Net::None; // why the stored code's last check got no answer (None: answered, or none yet)
+    double signinAskedAt_ = -1.0e9;              // ImGui time of the last request (its press, or its end): Check again waits kSigninCheckHold after it
     double signinNextPoll_ = 0.0;                // ImGui time of the next look at the report
     std::chrono::steady_clock::time_point signinTickedAt_{}; // time spent running, up to here, is counted (membertoken::observe)
     bool signinOwnTold_ = false;                 // this run said once that the app is theirs, but it has to go online soon
@@ -906,6 +908,10 @@ private:
     bool signinOwned() const;                    // the app is theirs: a paid yearly membership, also after it ended
     void tickMemberSignin();
     void drawMemberSignin(bool gate);            // the code box, or who is signed in
+    // Why the stored code's last check got no answer, in one line, and Check again (held a minute, a quarter of an hour after a 429:
+    // kSigninCheckHold, kSigninLimitedHold). Nothing
+    // when the last check was answered.
+    void drawSigninCheckFailed(float width, bool button);
     CanvasRect signinRoom(const CanvasRect& safe); // `safe` cut to what the keyboard leaves while the box is typed in
     bool signinTyping() const;                   // the box had the keyboard this frame or the last
     bool membershipBuild() const;                // store billing or member sign-in (an Android build for members)

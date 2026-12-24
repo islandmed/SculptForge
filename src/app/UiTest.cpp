@@ -1732,6 +1732,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "store_screen") return ImGui::GetFrameCount() - app_.storeScreenFrame_ <= 1 ? 1.0 : 0.0; // the gate's screen is drawn (either wording)
     if (name == "store_unlocked") return store::isUnlocked(app_.storeCache_, app_.storeSnap_) ? 1.0 : 0.0; // the app unlock is owned
     if (name == "store_member") return app_.storeMember() ? 1.0 : 0.0;
+    if (name == "signin_asks") return double(app_.signinReport_.gen); // member sign-in: requests finished this run (as last polled)
     if (name == "store_trial") return double(int(app_.storeTrial())); // 0 never started, 1 running, 2 over, 3 the clock is behind
     if (name == "store_trial_days") return double(store::trialDaysLeft(app_.storeCache_, app_.storeSnap_, app_.memberClock()));
     if (name == "status_empty") return app_.status_.empty() ? 1.0 : 0.0; // (clear_status)

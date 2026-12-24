@@ -358,7 +358,8 @@ std::string parseReport(std::string_view text, Report& out) {
             r.gen = ok ? n : 0;
         } else if (k == "net") {
             r.net = v == "ok" ? Net::Ok : v == "offline" ? Net::Offline : v == "limited" ? Net::Limited
-                  : v == "devices" ? Net::Devices : v == "newdevices" ? Net::NewDevices : Net::None;
+                  : v == "devices" ? Net::Devices : v == "newdevices" ? Net::NewDevices : v == "refused" ? Net::Refused
+                  : v == "failed" ? Net::Failed : v == "soon" ? Net::Soon : Net::None;
         } else if (k == "removing") {
             r.removing = v == "1";
         } else if (k == "devices") { // id,lastSeen,name-in-base64url;... (anything malformed: the whole list is dropped)
