@@ -40,9 +40,11 @@
 
 #include "core/Commands.h"
 #include "core/PolyMode.h"
+#include "core/Undo.h"
 
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sf {
@@ -68,6 +70,9 @@ struct PolyOpInput {
     const std::vector<uint8_t>& triangleFlags;
     const std::vector<glm::uvec2>& edgePairs;
     const Args& args;                       // the op's parameters, defaults filled in (polyOpArgs)
+    // Symmetry on: the selected points and their image under every mirror copy (the first: as selected), for an op
+    // that must know the sides apart (Merge welds each side on its own). Null without symmetry.
+    const std::vector<std::vector<uint32_t>>* pointImages = nullptr;
 };
 
 struct PolyOpOutput {
@@ -131,6 +136,33 @@ bool polyOpSelection(Document& doc, const PolyOp& op, PolyOpSelection& out, std:
 // A selection that no longer fits the mesh reads as none; restoring none clears whatever is selected.
 PolySelSnapshot polySelectionSnapshot(const Document& doc);
 void polySelectionRestore(Document& doc, const PolySelSnapshot& snap);
+
+// Undo of the selection itself (Ctrl+Z in Polygon mode): the selection steps, kept beside the Part's undo history
+// and taken in the order they were made between its steps. They touch neither the mesh nor the history, so they
+// cost no Redo of it, no memory budget and nothing is "modified".
+class PolySelHistory {
+public:
+    // After a selection step on the active Part; `before` is what was selected before it. Same selection: no step.
+    void record(const Document& doc, PolySelSnapshot before);
+    bool undo(Document& doc); // true: the newest thing done was a selection step, and it is undone
+    bool redo(Document& doc);
+    void clear() { undo_.clear(), redo_.clear(); }
+    static constexpr size_t kSteps = 256, kIds = 4'000'000; // the oldest go first
+
+private:
+    struct Step {
+        uint32_t part = 0;
+        uint64_t at = 0, redoTop = 0; // the history's newest undo step; (redo_) its newest redo step
+        size_t vertices = 0, triangles = 0;
+        PolySelSnapshot before, after;
+    };
+    static Step here(const Document& doc);
+    std::vector<Step> undo_, redo_;
+};
+
+// The lines a live preview draws for `out`, an op's result on `before`: the outline of the faces it would leave
+// selected; for an op that leaves edges, those edges and the faces it adds (edge Extrude's strip).
+std::vector<std::pair<glm::vec3, glm::vec3>> polyPreviewLines(const Mesh& before, const PolyOpOutput& out);
 
 // Runs op `id` on the active Part's selection as one undo step; the result (or why not) in the user's words.
 CommandResult runPolyOp(Document& doc, const std::string& id, const Args& args);

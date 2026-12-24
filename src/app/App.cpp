@@ -4349,6 +4349,13 @@ void App::runCommand(const std::string& name, const Args& args) {
         lastCommandOk_ = true;
         return;
     }
+    // Polygon mode: the selection has its own steps of undo (PolySelHistory), and Ctrl+Z takes whichever is newest.
+    if ((name == "undo" || name == "redo") && polySelUndo(name == "redo")) return;
+    if ((name == "poly_select" || name == "poly_mode") && polyMode_ && polySelDepth_ == 0 && macros_.runDepth == 0 &&
+        commandSource_.empty()) {
+        polySelStep([&] { runCommand(name, args); });
+        return;
+    }
     // In the app a macro asks before it first runs and a pack is reviewed before it's installed (PanelPacks.cpp),
     // whether they come from a button, a key, the console or a script.
     if (name == "macro_run" && macros_.runDepth == 0) {

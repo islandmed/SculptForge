@@ -330,11 +330,7 @@ void App::setGizmoMode(GizmoMode mode) {
     if (tubeActive()) tubeReturnPart_ = -1;
     std::string left = leaveDrawModes();
     if (tubeActive()) tubeReturnPart_ = keepReturn;
-    // Polygon mode stays on for Move / Scale / Rotate (they move its selection); Draw is back to sculpting (PanelPolygon.cpp).
-    if (mode == GizmoMode::Off && polyMode_) {
-        setPolyMode(false);
-        left += left.empty() ? "Polygon mode" : " and Polygon mode";
-    }
+    // Polygon mode stays on whatever the gizmo does: Draw only puts it away (Esc, the button or a brush leaves).
     gizmo_.mode = mode;
     gizmo_.snapNext = false;
     gizmo_.hover = GizmoHandle::None;
@@ -342,6 +338,7 @@ void App::setGizmoMode(GizmoMode mode) {
               : mode == GizmoMode::Scale  ? "Scale: drag a ball or the centre (Shift: 10% steps)"
               : mode == GizmoMode::Rotate ? "Rotate: drag a ring (Shift: 15 degrees); mask first to pose a part"
               : mode == GizmoMode::All    ? "All: arrows and squares move, rings turn, balls and the outer tabs scale"
+                                          : polyMode_ ? "Gizmo off: still in Polygon mode (Esc leaves)"
                                           : "Draw";
     if (!left.empty()) status_ = "Left " + left + ". " + status_;
     if (mode != GizmoMode::Off) {
@@ -997,6 +994,7 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
             if (!session.begin(m, std::move(weights), bySelection && !(sym.x || sym.y || sym.z) ? Symmetry{false, false, false} : sym, pivot,
                                layer))
                 continue;
+            if (bySelection) session.stopAtPlanes(); // Polygon mode: points stop at the symmetry middle
             session.towards(s.moved() ? glm::mat3(glm::inverse(s.transform)) * toward : toward);
             if (i == doc_.activePart && figurePoseEditing(doc_) && !edits) session.keepOp(); // a Pose Mesh move (core/FigurePose.h)
             gizmo_.parts.push_back(i);

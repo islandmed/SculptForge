@@ -7,6 +7,7 @@
 #include "TestHarness.h"
 
 #include "core/Document.h"
+#include "core/UndoBatch.h"
 #include "core/EdgeSelect.h"
 #include "core/PolyOps.h"
 #include "core/PolySymmetry.h"
@@ -700,4 +701,128 @@ TEST(poly_symmetry_an_op_that_does_not_mirror_runs_on_the_selection_and_says_so)
     CHECK(r.ok && r.message.find("Not mirrored (selection only): ") == 0);
     CHECK(doc.mesh.triangleCount() < before.triangleCount() && !symmetricInX(doc.mesh)); // one side only
     CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.triangles == before.triangles);
+}
+
+// Symmetry on: Merge welds the selection on its side and its mirror image on the other, Collapse shrinks both.
+TEST(poly_symmetry_merge_and_collapse_mirror) {
+    for (const char* op : {"merge", "collapse"}) {
+        Document doc;
+        doc.setMesh(makeCube(4));
+        // One edge on the top, on the +x side.
+        CHECK(selectEdgesWhere(doc, [](const glm::vec3& p) {
+                  return p.y > 0.9f && std::abs(p.x - 0.5f) < 1e-4f && p.z > -0.1f && p.z < 0.6f;
+              }) == 1);
+        const Mesh before = doc.mesh;
+        const size_t steps = doc.undo.undoCount();
+        const CommandResult r = runPolyOp(doc, op, symArgs("x"));
+        std::printf("  %s: %s\n", op, r.message.c_str());
+        CHECK(r.ok && r.message.find("(mirrored)") != std::string::npos);
+        CHECK(symmetricPointsInX(doc.mesh));
+        CHECK(doc.mesh.vertexCount() == before.vertexCount() - 2); // a point fewer on each side, none at the middle
+        CHECK(doc.polySelection.pointCount == 2);
+        CHECK(doc.undo.undoCount() == steps + 1);
+        CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.positions == before.positions);
+    }
+    // A selection across the middle is one set: it merges on the plane.
+    Document doc;
+    doc.setMesh(makeCube(4));
+    CHECK(selectEdgesWhere(doc, [](const glm::vec3& p) {
+              return p.y > 0.9f && std::abs(p.x) < 0.6f && std::abs(p.z - 0.5f) < 1e-4f;
+          }) == 2);
+    const size_t points = doc.mesh.vertexCount();
+    const CommandResult r = runPolyOp(doc, "merge", symArgs("x"));
+    CHECK(r.ok);
+    CHECK(doc.mesh.vertexCount() == points - 2);
+    CHECK(doc.polySelection.pointCount == 1);
+    CHECK(symmetricPointsInX(doc.mesh));
+}
+
+// A point moved toward the other side stops on the symmetry plane; its partner does the same from there.
+TEST(poly_symmetry_gizmo_points_stop_at_the_middle) {
+    const auto side = [](const glm::vec3& p) { return p.x > 0.2f && p.y > 0.9f; };
+    Document doc;
+    doc.setMesh(makeCube(4));
+    selectFaces(doc, side);
+    const Mesh before = doc.mesh;
+    CHECK(runTransform(doc, "transform", moveArgs("-0.8,0.1,0", nullptr, "0.75,1,0", "x")).ok);
+    CHECK(symmetricPointsInX(doc.mesh));
+    size_t stopped = 0;
+    for (uint32_t v = 0; v < before.vertexCount(); ++v) {
+        const float x0 = before.positions[v].x, x1 = doc.mesh.positions[v].x;
+        CHECK(x0 > 0.0f ? x1 >= 0.0f : x0 < 0.0f ? x1 <= 0.0f : x1 == 0.0f); // nobody crossed
+        stopped += x0 != 0.0f && x1 == 0.0f;
+    }
+    CHECK(stopped > 0);
+    // Without symmetry the selection goes where it is sent.
+    Document free;
+    free.setMesh(makeCube(4));
+    selectFaces(free, side);
+    CHECK(runTransform(free, "transform", moveArgs("-0.8,0,0", nullptr, "0.75,1,0", nullptr)).ok);
+    bool crossed = false;
+    for (uint32_t v = 0; v < before.vertexCount(); ++v) crossed |= before.positions[v].x > 0.0f && free.mesh.positions[v].x < 0.0f;
+    CHECK(crossed);
+}
+
+// Edge Extrude's live preview has lines to draw: the strip it would add.
+TEST(poly_preview_draws_an_edge_extrude) {
+    Document doc;
+    doc.setMesh(makePlane(4));
+    CHECK(selectEdgesWhere(doc, [](const glm::vec3& p) { return p.x > 0.99f; }) == 4);
+    const Mesh before = doc.mesh;
+    PolyOpOutput out;
+    std::string error;
+    Args args;
+    args["distance"] = 0.2;
+    CHECK(previewPolyOp(doc, "extrude", args, out, error));
+    const auto lines = polyPreviewLines(doc.mesh, out);
+    CHECK(!lines.empty());
+    bool beyond = false;
+    for (const auto& [a, b] : lines) beyond |= a.x > 1.01f || b.x > 1.01f;
+    CHECK(beyond); // the lines reach where the new edge will be
+    CHECK(doc.mesh.positions == before.positions && doc.mesh.triangles == before.triangles);
+}
+
+// The selection's own steps of undo: taken between the Part's steps in the order they were made.
+TEST(poly_selection_history_steps_between_the_ops) {
+    Document doc;
+    doc.setMesh(makeCube(4));
+    PolySelection& sel = doc.polySelection;
+    sel.sync(doc.mesh);
+    sel.setElement(doc.mesh, PolyElement::Faces);
+    PolySelHistory history;
+    auto pick = [&](uint32_t t) {
+        PolySelSnapshot before = polySelectionSnapshot(doc);
+        polySelectAll(doc.polySelection, doc.mesh, false);
+        doc.polySelection.setFace(doc.mesh, t, true);
+        history.record(doc, std::move(before));
+    };
+    const auto faces = [&] { return polySelectionSnapshot(doc).faces; };
+    pick(0);
+    const auto first = faces();
+    pick(2);
+    const auto second = faces();
+    CHECK(runPolyOp(doc, "flip", {}).ok);
+    pick(4);
+    const auto third = faces();
+
+    CHECK(history.undo(doc) && faces() == second); // the newest step: the pick after the op
+    CHECK(!history.undo(doc));                     // now the op is the newest
+    CHECK(undoOnce(doc));
+    CHECK(history.undo(doc) && faces() == first);
+    CHECK(history.undo(doc) && faces().empty());
+    CHECK(!history.undo(doc));
+
+    CHECK(history.redo(doc) && faces() == first);
+    CHECK(history.redo(doc) && faces() == second);
+    CHECK(!history.redo(doc)); // the op comes first
+    CHECK(redoOnce(doc));
+    CHECK(history.redo(doc) && faces() == third);
+    CHECK(!history.redo(doc));
+
+    // A new pick drops what could be redone, and the same selection again is no step.
+    CHECK(history.undo(doc));
+    pick(6);
+    CHECK(!history.redo(doc));
+    pick(6);
+    CHECK(history.undo(doc) && faces() == second);
 }

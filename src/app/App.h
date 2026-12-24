@@ -38,6 +38,7 @@
 #include <set>
 #include "ai/ImageTo3DService.h"
 #include "core/MemberBuilds.h"
+#include "core/PolyOps.h"
 #include "core/StoreMembership.h"
 #include "core/MemberToken.h"
 #include "core/BrushSets.h"
@@ -2318,6 +2319,9 @@ private:
     // Polygon) run on it. Picking a brush or Esc leaves it; the gizmo works inside it.
     void registerPolygonUiActions();
     void setPolyMode(bool on);
+    // A selection step the user made: one step of Ctrl+Z, however many commands `step` runs (PolySelHistory).
+    void polySelStep(const std::function<void()>& step);
+    bool polySelUndo(bool redo); // Ctrl+Z / Ctrl+Y: true when it was a selection step's turn
     void syncPolyMode();                                   // leaves the mode when another brush was picked
     bool polyMouseDown(float x, float y, SDL_Keymod mod);  // true if it took the click (a box drag starts)
     bool polyBackgroundOrbit(float x, float y, bool fromPen); // a press on empty space turned into an orbit (PanelPolygon.cpp)
@@ -2329,6 +2333,8 @@ private:
     void drawPolygonContents();                            // Tool > Polygon
     bool polyMode_ = false;
     bool polyWireBefore_ = false;                          // the wireframe toggle as it was before the mode turned it on
+    PolySelHistory polySelHistory_;
+    int polySelDepth_ = 0;
     bool polyOrbitPending_ = false;                        // the press was on empty space: a click deselects, a drag orbits
     int polyPressClicks_ = 1;                              // the click count at the press (a double-click selects a loop / group)
     std::map<std::string, Args> polyOpValues_;             // per op: the panel's parameter values

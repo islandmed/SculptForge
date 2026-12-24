@@ -1074,6 +1074,7 @@ void App::applyProjectSettings() {
         if (!gizmo_.pivotPlaced) updateGizmoPivot();
         gizmo_.undoSteps.clear();
         gizmo_.redoSteps.clear();
+        polySelHistory_.clear();
     }
     // Projects from before the grid: the preference.
     const Json& uv = s["uv_editor"];

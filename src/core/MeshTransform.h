@@ -117,6 +117,9 @@ public:
     // mesh's space; e.g. a rotation ring's grabbed point). Without it, the first apply() that moves across the plane
     // decides (a move along it needs no mirror), and a turn or scale takes the + side. Call after begin().
     void towards(const glm::vec3& dir);
+    // With symmetry planes: no vertex crosses one; it stops on it (Polygon mode: points stop at the middle, so the two
+    // sides never pass through each other). Call after begin().
+    void stopAtPlanes();
     void apply(Mesh& mesh, const MeshTransform& t);
     // A per-vertex edit instead of a transform (the gizmo's Ctrl+drag Scale clips flat, Ctrl+Shift+drag inflates): every
     // moving vertex goes from where it was at begin (p, normal n) toward to(p, n) by its weight, in the mesh's space. The
@@ -171,6 +174,7 @@ private:
     // A whole, unmasked transform of the base mesh also moves Mesh::frame (the Part follows what moves it: Local symmetry's
     // planes, a triplanar projection): `frame0_` is what it was at begin; the step keeps it for undo.
     bool turnsFrame_ = false;
+    bool stop_ = false; // stopAtPlanes
     PartFrame frame0_;
     glm::vec3 centre_{0.0f};     // the mirror planes' point and axes (Local symmetry: the Part's centre and turn)
     glm::mat3 frame_{1.0f};
@@ -193,8 +197,9 @@ std::string vertexCountText(size_t n);
 // (doc.activeLayer). Returns the number of vertices that moved.
 // `weights` (optional): per-vertex weights to use instead of the mask's (Polygon mode's selection,
 // PolySelection::weights): the mesh's vertices move by them, whatever the mask or the Part's links.
+// `stopAtPlanes`: TransformSession::stopAtPlanes.
 size_t transformPart(Document& doc, int index, const MeshTransform& t, bool useMask, float falloff, Symmetry mirror,
-                        const std::string& label, const std::vector<float>* weights = nullptr);
+                        const std::string& label, const std::vector<float>* weights = nullptr, bool stopAtPlanes = false);
 
 // transform (translate, rotate, scale, pivot, orient, masked, falloff, symmetry, all).
 void registerTransformCommands(CommandRegistry& registry);

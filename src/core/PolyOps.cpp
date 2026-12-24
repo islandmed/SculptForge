@@ -228,6 +228,93 @@ void polySelectionRestore(Document& doc, const PolySelSnapshot& snap) {
     }
 }
 
+namespace {
+
+bool sameSelection(const PolySelSnapshot& a, const PolySelSnapshot& b) {
+    const bool none = a.points.empty() && a.faces.empty() && a.edges.empty() && b.points.empty() && b.faces.empty() && b.edges.empty();
+    return none || (a.element == b.element && a.points == b.points && a.faces == b.faces && a.edges == b.edges);
+}
+
+size_t ids(const PolySelSnapshot& s) { return s.points.size() + s.faces.size() + 2 * s.edges.size(); }
+
+} // namespace
+
+PolySelHistory::Step PolySelHistory::here(const Document& doc) {
+    Step s;
+    s.part = doc.activePartInfo().id;
+    if (const UndoRecord* r = doc.undo.undoStep(0)) s.at = r->seq;
+    if (const UndoRecord* r = doc.undo.redoStep(0)) s.redoTop = r->seq;
+    s.vertices = doc.mesh.vertexCount();
+    s.triangles = doc.mesh.triangleCount();
+    return s;
+}
+
+void PolySelHistory::record(const Document& doc, PolySelSnapshot before) {
+    Step s = here(doc);
+    s.after = polySelectionSnapshot(doc);
+    if (sameSelection(before, s.after)) return;
+    s.before = std::move(before);
+    undo_.push_back(std::move(s));
+    redo_.clear();
+    size_t total = 0, keep = 0;
+    while (keep < undo_.size() && keep < kSteps) {
+        const Step& step = undo_[undo_.size() - 1 - keep];
+        total += ids(step.before) + ids(step.after);
+        if (total > kIds && keep > 0) break;
+        ++keep;
+    }
+    undo_.erase(undo_.begin(), undo_.end() - std::ptrdiff_t(keep));
+}
+
+bool PolySelHistory::undo(Document& doc) {
+    const Step now = here(doc);
+    if (undo_.empty()) return false;
+    Step& s = undo_.back();
+    if (s.part != now.part || s.at != now.at || s.vertices != now.vertices || s.triangles != now.triangles) return false;
+    s.redoTop = now.redoTop;
+    polySelectionRestore(doc, s.before);
+    redo_.push_back(std::move(s));
+    undo_.pop_back();
+    return true;
+}
+
+bool PolySelHistory::redo(Document& doc) {
+    const Step now = here(doc);
+    if (redo_.empty()) return false;
+    Step& s = redo_.back();
+    if (s.part != now.part || s.at != now.at || s.redoTop != now.redoTop || s.vertices != now.vertices || s.triangles != now.triangles)
+        return false;
+    polySelectionRestore(doc, s.after);
+    undo_.push_back(std::move(s));
+    redo_.pop_back();
+    return true;
+}
+
+std::vector<std::pair<glm::vec3, glm::vec3>> polyPreviewLines(const Mesh& before, const PolyOpOutput& out) {
+    const Mesh& r = out.mesh;
+    std::vector<std::pair<glm::vec3, glm::vec3>> lines;
+    auto outline = [&](uint32_t t) {
+        if (t >= r.triangleCount()) return;
+        const glm::uvec3 tri = r.triangles[t];
+        const uint32_t u = t < r.quadPartners.size() ? r.quadPartners[t] : Mesh::kNoQuad;
+        const int diag = u < r.triangleCount() ? r.quadDiagonal(t, u) : -1;
+        for (int k = 0; k < 3; ++k) {
+            if (k == diag) continue;
+            const uint32_t a = tri[k], b = tri[(k + 1) % 3];
+            if (a < r.vertexCount() && b < r.vertexCount()) lines.emplace_back(r.positions[a], r.positions[b]);
+        }
+    };
+    for (uint32_t t : out.triangles) outline(t);
+    if (out.element != PolyElement::Edges || !out.triangles.empty()) return lines;
+    // The faces added behind the Part's own, which stay as they were (edge Extrude appends its strip).
+    const size_t old = before.triangleCount();
+    if (r.triangleCount() > old && std::equal(before.triangles.begin(), before.triangles.end(), r.triangles.begin()))
+        for (size_t t = old; t < r.triangleCount(); ++t) outline(uint32_t(t));
+    for (const glm::uvec2& e : out.edges)
+        if (e.x < r.vertexCount() && e.y < r.vertexCount()) lines.emplace_back(r.positions[e.x], r.positions[e.y]);
+    return lines;
+}
+
 PolyOpRegistry& PolyOpRegistry::instance() {
     static PolyOpRegistry reg = [] {
         PolyOpRegistry r;
@@ -357,12 +444,20 @@ bool runOrPreview(Document& doc, const std::string& id, const Args& args, PolyOp
     // plus its mirror partners, so the other side lands in the same undo step.
     PolyMirrorStats mirror;
     bool mirrored = false, notMirrored = false;
+    std::vector<std::vector<uint32_t>> images;
     if (args.count("symmetry") || args.count("radial") || args.count("local")) {
         Symmetry sym;
         if (!symmetryArg(args, doc.mesh, sym, error)) return false;
         const PolyMirrorIndex index(doc.mesh, sym);
         if (index.copyCount() > 0) {
             if (op->mirrors) {
+                images.push_back(s.vertices);
+                for (size_t c = 0; c < index.copyCount(); ++c) {
+                    std::vector<uint32_t> image;
+                    for (uint32_t v : images.front())
+                        if (const uint32_t w = index.partner(c, v); w != PolyMirrorIndex::kNone) image.push_back(w);
+                    images.push_back(std::move(image));
+                }
                 mirror = mirrorPolySelection(doc.mesh, *sel.topo, index, sel.element, s);
                 mirrored = true;
             } else {
@@ -370,7 +465,8 @@ bool runOrPreview(Document& doc, const std::string& id, const Args& args, PolyOp
             }
         }
     }
-    const PolyOpInput in{doc.mesh, *sel.topo, sel.element, s.vertices, s.edges, s.triangles, s.triangleFlags, s.edgePairs, full};
+    const PolyOpInput in{doc.mesh, *sel.topo, sel.element, s.vertices, s.edges, s.triangles, s.triangleFlags, s.edgePairs, full,
+                         images.empty() ? nullptr : &images};
     if (!op->run(in, out, error)) {
         if (error.empty()) error = op->label + " could not run on this selection";
         return false;
