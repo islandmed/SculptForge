@@ -14,6 +14,22 @@ key ctrl+z
 wait_idle 60
 restart data/prefs/ui_fast_big_on.json
 wait 1.0
+# A key and a My Panel button made for the old command: the file loads, they do nothing, everything else in it stays.
+expect_shortcut edit.undo Ctrl+Alt+U
+expect_value mypanel_entries == 2
+key ctrl+alt+f
+wait 0.3
+expect_value fast_big_brushes == 0
+action ui.my_panel
+wait 0.5
+expect_not "Fast Big Brushes"
+shot fast-big-gone-my-panel
+action ui.my_panel
+wait 0.3
+restart
+wait 1.0
+expect_shortcut edit.undo Ctrl+Alt+U
+expect_value mypanel_entries == 2
 camera 0 0
 key f
 wait_idle 30
