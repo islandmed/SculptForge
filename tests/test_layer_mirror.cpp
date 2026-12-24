@@ -242,3 +242,61 @@ TEST(layer_mirror_with_dynamic) {
     CHECK(d.undo.undo(d.mesh, d.bvh));
     CHECK(sameBits(d.mesh.positions, head.mesh.positions));
 }
+
+// The pen's own copy finds no surface at first (it is cut away there), its mirror copy does: the mirror copy's directions stay its own, so what it alone
+// reaches moves as in the same stroke with Symmetry off.
+TEST(layer_mirror_first_copy_reaches_nothing_at_first) {
+    const Head head(300'000);
+    constexpr float kPen = 0.03f, kRadius = 0.10f;
+    Mesh cut;
+    std::vector<uint32_t> slot(head.mesh.vertexCount(), ~0u);
+    const auto gone = [&](uint32_t v) { return head.mesh.positions[v].y < 0.0f && head.mesh.positions[v].x > -0.08f; };
+    for (const glm::uvec3& t : head.mesh.triangles) {
+        if (gone(t.x) || gone(t.y) || gone(t.z)) continue;
+        glm::uvec3 n;
+        for (int k = 0; k < 3; ++k) {
+            if (slot[t[k]] == ~0u) slot[t[k]] = uint32_t(cut.positions.size()), cut.positions.push_back(head.mesh.positions[t[k]]);
+            n[k] = slot[t[k]];
+        }
+        cut.triangles.push_back(n);
+    }
+    cut.rebuildTopology();
+    cut.recomputeAllNormals();
+    // The stroke's places, from the whole head: up the front, the first of them over the hole.
+    Document whole;
+    whole.setMesh(head.mesh);
+    whole.syncBvh();
+    std::vector<DabParams> dabs;
+    for (float y = -0.30f; y <= 0.20f; y += 0.15f * kRadius) {
+        RayHit hit;
+        if (!whole.bvh.raycast(whole.mesh, glm::vec3(kPen, y, 5.0f), glm::vec3(0.0f, 0.0f, -1.0f), hit)) continue;
+        DabParams p;
+        p.center = hit.position, p.pickNormal = glm::normalize(hit.normal), p.viewDir = p.pickDir = glm::vec3(0.0f, 0.0f, -1.0f);
+        p.radius = kRadius, p.strength = 1.0f;
+        dabs.push_back(p);
+    }
+    const auto lay = [&](bool mirror) {
+        Document d;
+        d.setMesh(cut);
+        d.syncBvh();
+        d.sculptor.beginStroke(d.mesh, "stroke");
+        for (DabParams p : dabs) {
+            if (!mirror) p.center.x = -p.center.x, p.pickNormal.x = -p.pickNormal.x; // (the mirror copy's side)
+            d.sculptor.dab(d.mesh, d.bvh, BrushType::Layer, p, Symmetry{mirror, false, false});
+        }
+        d.sculptor.endStroke();
+        return d.mesh.positions;
+    };
+    const std::vector<glm::vec3> both = lay(true), alone = lay(false);
+    CHECK(both.size() == alone.size() && both.size() == cut.positions.size());
+    float most = 0.0f, off = 0.0f;
+    size_t count = 0;
+    for (size_t v = 0; v < both.size(); ++v) {
+        most = std::max(most, glm::distance(alone[v], cut.positions[v]));
+        if (cut.positions[v].x > kPen - 1.02f * kRadius || alone[v] == cut.positions[v]) continue; // (the pen's copy reaches it, or neither)
+        ++count, off = std::max(off, glm::distance(both[v], alone[v]));
+    }
+    std::printf("LAYER over a hole: %zu vertices only the mirror copy reaches, at most %.2f %% of the height from Symmetry off\n", count, double(100.0f * off / most));
+    CHECK(count > 100);
+    CHECK(off <= 0.01f * most);
+}
