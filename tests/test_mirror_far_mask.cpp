@@ -4,6 +4,7 @@
 // A mirrored stroke by the middle line: the copy laid second reads the normals the first one's move gave the surface. A masked point or a hidden face
 // anywhere in the model, or a mask of nothing but zeros, must not switch that off (Sculptor::dabSingle, analyticEarly). The quick guard;
 // test_far_mask.cpp has the whole table with its sizes (nightly).
+#include "GeomInvariants.h"
 #include "TestHarness.h"
 
 #include "core/Benchmark.h"
@@ -313,6 +314,56 @@ TEST(mirror_far_mask_clay_as_before) {
     const Head head(100'000, true);
     for (const Held held : {Held::Nothing, Held::ZeroMask, Held::PointBehind, Held::FaceBehind, Held::BandUnder, Held::FaceUnder, Held::FaceAtTheRim, Held::PointPastTheRim, Held::PieceInside})
         for (const bool mirror : {true, false}) CHECK(sameBits(stroke(head, BrushType::Clay, held, mirror), stroke(head, BrushType::Clay, held, mirror, false)));
+}
+
+// The surface itself, on a dense sphere with its far cap masked: the cap stays, nothing moves outside the brush, folds or spikes at the edge of the band, a
+// raising brush sinks nothing, and the halves are as alike as with nothing masked (not more: the copies are laid one after the other).
+TEST(mirror_far_mask_invariant_on_a_dense_sphere) {
+    const std::vector<glm::vec3> before = geom::denseSphereFixture().mesh.positions, normals = geom::denseSphereFixture().mesh.normals;
+    const std::vector<uint32_t> map = geom::mirrorMapX(geom::denseSphereFixture().mesh);
+    const float edge = geom::meanEdge(geom::denseSphereFixture().mesh), pen = 0.25f * kRadius;
+    std::vector<glm::vec3> centers;
+    for (float y = -0.30f; y <= 0.30f; y += 0.15f * kRadius)
+        for (const float side : {1.0f, -1.0f}) centers.push_back(glm::vec3(side * pen, y, std::sqrt(1.0f - pen * pen - y * y)));
+    const auto lay = [&](BrushType type, bool cap, bool asksRegion) {
+        Document d = geom::denseSphere();
+        d.sculptor.heldAsksRegion = asksRegion;
+        if (cap) {
+            d.mesh.ensureMask(0.0f);
+            for (size_t v = 0; v < before.size(); ++v)
+                if (before[v].z < -0.8f) d.mesh.mask[v] = 1.0f;
+        }
+        d.sculptor.beginStroke(d.mesh, "stroke");
+        for (size_t i = 0; i < centers.size(); i += 2) {
+            RayHit hit;
+            CHECK(d.bvh.raycast(d.mesh, glm::vec3(pen, centers[i].y, 5.0f), glm::vec3(0.0f, 0.0f, -1.0f), hit));
+            DabParams p;
+            p.center = hit.position, p.pickNormal = glm::normalize(hit.normal), p.viewDir = p.pickDir = glm::vec3(0.0f, 0.0f, -1.0f);
+            p.radius = kRadius, p.strength = 0.5f;
+            if (i) p.strokeDelta = centers[i] - centers[i - 2];
+            d.sculptor.dab(d.mesh, d.bvh, type, p, Symmetry{true, false, false});
+        }
+        d.sculptor.endStroke();
+        return d;
+    };
+    for (const BrushType type : {BrushType::Standard, BrushType::Flatten}) {
+        const Document plain = lay(type, false, true), now = lay(type, true, true), was = lay(type, true, false);
+        const float most = geom::maxMove(before, now.mesh), apart = geom::symmetryError(now.mesh, map), apartPlain = geom::symmetryError(plain.mesh, map);
+        const geom::EdgeReport rim = geom::edgeOutliers(now.mesh, before, centers, kRadius, edge), rimPlain = geom::edgeOutliers(plain.mesh, before, centers, kRadius, edge);
+        std::printf("FAR MASK on a dense sphere, %s: largest move %.5f, halves apart %.6f (nothing masked %.6f, before %.6f), edge of the band %.4f edges (%.4f), spikes %d\n", brushName(type), double(most), double(apart),
+                    double(apartPlain), double(geom::symmetryError(was.mesh, map)), double(rim.worst), double(rimPlain.worst), rim.spikes);
+        CHECK(most > 0.0f);
+        CHECK(was.mesh.positions != plain.mesh.positions); // (the test sees the fault)
+        CHECK(now.mesh.positions == plain.mesh.positions);
+        CHECK(apart <= apartPlain);
+        CHECK(apart < 0.06f * most);
+        for (size_t v = 0; v < before.size(); ++v)
+            if (before[v].z < -0.8f && now.mesh.positions[v] != before[v]) { CHECK(!"the masked cap moved"); break; }
+        CHECK(geom::maxMoveOutside(before, now.mesh, centers, kRadius + 2.0f * most) == 0.0f);
+        CHECK(geom::nonFinite(now.mesh) == 0 && geom::flippedFaces(before, now.mesh) == 0);
+        CHECK(rim.spikes == 0);
+        if (type == BrushType::Standard) CHECK(geom::maxSink(before, now.mesh, normals) <= 1e-6f);
+    }
 }
 
 // What the asking costs: a mirrored dab by the middle line of a 1M head with something masked or hidden at its back, before and now, turn about.
