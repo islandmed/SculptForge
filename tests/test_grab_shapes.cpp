@@ -10,6 +10,7 @@
 #include "core/Benchmark.h"
 #include "core/Micro.h"
 #include "core/PathStroke.h"
+#include "core/ThreadPool.h"
 
 #include <glm/gtc/constants.hpp>
 
@@ -226,6 +227,22 @@ TEST(bend_of_a_dense_limb_is_the_same_every_time) { // (its region is walked by 
     const std::vector<glm::vec3> first = run(0.2f);
     CHECK(first != m.positions);
     for (int i = 0; i < 4; ++i) CHECK(run(0.2f) == first);
+}
+
+TEST(bend_and_carry_with_mirrored_regions_that_meet_match_one_thread) {
+    const Symmetry x{true, false, false};
+    for (const BrushType type : {BrushType::Bend, BrushType::Carry})
+        for (const glm::vec3 at : {glm::vec3(0.0f, 0.2f, 1.0f), glm::vec3(0.15f, 0.2f, 1.0f)}) { // (on the plane, beside it)
+            const auto run = [&] {
+                Document d = denseSphere();
+                drag(d, type, press(glm::normalize(at), 0.4f), {0.08f, -0.1f, 0.0f}, x);
+                return d.mesh.positions;
+            };
+            const std::vector<glm::vec3> many = run();
+            const PoolInline oneThread;
+            CHECK(run() == many);
+            CHECK(many != denseSphere().mesh.positions);
+        }
 }
 
 TEST(bend_of_nothing_changes_nothing) {

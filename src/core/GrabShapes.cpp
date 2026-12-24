@@ -468,8 +468,17 @@ void Sculptor::releaseGrabShape() {
 }
 
 void Sculptor::indexGrab() {
-    grabAll_ = grabVerts_;
-    if (!std::is_sorted(grabAll_.begin(), grabAll_.end())) std::sort(grabAll_.begin(), grabAll_.end()); // (one copy: in order already)
+    // Every vertex the copies move, once each: each copy's run is in vertex order already, so they are merged.
+    grabAll_.clear();
+    std::vector<uint32_t> merged;
+    size_t begin = 0;
+    for (const auto& run : grabMirrors_) {
+        merged.resize(grabAll_.size() + run.first - begin);
+        std::merge(grabAll_.begin(), grabAll_.end(), grabVerts_.begin() + std::ptrdiff_t(begin),
+                   grabVerts_.begin() + std::ptrdiff_t(run.first), merged.begin());
+        grabAll_.swap(merged);
+        begin = run.first;
+    }
     grabAll_.erase(std::unique(grabAll_.begin(), grabAll_.end()), grabAll_.end());
 }
 
@@ -503,9 +512,13 @@ void Sculptor::shapeMove(Mesh& mesh) {
                 grabKeep_[slot] = grabInfluence_[i];
             }
         };
-        // (one copy holds a vertex once; copies that meet are written in their order)
-        if (grabMirrors_.size() == 1) poolFor(grabVerts_.size(), place, 32768);
-        else place(0, grabVerts_.size());
+        // One copy after the other, each shared between the threads: a copy holds a vertex once, and where two copies
+        // meet the later one is written last.
+        size_t first = 0;
+        for (const auto& run : grabMirrors_) {
+            poolFor(run.first - first, [&](size_t b, size_t e) { place(first + b, first + e); }, 32768);
+            first = run.first;
+        }
     }
 
     // The shape in the pressed copy's frame.
