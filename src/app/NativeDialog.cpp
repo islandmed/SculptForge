@@ -16,6 +16,9 @@
 
 #if defined(__ANDROID__) || defined(SF_IOS)
 #include <chrono>
+#include <vector>
+#endif
+
 #include <thread>
 #include <vector>
 
