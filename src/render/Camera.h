@@ -28,6 +28,7 @@ public:
     // Set by inSpaceOf for a mirrored space (a Mirror Copy's local frame, det < 0): the view is the proper one seen through
     // a flip of local x. target stays the true local point; position(), forward(), view(), screenRay() and rotate() apply the flip.
     bool mirrored = false;
+    bool operator==(const Camera&) const = default;
 
     glm::quat orientation() const;
     glm::vec3 rotate(const glm::vec3& v) const; // orientation() * v, flipped for a mirrored space (screen right / up in this space)

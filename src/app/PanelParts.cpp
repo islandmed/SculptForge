@@ -21,6 +21,7 @@
 #include "core/Multires.h"
 #include "app/PrimitiveIcons.h"
 #include "core/PrimitiveKit.h"
+#include "core/ThreadPool.h"
 #include "render/GL.h"
 #include "core/Utf8Path.h"
 
@@ -2017,22 +2018,36 @@ void App::drawPartFolderRow(int fi, float rowH, ImVec2 cellPad, PartFolderAction
     ImGui::PopID();
 }
 
+// The active Part's bounds for the two below: worked out again only when it changed (not every frame of a big mesh), once for
+// both and on every core (a model of 28M triangles just opened: 14M points, in the frame that shows it).
+const AABB& App::symmetryBounds() {
+    const std::array<uint64_t, 3> key = {doc_.undo.revision(), uint64_t(doc_.activePart), uint64_t(doc_.mesh.vertexCount())};
+    if (key == symmetryBoxKey_) return symmetryBox_;
+    symmetryBoxKey_ = key;
+    const std::vector<glm::vec3>& points = doc_.mesh.positions;
+    constexpr size_t kBlock = size_t(1) << 16;
+    std::vector<AABB> boxes((points.size() + kBlock - 1) / kBlock);
+    poolFor(points.size(), [&](size_t b, size_t e) {
+        AABB box;
+        for (size_t v = b; v < e; ++v) box.expand(points[v]);
+        boxes[b / kBlock] = box;
+    }, kBlock);
+    symmetryBox_ = {};
+    for (const AABB& box : boxes) symmetryBox_.expand(box);
+    return symmetryBox_;
+}
+
 void App::drawSymmetryOriginHint() {
     // Only for plain mirror planes through the world's centre: Local symmetry follows the Part, so it can't be off it.
     if (symmetry_.local || !(symmetry_.x || symmetry_.y || symmetry_.z) || !hintShown("symmetry_off_plane")) return;
     if (doc_.mesh.vertexCount() == 0 || drag_ != Drag::None || previewLod_ >= 0) return;
-    // The bounds of the active Part, worked out again only when it changed (not every frame of a big mesh).
-    const std::array<uint64_t, 3> key = {doc_.undo.revision(), uint64_t(doc_.activePart), uint64_t(doc_.mesh.vertexCount())};
-    if (key != symmetryBoundsKey_) {
-        symmetryBoundsKey_ = key;
-        const AABB b = doc_.mesh.bounds();
-        symmetryOffPlane_ = false;
-        const bool on[3] = {symmetry_.x, symmetry_.y, symmetry_.z};
-        for (int a = 0; a < 3 && b.valid(); ++a) {
-            const float extent = b.max[a] - b.min[a], centre = 0.5f * (b.max[a] + b.min[a]);
-            // The plane misses the middle half of the Part: a Part beside the model, not one that straddles it.
-            if (on[a] && extent > 1e-6f && std::fabs(centre) > 0.25f * extent) symmetryOffPlane_ = true;
-        }
+    const AABB& b = symmetryBounds();
+    symmetryOffPlane_ = false;
+    const bool on[3] = {symmetry_.x, symmetry_.y, symmetry_.z};
+    for (int a = 0; a < 3 && b.valid(); ++a) {
+        const float extent = b.max[a] - b.min[a], centre = 0.5f * (b.max[a] + b.min[a]);
+        // The plane misses the middle half of the Part: a Part beside the model, not one that straddles it.
+        if (on[a] && extent > 1e-6f && std::fabs(centre) > 0.25f * extent) symmetryOffPlane_ = true;
     }
     if (!symmetryOffPlane_) return;
     const uint32_t id = doc_.activePartInfo().id;
@@ -2052,18 +2067,12 @@ void App::drawSymmetryLine() {
     symmetryLinesDrawn_ = 0;
     if (!uiPrefs_.showSymmetryLine || cleanView_ || polyMode_ || previewLod_ >= 0) return;
     if (!(symmetry_.x || symmetry_.y || symmetry_.z) || doc_.mesh.vertexCount() == 0 || !doc_.activePartInfo().visible) return;
-    // The active Part's bounds, worked out again only when it changed (not every frame of a big mesh).
-    const std::array<uint64_t, 3> key = {doc_.undo.revision(), uint64_t(doc_.activePart), uint64_t(doc_.mesh.vertexCount())};
-    if (key != symmetryLineKey_) {
-        symmetryLineKey_ = key;
-        symmetryLineBox_ = doc_.mesh.bounds();
-    }
-    if (!symmetryLineBox_.valid()) return;
+    if (!symmetryBounds().valid()) return;
     refreshSymmetryPivot();
     // Each plane: through the origin (Local: the Part's centre) with the world axis (Local: the Part's own) as its normal;
     // drawn as a square a little wider than the Part, centred on the Part's bounds. Edge-on (a front view for X) it is a line.
-    const glm::vec3 centre = 0.5f * (symmetryLineBox_.min + symmetryLineBox_.max);
-    const glm::vec3 size = symmetryLineBox_.max - symmetryLineBox_.min;
+    const glm::vec3 centre = 0.5f * (symmetryBox_.min + symmetryBox_.max);
+    const glm::vec3 size = symmetryBox_.max - symmetryBox_.min;
     const float half = 0.55f * std::max({size.x, size.y, size.z});
     if (!(half > 0.0f) || !std::isfinite(half)) return;
     const glm::vec3 origin = symmetry_.local ? symmetry_.pivot : glm::vec3(0.0f);

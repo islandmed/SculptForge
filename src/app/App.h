@@ -114,6 +114,7 @@
 #include <chrono>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <future>
 #include <initializer_list>
@@ -646,6 +647,7 @@ private:
         Stencil stencil; // (a copy: its image is shared and never changes, so the solver thread can read it)
         const VectorDisplacement* vdm = nullptr;
         std::shared_ptr<const VectorDisplacement> vdmOwner; // (keeps the VDM alive for the batch)
+        bool operator==(const DabSettings&) const = default;
     };
     DabSettings dabSettings() const; // the live values (AsyncStroke.cpp)
     std::shared_ptr<const BrushAlpha> strokeAlpha_;   // this stroke's alpha and recipe (predictive strokes)
@@ -662,6 +664,17 @@ private:
         mutable glm::vec3 lastHit{0.0f};
         mutable bool lastHitSeen = false;
     };
+    // What a dab was queued with. On a heavy mesh the solver thread places it later, after pen up too: a wheel zoom, a turn of the view, [ or ],
+    // a slider or a resize in between is for the dabs after it.
+    struct QueuedView {
+        Camera camera;
+        CanvasRect canvas;
+        DabSettings settings;
+        bool operator==(const QueuedView&) const = default;
+    };
+    void queueDab(const PathDab& d); // dabQueue_.push, with the view it is queued with
+    std::shared_ptr<const QueuedView> queuedView(uint64_t number) const;
+    std::deque<std::pair<uint64_t, std::shared_ptr<const QueuedView>>> queuedViews_; // from this dab on; a new one only where something changed
     std::unique_ptr<StrokeSolver> solver_;
     const DabView* dabView_ = nullptr; // set while the solver thread places dabs (dabAt reads it)
     bool asyncStroke_ = false;         // this stroke's dabs go to the solver thread
@@ -4566,6 +4579,20 @@ private:
     std::vector<std::pair<std::string, Args>> drainQueue_;
     // A press while the stroke drains: it and the pointer after it wait (each with its event time) and run as they came
     // once the stroke is done (drainQueue_'s kHeldPress entry), so the next stroke picks the finished surface.
+    // The brush in hand, whole. (A click on a brush and its key switch at once: they don't wait behind a held press as commands do.)
+    struct PressBrush {
+        BrushType brush;
+        int custom;
+        bool paint, rgb, lower, mask, faceGroup;
+        std::string key; // brushSettingsKey_: whose `settings` these are
+        BrushToolSettings settings;
+        BrushAlpha alpha;
+        decltype(Document::brushVdm) vdm;
+    };
+    PressBrush brushNow() const;
+    bool brushIs(const PressBrush& b) const;
+    void useBrush(const PressBrush& b);
+    std::optional<PressBrush> brushAfterHeld_; // a held press replayed with the pen still down: the brush picked meanwhile, once it is up
     struct HeldPointer {
         enum Kind : uint8_t { Down, Move, Up } kind;
         float x, y, dx, dy;
@@ -4578,7 +4605,19 @@ private:
         bool penEraser, inputPen, wintabPen;
         float tiltX, tiltY;
         PenPressureTracker pen;
+        // The view and the brush it was drawn with. (Commands wait behind the press, drainQueue_; the wheel, the view, the sliders and a brush picked don't.)
+        struct Drawn {
+            Camera camera;
+            CanvasRect canvas; // (the pointer's x and y are places in it: the window may have been resized by then)
+            float radiusPx, worldRadius, worldSyncedPx;
+            bool worldSize;
+            float strength, smoothStrength, focal;
+            Symmetry symmetry;
+        } drawn;
+        std::shared_ptr<const PressBrush> brush = nullptr; // a Down's: the brush it was pressed with, for the whole press
     };
+    void applyDrawn(const HeldPointer::Drawn& d);
+    std::optional<CanvasRect> replayCanvas_; // canvasRect() while a held press is replayed
     std::vector<HeldPointer> heldPointer_;
     HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
     void applyHeld(const HeldPointer& h);
@@ -4881,11 +4920,11 @@ private:
     // Centre on origin button, a few seconds, once per Part (PanelParts.cpp).
     void drawSymmetryOriginHint();
     std::map<uint32_t, double> symmetryHintStart_; // Part id -> when its note first showed (session)
-    std::array<uint64_t, 3> symmetryBoundsKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryOffPlane_
     bool symmetryOffPlane_ = false;
     void drawSymmetryLine(); // View > Show symmetry line (PanelParts.cpp): the mirror planes on the active Part
-    std::array<uint64_t, 3> symmetryLineKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryLineBox_
-    AABB symmetryLineBox_;
+    const AABB& symmetryBounds();                                // the active Part's, for the two above (measured once per change)
+    std::array<uint64_t, 3> symmetryBoxKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryBox_
+    AABB symmetryBox_;
     int symmetryLinesDrawn_ = 0; // planes drawn last frame (--ui-test symmetry_lines_drawn)
     // A short note over the 3D view for a key that found nothing to act on (C with nothing under the pointer): the status
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.

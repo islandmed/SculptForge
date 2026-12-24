@@ -499,8 +499,7 @@ public:
     // it before endStroke). Not with dynamic topology.
     bool draftStrokes = false;
     // Scale-adaptive dabs (Preferences > Performance > Fast Big Brushes (Experimental), off by default): a dab whose region holds
-    // more than kAdaptiveMinVertices vertices takes its area plane from an even sample of about kAreaSamples of
-    // them (an average, so the sample gives it to within a fraction of a percent) and updates the normals of
+    // more than kAdaptiveMinVertices vertices updates the normals of
     // what it moved from the derivative of its own displacement (the brush's offset at two points a hair away
     // along the surface: no neighbour rings are read), so the cost per vertex is the brush itself, the move and
     // its undo entry. Every vertex still moves by the exact brush. The exact normals and cavity terms follow
@@ -510,7 +509,7 @@ public:
     bool adaptiveDabs = false;
     // This stroke's dabs dropped because a brush computed a non-finite offset (displaceAll; gh#229); the app logs it.
     size_t nonFiniteDabs = 0;
-    // The same adaptive path (sampled plane, normals from the brush's own derivative, exact ones behind the brush and
+    // The same adaptive path (normals from the brush's own derivative, exact ones behind the brush and
     // at the end) without fused batches: on by default (perf plan item 2: the normals were half of a big brush's
     // time). Fused batches stay with adaptiveDabs (Fast Big Brushes, Experimental).
     bool analyticNormals = true;
@@ -524,7 +523,7 @@ public:
     size_t dragSlideFallbacks = 0;
     static constexpr float kStartDeep = 0.6f; // (Clay's start-position weights: the height below the plane, in radii, where they begin)
     static constexpr size_t kAdaptiveMinVertices = 150'000;
-    static constexpr size_t kAreaSamples = 65'536;
+    static constexpr size_t kAreaSamples = 65'536; // (a fused batch's plane: SculptBatch.cpp; a single dab's takes every vertex)
     // Whether adaptive dabs moved leaves whose exact normals are still to come, and catching up with up to
     // `maxLeaves` of them (in leaf order). The app calls it when no dabs are waiting (the pen rests or slows).
     bool normalsPending() const { return lazyCount_ > 0; }
