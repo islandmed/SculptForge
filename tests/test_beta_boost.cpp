@@ -484,7 +484,8 @@ TEST(adaptive_dabs_timing) {
 // A batch collects its vertices round its dabs' centres as they were PICKED; the centres then go along with the surface the earlier dabs
 // raise. 161 dabs 0.02 radii apart on a ball, from its front to where it leans 52 degrees away, in groups of 16: the centres are carried by
 // up to the brush's radius, and the vertices a carried dab reached outside the collected ones stayed put. The same dabs, where the batch
-// carried them, placed one by one by a second Sculptor say where every vertex belongs. Both cures are forced: the wider try (3 tries, as
+// carried them, placed one by one by a second Sculptor say where every vertex belongs. (So it shows that no vertex is left out, not that the
+// centres are where dab by dab would put them: both sides take the batch's.) Both cures are forced: the wider try (3 tries, as
 // shipped) and the cut (1 try).
 TEST(fused_batch_moves_every_vertex_its_carried_dabs_reach) {
     const float radius = 0.55f, px = radius / 240.0f;

@@ -366,20 +366,16 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             g.sampleNrm[i] = normals[g.sample[i]];
         }
     }
-    constexpr size_t kBlock = 32768; // (few jobs: waking a 12-thread pool costs more than these do)
-    std::vector<Frame> parts;
-    for (size_t j = 0; j < passes.size(); ++j) {
-        Pass& ps = passes[j];
-        Group& g = groups[ps.group];
-        // The centre: where the pick's ray meets the surface the dabs before it left. The picked point goes where
-        // they move it (with its normal, from the last dab's plane), and back onto the ray through the tangent
-        // plane there.
-        const glm::vec3 c0 = ps.p.center;
-        glm::vec3 c = c0, n = ps.p.pickNormal;
+    // Where the pick's ray meets the surface that the dabs before `before` left, and the normal there. The picked point goes where they move
+    // it (with its normal, from the last dab's plane), and back onto the ray through the tangent plane there. The one place that carries a
+    // pick: for a dab's centre, and for the picks that go on into the next part when a batch is cut.
+    const auto carriedPick = [&](const DabParams& p, const Group& g, size_t before) {
+        const glm::vec3 c0 = p.center;
+        glm::vec3 c = c0, n = p.pickNormal;
         bool moved = false;
-        for (size_t i : g.passes) {
-            if (i >= j) break;
-            if (!passes[i].valid || passes[i].dab == ps.dab) continue; // (a copy's centre is its dab's mirrored pick: the other copies of the dab don't move it)
+        for (size_t i : g.passes) { // (in the dabs' order)
+            if (passes[i].dab >= before) break;
+            if (!passes[i].valid) continue;
             const PlaneKernel& k = passes[i].k;
             if (glm::length(n) == 0.0f) n = k.areaNormal;
             if (!k.reaches(c)) continue;
@@ -389,10 +385,19 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
             moved = true;
         }
         if (moved) {
-            const glm::vec3 ray = glm::length(ps.p.pickDir) > 0.0f ? glm::normalize(ps.p.pickDir) : glm::normalize(ps.p.viewDir);
+            const glm::vec3 ray = glm::length(p.pickDir) > 0.0f ? glm::normalize(p.pickDir) : glm::normalize(p.viewDir);
             const float across = glm::dot(ray, n);
             if (std::abs(across) > 0.2f) c = c0 + ray * (glm::dot(c - c0, n) / across);
         }
+        return std::pair{c, n};
+    };
+    constexpr size_t kBlock = 32768; // (few jobs: waking a 12-thread pool costs more than these do)
+    std::vector<Frame> parts;
+    for (size_t j = 0; j < passes.size(); ++j) {
+        Pass& ps = passes[j];
+        Group& g = groups[ps.group];
+        const glm::vec3 c0 = ps.p.center;
+        const glm::vec3 c = carriedPick(ps.p, g, ps.dab).first; // (a copy's centre is its dab's mirrored pick: the other copies of the dab don't move it)
         ps.p.center = c;
         if (groupCentres && ps.identity) groupCentres->emplace_back(c0, c);
         const DabParams& p = ps.p;
@@ -484,24 +489,8 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
                     const Pass& own = passes[(firstOut + r) * cs.size() + c];
                     if (!own.identity) continue;
                     DabParams& p = rest[r].p;
-                    const glm::vec3 c0 = p.center;
-                    glm::vec3 at = c0, n = p.pickNormal;
-                    bool moved = false;
-                    for (size_t i : groups[own.group].passes) {
-                        if (passes[i].dab >= firstOut) break;
-                        if (!passes[i].valid) continue;
-                        const PlaneKernel& k = passes[i].k;
-                        if (glm::length(n) == 0.0f) n = k.areaNormal;
-                        if (!k.reaches(at)) continue;
-                        glm::vec3 d;
-                        n = k.offsetAndNormal(at, n, std::exp2(2.0f * std::clamp(k.focal, -1.0f, 1.0f)), d);
-                        at += d, moved = true;
-                    }
-                    if (moved) {
-                        const glm::vec3 ray = glm::length(p.pickDir) > 0.0f ? glm::normalize(p.pickDir) : glm::normalize(p.viewDir);
-                        if (const float across = glm::dot(ray, n); std::abs(across) > 0.2f) at = c0 + ray * (glm::dot(at - c0, n) / across);
-                        p.center = at, p.pickNormal = n;
-                    }
+                    const auto [at, normal] = carriedPick(p, groups[own.group], firstOut);
+                    p.center = at, p.pickNormal = normal;
                     break;
                 }
             dabs.resize(firstOut);
