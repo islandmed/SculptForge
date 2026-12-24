@@ -53,6 +53,7 @@ struct How {
     float slant = 0.0f; // (the pen moves this far to the side over the stroke)
     bool back = false;  // (... by its middle, and back again to its end)
     bool asks = true; // (Sculptor::layerAsksOverlap)
+    int dynamicOffAt = -1; // (the dab before which Dynamic is switched off)
     bool together = true, invert = false;
     Symmetry sym{true, false, false};
     BrushType type = BrushType::Layer;
@@ -67,7 +68,9 @@ void stroke(Document& d, const How& h) {
     d.sculptor.beginStroke(d.mesh, "stroke");
     glm::vec3 last(0.0f);
     bool first = true;
+    int dabs = 0;
     for (float y = -0.40f; y <= 0.40f; y += 0.15f * h.radius) {
+        if (dabs++ == h.dynamicOffAt) d.sculptor.dyntopo.enabled = false;
         RayHit hit;
         if (!d.bvh.raycast(d.mesh, glm::vec3(h.pen + h.slant * (h.back ? 1.0f - std::abs(y) / 0.40f : (y + 0.40f) / 0.80f), y, 5.0f), glm::vec3(0.0f, 0.0f, -1.0f), hit)) continue;
         DabParams p;
@@ -221,44 +224,38 @@ TEST(layer_mirror_view_falloff_and_stencil) {
     CHECK(!sameBits(seen.at, plain.at)); // (the Stencil was at work)
 }
 
-// Dynamic: the surface is remeshed under both copies before either is laid; the stroke lifts it, stays sound and undoes to the bit.
-TEST(layer_mirror_with_dynamic) {
+// With Dynamic on the copies stay one after the other, to the bit as before (points added mid-stroke are raised again, and joining made that worse); what
+// counts is Dynamic at the stroke's start, not in its middle.
+TEST(layer_mirror_with_dynamic_as_before) {
     const Mesh levels = makeBenchHead(20'000);
     Mesh plain; // (the head has subdivision levels, which Dynamic leaves alone: its shape without them)
     plain.positions = levels.positions, plain.triangles = levels.triangles;
     plain.rebuildTopology();
     plain.recomputeAllNormals();
-    Document was;
-    was.setMesh(plain);
-    was.syncBvh();
-    // (the highest above the untouched head, left and right; the copies laid together, or in turn as before)
-    const auto lifted = [&](bool together, bool mirror, float (&lift)[2]) {
+    const auto lay = [&](How h, bool together) {
         Document d;
         d.setMesh(plain);
         d.syncBvh();
         d.sculptor.dyntopo.enabled = true;
         d.sculptor.dyntopo.detail = 1.0f; // (edges of 0.04 radii, finer than the head's)
-        How h;
-        h.together = together, h.sym = Symmetry{mirror, false, false};
+        h.together = together;
         stroke(d, h);
-        CHECK(d.mesh.vertexCount() > plain.vertexCount()); // (it was remeshed)
-        bool sound = true;
-        for (const glm::uvec3& t : d.mesh.triangles) sound = sound && std::max({t.x, t.y, t.z}) < d.mesh.vertexCount();
-        CHECK(sound);
-        lift[0] = lift[1] = 0.0f;
-        for (const glm::vec3& at : d.mesh.positions) {
-            RayHit hit;
-            if (at.z > 0.0f && std::abs(at.y) < 0.4f && std::abs(at.x) < 0.5f && was.bvh.raycast(was.mesh, glm::vec3(at.x, at.y, 5.0f), glm::vec3(0.0f, 0.0f, -1.0f), hit))
-                lift[at.x > 0.0f] = std::max(lift[at.x > 0.0f], at.z - hit.position.z);
-        }
+        const std::vector<glm::vec3> at = d.mesh.positions;
+        const std::vector<glm::uvec3> triangles(d.mesh.triangles.begin(), d.mesh.triangles.end());
         CHECK(d.undo.undo(d.mesh, d.bvh));
         CHECK(sameBits(d.mesh.positions, plain.positions));
+        return std::make_pair(at, triangles);
     };
-    float now[2], turn[2], off[2];
-    lifted(true, true, now), lifted(false, true, turn), lifted(true, false, off);
-    std::printf("LAYER with Dynamic: lifted %.4f left, %.4f right (in turn %.4f, %.4f; no mirror %.4f on the pen's side)\n", double(now[0]), double(now[1]), double(turn[0]), double(turn[1]), double(off[1]));
-    CHECK(now[0] > 0.0f && std::abs(now[0] / now[1] - 1.0f) <= 0.10f);
-    CHECK(std::max(now[0], now[1]) <= 1.05f * std::max(turn[0], turn[1])); // (no higher than before)
+    for (const bool mirror : {true, false})
+        for (const float pen : {0.40f / 3.0f, 0.0f, 0.45f})
+            for (const int offAt : {-1, 5}) {
+                How h;
+                h.sym = Symmetry{mirror, false, false}, h.pen = pen, h.dynamicOffAt = offAt;
+                const auto now = lay(h, true), before = lay(h, false);
+                CHECK(now.first.size() > plain.vertexCount()); // (it was remeshed)
+                CHECK(now.second == before.second);
+                CHECK(sameBits(now.first, before.first));
+            }
 }
 
 // The pen's own copy finds no surface at first (it is cut away there), its mirror copy does: the mirror copy's directions stay its own, so what it alone

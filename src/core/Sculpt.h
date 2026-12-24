@@ -966,6 +966,7 @@ private:
     LayerCopy layerCopies_[2]; // (this dab's, layerUsed_ of them; the lists keep their memory from dab to dab)
     size_t layerUsed_ = 0;
     bool layerWaits_ = false;
+    bool layerInTurn_ = false; // (the stroke began with Dynamic on: the copies stay one after the other, as they were; decided once a stroke)
     bool layerPair_ = false; // (one mirror plane: each copy keeps its own direction, whether they meet or not)
     std::vector<uint32_t> layerLeaves_, layerSlot_; // (layerSlot_: by mesh vertex, its place in the second copy's list; ~0u between dabs)
     void finishLayer(Mesh& mesh, BVH& bvh);

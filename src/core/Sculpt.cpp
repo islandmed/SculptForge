@@ -834,6 +834,7 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     }
     if (const size_t triWords = (mesh.triangleCount() + 63) / 64; grouped_.size() != triWords) grouped_.assign(triWords, 0);
     ++strokeId_;
+    layerInTurn_ = dyntopo.enabled;
     nonFiniteDabs = 0;
     draft_ = draftStrokes && !dyntopo.enabled;
     draftStrokes = false; // (asked for per stroke)
@@ -1769,8 +1770,9 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     dabLeaves_.clear();
     if (!batching_) lastLazyLeaves_.clear(); // (a batch's: catchUpBehind clears them after it)
     const std::vector<SymCopy> all = copies(sym);
-    // (one mirror plane; several planes and radial copies are laid as they come)
-    layerPair_ = layerTogether && type == BrushType::Layer && all.size() == 2 && !sym.radialOn();
+    // (one mirror plane; several planes and radial copies are laid as they come. With Dynamic on too: points added in the middle of a stroke are
+    // raised once more, and joined copies made that a quarter higher.)
+    layerPair_ = layerTogether && !layerInTurn_ && type == BrushType::Layer && all.size() == 2 && !sym.radialOn();
     // (Where they cannot meet nothing has to be joined, and each works out its own moves: the same result for less.)
     layerWaits_ = layerPair_ && (!layerAsksOverlap || copiesOverlap(p, all));
     layerUsed_ = 0;
