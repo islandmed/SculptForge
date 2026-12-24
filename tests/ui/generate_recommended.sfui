@@ -50,6 +50,7 @@ click "Stability SPAR3D (direct) - paid, your key"
 wait 0.2
 expect_text No key yet.
 expect "Generate 3D/Get a key##ai/stability"
+shot generate-stability
 click "Generate 3D/Generate 3D model"
 wait 0.5
 expect_status Add your Stability AI API key
