@@ -3601,6 +3601,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(app_.renderer_.patchErrors(app_.doc_.parts[size_t(app_.doc_.activePart)].id, app_.displayedMesh()));
     }
     if (name == "part_full_uploads") return double(app_.renderer_.fullUploads(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
+    if (name == "part_packed_slots") return double(app_.renderer_.packedSlots(app_.doc_.parts[size_t(app_.doc_.activePart)].id)); // (vertices packed for the GPU by syncs)
     if (name == "part_vertex_syncs") return double(app_.renderer_.vertexSyncs(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
     if (name == "gizmo_gpu") // a Gizmo drag drawn by one matrix (App::gizmoDrawnTransform)
         return double(std::count(app_.gizmo_.gpu.begin(), app_.gizmo_.gpu.end(), uint8_t(1)));

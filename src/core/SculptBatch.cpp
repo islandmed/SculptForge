@@ -568,6 +568,7 @@ void Sculptor::flushBatch(Mesh& mesh, BVH& bvh) {
         if (first < last) {
             const std::vector<uint32_t>& vs = g.verts;
             mesh.growDirtyBlocks((size_t(vs[last - 1]) >> Mesh::kDirtyBlockShift) + 1);
+            mesh.maskOnlyDirty = false;
             mesh.dirtyBegin = std::min(mesh.dirtyBegin, vs[first]);
             mesh.dirtyEnd = std::max(mesh.dirtyEnd, vs[last - 1] + 1);
             const auto block = [&](size_t i) { return vs[i] >> Mesh::kDirtyBlockShift; };
