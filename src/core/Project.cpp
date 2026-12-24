@@ -23,6 +23,7 @@
 #include "core/FigurePose.h"
 #include "core/ForgeSpheres.h"
 #include "core/CurveBridge.h"
+#include "core/TubeSource.h"
 #include "core/Tube.h"
 #include "io/Zip.h"
 #include "core/Utf8Path.h"
@@ -413,6 +414,10 @@ Json frameJson(const PartFrame& f) {
     out.set("axes", std::move(axes));
     out.set("origin", std::move(origin));
     out.set("scale", double(f.scale));
+    Json linear = Json::array();
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r) linear.push(double(f.linear[c][r]));
+    out.set("linear", std::move(linear));
     return out;
 }
 
@@ -441,6 +446,17 @@ PartFrame frameFromJson(const Json& j) {
     const double scale = j["scale"].asNumber(1.0);
     if (!std::isfinite(scale) || !(scale > 1.0e-6) || scale > 1.0e6) return identity;
     f.scale = float(scale);
+    f.linear = glm::mat3(1.0f);
+    if (const Json& l = j["linear"]; l.isArray() && l.size() == 9) {
+        glm::mat3 m(1.0f);
+        bool good = true;
+        for (int i = 0; i < 9; ++i) {
+            const double x = l[size_t(i)].asNumber(NAN);
+            good = good && std::isfinite(x) && std::abs(x) <= 1.0e6;
+            m[i / 3][i % 3] = float(x);
+        }
+        if (good && std::abs(glm::determinant(m)) > 1.0e-12f) f.linear = m;
+    }
     const glm::mat3 gram = glm::transpose(f.axes) * f.axes;
     for (int i = 0; i < 3; ++i)
         for (int k = 0; k < 3; ++k)
@@ -1189,6 +1205,10 @@ bool isProjectPath(const std::string& path) {
 }
 
 bool saveProject(const std::string& path, const Document& doc, std::string& error, bool autosave, bool visibleOnly) {
+    if (doc.sculptor.strokeActive()) { // (the net under the app's settleStrokes: never a half stroke in a file)
+        error = "Not saved: finish the stroke first";
+        return false;
+    }
     if (!autosave) { // Save As into a folder that doesn't exist yet: make it (the detail file and the project go in it)
         std::error_code ec;
         const std::filesystem::path folder = fsPath(path).parent_path();
@@ -1362,6 +1382,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         }
         if (const Mesh& m = doc.partMesh(i); !m.tube.empty()) st.set("tube", tubeToJson(m.tube)); // a Tube Part (core/Tube.h); optional
         if (const Mesh& m = doc.partMesh(i); m.bridge.active()) st.set("curve_bridge", bridgeToJson(m.bridge, doc)); // a bridge strip (core/CurveBridge.h); optional
+        if (const Mesh& m = doc.partMesh(i); m.tubeSource.active() && doc.partIndex(m.tubeSource.curve) >= 0) st.set("tube_source", tubeSourceToJson(m, doc)); // the kept curve of a tube (core/TubeSource.h); optional
         if (const Mesh& m = doc.partMesh(i); !m.frame.identity()) st.set("frame", frameJson(m.frame)); // optional: where the Part is (axes, origin, scale)
         if (const Mesh& m = doc.partMesh(i); m.frozen && m.frozen->top) { // Freeze Levels' kept top level (core/Multires.h); optional
             Json fj = Json::object();
@@ -1464,9 +1485,20 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
     }
 
     // Write next to the target and rename, so a failed save never destroys the previous file.
-    const std::string tmp = path + ".tmp";
-    if (!writeStoredZip(tmp, w.entries, 64, error)) return false;
-    return replaceFile(fsPath(tmp), fsPath(path), error);
+    // An autosave's working file is its own, in the settings folder; a project's takes a free name (core/FileReplace.h).
+    const std::string tmp = autosave ? path + ".tmp" : pathToUtf8(freeTemp(fsPath(path)));
+    if (tmp.empty()) {
+        error = "Not saved: Cannot write " + path + ".tmp";
+        return false;
+    }
+    bool ours = false;
+    if (!writeStoredZip(tmp, w.entries, 64, error, false, &ours)) { // the old file is untouched; half a new one would only keep the disk full
+        std::error_code ignored;
+        if (ours) std::filesystem::remove(fsPath(tmp), ignored); // (never a file of that name we couldn't even open)
+        error = error.ends_with(kDiskFull) ? std::string("Not saved: ") + kDiskFull : "Not saved: " + error;
+        return false;
+    }
+    return autosave ? replaceFileOrKeepOld(fsPath(tmp), fsPath(path), error) : replaceFileOrKeepBoth(fsPath(tmp), fsPath(path), error);
 }
 
 namespace {
@@ -1611,6 +1643,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             s.mesh.forgespherePreview = !s.mesh.forgespheres.empty() && sj["forgesphere_preview"].asBool(false);
             s.mesh.tube = tubeFromJson(sj["tube"]);
             s.mesh.bridge = bridgeFromJson(sj["curve_bridge"]);
+            s.mesh.tubeSource = tubeSourceFromJson(sj["tube_source"]);
             readSelectionSets(r, sj["selection_sets"], s.mesh, skippedSets);
             readSkeleton(r, sj["skeleton"], s.mesh);
             // The BVH builds (on the pool) while the levels and topology load (off it), then the normals.
@@ -1824,6 +1857,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     }
     doc.selectPart(activePart);
     bridgeResolveIds(doc); // (bridge strips name their curves by list position in the file)
+    tubeSourceResolveIds(doc); // (so do tubes with a kept curve)
     if (const double scale = manifest["unitless_scale"].asNumber(0.0); scale > 0.0 && std::isfinite(scale)) {
         doc.unitlessScale = scale;
         const std::string& format = manifest["unitless_format"].asString();

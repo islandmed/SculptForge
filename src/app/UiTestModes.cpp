@@ -63,6 +63,7 @@ std::vector<std::string> App::latchedForTest() const {
     };
     // Modes: a left drag in the view goes to them instead of the brush.
     add(tubeDraw_, "mode: Draw Tube");
+    add(curvePushMode_, "mode: Push along curve");
     add(!insertType_.empty(), "mode: Insert");
     add(tubeActive(), "mode: Tube Part");
     add(forgesphereActive(), "mode: Forge Spheres");
@@ -113,6 +114,7 @@ std::vector<std::string> App::latchedForTest() const {
 
 void App::unlatchForTest() {
     tubeDraw_ = false;
+    curvePushMode_ = false;
     insertType_.clear();
     gizmo_.mode = GizmoMode::Off;
     gizmo_.hover = GizmoHandle::None;

@@ -44,7 +44,8 @@ lower values build up a soft, partial mask over several strokes. Mask strokes fo
 (**Drag Stamp** masks one stamp sized by the drag, **Slide Stamp** one stamp of the brush Size, **Spray** and
 **Lazy Stroke** as they do when sculpting), with symmetry, and they use the brush's alpha and Falloff, so a Square
 alpha masks a square and a pattern masks its pattern; pick **No alpha** (the plain round tip) for a round dab.
-A Ctrl+drag that starts off the model still draws the mask rectangle, whatever the stroke type.
+A Ctrl+drag that starts off the model still draws the mask rectangle, whatever the stroke type. With **Start strokes off
+the model** on, such a drag paints where it reaches the model instead, and one that never reaches it clears the mask.
 On a Micro level the stamp types work, but the alpha does not shape the mask yet: it uses the round tip.
 
 With **X** symmetry on, mask strokes are mirrored too: turn **X** off first to mask one side only. For a harder edge, lower **Falloff** (hover the canvas and press <kbd>O</kbd>; a negative value gives a wider solid centre), use a lasso or rectangle mask, or paint the mask and click **Sharpen** in the Masking panel.
@@ -117,6 +118,10 @@ With <kbd>Ctrl</kbd> held, clicks and drags on the empty background act on the w
 | <kbd>Ctrl</kbd> + click the background | Invert the mask |
 | <kbd>Ctrl</kbd> + drag on the background | Draw a mask rectangle (Mask Pen; Lasso Mask draws a lasso): what it covers is masked, mirrored by the symmetry. A shape that covers none of the model clears the mask. |
 | <kbd>Ctrl</kbd> + drag on the background, with nothing masked | Zoom the view in the SculptForge style (the default); with the Classic sculpting keys, or with **Rectangle Mask** picked (hold <kbd>Ctrl</kbd> for the picker), it draws the mask rectangle above (see [Keyboard and mouse](shortcuts.md#classic-sculpting-keys)). The first time a drag zooms, a note says so |
+
+With the [Blender keys](shortcuts.md#blender-keys) these two act on the background while something is masked: <kbd>Ctrl</kbd> + drag
+draws the picked shape (with the Mask Pen, a rectangle) and <kbd>Ctrl</kbd> + click inverts. With the Mask brush (<kbd>M</kbd>) on,
+the shape unmasks what it covers. With nothing masked, <kbd>Ctrl</kbd> + drag zooms.
 
 On the model, a <kbd>Ctrl</kbd> + click that doesn't drag works on the mask's edges, whichever
 mask shape is picked:

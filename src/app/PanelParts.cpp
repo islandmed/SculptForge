@@ -164,7 +164,7 @@ void App::partClickMove(float x, float y) {
         if (drag_ == Drag::Stroke) strokeTo(x, y);
     } else if (previewLod_ < 0) {
         drag_ = Drag::AirStroke;
-        airMask_ = false;
+        airMask_ = airClear_ = false;
         airMoved_ = true;
         airX_ = partClickX_;
         airY_ = partClickY_;

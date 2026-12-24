@@ -1429,6 +1429,10 @@ void App::quickSave() {
     const auto now = std::chrono::system_clock::now();
     const std::string path =
         nextQuickSavePath(folder, std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count());
+    if (!settleStrokes()) {
+        lastCommandOk_ = false;
+        return;
+    }
     storeProjectSettings();
     std::string err;
     // A copy: the document keeps its own path and unsaved state QuickSave.

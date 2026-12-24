@@ -1825,7 +1825,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
     const std::string linkLabel = std::string(ICON_LC_RADIO " ") + tr("Live link on") + "##mayalink.chip";
     std::string name = doc_.path.empty() ? std::string(tr("Untitled"))
                                          : fileNameUtf8(doc_.path);
-    if (doc_.dirty()) name += " *";
+    if (unsaved()) name += " *";
     auto rightWidth = [&] {
         float w = searchW + buttonW(tr(ICON_LC_MENU " Menus")) + 8.0f * s + 10.0f * s + (windowButtons ? 2.0f * windowButtonW + 2.0f * s : 0.0f);
         if (presets) w += 3.0f * (buttonH + 2.0f * s) + 10.0f * s;
@@ -3005,7 +3005,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
         mods.push_back({ICON_LC_BRUSH, "brush", brush});
         std::string name = doc_.path.empty() ? std::string(tr("Untitled"))
                                              : fileNameUtf8(doc_.path);
-        if (doc_.dirty()) name += " *";
+        if (unsaved()) name += " *";
         mods.push_back({ICON_LC_FILE, "file", name});
         size_t tris = 0;
         for (int i = 0; i < doc_.partCount(); ++i) tris += doc_.partMesh(i).triangleCount();
@@ -3207,7 +3207,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
 
     if (saveShown) {
         const float y = o.y + (h - buttonH) * 0.5f;
-        const bool dirty = doc_.dirty();
+        const bool dirty = unsaved();
         ImGuiStorage* store = ImGui::GetStateStorage();
         const ImGuiID longId = ImGui::GetID("##save.longpress");
         ImGui::SetCursorScreenPos(ImVec2(saveX, y));
