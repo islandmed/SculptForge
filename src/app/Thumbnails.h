@@ -75,8 +75,7 @@ public:
     size_t builtinLooksRequested() const { return builtinLooks_.size(); } // (of those, the built-in brushes' own)
     int regenerated() const { return regenerated_; }
     bool busy() const;                     // work queued or running (UI tests: wait_idle)
-    void waitForWorkers() const;           // until no thread of ours runs; nothing new starts before the next pump()
-    size_t runningThreads() const;         // (UI tests)
+    size_t runningThreads() const;         // (UI tests) threads of ours still working; none starts before the next pump()
     void clear();                          // frees every texture (needs the GL context)
 
 private:

@@ -6200,7 +6200,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 fail(line, "env " + name + ": not set, background work is still running after 120 s");
                 return true;
             }
-            app_.thumbs_.waitForWorkers();
+            for (const Uint64 from = SDL_GetTicks(); app_.thumbs_.runningThreads() > 0; SDL_Delay(2))
+                if (SDL_GetTicks() - from > 120000) {
+                    fail(line, "env " + name + ": not set, a thumbnail thread is still running after 120 s");
+                    return true;
+                }
             const std::string value = expandLibrary(text);
 #if defined(_WIN32)
             _putenv_s(name.c_str(), value.c_str());
