@@ -123,7 +123,7 @@ public:
     void apply(Mesh& mesh, const MeshTransform& t);
     // A per-vertex edit instead of a transform (the gizmo's Ctrl+drag Scale clips flat, Ctrl+Shift+drag inflates): every
     // moving vertex goes from where it was at begin (p, normal n) toward to(p, n) by its weight, in the mesh's space. The
-    // symmetry sides are not used (the edit is the same everywhere); finish() makes the same undo step. Don't mix it with
+    // symmetry sides are used only after stopAtPlanes (else the edit is the same everywhere); finish() makes the same undo step. Don't mix it with
     // apply() in one session. `to` runs on several threads at once: no side effects.
     void applyDisplace(Mesh& mesh, const std::function<glm::vec3(const glm::vec3& p, const glm::vec3& n)>& to);
     void restore(Mesh& mesh); // back to the originals (the session stays open)
@@ -182,6 +182,7 @@ private:
     Symmetry mirror_{false, false, false}; // as asked for in begin
     MeshTransform last_;                   // the last transform applied
     glm::vec3 held(const glm::vec3& from, const glm::vec3& p, size_t i) const; // stopAtPlanes
+    glm::vec3 sided(size_t i, const std::function<glm::vec3(const glm::vec3&, const glm::vec3&)>& to) const;
 
 public:
     static constexpr int kLevels = 4096;

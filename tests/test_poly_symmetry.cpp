@@ -781,6 +781,38 @@ TEST(poly_symmetry_gizmo_inflate_stops_at_the_middle) {
     CHECK(stopped > 0);
 }
 
+// Flatten (a clip plane, am . p > dm lands on it) is mirrored: both halves alike, the middle stays on the middle.
+TEST(poly_symmetry_gizmo_flatten_is_mirrored) {
+    // Two faces across the middle, then one side only (its mirror points follow, as the gizmo weighs them).
+    const float spans[][2] = {{-0.6f, 0.6f}, {0.2f, 2.0f}};
+    // Short of the middle, past it (they stop on it), and from the far end (Ctrl+Alt).
+    const std::pair<glm::vec3, float> planes[] = {{{1, 0, 0}, 0.3f}, {{1, 0, 0}, -0.25f}, {{-1, 0, 0}, -0.3f}};
+    const Symmetry sym{true, false, false};
+    for (const auto& span : spans)
+        for (const auto& [am, dm] : planes) {
+            Document doc;
+            doc.setMesh(makeCube(4));
+            selectFaces(doc, [&](const glm::vec3& p) { return p.x > span[0] && p.x < span[1] && p.y > 0.9f; });
+            const Mesh before = doc.mesh;
+            std::vector<float> weights =
+                mirrorPolyWeights(doc.mesh, doc.polySelection.weights(doc.mesh), PolyMirrorIndex(doc.mesh, sym), nullptr);
+            TransformSession s;
+            CHECK(s.begin(doc.mesh, std::move(weights), sym, glm::vec3(span[0] < 0.0f ? 0.0f : 0.5f, 1, 0), -1));
+            s.stopAtPlanes();
+            s.towards({1, 0, 0}); // the ball that is dragged
+            s.applyDisplace(doc.mesh, [&](const glm::vec3& p, const glm::vec3&) {
+                const float over = glm::dot(am, p) - dm;
+                return over > 0.0f ? p - am * over : p;
+            });
+            CHECK(doc.mesh.positions != before.positions);
+            CHECK(symmetricPointsInX(doc.mesh));
+            for (uint32_t v = 0; v < before.vertexCount(); ++v) {
+                const float x0 = before.positions[v].x, x1 = doc.mesh.positions[v].x;
+                CHECK(x0 > 0.0f ? x1 >= 0.0f : x0 < 0.0f ? x1 <= 0.0f : x1 == 0.0f);
+            }
+        }
+}
+
 // Edge Extrude's live preview has lines to draw: the strip it would add.
 TEST(poly_preview_draws_an_edge_extrude) {
     Document doc;
