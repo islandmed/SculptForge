@@ -1130,10 +1130,11 @@ void registerPartCommands(CommandRegistry& reg) {
                  if (a.contains("name")) name = argString(a, "name");
                  const size_t tris = m.triangleCount();
                  const uint32_t was = doc.activePartInfo().id;
+                 const bool solo = doc.soloOn();
                  const int i = doc.addPart(std::move(m), name);
                  doc.parts[size_t(i)].glass = glass;
                  doc.parts[size_t(i)].litsphere = litsphere;
-                 doc.recordPartAdded(i, was); // (an undo step: undo takes the Part away and makes the one before active again)
+                 doc.recordPartAdded(i, was, "Append Part", solo); // (an undo step: undo takes the Part away and makes the one before active again)
                  if (spec) setPrimitiveSpec(*doc.parts[size_t(i)].data, *spec, doc.partUndo(i).revision());
                  return {true, "Appended Part " + doc.parts[size_t(i)].name + " (" + countText(tris) + ")"};
              }});
@@ -1241,6 +1242,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  const uint32_t returnTo = doc.activePartInfo().id;
                  int added = -1;
                  std::vector<uint32_t> made;
+                 const bool solo = doc.soloOn();
                  for (uint32_t id : ids) {
                      const int i = doc.partIndex(id);
                      added = duplicateOnePart(doc, i, newFolder ? end : i + 1, newFolder);
@@ -1254,6 +1256,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  made.pop_back();
                  step->copies = std::move(made);
                  step->folderId = newFolder;
+                 if (solo) doc.soloFollowsNew(*step);
                  UndoRecord rec;
                  rec.label = newFolder ? "Duplicate Folder" : ids.size() == 1 ? "Duplicate Part" : "Duplicate Parts";
                  rec.part = std::move(step);

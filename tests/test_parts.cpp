@@ -147,6 +147,36 @@ TEST(part_eye_solo_by_index_and_run_set) {
 }
 
 // Solo stays on while Parts are picked: the Part picked becomes the solo one; leaving Solo restores what was shown before it.
+TEST(part_solo_follows_a_part_added) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    auto shown = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.visible ? '1' : '0';
+        return s;
+    };
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(shown() == "10");
+    // Duplicate: the copy is the solo one; one undo and the Part before it is, redo the copy again.
+    CHECK(reg.execute(doc, "part_duplicate").ok);
+    CHECK(doc.soloOn() && shown() == "010");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.soloOn() && shown() == "10");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.soloOn() && shown() == "010");
+    // Append, the same; Exit Solo shows what was shown before, and the new ones.
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    CHECK(doc.soloOn());
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(shown() == "1111");
+    // Without Solo nothing is hidden.
+    CHECK(reg.execute(doc, "part_duplicate").ok);
+    CHECK(shown() == "11111");
+}
+
 TEST(part_solo_follows_the_part_picked) {
     Document doc;
     CommandRegistry reg;

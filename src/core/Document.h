@@ -370,7 +370,7 @@ struct Document {
     void renamePart(int i, const std::string& name, const std::string& label = "Rename Part");
     // Records that Part `at` was just added (addPart), as one undo step in the active Part's history: undo takes it away,
     // redo brings it back. `returnTo`: the Part that was active before, made active again by undo when the new one is.
-    void recordPartAdded(int at, uint32_t returnTo, const std::string& label = "Append Part");
+    void recordPartAdded(int at, uint32_t returnTo, const std::string& label = "Append Part", bool solo = false);
     // Moves Part `i` one place up (-1) or down (+1) in the list.
     void movePart(int i, int direction);
     // Drag-reorder: Part `i` goes just above (or below) Part `target` and joins its folder (or none), one undo step.
@@ -383,6 +383,9 @@ struct Document {
     // Solo is on: two or more Parts and only the active one is shown (the Solo button, the chip over the canvas and
     // part_select, which hands the solo to the Part picked next, read this).
     bool soloOn() const;
+    // Solo stays on when a Part is added: every Part but the active (new) one goes out, kept in the add's own undo step
+    // (`step.vis`), so one undo brings back the Part before it as it was.
+    void soloFollowsNew(PartStep& step);
     // Undoes or redoes a PartStep: takes the Part out of the list into the step, or puts it back. False
     // when there was nothing to do (the Part was deleted since, or it's the active or the last one).
     bool applyPartStep(PartStep& step);

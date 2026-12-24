@@ -200,7 +200,16 @@ void Document::renamePart(int i, const std::string& name, const std::string& lab
     modified = true;
 }
 
-void Document::recordPartAdded(int at, uint32_t returnTo, const std::string& label) {
+void Document::soloFollowsNew(PartStep& step) {
+    for (int k = 0; k < partCount(); ++k) {
+        Part& s = parts[size_t(k)];
+        if (k == activePart || !s.visible) continue;
+        step.vis.emplace_back(s.id, true, s.shownBeforeSolo);
+        s.visible = false;
+    }
+}
+
+void Document::recordPartAdded(int at, uint32_t returnTo, const std::string& label, bool solo) {
     if (at < 0 || at >= partCount()) return;
     UndoRecord r;
     r.label = label;
@@ -208,6 +217,7 @@ void Document::recordPartAdded(int at, uint32_t returnTo, const std::string& lab
     r.part->id = parts[size_t(at)].id;
     r.part->at = at;
     r.part->returnTo = returnTo;
+    if (solo) soloFollowsNew(*r.part);
     undo.push(std::move(r));
     modified = true;
 }
@@ -329,6 +339,11 @@ bool Document::applyPartStep(PartStep& step) {
         modified = true;
         return true;
     }
+    for (auto& [id, visible, before] : step.vis) // an add made during Solo (soloFollowsNew): the others go back, or out again
+        if (const int k = partIndex(id); k >= 0) {
+            std::swap(parts[size_t(k)].visible, visible);
+            std::swap(parts[size_t(k)].shownBeforeSolo, before);
+        }
     auto showHid = [&](bool show) {
         for (uint32_t id : step.hid)
             if (const int k = partIndex(id); k >= 0) parts[size_t(k)].visible = show;
