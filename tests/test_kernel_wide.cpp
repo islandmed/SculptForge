@@ -84,21 +84,23 @@ TEST(kernel_four_at_once_invariant_the_bits_of_one_by_one) {
 
 // The same for a group of waiting dabs solved in one pass (Fast Big Brushes): every vertex goes through all the group's dabs,
 // four vertices at once or one by one, to the same bits. 17 dabs in groups of 8: the first alone, two full groups.
-TEST(kernel_four_at_once_in_a_group_invariant_the_bits_of_one_by_one) {
+// (A test a brush: both in one took 18 s of the 20 a test may take.)
+static void groupsHaveTheBitsOfOneByOne(BrushType type) {
     const Mesh head = makeBenchHead(3'000'000);
-    for (BrushType type : {BrushType::Standard, BrushType::Clay})
-        for (bool invert : {false, true}) {
-            size_t tookOne = 0, tookFour = 0;
-            const Mesh one = wideStroke(head, type, 0.8f, invert, false, 17, tookOne, 8);
-            const Mesh four = wideStroke(head, type, 0.8f, invert, true, 17, tookFour, 8);
-            const size_t diff = differing(one, four);
-            std::printf("  %-9s%s in groups of 8: %zu vertices differ in a bit (%zu taken four at once, %zu with the loop off)\n", brushName(type),
-                        invert ? " inverted" : "", diff, tookFour, tookOne);
-            CHECK(diff == 0);
-            CHECK(tookFour > 2 * Sculptor::kAdaptiveMinVertices);
-            CHECK(tookOne == 0);
-        }
+    for (bool invert : {false, true}) {
+        size_t tookOne = 0, tookFour = 0;
+        const Mesh one = wideStroke(head, type, 0.8f, invert, false, 17, tookOne, 8);
+        const Mesh four = wideStroke(head, type, 0.8f, invert, true, 17, tookFour, 8);
+        const size_t diff = differing(one, four);
+        std::printf("  %-9s%s in groups of 8: %zu vertices differ in a bit (%zu taken four at once, %zu with the loop off)\n", brushName(type),
+                    invert ? " inverted" : "", diff, tookFour, tookOne);
+        CHECK(diff == 0);
+        CHECK(tookFour > 2 * Sculptor::kAdaptiveMinVertices);
+        CHECK(tookOne == 0);
+    }
 }
+TEST(kernel_four_at_once_in_a_group_invariant_the_bits_of_one_by_one_standard) { groupsHaveTheBitsOfOneByOne(BrushType::Standard); }
+TEST(kernel_four_at_once_in_a_group_invariant_the_bits_of_one_by_one_clay) { groupsHaveTheBitsOfOneByOne(BrushType::Clay); }
 
 // The kernel itself on the cases a mesh rarely holds: a vertex at the dab's centre, exactly on its rim, just inside and outside,
 // normals along each axis (the tangent pair's two cases) and of zero length, mixed in one group of four.
