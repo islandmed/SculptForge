@@ -1609,13 +1609,16 @@ void Sculptor::finishLayer(Mesh& mesh, BVH& bvh) {
     std::vector<Both> all;
     if (layerDir2_.size() != mesh.vertexCount()) layerDir2_.resize(mesh.vertexCount(), glm::vec3(0.0f));
     if (layerSlot_.size() != mesh.vertexCount()) layerSlot_.assign(mesh.vertexCount(), ~0u);
-    for (size_t c = 0; c < layerCopies_.size(); ++c)
-        for (size_t i = 0; i < layerCopies_[c].verts.size(); ++i) {
-            const uint32_t v = layerCopies_[c].verts[i];
+    glm::vec3 given[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // (this dab's direction of each copy)
+    for (const LayerCopy& c : layerCopies_) {
+        given[c.copy] = c.dir;
+        for (size_t i = 0; i < c.verts.size(); ++i) {
+            const uint32_t v = c.verts[i];
             if (layerSlot_[v] == ~0u) layerSlot_[v] = uint32_t(all.size()), all.push_back({v});
             Both& b = all[layerSlot_[v]];
-            b.h[c] = layerCopies_[c].height[i], b.has |= uint8_t(1u << c);
+            b.h[c.copy] = c.height[i], b.has |= uint8_t(1u << c.copy);
         }
+    }
     if (all.empty()) return;
     verts_.resize(all.size());
     scratch_.assign(all.size(), glm::vec3(0.0f));
@@ -1634,7 +1637,7 @@ void Sculptor::finishLayer(Mesh& mesh, BVH& bvh) {
                 *own[0] = *own[1] = glm::vec3(0.0f);
             }
             for (int c = 0; c < 2; ++c)
-                if ((b.has & (1 << c)) && *own[c] == glm::vec3(0.0f)) *own[c] = layerCopies_[size_t(c)].dir;
+                if ((b.has & (1 << c)) && *own[c] == glm::vec3(0.0f)) *own[c] = given[c];
             if (!(most > std::abs(layerDone_[v]))) continue;
             glm::vec3 dir = *own[hi];
             if (b.has == 3 && b.h[1 - hi] != 0.0f)
@@ -1649,8 +1652,8 @@ void Sculptor::finishLayer(Mesh& mesh, BVH& bvh) {
     layerLeaves_.erase(std::unique(layerLeaves_.begin(), layerLeaves_.end()), layerLeaves_.end());
     bvh.refitLeaves(mesh, layerLeaves_);
     timings.bvhMs += lapMs(clock);
-    ++timings.dabs;
-    timings.vertices += verts_.size();
+    timings.dabs += layerCopies_.size(); // (one a copy, as every brush counts them)
+    for (const LayerCopy& c : layerCopies_) timings.vertices += c.verts.size();
     dabVerts_.insert(dabVerts_.end(), verts_.begin(), verts_.end());
     dabLeaves_.insert(dabLeaves_.end(), layerLeaves_.begin(), layerLeaves_.end());
 }
@@ -2252,7 +2255,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     scratch_.resize(verts_.size());
     float* layerAsks = nullptr; // (this copy's heights, by the index in verts_: finishLayer moves the vertices)
     if (layerWaits_) {
-        layerCopies_.push_back({verts_, std::vector<float>(verts_.size(), 0.0f), areaNormal});
+        layerCopies_.push_back({int(dabCopy_), verts_, std::vector<float>(verts_.size(), 0.0f), areaNormal});
         layerAsks = layerCopies_.back().height.data();
     }
     // Each vertex's offset depends only on the positions before the dab (and, for Layer, on its own state). The

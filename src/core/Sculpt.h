@@ -955,6 +955,7 @@ private:
     // other's began: teeth and a stepped line on one half of the stroke only.
     std::vector<glm::vec3> layerDir2_;
     struct LayerCopy {
+        int copy = 0; // (0: the pen's own, 1: its mirror image. One that reaches nothing has no entry)
         std::vector<uint32_t> verts;
         std::vector<float> height; // (signed: what this dab asks for)
         glm::vec3 dir{0.0f};
