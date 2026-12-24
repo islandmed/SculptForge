@@ -16,7 +16,7 @@ import os
 import sys
 
 MAX_TESTS = 400
-MAX_LEN = 400
+MAX_LEN = 2000  # a sanity bound only (the regex is a program argument, never seen by a shell); the guide tier's own list must fit
 SHOT_SIZES = ("1440x900", "2880x1800")  # what a READY's pictures need
 MAX_SIZED = 30  # size runs a test job makes, one after the other ...
 SIZED_S = 12 * 60  # ... in this many seconds together: GitHub stops the job at 35 min, and a stopped job leaves no result at all
@@ -149,6 +149,10 @@ def sized(k, shards, build, path):
 
 def self_test():
     assert parse("^a_.*\n") == ("^a_.*", "") and parse("a\nb\nshots\n") == ("a", "b")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import t0_notes
+    rx = t0_notes.guide_regex()  # (t0-ci.sh writes it into .t0-filter for the guide tier; at 400 characters no guide run could start)
+    assert parse(rx + "\n\n") == (rx, ""), "the guide tier's own regex must pass"
     for bad in ("", "  \n", "a" * (MAX_LEN + 1), "a\x00b", "a\x1bb", "ok\n" + "b" * (MAX_LEN + 1), "a\nb\nshot"):
         try:
             parse(bad)

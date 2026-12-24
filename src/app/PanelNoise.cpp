@@ -128,8 +128,8 @@ void App::updateNoisePreview() {
     const auto t0 = std::chrono::steady_clock::now();
     std::shared_ptr<const BrushAlpha> alpha;
     if (nz.target.type == NoiseType::Alpha && nz.shownSettings.alpha == nz.target.alpha && !nz.fresh) alpha = nz.alpha;
-    const NoiseField f(nz.target, m.bounds(), alpha, false);
-    if (!f.ok()) {
+    NoiseField f(nz.target, m.bounds(), alpha, false);
+    if (!f.bindMesh(m)) {
         nz.note = f.error;
         nz.shownSettings = nz.target;
         return;
@@ -250,8 +250,12 @@ void App::drawNoiseWindow() {
             ImGui::Separator();
             static char filter[64] = "";
             if (ImGui::IsWindowAppearing()) filter[0] = 0; // (each opening starts with the whole list)
+            // Typing goes to the search, not to the shortcuts (not on touch: it would raise the screen keyboard).
+            if (ImGui::IsWindowAppearing() && !touchLayout()) ImGui::SetKeyboardFocusHere();
             ImGui::SetNextItemWidth(-1);
             ImGui::InputTextWithHint("##noise_alpha_filter", tr(ICON_LC_SEARCH "  Filter alphas"), filter, sizeof filter);
+            // One Esc still closes the list: the focused search box would otherwise take the first one for itself.
+            if (ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
             const std::string f = lowerAscii(filter);
             const auto item = [&](const char* name) {
                 if (ImGui::Selectable((std::string(name) + "##noise_alpha_" + name).c_str(), st.alpha == name))
@@ -319,8 +323,23 @@ void App::drawNoiseWindow() {
     st.seed = uint32_t(seed);
     changed |= slid();
     ui::HelpText("Seed", nullptr, "Another seed gives another pattern with the same settings.", kNoisePath);
+    const bool uvMode = st.type == NoiseType::Alpha && st.throughUvs;
+    ImGui::BeginDisabled(uvMode);
     changed |= ui::Checkbox(tr("Symmetric##noise_symmetric"), &st.symmetric);
+    ImGui::EndDisabled();
     ui::HelpText("Symmetric", nullptr, "The same noise on both sides of X = 0, for a symmetric model.", kNoisePath);
+    if (st.type == NoiseType::Alpha) {
+        // (off and greyed without UVs; a preset that has it on can still be turned off)
+        const bool hasUvs = doc_.mesh.hasUvs();
+        ImGui::SameLine(half + ImGui::GetStyle().ItemSpacing.x + ImGui::GetStyle().WindowPadding.x);
+        ImGui::BeginDisabled(!hasUvs && !st.throughUvs);
+        changed |= ui::Checkbox(tr("Through UVs##noise_uvs"), &st.throughUvs);
+        ImGui::EndDisabled();
+        ui::HelpText("Through UVs", nullptr,
+                     "Tiles the alpha along the Part's UVs instead of from three sides, and joins the island borders "
+                     "so no seam shows. Needs UVs (Tool > UV > Unwrap).",
+                     kNoisePath);
+    }
 
     // The curve: the noise's value (left to right) to the height it gives (bottom to top; the middle line is no change).
     ImGui::TextDisabled("%s", tr("Curve"));

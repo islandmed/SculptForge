@@ -44,6 +44,13 @@ click "Paint Layers/##addeffect"
 click "Blur##kind"
 expect_status "blur"
 
+# A Pattern effect: an alpha along the UVs, set from the panel.
+run fill_layer action=add kind=pattern alpha=Scales scale=0.4 color=0.95,0.9,0.75 name=Hide
+expect_status "pattern"
+wait 0.3
+shot fill-pattern
+run undo
+
 # Live: sculpt a new crease; only the nearby tiles are baked again and the fill layers follow.
 remember mesh_maps_revision before
 key escape
