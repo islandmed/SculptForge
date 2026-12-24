@@ -20,6 +20,7 @@ const char* commandTitle(const std::string& name) {
     if (name == "subdivide") return "Subdivide";
     if (name == "subdiv_divide") return "Add Level";
     if (name == "micro_divide") return "Add Micro";
+    if (name == "part_transfer_shape") return "Transfer Shape";
     return "This step";
 }
 

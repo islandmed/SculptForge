@@ -11,6 +11,7 @@
 #include "GeomInvariants.h"
 
 #include "core/Commands.h"
+#include "core/Document.h"
 #include "core/Primitives.h"
 #include "core/ShapeTransfer.h"
 
@@ -321,6 +322,28 @@ TEST(shape_transfer_a_flat_scaled_copy_keeps_auto_scale) {
     float worst = 0.0f;
     for (uint32_t v = 0; v < target.vertexCount(); ++v) worst = std::max(worst, glm::distance(r.out[v], target.positions[v]));
     CHECK(worst < 0.1f * geom::meanEdge(target));
+}
+
+TEST(shape_transfer_a_layer_weight_changed_while_solving_is_not_overwritten) {
+    Document doc;
+    doc.mesh = makeIcosphere(4);
+    maskOutsideCap(doc.mesh, glm::vec3(0.0f, 1.0f, 0.0f), 1.0f);
+    doc.mesh.addLayer("Shape");
+    for (size_t v = 0; v < doc.mesh.vertexCount(); ++v) doc.mesh.layers[0].delta[v] = 0.1f * doc.mesh.base[v];
+    doc.mesh.setLayerWeight(0, 0.0f);
+    Mesh source = doc.mesh;
+    for (glm::vec3& p : source.positions) p.y *= 1.5f;
+    ShapeTransferInput in;
+    std::string error;
+    CHECK(buildShapeTransferInput(doc.mesh, source, in, error));
+    std::vector<glm::vec3> out;
+    ShapeTransferStats stats;
+    CHECK(solveShapeTransfer(in, {}, out, stats, error));
+    doc.mesh.setLayerWeight(0, 1.0f); // the slider, while the solve ran: no undo step
+    const std::vector<glm::vec3> now = doc.mesh.positions;
+    const CommandResult r = commitShapeTransfer(doc, in.target, out, stats, "Source");
+    CHECK(!r.ok && r.message.find("changed") != std::string::npos);
+    CHECK(doc.mesh.positions == now);
 }
 
 TEST(shape_transfer_hidden_faces_stay_and_a_source_must_be_the_same_mesh) {

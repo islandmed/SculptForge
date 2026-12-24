@@ -14,6 +14,7 @@
 #include "app/I18n.h"
 #include "app/Palettes.h"
 #include "app/Ui.h"
+#include <new>
 #include <IconsLucide.h>
 #include "core/CutterPresets.h"
 #include "core/Deform.h"
@@ -1398,42 +1399,55 @@ CommandResult App::startShapeTransferCommand(const Args& args) {
     if (si < 0) return {false, "Transfer Shape: " + error};
     if (const std::string why = shapeTransferMismatch(doc_.mesh, doc_.partMesh(si)); !why.empty())
         return {false, "Transfer Shape: " + why};
-    doc_.syncBvh();
-    auto input = std::make_shared<ShapeTransferInput>();
-    if (!buildShapeTransferInput(doc_.mesh, doc_.partMesh(si), *input, error)) return {false, "Transfer Shape: " + error};
-    commandResult_.reset();
-    auto job = std::make_unique<ShapeTransferJob>();
-    job->progress = std::make_shared<std::atomic<float>>(0.0f);
-    job->cancel = std::make_shared<std::atomic<bool>>(false);
-    job->result = std::make_shared<std::vector<glm::vec3>>();
-    job->stats = std::make_shared<ShapeTransferStats>();
-    job->error = std::make_shared<std::string>();
-    job->part = doc_.activePartInfo().id;
-    job->revision = doc_.undo.revision();
-    job->vertices = doc_.mesh.vertexCount();
-    job->source = doc_.parts[size_t(si)].name;
-    job->start = std::chrono::steady_clock::now();
-    std::promise<bool> promise;
-    job->done = promise.get_future();
-    ShapeTransferOptions options;
-    options.autoScale = argBool(args, "auto_scale", uiPrefs_.transferAutoScale);
-    // A detached thread on its own input (as Make Boolean Mesh): Cancel lets the job go at once and the thread stops at its
-    // next step; it owns what it reads and writes.
-    std::thread([promise = std::move(promise), input, options, progress = job->progress, cancel = job->cancel, result = job->result,
-                 stats = job->stats, error = job->error]() mutable {
-        ShapeTransferOptions o = options;
-        o.progress = progress.get();
-        o.cancel = cancel.get();
-        std::vector<glm::vec3> out;
-        ShapeTransferStats st;
-        const bool ok = solveShapeTransfer(*input, o, out, st, *error);
-        if (ok) *result = std::move(out);
-        *stats = st;
-        promise.set_value(ok);
-    }).detach();
-    shapeTransfer_ = std::move(job);
-    status_ = "Transfer Shape: solving " + std::to_string(input->freeVerts.size()) + " vertices in the background...";
-    return {true, status_};
+    try {
+        doc_.syncBvh();
+        auto input = std::make_shared<ShapeTransferInput>();
+        if (!buildShapeTransferInput(doc_.mesh, doc_.partMesh(si), *input, error)) return {false, "Transfer Shape: " + error};
+        commandResult_.reset();
+        auto job = std::make_unique<ShapeTransferJob>();
+        job->progress = std::make_shared<std::atomic<float>>(0.0f);
+        job->cancel = std::make_shared<std::atomic<bool>>(false);
+        job->result = std::make_shared<std::vector<glm::vec3>>();
+        job->stats = std::make_shared<ShapeTransferStats>();
+        job->error = std::make_shared<std::string>();
+        job->part = doc_.activePartInfo().id;
+        job->revision = doc_.undo.revision();
+        job->input = input;
+        job->source = doc_.parts[size_t(si)].name;
+        job->start = std::chrono::steady_clock::now();
+        std::promise<bool> promise;
+        job->done = promise.get_future();
+        ShapeTransferOptions options;
+        options.autoScale = argBool(args, "auto_scale", uiPrefs_.transferAutoScale);
+        // A detached thread on its own input (as Make Boolean Mesh): Cancel lets the job go at once and the thread stops at its
+        // next step; it owns what it reads and writes.
+        std::thread([promise = std::move(promise), input, options, progress = job->progress, cancel = job->cancel, result = job->result,
+                     stats = job->stats, error = job->error]() mutable {
+            ShapeTransferOptions o = options;
+            o.progress = progress.get();
+            o.cancel = cancel.get();
+            bool ok = false;
+            try { // (a bad_alloc in here is the job's error, never the end of the app and its unsaved scene)
+                std::vector<glm::vec3> out;
+                ShapeTransferStats st;
+                ok = solveShapeTransfer(*input, o, out, st, *error);
+                if (ok) *result = std::move(out);
+                *stats = st;
+            } catch (const std::bad_alloc&) {
+                *error = "Not enough memory; the Part is unchanged";
+            } catch (const std::exception& e) {
+                *error = std::string(e.what()) + "; the Part is unchanged";
+            }
+            promise.set_value(ok);
+        }).detach();
+        shapeTransfer_ = std::move(job);
+        status_ = "Transfer Shape: solving " + std::to_string(input->freeVerts.size()) + " vertices in the background...";
+        return {true, status_};
+    } catch (const std::bad_alloc&) { // not even the input fits: nothing started
+        return {false, "Transfer Shape: Not enough memory; the Part is unchanged"};
+    } catch (const std::exception& e) {
+        return {false, std::string("Transfer Shape: ") + e.what() + "; the Part is unchanged"};
+    }
 }
 
 const std::string& App::transferMismatch(int i) {
@@ -1478,7 +1492,7 @@ void App::pollShapeTransfer() {
         return;
     }
     // The Part must still be what it began with: any edit meanwhile makes the result stale, and the Part stays as it is.
-    if (doc_.activePartInfo().id != job->part || doc_.undo.revision() != job->revision || doc_.mesh.vertexCount() != job->vertices) {
+    if (doc_.activePartInfo().id != job->part || doc_.undo.revision() != job->revision) {
         finish(false, "Transfer Shape skipped: the Part changed while it was solving");
         return;
     }
@@ -1489,7 +1503,7 @@ void App::pollShapeTransfer() {
                              " ms (with input)";
     SDL_Log("%s", perf.c_str());
     perftrace::line(perf);
-    const CommandResult r = commitShapeTransfer(doc_, *job->result, st, job->source);
+    const CommandResult r = commitShapeTransfer(doc_, job->input->target, *job->result, st, job->source);
     finish(r.ok, r.message);
     clearLods();
     playingLayer_ = -1;

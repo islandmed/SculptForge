@@ -3355,9 +3355,9 @@ private:
         std::shared_ptr<std::vector<glm::vec3>> result;
         std::shared_ptr<ShapeTransferStats> stats;
         std::shared_ptr<std::string> error;
+        std::shared_ptr<const ShapeTransferInput> input; // what the solve began with
         uint32_t part = 0;        // the target Part (id)
         uint64_t revision = 0;    // its undo revision when it began
-        size_t vertices = 0;      // it must still have this many
         std::string source;       // the source Part's name
         std::chrono::steady_clock::time_point start;
     };

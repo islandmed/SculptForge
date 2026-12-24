@@ -69,7 +69,7 @@ bool solveShapeTransfer(const ShapeTransferInput& in, const ShapeTransferOptions
 int shapeTransferSource(const Document& doc, const Args& a, std::string& error);
 
 // Puts the solved positions on the active Part as one undo step (through the Sculptor, so layers follow); the command's result text.
-CommandResult commitShapeTransfer(Document& doc, const std::vector<glm::vec3>& positions, const ShapeTransferStats& stats,
+CommandResult commitShapeTransfer(Document& doc, const std::vector<glm::vec3>& began, const std::vector<glm::vec3>& positions, const ShapeTransferStats& stats,
                                   const std::string& sourceName);
 
 // Registers "part_transfer_shape".

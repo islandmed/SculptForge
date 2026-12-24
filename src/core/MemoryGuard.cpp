@@ -473,6 +473,8 @@ size_t commandMemoryNeed(const Mesh& mesh, const std::string& name, const Args& 
         const double projected = quads > 0.0 ? quads * 8.0 + (nt - 2.0 * quads) * 6.0 : nt * 4.0;
         return bytes(projected * double(kDivideBytesPerTriangle));
     }
+    // Transfer Shape, nothing masked (the most it solves): its input and the solver's vectors, by the vertex.
+    if (name == "part_transfer_shape") return bytes(double(mesh.vertexCount()) * 370.0);
     if (name == "micro_divide") return bytes(nt * std::pow(4.0, microDivideLevel(mesh, args)) * kMicroBytesPerTriangle);
     return 0;
 }

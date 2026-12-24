@@ -423,11 +423,16 @@ int shapeTransferSource(const Document& doc, const Args& a, std::string& error) 
     return i;
 }
 
-CommandResult commitShapeTransfer(Document& doc, const std::vector<glm::vec3>& positions, const ShapeTransferStats& stats,
+CommandResult commitShapeTransfer(Document& doc, const std::vector<glm::vec3>& began, const std::vector<glm::vec3>& positions,
+                                  const ShapeTransferStats& stats,
                                   const std::string& sourceName) {
     const std::string label = "Transfer Shape";
     if (stats.moved == 0) return {true, label + ": the unmasked area already has the shape of " + sourceName + ", nothing changed"};
     std::string error;
+    // The result is positions for the Part as the solve began with it. A layer weight or a playing layer moves vertices
+    // without an undo step, and committing over that would put every one back, the masked surface too.
+    if (doc.mesh.positions != began) return {false, label + " skipped: the Part changed while it was solving"};
+    if (!canDeformActivePart(doc, label, error)) return {false, error};
     const size_t moved = commitDeformedPositions(doc, positions, label, true, error);
     if (moved == 0) return {false, error};
     char took[96];
@@ -468,7 +473,7 @@ void registerShapeTransferCommands(CommandRegistry& reg) {
                  std::vector<glm::vec3> positions;
                  ShapeTransferStats stats;
                  if (!solveShapeTransfer(in, o, positions, stats, error)) return {false, "Transfer Shape: " + error};
-                 return commitShapeTransfer(doc, positions, stats, doc.parts[size_t(si)].name);
+                 return commitShapeTransfer(doc, in.target, positions, stats, doc.parts[size_t(si)].name);
              }});
 }
 
