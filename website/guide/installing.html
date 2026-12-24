@@ -156,6 +156,8 @@ flatpak run org.sculptforge.SculptForge</code></pre><button class="copy" type="b
 <p>To build the Flatpak yourself from the source, install <code>flatpak</code> and <code>flatpak-builder</code> and run <code>packaging/flatpak/build.sh</code>; it writes <code>SculptForge-&lt;version&gt;-&lt;arch&gt;.flatpak</code>.</p>
 <h2 id="windows">Windows<a class="anchor" href="#windows" aria-label="Link to this section">#</a></h2>
 <p>Windows is where most SculptForge artists work. The notes below cover the first start, pen tablets and screen scaling.</p>
+<h3 id="installer-choices">Installer choices<a class="anchor" href="#installer-choices" aria-label="Link to this section">#</a></h3>
+<p>From version 0.16.24 on, the installer has one page with two boxes, both ticked: <strong>Check for updates once a day</strong> and <strong><a href="discord.html">Show SculptForge on Discord</a></strong> (for a new installation; a saved setting is kept). Earlier installers have the update box only. A silent install (<code>/S</code>, as winget does) shows no page and leaves update checks on. From 0.16.24 on, it leaves Discord off; to turn it on, add <code>/DISCORD=1</code> (before <code>/D=</code>, if you give an install folder). Scoop and the portable zip have no installer, so Discord starts off.</p>
 <h3 id="smartscreen">SmartScreen<a class="anchor" href="#smartscreen" aria-label="Link to this section">#</a></h3>
 <p>The builds are not code-signed yet, so the first start may show &quot;Windows protected your PC&quot;.</p>
 <ol>

@@ -1,0 +1,76 @@
+# Opening a list with a search box (alphas, materials) puts the keyboard in its search box: typing searches instead of running shortcuts, and one Esc
+# still closes the list. The palette bar's Alpha and Material lists, the alpha and material pickers, and the Noise window's list. 1440 and 2880.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+
+# The palette bar's drop-down: no click on the box before typing.
+click "Alpha##palette.alpha"
+wait 0.3
+type_here goose
+expect "Goosebumps##alpha0"
+expect_not "Hex Tiles##alpha0"
+expect_value masked == 0
+wait_idle 120
+shot dropdown
+key escape
+wait 0.3
+expect_not "##alphafilter"
+
+# The picker (the Alpha tile on the shelf, or its action): the same.
+run ui_look look=classic layout=sculptforge
+action ui.picker.alpha
+wait 0.3
+# (the box still holds the last search; opening selects it, so typing replaces it)
+type_here scales
+expect "Dragon Scales##alpha0"
+expect_not "Goosebumps##alpha0"
+expect_value masked == 0
+wait_idle 120
+shot picker
+key escape
+wait 0.3
+expect_not "##alphafilter"
+
+# The palette bar's Material list and the material picker: the same.
+run ui_look look=classic layout=classic
+click "Material##palette.material"
+wait 0.3
+expect "Material/Gold"
+type_here chrome
+wait 0.2
+expect_not "Material/Gold"
+expect_value masked == 0
+shot materials
+key escape
+wait 0.3
+expect_not "##matfilter"
+run ui_look look=classic layout=sculptforge
+action ui.picker.material
+wait 0.3
+expect "Materials/Gold"
+type_here chrome
+wait 0.2
+expect_not "Materials/Gold"
+expect_value masked == 0
+shot material-picker
+key escape
+wait 0.3
+expect_not "##matfilter"
+
+# Tool > Reshape > Noise, type Alpha: its list searches as you type.
+run ui_look look=classic layout=classic
+click "Tool##palette.tool"
+click "Reshape##tool.deformation"
+click "Noise/Make Noise...##noise_open"
+click "Noise/##noise_type"
+click "Noise/Alpha##noise_type_Alpha"
+click "Noise/##noise_alpha"
+wait 0.3
+type_here goose
+expect "Goosebumps##noise_alpha_Goosebumps"
+expect_not "Dragon Scales##noise_alpha_Dragon Scales"
+expect_value masked == 0
+shot noise
+key escape
+wait 0.3
+expect_not "##noise_alpha_filter"

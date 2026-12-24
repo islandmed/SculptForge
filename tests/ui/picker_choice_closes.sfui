@@ -12,6 +12,7 @@ touch_tap "##tile.alpha"
 wait_idle 30
 expect_value picker_open == 1
 shot alpha_open
+wait_for "Square##alpha0"
 touch_tap "Square##alpha0"
 wait_idle 30
 expect_value alpha_index > 0
@@ -43,6 +44,7 @@ expect_value picker_open == 0
 pen_tap "##tile.alpha"
 wait_idle 30
 expect_value picker_open == 1
+wait_for "Noise##alpha0"
 pen_tap "Noise##alpha0"
 wait_idle 30
 expect_value picker_open == 0

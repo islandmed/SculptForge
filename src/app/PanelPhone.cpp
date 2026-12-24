@@ -208,9 +208,12 @@ void App::handlePhoneCapture(const link::PhoneEvent& e) {
             return;
         }
         // Splats load next to the sculpt; a mesh .ply becomes a new Part (never replacing the work).
-        if (ext == ".splat" || plyHasSplats(file)) runCommand("open", {{"path", file}});
-        else runCommand("part_append", {{"path", file}});
-        if (lastCommandOk_) frameView(sceneBounds());
+        if (ext == ".splat" || plyHasSplats(file)) {
+            runCommand("open", {{"path", file}});
+            if (lastCommandOk_) frameView(sceneBounds());
+        } else {
+            appendModelFile(file);
+        }
         return;
     }
     case link::CaptureKind::Face: return;
