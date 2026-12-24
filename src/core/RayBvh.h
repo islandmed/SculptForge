@@ -74,9 +74,11 @@ public:
             }
         }
         tris_.resize(n);
+        corners_.resize(n);
         for (size_t i = 0; i < n; ++i) {
             const glm::uvec3& t = tris[order_[i]];
-            tris_[i] = {pos[t.x], pos[t.y], pos[t.z]};
+            tris_[i] = {pos[t.x], pos[t.y] - pos[t.x], pos[t.z] - pos[t.x]};
+            corners_[i] = {pos[t.y], pos[t.z]};
         }
     }
 
@@ -84,6 +86,7 @@ public:
     bool nearest(const glm::vec3& o, const glm::vec3& d, float tmin, float tmax, float target, RayHitInfo& hit) const {
         if (tris_.empty()) return false;
         const RaySlabs slabs(o, d);
+        const float dirLength = glm::length(d);
         float best = std::numeric_limits<float>::max();
         bool found = false;
         uint32_t stack[64];
@@ -95,9 +98,10 @@ public:
             const Node& n = nodes_[stack[--sp]];
             if (!slab(n, slabs, tmin, tmax, tn, tf) || bound(tn, tf, target) >= best) continue;
             if (n.count) {
+                const RayRounding off(o, dirLength, n.lo, n.hi);
                 for (uint32_t i = n.index; i < n.index + n.count; ++i) {
                     float t, u, v;
-                    if (!intersect(tris_[i], o, d, t, u, v) || t < tmin || t > tmax) continue;
+                    if (!intersect(i, o, d, off, t, u, v) || t < tmin || t > tmax) continue;
                     const float e = std::abs(t - target);
                     if (e < best) {
                         best = e;
@@ -134,6 +138,7 @@ public:
     bool occluded(const glm::vec3& o, const glm::vec3& d, float tmin, float tmax) const {
         if (tris_.empty()) return false;
         const RaySlabs slabs(o, d);
+        const float dirLength = glm::length(d);
         uint32_t stack[64];
         int sp = 0;
         stack[sp++] = 0;
@@ -142,9 +147,10 @@ public:
             const Node& n = nodes_[stack[--sp]];
             if (!slab(n, slabs, tmin, tmax, tn, tf)) continue;
             if (n.count) {
+                const RayRounding off(o, dirLength, n.lo, n.hi);
                 for (uint32_t i = n.index; i < n.index + n.count; ++i) {
                     float t, u, v;
-                    if (intersect(tris_[i], o, d, t, u, v) && t >= tmin && t <= tmax) return true;
+                    if (intersect(i, o, d, off, t, u, v) && t >= tmin && t <= tmax) return true;
                 }
                 continue;
             }
@@ -176,7 +182,10 @@ private:
         uint32_t count = 0; // > 0 for leaves
     };
     struct Tri {
-        glm::vec3 a, b, c;
+        glm::vec3 a, e1, e2;
+    };
+    struct Corners { // (the other two as they are: a + e1 is not b to the bit; asked only where floats can't tell)
+        glm::vec3 b, c;
     };
 
     bool split(uint32_t first, uint32_t count, const Box& nb, const Box& cb, const std::vector<Box>& box,
@@ -241,9 +250,11 @@ private:
         return tn <= tf;
     }
     static float bound(float tn, float tf, float target) { return target < tn ? tn - target : target > tf ? target - tf : 0.0f; }
-    static bool intersect(const Tri& tr, const glm::vec3& o, const glm::vec3& d, float& t, float& u, float& v) {
+    bool intersect(uint32_t i, const glm::vec3& o, const glm::vec3& d, const RayRounding& off, float& t, float& u, float& v) const {
+        const Tri& tr = tris_[i];
         RayTriangleHit at;
-        if (!rayTriangle(o, d, tr.a, tr.b, tr.c, at)) return false;
+        const RayAnswer floats = rayTriangleFloats(o, d, off, tr.a, tr.e1, tr.e2, at);
+        if (floats == RayAnswer::Beside || (floats == RayAnswer::Unsure && !rayTriangleExact(o, d, tr.a, corners_[i].b, corners_[i].c, at))) return false;
         t = at.t, u = at.u, v = at.v;
         return true;
     }
@@ -251,6 +262,7 @@ private:
     std::vector<Node> nodes_;
     std::vector<uint32_t> order_;
     std::vector<Tri> tris_;
+    std::vector<Corners> corners_;
 };
 
 } // namespace sf

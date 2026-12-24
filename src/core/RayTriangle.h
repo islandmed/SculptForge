@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace sf {
 
@@ -22,57 +23,77 @@ struct RayTriangleHit {
 // The same in doubles (BVH.cpp). A ray on the edge itself, to the rounding of doubles, meets both faces: never neither.
 bool rayTriangleExact(const glm::vec3& origin, const glm::vec3& dir, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, RayTriangleHit& hit);
 
-inline bool rayTriangle(const glm::vec3& origin, const glm::vec3& dir, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, RayTriangleHit& hit) {
-    const glm::vec3 e1 = b - a, e2 = c - a;
+// The most the test's sums can be off in floats for any face within a box, so once a leaf: each product and sum rounds by at most 2^-24 of the lengths'
+// product, sixteen for all of them. A face's edges are no longer than the box's diagonal, a corner no farther from the eye than the box's farthest one.
+struct RayRounding {
+    float side, along; // (of u, v and the determinant; of the distance)
+
+    RayRounding(const glm::vec3& origin, float dirLength, const glm::vec3& min, const glm::vec3& max) {
+        const glm::vec3 size = max - min, corner = glm::max(glm::abs(min - origin), glm::abs(max - origin));
+        const float n = glm::dot(size, size), edge = std::sqrt(n), reach = 0x1p-20f * std::sqrt(glm::dot(corner, corner) + 2.0f * n) * edge;
+        side = dirLength * reach + std::numeric_limits<float>::min(); // (never 0: lengths too small for floats are worked out in doubles)
+        along = reach * edge + std::numeric_limits<float>::min();
+    }
+};
+
+enum class RayAnswer { Beside, Met, Unsure };
+
+// The floats alone: e1 = b - a, e2 = c - a. Unsure: ask rayTriangleExact with the corners.
+inline RayAnswer rayTriangleFloats(const glm::vec3& origin, const glm::vec3& dir, const RayRounding& off, const glm::vec3& a, const glm::vec3& e1, const glm::vec3& e2, RayTriangleHit& hit) {
     const glm::vec3 p = glm::cross(dir, e2), s = origin - a;
     const float det = glm::dot(e1, p), us = glm::dot(s, p);
     const float size = std::abs(det), un = det < 0.0f ? -us : us; // (un / size = u)
-    // The most `un` can be off, squared: each of the products and sums rounds by at most 2^-24 of the lengths' product, sixteen for all of them.
-    constexpr float kRound = 16.0f * 16.0f * 0x1p-48f;
-    const float n1 = glm::dot(e1, e1), n2 = glm::dot(e2, e2), k = kRound * glm::dot(dir, dir) * (glm::dot(s, s) + n1 + n2);
-    const float offU = k * n2;
-    if (un < 0.0f) {
-        if (un * un > offU) return false;
-    } else if (un > size && (un - size) * (un - size) > 4.0f * offU) {
-        return false;
-    }
+    if (un < -off.side || un > size + 2.0f * off.side) return RayAnswer::Beside;
     const glm::vec3 q = glm::cross(s, e1);
-    const float vs = glm::dot(dir, q), vn = det < 0.0f ? -vs : vs, rest = size - un - vn, offV = k * n1;
-    if (vn < 0.0f && vn * vn > offV) return false;
-    const float offRest = 6.0f * (offU + offV);
-    if (rest < 0.0f && rest * rest > offRest) return false;
+    const float vs = glm::dot(dir, q), vn = det < 0.0f ? -vs : vs, rest = size - un - vn;
+    if (vn < -off.side || rest < -3.5f * off.side) return RayAnswer::Beside;
     const float ts = glm::dot(e2, q);
-    // Clearly inside, and the distance within an eighth of the shorter edge (a face seen from the side stretches its error), and clearly before or behind the eye.
-    if (un > 0.0f && un * un > offU && vn > 0.0f && vn * vn > offV && rest > 0.0f && rest * rest > offRest && size * size > 256.0f * k * std::max(n1, n2) &&
-        ts * ts > kRound * (glm::dot(s, s) + n1 + n2) * n1 * n2) {
+    // Clearly inside, and the distance within an eighth of an edge (a face seen from the side stretches its error), and clearly before or behind the eye.
+    if (un > off.side && vn > off.side && rest > 3.5f * off.side && size > 16.0f * off.side && std::abs(ts) > off.along) {
         const float inv = 1.0f / det;
         hit.u = us * inv, hit.v = vs * inv, hit.t = ts * inv;
-        return true;
+        return RayAnswer::Met;
     }
-    return rayTriangleExact(origin, dir, a, b, c, hit);
+    return RayAnswer::Unsure;
+}
+inline bool rayTriangle(const glm::vec3& origin, const glm::vec3& dir, const RayRounding& off, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, RayTriangleHit& hit) {
+    const RayAnswer floats = rayTriangleFloats(origin, dir, off, a, b - a, c - a, hit);
+    return floats == RayAnswer::Unsure ? rayTriangleExact(origin, dir, a, b, c, hit) : floats == RayAnswer::Met;
+}
+inline bool rayTriangle(const glm::vec3& origin, const glm::vec3& dir, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, RayTriangleHit& hit) {
+    return rayTriangle(origin, dir, RayRounding(origin, glm::length(dir), glm::min(a, glm::min(b, c)), glm::max(a, glm::max(b, c))), a, b, c, hit);
 }
 
 // The same ray against boxes. The crossings round too: the far one is taken a hair farther, so that a box touched at its very corner is not passed over.
+// Which side of a box is the near one is the ray's own matter, so all of that is settled once a ray.
 struct RaySlabs {
-    glm::vec3 origin, inv, along{0.0f};
-    bool flat = false; // (some part of the direction is 0)
+    glm::vec3 nearOrigin, farOrigin, nearInv, farInv;
+    glm::bvec3 back; // (it runs towards min there)
 
-    RaySlabs(const glm::vec3& from, const glm::vec3& dir) : origin(from) {
+    RaySlabs(const glm::vec3& from, const glm::vec3& dir) : nearOrigin(from), farOrigin(from) {
         for (int i = 0; i < 3; ++i) {
             const bool zero = std::abs(dir[i]) < 1e-20f; // (no 0 * inf = NaN)
-            inv[i] = 1.0f / (zero ? std::copysign(1e-20f, dir[i]) : dir[i]);
+            back[i] = std::signbit(dir[i]);
+            nearInv[i] = 1.0f / (zero ? std::copysign(1e-20f, dir[i]) : dir[i]);
+            farInv[i] = nearInv[i] * (1.0f + 5.0f * 0x1p-23f);
             // Such a ray runs along the box's sides there: in one of them (the origin exactly at its min or max) it is inside, and never leaves.
-            if (zero) along[i] = 1e10f, flat = true;
+            if (zero) {
+                const float hair = std::copysign(std::max(1e-10f, std::abs(from[i]) * 0x1p-22f), dir[i]);
+                nearOrigin[i] += hair, farOrigin[i] -= hair;
+            }
         }
     }
-    // Where the ray enters and leaves the box within [from, to]: enter > leave where it passes by.
+    // Where the ray enters and leaves the box within [from, to], from >= 0: enter > leave where it passes by.
     void cross(const glm::vec3& min, const glm::vec3& max, float from, float to, float& enter, float& leave) const {
-        const glm::vec3 t0 = (min - origin) * inv, t1 = (max - origin) * inv;
-        glm::vec3 lo = glm::min(t0, t1), hi = glm::max(t0, t1);
-        if (flat) lo -= along, hi += along;
+        const glm::vec3 in(back.x ? max.x : min.x, back.y ? max.y : min.y, back.z ? max.z : min.z), out(back.x ? min.x : max.x, back.y ? min.y : max.y, back.z ? min.z : max.z);
+        const glm::vec3 lo = (in - nearOrigin) * nearInv, hi = (out - farOrigin) * farInv;
         enter = std::max(std::max(lo.x, lo.y), std::max(lo.z, from));
         leave = std::min(std::min(hi.x, hi.y), std::min(hi.z, to));
-        leave += std::abs(leave) * 5e-7f;
+    }
+    bool meets(const glm::vec3& min, const glm::vec3& max, float tMax) const {
+        float enter, leave;
+        cross(min, max, 0.0f, tMax, enter, leave);
+        return enter <= leave;
     }
     // Where it enters, from the origin up to tMax; negative: not at all.
     float enters(const glm::vec3& min, const glm::vec3& max, float tMax) const {

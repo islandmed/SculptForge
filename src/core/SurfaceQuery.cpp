@@ -300,6 +300,7 @@ bool TriangleBVH::raycast(const glm::vec3& origin, const glm::vec3& dir, float m
     const auto& nodes = bvh_.nodes();
     const auto& order = bvh_.order();
     const RaySlabs slabs(origin, dir);
+    const float dirLength = glm::length(dir);
     float bestT = maxT;
     bool found = false;
     uint32_t stack[64];
@@ -307,14 +308,15 @@ bool TriangleBVH::raycast(const glm::vec3& origin, const glm::vec3& dir, float m
     stack[sp++] = 0;
     while (sp > 0) {
         const FlatBVH::Node& n = nodes[stack[--sp]];
-        if (slabs.enters(n.box.min, n.box.max, bestT) < 0.0f) continue;
+        if (!slabs.meets(n.box.min, n.box.max, bestT)) continue;
         if (n.count > 0) {
+            const RayRounding off(origin, dirLength, n.box.min, n.box.max);
             for (uint32_t i = n.first; i < n.first + n.count; ++i) {
                 const uint32_t t = order[i];
                 const glm::uvec3 tri = triangles_[t];
                 const glm::vec3 a = positions_[tri.x];
                 RayTriangleHit at;
-                if (!rayTriangle(origin, dir, a, positions_[tri.y], positions_[tri.z], at)) continue;
+                if (!rayTriangle(origin, dir, off, a, positions_[tri.y], positions_[tri.z], at)) continue;
                 const float tt = at.t, u = at.u, v = at.v;
                 if (tt < 0.0f || tt > bestT || (tt == bestT && found && t > hit.prim)) continue; // (a tie: the lowest)
                 if (facing && !facesAlong(facing, a, positions_[tri.y], positions_[tri.z])) continue; // (on to the next hit)

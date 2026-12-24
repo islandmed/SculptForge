@@ -145,14 +145,15 @@ TEST(pick_slips_one_face_neither_lost_nor_met_beside) {
     CHECK(worst < 0.05); // (an eighth of an edge)
 }
 
-// Where floats can tell, the pick is the one it was, to the bit; where the two differ, the old one was near an edge or at a face seen from the side.
+// Where floats can tell, the pick is the one it was, to the bit. A few beside those are worked out in doubles too (the bound is one for a whole leaf): at most
+// one in a thousand of the clear ones, and each of them comes nearer to the exact distance.
 TEST(pick_slips_clear_picks_keep_their_bits) {
     const Mesh ball = makeIcosphere(4, 1.0f);
     BVH tree;
     tree.build(ball);
     std::mt19937 dice(8);
     std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
-    int met = 0, same = 0, clear = 0, clearSame = 0;
+    int met = 0, same = 0, clear = 0, clearSame = 0, nearer = 0;
     for (int r = 0; r < 20000; ++r) {
         const glm::vec3 eye(0.3f, 0.2f, 4.0f), dir = glm::normalize(glm::vec3(unit(dice), unit(dice), 0.0f) * 0.99f - eye);
         float best = std::numeric_limits<float>::max(), t;
@@ -172,11 +173,13 @@ TEST(pick_slips_clear_picks_keep_their_bits) {
         const glm::dvec3 a(ball.positions[f.x]), e1 = glm::dvec3(ball.positions[f.y]) - a, e2 = glm::dvec3(ball.positions[f.z]) - a, n = glm::cross(e1, e2), x = glm::dvec3(eye) + glm::dvec3(dir) * double(best) - a;
         const double nn = glm::dot(n, n), u = glm::dot(glm::cross(x, e2), n) / nn, v = glm::dot(glm::cross(e1, x), n) / nn;
         if (std::min({u, v, 1.0 - u - v}) < 0.001 || std::abs(glm::dot(glm::normalize(n), glm::dvec3(dir))) < 0.05) continue;
-        ++clear, clearSame += equal;
+        const double exact = glm::dot(a - glm::dvec3(eye), n) / glm::dot(glm::dvec3(dir), n);
+        ++clear, clearSame += equal, nearer += !equal && now && std::abs(double(hit.t) - exact) < std::abs(double(best) - exact);
     }
-    std::printf("SLIPS picks on a ball: %d met, %d to the bit as before; of the %d away from an edge and not seen from the side %d\n", met, same, clear, clearSame);
+    std::printf("SLIPS picks on a ball: %d met, %d to the bit as before; of the %d away from an edge and not seen from the side %d, %d nearer to the exact distance\n", met, same, clear, clearSame, nearer);
     CHECK(clear > 10000);
-    CHECK(clearSame == clear);
+    CHECK(clearSame + nearer == clear);
+    CHECK(nearer * 1000 <= clear);
     CHECK(same * 1000 > met * 995);
 }
 
