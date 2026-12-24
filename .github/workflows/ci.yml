@@ -79,8 +79,9 @@ jobs:
     env:
       # The build matrix, as JSON (it is filtered by tools/ci/t0_reuse.py below, so it is data here, not a `strategy` literal).
       MATRIX: >-
-        [{"name":"Linux x86_64","key":"linux-x86_64","shard":1,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
-        {"name":"Linux x86_64","key":"linux-x86_64","shard":2,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        [{"name":"Linux x86_64","key":"linux-x86_64","shard":1,"shards":3,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux x86_64","key":"linux-x86_64","shard":2,"shards":3,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux x86_64","key":"linux-x86_64","shard":3,"shards":3,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
         {"name":"Linux ARM64","key":"linux-arm64","shard":1,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
         {"name":"Linux ARM64","key":"linux-arm64","shard":2,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
         {"name":"macOS","key":"macos","shard":1,"shards":1,"os":"${{ vars.SF_RUNNER_MAC || 'macos-15' }}"},
@@ -399,11 +400,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           xvfb-run -a -s "-screen 0 1920x1080x24" env LIBGL_ALWAYS_SOFTWARE=1 \
-            python3 tools/test/run.py --build build --junit build/ctest.xml --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+            python3 tools/test/run.py --build build --junit build/ctest.xml --result build/red.tsv --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
       - name: Test (C++ and Python API; the UI tests below)
         id: test_macos
         if: runner.os == 'macOS'
-        run: python3 tools/test/run.py --build build --junit build/ctest.xml --remeasure-later build/remeasure.json -- -C Release -LE ui -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+        run: python3 tools/test/run.py --build build --junit build/ctest.xml --result build/red.tsv --remeasure-later build/remeasure.json -- -C Release -LE ui -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
       # The UI tests that matter most on a Mac: start-up, the update banner and one-click update, menus, the stubbed file
       # dialogs, Retina-size windows and UI scales. The runner is a VM without a GPU of its own; the app draws with SDL's
       # Cocoa driver and Apple Software Renderer (OpenGL 4.1, on the CPU) in the runner's logged-in session (11-29: correct at 1600 to 5120 px,
@@ -412,7 +413,7 @@ jobs:
         id: test_macos_ui
         if: runner.os == 'macOS'
         run: >
-          python3 tools/test/run.py --build build --junit build/ctest-ui.xml --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 3
+          python3 tools/test/run.py --build build --junit build/ctest-ui.xml --result build/red-ui.tsv --remeasure-later build/remeasure-ui.json -- -C Release -L ui -LE nightly -j 3
           -R '^ui_(startup_splash|first_run_modal_order|update_check|self_update|self_update_mac|prefs_updates_1440|prefs_updates_2880|menu_stable|menu_click_through|right_click_menu|no_native_dialogs|ui_scale|ui_scale_900|ui_scale_prefs_1440|ui_scale_prefs_2880|hidpi_5k|save_waits_export)$'
       - name: Test (C++, Python API, UI tests with Mesa llvmpipe)
         id: test_windows
@@ -423,7 +424,7 @@ jobs:
           # ccache above, tools/ci/fetch.sh).
           7z e .deps\351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695-mesa3d-26.2.4-release-msvc.7z x64/opengl32.dll x64/libgallium_wgl.dll -obuild/Release -y | Out-Null
           $env:GALLIUM_DRIVER = 'llvmpipe'
-          python tools/test/run.py --build build --junit build/ctest.xml --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+          python tools/test/run.py --build build --junit build/ctest.xml --result build/red.tsv --remeasure-later build/remeasure.json -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       # The budget's second look, with its own time: each over-budget test of the steps above, alone. Red as
       # "remeasure: N over budget" or "remeasure ran out of time: not measured", never silently green. (The name starts
@@ -444,19 +445,28 @@ jobs:
         if: always()
         run: python tools/ci/slowest_tests.py build/ctest.xml | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
-      - name: UI test screenshots
-        if: always() && runner.os != 'macOS'
+      # Pictures only of what failed (until 12-24 every job sent its whole folder, 3 to 7 GB, 2 to 7 min, and nothing read it; one was
+      # cancelled in the upload after 905 green tests). The tests' verdict is in by here: neither step can change it.
+      - name: Pictures of the failed tests
+        if: failure() && (steps.test_linux.outcome == 'failure' || steps.test_macos.outcome == 'failure' || steps.test_macos_ui.outcome == 'failure' || steps.test_windows.outcome == 'failure')
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          cd build/ui-shots
+          { { cat ../red*.tsv 2> /dev/null || true; } | sed -n 's/^failed\t//p' | tr -d '\r' | sort -u | head -20 | while read -r t; do
+              for d in "$t" "${t#ui_}"; do [ ! -d "$d" ] || find "$d" -type f \( -name '*.png' -o -name '*.sfui' \) ! -path '*/thumbs/*' ! -path '*/library/*' ! -path '*/starter-meshes/*'; done
+            done; find . -type f \( -name 'FAIL-*.png' -o -name 'replay-*.sfui' \) | head -40; } | sed 's#^\./##' | sort -u |
+            while read -r f; do mkdir -p "../red-shots/$(dirname "$f")"; cp "$f" "../red-shots/$f"; done
+          du -sh ../red-shots || true
+      - name: Pictures of the failed tests (upload)
+        if: failure() && (steps.test_linux.outcome == 'failure' || steps.test_macos.outcome == 'failure' || steps.test_macos_ui.outcome == 'failure' || steps.test_windows.outcome == 'failure')
+        continue-on-error: true
+        timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ui-shots-${{ matrix.key }}-${{ matrix.shard }}
-          path: build/ui-shots
-          if-no-files-found: ignore
-      - name: UI test screenshots (macOS, kept 14 days)
-        if: always() && runner.os == 'macOS'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ui-shots-macos
-          path: build/ui-shots
+          name: ui-shots-${{ matrix.key }}-${{ matrix.shard }}-a${{ github.run_attempt }}
+          path: build/red-shots
           if-no-files-found: ignore
           retention-days: 14
 

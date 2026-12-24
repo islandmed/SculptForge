@@ -9,6 +9,15 @@ wait_idle
 wait 0.3
 expect_value symmetry_off_plane == 1
 shot symmetry_origin_hint
+# The mirror axis alone decides too: the Part stands beside the X plane, not beside the Y plane (and back).
+action transform.symmetry_y
+action transform.symmetry_x
+wait_idle
+expect_value symmetry_off_plane == 0
+action transform.symmetry_x
+action transform.symmetry_y
+wait_idle
+expect_value symmetry_off_plane == 1
 click "Center on origin"
 wait_idle
 expect_value symmetry_off_plane == 0
