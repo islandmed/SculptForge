@@ -3,6 +3,7 @@
 #include "core/BVH.h"
 
 #include "core/AtomicRef.h"
+#include "core/RayTriangle.h"
 #include "core/ThreadPool.h"
 
 #include <algorithm>
@@ -18,15 +19,6 @@ namespace {
 constexpr uint32_t kLeafSize = 16;
 constexpr size_t kParallelRefitLeaves = 4096; // fewer: the serial walk up is cheaper than waking threads
 
-bool rayBox(const AABB& b, const glm::vec3& o, const glm::vec3& invDir, float tMax) {
-    glm::vec3 t0 = (b.min - o) * invDir;
-    glm::vec3 t1 = (b.max - o) * invDir;
-    glm::vec3 tmin = glm::min(t0, t1), tmax = glm::max(t0, t1);
-    float enter = std::max(std::max(tmin.x, tmin.y), std::max(tmin.z, 0.0f));
-    float exit = std::min(std::min(tmax.x, tmax.y), std::min(tmax.z, tMax));
-    return enter <= exit;
-}
-
 bool sphereBox(const AABB& b, const glm::vec3& c, float r2) {
     glm::vec3 d = glm::max(glm::max(b.min - c, c - b.max), glm::vec3(0.0f));
     return glm::dot(d, d) <= r2;
@@ -38,25 +30,22 @@ bool boxInSphere(const AABB& b, const glm::vec3& c, float r2) {
     return glm::dot(d, d) <= r2;
 }
 
-// Two-sided Moller-Trumbore.
-bool rayTriangle(const glm::vec3& o, const glm::vec3& d, const glm::vec3& a, const glm::vec3& b,
-                 const glm::vec3& c, float& t) {
-    glm::vec3 e1 = b - a, e2 = c - a;
-    glm::vec3 p = glm::cross(d, e2);
-    float det = glm::dot(e1, p);
-    if (std::abs(det) < 1e-12f) return false;
-    float inv = 1.0f / det;
-    glm::vec3 s = o - a;
-    float u = glm::dot(s, p) * inv;
-    if (u < 0.0f || u > 1.0f) return false;
-    glm::vec3 q = glm::cross(s, e1);
-    float v = glm::dot(d, q) * inv;
-    if (v < 0.0f || u + v > 1.0f) return false;
-    t = glm::dot(e2, q) * inv;
-    return t > 0.0f;
-}
-
 } // namespace
+
+bool rayTriangleExact(const glm::vec3& origin, const glm::vec3& along, const glm::vec3& corner, const glm::vec3& b, const glm::vec3& c, RayTriangleHit& hit) {
+    const glm::dvec3 dir(along), a(corner), e1 = glm::dvec3(b) - a, e2 = glm::dvec3(c) - a;
+    const glm::dvec3 p = glm::cross(dir, e2), s = glm::dvec3(origin) - a, q = glm::cross(s, e1);
+    const double det = glm::dot(e1, p), sign = det < 0.0 ? -1.0 : 1.0, size = det * sign;
+    const double un = glm::dot(s, p) * sign, vn = glm::dot(dir, q) * sign;
+    // (what doubles round, as in rayTriangle: a ray within it of an edge meets the faces on both sides)
+    const double hair = 0x1p-48 * glm::length(dir) * (glm::length(s) + glm::length(e1) + glm::length(e2)) * (glm::length(e1) + glm::length(e2));
+    if (!(size > 16.0 * hair)) return false; // (seen exactly from the side, or no face at all)
+    if (!(un >= -hair && vn >= -hair && un + vn <= size + hair)) return false;
+    hit.t = float(glm::dot(e2, q) / det);
+    const double u = std::clamp(un / size, 0.0, 1.0);
+    hit.u = float(u), hit.v = float(std::clamp(vn / size, 0.0, 1.0 - u));
+    return true;
+}
 
 void BVH::build(const Mesh& mesh) {
     const size_t nt = mesh.triangleCount();
@@ -189,11 +178,7 @@ void BVH::recomputeLeaf(const Mesh& mesh, Node& n) {
 bool BVH::raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) const {
     if (nodes_.empty()) return false;
     const bool skipHidden = mesh.hasHidden();
-    // Avoid 0 * inf = NaN in the slab test for axis-aligned rays.
-    glm::vec3 safeDir = dir;
-    for (int i = 0; i < 3; ++i)
-        if (std::abs(safeDir[i]) < 1e-20f) safeDir[i] = std::copysign(1e-20f, safeDir[i]);
-    glm::vec3 invDir = 1.0f / safeDir;
+    const RaySlabs slabs(origin, dir);
     float best = std::numeric_limits<float>::max();
     uint32_t bestTri = 0;
     bool found = false;
@@ -206,16 +191,16 @@ bool BVH::raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& di
     while (!stack.empty()) {
         const Node& n = nodes_[stack.back()];
         stack.pop_back();
-        if (!rayBox(n.box, origin, invDir, best)) continue;
+        if (slabs.enters(n.box.min, n.box.max, best) < 0.0f) continue;
         if (n.count > 0) {
             for (uint32_t i = n.first; i < n.first + n.count; ++i) {
                 if (triIndices_[i] >= mesh.triangles.size()) continue; // (a stale tree over a smaller mesh: a tube drag's preview)
                 if (skipHidden && mesh.triangleHidden(triIndices_[i])) continue;
                 const auto& t = mesh.triangles[triIndices_[i]];
-                float tt;
-                if (rayTriangle(origin, dir, mesh.positions[t.x], mesh.positions[t.y], mesh.positions[t.z], tt) &&
-                    tt < best) {
-                    best = tt;
+                RayTriangleHit at;
+                if (rayTriangle(origin, dir, mesh.positions[t.x], mesh.positions[t.y], mesh.positions[t.z], at) && at.t > 0.0f &&
+                    (at.t < best || (at.t == best && triIndices_[i] < bestTri))) { // (two faces at one distance, a shared edge: the lower number)
+                    best = at.t;
                     bestTri = triIndices_[i];
                     found = true;
                 }
@@ -299,10 +284,7 @@ void BVH::rayTrianglesPadded(const Mesh& mesh, const glm::vec3& origin, const gl
                              std::vector<uint32_t>& out) const {
     out.clear();
     if (nodes_.empty() || pad.size() != nodes_.size()) return;
-    glm::vec3 safeDir = dir;
-    for (int i = 0; i < 3; ++i)
-        if (std::abs(safeDir[i]) < 1e-20f) safeDir[i] = std::copysign(1e-20f, safeDir[i]);
-    const glm::vec3 invDir = 1.0f / safeDir;
+    const RaySlabs slabs(origin, dir);
     const float far = std::numeric_limits<float>::max();
     thread_local std::vector<uint32_t> stack;
     stack.clear();
@@ -312,7 +294,7 @@ void BVH::rayTrianglesPadded(const Mesh& mesh, const glm::vec3& origin, const gl
         stack.pop_back();
         const Node& n = nodes_[ni];
         const glm::vec3 g(pad[ni] + extra);
-        if (!rayBox(AABB{n.box.min - g, n.box.max + g}, origin, invDir, far)) continue;
+        if (slabs.enters(n.box.min - g, n.box.max + g, far) < 0.0f) continue;
         if (n.count > 0) {
             for (uint32_t i = n.first; i < n.first + n.count; ++i) out.push_back(triIndices_[i]);
         } else if (n.first != kNoLeaf) {
