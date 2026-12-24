@@ -26,6 +26,8 @@
   - build once by key: packages.yml filters its pushes by `paths:` (tools/release/build_inputs.txt is the one list of
     build inputs; a filter skipped 0.11.14's staging push), or has no job reuse picking the earlier run with
     tools/release/staged_run.py --before-run (only older runs, so two runs never wait for each other).
+  - a job publishes twice to PyPI/TestPyPI from one folder without removing the first upload's *.publish.attestation
+    files (check_second_publish),
   - integrations.yml (the Blender/Maya lanes) runs on anything but tag pushes, has an unpinned `uses:` or shell
     tracing, reads a secret other than UPDATE_SIGNING_KEY (in `environment: release`, by a job that can't write), or
     publishes without re-checking SHA256SUMS.txt.sig against the app's key (openssl pkeyutl -verify).
@@ -156,6 +158,36 @@ def paths(body, key):
     return out
 
 
+ONLY_REFUSED = "inputs.only == 'windows' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || !startsWith(github.ref, 'refs/heads/'))"
+
+
+ONLY_OFF = "inputs.only != 'windows'"
+SIGN_DISPATCH = "github.event_name == 'workflow_dispatch' && inputs.sign_test == true"
+# What a trial build must not do: attest (public for good), sign, read a secret, save a cache (actions/cache saves at the end of the job)
+LASTING = re.compile(r"uses:\s*(?:actions/attest|actions/cache(?:/save)?@|signpath/|sigstore/)|secrets\.|\b(?:signtool|cosign|gh attestation)\b", re.I)
+
+
+def check_only_windows(pk):
+    """only=windows builds a branch's Windows packages to try them: no step of job windows attests, signs or saves a cache then (run
+    51387708811 put a trial build's exes into the public transparency log). Such a step needs an `if:` that rules the mode out, joined
+    with &&: ONLY_OFF itself, or SIGN / SAVE_CACHE where their definition is false in this mode. Anything else counts as running."""
+    if "inputs.only" not in pk:
+        return []
+    errs, lines = [], jobs(pk).get("windows", [])
+    env = [l.strip() for l in lines if re.match(r"^      SIGN(?:_TEST|_POLICY)?:", l)]
+    sign_off = all(l.count("inputs.sign_test") == l.count(f"{SIGN_DISPATCH} && {ONLY_OFF}") for l in env)
+    if not sign_off:
+        errs.append(f"packages.yml: job windows: SIGN, SIGN_TEST and SIGN_POLICY take sign_test only as `{SIGN_DISPATCH} && {ONLY_OFF}` (only=windows never signs)")
+    save = re.findall(r"^  SAVE_CACHE:\s*(.*?)\s*$", pk, re.M)
+    save_off = len(save) == 1 and "||" not in save[0] and save[0].startswith("${{ github.ref == 'refs/heads/main' &&")  # (ONLY_REFUSED: never on main)
+    for s, cond in steps_of(lines):
+        parts = [] if not cond or "||" in cond else [x.strip() for x in cond.split("&&")]
+        off = ONLY_OFF in parts or (sign_off and "env.SIGN == 'true'" in parts) or (save_off and "env.SAVE_CACHE == 'true'" in parts)
+        if LASTING.search(s) and not off:
+            errs.append(f"packages.yml: job windows: `{s.strip().splitlines()[0][:80]}` attests, signs or saves a cache with only=windows too (`if: {ONLY_OFF}`, joined with &&)")
+    return errs
+
+
 def check_signing(pk):
     """packages.yml reads exactly one secret: the SignPath token, in job windows, in steps that run only when
     SIGN == 'true' (repository variable SIGNING=signpath, on staging or a tag), never on pull_request or t0/**. A signing
@@ -170,6 +202,9 @@ def check_signing(pk):
     if re.search(r"\b(pull_request|pull_request_target|issue_comment|workflow_run)\b|t0/", on):
         errs.append("packages.yml: runs on pull requests, t0/** or other triggers than push to main/staging, the nightly schedule, dispatch and call "
                     "(SIGNPATH_API_TOKEN must never be reachable there)")
+    # only=windows (a branch's Windows packages alone) never on what a release takes; release.yml refuses such a run by its missing jobs
+    if "inputs.only" in pk and "        if: " + ONLY_REFUSED + "\n        run: throw " not in pk:
+        errs.append(f"packages.yml: `only` needs the step that refuses it on main, staging and tags (`if: {ONLY_REFUSED}`, then throw)")
     # Build once: the release promotes the staging push's run. Without a run per main push, the nightly is the check that packaging works.
     if not re.search(r"^  push:\s*\n\s+branches:\s*\[[^\]]*\bstaging\b", on, re.M):
         errs.append("packages.yml: doesn't run on pushes to staging (the release promotes that run)")
@@ -1068,6 +1103,48 @@ def check_bsd_wc(files):
     return errs
 
 
+PYPI_ACTION = re.compile(r"^\s+(?:- )?uses:\s*pypa/gh-action-pypi-publish@", re.M)
+
+
+def check_second_publish(files):
+    """gh-action-pypi-publish leaves *.publish.attestation beside the wheels and stops when it finds them (0.16.23: TestPyPI green, PyPI
+    red). So between two publish steps of a job on the same packages-dir, a step runs `rm -f DIR/*.publish.attestation`, under no
+    condition or the second publish step's own, and never with continue-on-error."""
+    errs = []
+    for name, text in files.items():
+        for job, lines in jobs(text).items():
+            clean, seen = {}, set()
+            for s, cond in steps_of(lines):
+                if PYPI_ACTION.search(s):
+                    m = re.search(r"^ {10}packages-dir:\s*(\S+)", s, re.M)
+                    d = (m.group(1).strip("'\"") if m else "dist").rstrip("/")
+                    if d in seen and not (d in clean and clean[d] in (None, cond)):
+                        errs.append(f"{name}: job {job}: a second PyPI publish step on {d}/ without `rm -f {d}/*.publish.attestation` "
+                                    "before it (check_second_publish)")
+                    seen.add(d)
+                    clean.pop(d, None)
+                elif not re.search(r"^ {8}continue-on-error:\s*(?!false\b)", s, re.M):
+                    for d in re.findall(r"^(?: {8}run: *| {10,})rm -f (\S+)/\*\.publish\.attestation *$", s, re.M):
+                        clean[d] = cond
+    return errs
+
+
+def check_timing_strict(files):
+    """SF_TIMING_STRICT (tests/TestHarness.h timingOk) switches the strict speed checks off: only as '0', only in the env of a test step of
+    packages.yml or nightly.yml (hosted runners). Anywhere else, the PC's and the Mac's timing gate included, they judge."""
+    errs = []
+    for name, text in files.items():
+        code = lambda t: sum("SF_TIMING_STRICT" in l.split("#")[0] for l in t.splitlines())
+        ok = 0
+        if name in ("packages.yml", "nightly.yml"):
+            for lines in jobs(text).values():
+                ok += sum(bool(re.match(r"      - name: (Test|Nightly tests)\b", s) and code(s) == 1 and
+                               re.search(r"^        env: \{ SF_TIMING_STRICT: '0' \}", s, re.M)) for s, _ in steps_of(lines))
+        if code(text) != ok:
+            errs.append(f"{name}: SF_TIMING_STRICT only as `env: {{ SF_TIMING_STRICT: '0' }}` of a test step in packages.yml or nightly.yml")
+    return errs
+
+
 def check(files):
     """files: {name: text}. Returns the list of problems."""
     errs = []
@@ -1106,6 +1183,8 @@ def check(files):
     errs += check_mac_smoke(files)
     errs += check_attest_retry(files)
     errs += check_bsd_wc(files)
+    errs += check_second_publish(files)
+    errs += check_timing_strict(files)
     errs += check_ios(files)
     errs += check_play(files)
     errs += check_tag_inputs(files)
@@ -1113,6 +1192,7 @@ def check(files):
     pk = files.get("packages.yml")
     if pk is not None:
         errs += check_signing(pk)
+        errs += check_only_windows(pk)
         if re.search(r"^\s+paths(-ignore)?:", pk.split("\njobs:")[0], re.M):
             errs.append("packages.yml: a paths: filter (job reuse skips unchanged build inputs: tools/release/build_inputs.txt)")
         if not re.search(r"staged_run\.py\b.*--before-run", "\n".join(jobs(pk).get("reuse", []))):
@@ -1526,6 +1606,16 @@ SIGNED = PACKAGES.replace("  sums:", f"""  windows:
           subject-path: |
             build/*.exe
   sums:""")
+# SIGNED with the input `only`: a branch's Windows packages alone, nothing of them attested, signed or cached
+ONLY_WIN = SIGNED.replace("jobs:\n", "env:\n  SAVE_CACHE: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}\njobs:\n", 1).replace(
+    "startsWith(github.ref, 'refs/tags/v')) }}", "startsWith(github.ref, 'refs/tags/v')) || (" + SIGN_DISPATCH + " && " + ONLY_OFF + ") }}").replace(
+    "    steps:\n      - " + SIGN_IF, "    steps:\n      - name: x\n        if: " + ONLY_REFUSED + "\n        run: throw \"no\"\n"
+    "      - name: Downloads\n        if: " + ONLY_OFF + "\n        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0\n"
+    "      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n"
+    "      - if: env.SAVE_CACHE == 'true'\n        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n      - " + SIGN_IF, 1)
+_head, _win = ONLY_WIN.split("  windows:\n")
+ONLY_WIN = _head + "  windows:\n" + _win.replace("      - id: attest\n", "      - id: attest\n        if: " + ONLY_OFF + "\n").replace(
+    "      - if: steps.attest", "      - if: " + ONLY_OFF + " && steps.attest")
 RELEASE_CALL = """  rebuild:
     uses: ./.github/workflows/packages.yml
     secrets:
@@ -1595,6 +1685,10 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       - run: build/sf_fuzz_parsers --seconds 900
+"""
+TIMING_STEP = """      - name: Test
+        env: { SF_TIMING_STRICT: '0' }
+        run: x
 """
 CI_STATUS = """on:
   workflow_run:
@@ -1853,6 +1947,16 @@ def self_test():
         "wc on ubuntu": ({"release.yml": GOOD, "x.yml": "jobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: ls x | wc -l | grep -qx 1\n"}, 0),
         "mac: retry good": ({"release.yml": GOOD_MAC}, 0),
         "packages attests less": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("            build/*.mcpb\n  sums:", "  sums:")}, 1),
+        "packages only=windows": ({"release.yml": GOOD, "packages.yml": PACKAGES + "      - name: x\n        if: " + ONLY_REFUSED + "\n        run: throw \"no\"\n"}, 0),
+        "only=windows: nothing lasting": ({"release.yml": GOOD, "packages.yml": ONLY_WIN}, 0),
+        "only=windows attests": ({"release.yml": GOOD, "packages.yml": ONLY_WIN.replace("      - id: attest\n        if: " + ONLY_OFF + "\n", "      - id: attest\n")}, 1),
+        "only=windows attests on the second try": ({"release.yml": GOOD, "packages.yml": ONLY_WIN.replace(ONLY_OFF + " && steps.attest.outcome == 'failure'\n        uses", "steps.attest.outcome == 'failure'\n        uses")}, 2),
+        "only=windows attests: or": ({"release.yml": GOOD, "packages.yml": ONLY_WIN.replace("      - id: attest\n        if: " + ONLY_OFF, "      - id: attest\n        if: always() || " + ONLY_OFF)}, 2),
+        "only=windows saves the downloads": ({"release.yml": GOOD, "packages.yml": ONLY_WIN.replace("      - name: Downloads\n        if: " + ONLY_OFF + "\n", "      - name: Downloads\n")}, 1),
+        "only=windows saves the compiler cache": ({"release.yml": GOOD, "packages.yml": ONLY_WIN.replace("      - if: env.SAVE_CACHE == 'true'\n        uses", "      - uses")}, 1),
+        "only=windows: SAVE_CACHE on branches": ({"release.yml": GOOD, "packages.yml": ONLY_WIN.replace("github.ref == 'refs/heads/main' && github.event_name", "github.event_name")}, 1),
+        "only=windows signs with sign_test": ({"release.yml": GOOD, "packages.yml": ONLY_WIN.replace(SIGN_DISPATCH + " && " + ONLY_OFF, SIGN_DISPATCH)}, 2),
+        "packages only=windows on tags": ({"release.yml": GOOD, "packages.yml": PACKAGES + "      - name: x\n        if: " + ONLY_REFUSED.replace(" || !startsWith(github.ref, 'refs/heads/')", "") + "\n        run: throw \"no\"\n"}, 1),
         "packages secret": ({"release.yml": GOOD, "packages.yml": PACKAGES + "        env: { K: '${{ secrets.X }}' }\n"}, 1),
         "packages paths filter": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]\n", "[main, staging]\n    paths: ['**', '!website/**']\n")}, 1),
         "packages paths-ignore": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]\n", "[main, staging]\n    paths-ignore: [website/**]\n")}, 1),
@@ -2108,6 +2212,11 @@ def self_test():
         "action unpinned": ({"release.yml": GOOD, "x.yml": "on:\n  push:\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@v7\n"}, 1),
         "env reader ok": ({"release.yml": GOOD, "x.yml": f"jobs:\n  a:\n    environment: other-env\n    env:\n      T: ${{{{ {TOKEN} }}}}\n"}, 0),
         "nightly good": ({"release.yml": GOOD, "nightly.yml": NIGHTLY, "ci-status.yml": CI_STATUS}, 0),
+        "nightly: speed checks print": ({"release.yml": GOOD, "nightly.yml": NIGHTLY + TIMING_STEP, "ci-status.yml": CI_STATUS}, 0),
+        "speed checks off in ci.yml's kind of file": ({"release.yml": GOOD, "x.yml": NIGHTLY + TIMING_STEP}, 1),
+        "speed checks off for a whole job": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("    steps:\n", "    env: { SF_TIMING_STRICT: '0' }\n    steps:\n"), "ci-status.yml": CI_STATUS}, 1),
+        "speed checks off in another step": ({"release.yml": GOOD, "nightly.yml": NIGHTLY + TIMING_STEP.replace("Test", "Build"), "ci-status.yml": CI_STATUS}, 1),
+        "speed checks with another value": ({"release.yml": GOOD, "nightly.yml": NIGHTLY + TIMING_STEP.replace("'0'", "'no'"), "ci-status.yml": CI_STATUS}, 1),
         "nightly on pushes": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("  workflow_dispatch:\n", "  workflow_dispatch:\n  push:\n    branches: [main]\n")}, 1),
         "nightly on pull requests": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("  workflow_dispatch:\n", "  pull_request:\n")}, 1),
         "nightly without its schedule": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("  schedule:\n    - cron: '17 9 * * *'\n", "")}, 1),
@@ -2242,7 +2351,26 @@ def self_test():
         "commit cancelling": (commit_good + '        q = "changesInReviewBehavior=CANCEL_IN_REVIEW_AND_SUBMIT"\n', 1),
         "commit cancelling in a comment": (commit_good + '        # CANCEL_IN_REVIEW_AND_SUBMIT\n', 0),
     }
+    pub = lambda d="dist", c="x": f"      - name: P\n        if: {c}\n        uses: pypa/gh-action-pypi-publish@{A40} # v1\n        with:\n          packages-dir: {d}\n"
+    rm = lambda d="dist", c="x", more="": f"      - name: R\n        if: {c}\n{more}        run: rm -f {d}/*.publish.attestation\n"
+    pw = lambda *s: {"release.yml": "jobs:\n  pypi:\n    steps:\n" + "".join(s)}
+    publish_cases = {
+        "publish once": (pw(pub()), 0),
+        "publish twice, cleaned": (pw(pub(), rm(), pub()), 0),
+        "publish twice, cleaned without a condition": (pw(pub(), rm().replace("        if: x\n", ""), pub()), 0),
+        "publish twice, cleaned in a script": (pw(pub(), rm().replace("run: rm", "run: |\n          ls dist\n          rm"), pub()), 0),
+        "publish twice, two folders": (pw(pub(), pub("other")), 0),
+        "publish twice, not cleaned": (pw(pub(), pub()), 1),
+        "publish twice, default folder": (pw(pub(), pub().replace("          packages-dir: dist\n", "          skip-existing: true\n")), 1),
+        "publish twice, cleaned too early": (pw(rm(), pub(), pub()), 1),
+        "publish twice, another folder cleaned": (pw(pub(), rm("other"), pub()), 1),
+        "publish twice, cleaned under another condition": (pw(pub(), rm(c="y"), pub()), 1),
+        "publish twice, cleaning may fail": (pw(pub(), rm(more="        continue-on-error: true\n"), pub()), 1),
+        "publish twice, cleaning commented out": (pw(pub(), rm().replace("run: rm", "run: echo # rm"), pub()), 1),
+        "publish three times, cleaned once": (pw(pub(), rm(), pub(), pub()), 1),
+    }
     bad = [f"{k}: {check_play_commit(t)}" for k, (t, n) in commit_cases.items() if bool(check_play_commit(t)) != bool(n)]
+    bad += [f"{k}: {check_second_publish(f)}" for k, (f, n) in publish_cases.items() if bool(check_second_publish(f)) != bool(n)]
     bad += [f"{k}: {check_play_docs(t)}" for k, (t, n) in doc_cases.items() if bool(check_play_docs(t)) != bool(n)]
     bad += [f"{k}: {check_allowlist(f, a)}" for k, (f, a, e, w) in allow_cases.items()
            if tuple(map(bool, map(len, check_allowlist(f, a)))) != (bool(e), bool(w))]

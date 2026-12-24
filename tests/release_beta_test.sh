@@ -277,9 +277,28 @@ echo 'input: test batch' > "$go/9.0.1"
 # a red test of the release's words stops the stage before the push
 MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_NOTES_TEST='exit 1' scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "red notes tests passed"
 grep -q 'nothing was pushed' "$S/out.log" && [ ! -e "$S/mq.args" ] || fail "red notes tests: $(cat "$S/out.log")"
+# the strict speed checks: red (1), NOT RUN on a busy PC (1 through ctest), nothing matched (5) and an unreachable PC (3) all stop it there
+for rc in 1 3 5; do
+    MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_TIMING_TEST="exit $rc" scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a stage passed without green speed checks (exit $rc)"
+    grep -q 'the strict speed checks are not green.*nothing was pushed' "$S/out.log" && [ ! -e "$S/mq.args" ] || fail "speed checks, exit $rc: $(cat "$S/out.log")"
+done
+# on the Mac: red (or an answer nobody can read) stops it as well
+for cmd in "echo 'timing gate: RED: over the limit: x'; exit 1" "exit 1" "exit 0"; do
+    MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_MAC_TIMING_TEST="$cmd" scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a stage passed without a green or NOT RUN from the Mac ($cmd)"
+    grep -q 'on the Mac for .*: RED.*nothing was pushed' "$S/out.log" && [ ! -e "$S/mq.args" ] || fail "speed checks on the Mac, $cmd: $(cat "$S/out.log")"
+done
+# the stage stops on the PC while the Mac still runs: the Mac's job is stopped with it, and said so
+alive() { local s; s=$(sed 's/.*) //' "/proc/$1/stat" 2>/dev/null) && [ -n "$s" ] && [ "${s%% *}" != Z ]; } # an ended one nobody reaped (containers) is not
+MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_TIMING_TEST="until [ -s $S/mac-child ]; do sleep 0.1; done; exit 1" STAGE_MAC_TIMING_TEST="sleep 120 & echo \$! > $S/mac-child; wait" \
+    timeout 60 scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a stage passed with a red PC beside a running Mac"
+grep -q 'on the Mac for .*: NOT RUN (stopped, the stage ended first)' "$S/out.log" && ! alive "$(cat "$S/mac-child")" || fail "the Mac's job outlived its stage: $(cat "$S/out.log")"
 [ -s "$go/9.0.1" ] && [ ! -e "$go/used/9.0.1" ] || fail "a stage that pushed nothing used input's go up"
-MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_NOTES_TEST="touch $S/notes-ran" quiet scripts/release.sh 9.0.1 --stage
+MERGE_QUEUE=$S/bin/mq STAGE_WITH= STAGE_NOTES_TEST="touch $S/notes-ran" STAGE_TIMING_TEST="touch $S/timing-ran" \
+    STAGE_MAC_TIMING_TEST="exit 3" scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 || fail "the stage: $(cat "$S/out.log")"
+# an unreachable Mac lets it go on, says NOT RUN at the end too, and never green
+[ "$(grep -c 'on the Mac for .*: NOT RUN (the Mac did not answer)' "$S/out.log")" = 2 ] && ! grep -q 'on the Mac.*green' "$S/out.log" || fail "an unreachable Mac: $(cat "$S/out.log")"
 [ -e "$S/notes-ran" ] || fail "--stage didn't run the notes tests"
+[ -e "$S/timing-ran" ] || fail "--stage didn't run the strict speed checks"
 staged=$(git rev-parse HEAD)
 [ ! -e "$go/9.0.1" ] && grep -q "^staged: $staged " "$go/used/9.0.1" || fail "the stage did not use input's go up: $(cat "$go/used/9.0.1" 2>&1)"
 # T0's stale_tree on the bump: the note it folded in is named as removed on purpose (from the bump's own list), and only that one
@@ -304,7 +323,9 @@ fi
 # a stage that stops (merge queue red) leaves hold-main and says how to lift it
 printf '#!/bin/sh\nexit 1\n' > "$S/bin/mq-red"; chmod +x "$S/bin/mq-red"
 records=$(grep -c '^staged: ' "$go/used/9.0.1") # (mq-red never asks for the go, like the queue of a tag up to v0.16.22)
-MERGE_QUEUE=$S/bin/mq-red STAGE_WITH= STAGE_NOTES_TEST='exit 3' scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a red staging passed"
+MERGE_QUEUE=$S/bin/mq-red STAGE_WITH= STAGE_NOTES_TEST='exit 3' STAGE_MAC_TIMING_TEST="echo 'timing gate: NOT RUN: 5.0 cores busy'; exit 1" \
+    scripts/release.sh 9.0.1 --stage >"$S/out.log" 2>&1 && fail "a red staging passed"
+[ "$(grep -c 'on the Mac for .*: NOT RUN (5.0 cores busy)' "$S/out.log")" = 2 ] || fail "a busy Mac wasn't named: $(cat "$S/out.log")"
 [ -f "$HOLD" ] || fail "an aborted stage lifted hold-main"
 [ "$(grep -c '^staged: ' "$go/used/9.0.1")" = $((records + 1)) ] || fail "a red stage with an older merge queue did not record its commit"
 grep -q 'the PC is unreachable' "$S/out.log" || fail "an unreachable PC wasn't named: $(cat "$S/out.log")"

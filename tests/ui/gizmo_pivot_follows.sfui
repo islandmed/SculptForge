@@ -54,7 +54,7 @@ expect_value pivot_y > -0.001
 
 # A placed pivot: Alt+drag puts it, the next Move still carries it.
 hold alt
-gizmo_drag move_x -60 0
+gizmo_drag move_view -60 0
 hold none
 expect_value pivot_placed == 1
 expect_value pivot_x < -0.05

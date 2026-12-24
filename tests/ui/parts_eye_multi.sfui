@@ -1,5 +1,5 @@
 # Parts list eyes (Discord ask): drag down the eye column sets every row passed (one undo step); Alt+click an eye shows
-# only that Part and again brings the others back.
+# only that Part and again brings the others back. Every eye, Solo and Unhide all change is one undo step.
 run new_sphere subdivisions=3 ; part_rename to=Head
 run part_append type=sphere ; part_rename to=EyeL
 run part_append type=sphere ; part_rename to=EyeR
@@ -29,3 +29,48 @@ hold alt
 click "Parts/##eye Hat"
 hold none
 expect_value visible_parts == 5
+# Each of those is its own undo step: back through the two Alt+clicks and the two plain clicks.
+run undo
+expect_value visible_parts == 1
+run undo
+expect_value visible_parts == 5
+run undo
+expect_value visible_parts == 4
+run undo
+expect_value visible_parts == 5
+# The Solo button and Unhide all are one undo step each.
+click "Parts/Solo"
+expect_value visible_parts == 1
+click "Parts/Unhide all"
+expect_value visible_parts == 5
+run undo
+expect_value visible_parts == 1
+run undo
+expect_value visible_parts == 5
+# Shift+click does the same as Alt+click: only that Part, and again brings the others back.
+hold shift
+click "Parts/##eye Hat"
+hold none
+expect_value visible_parts == 1
+hold shift
+click "Parts/##eye Hat"
+hold none
+expect_value visible_parts == 5
+
+# A step before the delete (artist-qa): move, delete, undo, undo, redo, redo ends with the Part deleted again.
+run transform translate=0,0.3,0
+wait 0.2
+remember parts before_delete
+run part_delete
+wait 0.2
+remember parts after_delete
+key ctrl+z
+wait 0.3
+key ctrl+z
+wait 0.3
+key ctrl+shift+z
+wait 0.3
+expect_value parts == $before_delete
+key ctrl+shift+z
+wait 0.3
+expect_value parts == $after_delete

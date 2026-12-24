@@ -9,6 +9,8 @@
                                          for the daily cut (scripts of the train): prints the id and URL of the newest full-green ci.yml
                                          run on SHA's tree and exits 0, or says why not and exits 1. A main sha whose own run reused a tree
                                          (its jobs are skipped) is full-green through this lookup, not through its own run.
+  tools/ci/full_reuse.py --last-green    (ci.yml, step diff, a push to main): prints the newest main commit whose ci.yml run passed (REPO,
+                                         GITHUB_RUN_ID); exit 1 = none or no answer, and then everything runs
   tools/ci/full_reuse.py --self-test
 
 The rule is the same as t0.yml's tree reuse (tools/ci/t0_notes.py, t0_reuse.py): identical TREE hash, identical bytes. The step runs
@@ -109,6 +111,15 @@ def main():
     return 0
 
 
+def last_green(repo, this_run="", api=None):
+    """The newest main commit whose ci.yml run passed. A cancelled, replaced, red or unfinished run is none: what it left untested is then
+    part of the next push's diff (12-22: a stats push replaced a landing's waiting run, tested nothing and was green)."""
+    runs = (api or gh_api)(f"repos/{repo}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=50").get("workflow_runs", [])
+    ok = [r for r in runs if r.get("path") == ".github/workflows/ci.yml" and r.get("conclusion") == "success" and r.get("head_branch") == "main"
+          and r.get("event") in ("push", "schedule") and (r.get("head_repository") or {}).get("full_name") == repo and str(r.get("id")) != str(this_run)]
+    return max(ok, key=lambda r: r["created_at"])["head_sha"] if ok else ""
+
+
 def self_test():
     repo, tree = "o/r", "t" * 40
     full = [{"name": n, "conclusion": "success"} for n in
@@ -147,6 +158,17 @@ def self_test():
     jobs_of[2] = skipped
     got, why, _ = find(repo, "h" * 40, "", api)
     assert got is None and "Windows" in why, why
+
+    def green(*runs):
+        return last_green(repo, "9", lambda path: {"workflow_runs": list(runs)})
+    assert green(run(1, head_sha="1" * 40), run(3, head_sha="3" * 40), run(2, head_sha="2" * 40)) == "3" * 40, "the newest one"
+    assert green(run(1, head_sha="1" * 40), run(2, conclusion="cancelled"), run(3, conclusion="failure"), run(4, conclusion=None), run(5, event="workflow_dispatch"),
+                 run(6, head_branch="staging"), run(7, head_repository={"full_name": "x/fork"}), run(8, path=".github/workflows/t0.yml"), run(9)) == "1" * 40
+    assert green(run(2, event="schedule", head_sha="2" * 40)) == "2" * 40 and green() == ""
+    ci = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".github", "workflows", "ci.yml")
+    with open(ci, encoding="utf-8") as f:
+        ignored = re.findall(r"^    paths-ignore: (.*?)(?: #.*)?$", f.read(), re.M)
+    assert ignored == ["['website/stats/*.json']"], f"ci.yml: only the hourly numbers may start no run, not {ignored}"
     print("full_reuse.py self-test ok")
     return 0
 
@@ -170,4 +192,8 @@ def by_sha(argv):
 if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:
         sys.exit(self_test())
+    if sys.argv[1:] == ["--last-green"]:
+        found = last_green(os.environ["REPO"], os.environ.get("GITHUB_RUN_ID", ""))
+        print(found)
+        sys.exit(0 if found else 1)
     sys.exit(by_sha(sys.argv[1:]) if "--sha" in sys.argv else main())

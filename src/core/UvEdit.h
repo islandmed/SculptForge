@@ -31,6 +31,13 @@ private:
     UndoRecord record_;
 };
 
+// "Unwrap all Parts" (uv_unwrap all_parts, the UV Editor's button): the Parts it works on, by list index: every one
+// with a mesh and no UVs, or with `redo` every one with a mesh. Linked copies share a mesh, so it is listed once.
+std::vector<int> uvPartsToUnwrap(const Document& doc, bool redo);
+// Ends an edit that pushed steps on several Parts under `batch`, the active Part back in place: when the active Part
+// took none, it gets an empty step of the batch, so that Ctrl+Z there undoes the whole edit and not an older step.
+void uvAnchorBatch(Document& doc, uint64_t batch, const std::string& label);
+
 // The uv_pack command's options from its arguments, and the status line it ends with (core/UvCommands.cpp; the
 // UV Editor's Pack, which runs on a worker thread, uses them too).
 UvPackOptions uvPackOptions(const Document& doc, const Args& args);

@@ -552,7 +552,7 @@ static int runMain(int argc, char** argv) {
     const auto runEnd = std::chrono::steady_clock::now();
     // Quitting always ends the process, even if a driver or thread stalls the teardown or the exit (core/ExitWatchdog.h).
     // --ui-serve runs the next script in this process: never there.
-    if (!g_uiServe) sf::armExitWatchdog(15000, code);
+    if (!g_uiServe) sf::armExitWatchdog(app->solverStuck() ? 3000 : 15000, code); // (a dab that never ends holds the teardown)
     app->shutdown();
     const size_t stuck = app->networkWorkersLeft();
     app.reset();

@@ -778,6 +778,7 @@ CommandResult runExtract(Document& doc, const Args& a) {
     } else {
         const int i = doc.addPart(std::move(shell), "Extract", false, doc.activePart + 1);
         doc.parts[size_t(i)].transform = doc.activePartInfo().transform; // (made from the active mesh: where it is)
+        doc.parts[size_t(i)].litsphere = doc.activePartInfo().litsphere; // (and in its own material, preview and kept)
         doc.extractPreview = {doc.parts[size_t(i)].id, doc.activePartInfo().id, doc.undo.revision()};
     }
     if (argBool(a, "accept", false)) return acceptPreview(doc);

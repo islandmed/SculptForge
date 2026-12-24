@@ -9,11 +9,11 @@
 #include "core/EdgeSelect.h"
 #include "core/GnmHeadParams.h"
 #include "core/Json.h"
+#include "core/LitSphere.h"
 #include "core/Mesh.h"
 #include "core/PartArray.h"
 #include "core/PartGlass.h"
 #include "core/PolyMode.h"
-#include <tuple>
 #include "core/PrimitiveKit.h"
 #include "core/QRemeshGuides.h"
 #include "core/Reference.h"
@@ -26,9 +26,11 @@
 #include "core/Uv.h"
 #include "core/Vdm.h"
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace sf {
@@ -82,6 +84,9 @@ struct Part {
     // remembered (a Part made during Solo, or Solo is off).
     int8_t shownBeforeSolo = -1;
     Shading shading = Shading::Default; // per-Part override of the scene's shading
+    // Its own Lit Sphere material (part_material, the material picker's This Part): kLitSphereScene = the scene's
+    // material (the default), -1 = Studio, else a Lit Sphere index (core/LitSphere.h). Saved in projects.
+    int litsphere = kLitSphereScene;
     PartGlass glass; // glass, water or diamond (core/PartGlass.h); transmission 0 = an ordinary Part
     PartBoolean boolean = PartBoolean::None; // its part in the scene's Boolean
     // The Boolean's blend where this Part meets what the Parts above it made (core/BooleanBlend.h): the radius of
@@ -155,6 +160,10 @@ struct PartStep {
     // each one's other state (Part id, visible, shownBeforeSolo), swapped like `transform`.
     bool isVisibility = false;
     std::vector<std::tuple<uint32_t, bool, int8_t>> vis;
+    // With `isLitsphere` it instead changed the Lit Sphere material of one or more Parts (part_material): `lit` holds each
+    // one's other value (Part id, Part::litsphere), swapped like `transform`.
+    bool isLitsphere = false;
+    std::vector<std::pair<uint32_t, int>> lit;
     // Parts the step hid when it added Part `id` (Make Boolean Mesh hides its sources): undo shows them again, redo
     // hides them. `returnTo`: when Part `id` is the active one (and no linked copy can take over), undo makes this
     // Part active before taking it away.
@@ -175,6 +184,9 @@ struct PartStep {
     // With `isName` it instead renamed Part `id` (Document::renamePart): `name` holds the other name (swapped like `transform`).
     bool isName = false;
     std::string name;
+    // Set when the step deleted Part `id` while it was the active one (Document::removePartUndoable): undo makes it the active
+    // Part again (undoOnce), and Redo goes back to the Part that was active then.
+    bool wasActive = false;
     // With `isFollow` it instead changed the Mirror Copy `id`'s follow flag (Document::setMirrorFollow): `follow` holds the other
     // flag and `transform` the copy's other transform (Re-mirror snaps it), both swapped like `transform` above.
     bool isFollow = false;
@@ -284,6 +296,11 @@ struct Document {
     Document();
     int activePart = 0;
     int partCount() const { return int(parts.size()); }
+    // The Lit Sphere Part i is shaded with: its own, or `scene` (RenderSettings::litsphere) when it follows the scene.
+    int partLitSphere(int i, int scene) const {
+        const int own = parts[size_t(i)].litsphere;
+        return own == kLitSphereScene ? scene : own;
+    }
     Part& activePartInfo() { return parts[size_t(activePart)]; }
     const Part& activePartInfo() const { return parts[size_t(activePart)]; }
     // True when Part `i`'s data is the one checked out (the active Part, or a Part linked to it).
@@ -345,6 +362,10 @@ struct Document {
     // removePart as one undo step (in the history of the Part that is active afterwards): undo puts the Part back with its
     // data, its own history, its place in the list and its folder. The step holds the mesh until the history lets it go.
     bool removePartUndoable(int i, const std::string& label = "Delete Part");
+    // Runs `change` (which may only show or hide Parts and set their Solo memory) and records what it changed as ONE undo step
+    // in the active Part's history (isVisibility): undo and redo swap every changed Part's state. A change that leaves
+    // everything as it was records nothing. Returns whether anything changed.
+    bool editVisibility(const std::string& label, const std::function<void()>& change);
     // Renames Part `i` to exactly `name` (callers make it unique), as one undo step in the active Part's history.
     void renamePart(int i, const std::string& name, const std::string& label = "Rename Part");
     // Records that Part `at` was just added (addPart), as one undo step in the active Part's history: undo takes it away,
@@ -365,14 +386,34 @@ struct Document {
     // A Part that undo took away along with its own history (Make Boolean Mesh: the step is in the new Part's history
     // and undo makes `activeId` active): the step Redo brings back from there. Valid while that Part's history is
     // as undo left it (`revision`); undoOnce sets it, redoOnce uses it.
+    // Where a history stands.
+    struct StackMark { // (not the revision: that also counts the undo and redo that bring a history back here)
+        uint64_t top = 0, redoTop = 0;
+        size_t redos = 0;
+        bool operator==(const StackMark&) const = default;
+    };
+    static StackMark stackMark(const UndoStack& u) {
+        return {u.topSeq(), u.redoCount() ? u.redoStep(0)->seq : 0, u.redoCount()};
+    }
     struct AwayRedo {
         std::shared_ptr<PartStep> step;
         uint32_t activeId = 0;
-        uint64_t revision = 0;
+        StackMark at; // that Part's history then: its own undo and redo in between comes back to it, new work does not
     } awayRedo;
     // Older ones, when one undo walk (a batch) took several made Parts away: each is the newest again once the one above it
     // is back (redoOnce). The most recent 64 are kept; each holds its Part.
     std::vector<AwayRedo> awayRedoBelow;
+    // Undo of a deleted active Part makes it the active Part again (PartStep::wasActive); the step stays in the history of the
+    // Part that was active then (`backId`). While both histories stand where they stood then (`restored`, `back`: their own
+    // undo and redo in between comes back to it, new work does not), Redo goes back to `backId` first. undoOnce sets it,
+    // redoOnce uses it.
+    struct RedoSwitch {
+        uint32_t restoredId = 0, backId = 0;
+        StackMark restored, back;
+    } redoSwitch;
+    // Older ones, when one undo walk brought back several deleted Parts: each is the newest once the one above it is redone.
+    std::vector<RedoSwitch> redoSwitchBelow;
+    bool redoSwitchValid() const;
     // Whether Redo has a step: the active Part's own, or the made Part undo took away (awayRedo).
     bool canRedo() const;
     const std::string& redoLabel() const;
