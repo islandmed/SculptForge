@@ -16,6 +16,7 @@
 #include <cstring>
 #include <map>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace sf;
@@ -68,14 +69,14 @@ struct Result {
 
 // `apart`: each mirror copy a dab of its own, every normal made anew between the two (the judge of test_far_mask.cpp).
 // Passes up the front of the head, a quarter of the radius beside the middle line, so that the two copies overlap.
-Result stroke(const Head& head, BrushType type, Held held, bool mirror, bool asksRegion = true, int passes = 1, float half = 0.30f, bool frontOnly = false, bool normals = false, bool apart = false) {
+Result stroke(const Head& head, BrushType type, Held held, bool mirror, bool asksRegion = true, int passes = 1, float half = 0.30f, bool frontOnly = false, bool normals = false, bool apart = false, float aside = 0.0f) {
     Document d;
     Mesh m = head.mesh;
     BVH b = head.bvh;
     d.setMesh(std::move(m), "Sculpt", &b);
     d.sculptor.heldAsksRegion = asksRegion;
     const std::vector<glm::vec3>& p0 = head.mesh.positions;
-    const float pen = 0.25f * kRadius;
+    const float pen = (0.25f + aside) * kRadius;
     const auto nearest = [&](const glm::vec3& at) {
         size_t best = 0;
         for (size_t v = 0; v < p0.size(); ++v)
@@ -131,10 +132,10 @@ Result stroke(const Head& head, BrushType type, Held held, bool mirror, bool ask
     }
     Result r;
     int dabs = 0;
+    d.sculptor.beginStroke(d.mesh, "stroke"); // (all passes one stroke)
+    glm::vec3 last(0.0f);
+    bool first = true;
     for (int pass = 0; pass < passes; ++pass) {
-        d.sculptor.beginStroke(d.mesh, "stroke");
-        glm::vec3 last(0.0f);
-        bool first = true;
         for (float y = -half; y <= half; y += 0.15f * kRadius) {
             RayHit hit;
             if (!d.bvh.raycast(d.mesh, glm::vec3(pen, y, 5.0f), glm::vec3(0.0f, 0.0f, -1.0f), hit)) continue;
@@ -156,8 +157,8 @@ Result stroke(const Head& head, BrushType type, Held held, bool mirror, bool ask
                 for (size_t v = 0; v < p0.size(); ++v) r.normalsOff = std::max(r.normalsOff, glm::distance(anew.normals[v], d.mesh.normals[v]));
             }
         }
-        d.sculptor.endStroke();
     }
+    d.sculptor.endStroke();
     r.at = d.mesh.positions, r.mask = d.mesh.mask, r.ms /= std::max(1, dabs);
     return r;
 }
@@ -252,7 +253,7 @@ TEST(mirror_mask_under_one_copy_sizes) {
     const auto key = [](const glm::vec3& v, float sign) { return std::make_tuple(std::lround(double(sign * v.x) * 1e5), std::lround(double(v.y) * 1e5), std::lround(double(v.z) * 1e5)); };
     for (size_t v = 0; v < p0.size(); ++v) at[key(p0[v], 1.0f)] = uint32_t(v);
     for (const BrushType type : {BrushType::Standard, BrushType::Flatten}) {
-        double percent[3] = {};
+        double percent[3] = {}, control[3] = {}; // (control: the same with the pen 0.0001 radii aside: below it nothing can be told)
         size_t pairs = 0;
         for (int way = 0; way < 3; ++way) { // (0 as before, 1 now, 2 the judge)
             const Result pen = stroke(head, type, Held::PenCopyOnly, true, way != 0, 3, 0.01f, false, false, way == 2),
@@ -266,8 +267,16 @@ TEST(mirror_mask_under_one_copy_sizes) {
                 ++pairs, largest = std::max(largest, glm::length(a)), off = std::max(off, glm::distance(a, glm::vec3(-b.x, b.y, b.z)));
             }
             percent[way] = double(100.0f * off / largest);
+            for (const Held held : {Held::PenCopyOnly, Held::OtherCopyOnly}) {
+                const Result aside = stroke(head, type, held, true, way != 0, 3, 0.01f, false, false, way == 2, 1e-4f);
+                const Result& here = held == Held::PenCopyOnly ? pen : other;
+                float o = 0.0f;
+                for (size_t v = 0; v < p0.size(); ++v) o = std::max(o, glm::distance(aside.at[v], here.at[v]));
+                control[way] = std::max(control[way], double(100.0f * o / largest));
+            }
         }
-        std::printf("FAR MASK SIDES %s: masked under the pen's copy against under the other, %% of the largest move: as before %.3f, now %.3f, the judge %.3f (%zu pairs)\n", brushName(type), percent[0], percent[1], percent[2], pairs);
+        std::printf("FAR MASK SIDES %s: masked under the pen's copy against under the other, %% of the largest move: as before %.3f (control %.3f), now %.3f (%.3f), the judge %.3f (%.3f), %zu pairs\n", brushName(type), percent[0], control[0], percent[1],
+                    control[1], percent[2], control[2], pairs);
         CHECK(pairs > p0.size() / 2);
     }
 }
@@ -294,17 +303,20 @@ TEST(mirror_far_mask_clay_as_before) {
 // What the asking costs: a mirrored dab by the middle line of a 1M head with something masked or hidden at its back, before and now, turn about.
 TEST(nightly_mirror_far_mask_price) {
     const Head head(1'000'000);
-    for (const BrushType type : {BrushType::Standard, BrushType::Flatten})
-        for (const Held held : {Held::Nothing, Held::PointBehind, Held::FaceBehind}) {
-            std::vector<double> ms[2];
-            for (int round = 0; round < 12; ++round) // (the first is thrown away)
-                for (int k = 0; k < 2; ++k) {
-                    const int now = (k ^ round) & 1;
-                    const double took = stroke(head, type, held, true, now != 0, 2).ms;
-                    if (round) ms[now].push_back(took);
-                }
-            for (auto& m : ms) std::sort(m.begin(), m.end());
-            std::printf("FAR MASK PRICE %s, %s: before %.3f ms a dab (%.3f to %.3f), now %.3f (%.3f to %.3f): median %.3f x\n", brushName(type), name(held), ms[0][5], ms[0].front(), ms[0].back(), ms[1][5], ms[1].front(), ms[1].back(), ms[1][5] / ms[0][5]);
-            std::fflush(stdout);
-        }
+    const std::vector<Held> cases = {Held::Nothing, Held::PointBehind, Held::FaceBehind};
+    for (const BrushType type : {BrushType::Standard, BrushType::Flatten}) {
+        std::map<std::pair<size_t, int>, std::vector<double>> ms;
+        for (int round = 0; round < 12; ++round) // (the first is thrown away)
+            for (size_t c = 0; c < 2 * cases.size(); ++c) {
+                const size_t k = (c + size_t(round)) % (2 * cases.size());
+                const double took = stroke(head, type, cases[k / 2], true, k % 2 != 0, 2).ms;
+                if (round) ms[{k / 2, int(k % 2)}].push_back(took);
+            }
+        for (auto& m : ms) std::sort(m.second.begin(), m.second.end());
+        const auto mid = [&](size_t c, int now) { return ms[{c, now}][5]; };
+        for (size_t c = 0; c < cases.size(); ++c)
+            std::printf("FAR MASK PRICE %s, %s: before %.3f ms a dab, now %.3f: %.3f x; the asking alone (now, against now with nothing): %.3f x\n", brushName(type), name(cases[c]), mid(c, 0), mid(c, 1), mid(c, 1) / mid(c, 0),
+                        mid(c, 1) / mid(0, 1));
+        std::fflush(stdout);
+    }
 }
