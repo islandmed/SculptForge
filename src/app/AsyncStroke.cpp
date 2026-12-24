@@ -265,6 +265,7 @@ void App::runDrainQueue() {
     // Not from inside the loop: a stroke drawn after that Save is further down the list, and would be lost with the app or land on
     // the next document. askUnsaved asks again when there is one.
     runningQueue_ = outer;
+    if (drainQueue_.empty() && status_.starts_with("Finishing stroke")) status_.clear(); // (nothing waits any more)
     if (!outer && afterQueue_) askUnsaved(std::exchange(afterQueue_, nullptr));
 }
 
@@ -308,6 +309,22 @@ App::HeldPointer App::heldNow(HeldPointer::Kind kind, float x, float y, float dx
             {camera_, canvasRect(), radiusPx_, worldRadius_, worldSyncedPx_, worldSize_, strength_, smoothStrength_, focalShift_, symmetry_}};
 }
 
+App::PressTool App::toolNow() const {
+    return {gizmo_.mode, polyMode_, edgesMode_, guidesMode_, tubeDraw_, facePlacing_, loopPick_, insertType_, strokeLatch_};
+}
+
+void App::useTool(const PressTool& t) {
+    gizmo_.mode = t.gizmo;
+    polyMode_ = t.polygon;
+    edgesMode_ = t.edges;
+    guidesMode_ = t.guides;
+    tubeDraw_ = t.tube;
+    facePlacing_ = t.face;
+    loopPick_ = t.loop;
+    insertType_ = t.insert;
+    strokeLatch_ = t.latch;
+}
+
 void App::applyHeld(const HeldPointer& h) {
     SDL_SetModState(h.keys);
     penButtons_ = h.penButtons;
@@ -341,11 +358,23 @@ void App::replayHeldPointer() {
     // The whole held stroke arrives at once: thinning its backlog would drop most of what was drawn.
     dabQueue_.keep(true);
     std::optional<PressBrush> picked; // the brush as it is now, where a press had another one
+    std::optional<PressTool> switched; // and the mode switched on meanwhile, while a press from before it is replayed
+    const auto switchBack = [&] {
+        if (switched) useTool(*switched);
+        switched.reset();
+    };
     for (const HeldPointer& h : held) {
         applyHeld(h);
         if (h.brush && !brushIs(*h.brush)) {
             if (!picked) picked = brushNow();
             useBrush(*h.brush);
+        }
+        if (h.tool) {
+            switchBack();
+            if (PressTool now = toolNow(); !now.same(*h.tool)) {
+                switched = std::move(now);
+                useTool(*h.tool);
+            }
         }
         pointerEventNs_ = h.ns; // (the pen predictor's sample times: when they happened)
         const bool view = changesView();
@@ -358,10 +387,12 @@ void App::replayHeldPointer() {
             // (a pen tap: its first pressure came after the press, with no move to place the dab)
             if (drag_ == Drag::Stroke && firstDabPending_ && penTracker_.readyForFirstDab()) firstDab(lastX_, lastY_);
             onMouseUp();
+            switchBack();
         }
         replayCanvas_.reset();
         if (view) live.drawn = heldNow(HeldPointer::Up, 0.0f, 0.0f).drawn;
     }
+    switchBack(); // (still pressed: the stroke is under way, its moves need no mode)
     dabQueue_.keep(false);
     applyHeld(live);
     if (picked && drag_ == Drag::Stroke) { // (still pressed: the stroke goes on with its own brush, syncBrushSettings brings the picked one after it)

@@ -4591,6 +4591,7 @@ private:
         BrushAlpha alpha;
         decltype(Document::brushVdm) vdm;
     };
+    struct PressTool; // (below, after the types it names)
     PressBrush brushNow() const;
     bool brushIs(const PressBrush& b) const;
     void useBrush(const PressBrush& b);
@@ -4617,7 +4618,10 @@ private:
             Symmetry symmetry;
         } drawn;
         std::shared_ptr<const PressBrush> brush = nullptr; // a Down's: the brush it was pressed with, for the whole press
+        std::shared_ptr<const PressTool> tool = nullptr;   // and what took the drags then
     };
+    PressTool toolNow() const;
+    void useTool(const PressTool& t); // the flags only, no side effects: for the length of a replayed press
     void applyDrawn(const HeldPointer::Drawn& d);
     std::optional<CanvasRect> replayCanvas_; // canvasRect() while a held press is replayed
     std::vector<HeldPointer> heldPointer_;
@@ -5325,6 +5329,19 @@ private:
         int custom = -1;
         bool paint = false;
     } strokeLatch_;
+    // The modes a press goes to instead of the brush (the Gizmo, Polygon, Edges...). Their buttons and keys don't wait
+    // behind a waiting press, so it takes these along: replayed in the mode switched on since, its stroke was lost.
+    struct PressTool {
+        GizmoMode gizmo;
+        bool polygon, edges, guides, tube, face;
+        LoopPick loop;
+        std::string insert;
+        StrokeLatchState latch;
+        bool same(const PressTool& o) const {
+            return gizmo == o.gizmo && polygon == o.polygon && edges == o.edges && guides == o.guides && tube == o.tube && face == o.face &&
+                   loop == o.loop && insert == o.insert && latch.latch == o.latch.latch;
+        }
+    };
     uint32_t strokePopupSwallowUp_ = 0; // mouse buttons whose press the popup took: their release is its too
     SDL_Keycode aloneSavedKey_ = SDLK_UNKNOWN; // keyDown_ while a waiting first key runs alone (Actions setAloneHook)
     SDL_Keycode keyDown_ = SDLK_UNKNOWN; // the key onKey is handling: a radial menu's key holds the pie open
