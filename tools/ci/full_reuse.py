@@ -33,9 +33,9 @@ NEED = (  # (what, job-name regex, how many must have succeeded)
     ("Windows", r"^Windows \(\d+/4\)$", 4),
     ("macOS", r"^macOS \(\d+/1\)$", 1),
     ("Linux ARM64", r"^Linux ARM64 \(\d+/2\)$", 2),
-    # (2 shards; or none when the staging dispatch stood on a full green T0 for them, tools/ci/t0_reuse.py: then the result job
+    # (3 shards; or none when the staging dispatch stood on a full green T0 for them, tools/ci/t0_reuse.py: then the result job
     # `Linux x86_64` passed and every other platform job above ran. A run of the old ci.yml, e.g. 50551919300, looks like that.)
-    ("Linux x86_64", r"^Linux x86_64 \(\d+/2\)$|^Linux x86_64$", 1),
+    ("Linux x86_64", r"^Linux x86_64 \(\d+/3\)$|^Linux x86_64$", 1),
     ("Oldest Linux", r"^Oldest Linux headers", 1),
     ("VFX Reference Platform", r"^VFX Reference Platform .* build \(", 2),
     ("Blender add-on", r"^Blender add-on \(", 1),
@@ -124,7 +124,7 @@ def self_test():
     repo, tree = "o/r", "t" * 40
     full = [{"name": n, "conclusion": "success"} for n in
             ["Windows (1/4)", "Windows (2/4)", "Windows (3/4)", "Windows (4/4)", "macOS (1/1)", "Linux ARM64 (1/2)", "Linux ARM64 (2/2)",
-             "Linux x86_64 (1/2)", "Linux x86_64 (2/2)", "Oldest Linux headers (Ubuntu 22.04, SDL, no PCH)",
+             "Linux x86_64 (1/3)", "Linux x86_64 (2/3)", "Linux x86_64 (3/3)", "Oldest Linux headers (Ubuntu 22.04, SDL, no PCH)",
              "VFX Reference Platform CY2026 build (rockylinux:8)", "VFX Reference Platform CY2027 build (rockylinux:9)", "Blender add-on (bpy 4.5)",
              "Windows", "Linux x86_64"]]  # (the two result jobs count for nothing)
     assert is_full(full) == (True, None)
