@@ -1,4 +1,4 @@
-# The four experimental Performance settings are kept safe (app/PerfSafety.h, PerfSettings.cpp; 12-20: all four on, a 33M scene
+# The three experimental Performance settings are kept safe (app/PerfSafety.h, PerfSettings.cpp; 12-20: all four on, a 33M scene
 # and the benchmark again, the app vanished on the owner's laptop). A scene the free memory can't carry refuses them with the
 # reason; with room they turn on and are "on trial" until a session closes normally; a start after a session that did not close
 # turns the trial's settings back off with a note and a way to turn them back on.
