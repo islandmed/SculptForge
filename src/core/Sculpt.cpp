@@ -3876,12 +3876,12 @@ namespace {
 // wrinkles: the whole share up to kGateNear times the straight distance, none from kGateFar times.
 // Towards the brush's edge both come down (by kEdgeNear, kEdgeFar), where Move itself pulls little: the foot of the next
 // finger, near the web, is close by the surface and still not the finger pressed.
-constexpr float kGateSlack = 0.15f, kGateNear = 1.3f, kGateFar = 1.7f, kEdgeNear = 0.2f, kEdgeFar = 0.35f;
+constexpr float kGateSlack = 0.15f, kGateNear = 1.3f, kGateFar = 1.7f, kEdgeNear = 0.25f, kEdgeFar = 0.45f;
 constexpr float kSmoothWay = 1.02f; // (edge paths over kSurfaceEdgeBias against the straight distance, on an even smooth mesh)
 
 // 0 near the press, 1 towards the brush's edge.
 float edgeness(const glm::vec3& v, const glm::vec3& c, float radius) {
-    const float e = std::clamp((glm::distance(v, c) / radius - 0.3f) / 0.6f, 0.0f, 1.0f);
+    const float e = std::clamp((glm::distance(v, c) / radius - 0.15f) / 0.6f, 0.0f, 1.0f);
     return e * e * (3.0f - 2.0f * e);
 }
 
@@ -3889,7 +3889,7 @@ float edgeness(const glm::vec3& v, const glm::vec3& c, float radius) {
 // vertices within `radius` of `c`), and no longer once each has its whole share. Pen-down waits for it, so it keeps its
 // distances in buckets instead of a heap. Raises best[i] to what targets[i] gets from this side.
 void gateFlood(const Mesh& mesh, const glm::vec3& seed, const glm::uvec3& start, const glm::vec3& c, float radius,
-               const std::vector<uint32_t>& targets, ConnectedScratch& sc, std::vector<float>& best) {
+               const std::vector<uint32_t>& targets, ConnectedScratch& sc, std::vector<float>& best, float& rough) {
     const size_t n = mesh.vertexCount();
     if (sc.stamp.size() < n) sc.stamp.resize(n, 0);
     if (sc.dist.size() < n) sc.dist.resize(n, 0.0f);
@@ -3931,14 +3931,17 @@ void gateFlood(const Mesh& mesh, const glm::vec3& seed, const glm::uvec3& start,
         }
     // Pores and bumps make every way longer by about the same factor: measured round the press (where nothing is far
     // round), the limits loosen by it. A smooth surface measures about 1.
+    // (Measured from the point pressed only, rough = 0 there: round the point behind, much is reached the long way.)
     std::vector<float> ratios;
     for (const uint32_t v : targets) {
+        if (rough > 0.0f) break;
         const float straight = glm::distance(mesh.positions[v], seed);
         if (sc.stamp[v] == got && straight > 0.15f * radius && straight < 0.45f * radius)
             ratios.push_back(sc.dist[v] / kSurfaceEdgeBias / straight);
     }
-    float rough = 1.0f;
+    if (rough <= 0.0f) rough = 1.0f;
     if (!ratios.empty()) {
+        // (the median)
         std::nth_element(ratios.begin(), ratios.begin() + ratios.size() / 2, ratios.end());
         rough = std::clamp(ratios[ratios.size() / 2] / kSmoothWay, 1.0f, 1.6f);
     }
@@ -4019,12 +4022,13 @@ void moveSurfaceRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& c, con
             if (d < closest) closest = d, start = tri;
         }
     }
-    gateFlood(mesh, c, start, c, radius, all, scratch, best);
+    float rough = 0.0f;
+    gateFlood(mesh, c, start, c, radius, all, scratch, best, rough);
     const glm::vec3 normal = mesh.normals[nearest];
     RayHit behind; // (the ray starts just under the surface, so it does not find the face pressed)
     if (std::any_of(best.begin(), best.end(), [](float b) { return b < 1.0f; }) && glm::length(normal) > 0.0f &&
         bvh.raycast(mesh, c - glm::normalize(normal) * (0.01f * radius), -glm::normalize(normal), behind) && behind.t < radius)
-        gateFlood(mesh, behind.position, mesh.triangles[behind.triangle], c, radius, all, scratch, best);
+        gateFlood(mesh, behind.position, mesh.triangles[behind.triangle], c, radius, all, scratch, best, rough);
     easeShares(mesh, all, radius / (3.0f * std::max(edge, 1e-12f)), scratch, best);
     for (size_t i = 0; i < all.size(); ++i)
         if (best[i] > 0.0f) verts.push_back(all[i]), share.push_back(best[i]);
