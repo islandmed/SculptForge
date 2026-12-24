@@ -166,10 +166,11 @@ scaling.
 
 ### Installer choices
 
-The installer has one page with two boxes, both ticked: **Check for updates once a day** and
-**[Show SculptForge on Discord](discord.md)** (for a new installation; a saved setting is kept). A silent install
-(`/S`, as winget does) shows no page: update checks are on and Discord is off. To turn it on, add `/DISCORD=1` (before
-`/D=`, if you give an install folder). Scoop and the portable zip have no installer, so Discord starts off.
+From version 0.16.24 on, the installer has one page with two boxes, both ticked: **Check for updates once a day** and
+**[Show SculptForge on Discord](discord.md)** (for a new installation; a saved setting is kept). Earlier installers have
+the update box only. A silent install (`/S`, as winget does) shows no page and leaves update checks on. From 0.16.24 on,
+it leaves Discord off; to turn it on, add `/DISCORD=1` (before `/D=`, if you give an install folder). Scoop and the
+portable zip have no installer, so Discord starts off.
 
 ### SmartScreen
 
