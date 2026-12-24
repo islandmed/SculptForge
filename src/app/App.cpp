@@ -46,6 +46,7 @@
 #include "core/ManagedPolicy.h"
 #include "ai/Hyper3D.h"
 #include "ai/SpaceHealth.h"
+#include "ai/Stability.h"
 #include "ai/Tripo.h"
 #include "ai/Providers.h"
 #include "app/Demo.h"
@@ -6099,9 +6100,9 @@ void App::drawImageTo3D() {
     // 2. Where it runs: the service, its model, its key.
     const char* services[] = {tr("Hugging Face - free models"), tr("fal.ai - paid, your key"), tr("Meshy - paid, your key"),
                               tr("Hyper3D Rodin (direct) - paid, your key"), tr("Tripo (direct) - paid, your key"),
-                              tr("ComfyUI - your server"),
+                              tr("Stability SPAR3D (direct) - paid, your key"), tr("ComfyUI - your server"),
                               tr("My generator command"), tr("Offline blockout (inflate silhouette)")};
-    static const char* serviceIds[] = {"huggingface", "fal", "meshy", "hyper3d", "tripo", "comfyui", "command", "inflate"};
+    static const char* serviceIds[] = {"huggingface", "fal", "meshy", "hyper3d", "tripo", "stability", "comfyui", "command", "inflate"};
     constexpr int kServices = int(std::size(serviceIds));
     int service = 0;
     for (int i = 0; i < kServices; ++i)
@@ -6217,6 +6218,10 @@ void App::drawImageTo3D() {
         }
         drawGenerateKey(tr("API key##tripo"), tripoKey_, sizeof tripoKey_, aiSettings_.tripoKey, ai::secrets::kTripo,
                         aiSettings_.resolvedTripoKey(), nullptr, ai::tripo::kKeyUrl);
+    } else if (serviceId == "stability") {
+        drawGenerateKey(tr("API key##stability"), stabilityKey_, sizeof stabilityKey_, aiSettings_.stabilityKey, ai::secrets::kStability,
+                        aiSettings_.resolvedStabilityKey(), nullptr, ai::stability::kKeyUrl);
+        hint(tr("A rough shape in seconds with SPAR3D, a quick look to sculpt over. Pictures only. Powered by Stability AI."));
     } else if (serviceId == "comfyui") {
         ImGui::PopItemWidth();
         drawComfyUi();
@@ -6356,7 +6361,8 @@ void App::drawImageTo3D() {
         }
         // Candidates: several shapes side by side to pick from. Billed services start at one (each is a generation
         // on the user's key); the free and local ones at three.
-        const bool paid = serviceId == "fal" || serviceId == "meshy" || serviceId == "hyper3d" || serviceId == "tripo";
+        const bool paid = serviceId == "fal" || serviceId == "meshy" || serviceId == "hyper3d" || serviceId == "tripo" ||
+                          serviceId == "stability";
         int& n = paid ? paidCandidateCount_ : candidateCount_;
         ImGui::SliderInt(tr("Candidates"), &n, 1, 3);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))

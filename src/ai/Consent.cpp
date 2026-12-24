@@ -6,6 +6,7 @@
 #include "ai/Hyper3D.h"
 #include "ai/ImageTo3DService.h"
 #include "ai/Providers.h"
+#include "ai/Stability.h"
 #include "ai/Tripo.h"
 #include "core/ManagedPolicy.h"
 #include "core/NetworkPolicy.h"
@@ -122,12 +123,15 @@ SendTarget generateTarget(const AiSettings& s, bool text) {
         t.local = true;
         return t;
     }
-    if (svc == "fal" || svc == "meshy" || svc == "hyper3d" || svc == "tripo") {
+    if (svc == "fal" || svc == "meshy" || svc == "hyper3d" || svc == "tripo" || svc == "stability") {
         SendTarget t = svc == "fal"     ? hostTarget(s.falEndpoint, "fal.ai", what, "You: billed per generation to your fal.ai key", "fal")
                        : svc == "meshy" ? hostTarget(s.meshyEndpoint, "Meshy", what, "You: billed per generation to your Meshy key", "meshy")
                        : svc == "hyper3d"
                            ? hostTarget(hyper3d::kApiBase, "Hyper3D Rodin", what, "You: billed per generation to your Hyper3D key", "hyper3d")
-                           : hostTarget(tripo::kApiBase, "Tripo", what, "You: billed per generation to your Tripo key", "tripo");
+                           : svc == "tripo"
+                           ? hostTarget(tripo::kApiBase, "Tripo", what, "You: billed per generation to your Tripo key", "tripo")
+                           : hostTarget(stability::kApiUrl, "Stability AI", what, "You: billed per generation to your Stability AI key",
+                                        "stability");
         t.price = generationPrice(s, text);
         return t;
     }
@@ -142,7 +146,8 @@ SendTarget generateTarget(const AiSettings& s, bool text) {
 bool generateKeyMissing(const AiSettings& s) {
     const std::string& svc = s.generatorService;
     return (svc == "fal" && s.resolvedFalKey().empty()) || (svc == "meshy" && s.resolvedMeshyKey().empty()) ||
-           (svc == "hyper3d" && s.resolvedHyper3dKey().empty()) || (svc == "tripo" && s.resolvedTripoKey().empty());
+           (svc == "hyper3d" && s.resolvedHyper3dKey().empty()) || (svc == "tripo" && s.resolvedTripoKey().empty()) ||
+           (svc == "stability" && s.resolvedStabilityKey().empty());
 }
 
 SendTarget comfyTarget(const std::string& url) {
@@ -162,7 +167,7 @@ std::vector<SendTarget> knownTargets(const AiSettings& s) {
         if (*p.endpoint && !p.local) add(brushTarget(withPreset(s, p.id)));
     add(brushTarget(s)); // a custom server
     for (const HfFamily& f : kHfFamilies) add(hfFamilyTarget(f));
-    for (const char* svc : {"fal", "meshy", "hyper3d", "tripo", "comfyui"}) {
+    for (const char* svc : {"fal", "meshy", "hyper3d", "tripo", "stability", "comfyui"}) {
         AiSettings g = s;
         g.generatorService = svc;
         add(generateTarget(g, false));

@@ -17,7 +17,7 @@ namespace sf {
 class Json;
 
 struct AiProvenance {
-    std::string provider; // "Hugging Face", "fal.ai", "Meshy", "Hyper3D", "Tripo", "ComfyUI", "Your generator command"
+    std::string provider; // "Hugging Face", "fal.ai", "Meshy", "Hyper3D", "Tripo", "Stability AI", "ComfyUI", "Your generator command"
     std::string model;    // "Hunyuan3D 2.1 (Tencent)", "fal-ai/trellis-2", "Tripo v3.1"; "" when the provider doesn't say
     std::string date;     // local date the model was generated, YYYY-MM-DD
     std::string app;      // the SculptForge version that made it, "0.14.0"
