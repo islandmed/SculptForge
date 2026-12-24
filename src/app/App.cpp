@@ -4575,7 +4575,7 @@ void App::openPathShown(const std::string& path) {
     const char* env = std::getenv("SF_HEAVY_OPEN_MB");
     const uintmax_t heavy = uintmax_t(env ? std::max(0, std::atoi(env)) : 150) * 1000000u;
     std::error_code ec;
-    const uintmax_t bytes = model ? std::filesystem::file_size(fsPath(path), ec) : 0;
+    const uintmax_t bytes = model ? std::filesystem::file_size(std::filesystem::path(std::u8string(path.begin(), path.end())), ec) : 0;
     if (!model || ec || bytes < heavy) {
         openPath(path);
         return;
