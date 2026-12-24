@@ -44,6 +44,7 @@
 #include "core/GnmHead.h"
 #include "core/BrushSettings.h"
 #include "core/Commands.h"
+#include "core/CurveBrush.h"
 #include "core/ViewFigure.h"
 #include "core/CommandParse.h"
 #include "core/Image.h"
@@ -332,10 +333,12 @@ private:
     void drawAirStrokeIndicator();
     bool airMask_ = false;            // the waiting stroke masks (Ctrl held at the press)
     bool airMoved_ = false;           // it moved past the click slop (a Ctrl+click still inverts the mask)
+    bool airClear_ = false;           // Ctrl alone at the press: a drag that never reaches the model clears the mask
     float airX_ = 0.0f, airY_ = 0.0f; // where it was pressed
     void strokeTo(float x, float y);
     // pressure < 0: strokePressure(). A Roll tile (core/RollStroke.h) is `roll`: its alpha turned by rollAngle, a whole tile.
     void dabAt(float x, float y, float pressure = -1.0f, bool stamp = false, bool roll = false, float rollAngle = 0.0f);
+    std::atomic<int> testDabHang_{-1};    // a UI test's dab_hang: the dabs on the stroke thread until one hangs; 0: it hangs; -1: none does
     void dabAt(const PathDab& d) { dabAt(d.x, d.y, d.pressure, d.stamp, d.roll, d.rollAngle); }
     void endStroke();
     // Dynamic topology (dynamic topology, core/Dyntopo.h): turns it on or off (not on a mesh with
@@ -1303,6 +1306,10 @@ private:
     void maskCanvasRelease();
     bool maskSelectMouseDown(float x, float y, SDL_Keymod mod); // true if it took the click
     void maskSelectMouseUp();
+    bool ctrlAlone() const;           // the Ctrl key itself (Blender keys turn it into the invert), without Alt or Shift
+    bool maskCtrlPress_ = false;      // ctrlAlone() at the press of a mask shape: Ctrl is often let go before the button
+    void noteMaskCleared(bool wasMasked);
+    bool blenderMaskMouseDown(float x, float y);
     void maskClickRelease(); // Ctrl+click on the model without dragging: blur the mask (Ctrl+Alt: sharpen)
     bool strokeMask_ = false; // the current stroke edits the mask
     float maskStrength_ = 1.0f;
@@ -2485,6 +2492,9 @@ private:
     void drawScatterContents();                             // Tool > Scatter (PanelScatter.cpp)
     void runScatter();                                      // ... with the settings below (a setting changed: redoes the last one)
     void drawTubeShapeControls(float width);                // its Shape group
+    void drawKeptCurveControls(float width);                // Edit curve / Back to the tube (core/TubeSource.h)
+    void drawKeepCurveCheckbox(const char* id);
+    bool keptCurveActive() const;
     using TubePreviewFn = std::function<void(const std::function<void(TubeShape&)>&)>;
     using TubeEndPreviewFn = std::function<std::optional<TubeShape>()>;
     using TubeSliderFn = std::function<void(const char*, float TubeShape::*, float, float, const char*, const char*, const char*, const char*)>;
@@ -2504,6 +2514,13 @@ private:
     // `sharp`: 1 sharp, 0 smooth, -1 toggle (all sharp when any is smooth). One undo step (tube_corner).
     void tubeSetCorner(const std::vector<int>& points, int sharp);
     bool tubeSelectionSharp() const; // every selected inner point is a corner
+    // The Bezier handles shown on the selected points of a smooth curve: where each one's end is, and the drag's hit test.
+    struct TubeHandle {
+        int point;
+        int side; // 0 in, 1 out
+        glm::vec3 end;
+    };
+    std::vector<TubeHandle> tubeShownHandles() const;
     // The right-click menu on a point of the active tube: armed by a right press on it, opened if it was a click.
     struct TubeMenu {
         bool armed = false, open = false;
@@ -2597,6 +2614,7 @@ private:
     float tubePressure_ = 0.7f;    // how much pen pressure thins the tube (0 = none)
     float tubeSmoothing_ = 0.5f;
     bool tubeSnap_ = true;         // points over a surface sit on it (and the plane follows them)
+    bool tubeRingMode_ = false;    // a plain drag is a Ring (a line across the model; Shift does it for one drag)
     bool tubeFlatCaps_ = false;
     float tubeSpacing_ = 1.25f;    // drawn strokes' control points, this many radii apart
     TubeShape tubeLook_;           // new tubes' profile, thickness, turn and taper (its points unused)
@@ -2634,11 +2652,26 @@ private:
     struct BridgeEdit { uint32_t part = 0; float rows = 0.0f, thickness = 0.0f; };
     BridgeEdit tubeBridgeEdit_;      // a bridge strip's sliders while held (one undo step when let go)
     uint32_t curveBrushPart_ = 0;   // Brush along curve: the Curve Part to follow (its id; 0 = the newest curve)
+    float curvePushWidth_ = kCurvePushWidth; // Push along curve's own, on the same slider
     float curveBrushWidth_ = 1.0f;  // ... the dab as wide as this many times the curve's thickness
     float curveBrushSpacing_ = 0.0f; // ... dabs this many dab radii apart (below kCurveBrushSpacingMin: the brush's own)
     bool curveBrushFit_ = false;    // ... a whole number of stamps over the curve
     bool curveBrushFollow_ = false, curveBrushInvert_ = false; // ... pressure from the thickness; carve
     void drawCurveBrushControls(float full);
+    // Push along curve (core/CurveBrush.h): while the mode is on, a drag on the model moves the surface along the whole
+    // curve, live; letting go applies it (curve_push, one undo step).
+    bool curvePushMode_ = false, curvePushScreen_ = false;
+    float curvePushTaper_ = 0.0f;
+    struct CurvePush {
+        CurveBrushOptions options;
+        CurvePushField field;
+        std::vector<glm::vec3> base; // the field's vertices as they were
+        glm::vec3 at{0.0f};          // the press on the surface (world)
+    } curvePush_;
+    int curveBrushPicked() const; // the curve Brush and Push follow (the chosen one, else the newest), or -1
+    bool curvePushDown(float x, float y);
+    void curvePushDragTo(float x, float y);
+    void curvePushRestore();
     // Hide curve after apply: a curve whose stroke is still on the surface isn't drawn in close-ups (thicker than a
     // hairline on screen), where it would cover the stroke; while it is active its dots and line still show.
     bool curveHideAfterApply_ = true;
@@ -2659,6 +2692,7 @@ private:
     void pollCurveReapply();   // once a frame
     void flushCurveReapply();  // now (a press, a release)
     bool tubeBakeUniform_ = false; // Bake re-sweeps with even edges (dynamic topology)
+    bool tubeKeepCurve_ = true;    // Bake and Tube from curve leave the curve as a hidden source (core/TubeSource.h)
     // Tool > Scatter (PanelScatter.cpp, core/Scatter.h): the piece (a Part's id, 0 = the built-in shape) and the settings.
     uint32_t scatterPiece_ = 0;
     int scatterShape_ = 0;         // index into the built-in shapes (Pebble first)
@@ -2687,10 +2721,13 @@ private:
         std::vector<TubePoint> samples;
         std::vector<ImVec4> screen; // x, y, radius in pixels (the trail drawn while the pen moves)
         int point = -1;             // editing: the point dragged
+        int handle = -1;            // ... or one of its Bezier handles (0 towards the point before, 1 the next; -1: the point)
         bool resize = false;
         bool select = false;        // Shift held: let go without moving toggles the point's selection
         bool placing = false;       // Points style: a click adds a point where the button is let go
         bool lasso = false;         // Ctrl+Shift+drag: a loop that selects the points inside it
+        bool ring = false;          // Shift+drag (or Ring on): a line across the model; a plane through it and the view slices the model into a closed curve
+        bool pushing = false;       // Push along curve: the drag sets how far
         std::vector<ImVec2> path;   // ... its outline on screen
         TubeShape start, preview; // the curve when the drag began, and now
         Mesh before;
@@ -2698,6 +2735,7 @@ private:
         float x = 0.0f, y = 0.0f;
         bool changed = false;
     } tubeDrag_;
+    void tubeRingRelease();                                 // a Ring drag let go: the section round the model becomes a curve or tube
     TubeShape tubeStrokeShape(const TubeDrag& d) const;     // the tube a drawn stroke makes (what a release adds)
     void updateTubeCarvePreview();                          // Subtract: the cut so far, worked out on another thread
     Mesh* tubeCarvePreviewMesh();                           // ... its result while it stands in for the active Part, else null
@@ -4498,7 +4536,7 @@ private:
     // Work a file doesn't hold: also a stroke still drawn, waiting or being solved, which doc_.dirty() doesn't know yet.
     bool unsaved() const;
     void askUnsaved(std::function<void()> action); // confirmDiscard, also in a test: asks when something is unsaved, else runs it
-    bool solverStuck_ = false;         // settleStrokes gave up on a batch that never ended
+    bool solverStuck_ = false;         // settleStrokes gave up on a batch that never ended, and none has ended since
     Uint64 saveQueuedNs_ = 0;          // since when a Save waits for the strokes; 0 = none, or said already
     std::string notSavedOver_, notSavedKept_; // the "Not Saved" box: the project file that is held, and where the new version is
     bool runningQueue_ = false;        // inside runDrainQueue's list

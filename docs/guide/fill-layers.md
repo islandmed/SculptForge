@@ -65,6 +65,7 @@ also in **Render > Materials > This Part > Glass recipe**. Undo takes the look b
 | **Thickness** | Thin parts: ears, fins, edges of a blade | Thickness |
 | **Light Direction** | Surfaces facing a direction: dust and snow on top, moss on one side | World normal |
 | **Noise** | Fractal noise in 3D, so it has no seams at UV island borders | Position |
+| **Pattern** | An alpha (built-in or your brush's) tiled along the UVs, with the island borders joined so no seam shows. **Size** is one tile as a fraction of the Part | |
 | **Paint** | A mask you paint by hand (below) | |
 | **Levels** | Input and output range and gamma of the mask so far | |
 | **Blur** | Softens the mask so far (within UV islands only) | |

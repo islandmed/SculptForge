@@ -365,6 +365,7 @@ HistoryMark markHistory(const Document& doc, HashScope scope) {
     m.everything = scope == HashScope::Everything;
     m.hash = sceneHash(doc, scope);
     m.tops = topsOf(doc);
+    if (m.everything) m.parts = std::make_shared<const PartListState>(doc);
     return m;
 }
 
@@ -437,8 +438,13 @@ HistoryRestore restoreToMark(Document& doc, const HistoryMark& mark, uint64_t gr
     for (int i : historyParts(doc)) doc.partUndo(i).forEachStep([&](UndoRecord& r) { batchOf[r.seq] = r.batch; });
 
     static_cast<HistoryWalk&>(out) = walkToMark(doc, mark, groupId);
+    if (out.exact && mark.parts) out.list = mark.parts->restore(doc); // (shading, folders, order: changed without an undo step)
     out.exact = out.exact && sceneHash(doc, scope) == mark.hash;
-    if (out.exact) return out;
+    if (out.exact) {
+        if (out.list) doc.modified = true; // (as an undo: the file on disk may hold what was just taken back)
+        return out;
+    }
+    out.list = false;
 
     out.offHistory = out.problem.empty();
     // Not there (steps the budget dropped, a Part a command that can't be undone made or removed, a scene changed outside
@@ -447,6 +453,7 @@ HistoryRestore restoreToMark(Document& doc, const HistoryMark& mark, uint64_t gr
                                                 "the undo history)"
                                               : out.problem;
     const HistoryWalk back = walkToMark(doc, before);
+    if (before.parts) before.parts->restore(doc);
     for (int i : historyParts(doc))
         doc.partUndo(i).forEachStep([&](UndoRecord& r) {
             if (const auto it = batchOf.find(r.seq); it != batchOf.end()) r.batch = it->second;

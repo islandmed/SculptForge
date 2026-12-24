@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Tube.h"
+#include "core/TubeSource.h"
 
 #include "core/Arrangement.h"
 #include "core/BVH.h"
@@ -771,6 +772,7 @@ std::string tubeValidate(const TubeShape& s) {
     if (s.points.size() > kTubeMaxPoints) return "at most " + std::to_string(kTubeMaxPoints) + " points";
     for (const TubePoint& p : s.points) {
         if (!finite(p.position)) return "point positions must be finite";
+        if (p.handles && !(finite(p.hin) && finite(p.hout))) return "point handles must be finite";
         if (!(p.radius > 0.0f) || !std::isfinite(p.radius)) return "radii must be above 0";
     }
     if (!(s.edge >= 0.0f) || !std::isfinite(s.edge)) return "edge length must be 0 (automatic) or more";
@@ -852,7 +854,81 @@ std::vector<TubePoint> tubeFromStroke(const std::vector<TubePoint>& samples, flo
 }
 
 // The smooth curve through `p` (distinct points) on span i (from p[i] to p[i + 1]) at fraction f of its knot interval.
+namespace {
+
+// The two inner control points of the cubic that the smooth curve's span i (p[i] to p[i + 1]) is, from its own tangents
+// (the centripetal Catmull-Rom's derivative at each end).
+void autoControls(const std::vector<TubePoint>& p, bool closed, size_t i, vec3& c1, vec3& c2) {
+    TubePoint na, nd;
+    spanNeighbours(p, closed, i, na, nd);
+    const vec3 a = na.position, b = p[i].position, c = p[i + 1].position, d = nd.position;
+    const float t1 = std::max(std::sqrt(glm::distance(a, b)), 1e-6f);
+    const float dt = std::max(std::sqrt(glm::distance(b, c)), 1e-6f);
+    const float dd = std::max(std::sqrt(glm::distance(c, d)), 1e-6f);
+    const vec3 m1 = (b - a) / t1 - (c - a) / (t1 + dt) + (c - b) / dt;
+    const vec3 m2 = (c - b) / dt - (d - b) / (dt + dd) + (d - c) / dd;
+    c1 = b + m1 * (dt / 3.0f);
+    c2 = c - m2 * (dt / 3.0f);
+}
+
+bool customSpan(const std::vector<TubePoint>& p, size_t i) { return p[i].handles || p[i + 1].handles; }
+
+// The control points of span i as drawn: a dragged handle where there is one.
+void spanControls(const std::vector<TubePoint>& p, bool closed, size_t i, vec3& c1, vec3& c2) {
+    autoControls(p, closed, i, c1, c2);
+    if (p[i].handles) c1 = p[i].position + p[i].hout;
+    if (p[i + 1].handles) c2 = p[i + 1].position + p[i + 1].hin;
+}
+
+vec3 bezier(const vec3& a, const vec3& b, const vec3& c, const vec3& d, float t) {
+    const float u = 1.0f - t;
+    return u * u * u * a + 3.0f * u * u * t * b + 3.0f * u * t * t * c + t * t * t * d;
+}
+
+// The two handle lengths that bring a Bezier span closest to the old line between samples `from` and `to`, with its
+// directions at the ends held (least squares; each sample's place on the span is refined a few times).
+std::pair<float, float> fitHandles(const std::vector<TubeSample>& line, const std::vector<double>& at, size_t from, size_t to,
+                                   const vec3& p0, const vec3& t0, const vec3& p3, const vec3& t1) {
+    const double arc = at[to] - at[from];
+    double a = arc / 3.0, b = arc / 3.0;
+    if (to < from + 3 || !(arc > 0.0)) return {float(a), float(b)};
+    std::vector<float> u(to - from + 1);
+    for (size_t j = from; j <= to; ++j) u[j - from] = float((at[j] - at[from]) / arc);
+    for (int pass = 0; pass < 8; ++pass) {
+        double c11 = 0, c12 = 0, c22 = 0, x1 = 0, x2 = 0;
+        for (size_t j = from; j <= to; ++j) {
+            const float t = u[j - from], s = 1.0f - t;
+            const vec3 a1 = t0 * (3.0f * s * s * t), a2 = -t1 * (3.0f * s * t * t);
+            const vec3 r = line[j].position - bezier(p0, p0, p3, p3, t);
+            c11 += glm::dot(a1, a1), c12 += glm::dot(a1, a2), c22 += glm::dot(a2, a2);
+            x1 += glm::dot(a1, r), x2 += glm::dot(a2, r);
+        }
+        const double det = c11 * c22 - c12 * c12;
+        if (!(std::abs(det) > 1e-12 * std::max(c11 * c22, 1e-30))) break;
+        const double na = (x1 * c22 - x2 * c12) / det, nb = (c11 * x2 - c12 * x1) / det;
+        if (!(na > 0.0 && nb > 0.0 && na < arc && nb < arc)) break;
+        a = na, b = nb;
+        const vec3 c1 = p0 + t0 * float(a), c2 = p3 - t1 * float(b);
+        for (size_t j = from + 1; j < to; ++j) { // (one Newton step towards the nearest place on the span)
+            const float t = u[j - from], s = 1.0f - t;
+            const vec3 d = bezier(p0, c1, c2, p3, t) - line[j].position;
+            const vec3 d1 = 3.0f * (s * s * (c1 - p0) + 2.0f * s * t * (c2 - c1) + t * t * (p3 - c2));
+            const vec3 d2 = 6.0f * (s * (c2 - 2.0f * c1 + p0) + t * (p3 - 2.0f * c2 + c1));
+            const float below = glm::dot(d1, d1) + glm::dot(d, d2);
+            if (std::abs(below) > 1e-12f) u[j - from] = std::clamp(t - glm::dot(d, d1) / below, 0.0f, 1.0f);
+        }
+    }
+    return {float(a), float(b)};
+}
+
+} // namespace
+
 static vec3 spanAt(const std::vector<TubePoint>& p, bool closed, size_t i, float f) {
+    if (customSpan(p, i)) {
+        vec3 c1, c2;
+        spanControls(p, closed, i, c1, c2);
+        return bezier(p[i].position, c1, c2, p[i + 1].position, f);
+    }
     TubePoint na, nd;
     spanNeighbours(p, closed, i, na, nd);
     const vec3 a = na.position, b = p[i].position, c = p[i + 1].position, d = nd.position;
@@ -860,6 +936,60 @@ static vec3 spanAt(const std::vector<TubePoint>& p, bool closed, size_t i, float
     const float t2 = t1 + std::max(std::sqrt(glm::distance(b, c)), 1e-6f);
     const float t3 = t2 + std::max(std::sqrt(glm::distance(c, d)), 1e-6f);
     return catmullRom(a, b, c, d, 0.0f, t1, t2, t3, t1 + (t2 - t1) * f);
+}
+
+bool tubeHandles(const std::vector<TubePoint>& p, int i, vec3& in, vec3& out) {
+    in = out = vec3(0.0f);
+    const int n = int(p.size());
+    if (i < 0 || i >= n) return false;
+    const bool closed = closedPoints(p);
+    const int before = i > 0 ? i - 1 : (closed ? n - 2 : -1); // (the span before: across the join on a loop)
+    const int after = i + 1 < n ? i : (closed ? 0 : -1);
+    // (on a loop the first and last point are one place, so each span's end is measured from its own point)
+    vec3 c1, c2;
+    if (before >= 0) {
+        spanControls(p, closed, size_t(before), c1, c2);
+        in = c2 - p[size_t(before) + 1].position;
+    }
+    if (after >= 0) {
+        spanControls(p, closed, size_t(after), c1, c2);
+        out = c1 - p[size_t(after)].position;
+    }
+    return true;
+}
+
+bool tubeSetHandle(std::vector<TubePoint>& p, int i, bool outSide, const vec3& to) {
+    const int n = int(p.size());
+    if (i < 0 || i >= n || n < 2) return false;
+    const bool closed = closedPoints(p);
+    if (!closed && (outSide ? i == n - 1 : i == 0)) return false;
+    const bool join = closed && (i == 0 || i == n - 1); // (both places of a loop's join take the handles)
+    vec3 in, out;
+    tubeHandles(p, i, in, out);
+    vec3& moved = outSide ? out : in;
+    vec3& opposite = outSide ? in : out;
+    moved = to;
+    const bool sharp = !join && p[size_t(i)].sharp;
+    if (const float len = glm::length(to); !sharp && len > 1e-12f) opposite = -to / len * glm::length(opposite);
+    for (const int k : {i, join ? n - 1 - i : i}) {
+        TubePoint& q = p[size_t(k)];
+        q.handles = true;
+        q.hin = in;
+        q.hout = out;
+    }
+    return true;
+}
+
+void tubeAutoHandles(std::vector<TubePoint>& p, const std::vector<int>& indices) {
+    const int n = int(p.size());
+    const bool closed = closedPoints(p);
+    for (const int i : indices) {
+        if (i < 0 || i >= n) continue;
+        for (const int k : {i, closed && (i == 0 || i == n - 1) ? n - 1 - i : i}) {
+            p[size_t(k)].handles = false;
+            p[size_t(k)].hin = p[size_t(k)].hout = vec3(0.0f);
+        }
+    }
 }
 
 std::vector<TubePoint> tubeResample(const std::vector<TubePoint>& points, size_t count, bool straight) {
@@ -907,7 +1037,70 @@ std::vector<TubePoint> tubeResample(const std::vector<TubePoint>& points, size_t
         taken[k] = 1;
         out[k] = points[i];
     }
-    return out;
+    // Shape: with the points' own tangents when they stay on the old line, else with handles taken along it.
+    const bool custom = std::any_of(points.begin(), points.end(), [](const TubePoint& p) { return p.handles; });
+    std::vector<TubePoint> plain = out;
+    for (TubePoint& p : plain) p.handles = false, p.hin = p.hout = vec3(0.0f);
+    if (straight) return plain;
+    const auto drift = [&](const std::vector<TubePoint>& pts) {
+        TubeShape s;
+        s.points = pts;
+        const std::vector<TubeSample> got = tubeCenterline(s, edge);
+        // Both run the same way, so with many points each old sample looks only near the same fraction of the length
+        // (all pairs took seconds at 2000 points).
+        std::vector<double> run(got.size(), 0.0);
+        for (size_t j = 1; j < got.size(); ++j) run[j] = run[j - 1] + double(glm::distance(got[j - 1].position, got[j].position));
+        const double window = count > 64 ? 0.05 : 1.0;
+        size_t first = 0;
+        float worst = 0.0f;
+        for (size_t i = 0; i < line.size(); ++i) {
+            const TubeSample& a = line[i];
+            const double f = at[i] / std::max(at.back(), 1e-30);
+            while (first + 2 < got.size() && run[first + 1] < (f - window) * run.back()) ++first;
+            float best = std::numeric_limits<float>::infinity();
+            for (size_t j = first; j + 1 < got.size() && run[j] <= (f + window) * run.back(); ++j) {
+                const vec3 o = got[j].position, d = got[j + 1].position - o;
+                const float l2 = glm::dot(d, d);
+                const float u = l2 > 0.0f ? std::clamp(glm::dot(a.position - o, d) / l2, 0.0f, 1.0f) : 0.0f;
+                best = std::min(best, glm::distance(a.position, o + u * d));
+            }
+            worst = std::max(worst, best);
+        }
+        return worst;
+    };
+    const float plainDrift = custom ? 0.0f : drift(plain); // (a dragged curve always takes the fitted handles)
+    if (!custom && plainDrift <= kTubeResampleDrift * float(at.back())) return plain;
+    // Each new point's place along the old line (a corner's is where the old line passes it).
+    std::vector<size_t> where(count, 0);
+    for (size_t k = 0; k < count; ++k) {
+        float best = std::numeric_limits<float>::infinity();
+        for (size_t j = k ? where[k - 1] : 0; j < line.size(); ++j) {
+            const float d = glm::distance(line[j].position, out[k].position);
+            if (d < best) best = d, where[k] = j;
+            if (at[j] > at.back() * double(k + 1) / double(count - 1)) break;
+        }
+    }
+    where.back() = line.size() - 1;
+    const auto direction = [&](size_t from, size_t to) {
+        const vec3 d = line[to].position - line[from].position;
+        return glm::length(d) > 1e-12f ? glm::normalize(d) : vec3(0.0f);
+    };
+    std::vector<vec3> leave(count, vec3(0.0f)), arrive(count, vec3(0.0f)); // unit directions of travel
+    for (size_t k = 0; k < count; ++k) {
+        const size_t j = where[k];
+        const bool corner = taken[k] != 0;
+        // (a corner leaves in another direction than it arrives: each side's own; elsewhere one tangent)
+        arrive[k] = corner ? direction(j > 0 ? j - 1 : 0, j) : line[j].tangent;
+        leave[k] = corner ? direction(j, std::min(j + 1, line.size() - 1)) : line[j].tangent;
+        out[k].handles = true;
+        out[k].hin = out[k].hout = vec3(0.0f);
+    }
+    for (size_t k = 0; k + 1 < count; ++k) {
+        const auto [a, b] = fitHandles(line, at, where[k], where[k + 1], out[k].position, leave[k], out[k + 1].position, arrive[k + 1]);
+        out[k].hout = leave[k] * a;
+        out[k + 1].hin = -arrive[k + 1] * b;
+    }
+    return custom || drift(out) < plainDrift ? out : plain;
 }
 
 std::vector<TubePoint> tubeFit(const std::vector<TubePoint>& points, bool straight, float tolerance) {
@@ -933,7 +1126,10 @@ std::vector<TubePoint> tubeFit(const std::vector<TubePoint>& points, bool straig
     constexpr int kSteps = 24; // samples per span of the fitted curve
     for (;;) {
         std::vector<TubePoint> k;
-        for (size_t i : keep) k.push_back(p[i]);
+        for (size_t i : keep) {
+            k.push_back(p[i]);
+            k.back().handles = false, k.back().hin = k.back().hout = vec3(0.0f); // (a fitted curve has its own tangents)
+        }
         const bool closed = closedPoints(k);
         // Per kept span: the target sample farthest from the fitted span (the fitted points lie on it exactly).
         float worst = 0.0f;
@@ -995,8 +1191,12 @@ std::vector<TubePoint> tubeSimplify(const std::vector<TubePoint>& points, float 
     }
     std::vector<TubePoint> out;
     out.reserve(left);
-    for (size_t i = 0; i < p.size(); ++i)
-        if (!gone[i]) out.push_back(p[i]);
+    for (size_t i = 0; i < p.size(); ++i) {
+        if (gone[i]) continue;
+        out.push_back(p[i]);
+        // (dragged handles reached the old neighbours: with one of those gone the point takes the curve's own again)
+        if ((i > 0 && gone[i - 1]) || (i + 1 < p.size() && gone[i + 1])) out.back().handles = false, out.back().hin = out.back().hout = vec3(0.0f);
+    }
     return out;
 }
 
@@ -1024,8 +1224,12 @@ std::vector<TubeSample> tubeCenterline(const TubeShape& shape, float edge) {
         const float t1 = t0 + std::max(std::sqrt(glm::distance(a.position, b.position)), 1e-6f);
         const float t2 = t1 + std::max(std::sqrt(glm::distance(b.position, c.position)), 1e-6f);
         const float t3 = t2 + std::max(std::sqrt(glm::distance(c.position, d.position)), 1e-6f);
-        const float chord = glm::distance(b.position, c.position);
-        const int m = std::clamp(int(std::ceil(chord / (0.25f * edge))), 2, 512);
+        const bool dragged = !shape.straight && customSpan(p, i);
+        vec3 c1(0.0f), c2(0.0f);
+        if (dragged) spanControls(p, closed, i, c1, c2);
+        const float chord = dragged ? glm::distance(b.position, c1) + glm::distance(c1, c2) + glm::distance(c2, c.position)
+                                    : glm::distance(b.position, c.position);
+        const int m = std::clamp(int(std::ceil(chord / (0.25f * edge))), dragged ? 16 : 2, 512);
         const float lo = std::min(b.radius, c.radius), hi = std::max(b.radius, c.radius);
         for (int k = 0; k < m; ++k) {
             const float f = float(k) / float(m);
@@ -1035,7 +1239,8 @@ std::vector<TubeSample> tubeCenterline(const TubeShape& shape, float edge) {
                 continue;
             }
             const float t = t1 + (t2 - t1) * f;
-            dp.push_back(catmullRom(a.position, b.position, c.position, d.position, t0, t1, t2, t3, t));
+            dp.push_back(dragged ? bezier(b.position, c1, c2, c.position, f)
+                                 : catmullRom(a.position, b.position, c.position, d.position, t0, t1, t2, t3, t));
             dr.push_back(std::clamp(catmullRom(a.radius, b.radius, c.radius, d.radius, t0, t1, t2, t3, t), lo, hi));
         }
     }
@@ -1119,7 +1324,7 @@ std::vector<vec3> tubeFrames(const std::vector<TubeSample>& line, const vec3& up
 
 TubeShape tubeMirrored(const TubeShape& shape) {
     TubeShape m = shape;
-    for (TubePoint& p : m.points) p.position.x = -p.position.x;
+    for (TubePoint& p : m.points) p.position.x = -p.position.x, p.hin.x = -p.hin.x, p.hout.x = -p.hout.x;
     m.up.x = -m.up.x;
     m.roll = -m.roll;
     m.twist = -m.twist;
@@ -1267,6 +1472,8 @@ bool carveOne(const Mesh& target, const glm::mat4& placement, const TubeShape& s
         for (TubePoint& p : local.points) {
             p.position = glm::vec3(inv * glm::vec4(p.position, 1.0f));
             p.radius *= scale;
+            p.hin = glm::mat3(inv) * p.hin;
+            p.hout = glm::mat3(inv) * p.hout;
         }
         local.up = glm::vec3(inv * glm::vec4(local.up, 0.0f));
         if (glm::length(local.up) > 0.0f) local.up = glm::normalize(local.up);
@@ -1509,8 +1716,10 @@ TubeShape sceneCurve(const Document& doc, int curvePart) {
         for (TubePoint& pt : shape.points) {
             pt.position = vec3(p.transform * glm::vec4(pt.position, 1.0f));
             pt.radius *= k;
+            pt.hin = glm::mat3(p.transform) * pt.hin; // (dragged handles turn and scale with their point)
+            pt.hout = glm::mat3(p.transform) * pt.hout;
         }
-        shape.up = glm::normalize(glm::mat3(p.transform) * shape.up);
+        if (glm::length(shape.up) > 0.0f) shape.up = glm::normalize(glm::mat3(p.transform) * shape.up); // (0: automatic)
     }
     return shape;
 }
@@ -1525,6 +1734,8 @@ uint64_t repeatInputs(const Document& doc, int curvePart, int sourcePart, const 
     h = hashOf(h, t.mirrorX);
     if (t.subdiv > 0) h = hashOf(h, t.subdiv);
     for (const TubePoint& pt : t.points) h = hashOf(hashOf(hashOf(h, pt.position), pt.radius), pt.sharp);
+    for (const TubePoint& pt : t.points)
+        if (pt.handles) h = hashOf(hashOf(h, pt.hin), pt.hout);
     h = hashOf(h, doc.parts[size_t(curvePart)].transform);
     h = hashMesh(h, doc.partMesh(sourcePart));
     h = hashOf(h, doc.parts[size_t(sourcePart)].transform);
@@ -1971,6 +2182,7 @@ CommandResult tubeEdit(Document& doc, TubeShape shape, const std::string& label)
     if (const std::string err = tubeValidate(shape); !err.empty()) return {false, "Tube: " + err};
     Mesh m = tubeMesh(shape);
     if (m.triangleCount() == 0) return {false, "Tube: too long or too fine to sweep; fewer points or a thicker radius"};
+    m.tubeSource = doc.mesh.tubeSource; // (its kept curve stays: the tube stops following it once its own points change)
     doc.replaceMeshUndoable(std::move(m), label);
     return {true, label + "; " + std::to_string(shape.points.size()) + " points"};
 }
@@ -1989,6 +2201,16 @@ Json tubeToJson(const TubeShape& s) {
     for (size_t i = 0; i < s.points.size(); ++i)
         if (s.points[i].sharp) sharp.push(double(i));
     if (sharp.size() > 0) out.set("sharp", std::move(sharp));
+    // Dragged handles: index, in x y z, out x y z per point (absent when none; an older build draws the curve's own tangents).
+    Json handles = Json::array();
+    for (size_t i = 0; i < s.points.size(); ++i) {
+        const TubePoint& p = s.points[i];
+        if (!p.handles) continue;
+        handles.push(double(i));
+        for (int k = 0; k < 3; ++k) handles.push(double(p.hin[k]));
+        for (int k = 0; k < 3; ++k) handles.push(double(p.hout[k]));
+    }
+    if (handles.size() > 0) out.set("handles", std::move(handles));
     if (s.flatCaps) out.set("flat_caps", true);
     if (s.mirrorX) out.set("mirror_x", true);
     if (s.edge > 0.0f) out.set("edge", double(s.edge));
@@ -2019,6 +2241,12 @@ Json tubeToJson(const TubeShape& s) {
     }
     if (s.curve) out.set("curve", true);
     if (s.straight) out.set("straight", true);
+    if (s.placedLinear != glm::mat3(1.0f) || s.placedOrigin != vec3(0.0f)) {
+        Json at = Json::array();
+        for (int k = 0; k < 9; ++k) at.push(double(s.placedLinear[k / 3][k % 3]));
+        for (int k = 0; k < 3; ++k) at.push(double(s.placedOrigin[k]));
+        out.set("placed", std::move(at));
+    }
     if (glm::length(s.up) > 0.0f) {
         Json up = Json::array();
         for (int k = 0; k < 3; ++k) up.push(double(s.up[k]));
@@ -2040,6 +2268,17 @@ TubeShape tubeFromJson(const Json& json) {
         for (size_t i = 0; i < sharp.size(); ++i) {
             const double v = sharp[i].asNumber(-1.0);
             if (v >= 0.0 && v < double(s.points.size())) s.points[size_t(v)].sharp = true;
+        }
+    if (const Json& h = json["handles"]; h.isArray())
+        for (size_t i = 0; i + 6 < h.size(); i += 7) {
+            const double v = h[i].asNumber(-1.0);
+            if (!(v >= 0.0 && v < double(s.points.size()))) continue;
+            TubePoint& p = s.points[size_t(v)];
+            p.handles = true;
+            for (int k = 0; k < 3; ++k) {
+                p.hin[k] = float(h[i + 1 + size_t(k)].asNumber(NAN));
+                p.hout[k] = float(h[i + 4 + size_t(k)].asNumber(NAN));
+            }
         }
     s.flatCaps = json["flat_caps"].asBool(false);
     s.mirrorX = json["mirror_x"].asBool(false);
@@ -2069,6 +2308,18 @@ TubeShape tubeFromJson(const Json& json) {
         }
     s.curve = json["curve"].asBool(false);
     s.straight = json["straight"].asBool(false);
+    if (const Json& at = json["placed"]; at.isArray() && at.size() == 12) {
+        float v[12];
+        bool good = true;
+        for (int k = 0; k < 12; ++k) {
+            v[k] = float(at[size_t(k)].asNumber(NAN));
+            good = good && std::isfinite(v[k]) && std::abs(v[k]) <= 1.0e9f;
+        }
+        if (good) {
+            for (int k = 0; k < 9; ++k) s.placedLinear[k / 3][k % 3] = v[k];
+            s.placedOrigin = vec3(v[9], v[10], v[11]);
+        }
+    }
     if (const Json& up = json["up"]; up.isArray() && up.size() == 3)
         s.up = vec3(float(up[0].asNumber(NAN)), float(up[1].asNumber(NAN)), float(up[2].asNumber(NAN)));
     s.taperStart = float(json["taper_start"].asNumber(0.0));
@@ -2300,7 +2551,7 @@ void registerTubeCommands(CommandRegistry& reg) {
                  for (size_t i = 0; i < s.points.size(); ++i) {
                      const TubePoint& p = s.points[i];
                      out += "\n" + std::to_string(i) + ": (" + num(p.position.x) + ", " + num(p.position.y) + ", " +
-                            num(p.position.z) + ") radius " + num(p.radius) + (p.sharp ? " sharp" : "");
+                            num(p.position.z) + ") radius " + num(p.radius) + (p.sharp ? " sharp" : "") + (p.handles ? " handles" : "");
                  }
                  return {true, out};
              }});
@@ -2361,6 +2612,42 @@ void registerTubeCommands(CommandRegistry& reg) {
                  p.radius = float(argNumber(a, "radius", p.radius));
                  return tubeEdit(doc, std::move(s), "Tube point");
              }});
+    reg.add({"tube_handle",
+             "The Bezier handles of a point of a smooth Tube or Curve Part: drag one (index, side, position: where its end goes) "
+             "so the curve leaves or arrives that way (the opposite handle stays in line unless the point is sharp), or give "
+             "points the curve's own tangents again (auto=true). One undo step.",
+             {{"index", T::Number, "The point.", false},
+              {"side", T::String, "\"in\" (towards the point before) or \"out\" (towards the next).", false},
+              {"position", T::String, "\"x,y,z\": the handle's end.", false},
+              {"indices", T::String, "Several points, \"1 3 5\", for auto (default: index, or all).", false},
+              {"auto", T::Bool, "true: the curve's own tangents again (default false).", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 TubeShape s = doc.mesh.tube;
+                 if (s.empty()) return {false, kNotTube};
+                 const int i = int(argNumber(a, "index", -1));
+                 if (argBool(a, "auto", false)) {
+                     std::vector<int> which;
+                     std::string err;
+                     if (a.contains("indices") && !parseIndices(argString(a, "indices"), s, which, err)) return {false, "Tube: " + err};
+                     if (which.empty() && a.contains("index")) {
+                         if (!validPoint(s, i)) return {false, "index must be from 0 to " + std::to_string(s.points.size() - 1)};
+                         which.push_back(i);
+                     }
+                     if (which.empty())
+                         for (size_t k = 0; k < s.points.size(); ++k) which.push_back(int(k));
+                     tubeAutoHandles(s.points, which);
+                     return tubeEdit(doc, std::move(s), "Tube auto handles");
+                 }
+                 if (!validPoint(s, i)) return {false, "index must be from 0 to " + std::to_string(s.points.size() - 1)};
+                 const std::string side = argString(a, "side");
+                 if (side != "in" && side != "out") return {false, "side must be \"in\" or \"out\""};
+                 glm::vec3 at;
+                 if (!parseVec3(argString(a, "position"), at)) return {false, "position must be \"x,y,z\""};
+                 if (s.straight) return {false, "Tube: a Straight line has no handles (tube_set straight=false)"};
+                 if (!tubeSetHandle(s.points, i, side == "out", at - s.points[size_t(i)].position))
+                     return {false, "Tube: an end of an open curve has one handle only"};
+                 return tubeEdit(doc, std::move(s), "Tube handle");
+             }});
     reg.add({"tube_corner",
              "Make control points of the active Tube or Curve Part sharp (a corner: the curve is smooth up to it, then leaves it in a "
              "new direction, and the tube is mitred there) or smooth again (the bend of a smooth curve). With no `sharp` the points "
@@ -2404,11 +2691,27 @@ void registerTubeCommands(CommandRegistry& reg) {
                  const TubePoint& p = s.points[size_t(i)];
                  const TubePoint& q = s.points[size_t(i) + 1];
                  TubePoint mid{0.5f * (p.position + q.position), 0.5f * (p.radius + q.radius)};
+                 if (!s.straight && (p.handles || q.handles)) { // dragged handles: the span is cut in two where it stands
+                     glm::vec3 pin, pout, qin, qout;
+                     tubeHandles(s.points, i, pin, pout);
+                     tubeHandles(s.points, i + 1, qin, qout);
+                     const glm::vec3 a = p.position, b = a + pout, c = q.position + qin, d = q.position;
+                     const glm::vec3 ab = 0.5f * (a + b), bc = 0.5f * (b + c), cd = 0.5f * (c + d);
+                     const glm::vec3 abc = 0.5f * (ab + bc), bcd = 0.5f * (bc + cd);
+                     mid.position = 0.5f * (abc + bcd);
+                     mid.handles = true;
+                     mid.hin = abc - mid.position;
+                     mid.hout = bcd - mid.position;
+                     TubePoint& first = s.points[size_t(i)];
+                     first.handles = true, first.hin = pin, first.hout = ab - a;
+                     TubePoint& last = s.points[size_t(i) + 1];
+                     last.handles = true, last.hin = cd - d, last.hout = qout;
+                 }
                  mid.twist = 0.5f * (p.twist + q.twist);
                  mid.spin = 0.5f * (p.spin + q.spin);
                  if (p.spread >= 0.0f || q.spread >= 0.0f)
                      mid.spread = 0.5f * ((p.spread < 0.0f ? s.spread : p.spread) + (q.spread < 0.0f ? s.spread : q.spread));
-                 s.points.insert(s.points.begin() + i + 1, mid);
+                s.points.insert(s.points.begin() + i + 1, mid);
                  return tubeEdit(doc, std::move(s), "Tube insert point");
              }});
     reg.add({"tube_add_point",
@@ -2431,6 +2734,7 @@ void registerTubeCommands(CommandRegistry& reg) {
                  TubePoint p = nb;
                  p.radius = float(argNumber(a, "radius", double(nb.radius)));
                  p.sharp = false;
+                 p.handles = false, p.hin = p.hout = vec3(0.0f);
                  if (!a.contains("position") || !parseVec3(argString(a, "position"), p.position)) return {false, "position must be \"x,y,z\""};
                  if (argBool(a, "snap", false)) {
                      vec3 on, nrm;
@@ -2550,9 +2854,11 @@ void registerTubeCommands(CommandRegistry& reg) {
              }});
     reg.add({"tube_from_curve",
              "Tube from curve: make the active Curve Part a tube (the Tube tool's sweep, with the options below). Without "
-             "radius it keeps the radii the curve was drawn with. One undo step.",
+             "radius it keeps the radii the curve was drawn with. The curve is kept (keep_curve, default true) as a hidden Curve "
+             "Part in the Curves folder: tube_edit_curve shows it, and editing it sweeps the tube again. One undo step.",
              withShape({capsParam, symParam, edgeParam,
-                        {"radius", T::Number, "Set every point's radius to this (default: keep them).", false}}),
+                        {"radius", T::Number, "Set every point's radius to this (default: keep them).", false},
+                        {"keep_curve", T::Bool, "Keep the curve as a hidden source the tube follows (default true).", false}}),
              [](Document& doc, const Args& a) -> CommandResult {
                  TubeShape s = doc.mesh.tube;
                  if (s.empty() || !s.curve) return {false, "The active Part is not a Curve Part (tube_new curve=true makes one)"};
@@ -2563,7 +2869,18 @@ void registerTubeCommands(CommandRegistry& reg) {
                      for (TubePoint& p : s.points) p.radius = r;
                  }
                  s.curve = false;
-                 return tubeEdit(doc, std::move(s), "Tube from curve");
+                 const bool keep = argBool(a, "keep_curve", true);
+                 UndoBatchScope batch; // (the kept curve and the tube are one undo step)
+                 const std::string name = doc.activePartInfo().name;
+                 s.placedLinear = doc.mesh.frame.linear;
+                 s.placedOrigin = doc.mesh.frame.origin;
+                 const uint32_t kept = keep ? tubeKeepCurve(doc, s, name + " source") : 0;
+                 CommandResult r = tubeEdit(doc, s, "Tube from curve");
+                 if (r.ok && kept) {
+                     tubeSourceLink(doc, kept, false, false);
+                     r.message += "; the curve is kept (hidden, in the Curves folder): Edit curve changes it and the tube follows";
+                 }
+                 return r;
              }});
     const std::vector<ParamSpec> repeatLook{
         {"spacing", T::Number, "How far apart the copies' centres are, in lengths of the piece (0.1 to 4, default 1: end to end; 0.8 overlaps like chain links).", false},
@@ -2655,23 +2972,36 @@ void registerTubeCommands(CommandRegistry& reg) {
              "Bake the active Tube Part into a plain, sculptable mesh (its points are no longer editable). "
              "uniform=true re-sweeps it with even edge lengths (triangles) for dynamic topology; else it keeps its quads. "
              "low_poly=true makes a coarse all-quad mesh instead: `rings` bands along the curve of `segments` quads round it (so rings x "
-             "segments quads, open ends, a closed loop wraps round), one Face group per band, for blocking out and moving with the gizmo.",
+             "segments quads, open ends, a closed loop wraps round), one Face group per band, for blocking out and moving with the gizmo. "
+             "The curve is kept (keep_curve, default true) as a hidden Curve Part in the Curves folder: tube_edit_curve shows it, "
+             "and changing its points or Shape sweeps the tube again (until the tube is sculpted).",
              {{"uniform", T::Bool, "Even edge lengths (default false).", false},
               {"low_poly", T::Bool, "Low-poly quads: rings x segments (default false).", false},
               {"rings", T::Number, "Low-poly: quad bands along the curve (2 to 256, default 8).", false},
-              {"segments", T::Number, "Low-poly: quads round the tube (3 to 64, default 8).", false}},
+              {"segments", T::Number, "Low-poly: quads round the tube (3 to 64, default 8).", false},
+              {"keep_curve", T::Bool, "Keep the curve as a hidden source (default true; a low-poly bake keeps none).", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  if (doc.mesh.tube.empty()) return {false, kNotTube};
                  if (doc.mesh.tube.curve) return {false, "Tube: a curve is a guide line; tube_from_curve makes it a tube to bake"};
                  const bool lowPoly = argBool(a, "low_poly", false);
                  Mesh m = lowPoly ? tubeBakeQuads(doc.mesh.tube, int(argNumber(a, "rings", 8.0)), int(argNumber(a, "segments", 8.0)))
                                   : argBool(a, "uniform", false) ? tubeSweep(doc.mesh.tube, true) : doc.mesh;
+                 const bool uniform = !lowPoly && argBool(a, "uniform", false);
+                 TubeShape shape = doc.mesh.tube;
+                 shape.placedLinear = doc.mesh.frame.linear; // (the kept curve follows the Part from here)
+                 shape.placedOrigin = doc.mesh.frame.origin;
+                 const uint32_t had = doc.mesh.tubeSource.curve;
                  m.tube = {};
+                 m.tubeSource = {};
                  const size_t tris = m.triangleCount();
                  if (tris == 0) return {false, "Tube: too long or too fine to sweep; fewer points or a thicker radius"};
+                 UndoBatchScope batch; // (the kept curve and the bake are one undo step)
+                 const uint32_t kept = !lowPoly && argBool(a, "keep_curve", true) ? tubeKeepCurve(doc, shape, doc.activePartInfo().name + " source", had) : 0;
                  doc.replaceMeshUndoable(std::move(m), lowPoly ? "Tube bake (low-poly quads)" : "Tube bake");
+                 if (kept) tubeSourceLink(doc, kept, true, uniform);
                  if (lowPoly) return {true, "Baked the tube as " + std::to_string(doc.mesh.quadCount()) + " quads: move its points with the gizmo, or sculpt"};
-                 return {true, "Baked the tube: " + std::to_string(tris) + " triangles, ready to sculpt"};
+                 return {true, "Baked the tube: " + std::to_string(tris) + " triangles, ready to sculpt" +
+                                   (kept ? "; its curve is kept (hidden, in the Curves folder): Edit curve changes it and the tube follows until you sculpt it" : "")};
              }});
 }
 

@@ -1,0 +1,9 @@
+---
+whats_new: **Tube** keeps its curve: **Bake** and **Tube from curve** leave it hidden in a **Curves** folder, **Edit curve** brings it back and the tube follows; and **Shift+drag** a line across a model to wrap a ring round it.
+tour: none (options in an existing panel)
+added: **Keep curve** (Tool > Tube, on by default): **Bake** and **Tube from curve** leave the curve as a hidden Curve Part in a **Curves** folder, linked to the tube. Select the tube and press **Edit curve** to show it; move, add or resize its points or change the Shape, Ends, Taper, modifiers or resolution, and the tube is swept again from it (until you sculpt it; **Edit curve** then sweeps it again on purpose). **Back to the tube** hides the curve. Undo, redo, save and load carry the link. Commands `tube_edit_curve`, `tube_edit_curve_done`; `tube_bake` and `tube_from_curve` take `keep_curve`. Thanks _wacom on Discord.
+  **Ring round model**: with Draw Tube on, <kbd>Shift</kbd>+drag a line across a model (or press **Ring round model** for touch and pen) and a plane through the line and your view slices it; the closed section, over the back and all the way round, becomes the curve or tube, just outside the skin. Command `tube_ring`. Thanks _wacom on Discord.
+testers:
+  - Any OS: draw a Tube (Tool > Tube > Draw Tube), Bake, then look in the Parts list: a hidden "Curves" folder holds "<name> source". Select the tube, press Edit curve, drag a point of the curve: the baked tube bends with it. Back to the tube hides the curve again. Sculpt the tube, then drag the curve again: the tube stays; Edit curve sweeps it again.
+  - Any OS: Draw Tube on, hold Shift and drag a line across a sphere or head: a closed tube rings the model all the way round, over the back. Orbit to check. Undo removes it. With Ring round model on, a plain drag (or a pen) does the same.
+---
