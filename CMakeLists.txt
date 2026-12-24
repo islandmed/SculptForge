@@ -511,7 +511,7 @@ if(MSVC)
     # clang-cl's driver ignores the GCC spellings ("unknown argument ignored") and its default is -ffp-contract=on
     # (fused multiply-adds wherever the target has them, e.g. Windows on ARM). /clang: hands them to clang itself
     # (no /fp:precise beside them: it is the default, and clang warns that -ffp-contract=off overrides its model).
-    target_compile_options(sculptforge_core PRIVATE /clang:-ffp-contract=off /clang:-fno-fast-math)
+    target_compile_options(sculptforge_core PUBLIC /clang:-ffp-contract=off /clang:-fno-fast-math) # (PUBLIC: see the GCC/Clang branch)
   endif()
   target_compile_definitions(sculptforge_core PUBLIC NOMINMAX _USE_MATH_DEFINES)
 else()
@@ -519,7 +519,12 @@ else()
   # packages build at -O2; face_weights' fast path is tested to match a full evaluation exactly).
   # -fno-fast-math: a packager's -ffast-math / -Ofast (CFLAGS come first, these win) would turn the brushes' NaN
   # guards (std::isfinite, gh#229) into nothing.
-  target_compile_options(sculptforge_core PRIVATE -Wall -Wextra -Wno-unused-parameter -ffp-contract=off -fno-fast-math)
+  target_compile_options(sculptforge_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
+  # PUBLIC: the core's headers hold inline functions (core/SculptKernel.h and others) that the app, the tests and the tools
+  # compile too, and the linker keeps ONE copy of each for everybody. A copy compiled without these flags brought fused
+  # multiply-adds into the core's own loops on ARM (Apple clang: a Clay dab's carried normals came out one unit in the last
+  # place off, depending on which copy the linker kept).
+  target_compile_options(sculptforge_core PUBLIC -ffp-contract=off -fno-fast-math)
 endif()
 sculptforge_pch(sculptforge_core)
 set_source_files_properties(third_party/xatlas/xatlas.cpp third_party/tinyexr/tinyexr_impl.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedRecipes.cpp
@@ -1229,6 +1234,7 @@ if(SCULPTFORGE_APP_PYTHON AND SCULPTFORGE_BUILD_APP AND NOT ANDROID)
   target_link_libraries(sculptforge_pyhost PRIVATE pybind11::embed glm::glm ${CMAKE_DL_LIBS}) # (dladdr/dlopen: libdl on older glibc)
   target_include_directories(sculptforge_pyhost PRIVATE $<TARGET_PROPERTY:sculptforge_core,INTERFACE_INCLUDE_DIRECTORIES>)
   target_compile_definitions(sculptforge_pyhost PRIVATE $<TARGET_PROPERTY:sculptforge_core,INTERFACE_COMPILE_DEFINITIONS>)
+  target_compile_options(sculptforge_pyhost PRIVATE $<TARGET_PROPERTY:sculptforge_core,INTERFACE_COMPILE_OPTIONS>) # (the core's float rules)
   target_compile_definitions(sculptforge_pyhost PRIVATE SCULPTFORGE_VERSION="${PROJECT_VERSION}")
   set_target_properties(sculptforge_pyhost PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
   if(APPLE)
@@ -1544,6 +1550,27 @@ if(SCULPTFORGE_BUILD_TESTS)
   # Make panel (core/PanelStrips.h): the live preview's per-change cost on a 1M-triangle Part and the step (tests/tools/panel_strips_bench.cpp).
   add_executable(sf_panel_strips_bench tests/tools/panel_strips_bench.cpp)
   target_link_libraries(sf_panel_strips_bench PRIVATE sculptforge_core)
+  # One big dab on a dense mesh, part by part (query, plane, offsets, moving, BVH, normals) and by thread count (tests/tools/dab_bench.cpp).
+  add_executable(sf_dab_bench tests/tools/dab_bench.cpp)
+  target_link_libraries(sf_dab_bench PRIVATE sculptforge_core)
+  # (by hand, on a quiet machine: pc.sh . -C Bench -L nightly -R '^dab_bench' -V; 28M triangles, a quarter of the mesh a dab; 1 thread, the floor
+  # tier's 4, all. CONFIGURATIONS Bench: no run takes these unless it says -C Bench, whatever labels it picks.)
+  foreach(t 1 4 0)
+    add_test(NAME dab_bench_t${t} CONFIGURATIONS Bench COMMAND sf_dab_bench --threads ${t} --brush standard,clay,smooth)
+    add_test(NAME dab_bench_one_by_one_t${t} CONFIGURATIONS Bench COMMAND sf_dab_bench --threads ${t} --brush standard,clay --one-by-one)
+    set_tests_properties(dab_bench_one_by_one_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
+    set_tests_properties(dab_bench_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
+  endforeach()
+  # ... the fused pass against dab by dab on one dab list (difference in % of a dab's depth), at 1 thread and all (same fingerprints wanted).
+  foreach(t 1 0)
+    add_test(NAME dab_bench_compare_t${t} CONFIGURATIONS Bench COMMAND sf_dab_bench --threads ${t} --compare 32 --dabs 65 --brush standard,clay)
+    set_tests_properties(dab_bench_compare_t${t} PROPERTIES LABELS nightly TIMEOUT 3000 RUN_SERIAL TRUE)
+  endforeach()
+  # ... and the waiting dabs of a whole stroke taken 32 at a time (fused batches): the exact solve behind a stroke, per dab.
+  foreach(t 4 0)
+    add_test(NAME dab_bench_fused_t${t} CONFIGURATIONS Bench COMMAND sf_dab_bench --threads ${t} --fast --batch 32 --dabs 96 --brush standard,clay)
+    set_tests_properties(dab_bench_fused_t${t} PROPERTIES LABELS nightly TIMEOUT 1800 RUN_SERIAL TRUE)
+  endforeach()
   # Nightly (and the 3060 sanity row: pc.sh . -L nightly -R '^remesh_bench$' -V): the matrix at the UI defaults.
   add_test(NAME remesh_bench COMMAND sf_remesh_bench --runs 3 --tris 1000,10000,100000,1000000 --bumpy)
   # Dense sculpts at a high Target (the 2M head with and without Symmetry); other cases with SF_REMESH_BENCH_ARGS.
