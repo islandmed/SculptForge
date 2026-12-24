@@ -203,6 +203,8 @@ void App::stopRecording(bool takeLast) {
         pushCopied(ui);
     }
     ui.pending = {};
+    std::string error;
+    // (every caller has saved: finishing can take a while, and the app may be ended while it waits)
     ui.savedFirst = !doc_.dirty() || autosaveRevision_ == doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     if (!ui.grabMs.empty()) {
         std::sort(ui.grabMs.begin(), ui.grabMs.end());
