@@ -3360,18 +3360,6 @@ constexpr Entry kSpanish[] = {
      "borrador); esto lo activa en todas partes. Los pinceles que siguen la dirección de la superficie (Inflate, los "
      "pinceles de plano) usan su dirección del inicio del trazo, así que el resultado puede diferir un poco de un "
      "trazo completo."},
-    {"Fast Big Brushes (Experimental)", "Pinceles grandes rápidos (experimental)"},
-    {"Experimental. Big brushes on dense meshes: a dab that reaches more than 150,000 vertices finds its plane from a "
-     "sample of them and turns the shading along with the move it makes, and the dabs waiting for a frame are placed "
-     "together in one pass. Every vertex still moves by the brush itself; the exact shading follows behind the brush "
-     "and when you lift the pen. Small brushes, Smooth, Layer, Inflate, Nudge, Clay Block, alphas and masked areas "
-     "are placed dab by dab as before. Try it on a heavy mesh and tell us how it feels.",
-     "Experimental. Pinceles grandes en mallas densas: un toque que alcanza más de 150.000 vértices calcula su plano "
-     "con una muestra de ellos y gira el sombreado junto con el movimiento que hace, y los toques que esperan un "
-     "fotograma se colocan juntos en una pasada. Cada vértice sigue moviéndolo el propio pincel; el sombreado exacto "
-     "llega detrás del pincel y al levantar el lápiz. Los pinceles pequeños, Smooth, Layer, Inflate, Nudge, Clay "
-     "Block, los alphas y las zonas enmascaradas se colocan toque a toque como antes. Pruébalo en una malla pesada y "
-     "cuéntanos qué tal."},
     {"Samples per pixel in the 3D view: more smooths edges, fewer is faster on huge meshes.",
      "Muestras por píxel en la vista 3D: más suaviza los bordes, menos es más rápido en mallas enormes."},
     {"Draw the 3D view at a share of the window's resolution and scale it up: 75% draws about half the pixels, 50% a "

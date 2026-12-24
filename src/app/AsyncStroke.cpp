@@ -174,12 +174,12 @@ bool App::predictiveStrokes() const {
     return env >= 0 ? env == 1 : uiPrefs_.predictiveStrokes;
 }
 
-bool App::fastBigBrushes() const {
-    static const int env = [] {
+bool App::fastBigBrushes() const { // no setting (it could change a stroke's shape): SF_ADAPTIVE_DABS=1, for benches and tests
+    static const bool on = [] {
         const char* v = std::getenv("SF_ADAPTIVE_DABS");
-        return v && *v ? (*v == '0' ? 0 : 1) : -1;
+        return v && *v && *v != '0';
     }();
-    return env >= 0 ? env == 1 : uiPrefs_.fastBigBrushes && !perfGuardOff_.fastBigBrushes;
+    return on;
 }
 
 bool App::keepStrokesEditable() {

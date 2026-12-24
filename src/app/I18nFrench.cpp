@@ -3739,19 +3739,6 @@ constexpr Entry kFrench[] = {
      "réglage Pinceaux brouillon); ceci l'active partout. Les pinceaux qui suivent la direction de la "
      "surface (Inflate, les pinceaux de plan) utilisent sa direction depuis le début du trait, le "
      "résultat peut donc différer légèrement d'un trait complet."},
-    {"Fast Big Brushes (Experimental)", "Gros pinceaux rapides (expér.)"},
-    {"Experimental. Big brushes on dense meshes: a dab that reaches more than 150,000 vertices finds its plane from a "
-     "sample of them and turns the shading along with the move it makes, and the dabs waiting for a frame are placed "
-     "together in one pass. Every vertex still moves by the brush itself; the exact shading follows behind the brush "
-     "and when you lift the pen. Small brushes, Smooth, Layer, Inflate, Nudge, Clay Block, alphas and masked areas "
-     "are placed dab by dab as before. Try it on a heavy mesh and tell us how it feels.",
-     "Expérimental. Gros pinceaux sur maillages denses: une touche qui touche plus de 150 000 sommets "
-     "trouve son plan à partir d'un échantillon d'entre eux et oriente l'ombrage selon le déplacement "
-     "effectué, et les touches en attente d'une trame sont positionnées ensemble en une seule passe. "
-     "Chaque sommet est toujours déplacé par le pinceau lui-même; l'ombrage exact suit derrière le "
-     "pinceau et lorsque vous levez la pointe. Les petits pinceaux, Smooth, Layer, Inflate, Nudge, "
-     "Clay Block, les alphas et les zones masquées sont appliqués touche par touche comme auparavant. "
-     "Essayez sur un maillage lourd et donnez-nous vos impressions."},
     {"Samples per pixel in the 3D view: more smooths edges, fewer is faster on huge meshes.",
      "Échantillons par pixel dans la vue 3D: un nombre plus élevé lisse les bords, un nombre plus "
      "faible est plus rapide sur les maillages gigantesques."},

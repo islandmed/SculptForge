@@ -3632,18 +3632,6 @@ constexpr Entry kRussian[] = {
      "ее автоматически (параметр Draft brushes); эта опция включает режим везде. Кисти, следующие "
      "направлению поверхности (Inflate, плоские кисти), используют направление от начала мазка, "
      "поэтому результат может незначительно отличаться от обычного мазка."},
-    {"Fast Big Brushes (Experimental)", "Быстрые крупные кисти (экспериментально)"},
-    {"Experimental. Big brushes on dense meshes: a dab that reaches more than 150,000 vertices finds its plane from a "
-     "sample of them and turns the shading along with the move it makes, and the dabs waiting for a frame are placed "
-     "together in one pass. Every vertex still moves by the brush itself; the exact shading follows behind the brush "
-     "and when you lift the pen. Small brushes, Smooth, Layer, Inflate, Nudge, Clay Block, alphas and masked areas "
-     "are placed dab by dab as before. Try it on a heavy mesh and tell us how it feels.",
-     "Экспериментально. Крупные кисти на плотных сетках: оттиск, затрагивающий более 150 000 вершин, "
-     "определяет свою плоскость по их выборке и ориентирует затенение по направлению движения, а "
-     "ожидающие кадра оттиски наносятся вместе за один проход. Каждая вершина по-прежнему смещается "
-     "самой кистью; точное затенение обновляется вслед за кистью и при отрыве пера. Маленькие кисти, "
-     "Smooth, Layer, Inflate, Nudge, Clay Block, альфа-карты и замаскированные области наносятся "
-     "оттиск за оттиском, как раньше. Опробуйте на тяжелой сетке и поделитесь впечатлениями."},
     {"Samples per pixel in the 3D view: more smooths edges, fewer is faster on huge meshes.",
      "Выборок на пиксель в 3D-виде: большее значение сглаживает края, меньшее работает быстрее на "
      "огромных сетках."},

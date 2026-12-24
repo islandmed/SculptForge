@@ -3255,16 +3255,6 @@ constexpr Entry kKorean[] = {
      "Predictive Strokes 사용 시: 스컬프팅하는 동안 브러시는 표면만 이동시키고 면을 기준으로 이동된 부분에 음영을 적용합니다. 스무스 셰이딩, 캐비티 등은 펜을 "
      "뗄 때 한 번에 계산됩니다. 노트북이나 배터리 사용 시 부담이 적습니다. 하드웨어 프로필이 자동으로 켜며(Draft brushes 설정), 이 옵션은 어디서나 켜도록 "
      "합니다. 표면 방향을 따르는 브러시(Inflate, 평면 브러시 등)는 스트로크 시작 시점의 표면 방향을 사용하므로 전체 스트로크와 결과가 약간 다를 수 있습니다."},
-    {"Fast Big Brushes (Experimental)", "Fast Big Brushes(실험적 기능)"},
-    {"Experimental. Big brushes on dense meshes: a dab that reaches more than 150,000 vertices finds its plane from a "
-     "sample of them and turns the shading along with the move it makes, and the dabs waiting for a frame are placed "
-     "together in one pass. Every vertex still moves by the brush itself; the exact shading follows behind the brush "
-     "and when you lift the pen. Small brushes, Smooth, Layer, Inflate, Nudge, Clay Block, alphas and masked areas "
-     "are placed dab by dab as before. Try it on a heavy mesh and tell us how it feels.",
-     "실험적 기능. 고밀도 메시에서의 대형 브러시: 15만 개 이상의 버텍스에 도달하는 댑은 샘플에서 평면을 찾아 이동에 맞춰 음영을 회전하며, 프레임을 기다리는 댑은 한 번의 "
-     "패스로 함께 배치됩니다. 모든 버텍스는 여전히 브러시 자체에 의해 이동합니다. 정확한 음영 처리는 브러시 뒤를 따라오며 펜을 뗄 때 완료됩니다. 작은 브러시, "
-     "Smooth, Layer, Inflate, Nudge, Clay Block, Alpha 및 마스크된 영역은 이전처럼 댑 단위로 배치됩니다. 무거운 메시에서 사용해 보고 "
-     "피드백을 알려주세요."},
     {"Samples per pixel in the 3D view: more smooths edges, fewer is faster on huge meshes.",
      "3D 뷰의 픽셀당 샘플 수: 값이 클수록 가장자리가 부드러워지고, 작을수록 거대한 메시에서 속도가 빨라집니다."},
     {"Draw the 3D view at a share of the window's resolution and scale it up: 75% draws about half the pixels, 50% a "
