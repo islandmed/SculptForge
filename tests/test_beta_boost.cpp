@@ -4,6 +4,7 @@
 // Scale-adaptive dabs (Sculptor::adaptiveDabs): a big brush's stroke comes out as the exact path's, within a
 // small tolerance, for every brush that takes the adaptive path; small brushes are unchanged, bit for bit.
 // SF_BOOST_TRIS=15000000 times one big Clay stroke on the standard head (the 240 px case) both ways.
+#include "GeomInvariants.h"
 #include "TestHarness.h"
 
 #include "core/Benchmark.h"
@@ -553,4 +554,68 @@ TEST(fused_batch_moves_every_vertex_its_carried_dabs_reach) {
                 if (tries > 0) CHECK(worst < (strength < 0.3f ? 0.25f : 3.0f)); // (what the sampled planes leave)
                 s.undo.push(s.sculptor.endStroke()), one.undo.push(one.sculptor.endStroke());
             }
+}
+
+// The promise as an artist sees it (GeomInvariants.h): a big brush leaves no step in the surface where a batch's reach ends, and the mirrored
+// side is the same. The stroke of the test above, X symmetry on, against the same dabs one by one: the roughest place of the move (its
+// umbrella, in mean edges), in the falloff ring and inside, may be no rougher than theirs by more than a spike. With the reach not looked at it is.
+TEST(fused_batch_invariant_no_step_where_its_reach_ends_and_symmetry_holds) {
+    const float radius = 0.55f, px = radius / 240.0f;
+    const Mesh model = makeIcosphere(9);
+    const std::vector<uint32_t> mirror = geom::mirrorMapX(model);
+    const float edge = geom::meanEdge(model);
+    Symmetry sym;
+    sym.x = true, sym.y = sym.z = false;
+    for (const int tries : {0, 3}) {
+        Document s, one;
+        s.setMesh(model), one.setMesh(model);
+        s.syncBvh(), one.syncBvh();
+        s.sculptor.adaptiveDabs = true, one.sculptor.adaptiveDabs = false;
+        s.sculptor.batchTriesMost = tries;
+        s.sculptor.beginStroke(s.mesh, "Standard"), one.sculptor.beginStroke(one.mesh, "Standard");
+        std::vector<glm::vec3> placed; // (both sides)
+        for (int first = 0, n = 1; first < 161; first += n) {
+            n = first > 0 ? 16 : 1;
+            std::vector<DabParams> dabs;
+            for (int i = first; i < first + n; ++i) {
+                const glm::vec3 to = glm::normalize(glm::vec3(0.3f + 0.008f * float(i), 0.0f, 1.0f));
+                RayHit hit;
+                CHECK(s.bvh.raycast(s.mesh, to * 4.0f, -to, hit));
+                DabParams p;
+                p.center = hit.position, p.pickNormal = glm::normalize(hit.normal);
+                p.viewDir = p.pickDir = glm::vec3(0.0f, 0.0f, -1.0f);
+                p.radius = radius, p.strength = 0.2f;
+                dabs.push_back(p);
+            }
+            std::vector<std::pair<glm::vec3, glm::vec3>> centres;
+            s.sculptor.groupCentres = &centres;
+            if (n > 1) s.sculptor.beginBatch();
+            for (const DabParams& p : dabs) s.sculptor.dab(s.mesh, s.bvh, BrushType::Standard, p, sym);
+            if (n > 1) s.sculptor.endBatch(s.mesh, s.bvh);
+            s.sculptor.groupCentres = nullptr;
+            for (size_t i = 0; i < dabs.size(); ++i) {
+                DabParams p = dabs[i];
+                if (i < centres.size()) p.center = centres[i].second;
+                placed.push_back(p.center), placed.push_back(p.center * glm::vec3(-1.0f, 1.0f, 1.0f));
+                one.sculptor.dab(one.mesh, one.bvh, BrushType::Standard, p, sym);
+            }
+        }
+        s.undo.push(s.sculptor.endStroke()), one.undo.push(one.sculptor.endStroke());
+        const geom::EdgeReport a = geom::edgeOutliers(s.mesh, model.positions, placed, radius, edge);
+        const geom::EdgeReport b = geom::edgeOutliers(one.mesh, model.positions, placed, radius, edge);
+        const float apart = geom::symmetryError(s.mesh, mirror) / px;
+        std::printf("  %s: roughest place in the ring %.3f edges (one by one %.3f), inside %.3f (%.3f), spikes %d (%d); mirror off by %.3f px of a 240 px brush\n",
+                    tries == 0 ? "reach not looked at" : "as shipped", double(a.worst), double(b.worst), double(a.interior), double(b.interior), a.spikes, b.spikes,
+                    double(apart));
+        const float rougher = std::max(a.worst - b.worst, a.interior - b.interior);
+        if (tries == 0) {
+            CHECK(rougher > geom::kSpike); // (the fault, as it was)
+            continue;
+        }
+        CHECK(rougher <= geom::kSpike);
+        CHECK(a.spikes <= b.spikes);
+        CHECK(apart < 0.5f);
+        CHECK(geom::nonFinite(s.mesh) == 0);
+        CHECK(geom::invertedFaces(model.positions, s.mesh) <= geom::invertedFaces(model.positions, one.mesh));
+    }
 }
