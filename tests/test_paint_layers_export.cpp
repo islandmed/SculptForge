@@ -185,33 +185,73 @@ TEST(paint_layers_export_plain_paint_has_no_layer_attributes) {
     std::filesystem::remove(ply);
 }
 
-TEST(paint_layers_import_non_finite_values_get_a_default) {
-    for (const char* name : {"sf_paint_nan.ply", "sf_paint_nan.usda"}) {
-        const std::string path = tempPath(name);
-        std::string error;
-        const bool ply = std::string(name).ends_with(".ply");
-        // Binary PLY carries NaN as it is; the USD text reader already takes "nan" as 0, so infinity is what gets through there.
-        const float bad = ply ? std::numeric_limits<float>::quiet_NaN() : std::numeric_limits<float>::infinity();
-        Mesh m = makePainted(false);
-        m.paintBase[0].x = bad;
-        m.paintLayers[0].color[1].y = bad;
-        m.paintLayers[0].alpha[2] = bad;
-        m.paintLayers[1].opacity = bad;
-        CHECK(ply ? savePlyMesh(path, m, error) : saveUsd(path, &m, nullptr, "Body", error));
-        Mesh back;
-        SplatCloud splats;
-        PlyContent content = PlyContent::Splats;
-        CHECK(ply ? loadPly(path, back, splats, content, error) : loadUsd(path, back, splats, error));
-        CHECK(hasPaintLayers(back) && back.paintLayers.size() == 3);
-        if (!hasPaintLayers(back) || back.paintLayers.size() != 3) continue;
-        bool finite = std::isfinite(back.paintLayers[1].opacity);
-        for (uint32_t v = 0; v < back.vertexCount(); ++v) {
-            for (const PaintLayer& l : back.paintLayers) finite &= std::isfinite(glm::dot(l.color[v], l.color[v]) + l.alpha[v]);
-            finite &= std::isfinite(glm::dot(back.paintBase[v], back.paintBase[v]) + glm::dot(back.colors[v], back.colors[v]));
-        }
-        CHECK(finite);
-        std::filesystem::remove(path);
+namespace {
+
+void checkPaintFinite(const Mesh& back) {
+    CHECK(hasPaintLayers(back) && back.paintLayers.size() == 3);
+    if (!hasPaintLayers(back) || back.paintLayers.size() != 3) return;
+    bool finite = std::isfinite(back.paintLayers[1].opacity);
+    for (uint32_t v = 0; v < back.vertexCount(); ++v) {
+        for (const PaintLayer& l : back.paintLayers) finite &= std::isfinite(glm::dot(l.color[v], l.color[v]) + l.alpha[v]);
+        finite &= std::isfinite(glm::dot(back.paintBase[v], back.paintBase[v]) + glm::dot(back.colors[v], back.colors[v]));
     }
+    CHECK(finite);
+}
+
+// Writes `value` over number `index` of the array attribute `name` in .usda text (tuples count number by number).
+bool setUsdNumber(std::string& text, const std::string& name, int index, const std::string& value) {
+    size_t at = text.find(name + " = [");
+    if (at == std::string::npos) return false;
+    at = text.find('[', at + name.size()) + 1;
+    for (;; --index) {
+        at = text.find_first_not_of("(), \n", at);
+        const size_t end = text.find_first_of("(), ]\n", at);
+        if (at == std::string::npos || end == std::string::npos) return false;
+        if (index == 0) {
+            text.replace(at, end - at, value);
+            return true;
+        }
+        at = end;
+    }
+}
+
+} // namespace
+
+TEST(paint_layers_import_non_finite_values_get_a_default) {
+    Mesh m = makePainted(false);
+    const float nan = std::numeric_limits<float>::quiet_NaN(); // binary PLY carries it as it is
+    m.paintBase[0].x = nan;
+    m.paintLayers[0].color[1].y = nan;
+    m.paintLayers[0].alpha[2] = nan;
+    m.paintLayers[1].opacity = nan;
+    const std::string path = tempPath("sf_paint_nan.ply");
+    std::string error;
+    CHECK(savePlyMesh(path, m, error));
+    Mesh back;
+    SplatCloud splats;
+    PlyContent content = PlyContent::Splats;
+    CHECK(loadPly(path, back, splats, content, error));
+    checkPaintFinite(back);
+    std::filesystem::remove(path);
+}
+
+TEST(paint_layers_import_usd_non_finite_values_get_a_default) {
+    // Our writer never puts an infinity in a file (it writes 0), so the text is edited by hand, as another program's could be.
+    const Mesh m = makePainted(false);
+    const std::string path = tempPath("sf_paint_inf.usda");
+    std::string error;
+    CHECK(saveUsd(path, &m, nullptr, "Body", error));
+    std::string text = slurp(path);
+    CHECK(setUsdNumber(text, "primvars:sculptforge_paintBase", 0, "inf"));
+    CHECK(setUsdNumber(text, "primvars:sculptforge_paint1", 5, "1e999")); // the second vertex's green
+    CHECK(setUsdNumber(text, "primvars:sculptforge_paint1", 11, "inf"));  // the third vertex's coverage
+    CHECK(setUsdNumber(text, "sculptforge:paintLayerOpacity", 1, "1e999"));
+    std::ofstream(path, std::ios::binary) << text;
+    Mesh back;
+    SplatCloud splats;
+    CHECK(loadUsd(path, back, splats, error));
+    checkPaintFinite(back);
+    std::filesystem::remove(path);
 }
 
 TEST(paint_layers_import_usd_flags_out_of_range) {
