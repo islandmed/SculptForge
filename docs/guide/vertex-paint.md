@@ -43,6 +43,19 @@ While the Paint brush is active:
 
 Press <kbd>P</kbd> again, or click **Sculpt** on the top shelf, to go back to sculpting.
 
+### Blend mode
+
+**Blend** in **Sculpt > Draw & Tablet** sets how the brush's colour mixes with the colour already
+there. **Normal** lays the colour as it always did. **Multiply** and **Darken** darken, **Screen**, **Add** and
+**Lighten** lighten, **Overlay** and **Soft Light** add contrast, **Subtract** and **Difference** take away, and
+**Erase** paints back to white (on a paint layer it removes the layer's coverage, like <kbd>Alt</kbd>). The maths is the
+[paint layers'](#paint-layers), so a stroke in Multiply leaves what a Multiply layer of that colour would. On a paint layer the
+mode works against the colour the layer already holds; where the layer is still empty the colour goes down as it is.
+
+Each brush keeps its own Blend mode, with its size and intensity, and Save Brush Settings stores it; a brush you
+haven't set starts on Normal. It works the same on a Part painted into a [texture](texture-painting.md). Scripts and
+the MCP tools set it with `brush_paint_blend`.
+
 ## Paint while sculpting
 
 Turn on **Rgb** on the top shelf (or **RGB while sculpting** in the **Paint** menu). Every sculpt brush then also
@@ -51,7 +64,7 @@ never paint; with a sculpt brush <kbd>Shift</kbd> smooths the shape, and with th
 
 ## Choose a colour
 
-- The **left shelf** has a colour picker (a square plus a hue strip), two swatches and a **Fill** button. Clicking
+- The **left shelf** has a colour picker (a square plus a hue strip), two swatches, a **Fill** button and an **Eyedropper** button. Clicking
   the second swatch swaps it with the main colour.
 - Under the two swatches, the **recent colours** are the last eight you painted with or filled with, newest first.
   Click one to paint with it again. They are kept when you restart.
@@ -59,6 +72,10 @@ never paint; with a sculpt brush <kbd>Shift</kbd> smooths the shape, and with th
   orange, yellow, green, blue, purple, skin and brown) and the fill buttons.
 - Press <kbd>C</kbd> with the cursor over the model to pick the colour under it (the mesh needs vertex paint for this,
   or a texture while painting into the texture).
+- The **Eyedropper** button, right under **Fill** (on the left shelf and in the **Paint** menu), does the same
+  with a tap: press it, then tap or click the model. It takes the colour there as the paint colour and lets go, and
+  your brush stays as it was. It works with a finger or pen (no hover and no <kbd>C</kbd> key needed) and with the mouse.
+  <kbd>Esc</kbd> cancels it; a tap beside the model keeps it ready.
 
 ## Fill, cavity paint and clear
 
@@ -199,20 +216,32 @@ once.
 
 ## Materials (Lit Spheres)
 
-The materials are material capture (lit sphere) images: each one is a picture of a lit sphere that shades the whole
-model. They change only how the model is shaded in the viewport. They aren't exported and don't change vertex paint.
+SculptForge ships about 60 looks, grouped by family: **Clay & sculpt**, **Skin** (nine tones, from pale to deep, plus
+a wet look), **Wax, gel & jade**, **Ceramic & plastic**, **Metals**, **Toon & ink**, **Reading aids** and **Stylised**.
+Each is a picture of a lit sphere that shades the whole model. SculptForge draws every one itself from a small set of
+numbers (colour, softness, shine, rim light, metal reflection, thin-film colour, toon bands), so they are sharp at any
+size. They change only how the model is shaded in the viewport. They aren't exported and don't change vertex paint.
+
+A few to start with:
 
 | Material | Look |
 |---|---|
 | Soft Clay | The default: a matte warm light grey with a clear light and shadow side and a soft rim |
 | Sculpt | Made for sculpting: neutral warm clay under a strong key light from the upper left, a crisp highlight and deep cavity shading, so small strokes and undulations stay readable |
-| Red Wax | Glossy deep red wax, the classic sculpting look |
-| Clay | Matte grey-brown clay |
-| Skin | Warm, soft skin tones |
-| Chrome | Mirror-like metal, good for checking surface flow |
-| White | Neutral off-white for judging forms |
-| Bronze | Polished bronze |
+| Form Reader | Hard planes, a cool fill and deep creases: the best look for judging form and reading stroke edges |
+| Skin and the skin tones | Warm skin with a soft light falloff; Wet Skin adds a shine |
+| Red Wax, Candle, Jade | Waxy, glossy and glassy looks that let the light sink in |
+| Chrome, Gold, Copper, Old Bronze, Satin Steel | Metals with their own reflections, good for checking surface flow |
+| 3-Tone Toon, Ink Toon | Flat bands of colour with crisp edges |
+| Normals | The surface direction as colour |
 | Studio | Softer clay shading with studio lighting (the default in earlier versions). Its colour is **Base colour** in **Render > Materials** |
+
+The eight looks of earlier versions (Sculpt, Red Wax, Clay, Skin, Chrome, White, Bronze, Soft Clay) are unchanged, so
+projects keep their look. They stay together at the top of the list with Studio, before the families.
+
+Find a look fast: type in **Search looks** at the top of the material list (it matches the name and the family), or
+right-click a look (or hold a finger or the pen on it) and choose **Add to favourites**: favourites collect under their own **Favourites** heading at the
+top of the Material picker and the Library's Material tab, and are kept with your preferences.
 
 To choose one:
 
@@ -245,7 +274,7 @@ with the sphere filling it (a non-square image is cropped to its centre; big one
 - **Render > Materials > Load Lit Sphere...** picks an image. It joins the material list under its file name, the view uses
   it, and a copy goes into the **Lit Spheres** folder of your library (**Documents/SculptForge/Lit Spheres**, or the
   folder set in **Edit > Preferences > Library**), so it is there next time.
-- Or put images into that **Lit Spheres** folder yourself: they show up the next time you open the material picker,
+- Or put images into that **Lit Spheres** folder yourself (a whole folder of images you have the rights to works the same way: copy it in and each sub-folder becomes a heading): they show up the next time you open the material picker,
   **Render > Materials** or the Library's Material tab, no restart needed. Studios can share a read-only folder by
   listing it in the `SCULPTFORGE_LITSPHERE_PATH` environment variable (separated by `:`, `;` on Windows); those load
   when SculptForge starts.
@@ -275,6 +304,27 @@ opens with the same look on another computer (or after you delete the file).
 
 Loading an image with the same name again replaces it. EXR images are read as linear light, so very bright highlights
 clip to white.
+
+### A material per Part
+
+One material shades the whole scene until a Part asks for its own: chrome eyes in a clay head, a bronze base under a
+wax figure. The material picker (<kbd>M</kbd>) and **Render > Materials** have a **Scene | This Part** switch at the
+top:
+
+- **Scene** (where it starts, and the picker as it always was): the material every Part is shaded with.
+- **This Part**: a material for the active Part alone; the other Parts keep the scene's. Hover previews it on that
+  Part only. The first tile, **Scene**, shows the scene's material and puts the Part back on it, as does
+  **Render > Materials > This Part > Scene material**.
+- Right-click any material for the other target: **Use for this Part only** (in Scene mode) or **Use for the whole
+  scene** (in This Part mode).
+
+The switch stays where you left it for the session, so giving the eyes, teeth and nails their materials is one click
+each. A Part's own material is saved in the project (a Lit Sphere loaded from an image travels inside it, as the
+scene's does), duplicates and linked copies inherit it, and the Parts list names it when you point at the Part. PBR
+viewport shading ignores Lit Spheres as before; vertex paint multiplies whichever material the Part has.
+
+Scripts, Python and the AI assistant use `part_material material=Chrome` (`studio`, or `scene` to follow the scene
+again), with `index=` or `name=` for a Part other than the active one.
 
 ## Smooth and flat shading
 
@@ -322,6 +372,7 @@ often.
 | `set_background mode=flat color=60,70,80` | The view's background: `gradient` (the default) or `flat` with a colour (`#rrggbb`, `r,g,b` or a name); see [The background](interface.md#the-background) (desktop app only) |
 | `set_shading mode=flat` | The scene's shading: `smooth` (the default) or `flat` (desktop app only) |
 | `part_shading mode=smooth name=Eyes` | A Part's own shading: `default` (follow the scene), `smooth` or `flat`; `index` or `name` picks the Part (default: the active one) |
+| `part_material material=Chrome name=Eyes` | A Part's own material: a Lit Sphere name, `studio`, or `scene` (follow the scene's material again); `all=true` sets every Part; `index` or `name` as above |
 
 ```text
 set_color color="#d9b38c"; paint_fill; paint_from_cavity strength=0.5

@@ -1,8 +1,12 @@
 name: Packages
+run-name: ${{ inputs.only == 'windows' && format('Packages, Windows only, {0}', github.ref_name) || '' }}
 
 # The release packages (.deb, AppImage, .tar.gz, Flatpak, .rpm and VFX Reference Platform tarballs, .dmg, Windows
-# installer and .zip), each built and tested exactly as a release ships them. It runs on every push to staging and main,
-# so a tagged release promotes those packages instead of building them again (.github/workflows/release.yml);
+# installer and .zip), each built and tested exactly as a release ships them. It runs on every push to staging (a release
+# stage or a batch), so a tagged release promotes those packages instead of building them again (.github/workflows/release.yml),
+# and once a night on main's tip: the check that packaging still works between releases, and the run that saves the compiler
+# caches. A nightly run is never promoted (staged_run.py takes pushes only). A push to main builds no packages (12-22: 29 runs
+# and 5500 job-minutes on 12-20, for packages nobody took);
 # release.yml also calls it to build from the tag (--rebuild).
 #
 # Build once: job reuse computes the push's build-input key (tools/release/build_key.py: a hash of every file that goes
@@ -14,11 +18,12 @@ name: Packages
 # Integrity: the release promotes only artifacts of a successful run of THIS workflow triggered by a maintainer's push
 # to `staging` or `main` for the tagged commit or one with the same key (tools/release/staged_run.py, in release.yml and
 # scripts/release.sh; release.yml recomputes both keys from git). Every package gets a GitHub
-# artifact attestation (job permissions id-token/attestations: write, nothing else) and job sums records their SHA-256;
+# artifact attestation (job permissions id-token/attestations: write, nothing else; tried twice, since Sigstore's log answers
+# HTTP 500 now and then, and a second failure fails the job; a job reusing an earlier run builds and attests nothing) and job sums records their SHA-256;
 # release.yml checks both before publishing (tools/release/verify_staged.py). Artifacts are kept 14 days.
-# Compiler caches are restored here but saved only by branch runs (pushes to main or staging, maintainers' own
-# dispatches): never from a tag (a release that calls this builds from main's cache and writes nothing) and
-# never from a pull request (this workflow doesn't run on pull requests). See ci.yml for ccache.
+# Compiler caches are restored here but saved only by runs on main (pushes and dispatches there): never from a tag (a release
+# that calls this builds from main's cache and writes nothing), staging (its caches only staging could read) or a pull request
+# (this workflow doesn't run on pull requests). See ci.yml for ccache.
 # Runners: repository variables SF_RUNNER_* (Settings > Secrets and variables > Actions > Variables) name other
 # runners for these build-and-test jobs; unset, they are GitHub's standard ones. No job here gets a secret except
 # Windows x64, and that one only the SignPath token, only in the two signing steps, only with the repository variable
@@ -26,8 +31,10 @@ name: Packages
 # tools/release/check_workflows.py). Everything else about signing is in that job.
 
 on:
+  schedule:
+    - cron: '23 10 * * *' # main's tip, after the evening's landings and hours before the daily cut
   push:
-    branches: [main, staging] # staging: the merge queue's batch, the release's packages (built once, promoted unchanged)
+    branches: [staging] # the merge queue's batch, the release's packages (built once, promoted unchanged)
     # No paths: job reuse skips the builds when nothing that goes into the packages changed (tools/release/build_inputs.txt).
   workflow_dispatch:
     inputs:
@@ -35,6 +42,11 @@ on:
         description: Sign this run's Windows packages with SignPath's TEST policy (self-signed cert; never promotable, never for release)
         type: boolean
         default: false
+      only:
+        description: windows = only the Windows installer and .zip of a branch, to try them on a PC (55 of about 446 job-minutes; refused on main, staging and tags; never promotable)
+        type: choice
+        options: [all, windows]
+        default: all
   workflow_call:
     inputs:
       ref:
@@ -53,10 +65,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: packages-${{ inputs.ref || github.ref }}
-  # main never cancels a build in progress: with no paths: filter every push runs, and a website push (the queue page
-  # merges often) would cancel the build of the app change before it; the newer run waits, then reuses that build.
-  # (Waiting runs still replace each other: the newest push is the one checked.) A newer staging batch supersedes.
+  group: packages-${{ inputs.ref || github.ref }}${{ inputs.only == 'windows' && '-windows' || '' }}
+  # A run on main (the nightly) is never cancelled. A newer staging batch supersedes.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -65,8 +75,9 @@ env:
   CCACHE_DEPEND: 'true'
   # Downloads (cmake/Fetch.cmake, tools/ci/fetch.sh, the AppImage tools) go to .deps, cached per job by hash.
   SF_DEPS_CACHE: .deps
-  # Saved by branch runs only: never a tag, never a pull request.
-  SAVE_CACHE: ${{ !startsWith(github.ref, 'refs/tags/') && github.event_name != 'pull_request' }}
+  # Saved by runs on main only: never a tag, staging, a pull request or a one-off dispatch branch (a cache saved under another ref
+  # is read only by that ref, and the 10 GB budget then evicts main's: tools/ci/check_cache_saves.py). Staging restores main's.
+  SAVE_CACHE: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
   # Tests that open real network connections return early here (tests/TestHarness.h networkTestsOff): a runner's
   # network stalled ar_link_sends_the_model_over_webrtc on Windows. CI (ci.yml) still runs them.
   SF_TEST_NO_NETWORK: '1'
@@ -76,9 +87,10 @@ jobs:
     # The packages of an earlier green run on a maintainer's push to main or staging whose build inputs are byte for
     # byte this commit's (tools/release/staged_run.py: the same SHA, or the same tools/release/build_key.py key): reused,
     # not rebuilt, and the release promotes that run. Only runs older than this one count, so two runs never wait for
-    # each other; one in progress is waited for. Failed, cancelled, expired or none: build. Dispatches and tags build.
+    # each other; one in progress is waited for. Failed, cancelled, expired or none: build. Dispatches and tags build. The nightly
+    # reuses a staging run too: main unchanged since the last stage builds nothing.
     name: Reuse an earlier build of the same inputs
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/staging') || (github.event_name == 'schedule' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     permissions:
@@ -113,7 +125,7 @@ jobs:
   linux:
     name: Linux ${{ matrix.arch }} (.deb, AppImage, .tar.gz)
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     permissions: # the attestation: a signed statement of what this run built
       contents: read
       id-token: write
@@ -142,7 +154,7 @@ jobs:
           path: .deps
           key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', 'packaging/linux/build-appimage.sh', '.github/workflows/packages.yml') }}
           restore-keys: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-linux-${{ matrix.arch }}.${{ github.sha }}
@@ -158,7 +170,7 @@ jobs:
           cmake --build build --parallel 4
           ccache -s
       - if: env.SAVE_CACHE == 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-linux-${{ matrix.arch }}.${{ github.sha }}
@@ -193,7 +205,20 @@ jobs:
             build/*.AppImage
             build/*.AppImage.zsync
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: |
+            build/*.deb
+            build/*.tar.gz
+            build/*.AppImage
+            build/*.AppImage.zsync
+            build/*.mcpb
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             build/*.deb
@@ -206,7 +231,7 @@ jobs:
   flatpak:
     name: Flatpak ${{ matrix.arch }}
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     permissions: # the attestation: a signed statement of what this run built
       contents: read
       id-token: write
@@ -229,7 +254,7 @@ jobs:
           path: build-flatpak/state/downloads
           key: flatpak-src-${{ matrix.arch }}-${{ hashFiles('packaging/flatpak/*.yml') }}
           restore-keys: flatpak-src-${{ matrix.arch }}-
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build-flatpak/state/ccache
           key: ccache-pkg-flatpak-${{ matrix.arch }}.${{ github.sha }}
@@ -237,7 +262,7 @@ jobs:
       - name: Build the bundle (packaging/flatpak/org.sculptforge.SculptForge.yml; the SDK's ccache)
         run: SF_FLATPAK_CCACHE=1 packaging/flatpak/build.sh dist
       - if: env.SAVE_CACHE == 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build-flatpak/state/ccache
           key: ccache-pkg-flatpak-${{ matrix.arch }}.${{ github.sha }}
@@ -255,14 +280,22 @@ jobs:
           name: flatpak-${{ matrix.arch }}
           path: dist/*.flatpak
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: dist/*.flatpak
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*.flatpak
 
   vfx:
     name: ${{ matrix.label }} ${{ matrix.arch }}
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     permissions: # the attestation: a signed statement of what this run built
       contents: read
       id-token: write
@@ -306,7 +339,7 @@ jobs:
           echo "/opt/${f%.tar.gz}" >> "$GITHUB_PATH"
           echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
           echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-${{ matrix.suffix }}-${{ matrix.arch }}.${{ github.sha }}
@@ -336,11 +369,12 @@ jobs:
           cmake --build build --parallel 4
           ccache -s
       - if: env.SAVE_CACHE == 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-${{ matrix.suffix }}-${{ matrix.arch }}.${{ github.sha }}
       - name: Test and package
+        env: { SF_TIMING_STRICT: '0' } # hosted: the strict speed checks print, the PC's timing gate judges (docs/testing-flow.md)
         run: |
           # UI tests need a display; they run under Xvfb in the Linux jobs above and in CI.
           ctest --test-dir build --output-on-failure -LE ui -j 4
@@ -356,7 +390,17 @@ jobs:
             build/*.rpm
             build/*.tar.gz
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: |
+            build/*.rpm
+            build/*.tar.gz
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             build/*.rpm
@@ -365,7 +409,7 @@ jobs:
   macos:
     name: macOS (universal .dmg)
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     permissions: # the attestation: a signed statement of what this run built
       contents: read
       id-token: write
@@ -387,7 +431,7 @@ jobs:
           echo "$RUNNER_TEMP/ccache-4.14.2-darwin" >> "$GITHUB_PATH"
           echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
           echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-macos.${{ github.sha }}
@@ -404,11 +448,12 @@ jobs:
           cmake --build build --parallel 4
           ccache -s
       - if: env.SAVE_CACHE == 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-macos.${{ github.sha }}
       - name: Test
+        env: { SF_TIMING_STRICT: '0' } # hosted: the strict speed checks print, the PC's timing gate judges (docs/testing-flow.md)
         # UI tests need a display; they run under Xvfb in the Linux jobs above and in CI.
         run: |
           ctest --test-dir build --output-on-failure -LE ui -j 4
@@ -433,11 +478,58 @@ jobs:
             build/*.dmg
             build/*.mcpb
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
         with:
           subject-path: |
             build/*.dmg
             build/*.mcpb
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            build/*.dmg
+            build/*.mcpb
+
+  # The release's macOS .dmg smoke test, here in the run that builds the .dmg (the promote only checks that this job passed:
+  # release.yml job smoke-mac), so a release never waits for a macOS runner for it. The ad-hoc .dmg as built; the Developer ID one
+  # is checked by release.yml's mac-sign (dormant until its secrets exist).
+  macos-smoke:
+    name: macOS .dmg smoke
+    needs: macos
+    if: ${{ !cancelled() && needs.macos.result == 'success' }}
+    permissions:
+      contents: read
+    runs-on: ${{ vars.SF_RUNNER_MAC || 'macos-15' }}
+    timeout-minutes: 30
+    steps:
+      # The smoke scripts and the test model come from this run's commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: '${{ env.REF }}'
+          sparse-checkout: |
+            tests/release_smoke.py
+            tests/ui/release_smoke.sfui
+            tests/data/marble-bust.glb
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos
+          path: pkg
+      - name: macOS .dmg
+        run: |
+          mnt=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" pkg/*.dmg
+          cp -R "$mnt/SculptForge.app" "$RUNNER_TEMP/"
+          hdiutil detach "$mnt"
+          app="$RUNNER_TEMP/SculptForge.app/Contents/MacOS"
+          codesign --verify --deep "$RUNNER_TEMP/SculptForge.app"
+          python3 tests/release_smoke.py --cli "$app/sculptforge-cli" --out smoke
+          unzip -q pkg/*.mcpb -d mcpb && python3 tests/release_smoke.py --mcp-only --cli mcpb/server/sculptforge-cli
+          "$app/sculptforge" --ui-test "$PWD/tests/ui/release_smoke.sfui" --ui-out "$PWD/shots"
 
   windows:
     name: Windows x64 (installer, .zip)
@@ -458,15 +550,27 @@ jobs:
       # Only runs for staging and release tags sign (what a release promotes or builds): main and a dispatch from another
       # branch build unsigned, so no approval is asked for a run that is never released.
       # SIGN_TEST: a maintainer's workflow_dispatch with sign_test signs with the TEST policy instead (self-signed
-      # test certificate; the packages say "test-signed (not for release)" and can't be promoted).
-      SIGN_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_test == true }}
-      SIGN: ${{ (vars.SIGNING == 'signpath' && (github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && inputs.sign_test == true) }}
-      SIGN_POLICY: ${{ (github.event_name == 'workflow_dispatch' && inputs.sign_test == true) && (vars.SIGNPATH_TEST_POLICY_SLUG || 'test-signing') || vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+      # test certificate; the packages say "test-signed (not for release)" and can't be promoted). only=windows never signs.
+      SIGN_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_test == true && inputs.only != 'windows' }}
+      SIGN: ${{ (vars.SIGNING == 'signpath' && (github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && inputs.sign_test == true && inputs.only != 'windows') }}
+      SIGN_POLICY: ${{ (github.event_name == 'workflow_dispatch' && inputs.sign_test == true && inputs.only != 'windows') && (vars.SIGNPATH_TEST_POLICY_SLUG || 'test-signing') || vars.SIGNPATH_SIGNING_POLICY_SLUG }}
     steps:
+      - name: Windows only is for branches (a release needs every platform)
+        if: inputs.only == 'windows' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || !startsWith(github.ref, 'refs/heads/'))
+        run: throw "only=windows is refused on main, staging and tags"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: '${{ env.REF }}' }
       - name: Downloads (cmake/Fetch.cmake's archives and pinned tools, kept by hash by tools/ci/fetch.sh)
+        if: inputs.only != 'windows'
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .deps
+          key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/packages.yml') }}
+          restore-keys: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
+      # actions/cache above also saves, at the end of the job: a trial build (only=windows) just restores
+      - name: Downloads (only=windows)
+        if: inputs.only == 'windows'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .deps
           key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/packages.yml') }}
@@ -482,7 +586,7 @@ jobs:
           "$env:RUNNER_TEMP\ccache-4.14.2-windows-x86_64" >> $env:GITHUB_PATH
           "CCACHE_DIR=$env:GITHUB_WORKSPACE\.ccache" >> $env:GITHUB_ENV
           "CCACHE_BASEDIR=$env:GITHUB_WORKSPACE" >> $env:GITHUB_ENV
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-windows-clangcl.${{ github.sha }}
@@ -506,11 +610,12 @@ jobs:
           cmake --build build --config Release || exit /b 1
           ccache -s
       - if: env.SAVE_CACHE == 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-pkg-windows-clangcl.${{ github.sha }}
       - name: Test
+        env: { SF_TIMING_STRICT: '0' } # hosted: the strict speed checks print, the PC's timing gate judges (docs/testing-flow.md)
         # UI tests need a display; they run in CI with Mesa's software OpenGL.
         run: ctest --test-dir build -C Release --output-on-failure -LE ui -j 4
       - name: Product name and version in the exes (what SignPath's artifact configuration enforces)
@@ -564,7 +669,7 @@ jobs:
         if: env.SIGN == 'true'
         id: sign-binaries
         continue-on-error: ${{ env.SIGN_TEST != 'true' }} # not approved in time: the unsigned exes ship (the test dry run fails instead)
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -589,6 +694,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the signed sculptforge-cli.exe does not start" }
       - name: Package
         run: cd build && cpack -C Release -G "NSIS;ZIP"
+      - name: Static DLL imports of the built programs (Windows N has no Media Foundation)
+        run: python tools/ci/check_pe_imports.py build/Release/sculptforge.exe build/Release/sculptforge-cli.exe
       - name: Product name and version in the installer
         shell: pwsh
         run: ./tools/ci/check_pe_metadata.ps1 -Path (Get-ChildItem build\SculptForge-*-windows-*.exe).FullName
@@ -630,7 +737,7 @@ jobs:
         if: env.SIGN == 'true' && steps.sign-binaries.outcome == 'success'
         id: sign-installer
         continue-on-error: ${{ env.SIGN_TEST != 'true' }} # not approved in time: the unsigned installer ships
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -702,7 +809,20 @@ jobs:
             build/*.zip
             build/*.mcpb
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      # Not for only=windows: a trial build has no place in the public transparency log (12-23)
+      - id: attest
+        if: inputs.only != 'windows'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: |
+            build/*.exe
+            build/*.zip
+            build/*.mcpb
+      - if: inputs.only != 'windows' && steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: inputs.only != 'windows' && steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             build/*.exe
@@ -718,7 +838,7 @@ jobs:
     # holds the app's release (continue-on-error; job pypi then publishes nothing).
     name: Python wheels ${{ matrix.name }}
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' && inputs.only != 'windows' }}
     continue-on-error: true
     permissions: # the attestation: a signed statement of what this run built
       contents: read
@@ -754,7 +874,15 @@ jobs:
           ls -l wheelhouse
           n=$(ls wheelhouse/sculptforge-$v-cp31[234]-*.whl | wc -l | tr -d " ") # (BSD wc pads with spaces)
           [ "$n" = 3 ] || { echo "::error::expected 3 wheels of sculptforge $v, found $n"; exit 1; }
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: wheelhouse/*.whl
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: wheelhouse/*.whl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

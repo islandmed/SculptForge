@@ -4,11 +4,14 @@
 
 #include "app/App.h"
 #include "app/Demo.h"
+#include "app/ItemInfo.h"
+#include "app/ItemNotes.h"
 #include "app/UiServe.h"
 #include "app/I18n.h"
 #include "app/Shell.h"
 #include "app/Theme.h"
 #include "app/UiLayout.h"
+#include "app/SoftKeyboard.h"
 #include "core/ManagedPolicy.h"
 
 #include <IconsLucide.h>
@@ -64,7 +67,7 @@ ImVec4 rgba(ImU32 c, float alpha = -1.0f) {
 float uiScale() { return ImGui::GetFontSize() / 15.0f; }
 
 // A colour of the Classic look, or the current look's token.
-ImU32 lookColor(ImU32 classic, const ImVec4& token) { return theme::look.id == 0 ? classic : theme::u32(token); }
+ImU32 lookColor(ImU32 classic, const ImVec4& token) { return theme::classicGreys() ? classic : theme::u32(token); }
 
 // Hover and focus feedback (Ui.h). Items report where they are through the ImGui item hooks; DrawHover rings the
 // hovered and the keyboard-focused one at the end of the frame, in that item's window, on top of what it drew.
@@ -75,16 +78,6 @@ struct Anim {
 };
 std::unordered_map<ImGuiID, Anim> g_anims;
 bool g_reduceMotion = false, g_animating = false, g_animatingLast = false;
-struct Seen {
-    ImGuiID id = 0;
-    ImRect bb, clip;
-    ImGuiWindow* window = nullptr;
-    bool labelled = false;
-};
-std::vector<Seen> g_seen;   // this frame: the items that are or were hovered or focused
-std::vector<ImGuiID> g_rings; // the ids with a ring showing or fading
-std::vector<ImGuiID> g_noRing;
-int g_seenFrame = -1;
 int g_ringsShown = 0, g_liftsShown = 0, g_liftsCounting = 0;
 
 float easeOut(float t) { return 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t); }
@@ -228,6 +221,23 @@ const char* FloatingWindowAt(ImVec2 p) {
     return nullptr;
 }
 
+void KeepUnderFloatingWindows() {
+    ImGuiContext& g = *GImGui;
+    ImGuiWindow* self = ImGui::GetCurrentWindow();
+    int at = -1, shellTop = -1; // our place in the list; the last window of the shell (it never comes to the front: ImGui's flag)
+    for (int i = 0; i < g.Windows.Size; ++i) {
+        const ImGuiWindow* w = g.Windows[i];
+        if (w == self) at = i;
+        else if ((w->Flags & ImGuiWindowFlags_NoBringToFrontOnFocus) && !(w->Flags & ImGuiWindowFlags_ChildWindow)) shellTop = i;
+    }
+    const int want = at < shellTop ? at : shellTop + 1; // already under the shell's top: leave it; else just over it
+    if (at < 0 || at == want) return;
+    if (want < at) { // the windows between move one place to the front
+        for (int i = at; i > want; --i) g.Windows[i] = g.Windows[i - 1];
+        g.Windows[want] = self;
+    }
+}
+
 void SetNextItemOrigin(int shelf, int index) {
     g_nextShelf = shelf;
     g_nextIndex = index;
@@ -246,9 +256,8 @@ void SameLineAt(float cursorPosX) {
 
 namespace {
 // Touch and pen without a keyboard (Ui.h TouchPin): a finger or the pen held still on an item for kLongPress opens a menu that
-// adds it to My Panel or a shelf, as an Alt-drag would. The press is taken from the item when it fires (its click and a
-// slider's drag are cancelled), a slider is read-only while the press is still (it does not jump to the finger before it is
-// known to be a hold), and a quick tap on one is replayed on release so tapping a slider still sets it.
+// adds it to My Panel or a shelf, as an Alt-drag would. The press is taken from the item when it fires (its click is
+// cancelled). Sliders and drag boxes never start one (ItemIsValueBox): their press is always a drag.
 constexpr double kLongPress = 0.5; // seconds
 struct TouchPinState {
     ImGuiID item = 0;        // the item the press in progress began on
@@ -269,6 +278,8 @@ struct TouchPinState {
     int armedCount = 0;
 } g_touchPin;
 
+
+bool g_touchPinOff = false; // SetTouchPinOff
 bool g_pointerPen = false; // the last mouse event was the pen's (the SDL backend tells a mouse from a finger, not from a pen)
 
 bool fingerSource() { return g_pointerPen || ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen; }
@@ -292,28 +303,11 @@ bool touchPinWanted() {
     return wanted;
 }
 
-bool touchPressNear(const ImRect& r) { // the press (still down or just let go) began on r and has not moved
-    const ImGuiIO& io = ImGui::GetIO();
-    const ImVec2 d(io.MousePos.x - io.MouseClickedPos[0].x, io.MousePos.y - io.MouseClickedPos[0].y);
-    const float slop = 8.0f * uiScale();
-    return r.Contains(io.MouseClickedPos[0]) && d.x * d.x + d.y * d.y <= slop * slop;
-}
 
-ImGuiID g_heldSlider = 0; // the slider SliderInside kept read-only under the press this frame
-
-bool touchArmedPress() { return g_touchPin.armed && g_touchPin.pressedAt == ImGui::GetIO().MouseClickedTime[0]; }
-
-// A finger or the pen is holding still on r: whatever is there keeps its value for now.
-bool touchHoldsOn(const ImRect& r) {
-    if (!touchPinWanted() || !ImGui::GetIO().MouseDown[0]) return false;
-    return touchPressNear(r);
-}
-
-// A finger or the pen just lifted from r after a tap that never moved (and was not a long press).
-bool touchTappedOn(const ImRect& r) {
-    if (!touchPinWanted() || !ImGui::GetIO().MouseReleased[0] || touchArmedPress()) return false;
-    return touchPressNear(r);
-}
+std::function<void()> g_touchPinItemRows; // SetTouchPinItemRows
+std::function<void(const std::string&, const std::string&)> g_controlSeen; // every labelled control a Tool section draws (App: the All tools search)
+std::function<bool()> g_touchPinShelves; // SetTouchPinShelves
+std::function<void(const std::string&, int)> g_touchPinSectionRows; // (entry, phase): the Bench rows before / after Add to My Panel (App::registerBenchActions)
 
 void openTouchPinMenu(const std::string& entry) {
     TouchPinState& t = g_touchPin;
@@ -350,19 +344,26 @@ void drawTouchPinMenu(const std::string& entry, const char* label) {
         t.menuOpen = false;
         ImGui::CloseCurrentPopup();
     };
+    if (g_touchPinItemRows) {
+        g_touchPinItemRows();
+        ImGui::Separator();
+    }
+    if (g_touchPinSectionRows) g_touchPinSectionRows(entry, 0);
     row("Add to My Panel", HostMyPanel);
-    if (entry.rfind("section:", 0) != 0) { // (a section is My Panel's alone)
+    if (entry.rfind("section:", 0) != 0 && (!g_touchPinShelves || g_touchPinShelves())) { // (a section is My Panel's alone; a phone has no shelves)
         row("Add to the top shelf", ShelfTop);
         row("Add to the left shelf", ShelfLeft);
         row("Add to the right shelf", ShelfRight);
         row("Add to the bottom shelf", ShelfBottom);
     }
+    if (g_touchPinSectionRows) g_touchPinSectionRows(entry, 1);
     ImGui::PopStyleVar();
     ImGui::EndPopup();
 }
 
 // The item just drawn, as the entry `entry`: follow a press on it, a right-click on it, and its menu.
 void touchPinItem(const std::string& entry, const char* label) {
+    if (g_touchPinOff) return;
     ImGuiContext& g = *GImGui;
     ImGuiIO& io = g.IO;
     TouchPinState& t = g_touchPin;
@@ -382,7 +383,10 @@ void touchPinItem(const std::string& entry, const char* label) {
             t.rcPopups = g.OpenPopupStack.Size;
         }
         // A finger or the pen.
-        if (io.MouseClicked[0] && t.pressOnUi && ImGui::IsItemHovered()) {
+        // Not on a slider or a drag box (anything that takes a value from a drag or typing, ItemIsValueBox): a finger that rests on one while it
+        // thinks, or moves slowly, or whose moves this screen delivers late, would have its drag taken for a hold (member bug on an
+        // Android tablet, 11-27: the value froze half a second in and the menu opened). Those take the Alt-drag, or a right-click.
+        if (io.MouseClicked[0] && t.pressOnUi && ImGui::IsItemHovered() && !ItemIsValueBox()) {
             t.item = id;
             t.pressedAt = io.MouseClickedTime[0];
             t.at = io.MouseClickedPos[0];
@@ -396,9 +400,8 @@ void touchPinItem(const std::string& entry, const char* label) {
                 } else if (ImGui::GetTime() - t.pressedAt >= kLongPress) {
                     t.armed = true;
                     ++t.armedCount;
-                    // The press is ours: no click on release. A slider keeps it (read-only while the finger is still): a drag
-                    // that starts after the rest, past the slop, hands it back to the slider (the menu is dropped below).
-                    if (g_heldSlider != id) ImGui::ClearActiveID();
+                    // The press is ours: no click on release.
+                    ImGui::ClearActiveID();
                     // A choice opens its list on the press: close it again.
                     const ImGuiID combo = ImHashStr("##ComboPopup", 0, id);
                     for (int i = 0; i < g.OpenPopupStack.Size; ++i)
@@ -430,6 +433,40 @@ void touchPinItem(const std::string& entry, const char* label) {
 }
 } // namespace
 
+void SetTouchPinItemRows(std::function<void()> rows) { g_touchPinItemRows = std::move(rows); }
+
+bool ItemHeld() {
+    static ImGuiID item = 0;
+    static double pressedAt = 0.0;
+    static bool armed = false;
+    ImGuiIO& io = ImGui::GetIO();
+    const ImGuiID id = ImGui::GetItemID();
+    const float s = uiScale();
+    if (io.MouseClicked[0] && fingerSource() && ImGui::IsItemHovered()) {
+        item = id;
+        pressedAt = io.MouseClickedTime[0];
+        armed = false;
+    }
+    if (item != id || pressedAt != io.MouseClickedTime[0]) return false;
+    const ImVec2 d(io.MousePos.x - io.MouseClickedPos[0].x, io.MousePos.y - io.MouseClickedPos[0].y);
+    const bool moved = d.x * d.x + d.y * d.y > 64.0f * s * s;
+    if (moved || !io.MouseDown[0]) { // a drag (the list's scroll), or lifted
+        item = 0;
+        return !moved && armed;
+    }
+    if (!armed && ImGui::GetTime() - pressedAt >= kLongPress) {
+        armed = true;
+        ImGui::ClearActiveID(); // no click as the finger lifts
+    }
+    if (armed) {
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        ImGui::GetForegroundDrawList()->AddRect(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s),
+                                                theme::u32(theme::accent), 4.0f * s, 0, 2.0f * s);
+    }
+    g_animating = true; // (the finger is still: nothing else would draw the next frame)
+    return false;
+}
+
 namespace {
 // Controls as My Panel entries (PinPalette / PinSection / BeginPinnedControl, Ui.h).
 std::string g_pinPalette, g_pinSection;
@@ -438,18 +475,13 @@ PinnedControl g_pin;
 bool g_pinActive = false;
 bool g_inActionButton = false; // ActionButton's own HelpAction: the button is an "action:" entry already
 
-// The control drawn just before: a My Panel drag source while Alt is held; measured and movable while My Panel draws it.
-struct NotedItem {
-    ImGuiWindow* window = nullptr;
-    ImRect rect;
-};
-NotedItem g_lastItem, g_prevItem; // the last two items with an id (NoteItem)
 
 void pinLastItem(const std::string& key, const char* label) {
     const std::string& scope = !g_pinSection.empty() ? g_pinSection : g_pinPalette;
     if (scope.empty() || key.empty() || g_inActionButton) return;
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     if (window->SkipItems) return; // the control was not drawn (a section My Panel is not drawing): no item to mark
+    if (g_controlSeen && g_pinSection.rfind("tool.", 0) == 0) g_controlSeen(g_pinSection, key); // (the All tools search: control names by section)
     auditMark();
     const bool alt = AltHeld() && !CtrlHeld();
     const bool touch = !g_pinActive && !alt && touchPinWanted();
@@ -467,15 +499,18 @@ void pinLastItem(const std::string& key, const char* label) {
         // slider) keeps what is left of it on the line: its words. Narrow ones (a checkbox in a row) stay on their own.
         // Not when another control stands before it on the line (the right half of a row of two buttons): that one is not its words.
         const float lineStart = window->DC.CursorPos.x; // (ItemSize moved the cursor to the line's start)
-        const bool leftNeighbour = g_prevItem.window == window && g_prevItem.rect.Max.x <= g_pin.min.x + 1.0f &&
-                                   g_prevItem.rect.Min.y < g_pin.max.y && g_prevItem.rect.Max.y > g_pin.min.y;
+        const NotedItem& prev = itemNotes().prev; // (ItemNotes.h: the item drawn before this one)
+        const bool leftNeighbour = prev.window == window && prev.rect.Max.x <= g_pin.min.x + 1.0f &&
+                                   prev.rect.Min.y < g_pin.max.y && prev.rect.Max.y > g_pin.min.y;
         if (!leftNeighbour && g_pin.min.x > lineStart + 2.0f && g_pin.max.x >= window->WorkRect.Max.x - 2.0f) g_pin.min.x = lineStart;
         g_pin.lineX = std::min(lineStart, g_pin.min.x);
         if (g_pin.measuring) return;
         const bool panel = g_pin.host == HostMyPanel;
         MyPanelDragEntry(myPanelControlEntry(scope, fullKey), label, panel);
+        const ImGuiID controlId = ImGui::GetItemID();
         if (ImGui::BeginPopupContextItem("##pinned.control.ctx")) {
-            if (ImGui::MenuItem(tr(panel ? "Remove from My Panel" : "Remove from shelf"))) g_pin.remove = true;
+            ResetMenuItem(controlId); // (a slider: Reset to default, ValueReset.h)
+            if (ImGui::MenuItem(RemoveFromLabel(label, panel).c_str())) g_pin.remove = true;
             ImGui::EndPopup();
         }
         return;
@@ -485,12 +520,33 @@ void pinLastItem(const std::string& key, const char* label) {
 }
 } // namespace
 
+namespace {
+std::string g_tipShown;            // the last tooltip ShortcutTooltip / DelayedTooltip drew (UI tests read it)
+int g_tipFrame = -1;               // the frame it was drawn in
+ImGuiID g_tipItem = 0;             // the item whose tooltip was drawn that frame (one per item: two paths may reach the same control)
+bool g_actionClipped = false;      // ActionButton: its label is cut off or absent (an icon), so the tooltip names it even with no key
+
+void noteTooltip(const std::string& text) {
+    g_tipShown = text;
+    g_tipFrame = ImGui::GetFrameCount();
+    g_tipItem = ImGui::GetItemID();
+}
+
+bool tooltipDue() {
+    if (CtrlHeld() || ImGui::IsItemActive()) return false;
+    if (g_tipFrame == ImGui::GetFrameCount() && g_tipItem == ImGui::GetItemID()) return false;
+    return ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay | ImGuiHoveredFlags_AllowWhenDisabled);
+}
+} // namespace
+
 void TouchPin(const std::string& entry, const char* label) {
     if (g_pinActive || !touchPinWanted()) return;
     touchPinItem(entry, label);
 }
 
+void SetTouchPinOff(bool off) { g_touchPinOff = off; }
 void NotePointerPen(bool pen) { g_pointerPen = pen; }
+bool PointerIsFingerOrPen() { return fingerSource() || ImGui::GetIO().MouseSource == ImGuiMouseSource_Pen; }
 
 bool TakeTouchPin(std::string& entry, int& target) {
     if (!g_touchPin.picked) return false;
@@ -506,6 +562,11 @@ const std::string& TouchPinMenuEntry() {
 }
 
 int TouchPinArmed() { return g_touchPin.armedCount; }
+
+void SetTouchPinShelves(std::function<bool()> shown) { g_touchPinShelves = std::move(shown); }
+void SetTouchPinSectionRows(std::function<void(const std::string& entry, int phase)> rows) { g_touchPinSectionRows = std::move(rows); }
+
+void SetControlSeenSink(std::function<void(const std::string& section, const std::string& label)> sink) { g_controlSeen = std::move(sink); }
 
 void PinControl(const char* title) {
     std::string key = title ? title : "";
@@ -575,8 +636,20 @@ void Readout(const char* id, const char* text) {
     if (ImGui::GetCurrentContext()->LogEnabled) ImGui::LogRenderedText(&p, text); // (as ImGui::Text does: UI tests read the log as the screen's text)
 }
 
+std::string RemoveFromLabel(const std::string& name, bool panel) {
+    if (!panel) return tr("Remove from shelf"); // (a shelf slot keeps its plain words)
+    std::string shown = name.substr(0, name.find("##")); // (a label's id part is not words)
+    while (!shown.empty() && shown.back() == ' ') shown.pop_back();
+    if (shown.empty()) return tr("Remove from My Panel");
+    const char* format = tr("Remove %s from My Panel");
+    char buffer[256];
+    std::snprintf(buffer, sizeof buffer, format, shown.c_str());
+    return buffer;
+}
+
 void HelpText(const char* title, const char* shortcut, const char* description, const char* path) {
     if (title) pinLastItem(title, tr(title));
+    if (title && shortcut) ShortcutTooltip(tr(title), shortcut);
     if (!wantHelp() || !itemHoveredForHelp()) return;
     g_help = HelpRequest{};
     g_help.active = true;
@@ -585,6 +658,10 @@ void HelpText(const char* title, const char* shortcut, const char* description, 
     g_help.description = description ? tr(description) : "";
     g_help.path = path ? path : "";
     g_help.disabled = (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) != 0;
+}
+
+void HelpTextKey(App& app, const char* title, const char* actionId, const char* description, const char* path) {
+    HelpText(title, chordDisplay(app.actions().shortcutText(actionId)).c_str(), description, path);
 }
 
 std::string ManagedByText() {
@@ -615,7 +692,7 @@ bool IsChoiceAction(std::string_view id) {
     return id == "draw.raise" || id == "draw.lower" || id == "material.smooth" || id == "material.flat" ||
            id == "view.background_gradient" || id == "view.background_flat" || id == "view.shading_lit_sphere" ||
            id == "view.shading_pbr" ||
-           id.rfind("part.shading_", 0) == 0 || id.rfind("brush.pen_", 0) == 0 || id.substr(0, 8) == "uv.mode_";
+           id.rfind("part.shading_", 0) == 0 || id.rfind("part.glass_", 0) == 0 || id.rfind("brush.pen_", 0) == 0 || id.substr(0, 8) == "uv.mode_";
 }
 
 void CentredGlyph(ImDrawList* dl, ImFont* font, ImVec2 a, ImVec2 b, ImU32 col, const char* glyph) {
@@ -640,6 +717,175 @@ bool GlyphButton(const char* id, const char* glyph, ImVec2 size) {
     CentredGlyph(ImGui::GetWindowDrawList(), nullptr, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
                  ImGui::GetColorU32(ImGuiCol_Text), glyph);
     return clicked;
+}
+
+namespace {
+bool g_touchLayout = false;
+struct DismissLog {
+    int frame = -1;
+    int count = 0;
+    int inside = 0; // of them, whole inside the window
+    float minSide = 0.0f;
+    float outside = 0.0f; // how far any hit rect reaches past the window (px)
+    ImVec4 last{};
+};
+DismissLog g_dismiss, g_dismissDone; // (this frame's, and the last whole frame's)
+
+void fileDismiss(ImVec2 a, ImVec2 b) {
+    const int frame = ImGui::GetFrameCount();
+    if (g_dismiss.frame != frame) {
+        if (g_dismiss.frame >= 0) g_dismissDone = g_dismiss;
+        g_dismiss = DismissLog{};
+        g_dismiss.frame = frame;
+    }
+    const float side = std::min(b.x - a.x, b.y - a.y);
+    g_dismiss.minSide = g_dismiss.count == 0 ? side : std::min(g_dismiss.minSide, side);
+    const ImVec2 view = ImGui::GetIO().DisplaySize;
+    const float out = std::max({-a.x, -a.y, b.x - view.x, b.y - view.y});
+    g_dismiss.outside = std::max(g_dismiss.outside, out);
+    g_dismiss.inside += out <= 0.5f ? 1 : 0;
+    ++g_dismiss.count;
+    g_dismiss.last = ImVec4(a.x, a.y, b.x, b.y);
+}
+} // namespace
+
+void SetTouchLayout(bool touch) { g_touchLayout = touch; }
+bool TouchLayout() { return g_touchLayout; }
+float TouchHit(float visual) { return g_touchLayout ? std::max(visual, kMinTouchTarget) : visual; }
+
+// A row's hit area reaches half the gap above its text: after anything that is not a row (a header, a check box, a separator) a
+// spacer goes first, so it never reaches over that item; rows straight after rows (the cursor where the last run ended) need none.
+namespace {
+ImGuiID g_rowsWindow = 0;
+float g_rowsEndY = -1.0f;
+} // namespace
+TouchRows::TouchRows(float pitch) {
+    if (!g_touchLayout) return;
+    const ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
+    const float rowGap = std::max(spacing.y, std::round(pitch - ImGui::GetTextLineHeight()));
+    const ImGuiWindow* w = ImGui::GetCurrentWindow();
+    const bool follows = w && g_rowsWindow == w->ID && std::fabs(w->DC.CursorPos.y - g_rowsEndY) < 0.5f;
+    if (const float lead = std::floor(rowGap * 0.5f - 2.0f * spacing.y); !follows && lead > 0.0f) ImGui::Dummy(ImVec2(0.0f, lead));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing.x, rowGap));
+    pushed_ = true;
+}
+TouchRows::~TouchRows() {
+    if (!pushed_) return;
+    ImGui::PopStyleVar();
+    if (const ImGuiWindow* w = ImGui::GetCurrentWindow()) {
+        g_rowsWindow = w->ID;
+        g_rowsEndY = w->DC.CursorPos.y;
+    }
+}
+
+bool TouchShortcutsHidden(float uiScale) {
+    const ImVec2 view = ImGui::GetIO().DisplaySize;
+    return g_touchLayout && std::min(view.x, view.y) / std::max(uiScale, 0.01f) < 600.0f;
+}
+
+float CloseGlyphHalf(float half, float uiScale) { return g_touchLayout ? std::max(half, 8.0f * uiScale) : half; }
+
+void DrawCloseGlyph(ImDrawList* dl, ImVec2 c, float half, ImU32 col, float weight) {
+    dl->AddLine(ImVec2(c.x - half, c.y - half), ImVec2(c.x + half, c.y + half), col, weight);
+    dl->AddLine(ImVec2(c.x - half, c.y + half), ImVec2(c.x + half, c.y - half), col, weight);
+}
+
+ImVec2 OnScreen(ImVec2 c, float visual) {
+    if (!g_touchLayout) return c;
+    const ImVec2 view = ImGui::GetIO().DisplaySize;
+    const float half = std::max(visual, kMinTouchTarget) * 0.5f;
+    if (view.x < 2.0f * half || view.y < 2.0f * half) return c;
+    return ImVec2(std::clamp(c.x, half, view.x - half), std::clamp(c.y, half, view.y - half));
+}
+
+void NoteDismiss(const char*) { fileDismiss(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()); }
+
+DismissStats DismissFrameStats() {
+    // The last whole frame's controls (the frame being drawn may be half done), none once they stopped being drawn.
+    const int f = ImGui::GetFrameCount();
+    const DismissLog* l = &g_dismiss;
+    if (g_dismiss.frame == f) l = &g_dismissDone;
+    if (l->frame < f - 2) return {};
+    return {l->count, l->inside, l->minSide, l->outside, l->last};
+}
+
+float PasteButtonWidth(const char* label) {
+    if (!g_touchLayout) return 0.0f;
+    const float w = ImGui::CalcTextSize(tr(label), nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+    return std::max(w, kMinTouchTarget);
+}
+
+bool PasteButton(const char* label, char* buf, size_t size, bool multiline) {
+    if (!g_touchLayout || !buf || size == 0) return false;
+    if (!ImGui::Button(tr(label), ImVec2(PasteButtonWidth(label), std::max(ImGui::GetFrameHeight(), kMinTouchTarget))))
+        return false;
+    char* clip = SDL_GetClipboardText(); // (iPadOS asks the person first: "Allow Paste")
+    const std::string text = clip ? clip : "";
+    SDL_free(clip);
+    if (text.empty()) return false;
+    const std::string out = softkb::withPasted(buf, text, size, multiline);
+    std::memcpy(buf, out.c_str(), out.size() + 1);
+    return true;
+}
+
+bool AccentButton(const char* label, ImVec2 size) {
+    ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accentHover);
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::textOnAccent);
+    const bool pressed = ImGui::Button(label, size);
+    ImGui::PopStyleColor(3);
+    return pressed;
+}
+
+bool DismissButton(const char* label, ImVec2 size, bool small) {
+    bool clicked;
+    if (!g_touchLayout) {
+        clicked = small ? ImGui::SmallButton(label) : ImGui::Button(label, size);
+    } else {
+        const ImGuiStyle& st = ImGui::GetStyle();
+        if (size.x <= 0.0f) size.x = ImGui::CalcTextSize(label, nullptr, true).x + 2.0f * st.FramePadding.x;
+        // (no height given: a text button's own, which on a dense phone is past 44 px; 44 alone cut the label in half)
+        if (size.y <= 0.0f) size.y = ImGui::GetFrameHeight();
+        size.x = std::max(size.x, kMinTouchTarget);
+        size.y = std::max(size.y, kMinTouchTarget);
+        clicked = ImGui::Button(label, size);
+        if (ImGui::GetItemRectSize().y < ImGui::GetFrameHeight() - 0.5f) Demo::noteClippedLabel(label);
+    }
+    fileDismiss(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    return clicked;
+}
+
+bool DismissHit(const char* id, ImVec2 centre, ImVec2 visual) {
+    const ImVec2 size(TouchHit(visual.x), TouchHit(visual.y));
+    ImGui::SetCursorScreenPos(ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f));
+    const bool clicked = ImGui::InvisibleButton(id, size);
+    fileDismiss(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    return clicked;
+}
+
+void TitleCloseHit(bool* open) {
+    ImGuiWindow* w = ImGui::GetCurrentWindow();
+    if (!open || !w->HasCloseButton || (w->Flags & ImGuiWindowFlags_NoTitleBar)) return;
+    // (where ImGui puts it: the title bar's top right, a font size square inset by the frame padding)
+    const ImVec2 pad = ImGui::GetStyle().FramePadding; // (x and y differ on a touch layout: each on its own axis)
+    const float fs = ImGui::GetFontSize();
+    const ImVec2 c(w->Pos.x + w->Size.x - pad.x - fs * 0.5f, w->Pos.y + pad.y + fs * 0.5f);
+    if (!g_touchLayout) {
+        fileDismiss(ImVec2(c.x - fs * 0.25f, c.y - fs * 0.25f), ImVec2(c.x + fs * 0.25f, c.y + fs * 0.25f)); // (its hit area: the middle half)
+        return;
+    }
+    const float half = kMinTouchTarget * 0.5f;
+    const ImRect bb(ImVec2(c.x - half, c.y - half), ImVec2(c.x + half, c.y + half));
+    const ImGuiID id = w->GetID("##touch_close");
+    ImGui::PushClipRect(w->Pos, ImVec2(w->Pos.x + w->Size.x, w->Pos.y + w->Size.y), false);
+    if (ImGui::ItemAdd(bb, id)) {
+        bool hovered = false, held = false;
+        if (ImGui::ButtonBehavior(bb, id, &hovered, &held)) *open = false;
+    }
+    // (ImGui's own X is about 15 px across: a bigger one over it, same centre and colour, so it reads on a finger layout too)
+    DrawCloseGlyph(w->DrawList, c, CloseGlyphHalf(0.0f, uiScale()), ImGui::GetColorU32(ImGuiCol_Text), std::max(1.5f, uiScale() * 1.2f));
+    ImGui::PopClipRect();
+    fileDismiss(bb.Min, bb.Max);
 }
 
 bool Checkbox(const char* label, bool* v) {
@@ -710,24 +956,55 @@ void Segmented(App& app, std::initializer_list<const char*> actionIds, float wid
     ImGui::PopStyleVar();
 }
 
+static std::string g_flashAction;
+static double g_flashUntil = 0.0, g_flashStart = 0.0;
+
+void FlashAction(const std::string& actionId, double seconds) {
+    g_flashAction = actionId;
+    g_flashStart = ImGui::GetTime();
+    g_flashUntil = g_flashStart + seconds;
+}
+
 void HelpAction(App& app, const char* actionId) {
     const Action* a = app.actions().find(actionId);
     if (!a) return;
+    if (!g_flashAction.empty() && g_flashAction == a->id) { // Help search's Show me
+        const double now = ImGui::GetTime();
+        if (now >= g_flashUntil) {
+            g_flashAction.clear();
+        } else {
+            if (now - g_flashStart < 0.15) ImGui::SetScrollHereY(0.5f);
+            const float pulse = 0.55f + 0.45f * std::sin(float(now - g_flashStart) * 9.0f);
+            ImGui::GetForegroundDrawList()->AddRect(ImVec2(ImGui::GetItemRectMin().x - 2.0f, ImGui::GetItemRectMin().y - 2.0f),
+                                                     ImVec2(ImGui::GetItemRectMax().x + 2.0f, ImGui::GetItemRectMax().y + 2.0f),
+                                                     theme::u32(theme::accent, pulse), 3.0f, 0, 2.5f);
+            app.redrawIn(0.03);
+        }
+    }
     if (!g_inActionButton) pinLastItem(a->id, trAction(a->id, a->label));
+    // The Eyedropper button has no key of its own: its tooltip shows the key that picks over the model (C).
+    const std::string key = a->id == "color.eyedropper" ? app.actions().shortcutText("color.pick") : app.actions().shortcutText(a->id);
+    ShortcutTooltip(trAction(a->id, a->label), chordDisplay(key), g_actionClipped);
     if (!wantHelp() || !itemHoveredForHelp()) return;
     g_help = HelpRequest{};
     g_help.active = true;
     g_help.title = trAction(a->id, a->label);
     g_help.actionId = a->id;
     g_help.icon = a->icon;
-    g_help.shortcut = app.actions().shortcutText(a->id);
+    g_help.shortcut = key;
     g_help.path = a->palette;
     g_help.command = a->command;
     g_help.disabled = a->enabled && !a->enabled();
-    g_help.description = tr(a->description);
+    // The active key style's keys (chet9999, 12-21: with the Blender keys the help still said Alt subtracts): Blender's and Maya's invert with Ctrl.
+    const bool ctrlInverts = app.ctrlInverts();
+    const bool raise = ctrlInverts && a->id == "draw.raise", lower = ctrlInverts && a->id == "draw.lower";
+    g_help.description = raise ? tr("Brushes add to the surface. Hold Ctrl to subtract for one stroke.")
+                         : lower ? tr("Brushes subtract from the surface. Hold Ctrl to add for one stroke.")
+                                 : tr(a->description);
     if (brushTypeOfAction(a->id) >= 0) // (ModifierBrush.cpp)
-        g_help.description += std::string(" ") + tr("Shift+click: hold Shift to use it instead of Smooth. Ctrl+click: hold "
-                                                     "Ctrl to use it instead of the mask.");
+        g_help.description += std::string(" ") + tr(ctrlInverts ? "Shift+click: hold Shift to use it instead of Smooth."
+                                                                : "Shift+click: hold Shift to use it instead of Smooth. Ctrl+click: hold "
+                                                                  "Ctrl to use it instead of the mask.");
     if (const Command* c = a->command.empty() ? nullptr : app.commands().find(a->command)) {
         if (g_help.description.empty()) g_help.description = tr(c->description);
         g_help.params = c->params;
@@ -825,7 +1102,7 @@ float HoverAmount(ImGuiID id, bool on) {
 bool HoveredOrFocused(ImGuiID id) { return id && (ImGui::GetHoveredID() == id || focusedByKeyboard(id)); }
 
 void NoHoverRing(ImGuiID id) {
-    if (id) g_noRing.push_back(id);
+    if (id) itemNotes().noRing.push_back(id);
 }
 
 bool HoverAnimating() { return g_animating || g_animatingLast; }
@@ -833,46 +1110,31 @@ bool ReduceMotion() { return g_reduceMotion; }
 int HoverRingsShown() { return g_ringsShown; }
 int HoverLiftsShown() { return g_liftsShown; }
 
-void NoteItem(ImGuiContext* ctx, ImGuiID id, const ImVec2& min, const ImVec2& max) {
-    if (!id || !ctx || !ctx->CurrentWindow) return;
-    g_prevItem = g_lastItem; // (pinLastItem asks what stood before the item it marks)
-    g_lastItem = {ctx->CurrentWindow, ImRect(min, max)};
-    if (g_audit.on && g_audit.frame != ctx->FrameCount) {
+namespace {
+// The item notes' audit callbacks (ItemNotes.h SetAuditNotes): set only while a UI test's pin audit is on.
+void auditNoteItem(ImGuiContext* ctx, ImGuiID id, const ImVec2& min, const ImVec2& max) {
+    if (!g_audit.on || !ctx->CurrentWindow) return;
+    if (g_audit.frame != ctx->FrameCount) {
         g_audit.frame = ctx->FrameCount;
         g_audit.items.clear();
         g_audit.marks.clear();
     }
-    if (g_audit.on && g_audit.root && ctx->CurrentWindow->RootWindow == g_audit.root && max.x > min.x && max.y > min.y)
+    if (g_audit.root && ctx->CurrentWindow->RootWindow == g_audit.root && max.x > min.x && max.y > min.y)
         g_audit.items.push_back({id, g_audit.root, ImRect(min, max), g_audit.palette + (g_audit.section.empty() ? "" : "/" + g_audit.section), {}});
-    if (g_seenFrame != ctx->FrameCount) {
-        g_seenFrame = ctx->FrameCount;
-        g_seen.clear();
-        g_noRing.clear();
-    }
-    // Cropped out of its window (a neighbour of a pinned control, PanelMyPanel.cpp drawPinnedControl): no ring, or the ring's
-    // margin would show as a sliver at the crop's edge.
-    if (!ctx->CurrentWindow->ClipRect.Overlaps(ImRect(min, max))) return;
-    bool want = id == ctx->HoveredIdPreviousFrame || id == ctx->HoveredId || id == ctx->NavId || id == ctx->ActiveId;
-    for (size_t i = 0; !want && i < g_rings.size(); ++i) want = g_rings[i] == id;
-    if (!want) return;
-    g_seen.push_back({id, ImRect(min, max), ctx->CurrentWindow->ClipRect, ctx->CurrentWindow, false});
 }
 
-void NoteItemLabel(ImGuiID id, const char* label) {
-    if (g_audit.on && label)
-        for (auto it = g_audit.items.rbegin(); it != g_audit.items.rend(); ++it)
-            if (it->id == id) {
-                if (it->label.empty()) it->label = label;
-                break;
-            }
-    for (auto it = g_seen.rbegin(); it != g_seen.rend(); ++it)
+void auditNoteLabel(ImGuiID id, const char* label) {
+    if (!g_audit.on || !label) return;
+    for (auto it = g_audit.items.rbegin(); it != g_audit.items.rend(); ++it)
         if (it->id == id) {
-            it->labelled = true;
-            return;
+            if (it->label.empty()) it->label = label;
+            break;
         }
 }
+} // namespace
 
 void PinAuditBegin() {
+    SetAuditNotes(auditNoteItem, auditNoteLabel);
     g_audit.on = true;
     g_audit.items.clear();
     g_audit.marks.clear();
@@ -899,6 +1161,7 @@ std::vector<std::string> PinAuditGaps() {
 }
 
 void PinAuditEnd() {
+    SetAuditNotes(nullptr, nullptr);
     g_audit.on = false;
     g_audit.items.clear();
     g_audit.marks.clear();
@@ -1007,12 +1270,15 @@ void DrawHover(App& app) {
     g_liftsCounting = 0;
     g_ringsShown = 0;
     const ImGuiContext& g = *GImGui;
-    if (g_seenFrame != g.FrameCount) g_seen.clear(), g_noRing.clear(); // no items this frame
+    ItemNotes& notes = itemNotes();
+    if (notes.seenFrame != g.FrameCount) notes.seen.clear(), notes.noRing.clear(); // no items this frame
+    // (focused stays 0 in the desktop app: ImGui's keyboard and gamepad navigation are off there, so it forces NavCursorVisible false each
+    // frame; arrow keys, Space and Enter would fight the sculpting shortcuts. The focus ring waits for a design that doesn't steal those keys.)
     const ImGuiID hovered = g.HoveredId, focused = g.NavCursorVisible && g.NavWindow ? g.NavId : 0;
     const float fh = ImGui::GetFrameHeight();
-    auto find = [&](ImGuiID id) -> const Seen* {
-        if (!id || std::find(g_noRing.begin(), g_noRing.end(), id) != g_noRing.end()) return nullptr;
-        for (auto it = g_seen.rbegin(); it != g_seen.rend(); ++it)
+    auto find = [&](ImGuiID id) -> const SeenItem* {
+        if (!id || std::find(notes.noRing.begin(), notes.noRing.end(), id) != notes.noRing.end()) return nullptr;
+        for (auto it = notes.seen.rbegin(); it != notes.seen.rend(); ++it)
             if (it->id == id) {
                 // Only labelled widgets, and nothing as big as a view (the UV editor, the timeline's track).
                 if (!it->labelled || (it->bb.GetWidth() > 16.0f * fh && it->bb.GetHeight() > 4.0f * fh)) return nullptr;
@@ -1021,15 +1287,15 @@ void DrawHover(App& app) {
         return nullptr;
     };
     for (ImGuiID id : {hovered, focused})
-        if (find(id) && std::find(g_rings.begin(), g_rings.end(), id) == g_rings.end()) g_rings.push_back(id);
-    for (size_t i = 0; i < g_rings.size();) {
-        const ImGuiID id = g_rings[i];
-        const Seen* at = find(id);
+        if (find(id) && std::find(notes.rings.begin(), notes.rings.end(), id) == notes.rings.end()) notes.rings.push_back(id);
+    for (size_t i = 0; i < notes.rings.size();) {
+        const ImGuiID id = notes.rings[i];
+        const SeenItem* at = find(id);
         const bool on = at && (id == hovered || id == focused);
         const float t = HoverAmount(id, on);
         if (!at || t <= 0.0f) { // gone (its window closed, or it draws its own hover now), or faded out
             g_anims.erase(id);
-            g_rings.erase(g_rings.begin() + std::ptrdiff_t(i));
+            notes.rings.erase(notes.rings.begin() + std::ptrdiff_t(i));
             continue;
         }
         ImDrawList* dl = at->window->DrawList;
@@ -1049,9 +1315,29 @@ void DrawHover(App& app) {
         it = frame - it->second.frame > 120 ? g_anims.erase(it) : std::next(it);
 }
 
+
 void DelayedTooltip(const char* text) {
-    if (!text || !*text || CtrlHeld()) return;
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay)) ImGui::SetTooltip("%s", tr(text));
+    if (!text || !*text || !tooltipDue()) return;
+    const std::string shown = tr(text);
+    ImGui::SetTooltip("%s", shown.c_str());
+    noteTooltip(shown);
+}
+
+void TooltipReplace(const std::string& text) {
+    ImGui::SetTooltip("%s", text.c_str());
+    noteTooltip(text);
+}
+
+void ShortcutTooltip(const std::string& label, const std::string& chord, bool showUnbound) {
+    if (label.empty() || (chord.empty() && !showUnbound) || !tooltipDue()) return;
+    const std::string shown = chord.empty() ? label : label + " (" + chord + ")";
+    ImGui::SetTooltip("%s", shown.c_str());
+    noteTooltip(shown);
+}
+
+const std::string& TooltipShown() {
+    static const std::string none;
+    return g_tipFrame >= ImGui::GetFrameCount() - 1 ? g_tipShown : none;
 }
 
 bool ActionButton(App& app, const char* actionId, ImVec2 size, Look look) {
@@ -1170,6 +1456,8 @@ bool ActionButton(App& app, const char* actionId, ImVec2 size, Look look) {
         clipped = clipped || look == Look::Icon;
     }
     ImGui::EndDisabled();
+    if (id == "facegroup.group_masked" && (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) || HoveredOrFocused(ImGui::GetItemID())))
+        app.previewFromMask(); // (shows which faces it will take, PanelFaceGroups.cpp)
     if (colors) ImGui::PopStyleColor(colors);
     if (checked && !mode && !choice && look != Look::Tile)
         DrawOnMark(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
@@ -1179,12 +1467,10 @@ bool ActionButton(App& app, const char* actionId, ImVec2 size, Look look) {
     MyPanelDragSource(id.c_str(), false, label.c_str());
     if (shelf == ShelfNone) TouchPin("action:" + id, label.c_str()); // (a shelf's own button is not offered to a shelf again)
     g_inActionButton = true; // (the button is an "action:" entry: not a control too)
+    g_actionClipped = clipped;
     HelpAction(app, id.c_str());
+    g_actionClipped = false;
     g_inActionButton = false;
-    if (clipped) {
-        const std::string chord = app.actions().shortcutText(id);
-        DelayedTooltip((chord.empty() ? label : label + "   " + chord).c_str());
-    }
     if (!clicked) return false;
     if (MyPanelDragged()) return false; // the end of an Alt-drag into My Panel, not a click
     if (CtrlHeld() && AltHeld()) {
@@ -1255,19 +1541,9 @@ bool SliderInside(const char* id, float* v, float lo, float hi, const char* form
     // No grab over the label: the position shows as the fill and a thin accent bar along the bottom.
     ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(0, 0, 0, 0));
-    // A finger or the pen holding still on it is maybe a long press (TouchPin): the value waits (until it moves, or lifts: a
-    // tap sets it, one frame late, as the press would have).
-    const ImRect where(p, ImVec2(p.x + w, p.y + h));
-    const bool held = touchHoldsOn(where);
-    const bool tapped = !held && touchTappedOn(where);
-    if (held) ImGui::PushItemFlag(ImGuiItemFlags_ReadOnly, true);
-    if (tapped) ImGui::GetIO().MouseDown[0] = true;
+    BeginSliderDefault(v); // (DefaultNext just before: Reset to default on a slider that edits a copy, ValueReset.h)
     const bool changed = ImGui::SliderFloat(id, v, lo, hi, format ? tr(format) : format, flags);
-    if (tapped) ImGui::GetIO().MouseDown[0] = false;
-    if (held) {
-        ImGui::PopItemFlag();
-        g_heldSlider = ImGui::GetItemID();
-    }
+    EndSliderDefault();
     if (format) { // the label inside, as drawn: wider than the slider is cut off
         char shown[128];
         ImFormatString(shown, sizeof(shown), tr(format), double(*v));
@@ -1335,6 +1611,12 @@ ImGuiMouseButton g_dragScrollButton = ImGuiMouseButton_Left;
 bool g_dragScrollMoved = false;
 int g_dragScrolls = 0;
 float g_dragScrollY = 0.0f;
+int g_popupsLastFrame = 0;   // pop-ups open at the end of the last frame (TapClosedPopup)
+int g_popupClosedFrame = -9; // the frame that saw one fewer
+ImGuiID g_popupOpener = 0;     // the root window the bottom pop-up was opened from (end of the last frame)
+ImGuiID g_popupWindow = 0;     // the bottom pop-up's window (end of the last frame)
+bool g_closingTap = false;     // HoldClosingTap holds a press
+ImGuiID g_touchPress = 0; // touch: the scrolling panel a finger landed on a row or tile of (0: none), until it moves or lifts
 } // namespace
 
 void resetUiGlobals() {
@@ -1351,21 +1633,31 @@ void resetUiGlobals() {
     g_nextShelf = ShelfNone, g_nextIndex = -1;
     g_anims.clear();
     g_reduceMotion = g_animating = g_animatingLast = false;
-    g_seen.clear();
-    g_rings.clear();
-    g_noRing.clear();
-    g_seenFrame = -1;
+    ResetItemNotes();
     g_ringsShown = g_liftsShown = g_liftsCounting = 0;
     g_dragScrollWindow = 0;
     g_dragScrollButton = ImGuiMouseButton_Left;
     g_dragScrollMoved = false;
     g_dragScrolls = 0;
     g_dragScrollY = 0.0f;
+    g_touchPress = 0;
+    g_popupsLastFrame = 0;
+    g_popupClosedFrame = -9;
+    g_popupOpener = 0;
+    g_popupWindow = 0;
+    g_closingTap = false;
 }
 
 void DragScrollPanels() {
     ImGuiContext& g = *GImGui;
     const ImGuiIO& io = g.IO;
+    if (g.OpenPopupStack.Size < g_popupsLastFrame) g_popupClosedFrame = g.FrameCount;
+    g_popupsLastFrame = g.OpenPopupStack.Size; // (after every window: what the next frame's press finds open)
+    if (g.OpenPopupStack.Size > 0) {
+        const ImGuiWindow* from = g.OpenPopupStack[0].RestoreNavWindow;
+        g_popupOpener = from ? from->RootWindow->ID : 0;
+        g_popupWindow = g.OpenPopupStack[0].Window ? g.OpenPopupStack[0].Window->ID : 0;
+    }
     if (g_dragScrollWindow) {
         ImGuiWindow* w = ImGui::FindWindowByID(g_dragScrollWindow);
         const ImGuiID id = w ? w->GetID("##dragscroll") : 0;
@@ -1384,17 +1676,48 @@ void DragScrollPanels() {
         }
         return;
     }
+    // Touch: a finger that lands on a row or tile of a scrolling panel or menu and slides more than 8 dp along the way it scrolls
+    // scrolls it, as on any phone: the press stops being the item's, so the release fires nothing. Less travel is a tap (the item's).
+    // Across the scroll (a slider's drag in a menu that scrolls up and down) stays the item's.
+    if (g_touchPress) {
+        ImGuiWindow* w = ImGui::FindWindowByID(g_touchPress);
+        if (!w || !io.MouseDown[ImGuiMouseButton_Left] || g.DragDropActive || (g.ActiveId != 0 && g.ActiveId == g.InputTextState.ID)) {
+            g_touchPress = 0;
+        } else {
+            const ImVec2 d(io.MousePos.x - io.MouseClickedPos[ImGuiMouseButton_Left].x, io.MousePos.y - io.MouseClickedPos[ImGuiMouseButton_Left].y);
+            const float slop = 8.0f * uiScale();
+            const bool alongY = w->ScrollMax.y > 0.0f && std::fabs(d.y) > slop && std::fabs(d.y) >= std::fabs(d.x);
+            const bool alongX = w->ScrollMax.x > 0.0f && std::fabs(d.x) > slop && std::fabs(d.x) > std::fabs(d.y);
+            if (alongY || alongX) {
+                g_touchPress = 0;
+                ImGui::ClearActiveID();
+                if (alongY) ImGui::SetScrollY(w, std::clamp(w->Scroll.y - d.y, 0.0f, w->ScrollMax.y));
+                if (alongX) ImGui::SetScrollX(w, std::clamp(w->Scroll.x - d.x, 0.0f, w->ScrollMax.x));
+                g_dragScrollWindow = w->ID;
+                g_dragScrollButton = ImGuiMouseButton_Left;
+                g_dragScrollMoved = true;
+                g_dragScrollY = w->ScrollTarget.y < FLT_MAX ? w->ScrollTarget.y : w->Scroll.y;
+                ImGui::SetActiveID(w->GetID("##dragscroll"), w);
+            }
+            return;
+        }
+    }
     // A press this frame: left only on empty space (nothing hovered or pressed) of a fixed panel, middle anywhere. The
     // nearest window that scrolls, from the one under the pointer out through its parents (a tray's sections are
     // child windows).
     for (const ImGuiMouseButton b : {ImGuiMouseButton_Left, ImGuiMouseButton_Middle}) {
         if (!ImGui::IsMouseClicked(b) || !g.HoveredWindow) continue;
-        if (b == ImGuiMouseButton_Left && (g.HoveredId != 0 || g.ActiveId != 0)) continue;
+        const bool onItem = b == ImGuiMouseButton_Left && (g.HoveredId != 0 || g.ActiveId != 0);
+        if (onItem && !g_touchLayout) continue;
         if (b == ImGuiMouseButton_Middle && g.ActiveId != 0) continue;
         ImGuiWindow* w = g.HoveredWindow;
         while (w && !(w->ScrollMax.y > 0.0f || w->ScrollMax.x > 0.0f) && (w->Flags & ImGuiWindowFlags_ChildWindow)) w = w->ParentWindow;
         if (!w || !(w->ScrollMax.y > 0.0f || w->ScrollMax.x > 0.0f)) continue;
         if (w->ScrollbarY && io.MousePos.x >= w->InnerRect.Max.x) continue; // on its scroll bar: ImGui's own
+        if (onItem) { // touch: watched above until it moves (a scroll) or lifts (the item's tap); fixed panels and menus only
+            if ((w->RootWindow->Flags & (ImGuiWindowFlags_NoMove | ImGuiWindowFlags_Popup)) && !(g.ActiveId != 0 && g.ActiveId == g.InputTextState.ID)) g_touchPress = w->ID;
+            continue;
+        }
         // A left-drag on a floating window (or its title bar) moves the window, as ever: only the fixed panels
         // (trays, palettes, shelves) scroll with it. The middle button never moves windows, so it scrolls any.
         if (b == ImGuiMouseButton_Left && (!(w->RootWindow->Flags & ImGuiWindowFlags_NoMove) ||
@@ -1409,6 +1732,39 @@ void DragScrollPanels() {
 }
 
 int DragScrolls() { return g_dragScrolls; }
+void HoldClosingTap() {
+    ImGuiContext& g = *GImGui;
+    const ImGuiID id = ImHashStr("##closingtap");
+    if (g_closingTap) {
+        if (g.IO.MouseDown[ImGuiMouseButton_Left] && g.ActiveId == id) {
+            ImGui::KeepAliveID(id);
+            return;
+        }
+        if (g.ActiveId == id) ImGui::ClearActiveID();
+        g_closingTap = false;
+        return;
+    }
+    if (!g_touchLayout || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) || g.ActiveId != 0) return;
+    if (g_popupsLastFrame == 0 && g.FrameCount - g_popupClosedFrame > 2) return; // (no menu was open: an ordinary press)
+    const ImGuiWindow* h = g.HoveredWindow;
+    if (h) {
+        for (const ImGuiPopupData& p : g.OpenPopupStack)
+            if (p.Window && h->RootWindow == p.Window->RootWindow) return; // on an open pop-up: its own
+        if (h->RootWindow->ID == g_popupOpener) return;
+        // Drawn over the menu (the quick tour's bar over the palette its Show me opened): its press, as one tap
+        if (ImGuiWindow* menu = g_popupWindow ? ImGui::FindWindowByID(g_popupWindow) : nullptr)
+            if (ImGui::FindWindowDisplayIndex(h->RootWindow) > ImGui::FindWindowDisplayIndex(menu)) return;
+    }
+    ImGui::SetActiveID(id, nullptr);
+    g_closingTap = true;
+}
+
+bool TapClosedPopup() {
+    const ImGuiContext& g = *GImGui;
+    // (the finger's touch-down can close it a frame or two before its press reaches the items: the app closes a menu on a touch outside it)
+    return g_touchLayout && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+           (g.OpenPopupStack.Size < g_popupsLastFrame || g.FrameCount - g_popupClosedFrame <= 2);
+}
 float DragScrollY() { return g_dragScrollY; }
 
 void DrawHelp(App& app) {

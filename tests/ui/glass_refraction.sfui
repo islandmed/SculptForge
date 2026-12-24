@@ -1,0 +1,166 @@
+# Glass, slice 2 (core/PartGlass.h, render/Renderer.cpp drawGlassParts): the scene behind a glass Part is bent by its
+# index in screen space (a copy of the frame before the glass pass), frosted glass blurs it (monotonic in the roughness),
+# a Part with Adaptive Detail levels is glass too, Material Recipes version 2 set the look, projects keep the roughness.
+# Files are written to the working directory (the build folder).
+run ui_look look=classic layout=classic
+# A light backdrop plane with one dark vertical stripe down its middle: the stripe is its own thin Part standing just in
+# front of the plane (geometry, not paint: the same on every machine), both vertex-coloured, seen from the front.
+run new_plane resolution=16
+run transform rotate=90,0,0
+run center_on_origin
+run paint_fill color=240,237,232 area=all
+run part_append type=cube size=1
+run center_on_origin
+run transform scale=0.012,1,0.01 translate=0,0,0.01
+run paint_fill color=20,20,20 area=all
+run viewport_shading mode=lit
+# A slab of glass in front of it (an appended Part lands beside the scene: centred first), leaning 35 degrees about the
+# vertical, so the view ray meets it at an angle. Its normal leans to the viewer's right; the ray into it bends towards
+# that normal, so the exit point (what shows at each pixel) lies to the LEFT of the straight line, and the stripe seen
+# through the slab appears shifted to the RIGHT (sf::glassRefractShift, tests/test_glass.cpp: the formula against Snell).
+# The probes below read the row through the slab's middle, inside the plane's picture (window fractions; slab-scene shows
+# the framing).
+run part_append type=cube size=0.7
+run center_on_origin
+run transform scale=1,1,0.3 rotate=0,35,0 translate=0,0,0.33
+# Clean view (the 3D view is the whole window), framed from the front: the picture sits at the window's centre and scales
+# with its height, so the probes below (window fractions) hold at every window size the tests use.
+action view.clean
+camera 0 0
+wait 0.3
+shot slab-scene
+
+# Without the colour copy (a driver that can't make it, SF_GLASS_NO_REFRACTION), the stripe shows straight through the slab.
+env SF_GLASS_NO_REFRACTION 1
+run part_glass preset=glass
+wait 0.3
+shot slab-straight
+expect_value glass_drawn == 1
+expect_value glass_refraction == 0
+remember darkest_x@0.5,0.35,0.43 straight
+remember row_contrast@0.5,0.35,0.43 contrast_straight
+expect_value row_contrast@0.5,0.35,0.43 > 40
+
+# With it, the stripe seen through the slab moves right, by the order of size the formula gives for this slab.
+env SF_GLASS_NO_REFRACTION 0
+run part_glass preset=glass
+wait 0.3
+shot slab-refracted
+expect_value glass_refraction == 1
+expect_value darkest_x@0.5,0.35,0.43 > $straight+0.006
+expect_value darkest_x@0.5,0.35,0.43 < $straight+0.06
+# A denser glass bends more.
+remember darkest_x@0.5,0.35,0.43 glass_x
+run part_glass preset=diamond
+wait 0.3
+shot slab-diamond
+expect_value darkest_x@0.5,0.35,0.43 > $glass_x+0.003
+run part_glass preset=glass
+wait 0.3
+
+# Frosted: the thin stripe seen through the slab (the row's darkest pixel) gets lighter as the roughness rises, since the
+# blur mixes the light plane into it, monotonically: 0 -> 0.45 -> 0.65 (blur footprints of about 1, 9 and 23 px at 1080p; the
+# blur scales with the view's height, and the probe stays well inside the plane's picture, so no tap reaches its edge).
+remember row_min@0.5,0.37,0.41 stripe_00
+run part_glass roughness=0.45
+wait 0.3
+shot slab-frosted-045
+remember row_min@0.5,0.37,0.41 stripe_045
+expect_value row_min@0.5,0.37,0.41 > $stripe_00+8
+run part_glass roughness=0.65
+wait 0.3
+shot slab-frosted-065
+expect_value row_min@0.5,0.37,0.41 > $stripe_045+8
+expect_value part_glass_roughness == 0.65
+
+# A Part standing in front of the glass is not bent onto it: a small blue cube in front of the slab's left half; the glass
+# to its right (where the bent ray would land on the cube) shows the plane, not a blue copy of the cube (the frame's depth
+# copy: a sample nearer than the glass falls back to the straight view). tint@ counts pixels with a hue; the plane, the
+# stripe and the glass have none, the cube has.
+run part_glass preset=glass
+run part_append type=cube size=0.08
+run center_on_origin
+run transform translate=-0.1,0,0.8
+run paint_fill color=40,90,200 area=all
+run part_select index=2
+camera 0 0
+wait 0.4
+shot slab-part-in-front
+expect_value tint@0.355,0.46,0.38,0.52 > 40
+expect_value tint@0.385,0.44,0.44,0.56 == 0
+run part_select index=3
+run part_delete
+run part_select index=2
+wait 0.3
+
+# The Material palette has the Roughness slider and the recipes; a recipe sets the whole look with no texture needed.
+action view.clean
+wait 0.3
+expect_value clean_view == 0
+click "Material##palette.material"
+expect_text Roughness 0.00
+shot material-palette-rough
+key escape
+run material_recipe name=frosted_glass
+expect_value part_glass_roughness == 0.4
+expect_value part_glass_ior == 1.5
+run material_recipe name=water
+expect_value part_glass_ior == 1.33
+expect_value part_glass_roughness == 0
+run undo
+expect_value part_glass_roughness == 0.4
+run material_recipe name=clear_glass
+expect_value part_glass_roughness == 0
+
+# Projects keep the roughness.
+run part_glass roughness=0.4
+run save_project path=sf_ui_glass_rough.sfproj
+run new_sphere subdivisions=2
+run open path=sf_ui_glass_rough.sfproj
+expect_value parts == 3
+run part_select index=2
+expect_value part_glass_roughness == 0.4
+
+# A glass Part with Adaptive Detail levels draws as glass (slice 1 left it opaque): the backdrop shows through it.
+# (Clean view again, the same framing as above, so the probes read the same window fractions.)
+action view.clean
+camera 0 0
+run part_glass preset=glass
+run micro_divide level=3
+wait 0.3
+shot slab-micro-glass
+expect_value glass_drawn == 1
+expect_value glass_refraction == 1
+remember row_min@0.5,0.37,0.41 micro_glass
+run part_glass preset=none
+wait 0.3
+shot slab-micro-opaque
+expect_value glass_drawn == 0
+remember row_min@0.5,0.37,0.41 micro_opaque
+run part_glass preset=glass
+wait 0.3
+shot slab-micro-glass-again
+# (the dark stripe behind the slab's middle shows through the glass and not through the opaque slab)
+expect_value row_min@0.5,0.37,0.41 < $micro_opaque-20
+action view.clean
+wait 0.3
+expect_value clean_view == 0
+
+# Preferences > Performance: Glass Refraction off = the scene behind seen straight (and the copy freed). (A nudge of the
+# camera after the toggle: a still view is not redrawn for a preference alone.)
+action perf.glass_refraction
+camera 0 1
+wait 0.3
+shot refraction-off
+expect_value checked@perf.glass_refraction == 0
+expect_value glass_refraction == 0
+action perf.glass_refraction
+camera 0 0
+wait 0.3
+shot refraction-on
+expect_value glass_refraction == 1
+# No glass Part on screen: no copy either.
+run part_glass preset=none
+wait 0.3
+shot no-glass
+expect_value glass_refraction == 0

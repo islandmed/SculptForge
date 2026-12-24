@@ -1,0 +1,51 @@
+# First-session finding: on an iPad Save was only in the File menu (no Ctrl+S, the tool tray folded). The top bar now has a
+# labelled Save chip with the state (orange dot: unsaved, check: saved) and an arrow with Save As; a long press opens the same
+# menu. Checked at the iPad sizes (landscape + portrait) with fingers. Nothing here opens the system's file dialog.
+run ui_look look=classic layout=sculptforge
+run new_sphere subdivisions=3
+touch_display 2064 2752 200
+ui_scale auto
+wait 1.0
+expect "Save##file.save_chip"
+expect "##file.save_more"
+expect_text "Saved"
+expect_value title_overlaps == 0
+expect_value clipped_labels == 0
+shot ipad_save_chip_clean
+
+# A stroke: the chip says Save, with the unsaved dot.
+stroke 0.3 0.5 0.7 0.5
+wait 0.3
+expect_value dirty == 1
+expect_text "Save (unsaved changes)"
+expect_value title_overlaps == 0
+shot ipad_save_chip_dirty
+
+# The arrow opens Save / Save As / Snapshot; a finger outside closes it.
+touch_tap "##file.save_more"
+wait 0.3
+expect "Save As...##save.menu.file.save_as"
+expect_not "MESSAGE FROM DEAR IMGUI" # (the menu once left a style pushed: ImGui draws its own error window)
+shot ipad_save_chip_menu
+key Escape
+wait 0.2
+expect_not "Save As...##save.menu.file.save_as"
+
+# A long press on Save opens the same menu and does not save.
+touch_hold "Save##file.save_chip" 0.9
+wait 0.3
+expect "Save As...##save.menu.file.save_as"
+expect_value dirty == 1
+key Escape
+wait 0.2
+
+# With a project file, one tap saves: the chip reads Saved.
+run save_project path=sf_ui_save_chip.sfproj
+stroke 0.3 0.4 0.7 0.4
+wait 0.3
+expect_value dirty == 1
+touch_tap "Save##file.save_chip"
+wait 0.5
+expect_value dirty == 0
+expect_text "Saved"
+shot ipad_save_chip_saved

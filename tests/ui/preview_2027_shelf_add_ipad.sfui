@@ -1,0 +1,86 @@
+# The iPad held upright (touch, real density) for preview_2027_shelf_add.sfui: the same steps with a finger (a long press opens the
+# Add to... menu). Shots: ui-shots/preview_2027_shelf_add_ipad/.
+touch_display 1668 2388 264
+ui_scale auto
+safe_area 0 24 0 20
+wait 0.6
+run new_sphere subdivisions=3
+menu_size 0
+wait_idle 10
+run ui_2027 on=true light=false
+wait_idle 30
+expect_value calm_2027 == 1
+expect_value shelves_hidden == 10
+expect_value shelf_has_draw.dynamic == 1
+# (upright, the Tool panel starts closed: open it)
+action ui.tray.right
+wait 1.5
+expect_value right_tray_open == 1
+
+# Add to the top shelf: Dynamic was there, behind Options. It moves (no second copy) to just after the tools, in sight, and flashes.
+click "Viewport Look##tool.display"
+expect "Tool/Wireframe##display"
+touch_hold "Tool/Wireframe##display"
+expect_value touch_pin_menu == 1
+click "Add to the top shelf"
+wait 0.5
+# (the header row is narrow: a wide control may settle under Options, and then the status line and a note over the view say so)
+expect_value shelf_flash_seen >= 1
+expect_value shelf_flash_seen <= 2
+expect_status "Added to the top shelf"
+shot 01_top_added
+wait 2
+
+# The left shelf is folded in this layout: adding to it opens it, the item flashes there.
+touch_hold "Tool/Wireframe##display"
+click "Add to the left shelf"
+wait 0.5
+expect_value shelves_hidden == 8
+expect_value shelf_flash_seen == 1
+expect_status "Added to the left shelf"
+shot 02_left_added
+wait 2
+
+# The brush row, folded too: it opens, and the item lands before its [+] tile.
+touch_hold "Tool/Wireframe##display"
+click "Add to the bottom shelf"
+wait 1
+expect_value shelves_hidden == 0
+# (upright, the open Tool panel is a sheet over the brush row: the status line says where it is, never a quiet "Added")
+expect_value shelf_flash_seen == 3
+expect_status "it shows when the Tool panel is folded"
+shot 03_bottom_added
+wait 2
+
+# The right shelf (the view rail in the header).
+touch_hold "Tool/Wireframe##display"
+click "Add to the right shelf"
+wait 0.5
+expect_value shelf_flash_seen == 1
+expect_status "Added to the right shelf"
+click "Viewport Look##tool.display"
+
+# Solo is on the view rail, its own labeled button.
+expect "Solo##part.solo"
+shot 04_rail_solo
+
+# Dynamic and Detail in the bar's More drawer, each with a star that puts it on the bar.
+click "More##bar2027.more"
+wait_idle 5
+expect "##barstar.dynamic"
+# (an upright iPad's bar is full with Add / Sub and X: room first; they stay in More)
+click "##barstar.sym_x"
+click "##barstar.addsub"
+wait_idle 5
+click "##barstar.dynamic"
+wait_idle 5
+expect_value "bar_slot:dynamic" >= 0
+click "##bar.dynamic"
+wait_idle 5
+expect_value dynamic == 1
+expect "##barstar.detail"
+# (Detail has its star too; an upright iPad's bar has room for one of the two)
+shot 05_more_dynamic_detail
+click "More##bar2027.more"
+wait_idle 5
+shot 06_bar_dynamic_detail

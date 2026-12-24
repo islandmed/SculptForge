@@ -39,12 +39,16 @@ inline constexpr SearchAlias kSearchAliases[] = {
     {"Library", "assets, browser", false},
     {"Forge Sphere", "armature, skeleton, base mesh", false},
     {"Lit Sphere", "sphere material, shader, material capture, material image", false},
+    {"Alpha", "stamp, brush tip, pattern", false},
     {"Fill Holes", "fill holes, cap, watertight", false},
     {"Snapshot", "checkpoint, backup", false},
     {"Steady Stroke", "stabilizer, smoothing", false},
     {"Falloff", "softness, hardness", false},
     {"Bake", "normal map, displacement map", false},
     {"Gizmo", "manipulator, transform handle", false},
+    {"Back to my layout", "2027 preview, classic", false}, // (the names 2027 had before its release)
+    {"Tools", "tool shelf", true},
+    {"Bar", "stroke dock", true},
 };
 
 namespace aliases {

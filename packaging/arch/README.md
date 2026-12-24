@@ -9,4 +9,4 @@ Not on the AUR yet: `SUBMIT.md` is the one-time submission. After it, `scripts/r
 PKGBUILD and `.SRCINFO` every release and pushes them to the AUR. `check.sh` (and CI, `.github/workflows/arch.yml`)
 builds it in a clean Arch environment and runs namcap.
 
-Until then: `makepkg -si` in this folder. Once published: `yay -S sculptforge` (or any AUR helper).
+To install: `makepkg -si` in this folder.

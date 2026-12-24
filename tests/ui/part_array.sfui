@@ -1,0 +1,94 @@
+# Arrays (core/PartArray.h): Tool > Parts > Array shows the active Part as copies placed by a rule, live until Apply.
+# Radial ring of 8 about Y, typed count, the axis buttons, Linear and Grid; a stroke on the source shows on every copy;
+# each change is one undo step; Apply makes linked Parts (one undo step takes them all away); Merge makes one mesh.
+run new_sphere subdivisions=4 ; part_rename to=Gear
+run transform translate=2,0,0
+expect "Parts/##array_rule"
+expect_value array_items == 1
+expect_not "Parts/##array_count"
+click "Parts/##array_rule"
+click "Radial##array_rule"
+expect_status Gear: Radial
+expect_value array_items == 6
+expect "Parts/##array_count"
+expect "Parts/##array_span"
+key f
+wait 0.5
+shot radial-6
+
+# Typing a count: 8 items.
+double_click "Parts/##array_count"
+expect_value typing == 1
+type_here 8
+key enter
+expect_value typing == 0
+expect_value array_items == 8
+expect_status Radial, 8 items
+key f
+wait 0.3
+shot radial-8
+
+# About Z: the ring stands up.
+click "Parts/Z##array_axis"
+expect_status about Z
+camera 0 0
+key f
+wait 0.3
+shot radial-z
+run undo
+expect_value array_items == 8
+
+# A stroke on the source shows on every copy (they draw its mesh).
+click "Clay##brush.clay"
+camera 0 -60
+key f
+wait 0.3
+stroke 0.66 0.36 0.66 0.62
+expect_value dabs > 3
+expect_value array_items == 8
+shot radial-sculpted
+
+# Linear and Grid keep the count; the rule's settings show.
+click "Parts/##array_rule"
+click "Linear##array_rule"
+expect_status Gear: Linear
+expect "Parts/##array_count"
+expect_not "Parts/##array_span"
+key f
+wait 0.3
+shot linear
+click "Parts/##array_rule"
+click "Grid##array_rule"
+expect_status Gear: Grid, 3x1x3
+expect_value array_items == 9
+expect_not "Parts/##array_count"
+key f
+wait 0.3
+shot grid
+
+# Apply: 8 linked Parts, where the copies were; one undo takes them all away and brings the array back.
+click "Parts/Apply##array"
+expect_status Applied the array: 8 linked Parts
+expect_value parts == 9
+expect_value linked_parts == 9
+expect_value array_items == 1
+shot applied
+run undo
+expect_value parts == 1
+expect_value array_items == 9
+
+# Merge: one mesh of all nine; undo brings the Part and its array back.
+remember triangles t0
+click "Parts/Merge##array"
+expect_status Merged 9 items
+expect_value parts == 1
+expect_value array_items == 1
+shot merged
+run undo
+expect_value array_items == 9
+expect_value triangles == $t0
+
+# Remove, and back to none.
+click "Parts/Remove##array"
+expect_value array_items == 1
+expect_not "Parts/Apply##array"

@@ -126,8 +126,19 @@ TEST(creature_skin_alphas_full_size_made_once) {
         std::printf("  %-20s made in %5.0f ms, then %4.1f ms; mean %.2f, %zu levels\n", all[i].name, first, second, mean,
                     levels(a.values));
     }
+    // (How long the first make takes is nightly_creature_skin_alpha_made_quickly: on shared runners it took 6.5-8 s.)
     std::printf("  slowest: %s %.0f ms\n", slowestName.c_str(), slowest);
-    CHECK(slowest < timeLimit(1500.0)); // once per alpha, the first time a brush picks it
+}
+
+// The slowest Creature Skin alpha at full size, made once the first time a brush picks it. A bar in ms, so a nightly
+// check (the PC, tools/test/run.py): on a busy shared CI runner the same make took 6.5-8 s and failed T0.
+TEST(nightly_creature_skin_alpha_made_quickly) {
+    const auto t0 = std::chrono::steady_clock::now();
+    BrushAlpha a;
+    CHECK(BrushAlpha::builtinAt("Elephant Hide", kCreatureSize, a));
+    const double ms = msSince(t0);
+    std::printf("  Elephant Hide at %d px made in %.0f ms\n", kCreatureSize, ms);
+    CHECK(ms < timeLimit(1500.0)); // once per alpha, the first time a brush picks it
 }
 
 // The app's mode: a pick gets the tile at once (or the full alpha if it's made), and finishCreature makes it the full
@@ -321,7 +332,7 @@ TEST(creature_skin_pack_micro_level_invariants) {
 }
 
 // Loader edges (review of #228): an RGBA EXR height map below zero with transparent pixels stretches over the pixels
-// that show and leaves the transparent ones at no effect; a size past 16384 is refused from the header, before the
+// that show and leaves the transparent ones at no effect; a size past 32768 is refused from the header, before the
 // pixels are read; a box-filtered size rounds up, so the last column and row aren't dropped.
 TEST(alpha_file_exr_edges) {
     const int w = 64, h = 4;
@@ -344,11 +355,11 @@ TEST(alpha_file_exr_edges) {
     CHECK(a.values[8] < 0.01f && a.values[size_t(w) - 1] > 0.99f); // the visible range is 0..1
     std::filesystem::remove(path);
 
-    std::vector<float> wide(size_t(16400) * 3, 0.5f);
+    std::vector<float> wide(size_t(32800) * 3, 0.5f);
     const std::string big = tempPath("sf_alpha_wide.exr");
-    CHECK(SaveEXR(wide.data(), 16400, 1, 3, 1, big.c_str(), &err) == 0);
+    CHECK(SaveEXR(wide.data(), 32800, 1, 3, 1, big.c_str(), &err) == 0);
     BrushAlpha b;
-    CHECK(!BrushAlpha::fromFile(big, "wide", false, b, error) && error.find("16384") != std::string::npos);
+    CHECK(!BrushAlpha::fromFile(big, "wide", false, b, error) && error.find("32768") != std::string::npos);
     std::filesystem::remove(big);
 
     const int odd = 3001;

@@ -10,6 +10,7 @@
 #include "core/LegacyNames.h"
 
 #include <cctype>
+#include <cstdio>
 #include <fstream>
 #include <regex>
 #include <sstream>
@@ -32,6 +33,117 @@ TEST(action_chords) {
     CHECK(chordFromEvent(SDLK_D, SDL_KMOD_LGUI).ctrl); // Cmd counts as Ctrl
     CHECK((chordKeys("Ctrl+Shift+I") == std::vector<std::string>{"Ctrl", "Shift", "I"}));
     CHECK((chordKeys("Enter") == std::vector<std::string>{"Enter"}));
+}
+
+// Beta.1 (a member, Windows, Russian layout): Help > Search help is Ctrl+Shift+/, and the key that types '/' with Shift there is the backslash
+// key, so SDL says Ctrl+Shift+backslash and the shortcut never ran. The key is matched by the character it types when its keycode has no action.
+TEST(action_shortcuts_match_the_typed_character) {
+    ActionRegistry reg;
+    int search = 0, plain = 0, slash = 0;
+    reg.add({"help.search", "Search help", nullptr, "", "Help", "Ctrl+Shift+/", "", [&] { ++search; }, nullptr, nullptr});
+    reg.add({"x.slash", "Slash", nullptr, "", "X", "Ctrl+/", "", [&] { ++slash; }, nullptr, nullptr});
+    reg.add({"x.bs", "Backslash", nullptr, "", "X", "Ctrl+Alt+\\", "", [&] { ++plain; }, nullptr, nullptr});
+    const SDL_Keymod cs = SDL_Keymod(SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT), c = SDL_KMOD_LCTRL;
+    SDL_Keycode k = SDLK_UNKNOWN;
+    SDL_Keymod m = SDL_KMOD_NONE;
+    // US: the key is '/', nothing to translate.
+    const Action* a = reg.actionForTypedKey(SDLK_SLASH, SDLK_QUESTION, cs, &k, &m);
+    CHECK(a && a->id == "help.search" && k == SDLK_SLASH && m == cs);
+    // Russian: the backslash key, Shift types '/': Ctrl+Shift there is Ctrl+Shift+/.
+    a = reg.actionForTypedKey(SDLK_BACKSLASH, SDLK_SLASH, cs, &k, &m);
+    CHECK(a && a->id == "help.search" && k == SDLK_SLASH && m == cs);
+    // German: '/' is Shift+7: Ctrl+Shift+7 is Ctrl+/ (the chord without Shift) and Ctrl+Shift+/ at once; the exact chord wins.
+    a = reg.actionForTypedKey(SDLK_7, SDLK_SLASH, cs, &k, &m);
+    CHECK(a && a->id == "help.search" && k == SDLK_SLASH);
+    // A layout that types '/' with Shift, shortcut Ctrl+/ only: Shift is dropped.
+    ActionRegistry only;
+    only.add({"x.slash", "Slash", nullptr, "", "X", "Ctrl+/", "", [&] { ++slash; }, nullptr, nullptr});
+    a = only.actionForTypedKey(SDLK_7, SDLK_SLASH, cs, &k, &m);
+    CHECK(a && a->id == "x.slash" && k == SDLK_SLASH && m == c);
+    // The keycode's own action stays first; a plain key with no chord finds nothing.
+    a = reg.actionForTypedKey(SDLK_SLASH, SDLK_SLASH, c, &k, &m);
+    CHECK(a && a->id == "x.slash");
+    CHECK(!reg.actionForTypedKey(SDLK_8, SDLK_SLASH, SDL_KMOD_NONE, &k, &m));
+    CHECK(chordDisplay("Ctrl+Z") == "Ctrl+Z" && chordDisplay("Ctrl+Shift+Z / Ctrl+Y") == "Ctrl+Shift+Z / Ctrl+Y");
+}
+
+// 0.16.17 (a member, Windows): Ctrl+Shift+/ did nothing. Every layout has to reach Search help by the character it types AND by where the
+// key is (Windows' own Ctrl+Shift swaps the input language, so the key can type another layout's character by the time '/' lands).
+TEST(action_search_help_key_on_every_layout) {
+    ActionRegistry reg;
+    int search = 0, other = 0;
+    reg.add({"help.search", "Search help", nullptr, "", "Help", "Ctrl+Shift+/", "", [&] { ++search; }, nullptr, nullptr});
+    reg.add({"x.palette", "Palette", nullptr, "", "X", "F3 / Ctrl+Shift+P", "", [&] { ++other; }, nullptr, nullptr});
+    const SDL_Keymod cs = SDL_Keymod(SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT);
+    struct Layout {
+        const char* name;
+        SDL_Keycode key;       // the event's keycode
+        SDL_Keycode typed;     // SDL_GetKeyFromScancode with the event's mods
+        SDL_Scancode scancode; // the physical key
+        bool expectSearch;
+        SDL_Keycode unshifted = SDLK_UNKNOWN; // the key's character without Shift
+    };
+    const Layout layouts[] = {
+        {"US: the slash key", SDLK_SLASH, SDLK_QUESTION, SDL_SCANCODE_SLASH, true},
+        {"UK: the slash key", SDLK_SLASH, SDLK_QUESTION, SDL_SCANCODE_SLASH, true},
+        {"Russian: the backslash key types '/' with Shift", SDLK_BACKSLASH, SDLK_SLASH, SDL_SCANCODE_BACKSLASH, true},
+        {"German: '/' is Shift+7", SDLK_7, SDLK_SLASH, SDL_SCANCODE_7, true},
+        {"French AZERTY: '/' is Shift+colon", SDLK_COLON, SDLK_SLASH, SDL_SCANCODE_SLASH, true},
+        {"Russian: the US slash key types '.' (and ',' with Shift)", SDLK_PERIOD, SDLK_COMMA, SDL_SCANCODE_SLASH, true},
+        {"Cyrillic letter on the period key: nothing is bound there", SDL_Keycode(0x44E), SDL_Keycode(0x42E), SDL_SCANCODE_PERIOD, false},
+        {"the layout Ctrl+Shift just switched to types '.' on the slash key", SDLK_PERIOD, SDLK_GREATER, SDL_SCANCODE_SLASH, true},
+        {"a key with no slash anywhere", SDLK_X, SDLK_X, SDL_SCANCODE_X, false},
+        // English (Canada), Canadian Multilingual Standard: the top-left key types '/' and '\\' with Shift; the system may report either.
+        {"CMS: the key reported as '/'", SDLK_SLASH, SDLK_BACKSLASH, SDL_SCANCODE_GRAVE, true, SDLK_SLASH},
+        {"CMS: the key reported as '\\' (its Shift level)", SDLK_BACKSLASH, SDLK_BACKSLASH, SDL_SCANCODE_GRAVE, true, SDLK_SLASH},
+        {"CMS with the key's unshifted character unknown: nothing is guessed", SDLK_BACKSLASH, SDLK_BACKSLASH, SDL_SCANCODE_GRAVE, false},
+    };
+    for (const Layout& l : layouts) {
+        SDL_Keycode k = SDLK_UNKNOWN;
+        SDL_Keymod m = SDL_KMOD_NONE;
+        const Action* a = reg.actionForTypedKey(l.key, l.typed, cs, &k, &m, usKeyForScancode(l.scancode), l.unshifted);
+        const bool got = a && a->id == "help.search";
+        if (got != l.expectSearch) std::printf("layout \"%s\": expected %d got %d\n", l.name, int(l.expectSearch), int(got));
+        CHECK(got == l.expectSearch);
+        if (got) CHECK(k == SDLK_SLASH && m == cs);
+    }
+    // The physical key never overrides the keycode's own action, and a Latin letter is never moved to the key under it (AZERTY 'a' is not 'q').
+    ActionRegistry two;
+    two.add({"x.period", "Period", nullptr, "", "X", "Ctrl+Shift+.", "", [&] { ++other; }, nullptr, nullptr});
+    two.add({"help.search", "Search help", nullptr, "", "Help", "Ctrl+Shift+/", "", [&] { ++search; }, nullptr, nullptr});
+    const Action* a = two.actionForTypedKey(SDLK_PERIOD, SDLK_GREATER, cs, nullptr, nullptr, usKeyForScancode(SDL_SCANCODE_SLASH));
+    CHECK(a && a->id == "x.period");
+    ActionRegistry latin;
+    latin.add({"x.slash", "Slash", nullptr, "", "X", "Ctrl+Shift+/", "", [&] { ++search; }, nullptr, nullptr});
+    CHECK(!latin.actionForTypedKey(SDLK_A, SDLK_A, cs, nullptr, nullptr, usKeyForScancode(SDL_SCANCODE_SLASH)));
+    // A plain key keeps its own meaning: the physical-position step is for Ctrl/Alt chords only. German u-umlaut sits on the US '[' key,
+    // a Cyrillic letter too, the German '+' on ']' and '^' on the grave key: none of them may run the brush-size or console keys.
+    ActionRegistry plain;
+    int bracket = 0;
+    plain.add({"brush.size_down", "Smaller", nullptr, "", "Draw", "[", "", [&] { ++bracket; }, nullptr, nullptr});
+    plain.add({"brush.size_up", "Larger", nullptr, "", "Draw", "]", "", [&] { ++bracket; }, nullptr, nullptr});
+    plain.add({"ui.console", "Console", nullptr, "", "X", "`", "", [&] { ++bracket; }, nullptr, nullptr});
+    const SDL_Keycode umlaut = 0xFC, cyrillic = 0x445;
+    const struct { SDL_Keycode key, typed; SDL_Scancode sc; } plainKeys[] = {
+        {umlaut, SDL_Keycode(0xDC), SDL_SCANCODE_LEFTBRACKET},
+        {cyrillic, SDL_Keycode(0x425), SDL_SCANCODE_LEFTBRACKET},
+        {SDLK_PLUS, SDLK_ASTERISK, SDL_SCANCODE_RIGHTBRACKET},
+        {SDL_Keycode(0x5E), SDL_Keycode(0xB0), SDL_SCANCODE_GRAVE},
+    };
+    for (const auto& p : plainKeys) {
+        CHECK(!plain.actionForTypedKey(p.key, p.typed, SDL_KMOD_NONE, nullptr, nullptr, usKeyForScancode(p.sc), p.key));
+        CHECK(!plain.actionForTypedKey(p.key, p.typed, SDL_KMOD_LSHIFT, nullptr, nullptr, usKeyForScancode(p.sc), p.key));
+    }
+    CHECK(plain.actionForTypedKey(SDLK_LEFTBRACKET, SDLK_LEFTBRACKET, SDL_KMOD_NONE, nullptr, nullptr, '[', SDLK_LEFTBRACKET)); // the US key itself still works
+    CHECK(bracket == 0);
+    // Ctrl+Shift+P (the other Command palette key) and F3 reach the palette; the layout does not matter for letters and F keys.
+    CHECK(reg.actionForKey(SDLK_P, cs) && reg.actionForKey(SDLK_P, cs)->id == "x.palette");
+    CHECK(reg.actionForKey(SDLK_F3, SDL_KMOD_NONE) && reg.actionForKey(SDLK_F3, SDL_KMOD_NONE)->id == "x.palette");
+    // The keys by name and the order Ctrl, Shift, '/' arrives in: modifiers alone never run or swallow anything.
+    CHECK(!reg.actionForKey(SDLK_LCTRL, SDL_KMOD_LCTRL) && !reg.actionForKey(SDLK_LSHIFT, cs));
+    CHECK(reg.handleKey(SDLK_LCTRL, SDL_KMOD_LCTRL, false) == false && reg.handleKey(SDLK_LSHIFT, cs, false) == false);
+    CHECK(reg.handleKey(SDLK_SLASH, cs, false) && search == 1);
+    CHECK(usKeyForScancode(SDL_SCANCODE_SLASH) == '/' && usKeyForScancode(SDL_SCANCODE_A) == SDLK_UNKNOWN);
 }
 
 TEST(action_registry_keys_and_overrides) {
@@ -231,15 +343,15 @@ TEST(action_registry_conflicts_reset_and_key_nav) {
     CHECK(px == 0 && py == 0 && zoom == 0);
 }
 
-// Two keys in a row (Artizmo on Discord): A then S; no same-key double tap; the first key still works alone.
+// Two keys in a row (Artizmo on Discord): A then S; the first key still works alone. (The double tap is below.)
 TEST(action_key_sequences) {
     KeySequence seq;
     CHECK(parseSequence("a then s", seq) && seq.first.key == SDLK_A && seq.second.key == SDLK_S && sequenceText(seq) == "A then S");
     CHECK(parseSequence("Ctrl+K then C", seq) && seq.first.ctrl && !seq.second.ctrl);
-    CHECK(!parseSequence("A then A", seq) && !parseSequence("A then Shift+A", seq)); // the same key twice
+    CHECK(!parseSequence("A then Shift+A", seq) && !parseSequence("Ctrl+A then A", seq)); // the same key, other modifiers
     CHECK(!parseSequence("A", seq) && !parseSequence("A then", seq) && !parseSequence("A then Hyper+X", seq));
     CHECK((shortcutSteps("A then S") == std::vector<std::string>{"A", "S"}) && shortcutSteps("Ctrl+Z").size() == 1);
-    CHECK((shortcutAlternatives("a then s / F5 / A then A") == std::vector<std::string>{"A then S", "F5"}));
+    CHECK((shortcutAlternatives("a then s / F5 / A then Shift+A") == std::vector<std::string>{"A then S", "F5"}));
     CHECK(parseChords("A then S / F5").size() == 1); // single-chord readers never see a sequence
 
     int ran = 0, alone = 0, other = 0;
@@ -325,6 +437,71 @@ TEST(action_key_sequences) {
     // Reset gives the default back and takes it from the sequence's new holder.
     CHECK(reg.resetShortcut("tool.one") == "Cue");
     CHECK(reg.shortcutText("tool.one") == "A then S" && reg.shortcutText("tool.q") == "F5");
+}
+
+// The same key twice ("A then A"): separate presses inside the Two-key window; a held key is one press; a single A
+// still runs on its own once the window is up.
+TEST(action_key_double_tap) {
+    KeySequence seq;
+    CHECK(parseSequence("a then a", seq) && seq.first == seq.second && sequenceText(seq) == "A then A");
+    CHECK(parseSequence("Ctrl+K then Ctrl+K", seq) && sequenceText(seq) == "Ctrl+K then Ctrl+K");
+    CHECK((shortcutAlternatives("a then a / F5") == std::vector<std::string>{"A then A", "F5"}));
+    CHECK((shortcutSteps("A then A") == std::vector<std::string>{"A", "A"}));
+
+    int dbl = 0, alone = 0, other = 0;
+    ActionRegistry reg;
+    reg.add({"tool.dbl", "Double", nullptr, "", "Tool", "A then A", "", [&] { ++dbl; }, nullptr, nullptr});
+    reg.add({"tool.alone", "Alone", nullptr, "", "Tool", "A", "", [&] { ++alone; }, nullptr, nullptr});
+    reg.add({"tool.s", "Esses", nullptr, "", "Tool", "S", "", [&] { ++other; }, nullptr, nullptr});
+    const Chord a{SDLK_A}, s{SDLK_S};
+    CHECK(reg.waitsForSequence(a) && !reg.waitsForSequence(s));
+
+    // Tap, tap: the double tap runs, the single A never does; a third tap starts over.
+    CHECK(reg.handleKey(SDLK_A, SDL_KMOD_NONE) && alone == 0);
+    reg.keyUp(SDLK_A);
+    reg.tick(0.2f);
+    CHECK(reg.handleKey(SDLK_A, SDL_KMOD_NONE));
+    CHECK(dbl == 1 && alone == 0 && !reg.sequenceWaiting());
+    reg.keyUp(SDLK_A);
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE);
+    CHECK(dbl == 1 && reg.sequenceWaiting());
+    reg.tick(kKeySequenceSeconds + 0.01f);
+    CHECK(alone == 1 && dbl == 1); // the third tap alone, after the window
+    reg.keyUp(SDLK_A);
+
+    // Held: the OS repeat, and a second press without the key coming up, are one press.
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE);
+    CHECK(reg.handleKey(SDLK_A, SDL_KMOD_NONE, true) && dbl == 1);
+    reg.tick(0.1f);
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE); // (a press event with no key-up in between)
+    CHECK(dbl == 1); // not a double tap
+    reg.keyUp(SDLK_A);
+    reg.tick(kKeySequenceSeconds + 0.01f);
+    CHECK(dbl == 1 && alone == 3); // each press ran alone
+
+    // Too slow: A alone, then a new A starts waiting again.
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE);
+    reg.keyUp(SDLK_A);
+    reg.tick(kKeySequenceSeconds + 0.01f);
+    CHECK(alone == 4);
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE);
+    reg.keyUp(SDLK_A);
+    reg.tick(0.1f);
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE);
+    CHECK(dbl == 2 && alone == 4);
+    reg.keyUp(SDLK_A);
+
+    // Another key between: A alone, then S as usual.
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE);
+    reg.keyUp(SDLK_A);
+    reg.handleKey(SDLK_S, SDL_KMOD_NONE);
+    CHECK(alone == 5 && other == 1 && dbl == 2);
+
+    // Without an A-A binding a single A runs at once (no wait).
+    ActionRegistry plain;
+    int n = 0;
+    plain.add({"tool.alone", "Alone", nullptr, "", "Tool", "A", "", [&] { ++n; }, nullptr, nullptr});
+    CHECK(!plain.waitsForSequence(a) && plain.handleKey(SDLK_A, SDL_KMOD_NONE) && n == 1 && !plain.sequenceWaiting());
 }
 
 // Two keys pressed together (Artizmo on Discord): C = Pick colour, V = Switch Color, "C then V" = Fill. The second key
@@ -479,4 +656,55 @@ TEST(key_nav_eases_and_is_frame_rate_independent) {
     one *= std::pow(0.88f, kKeyNavZoomSteps * 1.0f);
     for (int i = 0; i < 144; ++i) many *= std::pow(0.88f, kKeyNavZoomSteps / 144.0f);
     CHECK(std::abs(one - many) < 1e-4f);
+}
+
+// Two-key shortcuts switch (a member: single keys waited the window for a partner that never came). On: a key that is
+// part of a sequence waits (the ending key too: the two pressed together work in either order); a key no sequence uses
+// never does. Off: every key with an action runs at once, and a sequence still works on keys that do nothing alone.
+TEST(action_two_key_shortcuts_switch) {
+    int pick = 0, fill = 0, other = 0, seq = 0, endAlone = 0;
+    ActionRegistry reg;
+    reg.add({"tool.pick", "Pick", nullptr, "", "Tool", "C", "", [&] { ++pick; }, nullptr, nullptr});
+    reg.add({"tool.fill", "Fill", nullptr, "", "Tool", "C then V", "", [&] { ++fill; }, nullptr, nullptr});
+    reg.add({"tool.v", "Vee", nullptr, "", "Tool", "V", "", [&] { ++endAlone; }, nullptr, nullptr});
+    reg.add({"tool.x", "Ex", nullptr, "", "Tool", "X", "", [&] { ++other; }, nullptr, nullptr});
+    reg.add({"tool.q", "Cue", nullptr, "", "Tool", "Q then W", "", [&] { ++seq; }, nullptr, nullptr});
+    const Chord c{SDLK_C}, v{SDLK_V}, x{SDLK_X};
+    CHECK(reg.twoKeyShortcuts());
+
+    // On: C and V (part of C then V) wait; X (in no sequence) runs at once.
+    CHECK(reg.waitsForSequence(c) && reg.waitsForSequence(v) && !reg.waitsForSequence(x));
+    reg.handleKey(SDLK_X, SDL_KMOD_NONE);
+    CHECK(other == 1 && !reg.sequenceWaiting());
+    reg.handleKey(SDLK_C, SDL_KMOD_NONE);
+    CHECK(pick == 0 && reg.sequenceWaiting());
+    reg.handleKey(SDLK_V, SDL_KMOD_NONE);
+    CHECK(fill == 1 && pick == 0 && endAlone == 0); // the sequence still runs
+    reg.keyUp(SDLK_C);
+    reg.keyUp(SDLK_V);
+    reg.handleKey(SDLK_V, SDL_KMOD_NONE); // V first, then C together: still the sequence
+    CHECK(endAlone == 0 && reg.sequenceWaiting());
+    reg.handleKey(SDLK_C, SDL_KMOD_NONE);
+    CHECK(fill == 2 && endAlone == 0);
+    reg.keyUp(SDLK_C);
+    reg.keyUp(SDLK_V);
+    reg.handleKey(SDLK_C, SDL_KMOD_NONE);
+    reg.tick(kKeySequenceSeconds + 0.01f);
+    CHECK(pick == 1); // the wait is the window
+    reg.keyUp(SDLK_C);
+
+    // Off: C runs the instant it is pressed, nothing waits, and the sequence on keys with no action of their own still works.
+    reg.setTwoKeyShortcuts(false);
+    CHECK(!reg.twoKeyShortcuts() && !reg.waitsForSequence(c));
+    reg.handleKey(SDLK_C, SDL_KMOD_NONE);
+    CHECK(pick == 2 && !reg.sequenceWaiting());
+    reg.keyUp(SDLK_C);
+    reg.handleKey(SDLK_V, SDL_KMOD_NONE);
+    CHECK(endAlone == 1 && fill == 2 && !reg.sequenceWaiting());
+    reg.keyUp(SDLK_V);
+    reg.handleKey(SDLK_Q, SDL_KMOD_NONE);
+    CHECK(reg.sequenceWaiting() && seq == 0); // Q does nothing alone: waiting costs nothing
+    reg.handleKey(SDLK_W, SDL_KMOD_NONE);
+    CHECK(seq == 1);
+    reg.setTwoKeyShortcuts(true);
 }

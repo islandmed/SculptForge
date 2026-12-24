@@ -45,6 +45,7 @@ bool waitFor(const fs::path& f, double seconds) {
 
 } // namespace
 
+#ifndef SF_IOS // (the iPad starts no other programs)
 TEST(process_detached_child_outlives_us_and_a_normal_child_does_not) {
     std::error_code ec;
     const fs::path dir = fs::temp_directory_path(ec) / ("sf-detach-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -72,3 +73,4 @@ TEST(process_detached_child_outlives_us_and_a_normal_child_does_not) {
     CHECK(!fs::exists(stopped, ec));
     fs::remove_all(dir, ec);
 }
+#endif // SF_IOS

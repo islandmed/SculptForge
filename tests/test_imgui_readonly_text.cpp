@@ -12,12 +12,7 @@
 
 #include "HooksOff.h"
 
-// The hook functions ImGui calls when TestEngineHookItems is on (src/app/Demo.cpp has the app's); never called here (the hook is off).
-// (tests/test_hooks_off.cpp defines the same stubs when it is in the tree: keep one set.)
-void ImGuiTestEngineHook_ItemAdd(ImGuiContext*, ImGuiID, const ImRect&, const ImGuiLastItemData*) { ++sf::test::g_hookCalls; }
-void ImGuiTestEngineHook_ItemInfo(ImGuiContext*, ImGuiID, const char*, ImGuiItemStatusFlags) { ++sf::test::g_hookCalls; }
-void ImGuiTestEngineHook_Log(ImGuiContext*, const char*, ...) { ++sf::test::g_hookCalls; }
-const char* ImGuiTestEngine_FindItemDebugLabel(ImGuiContext*, ImGuiID) { return nullptr; }
+// The hook stubs (never called here: the hook is off) are in tests/test_hooks_off.cpp, one set for the test binary.
 
 namespace {
 
@@ -95,6 +90,34 @@ TEST(imgui_slider_number_opened_read_only_then_writable_does_not_compare_null_te
     mouse(600, 400, false);
     p.frame(false, true);
     CHECK(GImGui->ActiveId == 0);
+    CHECK(sf::test::g_hookCalls == 0);
+}
+
+// The same as a Mac user opens it: ImGui reads Cmd (Super) as the Ctrl of "Ctrl+click turns the slider into a typed number".
+TEST(imgui_slider_number_opened_with_cmd_click_read_only_then_writable_does_not_compare_null_text) {
+    sf::test::HooksOffContext context;
+    ImGui::GetIO().ConfigMacOSXBehaviors = true;
+    Probe p;
+    p.frame(false, true);
+    mouse(100, 42, false);
+    p.frame(false, true); // (hovered a frame first)
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Super, true);
+    mouse(100, 42, true);
+    p.frame(true, true);
+    mouse(100, 42, false);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Super, false);
+    p.frame(true, true);
+    p.frame(true, true);
+    CHECK(GImGui->TempInputId != 0); // (its number is being typed: Cmd+click opened it)
+    p.frame(false, true);            // Alt let go: the same field, writable
+    p.frame(false, true);
+    CHECK(p.size == 60.0f); // (no stale text was applied to the value)
+    mouse(600, 400, true);
+    p.frame(false, true);
+    mouse(600, 400, false);
+    p.frame(false, true);
+    CHECK(GImGui->ActiveId == 0);
+    CHECK(p.size == 60.0f);
     CHECK(sf::test::g_hookCalls == 0);
 }
 

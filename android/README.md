@@ -19,6 +19,14 @@ the Android side. What it does: CMake with the NDK's toolchain builds the app as
 then the Gradle project here wraps it with SDL's Java activity (copied from the SDL release the build fetched, so the
 two always match).
 
+## Store builds (Google Play)
+
+`scripts/android-build.sh --store` builds the store APK (the build F-Droid would have used; F-Droid is dropped, Android ships through Google Play for members) and `--play` the Android App Bundle for Google Play: no update check
+(the store updates the app), no payment links, no permissions at all (`src/store/AndroidManifest.xml` removes INTERNET), unsigned.
+`--deps DIR` builds from SDL, ImGui and GLM sources already on disk instead of downloading them. The listing text is in
+`fastlane/metadata/android/en-US`, the audit, the signing design and the Play answers in
+[docs/design/android-stores.md](../docs/design/android-stores.md). android.yml's `store` job builds both on every Android change.
+
 ## Devices we test on
 
 The big tablet makers, their pens and their graphics, so every family is covered by at least one tester:
@@ -46,7 +54,9 @@ need OpenGL ES 3.2, which every tablet of these families since about 2018 has.
 - **Files:** settings, the log, autosaves and the brush library live in the app's own storage. **Save** writes to
   the app's `Projects` folder (on the device: `Android/data/org.sculptforge.app/files/Projects`, reachable over USB);
   **Open** shows the system's document picker and opens a copy of the chosen file. No storage permission.
-- No cloud backup (`allowBackup="false"`, no backup rules): projects stay on the device until the user exports one.
+- No cloud backup (`allowBackup="false"`, no backup rules): projects stay on the device until the user exports one. The one
+  exception: the Play build backs up its app trial's two dates, and nothing else
+  (`app/src/play/AndroidManifest.xml`).
 - **Left out:** the plugin runtime, the live face feed and the tools that run other programs (splat training, photo
   scans, video): starting one says it can't run on Android. The AI features and the brush gallery need a network
   transport the Android build doesn't have yet.
@@ -60,7 +70,10 @@ need OpenGL ES 3.2, which every tablet of these families since about 2018 has.
 
 ## Signing
 
-Tester APKs (CI's artifact) carry the build machine's throwaway debug key: they install as they are, but one from
-another build machine needs the old one uninstalled first (projects in its Projects folder go with it: copy them
-off). A release APK is signed on the release machine with our own key
-(`~/.config/sculptforge/android-release.jks`, never committed): `scripts/android-sign.sh APK`.
+Tester APKs (CI's artifact on branches and main) carry the build machine's throwaway debug key: they install as they are,
+but one from another build machine needs the old one uninstalled first (projects in its Projects folder go with it: copy
+them off). Release APKs (a `v*` tag) are signed by android.yml's job `android-release-sign` with the permanent key
+(GitHub environment `android-release`: the owner approves each run; the keystore is a secret that only that job reads).
+`scripts/android-verify.sh APK...` checks the certificate against the pin in `scripts/android-cert.sha256`; the workflow and
+`scripts/release.sh` both run it, and release.sh uploads nothing that fails. `scripts/android-sign.sh` is the old
+by-hand signing with a local key and is not used for releases.

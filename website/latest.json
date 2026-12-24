@@ -1,19 +1,16 @@
 {
-  "version": "0.14.5",
+  "version": "0.16.23",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Voxel Remesh follows deep, narrow creases and keeps them clean (#240)",
-    "Project Detail no longer leaves shards along crevices or pinches a pocket into a star",
-    "Game controller buttons as shortcuts (requested by a member)",
-    "See-through strength for X-Ray (requested by a member)",
-    "Resetting the layout can't wipe your setup any more"
+    "Voxel Remesh now goes down to Resolution 4 for coarse starts, and a fix for holes down the middle in Quad Remesh with Symmetry at a high Target",
+    "Coarse, Medium, Fine and Very fine buttons under the Voxel Remesh Resolution slider"
   ],
   "support": {
     "founding": {
-      "taken": 17,
+      "taken": 29,
       "limit": 100
     },
-    "member_requests_this_release": 6
+    "member_requests_this_release": 1
   }
 }

@@ -55,8 +55,8 @@ wait_idle 30
 expect_value view_stale < 0.5
 expect_value moved == 0
 
-# The same, then Z at once. The surface is the earlier stroke plus Z, and S is gone. (Z itself comes out shorter than Z alone: see
-# async_stroke_press_waits.sfui.)
+# The same, then Z at once. The surface is the earlier stroke plus Z, and S is gone. (Z, having waited, keeps every dab, so it
+# can move a little more than Z alone, which was thinned as it was drawn.)
 stroke 0.40 0.40 0.60 0.60 0.5 hold
 wait 0.2
 release
@@ -70,4 +70,4 @@ wait 0.3
 wait_idle 30
 expect_value view_stale < 0.5
 expect_value moved > $z_moved*0.5
-expect_value moved < $z_moved*1.05
+expect_value moved < $z_moved*1.5

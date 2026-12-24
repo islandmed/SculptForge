@@ -30,6 +30,7 @@ inline constexpr const char* kReleaseDownloadPrefix = "https://github.com/island
 inline constexpr uint64_t kMaxPackageBytes = uint64_t(1) << 30; // 1 GiB (an AppImage is ~150 MB)
 inline constexpr size_t kMaxSumsBytes = 256 * 1024;
 inline constexpr int kMaxUnconfirmedStarts = 3; // a new version that never got going this often is rolled back
+inline constexpr double kRestartWaitSeconds = 90.0; // how long the old version waits for the new one to say so
 
 // The public half of the release signing key (Ed25519, 32 bytes as hex; created 11-05). Empty would mean no key: the
 // Update button off (the banner's Download link still works). The private half is the repository secret UPDATE_SIGNING_KEY,
@@ -148,7 +149,11 @@ struct Pending {
     std::string target;
     std::string backup;  // target + ".old"
     int starts = 0;      // starts of `version` that haven't been confirmed yet
+    int pid = 0;         // the process that wrote the note (the old copy, which starts the update); 0 = a note from 0.15.7 or older
 };
+int currentProcessId(); // for Pending::pid (0 where unknown)
+int parentProcessId(int pid); // the parent of `pid` (Linux: /proc/<pid>/stat); 0 where unknown
+bool processAlive(int pid); // a process with this id exists (POSIX; false on Windows, where a helper starts the new version after the old one ended)
 bool readPending(const std::string& notePath, Pending& out);
 bool writePending(const std::string& notePath, const Pending& p);
 
@@ -171,6 +176,22 @@ StartCheck checkPendingAtStart(const std::string& notePath, const std::string& r
                                std::string& error);
 // The new version is up: the backup and the note go.
 void confirmStarted(const std::string& notePath);
+
+// How a launch that finds the single-instance lock held (core/SingleInstance.h) goes on.
+enum class HeldLock {
+    HandOver,        // an ordinary second launch: ask the running copy to come to the front and quit
+    StartAndWaitLock // the restart of an update: the old version still holds the lock while it closes; start anyway
+};
+// The note at `notePath` is this version's own pending update (`runningVersion`) and was written at most
+// `maxAgeSeconds` ago (the old version waits kRestartWaitSeconds for the start to be confirmed; an older note is a
+// leftover): this launch is the update's restart. Handing over would end it at once (exit 0) and the old version
+// would call that a failed start and roll back.
+// `parentPid`: this process's parent; `grandparentPid`: the parent's parent (0 if unknown). A note with the old copy's pid:
+// the restart is the launch whose parent is that copy (or, in the AppImage's extract-and-run mode, where the runtime sits
+// between, whose grandparent is) and which still runs (a file the user opens meanwhile is another launch: it hands over). A note without a pid
+// (0.15.7 and older wrote them): the parent just has to be a live process (> 1).
+HeldLock launchWithLockHeld(const std::string& notePath, const std::string& runningVersion, double maxAgeSeconds, int parentPid,
+                            int grandparentPid = 0, bool (*alive)(int) = processAlive);
 
 // --- macOS ---
 //
@@ -212,7 +233,7 @@ std::string mountPath(const Install& install, const std::string& version);
 // and nothing is swapped (true, `error` empty). No elevated privileges: a folder this user can't write to is an error.
 bool installMacApp(const Install& install, const Download& d, const std::string& version, const std::string& fromVersion,
                    const std::string& notePath, const MacTools& tools, bool dryRun, std::string& error);
-#if defined(__APPLE__)
+#if (defined(__APPLE__) && !defined(SF_IOS))
 // The Security framework's view of a bundle: SecStaticCodeCheckValidity with kSecCSStrictValidate | kSecCSCheckNestedCode |
 // kSecCSCheckAllArchitectures, then the identifiers out of its signing information. (MacTools::signature.)
 bool macBundleSignature(const std::string& bundle, std::string& identifier, std::string& teamId, std::string& error);

@@ -1,0 +1,21 @@
+# Append > Pivot on the inserted piece in the Classic setup: the row shows with Show newer menu rows (or once it is on).
+run ui_look look=classic layout=classic newer_rows=0
+wait 0.3
+run new_sphere subdivisions=4
+key f
+click "Parts/Append"
+expect_no_text "Pivot on the inserted piece"
+key escape
+run ui_look look=classic layout=classic newer_rows=1
+wait 0.3
+click "Parts/Append"
+expect "Pivot on the inserted piece"
+click "Pivot on the inserted piece"
+shot insert-pivot-classic
+key escape
+click "Parts/Append"
+hover "Insert on the model"
+click "Cylinder##insert"
+stroke 0.78 0.45 0.9 0.45
+expect_value pivot_placed == 1
+expect_value pivot_x > 0.3

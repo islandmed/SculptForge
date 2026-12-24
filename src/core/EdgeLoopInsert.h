@@ -40,8 +40,16 @@ struct EdgeRing {
     bool empty() const { return edges.empty(); }
 };
 
+// What one edgeRing call read (a test-only hook: the work a slider preview repeats must follow the ring, not the mesh).
+struct EdgeRingWork {
+    size_t polygons = 0;     // polygons read (polygonOf)
+    size_t edgeLookups = 0;  // cornerEdge / ends / twin lookups, and visited-set inserts and probes
+    size_t total() const { return polygons + edgeLookups; }
+};
+
 // The ring through edge `seed`; empty when the edge is out of range or cannot be split (a non-manifold edge).
-EdgeRing edgeRing(const Mesh& mesh, const EdgeTopology& topo, uint32_t seed);
+// `work`, when given, counts the topology elements the walk read.
+EdgeRing edgeRing(const Mesh& mesh, const EdgeTopology& topo, uint32_t seed, EdgeRingWork* work = nullptr);
 
 struct EdgeLoopOptions {
     int count = 1;      // loops to insert, 1..kMaxLoops, evenly spaced across each quad of the ring

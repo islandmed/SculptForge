@@ -11,11 +11,15 @@
 // (1.3M, 5.2M and 21M triangles; SF_BENCH_SIZES=1,5,21 picks) with the peak memory of each run.
 #include "TestHarness.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include "core/Commands.h"
+#include "core/MeshCheck.h"
 #include "core/Primitives.h"
 #include "core/QRemesh.h"
 #include "core/SurfaceQuery.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -31,6 +35,8 @@
 using namespace sf;
 
 namespace {
+
+constexpr double kHornsVsSphere = 40.0; // (qremesh2_invariant_pulled_horns_stay_fast: 13.8x with the cap, 142x without, 11-29)
 
 float diag(const Mesh& m) { return glm::length(m.bounds().extent()); }
 
@@ -186,7 +192,74 @@ TEST(qremesh2_thin_horn_stays_clean) {
     CHECK(t.manifold() && t.boundaryEdges == 0);
     CHECK(r.st.quality.measured && r.st.quality.hausdorff < 2.0f);
     CHECK(r.st.quality.poles < 600);
-    CHECK(ms < 30000.0); // "takes an eternity" guard only: CI machines differ
+    CHECK(ms < timeLimit(30000.0)); // "takes an eternity" guard only: CI machines differ
+}
+
+// Long thin horns pulled out of a ~20k-triangle sphere with Move (a member, 0.14.5: "stalls at 70%", minutes on a
+// small model): the sharp-tip passes and Size Variation grew the proxy to 13x the even one (266k triangles) and the grid
+// map solve to minutes. The proxy's growth is capped (QRemesh2.cpp kGrowth), so the horns take a small multiple of a
+// plain sphere's time; the bar never goes back (a retry takes the rest of it, it doesn't start over).
+namespace {
+Mesh pulledHorns() {
+    Mesh m = makeQuadSphere(40, 2.0f); // 19200 triangles
+    const glm::vec3 dirs[5] = {{1, 0.1f, 0}, {0.9f, 0.4f, 0.2f}, {0.8f, -0.5f, 0.1f}, {0.9f, 0.1f, -0.5f}, {0.6f, 0.7f, -0.3f}};
+    std::vector<glm::vec3> start = m.positions;
+    for (glm::vec3 d : dirs) {
+        d = glm::normalize(d);
+        for (size_t v = 0; v < start.size(); ++v) {
+            const float dist = glm::length(glm::normalize(start[v]) - d);
+            if (dist < 0.05f) m.positions[v] += d * (10.0f * 0.5f * (1.0f + std::cos(3.14159265f * dist / 0.05f)));
+        }
+    }
+    m.recomputeAllNormals();
+    return m;
+}
+} // namespace
+
+TEST(qremesh2_invariant_pulled_horns_stay_fast) {
+    using Clock = std::chrono::steady_clock;
+    const Mesh horns = pulledHorns(), sphere = makeQuadSphere(40, 2.0f);
+    QRemeshOptions o;
+    o.targetQuads = 5000;
+    std::string err;
+    Mesh out;
+    CHECK(qremesh(sphere, o, out, err)); // warm-up (cold caches, thread start)
+    auto t0 = Clock::now();
+    CHECK(qremesh(sphere, o, out, err));
+    const double plain = std::chrono::duration<double>(Clock::now() - t0).count();
+    std::vector<float> bar;
+    QRemeshStats st;
+    t0 = Clock::now();
+    const bool ok = qremesh(horns, o, out, err, [&](float f) { return bar.push_back(f), true; }, &st);
+    const double horned = std::chrono::duration<double>(Clock::now() - t0).count();
+    std::printf("  pulled horns: %zu quads in %.2f s, plain sphere %.2f s (%.1fx), %d attempts\n", st.quads, horned, plain,
+                horned / plain, st.attempts);
+    CHECK(ok);
+    CHECK(topologyReport(out).manifold());
+    CHECK(st.quads > 0.8 * 5000.0 && st.quads < 1.2 * 5000.0);
+    CHECK(horned < kHornsVsSphere * plain); // a ratio, not a time: CI machines differ
+    CHECK(std::is_sorted(bar.begin(), bar.end())); // the bar never goes back
+}
+
+// The cap only acts on a proxy that would grow past it: ordinary models come out exactly as without it.
+TEST(qremesh2_invariant_growth_cap_leaves_ordinary_models_alone) {
+    for (const Mesh& m : {makeQuadSphere(40, 2.0f), creature()}) {
+        QRemeshOptions o;
+        o.targetQuads = 3000;
+        std::string err;
+        Mesh capped, uncapped;
+        CHECK(qremesh(m, o, capped, err));
+#if defined(_WIN32)
+        _putenv_s("SF_QR2_GROWCAP", "1e9");
+        CHECK(qremesh(m, o, uncapped, err));
+        _putenv_s("SF_QR2_GROWCAP", "");
+#else
+        setenv("SF_QR2_GROWCAP", "1e9", 1);
+        CHECK(qremesh(m, o, uncapped, err));
+        unsetenv("SF_QR2_GROWCAP");
+#endif
+        CHECK(capped.positions == uncapped.positions && capped.triangles == uncapped.triangles);
+    }
 }
 
 // gh#226 (Quad Remesh held at 52% and Cancel did nothing): Cancel from another thread, as the app's button does, at
@@ -430,7 +503,112 @@ TEST(qremesh2_large_inputs) {
                         m.triangleCount(), target, r.st.quads, s, r.st.seconds, peakRssMb(), peakRssMb() - base, q.poles,
                         q.angleDeviation, q.meanDistance, q.hausdorff);
             std::fflush(stdout);
-            CHECK(r.st.seconds < (m.triangleCount() > 10'000'000 ? 120.0 : 30.0));
+            CHECK(r.st.seconds < (m.triangleCount() > 10'000'000 ? 120.0 : 30.0)); // timing-ok: the test returns early without SF_BENCH_LIMITS
         }
     }
+}
+
+// 12-12 crash report (a 592k-triangle AI mesh after Delete Masked, mesh_fix all and close_holes twice: a cut-open Part with
+// duplicated triangles, where the cap of a duplicate is a duplicate again, then qremesh fill_holes=true): the same defects
+// on a small sphere. The command must answer (done or an error), never take the app with it, and the Part must stay editable.
+namespace {
+Mesh damagedSphere() {
+    Mesh m = makeIcosphere(5);
+    std::vector<glm::uvec3> kept;
+    for (size_t i = 0; i < m.triangles.size(); ++i) {
+        const glm::uvec3 t = m.triangles[i];
+        const glm::vec3 c = (m.positions[t.x] + m.positions[t.y] + m.positions[t.z]) / 3.0f;
+        if (c.z > 0.9f || (c.x > 0.8f && std::abs(c.y) < 0.15f)) continue; // two cut-open patches
+        kept.push_back(t);
+        if (i % 97 == 0) kept.push_back(t); // duplicated triangles (non-manifold edges)
+        if (i % 211 == 0) kept.push_back({t.z, t.y, t.x}); // and flipped copies
+    }
+    m.triangles = kept;
+    m.rebuildTopology();
+    return m;
+}
+} // namespace
+
+TEST(qremesh_invariant_damaged_part_with_fill_holes_answers_and_stays_on_the_surface) {
+    CommandRegistry reg;
+    Document doc = makeDoc(damagedSphere());
+    const size_t before = doc.mesh.triangleCount();
+    const auto start = std::chrono::steady_clock::now();
+    CommandResult r = reg.execute(doc, "qremesh", {{"target", 800.0}, {"fill_holes", true}, {"keep_original", true}, {"quality", false}});
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    std::printf("  %.1f s: %s\n", seconds, r.message.c_str());
+    CHECK(!r.message.empty());
+    // The duplicates go first: kept in, their false non-manifold edges made the grid map take 24 s here (0.4 s without them).
+    CHECK(r.message.find("duplicate triangles first") != std::string::npos);
+    CHECK(seconds < timeLimit(10.0));
+    if (r.ok) {
+        CHECK(doc.mesh.triangleCount() > 0 && doc.partCount() == 2);
+        // The promise: the quads lie on the sphere the damaged Part came from (no vertex off the surface, nothing non-finite),
+        // and no triangle repeats another.
+        float worst = 0.0f;
+        for (const glm::vec3& p : doc.mesh.positions) worst = std::max(worst, std::abs(glm::length(p) - 1.0f));
+        CHECK(worst < 0.15f); // (a flat cap over the cut-open patch is 0.1 off the sphere at most)
+        CHECK(checkMesh(doc.mesh).count[size_t(MeshIssue::Duplicate)] == 0);
+    }
+    else CHECK(doc.mesh.triangleCount() == before); // a failure leaves the Part as it was
+    CHECK(reg.execute(doc, "undo", {}).ok || !r.ok);
+}
+
+TEST(qremesh_command_steps_match_the_command_and_fail_safe) {
+    CommandRegistry reg;
+    Document a = makeDoc(makeIcosphere(4));
+    Document b = makeDoc(makeIcosphere(4));
+    const Args args{{"target", 600.0}, {"quality", false}};
+    CHECK(reg.execute(a, "qremesh", args).ok);
+    // The same in three steps, as the app's worker runs it: plan (copies the Part), run (no Document), finish (one undo step).
+    QRemeshCommandPlan plan;
+    std::string error;
+    CHECK(planQRemeshCommand(b, args, plan, error));
+    QRemeshCommandResult done;
+    float last = 0.0f;
+    CHECK(runQRemeshCommand(plan, done, error, [&](float f) { last = f; return true; }));
+    CHECK(last > 0.0f);
+    const size_t untouched = b.mesh.triangleCount();
+    CHECK(finishQRemeshCommand(b, plan, std::move(done)).ok);
+    CHECK(b.mesh.triangleCount() == a.mesh.triangleCount());
+    CHECK(b.mesh.triangleCount() != untouched);
+    CHECK(b.undo.canUndo());
+
+    // Cancel: an error and nothing to apply.
+    Document c = makeDoc(makeIcosphere(4));
+    CHECK(planQRemeshCommand(c, args, plan, error));
+    QRemeshCommandResult cancelled;
+    CHECK(!runQRemeshCommand(plan, cancelled, error, [](float) { return false; }));
+    CHECK(!error.empty());
+    CHECK(c.mesh.triangleCount() == untouched);
+
+    // A failure inside (here: the progress hook throws, as a bad_alloc deep in a solver would) is the command's error.
+    CHECK(planQRemeshCommand(c, args, plan, error));
+    QRemeshCommandResult failed;
+    error.clear();
+    CHECK(!runQRemeshCommand(plan, failed, error, [](float) -> bool { throw std::bad_alloc(); }));
+    CHECK(error.find("unchanged") != std::string::npos);
+    CHECK(c.mesh.triangleCount() == untouched);
+
+    // Everything masked: refused up front, before any copy.
+    Document d = makeDoc(makeIcosphere(3));
+    d.mesh.mask.assign(d.mesh.vertexCount(), 1.0f);
+    CHECK(!planQRemeshCommand(d, {{"keep_masked", true}}, plan, error));
+}
+
+// ASan, 12-12: applyQRemesh read the active Part's transform through a reference into doc.parts after addPart had grown (and
+// freed) the vector: the hidden "Original" got whatever the freed memory held. Its place and name come from the Part as it was.
+TEST(qremesh_keep_original_copies_the_parts_place_and_name) {
+    CommandRegistry reg;
+    Document doc = makeDoc(makeIcosphere(3));
+    for (int i = 0; i < 5; ++i) doc.addPart(makeIcosphere(2), "Filler " + std::to_string(i), false); // (a vector that must grow on insert)
+    doc.activePart = 0;
+    doc.parts[0].name = "Hamster";
+    const glm::mat4 place = glm::translate(glm::mat4(1.0f), glm::vec3(2.0f, -1.0f, 0.5f));
+    doc.parts[0].transform = place;
+    CHECK(reg.execute(doc, "qremesh", {{"target", 300.0}, {"keep_original", true}, {"quality", false}}).ok);
+    CHECK(doc.partCount() == 7);
+    CHECK(doc.parts[1].name == "Hamster Original");
+    CHECK(!doc.parts[1].visible);
+    CHECK(doc.parts[1].transform == place);
 }

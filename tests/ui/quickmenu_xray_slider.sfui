@@ -1,0 +1,39 @@
+# The Quick Menu's X-Ray See-through slider (member request): right under the X-Ray button, the same value as the
+# Parts panel's slider (one setting, no new one). Grey while X-Ray is off; dragging it changes the see-through amount.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+camera 0 0
+expect_value xray == 0
+expect_value xray_strength == 70
+
+# X-Ray off: the slider is there (the menu keeps its layout) but waits.
+button_drag right 0.45 0.3 0.45 0.3 0.1
+expect_value quickmenu_open == 1
+expect "##qm_seethrough"
+shot xray-off
+drag_item "##qm_seethrough" -60 0 0.4
+expect_value xray_strength == 70
+
+# X-Ray on from the menu's own button: the slider drags, min to max.
+click "X-Ray"
+expect_value xray == 1
+expect_value quickmenu_open == 1
+remember xray_strength t0
+drag_item "##qm_seethrough" -80 0 0.4
+expect_value xray_strength < $t0
+shot xray-on-less
+drag_item "##qm_seethrough" 400 0 0.4
+expect_value xray_strength > 95
+shot xray-on-max
+drag_item "##qm_seethrough" -600 0 0.4
+expect_value xray_strength < 5
+key escape
+expect_value quickmenu_open == 0
+
+# One value: the Render palette's slider shows the same amount, and Parts' too.
+run xray strength=40
+button_drag right 0.45 0.3 0.45 0.3 0.1
+drag_item "##qm_seethrough" 400 0 0.4
+expect_value xray_strength > 95
+key escape
+run xray on=false

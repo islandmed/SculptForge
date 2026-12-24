@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/AndroidHttp.h"
 
-#include "core/NetworkPolicy.h"
 
 #ifdef __ANDROID__
 #include <SDL3/SDL_system.h>
@@ -47,7 +46,7 @@ ai::HttpResponse updateFeedGet(const std::string& url, int timeoutSeconds) {
         r.error = "refused: not the update feed";
         return r;
     }
-    if (!net::urlAllowed(url, &r.error)) return r; // (studio mode's list, as in ai/Http.cpp)
+    if (!ai::requestAllowed(url, r.error)) return r; // (quitting, test runs, studio mode's list: as in ai/Http.cpp)
     auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv()); // (attaches this worker thread)
     jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
     if (!env || !activity) {

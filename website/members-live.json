@@ -1,6 +1,6 @@
 {
   "limit": 100,
-  "taken": 17,
+  "taken": 29,
   "names": [
     "Richard Throgmorton (MakIt3D)",
     "Hameron",
@@ -12,7 +12,15 @@
     "Rand_gogh",
     "TETSUYA",
     "Arvind Sond",
-    "fxrtst"
+    "fxrtst",
+    "kammcorder",
+    "Ionselat",
+    "arturodelpozo",
+    "Rubén López Palacio (Ohmio)",
+    "marlog",
+    "Tpqz_",
+    "JimB",
+    "the_grass_trainer"
   ],
   "members": [
     "Richard Throgmorton (MakIt3D)",
@@ -28,9 +36,19 @@
     "TETSUYA",
     "fxrtst",
     "Arvind Sond",
-    "Fenix"
+    "Fenix",
+    "kammcorder",
+    "Ionselat",
+    "arturodelpozo",
+    "Rubén López Palacio (Ohmio)",
+    "sabrjenpho_xyz",
+    "Tpqz_",
+    "marlog",
+    "JimB",
+    "the_grass_trainer",
+    "David Oborowski"
   ],
-  "active": 17,
+  "active": 31,
   "studios": 0,
-  "updated": "2026-11-29T02:59"
+  "updated": "2026-12-22T10:41"
 }

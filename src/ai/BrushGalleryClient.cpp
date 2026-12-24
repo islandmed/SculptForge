@@ -65,6 +65,10 @@ GalleryFetch fetch(const std::string& location, size_t limit) {
         if (!r.ok) r.error = "Cannot read " + local;
         return r;
     }
+    if (testOffline() && !isLocalUrl(location)) { // UI tests: the gallery's stand-in is "offline" (ai/Http.h)
+        r.error = kTestOfflineError;
+        return r;
+    }
     const HttpResponse resp = httpRequest("GET", location, {"Accept: */*"}, {}, 30);
     if (resp.status == 0) {
         r.error = resp.error.empty() ? "No connection" : resp.error;

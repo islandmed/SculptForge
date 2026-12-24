@@ -1,0 +1,46 @@
+# 0.14.5: after Bake Micro, Move strokes went to the 82k source Part under the 21M baked one and a coarse
+# "nose" poked through. Now the baked Part is the active one, the source is hidden (kept), the status line says so, and one
+# Undo brings the pre-bake state back. A stroke on the source while it sits inside the dense Part says so once.
+run new_sphere subdivisions=5
+orbit 30 -15
+click "Geometry##tool.geometry"
+click "Geometry/Add Micro"
+expect_status "Added micro"
+expect_value parts == 1
+expect_value part0_undo_steps == 1
+click "Geometry/Bake Micro"
+expect_status Baked Micro
+expect_status is hidden
+expect_value parts == 2
+expect_value active_part == 1
+expect_value visible_parts == 1
+expect_value part1_undo_steps == 1
+expect_value buried_note == 0
+# Strokes land on the baked Part; the source keeps its history.
+key b
+key s
+key t
+stroke 0.3 0.4 0.7 0.45
+stroke 0.35 0.55 0.65 0.6
+expect_value part1_undo_steps >= 2
+expect_value part0_undo_steps == 1
+# Undo the strokes, then the bake: back to the one Part with its micro level, shown and active.
+key ctrl+z
+key ctrl+z
+expect_value part1_undo_steps == 1
+key ctrl+z
+expect_value parts == 1
+expect_value active_part == 0
+expect_value visible_parts == 1
+expect "Geometry/Bake Micro"
+# Bake again for the trap check.
+click "Geometry/Bake Micro"
+expect_value parts == 2
+expect_value active_part == 1
+expect_value visible_parts == 1
+# The trap itself: show the source and pick it, a stroke on it names the dense Part.
+run part_visibility index=0 visible=true
+run part_select index=0
+expect_value buried_note == 1
+stroke 0.3 0.4 0.7 0.45
+expect_status You're sculpting

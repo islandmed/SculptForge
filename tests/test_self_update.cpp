@@ -11,9 +11,12 @@
 #include "core/Keychain.h"
 #include "core/MemberBuilds.h"
 #include "core/SelfUpdate.h"
+#include "core/SingleInstance.h"
 #include "core/Sha256.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -25,10 +28,12 @@
 #if defined(__linux__)
 #include <unistd.h>
 #endif
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(SF_IOS)
 #include <fcntl.h>
 #include <spawn.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 extern char** environ;
 #endif
@@ -341,7 +346,7 @@ TEST(self_update_detects_installs) {
     p.flatpakId.clear(), p.appImage.clear(), p.exePath = "/usr/bin/sculptforge";
     present = {"/usr/bin/pacman"};
     in = detectInstall(p);
-    CHECK(in.kind == InstallKind::PackageManager && in.manager == "pacman" && !in.command.empty());
+    CHECK(in.kind == InstallKind::PackageManager && in.manager == "pacman" && in.command.empty()); // the download page, as a .deb
     present = {"/usr/bin/dpkg"};
     in = detectInstall(p);
     CHECK(in.kind == InstallKind::PackageManager && in.command.empty()); // a downloaded .deb: download the next
@@ -383,6 +388,64 @@ TEST(self_update_detects_installs) {
     p.home = "/Users/u";
     present = {"/opt/homebrew/Caskroom/sculptforge"};
     CHECK(detectInstall(p).command == "brew upgrade --cask sculptforge" && !selfUpdates(detectInstall(p).kind));
+}
+
+// The commands the banner may show. A new one gets a line here.
+const char* const kUpdateCommands[] = {
+    "flatpak update org.sculptforge.SculptForge",
+    "flatpak update ", // (as written in the source: the app id follows)
+    "brew upgrade --cask sculptforge",
+    "winget upgrade --id SculptForge.SculptForge -e",
+};
+
+TEST(self_update_shows_only_listed_commands) {
+    const auto listed = [](const std::string& command) {
+        return std::find(std::begin(kUpdateCommands), std::end(kUpdateCommands), command) != std::end(kUpdateCommands);
+    };
+    // Every kind of install detectInstall knows, on each system.
+    const char* const exes[] = {"/usr/bin/sculptforge", "/opt/sculptforge/bin/sculptforge", "/app/bin/sculptforge",
+                                "/app/extra/sculptforge/bin/sculptforge", "/home/u/build/sculptforge",
+                                "/Applications/SculptForge.app/Contents/MacOS/sculptforge",
+                                "C:\\Program Files\\SculptForge\\bin\\sculptforge.exe",
+                                "C:\\Users\\u\\AppData\\Local\\Microsoft\\WinGet\\Packages\\SculptForge\\bin\\sculptforge.exe"};
+    const char* const files[] = {"", "/usr/bin/pacman", "/usr/bin/dpkg", "/usr/bin/rpm", "/.flatpak-info",
+                                 "/opt/homebrew/Caskroom/sculptforge", "/usr/local/Caskroom/sculptforge"};
+    int commands = 0;
+    for (const char* os : {"linux", "macos", "windows"})
+        for (const char* exe : exes)
+            for (const char* file : files) {
+                InstallProbe p;
+                p.os = os, p.arch = "x86_64", p.exePath = exe, p.home = "/Users/u";
+                p.exists = [&](const std::string& f) { return f == file; };
+                const Install in = detectInstall(p);
+                if (in.manager == "pacman" || in.manager == ".deb" || in.manager == ".rpm") {
+                    CHECK(in.command.empty());
+                }
+                if (in.command.empty()) continue;
+                ++commands;
+                if (!listed(in.command)) std::printf("  %s, %s, %s: %s\n", os, exe, file, in.command.c_str());
+                CHECK(listed(in.command));
+            }
+    CHECK(commands >= 3);
+#ifndef SF_IOS // (the simulator has no source tree)
+    // And as written, for the kinds this system can't probe: every command set in the detection and in the banner's test kinds.
+    const std::string data = SF_TEST_DATA_DIR;
+    const std::string root = data.substr(0, data.rfind("tests"));
+    int written = 0;
+    for (const char* file : {"src/core/SelfUpdate.cpp", "src/app/PanelUpdate.cpp"}) {
+        const std::string s = readAll(root + file);
+        CHECK(!s.empty());
+        const std::string set = ".command = \"";
+        for (size_t at = s.find(set); at != std::string::npos; at = s.find(set, at + 1)) {
+            const size_t from = at + set.size();
+            const std::string command = s.substr(from, s.find('"', from) - from);
+            ++written;
+            if (!listed(command)) std::printf("  %s: %s\n", file, command.c_str());
+            CHECK(listed(command));
+        }
+    }
+    CHECK(written >= 3);
+#endif
 }
 
 TEST(self_update_downloads_and_installs) {
@@ -932,7 +995,7 @@ TEST(self_update_mac_refuses) {
     }
 }
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(SF_IOS)
 namespace {
 
 // The real tools, as the app runs them: by absolute path, no shell, stdin closed; the exit code.
@@ -940,18 +1003,54 @@ int spawnTool(const std::vector<std::string>& argv) {
     std::vector<char*> av;
     for (const std::string& a : argv) av.push_back(const_cast<char*>(a.c_str()));
     av.push_back(nullptr);
+    // The tool's own words go to a file, printed when it fails (12-07: a red hdiutil create on the new runner image said nothing on /dev/null).
+    char logName[] = "/tmp/sf_spawn_tool_XXXXXX";
+    const int logFd = ::mkstemp(logName);
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
-    posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
-    posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+    if (logFd >= 0) {
+        posix_spawn_file_actions_adddup2(&actions, logFd, 1);
+        posix_spawn_file_actions_adddup2(&actions, logFd, 2);
+    } else {
+        posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
+        posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+    }
     pid_t pid = 0;
     const int rc = posix_spawn(&pid, av[0], &actions, nullptr, av.data(), environ);
     posix_spawn_file_actions_destroy(&actions);
-    if (rc != 0) return -1;
-    int status = 0;
-    if (waitpid(pid, &status, 0) < 0) return -1;
-    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    int result = -1;
+    if (rc == 0) {
+        int status = 0;
+        if (waitpid(pid, &status, 0) >= 0) result = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    }
+    if (logFd >= 0) {
+        ::close(logFd);
+        if (result != 0) {
+            std::string said = readAll(logName);
+            if (said.size() > 2000) said.resize(2000);
+            std::fprintf(stderr, "spawnTool: %s exit %d (spawn %d): %s\n", argv.empty() ? "?" : argv[0].c_str(), result, rc, said.c_str());
+        }
+        ::unlink(logName);
+    }
+    return result;
+}
+
+// A disk image of `src`, as the release's is made. hdiutil can fail on a busy runner (the Packages job retries cpack's
+// the same way), so the setup tries three times; each failed try prints hdiutil's own words (spawnTool).
+int makeImage(const fs::path& src, const fs::path& dmg) {
+    int rc = -1;
+    for (int attempt = 1; attempt <= 3 && rc != 0; ++attempt) {
+        std::error_code ec;
+        fs::remove(dmg, ec);
+        rc = spawnTool({"/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", src.string(), "-volname", "SculptForge", "-format",
+                        "UDZO", dmg.string()});
+        if (rc != 0) {
+            std::fprintf(stderr, "makeImage: hdiutil create try %d of 3 failed (exit %d)\n", attempt, rc);
+            ::sleep(10);
+        }
+    }
+    return rc;
 }
 
 // An ad-hoc signed probe bundle (any Mach-O inside), as a Mac release's app is signed today.
@@ -1058,8 +1157,7 @@ TEST(self_update_mac_real_install) {
     const fs::path src = s.dir / "image-src";
     makeProbeBundle(src / "SculptForge.app", "new version");
     const fs::path dmg = s.dir / "SculptForge-99.0.0-darwin-universal.dmg";
-    CHECK(spawnTool({"/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", src.string(), "-volname", "SculptForge", "-format",
-                     "UDZO", dmg.string()}) == 0);
+    CHECK(makeImage(src, dmg) == 0);
     // Staged as the download would be, with its hash.
     Download d;
     d.staged = stagingPath(s.install, "99.0.0");
@@ -1086,20 +1184,189 @@ TEST(self_update_mac_real_install) {
     CHECK(checkPendingAtStart(s.note, "99.0.0", p, error) == StartCheck::Counting);
     CHECK(readPending(s.note, p) && rollback(p, s.note, error));
     CHECK(marker(s.install.target) == "old version" && s.applications() == std::vector<std::string>({"SculptForge.app"}));
-    // A bundle changed after signing (its executable, here) is refused by the real codesign: the install leaves
-    // everything as it was.
+}
+
+// A bundle changed after signing (its executable, here) is refused by the real codesign: the install leaves everything
+// as it was. (Its own case: each disk image round trip is ~40-100 s on a hosted mac runner, and one case holding both
+// went over the 150 s per-test budget on a slow one, 12-02.)
+TEST(self_update_mac_real_install_tampered) {
+    MacSandbox s("sf_self_update_mac_real_tampered");
+    std::error_code ec;
+    fs::remove_all(s.install.target, ec);
+    makeProbeBundle(s.install.target, "old version");
+    const fs::path src = s.dir / "image-src";
+    makeProbeBundle(src / "SculptForge.app", "new version");
+    Download d;
+    d.staged = stagingPath(s.install, "99.0.0");
+    d.ok = true;
+    MacTools tools;
+    tools.run = spawnTool;
+    tools.signature = macBundleSignature;
+    tools.runningIdentifier = "app.sculptforge.probe";
+    const auto marker = [&](const std::string& bundle) { return readAll(fs::path(bundle) / "Contents" / "Resources" / "marker.txt"); };
+    std::string error;
     const fs::path srcExe = src / "SculptForge.app" / "Contents" / "MacOS" / "sculptforge";
     const std::string sealedExe = readAll(srcExe);
     std::ofstream(srcExe, std::ios::binary | std::ios::app) << "tampered";
     CHECK(readAll(srcExe) == sealedExe + "tampered");
     const fs::path bad = s.dir / "bad.dmg";
-    CHECK(spawnTool({"/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", src.string(), "-volname", "SculptForge", "-format",
-                     "UDZO", bad.string()}) == 0);
+    CHECK(makeImage(src, bad) == 0);
     fs::copy_file(bad, d.staged, fs::copy_options::overwrite_existing, ec);
     d.sha256 = sha256Hex(readAll(d.staged));
     CHECK(!installMacApp(s.install, d, "99.0.0", "1.0.0", s.note, tools, false, error) && !error.empty());
     CHECK(marker(s.install.target) == "old version" && s.applications() == std::vector<std::string>({"SculptForge.app"}));
     CHECK(!fs::exists(d.staged) && s.cached() == 0 && !fs::exists(s.note));
+}
+
+namespace {
+
+const char* kQuarantine = "com.apple.quarantine";
+
+bool hasXattr(const fs::path& p, const char* name) {
+    return ::getxattr(p.c_str(), name, nullptr, 0, 0, XATTR_NOFOLLOW) >= 0;
+}
+
+// An OpenSSL with Ed25519 (Homebrew's on the CI runners; macOS's own LibreSSL has none), or "".
+std::string ed25519OpenSsl() {
+    if (const char* e = std::getenv("SF_TEST_OPENSSL"); e && *e) return e;
+    for (const char* p : {"/opt/homebrew/opt/openssl@3/bin/openssl", "/usr/local/opt/openssl@3/bin/openssl"})
+        if (fs::exists(p)) return p;
+    return "";
+}
+
+} // namespace
+
+// The whole replace flow with the real tools, from a release served by a stand-in (no network): a disk image made
+// here, its SHA256SUMS.txt signed with a key made for this run, then downloadUpdate (signature, hash, staging in our
+// cache folder), installMacApp, the first starts, rollback when the new version never gets going, a swap that fails
+// halfway, an Applications folder the user can't write to, and the quarantine attribute. What it can't prove: Gatekeeper
+// and notarization (ad-hoc signatures here; a Developer ID only on a real release), an administrator-owned
+// /Applications, App Translocation, a real HTTPS download, other file systems (only the runner's APFS).
+TEST(self_update_mac_real_flow) {
+    if (!kMacSelfUpdate) return;
+    MacSandbox s("sf_self_update_mac_flow");
+    std::error_code ec;
+    fs::remove_all(s.install.target, ec);
+    makeProbeBundle(s.install.target, "old version");
+    const fs::path src = s.dir / "image-src";
+    makeProbeBundle(src / "SculptForge.app", "new version");
+    const fs::path dmg = s.dir / "SculptForge-99.0.0-darwin-universal.dmg";
+    CHECK(makeImage(src, dmg) == 0);
+    const std::string image = readAll(dmg);
+    CHECK(!image.empty());
+    const auto marker = [&](const std::string& bundle) { return readAll(fs::path(bundle) / "Contents" / "Resources" / "marker.txt"); };
+    MacTools tools;
+    tools.run = spawnTool;
+    tools.signature = macBundleSignature;
+    tools.runningIdentifier = "app.sculptforge.probe";
+    std::string error;
+
+    // 1. The release, served: SHA256SUMS.txt lists the image, signed with a key made now (its private half is deleted
+    //    below). Without an Ed25519 OpenSSL the download is staged by hand, as in self_update_mac_real_install.
+    Download d;
+    const std::string openssl = ed25519OpenSsl();
+    if (!openssl.empty()) {
+        const fs::path key = s.dir / "key.pem", pub = s.dir / "pub.der", sums = s.dir / "SHA256SUMS.txt", sig = s.dir / "sums.sig";
+        CHECK(spawnTool({openssl, "genpkey", "-algorithm", "ed25519", "-out", key.string()}) == 0);
+        CHECK(spawnTool({openssl, "pkey", "-in", key.string(), "-pubout", "-outform", "DER", "-out", pub.string()}) == 0);
+        const std::string sum = sha256Hex(image);
+        writeAll(sums, sum + "  SculptForge-99.0.0-darwin-universal.dmg\n" + sum + "  SculptForge-macos.dmg\n");
+        CHECK(spawnTool({openssl, "pkeyutl", "-sign", "-rawin", "-inkey", key.string(), "-in", sums.string(), "-out", sig.string()}) == 0);
+        fs::remove(key, ec);
+        const std::string der = readAll(pub);
+        CHECK(der.size() == 44); // the SubjectPublicKeyInfo: 12 bytes of header, then the 32-byte key
+        uint8_t k[32] = {};
+        if (der.size() == 44) std::memcpy(k, der.data() + 12, 32);
+        FakeReleases f;
+        f.files["SHA256SUMS.txt"] = readAll(sums);
+        f.files["SHA256SUMS.txt.sig"] = readAll(sig);
+        // One byte changed in what is served: the hash refuses it and nothing is left in the cache.
+        std::string damaged = image;
+        damaged[damaged.size() / 2] ^= 1;
+        f.files["SculptForge-99.0.0-darwin-universal.dmg"] = damaged;
+        Download bad;
+        downloadUpdate("99.0.0", s.install, k, f.fetch(), bad);
+        CHECK(bad.done && !bad.ok && !bad.error.empty() && s.cached() == 0);
+        f.files["SculptForge-99.0.0-darwin-universal.dmg"] = image;
+        downloadUpdate("99.0.0", s.install, k, f.fetch(), d);
+        if (!d.ok) std::fprintf(stderr, "self_update_mac_real_flow: download: %s\n", d.error.c_str());
+        CHECK(d.done && d.ok && d.sha256 == sum && fs::path(d.staged).parent_path() == s.dir / "Caches");
+    } else {
+        std::fprintf(stderr, "self_update_mac_real_flow: no Ed25519 OpenSSL (SF_TEST_OPENSSL): the download is staged by hand\n");
+        CHECK(!std::getenv("GITHUB_ACTIONS")); // (the CI runners have Homebrew's: there the served path must run)
+        d.staged = stagingPath(s.install, "99.0.0");
+        fs::copy_file(dmg, d.staged, ec);
+        d.sha256 = sha256Hex(image);
+        d.ok = true;
+    }
+    const auto stageAgain = [&] {
+        fs::copy_file(dmg, d.staged, fs::copy_options::overwrite_existing, ec);
+        d.sha256 = sha256Hex(image);
+    };
+
+    // 2. Install: the new bundle in place, the old one kept, the signature intact, the executable still executable and
+    //    ours, and no quarantine attribute (the app's own download never sets one; neither does anything on the way).
+    CHECK(!hasXattr(d.staged, kQuarantine));
+    CHECK(installMacApp(s.install, d, "99.0.0", "1.0.0", s.note, tools, false, error) && error.empty());
+    CHECK(marker(s.install.target) == "new version" && marker(s.install.target + ".old") == "old version");
+    const fs::path exe = fs::path(s.install.target) / "Contents" / "MacOS" / "sculptforge";
+    struct stat st{};
+    CHECK(::stat(exe.c_str(), &st) == 0 && (st.st_mode & 0100) && st.st_uid == ::geteuid());
+    CHECK(!hasXattr(s.install.target, kQuarantine) && !hasXattr(exe, kQuarantine));
+    CHECK(spawnTool({"/usr/bin/codesign", "--verify", "--deep", "--strict", s.install.target}) == 0);
+    CHECK(!fs::exists(mountPath(s.install, "99.0.0")) && s.cached() == 0);
+
+    // 3. The new version never gets going: after kMaxUnconfirmedStarts starts the old bundle is back, and the failed one
+    //    is gone from Applications (Finder would show a .failed folder).
+    Pending p;
+    for (int i = 1; i <= kMaxUnconfirmedStarts; ++i) CHECK(checkPendingAtStart(s.note, "99.0.0", p, error) == StartCheck::Counting);
+    CHECK(checkPendingAtStart(s.note, "99.0.0", p, error) == StartCheck::RolledBack);
+    CHECK(marker(s.install.target) == "old version" && s.applications() == std::vector<std::string>({"SculptForge.app"}));
+    CHECK(!fs::exists(s.note));
+
+    // 4. The swap fails halfway: a stale SculptForge.app.old that can't be removed (a locked file in it) leaves no room
+    //    for the backup. The real renamex_np swap is undone: the old bundle stays in place, the copy and the note go.
+    const fs::path stale = fs::path(s.install.target + ".old") / "locked.txt";
+    fs::create_directories(stale.parent_path(), ec);
+    writeAll(stale, "locked");
+    CHECK(::chflags(stale.c_str(), UF_IMMUTABLE) == 0);
+    stageAgain();
+    CHECK(!installMacApp(s.install, d, "99.0.0", "1.0.0", s.note, tools, false, error) && !error.empty());
+    CHECK(marker(s.install.target) == "old version" && !fs::exists(s.install.target + ".new") && !fs::exists(s.note));
+    ::chflags(stale.c_str(), 0);
+    fs::remove_all(stale.parent_path(), ec);
+    CHECK(s.applications() == std::vector<std::string>({"SculptForge.app"}));
+
+    // 5. An Applications folder the user can't write to (an administrator's): refused before anything is unpacked, no
+    //    privileges asked for, nothing changed.
+    const fs::path apps = s.dir / "Applications";
+    stageAgain();
+    fs::permissions(apps, fs::perms::owner_read | fs::perms::owner_exec, ec);
+    CHECK(!installMacApp(s.install, d, "99.0.0", "1.0.0", s.note, tools, false, error) && error.find("can't write") != std::string::npos);
+    fs::permissions(apps, fs::perms::owner_all, ec);
+    CHECK(marker(s.install.target) == "old version" && s.applications() == std::vector<std::string>({"SculptForge.app"}));
+    CHECK(!fs::exists(d.staged) && !fs::exists(s.note));
+
+    // 6. A quarantined image (a browser download put in the cache by hand; the app's own download never is, step 2).
+    //    DELIBERATE (cto 11-29): the updater never strips com.apple.quarantine. It is the user's Gatekeeper protection and
+    //    an update must not launder it: hdiutil marks the mounted files and ditto keeps the mark (measured on the
+    //    macos-15 runner), so either the install is refused with the old version untouched, or the new bundle carries
+    //    the mark and Gatekeeper asks at its first start. Never an unmarked bundle out of a marked image.
+    stageAgain();
+    const std::string q = "0083;00000000;Safari;";
+    CHECK(::setxattr(d.staged.c_str(), kQuarantine, q.data(), q.size(), 0, 0) == 0 && hasXattr(d.staged, kQuarantine));
+    const bool installed = installMacApp(s.install, d, "99.0.0", "1.0.0", s.note, tools, false, error);
+    std::fprintf(stderr, "self_update_mac_real_flow: from a quarantined image: %s%s\n", installed ? "installed" : "refused: ",
+                 installed ? "" : error.c_str());
+    if (installed) {
+        CHECK(marker(s.install.target) == "new version");
+        CHECK(hasXattr(s.install.target, kQuarantine) || hasXattr(exe, kQuarantine)); // the mark went with it
+        confirmStarted(s.note);
+    } else {
+        CHECK(!error.empty() && marker(s.install.target) == "old version" && !fs::exists(s.install.target + ".new"));
+        CHECK(!fs::exists(d.staged) && !fs::exists(s.note) && !fs::exists(mountPath(s.install, "99.0.0")));
+    }
+    CHECK(!fs::exists(s.note) && s.applications() == std::vector<std::string>({"SculptForge.app"}));
 }
 #endif
 
@@ -1510,3 +1777,76 @@ TEST(self_update_old_appimage_check) {
     fs::remove_all(dir);
 }
 #endif
+
+// Restart to update: the old version holds the one-copy lock while it waits for the new one to say it is up. The new
+// version must start (no hand-over: that exits 0 at once and the old one rolls the update back); an ordinary second
+// launch, a note of another version, a stale note and a vanished old copy hand over as before.
+TEST(self_update_restart_starts_while_old_copy_holds_the_lock) {
+    const fs::path dir = fs::path(test::tempPath("sf_self_update_restart_lock"));
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string base = (dir / "").string();
+    const std::string note = base + "update_pending.json";
+    constexpr double kMaxAge = kRestartWaitSeconds + 10.0;
+
+    CHECK(single_instance::acquire(base)); // the old version, running
+    CHECK(single_instance::isHeld(base));  // (what the new version's launch finds)
+    const int parent = 4242;
+    const auto alive = [](int pid) { return pid == 4242 || pid == 4343; }; // (the old copy and a bystander run; 9999 does not)
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, parent, 0, alive) == HeldLock::HandOver); // no note: an ordinary second launch
+
+    CHECK(writePending(note, {"0.16.1", "0.16.0", base + "app", base + "app.old", 0}));
+    // (a note from 0.15.7 or older, no pid: the parent only has to be a live process)
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, parent, 0, alive) == HeldLock::StartAndWaitLock); // the update's own restart
+    CHECK(launchWithLockHeld(note, "0.16.0", kMaxAge, parent, 0, alive) == HeldLock::HandOver);         // the old one started again: another version
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 1, 0, alive) == HeldLock::HandOver);              // the old copy is gone: adopted by init
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 9999, 0, alive) == HeldLock::HandOver);           // (a parent that does not run)
+
+    const auto stale = fs::file_time_type::clock::now() - std::chrono::seconds(int(kMaxAge) + 60);
+    fs::last_write_time(note, stale, ec);
+    CHECK(!ec);
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, parent, 0, alive) == HeldLock::HandOver); // a leftover note
+
+    fs::remove(note, ec);
+    CHECK(writePending(note, {"0.16.1", "0.16.0", base + "app", base + "app.old", 2}));
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, parent, 0, alive) == HeldLock::StartAndWaitLock); // (a second try of the same start)
+
+    // A note with the old copy's pid (0.16.1 and later write it): that copy must run and be this launch's parent.
+    fs::remove(note, ec);
+    CHECK(writePending(note, {"0.16.1", "0.16.0", base + "app", base + "app.old", 0, 4242}));
+    Pending back;
+    CHECK(readPending(note, back) && back.pid == 4242); // (kept when the note is read and written again: the start counter does this)
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 4242, 0, alive) == HeldLock::StartAndWaitLock); // old copy alive, it started us
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 4343, 0, alive) == HeldLock::HandOver);         // a file opened meanwhile: another launch's parent
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 4343, 4242, alive) == HeldLock::StartAndWaitLock); // extract-and-run: the runtime (4343) sits between
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 4343, 4343, alive) == HeldLock::HandOver);       // (a grandparent that is not the old copy)
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 4343, 9999, alive) == HeldLock::HandOver);
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 1, 0, alive) == HeldLock::HandOver);
+    fs::remove(note, ec);
+    CHECK(writePending(note, {"0.16.1", "0.16.0", base + "app", base + "app.old", 0, 9999}));
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 9999, 0, alive) == HeldLock::HandOver); // the old copy is dead: its lock is somebody else's
+
+    // The new version starts without the lock and takes it once the old one has gone.
+    single_instance::release();
+    CHECK(!single_instance::isHeld(base));
+    CHECK(single_instance::acquire(base));
+    single_instance::release();
+    fs::remove_all(dir, ec);
+}
+
+// The version that starts the update writes its own pid into the note; the real process checks agree on this process.
+TEST(self_update_note_carries_the_old_copys_pid) {
+    CHECK(currentProcessId() > 1);
+#if defined(_WIN32)
+    CHECK(!processAlive(currentProcessId())); // (by design: on Windows a helper starts the new version after the old one ended, nothing holds the lock)
+#else
+    CHECK(processAlive(currentProcessId()));
+#endif
+#if defined(__linux__)
+    CHECK(parentProcessId(currentProcessId()) == int(getppid()));
+    CHECK(parentProcessId(0) == 0);
+#endif
+    CHECK(!processAlive(0));
+    CHECK(!processAlive(-5));
+}

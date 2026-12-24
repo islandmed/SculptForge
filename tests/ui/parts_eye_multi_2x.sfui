@@ -1,0 +1,58 @@
+# Parts list eyes (Discord ask): drag down the eye column sets every row passed (one undo step); Alt+click an eye shows
+# only that Part and again brings the others back.
+run new_sphere subdivisions=3 ; part_rename to=Head
+run part_append type=sphere ; part_rename to=EyeL
+run part_append type=sphere ; part_rename to=EyeR
+run part_append type=cube ; part_rename to=Hat
+run part_append type=cube ; part_rename to=Cape
+expect_value parts == 5
+expect_value visible_parts == 5
+# Drag from EyeL's eye down to Hat's: those three hide together.
+drag_item "Parts/##eye EyeL" 0 160 0.5
+expect_value visible_parts == 2
+shot eyes-dragged
+# One undo brings the run back.
+run undo
+expect_value visible_parts == 5
+# A plain click on an eye still toggles just that Part.
+click "Parts/##eye Hat"
+expect_value visible_parts == 4
+click "Parts/##eye Hat"
+expect_value visible_parts == 5
+# Alt+click: only that Part; again: the others are back.
+hold alt
+click "Parts/##eye Hat"
+hold none
+expect_value visible_parts == 1
+shot eye-solo
+hold alt
+click "Parts/##eye Hat"
+hold none
+expect_value visible_parts == 5
+# Each of those is its own undo step: back through the two Alt+clicks and the two plain clicks.
+run undo
+expect_value visible_parts == 1
+run undo
+expect_value visible_parts == 5
+run undo
+expect_value visible_parts == 4
+run undo
+expect_value visible_parts == 5
+# The Solo button and Unhide all are one undo step each.
+click "Parts/Solo"
+expect_value visible_parts == 1
+click "Parts/Unhide all"
+expect_value visible_parts == 5
+run undo
+expect_value visible_parts == 1
+run undo
+expect_value visible_parts == 5
+# Shift+click does the same as Alt+click: only that Part, and again brings the others back.
+hold shift
+click "Parts/##eye Hat"
+hold none
+expect_value visible_parts == 1
+hold shift
+click "Parts/##eye Hat"
+hold none
+expect_value visible_parts == 5

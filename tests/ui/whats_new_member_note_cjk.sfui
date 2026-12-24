@@ -7,7 +7,9 @@ click "Preferences##palette.preferences"
 click "Interface##preferences.interface"
 click "日本語##language.ja"
 expect "ヘルプ##palette.help"
-member_card appeal starts=2
+# (`member_card none starts=N` sets the start count only: `appeal` also queues the appeal card, which opens at the first idle frame and
+# would then be this version's ask instead of What's New's line: a race with background work. At a real start What's New opens first.)
+member_card none starts=2
 click "ヘルプ##palette.help"
 click "新機能##help.whats_new"
 wait 0.5

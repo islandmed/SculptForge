@@ -28,17 +28,17 @@ shot before-zoom1
 camera_distance 0.1
 wait_idle 60
 shot before-zoom2
-click "Flat shading##view.flat_shading"
+run set_shading mode=flat
 wait_idle 30
 shot before-zoom2-flat
-click "Flat shading##view.flat_shading"
+run set_shading mode=smooth
 camera_distance 0.03
 wait_idle 60
 shot before-zoom3
-click "Flat shading##view.flat_shading"
+run set_shading mode=flat
 wait_idle 30
 shot before-zoom3-flat
-click "Flat shading##view.flat_shading"
+run set_shading mode=smooth
 run undo
 run undo
 run undo
@@ -59,17 +59,17 @@ camera_distance 0.1
 wait_idle 60
 expect_value micro_tile_pages > 0
 shot after-zoom2
-click "Flat shading##view.flat_shading"
+run set_shading mode=flat
 wait_idle 30
 shot after-zoom2-flat
-click "Flat shading##view.flat_shading"
+run set_shading mode=smooth
 camera_distance 0.03
 wait_idle 60
 shot after-zoom3
-click "Flat shading##view.flat_shading"
+run set_shading mode=flat
 wait_idle 30
 shot after-zoom3-flat
-click "Flat shading##view.flat_shading"
+run set_shading mode=smooth
 # undo and redo: the tiles go and come back (pages follow)
 run undo
 run undo

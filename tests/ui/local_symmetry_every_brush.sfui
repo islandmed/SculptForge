@@ -1,0 +1,60 @@
+# Local symmetry with every kind of brush (Discord thread: "local symmetry exists, but only with insert brushes"). A sphere off the world's
+# centre, Symmetry X + Local: after one stroke of each brush the mesh is still mirror-symmetric about its own centre
+# (local_mirror_error, permille of its size, ~0), so each brush mirrored its stroke there. A stroke with X off must NOT keep it
+# symmetric (the check can fail), so the zero means something.
+run new_sphere subdivisions=5 ; transform translate=0.6,0.25,0
+key f
+wait 0.3
+expect_value symmetry_x == 1
+action transform.symmetry_local
+expect_value symmetry_local == 1
+expect_value local_mirror_error < 0.2
+brush_size 22
+
+# Control: X off, one Clay stroke off the middle: the mesh is no longer symmetric.
+key x
+click "Clay##brush.clay"
+stroke 0.36 0.5 0.46 0.55
+expect_value local_mirror_error > 0.8
+key ctrl+z
+wait 0.2
+key x
+expect_value symmetry_x == 1
+expect_value local_mirror_error < 0.2
+
+# Each brush, X on: still symmetric about the Part's own centre, then undone.
+click "Clay##brush.clay"
+stroke 0.36 0.5 0.46 0.55
+expect_value local_mirror_error < 0.5
+key ctrl+z
+click "Standard##brush.standard"
+stroke 0.36 0.5 0.46 0.55
+expect_value local_mirror_error < 0.5
+key ctrl+z
+click "Inflate##brush.inflate"
+stroke 0.36 0.5 0.46 0.55
+expect_value local_mirror_error < 0.5
+key ctrl+z
+click "Crease##brush.crease"
+stroke 0.36 0.5 0.46 0.55
+expect_value local_mirror_error < 0.5
+key ctrl+z
+click "Flatten##brush.flatten"
+stroke 0.36 0.5 0.46 0.55
+expect_value local_mirror_error < 0.5
+key ctrl+z
+click "Move##brush.move"
+stroke 0.36 0.5 0.44 0.45
+expect_value local_mirror_error < 0.5
+shot move-local
+key ctrl+z
+click "KelvinGrab##brush.kelvingrab"
+stroke 0.36 0.5 0.44 0.45
+expect_value local_mirror_error < 0.5
+key ctrl+z
+# Smooth after a Clay stroke (a smooth sphere has nothing to relax).
+click "Clay##brush.clay"
+stroke 0.36 0.5 0.46 0.55
+click "Smooth##brush.smooth"
+stroke 0.30 0.5 0.55 0.55
+expect_value local_mirror_error < 0.5

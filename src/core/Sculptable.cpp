@@ -1297,7 +1297,7 @@ std::string SculptableResult::report() const {
     if (surface.floaterVoxels > 0) s += ", " + std::to_string(surface.pieces - 1) + " floaters dropped";
     if (!guides.empty()) {
         size_t loops = 0;
-        for (const QRemeshGuide& g : guides) loops += g.closed;
+        for (const QRemeshGuide& g : guides) loops += !g.fold && g.closed;
         s += ", face guides: " + std::to_string(loops) + " loops";
     } else if (!faceNote.empty()) {
         s += " (" + faceNote + ")";
@@ -1359,7 +1359,7 @@ bool finishSculptable(const SplatCloud& cloud, const SculptableOptions& o, Sculp
     }
     if (o.targetQuads > 0) {
         QRemeshOptions q;
-        q.targetQuads = std::clamp(o.targetQuads, 16, 2'000'000);
+        q.targetQuads = std::clamp(o.targetQuads, kQRemeshMinTarget, 2'000'000);
         q.adaptive = std::clamp(o.adaptive, 0.0f, 1.0f);
         q.seed = o.seed;
         // The legacy method for now: on x86 QRemesh 2 flattened part of the test mug's thin handle (0.10.2 CI).
@@ -1374,7 +1374,10 @@ bool finishSculptable(const SplatCloud& cloud, const SculptableOptions& o, Sculp
                 if (r[axis] > 0.98f) q.symmetryAxis = axis;
             }
         }
-        if (!qremesh(res.scan, q, res.mesh, error, subProgress(progress, 0.0f, 0.7f), &res.qremesh)) return false;
+        if (!qremesh(res.scan, q, res.mesh, error, subProgress(progress, 0.0f, 0.7f), &res.qremesh)) {
+            if (qremeshLeftHoles(error)) error = "the quad remesh left holes it could not close: try another Detail, or turn the remesh off";
+            return false;
+        }
     } else {
         res.mesh = res.scan;
         res.mesh.clearColors();
@@ -1466,7 +1469,7 @@ std::string applySculptableScan(Document& doc, SculptableResult& res) {
     std::string msg = buf;
     if (res.landmarks.valid) {
         size_t loops = 0;
-        for (const QRemeshGuide& g : res.guides) loops += g.closed;
+        for (const QRemeshGuide& g : res.guides) loops += !g.fold && g.closed;
         msg += "; face guides: " + std::to_string(loops) + " loops; landmarks " + faceLandmarksJson(res.landmarks);
     } else if (!res.faceNote.empty()) {
         msg += " (" + res.faceNote + ")";
@@ -1487,7 +1490,9 @@ std::string applySculptableFinish(Document& doc, SculptableResult& res, int scan
     const size_t faces = res.mesh.triangleCount() - res.mesh.quadCount();
     const int levels = subdivLevelCount(res.mesh);
     const uint32_t scanId = doc.parts[size_t(scanIndex)].id;
+    const int litsphere = doc.parts[size_t(scanIndex)].litsphere;
     doc.addPart(std::move(res.mesh), doc.uniquePartName(base), true, scanIndex + 1);
+    doc.activePartInfo().litsphere = litsphere;
     doc.qremeshGuides = res.guides;
     for (int i = 0; i < doc.partCount(); ++i) {
         if (doc.parts[size_t(i)].id != scanId) continue;
@@ -1887,10 +1892,15 @@ void registerSculptableCommands(CommandRegistry& reg) {
                  doc.syncBvh();
                  symmetrizeFaceLandmarks(lm, f, doc.mesh, doc.bvh);
                  const float target = float(std::max(argNumber(a, "target", 4000.0), 16.0));
-                 doc.qremeshGuides = faceGuides(doc.mesh, doc.bvh, lm, f, std::sqrt(meshArea(doc.mesh) / target));
+                 { // (the Quad Remesh guides become the face's; the Part's Fold guides stay)
+                     std::vector<QRemeshGuide> mine = faceGuides(doc.mesh, doc.bvh, lm, f, std::sqrt(meshArea(doc.mesh) / target));
+                     for (const QRemeshGuide& g : doc.qremeshGuides)
+                         if (g.fold) mine.push_back(g);
+                     doc.qremeshGuides = std::move(mine);
+                 }
                  doc.modified = true;
                  size_t loops = 0;
-                 for (const QRemeshGuide& g : doc.qremeshGuides) loops += g.closed;
+                 for (const QRemeshGuide& g : doc.qremeshGuides) loops += !g.fold && g.closed;
                  char buf[96];
                  std::snprintf(buf, sizeof buf, "Face guides: %zu loops (confidence %.2f); landmarks ", loops, double(lm.confidence));
                  return {true, buf + faceLandmarksJson(lm)};

@@ -48,12 +48,17 @@ const std::map<std::string, const char*> kKnown = {
     {"crisp_flatten_invariant", "fix/crisp-flatten-cut (rises, edge spikes)"},
 };
 
+// Inside a kKnown test (guarded): its reds print as KNOWN RED, not FAILED, so a log read on another platform doesn't
+// take a filed red for a new one (11-29: a macOS run's FAILED lines for Crisp Flatten were filed as a Mac bug; x86 prints
+// the same).
+bool g_inKnown = false;
+
 // A check that says what an artist would see when it fails.
 void expect(bool ok, const char* fmt, ...) {
     ++::sf::test::g_checks;
     if (ok) return;
     ++::sf::test::g_failures;
-    std::printf("  FAILED: ");
+    std::printf(g_inKnown ? "  KNOWN RED: " : "  FAILED: ");
     va_list a;
     va_start(a, fmt);
     std::vprintf(fmt, a);
@@ -64,8 +69,10 @@ void expect(bool ok, const char* fmt, ...) {
 // Runs `body`; a test in kKnown reports its failures as KNOWN (green) and fails once it passes.
 void guarded(const std::string& name, const std::function<void()>& body) {
     const int before = ::sf::test::g_failures;
-    body();
     auto it = kKnown.find(name);
+    g_inKnown = it != kKnown.end();
+    body();
+    g_inKnown = false;
     if (it == kKnown.end()) return;
     if (::sf::test::g_failures > before) {
         std::printf("  KNOWN %s: %d check(s) red, as filed\n", it->second, ::sf::test::g_failures - before);
@@ -179,6 +186,7 @@ using Dabber = std::function<void(Document&, const DabParams&, Symmetry)>;
 void strokes(Document& d, const char* label, const Dabber& dab, const std::vector<std::vector<DabParams>>& all, Symmetry sym) {
     for (const auto& s : all) {
         d.sculptor.beginStroke(d.mesh, label);
+        d.sculptor.holdTopology(); // (these checks compare the kernels vertex by vertex: Tendril's refine has its own, tendril_fixed_mesh_refines)
         for (const DabParams& p : s) dab(d, p, sym);
         d.undo.push(d.sculptor.endStroke());
     }
@@ -352,9 +360,8 @@ Profile oneDab(BrushType t, float radius, float& peak) {
 // the four fixtures one after the other on one sphere, each step's folds counted against the mesh the step before left
 // (what the artist's report lists; X symmetry, a second stroke crossing a dragged area, a long pull). 0.12.7 folded
 // 186 / 4572 / 1381 / 5347 triangles over their neighbours in these steps (the app's own close-up: 0 / 3269 / 1444 / 4972).
-// Tendril is left as 0.12.7 had it (#204: its folds sit on the crossing's ridge lips and shade smooth; relaxing them there
-// took the count down but scratched the ridge tops, and a flip limiter stops the pull short; with dynamic topology on it folds
-// none, tendril_dynamic_topology_session): its steps only guard against getting worse. Palette Knife carries the shape, not the
+// Tendril folds none (#204: a pull that stretches the triangles under its tip refines the trail as it goes, Sculptor::refineTendril;
+// tendril_fixed_mesh_refines). Palette Knife carries the shape, not the
 // vertices (slideBack): on a clean sphere its strokes fold nothing (palette_knife_overlaps_never_fold, palette_knife_big_brush_stack);
 // here it crosses the surface Tendril dragged (and folded, #204) first: 8 folds there (618 with the vertices moving), none elsewhere.
 // Nudge (limiter for a small brush) a few dozen.
@@ -363,8 +370,8 @@ void checkReplaySession() {
     for (const BrushRecipe& r : builtinBrushRecipes())
         if (r.name == "Palette Knife") knife = r;
     struct Step { const char* label; const BrushRecipe* recipe; BrushType type; const char* fixture; size_t allowed; };
-    const Step steps[] = {{"Tendril", nullptr, BrushType::Tendril, "tendril_cross", 250},
-                          {"Tendril", nullptr, BrushType::Tendril, "tendril_long", 4800},
+    const Step steps[] = {{"Tendril", nullptr, BrushType::Tendril, "tendril_cross", 0},
+                          {"Tendril", nullptr, BrushType::Tendril, "tendril_long", 0},
                           {"Palette Knife", &knife, BrushType::Standard, "knife_cross_overlap", 50},
                           {"Nudge", nullptr, BrushType::Nudge, "nudge_cross", 50}};
     Document d = denseSphere();
@@ -630,8 +637,11 @@ void checkKnifeBigStack(float radius) {
         const StackResult old = knifeBigStack(radius, false);
         expect(r.slivers <= old.slivers, "Palette Knife radius %.2f: %zu slivers (the vertex-moving drag: %zu)", radius, r.slivers, old.slivers);
     }
+    expect(r.ms.size() == 5, "Palette Knife radius %.2f: %zu strokes timed", radius, r.ms.size());
+#ifndef SF_IOS // (a wall-clock ratio: the iPad simulator's shared Mac ran the fifth stroke at 4.5x the first, 12-08; the geometry above still runs)
     expect(r.ms.size() == 5 && r.ms.back() < 3.0 * r.ms.front() + 50.0, "Palette Knife radius %.2f: the fifth stroke took %.0f ms, the first %.0f",
            radius, r.ms.back(), r.ms.front());
+#endif
 }
 
 [[maybe_unused]] const bool kKnifeBigRegistered = [] {
@@ -640,6 +650,114 @@ void checkKnifeBigStack(float radius) {
         checkKnifeBigStack(0.7f);
     });
     addTest("palette_knife_size200_stack", [] { checkKnifeBigStack(0.95f); }); // (with the vertex-moving drag's run to compare)
+    return true;
+}();
+
+// A Brush Lab recipe that drags (Fenix, 0.15.3: "Sposta Masse", Direction stroke, Depth -0.01, Drag 0.35, Auto smooth 0.15, Hardness 0.3,
+// Spacing 0.1) tore a head into jagged folds round the eye and nose. A recipe's drag, with its own depth along the stroke and its
+// auto smooth, moves masses along without folding: five crossing strokes with X symmetry on a dense sphere, each counted against the
+// mesh before it. No triangle folds over a neighbour, is turned inside out or ends a sliver.
+BrushRecipe moveMassesRecipe() {
+    BrushRecipe r;
+    r.name = "Move Masses";
+    r.direction = BrushRecipe::Direction::Stroke;
+    r.depth = -0.01f, r.drag = 0.35f, r.smooth = 0.15f, r.hardness = 0.30f, r.spacing = 0.10f, r.pressureCurve = 1.0f;
+    r.plane = BrushRecipe::Plane::None;
+    return r;
+}
+// A face-like sphere: a nose ridge and two eye sockets (Gaussian relief), the curved, thin parts where the report's folds sat.
+Document featuredSphere(int level, bool holes = false) {
+    Mesh m = level < 0 ? makeQuadSphere(-level) : makeIcosphere(level); // (negative: a quad sphere of that many cells a side, the app's own sphere)
+    const auto bump = [](const glm::vec3& p, const glm::vec3& c, float w, float h) {
+        return h * std::exp(-glm::dot(p - c, p - c) / (w * w));
+    };
+    for (glm::vec3& p : m.positions) {
+        const glm::vec3 n = glm::normalize(p);
+        const float x = std::abs(n.x);
+        float h = bump(glm::vec3(x, n.y, n.z), glm::vec3(0.0f, -0.05f, 1.0f), 0.12f, 0.22f); // (nose)
+        h += bump(glm::vec3(x, n.y, n.z), glm::vec3(0.3f, 0.25f, 0.92f), 0.1f, -0.1f);       // (eye sockets)
+        h += bump(glm::vec3(x, n.y, n.z), glm::vec3(0.0f, -0.5f, 0.86f), 0.1f, 0.08f);       // (lips)
+        p = n * (1.0f + h);
+    }
+    if (holes) { // (the member's part was "forato": a few small holes on the face, open edges the drag has to cross)
+        const glm::vec3 at[3] = {{0.2f, 0.1f, 0.97f}, {-0.25f, -0.25f, 0.93f}, {0.05f, 0.3f, 0.95f}};
+        std::vector<glm::uvec3> keep;
+        for (const glm::uvec3& t : m.triangles) {
+            const glm::vec3 c = glm::normalize((m.positions[t.x] + m.positions[t.y] + m.positions[t.z]) / 3.0f);
+            bool cut = false;
+            for (const glm::vec3& a : at) cut = cut || glm::distance(c, glm::normalize(a)) < 0.05f;
+            if (!cut) keep.push_back(t);
+        }
+        m.triangles = std::move(keep);
+        m.rebuildTopology();
+    }
+    m.recomputeAllNormals();
+    BVH b;
+    b.build(m);
+    Document d;
+    d.setMesh(std::move(m), "Sculpt", &b);
+    return d;
+}
+void checkMoveMasses(float radius, int level = 0, float strength = 0.5f, bool faceLines = false, bool slide = true, bool holes = false) {
+    const BrushRecipe recipe = moveMassesRecipe();
+    StrokeFixture f;
+    f.radius = radius, f.strength = strength, f.symmetry.x = true;
+    const glm::vec2 lines[5][2] = {{{-0.44f, 0.2f}, {0.04f, -0.1f}}, {{-0.4f, -0.16f}, {0.0f, 0.16f}}, {{-0.18f, 0.3f}, {-0.18f, -0.36f}},
+                                   {{-0.4f, 0.1f}, {0.04f, 0.06f}}, {{-0.34f, -0.2f}, {-0.06f, 0.24f}}};
+    // (the second set: across the nose and the mirror plane, down the ridge along it, through an eye socket and the lips)
+    const glm::vec2 face[5][2] = {{{-0.35f, -0.05f}, {0.35f, -0.05f}}, {{0.02f, 0.4f}, {0.02f, -0.5f}}, {{0.45f, 0.3f}, {0.1f, 0.2f}},
+                                  {{-0.3f, -0.5f}, {0.3f, -0.5f}}, {{0.0f, -0.3f}, {0.3f, 0.3f}}};
+    const float pressure[5] = {1.0f, 0.5f, 0.8f, 1.0f, 0.7f};
+    for (int j = 0; j < 5; ++j) {
+        StrokeFixture::One s;
+        const glm::vec2* ln = faceLines ? face[j] : lines[j];
+        for (int k = 0; k <= 24; ++k) {
+            const glm::vec2 q = glm::mix(ln[0], ln[1], float(k) / 24.0f);
+            s.points.push_back(glm::vec3(q, std::sqrt(std::max(0.0f, 1.0f - glm::dot(q, q)))));
+        }
+        s.p0 = s.p1 = pressure[j];
+        f.strokes.push_back(s);
+    }
+    Document d = level != 0 ? featuredSphere(level, holes) : denseSphere();
+    d.sculptor.dragSlide = slide;
+    const std::vector<glm::vec3> start = d.mesh.positions;
+    std::vector<glm::vec3> before = start;
+    size_t folded = 0, inverted = 0, slivers = 0;
+    replayStrokes(d, &recipe, BrushType::Standard, f, [&](size_t k) {
+        const size_t fo = foldedFaces(before, d.mesh), inv = invertedFaces(before, d.mesh);
+        slivers = 0; // (on the triangles the strokes moved so far)
+        for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+            const glm::uvec3 tr = d.mesh.triangles[t];
+            if (d.mesh.positions[tr.x] != start[tr.x] || d.mesh.positions[tr.y] != start[tr.y] || d.mesh.positions[tr.z] != start[tr.z])
+                slivers += triangleQuality(d.mesh, tr) < 0.2f;
+        }
+        std::printf("  Move Masses level %d radius %.2f stroke %zu: %zu folded, %zu inside out, %zu slivers, moved %.3f\n", level, radius, k + 1, fo, inv, slivers, maxMove(before, d.mesh));
+        expect(nonFinite(d.mesh) == 0, "Move Masses radius %.2f: NaN after stroke %zu", radius, k + 1);
+        folded += fo, inverted += inv;
+        before = d.mesh.positions;
+    });
+    std::printf("  (%zu dabs moved the vertices with the clay)\n", d.sculptor.dragSlideFallbacks);
+    expect(folded == 0 && inverted == 0, "Move Masses radius %.2f: %zu folded, %zu inside out over five strokes (jagged tears)", radius,
+           folded, inverted);
+    expect(slivers <= 100, "Move Masses radius %.2f: %zu slivers (quality under 0.2)", radius, slivers);
+}
+
+[[maybe_unused]] const bool kMoveMassesRegistered = [] {
+    addTest("brushlab_drag_recipe_never_tears", [] {
+        checkMoveMasses(0.2f);
+        checkMoveMasses(0.5f);
+        checkMoveMasses(0.3f, 6);
+        checkMoveMasses(0.15f, 7);
+        checkMoveMasses(0.5f, 6, 1.0f);
+        checkMoveMasses(0.25f, 7, 1.0f);
+        checkMoveMasses(0.3f, 6, 0.5f, true);
+        checkMoveMasses(0.15f, 7, 1.0f, true);
+        checkMoveMasses(0.3f, -105, 0.5f, true);
+        checkMoveMasses(0.3f, -105, 1.0f);
+        checkMoveMasses(0.15f, -105, 1.0f, true);
+        checkMoveMasses(0.3f, 6, 0.5f, true, true, true);
+        checkMoveMasses(0.15f, 7, 1.0f, true, true, true);
+    });
     return true;
 }();
 
@@ -688,6 +806,45 @@ size_t foldedPairs(const Mesh& m) {
             std::printf("  Size 200 %s: moved %.4f, %zu triangles folded\n", fx, maxMove(start, d.mesh), folded);
             expect(folded == 0, "Tendril: %zu triangles folded at radius 0.95 in %s", folded, fx);
         }
+    });
+    // A fixed mesh (#204): the filed session's crossing then its long pull fold nothing at Size 190 (the report's brush: 3,316
+    // triangles folded on 0.16) or Size 100 (3,986); the trail is refined as it stretches, and only there.
+    addTest("tendril_fixed_mesh_refines", [] {
+        for (const float radius : {0.1901f, 0.1f}) {
+            Document d = denseSphere();
+            const size_t start = d.mesh.triangleCount();
+            for (const char* fx : {"tendril_cross", "tendril_long"}) {
+                StrokeFixture f = loadStrokeFixture(fx);
+                f.radius = radius;
+                const std::vector<glm::vec3> before = d.mesh.positions;
+                replayStrokes(d, nullptr, BrushType::Tendril, f);
+                const size_t folded = foldedFaces(before, d.mesh);
+                std::printf("  radius %.2f %s: moved %.4f, %zu triangles folded, %zu triangles\n", radius, fx, maxMove(before, d.mesh), folded,
+                            d.mesh.triangleCount());
+                expect(nonFinite(d.mesh) == 0, "Tendril: NaN in %s at radius %.2f", fx, radius);
+                expect(folded == 0, "Tendril: %zu triangles folded at radius %.2f in %s", folded, radius, fx);
+            }
+            // (refined where it stretched and coarsened where it squeezed, not remeshed wholesale: a few percent of the Part at most)
+            const double change = std::abs(double(d.mesh.triangleCount()) - double(start)) / double(start);
+            expect(change < 0.03, "Tendril: the triangle count changed by %.2f%% at radius %.2f", change * 100.0, radius);
+        }
+    });
+    // A short pull stretches nothing past the refine threshold: it moves the surface as before and leaves the triangles alone.
+    addTest("tendril_short_pull_keeps_topology", [] {
+        StrokeFixture f = loadStrokeFixture("tendril_long");
+        f.strokes.resize(1);
+        std::vector<glm::vec3>& pts = f.strokes[0].points;
+        float run = 0.0f;
+        size_t keep = 1;
+        while (keep < pts.size() && (run += glm::distance(pts[keep - 1], pts[keep])) < 0.3f * f.radius) ++keep;
+        pts.resize(keep);
+        Document d = denseSphere();
+        const std::vector<glm::uvec3> tris = d.mesh.triangles;
+        const std::vector<glm::vec3> before = d.mesh.positions;
+        replayStrokes(d, nullptr, BrushType::Tendril, f);
+        std::printf("  short pull (%zu points): moved %.4f, %zu triangles\n", keep, maxMove(before, d.mesh), d.mesh.triangleCount());
+        expect(maxMove(before, d.mesh) > 0.0f, "Tendril: the short pull moved nothing");
+        expect(d.mesh.triangles == tris, "Tendril: a short pull changed the triangles (%zu -> %zu)", tris.size(), d.mesh.triangleCount());
     });
     return true;
 }();
@@ -1043,5 +1200,47 @@ TEST(sharp_crease_after_undo_moves_only_its_dabs_and_mirror) {
         CHECK(d.mesh.positions == afterFirst);
         for (int i = 0; i < 3; ++i) CHECK(d.undo.redo(d.mesh, d.bvh));
         CHECK(d.mesh.positions == top);
+    });
+}
+
+// Crease drawn exactly on the X mirror line with symmetry on (artist-qa, the #244 family): the two copies' dabs sit on one
+// spot and each cut the same vertices, the second working on what the first moved, so the seam crumpled before any Smooth.
+// Copies that overlap at the plane are one dab: the groove along x = 0 is no deeper than the same stroke without symmetry,
+// stays mirror-symmetric, and no triangle folds against its neighbours.
+TEST(crease_on_the_mirror_line_is_one_clean_groove) {
+    guarded("crease_on_the_mirror_line_is_one_clean_groove", [] {
+      for (const BrushType type : {BrushType::Crease}) {
+        constexpr float kRadius = 0.05f;
+        auto run = [&](Symmetry sym, std::vector<glm::vec3>* beforeOut, Document& d) {
+            *beforeOut = d.mesh.positions;
+            d.sculptor.beginStroke(d.mesh, "Crease");
+            d.sculptor.holdTopology();
+            for (int i = 0; i < 24; ++i) {
+                DabParams p;
+                p.center = glm::normalize(glm::vec3(0.0f, 0.5f - 0.04f * float(i), 1.0f));
+                p.viewDir = -p.center;
+                p.radius = kRadius, p.strength = 0.6f, p.pressure = 0.8f;
+                p.strokeDelta = glm::vec3(0.0f, -0.04f, 0.0f);
+                d.sculptor.dab(d.mesh, d.bvh, type, p, sym);
+            }
+            d.undo.push(d.sculptor.endStroke());
+        };
+        Document one = denseSphere(), two = denseSphere();
+        std::vector<glm::vec3> b1, b2;
+        run(kNoSymmetry, &b1, one);
+        run(kMirrorX, &b2, two);
+        const std::vector<glm::vec3> normals = denseSphereFixture().mesh.normals;
+        const float sinkOne = maxSink(b1, one.mesh, normals), sinkTwo = maxSink(b2, two.mesh, normals);
+        const size_t foldedOne = foldedFaces(b1, one.mesh), foldedTwo = foldedFaces(b2, two.mesh);
+        const size_t invOne = invertedFaces(b1, one.mesh), invTwo = invertedFaces(b2, two.mesh);
+        const float sym = symmetryError(two.mesh, sphereMirror());
+        std::printf("    %s on x=0: groove %.4f deep with symmetry vs %.4f without; folded %zu vs %zu, inverted %zu vs %zu, "
+                    "mirror error %.2g\n", brushName(type), double(sinkTwo), double(sinkOne), foldedTwo, foldedOne, invTwo, invOne, double(sym));
+        expect(sinkOne > 0.0f, "%s cut nothing", brushName(type));
+        expect(sinkTwo <= sinkOne * 1.05f, "%s: groove %.4f deep with symmetry, %.4f without: the mirror dabs cut the seam twice", brushName(type), double(sinkTwo), double(sinkOne));
+        expect(foldedTwo <= foldedOne, "%s: %zu triangles folded over a neighbour on the seam (%zu without symmetry)", brushName(type), foldedTwo, foldedOne);
+        expect(invTwo <= invOne, "%s: %zu triangles turned inside out on the seam (%zu without symmetry)", brushName(type), invTwo, invOne);
+        expect(sym < 1e-4f, "%s: the seam drifted %.2g off mirror symmetry", brushName(type), double(sym));
+      }
     });
 }

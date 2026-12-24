@@ -96,7 +96,8 @@ void App::pollBridge() {
         // Importing replaces the scene and its undo history, so ask about unsaved work first.
         if (kind == BridgeFile::Import)
             confirmDiscard([this, p = path] { runBridgeCommand("bridge_import", {{"path", p}}); });
-        else runBridgeCommand(kind == BridgeFile::Export ? "bridge_export" : "export_stl", {{"path", path}});
+        else if (kind == BridgeFile::Export) runBridgeCommand("bridge_export", {{"path", path}});
+        else runBridgeCommand("export_stl", {{"path", path}, {"only_active", uiPrefs_.exportActivePartOnly}});
     }
 
     // Auto-receive: the other application rewrites Bridge_ObjectList.txt on every Bridge send. Check once a second.

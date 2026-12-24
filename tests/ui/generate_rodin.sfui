@@ -11,7 +11,7 @@ expect_text Rodin 2.5 Fast (Hyper3D) - cheaper
 click "Rodin 2.5 (Hyper3D)"
 wait 0.2
 expect_text Rodin 2.5 (Hyper3D)
-expect_no_text Tencent Hunyuan Community License
+expect_no_text Hunyuan3D licence: not for use
 shot generate-rodin-image
 
 click "Generate 3D/From text"
@@ -23,5 +23,5 @@ click "Generate 3D/Model"
 click "TRELLIS.2 (Microsoft) - detailed, open model"
 wait 0.2
 expect_text From text, Hunyuan3D 3.1 Rapid runs
-expect_text Tencent Hunyuan Community License
+expect_text Hunyuan3D licence: not for use in the EU, UK or South Korea.
 shot generate-fal-text-hunyuan

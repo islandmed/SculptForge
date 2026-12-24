@@ -15,7 +15,7 @@ namespace sf {
 ModifierSlot App::heldSlot() const {
     const SDL_Keymod k = keyMods(); // the keyboard (not a pen button set to Smooth, nor the stroke popup's latches)
     return heldModifierSlot(uiPrefs_.modifierBrushes, (k & SDL_KMOD_SHIFT) != 0, (k & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0,
-                            (k & SDL_KMOD_ALT) != 0, paintMode_ || guidesMode_);
+                            (k & SDL_KMOD_ALT) != 0, paintMode_ || guidesMode_ || faceGroupMode_);
 }
 
 void App::setModifierBrush(ModifierSlot slot, int type) {

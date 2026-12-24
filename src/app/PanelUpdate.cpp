@@ -8,6 +8,7 @@
 #include "app/I18n.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
+#include "app/UserData.h"
 #include "ai/Http.h"
 #include "ai/Process.h"
 #include "core/Keychain.h"
@@ -29,7 +30,9 @@
 #endif
 #if defined(__linux__)
 #include <csignal> // kill (endOldAppImage)
-#include <unistd.h>
+#endif
+#if !defined(_WIN32)
+#include <unistd.h> // getppid
 #endif
 
 namespace sf {
@@ -97,7 +100,7 @@ bool releaseKey(uint8_t key[32]) { return update::parseHexKey(update::kUpdatePub
 // Whether this app carries a developer's team identifier (a Developer ID build). Today's Mac builds are ad-hoc signed:
 // false, and the banner's help never claims "the same developer" (cto 11-24: honest wording). Read once.
 bool runningAppHasTeam() {
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(SF_IOS)
     static const bool has = [] {
         std::string id, team;
         return update::runningCodeIdentity(id, team) && !team.empty();
@@ -126,7 +129,8 @@ int runTool(const std::vector<std::string>& argv) {
 }
 
 constexpr double kConfirmAfterSeconds = 5.0; // a new version that has run this long counts as started
-constexpr double kRestartWaitSeconds = 90.0; // how long the old version waits for the new one to say so
+using update::kRestartWaitSeconds;
+constexpr double kRestartNoteSlackSeconds = 10.0; // a note older than the old version's wait plus this is a leftover
 
 // The release files over HTTPS, every hop checked (core/SelfUpdate.h); a member build's token goes only to the
 // member API URLs, never to the asset host a redirect points at.
@@ -159,7 +163,6 @@ const update::Install& App::updateInstall() {
         } else if (std::string(kind) == "pacman") {
             t.kind = update::InstallKind::PackageManager;
             t.manager = "pacman";
-            t.command = "yay -Syu sculptforge";
         } else if (std::string(kind) == "macapp") {
             t.kind = update::InstallKind::MacApp;
             t.target = "/Applications/SculptForge.app";
@@ -177,6 +180,21 @@ bool App::selfUpdateOffered(const UpdateInfo& u) {
     // A Mac bundle only while the feed says so (UpdateInfo::macSelfUpdate; missing = no): the hold the site lane lifts.
     const bool held = updateInstall().kind == update::InstallKind::MacApp && !u.macSelfUpdate;
     return keyed && !held && update::selfUpdates(updateInstall().kind) && update::safeVersion(u.version);
+}
+
+// The new version's start while the old one still holds the one-copy lock (it closes once this one confirms it is up):
+// handing over would end this start at once with exit 0, which the old version reads as a failed start (core/SelfUpdate.h).
+bool App::isUpdateRestartLaunch() {
+    const std::string dir = userDataDir();
+    if (dir.empty()) return false;
+    // The old version started this one, so it is the parent (the note carries its pid; a note from 0.15.7 or older has none).
+    int parent = 0, grandparent = 0;
+#if !defined(_WIN32) // (Windows: a helper starts the new version after the old one has ended, the lock is free by then)
+    parent = int(getppid());
+    grandparent = update::parentProcessId(parent); // (AppImage extract-and-run: the runtime sits between the old copy and this one)
+#endif
+    return update::launchWithLockHeld(dir + "update_pending.json", appFullVersion(), kRestartWaitSeconds + kRestartNoteSlackSeconds,
+                                      parent, grandparent) == update::HeldLock::StartAndWaitLock;
 }
 
 void App::initSelfUpdate() {
@@ -301,8 +319,8 @@ void App::startSelfUpdate(const UpdateInfo& u) {
     const std::shared_ptr<MemberAuth> auth = u.member ? memberAuth_ : nullptr;
     std::array<uint8_t, 32> k;
     std::copy(key, key + 32, k.begin());
-    // Detached like the update check: quitting never waits for it (the job is shared, so it outlives the app).
-    std::thread([d, install, version, k, files, auth] {
+    // On a network worker, like the update check: quitting cancels the download and waits for it (2 s at most).
+    const bool started = httpWorkers_.start([d, install, version, k, files, auth] {
         std::string token;
         if (auth) {
             bool signedOut = false;
@@ -313,7 +331,8 @@ void App::startSelfUpdate(const UpdateInfo& u) {
             }
         }
         update::downloadUpdate(version, install, k.data(), releaseFetcher(token), *d, files);
-    }).detach();
+    });
+    if (!started) d->error = "cancelled", d->done = true;
 }
 
 bool App::installSelfUpdate(bool relaunch, std::string& error) {
@@ -334,7 +353,7 @@ bool App::installSelfUpdate(bool relaunch, std::string& error) {
             if (!update::installAppImage(install, *selfUpdate_, selfUpdateVersion_, appFullVersion(), updateNotePath(), error))
                 return false;
         } else {
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(SF_IOS)
             update::MacTools tools;
             tools.run = runTool;
             tools.signature = update::macBundleSignature;
@@ -467,12 +486,12 @@ bool App::drawSelfUpdate(const UpdateInfo& u, bool& close) {
             ImGui::TextDisabled("%s", tr("It installs when you quit."));
             if (ImGui::Button(tr("Restart now##update.restart"))) restartIntoUpdate();
             ImGui::SameLine();
-            if (ImGui::Button(tr("Hide##update.hide"))) close = true;
+            if (ui::DismissButton(tr("Hide##update.hide"))) close = true;
             return true;
         }
         if (accentButton(tr("Restart now##update.restart"))) restartIntoUpdate();
         ImGui::SameLine();
-        if (ImGui::Button(tr("Later##update.later"))) installAtQuit_ = true;
+        if (ui::DismissButton(tr("Later##update.later"))) installAtQuit_ = true;
         ui::HelpText("Later", nullptr, "Install it when you quit SculptForge; the next start is the new version.",
                      "Update banner");
         return true;
@@ -629,7 +648,7 @@ void App::startMemberSignIn(std::function<void(bool member)> onDone) {
         return;
     }
     const std::shared_ptr<MemberAuth> auth = memberAuth_;
-    std::thread([job, auth] {
+    const bool started = httpWorkers_.start([job, auth] {
         struct Done {
             MemberSignIn& j;
             ~Done() { j.done = true; }
@@ -643,12 +662,12 @@ void App::startMemberSignIn(std::function<void(bool member)> onDone) {
             const ai::HttpResponse r = memberGet(url, token, cap);
             return member::Reply{r.status, r.body, r.error};
         };
-        io.wait = [&job](int ms) { // (cancel is noticed within 100 ms)
+        io.wait = [&job](int ms) { // (cancel, or quitting, is noticed within 100 ms)
             for (int i = 0; i < ms / 100; ++i) {
-                if (job->cancel) return false;
+                if (job->cancel || ai::httpAborted()) return false;
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
             }
-            return !job->cancel;
+            return !job->cancel && !ai::httpAborted();
         };
         io.now = unixNow;
         io.showCode = [&job](const member::DeviceCode& code) {
@@ -662,7 +681,8 @@ void App::startMemberSignIn(std::function<void(bool member)> onDone) {
         std::lock_guard<std::mutex> lock(auth->mutex);
         auth->tokens = job->outcome.tokens;
         auth->loaded = true;
-    }).detach();
+    });
+    if (!started) job->outcome.result = member::SignInResult::Cancelled, job->done = true;
 }
 
 void App::finishMemberSignInForTest(member::SignInResult result) {
@@ -672,6 +692,13 @@ void App::finishMemberSignInForTest(member::SignInResult result) {
     memberSignIn_->outcome.error = "no network in UI tests";
     memberSignIn_->saved = result == member::SignInResult::Member;
     memberSignIn_->done = true;
+}
+
+// Ends a sign-in in progress without its answer (a member key was pasted meanwhile: nothing left to ask GitHub).
+void App::dropMemberSignIn() {
+    memberSignInDone_ = nullptr;
+    if (memberSignIn_) memberSignIn_->cancel = true;
+    memberSignIn_.reset();
 }
 
 void App::memberSignOut() {
@@ -688,7 +715,7 @@ void App::memberSignOut() {
         auth->tokens = {};
         auth->loaded = true; // (nothing more to read)
     }
-    if (options_.uiTest.empty()) std::thread([] { keychain::erase(member::kKeychainAccount); }).detach();
+    if (options_.uiTest.empty()) httpWorkers_.start([] { keychain::erase(member::kKeychainAccount); }); // (joined at quit too)
 }
 
 // A sign-in in progress: the code to enter on GitHub, Copy, the page, Cancel (Preferences > Updates and the

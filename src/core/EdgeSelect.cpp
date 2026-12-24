@@ -287,6 +287,52 @@ std::vector<uint32_t> edgeSelectedVertices(const EdgeSelection& sel) {
     return out;
 }
 
+std::vector<EdgeChain> edgeChains(const EdgeTopology& topo, const std::vector<uint8_t>& selected) {
+    const size_t edges = std::min(selected.size(), topo.edgeCount());
+    const size_t verts = topo.vertexOffsets.empty() ? 0 : topo.vertexOffsets.size() - 1;
+    auto picked = [&](uint32_t e) { return e < edges && selected[e]; };
+    auto degree = [&](uint32_t v) {
+        int n = 0;
+        for (uint32_t i = topo.vertexOffsets[v]; i < topo.vertexOffsets[v + 1]; ++i) n += picked(topo.vertexEdges[i]);
+        return n;
+    };
+    std::vector<uint8_t> used(edges, 0);
+    // The selected edge at v not walked yet (kNoEdge: none).
+    auto nextEdge = [&](uint32_t v) {
+        for (uint32_t i = topo.vertexOffsets[v]; i < topo.vertexOffsets[v + 1]; ++i)
+            if (const uint32_t e = topo.vertexEdges[i]; picked(e) && !used[e]) return e;
+        return kNoEdge;
+    };
+    // From v along edge e, on through vertices with exactly two selected edges.
+    auto walk = [&](uint32_t v, uint32_t e) {
+        EdgeChain c;
+        c.vertices.push_back(v);
+        while (e != kNoEdge) {
+            used[e] = 1;
+            v = otherEnd(topo, e, v);
+            if (v == c.vertices.front()) { // back where it started: a loop
+                c.closed = true;
+                break;
+            }
+            c.vertices.push_back(v);
+            e = degree(v) == 2 ? nextEdge(v) : kNoEdge;
+        }
+        return c;
+    };
+    std::vector<EdgeChain> out;
+    // Open chains first, from their ends and branch points; what is left is closed loops.
+    for (uint32_t v = 0; v < verts; ++v) {
+        if (degree(v) == 2) continue;
+        for (uint32_t e = nextEdge(v); e != kNoEdge; e = nextEdge(v)) out.push_back(walk(v, e));
+    }
+    for (uint32_t e = 0; e < edges; ++e)
+        if (picked(e) && !used[e]) out.push_back(walk(topo.ends[e].x, e));
+    std::stable_sort(out.begin(), out.end(), [](const EdgeChain& a, const EdgeChain& b) {
+        return a.vertices.size() + a.closed > b.vertices.size() + b.closed;
+    });
+    return out;
+}
+
 std::string edgeSelectionText(const EdgeSelection& sel) {
     const size_t total = sel.topo ? sel.topo->edgeCount() : 0;
     return count(sel.count, "edge") + " selected of " + std::to_string(total);

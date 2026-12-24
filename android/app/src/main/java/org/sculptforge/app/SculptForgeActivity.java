@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.sculptforge.app;
 
+import android.os.Build;
+import android.os.Bundle;
+import android.view.WindowInsets;
+
 import org.libsdl.app.SDLActivity;
 
 import java.io.ByteArrayOutputStream;
@@ -15,6 +19,35 @@ public class SculptForgeActivity extends SDLActivity {
     @Override
     protected String[] getLibraries() {
         return new String[] {"SDL3", "main"};
+    }
+
+    // The on-screen keyboard's height in the window's pixels, 0 while it is hidden (src/app/SoftKeyboard.cpp reads it so a
+    // screen can keep its text field above it).
+    private static volatile int keyboardHeight = 0;
+
+    public static int keyboardHeight() {
+        return keyboardHeight;
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        keyboardHeight = 0;
+        if (Build.VERSION.SDK_INT < 30) return; // (older: only Android's own panning keeps the field in view)
+        // On the window's root view: SDL takes its surface's insets listener back at every resume.
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((v, insets) -> {
+            keyboardHeight = insets.isVisible(WindowInsets.Type.ime()) ? insets.getInsets(WindowInsets.Type.ime()).bottom : 0;
+            return v.onApplyWindowInsets(insets);
+        });
+    }
+
+    // Closed from inside the app: main() has returned and saved everything. SDL leaves the process alive and ends the next start in it
+    // with System.exit(0), whose cleanup can hang under our worker threads (a black window). So the process goes with the activity.
+    // (Closed by Android while main() runs: App::endBySystem saves and ends the process itself.)
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (mSDLMainFinished) android.os.Process.killProcess(android.os.Process.myPid());
     }
 
     // The update check's one request (src/app/AndroidHttp.cpp calls it): an https GET of the website's latest.json

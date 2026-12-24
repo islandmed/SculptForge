@@ -29,7 +29,12 @@ interface and keep your changes. The pictures show the default look and layout.
 | Bottom shelf | Below the canvas | Your quick brushes |
 
 Press <kbd>Tab</kbd> to hide the shelves and trays for a bigger canvas, and again to bring them back. The
-menu bar stays, so every function is still one click away.
+menu bar stays, so every function is still one click away. With the cursor over a shelf, <kbd>Tab</kbd> hides
+only that shelf (the trays and the other shelves stay); do the same over a second or third one to close any
+combination. A small bright tab with a dark outline appears just inside the canvas edge where each hidden shelf was: click or tap it (or press
+<kbd>Tab</kbd> over it) to bring back just that shelf, no keyboard needed. <kbd>Tab</kbd> over the canvas brings back
+what you hid, or hides everything. **Edit > Preferences > Saving & Layouts** has a **Shelves** checkbox for each shelf too.
+Which shelves are hidden is saved with your layout.
 
 The **Classic layout** has a title strip and a bar of 16 alphabetical palettes instead of the menu bar, and
 a two-row top shelf; the rest is the same. See [The title strip](#the-title-strip-classic-layout) and
@@ -78,6 +83,13 @@ Switching the layout swaps the shelves for that layout's standard ones; the tray
   the 3D view).
 - **Blueprint**: deep blue with cyan and white line work.
 
+**Custom colours** (below the looks): tick it for an accent, a panel and a text colour of your own, in any look and
+either layout. Click a swatch to pick; the shelves, buttons, borders and hovers are worked out from the panel and
+the text, and deletes and errors keep their red. If the text on the panel is below WCAG AA (4.5:1), or the accent
+is below 3:1 (it marks the current tool and the focus), a warning says so; it changes nothing, the choice is yours.
+**Reset colours** goes back to Neutral's three. The colours are saved with your preferences and kept while the
+option is off. The `ui_look` command takes `custom`, `accent`, `panel` and `text` (`#rrggbb`; quote it in a script, where `5e81ac` alone reads as a number).
+
 **Outlines** (Forge Terminal, Phosphor and Blueprint) sets the panels' borders: **Subtle** (the default: faint
 borders, and nothing lights up under the pointer), **Off** (no borders; the gaps alone separate the panels) or
 **On** (clear borders, the panel under the pointer a faint step lighter). **Outline opacity** (0-100%, default
@@ -90,10 +102,10 @@ panels: tips and help in blue, the welcome and the quick tour in teal, What's Ne
 SculptForge orange, warnings in amber and deletes in red. The title and the icon say the same thing, so the colour is
 never the only cue. **Plain** draws pop-ups in the panels' own colours, as before. Nothing moves either way.
 
-**The first start** shows three looks to pick from in the welcome: **Neutral**, **Forge Terminal** (Tokyo Night)
+**Getting started** (the welcome, no longer shown by itself at the first start) shows three looks to pick from: **Neutral**, **Forge Terminal** (Tokyo Night)
 and **Classic layout** (Classic with the palette bar). **Coming from** sets the keys and the layout together:
 Classic sculpting keys (the keys and the Classic layout), Blender, Maya or New to sculpting (their keys, the SculptForge layout).
-Help > Welcome shows it again.
+Help > Getting started shows it again.
 
 Choosing Forge Terminal, Phosphor or Blueprint also switches to the SculptForge layout; you can pick the
 Classic layout again right after. The look and layout are remembered for the next start on their own, like every
@@ -126,11 +138,12 @@ setting is then locked. See [Studios](studios.md#environment-variables).
 
 Your sculpt never does. An AI feature sends only the request below, only when you press its button. The first time a
 service on someone else's computer would receive anything, the panel says what is sent, to which address and who pays,
-and nothing goes until you press **Allow** (asked once per service).
+and nothing goes until you press **Allow and generate** (**Allow and create** in the AI Brush), asked once per service.
 
 **Use local instead** switches to a model on this computer when one is running (Ollama or LM Studio for brushes,
 ComfyUI for 3D); otherwise **Set up local** shows how. **Edit > Preferences > AI > Online AI services** lists each
-service as **Allowed** or **Asks first**, with **Revoke**. Models on this computer (`localhost`, `127.0.0.1`) never
+service as **Allowed** or **Asks first**, with **Revoke** or **Allow**. An AI tool's **Allow this AI step?** dialog
+shows the same host and who pays, and allowing the step allows the service too. Models on this computer (`localhost`, `127.0.0.1`) never
 ask.
 
 | You use | Sent | To | Who pays |
@@ -215,15 +228,15 @@ turn on **Edit > Preferences > Interface > Palettes strictly A-Z (strict order)*
 | **Color** | Paint | The Paint brush, RGB while sculpting, the paint colour and swatches, Fill, Fill masked, Cavity, Clear, Line Gradient, Show vertex paint |
 | **Draw** | Sculpt > Draw & Tablet | Size, Intensity, Colour intensity, Falloff, Sculpt/Paint, Add/Sub, Rgb, Front, and the tablet options (Pressure > strength, Pressure > size) with a pen readout |
 | **Generate** | Mesh > Generate 3D (Mesh > From Image while Edit > Preferences > AI is off) | Generate 3D (image or text to 3D), Relief, Inflate and Stamp from an image, and the AI brush provider settings; with AI off only Relief, Inflate and Stamp |
-| **Material** | Render > Materials | The Lit Sphere materials (Soft Clay, the default, first), your own (**Load Lit Sphere...**) and Studio, Base colour, Smooth / Flat shading for the scene and the active Part |
+| **Material** | Render > Materials | The Lit Sphere materials (Soft Clay, the default, first), your own (**Load Lit Sphere...**) and Studio, for the scene or the active Part alone (**Scene | This Part**), Base colour, Smooth / Flat shading for the scene and the active Part |
 | **Preferences** | Edit > Preferences | Config, Interface, Input, Hotkeys, Display, Library, Tablet, Performance, Updates and Autosave sub-palettes (see [Customizing the interface](#customizing-the-interface)) |
-| **Render** | View | Wireframe, Show Mesh, Show Vertex Paint, Show Mask, Show Face Groups, Floor grid, Floor grid at Y=0, Show Splats, Background, Frame, Fullscreen |
+| **Render** | View | Wireframe, Show Mesh, Show Vertex Paint, Show Mask, Show Face Groups, Floor grid, Floor grid at Y=0, Show symmetry line, Show Splats, Background, Frame, Fullscreen |
 | **Script** | File > Script | Console, Run script file, Copy session as script, Clear console |
 | **Splats** | Render > Gaussian Splats | Gaussian splat tools: show, flip, turn, fit, clean floaters, Make sculptable, sculpt to splats, save, clear |
 | **Stroke** | Sculpt > Stroke | The stroke types (Dots, Drag Stamp, Spray, Lazy Stroke) and their settings |
-| **Tool** | Mesh > Parts & Geometry, and the right tray | The active Part with Open, Save and Import, and its sub-palettes in the order you work: Parts, Forge Spheres, Tube, Geometry, Remesh, Reshape, Cut, Layers, Facial Shapes, Masking, Face Groups, Visibility, Selection Sets, Paint Layers, Texture Image, Bake, Export and Viewport Look |
+| **Tool** | Mesh > Parts & Geometry, and the right tray | The active Part with Open, Save, Import and Export (a list of the export formats), and its sub-palettes in the order you work: Parts, Forge Spheres, Tube, Geometry, Remesh, Reshape, Cut, Layers, Facial Shapes, Masking, Face Groups, Visibility, Selection Sets, Paint Layers, Texture Image, Bake, Export and Viewport Look |
 | **Transform** | Sculpt > Symmetry & Gizmo | Draw, Move, Scale and Rotate (the [Gizmo](gizmo.md) with its pivot, axes, options and numeric entry), Symmetry X, Y and Z, Frame, Solo, Wire |
-| **Help** | Help | Controls, User Guide, What's New, Command palette, Website & documentation, Report a problem, Support SculptForge..., About SculptForge |
+| **Help** | Help | Controls, User Guide, What's New, Command palette, Website & documentation, Report a problem, Support SculptForge..., About SculptForge (licences, the credits, and SourceForge's Rising Star badge, which opens SculptForge's page there) |
 
 ### Sub-palettes
 
@@ -242,13 +255,19 @@ right tray is open by default and holds the **Tool** palette; the left tray star
 - **Put a palette in a tray**: open it from its menu (or the palette bar) and click the tray icon at the left of its header.
   It goes into the right tray; **Shift**+click the icon to put it in the left tray. You can also drag the icon
   onto a tray.
-- **Take it out again**: click the tray icon in its header inside the tray. The palette returns to its menu.
+- **Take it out again**: click the tray icon in its header inside the tray. The palette returns to its menu, and a note at the
+  bottom of the 3D view ("Material left the tray") has an **Undo** button that puts it back where it was; it goes away by
+  itself after a few seconds.
 - **Collapse it in place**: click its title (or the arrow at the right of the header).
 - **Find it**: a palette that is in a tray shows a tray icon beside its name in its menu (in the palette bar of
   the Classic layout, its name in the accent colour). Clicking the name
   scrolls the tray to the palette and flashes its header.
 - **Open or close a tray**: click its divider, the thin strip with a grip between the tray and the shelves.
-  **Drag** the divider to make the tray wider or narrower (240 to 480 pixels).
+  **Drag** the divider (five dots) to make the tray wider or narrower: it keeps the width you let go at (between Compact, 240 pixels, and Full, 480 pixels),
+  also after a restart, and a tray dragged narrower than Compact folds away. The divider follows the tray's side, in the
+  left-handed layout too. On a phone or a tablet held upright the tray is a
+  sheet along the bottom: drag the dots above it up or down for Compact or Full height, or down to fold it. The tray's
+  line on the edge of the model (the lower half, see Edges below) does the same as its divider.
 
 ![The Stroke palette kept in the right tray, under the Tool panel](images/palette-tray.jpg)
 
@@ -260,6 +279,43 @@ When you open a Gaussian splat capture, **Render > Gaussian Splats** moves into 
 > **Note:** on a window narrower than 1280 pixels (at 100% UI scale) the right tray folds away and palettes
 > open as drop-downs only. The left-shelf tiles get smaller and the bottom shelf scrolls sideways with the
 > mouse wheel.
+
+## Benches
+
+A **Bench** is a layout for one stage of your work: its own trays, shelves and Tool sections. The **Bench tabs** under the
+menu bar switch between them with one click (or **Ctrl+1** to **Ctrl+5**). Your model, brush, mask, selection, camera and
+Undo history never change when you switch; only the panels around the 3D view do.
+
+| Bench | What its trays and shelves hold |
+|---|---|
+| **Sculpt** | The standard layout. A new install shows a short Tool list (Parts, Layers, Geometry, Remesh, Masking, Visibility, Reshape) |
+| **Paint** | Color and the paint sections (Paint Layers, Texture Image, Bake); turns Paint mode on |
+| **Pose** | Masking, Stored Masks, Reshape, Morph, Selection Sets and Transform, with Move brushes on the shelf |
+| **Topology** | Remesh, Geometry, Polygon, Face Groups, Cut and Tube |
+| **Render** | Material, Render, Viewport Look, Bake and Export; no brush shelf |
+
+Nothing is ever removed: every Tool section stays in the **Mesh** menu and in search (**F3**). A shortened Tool palette ends
+with a **More sections** row that shows every section on this Bench.
+
+- **Change a Bench**: work as usual. Whatever you change while on a Bench (a palette dragged into a tray, a shelf button,
+  an open section) belongs to that Bench and is saved with it.
+- **Leave a section out**: right-click a Tool section's header in a tray and pick **Hide on this Bench**. **Show all
+  sections** in the same menu brings every one back.
+- **Your own Bench**: the **+** at the end of the tabs makes a copy of the Bench you are on (**New Bench from this one**) or
+  one whose trays show every tool (**New Bench with every tool**).
+- **Rename, duplicate, reset or share**: click the active tab again (or right-click any tab). **Reset this Bench** puts it
+  back as it came, and **Undo last reset** brings back the one you had. **Save Bench as file...** writes a `.sfbench` file
+  that someone else opens with **+ > Open Bench file...**.
+- **Hide the tabs**: pick **Hide the Bench tabs** in a tab's menu; **View > Bench tabs** shows them again. Ctrl+number
+  still switches.
+
+> **Classic layout:** (palette bar under the title strip, no View menu) the **Render** palette holds the same controls under
+> **Benches**: one button per Bench, **Bench tabs**, **New Bench**, **Reset this Bench** and **Save Bench as file...**.
+> While the tabs are hidden, a switch shows **Bench: Sculpt** (or the Bench you picked) in the title strip; click it for the
+> list of Benches and **Bench tabs**. **F3**, then "Bench", finds every one of them, and **Ctrl+1** to **Ctrl+5**
+> switch from anywhere. With the tabs on they sit under the palette bar, as in the SculptForge layout.
+
+On a phone, or a window shorter or narrower than the tabs need, a single Bench button in the menu bar opens the same list.
 
 ## My Panel
 
@@ -276,16 +332,26 @@ works like any other palette: put it in a tray, or open it in a window of its ow
   change in My Panel is a change everywhere. While <kbd>Alt</kbd> is held a slider is picked up, not changed. A control
   its palette shows only sometimes (the Levels line of a Part without levels) shows as its dim name until it is back.
 - **On a tablet**: long-press a button, a control or a section's title (finger or pen held still for half a second), lift, and
-  choose **Add to My Panel**. It goes to the end of the panel. With a mouse, right-click the control for the same menu.
+  choose **Add to My Panel**. It goes to the end of the panel. A slider is the exception, and so are the light ball and the colour field: a finger on one is always dragging it, so it does not
+  take a long press. With a mouse, right-click the control for the same menu.
 - **Reorder**: hold <kbd>Alt</kbd> and drag an entry to a new place in My Panel.
 - **Take one out**: drag it out of My Panel (still holding <kbd>Alt</kbd>) and let go anywhere else, or right-click it
-  and choose **Remove from My Panel**.
+  and choose **Remove** *name* **from My Panel** (it names the item, such as *Remove Create cube from My Panel*).
 - **Fold a section** in My Panel by clicking its title. This does not change the same section in its own palette.
 - **Open it where you are working**: press <kbd>F4</kbd> (change the key in **Edit > Preferences > Hotkeys**, the action is
-  **My Panel**). My Panel appears at the cursor; press the key again or <kbd>Esc</kbd> to close it.
+  **My Panel**). My Panel appears at the cursor in a window you can resize by its edges (the size is kept); press the key
+  again or <kbd>Esc</kbd> to close it. With My Panel in a window of its own, the key brings that window up.
+- **Settings** (the **Settings** button at the bottom of My Panel):
+  - **Layout**: **Stacked** (the default) fills each line with buttons, one after the other. **Free grid** puts every button in
+    a cell of a grid: hold <kbd>Alt</kbd> and drop one on any cell, empty cells and rows stay empty, and a section or a control
+    takes a row of its own. **Button width** (Narrow, Medium, Wide) sets the cell size, and **Close gaps** moves the rows up
+    so no row is empty. Going back to **Stacked** keeps the order the grid had.
+  - **The key opens it as**: **A window** (the default) or **A popup**. A popup appears at the cursor like the Quick Menu (Space):
+    hold the key and let go to close it, or tap the key and it stays until you press a button in it, click outside it or press
+    <kbd>Esc</kbd>.
 
 However My Panel is open (its key, the Edit menu, a tray, or a window of its own), hold <kbd>Alt</kbd> and drag an
-entry onto it. In a window of its own the entry lands at the end of the panel; drag within that window to reorder.
+entry onto it. In a window of its own the entry lands where you let go of it; drag within that window to reorder.
 What is in My Panel is saved with your layout (**Edit > Preferences > Saving & Layouts**), and **Reset panels and shelves** empties it (**Undo last reset** brings it back).
 
 ## The shelves
@@ -295,8 +361,8 @@ held to see what it does. **Any control from any palette can go on a shelf**: ho
 slider, choice, readout or button (**Backface culling**, the brush **Size**, **Orbit around the pointer** from
 Edit > Preferences > Input, **Subdivide**) onto the shelf you want; an orange line shows where it lands. It stays the
 palette's own control, live. On a tablet, with no keyboard: **long-press** a control (hold a finger or the pen still on it for half a
-second; a ring shows it took), lift, and pick **Add to the top shelf** (or left, right, bottom) from the small menu; with a mouse,
-right-click the control. Right-click an item on a shelf for **Remove from shelf**; see [Customizing the
+second; a ring shows it took), lift, and pick **Add to the top shelf** (or left, right, bottom) from the small menu (not a slider: a
+touch on one is always a drag); with a mouse, right-click the control. Right-click an item on a shelf for **Remove from shelf**; see [Customizing the
 interface](#customizing-the-interface) to move items around.
 
 ### Top shelf
@@ -323,6 +389,10 @@ Size and Intensity are sliders with the label inside: drag along them, or double
 <kbd>Ctrl</kbd>+click; a pen's double-tap too) to type a value. This works on every slider and drag number in the
 panels, the top bar and Brush Lab: <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels, <kbd>Tab</kbd> goes on to the next
 field, and a number past the slider's ends is moved to the end.
+
+To put a slider or drag number back to its default, right-click it and choose **Reset to default**. The menu shows on
+every control that has one standard value (Size, Intensity, Falloff, the preferences and most panel settings), in both
+layouts; a control with no single default, such as one that reads a Part's own setting, has no menu.
 
 ### Left shelf
 
@@ -445,8 +515,11 @@ Menu](sculpting.md#the-quick-menu)).
 ## The Library
 
 The Library is a strip of thumbnails across the top of the canvas for browsing everything you can load. Press
-<kbd>,</kbd> (comma) or click **Library** on the top shelf to show or hide it. It opens on its own at
-start-up (see [Preferences](#interface-preferences)).
+<kbd>,</kbd> (comma) or click **Library** on the top shelf to show or hide it. Its edge toward the model is a
+thin line: click it to close the Library, drag it to make the strip taller or shorter (it settles on one to four rows of
+thumbnails). Closed, the Library leaves the same line on its edge of the model: click it, or drag it out, to open it.
+<kbd>Esc</kbd> and the **x** at the right end of its header close it too. In the 2027 layout the Tool Shelf on the left starts
+below the open Library, so none of its tools hide under it. It opens on its own at start-up (see [Preferences](#interface-preferences)).
 
 ![The Library on the Tool tab](images/library.jpg)
 
@@ -500,8 +573,10 @@ Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> instead to see the **scripting reference** f
 the command's usage line and each parameter with its type and description. This is the same information the
 console, `sculptforge-cli` and AI agents use.
 
-Without <kbd>Ctrl</kbd>, icon-only buttons and labels that don't fit show their name after a short delay
-(**Edit > Preferences > Interface > Tooltip delay**). Turn Ctrl-hover help off with **Edit > Preferences > Interface > Ctrl+hover
+Without <kbd>Ctrl</kbd>, a button or slider that has a key shows its name and the key after a short delay, like
+**Size (S)** (**Edit > Preferences > Interface > Tooltip delay**). It is your own key: rebind it in **Hotkeys** or
+switch the input style and the tooltip follows; a control with no key shows no parentheses. Icon-only buttons and labels
+that don't fit show their name the same way. Turn Ctrl-hover help off with **Edit > Preferences > Interface > Ctrl+hover
 help**, and make the box more or less see-through with **Help box opacity**.
 
 ### The Controls sheet
@@ -529,6 +604,20 @@ the left (the open chapter lists its sections), the chapter on the right, and li
   website.
 
 The guide is built into SculptForge, so it works offline and always matches your version.
+
+## Search help
+
+Lost? Right-click the model and type in the **Search help** box at the top of the menu, or open **Help > Search help**
+(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd>, <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> on a Mac). Say what you want in your own
+words, such as "make it smoother", "lost my model" or "export for 3D print", and the box lists up to eight answers:
+the control, where it lives in the menus, its key in the key style you use, and the guide section that explains it.
+**Show me** opens the panel and flashes the control; **Do it** runs a harmless one-step command (Undo, Frame model,
+Save) right there; **Open guide** jumps to the exact section. Arrow keys and <kbd>Enter</kbd> work too, **Back to menu**
+brings the normal menu back, and nothing is sent anywhere: the search uses only what is installed with SculptForge, in
+the language of the interface (English words find things as well). The same search is the console command
+`help_search query=...`.
+
+Shortcuts written with a punctuation key, like <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd>, match the character the key types on your keyboard layout (on a Russian layout that is the backslash key with Shift), and menus show the keys to press.
 
 ## The command palette
 
@@ -686,7 +775,8 @@ layout saves itself.
 | Setting | Default | What it does |
 |---|---|---|
 | **Look**, **Outlines**, **Pop-up colours** and **Layout** | Forge Terminal, Neutral, Subtle, By role, SculptForge | See [Looks and layouts](#looks-and-layouts) |
-| **Language** | English | The interface language: **English**, **Español**, Traditional Chinese, Simplified Chinese or **Japanese** (see below) |
+| **Language** | English | The interface language: **English**, **Español**, Traditional Chinese, Simplified Chinese, **Japanese**, **Italiano**, **Português (Brasil)**, **Français**, **Deutsch**, **Russian** or **Korean** (see below) |
+| **Fix triangle winding on import** | On | Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way; the status line says how many (**Turned 325,909 triangles to face outward**). Without it such a file shows holes where back faces are hidden. Off: the file's windings stay as they are. Nothing is merged or deleted either way |
 | **Show startup splash** | On | The SculptForge logo and version at every start, for half a second or more while SculptForge loads, then it fades into the main window. Turn it off for an instant start. Applies at the next start |
 | **Ctrl+hover help** | On | Ctrl-hover help boxes |
 | **Help box opacity** | 0.97 | How solid the help box is |
@@ -695,7 +785,7 @@ layout saves itself.
 | **One sub-palette open** | On | Opening a sub-palette closes the others in that palette |
 | **Auto collapse left tray** / **right tray** | On / Off | Collapse other palettes in the tray when one wouldn't fit |
 | **Palettes strictly A-Z (strict order)** | Off | Classic layout: strict alphabetical palette bar instead of File and Edit first, Help last |
-| **Show newer menu rows** | Off in Classic, on in SculptForge | File > Render with..., Edit > Preferences > Scripts, Edit > Preferences > Render bridge, Tool > Scatter, Tool > Cloth, Tool > Parts > Primitive, Tool > Parts > Extract > Solidify and View > Floor grid at Y=0 (added after 0.13.0); a feature you have set up keeps its row either way |
+| **Show newer menu rows** | Off in Classic, on in SculptForge | File > Render with..., File > Active Part only, File > Export / Import Forge Notes, Edit > Preferences > Scripts, Edit > Preferences > Render bridge, Tool > Scatter, Tool > Cloth, Tool > Parts > Primitive, Tool > Parts > Extract > Solidify and View > Floor grid at Y=0 (added after 0.13.0); a feature you have set up keeps its row either way |
 | **Left-handed layout** | Off | Mirrors the shelves and trays: tools on the right, navigation on the left |
 | **UI scale** | Automatic | Size of text and controls, a slider from 70% to 300%, applied when you let it go; Automatic follows the monitor; remembered per monitor (see below) |
 | **Camera notch** | Automatic | Keeps the interface below a laptop's camera notch in fullscreen (see below) |
@@ -711,16 +801,32 @@ usage and the brush and tool names in English; **Simplified Chinese** (the fourt
 simplified characters with mainland terms, drawn with mainland glyph shapes. The fifth button, **Japanese**, is Japanese
 with the same rules: names of tools and brushes stay in English, polite form in tooltips and help, Japanese glyph shapes.
 It is a first translation and a native speaker's review is welcome (tell us in #testers on Discord or open an issue).
+**Italiano** (the sixth button) and **Português (Brasil)** (the seventh; any Portuguese computer starts in it) follow
+the same rules: names of tools and brushes stay in English, short imperative labels (*tu* in Italian, *você* in
+Portuguese), Library, Part and Face group in the words Italian and Brazilian artists use (Libreria, Parte, Gruppo di
+facce; Biblioteca, Peça, Grupo de faces). Both are machine translations, and a native speaker's review is welcome: to
+report a bad translation, tell us in #testers on Discord or open an issue on GitHub with the screen and the text.
+**Français** and **Deutsch** (the eighth and ninth buttons) follow the same rules: names of tools and brushes stay in
+English, the generic words are French or German (Pièce and Teil for Part, Groupe de faces and Flächengruppe for Face
+group, Bibliothèque and Bibliothek for Library), tooltips address you as *vous* in French and *du* in German. Both are
+a machine translation, checked with care, and a native speaker's review is welcome.
+To report a bad translation in any of them, say the language, the English text and the better wording in #testers on Discord, or open an
+issue on GitHub; the fix rides the next release.
+**Russian** (the tenth button) and **Korean** (the eleventh) are the same: machine translations, native review welcome,
+names of tools and brushes in English, and Part, Library and Face group in the words Russian and Korean artists use.
+Russian has no plural forms in the tables, so a count is worded without agreement. Korean is drawn with a small Hangul
+font subset. If a Russian or Korean label looks cut off, say the window width and the panel in your report (Russian words run long, so
+some labels are short forms).
 Anything not translated yet (most Ctrl-help descriptions, this guide) shows in English. Scripts and `sculptforge-cli`
 commands are the same in every language.
 
 **On the first start** SculptForge looks at the language your computer's interface is in (Windows display language,
-macOS preferred language, or `LC_ALL`, `LC_MESSAGES` and `LANG` on Linux). If it is one of the five above it starts in
+macOS preferred language, or `LC_ALL`, `LC_MESSAGES` and `LANG` on Linux). If it is one of the eleven above it starts in
 it, with a small note along the bottom, *SculptForge is in Español. Change*, in that language and in English;
 **Change** opens Edit > Preferences > Interface.
 
-Any other computer language (Portuguese, French...) starts in English, and the **Language** row at the top of the
-welcome shows the five names, each in its own script: one click switches the whole interface. **Help > Welcome** shows
+Any other computer language (French, German...) starts in English, and the **Language** row at the top of the
+welcome shows the eleven names, each in its own script: one click switches the whole interface. **Help > Getting started** shows
 the row again. Nothing is ever sent anywhere, and the choice is asked once.
 
 **UI scale** is a slider from **70%** to **300%** in steps of 5% (double-click it to type a value). The size applies
@@ -734,6 +840,13 @@ they stay easy to hit with a mouse or a pen. Saved automatically.
 Display > Scale**; macOS and Wayland: the display's scaling; X11: the desktop's font DPI). Drag the window to a monitor
 at another scale, or change the system setting, and the interface follows.
 
+**On Android** (a tablet or a phone) Automatic is the screen's own scale made half again as large, so buttons are easy to
+hit with a finger. On a big tablet (a 10 to 13 inch screen) it also looks at the size of the screen, so the interface is
+about 800 pixels tall in logical units whatever the screen's density: a 12-inch 2560 x 1600 tablet in landscape shows
+both trays and every panel, and held upright it shows one tray at a time, as a sheet along the bottom (on a phone too) that
+leaves the model more than half of the height; tap the handle strip above the sheet to close it. If it is still not the size you like, the
+welcome's **Interface size** row (**Smaller**, **Larger**, **Automatic**; **Help > Getting started** shows it again) and **Interface size...** in the **Edit** section of the **Edit** menu are one tap from the slider.
+
 A chosen size is remembered **per monitor**: set 80% on a 4K monitor and leave the laptop's own screen on Automatic,
 and each keeps its setting as the window moves between them (monitors are told apart by their name and pixel size, so
 two identical monitors share one setting). A monitor the window has never been on uses the last size you chose.
@@ -745,9 +858,10 @@ two identical monitors share one setting). A monitor the window has never been o
 | **Viewport cursor** | Crosshair | The pointer over the 3D view: a crosshair, or the arrow (#73). The crosshair stays while the view turns, pans or zooms. Panels, menus and popups always show the arrow |
 | **Cursor follows surface** | On | The brush ring lies on the model: a true circle at the brush's real size, in the plane of the surface (averaged over the brush, so bumps don't bend it), with a short line along the surface's direction. Symmetry and radial copies show as dots where their dabs land. Off: a flat ring on the screen |
 | **Hide ring while stroking** | Off | While a stroke runs, only the dot where the brush touches (and the symmetry dots) shows, not the ring |
+| **Show brush normal line** | On | The short line out of the ring's centre, along the direction of the surface. Off: the ring and the dot stay, the line goes. Also a button in the right-click Quick Menu |
 
 **Edit > Preferences > Hints**: **Show hints in the viewport** (on) and one box per hint (Strokes start off the model,
-Previewing an LOD, Face landmark steps). Each hint over the 3D view also has its own **Don't show again**; **Show
+How to turn, zoom and undo, Previewing an LOD, Face landmark steps, A Part off the symmetry plane). Each hint over the 3D view also has its own **Don't show again**; **Show
 all hints again** brings them all back. Saved automatically.
 
 **Scrolling panels with a pen**: on small screens a palette or tray that doesn't fit scrolls with the mouse wheel,
@@ -799,10 +913,22 @@ The choice saves itself for the next session, and each project keeps the backgro
   <kbd>F11</kbd> or the green button to go full screen again).
 - <kbd>Shift</kbd>+<kbd>F11</kbd> (or **View > Clean view**) goes fullscreen and hides everything but the 3D view: the
   menu bar, shelves, trays, floating windows and status bar. Sculpting, navigation, the right-click menu, pie menus and
-  a game controller's [bound buttons](shortcuts.md#controller-buttons) work as usual; a note says the key for a moment. Press the key again, <kbd>Esc</kbd> (when nothing else is using it) or
+  a game controller's [bound buttons](shortcuts.md#controller-buttons) work as usual; a note says the key for a moment. A job that runs in the background (Quad Remesh, Quick Remesh, Auto UV, a bake) shows its status line in a note at the top of the 3D view (Quad Remesh its percentage), then its result. Press the key again, <kbd>Esc</kbd> (when nothing else is using it) or
   <kbd>F11</kbd>, and the window and layout come back as they were. Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button to give it another key.
 - In the Classic layout, **Menus** in the title strip hides the palette bar; click it again to bring it back.
-- <kbd>Tab</kbd> hides the shelves and trays.
+- <kbd>Shift</kbd>+<kbd>Tab</kbd> (or **View > Hide all panels**) hides every shelf, tray and edge grabber at once and leaves the menu bar; a note says how to come back the first time. The same key, <kbd>Tab</kbd> or **View > Show all panels** brings them back exactly as they were, each shelf with its own folded state. It is never kept for the next start. Desktop only.
+- <kbd>Tab</kbd> hides the shelves and trays; over a shelf, only that shelf (any combination; a tab on the canvas edge brings each back).
+- **Edges**: every shelf, tray and the Library has a thin line on its edge toward the model, open or folded.
+  Click (or tap) the line to open or close that panel; drag it to resize the panel: a tray or the left shelf keeps the width you let go at, the bottom shelf and the Library settle
+  on their nearest size (dragged small enough, any of them folds). A shelf and the tray on the same side share that edge, split by a small gap: the
+  upper half is the shelf, the lower half the tray; a panel alone on its edge has all of it. On the top edge the left half is the top shelf and the right
+  half the Library (mirrored when left-handed). The line widens under the pointer; on a touch screen it is always drawn a
+  little wider and takes a finger anywhere near it, but a swipe in from the very edge of the screen stays the system's (Back,
+  Home). A new install on a phone starts with the side shelves folded (held sideways: all four), with a one-time note beside
+  the line; on a phone or a tablet held upright the side shelves open over the model instead of pushing it aside. Shelves and
+  trays ease open and shut over a fraction of a second (not with **Reduce motion** on).
+- **Menu size** (**Edit > Preferences > Interface**, or search for "menu size"; Automatic picks a size for the screen: compact
+  on a 720p or 768p screen, standard at 1080p, larger at 1440p and on a 4K screen at 100 % system scaling): Compact 85 %, Normal 100 %, Large 120 % or any size from 70 to 130 % (a phone up to 110 %) scales the shelves, tiles, text and spacing of the menus together, on top of the UI scale; Reset brings Normal back.
 - On MacBooks with a camera notch, SculptForge keeps the interface below the notch when it fills the screen
   and fills the band beside the notch with the shell colour. **Automatic** asks macOS for the safe area (on
   Linux it recognises a notched MacBook display); **Always reserve** always keeps a band free at the top,

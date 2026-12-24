@@ -5,10 +5,20 @@
 #   build.py raw <work> [name...]   mesh each piece's distance field (surface nets) -> <work>/raw/<id>.obj
 #   build.py script <work>          print the sculptforge-cli script that quad-remeshes them -> <work>/quad/<id>.obj
 #   build.py pack <work> <out.obj.z> one OBJ, an `o` object per piece in set order, centred, zlib-compressed
+# The set is $INSERT_SET: creature-bones (pieces.py, the default) or eyes, ears-and-fins, hard-surface-bits (kits.py).
+# A piece with quad target 0 keeps the mesher's quads (hard-surface bits: a remesh would round their edges).
 import os, sys, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import pieces, sdf
+import pieces, sdf, kits
+
+SET = os.environ.get("INSERT_SET", "creature-bones")
+if SET == "creature-bones": SET_TITLE, PIECES = "Creature bones", pieces.PIECES
+elif SET in kits.SETS: SET_TITLE, PIECES = kits.SETS[SET]
+else: sys.exit(f"unknown INSERT_SET {SET}")
+
+
+BAND = 1.0 if SET == "creature-bones" else 3.0  # the kits' flattened fields overshoot the distance by up to 5x
 
 
 def ident(name): return name.lower().replace(" ", "-")
@@ -16,19 +26,24 @@ def ident(name): return name.lower().replace(" ", "-")
 
 def raw(work, names):
     os.makedirs(os.path.join(work, "raw"), exist_ok=True)
-    for name, f, lo, hi, cell, mirror, _ in pieces.PIECES:
+    for name, f, lo, hi, cell, mirror, _ in PIECES:
         if names and name not in names: continue
-        v, q, open_edges = sdf.surface_nets(f, lo, hi, cell, os.path.join(work, "raw", ident(name) + ".obj"), name, mirror)
-        print(f"{name}: {v} vertices, {q} quads, {open_edges} open edges", flush=True)
-        if open_edges: sys.exit(f"{name}: the surface isn't closed")
+        path = os.path.join(work, "raw", ident(name) + ".obj")
+        for attempt in range(12):  # naive surface nets can leave a non-manifold edge: try the grid a little moved
+            v, q, open_edges = sdf.surface_nets(f, lo, hi, cell, path, name, mirror, band=BAND, shift=attempt * 0.173)
+            verts, faces = read_obj(path)
+            problem = "the surface isn't closed" if open_edges else check_closed_piece(len(verts), faces)
+            if not problem: break
+        print(f"{name}: {v} vertices, {q} quads, {open_edges} open edges" + (f", {attempt} grid shifts" if attempt else ""), flush=True)
+        if problem: sys.exit(f"{name}: {problem}")
 
 
 def script(work):
     lines = []
-    for name, _, _, _, _, mirror, target in pieces.PIECES:
+    for name, _, _, _, _, mirror, target in PIECES:
         i = ident(name)
         lines.append(f"open_obj path={work}/raw/{i}.obj")
-        lines.append(f"qremesh target={target} adaptive=0.3" + (" symmetry=x symmetry_center=0" if mirror else ""))
+        if target: lines.append(f"qremesh target={target} adaptive=0.3" + (" symmetry=x symmetry_center=0" if mirror else ""))
         lines.append(f"save_obj path={work}/quad/{i}.obj")
     print("\n".join(lines))
 
@@ -66,9 +81,9 @@ def check_closed_piece(nverts, faces):
 
 def pack(work, out):
     text, base, report = [], 0, []
-    text.append("# SculptForge \"Creature bones\" insert set: original procedural pieces by the SculptForge project\n"
+    text.append(f"# SculptForge \"{SET_TITLE}\" insert set: original procedural pieces by the SculptForge project\n"
                 "# (tools/creature-bones), GPL-3.0-or-later. Metres, +Y up, +Z forward.\n")
-    for name, _, _, _, _, mirror, _ in pieces.PIECES:
+    for name, _, _, _, _, mirror, _ in PIECES:
         verts, faces = read_obj(os.path.join(work, "quad", ident(name) + ".obj"))
         problem = check_closed_piece(len(verts), faces)
         if problem: sys.exit(f"{name}: {problem}")

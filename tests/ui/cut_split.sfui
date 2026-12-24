@@ -1,0 +1,33 @@
+# Cut Split: Ctrl+Shift+drag a line across the Part and the faces it crosses are cut along it; what lies on its left
+# becomes a new face group. Nothing is removed; one undo step.
+logical_width 1440
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+key x
+remember triangles full
+expect_value groups == 1
+
+click "Tool##palette.tool"
+click "Cut"
+click "Cut Line##cut.line"
+click "Split##cut.split"
+shot cut_split_panel
+
+hold ctrl+shift
+drag_path 0.5 0.8 0.5 0.2
+hold none
+wait 0.2
+expect_value can_undo == 1
+expect_value hidden == 0
+expect_value groups == 2
+expect_value triangles > $full
+click "Groups##view.facegroups"
+wait 0.2
+shot cut_split_line
+click "Groups##view.facegroups"
+key ctrl+z
+expect_value triangles == $full
+expect_value groups == 1
+
+click "Away##cut.away"
+expect_value triangles == $full

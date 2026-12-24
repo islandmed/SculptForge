@@ -28,6 +28,9 @@ public:
     // At least 3 points enclosing some area.
     bool valid() const { return valid_; }
     bool contains(glm::vec2 p) const;
+    // True when the convex polygon `pts` (n = 3..4 corners, either winding) touches the shape: a corner inside, an edge
+    // crossing, or the shape inside it. Bounding box and band early outs first, so a dense mesh costs a few compares a face.
+    bool touchesConvex(const glm::vec2* pts, int n) const;
 
 private:
     std::vector<glm::vec2> points_;
@@ -51,6 +54,13 @@ DragEllipse dragEllipse(glm::vec2 press, glm::vec2 cursor, bool fromCorner, bool
 // segments keep the rim within 0.03% of its radius.
 constexpr int kEllipseSegments = 128;
 std::vector<glm::vec2> ellipsePolygon(const DragEllipse& e, int segments = kEllipseSegments);
+
+// True when the convex polygon `pts` (n corners, either winding) touches the rectangle lo..hi (edges count).
+bool rectTouchesConvex(glm::vec2 lo, glm::vec2 hi, const glm::vec2* pts, int n);
+// Projects the world triangle a b c, first cut at the camera's near side (clip w > 0) so a face reaching behind the
+// camera still shows its visible part: writes 0 (wholly behind) to 4 NDC corners of a convex polygon, returns the count.
+int projectTriangleToNdc(const glm::mat4& viewProj, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c,
+                         glm::vec2 out[4]);
 
 // Projects a world point; false when it lies behind the camera.
 bool projectToNdc(const glm::mat4& viewProj, const glm::vec3& p, glm::vec2& ndc);

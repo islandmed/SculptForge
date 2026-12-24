@@ -1,0 +1,66 @@
+# Tab with the cursor over a shelf hides that shelf alone (the trays and the other shelves stay); Tab again, anywhere,
+# brings back what it hid; over the canvas Tab hides everything, as before. Both shell layouts; CMake also runs this at
+# 1440 and 2880.
+run new_sphere subdivisions=3
+
+run ui_look look=classic layout=classic
+expect "Clay##brush.clay"
+expect "##drawsize"
+expect "Parts/Append"
+
+# Over the top shelf: only it goes.
+hover "##drawsize"
+key tab
+expect_value shelves == 1
+expect_value shelves_hidden == 1
+expect_not "##drawsize"
+expect "Clay##brush.clay"
+expect "Parts/Append"
+shot top-shelf-hidden
+# Tab again, the cursor elsewhere: it comes back.
+hover_window 0.5 0.5
+key tab
+expect_value shelves_hidden == 0
+expect "##drawsize"
+
+# Over the bottom shelf: only it goes.
+hover "Clay##brush.clay"
+key tab
+expect_value shelves_hidden == 8
+expect_not "Clay##brush.clay"
+expect "##drawsize"
+expect "Parts/Append"
+shot bottom-shelf-hidden
+key tab
+expect_value shelves_hidden == 0
+expect "Clay##brush.clay"
+
+# Over the canvas: everything goes, and Tab brings it all back.
+hover_window 0.5 0.5
+key tab
+expect_value shelves == 0
+expect_value shelves_hidden == 0
+expect_not "Clay##brush.clay"
+expect_not "Parts/Append"
+key tab
+expect_value shelves == 1
+expect "Clay##brush.clay"
+expect "Parts/Append"
+
+# The SculptForge layout.
+run ui_look look=forge layout=sculptforge
+hover "Clay##brush.clay"
+key tab
+expect_value shelves == 1
+expect_value shelves_hidden == 8
+expect_not "Clay##brush.clay"
+shot sculptforge-bottom-shelf-hidden
+hover_window 0.5 0.5
+key tab
+expect_value shelves_hidden == 0
+expect "Clay##brush.clay"
+key tab
+expect_value shelves == 0
+key tab
+expect_value shelves == 1
+expect "Clay##brush.clay"

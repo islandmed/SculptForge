@@ -1,3 +1,17 @@
+# Testers: strokes on dense meshes, shorter dab queue (Windows or Linux, any PC; a modest laptop is best)
+Small brushes on a heavy mesh should now follow the pen more closely (measured: a quarter to a third less lag) and large brushes should feel as before. We want your hands on it, not our scripts.
+- A dense mesh of about 20-30 million triangles: a scan of your own, or the Stanford "Lucy" statue (graphics.stanford.edu/data/3Dscanrep, about 28M triangles; **File > Open** reads its .ply), or **Sphere** then **Add Level** (Ctrl+D) until the status bar shows 20M or more.
+- Clay at about 25 px: fast flicks, quick circles, slow careful lines, with mouse and pen (light to heavy pressure). Does the stroke stay close under the cursor? Is it one continuous line, never a row of separate dabs?
+- The same with a large brush (240 px or more): it should feel just as before.
+- Then close SculptForge, set the environment variable SF_TIER_STROKE_BACKLOG_MS=50 (the old setting; Windows: System > About > Advanced system settings > Environment Variables > New; Linux: start it from a terminal with `SF_TIER_STROKE_BACKLOG_MS=50 sculptforge`), start it again and repeat the small-brush strokes only. Which felt quicker and closer to the pen: without it (new) or with it (old)? Remove the variable afterwards.
+- Tell us your CPU, graphics card, RAM and operating system, and the mesh size.
+
+# Testers: Windows on ARM (Snapdragon), big meshes: does the driver crash?
+Needs a Windows 11 laptop with a Snapdragon (ARM) CPU; its OpenGL is Microsoft's "OpenGL Compatibility Pack", the same driver layer that crashed on big frames under WSL (fixed there by turning the driver's own thread off). We want to know whether your laptop needs the same.
+- Start SculptForge, **Help > Copy log to clipboard**, and paste us the line "OpenGL ... on ..." (it should say "D3D12 (...)").
+- **Sphere**, then **Add Level** (Ctrl+D) until it has a million triangles or more. Orbit fast for a minute, zoom in and out, switch **Wire** on and off, then sculpt 20 strokes with Clay and Standard. Tell us if it crashed, froze or went black.
+- If it crashed: set the environment variable GALLIUM_THREAD=0 (Windows Settings > System > About > Advanced system settings > Environment Variables > New), start SculptForge again and repeat. Does it still crash? How does orbiting feel with and without it?
+
 # Testers: Focus Detail on Windows (very dense Micro levels streamed from disk)
 Needs a real Windows 10 or 11 PC (the automated tests run on CI machines without a real graphics card). An SSD helps but isn't required. Tell us how much RAM you have; 16 GB or more is best.
 - Start from a head (**File > New from Starter Mesh...**, or your own head scan). Press **Add Level** (Ctrl+D) until it has about 60,000 triangles or more, then press **Tool > Geometry > Add Micro** until the panel says "Streamed: full detail loads where you look and sculpt" (about 300 million micro triangles). How long did that take, and did the app stay responsive?
@@ -41,3 +55,52 @@ Needs a real desktop with the panel in a window of its own (the automated tests 
 - **Pen tablets and pen displays**: repeat the own-window drop with the pen (hold Alt on the keyboard, or the pen button if you map it). Tell us the tablet model, and whether the pen tip lands the drop.
 - Wayland (Linux): does the own window open and take the drop? If a drop over it does nothing, tell us your desktop and compositor.
 - At 150% / 200% scaling, does the drop land on the window you released over (not one over, with two monitors at different scalings)?
+
+# Testers: Bridge Send and Receive on Windows and macOS (0.14.8)
+A Windows PC and a Mac, each with the other sculpting app installed. Send a model from SculptForge to it (Bridge send): it opens there. Send it back and Receive: it comes back as the same Part. Tell us the OS version and anything that landed in the wrong place.
+
+# Testers: Android touch gestures (taps and the three-finger drag)
+Any Android phone or tablet, after the release that carries them (also a Windows or Linux touch screen: switch the gestures on first under **Edit > Preferences > Input > Touch gestures**).
+- Sculpt a few strokes. Tap the model with **two fingers** together, quickly, without moving them: the last stroke is undone. **Three fingers**: it comes back. **Four fingers**: fullscreen toggles.
+- Pinch, twist and slide with two fingers: the view still moves and nothing is undone. Rest two fingers on the model for a second: nothing happens.
+- Drag **three fingers up and down**: the brush Size changes (the readout shows it) and the view does not move. **Left and right**: the Intensity. Does a slightly crooked drag change only one of them?
+- Switch each gesture off in Preferences: it does nothing then. With a pen, rest your palm on the screen while drawing: it must never undo.
+- If a tap fires by accident or one you meant is missed, tell us the device, how fast you tapped, and **Help > Copy log to clipboard**.
+
+# Testers: iPad (first build on a real iPad, installed from a Mac)
+An iPad from the 5th generation or newer, iPadOS 16+, and an Apple Pencil if you have one. Cable it to the Mac once; the owner or a member installs with `scripts/ios-install.sh` (docs/ipad.md "Your own iPad"). The app lasts 7 days, then the same command renews it.
+- Start it: the bust or a starter mesh should draw within a few seconds (**File > New from Starter Mesh...**). Nothing black, no flicker when you rotate the iPad (it stays landscape).
+- Finger: one finger on the model sculpts, two fingers pan, pinch zooms and a twist rolls the view (the touch table in the guide's Navigation page). A quick tap with two fingers undoes the last stroke (Android's touch gestures; the toolbar's Undo works too). Does any gesture fight another? Does your palm leave marks when it rests on the glass?
+- Pencil: sculpt with Clay and Standard, light to hard pressure. Does the stroke thicken or deepen with pressure, follow tilt, and track without lag? On a Pencil with hover (Pencil Pro, or Pencil 2 on an M2 iPad Pro) the brush ring shows before it touches.
+- **File > Save As** a project, close the app from the app switcher, open it again: **File > Open** shows it, and nothing is lost. Open Files > On My iPad > SculptForge: the .sfproj is there; send one to the iPad by AirDrop and open it from the picker.
+- Make a mesh of about 2 million triangles (Add Level until the status line says so), orbit and sculpt: how does it feel, does the app close by itself (note the triangle count)? Say which iPad and how much memory it has.
+- Send the app to the background in the middle of a stroke and come back: the sculpt is still there, nothing frozen.
+- Tell us anything that looks wrong: **Help > Copy log to clipboard**, paste it to us with the iPad model and iPadOS version. Face group colours, the texture preview and baked normal maps don't show on the iPad yet (the panels say so): that is not a bug.
+
+# Testers: Fingers navigate, pen sculpts (Windows or Linux touch screen with a pen)
+After the release that carries it. Bring the pen near the screen once, then:
+- Drag **one finger** over the model: the view turns and nothing is sculpted. Draw with the **pen**: it sculpts.
+- **Two fingers** pan, pinch and twist; a quick **two-finger tap** undoes the last stroke.
+- Rest your palm on the screen while drawing: the view must never move or undo.
+- **Edit > Preferences > Input > Fingers navigate, pen sculpts**: switch it off, a finger sculpts again; restart, the choice is kept.
+- If something sculpts when it should turn the view (or the reverse), tell us the device and **Help > Copy log to clipboard**.
+
+# Testers: Windows, pen on a display tablet: Alt+drag, then let go of Alt (Wacom, Huion, XP-Pen, Ugee)
+For a member's report (0.15.2): Alt+pen drag, release Alt while the pen keeps touching, then drag to zoom: it stops and restarts. We can't reproduce it without a tablet, so we need what your pen does. Say which pen and driver, and whether Windows Ink is on in the driver's settings.
+- Press the keyboard's Alt, touch the pen to the empty background and drag a little (pan), let go of Alt, keep dragging up and down (zoom). Smooth, or does the view stall and jump? Does it happen on every try?
+- The same with a plain pen drag (rotate), no Alt: does it ever stall? And with the mouse instead of the pen?
+- The same with **Draw > Camera** Screencast keys off, and with the pen's side buttons set to "Disabled" in the driver.
+- If it stalls: **Help > Copy log to clipboard** right afterwards and send it, with your Windows version and driver version.
+- Does a key mapped to **F** (Frame) on the tablet or pen, or your finger resting on F, come into it? Try without touching F at all during the drag, and say if an express key sends F.
+
+# Testers: 3ds Max bridge (needs 3ds Max 2022 or newer, any OS 3ds Max runs on: Windows)
+The new SculptForge script for 3ds Max sends meshes to SculptForge and gets them back into the same objects. It has never run inside a real 3ds Max (we have none): you are the first, so please say exactly what happened, with the 3ds Max version, and paste the **MAXScript Listener** lines that start with "SculptForge:".
+- Copy `integrations/max/sculptforge_max.py` from the SculptForge repository (or the release's zip) to a folder of your own. In 3ds Max choose **Scripting > Run Script...** and pick it. Does a **SculptForge** menu appear in the menu bar (Send to SculptForge, Get from SculptForge, Watch SculptForge, Exchange folder...)? Are the same four macros listed in **Customize > Customize User Interface > Toolbars**, category SculptForge?
+- In SculptForge choose **File > 3ds Max > Exchange folder...** and pick an empty folder. In 3ds Max choose **SculptForge > Exchange folder...** and pick the same one.
+- Make a Box, convert it to **Editable Poly** (right-click > Convert To), give it UVs, name it "Box 01", select it and choose **SculptForge > Send to SculptForge**. Does it appear in SculptForge within a second, as a Part named "Box 01" with quads, the right way up (3ds Max's Z is up) and the same size?
+- Sculpt it, then **File > 3ds Max > Send to 3ds Max**. Within a second the box in 3ds Max should change shape and keep its position, rotation, parent, material and name. Is it **one** Ctrl+Z (Edit > Undo) to undo it? Are the quads still quads (Edit Poly > faces, not triangles)? Is the shading smooth?
+- Repeat with an **Editable Mesh** node, with an Editable Poly that has a **TurboSmooth** modifier on top (the modifier should stay and the base mesh should change), and with a plain **Box** primitive (it should become an Editable Poly) and a Box with a **Bend** modifier (it should be skipped with a message saying why).
+- Add a new Part in SculptForge (Add > Sphere) and send again: a new Editable Poly with that name should appear in the scene.
+- Turn **SculptForge > Watch SculptForge** off, send from SculptForge: nothing should change until you choose **Get from SculptForge**.
+- Try a mesh of a few hundred thousand triangles: how long does Send and Get take in 3ds Max (the script is Python)? Tell us the triangle count and the time.
+- Also tell us which 3ds Max version you used. The SculptForge menu is made with `menuMan`, the legacy menu API: on 3ds Max 2025 and newer, say whether the menu appears; if not, the four macros (category SculptForge) should still be in Customize > Customize User Interface > Toolbars, and the Listener says "installed the macros ...; no menu". Put the script in a folder whose path has an apostrophe (for example `C:\Users\O'Brien\SculptForge`) and check the macros still run.

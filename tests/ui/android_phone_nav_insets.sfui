@@ -1,0 +1,35 @@
+# A phone held upright whose window runs under the system's navigation bar (Android's edge-to-edge since API 35): the 3-button bar
+# (48 dp = 144 px at 3x) and the gesture bar (24 dp = 72 px). The View menu (the Render palette, behind >> in the top bar: the owner's
+# 12-13 screenshot) ends above the bar, never under it; its header has no pop-out icon (a phone has one window: it was a desktop
+# button for another monitor); the empty Reference images hint has no "Drop images on the window" on touch (not asserted: plain text).
+run new_sphere subdivisions=3
+touch_display 1344 2992 300 fresh
+ui_scale auto
+safe_area 0 120 0 144
+# (a real Android takes the bottom inset from the safe area itself, Shell.cpp homeIndicatorInset; here it is set by hand)
+home_indicator 144
+wait_idle 30
+expect_value touch_layout == 1
+expect_value title_overlaps == 0
+click "##menu.more"
+wait_idle 10
+click "View##menu.view"
+wait_idle 30
+expect_value dropdown_open == 1
+expect_value dropdown_clearance >= 144
+expect_not "##detach"
+shot nav_3button_view_menu
+key escape
+wait_idle 10
+safe_area 0 120 0 72
+home_indicator 72
+wait_idle 30
+click "##menu.more"
+wait_idle 10
+click "View##menu.view"
+wait_idle 30
+expect_value dropdown_clearance >= 72
+shot nav_gesture_view_menu
+key escape
+safe_area off
+home_indicator off

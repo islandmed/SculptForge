@@ -1,0 +1,19 @@
+{
+  "sculptforge_lighting_presets": 1,
+  "presets": [
+    {
+      "name": "Friend's warm studio",
+      "shading": "pbr",
+      "environment": "photo_studio",
+      "rotation": 40,
+      "exposure": 0.5,
+      "tone_map": "agx",
+      "roughness": 0.6,
+      "shadows": "on",
+      "ao": "on",
+      "lights": [
+        { "role": "key", "yaw": -30, "pitch": 40, "color": [1.0, 0.9, 0.8], "intensity": 1.2, "shadows": true }
+      ]
+    }
+  ]
+}

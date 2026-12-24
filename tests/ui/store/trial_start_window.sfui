@@ -1,0 +1,18 @@
+# Store build, the app trial started from Help > Purchase and restore (no first screen in front): the open window says so on top, with
+# an OK that closes it; opened again it shows the days left only (app/StoreBilling.cpp: SF_STORE_FAKE_* switches, placeholder prices).
+run new_sphere subdivisions=3
+wait 1.2
+action help.membership
+wait 0.8
+touch_tap "Try free for 7 days##store.trial"
+wait 1.2
+expect_value store_trial == 1
+expect_text Your free 7-day trial has started.
+expect_text Free trial, days left: 7
+shot trial-window-started
+touch_tap "OK##store.bought_ok"
+wait 0.6
+action help.membership
+wait 0.8
+expect_no_text Your free 7-day trial has started.
+expect_text Free trial, days left: 7

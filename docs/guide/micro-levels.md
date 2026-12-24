@@ -58,9 +58,17 @@ stroke is one undo step.
 
 Vertex Paint, sculpt layers, face group colours and the wireframe aren't shown on micro levels yet.
 
+## Hiding the micro detail
+
+With a micro level on the active Part, the right shelf (next to **Wire**, **Mask** and **Paint**) has a **Micro** button.
+Click it to draw the surface under the micro level, without the micro detail: the view is lighter on a big level, and
+the shape you built shows without the pores. The level is kept as it is, and **Micro** brings it back. Strokes on the
+micro level wait while it is hidden (the status line says so), so you never sculpt on detail you can't see. The button
+is there on Classic and Streamlined setups; it is not saved with the project. Without a micro level it is hidden.
+
 ## Baking down and exporting
 
-- **Bake Micro** makes a regular mesh of the micro level in a new Part (the micro level stays). `micro_bake
+- **Bake Micro** makes a regular mesh of the micro level in a new Part (the micro level stays). The new Part becomes the active one and the Part you baked from is hidden, so your next strokes go to the dense surface; the status line names both, and one Undo brings back the state before the bake. `micro_bake
   level=3` bakes a coarser micro level; `replace=true` replaces this Part instead. UVs, face groups, hidden faces
   and the micro mask carry over.
 - **Export Displacement** writes a 32-bit EXR displacement map over the base UVs (needs UVs) next to the project:
@@ -87,7 +95,7 @@ small areas until a frame fits the budget (2 million on a laptop profile, 8 mill
 
 | Command | What it does |
 |---|---|
-| `micro_divide level=4` or `micro_divide triangles=300` | Add a micro level (by level, or about this many million micro triangles) |
+| `micro_divide level=4` or `micro_divide triangles=300` | Add a micro level (by level, or about this many million micro triangles; 100000 or more is read as a plain count, so `triangles=300000000` is the same as `300`) |
 | `micro_delete` | Remove it (undoable) |
 | `micro_info` | Level, micro triangles, memory, displacement range |
 | `micro_bake level=4 replace=false` | Bake down to a mesh |
