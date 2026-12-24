@@ -2957,6 +2957,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Help > Create bug report pack: the preview of what the .zip holds, at 1440 px and at 200 % (2880 px).
     sculptforge_ui_test(repro_pack_1440 studio/repro_pack --size 1440x900)
     sculptforge_ui_test(repro_pack_2880 studio/repro_pack --size 2880x1800)
+    sculptforge_ui_test(repro_pack_720 studio/repro_pack --size 1280x720) # an opened file never pushes Save off screen
     # The studio kit (packaging/studio-kit): signed, pinned, byte-identical rebuilds, and the real app unpacked from
     # a kit-rebuilt release archive finds the overlay (brush, keymap, branding) on its own (tests/studio_kit_test.py).
     if(Python3_Interpreter_FOUND AND NOT APPLE)

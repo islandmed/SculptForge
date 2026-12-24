@@ -17,6 +17,8 @@
 #include <IconsLucide.h>
 #include <imgui.h>
 
+#include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -153,8 +155,11 @@ void App::drawReproPack() {
     }
     if (!ui.open) return;
     const float s = uiScale_;
-    ImGui::SetNextWindowSize(ImVec2(620 * s, 0), ImGuiCond_Always);
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    // Centred every frame and never larger than the window: it grows as the files are opened, and then the list
+    // scrolls so Save and Cancel stay on screen (small screens, phones).
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowSize(ImVec2(std::min(620 * s, vp->Size.x * 0.96f), 0), ImGuiCond_Always);
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     if (!ImGui::Begin((std::string(tr("Create bug report pack")) + "###repro").c_str(), &ui.open,
                       ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
         ImGui::End();
@@ -168,6 +173,10 @@ void App::drawReproPack() {
                               "Untick anything you'd rather leave out."));
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
+    const float footer = 2.0f * ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().WindowPadding.y;
+    const float room = std::max(vp->Size.y * 0.96f - ImGui::GetCursorPosY() - footer, 4.0f * ImGui::GetFrameHeight());
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, room));
+    ImGui::BeginChild("##repro.list", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY);
     for (repro::Item& item : ui.items) {
         ImGui::PushID(item.id.c_str());
         ImGui::Checkbox((std::string(tr(item.label.c_str())) + "##repro." + item.id).c_str(), &item.include);
@@ -185,6 +194,7 @@ void App::drawReproPack() {
         ImGui::Unindent(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
         ImGui::PopID();
     }
+    ImGui::EndChild();
     ImGui::Spacing();
     ImGui::Separator();
     if (ImGui::Button((std::string(tr("Save...")) + "##repro.save").c_str())) {
