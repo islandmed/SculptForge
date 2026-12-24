@@ -1515,6 +1515,8 @@ constexpr Entry kSpanish[] = {
     // --- Project: unsaved changes, recovery, updates ---
     {"Clear Recent", "Borrar recientes"},
     {"Autosave (min)", "Autoguardado (min)"},
+    {"Opening %s", "Abriendo %s"},
+    {"This can take a minute. If your system says the app is not responding, choose Wait.", "Puede tardar un minuto. Si el sistema dice que la aplicación no responde, elige «Esperar»."},
     {"Save changes to %s before continuing?", "¿Guardar los cambios en %s antes de continuar?"},
     {"Your changes will be lost if you don't save them.", "Si no los guardas, perderás los cambios."},
     {"Not saved yet: still finishing your strokes", "Aún sin guardar: se están terminando tus trazos"},

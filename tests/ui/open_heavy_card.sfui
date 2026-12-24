@@ -1,0 +1,13 @@
+# cold
+# A very large model is named on screen before the load holds the window (App::openPathShown; CMakeLists.txt makes this small one
+# "very large" and keeps the card up long enough to look at).
+run new_sphere subdivisions=4
+drop data/artcraft/models/crate.obj
+expect_value heavy_open == 1
+wait_value heavy_open == 1 1
+expect "Opening crate.obj"
+shot opening
+wait_value heavy_open == 0 20
+wait_idle 30
+expect_status Opened crate.obj
+shot opened

@@ -455,7 +455,14 @@ bool App::init(const AppOptions& options) {
     runCommand("new_sphere");
     timer.step("new sphere");
     splashCheckpoint();
-    if (!options.openPath.empty()) openPath(options.openPath);
+    if (!options.openPath.empty()) {
+        // (a run that goes on to work with the model, by a script or a measurement, has it loaded before that starts)
+        const bool person = options.script.empty() && options.demo.empty() && options.uiTest.empty() && !options.benchmark &&
+                            options.benchmarkScript.empty() && options.timelapsePath.empty() && options.renderPath.empty() &&
+                            options.measureStroke <= 0.0f && options.measureIdle <= 0.0f && !options.measureKeyNav;
+        if (person) openPathShown(options.openPath);
+        else openPath(options.openPath);
+    }
     if (!options.script.empty()) {
         std::vector<ScriptStatement> statements;
         std::string err;
@@ -1733,6 +1740,14 @@ int App::run() {
         lastTicks = now;
         if (!solverBusy()) { // (the solver thread owns the document's mesh until the stroke's end)
             processPendingFiles();
+            if (!heavyOpen_.empty()) { // its card has been on screen for a frame or two (drawProjectPopups): now the load
+                static const char* const hold = std::getenv("SF_HEAVY_OPEN_FRAMES"); // (tests: the card stays long enough to be looked at)
+                if (heavyOpenFrames_ >= (hold ? std::atoi(hold) : 3)) {
+                    const std::string path = std::exchange(heavyOpen_, {});
+                    openPath(path);
+                }
+                redrawIn(0.0);
+            }
             animateLayers(dt);
             // A members-only store build with its gate closed: nothing from outside (bridges, watch folders, the phone, AI live
             // control, generators) changes the scene; jobs the person started still finish (PanelStoreMembership.cpp, cto).
@@ -4551,6 +4566,25 @@ void App::openFileDialog() {
                            nullptr, false);
 }
 
+void App::openPathShown(const std::string& path) {
+    std::string ext = extensionUtf8(path);
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    static constexpr const char* kModels[] = {".obj", ".ply", ".stl", ".glb", ".gltf", ".fbx", ".usd", ".usda", ".usdz", ".sfproj", ".sculptforge"};
+    const bool model = std::any_of(std::begin(kModels), std::end(kModels), [&](const char* e) { return ext == e; });
+    // (150 MB of OBJ reads in a second or two; desktops offer to end a window after about five. SF_HEAVY_OPEN_MB: tests)
+    const char* env = std::getenv("SF_HEAVY_OPEN_MB");
+    const uintmax_t heavy = uintmax_t(env ? std::max(0, std::atoi(env)) : 150) * 1000000u;
+    std::error_code ec;
+    const uintmax_t bytes = model ? std::filesystem::file_size(fsPath(path), ec) : 0;
+    if (!model || ec || bytes < heavy) {
+        openPath(path);
+        return;
+    }
+    heavyOpen_ = path;
+    heavyOpenFrames_ = 0;
+    redrawIn(0.0);
+}
+
 // Opens models, brushes or reference images based on the file type.
 void App::openPath(const std::string& path) {
     std::string ext = extensionUtf8(path);
@@ -4666,7 +4700,7 @@ void App::processPendingFiles() {
             lastExportFolder_.assign(folder.begin(), folder.end()); // baked maps go beside exports (PanelBake.cpp)
         }
         switch (f.action) {
-        case FileAction::OpenObj: openPath(f.path); break;
+        case FileAction::OpenObj: openPathShown(f.path); break;
         case FileAction::OpenImage: openPath(f.path); break;
         case FileAction::SaveObj: runCommand("save_obj", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
         case FileAction::ExportGlb: runCommand("export_glb", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;

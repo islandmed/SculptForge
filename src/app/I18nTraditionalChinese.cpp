@@ -1359,6 +1359,8 @@ constexpr Entry kTraditionalChinese[] = {
     // --- Project: unsaved changes, recovery, updates ---
     {"Clear Recent", "清除最近使用項目"},
     {"Autosave (min)", "自動儲存（分鐘）"},
+    {"Opening %s", "正在開啟 %s"},
+    {"This can take a minute. If your system says the app is not responding, choose Wait.", "可能需要一分鐘。如果系統提示應用程式沒有回應，請選擇「等待」。"},
     {"Save changes to %s before continuing?", "繼續之前要將變更儲存至 %s 嗎？"},
     {"Your changes will be lost if you don't save them.", "如果不儲存，變更將會遺失。"},
     {"Not saved yet: still finishing your strokes", "尚未儲存：正在完成筆觸"},

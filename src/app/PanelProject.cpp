@@ -1138,7 +1138,7 @@ void App::openPathConfirmed(const std::string& path) {
     }
     if (Image::isImagePath(path) || ext == ".sfbrush" || ext == ".exr" || ext == ".sfvdm" || ext == kPackExtension)
         openPath(path); // (a pack opens its review screen: the scene stays)
-    else confirmDiscard([this, path] { openPath(path); });
+    else confirmDiscard([this, path] { openPathShown(path); });
 }
 
 void App::drawFileMenuProjectItems() {
@@ -1174,6 +1174,18 @@ void App::drawFileMenuProjectItems() {
 
 void App::drawProjectPopups() {
     const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    const char* const kHeavyOpen = "##project.heavy_open";
+    if (!heavyOpen_.empty() && !ImGui::IsPopupOpen(kHeavyOpen)) ImGui::OpenPopup(kHeavyOpen);
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal(kHeavyOpen, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
+        if (heavyOpen_.empty()) ImGui::CloseCurrentPopup(); // loaded (or refused: the status line says why)
+        else {
+            ImGui::Text(tr("Opening %s"), utf8(fsPath(heavyOpen_).filename()).c_str());
+            ImGui::TextDisabled("%s", tr("This can take a minute. If your system says the app is not responding, choose Wait."));
+            ++heavyOpenFrames_;
+        }
+        ImGui::EndPopup();
+    }
     const std::string notSaved = std::string(tr("Not Saved")) + "###project.not_saved";
     if (!notSavedOver_.empty() && !ImGui::IsPopupOpen(notSaved.c_str())) ImGui::OpenPopup(notSaved.c_str());
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));

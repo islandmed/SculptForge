@@ -1635,6 +1635,8 @@ constexpr Entry kFrench[] = {
     // --- Project: unsaved changes, recovery, updates ---
     {"Clear Recent", "Effacer les récents"},
     {"Autosave (min)", "Enregistrement automatique (min)"},
+    {"Opening %s", "Ouverture de %s"},
+    {"This can take a minute. If your system says the app is not responding, choose Wait.", "Cela peut prendre une minute. Si le système indique que l'application ne répond pas, choisissez « Attendre »."},
     {"Save changes to %s before continuing?", "Enregistrer les modifications apportées à %s avant de continuer?"},
     {"Your changes will be lost if you don't save them.", "Vos modifications seront perdues si vous ne les enregistrez pas."},
     {"Not saved yet: still finishing your strokes", "Pas encore enregistré : vos traits sont en cours de finition"},

@@ -410,6 +410,11 @@ private:
     void pollGenerator();
     int renderHeadless();
     void openPath(const std::string& path);
+    // As openPath, for the ways in a person uses (command line, dialog, drop, recent files): a very large model is named on
+    // screen first. The load holds the window until it is done, and a window that stands still with no word looks broken.
+    void openPathShown(const std::string& path);
+    std::string heavyOpen_;       // the model waiting for its card to be on screen; empty: none
+    int heavyOpenFrames_ = 0;     // frames drawn with the card; the load starts after a few
     void drawRecipeEditor(BrushRecipe& recipe);
     void drawAiSettings();
     bool beginPanel(const char* name, bool* open, float width); // ImGui::Begin for auto-sized side panels

@@ -1331,6 +1331,8 @@ constexpr Entry kItalian[] = {
     {"Open Folder", "Apri cartella"},
     {"Clear Recent", "Cancella recenti"},
     {"Autosave (min)", "Salvataggio automatico (min)"},
+    {"Opening %s", "Apertura di %s"},
+    {"This can take a minute. If your system says the app is not responding, choose Wait.", "Può richiedere un minuto. Se il sistema dice che l'app non risponde, scegli Attendi."},
     {"Save changes to %s before continuing?", "Salvare le modifiche a %s prima di continuare?"},
     {"Your changes will be lost if you don't save them.", "Le modifiche andranno perse se non le salvi."},
     {"Not saved yet: still finishing your strokes", "Non ancora salvato: i tratti sono in fase di completamento"},

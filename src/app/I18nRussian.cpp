@@ -1614,6 +1614,8 @@ constexpr Entry kRussian[] = {
     // --- Project: unsaved changes, recovery, updates ---
     {"Clear Recent", "Очистить недавние"},
     {"Autosave (min)", "Автосохранение (мин)"},
+    {"Opening %s", "Открывается %s"},
+    {"This can take a minute. If your system says the app is not responding, choose Wait.", "Это может занять минуту. Если система сообщит, что приложение не отвечает, выберите «Подождать»."},
     {"Save changes to %s before continuing?", "Сохранить изменения в %s перед продолжением?"},
     {"Your changes will be lost if you don't save them.", "Несохраненные изменения будут потеряны."},
     {"Not saved yet: still finishing your strokes", "Ещё не сохранено: ваши мазки завершаются"},
