@@ -323,7 +323,7 @@
 //                            gizmo_size / gizmo_line_weight / gizmo_opacity / gizmo_fade_to (percent), gizmo_fade, gizmo_alpha_now (x100), gizmo_radius_px,
 //                            gizmo_mode (0 Draw, 1 Move, 2 Scale, 3 Rotate, 4 All), gizmo_hover (handle under the cursor,
 //                            0 = none, in gizmo_drag's order from 1), gizmo_falloff, pivot_x / pivot_y / pivot_z, pivot_placed,
-//                            insert_mask (0 none, 1 the piece, 2 the original), insert_pivot, unmasked (vertices the mask leaves free),
+//                            insert_mask (0 none, 1 the piece, 2 the original), insert_pivot (0 base, 1 click, 2 centre), insert_new_part, insert_item (the set item the next press places), unmasked (vertices the mask leaves free),
 //                            center_x / center_y / center_z and size_x / size_y / size_z (active mesh bounds)
 //                            bake_running, baked_maps (maps in the last bake), bake_size, bake_files (files it wrote),
 //                            normal_map_preview (1 when the active Part shows its baked normal map)
@@ -1442,7 +1442,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "mask_shape_tag") return app_.maskShapeTag_;
     if (name == "undo_note") return app_.undoNote_.undo ? 1.0 : 0.0;
     if (name == "insert_mask") return double(app_.uiPrefs_.insertMask);
-    if (name == "insert_pivot") return app_.uiPrefs_.insertPivot ? 1.0 : 0.0;
+    if (name == "insert_pivot") return double(app_.uiPrefs_.insertPivotAt); // 0 base, 1 clicked point, 2 centre
+    if (name == "insert_item") return double(app_.insertSet_.index);
+    if (name == "insert_new_part") return app_.insertNewPart() ? 1.0 : 0.0;
     if (name == "insert_preview") return app_.uiPrefs_.insertPreview ? 1.0 : 0.0;
     if (name == "insert_preview_ms") return app_.insertPreviewMs_;
     if (name == "insert_preview_max_ms") return app_.insertPreviewMaxMs_;

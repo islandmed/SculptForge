@@ -1090,11 +1090,23 @@ void App::applyProjectSettings() {
 void App::afterCommand(const std::string& name, const Args& args, const CommandResult& r) {
     if (!r.ok) return;
     if (name == "undo" || name == "redo") gizmoAfterUndo(name == "redo");
-    if ((name == "insert_primitive" || name == "insert_mesh") && r.placedCentre && argBool(args, "place_pivot", false)) {
+    // Where the Gizmo's pivot lands after a placed piece (pivot= base, click or centre); the surface choices turn its
+    // axes to the surface and the drag too.
+    if (r.placedCentre && args.contains("pivot")) {
+        const std::string at = argString(args, "pivot");
         const glm::vec3 before = gizmo_.pivot;
         const glm::mat3 frameBefore = gizmo_.frame;
         const bool surfaceBefore = gizmo_.orientSurface, placedBefore = gizmo_.pivotPlaced;
-        placeGizmoPivot(doc_.parts[size_t(doc_.activePart)].transform * glm::vec4(*r.placedCentre, 1.0f));
+        const glm::mat4& place = doc_.activePartInfo().transform;
+        const glm::vec3 local = at == "base" ? r.placedBase : at == "click" ? r.placedPoint : *r.placedCentre;
+        placeGizmoPivot(glm::vec3(place * glm::vec4(local, 1.0f)));
+        if (at != "centre") {
+            glm::mat3 frame = glm::mat3(place) * r.placedFrame;
+            for (int i = 0; i < 3; ++i) frame[i] = glm::normalize(frame[i]);
+            gizmo_.frame = frame;
+            gizmo_.surfaceNormal = frame[1];
+            gizmo_.orientSurface = true;
+        }
         rememberGizmoStep(before, frameBefore, surfaceBefore, placedBefore);
     }
     if (name == "uv_pack" || name == "uv_unwrap") uvPackGridUsed(args);
