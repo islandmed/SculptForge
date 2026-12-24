@@ -42,7 +42,6 @@ click "Preferences##palette.preferences"
 run ui_look look=classic layout=classic custom=false
 run ui_2027 on=true light=false
 wait 0.6
-click "Remesh##tool.remesh"
 wait 0.3
 hover "Keep Face Groups##remesh"
 wait 0.2
