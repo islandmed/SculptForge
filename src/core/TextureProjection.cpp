@@ -48,7 +48,7 @@ void planeFrames(const glm::vec3& sign, PlaneFrame f[3]) {
 // sRGB texels to linear before filtering, as the GPU filters an sRGB texture.
 glm::vec3 sampleLinear(const MaterialSetPlanes& planes, const std::vector<uint8_t>& plane, float u, float v) {
     if (plane.empty() || planes.width <= 0) return glm::vec3(0.0f);
-    const float fx = u * float(planes.width) - 0.5f, fy = v * float(planes.height) - 0.5f;
+    const float fx = wrapTile(u) * float(planes.width) - 0.5f, fy = wrapTile(v) * float(planes.height) - 0.5f;
     const float flx = std::floor(fx), fly = std::floor(fy);
     const int x0 = int(flx), y0 = int(fly);
     const float tx = fx - flx, ty = fy - fly;

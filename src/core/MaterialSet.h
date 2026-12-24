@@ -31,6 +31,7 @@
 #include <glm/glm.hpp>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -68,17 +69,29 @@ struct MaterialSet {
     bool normalGreenDown = false;   // the normal image is DirectX style (green down); the planes are always OpenGL style
     BrushMaterial base;             // the value of every channel that has no image (colour, roughness, metallic, ...)
     bool builtin = false;           // embedded in the program (never written or removed)
-    bool retired = false;           // built-in no longer offered (no tile, not listed): found by id, so a project wearing it looks the same
     std::string folder;             // the set's folder (library sets), "" for built-ins
     bool hasImage(Channel c) const { return images[size_t(c)].present(); }
     int imageCount() const;
 };
 
 constexpr int kMaterialSetVersion = 2;
+// A tile coordinate's place in its tile, [0, 1): taken before u * width goes to int (far from the origin with a tiny
+// tile_scale that overflows). The same picture.
+inline float wrapTile(float u) {
+    u -= std::floor(u);
+    return u >= 0.0f && u < 1.0f ? u : 0.0f; // (NaN, infinity, and a tiny negative that rounds up to 1)
+}
 constexpr const char* kMaterialSetFile = "set.sfmaterial";
 constexpr int kMaterialSetMaxSide = 8192;             // an image larger than this is refused
 constexpr int kMaterialSetStoreSide = 2048;           // imports larger than this are downscaled
 constexpr int64_t kMaterialSetMaxDecodedBytes = 256ll << 20; // decoded pixels per set
+
+// `s` cut to at most `bytes` bytes, between characters (UTF-8).
+inline void cutUtf8(std::string& s, size_t bytes) {
+    if (s.size() <= bytes) return;
+    while (bytes > 0 && (static_cast<unsigned char>(s[bytes]) & 0xC0) == 0x80) --bytes;
+    s.resize(bytes);
+}
 
 // --- Files ---
 // Parses a version 1 or 2 .sfmaterial text as a set: version 2 needs "set" (images or base values); a version 1 file (a
@@ -107,7 +120,7 @@ struct EmbeddedFile {
     unsigned long long size;
 };
 bool addBuiltinMaterialSet(const unsigned char* recipe, unsigned long long recipeSize, std::span<const EmbeddedFile> files,
-                           std::string& error, bool retired = false);
+                           std::string& error);
 // Adds every bundled set (core/MaterialSetBuiltins.cpp, generated from assets/materials/sets); called once by the first
 // materialSets().
 void addBundledMaterialSets();
@@ -185,10 +198,24 @@ struct MaterialSetPlanes {
 // image is missing or malformed, or the set would exceed kMaterialSetMaxDecodedBytes.
 bool packMaterialSetPlanes(const MaterialSet& set, MaterialSetPlanes& out, std::string& error);
 // The planes of set `id`, from a cache (byte budget kMaterialSetCacheBytes; the least recently asked for leaves first).
-// Null + error when the set is unknown or doesn't decode. The pointer stays valid while held.
+// Null + error when the set is unknown or doesn't decode; a set that didn't decode is not tried again until the library
+// changes. A set asked for in this frame or the one before is on screen and stays, over the budget or not (else it would
+// be decoded again every frame). The pointer stays valid while held.
 constexpr size_t kMaterialSetCacheBytes = 192u << 20;
 std::shared_ptr<const MaterialSetPlanes> materialSetPlanes(const std::string& id, std::string& error);
-// Drops set `id` from the cache (all sets when empty): after an import that replaced it, or a removal.
+// The same for the view: a set of more than kMaterialSetInlineTexels image texels is decoded on a thread of its own,
+// one set at a time; null with `loading` until it is ready (then `ready` has been called, from that thread).
+constexpr int64_t kMaterialSetInlineTexels = 4ll << 20; // (a bundled set has 1 M)
+std::shared_ptr<const MaterialSetPlanes> materialSetPlanesForView(const std::string& id, bool& loading, std::string& error);
+void setMaterialSetReadyCallback(void (*ready)());
+// The view's frame starts (App::syncScene).
+void beginMaterialSetFrame();
+// Whether the sets on screen are larger than the budget (they all stay).
+bool materialSetCacheOverBudget();
+// Sets decoded by the cache so far, and the budget (tests).
+uint64_t materialSetDecodes();
+void setMaterialSetCacheBudget(size_t bytes);
+// Drops set `id` from the cache (all sets when empty), and what failed: after an import or a removal.
 void forgetMaterialSetPlanes(const std::string& id = {});
 size_t materialSetCacheBytes();
 

@@ -21,3 +21,5 @@ Stacked on feat/pbr-library-2 (core, import, render, bake; on Part B, feat/local
 thumbnail workers, cached on disk.
 core/MaterialSet.cpp: planesSerial() is std::atomic here (this branch's change): the Library's thumbnail workers call
 packMaterialSetPlanes off the main thread, which core alone never did.
+Left out until better textures (they did not read as the material at tile size): Poly Haven Rusty Metal 03 (orange plaid),
+Poly Haven Rough Linen (blank cream ball), ambientCG Granite 002 A (white plaster), Poly Haven Bark Brown 02 (striped melon).

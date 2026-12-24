@@ -19,7 +19,7 @@ using namespace sf;
 
 namespace {
 
-const char* const kBundled[] = {"clay", "bronze", "worn_stone", "marble", "wood", "leather", "rusty_metal", "linen", "gold", "granite", "terracotta", "bark"};
+const char* const kBundled[] = {"clay", "bronze", "worn_stone", "marble", "wood", "leather", "gold", "terracotta"};
 
 // Mean absolute step of `plane` (component c) between neighbouring texels: across the wrap, and inside the image.
 void steps(const MaterialSetPlanes& p, const std::vector<uint8_t>& plane, int c, bool alongX, double& wrap, double& inside) {

@@ -6860,6 +6860,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "青铜"},
     {"Brown leather with a pebbled grain.",
      "带有鹅卵石颗粒纹理的棕色皮革。"},
+    {"The material sets on screen take more memory than usual; smaller images would help",
+     "屏幕上的材质集占用的内存比平时多；使用较小的图像会有帮助"},
     {"Cast bronze with a dark, worn patina.",
      "带有深色做旧铜绿的铸青铜。"},
     {"Clay",

@@ -4806,6 +4806,8 @@ void App::syncScene() {
     doc_.syncMirrors(); // (a Gizmo drag moves one end of a mirror pair a frame at a time: the other follows)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
+    setMaterialSetReadyCallback(&wakeMainLoop); // (a large set decoded off the main thread: draw when it is there)
+    beginMaterialSetFrame();
     const std::vector<int> cutters = hiddenCutters(); // (BooleanPreview.cpp)
     const int ghost = booleanGhostPart(); // the picked cutter, drawn see-through over the result (BooleanPreview.cpp)
     for (int i = 0; i < doc_.partCount(); ++i) {
@@ -4826,10 +4828,15 @@ void App::syncScene() {
         scene.back().pbr = renderSettings_.pbr();
         if (renderSettings_.pbr() && !s.materialSet().empty()) { // the material set it wears (core/MaterialSet.h), decoded once and cached
             std::string err;
-            scene.back().materialPlanes = materialSetPlanes(s.materialSet().id, err);
+            bool loading = false; // (a large set on its way: the Part's own look until then)
+            scene.back().materialPlanes = materialSetPlanesForView(s.materialSet().id, loading, err);
             scene.back().materialParams = {s.materialSet().tileScale, s.materialSet().rotation, s.materialSet().blendSharpness};
             scene.back().materialFrame = mesh->frame;
-            if (!scene.back().materialPlanes && materialSetWarned_ != s.materialSet().id) {
+            if (materialSetCacheOverBudget() && !materialSetBudgetSaid_) {
+                status_ = tr("The material sets on screen take more memory than usual; smaller images would help");
+                materialSetBudgetSaid_ = true;
+            }
+            if (!scene.back().materialPlanes && !loading && materialSetWarned_ != s.materialSet().id) {
                 status_ = "Material set " + s.materialSet().id + " on " + s.name + ": " + err;
                 materialSetWarned_ = s.materialSet().id;
             }

@@ -21,7 +21,7 @@
 # <out>/<id>/{basecolor,normal_gl,roughness[,metallic]}.png at 512 x 512, 8 bit (grey maps as one channel at 64 levels,
 # base colour as a 256-colour palette). Normal maps are resized as vectors and renormalised, OpenGL green (+Y up). AO and
 # height maps are left out: the viewport draws its own ambient occlusion and the normal map carries the relief; that
-# keeps all twelve sets under 10 MB in the binary. Deterministic: the same inputs give the same bytes.
+# keeps the sets under 10 MB in the binary. Deterministic: the same inputs give the same bytes.
 
 import hashlib
 import json
@@ -61,24 +61,12 @@ SETS = [
     ("leather", "Leather", "polyhaven", "brown_leather",
      {"basecolor": "albedo", "normal_gl": "nor_gl", "roughness": "rough"},
      "Rob Tuytel", "https://polyhaven.com/a/brown_leather"),
-    ("rusty_metal", "Rusty metal", "polyhaven", "rusty_metal_03",
-     {"basecolor": "diff", "normal_gl": "nor_gl", "roughness": "rough"},
-     "Amal Kumar", "https://polyhaven.com/a/rusty_metal_03"),
-    ("linen", "Linen", "polyhaven", "rough_linen",
-     {"basecolor": "diff", "normal_gl": "nor_gl", "roughness": "rough"},
-     "colormass, Rico Cilliers", "https://polyhaven.com/a/rough_linen"),
     ("gold", "Gold", "ambientcg", "Metal048C",
      {"basecolor": "Color", "normal_gl": "NormalGL", "roughness": "Roughness", "metallic": "Metalness"},
      "ambientCG", "https://ambientcg.com/view?id=Metal048C"),
-    ("granite", "Granite", "ambientcg", "Granite002A",
-     {"basecolor": "Color", "normal_gl": "NormalGL", "roughness": "Roughness"},
-     "ambientCG", "https://ambientcg.com/view?id=Granite002A"),
     ("terracotta", "Glazed terracotta", "ambientcg", "GlazedTerracotta001",
      {"basecolor": "Color", "normal_gl": "NormalGL", "roughness": "Roughness"},
      "ambientCG", "https://ambientcg.com/view?id=GlazedTerracotta001"),
-    ("bark", "Bark", "polyhaven", "bark_brown_02",
-     {"basecolor": "diff", "normal_gl": "nor_gl", "roughness": "rough"},
-     "Rob Tuytel", "https://polyhaven.com/a/bark_brown_02"),
 ]
 
 # One line for the Library tooltip, and the default pattern size: scene units one repeat spans on a Part whose
@@ -91,19 +79,13 @@ LOOK = {
     "marble": ("Polished white marble with grey veins.", 0.8),
     "wood": ("Oak with a clear, straight grain.", 1.0),
     "leather": ("Brown leather with a pebbled grain.", 0.5),
-    "rusty_metal": ("Steel under heavy orange rust.", 1.0),
-    "linen": ("Rough woven linen in natural flax.", 0.6),
     "gold": ("Hammered gold with a soft satin shine.", 1.0),
-    "granite": ("Speckled grey granite, polished.", 0.8),
     "terracotta": ("Orange terracotta under a glossy glaze.", 1.0),
-    "bark": ("Deeply furrowed brown tree bark.", 0.8),
 }
-# Base colours tuned from the source: the linen photo is dyed pale blue (it read as denim on a sculpt); its luminance is
-# kept and tinted natural flax. (r, g, b) in 0..1, multiplied with the image's luminance scaled to a mean of 1.
-TINT = {"linen": (0.80, 0.72, 0.58)}
-# Normal maps strengthened: the slope of each texel times this (then renormalised). The linen photo's weave is only a
-# texel or two deep at 512 px and vanished on a sculpt (artist-qa 11-28).
-NORMAL_GAIN = {"linen": 2.5}
+# Base colours to tune from the source ((r, g, b) in 0..1, multiplied with the image's luminance scaled to a mean of 1),
+# and normal maps to strengthen (the slope of each texel times this, then renormalised), by set id. None yet.
+TINT = {}
+NORMAL_GAIN = {}
 # Our channel file -> the recipe's image key (core/MaterialSet.h).
 IMAGE_KEYS = {"basecolor": "base_color", "normal_gl": "normal", "roughness": "roughness", "metallic": "metallic"}
 

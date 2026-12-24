@@ -8142,6 +8142,8 @@ constexpr Entry kGerman[] = {
      "Bronze"},
     {"Brown leather with a pebbled grain.",
      "Braunes Leder mit genarbter Struktur."},
+    {"The material sets on screen take more memory than usual; smaller images would help",
+     "Die angezeigten Materialsets brauchen mehr Speicher als üblich; kleinere Bilder würden helfen"},
     {"Cast bronze with a dark, worn patina.",
      "Gegossene Bronze mit dunkler, abgenutzter Patina."},
     {"Clay",

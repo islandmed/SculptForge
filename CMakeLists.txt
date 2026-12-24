@@ -479,31 +479,25 @@ embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedMaterialSets.cpp sf::assets
   matsetLeatherBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/leather/basecolor.png
   matsetLeatherNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/leather/normal_gl.png
   matsetLeatherRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/leather/roughness.png
-  matsetRustyMetalRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/rusty_metal/set.sfmaterial
-  matsetRustyMetalBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/rusty_metal/basecolor.png
-  matsetRustyMetalNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/rusty_metal/normal_gl.png
-  matsetRustyMetalRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/rusty_metal/roughness.png
-  matsetLinenRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/linen/set.sfmaterial
-  matsetLinenBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/linen/basecolor.png
-  matsetLinenNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/linen/normal_gl.png
-  matsetLinenRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/linen/roughness.png
+
+
+
+
   matsetGoldRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/gold/set.sfmaterial
   matsetGoldBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/gold/basecolor.png
   matsetGoldNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/gold/normal_gl.png
   matsetGoldRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/gold/roughness.png
   matsetGoldMetallic ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/gold/metallic.png
-  matsetGraniteRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/granite/set.sfmaterial
-  matsetGraniteBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/granite/basecolor.png
-  matsetGraniteNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/granite/normal_gl.png
-  matsetGraniteRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/granite/roughness.png
+
+
   matsetTerracottaRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/terracotta/set.sfmaterial
   matsetTerracottaBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/terracotta/basecolor.png
   matsetTerracottaNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/terracotta/normal_gl.png
   matsetTerracottaRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/terracotta/roughness.png
-  matsetBarkRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/bark/set.sfmaterial
-  matsetBarkBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/bark/basecolor.png
-  matsetBarkNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/bark/normal_gl.png
-  matsetBarkRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/bark/roughness.png)
+
+
+
+)
 target_sources(sculptforge_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedMaterialSets.cpp)
 # The built-in insert sets (core/Parts.h builtinInsertSets): Creature bones (#154), Eyes, Ears and fins, Hard-surface bits,
 # original pieces made by tools/creature-bones/build.sh, each a zlib-compressed multi-object OBJ.

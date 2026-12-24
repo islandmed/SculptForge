@@ -8017,6 +8017,8 @@ constexpr Entry kRussian[] = {
      "Бронза"},
     {"Brown leather with a pebbled grain.",
      "Коричневая кожа с зернистой текстурой."},
+    {"The material sets on screen take more memory than usual; smaller images would help",
+     "Наборы материалов на экране занимают больше памяти, чем обычно; помогут изображения поменьше"},
     {"Cast bronze with a dark, worn patina.",
      "Литая бронза с темной потертой патиной."},
     {"Clay",

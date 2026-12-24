@@ -7172,6 +7172,8 @@ constexpr Entry kKorean[] = {
      "청동"},
     {"Brown leather with a pebbled grain.",
      "자갈 무늬 결이 있는 갈색 가죽."},
+    {"The material sets on screen take more memory than usual; smaller images would help",
+     "화면의 재질 세트가 평소보다 많은 메모리를 사용합니다. 이미지를 작게 하면 도움이 됩니다"},
     {"Cast bronze with a dark, worn patina.",
      "어둡고 마모된 녹청이 있는 주조 청동."},
     {"Clay",

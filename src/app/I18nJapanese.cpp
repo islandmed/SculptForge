@@ -8091,6 +8091,8 @@ constexpr Entry kJapanese[] = {
      "ブロンズ"},
     {"Brown leather with a pebbled grain.",
      "小石状のシボがある茶色の革。"},
+    {"The material sets on screen take more memory than usual; smaller images would help",
+     "画面上のマテリアルセットが通常より多くのメモリを使っています。小さい画像にすると改善します"},
     {"Cast bronze with a dark, worn patina.",
      "暗く使い込まれた古色を帯びた鋳造ブロンズ。"},
     {"Clay",

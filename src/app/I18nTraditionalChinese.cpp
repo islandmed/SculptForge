@@ -6859,6 +6859,8 @@ constexpr Entry kTraditionalChinese[] = {
      "青銅"},
     {"Brown leather with a pebbled grain.",
      "帶有鵝卵石顆粒紋理的棕色皮革。"},
+    {"The material sets on screen take more memory than usual; smaller images would help",
+     "畫面上的材質集占用的記憶體比平時多；使用較小的圖片會有幫助"},
     {"Cast bronze with a dark, worn patina.",
      "帶有深色做舊銅綠的鑄青銅。"},
     {"Clay",

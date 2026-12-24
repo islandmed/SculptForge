@@ -9,11 +9,13 @@
 #include "core/Mesh.h"
 
 #include <algorithm>
+#include <chrono>
 #include <atomic>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <map>
 
@@ -108,15 +110,20 @@ bool& scanned() {
     return s;
 }
 
+std::map<std::string, std::string>& planesFailed();
+
 void scanLibrary() {
+    planesFailed().clear(); // (the library changed: a set that didn't decode is tried again)
     std::vector<MaterialSet>& all = allSets();
     all.clear();
     for (const MaterialSet& b : builtins()) all.push_back(b);
     const std::string dir = materialLibraryDir();
     std::error_code ec;
     std::vector<std::pair<std::string, MaterialSet>> found;
-    for (const fs::directory_entry& e : fs::directory_iterator(utf8Path(dir), ec)) {
-        if (!e.is_directory(ec)) continue;
+    for (fs::directory_iterator it(utf8Path(dir), ec), end; !ec && it != end; it.increment(ec)) { // (++ would throw)
+        const fs::directory_entry& e = *it;
+        std::error_code entry;
+        if (!e.is_directory(entry)) continue;
         const std::string id = pathString(e.path().filename());
         if (!validId(id)) continue;
         std::vector<uint8_t> bytes;
@@ -253,7 +260,7 @@ bool parseMaterialSet(const std::string& text, const std::string& folder, Materi
     }
     MaterialSet set;
     set.name = j["name"].isString() ? j["name"].asString() : std::string("Material");
-    if (set.name.size() > 80) set.name.resize(80);
+    cutUtf8(set.name, 80);
     set.id = j["id"].isString() ? lowerKey(j["id"].asString()) : lowerKey(set.name);
     if (!validId(set.id)) {
         error = "The material's id must be letters, digits and underscores";
@@ -263,7 +270,7 @@ bool parseMaterialSet(const std::string& text, const std::string& folder, Materi
     set.source = j["source"].isString() ? j["source"].asString() : std::string();
     set.license = j["license"].isString() ? j["license"].asString() : std::string();
     for (std::string* s : {&set.description, &set.source, &set.license})
-        if (s->size() > 400) s->resize(400);
+        cutUtf8(*s, 400);
     if (!materialSetFromJson(j["set"], set, error)) return false;
     set.folder = folder;
     out = std::move(set);
@@ -311,7 +318,7 @@ const MaterialSet* findMaterialSet(const std::string& text) {
 }
 
 bool addBuiltinMaterialSet(const unsigned char* recipe, unsigned long long recipeSize, std::span<const EmbeddedFile> files,
-                           std::string& error, bool retired) {
+                           std::string& error) {
     if (!recipe || recipeSize == 0 || recipeSize > (1u << 20)) {
         error = "Bad built-in material set";
         return false;
@@ -330,7 +337,6 @@ bool addBuiltinMaterialSet(const unsigned char* recipe, unsigned long long recip
         img.size = size_t(it->size);
     }
     set.builtin = true;
-    set.retired = retired;
     std::vector<MaterialSet>& list = builtins();
     for (MaterialSet& b : list)
         if (b.id == set.id) {
@@ -415,7 +421,7 @@ float MaterialImage::at(int x, int y, int c) const {
 
 float MaterialImage::sample(float u, float v, int c) const {
     if (empty()) return 0.0f;
-    const float fx = u * float(width) - 0.5f, fy = v * float(height) - 0.5f;
+    const float fx = wrapTile(u) * float(width) - 0.5f, fy = wrapTile(v) * float(height) - 0.5f;
     const float flx = std::floor(fx), fly = std::floor(fy);
     const int x0 = int(flx), y0 = int(fly);
     const float tx = fx - flx, ty = fy - fly;
@@ -511,7 +517,7 @@ glm::vec4 MaterialSetPlanes::texel(const std::vector<uint8_t>& plane, int x, int
 
 glm::vec4 MaterialSetPlanes::sample(const std::vector<uint8_t>& plane, float u, float v) const {
     if (plane.empty() || width <= 0) return glm::vec4(0.0f);
-    const float fx = u * float(width) - 0.5f, fy = v * float(height) - 0.5f;
+    const float fx = wrapTile(u) * float(width) - 0.5f, fy = wrapTile(v) * float(height) - 0.5f;
     const float flx = std::floor(fx), fly = std::floor(fy);
     const int x0 = int(flx), y0 = int(fly);
     const float tx = fx - flx, ty = fy - fly;
@@ -599,46 +605,152 @@ bool packMaterialSetPlanes(const MaterialSet& set, MaterialSetPlanes& out, std::
 namespace {
 struct CacheEntry {
     std::shared_ptr<const MaterialSetPlanes> planes;
-    uint64_t lastUse = 0;
+    uint64_t lastUse = 0, frame = 0;
 };
 std::map<std::string, CacheEntry>& planesCache() {
     static std::map<std::string, CacheEntry> c;
     return c;
 }
-uint64_t& cacheClock() {
-    static uint64_t t = 0;
-    return t;
+std::map<std::string, std::string>& planesFailed() { // id -> why
+    static std::map<std::string, std::string> f;
+    return f;
 }
-} // namespace
+struct Decoded {
+    std::shared_ptr<const MaterialSetPlanes> planes;
+    std::string error;
+};
+struct Pending { // the one set being decoded off the main thread
+    std::string id;
+    std::future<Decoded> result;
+};
+Pending& pendingPlanes() {
+    static Pending p;
+    return p;
+}
+uint64_t cacheClock = 0, cacheFrame = 0, cacheDecodes = 0;
+size_t cacheBudget = kMaterialSetCacheBytes;
+void (*planesReady)() = nullptr;
 
-std::shared_ptr<const MaterialSetPlanes> materialSetPlanes(const std::string& id, std::string& error) {
+Decoded decodeSet(const MaterialSet& set) {
+    Decoded d;
+    auto planes = std::make_shared<MaterialSetPlanes>();
+    if (packMaterialSetPlanes(set, *planes, d.error)) d.planes = std::move(planes);
+    return d;
+}
+
+std::shared_ptr<const MaterialSetPlanes> keepPlanes(const std::string& id, Decoded d, std::string& error) {
+    ++cacheDecodes;
+    if (!d.planes) {
+        error = d.error;
+        planesFailed()[id] = std::move(d.error);
+        return nullptr;
+    }
+    // Room for it: the least recently used sets leave until the budget holds, but none that is on screen.
+    auto& cache = planesCache();
+    while (materialSetCacheBytes() + d.planes->bytes() > cacheBudget) {
+        auto oldest = cache.end();
+        for (auto it = cache.begin(); it != cache.end(); ++it) {
+            const bool onScreen = cacheFrame > 0 && it->second.frame + 1 >= cacheFrame;
+            if (!onScreen && (oldest == cache.end() || it->second.lastUse < oldest->second.lastUse)) oldest = it;
+        }
+        if (oldest == cache.end()) break;
+        cache.erase(oldest);
+    }
+    cache[id] = {d.planes, ++cacheClock, cacheFrame};
+    return d.planes;
+}
+
+// The images' texels together, from their headers alone.
+int64_t setTexels(const MaterialSet& set) {
+    int64_t n = 0;
+    for (const MaterialSetImage& img : set.images) {
+        int w = 0, h = 0;
+        if (img.data && img.size) {
+            if (Image::dimensions(img.data, img.size, w, h)) n += int64_t(w) * h;
+        } else if (!img.file.empty() && validImageName(img.file) && !set.folder.empty()) {
+            unsigned char head[24] = {}; // (a PNG's width and height: big-endian at 16 and 20, in its IHDR)
+            std::ifstream f(utf8Path(set.folder + "/" + img.file), std::ios::binary);
+            f.read(reinterpret_cast<char*>(head), sizeof head);
+            const auto be = [&](int at) {
+                return int64_t(head[at]) << 24 | int64_t(head[at + 1]) << 16 | int64_t(head[at + 2]) << 8 | head[at + 3];
+            };
+            if (f && be(16) <= kMaterialSetMaxSide && be(20) <= kMaterialSetMaxSide) n += be(16) * be(20);
+        }
+    }
+    return n;
+}
+
+std::shared_ptr<const MaterialSetPlanes> cachedPlanes(const std::string& id, bool* loading, std::string& error) {
     auto& cache = planesCache();
     if (const auto it = cache.find(id); it != cache.end()) {
-        it->second.lastUse = ++cacheClock();
+        it->second.lastUse = ++cacheClock;
+        it->second.frame = cacheFrame;
         return it->second.planes;
+    }
+    if (const auto it = planesFailed().find(id); it != planesFailed().end()) {
+        error = it->second;
+        return nullptr;
+    }
+    Pending& p = pendingPlanes();
+    if (p.result.valid() && p.id == id) {
+        if (loading && p.result.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            *loading = true;
+            return nullptr;
+        }
+        return keepPlanes(id, p.result.get(), error);
     }
     const MaterialSet* set = findMaterialSet(id);
     if (!set) {
         error = "Unknown material set '" + id + "'";
         return nullptr;
     }
-    auto planes = std::make_shared<MaterialSetPlanes>();
-    if (!packMaterialSetPlanes(*set, *planes, error)) return nullptr;
-    // Room for it: the least recently used sets leave until the budget holds (a set the renderer still shows is re-read
-    // from disk when it comes back, which is what a budget means).
-    while (!cache.empty() && materialSetCacheBytes() + planes->bytes() > kMaterialSetCacheBytes) {
-        auto oldest = cache.begin();
-        for (auto it = cache.begin(); it != cache.end(); ++it)
-            if (it->second.lastUse < oldest->second.lastUse) oldest = it;
-        cache.erase(oldest);
+    if (loading && setTexels(*set) > kMaterialSetInlineTexels) {
+        if (p.result.valid()) { // another one is being decoded: its turn first (a finished one nobody wears now is kept)
+            if (p.result.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+                *loading = true;
+                return nullptr;
+            }
+            std::string other;
+            keepPlanes(p.id, p.result.get(), other);
+        }
+        p.id = id;
+        p.result = std::async(std::launch::async, [copy = *set, ready = planesReady] {
+            Decoded d = decodeSet(copy);
+            if (ready) ready();
+            return d;
+        });
+        *loading = true;
+        return nullptr;
     }
-    cache[set->id] = {planes, ++cacheClock()};
-    return planes;
+    return keepPlanes(set->id, decodeSet(*set), error);
+}
+} // namespace
+
+std::shared_ptr<const MaterialSetPlanes> materialSetPlanes(const std::string& id, std::string& error) {
+    return cachedPlanes(id, nullptr, error);
 }
 
+std::shared_ptr<const MaterialSetPlanes> materialSetPlanesForView(const std::string& id, bool& loading, std::string& error) {
+    loading = false;
+    return cachedPlanes(id, &loading, error);
+}
+
+void setMaterialSetReadyCallback(void (*ready)()) { planesReady = ready; }
+void beginMaterialSetFrame() { ++cacheFrame; }
+bool materialSetCacheOverBudget() { return materialSetCacheBytes() > cacheBudget; }
+uint64_t materialSetDecodes() { return cacheDecodes; }
+void setMaterialSetCacheBudget(size_t bytes) { cacheBudget = bytes; }
+
 void forgetMaterialSetPlanes(const std::string& id) {
-    if (id.empty()) planesCache().clear();
-    else planesCache().erase(id);
+    Pending& p = pendingPlanes();
+    if (p.result.valid() && (id.empty() || p.id == id)) p.result.get(); // (waits: the set it reads is changing)
+    if (id.empty()) {
+        planesCache().clear();
+        planesFailed().clear();
+    } else {
+        planesCache().erase(id);
+        planesFailed().erase(id);
+    }
 }
 
 size_t materialSetCacheBytes() {

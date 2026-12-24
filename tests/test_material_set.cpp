@@ -30,6 +30,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 
 using namespace sf;
 namespace fs = std::filesystem;
@@ -568,30 +569,89 @@ TEST(material_set_follows_into_new_parts) { // as the Part's own Lit Sphere does
     }
 }
 
-// A retired built-in has no tile and is not listed, but a project that wears one opens with it and its images.
-TEST(material_set_retired_sets_still_open_invariant) {
-    refreshMaterialSets();
+// A project naming a set this build doesn't have opens; the Part is shown plain and keeps the name.
+TEST(material_set_unknown_set_opens_plain_invariant) {
     CommandRegistry reg;
     registerCoreCommands(reg);
-    const std::string listed = reg.execute(*std::make_unique<Document>(), "material_set", {{"action", std::string("list")}}).message;
-    CHECK(listed.find("marble") != std::string::npos);
-    for (const char* id : {"rusty_metal", "linen", "granite", "bark"}) {
-        const MaterialSet* set = findMaterialSet(id);
-        CHECK(set && set->retired);
-        CHECK(listed.find(std::string(id) + ":") == std::string::npos);
-        Document d;
-        CHECK(reg.execute(d, "new_sphere", {{"subdivisions", 2.0}}).ok);
-        std::string msg, err;
-        CHECK(applyMaterialSet(d, -1, id, nullptr, msg));
-        const std::string path = sf::test::tempPath("sf_material_set_retired.sfproj");
-        CHECK(saveProject(path, d, err));
-        Document back;
-        CHECK(loadProject(path, back, err));
-        CHECK(back.activePartInfo().materialSet().id == id);
-        CHECK(materialSetPlanes(back.activePartInfo().materialSet().id, err) != nullptr);
-        std::filesystem::remove(path);
+    Document d;
+    CHECK(reg.execute(d, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    PartMaterialSet m;
+    m.id = "no_such_set";
+    d.parts[0].setMaterialSet(m);
+    const std::string path = sf::test::tempPath("sf_material_set_unknown.sfproj");
+    std::string err;
+    CHECK(saveProject(path, d, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    CHECK(back.activePartInfo().materialSet().id == "no_such_set");
+    CHECK(materialSetPlanes("no_such_set", err) == nullptr && !err.empty()); // (no planes: the Part's own look)
+    std::filesystem::remove(path);
+}
+
+// The view's cache: a set on screen is never decoded again (over the budget or not), one that doesn't decode is tried
+// once, and a large one is decoded off the main thread.
+TEST(material_set_cache_decodes_once_invariant) {
+    LibraryGuard lib("sf_material_set_cache");
+    const auto put = [&](const std::string& id, int side, int images) {
+        const std::string dir = lib.lib + "/" + id;
+        fs::create_directories(dir);
+        static const char* const kKeys[] = {"base_color", "roughness", "metallic"};
+        std::string list;
+        for (int i = 0; i < images; ++i) {
+            writePng8(dir + "/" + kKeys[i] + ".png", side, [&](int x, int) { return std::array<uint8_t, 4>{uint8_t(x), 90, 90, 255}; });
+            list += (i ? ", \"" : "\"") + std::string(kKeys[i]) + "\": \"" + kKeys[i] + ".png\"";
+        }
+        writeText(dir + "/" + kMaterialSetFile, "{\"format\": \"sculptforge-material-recipe\", \"version\": 2, \"id\": \"" + id +
+                                                    "\", \"name\": \"" + id + "\", \"set\": {\"images\": {" + list + "}}}");
+    };
+    std::vector<std::string> ids;
+    for (int i = 0; i < 6; ++i) {
+        ids.push_back("cache_" + std::to_string(i));
+        put(ids.back(), 8, 1);
     }
-    int offered = 0;
-    for (const MaterialSet& m : materialSets()) offered += m.builtin && !m.retired;
-    CHECK(offered == 8);
+    put("cache_broken", 8, 1);
+    writeText(lib.lib + "/cache_broken/base_color.png", "not a picture");
+    put("cache_large", 1536, 2); // (4.7 M texels: more than kMaterialSetInlineTexels)
+    refreshMaterialSets();
+    setMaterialSetCacheBudget(1); // (everything is over it)
+    std::string err;
+    bool loading = false;
+    const uint64_t before = materialSetDecodes();
+    for (int frame = 0; frame < 10; ++frame) {
+        beginMaterialSetFrame();
+        for (const std::string& id : ids) CHECK(materialSetPlanesForView(id, loading, err) != nullptr && !loading);
+    }
+    CHECK(materialSetDecodes() == before + 6 && materialSetCacheOverBudget());
+    for (int frame = 0; frame < 10; ++frame) {
+        beginMaterialSetFrame();
+        CHECK(materialSetPlanesForView("cache_broken", loading, err) == nullptr && !loading && !err.empty());
+    }
+    CHECK(materialSetDecodes() == before + 7);
+    // Sets no longer on screen make room for the next one.
+    beginMaterialSetFrame();
+    beginMaterialSetFrame();
+    put("cache_6", 8, 1);
+    refreshMaterialSets();
+    CHECK(materialSetPlanes("cache_6", err) != nullptr && materialSetCacheBytes() == 8 * 8 * 4 * 3);
+    setMaterialSetCacheBudget(kMaterialSetCacheBytes);
+    beginMaterialSetFrame();
+    CHECK(materialSetPlanesForView("cache_large", loading, err) == nullptr && loading);
+    CHECK(materialSetPlanes("cache_large", err) != nullptr); // (the command line and the bake wait for it)
+    CHECK(materialSetPlanesForView("cache_large", loading, err) != nullptr && !loading);
+    CHECK(materialSetDecodes() == before + 9);
+}
+
+// Far from the origin with the smallest pattern size the picture is the tile's (no int overflow), and a long name is
+// cut between characters.
+TEST(material_set_far_and_long_invariant) {
+    CHECK(wrapTile(0.25f) == 0.25f && wrapTile(-0.25f) == 0.75f && wrapTile(3.0e9f) == 0.0f && wrapTile(-1.0e-9f) == 0.0f);
+    CHECK(wrapTile(std::numeric_limits<float>::infinity()) == 0.0f && wrapTile(std::nanf("")) == 0.0f);
+    refreshMaterialSets();
+    std::string err;
+    const auto p = materialSetPlanes("marble", err);
+    CHECK(p != nullptr);
+    if (p) CHECK(p->sample(p->color, 4.0e9f, -4.0e9f) == p->sample(p->color, 0.0f, 0.0f));
+    std::string s = "ab\xe6\x9c\xa8"; // ("ab" and a three-byte character)
+    cutUtf8(s, 4);
+    CHECK(s == "ab");
 }

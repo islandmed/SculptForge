@@ -72,6 +72,7 @@ Hover a set to see where it came from and its licence. The bundled sets can't be
 The set is copied into your library (your SculptForge data folder, **materials**), so moving or deleting the original
 folder later changes nothing. Images larger than 2048 pixels are scaled down to 2048 on import; images larger than
 8192 pixels are refused.
+A set with large images is read in the background: the Part keeps its own look for a moment, then shows the set.
 
 ### How files are named
 

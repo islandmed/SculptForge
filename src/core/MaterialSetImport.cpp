@@ -125,8 +125,10 @@ MaterialImportPlan planMaterialImport(const std::vector<std::string>& paths) {
     for (const std::string& p : paths) {
         std::error_code ec;
         if (fs::is_directory(utf8Path(p), ec)) {
-            for (const fs::directory_entry& e : fs::directory_iterator(utf8Path(p), ec))
-                if (e.is_regular_file(ec)) files.push_back(pathString(e.path()));
+            for (fs::directory_iterator it(utf8Path(p), ec), end; !ec && it != end; it.increment(ec)) { // (++ would throw)
+                std::error_code entry;
+                if (it->is_regular_file(entry)) files.push_back(pathString(it->path()));
+            }
         } else {
             files.push_back(p);
         }
@@ -231,7 +233,7 @@ bool importMaterialSet(const std::vector<std::string>& paths, const std::string&
         setName = pathString(fs::is_directory(first, ec) ? first.filename() : first.stem());
         if (setName.empty()) setName = "Material";
     }
-    if (setName.size() > 80) setName.resize(80);
+    cutUtf8(setName, 80);
     MaterialSet set;
     set.id = uniqueMaterialSetId(setName);
     set.name = setName;

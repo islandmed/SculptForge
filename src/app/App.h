@@ -771,6 +771,7 @@ private:
     std::string status_;
     bool textureNoticeShown_ = false; // the "texture not shown on this GPU" status was given for the Part's texture
     std::string materialSetWarned_;   // the material set id the status last complained about (missing or malformed)
+    bool materialSetBudgetSaid_ = false; // (said once: materialSetCacheOverBudget)
     bool lastCommandOk_ = true; // result of the last runCommand (UI tests check it)
     // Ctrl+W's last groups: the Part, the step on top of its undo stack right after the press (UndoRecord::seq, which an
     // undo back to it shows again) and the face group id, so Ctrl+W pressed again (no mask, nothing else done since, an
