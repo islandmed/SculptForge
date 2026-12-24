@@ -3091,16 +3091,6 @@ constexpr Entry kTraditionalChinese[] = {
      "搭配預測筆畫：雕刻時筆刷只移動表面，並以其面片為移動部分著色；平滑著色、凹陷等其餘部分會在抬筆時計算一次。在筆"
      "電與使用電池時較省資源：硬體設定檔會在這些情況自動開啟（其草稿筆刷設定）；此選項則在所有情況開啟。跟隨表面方向"
      "的筆刷（Inflate、平面類筆刷）使用筆畫起點的方向，因此結果可能與完整筆畫略有不同。"},
-    {"Fast Big Brushes (Experimental)", "快速大筆刷（實驗性）"},
-    {"Experimental. Big brushes on dense meshes: a dab that reaches more than 150,000 vertices finds its plane from a "
-     "sample of them and turns the shading along with the move it makes, and the dabs waiting for a frame are placed "
-     "together in one pass. Every vertex still moves by the brush itself; the exact shading follows behind the brush "
-     "and when you lift the pen. Small brushes, Smooth, Layer, Inflate, Nudge, Clay Block, alphas and masked areas "
-     "are placed dab by dab as before. Try it on a heavy mesh and tell us how it feels.",
-     "實驗性功能。高密度網格上的大筆刷：影響超過 150,000 個頂點的筆觸會從取樣的頂點求出平面，並隨其移動一併旋轉著色，"
-     "等待影格的筆觸會在一次處理中一起放置。每個頂點仍由筆刷本身移動；精確著色會在筆刷之後及抬筆時跟上。小筆刷、"
-     "Smooth、Layer、Inflate、Nudge、Clay Block、Alpha 與遮罩區域仍與以往一樣逐筆放置。請在大型網格上試試，並告訴我們"
-     "感覺如何。"},
     {"Samples per pixel in the 3D view: more smooths edges, fewer is faster on huge meshes.",
      "3D 視圖中每個像素的取樣數：較多邊緣較平滑，較少在超大網格上較快。"},
     {"Draw the 3D view at a share of the window's resolution and scale it up: 75% draws about half the pixels, 50% a "

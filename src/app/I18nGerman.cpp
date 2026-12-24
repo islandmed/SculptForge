@@ -3681,19 +3681,6 @@ constexpr Entry kGerman[] = {
      "brushes); dies schaltet es überall ein. Pinsel, die der Oberflächenrichtung folgen (Inflate, "
      "die Ebenen-Pinsel), nutzen die Richtung vom Strichbeginn, sodass das Ergebnis minimal von einem "
      "vollständigen Strich abweichen kann."},
-    {"Fast Big Brushes (Experimental)", "Schnelle Pinsel (experimentell)"},
-    {"Experimental. Big brushes on dense meshes: a dab that reaches more than 150,000 vertices finds its plane from a "
-     "sample of them and turns the shading along with the move it makes, and the dabs waiting for a frame are placed "
-     "together in one pass. Every vertex still moves by the brush itself; the exact shading follows behind the brush "
-     "and when you lift the pen. Small brushes, Smooth, Layer, Inflate, Nudge, Clay Block, alphas and masked areas "
-     "are placed dab by dab as before. Try it on a heavy mesh and tell us how it feels.",
-     "Experimentell. Große Pinsel auf dichten Netzen: Ein Tupfer, der mehr als 150.000 Vertices "
-     "erfasst, ermittelt seine Ebene aus einer Stichprobe davon und passt die Schattierung an die "
-     "ausgeführte Bewegung an; die auf einen Frame wartenden Tupfer werden in einem Durchgang "
-     "zusammen platziert. Jeder Vertex bewegt sich weiterhin durch den Pinsel selbst; die exakte "
-     "Schattierung folgt hinter dem Pinsel und beim Absetzen des Stifts. Kleine Pinsel, Smooth, "
-     "Layer, Inflate, Nudge, Clay Block, Alphas und maskierte Bereiche werden wie bisher Tupfer für "
-     "Tupfer gesetzt. Probiere es auf einem dichten Netz aus und teile uns deine Erfahrungen mit."},
     {"Samples per pixel in the 3D view: more smooths edges, fewer is faster on huge meshes.",
      "Samples pro Pixel in der 3D-Ansicht: Mehr glättet Kanten, weniger ist auf riesigen Netzen schneller."},
     {"Draw the 3D view at a share of the window's resolution and scale it up: 75% draws about half the pixels, 50% a "

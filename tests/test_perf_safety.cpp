@@ -14,7 +14,7 @@ namespace {
 constexpr size_t kGB = size_t(1) << 30;
 PerfFlags all() {
     PerfFlags f;
-    f.keepStrokesEditable = f.backgroundPreview = f.fastUpload = f.fastBigBrushes = true;
+    f.keepStrokesEditable = f.backgroundPreview = f.fastUpload = true;
     return f;
 }
 PerfMachine laptop(size_t tris, size_t freeGb) { // the owner's M1 Pro: 31 GB shared memory
@@ -68,10 +68,10 @@ TEST(perf_safety_fast_upload_needs_buffer_storage) {
     PerfMachine m = laptop(1'000'000, 24);
     m.bufferStorage = false;
     PerfFlags f;
-    f.fastUpload = f.fastBigBrushes = true;
+    f.fastUpload = f.backgroundPreview = true;
     const PerfVerdict v = perfSafety(m, f);
     CHECK(!v.allowed.fastUpload);
-    CHECK(v.allowed.fastBigBrushes);
+    CHECK(v.allowed.backgroundPreview);
 }
 
 TEST(perf_safety_unknown_memory_is_not_a_refusal) {
@@ -96,7 +96,6 @@ TEST(perf_suggestion_small_scene_suggests_nothing_and_dense_one_suggests_the_che
     CHECK(!perfSuggestion(laptop(1'000'000, 24)).any());
     const PerfFlags f = perfSuggestion(laptop(8'000'000, 24));
     CHECK(f.backgroundPreview);
-    CHECK(!f.fastBigBrushes); // (by hand only, until its groups are proven on rough and thin models)
     CHECK(!f.keepStrokesEditable);
 }
 

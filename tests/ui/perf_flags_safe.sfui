@@ -26,8 +26,7 @@ click "Fast Upload (Experimental)"
 expect_value fast_upload == 1
 expect_status "Fast upload on"
 expect_value perf_trial == 1
-click "Fast Big Brushes (Experimental)"
-expect_value fast_big_brushes == 1
+expect_not "Fast Big Brushes (Experimental)"
 
 # Memory runs short while they are on: off for now (the settings stay on in Preferences), back when there is room again.
 env SF_AVAILABLE_MEMORY_MB 1
@@ -55,13 +54,13 @@ expect_value perf_rolled_back == 0
 expect_value perf_trial == 0
 expect_value perf_rollback_note_open == 0
 
-# A start after a session that did not close: the trial's settings are off again (Fast Upload, Keep Strokes Editable); Fast Big
-# Brushes was not on trial and stays. The note says so and Restore puts them back.
+# A start after a session that did not close: the trial's settings are off again (Fast Upload, Keep Strokes Editable); An old
+# file's Fast Big Brushes is read and means off. The note says so and Restore puts them back.
 env SF_TEST_LAST_SESSION_CRASHED 1
 restart data/prefs/ui_perf_trial.json
 expect_value fast_upload == 0
 expect_value keep_strokes_editable == 0
-expect_value fast_big_brushes == 1
+expect_value fast_big_brushes == 0
 expect_value perf_rolled_back == 1
 expect_value perf_trial == 0
 wait 1.5
