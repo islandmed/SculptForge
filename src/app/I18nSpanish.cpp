@@ -677,6 +677,7 @@ constexpr Entry kSpanish[] = {
     {"All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by default). Grabbing follows what is drawn.",
      "Modo Todo: las puntas de las flechas de mover quedan fuera de los anillos, al final de cada eje, en vez de dentro (desactivado por defecto). Se agarra lo que se ve dibujado."},
     {"All Parts", "Todas las piezas"},
+    {"Exit Solo", "Salir de Solo"},
     {"Solo", "Solo"},
     {"Sphere", "Esfera"},
     {"Cube", "Cubo"},
@@ -3360,18 +3361,6 @@ constexpr Entry kSpanish[] = {
      "borrador); esto lo activa en todas partes. Los pinceles que siguen la dirección de la superficie (Inflate, los "
      "pinceles de plano) usan su dirección del inicio del trazo, así que el resultado puede diferir un poco de un "
      "trazo completo."},
-    {"Fast Big Brushes (Experimental)", "Pinceles grandes rápidos (experimental)"},
-    {"Experimental. Big brushes on dense meshes: a dab that reaches more than 150,000 vertices finds its plane from a "
-     "sample of them and turns the shading along with the move it makes, and the dabs waiting for a frame are placed "
-     "together in one pass. Every vertex still moves by the brush itself; the exact shading follows behind the brush "
-     "and when you lift the pen. Small brushes, Smooth, Layer, Inflate, Nudge, Clay Block, alphas and masked areas "
-     "are placed dab by dab as before. Try it on a heavy mesh and tell us how it feels.",
-     "Experimental. Pinceles grandes en mallas densas: un toque que alcanza más de 150.000 vértices calcula su plano "
-     "con una muestra de ellos y gira el sombreado junto con el movimiento que hace, y los toques que esperan un "
-     "fotograma se colocan juntos en una pasada. Cada vértice sigue moviéndolo el propio pincel; el sombreado exacto "
-     "llega detrás del pincel y al levantar el lápiz. Los pinceles pequeños, Smooth, Layer, Inflate, Nudge, Clay "
-     "Block, los alphas y las zonas enmascaradas se colocan toque a toque como antes. Pruébalo en una malla pesada y "
-     "cuéntanos qué tal."},
     {"Samples per pixel in the 3D view: more smooths edges, fewer is faster on huge meshes.",
      "Muestras por píxel en la vista 3D: más suaviza los bordes, menos es más rápido en mallas enormes."},
     {"Draw the 3D view at a share of the window's resolution and scale it up: 75% draws about half the pixels, 50% a "
@@ -7982,10 +7971,20 @@ constexpr Entry kSpanish[] = {
      "Este código de miembro se usó en 6 dispositivos nuevos en los últimos 90 días, así que ahora no puede iniciar sesión otro más. Los dispositivos que ya iniciaron sesión siguen funcionando. ¿Necesitas ayuda? Responde a tu correo de bienvenida."},
     {"Your yearly membership includes this app, also after it ends, unless the payment is refunded or disputed. Go online at least once every 90 days.",
      "Tu membresía anual incluye esta app, también después de terminar, salvo que el pago se reembolse o se dispute. Conéctate a internet al menos una vez cada 90 días."},
-    {"The membership service can't tell yet whether your membership includes this app. The app asks again by itself when you're online. With a yearly membership, wait before you buy it.",
-     "El servicio de membresías aún no puede decir si tu membresía incluye esta app. La app vuelve a preguntar por sí sola cuando tienes conexión. Con una membresía anual, espera antes de comprarla."},
-    {"A yearly membership paid at its full price includes this app. With any other membership, try it free or own it with one payment.",
-     "Una membresía anual pagada a precio completo incluye esta app. Con cualquier otra membresía, pruébala gratis o cómprala con un único pago."},
+    {"The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it under Replace code.",
+     "El servicio de membresía no aceptó este dispositivo con tu código. Comprueba de nuevo en un minuto. Si sigue igual, responde a tu correo de bienvenida para pedir un código nuevo e inicia sesión con él en Reemplazar código."},
+    {"The membership service couldn't answer just now. Try again in a minute.",
+     "El servicio de membresía no pudo responder ahora. Inténtalo de nuevo en un minuto."},
+    {"Check again (%d s)",
+     "Comprobar de nuevo (%d s)"},
+    {"Ask the membership service now. It can be asked once a minute; after too many tries, once a quarter of an hour.",
+     "Consulta ahora al servicio de membresía. Se puede consultar una vez por minuto; tras demasiados intentos, una vez cada cuarto de hora."},
+    {"Check again (%d min)",
+     "Comprobar de nuevo (%d min)"},
+    {"Your membership doesn't include this app: only a yearly membership paid at its full price does. Try it free or own it with one payment.",
+     "Tu membresía no incluye esta app: solo la incluye una membresía anual pagada a precio completo. Pruébala gratis o cómprala con un único pago."},
+    {"The membership service hasn't said yet whether your membership includes this app. A yearly membership paid at its full price does: the app asks again by itself. With any other membership, try it free or own it with one payment.",
+     "El servicio de membresía aún no ha dicho si tu membresía incluye esta app. Una membresía anual pagada a precio completo la incluye: la app vuelve a preguntar por sí sola. Con cualquier otra membresía, pruébala gratis o cómprala con un único pago."},
     {"A yearly membership paid at its full price includes this app: sign in with the member code from your welcome mail.",
      "Una membresía anual pagada a precio completo incluye esta app: inicia sesión con el código de miembro de tu correo de bienvenida."},
     {"Your SculptForge",

@@ -1113,13 +1113,20 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, out};
              }});
 
-    reg.add({"part_select", "Make a Part the active one: brushes and commands work on it.", {indexParam, nameParam},
+    reg.add({"part_select",
+             "Make a Part the active one: brushes and commands work on it. While Solo is on (only the active Part shown) "
+             "the Part picked becomes the solo one; otherwise it is shown.",
+             {indexParam, nameParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  if (!a.contains("index") && !a.contains("name")) return {false, "Give index= or name="};
                  const int i = targetPart(doc, a);
                  if (i < 0) return notFound(a);
+                 const bool solo = doc.soloOn(); // (asked before the active Part changes)
                  doc.selectPart(i);
                  doc.parts[size_t(i)].visible = true; // you can't sculpt what you can't see
+                 if (solo) // Solo stays on: the Part picked is the one shown, the one before it goes back out (its memory of what was shown stays)
+                     for (int k = 0; k < doc.partCount(); ++k)
+                         if (k != i) doc.parts[size_t(k)].visible = false;
                  return {true, "Active Part: " + doc.parts[size_t(i)].name};
              }});
 
@@ -1290,11 +1297,12 @@ void registerPartCommands(CommandRegistry& reg) {
                  }
                  const size_t tris = m.triangleCount();
                  const uint32_t was = doc.activePartInfo().id;
+                 const bool solo = doc.soloOn();
                  const int i = doc.addPart(std::move(m), name);
                  doc.parts[size_t(i)].glass = glass;
                  if (drop) doc.parts[size_t(i)].transform = place;
                  doc.parts[size_t(i)].litsphere = litsphere;
-                 doc.recordPartAdded(i, was); // (an undo step: undo takes the Part away and makes the one before active again)
+                 doc.recordPartAdded(i, was, "Append Part", solo); // (an undo step: undo takes the Part away and makes the one before active again)
                  if (spec) setPrimitiveSpec(*doc.parts[size_t(i)].data, *spec, doc.partUndo(i).revision());
                  return placement({true, "Appended Part " + doc.parts[size_t(i)].name + " (" + countText(tris) + ")"});
              }});
@@ -1405,6 +1413,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  const uint32_t returnTo = doc.activePartInfo().id;
                  int added = -1;
                  std::vector<uint32_t> made;
+                 const bool solo = doc.soloOn();
                  for (uint32_t id : ids) {
                      const int i = doc.partIndex(id);
                      added = duplicateOnePart(doc, i, newFolder ? end : i + 1, newFolder);
@@ -1418,6 +1427,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  made.pop_back();
                  step->copies = std::move(made);
                  step->folderId = newFolder;
+                 if (solo) doc.soloFollowsNew(*step);
                  UndoRecord rec;
                  rec.label = newFolder ? "Duplicate Folder" : ids.size() == 1 ? "Duplicate Part" : "Duplicate Parts";
                  rec.part = std::move(step);
@@ -1538,7 +1548,10 @@ void registerPartCommands(CommandRegistry& reg) {
                  if (i < 0) return notFound(a);
                  Part& s = doc.parts[size_t(i)];
                  const bool show = argBool(a, "visible", !s.visible);
-                 doc.editVisibility(show ? "Show Part" : "Hide Part", [&] { doc.parts[size_t(i)].visible = show; });
+                 doc.editVisibility(show ? "Show Part" : "Hide Part", [&] {
+                     doc.parts[size_t(i)].visible = show;
+                     doc.parts[size_t(i)].shownBeforeSolo = -1; // a hand edit ends Solo's memory
+                 });
                  doc.modified = true;
                  return {true, s.name + (s.visible ? " shown" : " hidden")};
              }});
@@ -1713,6 +1726,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  for (Part& s : doc.parts)
                      if (s.folder == folder.id) {
                          s.visible = show;
+                         s.shownBeforeSolo = -1; // (as the eyes: a hand edit ends Solo's memory)
                          ++n;
                      }
                  if (n == 0) return {false, folder.name + " has no Parts"};
@@ -1749,6 +1763,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  bool othersShown = false;
                  for (int i = 0; i < doc.partCount(); ++i)
                      othersShown |= i != target && doc.parts[size_t(i)].visible;
+                 if (!a.contains("index") && !a.contains("name") && doc.soloHides()) othersShown = false; // Exit Solo
                  doc.editVisibility(othersShown ? "Solo" : "Show All Parts", [&] {
                      if (othersShown) { // Solo on (or the Part changed during Solo: the first memory stays)
                          for (int i = 0; i < doc.partCount(); ++i) {

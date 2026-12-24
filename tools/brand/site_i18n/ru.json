@@ -1,4 +1,8 @@
 {
+ "New in {v}: 249 new alphas": "Новое в {v}: 249 новых альф",
+ "Skin, scales, leather, bark, rivets, ornament and more, in ten families.": "Кожа, чешуя, выделанная кожа, кора, заклёпки, орнаменты и другое, в десяти семействах.",
+ "Search by name or family, and star your favourites.": "Ищите по названию или семейству и отмечайте избранное звёздочкой.",
+ "A tilted wall of grey height images on black: scales, woven bands, a filigree medallion, quilting, stone, bark, rope and a flame.": "Наклонная стена серых карт высот на чёрном фоне: чешуя, плетёные ленты, филигранный медальон, стёжка, камень, кора, верёвка и пламя.",
  "SculptForge - the free, open-source sculpting app for VFX, animation and games": "SculptForge — бесплатное приложение для 3D-скульптинга с открытым кодом для VFX, анимации и игр",
  "SculptForge is a free, open-source sculpting app for VFX, animation and game studios: VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API, Send to Unreal, Gaussian splats, quad retopology and texture painting, on Linux, macOS and Windows, shaped by its members and community.": "SculptForge — бесплатное приложение для скульптинга с открытым кодом для VFX, анимации и игровых студий: сборки VFX Reference Platform CY2026 и CY2027, OpenUSD, Python API, Send to Unreal, гауссовы сплаты, квад-ретопология и рисование текстур на Linux, macOS и Windows, развиваемое участниками и сообществом.",
  "Sculpting for VFX, animation and games, with classic sculpting keys available. VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API and Send to Unreal. Free updates, no subscription, shaped by its community.": "Скульптинг для VFX, анимации и игр с классическими клавишами лепки. Сборки VFX Reference Platform CY2026 и CY2027, OpenUSD, Python API и Send to Unreal. Бесплатные обновления без подписки, развитие вместе с сообществом.",
@@ -1826,5 +1830,11 @@
  "We gave Claude 3D Builds a try.": "Мы попробовали Claude 3D Builds.",
  "We gave Claude 3D Builds a try. <1>It still needs your magic.</1>": "Мы попробовали Claude 3D Builds. <1>Не хватает вашей магии.</1>",
  "One line got us table legs. 380 words got us balloon thighs, and scales in patches.": "Одна строка дала нам ножки от стола. 380 слов дали бёдра-шары и чешую пятнами.",
- "This is the part that makes it yours.": "Именно здесь она становится вашей."
+ "This is the part that makes it yours.": "Именно здесь она становится вашей.",
+ "249 new alphas in families, from skin and scales to leather, bark, rivets and ornament. Search them, star your favourites": "249 новых альф по семействам: кожа, чешуя, выделанная кожа, кора, заклёпки, орнамент и другое. Ищите их и добавляйте в избранное",
+ "249 new alphas, A material per Part, Unwrap all Parts <1>new in {v}</1>": "249 новых альф, Свой материал для каждой Части, Развернуть все Части <1>новое в {v}</1>",
+ "249 new alphas": "249 новых альф",
+ "A material per Part": "Свой материал для каждой Части",
+ "Unwrap all Parts": "Развернуть все Части",
+ "Tubes that spiral": "Трубки по спирали"
 }

@@ -1,0 +1,23 @@
+# The first start after the switch to 2027 shows a note at the canvas's top centre. Solo's chip stacks under it, so Back to
+# my layout and OK stay readable and clickable.
+run ui_look look=classic layout=classic
+wait 1.0
+env SF_SWITCH_2027 1
+restart
+wait 1.0
+expect "Back to my layout##switch2027.back"
+run new_sphere subdivisions=3 ; part_rename to=Head
+run part_append type=sphere ; part_rename to=Side
+wait_idle
+key alt+s
+expect_value visible_parts == 1
+wait 0.5
+expect_text "Exit Solo"
+expect_clear "Exit Solo" "Back to my layout"
+expect_clear "Exit Solo" "OK"
+shot solo-chip-switch-note
+click "OK##switch2027.ok"
+wait 0.5
+expect_text "Exit Solo"
+key alt+s
+expect_value visible_parts == 2

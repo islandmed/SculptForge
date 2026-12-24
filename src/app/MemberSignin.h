@@ -8,7 +8,7 @@
 // Android Keystore key, makes the one HTTPS request and reports what came back as text (core/MemberToken.h parseReport);
 // the app reads the token itself (core/MemberToken.h): the Java side never decides who is a member. Calls go one way, no
 // callbacks into native code. A desktop build with the option ON (tests, screenshots) has a stand-in service that answers
-// with fixed tokens (SF_SIGNIN_FAKE=grant|refuse|offline|full) and never connects.
+// with fixed tokens (SF_SIGNIN_FAKE=grant|refuse|offline|full|limited|refused|failed...) and never connects.
 #pragma once
 
 #include "core/MemberToken.h"

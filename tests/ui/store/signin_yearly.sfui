@@ -1,0 +1,19 @@
+# Store build that sells the app: a yearly member's code opens it and says so; no "can't tell", no reason line, no Check again.
+# Billing and sign-in builds only (CMakeLists.txt; tools/ci/store_t0.sh; the desktop stand-ins: fixed tokens, no real code or service).
+env SF_STORE_FAKE_GATE 1
+env SF_SIGNIN_FAKE grant_owned
+store_clock 2
+run new_sphere subdivisions=3
+wait 1.2
+type "##signin.code" 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1
+click "Sign in##signin.send"
+wait 1.5
+expect_value store_member == 1
+expect_value store_gate == 0
+action help.membership
+wait 0.4
+expect_text Your yearly membership includes this app
+expect_no_text hasn't said yet
+expect_no_text doesn't include this app
+expect_no_text Check again
+shot signin-yearly
