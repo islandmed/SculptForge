@@ -2984,7 +2984,7 @@ highlight: Show SculptForge on Discord (opt-in)
 
 - **Fast Big Brushes (Experimental)**: a new way to place big brushes on dense meshes, off by default. Try it on a
   heavy model with a big Clay or Standard brush and tell us how it feels: **Preferences > Performance > Fast Big
-  Brushes (Experimental)**. It has since been taken out.
+  Brushes (Experimental)**.
 - **Brush packs**: sixty new built-in brushes in six packs (Clay & Form, Hard Surface, Organic & Skin, Cloth & Folds,
   Damage & Wear, Ornament), each with its own alpha and a one-line description; see [Brush packs](brush-packs.md).
 - **A-Z everywhere**: brushes, alphas, materials and the Library list A-Z; **Sort** switches to the most recently used

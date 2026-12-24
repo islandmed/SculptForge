@@ -498,7 +498,7 @@ public:
     // for the GPU. flushDraft works out every normal and cavity term the stroke touched, once (the app calls
     // it before endStroke). Not with dynamic topology.
     bool draftStrokes = false;
-    // Scale-adaptive dabs ("Fast Big Brushes": no setting; SF_ADAPTIVE_DABS=1 for benches and tests): a dab whose region holds
+    // Scale-adaptive dabs (Preferences > Performance > Fast Big Brushes (Experimental), off by default): a dab whose region holds
     // more than kAdaptiveMinVertices vertices takes its area plane from an even sample of about kAreaSamples of
     // them (an average, so the sample gives it to within a fraction of a percent) and updates the normals of
     // what it moved from the derivative of its own displacement (the brush's offset at two points a hair away

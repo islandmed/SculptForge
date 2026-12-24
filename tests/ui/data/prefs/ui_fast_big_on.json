@@ -3,7 +3,6 @@
   "layout": {"version": 4, "myPanel": ["action:perf.fast_big_brushes", "action:edit.undo"]},
   "shortcuts": {"perf.fast_big_brushes": "Ctrl+Alt+F", "edit.undo": "Ctrl+Alt+U"},
   "prefs": {
-    "fastBigBrushes": true,
-    "perfTrial": {"fastBigBrushes": true}
+    "fastBigBrushes": true
   }
 }

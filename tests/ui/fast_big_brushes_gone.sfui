@@ -14,6 +14,14 @@ key ctrl+z
 wait_idle 60
 restart data/prefs/ui_fast_big_on.json
 wait 1.0
+camera 0 0
+key f
+wait_idle 30
+brush_size 400
+stroke 0.35 0.40 0.60 0.55 0.8
+wait_idle 60
+expect_value moved == 0
+expect_value fast_big_brushes == 0
 # A key and a My Panel button made for the old command: the file loads, they do nothing, everything else in it stays.
 expect_shortcut edit.undo Ctrl+Alt+U
 expect_value mypanel_entries == 2
@@ -30,11 +38,3 @@ restart
 wait 1.0
 expect_shortcut edit.undo Ctrl+Alt+U
 expect_value mypanel_entries == 2
-camera 0 0
-key f
-wait_idle 30
-brush_size 400
-stroke 0.35 0.40 0.60 0.55 0.8
-wait_idle 60
-expect_value moved == 0
-expect_value fast_big_brushes == 0
