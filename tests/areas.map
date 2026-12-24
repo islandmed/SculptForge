@@ -361,6 +361,7 @@ test_uv_transfer            mesh
 test_auto_uv_*              mesh
 test_deform_panel           mesh
 test_group_borders          mesh
+test_layer_mirror           sculpt
 test_radial_symmetry        mesh
 # Everything else is the sculpt engine: brushes, strokes, masking, paint, textures, input, performance.
 test_*                      sculpt
