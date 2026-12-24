@@ -2998,6 +2998,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
             if (maskMod) beginMaskStroke(x, y);
             else beginSurfaceStroke(x, y, hit, mod); // (the Face group brush: Shift+click picks a group, a drag paints one)
         } else if (notePressOnAnotherPart(x, y), airStrokeMouseDown(x, y, mod)) { // Start strokes off the model (#62, Input.cpp)
+        } else if (blenderMaskMouseDown(x, y)) { // Blender keys: Ctrl+drag beside the model with a mask on (PanelMasking.cpp)
         } else if (blenderStyle()) {
             // Blender: a drag beside the model navigates as the middle button would (Shift pans, Ctrl zooms).
             const SDL_Keymod keys = SDL_GetModState();
