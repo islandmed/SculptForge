@@ -46,7 +46,7 @@ TEST(perf_safety_owner_laptop_33m_short_of_memory_drops_the_costly_ones_first) {
 TEST(perf_safety_nothing_fits_everything_is_off_with_a_reason_each) {
     const PerfVerdict v = perfSafety(laptop(104'000'000, 6), all());
     CHECK(!v.allowed.any());
-    CHECK(v.reasons.size() == 4);
+    CHECK(v.reasons.size() == 3);
 }
 
 TEST(perf_safety_small_scene_is_never_refused) {
@@ -54,14 +54,14 @@ TEST(perf_safety_small_scene_is_never_refused) {
     CHECK(v.allowed == all());
 }
 
-TEST(perf_safety_floor_machines_keep_all_four_off) {
+TEST(perf_safety_floor_machines_keep_all_three_off) {
     PerfMachine m;
     m.sceneTriangles = 1'000'000;
     m.totalRamBytes = 6 * kGB;
     m.freeRamBytes = 4 * kGB;
     const PerfVerdict v = perfSafety(m, all());
     CHECK(!v.allowed.any());
-    CHECK(v.reasons.size() == 4);
+    CHECK(v.reasons.size() == 3);
 }
 
 TEST(perf_safety_fast_upload_needs_buffer_storage) {
