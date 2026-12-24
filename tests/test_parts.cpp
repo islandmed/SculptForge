@@ -172,6 +172,14 @@ TEST(part_solo_follows_a_part_added) {
     CHECK(doc.soloOn());
     CHECK(reg.execute(doc, "part_solo").ok);
     CHECK(shown() == "1111");
+    // Deleting the solo Part hands Solo to the Part that becomes active; undo brings both back as they were.
+    CHECK(reg.execute(doc, "part_solo").ok);
+    const std::string solo = shown();
+    CHECK(reg.execute(doc, "part_delete").ok);
+    CHECK(doc.soloOn());
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.soloOn() && shown() == solo);
+    CHECK(reg.execute(doc, "part_solo").ok);
     // Without Solo nothing is hidden.
     CHECK(reg.execute(doc, "part_duplicate").ok);
     CHECK(shown() == "11111");

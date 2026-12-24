@@ -149,6 +149,7 @@ bool Document::removePart(int i) {
 bool Document::removePartUndoable(int i, const std::string& label) {
     if (partCount() <= 1 || i < 0 || i >= partCount()) return false;
     const bool wasActive = i == activePart;
+    const bool solo = wasActive && soloOn(); // (the solo Part is going: the one that becomes active is shown instead)
     if (wasActive) selectPart(i + 1 < partCount() ? i + 1 : i - 1); // (its data is checked back in before it is taken)
     auto step = std::make_shared<PartStep>();
     step->id = parts[size_t(i)].id;
@@ -158,6 +159,11 @@ bool Document::removePartUndoable(int i, const std::string& label) {
     parts.erase(parts.begin() + i);
     if (activePart > i) --activePart;
     step->returnTo = activePartInfo().id;
+    if (solo) { // (in the delete's own step: undo hides it again)
+        Part& s = parts[size_t(activePart)];
+        step->vis.emplace_back(s.id, s.visible, s.shownBeforeSolo);
+        s.visible = true;
+    }
     UndoRecord r;
     r.label = label;
     r.part = std::move(step);
