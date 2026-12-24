@@ -89,6 +89,11 @@ void App::saveGenerateSettings() {
     if (!saved.save(aiSettingsPath_, err)) status_ = "Couldn't save the Generate 3D settings: " + err;
 }
 
+void App::forgetKeyError() {
+    generatorError_.clear();
+    if (status_.rfind("Add your ", 0) == 0 && status_.find(" API key in Generate 3D") != std::string::npos) status_.clear();
+}
+
 void App::drawGenerateKey(const char* label, char* buf, size_t size, std::string& applied, const char* account,
                           const std::string& resolved, const char* envVar, const char* keyUrl, bool optional) {
     const size_t before = std::strlen(buf);
@@ -188,7 +193,7 @@ void App::drawRecommendedModels() {
         // One selectable covers the row; the label and the price sit on its first line, the note under them.
         if (ImGui::Selectable("##rec", current, 0, ImVec2(width, height))) {
             aiSettings_.generatorService = svc;
-            generatorError_.clear();
+            forgetKeyError();
             if (svc == "fal") std::snprintf(falModel_, sizeof falModel_, "%s", m.model);
             else if (svc == "tripo") aiSettings_.tripoModel = m.model;
             else if (free) {

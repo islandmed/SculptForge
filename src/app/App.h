@@ -402,6 +402,7 @@ private:
                          const std::string& resolved, const char* envVar, const char* keyUrl, bool optional = false);
     // Generate 3D's choices (service, models, command, server) into ai.json as they change; never the keys.
     void saveGenerateSettings();
+    void forgetKeyError(); // another service picked: the last one's "Add your ... API key" goes, panel and status line
     void drawResultOptions(); // what a pick becomes (sculpting base or reference) and the remesh knobs, under Options
     void drawComfyUi();
     std::string comfyDefaultWorkflow(bool text);

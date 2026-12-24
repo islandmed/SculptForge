@@ -12,7 +12,7 @@ wait 0.2
 expect_text Tripo v3.1
 expect_text $0.20
 expect_text Stability SPAR3D
-expect_text $0.04
+expect_text ~$0.04
 expect_text Get a key
 shot generate-recommended
 click "Generate 3D/Recommended models"   # closed again: the list is tall and pushes the service list down
@@ -51,7 +51,13 @@ wait 0.2
 expect_text No key yet.
 expect "Generate 3D/Get a key##ai/stability"
 expect_no_text paste it into API key above    # Tripo's error left with Tripo
+expect_status_not Add your Tripo API key
 shot generate-stability
 click "Generate 3D/Generate 3D model"
 wait 0.5
 expect_status Add your Stability AI API key
+
+click "Generate 3D/From text"
+wait 0.2
+expect_text builds from pictures only
+shot generate-stability-text

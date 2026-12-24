@@ -6716,6 +6716,8 @@ constexpr Entry kKorean[] = {
      "Stability SPAR3D (직접) - 유료, 내 키"},
     {"You: billed per generation to your Stability AI key",
      "사용자: 생성할 때마다 내 Stability AI 키로 청구"},
+    {"Stability SPAR3D builds from pictures only: use From image, or choose another service for text.",
+     "Stability SPAR3D는 이미지 전용입니다. 이미지에서를 사용하거나 텍스트에는 다른 서비스를 선택하세요."},
     {"Start from an image, then make it yours.",
      "이미지에서 시작하여 나만의 작업물을 만드세요."},
     {"List prices as of %s; they may change.",

@@ -7602,6 +7602,8 @@ constexpr Entry kJapanese[] = {
      "SPAR3D で数秒のうちに粗い形状を作り、その上からスカルプトできます。画像のみ。Stability AI 提供。"},
     {"You: billed per generation to your Stability AI key",
      "あなた：生成ごとにあなたの Stability AI キーに請求"},
+    {"Stability SPAR3D builds from pictures only: use From image, or choose another service for text.",
+     "Stability SPAR3D は画像専用です。「画像から」を使うか、テキストには別のサービスを選んでください。"},
     {"Start from an image, then make it yours.",
      "画像から始めて、自分のものに仕上げましょう。"},
     {"List prices as of %s; they may change.",

@@ -4250,6 +4250,8 @@ constexpr Entry kPortuguese[] = {
      "Stability SPAR3D (direto) - pago, sua chave"},
     {"You: billed per generation to your Stability AI key",
      "Você: cobrado por geração na sua chave da Stability AI"},
+    {"Stability SPAR3D builds from pictures only: use From image, or choose another service for text.",
+     "O Stability SPAR3D só trabalha com imagens: use A partir de imagem ou escolha outro serviço para texto."},
     {"Start from an image, then make it yours.", "Comece a partir de uma imagem e depois torne-a sua."},
     {"List prices as of %s; they may change.", "Preços de tabela em %s; sujeitos a alterações."},
     {"About 2 minutes and 20 credits a picture (10 for text). Fast and good all-round.", "Cerca de 2 minutos e 20 créditos por imagem (10 para texto). Rápido e versátil."},

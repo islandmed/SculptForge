@@ -6912,6 +6912,8 @@ constexpr Entry kSpanish[] = {
      "Una forma aproximada en segundos con SPAR3D, un vistazo rápido para esculpir encima. Solo imágenes. Con tecnología de Stability AI."},
     {"You: billed per generation to your Stability AI key",
      "Tú: facturado por generación a tu clave de Stability AI"},
+    {"Stability SPAR3D builds from pictures only: use From image, or choose another service for text.",
+     "Stability SPAR3D solo trabaja con imágenes: usa Desde imagen o elige otro servicio para texto."},
     {"Start from an image, then make it yours.",
      "Empieza con una imagen y hazlo tuyo."},
     {"List prices as of %s; they may change.",

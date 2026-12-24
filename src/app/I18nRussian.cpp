@@ -7523,6 +7523,8 @@ constexpr Entry kRussian[] = {
      "Stability SPAR3D (напрямую) - платно, ваш ключ"},
     {"You: billed per generation to your Stability AI key",
      "Вы: оплата за каждую генерацию по вашему ключу Stability AI"},
+    {"Stability SPAR3D builds from pictures only: use From image, or choose another service for text.",
+     "Stability SPAR3D работает только с изображениями: используйте «Из изображения» или выберите другой сервис для текста."},
     {"Start from an image, then make it yours.",
      "Начните с изображения, затем доработайте под себя."},
     {"List prices as of %s; they may change.",

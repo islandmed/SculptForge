@@ -7799,6 +7799,8 @@ constexpr Entry kFrench[] = {
      "Stability SPAR3D (direct) - payant, votre clé"},
     {"You: billed per generation to your Stability AI key",
      "Vous : facturé par génération sur votre clé Stability AI"},
+    {"Stability SPAR3D builds from pictures only: use From image, or choose another service for text.",
+     "Stability SPAR3D ne fonctionne qu'avec des images : utilisez Depuis une image ou choisissez un autre service pour le texte."},
     {"Start from an image, then make it yours.",
      "Partez d'une image, puis appropriez-vous-la."},
     {"List prices as of %s; they may change.",

@@ -6115,7 +6115,7 @@ void App::drawImageTo3D() {
                 aiSettings_.generatorService = serviceIds[i];
                 service = i;
                 changed = true;
-                generatorError_.clear(); // (the last service's "Add your ... key" is not this one's)
+                forgetKeyError();
             }
         ImGui::EndCombo();
     }
@@ -6244,7 +6244,10 @@ void App::drawImageTo3D() {
     const ai::SendTarget target = ai::generateTarget(aiSettings_, textMode_);
     const bool keyMissing = ai::generateKeyMissing(aiSettings_);
     const int count = candidateCountForService();
-    if (keyMissing) {
+    const bool pictureOnly = textMode_ && serviceId == "stability";
+    if (pictureOnly) {
+        hint(tr("Stability SPAR3D builds from pictures only: use From image, or choose another service for text."));
+    } else if (keyMissing) {
         char line[200];
         std::snprintf(line, sizeof line, tr("Paste your %s key above to generate."), target.label.c_str());
         hint(line);
@@ -6266,7 +6269,7 @@ void App::drawImageTo3D() {
         }
         hint(line.c_str());
     }
-    const bool haveInput = textMode_ ? textPrompt_[0] != '\0' : !refImagePath_.empty();
+    const bool haveInput = !pictureOnly && (textMode_ ? textPrompt_[0] != '\0' : !refImagePath_.empty());
     if (pendingGenerator_.valid() || pendingBase_.valid()) {
         generatorTime_ += ImGui::GetIO().DeltaTime;
         int pct = generatorProgress_ ? generatorProgress_->percent.load() : -1;
@@ -6321,7 +6324,7 @@ void App::drawImageTo3D() {
         ImGui::BeginDisabled(!haveInput);
         if (ui::AccentButton(tr("Generate 3D model"), ImVec2(-1, 0))) startGenerator();
         ImGui::EndDisabled();
-        if (!haveInput && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        if (!haveInput && !pictureOnly && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", tr(textMode_ ? "Describe the model first" : "Drop or choose an image first"));
     }
     if (!generatorError_.empty() && !pendingGenerator_.valid()) {

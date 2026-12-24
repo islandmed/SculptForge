@@ -415,7 +415,7 @@ const std::vector<RecommendedModel>& recommendedModels() {
     static const std::vector<RecommendedModel> list = {
         {"tripo", tripo::kDefaultModel, "Tripo v3.1", "~$0.20", "About 2 minutes and 20 credits a picture (10 for text). Fast and good all-round.",
          tripo::kKeyUrl, true},
-        {"stability", "", "Stability SPAR3D", "$0.04", "A quick look: a rough shape in seconds, to sculpt over. Picture only.",
+        {"stability", "", "Stability SPAR3D", "~$0.04", "A quick look: a rough shape in seconds, to sculpt over. Picture only.",
          stability::kKeyUrl, false},
         {"fal", "fal-ai/trellis-2", "TRELLIS.2 (fal.ai)", "$0.25-0.35", "Sharp, clean shapes with fine detail.",
          "https://fal.ai/dashboard/keys", true},

@@ -6419,6 +6419,8 @@ constexpr Entry kTraditionalChinese[] = {
      "SPAR3D 數秒產生粗略形狀，可在其上雕刻。僅限圖片。由 Stability AI 提供支援。"},
     {"You: billed per generation to your Stability AI key",
      "你：按每次生成向你的 Stability AI 金鑰收費"},
+    {"Stability SPAR3D builds from pictures only: use From image, or choose another service for text.",
+     "Stability SPAR3D 僅支援圖片：請使用「從圖片」，或為文字選擇其他服務。"},
     {"Start from an image, then make it yours.",
      "從一張圖片開始，再把它變成你的作品。"},
     {"List prices as of %s; they may change.",
