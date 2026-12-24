@@ -166,10 +166,6 @@ inline DabParams transformed(const DabParams& p, const SymCopy& c) {
     return o;
 }
 
-// Do two copies of this dab reach into each other (mirror planes and radial alike)? `reach`: in radii. It errs on the side of yes: copies that
-// share a vertex are never called apart.
-bool copiesOverlap(const DabParams& p, float reach, std::span<const SymCopy> all);
-
 // --- Shared brush helpers (every brush, including future paint/mask brushes, goes through these) ---
 
 // Strength multiplier for vertex `v`: 0 if every triangle around it is
@@ -514,7 +510,7 @@ public:
     bool adaptiveDabs = false;
     // This stroke's dabs dropped because a brush computed a non-finite offset (displaceAll; gh#229); the app logs it.
     size_t nonFiniteDabs = 0;
-    // (Tests) Off: Layer's two mirrored copies one after the other where they overlap, as before (finishLayer).
+    // (Tests) Off: Layer's two mirrored copies one after the other, as before (finishLayer).
     bool layerTogether = true;
     // The same adaptive path (sampled plane, normals from the brush's own derivative, exact ones behind the brush and
     // at the end) without fused batches: on by default (perf plan item 2: the normals were half of a big brush's
@@ -953,15 +949,17 @@ private:
     std::vector<uint32_t> layerStamp_;
     std::vector<float> layerDone_;
     std::vector<glm::vec3> layerDir_;
-    // A Layer dab whose two mirrored copies overlap: both ask for their heights first, then each vertex moves once, to the greater one (finishLayer).
+    // Layer with one mirror plane: both copies of a dab ask for their heights first, then each vertex moves once, to the greater one, along each copy's
+    // own first direction there (layerDir_ the first copy's, layerDir2_ the second's; 0: not reached yet), mixed by their heights (finishLayer).
     // One after the other, the side of the copy that came first kept that copy's direction right across the middle, and where its reach ended the
-    // other's began: a stepped line on one half of the stroke only.
+    // other's began: teeth and a stepped line on one half of the stroke only.
+    std::vector<glm::vec3> layerDir2_;
     struct LayerCopy {
         std::vector<uint32_t> verts;
         std::vector<float> height; // (signed: what this dab asks for)
         glm::vec3 dir{0.0f};
     };
-    std::vector<LayerCopy> layerCopies_; // (this dab's; empty when the copies are laid as they come)
+    std::vector<LayerCopy> layerCopies_; // (this dab's)
     bool layerWaits_ = false;
     std::vector<uint32_t> layerLeaves_, layerSlot_; // (layerSlot_: by mesh vertex, ~0u between dabs)
     void finishLayer(Mesh& mesh, BVH& bvh);

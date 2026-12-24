@@ -16,7 +16,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <random>
 
 using namespace sf;
 
@@ -143,6 +142,12 @@ TEST(layer_mirror_pen_on_the_line_as_before) {
         const Result turn = after(head, h);
         float off = 0.0f;
         for (size_t v = 0; v < now.at.size(); ++v) off = std::max(off, glm::distance(now.at[v], turn.at[v]));
+        h.sym = Symmetry{false, false, false};
+        const Result alone = after(head, h);
+        float free = 0.0f;
+        for (size_t v = 0; v < now.at.size(); ++v) free = std::max(free, glm::distance(now.at[v], alone.at[v]));
+        std::printf("LAYER on the line, strength %.2f: at most %.2f %% of the height from the same stroke without a mirror\n", double(strength), double(100.0f * free / alone.height));
+        CHECK(free <= 0.03f * alone.height);
         std::printf("LAYER on the line, strength %.2f: at most %.2f %% of the height from before\n", double(strength), double(100.0f * off / turn.height));
         CHECK(off <= 0.03f * turn.height);
     }
@@ -156,7 +161,7 @@ TEST(layer_mirror_leaves_the_rest_alone) {
     hows[1].radius = 0.10f, hows[1].pen = 0.25f;
     hows[2].sym = Symmetry{true, true, false};
     hows[3].sym = Symmetry{false, false, false}, hows[3].sym.radial = 6;
-    hows[4] = hows[1], hows[4].viewFalloff = true; // (copiesOverlap says yes to it: no vertex is in both, so each moves as before)
+    hows[4] = hows[1], hows[4].viewFalloff = true; // (a cylinder along the view, and still no vertex in both)
     for (const BrushType t : {BrushType::Standard, BrushType::Clay, BrushType::ClayBlock, BrushType::Crease, BrushType::SharpCrease, BrushType::Pinch, BrushType::Flatten, BrushType::Trim, BrushType::Inflate, BrushType::Nudge, BrushType::Smooth}) hows.emplace_back(), hows.back().type = t;
     for (How h : hows) {
         const Result now = after(head, h);
@@ -186,38 +191,6 @@ TEST(layer_mirror_mask_and_undo) {
     CHECK(sameBits(d.mesh.positions, head.mesh.positions));
 }
 
-// No two copies that share a vertex are called apart.
-TEST(copies_overlap_never_misses_a_shared_vertex) {
-    const Mesh ball = [] {
-        Mesh m = makeIcosphere(5);
-        m.recomputeAllNormals();
-        return m;
-    }();
-    BVH bvh;
-    bvh.build(ball);
-    std::mt19937 rng(7);
-    std::uniform_real_distribution<float> u(-1.0f, 1.0f), size(0.03f, 0.6f);
-    size_t yes = 0, no = 0, shared = 0;
-    for (int i = 0; i < 600; ++i) {
-        Symmetry s{(i & 1) != 0, (i & 2) != 0, (i & 4) != 0};
-        if (i % 3 == 0) s.radial = 3 + i % 6;
-        DabParams p;
-        p.center = glm::normalize(glm::vec3(u(rng), u(rng), u(rng)) + glm::vec3(1e-3f)), p.radius = size(rng);
-        const std::vector<SymCopy> all = symmetryCopies(s);
-        const bool overlap = copiesOverlap(p, 1.0f, all);
-        std::vector<uint8_t> hits(ball.vertexCount(), 0);
-        bool twice = false;
-        std::vector<uint32_t> verts;
-        for (const SymCopy& c : all) {
-            brushVertices(ball, bvh, c.point(p.center), p.radius, verts);
-            for (const uint32_t v : verts) twice = twice || ++hits[v] > 1;
-        }
-        ++(overlap ? yes : no), shared += twice;
-        CHECK(overlap || !twice);
-    }
-    CHECK(yes > 100 && no > 100 && shared > 50);
-}
-
 // View falloff and a Stencil across the line: the two halves alike there too (the Stencil's picture is its own mirror image).
 TEST(layer_mirror_view_falloff_and_stencil) {
     const Head head(100'000);
@@ -245,7 +218,7 @@ TEST(layer_mirror_view_falloff_and_stencil) {
 
 // Dynamic: the surface is remeshed under both copies before either is laid; the stroke lifts it, stays sound and undoes to the bit.
 TEST(layer_mirror_with_dynamic) {
-    const Head head(100'000);
+    const Head head(20'000); // (coarser than the brush asks for, so it is remeshed)
     Document d;
     d.setMesh(head.mesh);
     d.syncBvh();

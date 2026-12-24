@@ -1181,6 +1181,7 @@ void Sculptor::followRemesh(Mesh& mesh) {
                 layerStamp_[to] = layerStamp_[from];
                 layerDone_[to] = layerDone_[from];
                 layerDir_[to] = layerDir_[from];
+                if (from < layerDir2_.size() && to < layerDir2_.size()) layerDir2_[to] = layerDir2_[from];
             }
         layerStamp_.resize(nv, 0);
         layerDone_.resize(nv, 0.0f);
@@ -1594,19 +1595,9 @@ int groupBorderNeighbours(const Mesh& mesh, uint32_t v, uint32_t out[3]) {
     return count;
 }
 
-bool copiesOverlap(const DabParams& p, float reach, std::span<const SymCopy> all) {
-    if (all.size() < 2) return false;
-    if (p.viewFalloff) return true; // (a cylinder along the view: it may meet its copy's anywhere)
-    const float apart = 2.0f * reach * p.radius * 1.0001f;
-    for (size_t i = 0; i < all.size(); ++i)
-        for (size_t j = i + 1; j < all.size(); ++j)
-            if (!(glm::distance(all[i].point(p.center), all[j].point(p.center)) > apart)) return true;
-    return false;
-}
-
-// Both copies' heights are in (LayerCopy, Sculpt.h): each vertex rises to the greater. A vertex one copy reaches goes along the direction it was
-// first given in the stroke, as ever; one that both reach turns from that to the mean of the two (weighed by the heights) by as much as the
-// lesser height is of the greater. So nothing jumps where a copy's reach ends, and in the middle both sides are the same.
+// Both copies' heights are in (LayerCopy, Sculpt.h): each vertex rises to the greater, along the direction each copy was first given there in the
+// stroke, mixed by the two heights. So where one copy reaches, it moves as without a mirror; nothing jumps where the other's reach ends; in the
+// middle both sides are the same; and a stroke on the line, whose copies are one, is as it was.
 void Sculptor::finishLayer(Mesh& mesh, BVH& bvh) {
     auto clock = std::chrono::steady_clock::now();
     layerWaits_ = false;
@@ -1616,6 +1607,7 @@ void Sculptor::finishLayer(Mesh& mesh, BVH& bvh) {
         uint8_t has = 0;
     };
     std::vector<Both> all;
+    if (layerDir2_.size() != mesh.vertexCount()) layerDir2_.resize(mesh.vertexCount(), glm::vec3(0.0f));
     if (layerSlot_.size() != mesh.vertexCount()) layerSlot_.assign(mesh.vertexCount(), ~0u);
     for (size_t c = 0; c < layerCopies_.size(); ++c)
         for (size_t i = 0; i < layerCopies_[c].verts.size(); ++i) {
@@ -1635,22 +1627,18 @@ void Sculptor::finishLayer(Mesh& mesh, BVH& bvh) {
             layerSlot_[v] = ~0u;
             const int hi = b.has == 3 ? int(std::abs(b.h[1]) > std::abs(b.h[0])) : b.has == 2 ? 1 : 0;
             const float want = b.h[hi], most = std::abs(want);
-            glm::vec3 mean = layerCopies_[size_t(hi)].dir;
-            float share = 0.0f; // (how much of the greater height the lesser is)
-            if (b.has == 3 && most > 0.0f) {
-                share = std::abs(b.h[1 - hi]) / most;
-                const glm::vec3 m = layerCopies_[0].dir * std::abs(b.h[0]) + layerCopies_[1].dir * std::abs(b.h[1]);
-                if (const float len = glm::length(m); len > 1e-3f * most) mean = m / len;
-            }
+            glm::vec3* const own[2] = {&layerDir_[v], &layerDir2_[v]};
             if (layerStamp_[v] != layerEpoch_) {
                 layerStamp_[v] = layerEpoch_;
                 layerDone_[v] = 0.0f;
-                layerDir_[v] = mean;
+                *own[0] = *own[1] = glm::vec3(0.0f);
             }
+            for (int c = 0; c < 2; ++c)
+                if ((b.has & (1 << c)) && *own[c] == glm::vec3(0.0f)) *own[c] = layerCopies_[size_t(c)].dir;
             if (!(most > std::abs(layerDone_[v]))) continue;
-            glm::vec3 dir = layerDir_[v];
-            if (share > 0.0f)
-                if (const glm::vec3 m = glm::mix(dir, mean, share); glm::length(m) > 1e-3f) dir = glm::normalize(m);
+            glm::vec3 dir = *own[hi];
+            if (b.has == 3 && b.h[1 - hi] != 0.0f)
+                if (const glm::vec3 m = *own[0] * std::abs(b.h[0]) + *own[1] * std::abs(b.h[1]); glm::length(m) > 1e-3f * most) dir = glm::normalize(m);
             scratch_[i] = dir * (want - layerDone_[v]);
             layerDone_[v] = want;
         }
@@ -1743,8 +1731,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     if (!batching_) lastLazyLeaves_.clear(); // (a batch's: catchUpBehind clears them after it)
     const std::vector<SymCopy> all = copies(sym);
     // (one mirror plane; several planes and radial copies are laid as they come)
-    layerWaits_ = layerTogether && type == BrushType::Layer && all.size() == 2 && !sym.radialOn() &&
-                  copiesOverlap(p, p.alpha && !p.alpha->empty() ? kAlphaReach : 1.0f, all);
+    layerWaits_ = layerTogether && type == BrushType::Layer && all.size() == 2 && !sym.radialOn();
     layerCopies_.clear();
     layerLeaves_.clear();
     for (size_t ci = 0; ci < all.size(); ++ci) {
