@@ -26,6 +26,8 @@
 #                     RELEASE=X.Y.Z ~/Work/.sf/merge-batch.sh uses it before its own staging run)
 #   scripts/release.sh X.Y.Z-beta.N --yes  a beta (also -rc.N): a members-only pre-release in the private repository
 #                     sculptforge/sculptforge-insiders, announced in #members (see "Betas" below and docs/releasing.md)
+#   scripts/release.sh X.Y.Z-beta.N --on-branch --yes  the same beta from the branch beta/X.Y.Z-beta.N instead of main (docs/releasing.md
+#                     "A beta from a branch"): the bump is committed there, the tag carries it, main is never touched
 #   HIGHLIGHTS=file   the update feed's 3-5 highlight lines (1-5 for a point release X.Y.Z, Z>0), one per line (default: the version's highlight: lines in
 #                     What's New and the note fragments, tools/release/assemble_notes.py X.Y.Z --highlights)
 #   (the home page's What's New area is written by tools/guide/build_site.py from docs/guide/whats-new.md: the
@@ -113,13 +115,14 @@ BASE=${BASH_REMATCH[1]} PRE=${BASH_REMATCH[3]} # 0.11.0-beta.1: BASE 0.11.0, PRE
 [ -z "$PRE" ] || STEPS=(bump check ci tag release status)
 RELEASE_REPO=$REPO; [ -z "$PRE" ] || RELEASE_REPO=$INSIDERS_REPO # where release.yml publishes this version
 shift
-FROM=bump ONLY= STAGED= MODE=promote MODE_FLAG= HOTFIX= HOT_TAG= HOT_SHAS=()
+FROM=bump ONLY= STAGED= MODE=promote MODE_FLAG= HOTFIX= HOT_TAG= HOT_SHAS=() ONBRANCH=
 while [ $# -gt 0 ]; do
     case $1 in
         --from) FROM=$2; shift 2 ;;
         --only) ONLY=$2; shift 2 ;;
         --yes) YES=1; shift ;;
         --staged) STAGED=1; shift ;;
+        --on-branch) ONBRANCH=1; shift ;;
         --stage) [ $MODE = promote ] || { echo "--stage and --rebuild exclude each other"; exit 2; }; MODE=stage MODE_FLAG=" --stage" STAGED=1 STEPS=(bump stage); shift ;;
         --hotfix) HOTFIX=1; shift
             if [[ ${1:-} =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then HOT_TAG=$1; shift; fi
@@ -128,6 +131,13 @@ while [ $# -gt 0 ]; do
         *) echo "unknown argument $1"; exit 2 ;;
     esac
 done
+# --on-branch: a beta whose code isn't on main (12-23: the members' preview of the new brush work). It has no staged packages, so
+# release.yml builds them from the tag, as with --rebuild. It never pushes main and takes neither lock: a stable release may run beside it.
+if [ -n "$ONBRANCH" ]; then
+    [ -n "$PRE" ] || { echo "--on-branch is for a beta (X.Y.Z-beta.N): a stable release is main's"; exit 2; }
+    [ $MODE = promote ] && [ -z "$HOTFIX$STAGED" ] || { echo "--on-branch goes with none of --stage, --staged, --rebuild, --hotfix"; exit 2; }
+    MODE=rebuild MODE_FLAG=" --on-branch"
+fi
 # --hotfix: the same release from a branch of the last tag (hotfix/X.Y.Z), never a beta, never --rebuild, a patch bump only.
 if [ -n "$HOTFIX" ]; then
     [ -z "$PRE" ] || { echo "--hotfix is for a stable X.Y.Z, not a beta"; exit 2; }
@@ -246,7 +256,7 @@ tag_go() { # tag_go SHA: the commit staged last, or an unused go for a commit th
     echo "   go for $V: $(grep -m1 -E '^input: ' "$BATCH_GO/$V")"
 }
 [ $MODE != stage ] || stage_go
-if [ $MODE != stage ] && [ -z "$STAGED" ]; then
+if [ $MODE != stage ] && [ -z "$STAGED$ONBRANCH" ]; then
     echo "$$ $(cut -d' ' -f22 /proc/$$/stat 2>/dev/null || echo 0) $V" > "$PROMOTE_LOCK"
     trap 'rm -rf "$work"; [ "$(cut -d" " -f1 "$PROMOTE_LOCK" 2>/dev/null)" = $$ ] && rm -f "$PROMOTE_LOCK"' EXIT
 elif [ $MODE = stage ]; then
@@ -295,10 +305,34 @@ stage_exit() {
 
 on_main() {
     if [ -n "$HOTFIX" ]; then on_hotfix; return; fi
+    if [ -n "$ONBRANCH" ]; then on_beta_branch; return; fi
     [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "this checkout is on $(git rev-parse --abbrev-ref HEAD)" "git switch main (or run from the main worktree)"
     [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes" "commit or stash them first (git status)"
     git fetch -q origin main --tags
     git merge -q --ff-only origin/main 2>/dev/null || die "main has diverged from origin/main" "git log --oneline origin/main...main, then rebase or reset"
+}
+# --on-branch: this checkout is on beta/X.Y.Z-beta.N. It contains the last stable release and has a higher version (a beta of the same
+# version counts as older: the app would offer its members the stable one, without what the beta is for).
+on_beta_branch() {
+    local last
+    [ "$(git rev-parse --abbrev-ref HEAD)" = "beta/$V" ] || die "this checkout is on $(git rev-parse --abbrev-ref HEAD), not beta/$V" "git switch -c beta/$V <the tested commit> (in a worktree of its own)"
+    [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes" "commit or stash them first (git status)"
+    git fetch -q origin main --tags
+    last=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
+    [ -n "$last" ] || return 0
+    [ "$last" != "v$BASE" ] && [ "$(printf '%s\n' "$last" "v$BASE" | sort -V | tail -1)" = "v$BASE" ] ||
+        die "$V is not newer than the stable $last: the app would offer members $last instead" "take a higher version"
+    git merge-base --is-ancestor "$last" HEAD || die "beta/$V does not contain the last stable release $last" "git merge $last"
+}
+# branch_ci SHA: the full matrix of ci.yml passed on SHA's tree, or on a commit before it on this branch that SHA differs from only by
+# release paperwork (the bump, or the merge of a stable tag whose code the branch had already). Prints "<commit> <run>".
+branch_ci() {
+    local sha=$1 c out
+    for c in "$sha" $(git rev-list --first-parent -n 8 "$sha~1" 2>/dev/null); do
+        [ "$c" = "$sha" ] || python3 tools/release/paperwork_only.py "$c" "$sha" >/dev/null 2>&1 || return 1
+        out=$(REPO=$REPO python3 tools/ci/full_reuse.py --sha "$c" --repo "$REPO" 2>/dev/null) && { echo "${c:0:8} $(head -1 <<<"$out")"; return 0; }
+    done
+    return 1
 }
 # --hotfix: this checkout is on hotfix/X.Y.Z, a branch of the last tag. Until step merge has landed it on main it is NOT main (the
 # steps up to merge work on it as it is); after it, this branch is main's tip (step merge moved it there) and on_main's fast-forward
@@ -316,6 +350,7 @@ on_hotfix() {
     die "hotfix/$V is not on main yet" "$(resume merge)"
 }
 push_main() {
+    [ -z "$ONBRANCH" ] || die "a beta from a branch never pushes main" "this is a fault in scripts/release.sh: report it"
     gitp push -q origin HEAD:main || die "push to main refused" "git pull --rebase origin main, check the result, run again"
 }
 # min_assets: the fewest assets a finished release has. A stable release has about 46; a beta 28 (no store or package
@@ -624,7 +659,7 @@ dpi_ok() {
     grep -q '<dpiAwareness[^>]*>PerMonitorV2' packaging/windows/sculptforge.manifest 2>/dev/null &&
         grep -q 'packaging/windows/sculptforge.manifest' CMakeLists.txt ||
         die "the Windows build no longer declares per-monitor DPI v2" "restore packaging/windows/sculptforge.manifest and its target_sources line in CMakeLists.txt (git log -p -- packaging/windows)"
-    if [ "$MODE" != rebuild ]; then
+    if [ "$MODE" != rebuild ] || [ -n "$ONBRANCH" ]; then
         ok "Windows manifest declares PerMonitorV2; the UI scale tests (label dpi) are in CI's suite, which step ci waits for (nothing built here)"
         return
     fi
@@ -983,6 +1018,10 @@ PY
         ok "version files at $V, guide rebuilt, committed $(git rev-parse --short HEAD) (not pushed: scripts/merge-queue.sh staging HEAD lands it)"
         return
     fi
+    if [ -n "$ONBRANCH" ]; then
+        ok "version files at $V, committed on beta/$V $(git rev-parse --short HEAD) (nothing pushed: the tag will carry it)"
+        return
+    fi
     push_main
     ok "version files at $V, guide rebuilt, pushed main $(git rev-parse --short HEAD)"
 }
@@ -1243,6 +1282,9 @@ step_ci() {
         cid=$(gh run list -R "$REPO" -w ci.yml -b staging -e workflow_dispatch -c "$sha" -s success -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
         [ -n "$cid" ] || die "no successful full CI run on staging for ${sha:0:8}" "stage it (that is what runs it): $(MODE_FLAG=" --stage --hotfix" resume stage)"
         ok "CI: staging's full run $cid passed for ${sha:0:8}"
+    elif [ -n "$ONBRANCH" ]; then
+        green=$(branch_ci "$sha") || die "no green full matrix for ${sha:0:8} (nor for a commit it differs from only by release paperwork)" "run the tested commit through t0-ci.sh (its push asks the private check), push its branch, then: gh workflow run ci.yml -R $REPO --ref <branch> -f full=true"
+        ok "CI: the full matrix passed on ${green%% *} (${green#* })"
     elif green=$(ci_reused "$sha"); then
         ok "CI: ${sha:0:8} only adds release paperwork to ${green%% *}, whose CI run ${green##* } passed (tools/release/paperwork_only.py): reused"
     else
@@ -1278,6 +1320,13 @@ step_tag() {
             die "no record that ${sha:0:8} passed the hotfix stage ($HOTFIX_STATE/$V.txt)" "stage it first: $(MODE_FLAG=" --stage --hotfix" resume stage)"
         staged_run "$sha" >/dev/null || die "${sha:0:8} has no promotable Packages run: $(tail -1 "$work/staged.err")" "$(stage_fix)"
         echo "   $(sed -n 's/^record: //p' "$HOTFIX_STATE/$V.txt")"
+    elif [ -n "$ONBRANCH" ]; then # (--from tag skips the steps before it, so they are asked again; the tag publishes the branch's history)
+        on_beta_branch
+        bumped || die "beta/$V does not say $V" "$(resume bump)"
+        branch_ci "$sha" >/dev/null || die "no green full matrix for ${sha:0:8}" "$(resume ci)"
+        local pt=${SF_PRIVATE_TREE:-$HOME/Work/.sf/private-tree.sh} why
+        [ -x "$pt" ] || die "$pt is missing or not executable: a branch's whole history can't be tagged unchecked" "restore it (cto)"
+        why=$("$pt" . "$sha" "beta/$V" 2>&1) || die "the private check refuses ${sha:0:8}: $why" "nothing private goes into a public tag (cto)"
     elif [ $MODE = promote ]; then # the tag goes on exactly the staged commit, which main is
         git fetch -q origin main
         [ "$sha" = "$(git rev-parse origin/main)" ] || die "HEAD ${sha:0:8} is not origin/main $(git rev-parse --short origin/main)" "git switch main && git merge --ff-only origin/main; if main moved past the staged commit, stage again: $(stage_fix)"

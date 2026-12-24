@@ -37,6 +37,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -145,6 +146,9 @@ public:
     std::span<const uint32_t> recordedVertices() const { return recordedNow_; }
     // The stroke changed the mesh's topology (or recorded it).
     bool active() const { return mesh_ != nullptr; }
+    // The ends that cuts made on this surface are kept from stroke to stroke; another surface (a Part, a file) starts with none.
+    void forgetCutEnds() { cutEnds_.clear(); }
+    size_t cutEnds() const { return cutEnds_.size(); }
     // Keeps vertex slot v's stroke-start state in the stroke's undo record (the brush calls it before moving or
     // painting a vertex while the stroke remeshes; no-op when it is recorded already or nothing is remeshed).
     void recordStrokeStart(uint32_t v) {
@@ -273,6 +277,21 @@ private:
     // neighbour, a strand at a time from its end, until nothing of it is left.
     void dissolvePass();
     void cutNecks(); // (dissolvePass's first step: a neck thinned to nothing is cut and both ends are capped)
+    struct NeckPlan {
+        std::vector<uint32_t> verts, star; // what goes: the thin ring or strand (sorted) and every triangle touching it
+        std::vector<uint32_t> loops[2];    // the open ends it leaves, and for each a triangle outside it (the cap takes its face group)
+        uint32_t like[2] = {0, 0};
+        size_t sides = 2; // 1: a hair with a free end (one opening, at its base)
+    };
+    bool planNeck(std::vector<uint32_t> verts, NeckPlan& out, size_t sides = 2) const;
+    bool findHair(uint32_t from, const std::unordered_set<uint32_t>& ends, std::unordered_set<uint32_t>& seen, NeckPlan& out) const;
+    std::unordered_set<uint32_t> followCutEnds();
+    void growNeck(NeckPlan& neck) const;
+    void trimStumps(NeckPlan& neck) const;
+    bool neckBodies(const std::vector<NeckPlan>& necks, std::vector<uint32_t>& crumbTris, std::vector<uint32_t>& crumbVerts,
+                    std::vector<uint8_t>& dropped) const;
+    void settleCaps(const std::vector<uint32_t>& caps);
+    bool neckCapFan(const std::vector<uint32_t>& loop, std::vector<glm::uvec3>& tris) const;
     bool needleTriangle(uint32_t t) const;
     void collapse(uint32_t keep, uint32_t drop, const glm::vec3& p);
     void flipPass();
@@ -349,6 +368,13 @@ private:
     std::vector<VertexHit> hits_;
     std::vector<uint32_t> freeV_, freeT_;
     std::vector<uint32_t> changedV_, changedT_, regionTris_, slivers_;
+    struct CutEnd {
+        glm::vec3 at;
+        uint32_t vertex;
+    };
+    std::vector<uint32_t> endLooked_; // followCutEnds: the search that last looked at each vertex
+    uint32_t endLook_ = 0;
+    std::vector<CutEnd> cutEnds_; // where the ends lie that cutNecks made, kept from stroke to stroke (followCutEnds)
     std::vector<uint32_t> mirrorTris_; // the triangles under the brush's mirror images (queryRegion)
     std::vector<uint8_t> changedVFlag_;
     std::vector<Edge> heap_;

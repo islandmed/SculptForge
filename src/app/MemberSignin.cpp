@@ -194,7 +194,8 @@ void answer() { // (called with mu held)
     }
     const char* how = std::getenv("SF_SIGNIN_FAKE");
     const std::string h = how ? how : "grant";
-    net = h == "offline" ? "offline" : h == "full" && !removed ? "devices" : h == "new_devices" ? "newdevices" : "ok";
+    net = h == "offline" || h == "limited" || h == "refused" || h == "failed" ? h // (429, 403, 503...)
+          : h == "full" && !removed ? "devices" : h == "new_devices" ? "newdevices" : "ok";
     using namespace member_token_fixtures; // own: the app is theirs, no membership (own_other: another member's such code)
     body = net != "ok"        ? ""
            : h == "refuse"      ? kRevokedNewer

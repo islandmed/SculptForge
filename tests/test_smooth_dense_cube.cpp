@@ -142,39 +142,35 @@ double stroke(Document& d, BrushType type, float x, float radius, float strength
 TEST(smooth_invariant_dense_cube_after_crease_does_not_fold) {
     gRemesh = std::getenv("SF_DC_REMESH") != nullptr;
     const int res = std::getenv("SF_DC_RES") ? std::atoi(std::getenv("SF_DC_RES")) : 198;
-    // (cheteron: "it happens in any part of the geometry, not only on the mirror line": slots away from x = 0, the mirror on and off)
-    // (the invariant: Crease's Intensity is the member's to set, and the fold count must not swing with how deep the groove came out. The first
-    // three are also run at 90, 80 and 70% of that strength: the same limits for every depth of groove.)
-    const struct { const char* name; bool sym; float x, radius, strength; int passes; bool sweep; } variants[] = {
-        {"groove on the mirror line, symmetry X", true, 0.0f, 0.3f, 0.6f, 2, true},
-        {"groove on the mirror line, no symmetry", false, 0.0f, 0.3f, 0.6f, 2, false},
-        {"slot at x 0.5, symmetry X (and its twin)", true, 0.5f, 0.15f, 0.8f, 2, true},
-        {"slot at x 0.5, no symmetry", false, 0.5f, 0.15f, 0.8f, 2, true},
-        {"slot at x -0.4, no symmetry", false, -0.4f, 0.1f, 1.0f, 3, false}};
-    const float scales[] = {1.0f, 0.9f, 0.8f, 0.7f};
-    for (const auto& v : variants)
-      for (const float k : scales) {
-        if (k < 1.0f && !v.sweep) continue;
+    // (cheteron: "it happens in any part of the geometry, not only on the mirror line": a slot away from x = 0, its twin across the mirror)
+    // Two depths of one slot, one for each fix, the same slot then and now. Folded pairs after Smooth on the code before that fix, on this very
+    // stroke: 102 at Crease 100% (4fb29f48b), 180 at 90% (b8281cee4, a lighter Crease). With both: 0. Only the full size folds: at 235k
+    // triangles neither depth did, so a smaller cube guards nothing.
+    // (No groove on the mirror line here: since 795076b0f, copies that meet are one dab, it comes out too shallow to fold with or without the fixes.)
+    constexpr size_t kPairs = 5; // (the most folded pairs Smooth may add)
+    const float x = 0.5f, creaseRadius = 0.15f, creaseStrength = 0.8f;
+    for (const float k : {1.0f, 0.9f}) {
         Document d = makeDoc(makeCube(res, 2.0f));
         d.mesh.recomputeAllNormals();
         d.bvh.build(d.mesh);
-        std::printf("== %s, Crease at %.0f%%: cube %zu triangles, remesh after each stroke %s\n", v.name, k * 100.0f, d.mesh.triangleCount(), gRemesh ? "ON" : "off");
-        stroke(d, BrushType::Crease, v.x, v.radius, v.strength * k, v.passes, v.sym);
+        std::printf("== slot at x %.1f and its twin, Crease at %.0f%%: cube %zu triangles, remesh after each stroke %s\n", double(x), double(k * 100.0f), d.mesh.triangleCount(),
+                    gRemesh ? "ON" : "off");
+        stroke(d, BrushType::Crease, x, creaseRadius, creaseStrength * k, 2, true);
         const Fold f1 = measure(d.mesh);
-        std::printf("  crease:  depth %.3f, folded pairs %zu, flipped %zu, needles %zu, sharpest %.1f deg\n", f1.depth, f1.pairs, f1.flipped, f1.needles, f1.sharpest);
-        for (float radius : {0.3f, 0.6f, 0.3f, 0.6f}) {
-            const double ts = stroke(d, BrushType::Smooth, v.x, radius, 1.0f, 2, v.sym);
+        std::printf("  crease:  folded pairs %zu, flipped %zu, needles %zu, sharpest %.1f deg\n", f1.pairs, f1.flipped, f1.needles, double(f1.sharpest));
+        size_t most = 0;
+        for (const float radius : {0.3f, 0.6f, 0.3f, 0.6f}) {
+            const double ts = stroke(d, BrushType::Smooth, x, radius, 1.0f, 2, true);
             const Fold f2 = measure(d.mesh);
-            std::printf("  smooth r %.2f x2: %.2fs, depth %.3f, folded pairs %zu (%zu on the mirror line), flipped %zu, needles %zu, sharpest %.1f deg\n", radius,
-                        ts, f2.depth, f2.pairs, f2.onMirror, f2.flipped, f2.needles, f2.sharpest);
-            { // (before the fix, on the same strokes: 100 to 600 folded pairs, up to 100 turned-over vertices, normals 180 degrees apart)
-                CHECK(f2.pairs <= f1.pairs + 70);
-                CHECK(f2.flipped <= f1.flipped + 3);
-                CHECK(f2.sharpest < std::max(f1.sharpest, 60.0f) + 60.0f);
-                if (radius == 0.6f) CHECK(f2.pairs <= f1.pairs + 30); // (what folded in the first strokes heals, it does not pile up)
-            }
+            std::printf("  smooth r %.2f x2: %.2fs, folded pairs %zu, flipped %zu, needles %zu, sharpest %.1f deg\n", double(radius), ts, f2.pairs, f2.flipped, f2.needles,
+                        double(f2.sharpest));
+            CHECK(f2.pairs <= f1.pairs + kPairs);
+            CHECK(f2.flipped <= f1.flipped + 3);
+            CHECK(f2.sharpest < std::max(f1.sharpest, 60.0f) + 60.0f);
+            most = std::max(most, f2.pairs - std::min(f2.pairs, f1.pairs));
         }
-      }
+        std::printf("  folded pairs added at worst: %zu, limit %zu\n", most, kPairs);
+    }
 }
 
 // ---- A thin wall (cheteron, 86.7k triangles: a slab a couple of edges thick, irregular triangles, a crease across it) ------------------

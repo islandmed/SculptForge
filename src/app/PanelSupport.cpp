@@ -691,6 +691,7 @@ void App::drawSupportUi() {
     tickFirstLoad(); // (whose turn the bottom notes have: FirstLoad.h)
     drawQuickTour(); // QuickTour.cpp
     drawLanguageBar(c);
+    drawImportFit(c); // PanelImportFit.cpp
     if (newLookCard_ && noteTurn(FirstLoadNote::NewLook)) {
         // Once, after updating from before 0.10.7 (PanelProject.cpp): the new default look, never forced.
         bool open = true;

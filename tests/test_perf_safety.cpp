@@ -14,7 +14,7 @@ namespace {
 constexpr size_t kGB = size_t(1) << 30;
 PerfFlags all() {
     PerfFlags f;
-    f.keepStrokesEditable = f.backgroundPreview = f.fastUpload = f.fastBigBrushes = true;
+    f.keepStrokesEditable = f.backgroundPreview = f.fastUpload = true;
     return f;
 }
 PerfMachine laptop(size_t tris, size_t freeGb) { // the owner's M1 Pro: 31 GB shared memory
@@ -46,7 +46,7 @@ TEST(perf_safety_owner_laptop_33m_short_of_memory_drops_the_costly_ones_first) {
 TEST(perf_safety_nothing_fits_everything_is_off_with_a_reason_each) {
     const PerfVerdict v = perfSafety(laptop(104'000'000, 6), all());
     CHECK(!v.allowed.any());
-    CHECK(v.reasons.size() == 4);
+    CHECK(v.reasons.size() == 3);
 }
 
 TEST(perf_safety_small_scene_is_never_refused) {
@@ -54,24 +54,24 @@ TEST(perf_safety_small_scene_is_never_refused) {
     CHECK(v.allowed == all());
 }
 
-TEST(perf_safety_floor_machines_keep_all_four_off) {
+TEST(perf_safety_floor_machines_keep_all_three_off) {
     PerfMachine m;
     m.sceneTriangles = 1'000'000;
     m.totalRamBytes = 6 * kGB;
     m.freeRamBytes = 4 * kGB;
     const PerfVerdict v = perfSafety(m, all());
     CHECK(!v.allowed.any());
-    CHECK(v.reasons.size() == 4);
+    CHECK(v.reasons.size() == 3);
 }
 
 TEST(perf_safety_fast_upload_needs_buffer_storage) {
     PerfMachine m = laptop(1'000'000, 24);
     m.bufferStorage = false;
     PerfFlags f;
-    f.fastUpload = f.fastBigBrushes = true;
+    f.fastUpload = f.backgroundPreview = true;
     const PerfVerdict v = perfSafety(m, f);
     CHECK(!v.allowed.fastUpload);
-    CHECK(v.allowed.fastBigBrushes);
+    CHECK(v.allowed.backgroundPreview);
 }
 
 TEST(perf_safety_unknown_memory_is_not_a_refusal) {
@@ -95,19 +95,19 @@ TEST(perf_suggestion_is_never_more_than_the_safety_check_allows) {
 TEST(perf_suggestion_small_scene_suggests_nothing_and_dense_one_suggests_the_cheap_ones) {
     CHECK(!perfSuggestion(laptop(1'000'000, 24)).any());
     const PerfFlags f = perfSuggestion(laptop(8'000'000, 24));
-    CHECK(f.backgroundPreview && f.fastBigBrushes);
+    CHECK(f.backgroundPreview);
     CHECK(!f.keepStrokesEditable);
 }
 
 TEST(perf_trial_rolls_back_only_what_was_turned_on_and_is_still_on) {
     PerfFlags trial;
-    trial = perfTrialAdd(trial, PerfFlags{true, false, true, false});
-    trial = perfTrialAdd(trial, PerfFlags{false, true, false, false});
-    CHECK(trial == (PerfFlags{true, true, true, false}));
-    // Fast Big Brushes was on before the trial (not in it); Background Preview was turned off again since.
-    const PerfFlags current{true, false, true, true};
+    trial = perfTrialAdd(trial, PerfFlags{true, false, true});
+    trial = perfTrialAdd(trial, PerfFlags{false, true, false});
+    CHECK(trial == (PerfFlags{true, true, true}));
+    // Background Preview was turned off again since.
+    const PerfFlags current{true, false, true};
     const PerfFlags off = perfRollback(current, trial);
-    CHECK(off == (PerfFlags{true, false, true, false}));
+    CHECK(off == (PerfFlags{true, false, true}));
     CHECK(perfFlagNames(off) == "Keep Strokes Editable, Fast Upload");
     CHECK(!perfRollback(PerfFlags{}, trial).any());
     CHECK(!perfRollback(current, PerfFlags{}).any());

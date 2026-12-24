@@ -134,8 +134,11 @@ bool noticeDue(const State& s, int64_t now);
 // bytes; unknown keys are skipped, a repeated key: the last counts. ---
 inline constexpr size_t kStateMax = kAnswerMax + 512;
 // The last request: none yet, answered, no answer (or not ours), rate limited, or the membership has all its devices (the
-// service listed them: sign one out first; nobody was signed out), or its code was used on too many new devices lately.
-enum class Net { None, Ok, Offline, Limited, Devices, NewDevices };
+// service listed them: sign one out first; nobody was signed out), or its code was used on too many new devices lately;
+// the service refused this device (403: its key no longer matches the one it signed in with: waiting won't heal it), or
+// answered with no answer of ours (another status: 400, 503...); or the platform side asked nobody, as the last request
+// was too recent (the service allows one a minute): nothing new.
+enum class Net { None, Ok, Offline, Limited, Devices, NewDevices, Refused, Failed, Soon };
 inline constexpr size_t kDevicesMax = 8;
 inline constexpr size_t kDeviceNameMax = 40;
 struct Device {

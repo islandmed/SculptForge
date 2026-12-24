@@ -69,7 +69,8 @@ Turning it on: add read access to Invoices to the restricted Stripe key, put the
 in the secret `YEARLY_PRICES` (comma separated), set `KEEPER = "1"`, deploy, then run op `yearly` as a dry run, look at the
 counts and run it with `apply`. `discounted` counts those who paid for a year, but less than its full price: they earn nothing,
 and the owner decides about them. The weekly report shows `yearly_denied` when the key may not
-read invoices.
+read invoices, and `yearly_unread` when an answer couldn't be read otherwise (a timeout, another Stripe error, an empty or
+bad `YEARLY_PRICES`, a history cut short). Either way the member's app says it hasn't been told yet.
 
 ## Test
 

@@ -108,7 +108,7 @@ StrokeLatch App::strokeLatch() const {
 // A latch is for sculpting strokes: choosing the Gizmo (any mode) or another tool that takes the drags ends it, for good
 // (drawStrokePopup clears it), so a drag on a handle or a point never turns into a cut, a selection or a mask.
 bool App::latchToolOk() const {
-    return !gizmoActive() && !polyMode_ && !edgesMode_ && !tubeDraw_ && insertType_.empty() && !facePlacing_ &&
+    return !gizmoActive() && !polyMode_ && !edgesMode_ && !tubeDraw_ && !curvePushMode_ && insertType_.empty() && !facePlacing_ &&
            !gradient_.armed && !capture_.armed && !stencil_.adjust && !forgesphereActive();
 }
 

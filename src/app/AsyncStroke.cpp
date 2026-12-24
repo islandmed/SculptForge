@@ -174,12 +174,12 @@ bool App::predictiveStrokes() const {
     return env >= 0 ? env == 1 : uiPrefs_.predictiveStrokes;
 }
 
-bool App::fastBigBrushes() const {
-    static const int env = [] {
+bool App::fastBigBrushes() const { // no setting (it could change a stroke's shape): SF_ADAPTIVE_DABS=1, for benches and tests
+    static const bool on = [] {
         const char* v = std::getenv("SF_ADAPTIVE_DABS");
-        return v && *v ? (*v == '0' ? 0 : 1) : -1;
+        return v && *v && *v != '0';
     }();
-    return env >= 0 ? env == 1 : uiPrefs_.fastBigBrushes && !perfGuardOff_.fastBigBrushes;
+    return on;
 }
 
 bool App::keepStrokesEditable() {
@@ -351,6 +351,9 @@ void App::solverWait() {
 void App::commitSolverBatch() {
     StrokeSolver& s = *solver_;
     s.done = false;
+    // (a batch came through: whatever held the solver up is over, and the next save waits for the stroke's rest as any save does. Without this a
+    // save right after the stuck one gave up after a tenth of a second on a stroke that was being placed again: ui_save_after_stuck)
+    solverStuck_ = false;
     if (strokeFinishing_) strokeEndWorkMs_ += s.endWorkSeconds * 1000.0, s.endWorkSeconds = 0.0;
     if (strokeFinishing_ && s.finalize) ++strokeFinalizeCount_; // (more than one a release: the end work done twice)
     ++commits_;

@@ -22,6 +22,7 @@
 #include "core/LegacyNames.h"
 #include "core/SplatCapture.h"
 #include "app/Ui.h"
+#include <IconsLucide.h>
 #include "app/I18n.h"
 #include "app/UserData.h"
 
@@ -32,6 +33,7 @@
 #include "core/SingleInstance.h"
 #include "render/CameraViews.h"
 
+#include <SDL3/SDL_platform.h>
 #include <imgui.h>
 #include <imgui_internal.h> // (BringWindowToDisplayFront: the update banner)
 
@@ -109,22 +111,24 @@ std::string saveNameFile(const char* typed, const std::string& extension) {
 bool App::interactive() const { return projectTest_ || (options_.renderPath.empty() && options_.recordPath.empty() && !demo_); }
 
 // The Windows installer's "Check for updates once a day" box (bin/installer.json next to the program, written by the
-// installer): applied once per installer run, so a reinstall sets it again and Preferences > Updates stays free in between.
-void App::applyInstallerUpdateChoice() {
+// installer): applied once per installer run, so a reinstall sets it again and Preferences > Updates stays free in between. Returns what the file says (the Discord box).
+InstallerChoice App::applyInstallerChoices() {
     const char* base = SDL_GetBasePath();
-    if (!base) return;
+    if (!base) return {};
     const std::string path = std::string(base) + "installer.json";
     std::string text;
     std::error_code ec;
     {
         std::ifstream f(fsPath(path), std::ios::binary);
-        if (!f) return;
+        if (!f) return {};
         text.assign(std::istreambuf_iterator<char>(f), {});
     }
     const auto when = std::filesystem::last_write_time(fsPath(path), ec);
-    if (ec) return;
+    if (ec) return {};
     const int64_t stamp = std::chrono::duration_cast<std::chrono::seconds>(when.time_since_epoch()).count();
-    applyInstallerChoice(parseInstallerChoice(text), stamp, installerStamp_, checkUpdates_);
+    const InstallerChoice choice = parseInstallerChoice(text);
+    applyInstallerChoice(choice, stamp, installerStamp_, checkUpdates_);
+    return choice;
 }
 
 void App::initProject() {
@@ -273,7 +277,10 @@ void App::initProject() {
             offerFirstRunLanguage(osLanguageTag());
         newLookCardDone_ = true; // a new install starts in the new look (or ui.json's): nothing to announce
     }
-    applyInstallerUpdateChoice();
+    const InstallerChoice installer = applyInstallerChoices();
+    // Show SculptForge on Discord. A project.json that is there but unreadable or broken may hold "off": not new.
+    discordPrefs_.enabled = discord::enabledAtStart(!fileExists(prefDir_ + "project.json"), discordPrefs_.enabled,
+                                                    SDL_GetPlatform(), studioMode().setup, installer.discordPresence);
     initSelfUpdate(); // a just-installed version counts its start (PanelUpdate.cpp)
     recentFiles_ = pruneRecentFiles(std::move(recentFiles_), fileExists);
     // (the starts milestone: counted on this computer only, never sent)
@@ -1084,11 +1091,23 @@ void App::applyProjectSettings() {
 void App::afterCommand(const std::string& name, const Args& args, const CommandResult& r) {
     if (!r.ok) return;
     if (name == "undo" || name == "redo") gizmoAfterUndo(name == "redo");
-    if ((name == "insert_primitive" || name == "insert_mesh") && r.placedCentre && argBool(args, "place_pivot", false)) {
+    // Where the Gizmo's pivot lands after a placed piece (pivot= base, click or centre); the surface choices turn its
+    // axes to the surface and the drag too.
+    if (r.placedCentre && args.contains("pivot")) {
+        const std::string at = argString(args, "pivot");
         const glm::vec3 before = gizmo_.pivot;
         const glm::mat3 frameBefore = gizmo_.frame;
         const bool surfaceBefore = gizmo_.orientSurface, placedBefore = gizmo_.pivotPlaced;
-        placeGizmoPivot(doc_.parts[size_t(doc_.activePart)].transform * glm::vec4(*r.placedCentre, 1.0f));
+        const glm::mat4& place = doc_.activePartInfo().transform;
+        const glm::vec3 local = at == "base" ? r.placedBase : at == "click" ? r.placedPoint : *r.placedCentre;
+        placeGizmoPivot(glm::vec3(place * glm::vec4(local, 1.0f)));
+        if (at != "centre") {
+            glm::mat3 frame = glm::mat3(place) * r.placedFrame;
+            for (int i = 0; i < 3; ++i) frame[i] = glm::normalize(frame[i]);
+            gizmo_.frame = frame;
+            gizmo_.surfaceNormal = frame[1];
+            gizmo_.orientSurface = true;
+        }
         rememberGizmoStep(before, frameBefore, surfaceBefore, placedBefore);
     }
     if (name == "uv_pack" || name == "uv_unwrap") uvPackGridUsed(args);
@@ -1138,7 +1157,7 @@ void App::openPathConfirmed(const std::string& path) {
     }
     if (Image::isImagePath(path) || ext == ".sfbrush" || ext == ".exr" || ext == ".sfvdm" || ext == kPackExtension)
         openPath(path); // (a pack opens its review screen: the scene stays)
-    else confirmDiscard([this, path] { openPath(path); });
+    else confirmDiscard([this, path] { openPathShown(path); });
 }
 
 void App::drawFileMenuProjectItems() {
@@ -1174,6 +1193,22 @@ void App::drawFileMenuProjectItems() {
 
 void App::drawProjectPopups() {
     const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    // The card of a very large model about to load (openPathShown). A plain window, not a pop-up: opening one would close
+    // whichever pop-up is up (the Welcome back card after a crash, which takes that for an answer).
+    if (!heavyOpen_.empty()) {
+        ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        if (ImGui::Begin("##project.heavy_open", nullptr,
+                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
+                             ImGuiWindowFlags_NoInputs)) {
+            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // (over a pop-up's dimmed screen too)
+            ImGui::Text(tr("Opening %s"), heavyOpenName_.c_str());
+            ImGui::TextDisabled("%s", tr("This can take a minute. If your system says the app is not responding, choose Wait."));
+            const char* once = std::getenv("SF_HEAVY_OPEN_ONCE"); // (tests: counted once, then as if it were no longer drawn)
+            const bool gone = once && *once == '1' && heavyOpenFrames_ >= 1;
+            if (!ImGui::IsWindowAppearing() && !gone) heavyOpenDrawn_ = true; // (its first frame is not shown: an auto-sized window)
+        }
+        ImGui::End();
+    }
     const std::string notSaved = std::string(tr("Not Saved")) + "###project.not_saved";
     if (!notSavedOver_.empty() && !ImGui::IsPopupOpen(notSaved.c_str())) ImGui::OpenPopup(notSaved.c_str());
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
@@ -1247,6 +1282,7 @@ void App::drawProjectPopups() {
         showWhatsNew_ = false;
     }
     drawUpdateBanner();
+    drawSoloChip();
     drawRecoveryCard(center);
     drawSaveNameSheet();
     // The offer is settled (restored, or Start fresh) and the gate is open: the hold ends. From here the autosave is this
@@ -1463,6 +1499,39 @@ void App::pollUpdateCheck() {
     // An automatic check stays quiet about a version the user chose to skip; asking again shows it.
     if (job->manual || u.version != updateSkipped_) updateAvailable_ = u;
     if (job->manual) status_ = updateStatus_;
+}
+
+// While Solo is on (only the active Part shown) a labelled way out sits over the canvas's top centre, whichever panels are open.
+void App::drawSoloChip() {
+    if (!doc_.soloHides()) return;
+    const CanvasRect c = wholeCanvasRect();
+    // Top centre, clear of the view cube at the left and the shelves; below whatever else sits there: the update banner, the
+    // 2027 switch note and the viewport hints (the symmetry note, ...), measured from their windows (as last drawn), not guessed.
+    float top = c.y + timelineTopInset_ + 12.0f * uiScale_;
+    if (const ImGuiContext* g = ImGui::GetCurrentContext())
+        for (const ImGuiWindow* w : g->Windows) {
+            if (!(w->Active || w->WasActive) || w->Hidden) continue;
+            if (std::strcmp(w->Name, "##update_banner") != 0 && std::strcmp(w->Name, "##switch2027") != 0 && std::strncmp(w->Name, "##hint.", 7) != 0) continue;
+            if (w->Pos.y > c.y + 0.5f * c.h) continue; // (a hint anchored to the bottom)
+            top = std::max(top, w->Pos.y + w->Size.y + 6.0f * uiScale_);
+        }
+    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, top), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.92f);
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                                   ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
+    if (ImGui::Begin("##solo_chip", nullptr, flags)) {
+        if (!ImGui::GetTopMostPopupModal()) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text(ICON_LC_SCAN_EYE " %s", (std::string(tr("Solo")) + ": " + doc_.activePartInfo().name).c_str());
+        ImGui::SameLine();
+        if (ImGui::Button((std::string(tr("Exit Solo")) + "##solo_exit").c_str())) runCommand("part_solo");
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
+            const std::string key = actions_.shortcutText("part.solo");
+            ImGui::SetTooltip("%s", (std::string(tr("Show the other Parts again")) + (key.empty() ? "" : " (" + key + ")")).c_str());
+        }
+    }
+    ImGui::End();
 }
 
 void App::drawUpdateBanner() {

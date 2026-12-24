@@ -113,7 +113,6 @@ Json perfFlagsToJson(const PerfFlags& f) {
     j.set("keepStrokesEditable", f.keepStrokesEditable);
     j.set("backgroundPreview", f.backgroundPreview);
     j.set("fastUpload", f.fastUpload);
-    j.set("fastBigBrushes", f.fastBigBrushes);
     return j;
 }
 PerfFlags perfFlagsFromJson(const Json& j) {
@@ -122,7 +121,6 @@ PerfFlags perfFlagsFromJson(const Json& j) {
     f.keepStrokesEditable = j["keepStrokesEditable"].asBool(false);
     f.backgroundPreview = j["backgroundPreview"].asBool(false);
     f.fastUpload = j["fastUpload"].asBool(false);
-    f.fastBigBrushes = j["fastBigBrushes"].asBool(false);
     return f;
 }
 
@@ -208,7 +206,8 @@ Json toJson(const UiPrefs& p) {
     j.set("visibleOnly", p.visibleOnly);
     j.set("blendParts", p.blendParts);
     j.set("insertMask", p.insertMask);
-    j.set("insertPivot", p.insertPivot);
+    j.set("insertPivotAt", p.insertPivotAt);
+    j.set("insertNewPart", p.insertNewPart);
     j.set("insertPreview", p.insertPreview);
     j.set("maskShapeVisibleOnly", p.maskShapeVisibleOnly);
     j.set("facingAngle", double(p.facingAngle));
@@ -286,7 +285,6 @@ Json toJson(const UiPrefs& p) {
     j.set("preview2027Hidden", double(p.preview2027Hidden));
     j.set("preview2027Calm", p.preview2027Calm);
     j.set("preview2027ShelvesBefore", double(p.preview2027ShelvesBefore));
-    j.set("fastBigBrushes", p.fastBigBrushes);
     j.set("perfTrial", perfFlagsToJson(p.perfTrial));
     j.set("perfRolledBack", perfFlagsToJson(p.perfRolledBack));
     j.set("perfSessionAsleep", p.perfSessionAsleep);
@@ -414,7 +412,9 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.blendParts = j["blendParts"].asBool(p.blendParts);
     p.insertMask = j["insertMask"].isNumber() ? int(std::clamp(j["insertMask"].asNumber(), 0.0, 2.0))
                                               : (j["insertMasked"].asBool(false) ? 1 : 0); // (0.15.7's checkbox)
-    p.insertPivot = j["insertPivot"].asBool(p.insertPivot);
+    p.insertPivotAt = j["insertPivotAt"].isNumber() ? int(std::clamp(j["insertPivotAt"].asNumber(), 0.0, 2.0))
+                                                   : (j["insertPivot"].asBool(false) ? 2 : 0);
+    p.insertNewPart = j["insertNewPart"].asBool(p.insertNewPart);
     p.insertPreview = j["insertPreview"].asBool(p.insertPreview);
     p.maskShapeVisibleOnly = j["maskShapeVisibleOnly"].asBool(p.visibleOnly); // (before it: the shapes followed the brush's Visible surface only)
     p.facingAngle = std::clamp(float(j["facingAngle"].asNumber(p.facingAngle)), 30.0f, 180.0f);
@@ -519,7 +519,6 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.preview2027Hidden = std::clamp(int(j["preview2027Hidden"].asNumber(double(p.preview2027Hidden))), 0, 15);
     p.preview2027Calm = j["preview2027Calm"].asBool(p.preview2027Calm);
     p.preview2027ShelvesBefore = std::clamp(int(j["preview2027ShelvesBefore"].asNumber(double(p.preview2027ShelvesBefore))), -1, 15);
-    p.fastBigBrushes = j["fastBigBrushes"].asBool(p.fastBigBrushes);
     p.perfTrial = perfFlagsFromJson(j["perfTrial"]);
     p.perfRolledBack = perfFlagsFromJson(j["perfRolledBack"]);
     p.perfSessionAsleep = j["perfSessionAsleep"].asBool(false);
@@ -1478,6 +1477,7 @@ void App::initActions() {
     registerRetopoUiActions(); // Remesh > QRemesh, Part > ProjectAll (PanelRetopo.cpp)
     registerEdgeUiActions();   // Geometry > Edges (PanelEdges.cpp)
     registerFaceGroupBrushActions(); // Tool > Face Groups: the brush (PanelFaceGroupBrush.cpp)
+    registerInsertActions(); // Brush > Insert: the primitives as brushes (PanelInsert.cpp)
     registerPolygonUiActions(); // Tool > Polygon (PanelPolygon.cpp)
     registerForgeSphereUiActions(); // Tool > Forge Spheres (PanelForge Spheres.cpp)
     registerMannequinUiActions();   // Mannequins (PanelMannequins.cpp)
