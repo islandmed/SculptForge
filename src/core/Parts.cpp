@@ -10,6 +10,9 @@
 #include "core/Dyntopo.h"
 #include "core/ExtractMirror.h"
 #include "core/Masking.h"
+#include "core/Micro.h"
+#include "core/MeshTransform.h"
+#include "core/Symmetry.h"
 #include "core/Multires.h"
 #include "core/PathStroke.h"
 #include "core/FaceGroups.h"
@@ -636,7 +639,10 @@ bool resolveInsertSetPath(const std::string& path, std::string& file, std::strin
     static std::mutex mutex;
     static std::map<std::string, std::string> written;
     std::lock_guard<std::mutex> lock(mutex);
-    if (auto it = written.find(id); it != written.end()) return file = it->second, true;
+    std::error_code gone; // (the folder can be cleared under a running app: then it is written again)
+    if (auto it = written.find(id);
+        it != written.end() && std::filesystem::exists(std::filesystem::path(std::u8string(it->second.begin(), it->second.end())), gone))
+        return file = it->second, true;
     int len = 0;
     const std::unique_ptr<char, decltype(&std::free)> obj(
         stbi_zlib_decode_malloc(reinterpret_cast<const char*>(data), int(size), &len), &std::free);
@@ -812,15 +818,10 @@ bool loadInsertSource(const Document& doc, const Args& a, Mesh& source, std::str
 
 bool normalizedInsertPiece(const Mesh& source, float size, Mesh& out) { return normalizedPiece(source, size, out); }
 
-// Places `prim` (built around the origin, its axis +Y) where insert_primitive / insert_mesh say: on the surface
-// point, +Y along the normal, turned by twist; `pieces` is it and then a mirrored or turned copy for each symmetry
-// image. Nothing in `doc` changes (the Insert preview draws these).
-bool placeInsertPieces(const Document& doc, Mesh prim, const Args& a, std::vector<Mesh>& pieces, bool& radial, std::string& error,
-                       bool normals) {
-    std::vector<SymCopy> mirrors;
-    if (!symmetryCopiesArg(a, doc.mesh, mirrors, error)) return false;
-    const float size = float(std::max(argNumber(a, "size", 0.2), 1e-4));
-    glm::vec3 n(float(argNumber(a, "nx", 0.0)), float(argNumber(a, "ny", 1.0)), float(argNumber(a, "nz", 0.0)));
+// The turn insert_primitive / insert_mesh / part_append give a piece: +Y onto the normal nx/ny/nz (`n`), after
+// `twist` degrees about +Y.
+glm::mat3 insertRotation(const Args& a, glm::vec3& n) {
+    n = glm::vec3(float(argNumber(a, "nx", 0.0)), float(argNumber(a, "ny", 1.0)), float(argNumber(a, "nz", 0.0)));
     n = glm::length(n) > 1e-8f ? glm::normalize(n) : glm::vec3(0, 1, 0);
     // Rotate +Y onto the normal.
     const glm::vec3 y(0, 1, 0);
@@ -837,8 +838,62 @@ bool placeInsertPieces(const Document& doc, Mesh prim, const Args& a, std::vecto
         const float cs = std::cos(twist), sn = std::sin(twist);
         rot = rot * glm::mat3(cs, 0, -sn, 0, 1, 0, sn, 0, cs);
     }
+    return rot;
+}
+
+// sink= moves a piece along the normal by (sink + 0.5) of its height: -0.5 (the default) leaves it half in, as built
+// about its middle; 0 rests it on the surface; -1 puts it wholly under.
+float insertSinkShift(const Args& a, const Mesh& piece) {
+    const double sink = std::clamp(argNumber(a, "sink", -0.5), -1.0, 1.0);
+    const AABB box = piece.bounds();
+    return box.valid() ? float(sink + 0.5) * box.extent().y : 0.0f;
+}
+
+// conform=: each vertex keeps its height over the surface instead of over the flat plane at the drop point. Its foot
+// on that plane is projected (along -n) onto the active Part, and it stands `height` out along the surface's normal
+// there; `amount` blends from rigid (0) to that (1). A vertex whose foot misses the model stays rigid.
+void conformInsert(const Document& doc, std::vector<glm::vec3>& positions, const glm::vec3& at, const glm::vec3& n, float size,
+                   float amount) {
+    if (amount <= 0.0f) return;
+    const Mesh& mesh = doc.mesh;
+    const float reach = size * 2.0f;
+    for (glm::vec3& p : positions) {
+        const float height = glm::dot(p - at, n);
+        const glm::vec3 foot = p - n * height;
+        RayHit hit;
+        if (!surfaceRaycast(mesh, doc.bvh, foot + n * reach, -n, hit) || glm::length(hit.position - foot) > reach) continue;
+        // The smooth normal at the hit (the face's own would put steps in the piece on a coarse model).
+        const glm::uvec3 t = mesh.triangles[hit.triangle];
+        const glm::vec3 a = mesh.positions[t.x], e1 = mesh.positions[t.y] - a, e2 = mesh.positions[t.z] - a, d = hit.position - a;
+        const float d11 = glm::dot(e1, e1), d12 = glm::dot(e1, e2), d22 = glm::dot(e2, e2);
+        const float det = d11 * d22 - d12 * d12;
+        glm::vec3 up = hit.normal;
+        if (det > 1e-20f && mesh.normals.size() == mesh.positions.size()) {
+            const float v = (d22 * glm::dot(d, e1) - d12 * glm::dot(d, e2)) / det;
+            const float w = (d11 * glm::dot(d, e2) - d12 * glm::dot(d, e1)) / det;
+            up = mesh.normals[t.x] * (1.0f - v - w) + mesh.normals[t.y] * v + mesh.normals[t.z] * w;
+        }
+        if (glm::length(up) < 1e-8f) continue;
+        up = glm::normalize(up);
+        if (glm::dot(up, n) < 0.0f) up = -up;
+        p = glm::mix(p, hit.position + up * height, amount);
+    }
+}
+
+// Places `prim` (built around the origin, its axis +Y) where insert_primitive / insert_mesh say: on the surface
+// point, +Y along the normal, turned by twist; `pieces` is it and then a mirrored or turned copy for each symmetry
+// image. Nothing in `doc` changes (the Insert preview draws these).
+bool placeInsertPieces(const Document& doc, Mesh prim, const Args& a, std::vector<Mesh>& pieces, bool& radial, std::string& error,
+                       bool normals) {
+    std::vector<SymCopy> mirrors;
+    if (!symmetryCopiesArg(a, doc.mesh, mirrors, error)) return false;
+    const float size = float(std::max(argNumber(a, "size", 0.2), 1e-4));
+    glm::vec3 n;
+    const glm::mat3 rot = insertRotation(a, n);
     const glm::vec3 at(float(argNumber(a, "x", 0.0)), float(argNumber(a, "y", 0.0)), float(argNumber(a, "z", 0.0)));
-    for (auto& p : prim.positions) p = at + rot * p;
+    const glm::vec3 shift = n * insertSinkShift(a, prim);
+    for (auto& p : prim.positions) p = at + rot * p + shift;
+    conformInsert(doc, prim.positions, at, n, size, float(std::clamp(argNumber(a, "conform", 0.0), 0.0, 1.0)));
     if (normals) prim.recomputeAllNormals();
     // Symmetry: a copy for each mirror image and radial turn (about the same centre as the brushes'). A copy that
     // would land on one already there (inserted on a plane or the radial axis itself) is left out.
@@ -876,9 +931,16 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
     std::vector<Mesh> pieces;
     bool radial = false;
     std::string error;
+    const float foot = prim.bounds().valid() ? prim.bounds().min.y + insertSinkShift(a, prim) : 0.0f;
+    // conform= raycasts the model: a command that only moved its points (a layer weight, a bridge rebuild) left the tree to be rebuilt.
+    if (argNumber(a, "conform", 0.0) > 0.0) doc.syncBvh();
     if (!placeInsertPieces(doc, std::move(prim), a, pieces, radial, error)) return {false, error};
+    const bool asPart = argBool(a, "new_part", false), levels = subdivLevelCount(doc.mesh) > 0;
+    glm::vec3 n;
+    const glm::mat3 rot = insertRotation(a, n);
+    const glm::vec3 at(float(argNumber(a, "x", 0.0)), float(argNumber(a, "y", 0.0)), float(argNumber(a, "z", 0.0)));
     uint32_t group = 0;
-    if (!subdivLevelCount(doc.mesh)) // (a levelled mesh's piece is a Part of its own: group 1)
+    if (!levels && !asPart) // (a piece that is a Part of its own: group 1)
         for (uint32_t g : doc.mesh.facegroups) group = std::max(group, g);
     const bool masked = argBool(a, "mask", false), maskOriginal = argBool(a, "mask_original", false);
     if (masked && maskOriginal) return {false, "Give mask= or mask_original=, not both"};
@@ -891,7 +953,14 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
     prim = std::move(pieces.front());
     std::vector<Mesh> copies(std::make_move_iterator(pieces.begin() + 1), std::make_move_iterator(pieces.end()));
     const size_t tris = prim.triangleCount() * (1 + copies.size());
-    if (subdivLevelCount(doc.mesh)) {
+    const auto placement = [&](CommandResult& done) {
+        if (!pieceBox.valid()) return;
+        done.placedCentre = pieceBox.center();
+        done.placedBase = at + n * foot;
+        done.placedPoint = at;
+        done.placedFrame = rot;
+    };
+    if (levels || asPart) {
         // Subdivision levels can't take new faces, and Freeze Levels would drop every level but the one shown: the
         // piece becomes a Part of its own beside the active one, so no level changes at all. Undo takes it away.
         std::vector<const Mesh*> pieces{&prim};
@@ -906,7 +975,10 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
         const PartGlass glass = from.glass;
         const AiProvenance ai = from.ai;
         const glm::mat4 place = from.transform; // (a moved linked copy: the piece stays where it was placed)
-        const int index = doc.addPart(std::move(piece), doc.uniquePartName(label), false, doc.activePart + 1);
+        const uint32_t was = from.id;
+        std::string partName = label;
+        if (asPart && !partName.empty()) partName[0] = char(std::toupper(static_cast<unsigned char>(partName[0])));
+        const int index = doc.addPart(std::move(piece), doc.uniquePartName(partName), false, doc.activePart + 1);
         Part& added = doc.parts[size_t(index)];
         added.visible = visible;
         added.folder = folder;
@@ -916,18 +988,15 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
         added.ai = ai;
         added.transform = place;
         const std::string name = added.name;
-        auto step = std::make_shared<PartStep>();
-        step->id = added.id;
-        step->at = index;
-        UndoRecord r;
-        r.label = "Insert " + label;
-        r.part = std::move(step);
-        doc.undo.push(std::move(r));
-        doc.modified = true;
-        return {true, "Inserted " + (copies.empty() ? "a " + label : std::to_string(copies.size() + 1) + " " + label + "s") +
-                          " as the new Part " + name + " (" + std::to_string(tris) + " triangles): " + source +
-                          " has subdivision levels, which stay as they are" +
-                          (maskOriginal ? " (and so does its mask: the piece is a Part of its own)" : "")};
+        // new_part= makes it the active Part (the Gizmo and brushes work on it); a levelled source without it stays active.
+        if (asPart) doc.selectPart(index);
+        doc.recordPartAdded(index, was, "Insert " + label);
+        CommandResult done{true, "Inserted " + (copies.empty() ? "a " + label : std::to_string(copies.size() + 1) + " " + label + "s") +
+                                     " as the new Part " + name + " (" + std::to_string(tris) + " triangles)" +
+                                     (levels ? ": " + source + " has subdivision levels, which stay as they are" : std::string()) +
+                                     (maskOriginal ? " (" + source + "'s mask stays: the piece is a Part of its own)" : "")};
+        if (asPart) placement(done);
+        return done;
     }
     std::vector<const Mesh*> parts{&doc.mesh, &prim};
     for (const Mesh& c2 : copies) parts.push_back(&c2);
@@ -941,7 +1010,7 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
     CommandResult done{true, "Inserted " + (copies.empty() ? "a " + label : std::to_string(copies.size() + 1) + " " + label + (radial ? "s (radial)" : "s (mirrored)")) +
                                  " (" + std::to_string(tris) + " triangles, face group " + std::to_string(group + 1) + ")" +
                                  (maskOriginal ? ", the rest masked" : "")};
-    if (pieceBox.valid()) done.placedCentre = pieceBox.center();
+    placement(done);
     return done;
 }
 
@@ -949,6 +1018,65 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
 void moveMesh(Mesh& m, glm::vec3 by) {
     for (auto& p : m.positions) p += by;
     for (auto& p : m.base) p += by;
+}
+
+// part_append x= y= z=: meshes about to become Parts (one file's objects keep how they sit to each other) stand with
+// their joint foot on that surface point, their up (+Y) along the normal, turned by twist. Every attribute comes along
+// (a rigid move of positions, layers and normals). `centre`: the middle of their box afterwards.
+void standOnSurface(const std::vector<Mesh*>& meshes, const Args& a, glm::vec3& centre, float& size) {
+    AABB box;
+    for (const Mesh* m : meshes) {
+        const AABB b = m->bounds();
+        if (b.valid()) { box.expand(b.min); box.expand(b.max); }
+    }
+    const glm::vec3 foot(box.center().x, box.min.y, box.center().z);
+    const glm::vec3 e = box.extent();
+    size = std::max({e.x, e.y, e.z});
+    glm::vec3 n;
+    const glm::mat3 rot = insertRotation(a, n);
+    const glm::vec3 at(float(argNumber(a, "x", 0.0)), float(argNumber(a, "y", 0.0)), float(argNumber(a, "z", 0.0)));
+    centre = at + rot * (box.center() - foot);
+    MeshTransform t;
+    t.pivot = foot;
+    t.rotate = glm::quat_cast(rot);
+    t.translate = at - foot;
+    for (Mesh* m : meshes) {
+        BVH bvh;
+        bvh.build(*m);
+        TransformSession session;
+        if (!session.begin(*m, {}, Symmetry{false, false, false}, foot)) continue;
+        session.apply(*m, t);
+        session.finish(*m, bvh, "Place"); // (not an undo step: the mesh isn't in the scene yet)
+    }
+}
+
+// Symmetry for a dropped Part: `m` gains a mirrored (or turned) copy of itself for each image of the drop point `at`
+// that isn't within a quarter of `size` of one already there (a drop on the mirror plane isn't doubled).
+void addSymmetryImages(Mesh& m, const std::vector<SymCopy>& mirrors, const glm::vec3& at, float size) {
+    std::vector<glm::vec3> placed{at};
+    std::vector<Mesh> copies;
+    for (const SymCopy& s : mirrors) {
+        const glm::vec3 there = s.point(at);
+        if (std::any_of(placed.begin(), placed.end(), [&](const glm::vec3& p) { return glm::length(there - p) < size * 0.25f; }))
+            continue;
+        placed.push_back(there);
+        Mesh copy = m;
+        for (auto& p : copy.positions) p = s.point(p);
+        for (auto& p : copy.base) p = s.point(p);
+        for (auto& l : copy.layers)
+            for (auto& d : l.delta) d = s.dir(d);
+        if (s.handedness() < 0.0f) {
+            for (auto& t : copy.triangles) std::swap(t.y, t.z);
+            for (size_t i = 0; i + 2 < copy.uvs.size(); i += 3) std::swap(copy.uvs[i + 1], copy.uvs[i + 2]);
+        }
+        copy.recomputeAllNormals();
+        copies.push_back(std::move(copy));
+    }
+    if (copies.empty()) return;
+    std::vector<const Mesh*> all{&m};
+    for (const Mesh& c : copies) all.push_back(&c);
+    Mesh merged = mergeMeshes(all);
+    m = std::move(merged);
 }
 
 } // namespace
@@ -1017,9 +1145,36 @@ void registerPartCommands(CommandRegistry& reg) {
               {"amount", T::Number, "The shape pack's fraction (bevel, tooth depth, thickness...; part_primitive lists them).", false},
               {"axis", T::String, "The shape's axis: y (up, the default), x or z.", false},
               {"at_origin", T::Bool, "Centre the new Part's bounding box on the world origin 0,0,0 instead of placing it beside the "
-                                     "visible model on +X, so symmetry works at once. Default false.", false}},
+                                     "visible model on +X, so symmetry works at once. Default false.", false},
+              {"x", T::Number, "With y and z: stand the new Part on this surface point of the active Part (its foot there) instead of beside the model.", false},
+              {"y", T::Number, "surface point y", false},
+              {"z", T::Number, "surface point z", false},
+              {"nx", T::Number, "surface normal x: the new Part's up", false},
+              {"ny", T::Number, "surface normal y", false},
+              {"nz", T::Number, "surface normal z", false},
+              {"twist", T::Number, "with x, y, z: turn about the normal in degrees", false},
+              {"symmetry", T::String, "with x, y, z: mirror axes; the new Part holds a mirrored copy across each plane too", false}},
              [](Document& doc, const Args& a) -> CommandResult {
-                 const bool atOrigin = argBool(a, "at_origin", false);
+                 const bool drop = a.contains("x") && a.contains("y") && a.contains("z");
+                 const bool atOrigin = !drop && argBool(a, "at_origin", false);
+                 std::vector<SymCopy> mirrors;
+                 glm::vec3 dropAt(0.0f), dropCentre(0.0f);
+                 float dropSize = 0.0f;
+                 glm::mat4 place(1.0f); // (the drop point is in the active Part's space: the new Part sits in it too)
+                 if (drop) {
+                     std::string error;
+                     if (!symmetryCopiesArg(a, doc.mesh, mirrors, error)) return {false, error};
+                     dropAt = glm::vec3(float(argNumber(a, "x", 0.0)), float(argNumber(a, "y", 0.0)), float(argNumber(a, "z", 0.0)));
+                     place = doc.activePartInfo().transform;
+                 }
+                 const auto placement = [&](CommandResult done) {
+                     if (!drop) return done;
+                     glm::vec3 n;
+                     done.placedFrame = insertRotation(a, n);
+                     done.placedCentre = dropCentre;
+                     done.placedBase = done.placedPoint = dropAt;
+                     return done;
+                 };
                  Mesh m;
                  std::string name;
                  PartGlass glass; // (a file's single object keeps its glass)
@@ -1056,16 +1211,23 @@ void registerPartCommands(CommandRegistry& reg) {
                              if (box.valid())
                                  for (int i = 0; i < scratch.partCount(); ++i) moveMesh(scratch.partMesh(i), -box.center());
                          }
+                         if (drop) {
+                             std::vector<Mesh*> group;
+                             for (int i = 0; i < scratch.partCount(); ++i) group.push_back(&scratch.partMesh(i));
+                             standOnSurface(group, a, dropCentre, dropSize);
+                             for (Mesh* g : group) addSymmetryImages(*g, mirrors, dropAt, dropSize);
+                         }
                          for (int i = 0; i < scratch.partCount(); ++i) {
                              tris += scratch.partMesh(i).triangleCount();
                              const int added = doc.addPart(std::move(scratch.partMesh(i)), scratch.parts[size_t(i)].name, false);
                              doc.parts[size_t(added)].glass = scratch.parts[size_t(i)].glass;
+                             doc.parts[size_t(added)].transform = place * doc.parts[size_t(added)].transform;
                              doc.parts[size_t(added)].litsphere = scratch.parts[size_t(i)].litsphere;
                          }
                          doc.selectPart(first);
                          for (int i = 0; i < scratch.partCount(); ++i) doc.recordPartAdded(first + i, was);
-                         return {true, "Appended " + std::to_string(scratch.partCount()) + " Parts from " + path + " (" +
-                                           countText(tris) + ")"};
+                         return placement({true, "Appended " + std::to_string(scratch.partCount()) + " Parts from " + path + " (" +
+                                                     countText(tris) + ")"});
                      }
                  } else {
                      const std::string type = argString(a, "type", "sphere");
@@ -1107,7 +1269,7 @@ void registerPartCommands(CommandRegistry& reg) {
                      }
                      // Beside the model on +X, at its middle height; at_origin: the primitive is built about its own centre,
                      // so the identity placement puts that centre (and its box) on 0,0,0.
-                     const glm::vec3 at = scene.valid() && !atOrigin
+                     const glm::vec3 at = scene.valid() && !atOrigin && !drop
                                               ? glm::vec3(scene.max.x + size * 0.6f, scene.center().y, scene.center().z)
                                               : glm::vec3(0.0f);
                      s.placement = glm::translate(glm::mat4(1.0f), at);
@@ -1121,14 +1283,20 @@ void registerPartCommands(CommandRegistry& reg) {
                      if (std::find(firstTen.begin(), firstTen.end(), type) == firstTen.end()) name = primitiveLabel(type); // the pack: "Rounded Box"...
                  }
                  if (a.contains("name")) name = argString(a, "name");
+                 if (drop) {
+                     standOnSurface({&m}, a, dropCentre, dropSize);
+                     addSymmetryImages(m, mirrors, dropAt, dropSize);
+                     spec.reset(); // (the settings would rebuild it where it was made, without its twin)
+                 }
                  const size_t tris = m.triangleCount();
                  const uint32_t was = doc.activePartInfo().id;
                  const int i = doc.addPart(std::move(m), name);
                  doc.parts[size_t(i)].glass = glass;
+                 if (drop) doc.parts[size_t(i)].transform = place;
                  doc.parts[size_t(i)].litsphere = litsphere;
                  doc.recordPartAdded(i, was); // (an undo step: undo takes the Part away and makes the one before active again)
                  if (spec) setPrimitiveSpec(*doc.parts[size_t(i)].data, *spec, doc.partUndo(i).revision());
-                 return {true, "Appended Part " + doc.parts[size_t(i)].name + " (" + countText(tris) + ")"};
+                 return placement({true, "Appended Part " + doc.parts[size_t(i)].name + " (" + countText(tris) + ")"});
              }});
 
     const std::vector<ParamSpec> placeParams{
@@ -1136,8 +1304,11 @@ void registerPartCommands(CommandRegistry& reg) {
         {"nx", T::Number, "surface normal x", false}, {"ny", T::Number, "surface normal y", false}, {"nz", T::Number, "surface normal z", false},
         {"size", T::Number, "size in scene units (default 0.2)", false},
         {"twist", T::Number, "turn about the normal in degrees (default 0)", false},
+        {"sink", T::Number, "how deep the piece sits, in its heights: -0.5 half in (default), 0 resting on the surface, -1 wholly under, 1 one height above", false},
+        {"conform", T::Number, "0 to 1: how far the piece bends to hug the surface it lands on (default 0, rigid)", false},
         {"symmetry", T::String, "mirror axes, e.g. \"x\" or \"xz\": a mirrored copy across each plane (#43; default none)", false},
         {"mask", T::Bool, "mask the inserted piece (and its mirrored copies), so you can sculpt around it without touching it (default false)", false},
+        {"new_part", T::Bool, "the piece (and its copies) becomes a Part of its own, and the active one, instead of joining the active Part (default false)", false},
         {"mask_original", T::Bool, "the opposite: mask the whole model that was there and leave the piece unmasked, so the piece can be sculpted, split or given a face group at once (default false; not with mask). A Part with subdivision levels keeps its mask: the piece is a Part of its own.", false}};
     std::vector<ParamSpec> primitiveParams{{"type", T::String, "sphere, cube, cylinder, cone, torus, capsule, pipe or quadsphere", false}};
     primitiveParams.insert(primitiveParams.end(), placeParams.begin(), placeParams.end());

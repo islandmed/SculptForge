@@ -860,6 +860,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelParamHead.cpp
     src/app/PanelTube.cpp
     src/app/InsertPreview.cpp
+    src/app/PanelInsert.cpp
     src/app/PanelSkeleton.cpp
     src/app/PanelScatter.cpp
     src/app/PanelSplatTrain.cpp
@@ -2086,7 +2087,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/symmetry_origin_hint\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(parts_list_no_jump|symmetry_line)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_mask_classic\\.sfui$") # (only at 1440 and 2880, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_pivot(_classic)?\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_(pivot(_classic)?|brushes)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mask_shape_visible_only\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tool_export_button\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_leave_undo\\.sfui$") # (only at 1440 and 2880, below)
@@ -2266,10 +2267,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(symmetry_origin_hint_2880 symmetry_origin_hint --size 2880x1800)
     sculptforge_ui_test(insert_mask_classic_1440 insert_mask_classic --size 1440x900) # Insert's mask choice in the Classic setup
     sculptforge_ui_test(insert_mask_classic_2880 insert_mask_classic --size 2880x1800)
-    sculptforge_ui_test(insert_pivot_1440 insert_pivot --size 1440x900) # Append > Pivot on the inserted piece
+    sculptforge_ui_test(insert_pivot_1440 insert_pivot --size 1440x900) # the Insert bar's Pivot choice
     sculptforge_ui_test(insert_pivot_2880 insert_pivot --size 2880x1800)
     sculptforge_ui_test(insert_pivot_classic_1440 insert_pivot_classic --size 1440x900)
     sculptforge_ui_test(insert_pivot_classic_2880 insert_pivot_classic --size 2880x1800)
+    sculptforge_ui_test(insert_brushes_1440 insert_brushes --size 1440x900) # primitives as brushes, the Insert bar, the Library drop
+    sculptforge_ui_test(insert_brushes_2880 insert_brushes --size 2880x1800)
+    sculptforge_ui_test(insert_touch_ipad insert_touch --size 2388x1668) # a finger on the iPad: the Insert bar leaves Brush free
     sculptforge_ui_test(mask_shape_visible_only_1440 mask_shape_visible_only --size 1440x900)
     sculptforge_ui_test(mask_shape_visible_only_2880 mask_shape_visible_only --size 2880x1800)
     sculptforge_ui_test(alt_background_nav_1440 alt_background_nav --size 1440x900)

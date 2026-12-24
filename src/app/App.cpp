@@ -2985,7 +2985,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         }
         RayHit hit;
         const bool maskMod = ctrlDown(mod) && !(mod & SDL_KMOD_SHIFT) && heldSlot() != ModifierSlot::Ctrl; // (a Ctrl brush sculpts)
-        if (!insertType_.empty() && !maskMod && previewLod_ < 0 && pick(x, y, hit)) { // Append > Insert (#34)
+        if (!insertType_.empty() && !maskMod && previewLod_ < 0 && insertPick(x, y, hit, true)) { // Append > Insert (#34)
             drag_ = Drag::Insert;
             insertAt_ = hit.position;
             insertNormal_ = hit.normal;
@@ -3476,9 +3476,12 @@ void App::onMouseUp() {
                       // the drag's direction on screen turns it about the normal
                       {"twist", insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
             args = withSymmetryArgs(std::move(args));
+            styleInsertArgs(args);
             if (uiPrefs_.insertMask == 1) args["mask"] = true; // (Append > Insert on the model > Mask the inserted piece)
-            else if (uiPrefs_.insertMask == 2) args["mask_original"] = true; // (... > Mask the original)
-            if (uiPrefs_.insertPivot) args["place_pivot"] = true; // (read by afterCommand: the Gizmo's pivot onto the piece)
+            else if (uiPrefs_.insertMask == 2 && !insertNewPart()) args["mask_original"] = true; // (... > Mask the original)
+            static const char* const kPivots[] = {"base", "click", "centre"};
+            args["pivot"] = std::string(kPivots[uiPrefs_.insertPivotAt]); // (read by afterCommand: where the Gizmo's pivot lands)
+            if (insertNewPart()) args["new_part"] = true;
             if (insertType_ == "mesh") { // your own mesh: a Part's copy, a file or a set's item (insert_mesh)
                 args[insertMeshKey_] = insertMeshValue_;
                 if (insertMeshKey_ == "set") args["index"] = double(insertSet_.index);
@@ -3487,6 +3490,8 @@ void App::onMouseUp() {
                 args["type"] = insertType_;
                 runCommand("insert_primitive", args);
             }
+            if (lastCommandOk_ && args.contains("new_part")) chainInsertUndo();
+            if (lastCommandOk_) advanceInsert();
         }
     }
     if (drag_ == Drag::Stroke && !maskClickPending_) steadyCatchUp(); // Steady Stroke: on to the pointer (Precision.cpp)

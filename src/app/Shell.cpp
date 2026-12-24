@@ -16,6 +16,7 @@
 #include "app/Shell.h"
 #include "app/Theme.h"
 #include "app/LookSchemes.h"
+#include "app/PrimitiveIcons.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
 #include "core/LitSphere.h"
@@ -385,7 +386,8 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
     const std::string id = label + "##" + a.id;
     const float s = app.uiScale_;
     const int type = brushTypeOfAction(a.id);
-    const int look = type >= 0 || a.id == "draw.paint" || a.id == "brush.facegroup" ? 3 : 2; // picture tile, or icon over caption
+    const bool insertShape = a.id.rfind("brush.insert_", 0) == 0; // a primitive as a brush: its own shape drawn
+    const int look = type >= 0 || a.id == "draw.paint" || a.id == "brush.facegroup" || insertShape ? 3 : 2; // picture tile, or icon over caption
     // Icon over a caption (right shelf) and thumbnail tiles (left and bottom shelves).
     if (size.x <= 0.0f) size.x = 44.0f * s;
     if (size.y <= 0.0f) size.y = 40.0f * s;
@@ -447,6 +449,10 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
                             ImVec2(1, 1), IM_COL32(255, 255, 255, int(255 * alpha)), theme::rounding(4.0f * s));
     } else if (type >= 0) {
         drawBrushIcon(dl, ImVec2((q0.x + q1.x) * 0.5f, (q0.y + q1.y) * 0.5f), pic * 0.36f, type);
+    } else if (insertShape) {
+        const float icon = pic * 0.62f;
+        drawPrimitiveIcon(dl, ImVec2(q0.x + (pic - icon) * 0.5f, q0.y + (pic - icon) * 0.5f), icon, a.id.substr(13),
+                          theme::u32(on ? theme::accent : theme::text, alpha));
     } else if (a.id == "brush.facegroup") { // the Face group brush: a disc in the colour of the group it paints next
         const glm::vec3 gc = linearToSrgb(facegroupColor(app.faceGroupShown()));
         dl->AddCircleFilled(ImVec2((q0.x + q1.x) * 0.5f, (q0.y + q1.y) * 0.5f), pic * 0.36f, theme::u32(ImVec4(gc.x, gc.y, gc.z, 1.0f), alpha), 32);

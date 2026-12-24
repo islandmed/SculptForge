@@ -123,6 +123,7 @@
 #include <optional>
 #include <set>
 #include <thread>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -4429,8 +4430,35 @@ private:
     void startInsertTile(const std::string& source);
     bool insertTileActive(const std::string& source) const;
     void selectInsertSetItem(int index);           // wraps around
+    // Insert brushes and their bar (PanelInsert.cpp). insertForcePart_: armed from the Library (Shift+double-click), a
+    // Part of its own whatever the saved choice, until the choice is clicked.
+    void registerInsertActions();
+    void drawInsertBar();
+    void stopInsert();
+    bool insertNewPart() const;
+    void setInsertNewPart(bool on);
+    bool insertPick(float x, float y, RayHit& hit, bool select);
+    bool insertForcePart_ = false;
+    bool insertMore_ = false; // the Insert bar's shaping sliders are unfolded (a touch layout folds them)
+    uint32_t insertFrom_ = 0; // the Part that was active when an insert moved on to another one (its undo returns there)
+    void chainInsertUndo();   // after a new-Part insert: undo goes back to insertFrom_, so presses undo one by one
+    // The bar's shape and variation choices (not saved). insertRollScale_ / insertRollTurn_: what the next piece gets from
+    // Random size / turn, rolled after each one so the preview shows it.
+    float insertConform_ = 0.0f, insertSink_ = -0.5f, insertSizeJitter_ = 0.0f, insertTurnJitter_ = 0.0f;
+    int insertVary_ = 0; // a set's next item: 0 the same, 1 the next one, 2 a random one
+    float insertRollScale_ = 1.0f, insertRollTurn_ = 0.0f;
+    std::mt19937 insertRng_{5489u};
+    void styleInsertArgs(Args& args) const; // conform, sink and this piece's rolled size and turn
+    void rollInsert();
+    void advanceInsert();
+    int pickPartExact(float x, float y, RayHit* hit);
+    // A Library model dragged onto the model with Shift: a new Part standing where it was let go, mirrored with
+    // Symmetry (`what` is part_append's type= or path=). False when no Part is under the pointer.
+    bool dropPartOnModel(float x, float y, Args what);
+    // Shift+double-click on a Library model: it becomes the Insert brush (a new Part). False when Insert can't take it.
+    bool armInsertFromLibrary(const AssetEntry& e);
+    bool canPlaceFromLibrary(const AssetEntry& e) const; // a primitive or model Insert can take
     bool insertSetActive() const { return insertType_ == "mesh" && insertMeshKey_ == "set" && !insertSet_.items.empty(); }
-    void drawInsertSetPicker();
     // Cutter presets (core/CutterPresets.h): insertType_ "cutter" places one by a click or drag on the model, insertMeshKey_
     // "preset" (insertMeshValue_ its id) or "file" (a saved cutter's path). A click uses cutterSize_ / cutterDepth_ in scene
     // units (0 = the scene's or the preset's own), a drag sizes it by its length.

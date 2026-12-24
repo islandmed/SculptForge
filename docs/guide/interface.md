@@ -538,11 +538,13 @@ below the open Library, so none of its tools hide under it. It opens on its own 
 
 Working with the strip:
 
-- **Shift+double-click** a model, project or primitive to append it to the scene as a new Part instead of
-  replacing the scene.
+- **Shift+drag** a model or primitive onto the model to stand it there as a new Part, or click it and press
+  **Place on model** (also **Shift+double-click**) to drag it on as an [Insert brush](parts.md#placing-a-model-from-the-library).
+  **Append as Part** in the right-click menu adds it beside the scene.
 - Drag sideways (or use the mouse wheel) to scroll through the strip. A drag of more than a few pixels scrubs,
   so a plain click still selects (and uses a brush, alpha or material).
-- Drag a tile down out of the Library onto the canvas to load it, like a double-click.
+- Drag a tile down out of the Library onto the canvas to load it, like a double-click. With Shift, over the
+  model, it is placed there instead; beside the model it is appended.
 - Folders open with a double-click; the first tile inside a folder goes back up. The arrows at the top go back
   and forward through tabs and folders, and the breadcrumb shows where you are.
 - Type in **Filter** to show only items whose names contain the text.
