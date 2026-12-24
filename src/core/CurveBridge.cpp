@@ -155,6 +155,8 @@ uint64_t fingerprintOf(const Document& doc, int ia, int ib, const BridgeSpec& s)
         h.add(t.straight);
         h.add(t.points.size());
         for (const TubePoint& p : t.points) h.add(p.position);
+        for (const TubePoint& p : t.points)
+            if (p.handles) h.add(p.hin), h.add(p.hout);
         h.add(placementOf(doc, i));
     }
     return h.h;

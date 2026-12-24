@@ -9,6 +9,7 @@ expect_value masked == 0
 click "Parts/Append"
 hover "Insert on the model"
 click "Cylinder##insert"
+click "Insert/###This Part"
 stroke 0.78 0.45 0.9 0.45
 expect_value masked == 0
 key ctrl+z

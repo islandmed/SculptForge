@@ -196,6 +196,7 @@ add_library(sculptforge_core STATIC
   src/core/Skeleton.cpp
   src/core/Deform.cpp
   src/core/Noise.cpp
+  src/core/UvBridge.cpp
   src/core/DisplaceMap.cpp
   src/core/BigHeight.cpp
   src/core/BigImageExr.cpp
@@ -323,12 +324,15 @@ add_library(sculptforge_core STATIC
   src/core/QRemeshGuides.cpp
   src/core/QRemesh2.cpp
   src/core/QRemesh2Proxy.cpp
+  src/core/QRemeshCheck.cpp
   src/core/QRemesh2Field.cpp
   src/core/QRemesh2Param.cpp
   src/core/QuadQuality.cpp
   src/core/ForgeSpheres.cpp src/core/Mannequins.cpp src/core/AgentTools.cpp src/core/DetailPass.cpp
   src/core/Tube.cpp
   src/core/CurveBridge.cpp
+  src/core/TubeSource.cpp
+  src/core/TubeRing.cpp
   src/core/Scatter.cpp
   src/core/Projection.cpp
   src/core/RetopoCommands.cpp
@@ -855,6 +859,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelParamHead.cpp
     src/app/PanelTube.cpp
     src/app/InsertPreview.cpp
+    src/app/PanelInsert.cpp
     src/app/PanelSkeleton.cpp
     src/app/PanelScatter.cpp
     src/app/PanelSplatTrain.cpp
@@ -875,6 +880,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelProject.cpp
     src/app/PanelRecovery.cpp
     src/app/PanelUpdate.cpp
+    src/app/PanelImportFit.cpp
     src/app/PanelParts.cpp
     src/app/PrimitiveIcons.cpp
     src/app/BooleanPreview.cpp
@@ -1540,6 +1546,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   target_link_libraries(sf_panel_strips_bench PRIVATE sculptforge_core)
   # Nightly (and the 3060 sanity row: pc.sh . -L nightly -R '^remesh_bench$' -V): the matrix at the UI defaults.
   add_test(NAME remesh_bench COMMAND sf_remesh_bench --runs 3 --tris 1000,10000,100000,1000000 --bumpy)
+  # Dense sculpts at a high Target (the 2M head with and without Symmetry); other cases with SF_REMESH_BENCH_ARGS.
+  add_test(NAME remesh_bench_scale COMMAND sf_remesh_bench --env-args --runs 1 --tris 1700000 --shape starter:human-head --target 200000 --paths qr2)
+  set_tests_properties(remesh_bench_scale PROPERTIES LABELS nightly TIMEOUT 3600)
   set_tests_properties(remesh_bench PROPERTIES LABELS nightly TIMEOUT 1800)
   # gh#226 (Quad Remesh held at 52%, Cancel ignored): a member's size and target (2.4M triangles, 50000 quads) smooth, with
   # grain along the normals, on the bust with grain, and cancelled after 9 s. Each finished in 15-140 s after the fix;
@@ -2010,6 +2019,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     endfunction()
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mode_matrix\\.sfui$") # (four shards, below)
+    if(WIN32) # a new Windows install starts with Discord off unless the installer's box said otherwise: its own script
+      list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/discord_presence\\.sfui$")
+    else()
+      list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/discord_presence_windows\\.sfui$")
+    endif()
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_phone_(pixel10|nav_insets)\\.sfui$") # (a phone window of its own size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/bench_texture_16k_(2k|8k|16k)\\.sfui$") # (opt-in benches, next)
     foreach(size 2k 8k 16k) # frame times of a stroke on a 2K / 16K texture: labels ui + bench + nightly: GL, so T0, CI, Packages and the nightly never run them
@@ -2064,6 +2078,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/ai_status_line\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/slider_reset\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tube_curve_polish\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tube_keep_curve\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tube_edit_controls\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tube_spiral\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/still_render\\.sfui$") # (only at 1440 and 2880, below)
@@ -2074,7 +2089,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/symmetry_origin_hint\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(parts_list_no_jump|symmetry_line)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_mask_classic\\.sfui$") # (only at 1440 and 2880, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_pivot(_classic)?\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_(pivot(_classic)?|brushes)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mask_shape_visible_only\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tool_export_button\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_leave_undo\\.sfui$") # (only at 1440 and 2880, below)
@@ -2251,10 +2266,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(symmetry_origin_hint_2880 symmetry_origin_hint --size 2880x1800)
     sculptforge_ui_test(insert_mask_classic_1440 insert_mask_classic --size 1440x900) # Insert's mask choice in the Classic setup
     sculptforge_ui_test(insert_mask_classic_2880 insert_mask_classic --size 2880x1800)
-    sculptforge_ui_test(insert_pivot_1440 insert_pivot --size 1440x900) # Append > Pivot on the inserted piece
+    sculptforge_ui_test(insert_pivot_1440 insert_pivot --size 1440x900) # the Insert bar's Pivot choice
     sculptforge_ui_test(insert_pivot_2880 insert_pivot --size 2880x1800)
     sculptforge_ui_test(insert_pivot_classic_1440 insert_pivot_classic --size 1440x900)
     sculptforge_ui_test(insert_pivot_classic_2880 insert_pivot_classic --size 2880x1800)
+    sculptforge_ui_test(insert_brushes_1440 insert_brushes --size 1440x900) # primitives as brushes, the Insert bar, the Library drop
+    sculptforge_ui_test(insert_brushes_2880 insert_brushes --size 2880x1800)
+    sculptforge_ui_test(insert_touch_ipad insert_touch --size 2388x1668) # a finger on the iPad: the Insert bar leaves Brush free
     sculptforge_ui_test(mask_shape_visible_only_1440 mask_shape_visible_only --size 1440x900)
     sculptforge_ui_test(mask_shape_visible_only_2880 mask_shape_visible_only --size 2880x1800)
     sculptforge_ui_test(alt_background_nav_1440 alt_background_nav --size 1440x900)
@@ -2332,6 +2350,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(curve_edit_2880 curve_edit --size 2880x1800)
     sculptforge_ui_test(tube_curve_polish_1440 tube_curve_polish --size 1440x900) # Points turns the view, select all / grow / shrink, Thickness
     sculptforge_ui_test(tube_curve_polish_2880 tube_curve_polish --size 2880x1800)
+    sculptforge_ui_test(tube_keep_curve_1440 tube_keep_curve --size 1440x900) # Bake keeps the curve, Edit curve, Back to the tube, Ring round model
+    sculptforge_ui_test(tube_keep_curve_2880 tube_keep_curve --size 2880x1800)
     sculptforge_ui_test(tube_edit_controls_1440 tube_edit_controls --size 1440x900) # Set radius, Repeat Rotate X/Y/Z + Vary, Bake low-poly quads
     sculptforge_ui_test(tube_edit_controls_2880 tube_edit_controls --size 2880x1800)
     sculptforge_ui_test(tube_spiral_1440 tube_spiral --size 1440x900) # Spiral: whole / start and end / each point, Subdivide
@@ -2451,6 +2471,11 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     # (any widen splits over two frames here, whatever this computer's speed; tests/ui/micro_widen_live_stroke.sfui)
     set_tests_properties(ui_micro_widen_live_stroke PROPERTIES ENVIRONMENT "SF_WIDEN_SPLIT_MS=0")
+    # (the remark under the Quad Remesh button after every good remesh: tests/ui/qremesh_lost_tip_note.sfui)
+    sculptforge_ui_test(qremesh_lost_tip_note_1440 qremesh_lost_tip_note --size 1440x900)
+    sculptforge_ui_test(qremesh_lost_tip_note_2880 qremesh_lost_tip_note --size 2880x1800)
+    set_tests_properties(ui_qremesh_lost_tip_note ui_qremesh_lost_tip_note_1440 ui_qremesh_lost_tip_note_2880 PROPERTIES
+                         ENVIRONMENT "SF_QR_SHOW_LOST_TIP_NOTE=1")
     # Every way to save, 1, 2, 3 and 5 strokes waiting: the file is the window. (No dab dropped: a slow runner thinned
     # the waiting ones out, and the stroke was done before the script looked whether it was still draining.)
     foreach(way command ctrl_s button save_as visible export background)
@@ -2459,6 +2484,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(ui_save_question_strokes ui_save_after_panel_ended_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
     # (The first dab hangs: with the third, a slow runner saved before the stroke thread had come to it, and the app rightly placed the rest itself.)
     set_tests_properties(ui_save_stuck_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_HANG_AT=1;SF_SETTLE_LIMIT_S=1")
+    # (150 ms a dab: a save that waits a tenth of a second never sees a batch end; 3 s a batch is this test's limit, far above any batch of its stroke)
+    set_tests_properties(ui_save_after_stuck PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=150;SF_STROKE_BACKLOG=0;SF_SETTLE_LIMIT_S=3")
+    set_tests_properties(ui_open_heavy_card PROPERTIES ENVIRONMENT "SF_HEAVY_OPEN_MB=0;SF_HEAVY_OPEN_FRAMES=40;SF_HEAVY_OPEN_MS=600000")
     set_tests_properties(ui_undo_first_stroke PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES

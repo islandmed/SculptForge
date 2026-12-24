@@ -164,7 +164,7 @@ void App::partClickMove(float x, float y) {
         if (drag_ == Drag::Stroke) strokeTo(x, y);
     } else if (previewLod_ < 0) {
         drag_ = Drag::AirStroke;
-        airMask_ = false;
+        airMask_ = airClear_ = false;
         airMoved_ = true;
         airX_ = partClickX_;
         airY_ = partClickY_;
@@ -802,13 +802,6 @@ void App::drawPartsContents() {
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
                 ImGui::SetTooltip("%s", tr("New Parts land with the centre of their box on the world origin (0, 0, 0), so symmetry works at "
                                            "once; off: beside the visible model, on +X."));
-        }
-        // Pivot on the inserted piece: after Insert on the model the Gizmo (and its rotation) works about the new piece.
-        if (newerMenuRows() || uiPrefs_.insertPivot) {
-            ui::Checkbox(tr("Pivot on the inserted piece"), &uiPrefs_.insertPivot);
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-                ImGui::SetTooltip("%s", tr("After Insert on the model the Gizmo's pivot sits at the centre of the new piece, so it moves and "
-                                           "turns about the piece; Undo puts the pivot back. Off: the pivot stays where it was."));
         }
         ImGui::Separator();
         const Args lowPoly{{"low_poly", uiPrefs_.appendLowPoly}, {"at_origin", uiPrefs_.appendAtOrigin}};
@@ -2110,6 +2103,7 @@ std::string insertShapeLabel(const std::string& type) {
 }
 
 void App::startInsertTile(const std::string& source) {
+    insertForcePart_ = false;
     if (source == "set-file") {
         sf::dialogs::openFile(onAppendChosen, &dialogRequests_[int(FileAction::InsertSet)], window_, kInsertFilters, 2, nullptr, false);
     } else if (source == "set-folder") {
@@ -2139,6 +2133,7 @@ void App::chooseInsertSet(const std::string& path) {
     }
     set.path = path;
     insertSet_ = std::move(set);
+    insertForcePart_ = false;
     insertType_ = "mesh";
     insertMeshKey_ = "set";
     insertMeshValue_ = path;
@@ -2151,46 +2146,6 @@ void App::selectInsertSetItem(int index) {
     insertSet_.index = ((index % n) + n) % n;
     status_ = "Insert " + insertSet_.items[size_t(insertSet_.index)].name + " (" + std::to_string(insertSet_.index + 1) +
               " of " + std::to_string(n) + "): drag on the model; [ and ] step through the set. Esc or a brush stops.";
-}
-
-// The insert set's picker: a thumbnail per item, the one a drag inserts outlined; open while inserting from a set.
-void App::drawInsertSetPicker() {
-    if (!insertSetActive()) return;
-    const float s = uiScale_, tile = 72.0f * s;
-    const CanvasRect c = wholeCanvasRect();
-    // Bottom left of the canvas: clear of the timeline strip and the view figure at the top.
-    ImGui::SetNextWindowPos(ImVec2(c.x + 12.0f * s, c.y + c.h - 12.0f * s), ImGuiCond_Appearing, ImVec2(0.0f, 1.0f));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(tile * 2.5f, 0), ImVec2(tile * 5.6f, c.h * 0.7f));
-    bool open = true;
-    const std::string title = std::string(tr("Insert set")) + "###insertset";
-    if (ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing)) {
-        const auto set = pathFromUtf8(insertSet_.path).lexically_normal();
-        std::string name = pathToUtf8(set.has_filename() ? set.filename() : set.parent_path().filename());
-        const BuiltinInsertSet* builtin = nullptr;
-        for (const BuiltinInsertSet& b : builtinInsertSets())
-            if (insertSet_.path == std::string(kBuiltinInsertSetPrefix) + b.id) builtin = &b;
-        if (builtin) name = tr(builtin->name);
-        ImGui::TextDisabled("%s  (%d)", name.c_str(), int(insertSet_.items.size()));
-        const float spacing = ImGui::GetStyle().ItemSpacing.x;
-        const int perRow = std::clamp(int(insertSet_.items.size()), 1, 5);
-        for (size_t i = 0; i < insertSet_.items.size(); ++i) {
-            const InsertSetItem& it = insertSet_.items[i];
-            if (i % size_t(perRow)) ImGui::SameLine(0, spacing);
-            const std::string id = "##insertset" + std::to_string(i);
-            const std::string label = builtin ? tr(it.name) : it.name; // a built-in set's names are ours to translate
-            if (AssetTile(id.c_str(), thumbs_.insertSetItem(it.file, it.object), ICON_LC_BOX, label, tile,
-                          int(i) == insertSet_.index))
-                selectInsertSetItem(int(i));
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", label.c_str());
-        }
-        AssetTileHoverGlow();
-        ImGui::TextDisabled("%s", tr("[ / ] previous / next   Esc stops"));
-    }
-    ImGui::End();
-    if (!open) {
-        insertType_.clear();
-        status_ = "Insert off";
-    }
 }
 
 void App::askCancelPose() {
@@ -2218,7 +2173,7 @@ void App::askPartConfirm(PartConfirm c) {
 }
 
 void App::drawPartPopups() {
-    drawInsertSetPicker();
+    drawInsertBar();
     const std::string popup = partConfirm_.title + "###" + partConfirm_.command;
     if (openPartConfirm_) {
         ImGui::OpenPopup(popup.c_str());

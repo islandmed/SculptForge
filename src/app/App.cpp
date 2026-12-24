@@ -454,7 +454,14 @@ bool App::init(const AppOptions& options) {
     runCommand("new_sphere");
     timer.step("new sphere");
     splashCheckpoint();
-    if (!options.openPath.empty()) openPath(options.openPath);
+    if (!options.openPath.empty()) {
+        // (a run that goes on to work with the model, by a script or a measurement, has it loaded before that starts)
+        const bool person = options.script.empty() && options.demo.empty() && options.uiTest.empty() && !options.benchmark &&
+                            options.benchmarkScript.empty() && options.timelapsePath.empty() && options.renderPath.empty() &&
+                            options.measureStroke <= 0.0f && options.measureIdle <= 0.0f && !options.measureKeyNav;
+        if (person) openPathShown(options.openPath);
+        else openPath(options.openPath);
+    }
     if (!options.script.empty()) {
         std::vector<ScriptStatement> statements;
         std::string err;
@@ -886,6 +893,7 @@ int App::runUiTest(int w, int h, int fps) {
         ImGui::LogFinish();
         if (video) demo_->drawOverlay(); // the pointer (and the script's fades), as a demo recording draws them
         ImGui::Render();
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_; // (nothing is swapped here: the rendered frame counts)
         whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
@@ -1128,6 +1136,7 @@ int App::runRecording() {
         liftFieldOverKeyboard(); // (a floating window's field under the on-screen keyboard: SoftKeyboard.h)
         demo_->drawOverlay();
         ImGui::Render();
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_; // (nothing is swapped here: the rendered frame counts)
         whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
@@ -1188,10 +1197,10 @@ void wakeMainLoop() {
     SDL_PushEvent(&e);
 }
 
-bool App::backgroundBusy() const {
+bool App::backgroundBusy(bool thumbnails) const {
     auto running = [](const auto& f) { return f.valid() && f.wait_for(std::chrono::seconds(0)) != std::future_status::ready; };
     return running(pendingBrush_) || running(localProbe_) || running(pendingGenerator_) || running(pendingBase_) || running(pendingModels_) || running(pendingUnreal_) ||
-           running(pendingComfyCheck_) || galleryBusy() || thumbs_.busy() || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ ||
+           running(pendingComfyCheck_) || galleryBusy() || (thumbnails && thumbs_.busy()) || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ ||
            bakeBusy() || qremesh_ || voxelRemesh_ || updateJob_ || splatTrainBusy() || stillRenderBusy() || renderBridgeBusy() || sculptableBusy() || phoneBusy() || uvEditorBusy() ||
            renderer_.environmentPending() || meshMapsBusy();
 }
@@ -1874,6 +1883,7 @@ int App::run() {
                                                                            SDL_PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER, 0)));
 #endif
         SDL_GL_SwapWindow(window_);
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_;
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl::Flush(); // (to the GPU now: an offscreen swap sends nothing)
@@ -2932,7 +2942,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         }
         RayHit hit;
         const bool maskMod = ctrlDown(mod) && !(mod & SDL_KMOD_SHIFT) && heldSlot() != ModifierSlot::Ctrl; // (a Ctrl brush sculpts)
-        if (!insertType_.empty() && !maskMod && previewLod_ < 0 && pick(x, y, hit)) { // Append > Insert (#34)
+        if (!insertType_.empty() && !maskMod && previewLod_ < 0 && insertPick(x, y, hit, true)) { // Append > Insert (#34)
             drag_ = Drag::Insert;
             insertAt_ = hit.position;
             insertNormal_ = hit.normal;
@@ -2945,6 +2955,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
             if (maskMod) beginMaskStroke(x, y);
             else beginSurfaceStroke(x, y, hit, mod); // (the Face group brush: Shift+click picks a group, a drag paints one)
         } else if (notePressOnAnotherPart(x, y), airStrokeMouseDown(x, y, mod)) { // Start strokes off the model (#62, Input.cpp)
+        } else if (blenderMaskMouseDown(x, y)) { // Blender keys: Ctrl+drag beside the model with a mask on (PanelMasking.cpp)
         } else if (blenderStyle()) {
             // Blender: a drag beside the model navigates as the middle button would (Shift pans, Ctrl zooms).
             const SDL_Keymod keys = SDL_GetModState();
@@ -3419,9 +3430,12 @@ void App::onMouseUp() {
                       // the drag's direction on screen turns it about the normal
                       {"twist", insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
             args = withSymmetryArgs(std::move(args));
+            styleInsertArgs(args);
             if (uiPrefs_.insertMask == 1) args["mask"] = true; // (Append > Insert on the model > Mask the inserted piece)
-            else if (uiPrefs_.insertMask == 2) args["mask_original"] = true; // (... > Mask the original)
-            if (uiPrefs_.insertPivot) args["place_pivot"] = true; // (read by afterCommand: the Gizmo's pivot onto the piece)
+            else if (uiPrefs_.insertMask == 2 && !insertNewPart()) args["mask_original"] = true; // (... > Mask the original)
+            static const char* const kPivots[] = {"base", "click", "centre"};
+            args["pivot"] = std::string(kPivots[uiPrefs_.insertPivotAt]); // (read by afterCommand: where the Gizmo's pivot lands)
+            if (insertNewPart()) args["new_part"] = true;
             if (insertType_ == "mesh") { // your own mesh: a Part's copy, a file or a set's item (insert_mesh)
                 args[insertMeshKey_] = insertMeshValue_;
                 if (insertMeshKey_ == "set") args["index"] = double(insertSet_.index);
@@ -3430,6 +3444,8 @@ void App::onMouseUp() {
                 args["type"] = insertType_;
                 runCommand("insert_primitive", args);
             }
+            if (lastCommandOk_ && args.contains("new_part")) chainInsertUndo();
+            if (lastCommandOk_) advanceInsert();
         }
     }
     if (drag_ == Drag::Stroke && !maskClickPending_) steadyCatchUp(); // Steady Stroke: on to the pointer (Precision.cpp)
@@ -3513,10 +3529,11 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         status_ = "Insert cancelled";
         return;
     }
-    if (key == SDLK_ESCAPE && (!insertType_.empty() || tubeDraw_ || edgesMode_ || facePlacing_ || loopPick_ != LoopPick::Off)) { // Append > Insert
-        const bool tube = tubeDraw_, insert = !insertType_.empty(), edges = edgesMode_, loop = loopPick_ != LoopPick::Off; // (#34), Draw Tube, Edges mode,
+    if (key == SDLK_ESCAPE &&
+        (!insertType_.empty() || tubeDraw_ || curvePushMode_ || edgesMode_ || facePlacing_ || loopPick_ != LoopPick::Off)) { // Append > Insert
+        const bool push = curvePushMode_, tube = tubeDraw_, insert = !insertType_.empty(), edges = edgesMode_, loop = loopPick_ != LoopPick::Off; // (#34), Draw Tube, Edges mode,
         leaveDrawModes();                                                            // Place Landmarks off
-        status_ = tube ? "Tube: Draw Tube off" : insert ? "Insert off" : edges ? "Edges mode off" : loop ? "Edge loop pick off" : "Place Landmarks off";
+        status_ = tube ? "Tube: Draw Tube off" : push ? "Push along curve off" : insert ? "Insert off" : edges ? "Edges mode off" : loop ? "Edge loop pick off" : "Place Landmarks off";
         return;
     }
     if (key == SDLK_ESCAPE && forgesphereActive() && forgesphereReturnPart_ >= 0 && drag_ == Drag::None && !zsMenu_.open) {
@@ -4051,6 +4068,8 @@ void App::dabAt(float x, float y, float pressure, bool stamp, bool roll, float r
     }();
     if (static int dabs = 0; hangAt > 0 && dabView_ && ++dabs == hangAt)
         while (true) std::this_thread::sleep_for(std::chrono::seconds(1));
+    if (dabView_ && testDabHang_.load() > 0 && testDabHang_.fetch_sub(1) == 1)
+        while (testDabHang_.load() == 0) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     // On the solver thread (predictive strokes) the dab sees the view and the brush settings as they were when its
     // batch began (DabSettings), and nothing the main thread changes meanwhile.
     const DabSettings live = dabView_ ? DabSettings() : dabSettings();
@@ -4283,6 +4302,9 @@ void App::endStroke() {
 
 void App::runCommand(const std::string& name, const Args& args) {
     dropPanelPreview(); // (Make panel's preview hides the region's faces on the Part: a command sees it as it is)
+    // A Push along curve drag holds vertex indices of the Part and shows a preview on it: a command (a key, the AI link)
+    // that lands mid-drag drops the drag first, so it never remeshes, switches or saves under it.
+    if (tubeDrag_.pushing) tubeCancel();
     if (interactiveCommand_ > 0 && macros_.runDepth == 0 && commandSource_.empty() && (strokeDraining() || !drainQueue_.empty())) {
         drainQueue_.emplace_back(name, args);
         status_ = drainStatus();
@@ -4361,6 +4383,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     crashlog::action(name); // (failures reach the log through SDL_Log below)
     const auto commandStart = std::chrono::steady_clock::now();
     const size_t trisBefore = name == "subdivide" ? doc_.mesh.triangleCount() : 0;
+    const uint64_t importWas = name == "undo" || name == "redo" ? importStep(name == "redo") : 0; // PanelImportFit.cpp
     // OBJ and PLY have no units: read them in the Preferences > Interface > OBJ/PLY in unit unless the call says.
     Args withUnit;
     if ((name == "open" || name == "open_obj" || name == "part_append") && !args.contains("unit")) {
@@ -4436,7 +4459,13 @@ void App::runCommand(const std::string& name, const Args& args) {
                  name == "new_parametric_head" ||
                  name == "open_obj" || name == "open" || name == "image_relief" || name == "image_inflate" || name == "splat_to_mesh" ||
                  (name == "splat_transform" && args.contains("fit"))))
-        frameView(sceneBounds()), recoveryName_.clear(); // (another scene: the recovery copy's name goes with the old one)
+        frameView(sceneBounds()), recoveryName_.clear(), importViews_.clear(); // (another scene: the recovery copy's name goes with the old one)
+    if (r.ok && name == "new_sphere" && doc_.partCount() == 1) { // (an import may put it away while nobody has touched it)
+        startSphereId_ = doc_.parts[0].id;
+        startSphereRevision_ = doc_.partUndo(0).revision();
+        importFit_ = {};
+    }
+    if (r.ok && (name == "undo" || name == "redo")) followImportUndo(name == "redo", importWas);
     // A new Part lands beside the model: bring it into view only if it isn't already.
     if (r.ok && (name == "part_append" || name == "part_duplicate" || name == "part_duplicate_linked" || name == "part_mirror_copy") &&
         !onScreen(doc_.partBounds(doc_.activePart)))
@@ -4496,6 +4525,37 @@ void App::loadLitSphereDialog() {
 void App::openFileDialog() {
     sf::dialogs::openFile(onFileChosen, &dialogRequests_[int(FileAction::OpenObj)], window_, kModelFilters, 2,
                            nullptr, false);
+}
+
+void App::openPathShown(const std::string& path) {
+    std::string ext = extensionUtf8(path);
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    static constexpr const char* kModels[] = {".obj", ".ply", ".stl", ".glb", ".gltf", ".fbx", ".usd", ".usda", ".usdz", ".sfproj", ".sculptforge"};
+    const bool model = std::any_of(std::begin(kModels), std::end(kModels), [&](const char* e) { return ext == e; });
+    if (model && !heavyOpen_.empty()) { // one waits for its card: this one comes after it, however small
+        openAfter_.push_back(path);
+        return;
+    }
+    // (150 MB of OBJ reads in a second or two; desktops offer to end a window after about five. SF_HEAVY_OPEN_MB: tests)
+    const char* env = std::getenv("SF_HEAVY_OPEN_MB");
+    const uintmax_t heavy = uintmax_t(env ? std::max(0, std::atoi(env)) : 150) * 1000000u;
+    std::error_code ec;
+    const uintmax_t bytes = model ? std::filesystem::file_size(std::filesystem::path(std::u8string(path.begin(), path.end())), ec) : 0;
+    if (!model || ec || bytes < heavy) {
+        openPath(path);
+        return;
+    }
+    heavyOpen_ = path;
+    char size[32];
+    if (bytes >= 1000000000u) std::snprintf(size, sizeof size, " (%.1f GB)", double(bytes) / 1e9);
+    else if (bytes >= 1000000u) std::snprintf(size, sizeof size, " (%.0f MB)", double(bytes) / 1e6);
+    else std::snprintf(size, sizeof size, " (%.0f KB)", double(bytes) / 1e3);
+    const std::u8string file = std::filesystem::path(std::u8string(path.begin(), path.end())).filename().u8string();
+    heavyOpenName_ = std::string(file.begin(), file.end()) + size;
+    heavyOpenFrames_ = 0;
+    heavyOpenDrawn_ = false;
+    heavyOpenSince_ = SDL_GetTicks();
+    redrawIn(0.0);
 }
 
 // Opens models, brushes or reference images based on the file type.
@@ -4599,7 +4659,31 @@ void App::updateFloorHeight() {
     renderSettings_.floorHeight = lowest == std::numeric_limits<float>::max() ? 0.0f : lowest; // (no Part: the origin)
 }
 
+// The very large model openPathShown noted: loaded once its card has been on screen (drawProjectPopups draws it; the frame
+// loops count it once it is out). Then the models asked for meanwhile, in order.
+void App::loadHeavyOpen() {
+    if (!heavyOpen_.empty()) { // its card is on screen (two presented frames: drawProjectPopups and the swap below): load
+        const char* hold = std::getenv("SF_HEAVY_OPEN_FRAMES"); // (tests: the card stays long enough to be looked at)
+        const char* limit = std::getenv("SF_HEAVY_OPEN_MS");
+        // (or 5 s after it was asked for, whatever was presented: a minimized window or a hidden card must not hold the file back)
+        if (heavyOpenFrames_ >= (hold && *hold ? std::atoi(hold) : 2) ||
+            SDL_GetTicks() - heavyOpenSince_ > uint64_t(limit && *limit ? std::atoi(limit) : 5000)) {
+            heavyOpenPresented_ = heavyOpenFrames_;
+            gl::Finish(); // (the card's frame is drawn, not only queued, before the thread stops answering)
+            const std::string path = std::exchange(heavyOpen_, {});
+            openPath(path);
+            while (heavyOpen_.empty() && !openAfter_.empty()) { // (a large one among them gets its own card)
+                const std::string next = openAfter_.front();
+                openAfter_.erase(openAfter_.begin());
+                openPathShown(next);
+            }
+        }
+        redrawIn(0.0);
+    }
+}
+
 void App::processPendingFiles() {
+    loadHeavyOpen();
     pollPackDialogs(); // Install Pack, New Pack's save and a macro's "?" files (PanelPacks.cpp)
     std::vector<PendingFile> files;
     {
@@ -4613,7 +4697,7 @@ void App::processPendingFiles() {
             lastExportFolder_.assign(folder.begin(), folder.end()); // baked maps go beside exports (PanelBake.cpp)
         }
         switch (f.action) {
-        case FileAction::OpenObj: openPath(f.path); break;
+        case FileAction::OpenObj: openPathShown(f.path); break;
         case FileAction::OpenImage: openPath(f.path); break;
         case FileAction::SaveObj: runCommand("save_obj", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
         case FileAction::ExportGlb: runCommand("export_glb", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
@@ -4644,8 +4728,7 @@ void App::processPendingFiles() {
             if (!f.path.empty() && isRecoveryCopy(f.path)) saveVisiblePartsAs(); // (refused: ask for another name)
             break;
         case FileAction::AppendPart:
-            runCommand("part_append", {{"path", f.path}, {"at_origin", uiPrefs_.appendAtOrigin}});
-            if (lastCommandOk_) frameView(sceneBounds()); // a model can be any size, anywhere
+            appendModelFile(f.path, {{"at_origin", uiPrefs_.appendAtOrigin}});
             break;
         case FileAction::ComfyWorkflow: setComfyWorkflow(f.path, comfyPickingText_); break;
         case FileAction::LoadLitSphere: runCommand("load_litsphere", {{"path", f.path}}); break;

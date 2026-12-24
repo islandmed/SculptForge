@@ -1436,7 +1436,11 @@ void App::gizmoAfterUndo(bool redo) {
     auto& from = redo ? gizmo_.redoSteps : gizmo_.undoSteps;
     auto& to = redo ? gizmo_.undoSteps : gizmo_.redoSteps;
     // Undo took the stack from st.depth to st.depth - 1; redo brought it back to st.depth.
-    if (from.empty() || from.back().part != id || from.back().depth != (redo ? depth : depth + 1)) return;
+    if (from.empty()) return;
+    // (an insert as a new Part: its undo takes that Part away, so there is no Part left to match)
+    const bool gone = !redo && std::none_of(doc_.parts.begin(), doc_.parts.end(),
+                                            [&](const auto& p) { return p.id == from.back().part; });
+    if (!gone && (from.back().part != id || from.back().depth != (redo ? depth : depth + 1))) return;
     const GizmoState::Step st = from.back();
     from.pop_back();
     to.push_back(st);

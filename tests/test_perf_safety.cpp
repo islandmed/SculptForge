@@ -95,7 +95,8 @@ TEST(perf_suggestion_is_never_more_than_the_safety_check_allows) {
 TEST(perf_suggestion_small_scene_suggests_nothing_and_dense_one_suggests_the_cheap_ones) {
     CHECK(!perfSuggestion(laptop(1'000'000, 24)).any());
     const PerfFlags f = perfSuggestion(laptop(8'000'000, 24));
-    CHECK(f.backgroundPreview && f.fastBigBrushes);
+    CHECK(f.backgroundPreview);
+    CHECK(!f.fastBigBrushes); // (by hand only, until its groups are proven on rough and thin models)
     CHECK(!f.keepStrokesEditable);
 }
 

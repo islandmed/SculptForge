@@ -192,6 +192,159 @@ vec3 laplacian(const Mesh& m, const std::vector<vec3>& P, uint32_t v) {
     return avg / float(ring.size()) - P[v];
 }
 
+// How much of the plain average's step along the surface a vertex takes, from the cosine of the face round it that leans
+// furthest from its normal: all of it where the faces are within 20 degrees of one plane, none from 35 degrees on (a sharp
+// edge), and none where they are exactly in one plane (a vertex inside a flat area stays where it is).
+float alongBlend(float flattest) {
+    constexpr float kSharp = 0.82f, kGentle = 0.94f;
+    return glm::smoothstep(kSharp, kGentle, flattest) * glm::smoothstep(1e-6f, 1e-4f, 1.0f - flattest);
+}
+
+// Toward the neighbours' mean value coordinates (Floater 2003), for Smooth on triangles. The plain average above lets a
+// far neighbour pull as hard as a near one, so on the long thin triangles Decimate leaves on flat areas one light Smooth
+// tore a sharp rim (1 mm on an 80 mm print). These weights leave a vertex inside a flat area where it is, however uneven
+// its triangles. A mesh with quads keeps the plain average: its triangles' diagonals are not edges, and its spacing is even.
+vec3 meanValueLaplacian(const Mesh& m, const std::vector<vec3>& P, uint32_t v) {
+    vec3 sum(0.0f);
+    float weight = 0.0f;
+    vec3 n(0.0f); // the vertex normal, its faces weighted by area
+    const vec3 p = P[v];
+    for (uint32_t t : m.vertexTriangles(v)) {
+        const glm::uvec3& f = m.triangles[t];
+        const uint32_t a = f.x == v ? f.y : f.y == v ? f.z : f.x;
+        const uint32_t b = f.x == v ? f.z : f.y == v ? f.x : f.y;
+        const vec3 e = P[a] - p, g = P[b] - p;
+        const float le = glm::length(e), lg = glm::length(g);
+        if (!(le > 1e-20f) || !(lg > 1e-20f)) continue; // on top of a neighbour: no direction to weigh
+        // tan of half the corner's angle, in the form that keeps its digits: sin / (1 + cos) for a sharp corner,
+        // (1 - cos) / sin for a blunt one. The thin triangles this is for have corners near 0 and near 180 degrees, and
+        // sqrt((1 - cos) / (1 + cos)) or a clamped cosine moved a flat vertex lying almost on an edge of its ring sideways.
+        const vec3 face = glm::cross(e, g);
+        n += face;
+        const float lengths = le * lg, d = glm::dot(e, g), area = glm::length(face);
+        const float half = d >= 0.0f ? area / (lengths + d) : (lengths - d) / std::max(area, 1e-6f * lengths);
+        sum += e * (half / le) + g * (half / lg);
+        weight += half / le + half / lg;
+    }
+    const vec3 mv = weight > 0.0f ? sum / weight : vec3(0.0f);
+    // Those weights go with 1 / edge length, so a short edge holds its vertex: the uneven triangles of a decimated mesh stay
+    // uneven, and noise on them stays to the end of the slider. Evening them out along the surface, as the plain average
+    // does, lets the passes take the noise out. Only where the faces round the vertex are close to one plane: at a sharp
+    // edge the plain average pulls the rim in, so the vertex keeps the weighted step there. Out of the surface the step
+    // is the weighted one everywhere.
+    const float len = glm::length(n);
+    if (!(len > 1e-30f)) return mv;
+    n /= len;
+    float flattest = 1.0f; // cosine of the face that leans furthest from the vertex normal
+    for (uint32_t t : m.vertexTriangles(v)) {
+        const glm::uvec3& f = m.triangles[t];
+        const vec3 c = glm::cross(P[f.y] - P[f.x], P[f.z] - P[f.x]);
+        const float l = glm::length(c);
+        if (l > 1e-30f) flattest = std::min(flattest, glm::dot(c, n) / l);
+    }
+    const float blend = alongBlend(flattest);
+    if (!(blend > 0.0f)) return mv;
+    const vec3 along = laplacian(m, P, v) - mv;
+    return mv + (along - n * glm::dot(n, along)) * blend;
+}
+
+// The same step for many passes over one mesh: each vertex's neighbours once, in the order they lie round it. A pass then
+// reads only the ring and its positions, as the plain average does, and measures every edge once (the walk over the
+// triangles above looks each triangle up and measures every edge twice: four times the plain average's time on a million
+// triangles, and the Deform panel runs Smooth again at every move of its slider).
+struct SmoothFans {
+    static constexpr uint32_t kMost = 16; // neighbours kept on the stack in a pass; a vertex with more takes the walk above
+    std::vector<uint32_t> first; // per vertex: where its ring starts in `ring` (first[v + 1]: where it ends)
+    std::vector<uint32_t> ring;  // counter-clockwise seen from outside, as the faces wind; empty for a vertex that takes the walk
+
+    SmoothFans() = default;
+    SmoothFans(const Mesh& m, const std::vector<float>& k) {
+        const size_t count = m.vertexCount();
+        first.assign(count + 1, 0);
+        for (size_t v = 0; v < count; ++v) {
+            const uint32_t n = k[v] > 0.0f ? m.vertexTriangles(uint32_t(v)).size() : 0;
+            first[v + 1] = first[v] + (n >= 3 && n <= kMost ? n : 0);
+        }
+        ring.resize(first[count]);
+        std::vector<uint8_t> walk(count, 0);
+        poolFor(count, [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                const uint32_t v = uint32_t(i), n = first[i + 1] - first[i];
+                if (n == 0) continue;
+                // Each triangle (v, a, b) says: b comes after a. A closed fan is one loop through all of them.
+                uint32_t from[kMost], to[kMost], at = 0;
+                for (uint32_t t : m.vertexTriangles(v)) {
+                    const glm::uvec3& f = m.triangles[t];
+                    from[at] = f.x == v ? f.y : f.y == v ? f.z : f.x;
+                    to[at++] = f.x == v ? f.z : f.y == v ? f.x : f.y;
+                }
+                uint32_t* out = ring.data() + first[i];
+                uint32_t now = from[0];
+                bool closed = true;
+                for (uint32_t step = 0; step < n && closed; ++step) {
+                    out[step] = now;
+                    uint32_t j = 0;
+                    while (j < n && from[j] != now) ++j;
+                    closed = j < n && (to[j] == from[0]) == (step + 1 == n); // (back at the start exactly at the end)
+                    if (closed) now = to[j];
+                }
+                if (!closed) walk[i] = 1; // (two fans touching in a point, faces wound against each other)
+            }
+        }, kGrain);
+        for (size_t v = 0; v < count; ++v) // (seldom: their rings stay in the list, unused)
+            if (walk[v]) taken_.push_back(uint32_t(v));
+        std::sort(taken_.begin(), taken_.end());
+    }
+    bool has(uint32_t v) const {
+        return first[v + 1] > first[v] && (taken_.empty() || !std::binary_search(taken_.begin(), taken_.end(), v));
+    }
+
+    vec3 toward(const std::vector<vec3>& P, uint32_t v) const {
+        const uint32_t* r = ring.data() + first[v];
+        const uint32_t n = first[v + 1] - first[v];
+        const vec3 p = P[v];
+        vec3 e[kMost];
+        float len[kMost], inv[kMost]; // an edge's length and 1 / length; 0 for a neighbour on top of the vertex (no direction to weigh)
+        vec3 plain(0.0f);
+        for (uint32_t i = 0; i < n; ++i) {
+            e[i] = P[r[i]] - p;
+            plain += e[i];
+            len[i] = glm::length(e[i]);
+            inv[i] = len[i] > 1e-20f ? 1.0f / len[i] : 0.0f;
+        }
+        vec3 sum(0.0f), normal(0.0f), faces[kMost];
+        float weight = 0.0f, areas[kMost];
+        for (uint32_t i = 0; i < n; ++i) {
+            const uint32_t j = i + 1 < n ? i + 1 : 0;
+            areas[i] = 0.0f;
+            if (inv[i] == 0.0f || inv[j] == 0.0f) continue;
+            const vec3 face = glm::cross(e[i], e[j]);
+            normal += face;
+            // (tan of half the corner's angle, as in meanValueLaplacian)
+            const float lengths = len[i] * len[j], d = glm::dot(e[i], e[j]), area = glm::length(face);
+            const float half = d >= 0.0f ? area / (lengths + d) : (lengths - d) / std::max(area, 1e-6f * lengths);
+            sum += e[i] * (half * inv[i]) + e[j] * (half * inv[j]);
+            weight += half * inv[i] + half * inv[j];
+            faces[i] = face;
+            areas[i] = area;
+        }
+        const vec3 mv = weight > 0.0f ? sum / weight : vec3(0.0f);
+        const float size = glm::length(normal);
+        if (!(size > 1e-30f)) return mv;
+        normal /= size;
+        float flattest = 1.0f; // cosine of the face that leans furthest from the vertex normal
+        for (uint32_t i = 0; i < n; ++i)
+            if (areas[i] > 1e-30f) flattest = std::min(flattest, glm::dot(faces[i], normal) / areas[i]);
+        const float blend = alongBlend(flattest);
+        if (!(blend > 0.0f)) return mv;
+        const vec3 along = plain / float(n) - mv;
+        return mv + (along - normal * glm::dot(normal, along)) * blend;
+    }
+
+private:
+    std::vector<uint32_t> taken_;
+};
+
 // One Jacobi step: Q[v] = P[v] + k[v] * step(v) for the vertices that may move.
 template <class F>
 void step(const std::vector<float>& k, std::vector<vec3>& P, std::vector<vec3>& Q, F&& delta) {
@@ -225,9 +378,14 @@ void surfaceOp(const Mesh& m, std::vector<vec3>& P, DeformOp op, const DeformOpt
         const float lambda = 0.5f * each;
         // Taubin: mu from lambda and the pass-band frequency 0.1 (1/lambda + 1/mu = 0.1), a little stronger back.
         const float mu = 1.0f / (0.1f - 1.0f / std::max(lambda, 1e-3f));
+        const bool quads = m.hasQuads();
+        const SmoothFans fans = quads ? SmoothFans() : SmoothFans(m, k);
+        const auto toward = [&](uint32_t v) {
+            return quads ? laplacian(m, P, v) : fans.has(v) ? fans.toward(P, v) : meanValueLaplacian(m, P, v);
+        };
         for (int i = 0; i < count; ++i) {
-            step(k, P, Q, [&](uint32_t v) { return laplacian(m, P, v) * lambda; });
-            if (o.keepVolume) step(k, P, Q, [&](uint32_t v) { return laplacian(m, P, v) * mu; });
+            step(k, P, Q, [&](uint32_t v) { return toward(v) * lambda; });
+            if (o.keepVolume) step(k, P, Q, [&](uint32_t v) { return toward(v) * mu; });
         }
         break;
     }
