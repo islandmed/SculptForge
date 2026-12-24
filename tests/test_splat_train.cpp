@@ -760,7 +760,7 @@ TEST(video_frames_windows_decoder_caps) {
     ai::VideoFrameLimits cut;
     cut.timeUpAfterFrames = 5;
     CHECK(readFrames(tinyVideo(), "sf_video_cut", cut, r) && r.frames == 5 && r.error.empty());
-    CHECK(r.cutAtSeconds > 0.5 && r.cutAtSeconds < 1.5); // the 5th of 5 frames a second is at 0.8 s
+    CHECK(r.cutAtSeconds > 0.5 && r.cutAtSeconds < 1.5); // timing-ok: a time in the video, not the clock (the 5th frame is at 0.8 s)
     cut.timeUpAfterFrames = 2; // too few views for a splat: a failure that says why
     CHECK(!readFrames(tinyVideo(), "sf_video_cut_few", cut, r) && r.error.find("took longer") != std::string::npos);
     CHECK(readFrames(tinyVideo(), "sf_video_cancel", ai::VideoFrameLimits(), r, [] { return true; }) && r.cancelled);
