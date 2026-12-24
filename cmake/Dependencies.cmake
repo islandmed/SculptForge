@@ -82,7 +82,9 @@ ${sf_anchor}" sf_src "${sf_src}")
 endif()
 
 # Dear ImGui (UI) with the SDL3 + OpenGL3 backends
-sf_fetch_declare(imgui DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+# FALSE: files are dated when unpacked. With their release dates (TRUE) a new ImGui version looked older than an existing
+# build folder's objects and precompiled headers, so make kept them and the build mixed two versions.
+sf_fetch_declare(imgui DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
 FetchContent_MakeAvailable(imgui)
 
 # imgui_draw.cpp is built from a copy with two changes for text people type (src/app/UserGlyphs.cpp), which falls back
