@@ -7833,6 +7833,8 @@ constexpr Entry kKorean[] = {
      "연간 멤버십에는 이 앱이 포함되며, 결제가 환불되거나 이의가 제기되지 않는 한 멤버십이 끝난 후에도 사용할 수 있습니다. 90일에 한 번 이상 온라인에 연결하세요."},
     {"The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it under Replace code.",
      "멤버십 서비스가 이 기기에서 회원님의 코드를 받지 않았습니다. 1분 후 다시 확인하세요. 계속 그렇다면 환영 메일에 회신해 새 코드를 받은 뒤 코드 교체에서 새 코드로 로그인하세요."},
+    {"The membership service didn't accept this device with your code. Sign in again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it here.",
+     "멤버십 서비스가 이 기기에서 회원님의 코드를 받지 않았습니다. 1분 후 다시 로그인하세요. 계속 그렇다면 환영 메일에 회신해 새 코드를 받은 뒤 여기에서 새 코드로 로그인하세요."},
     {"The membership service couldn't answer just now. Try again in a minute.",
      "멤버십 서비스가 지금은 응답하지 못했습니다. 1분 후 다시 시도하세요."},
     {"Check again (%d s)",

@@ -8714,6 +8714,8 @@ constexpr Entry kJapanese[] = {
      "年額メンバーシップにはこのアプリが含まれ、終了後もお使いいただけます（お支払いが返金された場合や、異議申し立てがあった場合を除きます）。90 日に一度はオンラインにしてください。"},
     {"The membership service didn't accept this device with your code. Check again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it under Replace code.",
      "メンバーシップサービスは、このデバイスでのあなたのコードを受け付けませんでした。1分後にもう一度確認してください。それでも変わらない場合は、ウェルカムメールに返信して新しいコードを受け取り、「コードを置き換える」からそのコードでサインインしてください。"},
+    {"The membership service didn't accept this device with your code. Sign in again in a minute. If it stays like this, reply to your welcome mail for a new code, then sign in with it here.",
+     "メンバーシップサービスは、このデバイスでのあなたのコードを受け付けませんでした。1分後にもう一度サインインしてください。それでも変わらない場合は、ウェルカムメールに返信して新しいコードを受け取り、ここでそのコードでサインインしてください。"},
     {"The membership service couldn't answer just now. Try again in a minute.",
      "メンバーシップサービスが今は応答できませんでした。1分後にもう一度お試しください。"},
     {"Check again (%d s)",

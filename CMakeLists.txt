@@ -2694,6 +2694,12 @@ if(SCULPTFORGE_BUILD_TESTS)
         foreach(flow signin_check_offline signin_check_limited signin_check_refused signin_check_failed signin_yearly)
           sculptforge_store_test(${flow} ${flow} 2048x2732)
         endforeach()
+        # A first sign-in that fails names only what that screen has (Sign in, the code field), one test per reason.
+        foreach(flow signin_first_refused signin_first_failed signin_first_limited signin_first_offline)
+          sculptforge_store_test(${flow} ${flow} 2048x2732)
+        endforeach()
+        sculptforge_store_test(signin_first_refused_1440 signin_first_refused 1440x900)
+        sculptforge_store_test(signin_first_refused_2880 signin_first_refused 2880x1800)
         sculptforge_store_test(signin_check_offline_1440 signin_check_offline 1440x900)
         sculptforge_store_test(signin_check_offline_2880 signin_check_offline 2880x1800)
         add_test(NAME ui_store_signin_own_kept COMMAND ${Python3_EXECUTABLE}
