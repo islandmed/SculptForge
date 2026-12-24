@@ -101,13 +101,13 @@ TEST(perf_suggestion_small_scene_suggests_nothing_and_dense_one_suggests_the_che
 
 TEST(perf_trial_rolls_back_only_what_was_turned_on_and_is_still_on) {
     PerfFlags trial;
-    trial = perfTrialAdd(trial, PerfFlags{true, false, true, false});
-    trial = perfTrialAdd(trial, PerfFlags{false, true, false, false});
-    CHECK(trial == (PerfFlags{true, true, true, false}));
-    // Fast Big Brushes was on before the trial (not in it); Background Preview was turned off again since.
-    const PerfFlags current{true, false, true, true};
+    trial = perfTrialAdd(trial, PerfFlags{true, false, true});
+    trial = perfTrialAdd(trial, PerfFlags{false, true, false});
+    CHECK(trial == (PerfFlags{true, true, true}));
+    // Background Preview was turned off again since.
+    const PerfFlags current{true, false, true};
     const PerfFlags off = perfRollback(current, trial);
-    CHECK(off == (PerfFlags{true, false, true, false}));
+    CHECK(off == (PerfFlags{true, false, true}));
     CHECK(perfFlagNames(off) == "Keep Strokes Editable, Fast Upload");
     CHECK(!perfRollback(PerfFlags{}, trial).any());
     CHECK(!perfRollback(current, PerfFlags{}).any());
