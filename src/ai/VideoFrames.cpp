@@ -52,6 +52,13 @@ constexpr bool kWindows = true;
 constexpr bool kWindows = false;
 #endif
 
+// SCULPTFORGE_VIDEO_ERROR=text: the built-in reader "fails" with this reason, so the window that shows one can be
+// tested on any computer (nothing else changes: it only ever makes a read fail).
+const char* standInError() {
+    const char* v = std::getenv("SCULPTFORGE_VIDEO_ERROR");
+    return v && *v ? v : nullptr;
+}
+
 bool startsWithSeparators(const std::string& s) {
     return s.size() >= 2 && (s[0] == '\\' || s[0] == '/') && (s[1] == '\\' || s[1] == '/');
 }
@@ -117,12 +124,16 @@ bool checkVideoFile(const std::string& path, const VideoFrameLimits& limits, std
 
 #if !defined(_WIN32)
 
-bool videoFramesAvailable() { return false; }
+bool videoFramesAvailable() { return standInError() != nullptr; }
 
 bool readVideoFrames(const std::string& video, const std::string&, const VideoFrameLimits& limits, const std::function<bool()>&,
                      const std::function<void(int)>&, VideoFramesResult& result) {
     result = VideoFramesResult();
     if (!checkVideoFile(video, limits, result.error)) return false;
+    if (const char* standIn = standInError()) {
+        result.error = standIn;
+        return false;
+    }
     result.error = "Reading a video without ffmpeg is only available on Windows";
     return false;
 }
@@ -274,7 +285,7 @@ bool decodeInProcess(const std::string& video, const std::string& dir, const Vid
     auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(); };
     bool hevc = false;
     auto fail = [&](const std::string& why) {
-        result.error = hevc ? hevcMessage() : why;
+        result.error = hevc && result.frames == 0 ? hevcMessage() : why; // (frames decoded: the HEVC extension is there)
         return false;
     };
 
@@ -326,13 +337,18 @@ bool decodeInProcess(const std::string& video, const std::string& dir, const Vid
 
     FrameSampler sampler(limits.fps);
     uint64_t written = 0;
+    double reached = 0.0; // the time in the video of the newest frame kept
     for (;;) {
         if (shouldStop && shouldStop()) {
             result.cancelled = true;
             return true;
         }
-        if (elapsed() > limits.maxSeconds)
-            return fail("Reading the video took longer than " + std::to_string(int(limits.maxSeconds)) + " seconds");
+        if (elapsed() > limits.maxSeconds || (limits.timeUpAfterFrames > 0 && result.frames >= limits.timeUpAfterFrames)) {
+            if (result.frames < kFewestVideoFrames)
+                return fail("Reading the video took longer than " + std::to_string(int(limits.maxSeconds)) + " seconds");
+            result.cutAtSeconds = std::max(reached, 1.0 / std::max(limits.fps, 0.001)); // long or large videos: their first part
+            break;
+        }
         DWORD streamIndex = 0, flags = 0;
         LONGLONG stamp = 0;
         ComPtr<IMFSample> sample;
@@ -361,6 +377,7 @@ bool decodeInProcess(const std::string& video, const std::string& dir, const Vid
         const uintmax_t bytes = fs::file_size(file, ec);
         if (!ec) written += bytes;
         ++result.frames;
+        reached = double(stamp) / 1.0e7;
         if (onFrame) onFrame(result.frames);
         if (written > limits.maxOutputBytes) return fail("The frames of this video are too large to keep");
         if (result.frames >= limits.maxFrames) break;
@@ -371,7 +388,7 @@ bool decodeInProcess(const std::string& video, const std::string& dir, const Vid
 
 } // namespace
 
-bool videoFramesAvailable() { return mediaFoundationPresent(); }
+bool videoFramesAvailable() { return standInError() != nullptr || mediaFoundationPresent(); }
 
 namespace {
 
@@ -419,7 +436,8 @@ std::vector<std::string> limitArguments(const VideoFrameLimits& l) {
             "maxSeconds=" + std::to_string(l.maxSeconds),
             "maxFileBytes=" + std::to_string(l.maxFileBytes),
             "maxOutputBytes=" + std::to_string(l.maxOutputBytes),
-            "jpgQuality=" + std::to_string(l.jpgQuality)};
+            "jpgQuality=" + std::to_string(l.jpgQuality),
+            "timeUpAfterFrames=" + std::to_string(l.timeUpAfterFrames)};
 }
 
 // A limit from the command line may only tighten the defaults: never above them, and NaN, infinity and huge values are ignored
@@ -440,6 +458,7 @@ void applyLimit(VideoFrameLimits& l, const std::string& arg) {
     else if (key == "maxFileBytes" && v >= 1.0) l.maxFileBytes = uint64_t(lowered(v, double(cap.maxFileBytes)));
     else if (key == "maxOutputBytes" && v >= 1.0) l.maxOutputBytes = uint64_t(lowered(v, double(cap.maxOutputBytes)));
     else if (key == "jpgQuality" && v >= 1.0) l.jpgQuality = int(lowered(v, cap.jpgQuality));
+    else if (key == "timeUpAfterFrames" && v >= 1.0) l.timeUpAfterFrames = int(lowered(v, cap.maxFrames));
 }
 
 } // namespace
@@ -474,7 +493,7 @@ int runVideoFramesHelper() {
         else ok = decodeInProcess(video, dir, limits, {}, {}, result);
     }
     std::ofstream out(u8path(resultFile), std::ios::binary | std::ios::trunc);
-    if (ok) out << "ok " << result.frames << "\n";
+    if (ok) out << "ok " << result.frames << " " << result.cutAtSeconds << "\n";
     else out << "error\n" << result.error << "\n";
     return ok ? 0 : 2;
 }
@@ -483,6 +502,10 @@ bool readVideoFrames(const std::string& video, const std::string& dir, const Vid
                      const std::function<bool()>& shouldStop, const std::function<void(int)>& onFrame, VideoFramesResult& result) {
     result = VideoFramesResult();
     if (!checkVideoFile(video, limits, result.error) || !onLocalDisk(video, result.error)) return false;
+    if (const char* standIn = standInError()) {
+        result.error = standIn;
+        return false;
+    }
     if (!mediaFoundationPresent()) {
         result.error = "This Windows has no Media Foundation (a Windows N edition needs the Media Feature Pack)";
         return false;
@@ -530,7 +553,9 @@ bool readVideoFrames(const std::string& video, const std::string& dir, const Vid
     std::string head;
     std::getline(in, head);
     if (head.rfind("ok ", 0) == 0) {
-        result.frames = std::atoi(head.c_str() + 3);
+        char* after = nullptr;
+        result.frames = int(std::strtol(head.c_str() + 3, &after, 10));
+        result.cutAtSeconds = std::strtod(after, nullptr);
         if (result.frames > 0) {
             if (onFrame && result.frames != shown) onFrame(result.frames); // (the folder is polled: the last count is always reported)
             return true;

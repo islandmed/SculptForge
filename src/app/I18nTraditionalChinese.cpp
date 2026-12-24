@@ -7315,6 +7315,8 @@ constexpr Entry kTraditionalChinese[] = {
      "「僅限正面」固定了此表面的部分區域。關閉它以完全拉動。"},
     {"Videos need ffmpeg",
      "影片需要 ffmpeg"},
+    {"This video can't be read",
+     "無法讀取此影片"},
     {"ffmpeg is a free program that reads the frames out of a video. It is not installed on this computer. Run this command in a terminal, then press Check again (no restart needed):",
      "ffmpeg 是一個免費程式，用於從影片中擷取影格。這台電腦上沒有安裝它。請在終端機中執行此指令，然後按「重新檢查」（不需重新啟動）："},
     {"Copy command",

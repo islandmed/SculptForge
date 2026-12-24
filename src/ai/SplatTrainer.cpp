@@ -506,9 +506,18 @@ bool SplatTrainJob::prepareFrames(const TrainRequest& r, SourceKind kind, std::s
             if (stopRequested()) return true; // run() reports the cancel
             if (!ok) {
                 // The same window as a missing ffmpeg (the install command), with the reason (the HEVC extension ...) in it.
-                update([&](TrainStatus& s) { s.missingFfmpeg = true; });
+                update([&](TrainStatus& s) {
+                    s.missingFfmpeg = true;
+                    s.videoReason = read.error;
+                });
                 fail(read.error + ". Or install ffmpeg (" + ffmpegInstallCommand() + "), or train from a folder of photos");
                 return false;
+            }
+            if (read.cutAtSeconds > 0.0) {
+                update([&](TrainStatus& s) {
+                    s.note = "Only the first " + std::to_string(std::max(1, int(read.cutAtSeconds))) +
+                             " s of the video are used: reading more of it takes too long on this computer";
+                });
             }
             frames = listImages(pathString(framesDir));
         } else {

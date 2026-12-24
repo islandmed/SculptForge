@@ -7667,6 +7667,8 @@ constexpr Entry kKorean[] = {
      "\"전면 페이스만\" 옵션이 이 표면의 일부를 고정하고 있습니다. 완전히 당기려면 끄세요."},
     {"Videos need ffmpeg",
      "동영상에는 ffmpeg가 필요합니다"},
+    {"This video can't be read",
+     "이 동영상은 읽을 수 없습니다"},
     {"ffmpeg is a free program that reads the frames out of a video. It is not installed on this computer. Run this command in a terminal, then press Check again (no restart needed):",
      "ffmpeg는 동영상에서 프레임을 추출하는 무료 프로그램입니다. 이 컴퓨터에는 설치되어 있지 않습니다. 터미널에서 이 명령을 실행한 다음 다시 확인을 누르세요(다시 시작할 필요 없음):"},
     {"Copy command",

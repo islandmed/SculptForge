@@ -82,6 +82,7 @@ struct SplatTrainUi {
     Pick promptFor = Pick::Brush;
     std::string pendingSource, pendingOut;
     std::string promptError;
+    std::string readReason; // Windows' video reader failed: why, shown on top of the ffmpeg window
     // The running download.
     std::future<bool> download;
     std::shared_ptr<std::atomic<float>> downloadProgress = std::make_shared<std::atomic<float>>(0.0f);
@@ -142,6 +143,7 @@ static CommandResult startSplatTraining(SplatTrainUi& s, const std::string& sour
             s.pendingSource = source;
             s.pendingOut = out;
             s.promptError.clear();
+            s.readReason.clear();
             return {true, err + " - see the window that opened"};
         }
         if (st.missingPoses)
@@ -304,6 +306,7 @@ void App::pollSplatTrain() {
     const ai::TrainStatus st = s.job.status();
     if (st.stage == ai::TrainStage::Done) {
         status_ = "Splat trained: " + std::to_string(doc_.splats.size()) + " splats, saved to " + st.result;
+        if (!st.note.empty()) status_ += ". " + st.note;
         if (s.settings.copyToLibrary && !library_.user.empty() && !st.result.empty()) {
             std::error_code ec;
             const fs::path dir = fsPath(library_.user) / "Splats";
@@ -321,7 +324,8 @@ void App::pollSplatTrain() {
             s.promptFor = Pick::Ffmpeg;
             s.pendingSource = s.source;
             s.pendingOut = s.startedOut;
-            s.promptError = st.error;
+            s.promptError.clear();
+            s.readReason = st.videoReason;
         }
     }
 }
@@ -398,14 +402,24 @@ void App::drawSplatTrainOverlay() {
         ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h * 0.4f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         ImGui::SetNextWindowSize(ImVec2(440 * scale, 0), ImGuiCond_Always);
         if (ImGui::Begin("##splat_tool_prompt", nullptr, flags & ~ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::SeparatorText(tr("Videos need ffmpeg"));
+            ImGui::SeparatorText(tr(s.readReason.empty() ? "Videos need ffmpeg" : "This video can't be read"));
             ImGui::Spacing();
+            const ImVec4 red(0.95f, 0.45f, 0.35f, 1);
+            auto wrappedRed = [&](const std::string& text) {
+                ImGui::PushStyleColor(ImGuiCol_Text, red);
+                ImGui::TextWrapped("%s", text.c_str());
+                ImGui::PopStyleColor();
+            };
+            if (!s.readReason.empty()) { // what to do about it is in here, so it comes first and is never cut off
+                wrappedRed(s.readReason);
+                ImGui::Spacing();
+            }
             ImGui::TextWrapped("%s", tr("ffmpeg is a free program that reads the frames out of a video. It is not installed on "
                                         "this computer. Run this command in a terminal, then press Check again (no restart "
                                         "needed):"));
             ImGui::Spacing();
             ImGui::TextWrapped("%s", command.c_str()); // the text people copy: normal colour
-            if (!s.promptError.empty()) ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1), "%s", s.promptError.c_str());
+            if (!s.promptError.empty()) wrappedRed(s.promptError);
             ImGui::Spacing();
             if (ImGui::Button(tr("Copy command"))) ImGui::SetClipboardText(command.c_str());
             ImGui::SameLine();
@@ -419,8 +433,7 @@ void App::drawSplatTrainOverlay() {
                     runCommand("splat_train", {{"source", s.pendingSource}, {"out", s.pendingOut}});
                 }
             }
-            ImGui::SameLine();
-            if (ImGui::Button(tr("Use a folder of photos instead")))
+            if (ImGui::Button(tr("Use a folder of photos instead"))) // (its own row: long in German)
                 sf::dialogs::openFolder(onPicked, pickTag(Pick::Folder), window_, nullptr, false);
             if (ImGui::Button(tr("Guide"))) sf::dialogs::openUrl("https://sculptforge.app/guide/scan-to-splat.html");
             ImGui::SameLine();
@@ -522,6 +535,11 @@ void App::drawSplatTrainOverlay() {
                                st.message.c_str());
             if (st.frames) ImGui::TextDisabled(tr("%s elapsed  -  %d photos"), clock(st.elapsed).c_str(), st.frames);
             else ImGui::TextDisabled(tr("%s elapsed"), clock(st.elapsed).c_str());
+        }
+        if (!st.note.empty()) {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 320 * scale);
+            ImGui::TextUnformatted(st.note.c_str());
+            ImGui::PopTextWrapPos();
         }
         const float avail = ImGui::GetContentRegionAvail().x, gap = ImGui::GetStyle().ItemSpacing.x;
         ImGui::BeginDisabled(st.stage != ai::TrainStage::Training || s.previews == 0);

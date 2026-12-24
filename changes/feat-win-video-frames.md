@@ -3,9 +3,9 @@ whats_new: **Videos work on Windows without installing anything**: pick a video 
 highlight: Splat videos need no ffmpeg on Windows
 added: **A video for Splats > Train works on Windows with no ffmpeg.** The frames (5 a second, at most 1600 px, up to 240 of
   them) are read by Windows' own video decoder, from video files on your computer only: never audio, tags, subtitles or
-  network addresses, with limits on file size (8 GB), picture size (4096 px a side) and time (2 minutes). When ffmpeg is
+  network addresses, with limits on file size (8 GB), picture size (4096 px a side) and time (2 minutes: of a longer read the frames so far are used, and the status says how many seconds). When ffmpeg is
   installed it is still used first. If Windows cannot decode the video (an iPhone HEVC `.mov` needs the free HEVC Video
-  Extensions from the Microsoft Store), the window with the ffmpeg install command opens and names the reason.
+  Extensions from the Microsoft Store), a "This video can't be read" window opens with the reason on top and the ffmpeg install command under it.
 tour: none (a video works in the same panel, no new control)
 testers:
   - Windows with no ffmpeg installed (`where ffmpeg` finds nothing): Splats > Train from capture > Video..., pick an H.264 phone video (an Android .mp4) and a 4K clip; the frames read ("Reading frames from the video (n)") and the splat trains.

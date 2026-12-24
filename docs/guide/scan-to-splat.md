@@ -31,7 +31,8 @@ datasets, don't need COLMAP. Photo folders don't need ffmpeg. Neither does a vid
 cuts it into photos (5 a second, at most 240) before sending, and falls back to sending the video itself only if
 that phone's browser can't read it. A video file picked from your disk needs ffmpeg on Linux and macOS. **On Windows it
 works without it**: Windows reads the frames itself (free, nothing to install; if ffmpeg is installed it is used
-first). It reads files on your computer only, at most 4096 pixels a side, and gives up after two minutes. An iPhone
+first). It reads files on your computer only, at most 4096 pixels a side. It reads for at most two minutes: of a long
+4K video that takes longer, only the first part is used, and the status says how many seconds. An iPhone
 `.mov` is usually HEVC, which Windows reads once the free **HEVC Video Extensions** from the Microsoft Store are
 installed (Windows N editions also need the Media Feature Pack).
 

@@ -8517,6 +8517,8 @@ constexpr Entry kRussian[] = {
      "Параметр «Только лицевые грани» удерживает часть этой поверхности на месте. Отключите его, чтобы вытянуть её полностью."},
     {"Videos need ffmpeg",
      "Для видео нужен ffmpeg"},
+    {"This video can't be read",
+     "Это видео не удаётся прочитать"},
     {"ffmpeg is a free program that reads the frames out of a video. It is not installed on this computer. Run this command in a terminal, then press Check again (no restart needed):",
      "ffmpeg - бесплатная программа, которая извлекает кадры из видео. На этом компьютере она не установлена. Выполните эту команду в терминале и нажмите Проверить снова (перезапуск не нужен):"},
     {"Copy command",

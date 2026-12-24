@@ -8643,6 +8643,8 @@ constexpr Entry kGerman[] = {
      "\"Nur Vorderseiten\" hält einen Teil dieser Oberfläche fest. Deaktivieren Sie die Option, um sie vollständig zu ziehen."},
     {"Videos need ffmpeg",
      "Videos benötigen ffmpeg"},
+    {"This video can't be read",
+     "Dieses Video kann nicht gelesen werden"},
     {"ffmpeg is a free program that reads the frames out of a video. It is not installed on this computer. Run this command in a terminal, then press Check again (no restart needed):",
      "ffmpeg ist ein kostenloses Programm, das die Einzelbilder aus einem Video liest. Es ist auf diesem Computer nicht installiert. Führen Sie diesen Befehl in einem Terminal aus und drücken Sie dann Erneut prüfen (kein Neustart nötig):"},
     {"Copy command",

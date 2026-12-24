@@ -26,11 +26,13 @@ struct VideoFrameLimits {
     uint64_t maxFileBytes = 8ull << 30;       // the file's size (8 GB, the phone link's limit)
     uint64_t maxOutputBytes = 512ull << 20;   // the JPEGs written, together
     int jpgQuality = 92;
+    int timeUpAfterFrames = 0;                // tests: count the time budget as spent after this many frames (0: the clock only)
 };
 
 struct VideoFramesResult {
     int frames = 0;
     bool cancelled = false;
+    double cutAtSeconds = 0.0; // > 0: the time budget ran out; the frames kept are the video's first this many seconds
     std::string error; // why it failed ("" on success); names the Windows HEVC extension when that is the cause
 };
 
@@ -54,8 +56,11 @@ private:
     bool first_ = true;
 };
 
+// Fewer frames than this at the time limit and the read fails (a splat needs several views).
+constexpr int kFewestVideoFrames = 3;
+
 // Writes NNNNN.jpg (1-based) into `dir` (which exists). `onFrame(count)` is called after each one; `shouldStop` is polled (cancel).
-// Returns true with at least one frame (or cancelled); false with `result.error` otherwise.
+// At the time limit the frames read so far are kept (cutAtSeconds says how far that got). Returns true with at least one frame (or cancelled); false with `result.error` otherwise.
 bool readVideoFrames(const std::string& video, const std::string& dir, const VideoFrameLimits& limits,
                      const std::function<bool()>& shouldStop, const std::function<void(int)>& onFrame, VideoFramesResult& result);
 

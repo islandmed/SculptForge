@@ -105,6 +105,8 @@ struct TrainStatus {
     TrainStage stage = TrainStage::Idle;
     std::string message;  // what it is doing now
     std::string error;    // why it failed
+    std::string videoReason; // why Windows' own video reader failed (the window that offers ffmpeg shows it)
+    std::string note;        // something to say about a run that goes on (only part of a long video was read)
     bool missingTrainer = false, missingPoses = false, missingFfmpeg = false;
     int step = 0, totalSteps = 0;
     int splats = 0;

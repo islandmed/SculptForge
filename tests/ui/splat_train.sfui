@@ -74,12 +74,24 @@ env FAKE_BRUSH_FAIL_AT -1
 # ffmpeg still missing says so; once it is installed (no restart) Check again starts the training by itself.
 copy ../data/CREDITS.md ui-shots/splat_train/walk.mp4
 env SCULPTFORGE_FFMPEG /nonexistent/ffmpeg
+# (Windows reads the file with its own decoder first, and the window opens when that fails; SCULPTFORGE_VIDEO_ERROR
+# stands in for that reader on every system, with its longest reason: all of it must be on screen, in German too)
+env SCULPTFORGE_VIDEO_ERROR "Windows cannot decode this HEVC (H.265) video, as iPhone .mov files are. Install the free HEVC Video Extensions from the Microsoft Store (Windows N editions also need the Media Feature Pack)"
 run splat_train source=ui-shots/splat_train/walk.mp4
-# (Windows reads the file with its own decoder first, and the window opens when that fails)
 wait_value splat_train_prompt == 1 30
 expect_value splat_training == 0
-expect_text "Videos need ffmpeg"
+expect_text "This video can't be read"
+expect_text "Install the free HEVC Video Extensions"
 expect "Copy command"
+expect_value clipped_labels == 0
+ui_language de
+wait 0.4
+expect "Stattdessen einen Fotoordner verwenden"
+expect_value clipped_labels == 0
+expect_value offscreen_items == 0
+shot video_error_de
+ui_language en
+wait 0.4
 expect "Use a folder of photos instead"
 shot ffmpeg_prompt
 click "Check again"

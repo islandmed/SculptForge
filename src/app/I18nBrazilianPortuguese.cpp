@@ -5004,6 +5004,8 @@ constexpr Entry kPortuguese[] = {
      "\"Apenas faces frontais\" mantém parte desta superfície fixa. Desative a opção para puxá-la por completo."},
     {"Videos need ffmpeg",
      "Vídeos precisam do ffmpeg"},
+    {"This video can't be read",
+     "Não é possível ler este vídeo"},
     {"ffmpeg is a free program that reads the frames out of a video. It is not installed on this computer. Run this command in a terminal, then press Check again (no restart needed):",
      "O ffmpeg é um programa gratuito que extrai os quadros de um vídeo. Ele não está instalado neste computador. Execute este comando em um terminal e depois pressione Verificar novamente (não é preciso reiniciar):"},
     {"Copy command",
