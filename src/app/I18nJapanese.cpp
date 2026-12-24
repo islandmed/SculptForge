@@ -2061,6 +2061,8 @@ constexpr Entry kJapanese[] = {
      "履歴を消去"},
     {"Autosave (min)",
      "自動保存 (分)"},
+    {"Opening %s", "%s を開いています"},
+    {"This can take a minute. If your system says the app is not responding, choose Wait.", "1分ほどかかることがあります。アプリが応答していないと表示されたら「待つ」を選んでください。"},
     {"Save changes to %s before continuing?",
      "続行する前に%sへの変更を保存しますか?"},
     {"Your changes will be lost if you don't save them.",

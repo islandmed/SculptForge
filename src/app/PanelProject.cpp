@@ -1156,7 +1156,7 @@ void App::openPathConfirmed(const std::string& path) {
     }
     if (Image::isImagePath(path) || ext == ".sfbrush" || ext == ".exr" || ext == ".sfvdm" || ext == kPackExtension)
         openPath(path); // (a pack opens its review screen: the scene stays)
-    else confirmDiscard([this, path] { openPath(path); });
+    else confirmDiscard([this, path] { openPathShown(path); });
 }
 
 void App::drawFileMenuProjectItems() {
@@ -1192,6 +1192,22 @@ void App::drawFileMenuProjectItems() {
 
 void App::drawProjectPopups() {
     const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    // The card of a very large model about to load (openPathShown). A plain window, not a pop-up: opening one would close
+    // whichever pop-up is up (the Welcome back card after a crash, which takes that for an answer).
+    if (!heavyOpen_.empty()) {
+        ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        if (ImGui::Begin("##project.heavy_open", nullptr,
+                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
+                             ImGuiWindowFlags_NoInputs)) {
+            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // (over a pop-up's dimmed screen too)
+            ImGui::Text(tr("Opening %s"), heavyOpenName_.c_str());
+            ImGui::TextDisabled("%s", tr("This can take a minute. If your system says the app is not responding, choose Wait."));
+            const char* once = std::getenv("SF_HEAVY_OPEN_ONCE"); // (tests: counted once, then as if it were no longer drawn)
+            const bool gone = once && *once == '1' && heavyOpenFrames_ >= 1;
+            if (!ImGui::IsWindowAppearing() && !gone) heavyOpenDrawn_ = true; // (its first frame is not shown: an auto-sized window)
+        }
+        ImGui::End();
+    }
     const std::string notSaved = std::string(tr("Not Saved")) + "###project.not_saved";
     if (!notSavedOver_.empty() && !ImGui::IsPopupOpen(notSaved.c_str())) ImGui::OpenPopup(notSaved.c_str());
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));

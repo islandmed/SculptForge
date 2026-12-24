@@ -3436,6 +3436,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "strokes_waiting") return app_.strokesWaiting() || app_.doc_.sculptor.strokeActive() ? 1.0 : 0.0; // (any stroke not on the mesh yet)
     if (name == "unsaved") return app_.unsaved() ? 1.0 : 0.0;               // (what the title's star shows; dirty: the document alone)
     if (name == "solver_batches") return double(app_.commits_); // batches of dabs the stroke thread has handed back
+    if (name == "heavy_open") return app_.heavyOpen_.empty() ? 0.0 : 1.0;  // a large model waits for its card to be seen
+    if (name == "heavy_open_waiting") return double(app_.openAfter_.size()); // models asked for while one has its card
+    if (name == "heavy_open_presented") return double(app_.heavyOpenPresented_); // frames with the card on the window before the load
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;
     if (name == "render_tier") return double(int(currentTierConfig().tier)); // 0 Software, 1 Laptop, 2 Workstation (the render profile)

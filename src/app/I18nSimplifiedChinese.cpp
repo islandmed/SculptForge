@@ -1358,6 +1358,8 @@ constexpr Entry kSimplifiedChinese[] = {
     // --- Project: unsaved changes, recovery, updates ---
     {"Clear Recent", "清除最近使用项目"},
     {"Autosave (min)", "自动保存（分钟）"},
+    {"Opening %s", "正在打开 %s"},
+    {"This can take a minute. If your system says the app is not responding, choose Wait.", "可能需要一分钟。如果系统提示应用没有响应，请选择“等待”。"},
     {"Save changes to %s before continuing?", "继续之前要将更改保存至 %s 吗？"},
     {"Your changes will be lost if you don't save them.", "如果不保存，更改将会遗失。"},
     {"Not saved yet: still finishing your strokes", "尚未保存：正在完成笔触"},
