@@ -4581,6 +4581,12 @@ void App::openPathShown(const std::string& path) {
         return;
     }
     heavyOpen_ = path;
+    char size[32];
+    if (bytes >= 1000000000u) std::snprintf(size, sizeof size, " (%.1f GB)", double(bytes) / 1e9);
+    else if (bytes >= 1000000u) std::snprintf(size, sizeof size, " (%.0f MB)", double(bytes) / 1e6);
+    else std::snprintf(size, sizeof size, " (%.0f KB)", double(bytes) / 1e3);
+    const std::u8string file = std::filesystem::path(std::u8string(path.begin(), path.end())).filename().u8string();
+    heavyOpenName_ = std::string(file.begin(), file.end()) + size;
     heavyOpenFrames_ = 0;
     redrawIn(0.0);
 }

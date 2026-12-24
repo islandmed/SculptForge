@@ -1180,7 +1180,7 @@ void App::drawProjectPopups() {
     if (ImGui::BeginPopupModal(kHeavyOpen, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
         if (heavyOpen_.empty()) ImGui::CloseCurrentPopup(); // loaded (or refused: the status line says why)
         else {
-            ImGui::Text(tr("Opening %s"), utf8(fsPath(heavyOpen_).filename()).c_str());
+            ImGui::Text(tr("Opening %s"), heavyOpenName_.c_str());
             ImGui::TextDisabled("%s", tr("This can take a minute. If your system says the app is not responding, choose Wait."));
             ++heavyOpenFrames_;
         }

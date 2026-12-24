@@ -5,7 +5,7 @@ run new_sphere subdivisions=4
 drop data/artcraft/models/crate.obj
 expect_value heavy_open == 1
 wait_value heavy_open == 1 1
-expect "Opening crate.obj"
+expect_text "Opening crate.obj ("
 shot opening
 wait_value heavy_open == 0 20
 wait_idle 30

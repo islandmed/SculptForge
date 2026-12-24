@@ -414,6 +414,7 @@ private:
     // screen first. The load holds the window until it is done, and a window that stands still with no word looks broken.
     void openPathShown(const std::string& path);
     std::string heavyOpen_;       // the model waiting for its card to be on screen; empty: none
+    std::string heavyOpenName_;   // what the card calls it: file name and size
     int heavyOpenFrames_ = 0;     // frames drawn with the card; the load starts after a few
     void drawRecipeEditor(BrushRecipe& recipe);
     void drawAiSettings();
