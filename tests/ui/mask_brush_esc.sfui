@@ -1,0 +1,82 @@
+# Blender keys: the Mask brush (M) and the stroke popup's (Z) Mask are one state (chet9999 on Discord, 12-24: with the
+# brush on, the popup showed Mask off; picking it there only ever unmasked, and Esc left drags masking). The popup shows
+# the brush as Mask, and every way out of the popup's Mask ends it.
+input_style blender
+run new_sphere subdivisions=4
+camera 0 0
+expect_value stroke_latch == 0
+
+# The popup shows the brush; Esc ends it: a drag sculpts and the mask doesn't change.
+key m
+expect_value mask_brush == 1
+key z
+expect_value stroke_popup_open == 1
+expect_value stroke_latch == 2
+key escape
+expect_value stroke_popup_open == 0
+expect_value stroke_latch == 0
+expect_value mask_brush == 0
+hover_model 0.5 0.5
+view_drag 0.4 0.4 0.6 0.6
+expect_value masked == 0
+expect_sculpts
+
+# Esc with the popup closed, too.
+key m
+key escape
+expect_value mask_brush == 0
+expect_value stroke_latch == 0
+
+# The popup's Mask tile turns it off.
+key m
+key z
+stroke_popup_item mask click
+expect_value stroke_latch == 0
+expect_value mask_brush == 0
+key escape
+
+# A popup shape with the brush on: the shape's latch takes over (it masks, not unmasks), and Esc ends everything.
+key m
+key z
+stroke_popup_item mask_rect click
+expect_value stroke_latch == 2
+expect_value mask_brush == 0
+key z
+view_drag 0.2 0.2 0.8 0.8
+expect_value masked > 0
+key escape
+expect_value stroke_latch == 0
+key alt+m
+expect_value masked == 0
+
+# The popup's Smooth with the brush on smooths: the brush's mask key doesn't add up with it to a Select drag.
+key m
+key z
+stroke_popup_item smooth click
+expect_value stroke_latch == 1
+expect_value mask_brush == 0
+key z
+view_drag 0.4 0.4 0.6 0.6
+expect_value masked == 0
+expect_value hidden == 0
+key escape
+expect_value stroke_latch == 0
+
+# M while the popup's Mask is on: one press, all off.
+key z
+stroke_popup_item mask click
+key z
+expect_value stroke_latch == 2
+expect_value mask_brush == 0
+key m
+expect_value stroke_latch == 2
+expect_value mask_brush == 1
+key m
+expect_value stroke_latch == 0
+expect_value mask_brush == 0
+
+# Picking a brush ends it.
+key m
+click "Clay##brush.clay"
+expect_value mask_brush == 0
+expect_value stroke_latch == 0

@@ -3318,6 +3318,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(stroke_popup_style_keys_2880 stroke_popup_style_keys --size 2880x1620)
     sculptforge_ui_test(stroke_latch_off_1440 stroke_latch_off --size 1440x810)
     sculptforge_ui_test(stroke_latch_off_2880 stroke_latch_off --size 2880x1620)
+    sculptforge_ui_test(mask_brush_esc mask_brush_esc)
     # Library single click (#142) on a UI scaled 1.5x: tiles still take one click.
     sculptforge_ui_test(library_click_scaled library_click --size 2400x1350)
     # UI scale (#87) at 1600x900, where Automatic in a test is exactly 100 %; label "dpi": release.sh step check runs them before the tag.
