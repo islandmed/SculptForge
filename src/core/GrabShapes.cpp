@@ -372,6 +372,16 @@ bool Sculptor::buildBend() {
     return !grabVerts_.empty();
 }
 
+void Sculptor::releaseGrabShape() {
+    if (grabType_ == BrushType::Move) return;
+    grabType_ = BrushType::Move; // (nothing left to place: a stray grab() does nothing)
+    grabCaptured_ = false;
+    const auto release = [](auto&... v) { ((v = {}), ...); };
+    release(grabVerts_, grabWeights_, grabAll_, grabStart_, grabStartTarget_, grabInfluence_, grabFirst_, grabDist_, grabKeep_,
+            grabSlot_, grabSlotOf_, grabBase_, grabBaseTarget_, grabNormals_, grabRelax_, grabSum_, grabDen_);
+    grabMirrors_.clear();
+}
+
 void Sculptor::indexGrab() {
     grabAll_ = grabVerts_;
     std::sort(grabAll_.begin(), grabAll_.end());

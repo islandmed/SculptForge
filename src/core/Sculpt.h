@@ -146,8 +146,6 @@ struct DabParams {
     // The Paint brush's blend mode (paintDab, TexturePainter::dab): how the colour mixes with what is already there, by the
     // layers' maths (core/PaintLayer.h). Erase is not here: it is `invert`.
     BlendMode paintBlend = BlendMode::Normal;
-    // The direction of the ray that picked `center` (zero: viewDir), so a fused batch (Sculptor::beginBatch) can
-    // find where that ray meets the surface the batch's earlier dabs left.
     // Rigid Carry: the share of the radius that moves as one piece, and whether it also turns to face along the drag.
     float solidCore = 0.7f;
     bool carryTurn = false;
@@ -158,6 +156,8 @@ struct DabParams {
     // Drift: each moved vertex also slides this share of its move along `driftDir` (unit), over the surface.
     float drift = 0.0f;
     glm::vec3 driftDir{0.0f, -1.0f, 0.0f};
+    // The direction of the ray that picked `center` (zero: viewDir), so a fused batch (Sculptor::beginBatch) can
+    // find where that ray meets the surface the batch's earlier dabs left.
     glm::vec3 pickDir{0.0f};
     glm::vec3 pickNormal{0.0f}; // the surface's normal there (zero: unknown)
     // The Stencil (#155, core/Stencil.h): each vertex also takes the image at the place it shows on screen.
@@ -985,6 +985,7 @@ private:
     bool buildBend();
     void indexGrab();
     void shapeMove(Mesh& mesh);
+    void releaseGrabShape(); // (Bend and Carry hold per-vertex arrays: tens of MB on a dense model)
     float driftAmount_ = 0.0f;
     glm::vec3 driftDir_{0.0f, -1.0f, 0.0f};
     void driftFor(const DabParams& p); // sets driftAmount_ / driftDir_ for this dab (the unmirrored direction)

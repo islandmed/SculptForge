@@ -724,7 +724,8 @@ void App::buildGhost() {
         return;
     }
     GhostStroke g;
-    g.kind = strokeRecipe() ? GhostKind::None : ghostKindForBrush(int(strokeBrush_));
+    // (the preview does not know Drift's slide: it would jump as the pen lifts, so a drifting stroke waits for its dabs)
+    g.kind = strokeRecipe() || doc_.sculptor.strokeDrift.amount > 0.0f ? GhostKind::None : ghostKindForBrush(int(strokeBrush_));
     g.invert = strokeInvert_;
     g.focal = focalShift_;
     g.edge = ghostEdge_;

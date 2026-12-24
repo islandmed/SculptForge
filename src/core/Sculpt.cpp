@@ -1564,6 +1564,7 @@ UndoRecord Sculptor::endStroke() {
     std::vector<uint32_t>().swap(pinchDabStamp_), std::vector<float>().swap(pinchTaper_);
     clayStart_ = StartStore();
     std::vector<uint32_t>().swap(capStamp_), std::vector<glm::vec3>().swap(capStart_), std::vector<float>().swap(capMax_);
+    releaseGrabShape();
     clearRecorded();
     active_ = false;
     grabVerts_.clear();

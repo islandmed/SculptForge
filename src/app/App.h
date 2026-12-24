@@ -1582,7 +1582,7 @@ private:
     void drawKelvinletSection();
     void registerKelvinletActions();
     // The move family (PanelMoveFamily.cpp, core/GrabShapes.h).
-    bool edgeReachPick(float x, float y, RayHit& hit, glm::vec2& offset) const; // a press just off the outline
+    bool edgeReachPick(float x, float y, RayHit& hit, glm::vec2& offset); // a press just off the outline
     void drawEdgeReachPreview(ImDrawList* dl, const ImVec2& c);
     glm::vec3 driftDirection() const;
     void setStrokeDrift();

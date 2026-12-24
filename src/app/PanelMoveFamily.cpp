@@ -20,9 +20,11 @@ bool reaches(BrushType t) { return t == BrushType::Move || t == BrushType::Kelvi
 
 } // namespace
 
-bool App::edgeReachPick(float x, float y, RayHit& hit, glm::vec2& offset) const {
+bool App::edgeReachPick(float x, float y, RayHit& hit, glm::vec2& offset) {
     if (!reaches(activeBrush()) || activeRecipe() || paintMode_ || faceGroupMode_ || !insertType_.empty() || previewLod_ >= 0)
         return false;
+    if (doc_.partCount() > 1 && !renderSettings_.xray) // (a press on a Part beside the outline is that Part's: notePressOnAnotherPart)
+        if (const int other = pickPart(x, y); other >= 0 && other != doc_.activePart) return false;
     return edgeReachSearch([&](glm::vec2 o, RayHit& h) { return pick(x + o.x, y + o.y, h); }, extra_.edgeReach * radiusPx_, offset, hit);
 }
 

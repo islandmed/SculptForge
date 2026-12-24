@@ -7,6 +7,8 @@
 #include "core/BrushRecipe.h"
 #include "core/Commands.h"
 #include "core/GrabShapes.h"
+#include "core/Benchmark.h"
+#include "core/Micro.h"
 #include "core/PathStroke.h"
 
 #include <glm/gtc/constants.hpp>
@@ -439,6 +441,58 @@ TEST(drift_is_mirrored) { // a sideways Drift slides each copy its own way, not 
     d.sculptor.dabRecipe(d.mesh, d.bvh, BrushRecipe{}, p, x);
     d.sculptor.endStroke();
     CHECK(symmetryError(d.mesh, mirror) < 2e-4f);
+}
+
+TEST(bend_and_carry_write_the_sculpt_layer) { // at weight 0.5 the drag shows as dragged; layer off and undo give the start back
+    for (const BrushType type : {BrushType::Bend, BrushType::Carry}) {
+        Document d = denseSphere();
+        const std::vector<glm::vec3> start = d.mesh.positions;
+        const int layer = d.mesh.addLayer("L");
+        d.mesh.setLayerWeight(layer, 0.5f);
+        const DabParams p = press(glm::normalize(glm::vec3(0.5f, 0.0f, 0.87f)), 0.25f);
+        d.sculptor.beginStroke(d.mesh, brushName(type), layer);
+        d.sculptor.beginGrab(d.mesh, d.bvh, p, kNone, type);
+        for (int i = 0; i < 4; ++i) d.sculptor.grab(d.mesh, d.bvh, glm::vec3(0.02f, 0.08f, 0.0f) / 4.0f);
+        d.undo.push(d.sculptor.endStroke());
+        const std::vector<glm::vec3> moved = d.mesh.positions;
+        const auto off = [&](const std::vector<glm::vec3>& from) {
+            float worst = 0.0f;
+            for (size_t v = 0; v < from.size(); ++v) worst = std::max(worst, glm::distance(d.mesh.positions[v], from[v]));
+            return worst;
+        };
+        CHECK(off(start) > 0.02f);
+        d.mesh.setLayerWeight(layer, 0.0f);
+        CHECK(off(start) < 1e-5f);
+        d.mesh.setLayerWeight(layer, 0.5f);
+        CHECK(off(moved) < 1e-5f);
+        CHECK(d.undo.undo(d.mesh, d.bvh));
+        CHECK(off(start) < 1e-5f);
+        CHECK(d.undo.redo(d.mesh, d.bvh));
+        CHECK(off(moved) < 1e-5f);
+    }
+}
+
+TEST(bend_and_carry_on_a_micro_level_move_the_cage_and_keep_the_detail) {
+    for (const BrushType type : {BrushType::Bend, BrushType::Carry}) {
+        Document d = makeDoc(makeBenchSphere(20000));
+        std::string err;
+        CHECK(microDivide(d.mesh, 3, err));
+        d.sculptor.beginStroke(d.mesh, "Standard");
+        d.sculptor.dab(d.mesh, d.bvh, BrushType::Standard, press({0.0f, 0.0f, 1.0f}, 0.25f), kNone);
+        d.undo.push(d.sculptor.endStroke());
+        const std::vector<int16_t> detail = d.mesh.micro->disp.toVector();
+        const std::vector<glm::vec3> start = d.mesh.positions;
+        drag(d, type, press(glm::normalize(glm::vec3(0.5f, 0.0f, 0.87f)), 0.25f), {0.02f, 0.08f, 0.0f});
+        CHECK(d.mesh.positions != start);
+        CHECK(d.mesh.micro->disp.toVector() == detail); // (it rides along on the cage)
+        Mesh fresh = d.mesh;
+        fresh.recomputeAllNormals();
+        float worst = 0.0f;
+        for (size_t v = 0; v < fresh.normals.size(); ++v) worst = std::max(worst, glm::distance(fresh.normals[v], d.mesh.normals[v]));
+        CHECK(worst < 1e-3f); // (the cage's normals follow: the detail stands on them)
+        CHECK(d.undo.undo(d.mesh, d.bvh));
+        CHECK(d.mesh.positions == start && d.mesh.micro->disp.toVector() == detail);
+    }
 }
 
 TEST(bend_carries_the_whole_limb_whatever_the_brush_size) {
