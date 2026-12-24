@@ -99,7 +99,7 @@ BraidLayout braidLayout(int count, float spread, float radius); // braids saved 
 // A Braid tube's plait: a flat band in which every strand zigzags from edge to edge and passes over and under the others in
 // turn. `orbit` is half the band's width between the outer strands' centres, a strand rises `kPlaitLift` radii over or under
 // the middle, and one `pitch` of length takes it across and back. Spread moves the strands apart; their radius stays.
-constexpr float kPlaitLift = 1.4f;
+constexpr float kPlaitLift = 1.8f;
 BraidLayout plaitLayout(int count, float spread, float radius);
 // Where a strand is at phase `phase` (radians, 2 pi a pitch; strand k of n is 2 pi k / n ahead): x across the band, y over
 // (+) or under (-) it, both -1..1.

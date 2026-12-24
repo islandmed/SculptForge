@@ -742,9 +742,10 @@ BraidLayout plaitLayout(int count, float spread, float radius) {
     const int n = std::clamp(count, 2, kTubeMaxStrands);
     const float wide = 1.0f + std::clamp(spread, 0.0f, 1.0f);
     BraidLayout out;
-    out.radius = radius / (1.0f + 0.7f * float(n)); // Spread 0: the band is as wide as the tube
-    out.orbit = 0.7f * float(n) * out.radius * wide;
-    out.pitch = 4.0f * float(n) * out.radius * wide; // (packed like soft cord: strands press a little into each other, never through)
+    const float band = n <= 3 ? 0.8f : 0.93f; // (half the band per strand, in strand radii; four or more need more)
+    out.radius = radius / (1.0f + band * float(n)); // Spread 0: the band is as wide as the tube
+    out.orbit = band * float(n) * out.radius * wide;
+    out.pitch = 4.2f * float(n) * out.radius * wide; // (packed, yet with kPlaitLift centre lines stay 1.9 radii apart)
     return out;
 }
 
@@ -764,7 +765,7 @@ glm::vec2 plaitPoint(int count, float phase) {
     if (height(d1) == 0.0f) ++d1;
     const float t = (u - float(d0)) / float(d1 - d0);
     const float y = glm::mix(height(d0), height(d1), 0.5f - 0.5f * std::cos(kPi * t));
-    return {std::asin(0.9f * std::sin(phase)) / std::asin(0.9f), y};
+    return {std::asin(0.97f * std::sin(phase)) / std::asin(0.97f), y};
 }
 
 BraidLayout braidLayout(int count, float spread, float radius) {
