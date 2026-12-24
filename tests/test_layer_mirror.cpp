@@ -8,6 +8,9 @@
 #include "core/Benchmark.h"
 #include "core/Document.h"
 #include "core/Primitives.h"
+#include "core/Stencil.h"
+
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -50,6 +53,8 @@ struct How {
     bool together = true, invert = false;
     Symmetry sym{true, false, false};
     BrushType type = BrushType::Layer;
+    bool viewFalloff = false;
+    const StencilView* stencil = nullptr;
 };
 
 // One line up the front at the app's own spacing (0.15 radii), each dab picked on the surface as it stands.
@@ -63,7 +68,8 @@ void stroke(Document& d, const How& h) {
         if (!d.bvh.raycast(d.mesh, glm::vec3(h.pen, y, 5.0f), glm::vec3(0.0f, 0.0f, -1.0f), hit)) continue;
         DabParams p;
         p.center = hit.position, p.pickNormal = glm::normalize(hit.normal), p.viewDir = p.pickDir = glm::vec3(0.0f, 0.0f, -1.0f);
-        p.radius = h.radius, p.strength = h.strength, p.invert = h.invert;
+        p.radius = h.radius, p.strength = h.strength, p.invert = h.invert, p.viewFalloff = h.viewFalloff;
+        if (h.stencil) p.stencil = *h.stencil;
         if (!first) p.strokeDelta = p.center - last;
         last = p.center, first = false;
         d.sculptor.dab(d.mesh, d.bvh, h.type, p, h.sym);
@@ -145,11 +151,12 @@ TEST(layer_mirror_pen_on_the_line_as_before) {
 // The same bits: no mirror, copies clear of each other, several planes, radial, and every other brush.
 TEST(layer_mirror_leaves_the_rest_alone) {
     const Head head(100'000);
-    std::vector<How> hows(4);
+    std::vector<How> hows(5);
     hows[0].sym = Symmetry{false, false, false};
     hows[1].radius = 0.10f, hows[1].pen = 0.25f;
     hows[2].sym = Symmetry{true, true, false};
     hows[3].sym = Symmetry{false, false, false}, hows[3].sym.radial = 6;
+    hows[4] = hows[1], hows[4].viewFalloff = true; // (copiesOverlap says yes to it: no vertex is in both, so each moves as before)
     for (const BrushType t : {BrushType::Standard, BrushType::Clay, BrushType::ClayBlock, BrushType::Crease, BrushType::Smooth}) hows.emplace_back(), hows.back().type = t;
     for (How h : hows) {
         const Result now = after(head, h);
@@ -209,4 +216,56 @@ TEST(copies_overlap_never_misses_a_shared_vertex) {
         CHECK(overlap || !twice);
     }
     CHECK(yes > 100 && no > 100 && shared > 50);
+}
+
+// View falloff and a Stencil across the line: the two halves alike there too (the Stencil's picture is its own mirror image).
+TEST(layer_mirror_view_falloff_and_stencil) {
+    const Head head(100'000);
+    How h;
+    h.viewFalloff = true;
+    const Result view = after(head, h);
+    h.viewFalloff = false;
+    auto image = std::make_shared<Image>();
+    image->width = image->height = 64;
+    image->rgba.assign(64 * 64 * 4, 255);
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 64; ++x)
+            for (int c = 0; c < 3; ++c) image->rgba[size_t(y * 64 + x) * 4 + size_t(c)] = uint8_t(std::min(x, 63 - x) * 8);
+    Stencil st;
+    st.image = image, st.size = 1.0f;
+    const StencilView sv{&st, glm::ortho(-2.0f, 2.0f, -2.0f, 2.0f, -10.0f, 10.0f), 1.0f};
+    const Result plain = after(head, h);
+    h.stencil = &sv;
+    const Result seen = after(head, h);
+    std::printf("LAYER view falloff: apart %.2f %%; stencil: apart %.2f %%\n", double(view.apart), double(seen.apart));
+    CHECK(view.height > 0.0f && view.apart <= 1.0f);
+    CHECK(seen.height > 0.0f && seen.apart <= 1.0f);
+    CHECK(!sameBits(seen.at, plain.at)); // (the Stencil was at work)
+}
+
+// Dynamic: the surface is remeshed under both copies before either is laid; the stroke lifts it, stays sound and undoes to the bit.
+TEST(layer_mirror_with_dynamic) {
+    const Head head(100'000);
+    Document d;
+    d.setMesh(head.mesh);
+    d.syncBvh();
+    d.sculptor.dyntopo.enabled = true;
+    stroke(d, How{});
+    CHECK(d.mesh.vertexCount() != head.mesh.vertexCount());
+    bool sound = true;
+    for (const glm::uvec3& t : d.mesh.triangles) sound = sound && std::max({t.x, t.y, t.z}) < d.mesh.vertexCount();
+    CHECK(sound);
+    float lift[2] = {0.0f, 0.0f}; // (the highest above the untouched head, left and right)
+    Document was;
+    was.setMesh(head.mesh);
+    was.syncBvh();
+    for (const glm::vec3& at : d.mesh.positions) {
+        RayHit hit;
+        if (at.z > 0.0f && std::abs(at.y) < 0.4f && std::abs(at.x) < 0.5f && was.bvh.raycast(was.mesh, glm::vec3(at.x, at.y, 5.0f), glm::vec3(0.0f, 0.0f, -1.0f), hit))
+            lift[at.x > 0.0f] = std::max(lift[at.x > 0.0f], at.z - hit.position.z);
+    }
+    std::printf("LAYER with Dynamic: lifted %.4f left, %.4f right\n", double(lift[0]), double(lift[1]));
+    CHECK(lift[0] > 0.0f && std::abs(lift[0] / lift[1] - 1.0f) <= 0.10f);
+    CHECK(d.undo.undo(d.mesh, d.bvh));
+    CHECK(sameBits(d.mesh.positions, head.mesh.positions));
 }
