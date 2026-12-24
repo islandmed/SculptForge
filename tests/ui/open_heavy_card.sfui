@@ -54,3 +54,17 @@ wait_value heavy_open == 0 30
 wait_idle 30
 expect_status Opened crate.obj
 expect_value heavy_open_presented == 1
+# after a crash the Welcome back card is up: the large model's card does not push it away
+env SF_HEAVY_OPEN_ONCE 0
+env SF_HEAVY_OPEN_FRAMES 10
+env SF_HEAVY_OPEN_MS 600000
+run new_plane
+recovery_card
+wait_idle 10
+expect_value recovery_card_open == 1
+drop data/artcraft/models/crate.obj
+expect_text "Opening crate.obj ("
+shot over-welcome-back
+wait_value heavy_open == 0 30
+wait_idle 30
+expect_value recovery_card_open == 1
