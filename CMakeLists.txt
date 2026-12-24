@@ -2455,7 +2455,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(turntable_no_ffmpeg_phone_ru turntable_no_ffmpeg_phone_ru --size 1080x2340)
     sculptforge_ui_test(timelapse_done_notice_1440 timelapse_done_notice --size 1440x900) # Save to, Change..., the notice that stays
     sculptforge_ui_test(timelapse_done_notice_2880 timelapse_done_notice --size 2880x1800)
-    set_tests_properties(ui_timelapse_done_notice_1440 ui_timelapse_done_notice_2880 PROPERTIES ENVIRONMENT "SF_FAKE_FFMPEG=$<TARGET_FILE:sf_fake_ffmpeg>")
+    set_tests_properties(ui_timelapse_done_notice ui_timelapse_done_notice_1440 ui_timelapse_done_notice_2880 PROPERTIES ENVIRONMENT "SF_FAKE_FFMPEG=$<TARGET_FILE:sf_fake_ffmpeg>")
     sculptforge_ui_test(keep_strokes_editable_checkbox_1440 keep_strokes_editable_checkbox --size 1440x900)
     sculptforge_ui_test(keep_strokes_editable_checkbox_2880 keep_strokes_editable_checkbox --size 2880x1800)
     sculptforge_ui_test(undo_no_replay_lod_1440 undo_no_replay_lod --size 1440x900) # gh#184: the view after undo + a stroke
