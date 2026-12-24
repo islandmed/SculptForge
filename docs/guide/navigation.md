@@ -358,7 +358,7 @@ whether SculptForge reads them the right way.
 every joystick SculptForge sees on the clipboard, with its USB ids and why it was or wasn't used. Paste it into
 your issue.
 
-If the view drifts after you let go, or stops while you push, switch on **Log device reports** in Preferences > Input > SpaceMouse (it
+If the view drifts after you let go, or stops while you push, switch on **Log device reports** in Edit > Preferences > Input > SpaceMouse (it
 is off unless you switch it on, and it stays on your computer), repeat it for ten seconds and switch it off.
 SculptForge writes what the device sends to `spacemouse-log.txt` in the log folder (**Help > Open log folder**):
 the device name, its USB ids, the axis values and the raw HID reports of the SpaceMouse's own axes interface with
