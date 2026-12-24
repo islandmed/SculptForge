@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <new>
 #include <thread>
@@ -257,6 +258,7 @@ void App::startQRemesh() {
         promise.set_value(ok);
     }).detach();
     qremesh_ = std::move(job);
+    qremeshNote_.clear();
     status_ = "Quad Remesh: " + std::to_string(faceCount(doc_.mesh)) + " polygons to about " + std::to_string(o.targetQuads) +
               " quads...";
 }
@@ -936,6 +938,7 @@ CommandResult App::startQRemeshCommand(const Args& args) {
         wakeMainLoop();
     }).detach();
     qremesh_ = std::move(job);
+    qremeshNote_.clear();
     status_ = "Quad Remesh: " + std::to_string(triangles) + " triangles in the background (Cancel stops it)...";
     return {true, status_};
 }
@@ -970,8 +973,14 @@ void App::pollQRemesh() {
         *job->error = "Quad Remesh failed (the Part is unchanged)";
     }
     if (!workerOk) {
-        if (job->command) finishCommand(false, job->error->empty() ? "Quad Remesh failed" : *job->error);
-        else status_ = job->error->empty() ? "Quad Remesh failed" : *job->error;
+        const std::string why = job->error->empty() ? "Quad Remesh failed" : *job->error;
+        if (job->command) finishCommand(false, why);
+        else status_ = why;
+        lastCommandOk_ = false; // (the bar shows it in the error colour, from the panel's button too)
+        qremeshNote_ = why;     // (and the panel keeps the whole text: the bar cuts it short)
+        qremeshNoteBad_ = true;
+        qremeshNoteTriangles_ = 0;
+        qremeshNotePart_ = job->part;
         return;
     }
     // The Part may be inactive now, or changed topology meanwhile.
@@ -993,6 +1002,7 @@ void App::pollQRemesh() {
         lastQRemeshPart_ = doc_.activePartInfo().id;
         if (const std::string notice = doc_.takeNotice(); !notice.empty()) r.message += ". " + notice;
         finishCommand(r.ok, r.message);
+        if (r.ok) noteQRemeshResult(lastQRemeshStats_);
         clearLods();
         playingLayer_ = -1;
         updateTitle();
@@ -1005,10 +1015,26 @@ void App::pollQRemesh() {
     if (const std::string notice = doc_.takeNotice(); !notice.empty()) r.message += ". " + notice; // levels dropped
     status_ = r.message;
     lastCommandOk_ = true;
+    noteQRemeshResult(lastQRemeshStats_);
     clearLods();
     playingLayer_ = -1;
     updateTitle();
     consoleEcho("qremesh", job->args, r);
+}
+
+// A result that was handed over with something the artist should know: said under the Quad Remesh button, whole, where
+// the refusal is said too (the status line is cut short and gone with the next action).
+void App::noteQRemeshResult(const QRemeshStats& stats) {
+    const bool tip = stats.keptFar || std::getenv("SF_QR_SHOW_LOST_TIP_NOTE"); // (the switch: the note's place in a picture)
+    if (!tip && !stats.keptNick) return;
+    qremeshNote_.clear(); // (kept in the language of the moment: two remarks are two lines)
+    if (stats.keptNick) qremeshNote_ = tr("The open edge of the result has a small nick: look along the rim. Undo to compare.");
+    if (tip)
+        qremeshNote_ += std::string(qremeshNote_.empty() ? "" : "\n") +
+                        tr("A thin part of the sculpt (a tip or a strand) may be missing from the result. Undo to compare.");
+    qremeshNoteBad_ = false;
+    qremeshNotePart_ = doc_.activePartInfo().id;
+    qremeshNoteTriangles_ = doc_.mesh.triangleCount();
 }
 
 // The Part's polygons for the panel's line and the Target buttons: counted once per mesh revision (a pass over the Part's
@@ -1062,6 +1088,13 @@ void App::drawQRemeshContents() {
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled(tr("%zu polygons"), polygonCount());
+    }
+    if (!qremeshNote_.empty() && qremeshNotePart_ != doc_.activePartInfo().id) qremeshNote_.clear(); // (another Part: not its note)
+    if (!qremeshNote_.empty() && qremeshNoteTriangles_ && qremeshNoteTriangles_ != doc_.mesh.triangleCount()) qremeshNote_.clear(); // (not that result)
+    if (!qremeshNote_.empty() && !qremesh_) {
+        if (qremeshNoteBad_) ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+        ImGui::TextWrapped("%s", tr(qremeshNote_.c_str())); // (wrapped: the advice is the point, it is never cut)
+        if (qremeshNoteBad_) ImGui::PopStyleColor();
     }
 
     {

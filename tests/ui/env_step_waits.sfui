@@ -1,0 +1,7 @@
+# The env step (setenv) never runs beside background threads: one reading the environment while it moves crashes
+# (store-build CI, 12-24: a thumbnail thread). Here it follows the click that starts many thumbnails.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=3
+click "##addbrush"
+env SF_TEST_ENV_STEP 1
+expect_value thumbnail_threads == 0

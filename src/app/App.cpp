@@ -8,7 +8,6 @@
 #include "core/FaceGroups.h"
 #include "core/DataDir.h"
 #include "core/DriverEnv.h"
-#include "core/PresentPacer.h"
 #include "core/ExitWatchdog.h"
 #include "app/FlyNav.h"
 #include "app/App.h"
@@ -319,7 +318,7 @@ bool App::init(const AppOptions& options) {
         return false;
     }
     SDL_GL_MakeCurrent(window_, glContext_);
-    SDL_GL_SetSwapInterval(presentInterval());
+    SDL_GL_SetSwapInterval(1);
 #ifdef SF_IOS
     gl::setWindowFramebuffer(GLuint(SDL_GetNumberProperty(SDL_GetWindowProperties(window_),
                                                           SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0)));
@@ -455,7 +454,14 @@ bool App::init(const AppOptions& options) {
     runCommand("new_sphere");
     timer.step("new sphere");
     splashCheckpoint();
-    if (!options.openPath.empty()) openPath(options.openPath);
+    if (!options.openPath.empty()) {
+        // (a run that goes on to work with the model, by a script or a measurement, has it loaded before that starts)
+        const bool person = options.script.empty() && options.demo.empty() && options.uiTest.empty() && !options.benchmark &&
+                            options.benchmarkScript.empty() && options.timelapsePath.empty() && options.renderPath.empty() &&
+                            options.measureStroke <= 0.0f && options.measureIdle <= 0.0f && !options.measureKeyNav;
+        if (person) openPathShown(options.openPath);
+        else openPath(options.openPath);
+    }
     if (!options.script.empty()) {
         std::vector<ScriptStatement> statements;
         std::string err;
@@ -601,57 +607,6 @@ void App::splashCheckpoint() {
     } else
         SDL_Log("Start-up splash could not open after %.0f ms: %s", ms, SDL_GetError());
     makeMainContextCurrent(true);
-}
-
-// Windows (a 240 Hz display, two monitors): with the driver's vertical sync as the swap's wait, the whole UI blinked off for a
-// frame at start-up in most starts (the 3D view alone on the screen; nothing wrong in the frame the app drew). Waiting for the
-// desktop's own composition instead (swap interval 0, then DwmFlush) was clean in six starts of six; SF_PRESENT_VSYNC=1 keeps
-// the driver's wait. Elsewhere, and where dwmapi has no DwmFlush, the swap interval stays 1.
-#ifdef _WIN32
-using DwmFlushFn = long(__stdcall*)();
-static DwmFlushFn dwmFlushFn() {
-    static const DwmFlushFn fn = [] {
-        SDL_SharedObject* lib = SDL_LoadObject("dwmapi.dll");
-        return lib ? reinterpret_cast<DwmFlushFn>(SDL_LoadFunction(lib, "DwmFlush")) : nullptr;
-    }();
-    return fn;
-}
-static PresentPacer& presentPacer() {
-    static PresentPacer pacer;
-    return pacer;
-}
-#endif
-
-int App::presentInterval() {
-#ifdef _WIN32
-    static const bool vsync = std::getenv("SF_PRESENT_VSYNC") != nullptr;
-    if (!vsync && dwmFlushFn() && presentPacer().paced(double(SDL_GetTicksNS()) * 1e-9)) return 0;
-#endif
-    return 1;
-}
-
-void App::presentPacing() {
-#ifdef _WIN32
-    if (benchSwapOff_) return; // Help > Benchmark and a take with vsync off measure the frame itself: no wait in it
-    static bool applied = true; // (the swap interval is 0 and the flush paces)
-    const double now = double(SDL_GetTicksNS()) * 1e-9;
-    const bool want = presentInterval() == 0;
-    if (want != applied) {
-        applied = want;
-        SDL_GL_SetSwapInterval(want ? 0 : 1);
-        if (want) SDL_Log("Frame pacing by the desktop's composition again (%.1f s)", now);
-    }
-    if (!want) return;
-    const auto t0 = std::chrono::steady_clock::now();
-    const long hr = dwmFlushFn()();
-    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    if (presentPacer().noteFlush(hr >= 0, ms, now)) {
-        applied = false;
-        SDL_GL_SetSwapInterval(1);
-        SDL_Log("The desktop's composition does not pace this window (%.1f s, DwmFlush %s, %.2f ms): the driver's vertical sync again for %.0f s",
-                now, hr >= 0 ? "returned at once" : "failed", ms, PresentPacer::kRetrySeconds);
-    }
-#endif
 }
 
 void App::revealMainWindow() {
@@ -941,6 +896,7 @@ int App::runUiTest(int w, int h, int fps) {
         ImGui::LogFinish();
         if (video) demo_->drawOverlay(); // the pointer (and the script's fades), as a demo recording draws them
         ImGui::Render();
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_; // (nothing is swapped here: the rendered frame counts)
         whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
@@ -1184,6 +1140,7 @@ int App::runRecording() {
         liftFieldOverKeyboard(); // (a floating window's field under the on-screen keyboard: SoftKeyboard.h)
         demo_->drawOverlay();
         ImGui::Render();
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_; // (nothing is swapped here: the rendered frame counts)
         whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
@@ -1244,10 +1201,10 @@ void wakeMainLoop() {
     SDL_PushEvent(&e);
 }
 
-bool App::backgroundBusy() const {
+bool App::backgroundBusy(bool thumbnails) const {
     auto running = [](const auto& f) { return f.valid() && f.wait_for(std::chrono::seconds(0)) != std::future_status::ready; };
     return running(pendingBrush_) || running(localProbe_) || running(pendingGenerator_) || running(pendingBase_) || running(pendingModels_) || running(pendingUnreal_) ||
-           running(pendingComfyCheck_) || galleryBusy() || thumbs_.busy() || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ ||
+           running(pendingComfyCheck_) || galleryBusy() || (thumbnails && thumbs_.busy()) || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ ||
            bakeBusy() || qremesh_ || voxelRemesh_ || updateJob_ || splatTrainBusy() || stillRenderBusy() || renderBridgeBusy() || sculptableBusy() || phoneBusy() || uvEditorBusy() ||
            renderer_.environmentPending() || meshMapsBusy();
 }
@@ -1932,7 +1889,7 @@ int App::run() {
 #endif
         SDL_GL_SwapWindow(window_);
         recordAfterSwap();
-        presentPacing();
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_;
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl::Flush(); // (to the GPU now: an offscreen swap sends nothing)
@@ -2993,7 +2950,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         }
         RayHit hit;
         const bool maskMod = ctrlDown(mod) && !(mod & SDL_KMOD_SHIFT) && heldSlot() != ModifierSlot::Ctrl; // (a Ctrl brush sculpts)
-        if (!insertType_.empty() && !maskMod && previewLod_ < 0 && pick(x, y, hit)) { // Append > Insert (#34)
+        if (!insertType_.empty() && !maskMod && previewLod_ < 0 && insertPick(x, y, hit, true)) { // Append > Insert (#34)
             drag_ = Drag::Insert;
             insertAt_ = hit.position;
             insertNormal_ = hit.normal;
@@ -3481,9 +3438,12 @@ void App::onMouseUp() {
                       // the drag's direction on screen turns it about the normal
                       {"twist", insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
             args = withSymmetryArgs(std::move(args));
+            styleInsertArgs(args);
             if (uiPrefs_.insertMask == 1) args["mask"] = true; // (Append > Insert on the model > Mask the inserted piece)
-            else if (uiPrefs_.insertMask == 2) args["mask_original"] = true; // (... > Mask the original)
-            if (uiPrefs_.insertPivot) args["place_pivot"] = true; // (read by afterCommand: the Gizmo's pivot onto the piece)
+            else if (uiPrefs_.insertMask == 2 && !insertNewPart()) args["mask_original"] = true; // (... > Mask the original)
+            static const char* const kPivots[] = {"base", "click", "centre"};
+            args["pivot"] = std::string(kPivots[uiPrefs_.insertPivotAt]); // (read by afterCommand: where the Gizmo's pivot lands)
+            if (insertNewPart()) args["new_part"] = true;
             if (insertType_ == "mesh") { // your own mesh: a Part's copy, a file or a set's item (insert_mesh)
                 args[insertMeshKey_] = insertMeshValue_;
                 if (insertMeshKey_ == "set") args["index"] = double(insertSet_.index);
@@ -3492,6 +3452,8 @@ void App::onMouseUp() {
                 args["type"] = insertType_;
                 runCommand("insert_primitive", args);
             }
+            if (lastCommandOk_ && args.contains("new_part")) chainInsertUndo();
+            if (lastCommandOk_) advanceInsert();
         }
     }
     if (drag_ == Drag::Stroke && !maskClickPending_) steadyCatchUp(); // Steady Stroke: on to the pointer (Precision.cpp)
@@ -4429,6 +4391,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     crashlog::action(name); // (failures reach the log through SDL_Log below)
     const auto commandStart = std::chrono::steady_clock::now();
     const size_t trisBefore = name == "subdivide" ? doc_.mesh.triangleCount() : 0;
+    const uint64_t importWas = name == "undo" || name == "redo" ? importStep(name == "redo") : 0; // PanelImportFit.cpp
     // OBJ and PLY have no units: read them in the Preferences > Interface > OBJ/PLY in unit unless the call says.
     Args withUnit;
     if ((name == "open" || name == "open_obj" || name == "part_append") && !args.contains("unit")) {
@@ -4504,7 +4467,13 @@ void App::runCommand(const std::string& name, const Args& args) {
                  name == "new_parametric_head" ||
                  name == "open_obj" || name == "open" || name == "image_relief" || name == "image_inflate" || name == "splat_to_mesh" ||
                  (name == "splat_transform" && args.contains("fit"))))
-        frameView(sceneBounds()), recoveryName_.clear(); // (another scene: the recovery copy's name goes with the old one)
+        frameView(sceneBounds()), recoveryName_.clear(), importViews_.clear(); // (another scene: the recovery copy's name goes with the old one)
+    if (r.ok && name == "new_sphere" && doc_.partCount() == 1) { // (an import may put it away while nobody has touched it)
+        startSphereId_ = doc_.parts[0].id;
+        startSphereRevision_ = doc_.partUndo(0).revision();
+        importFit_ = {};
+    }
+    if (r.ok && (name == "undo" || name == "redo")) followImportUndo(name == "redo", importWas);
     // A new Part lands beside the model: bring it into view only if it isn't already.
     if (r.ok && (name == "part_append" || name == "part_duplicate" || name == "part_duplicate_linked" || name == "part_mirror_copy") &&
         !onScreen(doc_.partBounds(doc_.activePart)))
@@ -4564,6 +4533,37 @@ void App::loadLitSphereDialog() {
 void App::openFileDialog() {
     sf::dialogs::openFile(onFileChosen, &dialogRequests_[int(FileAction::OpenObj)], window_, kModelFilters, 2,
                            nullptr, false);
+}
+
+void App::openPathShown(const std::string& path) {
+    std::string ext = extensionUtf8(path);
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    static constexpr const char* kModels[] = {".obj", ".ply", ".stl", ".glb", ".gltf", ".fbx", ".usd", ".usda", ".usdz", ".sfproj", ".sculptforge"};
+    const bool model = std::any_of(std::begin(kModels), std::end(kModels), [&](const char* e) { return ext == e; });
+    if (model && !heavyOpen_.empty()) { // one waits for its card: this one comes after it, however small
+        openAfter_.push_back(path);
+        return;
+    }
+    // (150 MB of OBJ reads in a second or two; desktops offer to end a window after about five. SF_HEAVY_OPEN_MB: tests)
+    const char* env = std::getenv("SF_HEAVY_OPEN_MB");
+    const uintmax_t heavy = uintmax_t(env ? std::max(0, std::atoi(env)) : 150) * 1000000u;
+    std::error_code ec;
+    const uintmax_t bytes = model ? std::filesystem::file_size(std::filesystem::path(std::u8string(path.begin(), path.end())), ec) : 0;
+    if (!model || ec || bytes < heavy) {
+        openPath(path);
+        return;
+    }
+    heavyOpen_ = path;
+    char size[32];
+    if (bytes >= 1000000000u) std::snprintf(size, sizeof size, " (%.1f GB)", double(bytes) / 1e9);
+    else if (bytes >= 1000000u) std::snprintf(size, sizeof size, " (%.0f MB)", double(bytes) / 1e6);
+    else std::snprintf(size, sizeof size, " (%.0f KB)", double(bytes) / 1e3);
+    const std::u8string file = std::filesystem::path(std::u8string(path.begin(), path.end())).filename().u8string();
+    heavyOpenName_ = std::string(file.begin(), file.end()) + size;
+    heavyOpenFrames_ = 0;
+    heavyOpenDrawn_ = false;
+    heavyOpenSince_ = SDL_GetTicks();
+    redrawIn(0.0);
 }
 
 // Opens models, brushes or reference images based on the file type.
@@ -4667,7 +4667,31 @@ void App::updateFloorHeight() {
     renderSettings_.floorHeight = lowest == std::numeric_limits<float>::max() ? 0.0f : lowest; // (no Part: the origin)
 }
 
+// The very large model openPathShown noted: loaded once its card has been on screen (drawProjectPopups draws it; the frame
+// loops count it once it is out). Then the models asked for meanwhile, in order.
+void App::loadHeavyOpen() {
+    if (!heavyOpen_.empty()) { // its card is on screen (two presented frames: drawProjectPopups and the swap below): load
+        const char* hold = std::getenv("SF_HEAVY_OPEN_FRAMES"); // (tests: the card stays long enough to be looked at)
+        const char* limit = std::getenv("SF_HEAVY_OPEN_MS");
+        // (or 5 s after it was asked for, whatever was presented: a minimized window or a hidden card must not hold the file back)
+        if (heavyOpenFrames_ >= (hold && *hold ? std::atoi(hold) : 2) ||
+            SDL_GetTicks() - heavyOpenSince_ > uint64_t(limit && *limit ? std::atoi(limit) : 5000)) {
+            heavyOpenPresented_ = heavyOpenFrames_;
+            gl::Finish(); // (the card's frame is drawn, not only queued, before the thread stops answering)
+            const std::string path = std::exchange(heavyOpen_, {});
+            openPath(path);
+            while (heavyOpen_.empty() && !openAfter_.empty()) { // (a large one among them gets its own card)
+                const std::string next = openAfter_.front();
+                openAfter_.erase(openAfter_.begin());
+                openPathShown(next);
+            }
+        }
+        redrawIn(0.0);
+    }
+}
+
 void App::processPendingFiles() {
+    loadHeavyOpen();
     pollPackDialogs(); // Install Pack, New Pack's save and a macro's "?" files (PanelPacks.cpp)
     std::vector<PendingFile> files;
     {
@@ -4681,7 +4705,7 @@ void App::processPendingFiles() {
             lastExportFolder_.assign(folder.begin(), folder.end()); // baked maps go beside exports (PanelBake.cpp)
         }
         switch (f.action) {
-        case FileAction::OpenObj: openPath(f.path); break;
+        case FileAction::OpenObj: openPathShown(f.path); break;
         case FileAction::OpenImage: openPath(f.path); break;
         case FileAction::SaveObj: runCommand("save_obj", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
         case FileAction::ExportGlb: runCommand("export_glb", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
@@ -4712,8 +4736,7 @@ void App::processPendingFiles() {
             if (!f.path.empty() && isRecoveryCopy(f.path)) saveVisiblePartsAs(); // (refused: ask for another name)
             break;
         case FileAction::AppendPart:
-            runCommand("part_append", {{"path", f.path}, {"at_origin", uiPrefs_.appendAtOrigin}});
-            if (lastCommandOk_) frameView(sceneBounds()); // a model can be any size, anywhere
+            appendModelFile(f.path, {{"at_origin", uiPrefs_.appendAtOrigin}});
             break;
         case FileAction::ComfyWorkflow: setComfyWorkflow(f.path, comfyPickingText_); break;
         case FileAction::LoadLitSphere: runCommand("load_litsphere", {{"path", f.path}}); break;

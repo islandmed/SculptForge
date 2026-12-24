@@ -1,0 +1,25 @@
+# Variations "Next in set": presses walk the set (items 1,2,1,2,1 of two: Stud 16 triangles with its twin, Wedge 8), and undo / redo
+# give back the piece that was placed, not the next one.
+run new_sphere subdivisions=4
+key f
+remember triangles base
+choose_file insert_set data/kitbash_set.glb
+wait 0.1
+click "Insert/###This Part"
+click "Insert/###Next in set"
+wait_idle
+stroke 0.8 0.3 0.86 0.3
+expect_value triangles == $base+16
+stroke 0.8 0.4 0.86 0.4
+expect_value triangles == $base+24
+stroke 0.8 0.5 0.86 0.5
+expect_value triangles == $base+40
+stroke 0.8 0.6 0.86 0.6
+expect_value triangles == $base+48
+stroke 0.8 0.7 0.86 0.7
+expect_value triangles == $base+64
+key ctrl+z
+expect_value triangles == $base+48
+key ctrl+y
+expect_value triangles == $base+64
+key escape

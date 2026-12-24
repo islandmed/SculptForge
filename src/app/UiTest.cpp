@@ -323,7 +323,7 @@
 //                            gizmo_size / gizmo_line_weight / gizmo_opacity / gizmo_fade_to (percent), gizmo_fade, gizmo_alpha_now (x100), gizmo_radius_px,
 //                            gizmo_mode (0 Draw, 1 Move, 2 Scale, 3 Rotate, 4 All), gizmo_hover (handle under the cursor,
 //                            0 = none, in gizmo_drag's order from 1), gizmo_falloff, pivot_x / pivot_y / pivot_z, pivot_placed,
-//                            insert_mask (0 none, 1 the piece, 2 the original), insert_pivot, unmasked (vertices the mask leaves free),
+//                            insert_mask (0 none, 1 the piece, 2 the original), insert_pivot (0 base, 1 click, 2 centre), insert_new_part, insert_item (the set item the next press places), unmasked (vertices the mask leaves free),
 //                            center_x / center_y / center_z and size_x / size_y / size_z (active mesh bounds)
 //                            bake_running, baked_maps (maps in the last bake), bake_size, bake_files (files it wrote),
 //                            normal_map_preview (1 when the active Part shows its baked normal map)
@@ -1198,6 +1198,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (const double v = app_.sculptableTestValue(name); !std::isnan(v)) return v;
     if (const double v = app_.autoMaskTestValue(name); !std::isnan(v)) return v; // auto_mask_cavity, ...
     if (name == "qremesh_running") return app_.qremesh_ ? 1.0 : 0.0;
+    if (name == "qremesh_note") return app_.qremeshNote_.empty() ? 0.0 : app_.qremeshNoteBad_ ? 1.0 : 2.0; // (1: why the last one gave nothing; 2: a remark on its result)
     if (name == "voxel_remesh_running") return app_.voxelRemesh_ ? 1.0 : 0.0;
     if (name == "voxel_keep_groups") return app_.voxelKeepGroups_ ? 1.0 : 0.0;
     if (name == "refresh_dabs") return double(app_.lastRefreshDabs_); // the last topology refresh gesture's dabs
@@ -1443,7 +1444,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "mask_shape_tag") return app_.maskShapeTag_;
     if (name == "undo_note") return app_.undoNote_.undo ? 1.0 : 0.0;
     if (name == "insert_mask") return double(app_.uiPrefs_.insertMask);
-    if (name == "insert_pivot") return app_.uiPrefs_.insertPivot ? 1.0 : 0.0;
+    if (name == "insert_pivot") return double(app_.uiPrefs_.insertPivotAt); // 0 base, 1 clicked point, 2 centre
+    if (name == "insert_item") return double(app_.insertSet_.index);
+    if (name == "insert_new_part") return app_.insertNewPart() ? 1.0 : 0.0;
     if (name == "insert_preview") return app_.uiPrefs_.insertPreview ? 1.0 : 0.0;
     if (name == "insert_preview_ms") return app_.insertPreviewMs_;
     if (name == "insert_preview_max_ms") return app_.insertPreviewMaxMs_;
@@ -2463,6 +2466,16 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "guide_hits") return double(app_.guide_.searchHits());
     const Document& doc = app_.doc_;
     if (name == "parts") return double(doc.partCount());
+    if (name == "camera_inside") return partEnclosing(app_.doc_, app_.camera_.position()) >= 0 ? 1.0 : 0.0; // the eye is in a Part
+    if (name == "import_over_bar") { // the import line's px of overlap with the 2027 brush bar
+        const ImGuiWindow* bar = ImGui::FindWindowByName("##bar2027");
+        for (const App::NoteBox& b : app_.noteBoxes_)
+            if (b.id == "##importfit" && bar && bar->WasActive)
+                return std::max(0.0f, std::min(b.rect.w, bar->Pos.y + bar->Size.y) - std::max(b.rect.y, bar->Pos.y));
+        return 0.0;
+    }
+    if (name == "import_offer") return app_.importFit_.offer ? 1.0 : 0.0; // Scale to fit is on offer (PanelImportFit.cpp)
+    if (name == "import_put_away") return double(app_.importFit_.hidden.size()); // Parts that stepped aside for an import
     if (name == "social_requests") return double(app_.socialRequests_); // Welcome icon row clicks
     if (name == "last_social") return double(app_.lastSocial_);
     if (name == "discord_requests") return double(app_.discordRequests_); // Join the community on Discord clicks
@@ -2715,6 +2728,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "brush_looks") return double(app_.thumbs_.looksRequested()); // alpha looks the brush thumbnails were asked for (#208)
     if (name == "brush_builtin_looks") return double(app_.thumbs_.builtinLooksRequested()); // (built-in brushes that show an alpha)
     if (name == "thumbnails_regenerated") return double(app_.thumbs_.regenerated());
+    if (name == "thumbnail_threads") return double(app_.thumbs_.runningThreads());
     if (name == "active_part") return double(doc.activePart);
     if (name == "parts_scroll_y") return std::floor(double(app_.partsScrollY_) + 0.5); // the Parts list's scroll (px)
     if (name == "extract_preview") return doc.extractPreviewCurrent() ? 1.0 : 0.0;
@@ -3424,6 +3438,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "strokes_waiting") return app_.strokesWaiting() || app_.doc_.sculptor.strokeActive() ? 1.0 : 0.0; // (any stroke not on the mesh yet)
     if (name == "unsaved") return app_.unsaved() ? 1.0 : 0.0;               // (what the title's star shows; dirty: the document alone)
     if (name == "solver_batches") return double(app_.commits_); // batches of dabs the stroke thread has handed back
+    if (name == "heavy_open") return app_.heavyOpen_.empty() ? 0.0 : 1.0;  // a large model waits for its card to be seen
+    if (name == "heavy_open_waiting") return double(app_.openAfter_.size()); // models asked for while one has its card
+    if (name == "heavy_open_presented") return double(app_.heavyOpenPresented_); // frames with the card on the window before the load
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;
     if (name == "render_tier") return double(int(currentTierConfig().tier)); // 0 Software, 1 Laptop, 2 Workstation (the render profile)
@@ -6215,13 +6232,30 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             value.replace(at, end - at + 1, inserted);
             at += inserted.size(); // never re-scan what was just inserted
         }
-        run([this, name = w[1], text = value] {
+        // setenv can move the whole environment, and a background thread in getenv at that moment crashes (CI, 12-24:
+        // a thumbnail thread). So the step waits until no background work runs; the main thread then starts none
+        // before the variable is set. Thumbnail threads are joined within the step: they are busy in most scripts'
+        // first frames, and waiting frames for them there changes what later steps see (ui_coarse_lod_groups).
+        steps_.push_back([this, line, name = w[1], text = value](float t) {
+            // (the stroke solver is not in backgroundBusy; other shared-pool work runs only inside a caller we wait for)
+            if (app_.backgroundBusy(false) || app_.solverBusy()) {
+                SDL_Delay(10); // real work runs in real time
+                if (t <= 120.0f) return false;
+                fail(line, "env " + name + ": not set, background work is still running after 120 s");
+                return true;
+            }
+            for (const Uint64 from = SDL_GetTicks(); app_.thumbs_.runningThreads() > 0; SDL_Delay(2))
+                if (SDL_GetTicks() - from > 120000) {
+                    fail(line, "env " + name + ": not set, a thumbnail thread is still running after 120 s");
+                    return true;
+                }
             const std::string value = expandLibrary(text);
 #if defined(_WIN32)
             _putenv_s(name.c_str(), value.c_str());
 #else
             setenv(name.c_str(), value.c_str(), 1);
 #endif
+            return true;
         });
         break;
     }

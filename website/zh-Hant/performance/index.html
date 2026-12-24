@@ -171,16 +171,6 @@
     </details>
   </section>
 
-  <section class="card item" id="fused-batches">
-    <span class="badge progress">實驗性功能，預設關閉</span>
-    <h2>大筆觸合併套用，並設有時間上限</h2>
-    <p>當畫面跟不上快速筆畫時，等待處理的筆觸會合併於單次通道中一次套用，而非逐一執行。此選項位於「偏好設定 &gt; 效能」中的「快速大筆刷」（Fast Big Brushes）。</p>
-    <details><summary>運作方式</summary>
-      <p>超大筆觸會從覆蓋範圍內的頂點均勻取樣以決定作用平面，並將待處理筆觸融合為單次通道，使法線、拾取結構與傳往顯示卡的資料每幀僅更新一次，而非每筆觸更新一次。自 0.11.2 起，每個批次皆設有時間上限，避免單一幀等待過久。</p>
-      <p>由於在我們的量測中，這項功能在某些機器與場景上更快、在另一些則較慢，因此目前維持預設關閉。唯有先在低階分級中證明勝出，才會改為預設開啟。</p>
-    </details>
-  </section>
-
   <section class="card item" id="first-frame">
     <span class="badge progress">開發中</span>
     <h2>大型掃描檔開檔更快</h2>
