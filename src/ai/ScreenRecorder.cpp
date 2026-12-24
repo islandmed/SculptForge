@@ -121,6 +121,7 @@ bool ScreenRecorder::start(const VideoEncoderSpec& spec, Image logo, LogoCorner 
     spare_.clear();
     error_.clear();
     slots_ = tailHold_ = 0;
+    asked_ = -1;
     startState_ = 0;
     stopping_ = ok_ = false;
     failed_ = false;
@@ -135,7 +136,7 @@ bool ScreenRecorder::start(const VideoEncoderSpec& spec, Image logo, LogoCorner 
 }
 
 bool ScreenRecorder::wants(double seconds) const {
-    if (!running() || failed_ || slotAt(seconds) < slots_) return false;
+    if (const long slot = slotAt(seconds); !running() || failed_ || slot < slots_ || slot <= asked_) return false;
     std::lock_guard lock(mutex_);
     return jobs_.size() < kMaxQueued;
 }

@@ -112,6 +112,9 @@ TEST(record_the_video_lasts_as_long_as_the_recording_late_fram) {
     rec.push(frame(), 0.0);
     CHECK(!rec.wants(0.01)); // (the same thirtieth of a second)
     CHECK(rec.wants(0.5));
+    rec.asked(0.5);
+    CHECK(!rec.wants(0.51)); // (on its way from the GPU: not asked for twice)
+    CHECK(rec.wants(0.54));  // (the next thirtieth is, before the one on its way has arrived)
     rec.push(frame(), 0.5);
     CHECK(rec.framesQueued() == 16);
     CHECK(rec.stop(1.0, error));

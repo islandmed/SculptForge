@@ -60,8 +60,10 @@ public:
     // False with `error` when the encoder could not start (no ffmpeg, a folder that can't be written).
     bool start(const VideoEncoderSpec& spec, Image logo, LogoCorner corner, std::string& error);
     bool running() const { return thread_.joinable(); }
-    // True when the frame for `seconds` since the start has not been taken yet and there is room for it.
+    // True when the frame for `seconds` since the start has not been asked for or taken yet and there is room for it.
     bool wants(double seconds) const;
+    // That frame is on its way (a read-back reaches push() frames later): its place in the video is not asked for again.
+    void asked(double seconds) { asked_ = slotAt(seconds); }
     // A buffer of `bytes` for the next frame, one the encoder's thread has finished with when there is one.
     std::vector<uint8_t> buffer(size_t bytes);
     // The frame shown `seconds` after the start (only after wants()).
@@ -95,6 +97,7 @@ private:
     std::vector<std::vector<uint8_t>> spare_;
     std::string error_;
     long slots_ = 0, tailHold_ = 0;
+    long asked_ = -1; // the newest place asked for
     int startState_ = 0; // 0 starting, 1 started, -1 failed
     bool stopping_ = false, ok_ = false;
     std::atomic<bool> failed_{false};

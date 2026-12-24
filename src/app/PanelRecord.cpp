@@ -270,6 +270,7 @@ void grab(RecordUi& ui, Renderer& renderer, int x, int y, int w, int h, int fbH,
         int rx = x, ry = y;
         if (f.width != w || f.height != h) from = renderer.shrunkFramebuffer(from, x, y, w, h, f.width, f.height), rx = ry = 0;
         renderer.startReadback(from, rx, ry, f.width, f.height);
+        ui.recorder.asked(seconds);
         ui.pendingAt = seconds;
         const ImGuiIO& io = ImGui::GetIO();
         if (ImGui::IsMousePosValid(&io.MousePos)) {
