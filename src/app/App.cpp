@@ -6115,6 +6115,7 @@ void App::drawImageTo3D() {
                 aiSettings_.generatorService = serviceIds[i];
                 service = i;
                 changed = true;
+                generatorError_.clear(); // (the last service's "Add your ... key" is not this one's)
             }
         ImGui::EndCombo();
     }

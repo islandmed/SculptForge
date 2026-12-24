@@ -188,6 +188,7 @@ void App::drawRecommendedModels() {
         // One selectable covers the row; the label and the price sit on its first line, the note under them.
         if (ImGui::Selectable("##rec", current, 0, ImVec2(width, height))) {
             aiSettings_.generatorService = svc;
+            generatorError_.clear();
             if (svc == "fal") std::snprintf(falModel_, sizeof falModel_, "%s", m.model);
             else if (svc == "tripo") aiSettings_.tripoModel = m.model;
             else if (free) {
