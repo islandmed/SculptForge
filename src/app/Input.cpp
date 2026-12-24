@@ -968,7 +968,7 @@ bool App::maskBrushActive() const {
 }
 
 void App::toggleMaskBrush() {
-    const bool on = maskBrushActive();
+    const bool on = maskBrushActive() || strokeLatch() == StrokeLatch::Mask; // (the popup's Mask is the same switch)
     strokeLatch_.latch = StrokeLatch::None; // (M and the popup's Mask / Smooth / Select: one of them at a time)
     if (on) {
         maskBrush_.on = false;

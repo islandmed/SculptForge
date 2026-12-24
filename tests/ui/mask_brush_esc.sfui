@@ -69,11 +69,10 @@ key z
 expect_value stroke_latch == 2
 expect_value mask_brush == 0
 key m
-expect_value stroke_latch == 2
-expect_value mask_brush == 1
-key m
 expect_value stroke_latch == 0
 expect_value mask_brush == 0
+view_drag 0.4 0.4 0.6 0.6
+expect_value masked == 0
 
 # Picking a brush ends it.
 key m
