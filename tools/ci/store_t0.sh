@@ -13,6 +13,20 @@ mkdir -p "$out"; : > "$out/output.txt"
 start=$(date +%s); result=green; failed=""
 launcher=(); command -v ccache >/dev/null && launcher=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 gen=(); [ ! -f "$b/CMakeCache.txt" ] && gen=(-G Ninja)
+# A crash leaves its core; the job then says where it was (all threads), in store.json's run and output.txt.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  sudo sysctl -q -w kernel.core_pattern=/tmp/store-core.%p >/dev/null 2>&1 && ulimit -c unlimited
+fi
+backtraces() { # backtraces NAME: the cores of the pass just run, at most two
+  local c n=0
+  for c in /tmp/store-core.*; do
+    [ -f "$c" ] || continue
+    command -v gdb >/dev/null || sudo apt-get install -y -qq gdb >/dev/null 2>&1
+    n=$((n + 1))
+    [ $n -le 2 ] && { echo "== crash, $1: $c"; gdb -batch -ex bt -ex 'thread apply all bt 12' "$b/sculptforge" "$c" 2>&1 | tail -150; } >> "$out/output.txt"
+    rm -f "$c"
+  done
+}
 # The last two add member sign-in (only its one file compiles again) and run its flows alone: a code that says the app is
 # theirs opens the gate with the option on, never with it off. "members" is the members' APK: sign-in is its gate, no store.
 for pass in OFF:OFF ON:OFF ON:ON OFF:ON members; do
@@ -34,6 +48,7 @@ for pass in OFF:OFF ON:OFF ON:ON OFF:ON members; do
        ctest --test-dir "$b" -j 4 -R "$only" --no-tests=error --output-on-failure > "$out/ctest-$name.log" 2>&1; then
     result=red; failed+=" store_flows_$name"
     { echo "== store flows, $name: SCULPTFORGE_STORE_OWN=$own, MEMBER_SIGNIN=$signin"; tail -80 "$out/ctest-$name.log"; } >> "$out/output.txt"
+    backtraces "$name"
   fi
   grep -E 'tests passed|tests failed' "$out/ctest-$name.log" | sed "s/^/store flows, $name: /"
 done
