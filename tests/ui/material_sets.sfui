@@ -13,6 +13,7 @@ expect "##matset_clay"
 expect "##matset_linen"
 expect_value material_set_worn == 0
 wheel_item "##matset_leather" 0 -30 # (the grid sits under the light controls: bring every tile into view)
+hover "Apply to Part##matset.apply" # (off the tiles: a tile's tooltip would cover its neighbours)
 wait_idle 20
 shot material-library-grid
 
