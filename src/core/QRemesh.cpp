@@ -11,6 +11,7 @@
 #include "core/CloseHoles.h"
 #include "core/FaceGroups.h"
 #include "core/MeshBoolean.h"
+#include "core/MemoryGuard.h"
 #include "core/MeshCheck.h"
 #include "core/Parallel.h"
 #include "core/QRemeshInternal.h"
@@ -29,6 +30,12 @@
 #include <unordered_map>
 
 namespace sf {
+
+size_t qr::refineLimit(size_t availableBytes) {
+    constexpr size_t kBytesPerTriangle = 300; // (240 measured: graph, hierarchy and fields)
+    if (availableBytes == 0) return 16'000'000;
+    return std::clamp<size_t>(availableBytes / kBytesPerTriangle, 4'000'000, 16'000'000);
+}
 
 namespace {
 
@@ -1569,9 +1576,7 @@ bool remeshPiece(WorkMesh work, int axis, double wantQuads, const QRemeshOptions
 
     std::vector<std::pair<vec3, vec3>> boundarySegs, borderSegs, guideSegs;
     std::vector<uint8_t> boundaryIsCut;
-    // The limit is memory's, not the lattice's: a pass that would cross it is left out whole, and a graph left about half as fine
-    // as asked tears the extraction (at 4 million: a 2.2M-triangle head with Symmetry from about 1.4M quads, holes all over it).
-    work = refineLongEdges(std::move(work), 1.5f * wantEdge, std::max<size_t>(16'000'000, work.T.size()));
+    work = refineLongEdges(std::move(work), 1.5f * wantEdge, std::max(qr::refineLimit(availableMemoryBytes()), work.T.size()));
     std::vector<Level> levels;
     std::vector<ClosedGuide> closedGuides;
     const float sharpCos = opt.detectEdges ? std::cos(glm::radians(50.0f)) : 2.0f;

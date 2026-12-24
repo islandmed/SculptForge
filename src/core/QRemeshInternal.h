@@ -118,4 +118,9 @@ inline constexpr size_t kMaxBitePoints = 512;
 size_t closeSymmetryBites(std::vector<glm::vec3>& P, std::vector<glm::uvec4>& quads, const std::vector<glm::uvec3>& tris, int axis,
                           float onPlaneWithin, const SegmentBVH* modelOpen, float openReach);
 
+// Legacy method: the most triangles a piece's graph is refined to, from the memory free now (0: unknown). A pass that would
+// cross it is left out whole, and a graph left about half as fine as asked tears the extraction, so it is high (a 2.2M-triangle
+// head with Symmetry at 2M quads needs 13.8M and about 3.3 GB); with little free it stays at 4M, where such a Target is refused.
+size_t refineLimit(size_t availableBytes);
+
 } // namespace sf::qr
