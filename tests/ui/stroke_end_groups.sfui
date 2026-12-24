@@ -1,0 +1,33 @@
+# The frame a stroke ends in does not read every triangle's face group again for the Parts panel's Split groups: a stroke writes none.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+key f
+# (a new sphere has no groups to read: two of them first)
+run mask_rect x0=-0.3 y0=-0.3 x1=0.3 y1=0.3
+run facegroup_from_mask
+run mask_clear
+wait_idle 60
+expect "Parts/Split groups"
+click "Standard##brush.standard"
+brush_size 80
+stroke 0.40 0.45 0.60 0.55 0.8
+wait_value stroke_draining == 0 120
+wait_idle 60
+remember groups_scanned groups
+expect_value groups_scanned > 0
+snapshot
+stroke 0.40 0.45 0.60 0.55 0.8
+wait_value stroke_draining == 0 120
+wait_idle 60
+wait 0.5
+expect_value moved_max > 0
+expect_value groups_scanned == $groups
+
+# A command that writes groups is read again.
+run mask_rect x0=-0.1 y0=-0.1 x1=0.1 y1=0.1
+run facegroup_from_mask
+wait_idle 60
+wait 0.5
+expect_value groups_scanned > $groups

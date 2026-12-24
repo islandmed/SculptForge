@@ -657,7 +657,12 @@ void App::finishStrokeNow() {
                              : std::to_string(fixed) + " editable strokes under this one are now fixed in place";
     strokeEndedForRemesh(r); // Tool > Remesh > Remesh after each stroke (#121): stretched enough to remesh?
     if (!r.empty()) {
+        // A stroke that wrote no face group leaves the answer to 'more than one group?' as it was, so the frame it ends in does not read
+        // every triangle's group again (PanelParts.cpp keys it on the undo step: 28M entries on a 28M-triangle Part of one group).
+        // (Not a stroke that edited triangles: it can take a group's last one away and end on the same count.)
+        const bool groupsKept = r.facegroups.empty() && !r.topology && splitGroupsKey_ == splitGroupsKeyNow();
         doc_.undo.push(std::move(r));
+        if (groupsKept) splitGroupsKey_ = splitGroupsKeyNow();
         doc_.modified = true;
         updateTitle();
     }

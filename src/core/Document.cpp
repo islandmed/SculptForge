@@ -653,8 +653,7 @@ void Document::shownSphere(int only, glm::vec3& centre, float& radius, const std
 std::string Document::buriedPartNote(uint32_t* otherId) const {
     if (!activePartInfo().visible) return {};
     const size_t mine = std::max<size_t>(mesh.triangleCount(), 1);
-    const AABB a = partBounds(activePart);
-    if (!a.valid()) return {};
+    AABB a; // (worked out only once there is a Part that much denser: the pen's touch on a dense Part walks no vertex for this)
     auto count = [](size_t n) {
         return n >= 1'000'000 ? std::to_string(n / 100'000 / 10) + "." + std::to_string(n / 100'000 % 10) + "M"
                               : std::to_string(n / 1000) + "k";
@@ -663,6 +662,8 @@ std::string Document::buriedPartNote(uint32_t* otherId) const {
         if (i == activePart || !parts[size_t(i)].visible) continue;
         const size_t theirs = partMesh(i).triangleCount();
         if (theirs < mine * 20) continue;
+        if (!a.valid()) a = partBounds(activePart);
+        if (!a.valid()) return {};
         const AABB b = partBounds(i);
         if (!b.valid()) continue;
         const glm::vec3 slack = glm::vec3(0.05f * glm::length(b.extent()));

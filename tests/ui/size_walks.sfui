@@ -31,8 +31,12 @@ wait_idle 30
 wait 0.3
 expect_value size_walks == $w1+2
 
-# A second Part: the scene is its own box then, two walks for one change.
+# A second Part: the scene is its own box then, measured only once File > Export size asks for it, and only once.
 run part_append type=sphere
 wait_idle 30
+wait 0.3
+expect_value size_walks == $w1+3
+click "File##palette.file"
+expect_text Export size
 wait 0.3
 expect_value size_walks == $w1+4
