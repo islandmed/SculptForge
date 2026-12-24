@@ -14,6 +14,7 @@
 //     vertex is by then (so it lands where the dab-by-dab stroke puts it, give or take the sampled plane), and
 //     its normal goes along (the adaptive normals, Sculpt.cpp);
 //  4. the undo entries, the BVH, the GPU's dirty marks and the exact normals' catch-up list, once.
+#include "core/AtomicRef.h"
 #include "core/Sculpt.h"
 #include "core/BrushAlpha.h"
 #include "core/SculptKernel.h"
@@ -26,6 +27,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <memory>
 
 namespace sf {
 
@@ -54,6 +56,64 @@ void Sculptor::endBatch(Mesh& mesh, BVH& bvh) {
     batching_ = false;
 }
 
+uint32_t connectedShells(const Mesh& mesh, std::vector<uint32_t>& id) {
+    // Union-find over the triangles' corners, every core at once: a root is only ever hung under a smaller one (compare and swap), so
+    // whatever the order, each piece ends under its smallest vertex, and the numbers don't depend on the threads.
+    const size_t nv = mesh.vertexCount();
+    constexpr size_t kBlock = 1 << 16;
+    constexpr auto relaxed = std::memory_order_relaxed;
+    const auto parent = std::make_unique_for_overwrite<uint32_t[]>(nv); // (each block first touched by the thread that fills it)
+    const auto used = std::make_unique_for_overwrite<uint8_t[]>(nv);
+    poolFor(nv, [&](size_t b, size_t e) {
+        for (size_t v = b; v < e; ++v) parent[v] = uint32_t(v), used[v] = 0;
+    }, kBlock);
+    const auto up = [&](uint32_t v) { return AtomicRef<uint32_t>(parent[v]).load(relaxed); };
+    const auto find = [&](uint32_t v) {
+        for (uint32_t p = up(v); p != v; p = up(v)) {
+            const uint32_t over = up(p);
+            if (over != p) AtomicRef<uint32_t>(parent[v]).compare_exchange_weak(p, over, relaxed); // (a shorter way for the next one)
+            v = over;
+        }
+        return v;
+    };
+    const auto join = [&](uint32_t a, uint32_t b) {
+        while (up(a) != up(b)) { // (most corners hang under one vertex already: no walk up)
+            a = find(a), b = find(b);
+            if (a == b) return;
+            if (a < b) std::swap(a, b);
+            uint32_t root = a;
+            if (AtomicRef<uint32_t>(parent[a]).compare_exchange_weak(root, b, relaxed)) return;
+        }
+    };
+    poolFor(mesh.triangles.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const glm::uvec3& t = mesh.triangles[i];
+            for (int k = 0; k < 3; ++k) {
+                const AtomicRef<uint8_t> u(used[t[k]]);
+                if (!u.load(relaxed)) u.store(1, relaxed);
+            }
+            join(t.x, t.y);
+            join(t.y, t.z);
+        }
+    }, kBlock);
+    // The pieces numbered by their first vertex (= their root): the roots of each block, in order, then everyone by its root's number.
+    std::vector<std::vector<uint32_t>> roots((nv + kBlock - 1) / kBlock);
+    poolFor(nv, [&](size_t b, size_t e) {
+        for (size_t v = b; v < e; ++v)
+            if (used[v] && up(uint32_t(v)) == uint32_t(v)) roots[b / kBlock].push_back(uint32_t(v));
+    }, kBlock);
+    id.resize(nv);
+    uint32_t count = 0;
+    for (const std::vector<uint32_t>& block : roots)
+        for (const uint32_t v : block) id[v] = count++;
+    poolFor(nv, [&](size_t b, size_t e) {
+        for (size_t v = b; v < e; ++v)
+            if (!used[v]) id[v] = ~0u;
+            else if (const uint32_t root = find(uint32_t(v)); root != uint32_t(v)) id[v] = id[root];
+    }, kBlock);
+    return count;
+}
+
 const Sculptor::ShellMap& Sculptor::shellsOf(const Mesh& mesh) {
     ShellMap& m = shells_;
     const size_t nv = mesh.vertexCount(), nt = mesh.triangles.size();
@@ -64,29 +124,7 @@ const Sculptor::ShellMap& Sculptor::shellsOf(const Mesh& mesh) {
         m.id.size() == nv)
         return m;
     m.positions = mesh.positions.data(), m.triangles = mesh.triangles.data(), m.vertices = nv, m.triangleCount = nt, m.sig = sig;
-    // Union-find over the triangles' corners (a pass of 3 finds a triangle: a second for 28M).
-    std::vector<uint32_t> parent(nv);
-    for (size_t v = 0; v < nv; ++v) parent[v] = uint32_t(v);
-    std::vector<uint8_t> used(nv, 0);
-    const auto find = [&](uint32_t v) {
-        while (parent[v] != v) v = parent[v] = parent[parent[v]];
-        return v;
-    };
-    for (const glm::uvec3& t : mesh.triangles) {
-        used[t.x] = used[t.y] = used[t.z] = 1;
-        const uint32_t a = find(t.x), b = find(t.y), c = find(t.z);
-        parent[b] = a;
-        parent[find(c)] = find(a);
-    }
-    m.id.assign(nv, ~0u);
-    std::vector<uint32_t> label(nv, ~0u);
-    m.count = 0;
-    for (size_t v = 0; v < nv; ++v) {
-        if (!used[v]) continue;
-        uint32_t& l = label[find(uint32_t(v))];
-        if (l == ~0u) l = m.count++;
-        m.id[v] = l;
-    }
+    m.count = connectedShells(mesh, m.id);
     return m;
 }
 

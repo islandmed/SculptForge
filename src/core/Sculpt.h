@@ -250,6 +250,8 @@ bool dabKeepsVisibleOnly(const DabParams& p);
 // keepVisibleSurface's test for one vertex `v` (unit `toward` = from it to the camera): false when it faces well away or a
 // triangle covers it. `radius` sets the hair it lifts the ray by. Mesh normals must be current. Also the Mask shapes' (core/Masking.h).
 bool visibleAlong(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3& toward, float radius);
+// The mesh's connected pieces: `id` gets each vertex's, numbered from 0 by their first vertex (~0u: no triangle uses it). Returns how many.
+uint32_t connectedShells(const Mesh& mesh, std::vector<uint32_t>& id);
 // Covered front (Sculpt.cpp dropCoveredFront; `shell`: each vertex's shell, Sculptor::shellsOf, when the mesh has several: then a covered
 // vertex is dropped when the triangle in its way is of another shell, whatever the region's size; none: the region's pieces answer): drops from `verts` every vertex that faces the camera but lies under ANOTHER shell of the
 // model (the inside of one sphere under the sphere crossing it), found by a ray towards the camera and the region's own pieces (a fold of
