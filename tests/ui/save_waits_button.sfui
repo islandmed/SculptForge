@@ -1,0 +1,96 @@
+# cold
+# The Tool panel's Save button.
+# 1, 2, 3 and 5 strokes in quick succession, the save at once: the file, opened again, is the window's model, vertex for vertex. (App::settleStrokes;
+# 0.13.6 to 0.16.23 left the stroke drawn last out of the file. SF_DAB_DELAY_MS slows the stroke thread, set in CMakeLists.txt with
+# SF_BACKGROUND_DABS.) The mark says "unsaved" until the file has the strokes: it said "saved" while they were still being placed.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+expect_value background_dabs == 1
+camera 0 0
+key f
+wait_idle 30
+brush_size 40
+run save_project path=waits.sfproj
+expect_value unsaved == 0
+
+# 1
+snapshot
+stroke 0.25 0.30 0.35 0.45 0.4 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+expect_value unsaved == 1
+click "Save##file.save"
+wait_value strokes_waiting == 0 30
+wait_idle 30
+expect_value unsaved == 0
+expect_value moved > 100
+snapshot
+run open_project path=waits.sfproj
+wait_idle 30
+expect_value moved == 0
+run save_project path=waits.sfproj
+expect_value unsaved == 0
+
+# 2
+snapshot
+stroke 0.25 0.30 0.35 0.45 0.4 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+expect_value unsaved == 1
+stroke 0.60 0.55 0.75 0.70 0.3
+click "Save##file.save"
+wait_value strokes_waiting == 0 30
+wait_idle 30
+expect_value unsaved == 0
+expect_value moved > 100
+snapshot
+run open_project path=waits.sfproj
+wait_idle 30
+expect_value moved == 0
+run save_project path=waits.sfproj
+expect_value unsaved == 0
+
+# 3
+snapshot
+stroke 0.25 0.30 0.35 0.45 0.4 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+expect_value unsaved == 1
+stroke 0.60 0.55 0.75 0.70 0.3
+stroke 0.35 0.60 0.45 0.70 0.3
+click "Save##file.save"
+wait_value strokes_waiting == 0 30
+wait_idle 30
+expect_value unsaved == 0
+expect_value moved > 100
+snapshot
+run open_project path=waits.sfproj
+wait_idle 30
+expect_value moved == 0
+run save_project path=waits.sfproj
+expect_value unsaved == 0
+
+# 5
+snapshot
+stroke 0.25 0.30 0.35 0.45 0.4 hold
+wait 0.1
+release
+expect_value stroke_draining == 1
+expect_value unsaved == 1
+stroke 0.60 0.55 0.75 0.70 0.3
+stroke 0.35 0.60 0.45 0.70 0.3
+stroke 0.60 0.30 0.70 0.40 0.3
+stroke 0.45 0.45 0.55 0.55 0.3
+click "Save##file.save"
+wait_value strokes_waiting == 0 30
+wait_idle 30
+expect_value unsaved == 0
+expect_value moved > 100
+snapshot
+run open_project path=waits.sfproj
+wait_idle 30
+expect_value moved == 0

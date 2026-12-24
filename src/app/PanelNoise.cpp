@@ -11,13 +11,17 @@
 #include "app/I18n.h"
 #include "app/Palettes.h"
 #include "app/Ui.h"
+#include "core/AlphaCatalog.h"
 #include "core/BrushAlpha.h"
 #include "core/Json.h"
 #include "core/Micro.h"
 #include "core/Utf8Path.h"
 
+#include <IconsLucide.h>
+
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -65,6 +69,11 @@ std::string presetFileName(const std::string& typed) {
     return out;
 }
 
+std::string lowerAscii(std::string s) {
+    for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
 } // namespace
 
 std::string App::noisePresetFolder() const { return library_.user.empty() ? std::string() : library_.user + "/Noise"; }
@@ -109,11 +118,17 @@ void App::updateNoisePreview() {
         nz.vertices = m.vertexCount();
         nz.fresh = true;
     }
-    if (!nz.fresh && nz.shownSettings == nz.target) return;
+    // A catalogue alpha picked a moment ago shows as its tile; the full one, made in the background, redraws the preview.
+    bool arrived = false;
+    if (nz.alpha && nz.alpha->pending) {
+        BrushAlpha full = *nz.alpha;
+        if (BrushAlpha::finishCreature(full, false)) nz.alpha = std::make_shared<const BrushAlpha>(std::move(full)), arrived = true;
+    }
+    if (!nz.fresh && !arrived && nz.shownSettings == nz.target) return;
     const auto t0 = std::chrono::steady_clock::now();
     std::shared_ptr<const BrushAlpha> alpha;
     if (nz.target.type == NoiseType::Alpha && nz.shownSettings.alpha == nz.target.alpha && !nz.fresh) alpha = nz.alpha;
-    const NoiseField f(nz.target, m.bounds(), alpha);
+    const NoiseField f(nz.target, m.bounds(), alpha, false);
     if (!f.ok()) {
         nz.note = f.error;
         nz.shownSettings = nz.target;
@@ -225,7 +240,7 @@ void App::drawNoiseWindow() {
     if (st.type == NoiseType::Alpha) {
         ImGui::SetNextItemWidth(-1);
         const std::string shownAlpha = st.alpha.find_first_of("/\\.") != std::string::npos ? stemUtf8(st.alpha) : st.alpha;
-        if (ImGui::BeginCombo("##noise_alpha", shownAlpha.c_str())) {
+        if (ImGui::BeginCombo("##noise_alpha", shownAlpha.c_str(), ImGuiComboFlags_HeightLarge)) {
             const BrushAlpha& brush = doc_.brushAlpha;
             const std::string brushAlpha = brush.path.empty() ? brush.name : brush.path;
             // (Round has no pattern: nothing to tile)
@@ -233,10 +248,41 @@ void App::drawNoiseWindow() {
                                   brush.empty() ? ImGuiSelectableFlags_Disabled : 0))
                 st.alpha = brushAlpha, changed = true;
             ImGui::Separator();
+            static char filter[64] = "";
+            if (ImGui::IsWindowAppearing()) filter[0] = 0; // (each opening starts with the whole list)
+            // Typing goes to the search, not to the shortcuts (not on touch: it would raise the screen keyboard).
+            if (ImGui::IsWindowAppearing() && !touchLayout()) ImGui::SetKeyboardFocusHere();
+            ImGui::SetNextItemWidth(-1);
+            ImGui::InputTextWithHint("##noise_alpha_filter", tr(ICON_LC_SEARCH "  Filter alphas"), filter, sizeof filter);
+            // One Esc still closes the list: the focused search box would otherwise take the first one for itself.
+            if (ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
+            const std::string f = lowerAscii(filter);
+            const auto item = [&](const char* name) {
+                if (ImGui::Selectable((std::string(name) + "##noise_alpha_" + name).c_str(), st.alpha == name))
+                    st.alpha = name, changed = true;
+            };
+            const auto heading = [](const char* text) {
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::SeparatorText(text);
+                ImGui::PopStyleColor();
+            };
+            // The ones that repeat on every side first, by family (names only: nothing is drawn until one is picked).
+            static const std::vector<const CatalogAlpha*> seamless = noiseSeamlessAlphas();
+            const char* family = "";
+            for (const CatalogAlpha* c : seamless) {
+                if (!f.empty() && lowerAscii(c->name).find(f) == std::string::npos && lowerAscii(c->family).find(f) == std::string::npos &&
+                    lowerAscii(tr(c->family)).find(f) == std::string::npos)
+                    continue;
+                if (std::strcmp(family, c->family) != 0) heading(tr(family = c->family));
+                item(c->name);
+            }
+            // The patterns made as single stamps: their faded edges draw a grid when tiled.
+            bool headed = false;
             for (const BrushAlpha& a : BrushAlpha::builtins()) {
                 if (a.empty() || !BrushAlpha::builtinGroup(a.name).empty()) continue; // (patterns only; Creature Skin is huge)
-                if (ImGui::Selectable((a.name + "##noise_alpha_" + a.name).c_str(), st.alpha == a.name))
-                    st.alpha = a.name, changed = true;
+                if (!f.empty() && lowerAscii(a.name).find(f) == std::string::npos) continue;
+                if (!headed) heading(tr("Stamps (edges show when tiled)")), headed = true;
+                item(a.name.c_str());
             }
             ImGui::EndCombo();
         }
