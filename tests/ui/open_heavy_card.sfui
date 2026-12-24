@@ -10,4 +10,15 @@ shot opening
 wait_value heavy_open == 0 20
 wait_idle 30
 expect_status Opened crate.obj
+# the card was on the window, frame after frame, before the load began (40 here: CMakeLists.txt)
+expect_value heavy_open_presented == 40
 shot opened
+# and as the app does it, with nothing held: two presented frames, then the load
+env SF_HEAVY_OPEN_FRAMES 0
+env SF_HEAVY_OPEN_FRAMES 2
+run new_plane
+drop data/artcraft/models/crate.obj
+wait_value heavy_open == 0 20
+wait_idle 30
+expect_status Opened crate.obj
+expect_value heavy_open_presented == 2

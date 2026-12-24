@@ -1182,7 +1182,7 @@ void App::drawProjectPopups() {
         else {
             ImGui::Text(tr("Opening %s"), heavyOpenName_.c_str());
             ImGui::TextDisabled("%s", tr("This can take a minute. If your system says the app is not responding, choose Wait."));
-            ++heavyOpenFrames_;
+            if (!ImGui::IsWindowAppearing()) heavyOpenDrawn_ = true; // (its first frame is not shown: an auto-sized window)
         }
         ImGui::EndPopup();
     }

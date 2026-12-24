@@ -415,7 +415,10 @@ private:
     void openPathShown(const std::string& path);
     std::string heavyOpen_;       // the model waiting for its card to be on screen; empty: none
     std::string heavyOpenName_;   // what the card calls it: file name and size
-    int heavyOpenFrames_ = 0;     // frames drawn with the card; the load starts after a few
+    int heavyOpenFrames_ = 0;     // frames presented (swapped to the window) with the card visible; the load waits for two
+    bool heavyOpenDrawn_ = false; // the card is visible in the frame being drawn
+    uint64_t heavyOpenSince_ = 0; // SDL_GetTicks when asked for: a window that draws nothing (minimized) loads anyway
+    int heavyOpenPresented_ = 0;  // heavyOpenFrames_ as the last such load began (UI tests)
     void drawRecipeEditor(BrushRecipe& recipe);
     void drawAiSettings();
     bool beginPanel(const char* name, bool* open, float width); // ImGui::Begin for auto-sized side panels

@@ -1740,9 +1740,11 @@ int App::run() {
         lastTicks = now;
         if (!solverBusy()) { // (the solver thread owns the document's mesh until the stroke's end)
             processPendingFiles();
-            if (!heavyOpen_.empty()) { // its card has been on screen for a frame or two (drawProjectPopups): now the load
-                static const char* const hold = std::getenv("SF_HEAVY_OPEN_FRAMES"); // (tests: the card stays long enough to be looked at)
-                if (heavyOpenFrames_ >= (hold ? std::atoi(hold) : 3)) {
+            if (!heavyOpen_.empty()) { // its card is on screen (two presented frames: drawProjectPopups and the swap below): load
+                const char* hold = std::getenv("SF_HEAVY_OPEN_FRAMES"); // (tests: the card stays long enough to be looked at)
+                if (heavyOpenFrames_ >= (hold && *hold ? std::atoi(hold) : 2) || SDL_GetTicks() - heavyOpenSince_ > 5000) {
+                    heavyOpenPresented_ = heavyOpenFrames_;
+                    gl::Finish(); // (the card's frame is drawn, not only queued, before the thread stops answering)
                     const std::string path = std::exchange(heavyOpen_, {});
                     openPath(path);
                 }
@@ -1941,6 +1943,7 @@ int App::run() {
                                                                            SDL_PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER, 0)));
 #endif
         SDL_GL_SwapWindow(window_);
+        if (std::exchange(heavyOpenDrawn_, false)) ++heavyOpenFrames_;
         presentPacing();
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -4588,6 +4591,8 @@ void App::openPathShown(const std::string& path) {
     const std::u8string file = std::filesystem::path(std::u8string(path.begin(), path.end())).filename().u8string();
     heavyOpenName_ = std::string(file.begin(), file.end()) + size;
     heavyOpenFrames_ = 0;
+    heavyOpenDrawn_ = false;
+    heavyOpenSince_ = SDL_GetTicks();
     redrawIn(0.0);
 }
 
