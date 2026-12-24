@@ -118,7 +118,8 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   side by side, then `verdict` (`tools/ci/verdict.py` merges them into the artifact `t0-result`, the same `result.json` and
   `summary.md` as before, plus `tests_run`, `shards` and `times.tsv`). A run with few tests plans one test job. A test job that
   dies leaves no verdict (t0-ci.sh reruns the failed jobs once). Each job has its own `timeout-minutes`.
-  Refresh the costs after a full run: `python3 tools/ci/shard.py costs ~/Work/.sf/t0-ci/<wt>/times.tsv > /tmp/c && mv /tmp/c tools/ci/test_costs.json`
+  The unit groups run only the changed areas' cases, so they are costed by those areas (the file's `area:` entries).
+  Refresh the costs, only from runs of every test: `python3 tools/ci/shard.py costs ~/Work/.sf/t0-ci/<wt>/times.tsv > /tmp/c && mv /tmp/c tools/ci/test_costs.json`
   (t0-ci.sh keeps `times.tsv` in the results folder).
 - **Cache**: every push to main builds once and saves `ccache-t0-linux.<commit>` (main's own CI mostly reuses
   staging's run and builds nothing, and a `t0/` ref can only read its own and main's caches). A `t0/release/**` run (a release
@@ -195,7 +196,9 @@ When the question is "does this test (or these few) pass on Linux", not "is my b
   means "use the plain T0" (refused), and the regexes reach ctest as program arguments, never through a shell.
 - **Never a READY verdict:** tier `filter` in `results.tsv` and `result.json`; `ready.sh`, `mergeq`, the land check, the train tick and
   `t0_reuse.py` ignore it. Use the plain T0 for READY.
-- Use the PC (`pc.sh`) for what a GitHub runner cannot do: Windows-native, bench, shots, GPU, the floor.
+- **Pictures:** `SF_T0_SHOTS=1` with the filter brings the tests' pictures back (committed work only, at most 300 MB a test job). A UI test
+  registered without `--size` also runs at 1440x900 and 2880x1800 there, so its pictures need no CMake entry. The runner draws in software: right for panels and layout, not for judging GPU shading.
+- Use the PC (`pc.sh`) for what a GitHub runner cannot do: Windows-native, bench, GPU, the floor.
 
 ### READY by reuse: a docs or guide commit on top of a green T0 (cto 12-20)
 
@@ -538,8 +541,10 @@ suite (no engine code); the stage prints that. By hand: `SF_PC_HOST=sfwin SF_NO_
 - **The Mac** (tools/release/mac_timing.sh) is there for a slowdown that shows on macOS alone. It runs beside the PC's part of the stage, in
   a checkout of its own. Red stops the stage. Asleep, busy or not through when the PC is does not, but the stage says NOT RUN for it,
   once more at its end, never green. Two stages in a row without a run wake the release owner.
-- It is registered only on those machines, so a hosted runner never runs or judges it.
-- A new strict speed check: add its test's name to `TESTS` there.
+- It is registered only on those machines, so a hosted runner never runs or judges it. The same tests also run in the hosted package and
+  nightly builds, where `SF_TIMING_STRICT=0` (set by their test steps, nowhere else: `check_workflows.py`) makes them print only: the
+  numbers go to the job's summary, with "OVER ITS LIMIT" when they are. A slowdown that shows on Windows alone is seen there and judged by nobody: read it.
+- A new strict speed check: `CHECK(timingOk(ms < limit, numbers))` (tests/TestHarness.h), and add its test's name to `TESTS` there.
 
 ## Speculative CI
 

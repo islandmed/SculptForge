@@ -41,6 +41,15 @@ public class SculptForgeActivity extends SDLActivity {
         });
     }
 
+    // Closed from inside the app: main() has returned and saved everything. SDL leaves the process alive and ends the next start in it
+    // with System.exit(0), whose cleanup can hang under our worker threads (a black window). So the process goes with the activity.
+    // (Closed by Android while main() runs: App::endBySystem saves and ends the process itself.)
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (mSDLMainFinished) android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
     // The update check's one request (src/app/AndroidHttp.cpp calls it): an https GET of the website's latest.json
     // or its GitHub copy, nothing else. No redirects, no cookies, no query, the same fixed user agent as the desktop
     // app (Android's own would name the phone). The system's TLS and certificate store check the server. Returns

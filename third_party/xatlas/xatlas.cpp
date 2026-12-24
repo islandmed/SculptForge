@@ -3171,6 +3171,9 @@ struct Task
 };
 
 #if XA_MULTITHREADED
+// SculptForge (tests only): run by a worker that has found nothing to do and is about to sleep.
+static std::atomic<void (*)()> s_beforeSleepHook{ nullptr };
+
 class TaskScheduler
 {
 public:
@@ -3202,7 +3205,12 @@ public:
 		for (uint32_t i = 0; i < m_workers.size(); i++) {
 			Worker &worker = m_workers[i];
 			XA_DEBUG_ASSERT(worker.thread);
-			worker.wakeup = true;
+			{
+				// SculptForge: under the worker's mutex, or a worker about to sleep misses it and join() never returns.
+				// Only here: a worker holds its mutex while running tasks, and tasks call run().
+				std::lock_guard<std::mutex> lock(worker.mutex);
+				worker.wakeup = true;
+			}
 			worker.cv.notify_one();
 			if (worker.thread->joinable())
 				worker.thread->join();
@@ -3320,7 +3328,13 @@ private:
 		s_tickState = &scheduler->tickState; // SculptForge
 		std::unique_lock<std::mutex> lock(worker->mutex);
 		for (;;) {
-			worker->cv.wait(lock, [=]{ return worker->wakeup.load(); });
+			worker->cv.wait(lock, [=]{
+				if (worker->wakeup.load())
+					return true;
+				if (void (*hook)() = s_beforeSleepHook.load()) // SculptForge: widens the gap a lost signal needs
+					hook();
+				return false;
+			});
 			worker->wakeup = false;
 			for (;;) {
 				if (scheduler->m_shutdown)
@@ -9993,6 +10007,15 @@ void Generate(Atlas *atlas, ChartOptions chartOptions, PackOptions packOptions)
 	if (ctx->taskScheduler->tickState.aborted)
 		return; // SculptForge: nothing to pack
 	PackCharts(atlas, packOptions);
+}
+
+void SetWorkerSleepHook(void (*hook)())
+{
+#if XA_MULTITHREADED
+	internal::s_beforeSleepHook = hook;
+#else
+	(void)hook;
+#endif
 }
 
 void SetTickFunc(Atlas *atlas, TickFunc tickFunc, void *tickUserData)

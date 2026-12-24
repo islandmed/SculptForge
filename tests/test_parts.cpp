@@ -12,6 +12,7 @@
 #include "core/LitSphere.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
+#include "core/UndoBatch.h"
 #include "core/QRemesh.h"
 #include "core/VertexPaint.h"
 #include "core/Parts.h"
@@ -1208,4 +1209,58 @@ TEST(part_merge_down_then_linked_duplicate_adds_nothing) {
     CHECK(std::abs((linkBox.max.x - linkBox.min.x) - (mergedBox.max.x - mergedBox.min.x)) < 1e-4f);
     CHECK(std::abs((linkBox.min.x - mergedBox.min.x) - 5.0f) < 1e-4f);
     CHECK(doc.partMesh(doc.activePart).triangleCount() == doc.partMesh(doc.activePart - 1).triangleCount());
+}
+
+// Redo lost the new Part when the step before it was on another Part: edit, make a Part, undo twice, redo twice.
+TEST(part_redo_after_an_edit_brings_the_made_part_back) {
+    struct Step {
+        const char* name;
+        Args args;
+    };
+    const Args red{{"color", std::string("#ff0000")}};
+    const std::string file = (std::filesystem::temp_directory_path() / "sf_redo_part_from_file.obj").string();
+    std::string err;
+    CHECK(saveObj(file, makeCube(2, 1.0f), err));
+    const Args stroke{{"points", std::string("0,0,1 0.3,0,1")}, {"brush", std::string("Standard")}, {"radius", 0.4}};
+    const std::vector<std::pair<const char*, std::vector<Step>>> ways = {
+        {"stroke, append", {{"stroke", stroke}, {"part_append", {}}}},
+        {"fill, Part from a file", {{"paint_fill", red}, {"part_append", {{"path", file}}}}},
+        {"fill, append", {{"paint_fill", red}, {"part_append", {{"type", std::string("cube")}}}}},
+        {"fill, duplicate", {{"paint_fill", red}, {"part_duplicate", {}}}},
+        {"fill, linked copy", {{"paint_fill", red}, {"part_duplicate_linked", {}}}},
+        {"fill, mirror copy", {{"paint_fill", red}, {"part_mirror_copy", {}}}},
+        {"fill, split masked", {{"paint_fill", red}, {"mask_by_facing", {{"x", 1.0}, {"y", 0.0}, {"z", 0.0}}}, {"part_split_masked", {}}}},
+        {"three deep", {{"paint_fill", red}, {"mask_all", {}}, {"mask_clear", {}}, {"part_append", {{"type", std::string("cube")}}}}},
+        {"two made Parts", {{"paint_fill", red}, {"part_append", {{"type", std::string("cube")}}}, {"part_append", {}}}},
+        {"edit between", {{"part_append", {{"type", std::string("cube")}}}, {"paint_fill", red}, {"part_duplicate", {}}}},
+    };
+    for (const auto& [name, steps] : ways) {
+        Document doc;
+        CommandRegistry reg;
+        doc.setMesh(makeCube(8, 2.0f), "A");
+        for (const Step& s : steps) {
+            const CommandResult r = reg.execute(doc, s.name, s.args);
+            if (!r.ok) std::printf("  %s: %s: %s\n", name, s.name, r.message.c_str());
+            CHECK(r.ok);
+        }
+        const uint64_t made = sceneHash(doc, HashScope::Everything);
+        const int parts = doc.partCount();
+        for (int round = 0; round < 2; ++round) { // (the same again: redo leaves a history that undoes)
+            for (size_t i = 0; i < steps.size(); ++i) CHECK(reg.execute(doc, "undo").ok);
+            CHECK(doc.partCount() == 1);
+            for (size_t i = 0; i < steps.size(); ++i) reg.execute(doc, "redo");
+            if (doc.partCount() != parts || sceneHash(doc, HashScope::Everything) != made)
+                std::printf("  %s (round %d): %d Parts after redo, %d before\n", name, round, doc.partCount(), parts);
+            CHECK(doc.partCount() == parts);
+            CHECK(sceneHash(doc, HashScope::Everything) == made);
+        }
+        // New work after the two undos drops the redo: the made Part must not come back over it.
+        CHECK(reg.execute(doc, "undo").ok);
+        CHECK(reg.execute(doc, "undo").ok);
+        const int before = doc.partCount();
+        CHECK(reg.execute(doc, "paint_fill", {{"color", std::string("#00ff00")}}).ok);
+        reg.execute(doc, "redo");
+        CHECK(doc.partCount() == before);
+    }
+    std::filesystem::remove(file);
 }
