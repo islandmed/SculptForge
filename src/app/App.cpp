@@ -1747,6 +1747,11 @@ int App::run() {
                     gl::Finish(); // (the card's frame is drawn, not only queued, before the thread stops answering)
                     const std::string path = std::exchange(heavyOpen_, {});
                     openPath(path);
+                    while (heavyOpen_.empty() && !openAfter_.empty()) { // (a large one among them gets its own card)
+                        const std::string next = openAfter_.front();
+                        openAfter_.erase(openAfter_.begin());
+                        openPathShown(next);
+                    }
                 }
                 redrawIn(0.0);
             }
@@ -4574,6 +4579,10 @@ void App::openPathShown(const std::string& path) {
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     static constexpr const char* kModels[] = {".obj", ".ply", ".stl", ".glb", ".gltf", ".fbx", ".usd", ".usda", ".usdz", ".sfproj", ".sculptforge"};
     const bool model = std::any_of(std::begin(kModels), std::end(kModels), [&](const char* e) { return ext == e; });
+    if (model && !heavyOpen_.empty()) { // one waits for its card: this one comes after it, however small
+        openAfter_.push_back(path);
+        return;
+    }
     // (150 MB of OBJ reads in a second or two; desktops offer to end a window after about five. SF_HEAVY_OPEN_MB: tests)
     const char* env = std::getenv("SF_HEAVY_OPEN_MB");
     const uintmax_t heavy = uintmax_t(env ? std::max(0, std::atoi(env)) : 150) * 1000000u;

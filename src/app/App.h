@@ -415,6 +415,7 @@ private:
     void openPathShown(const std::string& path);
     std::string heavyOpen_;       // the model waiting for its card to be on screen; empty: none
     std::string heavyOpenName_;   // what the card calls it: file name and size
+    std::vector<std::string> openAfter_; // models asked for while one waited: opened after it, in the order they came
     int heavyOpenFrames_ = 0;     // frames presented (swapped to the window) with the card visible; the load waits for two
     bool heavyOpenDrawn_ = false; // the card is visible in the frame being drawn
     uint64_t heavyOpenSince_ = 0; // SDL_GetTicks when asked for: a window that draws nothing (minimized) loads anyway

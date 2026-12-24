@@ -21,3 +21,26 @@ wait_value heavy_open == 0 20
 wait_idle 30
 expect_status Opened crate.obj
 expect_value heavy_open_presented == 2
+# two asked for at once: neither is lost, and a small one does not jump the large one before it (the last asked for is the one left open)
+env SF_HEAVY_OPEN_FRAMES 10
+run new_plane
+drop data/artcraft/models/crate.obj
+env SF_HEAVY_OPEN_MB 1000
+drop data/artcraft/models/lid_off.obj
+expect_value heavy_open == 1
+expect_text "Opening crate.obj ("
+wait_value heavy_open == 0 20
+wait_idle 30
+expect_status Opened lid_off.obj
+expect_value heavy_open_presented == 10
+# and two large ones: a card each, in order
+env SF_HEAVY_OPEN_MB 0
+run new_plane
+drop data/artcraft/models/crate.obj
+drop data/artcraft/models/lid_off.obj
+expect_text "Opening crate.obj ("
+wait_value heavy_open_waiting == 0 20
+expect_text "Opening lid_off.obj ("
+wait_value heavy_open == 0 20
+wait_idle 30
+expect_status Opened lid_off.obj
