@@ -249,7 +249,18 @@ PolySelHistory::Step PolySelHistory::here(const Document& doc) {
     return s;
 }
 
+// Made on an edit that is in the Part's history no more: undone, then another edit in its place.
+bool PolySelHistory::abandoned(const Document& doc, const Step& s) {
+    if (s.at == 0 || s.part != doc.activePartInfo().id) return false;
+    for (size_t i = 0; const UndoRecord* r = doc.undo.undoStep(i); ++i)
+        if (r->seq == s.at) return false;
+    for (size_t i = 0; const UndoRecord* r = doc.undo.redoStep(i); ++i)
+        if (r->seq == s.at) return false;
+    return true;
+}
+
 void PolySelHistory::record(const Document& doc, PolySelSnapshot before) {
+    std::erase_if(undo_, [&](const Step& step) { return abandoned(doc, step); });
     Step s = here(doc);
     s.after = polySelectionSnapshot(doc);
     if (sameSelection(before, s.after)) return;
@@ -268,8 +279,9 @@ void PolySelHistory::record(const Document& doc, PolySelSnapshot before) {
 
 bool PolySelHistory::canUndo(const Document& doc) const {
     const Step now = here(doc);
-    if (undo_.empty()) return false;
-    const Step& s = undo_.back();
+    const auto it = std::find_if(undo_.rbegin(), undo_.rend(), [&](const Step& step) { return !abandoned(doc, step); });
+    if (it == undo_.rend()) return false;
+    const Step& s = *it;
     return s.part == now.part && s.at == now.at && s.vertices == now.vertices && s.triangles == now.triangles;
 }
 
@@ -282,6 +294,7 @@ bool PolySelHistory::canRedo(const Document& doc) const {
 
 bool PolySelHistory::undo(Document& doc) {
     if (!canUndo(doc)) return false;
+    while (abandoned(doc, undo_.back())) undo_.pop_back();
     const Step now = here(doc);
     Step& s = undo_.back();
     s.redoTop = now.redoTop;

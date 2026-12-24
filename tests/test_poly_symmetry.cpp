@@ -7,6 +7,7 @@
 #include "TestHarness.h"
 
 #include "core/Document.h"
+#include "core/MeshTransform.h"
 #include "core/UndoBatch.h"
 #include "core/EdgeSelect.h"
 #include "core/PolyOps.h"
@@ -763,6 +764,23 @@ TEST(poly_symmetry_gizmo_points_stop_at_the_middle) {
     CHECK(crossed);
 }
 
+// The gizmo's flatten and inflate (applyDisplace) stop there too.
+TEST(poly_symmetry_gizmo_inflate_stops_at_the_middle) {
+    Mesh m = makeCube(4);
+    const Mesh before = m;
+    TransformSession s;
+    CHECK(s.begin(m, {}, Symmetry{true, false, false}, symmetryPivot(m), -1));
+    s.stopAtPlanes();
+    s.applyDisplace(m, [](const glm::vec3& p, const glm::vec3& n) { return p - n * 1.5f; });
+    size_t stopped = 0;
+    for (uint32_t v = 0; v < before.vertexCount(); ++v) {
+        const float x0 = before.positions[v].x, x1 = m.positions[v].x;
+        CHECK(x0 > 0.0f ? x1 >= 0.0f : x0 < 0.0f ? x1 <= 0.0f : x1 == 0.0f);
+        stopped += x0 != 0.0f && x1 == 0.0f;
+    }
+    CHECK(stopped > 0);
+}
+
 // Edge Extrude's live preview has lines to draw: the strip it would add.
 TEST(poly_preview_draws_an_edge_extrude) {
     Document doc;
@@ -827,4 +845,28 @@ TEST(poly_selection_history_steps_between_the_ops) {
     CHECK(!history.redo(doc));
     pick(6);
     CHECK(history.undo(doc) && faces() == second);
+}
+
+// A selection step made on an edit that was then replaced must not hide the older ones.
+TEST(poly_selection_history_forgets_a_replaced_edit) {
+    Document doc;
+    doc.setMesh(makeCube(4));
+    doc.polySelection.sync(doc.mesh);
+    doc.polySelection.setElement(doc.mesh, PolyElement::Faces);
+    PolySelHistory history;
+    auto pick = [&](uint32_t t) {
+        PolySelSnapshot before = polySelectionSnapshot(doc);
+        polySelectAll(doc.polySelection, doc.mesh, false);
+        doc.polySelection.setFace(doc.mesh, t, true);
+        history.record(doc, std::move(before));
+    };
+    CHECK(runPolyOp(doc, "flip", {}).ok);
+    pick(0);
+    CHECK(runPolyOp(doc, "flip", {}).ok);
+    pick(2);
+    CHECK(undoOnce(doc)); // not through the selection's steps
+    CHECK(runPolyOp(doc, "flip", {}).ok);
+    CHECK(!history.canUndo(doc)); // that flip is the newest
+    CHECK(undoOnce(doc));
+    CHECK(history.undo(doc) && polySelectionSnapshot(doc).faces.empty());
 }

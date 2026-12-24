@@ -453,6 +453,20 @@ void TransformSession::stopAtPlanes() {
     boundary_ = verts_;           // (a stopped vertex changes the shape: every moved normal is recomputed)
 }
 
+// `p`, moved from `from`, held on its own side of every plane (stopAtPlanes).
+glm::vec3 TransformSession::held(const glm::vec3& from, const glm::vec3& p, size_t i) const {
+    if (!stop_) return p;
+    const glm::mat3 toPlanes = glm::transpose(frame_);
+    const glm::vec3 start = toPlanes * (from - centre_);
+    glm::vec3 q = toPlanes * (p - centre_);
+    bool stopped = false;
+    for (int a = 0, c = codes_[side_[i]]; a < 3; ++a, c /= 3) {
+        if (!mirrorAxis_[a] || c % 3 == 2) continue; // (on the plane: it only moves along it)
+        if (c % 3 == 0 ? q[a] < 0.0f && start[a] > 0.0f : q[a] > 0.0f && start[a] < 0.0f) q[a] = 0.0f, stopped = true;
+    }
+    return stopped ? centre_ + frame_ * q : p;
+}
+
 void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
     if (!active_) return;
     // A plane through the pivot takes its reference side from the first transform that is not its own mirror image
@@ -505,19 +519,6 @@ void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
     }
     std::vector<glm::vec3>& target = layered_ ? mesh.base : mesh.positions;
     std::vector<glm::vec3>* layerDelta = layer_ >= 0 ? &mesh.layers[size_t(layer_)].delta : nullptr;
-    const glm::mat3 toPlanes = glm::transpose(frame_);
-    // `p`, moved from `from`, held on its own side of every plane.
-    auto held = [&](const glm::vec3& from, const glm::vec3& p, size_t i) {
-        if (!stop_) return p;
-        const glm::vec3 start = toPlanes * (from - centre_);
-        glm::vec3 q = toPlanes * (p - centre_);
-        bool stopped = false;
-        for (int a = 0, c = codes_[side_[i]]; a < 3; ++a, c /= 3) {
-            if (!mirrorAxis_[a] || c % 3 == 2) continue; // (on the plane: it only moves along it)
-            if (c % 3 == 0 ? q[a] < 0.0f && start[a] > 0.0f : q[a] > 0.0f && start[a] < 0.0f) q[a] = 0.0f, stopped = true;
-        }
-        return stopped ? centre_ + frame_ * q : p;
-    };
     parallelRange(verts_.size(), [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) {
             const Level& L = table_[side_[i] * stride + level_[i]];
@@ -567,7 +568,7 @@ void TransformSession::applyDisplace(Mesh& mesh, const std::function<glm::vec3(c
     parallelRange(verts_.size(), [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) {
             const float w = level_[i] == kLevels ? 1.0f : float(level_[i]) / float(kLevels);
-            const glm::vec3 p = base_[i] + w * (to(base_[i], normals_[i]) - base_[i]);
+            const glm::vec3 p = held(base_[i], base_[i] + w * (to(base_[i], normals_[i]) - base_[i]), i);
             const bool off = p != base_[i];
             if (!off && !displaced_[i]) continue;
             touched[i] = 1;

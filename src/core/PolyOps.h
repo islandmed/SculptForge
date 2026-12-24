@@ -159,6 +159,7 @@ private:
         PolySelSnapshot before, after;
     };
     static Step here(const Document& doc);
+    static bool abandoned(const Document& doc, const Step& s);
     std::vector<Step> undo_, redo_;
 };
 

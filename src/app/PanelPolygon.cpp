@@ -163,8 +163,11 @@ void App::polySelStep(const std::function<void()>& step) {
     PolySelSnapshot before;
     if (record) before = polySelectionSnapshot(doc_);
     ++polySelDepth_;
+    const struct Down { // (also when the step throws)
+        int& depth;
+        ~Down() { --depth; }
+    } down{polySelDepth_};
     step();
-    --polySelDepth_;
     if (record) polySelHistory_.record(doc_, std::move(before));
 }
 

@@ -181,6 +181,7 @@ private:
     bool turnedMirror_ = false;  // them not the world's (begin)
     Symmetry mirror_{false, false, false}; // as asked for in begin
     MeshTransform last_;                   // the last transform applied
+    glm::vec3 held(const glm::vec3& from, const glm::vec3& p, size_t i) const; // stopAtPlanes
 
 public:
     static constexpr int kLevels = 4096;
