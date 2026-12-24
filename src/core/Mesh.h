@@ -434,6 +434,9 @@ public:
     static constexpr uint32_t kDirtyBlockShift = 11, kDirtyBlock = 1u << kDirtyBlockShift; // 2048 vertices
     std::vector<uint8_t> dirtyBlocks;
     std::vector<uint64_t> dirtyBits;
+    // Every mark since the last clearDirty() came from a mask (markMaskDirty): no point or normal changed, so a renderer sends the
+    // mask and packs no vertex. Whoever sets the marks above by hand must take it back.
+    bool maskOnlyDirty = false;
     // Dynamic topology (core/Dyntopo.h): triangle slots whose corners changed (in place, added, removed or
     // renumbered, so possibly >= triangleCount()) since the last upload. A renderer can patch those instead of
     // a full upload; topologyDirty still means everything. Cleared by clearDirty().
@@ -449,6 +452,18 @@ public:
         if (b >= dirtyBlocks.size()) growDirtyBlocks(b + 1);
         dirtyBlocks[b] = 1;
         dirtyBits[v >> 6] |= uint64_t(1) << (v & 63);
+        maskOnlyDirty = false;
+    }
+    // Vertex v's mask changed, nothing else of it.
+    void markMaskDirty(uint32_t v) {
+        const bool only = maskOnlyDirty || dirtyBegin >= dirtyEnd;
+        markDirty(v);
+        maskOnlyDirty = only;
+    }
+    void markAllMaskDirty() {
+        const bool only = maskOnlyDirty || dirtyBegin >= dirtyEnd;
+        markAllDirty();
+        maskOnlyDirty = only && dirtyBegin < dirtyEnd;
     }
     void growDirtyBlocks(size_t blocks); // (out of line: rarely needed)
     // Marks the vertices [begin, end).

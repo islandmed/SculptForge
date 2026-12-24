@@ -590,6 +590,7 @@ void Mesh::growDirtyBlocks(size_t blocks) {
 
 void Mesh::markDirtyRange(uint32_t begin, uint32_t end) {
     if (begin >= end) return;
+    maskOnlyDirty = false;
     dirtyBegin = std::min(dirtyBegin, begin);
     dirtyEnd = std::max(dirtyEnd, end);
     const size_t last = (end - 1) >> kDirtyBlockShift;
@@ -619,6 +620,7 @@ void Mesh::clearDirty() {
     }
     dirtyBegin = std::numeric_limits<uint32_t>::max();
     dirtyEnd = 0;
+    maskOnlyDirty = false;
     topologyDirty = false;
     facesDirty = false;
     changedTriangles.clear();
@@ -726,6 +728,7 @@ void Mesh::finishNormals(float* curvature, bool computeNormals) {
         dirtyBlocks[(word * 64) >> kDirtyBlockShift] = 1;
     });
     if (scratchVerts_.empty()) return;
+    maskOnlyDirty = false;
     dirtyBegin = std::min(dirtyBegin, scratchVerts_.front());
     dirtyEnd = std::max(dirtyEnd, scratchVerts_.back() + 1);
     if (!computeNormals) return;
