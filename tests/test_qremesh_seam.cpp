@@ -3,7 +3,8 @@
 //
 // Quad Remesh at a high Target with Symmetry, at the size a member hit it (a 2.8M-triangle sculpt, 1.46M quads): the legacy
 // method's graph was cut off at 4 million triangles a half and came out full of holes, so both methods' results were torn.
-// Nightly: it needs the real size.
+// Nightly: it needs the real size. Named "quads", not "qremesh": the voxel and remesh nightly entry takes every case with
+// "remesh" in its name and has 900 s for all of them; these take minutes each and run with the whole nightly set only.
 #include "TestHarness.h"
 
 #include "core/Commands.h"
@@ -21,7 +22,7 @@
 using namespace sf;
 
 // The graph's limit follows the free memory: plenty gives the whole 16M, little or unknown keeps the old 4M.
-TEST(qremesh_refine_limit_follows_the_free_memory) {
+TEST(quads_refine_limit_follows_the_free_memory) {
     const size_t gb = 1'000'000'000;
     CHECK(qr::refineLimit(0) == 4'000'000);
     CHECK(qr::refineLimit(32 * gb) == 16'000'000);
@@ -29,7 +30,7 @@ TEST(qremesh_refine_limit_follows_the_free_memory) {
     CHECK(qr::refineLimit(gb / 2) == 4'000'000);
 }
 
-TEST(nightly_qremesh_invariant_a_high_target_with_symmetry_is_whole_and_mirrored) {
+TEST(nightly_quads_invariant_a_high_target_with_symmetry_is_whole_and_mirrored) {
     Document d;
     CommandRegistry reg;
     CHECK(reg.execute(d, "new_starter_mesh", {{"name", std::string("human-head")}, {"levels", 5.0}}).ok);
@@ -67,7 +68,7 @@ TEST(nightly_qremesh_invariant_a_high_target_with_symmetry_is_whole_and_mirrored
 }
 
 // With 2 GB free the graph stays at 4M, too little for 2M quads: refused, the reason and both ways out said, the model as it was.
-TEST(nightly_qremesh_invariant_too_little_memory_is_refused_and_said) {
+TEST(nightly_quads_invariant_too_little_memory_is_refused_or_said) {
     Document d;
     CommandRegistry reg;
     CHECK(reg.execute(d, "new_starter_mesh", {{"name", std::string("human-head")}, {"levels", 5.0}}).ok);
@@ -79,4 +80,11 @@ TEST(nightly_qremesh_invariant_too_little_memory_is_refused_and_said) {
     CHECK(!r.ok);
     CHECK(r.message.find("close other apps") != std::string::npos);
     CHECK(d.mesh.positions == before);
+    // With 4 GB the graph is still cut short, but the result is good enough to hand over: its warning names the memory.
+    setAvailableMemoryOverride(size_t(4'000'000'000));
+    const auto kept = reg.execute(d, "qremesh", {{"target", 2'000'000.0}, {"symmetry", std::string("x")}});
+    setAvailableMemoryOverride(0);
+    std::printf("%s\n", kept.message.c_str());
+    CHECK(kept.ok);
+    CHECK(kept.message.find("little memory was free") != std::string::npos);
 }
